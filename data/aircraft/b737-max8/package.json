@@ -12,6 +12,7 @@
   "scripts": [
     "scripts/FlightControls.cs",
     "scripts/LandingGear.cs",
+    "scripts/AutoBrake.cs",
     "scripts/WingFlexPlaceholder.cs"
   ]
 }

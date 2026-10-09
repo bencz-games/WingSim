@@ -14,5 +14,6 @@
   { "name": "controls.brakes.left",      "unit": "ratio" },
   { "name": "controls.brakes.right",     "unit": "ratio" },
   { "name": "controls.parking_brake",    "unit": "bool" },
+  { "name": "controls.autobrake",        "unit": "detent", "description": "Autobrake selector: -1=RTO 0=OFF 1 2 3 4=MAX" },
   { "name": "controls.stab_trim",        "unit": "units",  "initial": 5, "description": "Stabilizer trim, 0..17 units" }
 ]
