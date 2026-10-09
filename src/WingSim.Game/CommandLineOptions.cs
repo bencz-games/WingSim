@@ -30,8 +30,14 @@ public sealed class CommandLineOptions
     public int Height { get; private set; } = 900;
 
     // ---- Clouds (workstream E) -------------------------------------------------------------------------
-    /// <summary>Cloud layers, <c>type:oktas:base:top[,...]</c> in metres MSL (see <c>CloudLayers.Parse</c>).</summary>
-    public string? Clouds { get; private set; }
+    /// <summary>
+    /// Cloud layers, <c>type:oktas:base:top[,...]</c> in metres MSL (see <c>CloudLayers.Parse</c>); null with
+    /// <c>--clouds none</c>. The default is a fair-weather sky (scattered cumulus ~1000 m above the airfield,
+    /// a few cirrus), so a plain run from the IDE shows the full renderer.
+    /// </summary>
+    public string? Clouds { get; private set; } = DefaultClouds;
+
+    public const string DefaultClouds = "cu:sct:1600:2600,ci:2:9000:9500";
 
     /// <summary>Seed of the procedural cloud weather map.</summary>
     public int CloudSeed { get; private set; } = 1;
@@ -77,7 +83,10 @@ public sealed class CommandLineOptions
                     o.Width = int.Parse(wh[0], CultureInfo.InvariantCulture);
                     o.Height = int.Parse(wh[1], CultureInfo.InvariantCulture);
                     break;
-                case "--clouds": o.Clouds = Next(); break;
+                case "--clouds":
+                    string clouds = Next();
+                    o.Clouds = clouds.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : clouds;
+                    break;
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
                 default:
