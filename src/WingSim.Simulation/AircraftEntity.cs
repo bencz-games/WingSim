@@ -7,6 +7,7 @@ using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
 using WingSim.Physics.Contact;
 using WingSim.Physics.RigidBody;
+using WingSim.Sdk.Variables;
 
 namespace WingSim.Simulation;
 
@@ -67,10 +68,20 @@ public sealed class AircraftEntity : IDisposable
 
     /// <summary>
     /// Parks the aircraft on the ground at <paramref name="position"/> (height ignored) and lets the
-    /// struts settle so the first rendered frame is already in static equilibrium.
+    /// struts settle so the first rendered frame is already in static equilibrium. Engines are running at
+    /// ground idle unless <paramref name="coldAndDark"/> is set.
     /// </summary>
-    public void PlaceOnGround(GeodeticPosition position, double headingRad, double settleSeconds = 6.0)
+    public void PlaceOnGround(GeodeticPosition position, double headingRad, double settleSeconds = 6.0, bool coldAndDark = false)
     {
+        if (coldAndDark)
+        {
+            SetColdAndDark();
+        }
+        else
+        {
+            foreach (var engine in FlightModel.Components.OfType<TurbofanComponent>())
+                engine.StartRunning();
+        }
         var v = Instance.Variables;
         v["controls.gear.lever"] = 1;
         double parking = v.TryResolve("controls.parking_brake", out var pb) ? v[pb] : 0;
@@ -90,17 +101,187 @@ public sealed class AircraftEntity : IDisposable
         if (pb.IsValid) v[pb] = parking;
     }
 
-    /// <summary>Starts in flight, wings level, engines at <paramref name="n1"/> % N1.</summary>
+    /// <summary>
+    /// Starts in level flight at <paramref name="trueAirspeed"/>, wings level, gear up, trimmed with the
+    /// <see cref="TrimSolver"/> for the configuration on the bus (flaps lever, mass). <paramref name="pitchRad"/>
+    /// and <paramref name="n1"/> are the initial guesses, and the placement used as is when no trim exists for
+    /// the condition (e.g. below the stall speed).
+    /// </summary>
     public void PlaceInAir(GeodeticPosition position, double headingRad, double trueAirspeed, double pitchRad, double n1)
     {
-        var v = Instance.Variables;
-        v["controls.gear.lever"] = 0;
-        if (v.TryResolve("gear.position", out var gp)) v[gp] = 0;
+        double throttleGuess = Math.Clamp((n1 - 25) / (101 - 25), 0, 1);
+        var result = PlaceInAir(position, headingRad, TrimSpeed.Tas(trueAirspeed), 0, gearDown: false,
+            alphaGuessRad: pitchRad, throttleGuess: throttleGuess);
+        if (result.Converged)
+            return;
+
+        // No steady solution: keep the caller's attitude and power (legacy placement).
         foreach (var engine in FlightModel.Components.OfType<TurbofanComponent>())
             engine.SetN1(n1);
         double alpha = pitchRad;
         var velocityBody = new Vec3d(trueAirspeed * Math.Cos(alpha), 0, trueAirspeed * Math.Sin(alpha));
         SetState(RigidBodyState.FromGeodetic(position, 0, pitchRad, headingRad, velocityBody));
+    }
+
+    /// <summary>
+    /// Starts in steady, wings-level flight trimmed on the full flight model: the cockpit controls (stabilizer
+    /// trim, column, throttles) are set to the trimmed values through the package systems, the engines run at
+    /// their steady N1 and the lagged component states are initialised, so the aircraft holds the condition
+    /// hands-off. The flaps follow the flaps lever already on the bus and are settled before trimming.
+    /// </summary>
+    /// <param name="position">Latitude/longitude and altitude (m above the ellipsoid).</param>
+    /// <param name="headingRad">True heading.</param>
+    /// <param name="speed">Airspeed (TAS, CAS or Mach).</param>
+    /// <param name="flightPathAngleRad">Air-relative flight-path angle (positive climbing).</param>
+    /// <param name="gearDown">Landing gear down and locked instead of up.</param>
+    /// <param name="grossMassKg">Optional gross mass, reached by adjusting the fuel load.</param>
+    /// <param name="alphaGuessRad">Initial angle-of-attack guess.</param>
+    /// <param name="throttleGuess">Initial throttle guess.</param>
+    /// <param name="options">Solver options (pitch effector, limits, tolerances).</param>
+    public TrimResult PlaceInAir(GeodeticPosition position, double headingRad, TrimSpeed speed, double flightPathAngleRad = 0,
+        bool gearDown = false, double? grossMassKg = null, double alphaGuessRad = 0.04, double throttleGuess = 0.6,
+        TrimOptions? options = null)
+    {
+        var v = Instance.Variables;
+        if (v.TryResolve("controls.gear.lever", out var lever)) v[lever] = gearDown ? 1 : 0;
+        if (v.TryResolve("gear.position", out var gp)) v[gp] = gearDown ? 1 : 0;
+        foreach (string axis in NeutralControls)
+        {
+            if (v.TryResolve(axis, out var h))
+                v[h] = 0;
+        }
+        if (grossMassKg is { } m)
+            FlightModel.Mass.SetGrossMass(m);
+        foreach (var engine in FlightModel.Components.OfType<TurbofanComponent>())
+            engine.StartRunning();
+
+        // A provisional state so every component has a sensible input while the systems settle.
+        SetState(RigidBodyState.FromGeodetic(position, 0, alphaGuessRad, headingRad, new Vec3d(100, 0, 0)));
+        SettleSystems(90);
+
+        var opts = options ?? new TrimOptions();
+        var solver = new TrimSolver(FlightModel, v, opts);
+        var condition = new TrimCondition(position, headingRad, speed, flightPathAngleRad);
+        var result = solver.Solve(condition, alphaGuessRad, throttleGuess, _time);
+        if (!result.Converged)
+            return result;
+
+        // The solver moves the surface directly; find the cockpit control that holds it there through the
+        // package's own control law (e.g. stabilizer trim units → stabilizer angle), then re-solve α and throttle
+        // around the exact surface position the systems produce.
+        bool stab = opts.Effector == TrimPitchEffector.Stabilizer;
+        string control = stab ? StabTrimControl : ColumnControl;
+        string surface = stab ? opts.StabilizerSurfaces[0] : opts.ElevatorSurfaces[0];
+        if (v.TryResolve(control, out var controlHandle) && v.TryResolve(surface, out var surfaceHandle))
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                double target = stab ? result.StabilizerDeg : result.ElevatorDeg;
+                if (!InvertControl(controlHandle, surfaceHandle, target))
+                {
+                    return new TrimResult
+                    {
+                        Converged = false,
+                        Message = FormattableString.Invariant($"{control} cannot hold {surface} at {target:0.00}°"),
+                    };
+                }
+                result = solver.Solve(condition, result.AlphaRad, result.Throttle, _time);
+                if (!result.Converged)
+                    return result;
+            }
+        }
+
+        // Publish the trimmed condition (air data, engine outputs) without advancing time.
+        var engines = FlightModel.Components.OfType<TurbofanComponent>().ToArray();
+        foreach (var e in engines)
+            e.HoldSteadyState = true;
+        FlightModel.BeginStep(result.State, _time, 1.0);
+        FlightModel.ComputeLoads(result.State, _time, true);
+        FlightModel.EndStep(result.State, 0);
+        foreach (var e in engines)
+            e.HoldSteadyState = false;
+        SetState(result.State);
+        return result;
+    }
+
+    /// <summary>
+    /// Cold and dark: every engine stopped with its fuel control at CUTOFF and its start switch OFF (the
+    /// default start is engines running). Meant to be called after <see cref="PlaceOnGround"/>.
+    /// </summary>
+    public void SetColdAndDark()
+    {
+        foreach (var engine in FlightModel.Components.OfType<TurbofanComponent>())
+            engine.SetColdAndDark();
+    }
+
+    private const string StabTrimControl = "controls.stab_trim";
+    private const string ColumnControl = "controls.pitch";
+    private static readonly string[] NeutralControls = ["controls.pitch", "controls.roll", "controls.yaw", "controls.speedbrake.lever"];
+
+    /// <summary>
+    /// Runs the package systems (scripts) without the flight model until the bus stops changing, so actuators
+    /// (flaps, slats, gear, trim) reach their commanded positions. The aircraft state and time do not change.
+    /// </summary>
+    private void SettleSystems(double maxSeconds)
+    {
+        const double dt = 1.0 / 240.0;
+        var bus = Instance.Variables;
+        var previous = new double[bus.Count];
+        bus.CopyTo(previous);
+        for (int second = 0; second < maxSeconds; second++)
+        {
+            for (int i = 0; i < 240; i++)
+                Instance.Simulate(dt);
+            var now = bus.Values;
+            double change = 0;
+            for (int i = 0; i < now.Length; i++)
+                change = Math.Max(change, Math.Abs(now[i] - previous[i]));
+            now.CopyTo(previous);
+            if (change < 1e-6)
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Finds the control value whose settled surface position equals <paramref name="target"/> (secant method on
+    /// the package's control law), leaving the control and the surface there. False if it cannot be reached.
+    /// </summary>
+    private bool InvertControl(VarHandle control, VarHandle surface, double target)
+    {
+        var bus = Instance.Variables;
+        double u0 = bus[control], s0 = SettleSurface(control, surface, u0);
+        if (Math.Abs(s0 - target) < 1e-9)
+            return true;
+        double u1 = u0 + 0.5, s1 = SettleSurface(control, surface, u1);
+        for (int k = 0; k < 10; k++)
+        {
+            if (Math.Abs(s1 - s0) < 1e-12)
+                return false; // the control is saturated
+            double u2 = u1 + (target - s1) * (u1 - u0) / (s1 - s0);
+            (u0, s0) = (u1, s1);
+            u1 = u2;
+            s1 = SettleSurface(control, surface, u1);
+            if (Math.Abs(s1 - target) < 1e-9)
+                return true;
+        }
+        return Math.Abs(s1 - target) < 1e-6;
+    }
+
+    private double SettleSurface(VarHandle control, VarHandle surface, double value)
+    {
+        const double dt = 1.0 / 240.0;
+        var bus = Instance.Variables;
+        bus[control] = value;
+        double last = double.NaN;
+        for (int i = 0; i < 240 * 200; i++)
+        {
+            Instance.Simulate(dt);
+            double now = bus[surface];
+            if (now == last)
+                break;
+            last = now;
+        }
+        return bus[surface];
     }
 
     private double LowestGearBelowCg()
