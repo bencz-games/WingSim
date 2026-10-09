@@ -1,0 +1,64 @@
+using WingSim.Core.Mathematics;
+
+namespace WingSim.Environment.Celestial;
+
+/// <summary>Apparent position of a body in the local sky.</summary>
+public readonly record struct HorizontalCoordinates(double Azimuth, double Elevation)
+{
+    /// <summary>Unit vector towards the body in NED.</summary>
+    public Vec3d DirectionNed
+    {
+        get
+        {
+            double c = Math.Cos(Elevation);
+            return new Vec3d(c * Math.Cos(Azimuth), c * Math.Sin(Azimuth), -Math.Sin(Elevation));
+        }
+    }
+}
+
+/// <summary>
+/// Solar position (low-precision almanac, ~0.01°) with standard atmospheric refraction.
+/// Azimuth is measured from true north, clockwise; elevation above the horizon. Radians.
+/// </summary>
+public static class SunPosition
+{
+    public static HorizontalCoordinates Compute(DateTime utc, double latitude, double longitude)
+    {
+        if (utc.Kind == DateTimeKind.Local)
+            utc = utc.ToUniversalTime();
+        double n = JulianDay(utc) - 2451545.0;
+
+        double meanLongitude = MathUtil.Wrap2Pi((280.460 + 0.9856474 * n) * MathUtil.DegToRad);
+        double meanAnomaly = MathUtil.Wrap2Pi((357.528 + 0.9856003 * n) * MathUtil.DegToRad);
+        double eclipticLongitude = meanLongitude
+                                   + (1.915 * Math.Sin(meanAnomaly) + 0.020 * Math.Sin(2 * meanAnomaly)) * MathUtil.DegToRad;
+        double obliquity = (23.439 - 0.0000004 * n) * MathUtil.DegToRad;
+
+        double rightAscension = Math.Atan2(Math.Cos(obliquity) * Math.Sin(eclipticLongitude), Math.Cos(eclipticLongitude));
+        double declination = Math.Asin(Math.Sin(obliquity) * Math.Sin(eclipticLongitude));
+
+        double gmstHours = (18.697374558 + 24.06570982441908 * n) % 24.0;
+        double localSidereal = gmstHours * 15.0 * MathUtil.DegToRad + longitude;
+        double hourAngle = MathUtil.WrapPi(localSidereal - rightAscension);
+
+        double sinElevation = Math.Sin(latitude) * Math.Sin(declination)
+                              + Math.Cos(latitude) * Math.Cos(declination) * Math.Cos(hourAngle);
+        double elevation = Math.Asin(Math.Clamp(sinElevation, -1, 1));
+        double azimuth = Math.Atan2(-Math.Sin(hourAngle),
+            Math.Tan(declination) * Math.Cos(latitude) - Math.Sin(latitude) * Math.Cos(hourAngle));
+
+        return new HorizontalCoordinates(MathUtil.Wrap2Pi(azimuth), elevation + Refraction(elevation));
+    }
+
+    /// <summary>Bennett's refraction formula (radians in, radians out). Lifts the sun ~0.57° at the horizon.</summary>
+    public static double Refraction(double elevation)
+    {
+        double h = elevation * MathUtil.RadToDeg;
+        if (h < -2)
+            return 0;
+        double arcMinutes = 1.02 / Math.Tan((h + 10.3 / (h + 5.11)) * MathUtil.DegToRad);
+        return arcMinutes / 60.0 * MathUtil.DegToRad;
+    }
+
+    public static double JulianDay(DateTime utc) => utc.ToOADate() + 2415018.5;
+}

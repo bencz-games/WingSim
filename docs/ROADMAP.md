@@ -1,0 +1,30 @@
+# Roteiro
+
+## Feito
+
+- Núcleo double/WGS-84, corpo rígido 6-DOF em ECEF rotativo (RK4, J2, Coriolis), atmosfera US-1976 + QNH/ISA±ΔT, vento em camadas.
+- Pipeline Blender reproduzível (737 MAX 8: 67 peças animáveis, rig de asa com 23 bones, PBR, glTF).
+- Pacotes de aeronave: barramento de variáveis, scripts C# compilados (Roslyn), animações declarativas.
+- Modelo de voo por componentes: aerodinâmica por faixas (Mach, flaps Fowler, slats, spoilers, downwash,
+  efeito solo, Schrenk), corpos com Munk, turbofan (N1/N2, lapse, TSFC, reversor), trem óleo-pneumático com
+  atrito de pneu, freios e direção, colisões de airframe (tail strike, nacele, ponta de asa, crash).
+- Validação contra o 737 MAX 8: equilíbrio no solo, decolagem, cruzeiro FL350 M0,78, estol limpo e flaps 30.
+- Render: log-depth, PBR, skinning, sombra planar, pista ICAO, céu por espalhamento físico (Rayleigh/Mie/ozônio),
+  posição solar real, crepúsculo, estrelas, perspectiva aérea, adaptação de exposição.
+
+## Próximas fases
+
+1. **Luz e pós-processamento:** pipeline HDR (render target float), bloom, lens flare com oclusão, lua
+   e luar. Luzes do avião definidas no pacote (navegação, strobe, beacon, logo, pouso, táxi) com halos,
+   e luzes de pista (borda, eixo, ALS, PAPI).
+2. **Nuvens volumétricas:** raymarching com ruído Perlin-Worley 3D e mapa de clima 2D. Perfis por tipo
+   (Cu, Sc, St, As, Ns, Cb), cirrus como camada 2D. Iluminação com a tabela do céu, reprojeção temporal
+   e ¼ da resolução. O mesmo mapa alimenta a física (turbulência, correntes, visibilidade).
+3. **Clima:** METAR real (NOAA), turbulência Dryden, rajadas, wind shear, chuva, neve e gelo.
+4. **Estrutura flexível real** (`structure.beam`): viga modal alimentada pelas cargas das faixas,
+   substituindo o `WingFlexPlaceholder`.
+5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md).
+6. **Cockpit:** PFD/ND/EICAS como texturas renderizadas (render targets), MCP/autopiloto, FMC básico,
+   sistemas (hidráulico A/B, elétrico, pneumático, combustível com crossfeed).
+7. **Input:** bindings em JSON, curvas de resposta, perfis de joystick e yoke/pedais; force feedback.
+8. **Áudio:** motores por N1/N2 com Doppler, vento, trem de pouso, toque no solo e avisos (GPWS, stall).

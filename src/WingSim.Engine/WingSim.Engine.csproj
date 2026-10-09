@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>MonoGame based engine: rendering, terrain streaming, sky, input, cameras, UI.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.DesktopGL" PrivateAssets="All" />
+    <PackageReference Include="SharpGLTF.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
+    <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
+    <ProjectReference Include="../WingSim.World/WingSim.World.csproj" />
+    <ProjectReference Include="../WingSim.Aircraft/WingSim.Aircraft.csproj" />
+    <ProjectReference Include="../WingSim.Simulation/WingSim.Simulation.csproj" />
+    <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+  </ItemGroup>
+</Project>

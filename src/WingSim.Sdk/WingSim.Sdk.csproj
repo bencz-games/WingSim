@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Public, stable API for aircraft packages: variable bus, script base classes and contexts.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+  </ItemGroup>
+</Project>

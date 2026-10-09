@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <None Include="../../data/**/*" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../../src/WingSim.Physics/WingSim.Physics.csproj" />
+    <ProjectReference Include="../../src/WingSim.Environment/WingSim.Environment.csproj" />
+    <ProjectReference Include="../../src/WingSim.World/WingSim.World.csproj" />
+    <ProjectReference Include="../../src/WingSim.Aircraft/WingSim.Aircraft.csproj" />
+    <ProjectReference Include="../../src/WingSim.Simulation/WingSim.Simulation.csproj" />
+    <ProjectReference Include="../../src/WingSim.Sdk/WingSim.Sdk.csproj" />
+    <ProjectReference Include="../../src/WingSim.Scripting/WingSim.Scripting.csproj" />
+  </ItemGroup>
+</Project>

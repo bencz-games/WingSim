@@ -1,0 +1,76 @@
+using System.Globalization;
+
+namespace WingSim.Game;
+
+/// <summary>
+/// Command line switches. Besides normal use they make the simulator scriptable for automated visual
+/// checks, e.g. <c>--set controls.flaps.lever=8 --sim-seconds 30 --orbit 220,15,55 --screenshot out.png</c>.
+/// </summary>
+public sealed class CommandLineOptions
+{
+    public string Aircraft { get; private set; } = "b737-max8";
+
+    /// <summary>runway | approach | cruise</summary>
+    public string Start { get; private set; } = "runway";
+
+    /// <summary>Local solar time of day at the airport, hours (e.g. 18.25 = 18:15).</summary>
+    public double TimeOfDay { get; private set; } = 14.0;
+
+    /// <summary>chase | cockpit | orbit</summary>
+    public string Camera { get; private set; } = "chase";
+    public string? ScreenshotPath { get; private set; }
+    public int ScreenshotFrames { get; private set; } = 8;
+    public double SimSeconds { get; private set; }
+    public List<(string Name, double Value)> Sets { get; } = [];
+    public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
+
+    /// <summary>Orbit target offset from the aircraft reference point, render axes (east, up, south), metres.</summary>
+    public (double X, double Y, double Z)? Target { get; private set; }
+    public int Width { get; private set; } = 1600;
+    public int Height { get; private set; } = 900;
+
+    public static CommandLineOptions Parse(string[] args)
+    {
+        var o = new CommandLineOptions();
+        for (int i = 0; i < args.Length; i++)
+        {
+            string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"Missing value after {args[i]}");
+            switch (args[i])
+            {
+                case "--aircraft": o.Aircraft = Next(); break;
+                case "--start": o.Start = Next(); break;
+                case "--camera": o.Camera = Next(); break;
+                case "--time":
+                    var hm = Next().Split(':');
+                    o.TimeOfDay = int.Parse(hm[0], CultureInfo.InvariantCulture) + (hm.Length > 1 ? int.Parse(hm[1], CultureInfo.InvariantCulture) / 60.0 : 0);
+                    break;
+                case "--screenshot": o.ScreenshotPath = Next(); break;
+                case "--frames": o.ScreenshotFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--sim-seconds": o.SimSeconds = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--set":
+                    foreach (var pair in Next().Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var kv = pair.Split('=', 2);
+                        o.Sets.Add((kv[0].Trim(), double.Parse(kv[1], CultureInfo.InvariantCulture)));
+                    }
+                    break;
+                case "--orbit":
+                    var parts = Next().Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    o.Orbit = (parts[0], parts[1], parts[2]);
+                    break;
+                case "--target":
+                    var xyz = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    o.Target = (xyz[0], xyz[1], xyz[2]);
+                    break;
+                case "--size":
+                    var wh = Next().Split('x');
+                    o.Width = int.Parse(wh[0], CultureInfo.InvariantCulture);
+                    o.Height = int.Parse(wh[1], CultureInfo.InvariantCulture);
+                    break;
+                default:
+                    throw new ArgumentException($"Unknown option '{args[i]}'.");
+            }
+        }
+        return o;
+    }
+}

@@ -1,0 +1,18 @@
+[
+  // Pilot / input layer. Everything below "controls." is written by the input system or the UI.
+  { "name": "controls.pitch",            "unit": "ratio",  "description": "Column, -1 push .. +1 pull" },
+  { "name": "controls.roll",             "unit": "ratio",  "description": "Wheel, -1 left .. +1 right" },
+  { "name": "controls.yaw",              "unit": "ratio",  "description": "Pedals, -1 left .. +1 right" },
+  { "name": "controls.flaps.lever",      "unit": "detent", "description": "0=UP 1=1 2=2 3=5 4=10 5=15 6=25 7=30 8=40" },
+  { "name": "controls.speedbrake.lever", "unit": "ratio",  "description": "0 down .. 1 flight detent, >1 up (ground)" },
+  { "name": "controls.gear.lever",       "unit": "bool",   "initial": 1, "description": "0 up, 1 down" },
+  { "name": "controls.throttle.1",       "unit": "ratio" },
+  { "name": "controls.throttle.2",       "unit": "ratio" },
+  { "name": "controls.reverser.1",       "unit": "ratio" },
+  { "name": "controls.reverser.2",       "unit": "ratio" },
+  { "name": "controls.tiller",           "unit": "ratio",  "description": "Nose wheel steering tiller, -1 left .. +1 right" },
+  { "name": "controls.brakes.left",      "unit": "ratio" },
+  { "name": "controls.brakes.right",     "unit": "ratio" },
+  { "name": "controls.parking_brake",    "unit": "bool" },
+  { "name": "controls.stab_trim",        "unit": "units",  "initial": 5, "description": "Stabilizer trim, 0..17 units" }
+]

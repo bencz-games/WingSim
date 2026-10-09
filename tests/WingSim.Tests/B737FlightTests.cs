@@ -1,0 +1,121 @@
+using WingSim.Core.Geodesy;
+using WingSim.Core.Units;
+using Xunit.Abstractions;
+
+namespace WingSim.Tests;
+
+/// <summary>
+/// Flight-test style validation of the 737 MAX 8 against published / typical airline figures.
+/// Each test flies the aircraft with the harness autopilot exactly as a test pilot would.
+/// </summary>
+public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
+{
+    private readonly SimHarness _sim = new();
+
+    public void Dispose() => _sim.Dispose();
+
+    [Fact]
+    public void TakeoffFlaps5()
+    {
+        _sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        _sim["controls.flaps.lever"] = 3;
+        _sim["controls.parking_brake"] = 1;
+        _sim.Run(8);
+        _sim["controls.parking_brake"] = 0;
+        _sim["controls.throttle.1"] = _sim["controls.throttle.2"] = 0.97;
+        double start = _sim.DistanceFromOrigin, t = 0, vrDistance = -1, liftoffDistance = -1, liftoffIas = 0, vrTime = 0;
+        bool rotating = false;
+        while (t < 90)
+        {
+            _sim.Run(0.1, () =>
+            {
+                if (rotating)
+                    _sim.HoldPitch(Math.Min(15.0, 3.0 * (t - vrTime)));  // ~3°/s rotation to 15°
+            });
+            t += 0.1;
+            double ias = _sim["airdata.ias_kt"];
+            if (!rotating && ias >= 145)
+            {
+                rotating = true;
+                vrDistance = _sim.DistanceFromOrigin - start;
+                vrTime = t;
+            }
+            bool airborne = _sim["gear.main.L.wow"] < 0.5 && _sim["gear.main.R.wow"] < 0.5;
+            if (rotating && airborne && liftoffDistance < 0)
+            {
+                liftoffDistance = _sim.DistanceFromOrigin - start;
+                liftoffIas = ias;
+            }
+            if (liftoffDistance > 0 && t > vrTime + 8)
+                break;
+        }
+        output.WriteLine($"VR at {vrDistance:0} m after {vrTime:0.0} s; liftoff at {liftoffDistance:0} m, {liftoffIas:0} kt; " +
+                         $"N1 {_sim["engines.1.n1_pct"]:0.0}%  thrust {_sim["engines.1.thrust_n"] / 1000:0.0} kN; pitch {_sim["attitude.pitch_deg"]:0.0}°, " +
+                         $"VS {_sim["airdata.vs_fpm"]:0} fpm, tail strike {_sim["damage.tail"]}");
+        // 737 MAX 8 at ~67 t, flaps 5, near-max thrust: FAR TOD ≈ 1.6 km incl. 15 % margin and the airborne
+        // segment, i.e. a ground roll of roughly 1.0–1.1 km.
+        Assert.InRange(vrDistance, 800, 1300);
+        Assert.InRange(liftoffDistance, 900, 1500);
+        Assert.Equal(0.0, _sim["damage.tail"]);
+        Assert.InRange(_sim["attitude.heading_deg"], 89.0, 91.0); // stays on the centre line without rudder input
+        Assert.True(_sim["airdata.vs_fpm"] > 500, "should be climbing after liftoff");
+    }
+
+    [Fact]
+    public void CruiseFL350Mach078()
+    {
+        var position = SimHarness.Airport with { Height = 10668 };
+        _sim.Aircraft.PlaceInAir(position, Math.PI / 2, 231.3, 2.0 * Math.PI / 180, 85);
+        _sim["controls.stab_trim"] = 4.5;
+        double alt = 10668, alphaSum = 0, n1Sum = 0, ffSum = 0, machSum = 0;
+        int samples = 0;
+        _sim.Run(240, () => _sim.HoldAltitudeAndSpeed(alt, 264.7));
+        _sim.Run(60, () =>
+        {
+            _sim.HoldAltitudeAndSpeed(alt, 264.7);
+            alphaSum += _sim["airdata.alpha_deg"];
+            n1Sum += _sim["engines.1.n1_pct"];
+            ffSum += _sim["engines.1.ff_kgph"] + _sim["engines.2.ff_kgph"];
+            machSum += _sim["airdata.mach"];
+            samples++;
+        });
+        double alpha = alphaSum / samples, n1 = n1Sum / samples, ff = ffSum / samples, mach = machSum / samples;
+        output.WriteLine($"FL350 M{mach:0.000}: alpha {alpha:0.00}°  N1 {n1:0.0}%  fuel {ff:0} kg/h  " +
+                         $"thrust/eng {_sim["engines.1.thrust_n"] / 1000:0.0} kN  trim {_sim["controls.stab_trim"]:0.0}u  " +
+                         $"column {_sim["controls.pitch"]:0.000}  alt err {(_sim["airdata.altitude_msl_m"] - alt) * Units.MetersToFeet:0} ft  " +
+                         $"mass {_sim["mass.total_kg"]:0}  wing CL {_sim["aero.wing.cl"]:0.000}");
+        Assert.InRange(mach, 0.77, 0.79);
+        Assert.InRange(alpha, 1.0, 4.0);
+        Assert.InRange(n1, 76, 92);
+        Assert.InRange(ff, 1900, 2600);   // 737 MAX 8 typical cruise at ~67 t: ~2,000–2,400 kg/h
+    }
+
+    [Theory]
+    [InlineData(0, 135, 160)]   // clean, ~67 t
+    [InlineData(7, 100, 120)]   // flaps 30
+    public void StallSpeed(int flapLever, double minKt, double maxKt)
+    {
+        var position = SimHarness.Airport with { Height = 1500 };
+        _sim.Aircraft.PlaceInAir(position, Math.PI / 2, 95, 4 * Math.PI / 180, 60);
+        _sim["controls.stab_trim"] = 6;
+        _sim["controls.flaps.lever"] = flapLever;
+        if (flapLever > 0)
+            _sim["controls.gear.lever"] = 1;
+        _sim.Run(60, () => _sim.HoldAltitudeAndSpeed(1500, flapLever > 0 ? 160 : 210));
+        // Idle and hold altitude: the speed bleeds off until the wing can no longer support the aircraft.
+        double minIas = double.MaxValue, maxAlpha = 0;
+        _sim["controls.throttle.1"] = _sim["controls.throttle.2"] = 0;
+        for (int i = 0; i < 1200; i++)
+        {
+            _sim.Run(0.1, () => _sim.HoldAltitudeAndSpeed(1500, 0, autoThrottle: false, maxPitchDeg: 25));
+            double h = _sim["airdata.altitude_msl_m"];
+            if (h < 1500 - 60)
+                break;
+            minIas = Math.Min(minIas, _sim["airdata.ias_kt"]);
+            maxAlpha = Math.Max(maxAlpha, _sim["airdata.alpha_deg"]);
+        }
+        output.WriteLine($"flaps lever {flapLever}: minimum level-flight IAS {minIas:0} kt, max alpha {maxAlpha:0.0}°, column {_sim["controls.pitch"]:0.00}, trim {_sim["controls.stab_trim"]:0.0}, " +
+                         $"stalled strips {_sim["aero.wing.stalled"]:0.00}, mass {_sim["mass.total_kg"]:0}");
+        Assert.InRange(minIas, minKt, maxKt);
+    }
+}

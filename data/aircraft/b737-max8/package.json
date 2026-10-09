@@ -1,0 +1,17 @@
+{
+  "id": "b737-max8",
+  "name": "Boeing 737 MAX 8",
+  "category": "airliner",
+  "version": "0.1.0",
+  "credits": "CREDITS.md",
+  "model": "model/model.glb",
+  "variables": "variables.json",
+  "animations": "animations.json",
+  "flightModel": "flight_model.json",
+  // Executed in this order every simulation step.
+  "scripts": [
+    "scripts/FlightControls.cs",
+    "scripts/LandingGear.cs",
+    "scripts/WingFlexPlaceholder.cs"
+  ]
+}

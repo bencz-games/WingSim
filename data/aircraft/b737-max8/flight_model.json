@@ -1,0 +1,137 @@
+// Boeing 737 MAX 8 flight model.
+// Positions: metres, body axes (X fwd, Y right, Z down) from the model datum (nose tip, fuselage centre line).
+// Geometry measured on the 3D model; masses, thrust and surface travel from published 737 MAX/NG data.
+{
+  "reference": { "wingArea": 127.0, "span": 35.92, "chord": 3.96 },
+
+  "mass": {
+    "emptyMass": 45070,
+    "emptyCg": [-18.45, 0, 0.6],
+    "emptyInertia": [910000, 2540000, 3390000, 50000],
+    "payload": [
+      { "name": "cabin", "mass": 12000, "position": [-18.8, 0, 0.2] },
+      { "name": "cargo", "mass": 2500, "position": [-17.0, 0, 1.2] }
+    ],
+    "tanks": [
+      { "name": "center", "capacity": 13000, "initial": 0,    "position": [-17.6, 0, 1.6],    "priority": 0 },
+      { "name": "left",   "capacity": 3900,  "initial": 3600, "position": [-19.5, -5.5, 1.0], "priority": 1 },
+      { "name": "right",  "capacity": 3900,  "initial": 3600, "position": [-19.5, 5.5, 1.0],  "priority": 1 }
+    ]
+  },
+
+  "components": [
+    {
+      "type": "aero.surface",
+      "name": "wing",
+      "mirror": true,
+      "stripLength": 0.75,
+      "oswaldEfficiency": 0.82,
+      "aspectRatio": 9.6, // geometric 8.7, raised by the split-tip winglets
+      "airfoil": {
+        "liftSlope": 6.3, "zeroLiftAlpha": -2.0, "clMax": 1.6, "clMin": -0.9,
+        "cd0": 0.0080, "cdLift": 0.004, "cm0": -0.07,
+        "thickness": 0.11, "kornFactor": 0.935, "stallWidth": 4.0, "cd90": 1.9
+      },
+      "sections": [
+        { "le": [-13.6, 0.0, 1.50],   "chord": 7.60, "incidence": 1.0 },
+        { "le": [-14.34, 1.95, 1.45], "chord": 6.91, "incidence": 1.0 },
+        { "le": [-17.46, 5.60, 1.05], "chord": 3.95, "incidence": 0.0 },
+        { "le": [-23.60, 16.9, -0.20], "chord": 1.60, "incidence": -2.0 }
+      ],
+      "devices": [
+        { "kind": "slat",    "from": 1.86,  "to": 4.34,  "var": "surfaces.krueger.{side}.pct", "clMax": 0.45 },
+        { "kind": "slat",    "from": 5.39,  "to": 16.52, "var": "surfaces.slat.{side}.pct",    "clMax": 0.70 },
+        { "kind": "flap",    "from": 1.86,  "to": 5.03,  "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.28, "maxDeflection": 40 },
+        { "kind": "flap",    "from": 5.03,  "to": 10.42, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.25, "maxDeflection": 40 },
+        { "kind": "plain",   "from": 10.55, "to": 14.10, "var": "surfaces.aileron.{side}.deg", "chordFraction": 0.25 },
+        { "kind": "spoiler", "from": 8.99,  "to": 10.40, "var": "surfaces.spoiler.{side}1.deg" },
+        { "kind": "spoiler", "from": 7.96,  "to": 8.99,  "var": "surfaces.spoiler.{side}2.deg" },
+        { "kind": "spoiler", "from": 6.95,  "to": 7.96,  "var": "surfaces.spoiler.{side}3.deg" },
+        { "kind": "spoiler", "from": 5.95,  "to": 6.95,  "var": "surfaces.spoiler.{side}4.deg" },
+        { "kind": "spoiler", "from": 5.07,  "to": 5.95,  "var": "surfaces.spoiler.{side}5.deg" },
+        { "kind": "spoiler", "from": 2.18,  "to": 4.54,  "var": "surfaces.spoiler.{side}6.deg" }
+      ]
+    },
+    {
+      "type": "aero.surface",
+      "name": "stabilizer",
+      "mirror": true,
+      "stripLength": 0.8,
+      "oswaldEfficiency": 0.8,
+      "airfoil": {
+        "liftSlope": 6.0, "zeroLiftAlpha": 0, "clMax": 1.15, "clMin": -1.15,
+        "cd0": 0.0065, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 4.0
+      },
+      "sections": [
+        { "le": [-34.65, 0.60, -0.85], "chord": 3.90 },
+        { "le": [-38.63, 7.17, -1.90], "chord": 0.85 }
+      ],
+      "devices": [
+        { "kind": "incidence", "from": 0, "to": 8, "var": "surfaces.stabilizer.deg" },
+        { "kind": "plain", "from": 0.3, "to": 6.4, "var": "surfaces.elevator.{side}.deg", "chordFraction": 0.30 }
+      ],
+      "downwash": { "source": "wing", "factor": 1.0 }
+    },
+    {
+      "type": "aero.surface",
+      "name": "fin",
+      "orientation": "vertical",
+      "stripLength": 0.8,
+      "aspectRatio": 3.0, // end-plated by the fuselage and stabiliser
+      "airfoil": {
+        "liftSlope": 6.0, "zeroLiftAlpha": 0, "clMax": 1.1, "clMin": -1.1,
+        "cd0": 0.0065, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 5.0
+      },
+      "sections": [
+        { "le": [-32.3, 0, -1.8], "chord": 5.1 },
+        { "le": [-37.4, 0, -8.4], "chord": 1.7 }
+      ],
+      "devices": [
+        { "kind": "plain", "from": 1.69, "to": 8.39, "var": "surfaces.rudder.deg", "chordFraction": 0.30 }
+      ]
+    },
+
+    { "type": "aero.body", "name": "fuselage", "nose": [0, 0, 0], "axis": [1, 0, 0], "length": 39.5, "diameter": 3.76,
+      "axialDrag": 0.085, "crossflowDrag": 1.0, "munkFactor": 0.55 },
+    { "type": "aero.body", "name": "nacelles", "mirror": true, "nose": [-13.6, 5.03, 2.23], "axis": [1, 0, 0],
+      "length": 4.6, "diameter": 2.15, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3 },
+
+    { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-17.8, -5.03, 2.3], "direction": [1, 0, 0],
+      "ratedThrust": 130400, "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1" },
+    { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.8, 5.03, 2.3], "direction": [1, 0, 0],
+      "ratedThrust": 130400, "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2" },
+
+    { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-4.05, 0, 3.91],
+      "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
+      "modelCompression": 0.18, "tyreRadius": 0.34, "rollingFriction": 0.015, "peakFriction": 0.75, "peakSlipAngle": 7,
+      "tillerVar": "controls.tiller", "pedalVar": "controls.yaw", "tillerAngle": 78, "pedalAngle": 7, "steeringRate": 20,
+      "dragArea": 0.4 },
+    { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-19.745, -2.82, 3.98],
+      "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
+      "modelCompression": 0.20, "tyreRadius": 0.57, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
+      "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
+    { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-19.745, 2.82, 3.98],
+      "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
+      "modelCompression": 0.20, "tyreRadius": 0.57, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
+      "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
+
+    {
+      "type": "contact.points",
+      "name": "airframe",
+      "points": [
+        { "name": "tail",        "position": [-31.0, 0, 1.55],     "damageSpeed": 0.2, "crashSpeed": 6 },
+        { "name": "nose",        "position": [-1.0, 0, 1.0],       "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_fwd",   "position": [-6.0, 0, 1.95],      "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_mid",   "position": [-13.0, 0, 2.10],     "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "fairing",     "position": [-20.0, 0, 2.55],     "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_aft",   "position": [-27.0, 0, 1.95],     "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "nacelle_L",   "position": [-14.0, -5.05, 3.34], "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "nacelle_R",   "position": [-14.0, 5.05, 3.34],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "wingtip_L",   "position": [-25.2, -17.9, 0.0],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "wingtip_R",   "position": [-25.2, 17.9, 0.0],   "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "stab_tip_L",  "position": [-39.4, -7.2, -1.9],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "stab_tip_R",  "position": [-39.4, 7.2, -1.9],   "damageSpeed": 0.2, "crashSpeed": 5 }
+      ]
+    }
+  ]
+}

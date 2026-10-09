@@ -1,0 +1,57 @@
+using Microsoft.Xna.Framework;
+
+namespace WingSim.Engine.Graphics.Models;
+
+/// <summary>
+/// Per-instance pose of a <see cref="ModelData"/>: animated local transforms, resolved model-space
+/// transforms and skin palettes. All arrays are allocated once; updating a pose allocates nothing.
+/// </summary>
+public sealed class ModelInstance
+{
+    private readonly Matrix[] _local;
+    private readonly Matrix[] _world;
+    private readonly Matrix[][] _palettes;
+
+    public ModelInstance(ModelData data)
+    {
+        Data = data;
+        _local = new Matrix[data.Nodes.Count];
+        _world = new Matrix[data.Nodes.Count];
+        _palettes = data.Skins.Select(s => new Matrix[s.Joints.Length]).ToArray();
+        ResetPose();
+        UpdateTransforms();
+    }
+
+    public ModelData Data { get; }
+
+    /// <summary>Local transform of each node (start from rest, then animate).</summary>
+    public Span<Matrix> Local => _local;
+
+    /// <summary>Model-space transform of each node, valid after <see cref="UpdateTransforms"/>.</summary>
+    public ReadOnlySpan<Matrix> World => _world;
+
+    public ReadOnlySpan<Matrix> SkinPalette(int skin) => _palettes[skin];
+
+    public void ResetPose()
+    {
+        for (int i = 0; i < _local.Length; i++)
+            _local[i] = Data.Nodes[i].RestLocal;
+    }
+
+    /// <summary>Resolves the hierarchy and rebuilds skin palettes (row-vector: v * IBM * JointWorld).</summary>
+    public void UpdateTransforms()
+    {
+        foreach (int i in Data.TraversalOrder)
+        {
+            int parent = Data.Nodes[i].Parent;
+            _world[i] = parent >= 0 ? _local[i] * _world[parent] : _local[i];
+        }
+        for (int s = 0; s < _palettes.Length; s++)
+        {
+            var skin = Data.Skins[s];
+            var palette = _palettes[s];
+            for (int j = 0; j < skin.Joints.Length; j++)
+                palette[j] = skin.InverseBindMatrices[j] * _world[skin.Joints[j]];
+        }
+    }
+}

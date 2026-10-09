@@ -1,0 +1,127 @@
+using Microsoft.Xna.Framework.Input;
+using WingSim.Sdk.Variables;
+
+namespace WingSim.Engine.Input;
+
+/// <summary>
+/// Maps keyboard and joystick to the standard cockpit control variables. Keyboard axes ramp and
+/// self-centre like a spring-loaded stick; a connected joystick (axis 0 roll, 1 pitch, 2 throttle,
+/// 3 rudder) takes precedence for the axes it provides.
+/// TODO: load bindings and response curves from data/input/*.json.
+/// </summary>
+public sealed class FlightInput
+{
+    private readonly VariableBus _bus;
+    private readonly VarHandle _pitch, _roll, _yaw, _tiller, _thr1, _thr2, _rev1, _rev2, _flaps, _gear, _speedbrake;
+    private readonly VarHandle _brakeL, _brakeR, _parking, _trim;
+    private KeyboardState _prev;
+    private double _kPitch, _kRoll, _kYaw, _kTiller;
+    private float[] _lastAxes = [];
+
+    public FlightInput(VariableBus bus)
+    {
+        _bus = bus;
+        _pitch = bus.Resolve("controls.pitch");
+        _roll = bus.Resolve("controls.roll");
+        _yaw = bus.Resolve("controls.yaw");
+        _tiller = bus.Resolve("controls.tiller");
+        _thr1 = bus.Resolve("controls.throttle.1");
+        _thr2 = bus.Resolve("controls.throttle.2");
+        _rev1 = bus.Resolve("controls.reverser.1");
+        _rev2 = bus.Resolve("controls.reverser.2");
+        _flaps = bus.Resolve("controls.flaps.lever");
+        _gear = bus.Resolve("controls.gear.lever");
+        _speedbrake = bus.Resolve("controls.speedbrake.lever");
+        _brakeL = bus.Resolve("controls.brakes.left");
+        _brakeR = bus.Resolve("controls.brakes.right");
+        _parking = bus.Resolve("controls.parking_brake");
+        _trim = bus.Resolve("controls.stab_trim");
+    }
+
+    public static string Help =>
+        "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn thrust  F1 idle  F4 TOGA  F2 reverse (hold)\n" +
+        "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset";
+
+    public bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && _prev.IsKeyUp(key);
+
+    public void Update(KeyboardState k, double dt)
+    {
+        // Keyboard is a crude input device: limited authority and a slow ramp, so holding a key gives a
+        // controlled manoeuvre instead of a full-deflection bang (joysticks get the full range).
+        _kPitch = Ramp(_kPitch, 0.5 * Axis(k, Keys.Up, Keys.Down), dt);   // Down arrow = pull (nose up)
+        _kRoll = Ramp(_kRoll, 0.6 * Axis(k, Keys.Left, Keys.Right), dt);
+        _kYaw = Ramp(_kYaw, 0.6 * Axis(k, Keys.Z, Keys.X), dt);
+        _kTiller = Ramp(_kTiller, Axis(k, Keys.OemOpenBrackets, Keys.OemCloseBrackets), dt);
+
+        double pitch = _kPitch, roll = _kRoll, yaw = _kYaw;
+        double? throttle = null;
+        var joy = Joystick.GetState(0);
+        if (joy.IsConnected && joy.Axes.Length >= 2)
+        {
+            // A device's throttle axis only takes over once it is actually moved, so a resting
+            // gamepad trigger or an unrelated controller can never pin the thrust levers.
+            bool Moved(int axis) => axis < joy.Axes.Length && axis < _lastAxes.Length && Math.Abs(joy.Axes[axis] - _lastAxes[axis]) > 300;
+            if (Math.Abs(_kRoll) < 1e-3) roll = Deadzone(joy.Axes[0] / 32768.0);
+            if (Math.Abs(_kPitch) < 1e-3) pitch = -Deadzone(joy.Axes[1] / 32768.0);
+            if (joy.Axes.Length >= 3 && Moved(2)) throttle = (1 - joy.Axes[2] / 32768.0) * 0.5;
+            if (joy.Axes.Length >= 4 && Math.Abs(_kYaw) < 1e-3) yaw = Deadzone(joy.Axes[3] / 32768.0);
+            if (_lastAxes.Length != joy.Axes.Length) _lastAxes = new float[joy.Axes.Length];
+            for (int i = 0; i < joy.Axes.Length; i++) _lastAxes[i] = joy.Axes[i];
+        }
+        _bus[_pitch] = pitch;
+        _bus[_roll] = roll;
+        _bus[_yaw] = yaw;
+        _bus[_tiller] = _kTiller;
+
+        // Thrust levers.
+        double thr = _bus[_thr1];
+        if (k.IsKeyDown(Keys.PageUp)) thr += 0.35 * dt;
+        if (k.IsKeyDown(Keys.PageDown)) thr -= 0.35 * dt;
+        if (Pressed(k, Keys.F1)) thr = 0;
+        if (Pressed(k, Keys.F4)) thr = 0.97;
+        if (throttle is { } t) thr = t;
+        thr = Math.Clamp(thr, 0, 1);
+        _bus[_thr1] = thr;
+        _bus[_thr2] = thr;
+        double reverse = k.IsKeyDown(Keys.F2) ? 1 : 0;
+        _bus[_rev1] = reverse;
+        _bus[_rev2] = reverse;
+
+        if (Pressed(k, Keys.F5)) _bus[_flaps] = 0;
+        // One detent at a time: UP-1-2-5-10-15-25-30-40. F6/F7 (MSFS) or 1/2 (X-Plane; laptops often
+        // map F6/F7 to media keys).
+        if (Pressed(k, Keys.F6) || Pressed(k, Keys.D1)) _bus[_flaps] = Math.Max(0, Math.Round(_bus[_flaps]) - 1);
+        if (Pressed(k, Keys.F7) || Pressed(k, Keys.D2)) _bus[_flaps] = Math.Min(8, Math.Round(_bus[_flaps]) + 1);
+        if (Pressed(k, Keys.F8)) _bus[_flaps] = 8;
+        if (Pressed(k, Keys.G)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
+        if (Pressed(k, Keys.OemQuestion)) _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
+
+        bool ctrl = k.IsKeyDown(Keys.LeftControl) || k.IsKeyDown(Keys.RightControl);
+        if (ctrl && Pressed(k, Keys.OemPeriod)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
+        double brakes = !ctrl && k.IsKeyDown(Keys.OemPeriod) ? 1 : 0;
+        if (brakes > 0)
+            _bus[_parking] = 0; // stepping on the brakes releases the parking brake (as in the real cockpit)
+        _bus[_brakeL] = brakes;
+        _bus[_brakeR] = brakes;
+
+        double trim = _bus[_trim];
+        if (k.IsKeyDown(Keys.Home)) trim -= 0.6 * dt; // nose down
+        if (k.IsKeyDown(Keys.End)) trim += 0.6 * dt;  // nose up
+        _bus[_trim] = Math.Clamp(trim, 0, 17);
+    }
+
+    public void EndFrame(KeyboardState k) => _prev = k;
+
+    private static double Axis(KeyboardState k, Keys negative, Keys positive) =>
+        (k.IsKeyDown(positive) ? 1.0 : 0.0) - (k.IsKeyDown(negative) ? 1.0 : 0.0);
+
+    /// <summary>Keyboard "stick": moves towards the held direction at 2.5/s and springs back at 4/s.</summary>
+    private static double Ramp(double current, double target, double dt)
+    {
+        double rate = target == 0 ? 2.5 : 0.8;
+        double step = rate * dt;
+        return Math.Abs(target - current) <= step ? target : current + Math.Sign(target - current) * step;
+    }
+
+    private static double Deadzone(double v) => Math.Abs(v) < 0.04 ? 0 : (v - Math.Sign(v) * 0.04) / 0.96;
+}

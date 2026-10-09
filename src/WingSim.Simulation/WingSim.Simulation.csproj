@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Fixed-step simulation orchestration: world, entities, time, render snapshots.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
+    <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
+    <ProjectReference Include="../WingSim.World/WingSim.World.csproj" />
+    <ProjectReference Include="../WingSim.Aircraft/WingSim.Aircraft.csproj" />
+    <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+    <ProjectReference Include="../WingSim.Scripting/WingSim.Scripting.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Math (double precision + SIMD helpers), geodesy, units, lookup tables. No external dependencies.</Description>
+  </PropertyGroup>
+
+</Project>

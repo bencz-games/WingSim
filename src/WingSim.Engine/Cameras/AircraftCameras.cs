@@ -1,0 +1,101 @@
+using Microsoft.Xna.Framework;
+using WingSim.Core.Mathematics;
+using WingSim.Engine.Graphics;
+
+namespace WingSim.Engine.Cameras;
+
+/// <summary>A view that follows an aircraft. Look offsets come from the mouse (radians).</summary>
+public interface IAircraftCamera
+{
+    string Name { get; }
+    void Update(in AircraftPose aircraft, double dt);
+    void Look(float deltaYaw, float deltaPitch);
+    void Zoom(float factor);
+    void Apply(RenderContext ctx);
+}
+
+/// <summary>External chase view: behind and above, lagging the aircraft's heading like a camera ship.</summary>
+public sealed class ChaseCamera : IAircraftCamera
+{
+    private Vec3d _target;
+    private Vector3 _smoothedForward = -Vector3.UnitZ;
+    private float _yaw, _pitch = 0.18f, _distance = 55f;
+    private bool _initialised;
+
+    public string Name => "Chase";
+
+    public void Update(in AircraftPose aircraft, double dt)
+    {
+        var forward = aircraft.Forward;
+        var flat = new Vector3(forward.X, 0, forward.Z);
+        if (flat.LengthSquared() > 1e-4)
+            flat.Normalize();
+        float k = _initialised ? 1f - MathF.Exp(-(float)dt * 2.5f) : 1f;
+        _smoothedForward = Vector3.Normalize(Vector3.Lerp(_smoothedForward, flat, k));
+        _target = aircraft.CgRender;
+        _initialised = true;
+    }
+
+    public void Look(float deltaYaw, float deltaPitch)
+    {
+        _yaw = MathHelper.WrapAngle(_yaw + deltaYaw);
+        _pitch = Math.Clamp(_pitch + deltaPitch, -1.2f, 1.4f);
+    }
+
+    public void Zoom(float factor) => _distance = Math.Clamp(_distance * factor, 12f, 2000f);
+
+    public void Apply(RenderContext ctx)
+    {
+        var heading = Matrix.CreateRotationY(-_yaw);
+        var back = Vector3.TransformNormal(-_smoothedForward, heading);
+        var offset = Vector3.Normalize(back * MathF.Cos(_pitch) + Vector3.Up * MathF.Sin(_pitch)) * _distance;
+        var position = _target + new Vec3d(offset.X, offset.Y, offset.Z);
+        ctx.SetCamera(position, Vector3.Normalize(-offset), Vector3.Up);
+    }
+}
+
+/// <summary>Pilot's eye view, rigidly attached to the airframe; the mouse turns the head.</summary>
+public sealed class CockpitCamera(Vec3d eyeDatum) : IAircraftCamera
+{
+    private AircraftPose _pose;
+    private float _headYaw, _headPitch = -0.08f; // positive = looking up
+    private float _fovScale = 1f;
+
+    public string Name => "Cockpit";
+    public float FieldOfViewScale => _fovScale;
+
+    public void Update(in AircraftPose aircraft, double dt) => _pose = aircraft;
+
+    public void Look(float deltaYaw, float deltaPitch)
+    {
+        _headYaw = Math.Clamp(_headYaw + deltaYaw, -2.6f, 2.6f);
+        _headPitch = Math.Clamp(_headPitch - deltaPitch, -1.2f, 1.2f);
+    }
+
+    public void Zoom(float factor) => _fovScale = Math.Clamp(_fovScale * factor, 0.35f, 1.4f);
+
+    public void Apply(RenderContext ctx)
+    {
+        // Head rotation in body axes (yaw about body Z, pitch about body Y), then into render space.
+        var head = Matrix.CreateRotationY(_headPitch) * Matrix.CreateRotationZ(_headYaw);
+        var lookBody = Vector3.TransformNormal(Vector3.UnitX, head);
+        var upBody = Vector3.TransformNormal(-Vector3.UnitZ, head);
+        var forward = Vector3.TransformNormal(lookBody, _pose.BodyToRender);
+        var up = Vector3.TransformNormal(upBody, _pose.BodyToRender);
+        ctx.SetCamera(_pose.PointRender(eyeDatum), forward, up);
+    }
+}
+
+/// <summary>Free orbit around the aircraft (inspection, screenshots).</summary>
+public sealed class AircraftOrbitCamera : IAircraftCamera
+{
+    private readonly OrbitCamera _orbit = new() { Distance = 60, Pitch = 0.25f };
+
+    public string Name => "Orbit";
+    public OrbitCamera Orbit => _orbit;
+
+    public void Update(in AircraftPose aircraft, double dt) => _orbit.Target = aircraft.CgRender;
+    public void Look(float deltaYaw, float deltaPitch) => _orbit.Orbit(deltaYaw, deltaPitch);
+    public void Zoom(float factor) => _orbit.Zoom(factor);
+    public void Apply(RenderContext ctx) => _orbit.Apply(ctx);
+}

@@ -1,0 +1,77 @@
+using WingSim.Aircraft.Packages;
+using WingSim.Core.Geodesy;
+using WingSim.Core.Mathematics;
+using WingSim.Environment.Atmosphere;
+using WingSim.Environment.Weather;
+using WingSim.Simulation;
+using WingSim.World;
+
+namespace WingSim.Tests;
+
+/// <summary>Creates a 737 MAX 8 on a flat airport and runs it with optional simple autopilot loops.</summary>
+public sealed class SimHarness : IDisposable
+{
+    public const double Dt = 1.0 / 240.0;
+    public static readonly GeodeticPosition Airport = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
+    private static readonly string PackageDir = Path.Combine(AppContext.BaseDirectory, "data", "aircraft", "b737-max8");
+
+    public SimHarness()
+    {
+        World = new FlatAirportWorld(Airport, fieldElevation: 0);
+        World.AddRunway(new Runway("09", Airport, Math.PI / 2, 3000, 45));
+        Aircraft = AircraftEntity.Create(AircraftPackage.Load(PackageDir), World, new AtmosphereModel(), new WindModel());
+    }
+
+    public FlatAirportWorld World { get; }
+    public AircraftEntity Aircraft { get; }
+    public double this[string variable] { get => Aircraft.Instance.Variables[variable]; set => Aircraft.Instance.Variables[variable] = value; }
+
+    public void Run(double seconds, Action? perStep = null)
+    {
+        for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
+        {
+            perStep?.Invoke();
+            Aircraft.Step(Dt);
+        }
+    }
+
+    /// <summary>Distance travelled from the airport origin along the ground, m.</summary>
+    public double DistanceFromOrigin => World.Frame.EcefToLocal(Aircraft.State.PositionEcef) is var p
+        ? Math.Sqrt(p.X * p.X + p.Y * p.Y)
+        : 0;
+
+    // ---- Simple autopilot (PD pitch, altitude/VS outer loop, PI speed, auto stab trim) ----
+    private double _speedIntegral;
+
+    public void HoldAltitudeAndSpeed(double altitudeM, double iasKt, bool autoThrottle = true, double maxPitchDeg = 15)
+    {
+        double h = this["airdata.altitude_msl_m"];
+        double vsMps = this["airdata.vs_fpm"] / 196.85;
+        double targetVs = Math.Clamp((altitudeM - h) * 0.08, -10, 10);
+        double targetPitch = Math.Clamp(this["attitude.pitch_deg"] + (targetVs - vsMps) * 0.6, -10, maxPitchDeg);
+        HoldPitch(targetPitch);
+        if (autoThrottle)
+        {
+            double err = iasKt - this["airdata.ias_kt"];
+            _speedIntegral = Math.Clamp(_speedIntegral + err * Dt * 0.01, -1, 1);
+            double thr = Math.Clamp(0.6 + 0.04 * err + _speedIntegral, 0, 1);
+            this["controls.throttle.1"] = thr;
+            this["controls.throttle.2"] = thr;
+        }
+    }
+
+    public void HoldPitch(double targetPitchDeg)
+    {
+        double pitchErr = targetPitchDeg - this["attitude.pitch_deg"];
+        double q = this["motion.q_dps"];
+        double cmd = Math.Clamp(0.08 * pitchErr - 0.15 * q, -1, 1);
+        this["controls.pitch"] = cmd;
+        // Auto trim: run the stabiliser so the column returns to neutral (as the 737 autopilot does).
+        this["controls.stab_trim"] = Math.Clamp(this["controls.stab_trim"] + cmd * 0.25 * Dt, 0, 17);
+        // Wings level.
+        double roll = this["attitude.roll_deg"];
+        this["controls.roll"] = Math.Clamp(-0.05 * roll - 0.08 * this["motion.p_dps"], -1, 1);
+    }
+
+    public void Dispose() => Aircraft.Dispose();
+}

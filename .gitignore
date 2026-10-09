@@ -1,0 +1,23 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+Content/bin/
+Content/obj/
+screenshots/
+*.DotSettings.user
+assets/**/work/
+
+# Third-party reference sources (cloned separately, never part of this repository)
+references/
+assets/aircraft/aircraft-large-files/
+
+# Python bytecode from the Blender pipeline
+__pycache__/
+*.pyc
+
+# Source art with unknown licence (kept locally, not redistributed): see assets/aircraft/b737/source/CREDITS.md
+assets/aircraft/b737/source/boeing_737.blend
