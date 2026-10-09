@@ -108,23 +108,60 @@
       "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.29, "tsfcMach": 0.42,
       "idleFuelFlow": 300, "spoolInertia": 100, "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2" },
 
+    // ---- Landing gear --------------------------------------------------------------------------------
+    // Geometry: wheelbase/track from the Boeing APD (docs/research/02 §3.6), contact = bottom of the unloaded
+    // tyre with the strut fully extended (validated by the 11.0° tail-strike attitude, struts extended).
+    // Oleo struts [est]: no NG/MAX data is public (stroke 0.36 m is the 737-200 value). Main air spring after
+    // Currey's rules (static ≈ 70–80 % of the stroke, extended:static pressure ≈ 1:3, so touchdowns break out
+    // softly): static stroke ≈ 0.25 m at 67 t and ≈ 0.28 m at MTOW, close to the strut compression drawn in the
+    // 3D model (modelCompression). Checked with a virtual 25.473/25.723 drop test (MLW/2 per leg, lift = weight):
+    // 10 ft/s → ≈2.5 g at the CG, ≈0.31 m stroke, efficiency ≈0.83, no bottoming; 12 ft/s → no failure.
+    // limitLoad = ground load of the 10 ft/s limit landing; the leg collapses above 1.5× (25.303), i.e. at a
+    // ≈14 ft/s arrival. sideUltimateLoad: 25.485 side load (0.8 × the vertical reaction at ~MLW/2) × 1.5 [est].
+    // Tyres: nose 27x7.75R15 at 185 psi, main H44.5x16.5R21 at 207 psi (Boeing APD); main loaded radius
+    // ≈0.50 m (≈0.065 m deflection at ~150 kN) gives ≈2.2 MN/m [est]. Wheel spacing ±0.43 m main, ±0.25 m
+    // nose; spin inertia ≈30 kg·m² main (tyre ≈20 + wheel ≈5 + rotors), ≈4 nose [est]. Brakes and anti-skid: 737-class estimates, see BrakeDefinition / AntiSkidDefinition and
+    // docs/research/04 §4.4–4.6.
+    // Steering: tiller ±78°, pedals ±7° (APD/FCOM); mechanical linkage, no speed schedule on the 737.
     { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-4.05, 0, 3.91],
-      "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
-      "modelCompression": 0.18, "tyreRadius": 0.343, "rollingFriction": 0.015, "peakFriction": 0.75, "peakSlipAngle": 7,
+      "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "polytropicExponent": 1.2,
+      "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
+      "modelCompression": 0.18, "unsprungMass": 90,
+      "wheels": [ { "y": -0.25 }, { "y": 0.25 } ],
+      "tyre": { "radius": 0.343, "rollingRadius": 0.33, "verticalStiffness": 1.0e6, "rimDeflection": 0.09,
+                "pressurePsi": 185, "inertia": 4, "relaxationLongitudinal": 0.25, "relaxationLateral": 0.4,
+                "bearingTorque": 20 },
       "tillerVar": "controls.tiller", "pedalVar": "controls.yaw", "tillerAngle": 78, "pedalAngle": 7, "steeringRate": 20,
-      "dragArea": 0.4 },
+      "dragArea": 0.4, "retractionTorque": 300, "limitLoad": 200000, "sideUltimateLoad": 150000 },
     { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-19.745, -2.86, 3.98],
-      "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
-      "modelCompression": 0.20, "tyreRadius": 0.565, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
-      "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
+      "stroke": 0.36, "gasLength": 0.40, "extendedForce": 101000, "polytropicExponent": 1.1,
+      "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
+      "modelCompression": 0.20, "unsprungMass": 520,
+      "wheels": [ { "y": -0.43 }, { "y": 0.43 } ],
+      "tyre": { "radius": 0.565, "rollingRadius": 0.54, "verticalStiffness": 2.2e6, "rimDeflection": 0.18,
+                "pressurePsi": 207, "inertia": 30 },
+      "brake": { "maxTorque": 47000 },
+      "antiSkid": { "targetSlip": 0.10 },
+      "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000 },
     { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-19.745, 2.86, 3.98],
-      "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
-      "modelCompression": 0.20, "tyreRadius": 0.565, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
-      "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
+      "stroke": 0.36, "gasLength": 0.40, "extendedForce": 101000, "polytropicExponent": 1.1,
+      "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
+      "modelCompression": 0.20, "unsprungMass": 520,
+      "wheels": [ { "y": -0.43 }, { "y": 0.43 } ],
+      "tyre": { "radius": 0.565, "rollingRadius": 0.54, "verticalStiffness": 2.2e6, "rimDeflection": 0.18,
+                "pressurePsi": 207, "inertia": 30 },
+      "brake": { "maxTorque": 47000 },
+      "antiSkid": { "targetSlip": 0.10 },
+      "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000 },
 
     {
       "type": "contact.points",
       "name": "airframe",
+      // Touchdown report and hard-landing damage (14 CFR 25.473 / 25.723): MLW 69 308 kg, MTOW 82 644 kg (APD).
+      "touchdown": { "mainGear": ["gear.main.L", "gear.main.R"], "referencePoint": [-19.745, 0, 3.98],
+                     "designLandingMass": 69308, "designTakeoffMass": 82644, "hardLandingLoadFactor": 2.0 },
       "points": [
         { "name": "tail",        "position": [-31.0, 0, 1.81],     "damageSpeed": 0.2, "crashSpeed": 6 },
         { "name": "nose",        "position": [-1.0, 0, 1.0],       "damageSpeed": 0.5, "crashSpeed": 4 },
