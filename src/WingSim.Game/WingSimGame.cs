@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using WingSim.Aircraft.FlightModel;
 using WingSim.Aircraft.Packages;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
@@ -136,22 +137,14 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         {
             case "approach":
             {
-                // 10 NM final, 3° glide path, flaps 30, gear down, ~145 kt.
+                // 10 NM final on a 3° glide path, flaps 30, gear down, 145 KCAS — trimmed hands-off.
                 var p = Offset(threshold, -18_520, 3 * Math.PI / 180 * 18_520 + FieldElevation);
-                _aircraft.PlaceInAir(p, _runway.Heading, 145 * Units.KnotsToMps, -0.5 * Math.PI / 180, 55);
                 v["controls.flaps.lever"] = 7;
-                v["controls.gear.lever"] = 1;
-                v["gear.position"] = 1;
-                v["surfaces.flap.L.deg"] = v["surfaces.flap.R.deg"] = 30;
-                v["surfaces.slat.L.pct"] = v["surfaces.slat.R.pct"] = 100;
-                v["controls.stab_trim"] = 6.5;
-                v["controls.throttle.1"] = v["controls.throttle.2"] = 0.55;
+                Report(_aircraft.PlaceInAir(p, _runway.Heading, TrimSpeed.Kcas(145), -3 * Math.PI / 180, gearDown: true));
                 break;
             }
             case "cruise":
-                _aircraft.PlaceInAir(threshold with { Height = 10_668 }, _runway.Heading, 231, 2.2 * Math.PI / 180, 86);
-                v["controls.stab_trim"] = 4.6;
-                v["controls.throttle.1"] = v["controls.throttle.2"] = 0.84;
+                Report(_aircraft.PlaceInAir(threshold with { Height = 10_668 }, _runway.Heading, TrimSpeed.FromMach(0.78)));
                 break;
             default:
                 _aircraft.PlaceOnGround(Offset(threshold, 120, 0), _runway.Heading);
@@ -159,6 +152,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
                 v["controls.stab_trim"] = 5.5;
                 break;
         }
+    }
+
+    private static void Report(TrimResult result)
+    {
+        if (!result.Converged)
+            Console.WriteLine($"Trim did not converge: {result}");
     }
 
     /// <summary>Point <paramref name="along"/> metres down the runway centre line from the threshold.</summary>
