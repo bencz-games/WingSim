@@ -59,6 +59,10 @@ public sealed class TurbofanDefinition
     /// <summary>Low-pressure spool polar moment of inertia, kg·m² (gyroscopic coupling).</summary>
     public double SpoolInertia { get; set; } = 30;
 
+    /// <summary>Windmilling: N1 per unit Mach with the engine flamed out, and the drag area of a windmilling fan, m².</summary>
+    public double WindmillN1PerMach { get; set; } = 32;
+    public double WindmillDragArea { get; set; } = 0.6;
+
     public string ThrottleVar { get; set; } = "";
     public string ReverserVar { get; set; } = "";
 }
@@ -77,7 +81,8 @@ public sealed class TurbofanComponent : FlightComponent
     private readonly Vec3d _direction;
     private VariableBus _bus = null!;
     private VarHandle _throttle, _reverseLever;
-    private VarHandle _outN1, _outN1Rpm, _outN2, _outThrust, _outFf, _outEgt, _outReverser;
+    private VarHandle _outN1, _outN1Rpm, _outN2, _outThrust, _outFf, _outEgt, _outReverser, _outRunning;
+    private bool _running = true;
 
     private double _n1;
     private double _reverser; // 0..1 sleeve position
@@ -111,6 +116,7 @@ public sealed class TurbofanComponent : FlightComponent
         _outFf = bus.Register(p + "ff_kgph", "kg/h", 0, Name);
         _outEgt = bus.Register(p + "egt_c", "°C", 0, Name);
         _outReverser = bus.Register(p + "reverser_pct", "%", 0, Name);
+        _outRunning = bus.Register(p + "running", "bool", 1, Name, "Combustion running (false after flame-out)");
     }
 
     /// <summary>Instantly sets N1 (initial conditions: engines already running at a power setting).</summary>
@@ -119,6 +125,21 @@ public sealed class TurbofanComponent : FlightComponent
     public override void PreStep(StepContext env, in RigidBodyState state)
     {
         double dt = env.Dt;
+        var air = env.Air;
+        double mach = env.TrueAirspeed / air.SpeedOfSound;
+        if (!env.FuelAvailable)
+            _running = false; // fuel starvation → flame-out (restart logic comes with the engine state machine)
+
+        if (!_running)
+        {
+            // Windmilling: the ram air keeps the fan turning slowly and the fan disc produces drag.
+            double windmill = _def.WindmillN1PerMach * mach;
+            _n1 = MathUtil.FirstOrderLag(_n1, windmill, 4.0, dt);
+            _thrust = -0.5 * air.Density * env.TrueAirspeed * env.TrueAirspeed * _def.WindmillDragArea;
+            _fuelFlow = 0;
+            return;
+        }
+
         double idle = _def.IdleN1 + _def.IdleN1PerTenKm * Math.Clamp(env.AltitudeMsl / 10_000, 0, 1.3);
 
         // Reverser sleeves: commanded by the reverse thrust lever.
@@ -136,9 +157,7 @@ public sealed class TurbofanComponent : FlightComponent
         _n1 = MathUtil.FirstOrderLag(_n1, target, tau, dt);
         _n1 = Math.Max(_n1, idle * 0.98);
 
-        // Thrust at this flight condition.
-        var air = env.Air;
-        double mach = state.VelocityBody.Length / air.SpeedOfSound;
+        // Thrust at this flight condition (Mach from the true airspeed, not the ground speed).
         double sigma = air.DensityRatio;
         double lapse = Math.Pow(sigma, _def.DensityExponent) * Math.Max(0.1, 1 - _def.MachLinear * mach + _def.MachQuadratic * mach * mach);
         double n = _n1 / 100;
@@ -164,6 +183,7 @@ public sealed class TurbofanComponent : FlightComponent
         _bus[_outFf] = _fuelFlow * 3600;
         _bus[_outEgt] = env.Air.Temperature - 273.15 + 300 + 5.2 * _n1;
         _bus[_outReverser] = _reverser * 100;
+        _bus[_outRunning] = _running ? 1 : 0;
     }
 
     /// <summary>Core speed follows the fan: ~60 % N2 at ground idle, ~98 % at takeoff.</summary>

@@ -113,23 +113,31 @@ public sealed class MassModel
         _bus[_outFuel] = TotalFuel;
     }
 
+    /// <summary>Recomputes mass, CG and inertia (allocation-free: runs during flight as fuel burns).</summary>
     private void Rebuild()
     {
-        var items = new List<(double Mass, Vec3d Position)>
+        var emptyCg = FlightComponent.Vec(_def.EmptyCg);
+        double mass = _def.EmptyMass;
+        var moment = emptyCg * _def.EmptyMass;
+        for (int i = 0; i < _payload.Length; i++)
         {
-            (_def.EmptyMass, FlightComponent.Vec(_def.EmptyCg)),
-        };
-        items.AddRange(_def.Payload.Select((p, i) => (_payload[i], FlightComponent.Vec(p.Position))));
-        items.AddRange(_def.Tanks.Select((t, i) => (_fuel[i], FlightComponent.Vec(t.Position))));
-
-        double mass = items.Sum(x => x.Mass);
-        var cg = items.Aggregate(Vec3d.Zero, (acc, x) => acc + x.Position * x.Mass) / mass;
+            mass += _payload[i];
+            moment += FlightComponent.Vec(_def.Payload[i].Position) * _payload[i];
+        }
+        for (int i = 0; i < _fuel.Length; i++)
+        {
+            mass += _fuel[i];
+            moment += FlightComponent.Vec(_def.Tanks[i].Position) * _fuel[i];
+        }
+        var cg = moment / mass;
 
         var e = _def.EmptyInertia;
         var inertia = new Mat3d(e[0], 0, -e[3], 0, e[1], 0, -e[3], 0, e[2])
-                      + Mat3d.PointMassInertia(_def.EmptyMass, FlightComponent.Vec(_def.EmptyCg) - cg);
-        for (int i = 1; i < items.Count; i++)
-            inertia += Mat3d.PointMassInertia(items[i].Mass, items[i].Position - cg);
+                      + Mat3d.PointMassInertia(_def.EmptyMass, emptyCg - cg);
+        for (int i = 0; i < _payload.Length; i++)
+            inertia += Mat3d.PointMassInertia(_payload[i], FlightComponent.Vec(_def.Payload[i].Position) - cg);
+        for (int i = 0; i < _fuel.Length; i++)
+            inertia += Mat3d.PointMassInertia(_fuel[i], FlightComponent.Vec(_def.Tanks[i].Position) - cg);
 
         Properties = new MassProperties(mass, inertia);
         Cg = cg;

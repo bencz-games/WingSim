@@ -115,6 +115,7 @@ public sealed class AircraftFlightModel : IForceModel
         _step.WindNed = Wind.VelocityNed(geo.Height, groundBelow.HeightAboveGround);
         _step.Cg = Mass.Cg;
         _step.Mass = Mass.Properties.Mass;
+        _step.TrueAirspeed = (state.VelocityEcef - _step.NedToEcef.Rotate(_step.WindNed)).Length;
         _step.Ground = Ground;
         foreach (var c in _components)
             c.PreStep(_step, state);
@@ -151,6 +152,7 @@ public sealed class AircraftFlightModel : IForceModel
         foreach (var c in _components)
             fuelFlow += c.FuelFlow;
         Mass.Burn(fuelFlow * dt);
+        _step.FuelAvailable = Mass.TotalFuel > 0.01;
 
         foreach (var c in _components)
             c.PostStep(_step, state);

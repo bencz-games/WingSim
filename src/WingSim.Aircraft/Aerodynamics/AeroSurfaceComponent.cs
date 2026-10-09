@@ -183,7 +183,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
         // Downwash with transport lag (the source of the classic Cmα̇ damping).
         if (_downwashSource is not null)
         {
-            double speed = Math.Max(state.VelocityBody.Length, 1.0);
+            double speed = Math.Max(env.TrueAirspeed, 1.0);
             double distance = Math.Abs(_downwashSource.Centroid.X - _centroid.X);
             _epsilonTarget = _def.Downwash!.Factor * 2 * _downwashSource.LiftCoefficient / (Math.PI * _downwashSource.AspectRatioValue) * phi;
             _downwashLag = distance / speed;

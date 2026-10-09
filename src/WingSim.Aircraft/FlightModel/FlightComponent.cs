@@ -27,6 +27,12 @@ public sealed class StepContext
 
     public double Mass { get; internal set; }
     public IGroundProvider Ground { get; internal set; } = null!;
+
+    /// <summary>True airspeed of the CG (velocity relative to the air mass), m/s.</summary>
+    public double TrueAirspeed { get; internal set; }
+
+    /// <summary>False once every tank is empty: engines flame out.</summary>
+    public bool FuelAvailable { get; internal set; } = true;
 }
 
 /// <summary>Everything a component needs to compute its loads for one integrator stage.</summary>
