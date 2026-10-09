@@ -1,4 +1,4 @@
-"""Shared helpers for the WingSim Blender asset pipeline (run inside Blender: `blender -b --python ...`).
+"""Scene and object helpers shared by every WingSim aircraft pipeline (run inside Blender).
 
 Model space convention used by every WingSim aircraft model (Blender axes):
   * origin  : nose tip, on the fuselage centre line
@@ -32,6 +32,10 @@ def world_bounds(objs):
 
 def object_bounds(o):
     return world_bounds([o])
+
+
+def world_verts(objs):
+    return [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
 
 
 def bake_transforms_and_flatten():
@@ -129,3 +133,20 @@ def set_origin(obj, point):
     offset = mathutils.Vector(point) - obj.matrix_world.translation
     obj.data.transform(mathutils.Matrix.Translation(-offset))
     obj.matrix_world.translation += offset
+
+
+def new_empty(name, parent=None, location=(0, 0, 0)):
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.location = location
+    if parent is not None:
+        parent_keep_transform(e, parent)
+    return e
+
+
+def apply_hierarchy(parts, hierarchy, root):
+    """Parents every part to `hierarchy[name]` (another part or the root), keeping world transforms."""
+    for child, parent in hierarchy.items():
+        if child not in parts:
+            continue
+        parent_keep_transform(parts[child], parts.get(parent, root))
