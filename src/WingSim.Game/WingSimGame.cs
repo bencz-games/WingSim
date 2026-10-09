@@ -47,7 +47,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private AircraftEntity _aircraft = null!;
     private ModelData _model = null!;
     private ModelInstance _instance = null!;
-    private PackageAnimator _animator = null!;
+    private PackageAnimator? _animator;
+    private AircraftPose? _viewerPose; // --model: fixed pose, no physics
     private ModelRenderer _modelRenderer = null!;
     private FrameRenderer _frame = null!;
     private SkyLighting _skyLighting = null!;
@@ -108,9 +109,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
 
-        _model = GltfModelLoader.Load(GraphicsDevice, package.ModelPath);
+        _model = GltfModelLoader.Load(GraphicsDevice, _options.ModelPath ?? package.ModelPath);
         _instance = new ModelInstance(_model);
-        _animator = new PackageAnimator(_instance, package.Animations, _aircraft.Instance.Variables);
+        if (_options.ModelPath is null)
+            _animator = new PackageAnimator(_instance, package.Animations, _aircraft.Instance.Variables);
+        else
+            _viewerPose = ViewerPose();
 
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
@@ -152,7 +156,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             orbit.Orbit.Distance = o.Distance;
         }
         _cameras = [new ChaseCamera(), new TailCamera(), new CockpitCamera(new Vec3d(-3.3, -0.55, -0.6)), orbit];
-        _camera = _options.Orbit is not null ? Array.IndexOf(_cameras, orbit) : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
+        _camera = _options.Orbit is not null || _viewerPose is not null ? Array.IndexOf(_cameras, orbit) : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
         if (_camera < 0) _camera = 0;
         UpdatePose();
     }
@@ -205,6 +209,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _hud.Dispose();
         _skyLighting.Dispose();
         _frame.Dispose();
+        _modelRenderer.Dispose();
         _clouds?.Dispose();
     }
 
@@ -234,20 +239,39 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 
         if (!_paused)
             _utc = _utc.AddSeconds(dt);
-        int steps = _clock.Accumulate(dt, _paused ? 0 : 1);
+        int steps = _clock.Accumulate(dt, _paused || _viewerPose is not null ? 0 : 1);
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
         _aircraft.Frame(dt);
 
         UpdatePose();
         _cameras[_camera].Update(_pose, dt);
-        _animator.Apply(_paused ? 0 : dt);
+        _animator?.Apply(_paused ? 0 : dt);
         _instance.UpdateTransforms();
         base.Update(gameTime);
     }
 
+    /// <summary>
+    /// <c>--model</c>: the glb stands level on the runway heading, its bounding-box centre as the pivot
+    /// (the orbit camera's target) and its lowest point on the ground.
+    /// </summary>
+    private AircraftPose ViewerPose()
+    {
+        var b = _model.Bounds;
+        var centre = (b.Min + b.Max) * 0.5f;
+        var centreBody = Vector3.Transform(centre, Frames.ModelToBody);
+        var position = Offset(_runway.Threshold, 120, FieldElevation + centre.Y - b.Min.Y);
+        var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(position, 0, 0, _runway.Heading, Vec3d.Zero);
+        return new AircraftPose(_space.ToRender(state.PositionEcef), _space.BodyToRender(state.BodyToEcef), new Vec3d(centreBody.X, centreBody.Y, centreBody.Z));
+    }
+
     private void UpdatePose()
     {
+        if (_viewerPose is { } viewer)
+        {
+            _pose = viewer;
+            return;
+        }
         // Interpolate between the last two physics states for smooth motion at any frame rate.
         double a = _clock.Alpha;
         var prev = _aircraft.PreviousState;

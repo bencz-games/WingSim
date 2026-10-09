@@ -45,6 +45,12 @@ public sealed class CommandLineOptions
     /// <summary>Hide the debug HUD (clean screenshots).</summary>
     public bool NoHud { get; private set; }
 
+    /// <summary>
+    /// Model viewer: renders this .glb standing on the runway (orbit camera, no physics, no animation)
+    /// instead of the aircraft package's model. For checking assets and materials.
+    /// </summary>
+    public string? ModelPath { get; private set; }
+
     public static CommandLineOptions Parse(string[] args)
     {
         var o = new CommandLineOptions();
@@ -89,6 +95,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
+                case "--model": o.ModelPath = Next(); break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

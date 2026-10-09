@@ -1,26 +1,53 @@
+using System.Collections.Concurrent;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SharpGLTF.Schema2;
 using XnaMatrix = Microsoft.Xna.Framework.Matrix;
+using XnaVector2 = Microsoft.Xna.Framework.Vector2;
 using XnaVector3 = Microsoft.Xna.Framework.Vector3;
 using XnaVector4 = Microsoft.Xna.Framework.Vector4;
 
 namespace WingSim.Engine.Graphics.Models;
 
+/// <summary>Options for <see cref="GltfModelLoader.Load"/>.</summary>
+public sealed record GltfLoadOptions
+{
+    /// <summary>
+    /// Luminance, cd/m², of a glTF emissive value of 1 (factor × texture × KHR_materials_emissive_strength).
+    /// glTF leaves emissive unitless; the HDR pipeline is photometric, so the loader fixes the scale. The
+    /// default puts an emissive of 1 at the luminance of a backlit cabin window or an instrument display
+    /// (a few hundred cd/m²): invisible against a sunlit fuselage (~10⁴ cd/m²), glowing at dusk and night.
+    /// Use KHR_materials_emissive_strength in the asset for brighter emitters (landing lights, strobes).
+    /// </summary>
+    public float EmissiveLuminance { get; init; } = 500f;
+
+    public static GltfLoadOptions Default { get; } = new();
+}
+
 /// <summary>
 /// Loads glTF 2.0 (.glb/.gltf) at runtime — no content pipeline — so packages keep their node names,
-/// skins and extras and can be hot-reloaded. Supports the subset WingSim models use: triangles,
-/// positions, normals, one skin influence set, metallic-roughness factors.
+/// skins and extras and can be hot-reloaded. Supports triangles with positions, normals, tangents, two UV
+/// sets and one skin influence set, and the full metallic-roughness material (baseColor, metallicRoughness,
+/// normal, occlusion and emissive textures, alpha modes, double-sided, KHR_texture_transform,
+/// KHR_materials_emissive_strength), plus the package's <c>materials.json</c> overrides next to the model
+/// (loose textures by suffix, ORM packing, parallax height maps; see <see cref="MaterialOverrides"/>).
+/// The GPU-independent work (material extraction, tangent generation, image decoding and mip chains) lives
+/// in <see cref="GltfMaterialReader"/>, <see cref="GltfGeometryReader"/> and <see cref="MipChainBuilder"/>;
+/// images are decoded and filtered in parallel, then uploaded once and shared by every material using them.
 /// </summary>
 public static class GltfModelLoader
 {
-    public static ModelData Load(GraphicsDevice device, string path)
+    public static ModelData Load(GraphicsDevice device, string path, GltfLoadOptions? options = null)
     {
+        options ??= GltfLoadOptions.Default;
         var root = ModelRoot.Load(path);
 
-        var materials = root.LogicalMaterials.Select(ToMaterial).ToList();
-        if (materials.Count == 0)
-            materials.Add(new ModelMaterial { Name = "default" });
+        var descriptions = root.LogicalMaterials.Select(GltfMaterialReader.Read).ToList();
+        ApplyOverrides(path, descriptions);
+
+        var textures = LoadTextures(device, root, descriptions);
+        var materials = descriptions.Select(d => ToMaterial(d, textures, options)).ToList();
+        int defaultMaterial = -1;
 
         var nodes = root.LogicalNodes.Select(n => new ModelNode
         {
@@ -65,11 +92,26 @@ public static class GltfModelLoader
             {
                 if (p.DrawPrimitiveType != SharpGLTF.Schema2.PrimitiveType.TRIANGLES)
                     continue;
-                prims.Add(BuildPrimitive(device, p, placement, bounds));
+                int material = p.Material?.LogicalIndex ?? -1;
+                if (material < 0)
+                {
+                    // glTF: primitives without a material use the default (white, metallic 1, roughness 1).
+                    if (defaultMaterial < 0)
+                    {
+                        defaultMaterial = materials.Count;
+                        materials.Add(ToMaterial(MaterialDescription.Default, textures, options));
+                        descriptions.Add(MaterialDescription.Default);
+                    }
+                    material = defaultMaterial;
+                }
+                int normalTexCoord = descriptions[material].NormalTexture?.TexCoord ?? -1;
+                var geometry = GltfGeometryReader.Read(p, normalTexCoord);
+                prims.Add(BuildPrimitive(device, geometry, material, placement, bounds));
             }
             meshes.Add(new ModelMesh { Name = mesh.Name ?? $"mesh{mesh.LogicalIndex}", Primitives = prims });
         }
 
+        var (opaque, transparent) = BuildDrawLists(nodes, meshes, materials);
         return new ModelData
         {
             Nodes = nodes,
@@ -78,55 +120,146 @@ public static class GltfModelLoader
             Skins = skins,
             TraversalOrder = order,
             Bounds = new BoundingBox(bounds.Min, bounds.Max),
+            Textures = textures.Values.Distinct().ToList(),
+            OpaqueDraws = opaque,
+            TransparentDraws = transparent,
         };
     }
 
-    private static ModelPrimitive BuildPrimitive(GraphicsDevice device, MeshPrimitive p, VertexPlacement placement, BoundsAccumulator bounds)
+    /// <summary>Applies <c>materials.json</c> next to the model (package overrides), if present.</summary>
+    private static void ApplyOverrides(string path, List<MaterialDescription> descriptions)
     {
-        var positions = p.GetVertexAccessor("POSITION").AsVector3Array();
-        var normalAccessor = p.GetVertexAccessor("NORMAL");
-        var jointsAccessor = p.GetVertexAccessor("JOINTS_0");
-        var weightsAccessor = p.GetVertexAccessor("WEIGHTS_0");
-        var indices = p.GetIndices();
-        int count = positions.Count;
-
-        var normals = normalAccessor?.AsVector3Array();
-        bool skinned = jointsAccessor is not null && weightsAccessor is not null;
-
-        VertexBuffer vb;
-        if (skinned)
+        var document = MaterialOverrides.LoadFor(path);
+        if (document is null)
+            return;
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var name = Path.GetFileName(path);
+        foreach (var (material, o) in document.Materials)
         {
-            var joints = jointsAccessor!.AsVector4Array();
-            var weights = weightsAccessor!.AsVector4Array();
-            var data = new VertexSkinned[count];
+            int index = descriptions.FindIndex(d => d.Name == material);
+            if (index < 0)
+            {
+                Console.WriteLine($"{MaterialOverrides.FileName} ({name}): no material named '{material}'.");
+                continue;
+            }
+            descriptions[index] = MaterialOverrides.Apply(descriptions[index], o, directory,
+                msg => Console.WriteLine($"{MaterialOverrides.FileName} ({name}), '{material}': {msg}"));
+        }
+    }
+
+    /// <summary>
+    /// Composes, decodes and mip-filters every (source, kind) the materials reference — in parallel, CPU
+    /// only — then uploads them on the calling (GL) thread. A source used both as colour and as data is
+    /// built twice, because its mips are filtered differently.
+    /// </summary>
+    private static Dictionary<(TextureSource Source, TextureKind Kind), Texture2D> LoadTextures(GraphicsDevice device, ModelRoot root, List<MaterialDescription> materials)
+    {
+        var wanted = materials.SelectMany(m => m.Textures()).Select(t => (t.Source, t.Kind)).Distinct().ToList();
+        var chains = new ConcurrentDictionary<(TextureSource, TextureKind), MipLevel[]>();
+        Parallel.ForEach(wanted, key =>
+        {
+            try
+            {
+                var top = TextureComposer.Compose(key.Source, i => root.LogicalImages[i].Content.Content.ToArray());
+                chains[key] = MipChainBuilder.Build(top, key.Kind);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or IOException or InvalidDataException)
+            {
+                Console.WriteLine($"Texture '{key.Source}' could not be loaded: {ex.Message}");
+            }
+        });
+
+        var textures = new Dictionary<(TextureSource, TextureKind), Texture2D>();
+        foreach (var key in wanted)
+        {
+            if (!chains.TryGetValue(key, out var levels))
+                continue;
+            var texture = new Texture2D(device, levels[0].Width, levels[0].Height, mipmap: true, SurfaceFormat.Color)
+            {
+                Name = $"{key.Source} ({key.Kind})",
+            };
+            for (int level = 0; level < levels.Length && level < texture.LevelCount; level++)
+                texture.SetData(level, null, levels[level].Rgba, 0, levels[level].Rgba.Length);
+            textures[key] = texture;
+        }
+        return textures;
+    }
+
+    private static ModelMaterial ToMaterial(MaterialDescription d, Dictionary<(TextureSource, TextureKind), Texture2D> textures, GltfLoadOptions options)
+    {
+        MaterialTexture? Bind(TextureReference? reference)
+        {
+            if (reference is not { } r || !textures.TryGetValue((r.Source, r.Kind), out var texture))
+                return null;
+            var (u, v) = r.Transform.Rows();
+            return new MaterialTexture(texture, MaterialSamplers.Get(r.WrapU, r.WrapV, r.Nearest), Math.Clamp(r.TexCoord, 0, 1))
+            {
+                TransformU = new XnaVector3(u.X, u.Y, u.Z),
+                TransformV = new XnaVector3(v.X, v.Y, v.Z),
+            };
+        }
+
+        var emissive = d.EmissiveFactor * options.EmissiveLuminance;
+        var height = Bind(d.HeightTexture);
+        return new ModelMaterial
+        {
+            Name = d.Name,
+            BaseColor = new XnaVector4(d.BaseColorFactor.X, d.BaseColorFactor.Y, d.BaseColorFactor.Z, d.BaseColorFactor.W),
+            Metallic = d.MetallicFactor,
+            Roughness = d.RoughnessFactor,
+            Emissive = new XnaVector3(emissive.X, emissive.Y, emissive.Z),
+            AlphaMode = d.AlphaMode,
+            AlphaCutoff = d.AlphaCutoff,
+            DoubleSided = d.DoubleSided,
+            NormalScale = d.NormalScale,
+            OcclusionStrength = d.OcclusionStrength,
+            BaseColorTexture = Bind(d.BaseColorTexture),
+            MetallicRoughnessTexture = Bind(d.MetallicRoughnessTexture),
+            NormalTexture = Bind(d.NormalTexture),
+            OcclusionTexture = Bind(d.OcclusionTexture),
+            EmissiveTexture = Bind(d.EmissiveTexture),
+            HeightTexture = height,
+            ParallaxScale = height is null ? 0f : d.ParallaxScale,
+            ParallaxSteps = d.ParallaxSteps,
+        };
+    }
+
+    private static ModelPrimitive BuildPrimitive(GraphicsDevice device, PrimitiveGeometry g, int material, VertexPlacement placement, BoundsAccumulator bounds)
+    {
+        int count = g.VertexCount;
+        VertexBuffer vb;
+        if (g.Skinned)
+        {
+            var data = new VertexModelSkinned[count];
             for (int i = 0; i < count; i++)
             {
-                var pos = ToXna(positions[i]);
-                var j = ToXna(joints[i]);
-                var w = ToXna(weights[i]);
+                var pos = ToXna(g.Positions[i]);
+                var j = ToXna(g.Joints![i]);
+                var w = ToXna(g.Weights![i]);
                 bounds.Add(placement.Skinned(pos, j, w));
-                data[i] = new VertexSkinned(pos, normals is null ? XnaVector3.Up : ToXna(normals[i]), j, w);
+                data[i] = new VertexModelSkinned(pos, ToXna(g.Normals[i]), ToXna(g.Tangents[i]), ToXna(g.TexCoords0[i]), ToXna(g.TexCoords1[i]), j, w);
             }
-            vb = new VertexBuffer(device, VertexSkinned.Declaration, count, BufferUsage.WriteOnly);
+            vb = new VertexBuffer(device, VertexModelSkinned.Declaration, count, BufferUsage.WriteOnly);
             vb.SetData(data);
         }
         else
         {
-            var data = new VertexPositionNormalPacked[count];
+            var data = new VertexModel[count];
             for (int i = 0; i < count; i++)
             {
-                var pos = ToXna(positions[i]);
+                var pos = ToXna(g.Positions[i]);
                 bounds.Add(XnaVector3.Transform(pos, placement.World));
-                data[i] = new VertexPositionNormalPacked(pos, normals is null ? XnaVector3.Up : ToXna(normals[i]));
+                data[i] = new VertexModel(pos, ToXna(g.Normals[i]), ToXna(g.Tangents[i]), ToXna(g.TexCoords0[i]), ToXna(g.TexCoords1[i]));
             }
-            vb = new VertexBuffer(device, VertexPositionNormalPacked.Declaration, count, BufferUsage.WriteOnly);
+            vb = new VertexBuffer(device, VertexModel.Declaration, count, BufferUsage.WriteOnly);
             vb.SetData(data);
         }
 
+        var indices = g.Indices;
         IndexBuffer ib;
         if (count <= ushort.MaxValue)
         {
-            var idx = new ushort[indices.Count];
+            var idx = new ushort[indices.Length];
             for (int i = 0; i < idx.Length; i++)
                 idx[i] = (ushort)indices[i];
             ib = new IndexBuffer(device, IndexElementSize.SixteenBits, idx.Length, BufferUsage.WriteOnly);
@@ -134,40 +267,34 @@ public static class GltfModelLoader
         }
         else
         {
-            var idx = new int[indices.Count];
-            for (int i = 0; i < idx.Length; i++)
-                idx[i] = (int)indices[i];
-            ib = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, idx.Length, BufferUsage.WriteOnly);
-            ib.SetData(idx);
+            ib = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
+            ib.SetData(indices);
         }
 
         return new ModelPrimitive
         {
             Vertices = vb,
             Indices = ib,
-            PrimitiveCount = indices.Count / 3,
-            Material = p.Material?.LogicalIndex ?? 0,
-            Skinned = skinned,
+            PrimitiveCount = indices.Length / 3,
+            Material = material,
+            Skinned = g.Skinned,
         };
     }
 
-    private static ModelMaterial ToMaterial(Material m)
+    /// <summary>Every (node, primitive) pair, split into opaque and blended lists and sorted by material.</summary>
+    private static (ModelDrawItem[] Opaque, ModelDrawItem[] Transparent) BuildDrawLists(List<ModelNode> nodes, List<ModelMesh> meshes, List<ModelMaterial> materials)
     {
-        var baseColor = m.FindChannel("BaseColor")?.Color ?? System.Numerics.Vector4.One;
-        var mr = m.FindChannel("MetallicRoughness");
-        float metallic = (float)(mr?.GetFactor("MetallicFactor") ?? 0f);
-        float roughness = (float)(mr?.GetFactor("RoughnessFactor") ?? 0.5f);
-        var emissive = m.FindChannel("Emissive")?.Color ?? System.Numerics.Vector4.Zero;
-        return new ModelMaterial
+        var opaque = new List<ModelDrawItem>();
+        var transparent = new List<ModelDrawItem>();
+        for (int n = 0; n < nodes.Count; n++)
         {
-            Name = m.Name ?? $"material{m.LogicalIndex}",
-            BaseColor = ToXna(baseColor),
-            Metallic = metallic,
-            Roughness = roughness,
-            Emissive = new XnaVector3(emissive.X, emissive.Y, emissive.Z),
-            AlphaBlend = m.Alpha == AlphaMode.BLEND,
-            DoubleSided = m.DoubleSided,
-        };
+            if (nodes[n].Mesh < 0)
+                continue;
+            foreach (var prim in meshes[nodes[n].Mesh].Primitives)
+                (materials[prim.Material].AlphaBlend ? transparent : opaque).Add(new ModelDrawItem(n, prim));
+        }
+        // Stable sort: within a material the node order (parents first in the file) is kept.
+        return (opaque.OrderBy(d => d.Primitive.Material).ToArray(), transparent.OrderBy(d => d.Primitive.Material).ToArray());
     }
 
     private static int[] ParentFirstOrder(List<ModelNode> nodes)
@@ -214,6 +341,7 @@ public static class GltfModelLoader
         }
     }
 
+    private static XnaVector2 ToXna(System.Numerics.Vector2 v) => new(v.X, v.Y);
     private static XnaVector3 ToXna(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
     private static XnaVector4 ToXna(System.Numerics.Vector4 v) => new(v.X, v.Y, v.Z, v.W);
 
@@ -222,4 +350,45 @@ public static class GltfModelLoader
         m.M21, m.M22, m.M23, m.M24,
         m.M31, m.M32, m.M33, m.M34,
         m.M41, m.M42, m.M43, m.M44);
+}
+
+/// <summary>
+/// Shared sampler states for material textures, one per (wrap U, wrap V, filter) combination. Minification
+/// is anisotropic (16×) with trilinear mips: aircraft skins are seen at grazing angles, where isotropic
+/// trilinear filtering smears panel lines and stencils.
+/// </summary>
+public static class MaterialSamplers
+{
+    public const int MaxAnisotropy = 16;
+    private static readonly Dictionary<(TextureWrap, TextureWrap, bool), SamplerState> Cache = [];
+
+    /// <summary>The default for untextured slots and procedural geometry.</summary>
+    public static SamplerState Default => Get(TextureWrap.Repeat, TextureWrap.Repeat, false);
+
+    public static SamplerState Get(TextureWrap u, TextureWrap v, bool nearest)
+    {
+        lock (Cache)
+        {
+            if (!Cache.TryGetValue((u, v, nearest), out var state))
+            {
+                state = new SamplerState
+                {
+                    Name = $"Material {u}/{v}{(nearest ? " point" : "")}",
+                    AddressU = ToAddress(u),
+                    AddressV = ToAddress(v),
+                    Filter = nearest ? TextureFilter.PointMipLinear : TextureFilter.Anisotropic,
+                    MaxAnisotropy = nearest ? 1 : MaxAnisotropy,
+                };
+                Cache[(u, v, nearest)] = state;
+            }
+            return state;
+        }
+    }
+
+    private static TextureAddressMode ToAddress(TextureWrap wrap) => wrap switch
+    {
+        TextureWrap.ClampToEdge => TextureAddressMode.Clamp,
+        TextureWrap.MirroredRepeat => TextureAddressMode.Mirror,
+        _ => TextureAddressMode.Wrap,
+    };
 }
