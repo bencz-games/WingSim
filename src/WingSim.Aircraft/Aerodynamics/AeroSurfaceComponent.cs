@@ -380,11 +380,11 @@ public sealed class AeroSurfaceComponent : FlightComponent
             for (int s = 0; s < _sep.Length; s++)
             {
                 double transit = _streamChord[s] / v;
-                double alphaDot = _alphaPrevValid ? Math.Clamp((_alphaRec[s] - _alphaPrev[s]) / dt, -3, 3) : 0;
+                double alphaDot = _alphaPrevValid && dt > 0 ? Math.Clamp((_alphaRec[s] - _alphaPrev[s]) / dt, -3, 3) : 0; // dt = 0: trim/derivative probes
                 double alphaEff = _alphaRec[s] - foil.SeparationDelay * transit * alphaDot;
                 double target = AirfoilModel.StaticSeparation(alphaEff, _alphaStall[s] - hyst * _sep[s], _alphaStallNeg[s] + hyst * _sep[s], width);
                 _sepTarget[s] = target;
-                _sep[s] = MathUtil.FirstOrderLag(_sep[s], target, Math.Clamp(foil.SeparationLag * transit, dt, 3.0), dt);
+                _sep[s] = MathUtil.FirstOrderLag(_sep[s], target, Math.Clamp(foil.SeparationLag * transit, Math.Min(dt, 3.0), 3.0), dt);
                 _alphaPrev[s] = _alphaRec[s];
             }
             _alphaPrevValid = true;
