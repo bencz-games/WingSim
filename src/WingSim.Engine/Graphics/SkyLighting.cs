@@ -1,107 +1,281 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Graphics.PackedVector;
+using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Celestial;
 
 namespace WingSim.Engine.Graphics;
 
 /// <summary>
-/// Turns the physical atmosphere model into GPU lighting: a small HDR sky radiance table
-/// (relative azimuth × elevation) shared by the sky and the aerial perspective, the sun colour after
-/// atmospheric extinction, hemispheric ambient terms and an eye-adaptation exposure.
-/// The table is refreshed only when the sun or the camera altitude changed noticeably.
+/// Turns the physical sky into GPU lighting, in photometric units: Sun, Moon and star directions from
+/// the ephemerides; the sky-view tables (Rayleigh + multiple scattering, Mie without phase) from
+/// <see cref="AtmosphericScattering"/>; extincted Sun/Moon illuminance; hemispheric ambient; the planar
+/// shadow factor; partial white balance; and the analytic pre-exposure that keeps the HDR target in
+/// fp16 range. Rebuilding the tables (~2 500 ray marches) runs on a worker thread whenever the Sun
+/// moved ~0.1° or the camera altitude changed; the GPU keeps the previous table meanwhile.
 /// </summary>
 public sealed class SkyLighting : IDisposable
 {
-    public const int Columns = 8;   // relative azimuth 0..π
-    public const int Rows = 16;     // s = sqrt((elevation + 10°) / 100°)
+    /// <summary>Sky-view table size: azimuth from the Sun (0..π) × zenith angle (non-linear about the horizon).</summary>
+    public const int LutWidth = 32, LutHeight = 64;
+
+    /// <summary>Broadband albedo of the surroundings for the ground-bounce ambient (grass/asphalt, visible band).</summary>
+    public const double GroundAlbedo = 0.12;
+
+    // Moonlit sky: zenith radiance per lux of lunar illuminance (~0.03 sr⁻¹, the same ratio as daylight:
+    // 5 kcd/m² for ~130 klux), with a Rayleigh-blue tint. A stand-in until the sky table is also
+    // evaluated with the Moon as the source.
+    private const double MoonSkyRadiancePerLux = 0.03;
 
     private readonly AtmosphericScattering _atmosphere = new();
-    private readonly Texture2D _lut;
-    private readonly HalfVector4[] _data = new HalfVector4[Columns * Rows];
-    private double _lastElevation = double.NaN, _lastAltitude = double.NaN;
-    private double _exposure = 1.0;
-    private Vector3 _sunColor, _skyAmbient, _groundAmbient;
+    private readonly Texture2D _lutRayleigh, _lutMie;
+    private readonly Thread _worker;
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly object _gate = new();
+    private LutBuild _front = new(), _back = new();
+    private bool _workerBusy, _resultReady, _initialised;
+    private double _requestElevation, _requestAltitude;
+    private volatile bool _disposed;
+
+    private static readonly Rgb MoonlightColor = Colorimetry.BlackbodyColor(4100);    // reflected sunlight, slightly reddened by regolith
+    private static readonly Rgb NightSkyColor = Normalise(new Rgb(0.9, 1.0, 1.1));
+    private static readonly Rgb MoonSkyColor = Normalise(new Rgb(0.45, 0.75, 1.5));
 
     public SkyLighting(GraphicsDevice device)
     {
-        _lut = new Texture2D(device, Columns, Rows, false, SurfaceFormat.HalfVector4);
+        _lutRayleigh = new Texture2D(device, LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
+        _lutMie = new Texture2D(device, LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
+        _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "Sky tables", Priority = ThreadPriority.BelowNormal };
+        _worker.Start();
     }
 
-    public Texture2D Lut => _lut;
     public AtmosphericScattering Atmosphere => _atmosphere;
 
-    /// <summary>Exposure compensation applied on top of eye adaptation (EV-like multiplier).</summary>
-    public double ExposureBias { get; set; } = 1.0;
+    /// <summary>Elevation of the Sun at the camera (refracted), rad.</summary>
+    public double SunElevation { get; private set; }
 
-    /// <summary>Night sky radiance floor (airglow, starlight) and a hint of moonlight.</summary>
-    public Vector3 NightAmbient { get; set; } = new(0.0012f, 0.0016f, 0.0028f);
+    /// <summary>The Moon at the camera (topocentric).</summary>
+    public MoonState Moon { get; private set; }
 
-    public void Update(RenderContext ctx, Vector3 sunDirection, double cameraAltitude, double dt)
+    /// <summary>
+    /// Computes this frame's sky for the camera in <paramref name="ctx"/> at <paramref name="utc"/> and
+    /// writes every lighting value (already pre-exposed) into <paramref name="ctx"/>.
+    /// </summary>
+    public void Update(RenderContext ctx, DateTime utc, RenderSpace space)
     {
-        double elevation = Math.Asin(Math.Clamp(sunDirection.Y, -1f, 1f));
-        bool changed = double.IsNaN(_lastElevation)
-                       || Math.Abs(elevation - _lastElevation) > 0.15 * MathUtil.DegToRad
-                       || Math.Abs(cameraAltitude - _lastAltitude) > Math.Max(150, cameraAltitude * 0.05);
-        if (changed)
-        {
-            Rebuild(elevation, cameraAltitude);
-            _lastElevation = elevation;
-            _lastAltitude = cameraAltitude;
-        }
+        // Camera on the Earth (render = east, up, south → ENU = (x, −z, y)).
+        var cp = ctx.CameraPosition;
+        var cameraEcef = space.Anchor.LocalToEcef(new Vec3d(cp.X, -cp.Z, cp.Y));
+        var geo = Wgs84.EcefToGeodetic(cameraEcef);
+        double altitude = Math.Max(geo.Height, 0);
+        var up = new Vec3d(Math.Cos(geo.Latitude) * Math.Cos(geo.Longitude), Math.Cos(geo.Latitude) * Math.Sin(geo.Longitude), Math.Sin(geo.Latitude));
 
-        // Eye adaptation: aim the scene "key" (ambient + sun on a horizontal surface) at mid-grey.
-        double key = Luminance(_skyAmbient) + 0.15 * Luminance(_sunColor) * Math.Max(0, Math.Sin(elevation)) + 1e-4;
-        double target = Math.Clamp(0.55 / key, 0.5, 60) * ExposureBias;
-        _exposure = MathUtil.FirstOrderLag(_exposure, target, 1.5, dt > 0 ? dt : 1.0);
+        // Ephemerides.
+        var sun = SunPosition.Compute(utc, geo.Latitude, geo.Longitude);
+        SunElevation = sun.Elevation;
+        var sunEcef = Wgs84.NedToEcef(geo.Latitude, geo.Longitude).Rotate(sun.DirectionNed);
+        var moon = MoonPosition.Compute(utc, cameraEcef, sunEcef);
+        Moon = moon;
+        double moonGeometric = Math.Asin(Math.Clamp(Vec3d.Dot(moon.DirectionEcef, up), -1, 1));
+        double moonElevation = moonGeometric + SunPosition.Refraction(moonGeometric);
+        ctx.SunDirection = Vector3.Normalize(space.DirectionToRender(sunEcef));
+        ctx.MoonDirection = Vector3.Normalize(space.DirectionToRender(moon.DirectionEcef));
+        var j2000ToEcef = Sidereal.J2000ToEcef(utc);
+        var x = space.DirectionToRender(j2000ToEcef * Vec3d.UnitX);
+        var y = space.DirectionToRender(j2000ToEcef * Vec3d.UnitY);
+        var z = space.DirectionToRender(j2000ToEcef * Vec3d.UnitZ);
+        ctx.CelestialToRender = new Matrix(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
 
-        ctx.SunDirection = sunDirection;
-        ctx.SunColor = _sunColor;
-        ctx.SkyAmbient = _skyAmbient + NightAmbient;
-        ctx.GroundAmbient = _groundAmbient + NightAmbient * 0.3f;
-        ctx.Exposure = (float)_exposure;
-        ctx.SkyLut = _lut;
-        ctx.CameraAltitude = (float)cameraAltitude;
-        ctx.NightFactor = (float)MathUtil.SmoothStep(-4 * MathUtil.DegToRad, -14 * MathUtil.DegToRad, elevation);
+        UpdateTables(sun.Elevation, altitude);
+
+        // Direct light after extinction (lux). The Sun's illuminance scales with 1/r².
+        double au = SunPosition.DistanceAu(utc);
+        double sunToa = Photometry.SolarIlluminance / (au * au);
+        var sunUp = new Vec3d(Math.Cos(sun.Elevation), 0, Math.Sin(sun.Elevation));
+        var sunLight = _atmosphere.SunTransmittance(altitude, sunUp) * sunToa;
+        var moonUp = new Vec3d(Math.Cos(moonElevation), 0, Math.Sin(moonElevation));
+        var moonLight = _atmosphere.SunTransmittance(altitude, moonUp) * MoonlightColor * moon.Illuminance;
+
+        // Diffuse light: the table's sky irradiance (built for a nearby sun elevation), the moonlit sky
+        // and the natural night-sky background.
+        var skyIrradiance = _front.SkyIrradiancePerLux * sunToa;
+        double moonSky = moonLight.Luminance * MoonSkyRadiancePerLux * MathUtil.Clamp01(Math.Sin(moonElevation) * 3);
+        var nightRadiance = NightSkyColor * Photometry.NightSkyLuminance + MoonSkyColor * moonSky;
+        var skyMean = skyIrradiance * (1 / Math.PI) + nightRadiance;
+        double sinSun = Math.Max(Math.Sin(sun.Elevation), 0), sinMoon = Math.Max(Math.Sin(moonElevation), 0);
+        var horizontal = sunLight * sinSun + moonLight * sinMoon + skyMean * Math.PI;
+        var groundRadiance = horizontal * (GroundAlbedo / Math.PI);
+
+        // Analytic exposure: half sky, half mid-reflectance ground → EV100 → pre-exposure.
+        double averageLuminance = 0.5 * skyMean.Luminance + 0.5 * 0.15 * horizontal.Luminance / Math.PI;
+        double ev = Math.Clamp(Photometry.Ev100FromAverageLuminance(averageLuminance), Photometry.MinEv100, Photometry.MaxEv100);
+        double p = Photometry.Exposure(ev);
+        ctx.EstimatedEv100 = (float)ev;
+        ctx.PreExposure = (float)p;
+
+        ctx.SunColor = ToVector(sunLight * p);
+        double sunSolidAngle = 2 * Math.PI * (1 - Math.Cos(Photometry.SunAngularRadius / au));
+        ctx.SunAngularRadius = (float)(Photometry.SunAngularRadius / au);
+        ctx.SunDiscRadiance = ToVector(sunLight * (p / sunSolidAngle));
+        ctx.MoonColor = ToVector(moonLight * p);
+        double moonSolidAngle = 2 * Math.PI * (1 - Math.Cos(moon.AngularRadius));
+        double fullMoon = Photometry.MagnitudeToIlluminance(-12.73) * Math.Pow(MoonPosition.MeanDistanceKm / moon.DistanceKm, 2);
+        ctx.MoonDiscRadiance = ToVector(MoonlightColor * (fullMoon / moonSolidAngle * p));
+        ctx.MoonAngularRadius = (float)moon.AngularRadius;
+        ctx.SkyAmbient = ToVector(skyMean * p);
+        ctx.GroundAmbient = ToVector(groundRadiance * p);
+        ctx.NightSkyRadiance = ToVector(nightRadiance * p);
+        ctx.SkyLutRayleigh = _lutRayleigh;
+        ctx.SkyLutMie = _lutMie;
+        ctx.SkyRayleighScale = (float)(_front.ScaleRayleigh * sunToa * p);
+        ctx.SkyMieScale = (float)(_front.ScaleMie * sunToa * p);
+        ctx.SkyHorizonZenith = (float)AtmosphericScattering.HorizonZenithAngle(altitude);
+        ctx.StarOpticalDepth = ToVector(_atmosphere.ZenithOpticalDepth(altitude));
+        ctx.CameraAltitude = (float)geo.Height;
+
+        // Planar shadow: what is left of a horizontal lit surface without the direct sun.
+        var sunOnGround = sunLight * (sinSun / Math.PI);
+        ctx.ShadowFactor = new Vector3(
+            (float)Ratio(skyMean.R, sunOnGround.R),
+            (float)Ratio(skyMean.G, sunOnGround.G),
+            (float)Ratio(skyMean.B, sunOnGround.B));
+
+        // White balance: partial adaptation to the light falling on the scene.
+        double degree = 0.3 + 0.3 * MathUtil.SmoothStep(0, 20 * MathUtil.DegToRad, sun.Elevation);
+        var wb = Colorimetry.WhiteBalance(Colorimetry.Chromaticity(horizontal), degree);
+        ctx.WhiteBalance = new Matrix(
+            (float)wb.M11, (float)wb.M21, (float)wb.M31, 0,
+            (float)wb.M12, (float)wb.M22, (float)wb.M32, 0,
+            (float)wb.M13, (float)wb.M23, (float)wb.M33, 0,
+            0, 0, 0, 1);
     }
 
-    private void Rebuild(double sunElevation, double altitude)
+    private static double Ratio(double ambient, double direct) => ambient + direct > 1e-30 ? ambient / (ambient + direct) : 1;
+
+    private void UpdateTables(double sunElevation, double altitude)
     {
-        var sunUp = new Vec3d(Math.Cos(sunElevation), 0, Math.Sin(sunElevation));
-        var ambient = default(Rgb);
-        double weight = 0;
-        for (int r = 0; r < Rows; r++)
+        if (!_initialised)
         {
-            double s = r / (double)(Rows - 1);
-            double e = (100 * s * s - 10) * MathUtil.DegToRad;
-            for (int c = 0; c < Columns; c++)
+            Build(_front, sunElevation, altitude);
+            Upload(_front);
+            _initialised = true;
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_resultReady)
             {
-                double phi = c / (double)(Columns - 1) * Math.PI;
-                var view = new Vec3d(Math.Cos(e) * Math.Cos(phi), Math.Cos(e) * Math.Sin(phi), Math.Sin(e));
-                var L = _atmosphere.SkyRadiance(altitude, view, sunUp);
-                _data[r * Columns + c] = new HalfVector4((float)L.R, (float)L.G, (float)L.B, 1f);
-                if (e > 0)
-                {
-                    double w = Math.Sin(e) * Math.Cos(e); // cosine-weighted hemisphere
-                    ambient += L * w;
-                    weight += w;
-                }
+                (_front, _back) = (_back, _front);
+                _resultReady = false;
+                Upload(_front);
+            }
+            bool changed = Math.Abs(sunElevation - _front.SunElevation) > 0.1 * MathUtil.DegToRad
+                           || Math.Abs(altitude - _front.Altitude) > Math.Max(100, 0.03 * _front.Altitude);
+            if (changed && !_workerBusy)
+            {
+                _requestElevation = sunElevation;
+                _requestAltitude = altitude;
+                _workerBusy = true;
+                _wake.Set();
             }
         }
-        _lut.SetData(_data);
+    }
 
-        var sky = weight > 0 ? ambient * (1.0 / weight) : default;
-        var sun = _atmosphere.SunTransmittance(altitude, sunUp) * _atmosphere.SunIntensity;
-        _sunColor = ToVector(sun);
-        _skyAmbient = ToVector(sky);
-        // Light bounced off a ~15 % albedo ground (sun on a horizontal surface + sky).
-        double sunOnGround = Math.Max(0, Math.Sin(sunElevation)) / Math.PI;
-        _groundAmbient = ToVector(sun * (0.15 * sunOnGround) + sky * 0.15);
+    private void WorkerLoop()
+    {
+        while (true)
+        {
+            _wake.WaitOne();
+            if (_disposed)
+                return;
+            double elevation, altitude;
+            lock (_gate)
+            {
+                elevation = _requestElevation;
+                altitude = _requestAltitude;
+            }
+            Build(_back, elevation, altitude);
+            lock (_gate)
+            {
+                _resultReady = true;
+                _workerBusy = false;
+            }
+        }
+    }
+
+    private void Build(LutBuild target, double sunElevation, double altitude)
+    {
+        var sun = new Vec3d(Math.Cos(sunElevation), 0, Math.Sin(sunElevation));
+        double horizon = AtmosphericScattering.HorizonZenithAngle(altitude);
+        var rayleigh = target.RayleighValues;
+        var mie = target.MieValues;
+        double maxR = 1e-30, maxM = 1e-30;
+        for (int row = 0; row < LutHeight; row++)
+        {
+            double theta = ZenithAngle(row / (double)(LutHeight - 1), horizon);
+            for (int col = 0; col < LutWidth; col++)
+            {
+                double phi = col / (double)(LutWidth - 1) * Math.PI;
+                var view = new Vec3d(Math.Sin(theta) * Math.Cos(phi), Math.Sin(theta) * Math.Sin(phi), Math.Cos(theta));
+                _atmosphere.SkyRadianceSplit(altitude, view, sun, out var r, out var m);
+                int i = row * LutWidth + col;
+                rayleigh[i] = r;
+                mie[i] = m;
+                maxR = Math.Max(maxR, r.Max);
+                maxM = Math.Max(maxM, m.Max);
+            }
+        }
+        // Normalise so the fp16 texture keeps full precision from twilight to noon.
+        for (int i = 0; i < rayleigh.Length; i++)
+        {
+            var r = rayleigh[i] * (1 / maxR);
+            var m = mie[i] * (1 / maxM);
+            target.Rayleigh[i] = new HalfVector4((float)r.R, (float)r.G, (float)r.B, 1f);
+            target.Mie[i] = new HalfVector4((float)m.R, (float)m.G, (float)m.B, 1f);
+        }
+        target.ScaleRayleigh = maxR;
+        target.ScaleMie = maxM;
+        target.SkyIrradiancePerLux = _atmosphere.SkyIrradiance(altitude, sun) * (1 / _atmosphere.SunIlluminance);
+        target.SunElevation = sunElevation;
+        target.Altitude = altitude;
+    }
+
+    /// <summary>Inverse of the shader's v mapping (Common.fxh, SkyLutUv): dense rows near the horizon.</summary>
+    public static double ZenithAngle(double v, double horizonZenith) =>
+        v < 0.5
+            ? horizonZenith * (1 - (1 - 2 * v) * (1 - 2 * v))
+            : horizonZenith + (Math.PI - horizonZenith) * (2 * v - 1) * (2 * v - 1);
+
+    private void Upload(LutBuild build)
+    {
+        _lutRayleigh.SetData(build.Rayleigh);
+        _lutMie.SetData(build.Mie);
     }
 
     private static Vector3 ToVector(Rgb c) => new((float)c.R, (float)c.G, (float)c.B);
-    private static double Luminance(Vector3 c) => 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
 
-    public void Dispose() => _lut.Dispose();
+    private static Rgb Normalise(Rgb c) => c * (1 / c.Luminance);
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _wake.Set();
+        _worker.Join(2000);
+        _wake.Dispose();
+        _lutRayleigh.Dispose();
+        _lutMie.Dispose();
+    }
+
+    /// <summary>One generation of the sky tables plus the scalars derived with them.</summary>
+    private sealed class LutBuild
+    {
+        public readonly HalfVector4[] Rayleigh = new HalfVector4[LutWidth * LutHeight];
+        public readonly HalfVector4[] Mie = new HalfVector4[LutWidth * LutHeight];
+        public readonly Rgb[] RayleighValues = new Rgb[LutWidth * LutHeight];
+        public readonly Rgb[] MieValues = new Rgb[LutWidth * LutHeight];
+        public double ScaleRayleigh, ScaleMie, SunElevation, Altitude;
+        public Rgb SkyIrradiancePerLux;
+    }
 }

@@ -24,6 +24,36 @@
 /processorParam:DebugMode=Auto
 /build:Shaders/Sky.fx
 
+#begin Shaders/Celestial.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/Celestial.fx
+
+#begin Shaders/PostBloom.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/PostBloom.fx
+
+#begin Shaders/PostExposure.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/PostExposure.fx
+
+#begin Shaders/PostLensFlare.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/PostLensFlare.fx
+
+#begin Shaders/PostFinal.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/PostFinal.fx
+
 #begin Fonts/Hud.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor

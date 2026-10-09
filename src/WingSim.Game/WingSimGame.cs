@@ -11,6 +11,7 @@ using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Models;
+using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Input;
 using WingSim.Engine.UI;
 using WingSim.Environment.Atmosphere;
@@ -24,8 +25,10 @@ namespace WingSim.Game;
 /// <summary>
 /// Application: owns the MonoGame lifecycle and wires world, simulation, input and rendering.
 /// Physics runs at a fixed 240 Hz; rendering interpolates between the last two simulated states.
+/// Rendering goes through <see cref="FrameRenderer"/> (HDR, photometric units, one display transform);
+/// this class supplies the world content as an <see cref="IFrameScene"/>.
 /// </summary>
-public sealed class WingSimGame : Microsoft.Xna.Framework.Game
+public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 {
     private static readonly GeodeticPosition AirportReference = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
     private const double FieldElevation = 600;
@@ -44,10 +47,10 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
     private ModelInstance _instance = null!;
     private PackageAnimator _animator = null!;
     private ModelRenderer _modelRenderer = null!;
-    private SkyRenderer _sky = null!;
+    private FrameRenderer _frame = null!;
     private SkyLighting _skyLighting = null!;
     private DateTime _utc;
-    private double _sunElevationDeg;
+    private Matrix _modelToRender, _shadowMatrix;
     private GroundPlane _ground = null!;
     private RunwayRenderer _runwayRenderer = null!;
     private DebugHud _hud = null!;
@@ -71,10 +74,11 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
             PreferredBackBufferHeight = options.Height,
             SynchronizeWithVerticalRetrace = options.ScreenshotPath is null,
             GraphicsProfile = GraphicsProfile.HiDef,
-            PreferMultiSampling = true,
-            PreferredDepthStencilFormat = DepthFormat.Depth24Stencil8,
+            // The scene renders into an RGBA16F target with its own depth buffer; the back buffer only
+            // receives the tonemapped, FXAA-filtered image and the HUD (MSAA there would be wasted).
+            PreferMultiSampling = false,
+            PreferredDepthStencilFormat = DepthFormat.None,
         };
-        _graphics.PreparingDeviceSettings += (_, e) => e.GraphicsDeviceInformation.PresentationParameters.MultiSampleCount = 4;
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
         IsFixedTimeStep = false;
@@ -104,7 +108,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _animator = new PackageAnimator(_instance, package.Animations, _aircraft.Instance.Variables);
 
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
-        _sky = new SkyRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Sky"));
+        _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
         _skyLighting = new SkyLighting(GraphicsDevice);
         // Local mean solar time → UTC (longitude / 15° per hour), on today's date.
         double utcHours = _options.TimeOfDay - AirportReference.LongitudeDegrees / 15.0;
@@ -177,6 +181,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _runwayRenderer.Dispose();
         _hud.Dispose();
         _skyLighting.Dispose();
+        _frame.Dispose();
     }
 
     protected override void Update(GameTime gameTime)
@@ -195,6 +200,10 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
             if (_input.Pressed(keyboard, Keys.R)) StartAt(keyboard.IsKeyDown(Keys.LeftShift) ? "approach" : "runway");
             if (_input.Pressed(keyboard, Keys.T)) _utc = _utc.AddMinutes(keyboard.IsKeyDown(Keys.LeftShift) ? -30 : 30);
             if (_input.Pressed(keyboard, Keys.F12)) SaveScreenshot(Path.Combine("screenshots", $"wingsim-{DateTime.Now:yyyyMMdd-HHmmss}.png"));
+            if (_input.Pressed(keyboard, Keys.F3)) _frame.Settings.Fxaa = !_frame.Settings.Fxaa;
+            if (_input.Pressed(keyboard, Keys.F9)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
+            if (_input.Pressed(keyboard, Keys.F10))
+                _frame.Settings.Tonemapper = _frame.Settings.Tonemapper == Tonemapper.AgX ? Tonemapper.PbrNeutral : Tonemapper.AgX;
             _input.EndFrame(keyboard);
             UpdateMouse();
         }
@@ -224,18 +233,6 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _pose = new AircraftPose(_space.ToRender(position), _space.BodyToRender(attitude), _aircraft.FlightModel.Mass.Cg);
     }
 
-    private void UpdateSun(double dt)
-    {
-        // Sun seen from the camera position (render anchor frame → geodetic for the almanac).
-        var camEcef = _space.Anchor.LocalToEcef(new Vec3d(_render.CameraPosition.X, -_render.CameraPosition.Z, _render.CameraPosition.Y));
-        var geo = Wgs84.EcefToGeodetic(camEcef);
-        var sun = SunPosition.Compute(_utc, geo.Latitude, geo.Longitude);
-        _sunElevationDeg = sun.Elevation * MathUtil.RadToDeg;
-        var sunEcef = Wgs84.NedToEcef(geo.Latitude, geo.Longitude).Rotate(sun.DirectionNed);
-        var sunRender = Vector3.Normalize(_space.DirectionToRender(sunEcef));
-        _skyLighting.Update(_render, sunRender, geo.Height, dt);
-    }
-
     private void UpdateMouse()
     {
         var mouse = Mouse.GetState();
@@ -250,39 +247,30 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
     protected override void Draw(GameTime gameTime)
     {
         _frameTimer.Restart();
-        var vp = GraphicsDevice.Viewport;
+        var pp = GraphicsDevice.PresentationParameters;
         var cam = _cameras[_camera];
         float fovScale = cam is CockpitCamera cockpit ? cockpit.FieldOfViewScale : 1f;
-        _render.SetProjection(MathHelper.ToRadians(55) * fovScale, vp.AspectRatio, 0.1f, 200_000f);
+        _render.SetProjection(MathHelper.ToRadians(55) * fovScale, pp.BackBufferWidth / (float)pp.BackBufferHeight, 0.1f, 200_000f);
         cam.Apply(_render);
-        UpdateSun(gameTime.ElapsedGameTime.TotalSeconds);
-
-        GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Black, 1f, 0);
-        _sky.Draw(_render);
+        _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
+        _skyLighting.Update(_render, _utc, _space);
         _modelRenderer.BeginFrame(_render);
-
-        // Ground: world-anchored detail pattern; origin passed modulo the pattern period (double → float).
-        var cp = _render.CameraPosition;
-        var gridOrigin = new Vector3((float)(cp.X % 1000.0), 0, (float)(cp.Z % 1000.0));
-        _modelRenderer.SetGroundDetail(1f, gridOrigin);
-        _ground.Draw(_modelRenderer, _render.Relative(new Vec3d(cp.X, 0, cp.Z)));
-        _modelRenderer.SetGroundDetail(0.35f, gridOrigin);
-        _runwayRenderer.Draw(_modelRenderer, _render);
-        _modelRenderer.SetGroundDetail(0f, Vector3.Zero);
 
         // Aircraft: model (glTF) → body (datum) → about the CG → render orientation → camera-relative.
         var cg = _pose.CgDatum;
-        var modelToRender = Frames.ModelToBody
-                            * Matrix.CreateTranslation(new Vector3((float)-cg.X, (float)-cg.Y, (float)-cg.Z))
-                            * _pose.BodyToRender
-                            * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
+        _modelToRender = Frames.ModelToBody
+                         * Matrix.CreateTranslation(new Vector3((float)-cg.X, (float)-cg.Y, (float)-cg.Z))
+                         * _pose.BodyToRender
+                         * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
         float groundY = _render.Relative(new Vec3d(0, 0.08, 0)).Y;
-        var shadow = Matrix.CreateShadow(_render.SunDirection, new Plane(Vector3.Up, -groundY));
-        _modelRenderer.DrawShadow(_instance, modelToRender, shadow, new Vector4(0, 0, 0, 0.45f));
-        _modelRenderer.Draw(_instance, modelToRender);
+        _shadowMatrix = Matrix.CreateShadow(_render.SunDirection, new Plane(Vector3.Up, -groundY));
+
+        // Lens ghosts belong to cameras, not to the pilot's eye.
+        _frame.Settings.LensGhosts = cam is not CockpitCamera;
+        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        _frame.Render(_render, this, dt);
 
         _frameMs = _frameTimer.Elapsed.TotalMilliseconds;
-        double dt = gameTime.ElapsedGameTime.TotalSeconds;
         if (dt > 0)
             _fps = _fps * 0.95 + 0.05 / dt;
         if (_showHud)
@@ -297,13 +285,38 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         }
     }
 
+    /// <inheritdoc />
+    public void DrawOpaque(RenderContext ctx)
+    {
+        // Ground: world-anchored detail pattern; origin passed modulo the pattern period (double → float).
+        var cp = ctx.CameraPosition;
+        var gridOrigin = new Vector3((float)(cp.X % 1000.0), 0, (float)(cp.Z % 1000.0));
+        _modelRenderer.SetGroundDetail(1f, gridOrigin);
+        _ground.Draw(_modelRenderer, ctx.Relative(new Vec3d(cp.X, 0, cp.Z)));
+        _modelRenderer.SetGroundDetail(0.35f, gridOrigin);
+        _runwayRenderer.Draw(_modelRenderer, ctx);
+        _modelRenderer.SetGroundDetail(0f, Vector3.Zero);
+        _modelRenderer.DrawOpaque(_instance, _modelToRender);
+    }
+
+    /// <inheritdoc />
+    public void DrawShadows(RenderContext ctx)
+    {
+        if (ctx.SunDirection.Y > 0.01f)
+            _modelRenderer.DrawShadow(_instance, _modelToRender, _shadowMatrix);
+    }
+
+    /// <inheritdoc />
+    public void DrawTransparent(RenderContext ctx) => _modelRenderer.DrawTransparent(_instance, _modelToRender);
+
     private void DrawHud()
     {
         var t = _hud.Text;
         t.Append(CultureInfo.InvariantCulture,
             $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         double localHours = (_utc.TimeOfDay.TotalHours + AirportReference.LongitudeDegrees / 15.0 + 24) % 24;
-        t.Append(CultureInfo.InvariantCulture, $"Local time {(int)localHours:00}:{(int)(localHours % 1 * 60):00} (T/Shift+T +/-30 min)   sun elevation {_sunElevationDeg:0.0}°   exposure {_render.Exposure:0.00}\n");
+        t.Append(CultureInfo.InvariantCulture, $"Local time {(int)localHours:00}:{(int)(localHours % 1 * 60):00} (T/Shift+T +/-30 min)   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
+        t.Append(CultureInfo.InvariantCulture, $"F3 FXAA {(_frame.Settings.Fxaa ? "on" : "off")}  F9 EV view  F10 {_frame.Settings.Tonemapper}\n");
         t.Append(FlightInput.Help).Append("\n\n");
         _flightHud.Compose(t);
         _hud.Draw(new Vector2(16, 12));
