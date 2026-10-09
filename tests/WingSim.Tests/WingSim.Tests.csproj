@@ -21,5 +21,7 @@
     <ProjectReference Include="../../src/WingSim.Simulation/WingSim.Simulation.csproj" />
     <ProjectReference Include="../../src/WingSim.Sdk/WingSim.Sdk.csproj" />
     <ProjectReference Include="../../src/WingSim.Scripting/WingSim.Scripting.csproj" />
+    <!-- Pure C# parts of the renderer (cloud noise generators); MonoGame types are never touched. -->
+    <ProjectReference Include="../../src/WingSim.Engine/WingSim.Engine.csproj" />
   </ItemGroup>
 </Project>

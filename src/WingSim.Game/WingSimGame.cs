@@ -11,6 +11,7 @@ using WingSim.Core.Units;
 using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
+using WingSim.Engine.Graphics.Clouds;
 using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Input;
@@ -65,6 +66,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private bool _paused, _showHud = true;
     private int _frames;
     private double _fps, _frameMs;
+    private CloudRenderer? _clouds;
+    private readonly Stopwatch _benchTimer = new();
+    private int _benchFrames;
 
     public WingSimGame(CommandLineOptions options)
     {
@@ -119,6 +123,26 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _flightHud = new FlightDataHud(_aircraft.Instance.Variables);
         _input = new FlightInput(_aircraft.Instance.Variables);
+        _showHud = !_options.NoHud;
+
+        // Volumetric clouds (workstream E) through the frame's volumetrics hook.
+        if (_options.Clouds is { } cloudSpec)
+        {
+            var atmosphere = _skyLighting.Atmosphere;
+            _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"))
+            {
+                Layers = CloudLayers.Parse(cloudSpec, _options.CloudSeed),
+                GroundAltitude = (float)FieldElevation,
+                // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
+                SunIlluminance = (altitude, elevation) =>
+                {
+                    var t = atmosphere.SunTransmittance(altitude, new Vec3d(Math.Cos(elevation), 0, Math.Sin(elevation)))
+                            * Photometry.SolarIlluminance;
+                    return new Vector3((float)t.R, (float)t.G, (float)t.B);
+                },
+            };
+            _frame.Volumetrics = _clouds;
+        }
 
         var orbit = new AircraftOrbitCamera();
         if (_options.Orbit is { } o)
@@ -181,6 +205,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _hud.Dispose();
         _skyLighting.Dispose();
         _frame.Dispose();
+        _clouds?.Dispose();
     }
 
     protected override void Update(GameTime gameTime)
@@ -277,8 +302,18 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 
         base.Draw(gameTime);
 
+        // Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).
+        if (_options.ScreenshotPath is not null)
+        {
+            if (_frames == _options.ScreenshotFrames / 2) _benchTimer.Restart();
+            else if (_frames > _options.ScreenshotFrames / 2) _benchFrames++;
+        }
+
         if (_options.ScreenshotPath is { } path && ++_frames >= _options.ScreenshotFrames)
         {
+            if (_benchFrames > 0)
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms"));
             SaveScreenshot(path);
             Exit();
         }

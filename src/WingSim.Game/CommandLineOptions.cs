@@ -29,6 +29,16 @@ public sealed class CommandLineOptions
     public int Width { get; private set; } = 1600;
     public int Height { get; private set; } = 900;
 
+    // ---- Clouds (workstream E) -------------------------------------------------------------------------
+    /// <summary>Cloud layers, <c>type:oktas:base:top[,...]</c> in metres MSL (see <c>CloudLayers.Parse</c>).</summary>
+    public string? Clouds { get; private set; }
+
+    /// <summary>Seed of the procedural cloud weather map.</summary>
+    public int CloudSeed { get; private set; } = 1;
+
+    /// <summary>Hide the debug HUD (clean screenshots).</summary>
+    public bool NoHud { get; private set; }
+
     public static CommandLineOptions Parse(string[] args)
     {
         var o = new CommandLineOptions();
@@ -67,6 +77,9 @@ public sealed class CommandLineOptions
                     o.Width = int.Parse(wh[0], CultureInfo.InvariantCulture);
                     o.Height = int.Parse(wh[1], CultureInfo.InvariantCulture);
                     break;
+                case "--clouds": o.Clouds = Next(); break;
+                case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--no-hud": o.NoHud = true; break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }
