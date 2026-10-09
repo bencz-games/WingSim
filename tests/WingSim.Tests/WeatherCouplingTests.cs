@@ -46,10 +46,11 @@ public class WeatherCouplingTests(ITestOutputHelper output)
     {
         using var windy = new SimHarness();
         using var calm = new SimHarness();
-        windy.Aircraft.FlightModel.Wind.BoundaryLayer = BoundaryLayer.Default with { Height = 0 };
-        windy.Aircraft.FlightModel.Wind.SetLayers([new WindLayer(0, 250 * MathUtil.DegToRad, 25)]);
+        // Both aircraft are trimmed in identical calm air first (PlaceInAir trims), then the wind is applied.
         var s0 = Cruise(calm);
         Cruise(windy);
+        windy.Aircraft.FlightModel.Wind.BoundaryLayer = BoundaryLayer.Default with { Height = 0 };
+        windy.Aircraft.FlightModel.Wind.SetLayers([new WindLayer(0, 250 * MathUtil.DegToRad, 25)]);
         var windNed = windy.Aircraft.FlightModel.Wind.VelocityNed(3000, 3000);
         var geo = s0.Geodetic;
         var sWind = s0 with { VelocityEcef = s0.VelocityEcef + Wgs84.NedToEcef(geo.Latitude, geo.Longitude).Rotate(windNed) };
@@ -73,9 +74,10 @@ public class WeatherCouplingTests(ITestOutputHelper output)
     {
         using var turbulent = new SimHarness();
         using var reference = new SimHarness();
-        turbulent.Aircraft.FlightModel.Weather.Turbulence = TurbulenceSettings.Severe with { Seed = 11 };
+        // Trim both in calm air (PlaceInAir trims), then switch the turbulence on.
         var s0 = Cruise(turbulent);
         Cruise(reference);
+        turbulent.Aircraft.FlightModel.Weather.Turbulence = TurbulenceSettings.Severe with { Seed = 11 };
         var omega0 = new Vec3d(0.02, -0.01, 0.005);
         s0 = s0 with { AngularVelocityBody = s0.AngularVelocityBody + omega0 };
 
