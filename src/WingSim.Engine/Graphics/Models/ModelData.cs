@@ -117,10 +117,32 @@ public sealed class ModelMaterial
     /// <summary>R = ambient occlusion, applied to indirect light only.</summary>
     public MaterialTexture? OcclusionTexture { get; init; }
     public MaterialTexture? EmissiveTexture { get; init; }
+
+    /// <summary>Height map (R, white = high) for parallax occlusion mapping.</summary>
+    public MaterialTexture? HeightTexture { get; init; }
+
+    /// <summary>Parallax relief depth in UV units; 0 disables parallax.</summary>
+    public float ParallaxScale { get; init; }
+    public int ParallaxSteps { get; init; } = 12;
+
+    /// <summary>
+    /// True when occlusion is the red channel of the metallic-roughness texture read with the same UVs
+    /// (ORM packing): the shader then takes it from that sample instead of sampling again.
+    /// </summary>
+    public bool OcclusionInMetallicRoughness =>
+        OcclusionTexture is { } o && MetallicRoughnessTexture is { } mr && ReferenceEquals(o.Texture, mr.Texture)
+        && o.TexCoord == mr.TexCoord && o.TransformU == mr.TransformU && o.TransformV == mr.TransformV;
 }
 
-/// <summary>A bound texture: the image, how it is sampled (wrap, filtering) and which UV set it reads.</summary>
-public sealed record MaterialTexture(Texture2D Texture, SamplerState Sampler, int TexCoord);
+/// <summary>
+/// A bound texture: the image, how it is sampled (wrap, filtering), which UV set it reads and its
+/// KHR_texture_transform as the rows of a 2×3 matrix (u' = dot(U, (u, v, 1)), v' = dot(V, (u, v, 1))).
+/// </summary>
+public sealed record MaterialTexture(Texture2D Texture, SamplerState Sampler, int TexCoord)
+{
+    public Vector3 TransformU { get; init; } = Vector3.UnitX;
+    public Vector3 TransformV { get; init; } = Vector3.UnitY;
+}
 
 public sealed class ModelSkin
 {

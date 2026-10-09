@@ -14,8 +14,8 @@ public sealed class ModelRenderer : IDisposable
 {
     private const int MaxBones = 32;
 
-    /// <summary>Sampler registers of the material textures (Material.fxh: s0..s4).</summary>
-    private const int MaterialSamplerSlots = 5;
+    /// <summary>Sampler registers of the material textures (Material.fxh: s0..s5).</summary>
+    private const int MaterialSamplerSlots = 6;
 
     /// <summary>Premultiplied "over": the glass reflection is not attenuated by its own coverage.</summary>
     private static readonly BlendState GlassBlend = KeepLinearDepth(new BlendState
@@ -73,8 +73,9 @@ public sealed class ModelRenderer : IDisposable
 
     // ---- Material inputs (Material.fxh) ----
     private readonly EffectParameter _baseColor, _metallic, _roughness, _emissive, _normalScale, _occlusionStrength;
-    private readonly EffectParameter _alphaCutoff, _doubleSided, _texCoordSets, _emissiveTexCoordSet;
-    private readonly EffectParameter _baseColorMap, _metallicRoughnessMap, _normalMap, _occlusionMap, _emissiveMap;
+    private readonly EffectParameter _alphaCutoff, _doubleSided, _occlusionInMr, _parallax;
+    private readonly EffectParameter _baseColorMap, _metallicRoughnessMap, _normalMap, _occlusionMap, _emissiveMap, _heightMap;
+    private readonly EffectParameter[] _uvRowU = new EffectParameter[MaterialSamplerSlots], _uvRowV = new EffectParameter[MaterialSamplerSlots];
     private readonly Texture2D _white, _flatNormal;
     private readonly SamplerState[] _samplers = new SamplerState[MaterialSamplerSlots];
     private ModelMaterial? _material;
@@ -106,8 +107,14 @@ public sealed class ModelRenderer : IDisposable
         _occlusionStrength = p["OcclusionStrength"];
         _alphaCutoff = p["AlphaCutoff"];
         _doubleSided = p["DoubleSided"];
-        _texCoordSets = p["TexCoordSets"];
-        _emissiveTexCoordSet = p["EmissiveTexCoordSet"];
+        _occlusionInMr = p["OcclusionInMr"];
+        _parallax = p["Parallax"];
+        _heightMap = p["HeightMap"];
+        for (int slot = 0; slot < MaterialSamplerSlots; slot++)
+        {
+            _uvRowU[slot] = p["UvU" + slot];
+            _uvRowV[slot] = p["UvV" + slot];
+        }
         _baseColorMap = p["BaseColorMap"];
         _metallicRoughnessMap = p["MetallicRoughnessMap"];
         _normalMap = p["NormalMap"];
@@ -298,24 +305,29 @@ public sealed class ModelRenderer : IDisposable
         _emissive.SetValue(m.Emissive);
         _normalScale.SetValue(m.NormalTexture is null ? 0f : m.NormalScale);
         _occlusionStrength.SetValue(m.OcclusionTexture is null ? 0f : m.OcclusionStrength);
+        _occlusionInMr.SetValue(m.OcclusionInMetallicRoughness ? 1f : 0f);
         _alphaCutoff.SetValue(m.AlphaMode == MaterialAlphaMode.Mask ? m.AlphaCutoff : -1f);
         _doubleSided.SetValue(m.DoubleSided ? 1f : 0f);
-        _texCoordSets.SetValue(new Vector4(
-            m.BaseColorTexture?.TexCoord ?? 0,
-            m.MetallicRoughnessTexture?.TexCoord ?? 0,
-            m.NormalTexture?.TexCoord ?? 0,
-            m.OcclusionTexture?.TexCoord ?? 0));
-        _emissiveTexCoordSet.SetValue((float)(m.EmissiveTexture?.TexCoord ?? 0));
+        var height = m.HeightTexture?.Texture;
+        _parallax.SetValue(height is null || m.ParallaxScale <= 0
+            ? Vector4.Zero
+            : new Vector4(m.ParallaxScale, m.ParallaxSteps, height.Width, height.Height));
         Bind(_baseColorMap, 0, m.BaseColorTexture, _white);
         Bind(_metallicRoughnessMap, 1, m.MetallicRoughnessTexture, _white);
         Bind(_normalMap, 2, m.NormalTexture, _flatNormal);
         Bind(_occlusionMap, 3, m.OcclusionTexture, _white);
         Bind(_emissiveMap, 4, m.EmissiveTexture, _white);
+        Bind(_heightMap, 5, m.HeightTexture, _white);
     }
 
+    /// <summary>Binds a slot's texture, its sampler (applied after the pass) and its UV set and transform.</summary>
     private void Bind(EffectParameter parameter, int slot, MaterialTexture? texture, Texture2D fallback)
     {
         parameter.SetValue(texture?.Texture ?? fallback);
         _samplers[slot] = texture?.Sampler ?? MaterialSamplers.Default;
+        var u = texture?.TransformU ?? Vector3.UnitX;
+        var v = texture?.TransformV ?? Vector3.UnitY;
+        _uvRowU[slot].SetValue(new Vector4(u, texture?.TexCoord ?? 0));
+        _uvRowV[slot].SetValue(new Vector4(v, 0f));
     }
 }

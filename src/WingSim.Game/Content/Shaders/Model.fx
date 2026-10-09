@@ -139,11 +139,11 @@ float GltfFace(float vface)
 
 PSOut PS_Lit(VSOut i, float vface : VFACE)
 {
-    Surface s = SampleSurface(i.Uv, i.Normal, i.Tangent, GltfFace(vface));
+    float3 v = normalize(-i.WorldPos); // camera at the origin
+    Surface s = SampleSurface(i.Uv, i.Normal, i.Tangent, v, GltfFace(vface));
     AlphaTest(s.Alpha);
     if (GridAmount > 0)
         s.Albedo = lerp(s.Albedo, GroundDetail(s.Albedo, i.WorldPos), GridAmount);
-    float3 v = normalize(-i.WorldPos); // camera at the origin
     float3 diffuse, specular, envFresnel;
     ShadeSurfaceOccluded(s.Albedo, s.Metallic, s.Roughness, s.Occlusion, s.Normal, v, diffuse, specular, envFresnel);
     float3 hdr = ApplyAtmosphere(diffuse + specular + s.Emissive * PreExposure, i.WorldPos);
@@ -164,7 +164,7 @@ PSOutColor PS_Glass(VSOut i)
     float3 v = normalize(-i.WorldPos);
     // Panes are often single-sided sheets seen from both sides: face the geometric normal to the viewer.
     float face = dot(i.Normal, v) < 0 ? -1.0 : 1.0;
-    Surface s = SampleSurface(i.Uv, i.Normal * face, i.Tangent, 1.0);
+    Surface s = SampleSurface(i.Uv, i.Normal * face, i.Tangent, v, 1.0);
     float3 diffuse, specular, envFresnel;
     ShadeSurfaceOccluded(s.Albedo, 0.0, s.Roughness, s.Occlusion, s.Normal, v, diffuse, specular, envFresnel);
     float opacity = s.Alpha;

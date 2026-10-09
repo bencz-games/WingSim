@@ -41,8 +41,7 @@ public static class GltfModelLoader
         var root = ModelRoot.Load(path);
 
         var descriptions = root.LogicalMaterials.Select(GltfMaterialReader.Read).ToList();
-        foreach (var d in descriptions.Where(d => d.HasTextureTransform))
-            Console.WriteLine($"glTF '{Path.GetFileName(path)}': material '{d.Name}' uses KHR_texture_transform, which is ignored.");
+        ApplyOverrides(path, descriptions);
 
         var textures = LoadTextures(device, root, descriptions);
         var materials = descriptions.Select(d => ToMaterial(d, textures, options)).ToList();
@@ -125,37 +124,57 @@ public static class GltfModelLoader
         };
     }
 
-    /// <summary>
-    /// Decodes and mip-filters every (image, kind) the materials reference — in parallel, CPU only — then
-    /// uploads them on the calling (GL) thread. An image used both as colour and as data is built twice,
-    /// because its mips are filtered differently.
-    /// </summary>
-    private static Dictionary<(int Image, TextureKind Kind), Texture2D> LoadTextures(GraphicsDevice device, ModelRoot root, List<MaterialDescription> materials)
+    /// <summary>Applies <c>materials.json</c> next to the model (package overrides), if present.</summary>
+    private static void ApplyOverrides(string path, List<MaterialDescription> descriptions)
     {
-        var wanted = materials.SelectMany(m => m.Textures()).Select(t => (t.Image, t.Kind)).Distinct().ToList();
-        var chains = new ConcurrentDictionary<(int, TextureKind), MipLevel[]>();
+        var document = MaterialOverrides.LoadFor(path);
+        if (document is null)
+            return;
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var name = Path.GetFileName(path);
+        foreach (var (material, o) in document.Materials)
+        {
+            int index = descriptions.FindIndex(d => d.Name == material);
+            if (index < 0)
+            {
+                Console.WriteLine($"{MaterialOverrides.FileName} ({name}): no material named '{material}'.");
+                continue;
+            }
+            descriptions[index] = MaterialOverrides.Apply(descriptions[index], o, directory,
+                msg => Console.WriteLine($"{MaterialOverrides.FileName} ({name}), '{material}': {msg}"));
+        }
+    }
+
+    /// <summary>
+    /// Composes, decodes and mip-filters every (source, kind) the materials reference — in parallel, CPU
+    /// only — then uploads them on the calling (GL) thread. A source used both as colour and as data is
+    /// built twice, because its mips are filtered differently.
+    /// </summary>
+    private static Dictionary<(TextureSource Source, TextureKind Kind), Texture2D> LoadTextures(GraphicsDevice device, ModelRoot root, List<MaterialDescription> materials)
+    {
+        var wanted = materials.SelectMany(m => m.Textures()).Select(t => (t.Source, t.Kind)).Distinct().ToList();
+        var chains = new ConcurrentDictionary<(TextureSource, TextureKind), MipLevel[]>();
         Parallel.ForEach(wanted, key =>
         {
-            var image = root.LogicalImages[key.Image];
-            var bytes = image.Content.Content.ToArray();
             try
             {
-                chains[key] = MipChainBuilder.Build(MipChainBuilder.Decode(bytes), key.Kind);
+                var top = TextureComposer.Compose(key.Source, i => root.LogicalImages[i].Content.Content.ToArray());
+                chains[key] = MipChainBuilder.Build(top, key.Kind);
             }
-            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException)
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or IOException or InvalidDataException)
             {
-                Console.WriteLine($"glTF image {key.Image} ({image.Content.MimeType}) could not be decoded: {ex.Message}");
+                Console.WriteLine($"Texture '{key.Source}' could not be loaded: {ex.Message}");
             }
         });
 
-        var textures = new Dictionary<(int, TextureKind), Texture2D>();
+        var textures = new Dictionary<(TextureSource, TextureKind), Texture2D>();
         foreach (var key in wanted)
         {
             if (!chains.TryGetValue(key, out var levels))
                 continue;
             var texture = new Texture2D(device, levels[0].Width, levels[0].Height, mipmap: true, SurfaceFormat.Color)
             {
-                Name = $"{root.LogicalImages[key.Image].Name ?? "image" + key.Image} ({key.Kind})",
+                Name = $"{key.Source} ({key.Kind})",
             };
             for (int level = 0; level < levels.Length && level < texture.LevelCount; level++)
                 texture.SetData(level, null, levels[level].Rgba, 0, levels[level].Rgba.Length);
@@ -164,16 +183,22 @@ public static class GltfModelLoader
         return textures;
     }
 
-    private static ModelMaterial ToMaterial(MaterialDescription d, Dictionary<(int, TextureKind), Texture2D> textures, GltfLoadOptions options)
+    private static ModelMaterial ToMaterial(MaterialDescription d, Dictionary<(TextureSource, TextureKind), Texture2D> textures, GltfLoadOptions options)
     {
         MaterialTexture? Bind(TextureReference? reference)
         {
-            if (reference is not { } r || !textures.TryGetValue((r.Image, r.Kind), out var texture))
+            if (reference is not { } r || !textures.TryGetValue((r.Source, r.Kind), out var texture))
                 return null;
-            return new MaterialTexture(texture, MaterialSamplers.Get(r.WrapU, r.WrapV, r.Nearest), Math.Clamp(r.TexCoord, 0, 1));
+            var (u, v) = r.Transform.Rows();
+            return new MaterialTexture(texture, MaterialSamplers.Get(r.WrapU, r.WrapV, r.Nearest), Math.Clamp(r.TexCoord, 0, 1))
+            {
+                TransformU = new XnaVector3(u.X, u.Y, u.Z),
+                TransformV = new XnaVector3(v.X, v.Y, v.Z),
+            };
         }
 
         var emissive = d.EmissiveFactor * options.EmissiveLuminance;
+        var height = Bind(d.HeightTexture);
         return new ModelMaterial
         {
             Name = d.Name,
@@ -191,6 +216,9 @@ public static class GltfModelLoader
             NormalTexture = Bind(d.NormalTexture),
             OcclusionTexture = Bind(d.OcclusionTexture),
             EmissiveTexture = Bind(d.EmissiveTexture),
+            HeightTexture = height,
+            ParallaxScale = height is null ? 0f : d.ParallaxScale,
+            ParallaxSteps = d.ParallaxSteps,
         };
     }
 

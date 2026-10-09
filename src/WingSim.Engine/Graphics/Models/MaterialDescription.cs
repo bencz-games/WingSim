@@ -26,10 +26,10 @@ public enum TextureKind
     /// <summary>sRGB-encoded colour (baseColor, emissive). Decoded to linear in the shader.</summary>
     SrgbColor,
 
-    /// <summary>Linear data (metallic-roughness, occlusion).</summary>
+    /// <summary>Linear data (occlusion-roughness-metallic, height).</summary>
     Linear,
 
-    /// <summary>Tangent-space normal map (RGB = XYZ·0.5+0.5).</summary>
+    /// <summary>Tangent-space normal map (RGB = XYZ·0.5+0.5, OpenGL convention: +Y up).</summary>
     Normal,
 }
 
@@ -41,19 +41,90 @@ public enum TextureWrap
     MirroredRepeat,
 }
 
-/// <summary>A texture slot of a material: which image, how it is sampled and with which UV set.</summary>
-/// <param name="Image">Logical image index in the glTF file.</param>
+/// <summary>
+/// Where a texture's pixels come from: a glTF image and/or loose files of the package, combined channel by
+/// channel at load time. The base (glTF image or <see cref="File"/>, white when neither) supplies all four
+/// channels; each channel file then replaces one channel with its red (grey) value. That is how separate
+/// AO/roughness/metallic maps become one ORM texture (one sample in the shader) and how an opacity map
+/// becomes the base colour's alpha. Value equality makes it the cache key for decoded textures.
+/// </summary>
+public sealed record TextureSource
+{
+    /// <summary>Logical glTF image index, or −1.</summary>
+    public int GltfImage { get; init; } = -1;
+
+    /// <summary>Image file (absolute path) used as the base instead of a glTF image.</summary>
+    public string? File { get; init; }
+    public string? RedFile { get; init; }
+    public string? GreenFile { get; init; }
+    public string? BlueFile { get; init; }
+    public string? AlphaFile { get; init; }
+
+    /// <summary>DirectX-convention normal map (+Y down): the green channel is inverted on load.</summary>
+    public bool FlipGreen { get; init; }
+
+    public static TextureSource FromGltf(int image) => new() { GltfImage = image };
+
+    public static TextureSource FromFile(string path) => new() { File = path };
+
+    public override string ToString()
+    {
+        var parts = new List<string>();
+        if (GltfImage >= 0) parts.Add($"glTF image {GltfImage}");
+        if (File is not null) parts.Add(Path.GetFileName(File));
+        if (RedFile is not null) parts.Add("R=" + Path.GetFileName(RedFile));
+        if (GreenFile is not null) parts.Add("G=" + Path.GetFileName(GreenFile));
+        if (BlueFile is not null) parts.Add("B=" + Path.GetFileName(BlueFile));
+        if (AlphaFile is not null) parts.Add("A=" + Path.GetFileName(AlphaFile));
+        if (FlipGreen) parts.Add("flip G");
+        return string.Join(", ", parts);
+    }
+}
+
+/// <summary>
+/// KHR_texture_transform: uv' = T(offset) · R(rotation) · S(scale) · uv, with the extension's rotation
+/// sense (counter-clockwise in UV space, i.e. clockwise on the image whose v points down).
+/// </summary>
+public readonly record struct UvTransform(Vector2 Offset, Vector2 Scale, float Rotation)
+{
+    public static UvTransform Identity => new(Vector2.Zero, Vector2.One, 0f);
+
+    public bool IsIdentity => Offset == Vector2.Zero && Scale == Vector2.One && Rotation == 0f;
+
+    /// <summary>The two rows of the 2×3 matrix: u' = dot(U, (u, v, 1)), v' = dot(V, (u, v, 1)).</summary>
+    public (Vector3 U, Vector3 V) Rows()
+    {
+        float c = MathF.Cos(Rotation), s = MathF.Sin(Rotation);
+        return (new Vector3(c * Scale.X, s * Scale.Y, Offset.X), new Vector3(-s * Scale.X, c * Scale.Y, Offset.Y));
+    }
+
+    public Vector2 Apply(Vector2 uv)
+    {
+        var (u, v) = Rows();
+        return new Vector2(u.X * uv.X + u.Y * uv.Y + u.Z, v.X * uv.X + v.Y * uv.Y + v.Z);
+    }
+}
+
+/// <summary>A texture slot of a material: which pixels, how they are sampled and with which UV set.</summary>
+/// <param name="Source">Pixels (glTF image and/or package files).</param>
 /// <param name="Kind">How the texels are encoded (decides colour space and mip filtering).</param>
-/// <param name="TexCoord">UV set (0 = TEXCOORD_0, 1 = TEXCOORD_1).</param>
+/// <param name="TexCoord">UV set (0 = TEXCOORD_0, 1 = TEXCOORD_1), after any KHR_texture_transform override.</param>
 /// <param name="WrapU">Horizontal wrap mode.</param>
 /// <param name="WrapV">Vertical wrap mode.</param>
 /// <param name="Nearest">True when the glTF sampler asks for nearest (unfiltered) magnification.</param>
-public readonly record struct TextureReference(int Image, TextureKind Kind, int TexCoord, TextureWrap WrapU, TextureWrap WrapV, bool Nearest);
+/// <param name="Transform">UV transform applied before sampling.</param>
+public readonly record struct TextureReference(TextureSource Source, TextureKind Kind, int TexCoord, TextureWrap WrapU, TextureWrap WrapV, bool Nearest, UvTransform Transform)
+{
+    /// <summary>A package texture: repeat wrap, filtered, given UV set and transform.</summary>
+    public static TextureReference Package(TextureSource source, TextureKind kind, int texCoord, UvTransform transform) =>
+        new(source, kind, texCoord, TextureWrap.Repeat, TextureWrap.Repeat, false, transform);
+}
 
 /// <summary>
 /// The metallic-roughness material of a glTF primitive, independent of the GPU: factors in glTF units and
-/// the texture slots by image index. Kept free of MonoGame types so the extraction can be unit-tested and
-/// so the GPU upload (<see cref="GltfModelLoader"/>) can share decoded images between materials.
+/// the texture slots by source. Kept free of MonoGame types so the extraction (and the package overrides,
+/// <see cref="MaterialOverrides"/>) can be unit-tested and so the GPU upload (<see cref="GltfModelLoader"/>)
+/// can share decoded images between materials.
 /// </summary>
 public sealed record MaterialDescription
 {
@@ -74,7 +145,7 @@ public sealed record MaterialDescription
 
     public TextureReference? BaseColorTexture { get; init; }
 
-    /// <summary>G = roughness, B = metallic.</summary>
+    /// <summary>G = roughness, B = metallic (and R = occlusion when packed as ORM).</summary>
     public TextureReference? MetallicRoughnessTexture { get; init; }
     public TextureReference? NormalTexture { get; init; }
 
@@ -82,8 +153,14 @@ public sealed record MaterialDescription
     public TextureReference? OcclusionTexture { get; init; }
     public TextureReference? EmissiveTexture { get; init; }
 
-    /// <summary>True when a slot uses <c>KHR_texture_transform</c>, which the renderer does not apply yet.</summary>
-    public bool HasTextureTransform { get; init; }
+    /// <summary>Height map (R, white = high) for parallax occlusion mapping; package overrides only.</summary>
+    public TextureReference? HeightTexture { get; init; }
+
+    /// <summary>Parallax depth in UV units (height 0 lies this far below height 1); 0 disables parallax.</summary>
+    public float ParallaxScale { get; init; }
+
+    /// <summary>Ray-march steps of the parallax search at normal incidence (more at grazing angles).</summary>
+    public int ParallaxSteps { get; init; } = 12;
 
     /// <summary>The material glTF prescribes when a primitive has none.</summary>
     public static MaterialDescription Default { get; } = new() { Name = "default" };
@@ -96,6 +173,7 @@ public sealed record MaterialDescription
         if (NormalTexture is { } c) yield return c;
         if (OcclusionTexture is { } d) yield return d;
         if (EmissiveTexture is { } e) yield return e;
+        if (HeightTexture is { } f) yield return f;
     }
 }
 
@@ -112,33 +190,17 @@ public static class GltfMaterialReader
 
         // SharpGLTF folds KHR_materials_emissive_strength into the "EmissiveStrength" factor (1 when absent).
         var emissiveColor = emissive?.Color ?? Vector4.Zero;
-        float emissiveStrength = emissive is { } e && HasParameter(e, "EmissiveStrength") ? e.GetFactor("EmissiveStrength") : 1f;
-
-        bool transform = false;
-        TextureReference? Slot(MaterialChannel? channel, TextureKind kind)
-        {
-            if (channel is not { Texture: { } texture } c || texture.PrimaryImage is null)
-                return null;
-            transform |= c.TextureTransform is not null;
-            var sampler = c.TextureSampler;
-            return new TextureReference(
-                texture.PrimaryImage.LogicalIndex,
-                kind,
-                c.TextureCoordinate,
-                ToWrap(sampler?.WrapS ?? TextureWrapMode.REPEAT),
-                ToWrap(sampler?.WrapT ?? TextureWrapMode.REPEAT),
-                sampler?.MagFilter == TextureInterpolationFilter.NEAREST);
-        }
+        float emissiveStrength = Factor(emissive, "EmissiveStrength", 1f);
 
         return new MaterialDescription
         {
             Name = m.Name ?? $"material{m.LogicalIndex}",
             BaseColorFactor = baseColor?.Color ?? Vector4.One,
-            MetallicFactor = mr is { } mrc && HasParameter(mrc, "MetallicFactor") ? mrc.GetFactor("MetallicFactor") : 1f,
-            RoughnessFactor = mr is { } mrr && HasParameter(mrr, "RoughnessFactor") ? mrr.GetFactor("RoughnessFactor") : 1f,
+            MetallicFactor = Factor(mr, "MetallicFactor", 1f),
+            RoughnessFactor = Factor(mr, "RoughnessFactor", 1f),
             EmissiveFactor = new Vector3(emissiveColor.X, emissiveColor.Y, emissiveColor.Z) * emissiveStrength,
-            NormalScale = normal is { } n && HasParameter(n, "NormalScale") ? n.GetFactor("NormalScale") : 1f,
-            OcclusionStrength = occlusion is { } o && HasParameter(o, "OcclusionStrength") ? o.GetFactor("OcclusionStrength") : 1f,
+            NormalScale = Factor(normal, "NormalScale", 1f),
+            OcclusionStrength = Factor(occlusion, "OcclusionStrength", 1f),
             AlphaMode = m.Alpha switch
             {
                 AlphaMode.MASK => MaterialAlphaMode.Mask,
@@ -152,18 +214,41 @@ public static class GltfMaterialReader
             NormalTexture = Slot(normal, TextureKind.Normal),
             OcclusionTexture = Slot(occlusion, TextureKind.Linear),
             EmissiveTexture = Slot(emissive, TextureKind.SrgbColor),
-            HasTextureTransform = transform,
         };
     }
 
-    private static bool HasParameter(MaterialChannel channel, string name)
+    private static TextureReference? Slot(MaterialChannel? channel, TextureKind kind)
     {
-        foreach (var p in channel.Parameters)
+        if (channel is not { Texture: { } texture } c || texture.PrimaryImage is null)
+            return null;
+        var sampler = c.TextureSampler;
+        var transform = UvTransform.Identity;
+        int texCoord = c.TextureCoordinate;
+        if (c.TextureTransform is { } t)
+        {
+            transform = new UvTransform(t.Offset, t.Scale, t.Rotation);
+            texCoord = t.TextureCoordinateOverride ?? texCoord;
+        }
+        return new TextureReference(
+            TextureSource.FromGltf(texture.PrimaryImage.LogicalIndex),
+            kind,
+            texCoord,
+            ToWrap(sampler?.WrapS ?? TextureWrapMode.REPEAT),
+            ToWrap(sampler?.WrapT ?? TextureWrapMode.REPEAT),
+            sampler?.MagFilter == TextureInterpolationFilter.NEAREST,
+            transform);
+    }
+
+    private static float Factor(MaterialChannel? channel, string name, float fallback)
+    {
+        if (channel is not { } c)
+            return fallback;
+        foreach (var p in c.Parameters)
         {
             if (p.Name == name)
-                return true;
+                return c.GetFactor(name);
         }
-        return false;
+        return fallback;
     }
 
     private static TextureWrap ToWrap(TextureWrapMode mode) => mode switch
