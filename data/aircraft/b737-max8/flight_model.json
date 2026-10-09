@@ -27,8 +27,9 @@
       "stripLength": 0.75,
       "oswaldEfficiency": 0.82,
       "aspectRatio": 9.6, // geometric 8.7, raised by the split-tip winglets
+      "body": { "axisZ": 0.0, "radius": 1.88 }, // low wing: sideslip cross-flow round the fuselage
       "airfoil": {
-        "liftSlope": 6.3, "zeroLiftAlpha": -2.0, "clMax": 1.42, "clMin": -0.9,
+        "liftSlope": 6.0, "zeroLiftAlpha": -2.0, "clMax": 1.27, "clMin": -0.9,
         "cd0": 0.0080, "cdLift": 0.004, "cm0": -0.07,
         "thickness": 0.11, "kornFactor": 0.935, "stallWidth": 4.0, "cd90": 1.9
       },
@@ -39,14 +40,23 @@
         { "le": [-23.60, 16.9, -0.20], "chord": 1.60, "incidence": -2.5 }
       ],
       "devices": [
-        { "kind": "slat",    "from": 1.86,  "to": 4.34,  "var": "surfaces.krueger.{side}.pct", "clMax": 0.6 },
-        { "kind": "slat",    "from": 5.39,  "to": 16.52, "var": "surfaces.slat.{side}.pct",    "clMax": 0.95 },
+        { "kind": "slat",    "from": 1.86,  "to": 4.34,  "var": "surfaces.krueger.{side}.pct", "clMax": 0.5 },
+        { "kind": "slat",    "from": 5.39,  "to": 16.52, "var": "surfaces.slat.{side}.pct",    "clMax": 0.75 },
         // 737 flaps travel mostly aft in detents 1–5 and mostly rotate from 15 on (FCTM attitudes).
+        // deflectionSchedule: equivalent single-element deflection of the double-slotted flap per lever unit,
+        // calibrated (estimate, no public data) so flaps 5 lifts off at the FCTM ~8° and flaps 30 flies the
+        // FCTM approach attitude (doc 02 §3.8).
         { "kind": "flap",    "from": 1.86,  "to": 5.03,  "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.28,
-          "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]] },
+          "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]],
+          "deflectionSchedule": [[0, 0], [1, 1.5], [2, 3], [5, 10.5], [10, 13], [15, 16], [25, 24], [30, 28], [40, 38]] },
         { "kind": "flap",    "from": 5.03,  "to": 10.42, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.25,
-          "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]] },
-        { "kind": "plain",   "from": 10.55, "to": 14.10, "var": "surfaces.aileron.{side}.deg", "chordFraction": 0.25 },
+          "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]],
+          "deflectionSchedule": [[0, 0], [1, 1.5], [2, 3], [5, 10.5], [10, 13], [15, 16], [25, 24], [30, 28], [40, 38]] },
+        // Outboard aileron on a swept, flexible wing: the aileron load twists the wing nose-down, so its
+        // effectiveness falls with q̄ (estimate: ~55 % at 250 KIAS; keeps the full-wheel roll rate in the
+        // 15–25 °/s band of doc 01 §4.3 while the spoilers carry their share).
+        { "kind": "plain",   "from": 10.55, "to": 14.10, "var": "surfaces.aileron.{side}.deg", "chordFraction": 0.25,
+          "elasticEffectiveness": { "dynamicPressure": 10000, "ratio": 0.55 } },
         { "kind": "spoiler", "from": 8.99,  "to": 10.40, "var": "surfaces.spoiler.{side}1.deg" },
         { "kind": "spoiler", "from": 7.96,  "to": 8.99,  "var": "surfaces.spoiler.{side}2.deg" },
         { "kind": "spoiler", "from": 6.95,  "to": 7.96,  "var": "surfaces.spoiler.{side}3.deg" },
@@ -61,6 +71,10 @@
       "mirror": true,
       "stripLength": 0.8,
       "oswaldEfficiency": 0.8,
+      // η_t: wing/fuselage wake and boundary layer (DATCOM/Roskam 0.85–0.95); fuselage bending and stabiliser
+      // twist take a further ~15 % at 250 KIAS (doc 01 §2.3.1).
+      "dynamicPressureRatio": 0.9,
+      "elasticEffectiveness": { "dynamicPressure": 10000, "ratio": 0.85 },
       "airfoil": {
         "liftSlope": 6.0, "zeroLiftAlpha": 0, "clMax": 1.15, "clMin": -1.15,
         "cd0": 0.0065, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 4.0
@@ -81,6 +95,9 @@
       "orientation": "vertical",
       "stripLength": 0.8,
       "aspectRatio": 3.0, // end-plated by the fuselage and stabiliser
+      // Side-wash from the cross-flow round the tail cone (axis ~0.3 m up, radius ~1.3 m at the fin root):
+      // DATCOM 5.2.1.1 gives η_v(1 + dσ/dβ) ≈ 1.27 for this layout.
+      "body": { "axisZ": -0.3, "radius": 1.3 },
       "airfoil": {
         "liftSlope": 6.0, "zeroLiftAlpha": 0, "clMax": 1.1, "clMin": -1.1,
         "cd0": 0.0065, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 5.0
@@ -95,9 +112,14 @@
     },
 
     { "type": "aero.body", "name": "fuselage", "nose": [0, 0, 0], "axis": [1, 0, 0], "length": 39.5, "diameter": 3.76,
-      "axialDrag": 0.085, "crossflowDrag": 1.0, "munkFactor": 0.55 },
+      "axialDrag": 0.085, "munkFactor": 0.55,
+      "crossflowDrag": 0.8 }, // Allen–Perkins η·Cdc: Cdc ≈ 1.2 subcritical × η ≈ 0.65 for fineness ≈ 10.5
     { "type": "aero.body", "name": "nacelles", "mirror": true, "nose": [-13.6, 5.03, 2.23], "axis": [1, 0, 0],
-      "length": 4.6, "diameter": 2.15, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3 },
+      "length": 4.6, "diameter": 2.15, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3,
+      // Ring-wing normal force at the inlet lip (C_Nα ≈ 2) amplified by the wing upwash ahead of the leading
+      // edge (≈2), carried over from the wing behind the nacelle (no net lift): Torenbeek's nacelle ac shift
+      // for this layout is ΔCmα ≈ +0.3 for the pair (doc 01 §2.3.1).
+      "normalForceSlope": 4.5, "normalForceStation": 0.0, "normalForceCarryOver": 1.0 },
 
     { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-17.8, -5.03, 2.3], "direction": [1, 0, 0],
       "ratedThrust": 130400, "n1Rpm100": 4397, "idleN1": 21, "maxN1": 101, "spoolTauIdle": 3.6, "spoolTauHigh": 0.9,
