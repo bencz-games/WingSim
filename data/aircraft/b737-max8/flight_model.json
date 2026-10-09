@@ -5,17 +5,28 @@
   "reference": { "wingArea": 127.0, "span": 35.92, "chord": 3.96 },
 
   "mass": {
-    "emptyMass": 45070,
+    "emptyMass": 45000, // typical OEW 45 070 (S23) minus the 70 kg of unusable fuel now carried in the tanks
     "emptyCg": [-18.45, 0, 0.6],
     "emptyInertia": [1000000, 2800000, 3700000, 100000], // ±30 %: Roskam / scaled JSBSim / component sum
     "payload": [
       { "name": "cabin", "mass": 12000, "position": [-18.8, 0, 0.2] },
       { "name": "cargo", "mass": 2500, "position": [-17.0, 0, 1.2] }
     ],
+    // Usable capacity: EASA TCDS IM.A.120 (centre 16 179 L, mains 4 819 L each, 0.803 kg/L). Capacity below = usable
+    // + unusable; "initial" is the content including the unusable fuel. Unusable amounts are ESTIMATES (no public
+    // 737-8 W&B figure): ~25 L per main tank, ~37 L centre.
+    // Feed (737NG/MAX FCOM fuel system): two AC pumps per main tank feed their own engine (suction feed possible
+    // with the pumps off); the two centre override/jettison pumps (CTR L → engine 1, CTR R → engine 2) out-pressure
+    // the main tank pumps, so the centre tank empties first; the crossfeed valve joins the two manifolds.
+    "crossfeedVar": "controls.fuel.crossfeed",
     "tanks": [
-      { "name": "center", "capacity": 12990, "initial": 0,    "position": [-17.6, 0, 1.6],    "priority": 0 },
-      { "name": "left",   "capacity": 3870,  "initial": 3600, "position": [-19.5, -5.5, 1.0], "priority": 1 },
-      { "name": "right",  "capacity": 3870,  "initial": 3600, "position": [-19.5, 5.5, 1.0],  "priority": 1 }
+      { "name": "center", "capacity": 13020, "initial": 30, "unusable": 30, "position": [-17.6, 0, 1.6], "priority": 0,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.ctr_l"] },
+                   { "engine": 2, "pumps": ["controls.fuel.pump.ctr_r"] } ] },
+      { "name": "left", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, -5.5, 1.0], "priority": 1,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.l_fwd", "controls.fuel.pump.l_aft"], "suction": true } ] },
+      { "name": "right", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, 5.5, 1.0], "priority": 1,
+        "feeds": [ { "engine": 2, "pumps": ["controls.fuel.pump.r_fwd", "controls.fuel.pump.r_aft"], "suction": true } ] }
     ]
   },
 
@@ -99,14 +110,46 @@
     { "type": "aero.body", "name": "nacelles", "mirror": true, "nose": [-13.6, 5.03, 2.23], "axis": [1, 0, 0],
       "length": 4.6, "diameter": 2.15, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3 },
 
+    // CFM LEAP-1B28. Sources (docs/research/02-dados-737-max8.md §3.5): EASA TCDS E.115 (rated thrust 130.4 kN,
+    // 100 % N1 = 4 397 rpm, 100 % N2 = 17 167 rpm, EGT limits: start 753 °C, take-off 1 038 °C, max continuous
+    // 1 013 °C, indicated); ICAO Engine Emissions Databank UID 08P28CM143 (SL static TSFC 0.29, idle fuel flow);
+    // 14 CFR 33.73(b) (flight idle → 95 % take-off thrust ≤ 5 s). ESTIMATES (no public LEAP-1B data): idle N1
+    // levels (ground 21 / flight 25 / approach 31 % at SL, CFM56-7B-like), the spool acceleration schedule
+    // (tuned to ground idle → 95 % thrust ≈ 6 s, flight idle → 95 % ≈ 4.7 s), start sequence (starter 28 % N2
+    // max motoring, light-off ≥ 20 % N2 within 2.5 s, cut-out 56 % N2 as on the 737NG, ~30 s light-off → idle),
+    // windmill N2 per Mach, relight envelope (≤ 30 000 ft, windmill N2 ≥ 11 % — 737NG QRH-like), EGT start peak.
     { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-17.8, -5.03, 2.3], "direction": [1, 0, 0],
-      "ratedThrust": 130400, "n1Rpm100": 4397, "idleN1": 21, "maxN1": 101, "spoolTauIdle": 3.6, "spoolTauHigh": 0.9,
+      "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
+      "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
       "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.29, "tsfcMach": 0.42,
-      "idleFuelFlow": 300, "spoolInertia": 100, "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1" },
+      "idleFuelFlow": 300, "spoolInertia": 100,
+      "starterMaxN2": 28, "starterTau": 8, "starterCutoutN2": 56, "lightOffMinN2": 20, "lightOffDelay": 2.5,
+      "startAccelRate": 1.3, "startAccelRateWindmill": 0.9, "windmillN1PerMach": 32, "windmillN2PerMach": 30,
+      "relightMaxAltitude": 9144, "windmillRelightMinN2": 11, "autoRelight": true,
+      "egtBase": 300, "egtPerN1": 5.2, "egtStartPeak": 250, "egtStartLimit": 753, "egtTakeoffLimit": 1038, "egtContinuousLimit": 1013,
+      "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1",
+      "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.fuel_control",
+      "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.1",
+      "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.8, 5.03, 2.3], "direction": [1, 0, 0],
-      "ratedThrust": 130400, "n1Rpm100": 4397, "idleN1": 21, "maxN1": 101, "spoolTauIdle": 3.6, "spoolTauHigh": 0.9,
+      "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
+      "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
       "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.29, "tsfcMach": 0.42,
-      "idleFuelFlow": 300, "spoolInertia": 100, "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2" },
+      "idleFuelFlow": 300, "spoolInertia": 100,
+      "starterMaxN2": 28, "starterTau": 8, "starterCutoutN2": 56, "lightOffMinN2": 20, "lightOffDelay": 2.5,
+      "startAccelRate": 1.3, "startAccelRateWindmill": 0.9, "windmillN1PerMach": 32, "windmillN2PerMach": 30,
+      "relightMaxAltitude": 9144, "windmillRelightMinN2": 11, "autoRelight": true,
+      "egtBase": 300, "egtPerN1": 5.2, "egtStartPeak": 250, "egtStartLimit": 753, "egtTakeoffLimit": 1038, "egtContinuousLimit": 1013,
+      "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2",
+      "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.fuel_control",
+      "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.2",
+      "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
 
     { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-4.05, 0, 3.91],
       "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,

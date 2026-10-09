@@ -14,5 +14,23 @@
   { "name": "controls.brakes.left",      "unit": "ratio" },
   { "name": "controls.brakes.right",     "unit": "ratio" },
   { "name": "controls.parking_brake",    "unit": "bool" },
-  { "name": "controls.stab_trim",        "unit": "units",  "initial": 5, "description": "Stabilizer trim, 0..17 units" }
+  { "name": "controls.stab_trim",        "unit": "units",  "initial": 5, "description": "Stabilizer trim, 0..17 units" },
+
+  // Engine start panel and start levers (defaults = engines running; AircraftEntity.SetColdAndDark sets CUTOFF/OFF).
+  { "name": "controls.engine.1.start_switch", "unit": "enum", "initial": 1, "description": "0=GND 1=OFF 2=CONT 3=FLT (GND releases to OFF at starter cut-out)" },
+  { "name": "controls.engine.2.start_switch", "unit": "enum", "initial": 1, "description": "0=GND 1=OFF 2=CONT 3=FLT (GND releases to OFF at starter cut-out)" },
+  { "name": "controls.engine.1.fuel_control", "unit": "enum", "initial": 1, "description": "Start lever: 0=CUTOFF 1=IDLE (fuel on)" },
+  { "name": "controls.engine.2.fuel_control", "unit": "enum", "initial": 1, "description": "Start lever: 0=CUTOFF 1=IDLE (fuel on)" },
+  { "name": "controls.ignition.select",       "unit": "enum", "initial": 0, "description": "0=IGN L 1=BOTH 2=IGN R (FLT always fires both)" },
+  { "name": "controls.anti_ice.engine.1",     "unit": "bool", "description": "Engine anti-ice (selects approach idle in flight)" },
+  { "name": "controls.anti_ice.engine.2",     "unit": "bool", "description": "Engine anti-ice (selects approach idle in flight)" },
+
+  // Fuel panel.
+  { "name": "controls.fuel.pump.l_fwd", "unit": "bool", "initial": 1, "description": "Main tank 1 forward boost pump" },
+  { "name": "controls.fuel.pump.l_aft", "unit": "bool", "initial": 1, "description": "Main tank 1 aft boost pump" },
+  { "name": "controls.fuel.pump.r_fwd", "unit": "bool", "initial": 1, "description": "Main tank 2 forward boost pump" },
+  { "name": "controls.fuel.pump.r_aft", "unit": "bool", "initial": 1, "description": "Main tank 2 aft boost pump" },
+  { "name": "controls.fuel.pump.ctr_l", "unit": "bool", "initial": 1, "description": "Centre tank left override pump (feeds engine 1)" },
+  { "name": "controls.fuel.pump.ctr_r", "unit": "bool", "initial": 1, "description": "Centre tank right override pump (feeds engine 2)" },
+  { "name": "controls.fuel.crossfeed",  "unit": "bool", "description": "Crossfeed valve: joins the engine 1 and 2 manifolds" }
 ]
