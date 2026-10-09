@@ -20,6 +20,7 @@ public sealed class ComponentRegistry
         r.Register("propulsion.turbofan", e => new Propulsion.TurbofanComponent(Read(e, ctx.TurbofanDefinition)));
         r.Register("gear.strut", e => new Gear.LandingGearComponent(Read(e, ctx.LandingGearDefinition)));
         r.Register("contact.points", e => new Gear.ContactPointsComponent(Read(e, ctx.ContactPointsDefinition)));
+        r.Register("structure.beam", e => new Structures.StructureBeamComponent(Read(e, ctx.StructureBeamDefinition)));
         return r;
     }
 

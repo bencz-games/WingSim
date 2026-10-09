@@ -43,11 +43,29 @@ public sealed class B737PackageTests : IDisposable
     [Fact]
     public void WingFlexesUnderLiftAndSettles()
     {
+        // Parked: the bones show the 3D model's ground shape once the ringing of the 5 cm settling drop
+        // (ζ ≈ 2 % on the ground) has died out.
+        _sim.Run(10.0);
+        double groundTip = _sim["structure.wing.L.tip_deflection_ground_m"];
+        Assert.InRange(groundTip, -0.01, 0.01);
+        Assert.InRange(_sim["structure.wing.L.tip_deflection_m"], -0.15, -0.03); // droop vs the jig shape
+
+        // One extra g of lift spread like the wing's own lift (test knob of structure.beam).
         _sim["structure.wing.lift_load"] = 1.0;
-        _sim.Run(20.0);
+        _sim.Run(30.0);
+        var beam = _sim.Aircraft.FlightModel.Component<WingSim.Aircraft.Structures.StructureBeamComponent>("wing");
+        double mass = _sim["mass.total_kg"], fuel = _sim["fuel.left.kg"];
+        var liftOnly = beam.Left.SolveStatic(0, 0.5 * mass * 9.80665, fuel);
+        double tip = _sim["structure.wing.L.tip_deflection_ground_m"] - groundTip;
+        Assert.Equal(liftOnly.TipDeflection, tip, 0.03 * liftOnly.TipDeflection);
+        Assert.InRange(tip, 0.5, 1.0);
+        Assert.Equal(tip, _sim["structure.wing.R.tip_deflection_ground_m"] - groundTip, 1e-3);
+        Assert.True(Math.Abs(beam.Left.TipVelocity) < 0.01); // settled
+
+        // The bone chain (10 segments + winglet) carries the slope change of the tip.
         double tipSlope = 0;
-        for (int i = 1; i <= 10; i++)
+        for (int i = 1; i <= 11; i++)
             tipSlope += _sim[$"structure.wing.L.bend.{i:00}"];
-        Assert.Equal(0.6 * 4.0 / 3.0 / 15.0, tipSlope, 2); // 0.6 m tip deflection per g over a 15 m semi-span
+        Assert.Equal(liftOnly.TipSlope, tipSlope, 0.08 * liftOnly.TipSlope); // 6 retained modes vs the exact static slope
     }
 }

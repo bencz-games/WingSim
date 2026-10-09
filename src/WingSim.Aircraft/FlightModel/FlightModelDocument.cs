@@ -64,4 +64,5 @@ public sealed class TankDefinition
 [JsonSerializable(typeof(Propulsion.TurbofanDefinition))]
 [JsonSerializable(typeof(Gear.LandingGearDefinition))]
 [JsonSerializable(typeof(Gear.ContactPointsDefinition))]
+[JsonSerializable(typeof(Structures.StructureBeamDefinition))]
 internal sealed partial class FlightModelJsonContext : JsonSerializerContext;
