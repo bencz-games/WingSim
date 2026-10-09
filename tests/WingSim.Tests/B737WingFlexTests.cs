@@ -63,9 +63,14 @@ public sealed class B737WingFlexTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void FirmTouchdownWhipsTheWingTipsDownThenDecays()
     {
-        // ~8 ft/s firm landing at 150 kt, 4° nose up, main gear 0.5 m above the runway.
+        // ~8 ft/s firm landing in the landing configuration (flaps 30, slats fully extended) at 150 kt,
+        // 4° nose up, main gear 0.2 m above the runway: clean, 150 kt is below the stall speed, and a
+        // longer drop would accelerate the sink well past 8 ft/s before the tyres touch.
         const double pitch = 4 * Math.PI / 180, speed = 77, sink = 8 * 0.3048;
-        var position = SimHarness.Airport with { Height = 3.45 + 0.5 };
+        var position = SimHarness.Airport with { Height = 3.45 + 0.2 };
+        _sim["controls.flaps.lever"] = 7;
+        _sim["surfaces.flap.L.deg"] = _sim["surfaces.flap.R.deg"] = 30;
+        _sim["surfaces.slat.L.pct"] = _sim["surfaces.slat.R.pct"] = 100;
         _sim.Aircraft.PlaceInAir(position, Math.PI / 2, speed, pitch, 40);
         _sim["controls.gear.lever"] = 1;
         _sim["gear.position"] = 1;
@@ -75,12 +80,13 @@ public sealed class B737WingFlexTests(ITestOutputHelper output) : IDisposable
         var tip = new List<double>();
         var tipVelocity = new List<double>();
         int touchdown = -1;
-        double sinkAtTouchdown = 0;
+        double sinkAtTouchdown = 0, peakGearLoad = 0;
         for (int i = 0; i < 240 * 5; i++)
         {
             _sim.Run(SimHarness.Dt);
             tip.Add(0.5 * (_sim["structure.wing.L.tip_deflection_m"] + _sim["structure.wing.R.tip_deflection_m"]));
             tipVelocity.Add(Beam.Left.TipVelocity);
+            peakGearLoad = Math.Max(peakGearLoad, _sim["gear.main.L.load_n"]);
             if (touchdown < 0 && _sim["gear.main.L.wow"] > 0)
             {
                 touchdown = i;
@@ -96,7 +102,7 @@ public sealed class B737WingFlexTests(ITestOutputHelper output) : IDisposable
         double early = tipVelocity.Skip(touchdown).Take(120).Max(Math.Abs);
         double late = tipVelocity.Skip(touchdown + 600).Take(240).Max(Math.Abs);
         output.WriteLine($"touchdown at {sinkAtTouchdown:0.0} ft/s: tip {before:0.000} m → min {lowest:0.000} m (whip {whip * 100:0} cm), " +
-                         $"peak tip speed {early:0.00} m/s, 2.5 s later {late:0.000} m/s, peak gear load {_sim["gear.main.L.load_n"] / 1000:0} kN");
+                         $"peak tip speed {early:0.00} m/s, 2.5 s later {late:0.000} m/s, peak gear load {peakGearLoad / 1000:0} kN");
 
         // Load-factor spike on the fuel, engine and structure (≈9–11 cm of droop per g, doubled by the
         // dynamic overshoot of a ~0.2 s pulse) plus the lift lost as the nose comes down: the tips whip

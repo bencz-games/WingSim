@@ -11,6 +11,7 @@
   // Executed in this order every simulation step.
   "scripts": [
     "scripts/FlightControls.cs",
-    "scripts/LandingGear.cs"
+    "scripts/LandingGear.cs",
+    "scripts/AutoBrake.cs"
   ]
 }
