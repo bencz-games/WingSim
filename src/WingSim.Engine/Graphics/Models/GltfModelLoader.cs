@@ -28,7 +28,9 @@ public sealed record GltfLoadOptions
 /// Loads glTF 2.0 (.glb/.gltf) at runtime — no content pipeline — so packages keep their node names,
 /// skins and extras and can be hot-reloaded. Supports triangles with positions, normals, tangents, two UV
 /// sets and one skin influence set, and the full metallic-roughness material (baseColor, metallicRoughness,
-/// normal, occlusion and emissive textures, alpha modes, double-sided, KHR_materials_emissive_strength).
+/// normal, occlusion and emissive textures, alpha modes, double-sided, KHR_texture_transform,
+/// KHR_materials_emissive_strength), plus the package's <c>materials.json</c> overrides next to the model
+/// (loose textures by suffix, ORM packing, parallax height maps; see <see cref="MaterialOverrides"/>).
 /// The GPU-independent work (material extraction, tangent generation, image decoding and mip chains) lives
 /// in <see cref="GltfMaterialReader"/>, <see cref="GltfGeometryReader"/> and <see cref="MipChainBuilder"/>;
 /// images are decoded and filtered in parallel, then uploaded once and shared by every material using them.
