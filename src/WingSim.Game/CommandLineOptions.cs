@@ -16,7 +16,7 @@ public sealed class CommandLineOptions
     /// <summary>Local solar time of day at the airport, hours (e.g. 18.25 = 18:15).</summary>
     public double TimeOfDay { get; private set; } = 14.0;
 
-    /// <summary>chase | cockpit | orbit</summary>
+    /// <summary>chase | tail | cockpit | orbit</summary>
     public string Camera { get; private set; } = "chase";
     public string? ScreenshotPath { get; private set; }
     public int ScreenshotFrames { get; private set; } = 8;

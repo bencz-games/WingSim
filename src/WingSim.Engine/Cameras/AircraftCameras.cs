@@ -54,6 +54,40 @@ public sealed class ChaseCamera : IAircraftCamera
     }
 }
 
+/// <summary>
+/// Locked external view from behind the tail: rigidly attached to the airframe, so it banks and pitches
+/// with the aircraft (the "locked spot" view). The mouse swings it around, the wheel changes distance.
+/// </summary>
+public sealed class TailCamera : IAircraftCamera
+{
+    private AircraftPose _pose;
+    private float _yaw, _pitch = 0.12f, _distance = 48f;
+
+    public string Name => "Tail";
+
+    public void Update(in AircraftPose aircraft, double dt) => _pose = aircraft;
+
+    public void Look(float deltaYaw, float deltaPitch)
+    {
+        _yaw = MathHelper.WrapAngle(_yaw + deltaYaw);
+        _pitch = Math.Clamp(_pitch + deltaPitch, -1.2f, 1.4f);
+    }
+
+    public void Zoom(float factor) => _distance = Math.Clamp(_distance * factor, 15f, 600f);
+
+    public void Apply(RenderContext ctx)
+    {
+        // Offset in body axes (X fwd, Y right, Z down): behind the CG, swung by yaw/pitch, above by pitch.
+        var offsetBody = new Vector3(
+            -MathF.Cos(_pitch) * MathF.Cos(_yaw),
+            -MathF.Cos(_pitch) * MathF.Sin(_yaw),
+            -MathF.Sin(_pitch)) * _distance;
+        var offset = Vector3.TransformNormal(offsetBody, _pose.BodyToRender);
+        var position = _pose.CgRender + new Vec3d(offset.X, offset.Y, offset.Z);
+        ctx.SetCamera(position, Vector3.Normalize(-offset), _pose.Up);
+    }
+}
+
 /// <summary>Pilot's eye view, rigidly attached to the airframe; the mouse turns the head.</summary>
 public sealed class CockpitCamera(Vec3d eyeDatum) : IAircraftCamera
 {

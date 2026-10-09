@@ -122,8 +122,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
             orbit.Orbit.Pitch = MathHelper.ToRadians(o.PitchDeg);
             orbit.Orbit.Distance = o.Distance;
         }
-        _cameras = [new ChaseCamera(), new CockpitCamera(new Vec3d(-3.3, -0.55, -0.6)), orbit];
-        _camera = _options.Orbit is not null ? 2 : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
+        _cameras = [new ChaseCamera(), new TailCamera(), new CockpitCamera(new Vec3d(-3.3, -0.55, -0.6)), orbit];
+        _camera = _options.Orbit is not null ? Array.IndexOf(_cameras, orbit) : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
         if (_camera < 0) _camera = 0;
         UpdatePose();
     }
