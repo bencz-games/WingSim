@@ -54,9 +54,9 @@ public interface IVolumetricRenderer
 /// 1 Sky          MRT colour+depth  sky-view tables + solar disc            (SkyRenderer)
 /// 2 Celestial    colour, additive  stars (BSC5) + Moon                      (CelestialRenderer)
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft                 (IFrameScene.DrawOpaque)
-/// 4 Shadows      colour, multiply  planar shadow removes direct sun only    (IFrameScene.DrawShadows)
+/// 4 Shadows      MRT, multiply     planar shadow removes direct sun only    (IFrameScene.DrawShadows)
 /// 5 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
-/// 6 Transparent  colour, premult.  glass                                    (IFrameScene.DrawTransparent)
+/// 6 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
 /// 7 Lens flare   visibility 1×1 + glare/ghost sprites into the scene         (LensFlare)
 /// 8 Post         bloom → GPU exposure → tonemap/WB/sRGB/dither → FXAA → back buffer (PostProcessor)
 /// </code>
@@ -116,8 +116,7 @@ public sealed class FrameRenderer : IDisposable
         _targets.BindSceneAndDepth();
         scene.DrawOpaque(ctx);
 
-        // 4. Planar shadows.
-        _targets.BindScene();
+        // 4. Planar shadows (depth-tested against the aircraft: keep the MRT and its depth buffer bound).
         scene.DrawShadows(ctx);
 
         // 5. Volumetric clouds hook.
@@ -132,8 +131,8 @@ public sealed class FrameRenderer : IDisposable
             _device.RasterizerState = RasterizerState.CullCounterClockwise;
         }
 
-        // 6. Transparents.
-        _targets.BindScene();
+        // 6. Transparents (depth-tested; their blend states leave the linear depth untouched).
+        _targets.BindSceneAndDepth();
         scene.DrawTransparent(ctx);
 
         // 7. Lens flare (measures sun visibility from the finished scene, draws into it).

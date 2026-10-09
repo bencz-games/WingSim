@@ -6,7 +6,7 @@ namespace WingSim.Engine.Graphics;
 
 /// <summary>
 /// Draws posed models with <c>Model.fx</c> into the HDR scene: opaque primitives (colour + linear depth
-/// targets bound), premultiplied glass (colour only, depth read) and multiplicative planar shadows.
+/// targets bound), premultiplied glass (depth read, linear depth preserved) and multiplicative planar shadows.
 /// Effect parameters are cached once.
 /// </summary>
 public sealed class ModelRenderer
@@ -14,24 +14,39 @@ public sealed class ModelRenderer
     private const int MaxBones = 32;
 
     /// <summary>Premultiplied "over": the glass reflection is not attenuated by its own coverage.</summary>
-    private static readonly BlendState GlassBlend = new()
+    private static readonly BlendState GlassBlend = KeepLinearDepth(new BlendState
     {
         Name = "Glass",
+        IndependentBlendEnable = true,
         ColorSourceBlend = Blend.One,
         ColorDestinationBlend = Blend.InverseSourceAlpha,
         AlphaSourceBlend = Blend.One,
         AlphaDestinationBlend = Blend.InverseSourceAlpha,
-    };
+    });
 
     /// <summary>dst · src: the shadow pass multiplies the lit ground by the shadow factor.</summary>
-    private static readonly BlendState ShadowBlend = new()
+    private static readonly BlendState ShadowBlend = KeepLinearDepth(new BlendState
     {
         Name = "PlanarShadow",
+        IndependentBlendEnable = true,
         ColorSourceBlend = Blend.Zero,
         ColorDestinationBlend = Blend.SourceColor,
         AlphaSourceBlend = Blend.Zero,
         AlphaDestinationBlend = Blend.One,
-    };
+    });
+
+    /// <summary>
+    /// Shadows and glass are depth-tested, so they draw with the colour + linear-depth MRT still bound (on
+    /// DesktopGL, rebinding the colour target alone loses the depth test against the opaque pass and the
+    /// shadow shows through the aircraft). Their pixel shaders only write COLOR0; target 1 blends Zero/One
+    /// so the linear depth is left untouched (GL has no per-target write mask in MonoGame).
+    /// </summary>
+    private static BlendState KeepLinearDepth(BlendState state)
+    {
+        state[1].ColorSourceBlend = state[1].AlphaSourceBlend = Blend.Zero;
+        state[1].ColorDestinationBlend = state[1].AlphaDestinationBlend = Blend.One;
+        return state;
+    }
 
     /// <summary>Stencil: overlapping parts of the flattened model shade each ground pixel once.</summary>
     private static readonly DepthStencilState ShadowStencil = new()
