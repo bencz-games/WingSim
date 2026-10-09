@@ -42,6 +42,8 @@ public sealed class AircraftFlightModel : IForceModel
         _components = document.Components.Select(registry.Create).ToList();
         foreach (var surface in _components.OfType<AeroSurfaceComponent>())
             surface.ResolveDownwashSource(_components);
+        foreach (var beam in _components.OfType<Structures.StructureBeamComponent>())
+            beam.ResolveLoadSource(_components);
         _wind.Wingspan = document.Reference.Span;
     }
 

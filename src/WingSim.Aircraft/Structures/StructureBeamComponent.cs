@@ -131,6 +131,12 @@ public sealed class StructureBeamComponent : FlightComponent
             side.AttachStrips(surface.StripSpanCoordinates, surface.StripIsLeft);
     }
 
+    /// <summary>
+    /// Back to the per-side lift variables spread over the Schrenk shape: the reference loading for
+    /// structural tests and packages without strip aerodynamics.
+    /// </summary>
+    public void DetachLoadSource() => _surface = null;
+
     public override void Bind(VariableBus bus)
     {
         _bus = bus;

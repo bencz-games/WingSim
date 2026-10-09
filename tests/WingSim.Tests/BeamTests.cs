@@ -176,6 +176,7 @@ public sealed class BeamTests
     {
         var path = Path.Combine(AppContext.BaseDirectory, "data", "aircraft", "b737-max8", "flight_model.json");
         var beam = AircraftFlightModel.Load(path).Component<StructureBeamComponent>("wing");
+        beam.DetachLoadSource(); // these tests drive the per-side lift variables directly
         var bus = new VariableBus();
         bus.Register("fuel.left.kg", "kg", wingFuel);
         bus.Register("fuel.right.kg", "kg", wingFuel);

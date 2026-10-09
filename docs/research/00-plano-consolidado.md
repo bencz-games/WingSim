@@ -28,10 +28,9 @@ sessão principal.
 
 ## Pendências de integração
 
-- **F ↔ A:** ligar a viga às cargas reais das faixas com `beam.ResolveLoadSource(_components)` no
-  construtor do `AircraftFlightModel` **depois** que a frente A corrigir a distribuição de sustentação. Hoje
-  ~25 % da sustentação de cada lado cai dentro da fuselagem e a ponta fica com 0,32 m em vez de ~0,6 m.
-  Os testes `BeamTests`/`B737WingFlexTests` precisam ser revalidados com as faixas reais.
+- **F ↔ A (feito):** a viga lê as forças normais das faixas (`ResolveLoadSource` no construtor do
+  `AircraftFlightModel`). Em cruzeiro a ponta fica ~20 % abaixo da distribuição de Schrenk (torção
+  +0,5°→−2,5°); `DetachLoadSource` volta à carga de referência nos testes estruturais.
 - **A ↔ F:** realimentação aeroelástica (torção/plunge/inclinação nas faixas), conforme o contrato
   documentado em `StructureBeamComponent`, com compensação da torção de fabricação.
 - **C ↔ G:** o solver de trim chama `BeginStep`; manter a turbulência desligada/congelada durante o trim.

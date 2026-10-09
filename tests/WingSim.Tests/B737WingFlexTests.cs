@@ -17,6 +17,9 @@ public sealed class B737WingFlexTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void CruiseOneGDeflectionAndStripCoupling()
     {
+        // First the Schrenk reference loading (per-side lift), then the package's strip coupling.
+        var beam = Beam;
+        beam.DetachLoadSource();
         var position = SimHarness.Airport with { Height = 10668 };
         _sim.Aircraft.PlaceInAir(position, Math.PI / 2, 231.3, 2.0 * Math.PI / 180, 85);
         _sim["controls.stab_trim"] = 4.5;
@@ -35,7 +38,6 @@ public sealed class B737WingFlexTests(ITestOutputHelper output) : IDisposable
 
         // Strip normal forces (the integration path): the root moment is the moment of the strip loads
         // about the side of body along the elastic axis plus the inertia relief of the beam at this nz.
-        var beam = Beam;
         beam.ResolveLoadSource(_sim.Aircraft.FlightModel.Components);
         _sim.Run(10, () => _sim.HoldAltitudeAndSpeed(10668, 264.7));
         double stripTip = _sim["structure.wing.L.tip_deflection_m"];
@@ -54,9 +56,11 @@ public sealed class B737WingFlexTests(ITestOutputHelper output) : IDisposable
                          $"vs ground shape {fallbackGround:0.000} m, root moment {moment / 1e6:0.00} / {stripMoment / 1e6:0.00} MN·m, " +
                          $"f1 {_sim["structure.wing.L.mode1_hz"]:0.00} Hz");
         Assert.Equal(liftMoment + relief, stripMoment, 0.03 * stripMoment);
-        // The package's strip loading is more inboard than Schrenk (washout, fuselage carry-over), so the
-        // coupled wing bends less; still clearly flexed upward.
-        Assert.InRange(stripTip, 0.2, fallbackTip);
+        // The strip loading is more inboard than Schrenk (washout from +0.5° at the root to −2.5° at the tip,
+        // only body carry-over lift inside the fuselage per NACA TR-1307): the tip, which weighs outboard
+        // load most, bends ~20 % less for a ~10 % smaller root moment; still clearly flexed upward.
+        Assert.InRange(stripTip, 0.7 * fallbackTip, 0.95 * fallbackTip);
+        Assert.InRange(stripMoment, 0.8 * moment, 1.0 * moment);
         Assert.Equal(0, _sim["structure.wing.fault"]);
     }
 
