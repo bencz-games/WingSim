@@ -56,9 +56,17 @@ public sealed class DeviceDefinition
 
     public double ChordFraction { get; set; } = 0.25;
 
-    /// <summary>Fowler flaps: chord growth c'/c − 1 reached at <see cref="MaxDeflection"/>.</summary>
+    /// <summary>Fowler flaps: chord growth c'/c − 1 at full aft travel.</summary>
     public double FowlerExtension { get; set; }
+
+    /// <summary>Without a schedule, Fowler travel grows linearly up to this deflection (degrees).</summary>
     public double MaxDeflection { get; set; } = 40;
+
+    /// <summary>
+    /// Fraction of the Fowler travel as a function of flap deflection: [[deg, fraction], …].
+    /// Real flaps move mostly aft in the first detents and mostly rotate in the last ones.
+    /// </summary>
+    public List<double[]>? FowlerSchedule { get; set; }
 
     /// <summary>Leading-edge devices: CLmax increment at full deployment (variable 0..100 %).</summary>
     public double ClMax { get; set; } = 0.6;
@@ -93,6 +101,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
     // Device bindings per strip (indices into _devices, -1 = none).
     private int[] _teDevice = [], _spoiler = [], _leDevice = [], _incDevice = [];
     private readonly List<(DeviceDefinition Def, VarHandle Left, VarHandle Right)> _devices = [];
+    private LookupTable1D?[] _fowlerSchedules = [];
     private double[] _deviceLeft = [], _deviceRight = [];
 
     private double _areaTotal, _spanTotal, _aspectRatio, _finiteSlope, _inducedFactor;
@@ -146,6 +155,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
         }
         _deviceLeft = new double[_devices.Count];
         _deviceRight = new double[_devices.Count];
+        _fowlerSchedules = _devices.Select(d => d.Def.FowlerSchedule is { Count: >= 2 } fs
+            ? new LookupTable1D(fs.Select(k => k[0]).ToArray(), fs.Select(k => k[1]).ToArray())
+            : null).ToArray();
         AssignDevices();
         _outLift = bus.Register($"aero.{Name}.lift_n", "N", 0, Name);
         _outCl = bus.Register($"aero.{Name}.cl", "", 0, Name);
@@ -280,7 +292,12 @@ public sealed class AeroSurfaceComponent : FlightComponent
             s.FlapChordFraction = d.ChordFraction;
             s.PlainFlap = d.Kind == "plain";
             if (d.FowlerExtension > 0)
-                s.FowlerExtension = d.FowlerExtension * Math.Clamp(delta / (d.MaxDeflection * MathUtil.DegToRad), 0, 1);
+            {
+                double fraction = _fowlerSchedules[_teDevice[i]] is { } table
+                    ? table.Evaluate(delta * MathUtil.RadToDeg)
+                    : Math.Clamp(delta / (d.MaxDeflection * MathUtil.DegToRad), 0, 1);
+                s.FowlerExtension = d.FowlerExtension * fraction;
+            }
         }
         if (_spoiler[i] >= 0)
             s.Spoiler = DeviceValue(_spoiler[i], i);

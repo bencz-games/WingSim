@@ -60,6 +60,17 @@ public sealed class SimHarness : IDisposable
         }
     }
 
+    /// <summary>
+    /// Take-off rotation as a pilot flies it: a firm pull to start the nose moving, then tracking a pitch
+    /// target that rises at the FCTM rate (a pitch-hold loop alone is far too gentle on the ground).
+    /// </summary>
+    public void Rotate(double targetPitchDeg)
+    {
+        double err = targetPitchDeg - this["attitude.pitch_deg"];
+        this["controls.pitch"] = Math.Clamp(0.35 + 0.25 * err - 0.12 * this["motion.q_dps"], -1, 1);
+        this["controls.roll"] = Math.Clamp(-0.05 * this["attitude.roll_deg"], -1, 1);
+    }
+
     public void HoldPitch(double targetPitchDeg)
     {
         double pitchErr = targetPitchDeg - this["attitude.pitch_deg"];

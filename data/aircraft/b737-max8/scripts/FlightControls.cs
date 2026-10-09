@@ -4,36 +4,50 @@ namespace B737Max8;
 
 /// <summary>
 /// 737 MAX 8 primary and secondary flight controls: maps cockpit controls to surface positions through
-/// hydraulic actuator rate limits, roll spoilers, speedbrakes and the flap/slat schedule.
+/// hydraulic actuator rate limits, roll spoilers, speedbrakes, the stabilizer trim, the rudder pressure
+/// limiter, the yaw damper and the flap/slat schedule.
 /// Sign conventions follow the model: positive = trailing edge down (rudder: trailing edge right).
+/// Values: 737NG/MAX FCOM/AMM data collected in docs/research/02-dados-737-max8.md.
 /// </summary>
 public sealed class FlightControls : AircraftScript
 {
-    // Surface travel (deg) and actuator rates (deg/s). Approximate published 737NG/MAX values.
+    // Primary surfaces: travel (deg) and actuator rates (deg/s).
     private const double AileronUp = 20, AileronDown = 15, AileronRate = 60;
     private const double ElevatorUp = 22, ElevatorDown = 15, ElevatorRate = 50;
     private const double RudderTravel = 26, RudderRate = 50;
-    private const double FlightSpoilerMax = 38, GroundSpoilerMax = 60, SpoilerRate = 60;
-    private const double FlightDetentSpoiler = 33;   // flight spoilers with the speedbrake in FLIGHT DETENT
-    private const double RollSpoilerDeadband = 0.1;  // fraction of wheel travel before roll spoilers rise
-    private const double FlapRate = 2.0;             // trailing edge flaps, deg/s
-    private const double SlatRate = 25.0;            // leading edge devices, %/s
-    private const double StabRate = 0.5;             // stabilizer, deg/s
-    private const double RudderFullAuthorityKt = 135; // rudder pressure limiter: full travel below this IAS
-    private const double RudderMinTravel = 4;         // deg, high-speed blow-down limit
-    private const double YawDamperGain = 0.8;         // deg rudder per deg/s yaw rate
-    private const double YawDamperAuthority = 3;      // deg
-    private const double YawDamperWashout = 3;        // s, lets steady turns through
 
+    // Spoilers, panel index 0 = outermost (#1/#12) … 5 = innermost (#6/#7).
+    // #1 and #6 are ground spoilers; #2–#5 are flight spoilers (roll + speedbrake).
+    private static readonly double[] FlightDetentDeg = [0, 24.5, 24.5, 19.5, 19.5, 0]; // speedbrake FLIGHT DETENT
+    private static readonly double[] FlightMaxDeg = [0, 38, 38, 33, 33, 0];            // in flight, lever UP / full roll
+    private static readonly double[] GroundMaxDeg = [60, 38, 38, 33, 33, 52];          // on the ground, lever UP
+    private const double SpoilerRate = 60;
+    private const double RollSpoilerDeadband = 0.1;  // fraction of wheel travel before roll spoilers rise
+
+    // Stabilizer: 0 units = +4.2° leading edge up (nose down), 17 units = −12.9° (nose up), ≈1°/unit.
+    // Positive model rotation = trailing edge down = leading edge up.
+    private const double StabAtZeroUnits = 4.2, StabDegPerUnit = 17.1 / 17.0;
+    private const double StabRateFlapsUp = 0.2, StabRateFlapsDown = 0.4; // deg/s (main electric trim)
+
+    // Rudder pressure limiter (blow-down ∝ 1/q above these speeds) and yaw damper.
+    private const double RudderFullAuthorityKtFlapsUp = 120, RudderFullAuthorityKtFlapsDown = 170;
+    private const double RudderMinTravel = 4;
+    private const double YawDamperGain = 0.8;           // deg rudder per deg/s yaw rate
+    private const double YawDamperAuthorityFlapsUp = 2, YawDamperAuthorityFlapsDown = 3;
+    private const double YawDamperWashout = 3;          // s, lets steady turns through
+
+    // Flaps: detents and transit time of each segment (0→1, 1→2, 2→5, …, 30→40), ≈37 s in total.
     private static readonly double[] FlapDetents = [0, 1, 2, 5, 10, 15, 25, 30, 40];
+    private static readonly double[] FlapSegmentTime = [8, 3, 4, 4, 3, 5, 3, 7];
+    private const double SlatRate = 25.0;               // leading edge devices, %/s
 
     private VarRef _pitch, _roll, _yaw, _flapLever, _speedbrake, _trim;
     private VarRef _ailL, _ailR, _elevL, _elevR, _rudder, _stab;
     private VarRef _ias, _yawRate, _yawDamperOn, _onGround;
-    private double _yawRateWashout;
     private VarRef _flapL, _flapR, _slatL, _slatR, _kruegerL, _kruegerR;
     private readonly VarRef[] _spoilerL = new VarRef[6];
     private readonly VarRef[] _spoilerR = new VarRef[6];
+    private double _yawRateWashout;
 
     public override void OnLoad()
     {
@@ -71,6 +85,8 @@ public sealed class FlightControls : AircraftScript
     {
         double pitch = Math.Clamp(_pitch.Value, -1, 1);
         double roll = Math.Clamp(_roll.Value, -1, 1);
+        bool onGround = _onGround.AsBool;
+        bool flapsUp = _flapL.Value < 0.5;
 
         // Ailerons: right wheel = left aileron down, right aileron up.
         Drive(_ailL, roll >= 0 ? roll * AileronDown : roll * AileronUp, AileronRate, dt);
@@ -80,45 +96,69 @@ public sealed class FlightControls : AircraftScript
         double elevator = pitch >= 0 ? -pitch * ElevatorUp : -pitch * ElevatorDown;
         Drive(_elevL, elevator, ElevatorRate, dt);
         Drive(_elevR, elevator, ElevatorRate, dt);
+
         // Rudder: pedal travel shrinks with airspeed (pressure limiter / blow-down) and the yaw damper adds
         // a small washed-out correction against Dutch roll.
         double ias = Math.Max(_ias.Value, 1);
-        double travel = Math.Max(RudderMinTravel, RudderTravel * Math.Min(1, (RudderFullAuthorityKt / ias) * (RudderFullAuthorityKt / ias)));
+        double fullKt = flapsUp && !onGround ? RudderFullAuthorityKtFlapsUp : RudderFullAuthorityKtFlapsDown;
+        double travel = Math.Max(RudderMinTravel, RudderTravel * Math.Min(1, (fullKt / ias) * (fullKt / ias)));
         double r = _yawRate.Value;
         _yawRateWashout += (r - _yawRateWashout) * (1 - Math.Exp(-dt / YawDamperWashout));
-        double yawDamper = _yawDamperOn.AsBool && !_onGround.AsBool
-            ? Math.Clamp(-YawDamperGain * (r - _yawRateWashout), -YawDamperAuthority, YawDamperAuthority)
+        double ydAuthority = flapsUp ? YawDamperAuthorityFlapsUp : YawDamperAuthorityFlapsDown;
+        double yawDamper = _yawDamperOn.AsBool && !onGround
+            ? Math.Clamp(-YawDamperGain * (r - _yawRateWashout), -ydAuthority, ydAuthority)
             : 0;
         Drive(_rudder, Math.Clamp(_yaw.Value, -1, 1) * travel + yawDamper, RudderRate, dt);
 
-        // Stabilizer trim: more units = more nose up = trailing edge up.
-        Drive(_stab, -(Math.Clamp(_trim.Value, 0, 17) - 4.0) * 0.8, StabRate, dt);
+        // Stabilizer trim (the trim wheel position is controls.stab_trim, in units).
+        double stabTarget = StabAtZeroUnits - Math.Clamp(_trim.Value, 0, 17) * StabDegPerUnit;
+        Drive(_stab, stabTarget, flapsUp ? StabRateFlapsUp : StabRateFlapsDown, dt);
 
-        // Spoilers: panels 1-4 are flight spoilers (roll + speedbrake), 5-6 ground spoilers.
+        // Spoilers: speedbrake lever 0 = down, 1 = FLIGHT DETENT, >1 = UP.
         double lever = Math.Max(0, _speedbrake.Value);
-        double flightSb = Math.Min(lever, 1.0) * FlightDetentSpoiler + (lever > 1.0 ? FlightSpoilerMax - FlightDetentSpoiler : 0);
-        double rollSpoiler = Math.Max(0, (Math.Abs(roll) - RollSpoilerDeadband) / (1 - RollSpoilerDeadband)) * FlightSpoilerMax;
+        double rollSpoiler = Math.Max(0, (Math.Abs(roll) - RollSpoilerDeadband) / (1 - RollSpoilerDeadband));
         for (int i = 0; i < 6; i++)
         {
-            bool flight = i < 4;
-            double ground = lever > 1.0 ? GroundSpoilerMax : 0;
-            double left = flight ? flightSb + (roll < 0 ? rollSpoiler : 0) : ground;
-            double right = flight ? flightSb + (roll > 0 ? rollSpoiler : 0) : ground;
-            double max = flight ? FlightSpoilerMax : GroundSpoilerMax;
+            bool flightPanel = FlightMaxDeg[i] > 0;
+            double max = onGround ? GroundMaxDeg[i] : FlightMaxDeg[i];
+            double speedbrake = lever <= 1.0
+                ? lever * FlightDetentDeg[i]
+                : FlightDetentDeg[i] + (max - FlightDetentDeg[i]) * Math.Min(1, (lever - 1.0) / 0.2);
+            if (!flightPanel && !onGround)
+                speedbrake = 0; // ground spoilers stay down in flight
+            double rollPart = flightPanel ? rollSpoiler * FlightMaxDeg[i] : 0;
+            double left = speedbrake + (roll < 0 ? rollPart : 0);
+            double right = speedbrake + (roll > 0 ? rollPart : 0);
             Drive(_spoilerL[i], Math.Min(left, max), SpoilerRate, dt);
             Drive(_spoilerR[i], Math.Min(right, max), SpoilerRate, dt);
         }
 
-        // Flaps and leading edge devices follow the lever schedule.
+        // Flaps: the actuators run at a different angular speed in each segment.
         int detent = (int)Math.Clamp(Math.Round(_flapLever.Value), 0, FlapDetents.Length - 1);
-        double flap = FlapDetents[detent];
-        Drive(_flapL, flap, FlapRate, dt);
-        Drive(_flapR, flap, FlapRate, dt);
+        double flapTarget = FlapDetents[detent];
+        double rate = FlapRateAt(_flapL.Value, flapTarget);
+        Drive(_flapL, flapTarget, rate, dt);
+        Drive(_flapR, flapTarget, rate, dt);
+
         double slat = detent == 0 ? 0 : detent <= 3 ? 50 : 100; // flaps 1-5: EXTEND, 10-40: FULL EXTEND
         Drive(_slatL, slat, SlatRate, dt);
         Drive(_slatR, slat, SlatRate, dt);
         Drive(_kruegerL, detent == 0 ? 0 : 100, SlatRate * 2, dt);
         Drive(_kruegerR, detent == 0 ? 0 : 100, SlatRate * 2, dt);
+    }
+
+    /// <summary>Angular rate (deg/s) of the flap segment the flaps are currently travelling through.</summary>
+    private static double FlapRateAt(double current, double target)
+    {
+        bool extending = target > current;
+        for (int k = 0; k < FlapSegmentTime.Length; k++)
+        {
+            double a = FlapDetents[k], b = FlapDetents[k + 1];
+            bool inside = extending ? current >= a && current < b : current > a && current <= b;
+            if (inside)
+                return (b - a) / FlapSegmentTime[k];
+        }
+        return 1.0;
     }
 
     private static void Drive(VarRef surface, double target, double rate, double dt)

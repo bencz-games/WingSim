@@ -43,10 +43,10 @@ float4 PS_Sky(VSOut i) : COLOR0
     float3 d = normalize(i.Ray);
     float3 color = SkySample(d);
 
-    // Sun disc (0.53°) with limb darkening, and a narrow forward-scattering aureole.
+    // Sun disc: angular radius 0.2666° (cos = 0.9999892), limb darkening, narrow aureole.
     float cosSun = dot(d, SunDirection);
-    float disc = smoothstep(0.999955, 0.999965, cosSun);
-    float limb = sqrt(saturate((cosSun - 0.999955) / 0.000045));
+    float disc = smoothstep(0.9999885, 0.9999898, cosSun);
+    float limb = sqrt(saturate((cosSun - 0.9999892) / (1.0 - 0.9999892)));
     color += SunColor * disc * (0.5 + 0.5 * limb) * 4000.0 * saturate(d.y * 50.0 + 1.0);
     color += SunColor * pow(saturate(cosSun), 2000.0) * 2.0;
 

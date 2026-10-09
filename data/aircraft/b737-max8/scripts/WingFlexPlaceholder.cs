@@ -13,7 +13,7 @@ public sealed class WingFlexPlaceholder : AircraftScript
     private const int Bones = 11;           // 10 beam segments + winglet
     private const double SemiSpan = 15.0;   // m, side of body to winglet root
     private const double TipPerG = 0.6;     // m of tip deflection per g of lift relative to the ground shape
-    private const double ModeHz = 1.6;      // first wing bending mode
+    private const double ModeHz = 2.6;      // first wing bending mode (737-class estimate 2.4–2.9 Hz, fuel dependent)
     private const double Damping = 0.12;    // structural (~3 %) + aerodynamic damping in flight
     private const double LoadFilter = 0.3;  // s, the wing does not respond to strip-level load noise
 

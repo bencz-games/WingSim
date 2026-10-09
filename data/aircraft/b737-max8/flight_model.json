@@ -7,15 +7,15 @@
   "mass": {
     "emptyMass": 45070,
     "emptyCg": [-18.45, 0, 0.6],
-    "emptyInertia": [910000, 2540000, 3390000, 50000],
+    "emptyInertia": [1000000, 2800000, 3700000, 100000], // ±30 %: Roskam / scaled JSBSim / component sum
     "payload": [
       { "name": "cabin", "mass": 12000, "position": [-18.8, 0, 0.2] },
       { "name": "cargo", "mass": 2500, "position": [-17.0, 0, 1.2] }
     ],
     "tanks": [
-      { "name": "center", "capacity": 13000, "initial": 0,    "position": [-17.6, 0, 1.6],    "priority": 0 },
-      { "name": "left",   "capacity": 3900,  "initial": 3600, "position": [-19.5, -5.5, 1.0], "priority": 1 },
-      { "name": "right",  "capacity": 3900,  "initial": 3600, "position": [-19.5, 5.5, 1.0],  "priority": 1 }
+      { "name": "center", "capacity": 12990, "initial": 0,    "position": [-17.6, 0, 1.6],    "priority": 0 },
+      { "name": "left",   "capacity": 3870,  "initial": 3600, "position": [-19.5, -5.5, 1.0], "priority": 1 },
+      { "name": "right",  "capacity": 3870,  "initial": 3600, "position": [-19.5, 5.5, 1.0],  "priority": 1 }
     ]
   },
 
@@ -28,21 +28,24 @@
       "oswaldEfficiency": 0.82,
       "aspectRatio": 9.6, // geometric 8.7, raised by the split-tip winglets
       "airfoil": {
-        "liftSlope": 6.3, "zeroLiftAlpha": -2.0, "clMax": 1.6, "clMin": -0.9,
+        "liftSlope": 6.3, "zeroLiftAlpha": -2.0, "clMax": 1.42, "clMin": -0.9,
         "cd0": 0.0080, "cdLift": 0.004, "cm0": -0.07,
         "thickness": 0.11, "kornFactor": 0.935, "stallWidth": 4.0, "cd90": 1.9
       },
       "sections": [
-        { "le": [-13.6, 0.0, 1.50],   "chord": 7.60, "incidence": 1.0 },
-        { "le": [-14.34, 1.95, 1.45], "chord": 6.91, "incidence": 1.0 },
-        { "le": [-17.46, 5.60, 1.05], "chord": 3.95, "incidence": 0.0 },
-        { "le": [-23.60, 16.9, -0.20], "chord": 1.60, "incidence": -2.0 }
+        { "le": [-13.6, 0.0, 1.50],   "chord": 7.60, "incidence": 0.5 },
+        { "le": [-14.34, 1.95, 1.45], "chord": 6.91, "incidence": 0.5 },
+        { "le": [-17.46, 5.60, 1.05], "chord": 3.95, "incidence": -0.5 },
+        { "le": [-23.60, 16.9, -0.20], "chord": 1.60, "incidence": -2.5 }
       ],
       "devices": [
-        { "kind": "slat",    "from": 1.86,  "to": 4.34,  "var": "surfaces.krueger.{side}.pct", "clMax": 0.45 },
-        { "kind": "slat",    "from": 5.39,  "to": 16.52, "var": "surfaces.slat.{side}.pct",    "clMax": 0.70 },
-        { "kind": "flap",    "from": 1.86,  "to": 5.03,  "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.28, "maxDeflection": 40 },
-        { "kind": "flap",    "from": 5.03,  "to": 10.42, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.25, "maxDeflection": 40 },
+        { "kind": "slat",    "from": 1.86,  "to": 4.34,  "var": "surfaces.krueger.{side}.pct", "clMax": 0.6 },
+        { "kind": "slat",    "from": 5.39,  "to": 16.52, "var": "surfaces.slat.{side}.pct",    "clMax": 0.95 },
+        // 737 flaps travel mostly aft in detents 1–5 and mostly rotate from 15 on (FCTM attitudes).
+        { "kind": "flap",    "from": 1.86,  "to": 5.03,  "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.28,
+          "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]] },
+        { "kind": "flap",    "from": 5.03,  "to": 10.42, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.25,
+          "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]] },
         { "kind": "plain",   "from": 10.55, "to": 14.10, "var": "surfaces.aileron.{side}.deg", "chordFraction": 0.25 },
         { "kind": "spoiler", "from": 8.99,  "to": 10.40, "var": "surfaces.spoiler.{side}1.deg" },
         { "kind": "spoiler", "from": 7.96,  "to": 8.99,  "var": "surfaces.spoiler.{side}2.deg" },
@@ -97,29 +100,33 @@
       "length": 4.6, "diameter": 2.15, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3 },
 
     { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-17.8, -5.03, 2.3], "direction": [1, 0, 0],
-      "ratedThrust": 130400, "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1" },
+      "ratedThrust": 130400, "n1Rpm100": 4397, "idleN1": 21, "maxN1": 101, "spoolTauIdle": 3.6, "spoolTauHigh": 0.9,
+      "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.29, "tsfcMach": 0.42,
+      "idleFuelFlow": 300, "spoolInertia": 100, "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1" },
     { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.8, 5.03, 2.3], "direction": [1, 0, 0],
-      "ratedThrust": 130400, "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2" },
+      "ratedThrust": 130400, "n1Rpm100": 4397, "idleN1": 21, "maxN1": 101, "spoolTauIdle": 3.6, "spoolTauHigh": 0.9,
+      "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.29, "tsfcMach": 0.42,
+      "idleFuelFlow": 300, "spoolInertia": 100, "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2" },
 
     { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-4.05, 0, 3.91],
       "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
-      "modelCompression": 0.18, "tyreRadius": 0.34, "rollingFriction": 0.015, "peakFriction": 0.75, "peakSlipAngle": 7,
+      "modelCompression": 0.18, "tyreRadius": 0.343, "rollingFriction": 0.015, "peakFriction": 0.75, "peakSlipAngle": 7,
       "tillerVar": "controls.tiller", "pedalVar": "controls.yaw", "tillerAngle": 78, "pedalAngle": 7, "steeringRate": 20,
       "dragArea": 0.4 },
-    { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-19.745, -2.82, 3.98],
+    { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-19.745, -2.86, 3.98],
       "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
-      "modelCompression": 0.20, "tyreRadius": 0.57, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
+      "modelCompression": 0.20, "tyreRadius": 0.565, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
       "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
-    { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-19.745, 2.82, 3.98],
+    { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-19.745, 2.86, 3.98],
       "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
-      "modelCompression": 0.20, "tyreRadius": 0.57, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
+      "modelCompression": 0.20, "tyreRadius": 0.565, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
       "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
 
     {
       "type": "contact.points",
       "name": "airframe",
       "points": [
-        { "name": "tail",        "position": [-31.0, 0, 1.55],     "damageSpeed": 0.2, "crashSpeed": 6 },
+        { "name": "tail",        "position": [-31.0, 0, 1.81],     "damageSpeed": 0.2, "crashSpeed": 6 },
         { "name": "nose",        "position": [-1.0, 0, 1.0],       "damageSpeed": 0.5, "crashSpeed": 4 },
         { "name": "belly_fwd",   "position": [-6.0, 0, 1.95],      "damageSpeed": 0.5, "crashSpeed": 4 },
         { "name": "belly_mid",   "position": [-13.0, 0, 2.10],     "damageSpeed": 0.5, "crashSpeed": 4 },

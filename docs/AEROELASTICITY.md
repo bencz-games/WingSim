@@ -1,7 +1,7 @@
 # Asa flexível: estrutura, física e rig
 
-Objetivo: a asa do 737 deve fletir de verdade, e não por animação fake. Exemplos: ~1–2 m na ponta em
-cruzeiro a 1 g, mais em curvas e rajadas, oscilação no toque do pouso e "relaxamento" com o tanque
+Objetivo: a asa do 737 deve fletir de verdade, e não por animação fake. Exemplos: ~0,6–0,9 m na ponta
+em cruzeiro a 1 g, mais em curvas e rajadas, oscilação no toque do pouso e "relaxamento" com o tanque
 de combustível cheio (alívio de flexão). E a deformação precisa realimentar a aerodinâmica.
 
 ## 1. Modelo estrutural: viga em balanço (Euler–Bernoulli + torção)
@@ -10,8 +10,8 @@ Cada semi-asa é uma viga engastada na fuselagem, ao longo do **eixo elástico**
 discretizada em N estações (N ≈ 8–12, alinhadas com os bones).
 
 Por estação `i`: rigidez à flexão `EI(y)`, rigidez torcional `GJ(y)`, massa estrutural `m(y)`,
-inércia torcional e combustível do tanque daquela região. Massas concentradas: motor + pylon
-(~2,4 t cada no CFM56-7) e trem principal (no 737 ele é preso à asa).
+inércia torcional e combustível do tanque daquela região. Massas concentradas: motor + nacele + pylon
+(~4,2 t por lado no LEAP-1B, 2.780 kg só o motor seco) e trem principal (no 737 ele é preso à asa).
 
 Graus de liberdade por nó: deflexão vertical `w`, inclinação `θ = dw/dy` e torção `φ`. Opcionalmente,
 flexão no plano (lead-lag), que é pequena.
@@ -20,7 +20,8 @@ flexão no plano (lead-lag), que é pequena.
 
 - Na carga da aeronave (e quando a massa de combustível muda ≳ 2%), monta-se `K` e `M` (elementos de
   viga de Hermite + torção) e resolve-se o autoproblema `K φ = ω² M φ`. Mantêm-se os primeiros ~4
-  modos de flexão e ~2 de torção. No 737, o 1º modo de flexão fica em torno de 1,5–2 Hz.
+  modos de flexão e ~2 de torção. No 737, o 1º modo de flexão fica estimado em 2,4–2,9 Hz, conforme o combustível
+  (ver `docs/research/04-estruturas-aeroelasticidade-trem.md`).
 - A cada passo de física (240 Hz), integram-se só as coordenadas modais, que são baratas e estáveis:
 
   `q̈ₖ + 2 ζₖ ωₖ q̇ₖ + ωₖ² qₖ = φₖᵀ F(t)` (ζ ≈ 2–3%, integração semi-implícita)

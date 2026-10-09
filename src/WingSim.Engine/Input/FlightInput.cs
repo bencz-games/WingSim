@@ -105,8 +105,9 @@ public sealed class FlightInput
         _bus[_brakeR] = brakes;
 
         double trim = _bus[_trim];
-        if (k.IsKeyDown(Keys.Home)) trim -= 0.6 * dt; // nose down
-        if (k.IsKeyDown(Keys.End)) trim += 0.6 * dt;  // nose up
+        // Main electric trim switches (the stabilizer itself moves at 0.2–0.4 units/s).
+        if (k.IsKeyDown(Keys.Home)) trim -= 0.3 * dt; // nose down
+        if (k.IsKeyDown(Keys.End)) trim += 0.3 * dt;  // nose up
         _bus[_trim] = Math.Clamp(trim, 0, 17);
     }
 

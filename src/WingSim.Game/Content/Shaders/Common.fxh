@@ -115,10 +115,18 @@ float3 ApplyAtmosphere(float3 color, float3 cameraRelativePos)
 }
 
 // ---- Tone mapping -------------------------------------------------------------------------------
-// ACES filmic fit (Narkowicz 2015) followed by gamma 2.2 (the back buffer is not sRGB).
+// ACES filmic fit (Narkowicz 2015) followed by the exact sRGB transfer curve (the back buffer is not
+// an sRGB surface). A plain gamma 2.2 lifts the darkest values and washes out night scenes.
+float3 LinearToSrgb(float3 c)
+{
+    float3 low = c * 12.92;
+    float3 high = 1.055 * pow(max(c, 0.0031308), 1.0 / 2.4) - 0.055;
+    return lerp(high, low, step(c, 0.0031308));
+}
+
 float3 ToneMap(float3 hdr)
 {
     float3 x = hdr * Exposure;
     float3 mapped = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
-    return pow(mapped, 1.0 / 2.2);
+    return LinearToSrgb(mapped);
 }

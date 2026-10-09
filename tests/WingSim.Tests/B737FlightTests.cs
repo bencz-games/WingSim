@@ -20,17 +20,17 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
         _sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
         _sim["controls.flaps.lever"] = 3;
         _sim["controls.parking_brake"] = 1;
-        _sim.Run(8);
+        _sim.Run(20); // flaps UP→5 take ~15 s
         _sim["controls.parking_brake"] = 0;
         _sim["controls.throttle.1"] = _sim["controls.throttle.2"] = 0.97;
-        double start = _sim.DistanceFromOrigin, t = 0, vrDistance = -1, liftoffDistance = -1, liftoffIas = 0, vrTime = 0;
+        double start = _sim.DistanceFromOrigin, t = 0, vrDistance = -1, liftoffDistance = -1, liftoffIas = 0, vrTime = 0, liftoffPitch = 0;
         bool rotating = false;
         while (t < 90)
         {
             _sim.Run(0.1, () =>
             {
                 if (rotating)
-                    _sim.HoldPitch(Math.Min(15.0, 3.0 * (t - vrTime)));  // ~3°/s rotation to 15°
+                    _sim.Rotate(Math.Min(15.0, 2.5 * (t - vrTime)));  // 2–3°/s rotation towards 15° (FCTM)
             });
             t += 0.1;
             double ias = _sim["airdata.ias_kt"];
@@ -45,11 +45,12 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
             {
                 liftoffDistance = _sim.DistanceFromOrigin - start;
                 liftoffIas = ias;
+                liftoffPitch = _sim["attitude.pitch_deg"];
             }
             if (liftoffDistance > 0 && t > vrTime + 8)
                 break;
         }
-        output.WriteLine($"VR at {vrDistance:0} m after {vrTime:0.0} s; liftoff at {liftoffDistance:0} m, {liftoffIas:0} kt; " +
+        output.WriteLine($"VR at {vrDistance:0} m after {vrTime:0.0} s; liftoff at {liftoffDistance:0} m, {liftoffIas:0} kt, pitch {liftoffPitch:0.0}°; " +
                          $"N1 {_sim["engines.1.n1_pct"]:0.0}%  thrust {_sim["engines.1.thrust_n"] / 1000:0.0} kN; pitch {_sim["attitude.pitch_deg"]:0.0}°, " +
                          $"VS {_sim["airdata.vs_fpm"]:0} fpm, tail strike {_sim["damage.tail"]}");
         // 737 MAX 8 at ~67 t, flaps 5, near-max thrust: FAR TOD ≈ 1.6 km incl. 15 % margin and the airborne
@@ -57,8 +58,18 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
         Assert.InRange(vrDistance, 800, 1300);
         Assert.InRange(liftoffDistance, 900, 1500);
         Assert.Equal(0.0, _sim["damage.tail"]);
+        Assert.InRange(liftoffIas, 145, 162);         // VR + ~5–15 kt
         Assert.InRange(_sim["attitude.heading_deg"], 89.0, 91.0); // stays on the centre line without rudder input
         Assert.True(_sim["airdata.vs_fpm"] > 500, "should be climbing after liftoff");
+    }
+
+    [Fact(Skip = "Calibration pending: the whole-aircraft lift slope (~6.9/rad vs ~5.5) and pitch stiffness " +
+                 "(Cmα ≈ −3.0/rad vs −1.0…−1.6) are too high, so the aircraft lifts off at ~5° instead of the FCTM ~8°. " +
+                 "See docs/research/01-aerodinamica-dinamica-de-voo.md (P0).")]
+    public void TakeoffLiftoffAttitudeMatchesFctm()
+    {
+        // Target (FCTM, 737-800/MAX, flaps 5, ~67 t): liftoff ~8° ± 1 at ~150–153 kt with a 2–3°/s rotation.
+        Assert.Fail("not calibrated yet");
     }
 
     [Fact]
