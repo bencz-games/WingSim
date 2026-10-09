@@ -45,11 +45,12 @@ def _new_material(name, family, base_rgb, alpha, pbr, double_sided, image=None):
     return new
 
 
-def rebuild_materials(classify, pbr=None, double_sided=False, objects=None):
+def rebuild_materials(classify, pbr=None, double_sided=False, objects=None, glass_alpha=None):
     """Replaces every material by a clean PBR one. `classify(mat) -> family`.
 
     Untextured materials with the same family and (quantised) colour are merged; textured ones are
-    kept per image. Returns {old name: new material}."""
+    kept per image. `glass_alpha` forces the opacity of the glass family (sources whose alpha comes
+    from a linked node rather than the BSDF default). Returns {old name: new material}."""
     pbr = pbr or DEFAULT_PBR
     merged = {}
     remap = {}
@@ -70,6 +71,8 @@ def rebuild_materials(classify, pbr=None, double_sided=False, objects=None):
                                             pbr, double_sided)
         else:
             alpha = round(alpha_in, 2) if family == "glass" else 1.0
+            if family == "glass" and glass_alpha is not None:
+                alpha = glass_alpha
             key = (family, image.name, alpha)
             if key not in merged:
                 merged[key] = _new_material(f"{family}_{mat.name}", family, (1.0, 1.0, 1.0), alpha, pbr,

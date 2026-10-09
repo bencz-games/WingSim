@@ -13,11 +13,12 @@ def import_source(path, merge_vertices=False):
     bpy.ops.import_scene.gltf(filepath=path, merge_vertices=merge_vertices)
 
 
-def to_model_space(length, centre_objs, section_fraction=0.45, band=0.3, pre=None):
+def to_model_space(length, centre_objs, section_fraction=0.45, band=0.3, pre=None, exact_section=False):
     """Uniform scale so the overall Y extent equals `length`, nose (min Y) at y = 0, fuselage centre
     line (centre of a cross-section of `centre_objs` at `section_fraction` of the length) at x = z = 0.
 
-    `pre` is an optional rotation matrix (4x4) applied first, for sources that are not already
+    `exact_section` intersects the edges with the plane instead of collecting vertices within `band`
+    (needed for low-poly meshes). `pre` is an optional rotation matrix (4x4) applied first, for sources that are not already
     nose -Y / up +Z / left wing +X. Returns the scale factor."""
     if pre is not None:
         scene.transform_all(pre)
@@ -25,8 +26,11 @@ def to_model_space(length, centre_objs, section_fraction=0.45, band=0.3, pre=Non
     src_length = mx.y - mn.y
     scale = length / src_length
     y_mid = mn.y + section_fraction * src_length
-    section = [o.matrix_world @ v.co for o in centre_objs for v in o.data.vertices
-               if abs((o.matrix_world @ v.co).y - y_mid) < band]
+    if exact_section:
+        section = scene.section_points(centre_objs, 1, y_mid)
+    else:
+        section = [o.matrix_world @ v.co for o in centre_objs for v in o.data.vertices
+                   if abs((o.matrix_world @ v.co).y - y_mid) < band]
     cx = 0.5 * (min(p.x for p in section) + max(p.x for p in section))
     cz = 0.5 * (min(p.z for p in section) + max(p.z for p in section))
     nose_y = mn.y
@@ -71,7 +75,11 @@ def remove_wires(min_length=3.0, max_radius=0.04, end_radius=0.25, end_max_tris=
         if any((c - e).length < end_radius for e in ends) and (mx - mn).length < 2 * end_radius:
             removed.append(o.name)
     for n in removed:
-        bpy.data.objects.remove(bpy.data.objects[n], do_unlink=True)
+        o = bpy.data.objects[n]
+        mn, mx = scene.world_bounds([o])
+        print(f"STAGE1   wire/fitting {n}: tris={len(o.data.polygons)} "
+              f"min={tuple(round(v, 2) for v in mn)} max={tuple(round(v, 2) for v in mx)}")
+        bpy.data.objects.remove(o, do_unlink=True)
     return removed
 
 

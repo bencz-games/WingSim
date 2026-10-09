@@ -38,6 +38,20 @@ def world_verts(objs):
     return [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
 
 
+def section_points(objs, axis, value):
+    """Points where the edges of `objs` cross the plane `axis = value` (exact planar section; works
+    on low-poly meshes whose vertices are far from the plane)."""
+    pts = []
+    for o in objs:
+        vs = [o.matrix_world @ v.co for v in o.data.vertices]
+        for e in o.data.edges:
+            a, b = vs[e.vertices[0]], vs[e.vertices[1]]
+            da, db = a[axis] - value, b[axis] - value
+            if (da < 0) != (db < 0):
+                pts.append(a + (b - a) * (da / (da - db)))
+    return pts
+
+
 def bake_transforms_and_flatten():
     """Bakes world transforms into mesh data, removes the hierarchy and every non-mesh object."""
     meshes = mesh_objects()
@@ -102,20 +116,26 @@ def join(objects, name):
     return target
 
 
+def frame_matrix(origin, x_axis, up_hint=(0.0, 0.0, 1.0)):
+    """World matrix with its origin at `origin`, local X along `x_axis`, local Z = `up_hint`
+    orthogonalised against X and local Y completing a right-handed frame."""
+    x = mathutils.Vector(x_axis).normalized()
+    up = mathutils.Vector(up_hint)
+    z = (up - x * up.dot(x)).normalized()
+    y = z.cross(x)
+    return mathutils.Matrix((
+        (x.x, y.x, z.x, origin[0]),
+        (x.y, y.y, z.y, origin[1]),
+        (x.z, y.z, z.z, origin[2]),
+        (0, 0, 0, 1)))
+
+
 def set_frame(obj, origin, x_axis, up_hint=(0.0, 0.0, 1.0)):
     """Places the object's origin at `origin` with local X along `x_axis` (geometry stays put).
 
     Local Z is `up_hint` orthogonalised against X, local Y completes a right-handed frame.
     """
-    x = mathutils.Vector(x_axis).normalized()
-    up = mathutils.Vector(up_hint)
-    z = (up - x * up.dot(x)).normalized()
-    y = z.cross(x)
-    frame = mathutils.Matrix((
-        (x.x, y.x, z.x, origin[0]),
-        (x.y, y.y, z.y, origin[1]),
-        (x.z, y.z, z.z, origin[2]),
-        (0, 0, 0, 1)))
+    frame = frame_matrix(origin, x_axis, up_hint)
     world = obj.matrix_world.copy()
     obj.data.transform(frame.inverted() @ world)
     obj.matrix_world = frame
@@ -135,10 +155,11 @@ def set_origin(obj, point):
     obj.matrix_world.translation += offset
 
 
-def new_empty(name, parent=None, location=(0, 0, 0)):
+def new_empty(name, parent=None, location=(0, 0, 0), matrix=None):
+    """Empty node at `location` (or with the full world `matrix`)."""
     e = bpy.data.objects.new(name, None)
     bpy.context.scene.collection.objects.link(e)
-    e.location = location
+    e.matrix_world = matrix if matrix is not None else mathutils.Matrix.Translation(location)
     if parent is not None:
         parent_keep_transform(e, parent)
     return e

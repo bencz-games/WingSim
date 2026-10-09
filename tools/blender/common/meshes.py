@@ -68,13 +68,14 @@ def ensure_two_sided(obj):
     return len(new_faces)
 
 
-def separate_loose(objs):
+def separate_loose(objs, tag=None):
     """Splits every mesh into its connected pieces (one object per loose part).
 
     Sketchfab exports often merge a whole aircraft into one mesh per material; the individual parts
-    usually survive as disconnected islands, which is what part selection works on."""
+    usually survive as disconnected islands, which is what part selection works on. Every piece keeps
+    a `src_mesh` property: `tag(obj)` of its source object (default: the source object name)."""
     for o in objs:
-        o["src_mesh"] = o.name
+        o["src_mesh"] = tag(o) if tag else o.name
     for o in objs:
         bpy.ops.object.select_all(action='DESELECT')
         o.select_set(True)

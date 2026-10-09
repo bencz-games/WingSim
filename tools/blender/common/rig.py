@@ -34,24 +34,10 @@ class WingRig:
     wing_names: dict = field(default_factory=lambda: {"L": "wing_L", "R": "wing_R"})
 
 
-def _section_points(wing, abs_x, sign):
-    x0 = sign * abs_x
-    mw = wing.matrix_world
-    vs = [mw @ v.co for v in wing.data.vertices]
-    pts = []
-    for e in wing.data.edges:
-        a, b = vs[e.vertices[0]], vs[e.vertices[1]]
-        da, db = a.x - x0, b.x - x0
-        if (da < 0) != (db < 0):
-            t = da / (da - db)
-            pts.append(a + (b - a) * t)
-    return pts
-
-
 def elastic_axis_point(wing, abs_x, cfg):
     sign = 1 if wing.name.endswith("_L") else -1
     if cfg.chord_method == "section":
-        sl = _section_points(wing, abs_x, sign)
+        sl = scene.section_points([wing], 0, sign * abs_x)
     else:
         vs = [wing.matrix_world @ v.co for v in wing.data.vertices]
         sl = [v for v in vs if abs(abs(v.x) - abs_x) < 0.15]

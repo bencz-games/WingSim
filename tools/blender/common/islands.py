@@ -190,7 +190,8 @@ class Index:
         return [n for n in self.infos if n not in self.assigned]
 
     def select(self, region, src=None, min_tris=0, max_size=None, min_size=None, test="center"):
-        """Free islands whose centre (or whole box with test="box") lies in `region`."""
+        """Free islands whose centre lies in `region`; test="box" also requires every bounding-box
+        corner inside, test="verts" every vertex (for long slanted pieces such as tubes)."""
         out = []
         for n, i in self.infos.items():
             if n in self.assigned or i.tris < min_tris:
@@ -201,11 +202,13 @@ class Index:
                 continue
             if min_size is not None and max(i.size) < min_size:
                 continue
-            if test == "box":
+            ok = region.contains(i.center)
+            if ok and test == "box":
                 ok = all(region.contains((x, y, z)) for x in (i.mn.x, i.mx.x)
                          for y in (i.mn.y, i.mx.y) for z in (i.mn.z, i.mx.z))
-            else:
-                ok = region.contains(i.center)
+            elif ok and test == "verts":
+                mw = i.obj.matrix_world
+                ok = all(region.contains(mw @ v.co) for v in i.obj.data.vertices)
             if ok:
                 out.append(n)
         return out

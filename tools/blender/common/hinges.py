@@ -80,11 +80,11 @@ def orient_axis(axis, origin, point, positive):
     return axis
 
 
-def place_hinge(obj, p0, p1, positive, up_hint=(0.0, 0.0, 1.0)):
-    """Origin on the hinge line p0→p1 (at the point nearest p0), local X along it, oriented so a
-    positive rotation is the natural deployment direction for `positive`."""
+def place_hinge(obj, p0, p1, positive, up_hint=(0.0, 0.0, 1.0), ref=None):
+    """Origin on the hinge line p0→p1 (at p0), local X along it, oriented so a positive rotation
+    moves the part's centroid (or `ref`) in the natural deployment direction for `positive`."""
     p0, p1 = mathutils.Vector(p0), mathutils.Vector(p1)
-    axis = orient_axis(p1 - p0, p0, centroid(obj), positive)
+    axis = orient_axis(p1 - p0, p0, centroid(obj) if ref is None else ref, positive)
     up = mathutils.Vector(up_hint)
     if abs(up.normalized().dot(axis)) > 0.95:
         up = mathutils.Vector((0, -1, 0))
