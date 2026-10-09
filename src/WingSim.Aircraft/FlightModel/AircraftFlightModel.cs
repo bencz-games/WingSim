@@ -24,6 +24,13 @@ public sealed class AircraftFlightModel : IForceModel
     private VariableBus _bus = null!;
     private Vec3d _lastSpecificForceBody;
 
+    // Weather coupling (workstream C): per-aircraft turbulence/F-factor state and the rotational gust in
+    // body axes, held constant over the RK4 stages of a step.
+    private readonly AircraftWindCoupling _wind = new();
+    private Vec3d _gustRateBody;
+    private VarHandle _tat, _densityAlt, _dewPoint, _humidity, _windFrom, _windSpeed, _windVertical, _fFactor, _fFactorAvg;
+    private VarHandle _rwycc, _rwyContaminant, _rwyDepth;
+
     // Standard outputs.
     private VarHandle _tas, _ias, _mach, _alpha, _beta, _altFt, _altMsl, _agl, _vs, _oat, _qbar;
     private VarHandle _pitch, _roll, _heading, _track, _gs, _nz, _p, _q, _r, _lat, _lon, _baro, _groundSpeed;
@@ -35,6 +42,7 @@ public sealed class AircraftFlightModel : IForceModel
         _components = document.Components.Select(registry.Create).ToList();
         foreach (var surface in _components.OfType<AeroSurfaceComponent>())
             surface.ResolveDownwashSource(_components);
+        _wind.Wingspan = document.Reference.Span;
     }
 
     public static AircraftFlightModel Load(string path, ComponentRegistry? registry = null)
@@ -56,8 +64,26 @@ public sealed class AircraftFlightModel : IForceModel
     public MassModel Mass { get; }
     public IReadOnlyList<FlightComponent> Components => _components;
 
-    public AtmosphereModel Atmosphere { get; set; } = new();
-    public WindModel Wind { get; set; } = new();
+    /// <summary>Atmosphere front end (forwards to <see cref="Weather"/>).</summary>
+    public AtmosphereModel Atmosphere
+    {
+        get => Weather.Atmosphere;
+        set => Weather.Atmosphere = value;
+    }
+
+    /// <summary>Wind front end (forwards to <see cref="Weather"/>).</summary>
+    public WindModel Wind
+    {
+        get => Weather.Wind;
+        set => Weather.Wind = value;
+    }
+
+    /// <summary>Source of the immutable weather snapshot read at each step boundary (may be shared).</summary>
+    public WeatherSystem Weather { get; set; } = new();
+
+    /// <summary>This aircraft's turbulence filters and wind-shear estimator.</summary>
+    public AircraftWindCoupling WindCoupling => _wind;
+
     public IGroundProvider Ground { get; set; } = null!;
 
     public StepContext CurrentStep => _step;
@@ -98,7 +124,66 @@ public sealed class AircraftFlightModel : IForceModel
         _r = bus.Register("motion.r_dps", "deg/s", 0, o);
         _lat = bus.Register("position.lat_deg", "deg", 0, o);
         _lon = bus.Register("position.lon_deg", "deg", 0, o);
+        BindWeather(bus);
     }
+
+    // ---- Weather coupling (workstream C) -------------------------------------------------------------
+
+    private void BindWeather(VariableBus bus)
+    {
+        const string o = "airdata";
+        _tat = bus.Register("airdata.tat_c", "°C", 15, o, "Total air temperature (recovery 1)");
+        _densityAlt = bus.Register("airdata.density_altitude_ft", "ft", 0, o);
+        _dewPoint = bus.Register("weather.dewpoint_c", "°C", -273.15, o, "-273.15 = perfectly dry air");
+        _humidity = bus.Register("weather.relative_humidity_pct", "%", 0, o);
+        _windFrom = bus.Register("weather.wind_from_deg", "deg", 0, o, "Mean wind at the aircraft, direction from (true)");
+        _windSpeed = bus.Register("weather.wind_speed_kt", "kt", 0, o, "Mean wind at the aircraft (no turbulence)");
+        _windVertical = bus.Register("weather.wind_vertical_mps", "m/s", 0, o, "Mean vertical wind, + up (microbursts)");
+        _fFactor = bus.Register("weather.windshear_f_factor", "", 0, o, "Instantaneous wind-shear F-factor");
+        _fFactorAvg = bus.Register("weather.windshear_f_factor_avg", "", 0, o, "F-factor averaged over ~1 km");
+        _rwycc = bus.Register("weather.runway_rwycc", "", 6, o, "Default runway condition code, worst third (0-6)");
+        _rwyContaminant = bus.Register("weather.runway_contaminant", "", 0, o, "RunwayContaminant enum value, worst third");
+        _rwyDepth = bus.Register("weather.runway_contaminant_depth_mm", "mm", 0, o);
+    }
+
+    /// <summary>
+    /// Samples the weather snapshot at the CG once per step: atmosphere, smooth wind (mean + features),
+    /// Dryden turbulence and F-factor. The linear gust goes into <see cref="StepContext.WindNed"/>; the
+    /// rotational gust is kept in body axes and subtracted from the angular rate in <see cref="ComputeLoads"/>.
+    /// Per-strip spatial gusts are a later step (see <see cref="IWindField"/>).
+    /// </summary>
+    private void SampleWeather(in RigidBodyState state, in GeodeticPosition geo, double heightAboveGround, double time, double dt)
+    {
+        var wx = Weather.Synchronize(time);
+        _step.Air = wx.Atmosphere.Sample(geo.Height);
+        var query = new WindQuery(state.PositionEcef, geo.Height, heightAboveGround, time, _step.NedToEcef);
+        _wind.Update(wx, query, _step.NedToEcef.InverseRotate(state.VelocityEcef), dt);
+        _step.WindNed = _wind.TotalWindNed;
+        var bodyToNed = _step.NedToEcef.Conjugate() * state.BodyToEcef;
+        _gustRateBody = bodyToNed.InverseRotate(_wind.GustRateNed);
+    }
+
+    private void PublishWeather(double mach)
+    {
+        var air = _step.Air;
+        _bus[_tat] = AirDataRelations.TotalAirTemperature(air.Temperature, mach) - Units.CelsiusToKelvinOffset;
+        _bus[_densityAlt] = air.DensityAltitude * Units.MetersToFeet;
+        _bus[_dewPoint] = air.VaporPressure > 0 ? air.DewPoint - Units.CelsiusToKelvinOffset : -Units.CelsiusToKelvinOffset;
+        _bus[_humidity] = air.RelativeHumidity * 100;
+        var w = _wind.SmoothWindNed;
+        double speed = Math.Sqrt(w.X * w.X + w.Y * w.Y);
+        _bus[_windFrom] = speed > 0.01 ? MathUtil.Wrap2Pi(WindProfile.FromDirectionOf(w.X, w.Y)) * MathUtil.RadToDeg : 0;
+        _bus[_windSpeed] = speed * Units.MpsToKnots;
+        _bus[_windVertical] = -w.Z;
+        _bus[_fFactor] = _wind.WindShear.Value;
+        _bus[_fFactorAvg] = _wind.WindShear.Averaged;
+        var runway = Weather.Snapshot.DefaultRunway.Lowest;
+        _bus[_rwycc] = runway.Rwycc;
+        _bus[_rwyContaminant] = (int)runway.Contaminant;
+        _bus[_rwyDepth] = runway.Depth * 1000;
+    }
+
+    // ---------------------------------------------------------------------------------------------------
 
     /// <summary>Prepares the environment and slow component dynamics for the coming step.</summary>
     public void BeginStep(in RigidBodyState state, double time, double dt)
@@ -110,9 +195,8 @@ public sealed class AircraftFlightModel : IForceModel
         _step.Time = time;
         _step.AltitudeMsl = geo.Height;
         _step.HeightAboveGround = groundBelow.HeightAboveGround;
-        _step.Air = Atmosphere.Sample(geo.Height);
         _step.NedToEcef = Wgs84.NedToEcef(geo.Latitude, geo.Longitude);
-        _step.WindNed = Wind.VelocityNed(geo.Height, groundBelow.HeightAboveGround);
+        SampleWeather(state, geo, groundBelow.HeightAboveGround, time, dt);
         _step.Cg = Mass.Cg;
         _step.Mass = Mass.Properties.Mass;
         _step.TrueAirspeed = (state.VelocityEcef - _step.NedToEcef.Rotate(_step.WindNed)).Length;
@@ -125,7 +209,8 @@ public sealed class AircraftFlightModel : IForceModel
     {
         var windEcef = _step.NedToEcef.Rotate(_step.WindNed);
         var airVelocityBody = state.BodyToEcef.InverseRotate(state.VelocityEcef - windEcef);
-        var ctx = new LoadContext(state, _step, airVelocityBody, state.AngularVelocityRelativeToEarthBody);
+        // Rotational gust: the airframe sees the air rotating at ω_air = ω − ω_g (JSBSim FGAuxiliary vAeroPQR).
+        var ctx = new LoadContext(state, _step, airVelocityBody, state.AngularVelocityRelativeToEarthBody - _gustRateBody);
         var loads = new Wrench();
         foreach (var c in _components)
             c.AddLoads(ctx, ref loads, isFirstStage);
@@ -202,5 +287,6 @@ public sealed class AircraftFlightModel : IForceModel
         _bus[_r] = omega.Z * MathUtil.RadToDeg;
         _bus[_lat] = geo.LatitudeDegrees;
         _bus[_lon] = geo.LongitudeDegrees;
+        PublishWeather(mach);
     }
 }
