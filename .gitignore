@@ -21,3 +21,6 @@ __pycache__/
 
 # Source art with unknown licence (kept locally, not redistributed): see assets/aircraft/b737/source/CREDITS.md
 assets/aircraft/b737/source/boeing_737.blend
+
+# Claude Code agent worktrees (parallel workstreams; merged through branches)
+.claude/worktrees/
