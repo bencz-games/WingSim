@@ -1,0 +1,302 @@
+// The single display transform of the frame and the post-tonemap anti-aliasing.
+//  Tonemap: (scene + bloom) · exposure/PreExposure → white balance → mesopic shift → AgX (or Khronos
+//           PBR Neutral) → exact sRGB OETF → ±1 LSB triangular dither → 8-bit target (luma in alpha).
+//  Fxaa:    FXAA 3.11-style edge search on the 8-bit image → back buffer.
+#include "Post.fxh"
+
+texture Scene;
+sampler SceneSampler = sampler_state
+{
+    Texture = <Scene>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+texture Bloom;
+sampler BloomSampler = sampler_state
+{
+    Texture = <Bloom>;
+    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+texture Exposure;
+sampler ExposureSampler = sampler_state
+{
+    Texture = <Exposure>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+texture Ldr;
+sampler LdrSampler = sampler_state
+{
+    Texture = <Ldr>;
+    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+float4x4 WhiteBalance;      // linear sRGB → linear sRGB (row-vector convention)
+float PreExposure;
+float BloomStrength;        // fraction of the image replaced by its PSF-blurred copy
+float BloomNormalization;   // scale of the bloom pyramid (1 for a normalised pyramid)
+float ExposureBias;         // user compensation, stops
+float Tonemapper;           // 0 = AgX, 1 = Khronos PBR Neutral
+float DebugEv;              // 1 = false-colour EV100 of every pixel
+float2 ScreenSize;
+float FrameIndex;
+
+// ---- Tone mapping -------------------------------------------------------------------------------
+// Minimal AgX (Sobotka; fit by Wrensch / iolite 2023, https://iolite-engine.com/blog_posts/minimal_agx_implementation).
+// The GLSL matrices are column-major: the same literals with mul(v, M) in HLSL.
+static const float3x3 AgxIn = float3x3(
+    0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+    0.0784335999999992, 0.878468636469772, 0.0784336,
+    0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+static const float3x3 AgxOut = float3x3(
+    1.19687900512017, -0.0528968517574562, -0.0529716355144438,
+    -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
+    -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
+
+float3 AgxContrast(float3 x)
+{
+    float3 x2 = x * x;
+    float3 x4 = x2 * x2;
+    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+
+// Returns a linear display value (the AgX "display" encoding is ~2.2 gamma; decoding it lets the frame
+// end with the exact sRGB curve).
+float3 Agx(float3 c)
+{
+    float3 v = mul(max(c, 1e-10), AgxIn);
+    v = (clamp(log2(v), -12.47393, 4.026069) + 12.47393) / 16.499999;
+    v = AgxContrast(v);
+    v = saturate(mul(v, AgxOut));
+    return pow(v, 2.2);
+}
+
+// Khronos PBR Neutral (2024), https://github.com/KhronosGroup/ToneMapping/blob/main/PBR_Neutral/README.md
+float3 PbrNeutral(float3 c)
+{
+    const float startCompression = 0.8 - 0.04;
+    const float desaturation = 0.15;
+    float x = min(c.r, min(c.g, c.b));
+    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+    c -= offset;
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak < startCompression)
+        return c;
+    const float d = 1.0 - startCompression;
+    float newPeak = 1.0 - d * d / (peak + d - startCompression);
+    c *= newPeak / peak;
+    float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+    return lerp(c, newPeak.xxx, g);
+}
+
+float3 LinearToSrgb(float3 c)
+{
+    c = saturate(c);
+    float3 lo = c * 12.92;
+    float3 hi = 1.055 * pow(max(c, 0.0031308), 1.0 / 2.4) - 0.055;
+    return lerp(hi, lo, step(c, 0.0031308));
+}
+
+// Triangular ±1 LSB noise from two interleaved-gradient-noise samples (Jimenez 2014).
+float3 Dither8(float3 c, float2 pixel)
+{
+    float2 p = pixel + FrameIndex * 5.588238;
+    float n1 = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
+    float n2 = frac(52.9829189 * frac(dot(p + 17.0, float2(0.06711056, 0.00583715))));
+    return c + (n1 - n2) / 255.0;
+}
+
+// Exposure compensation curve: keeps night dark (Photometry.ExposureCompensation).
+float ExposureCompensation(float ev)
+{
+    return -clamp(0.25 * (10.0 - ev), 0.0, 3.0);
+}
+
+// Purkinje shift: below ~5 cd/m² rods take over (mesopic 0.005–5 cd/m²) and colour fades to a
+// slightly bluish grey (Jensen et al. 2000; Kirk & O'Brien 2011). Scotopic luminance after Larson et
+// al. 1997, V = Y (1.33 (1 + (Y + Z) / X) − 1.68), normalised so a white surface keeps its brightness.
+float3 Mesopic(float3 c, float adaptedLuminance)
+{
+    float s = saturate((log10(adaptedLuminance) - log10(5.0)) / (log10(0.005) - log10(5.0)));
+    float X = dot(c, float3(0.4124564, 0.3575761, 0.1804375));
+    float Y = dot(c, float3(0.2126729, 0.7151522, 0.0721750));
+    float Z = dot(c, float3(0.0193339, 0.1191920, 0.9503041));
+    float scotopic = max(Y * (1.33 * (1.0 + (Y + Z) / max(X, 1e-6)) - 1.68), 0.0) / 2.31;
+    float3 rodColour = scotopic * float3(0.85, 0.95, 1.25) / 0.95;
+    return lerp(c, rodColour, s * 0.85);
+}
+
+float3 FalseColour(float ev)
+{
+    // One hue per stop band: blue (dark) → green → yellow → red (bright), white above EV 16.
+    float t = saturate((ev + 6.0) / 22.0);
+    float band = frac(ev) < 0.06 ? 0.0 : 1.0;
+    float3 c = saturate(float3(abs(t * 6.0 - 3.0) - 1.0, 2.0 - abs(t * 6.0 - 2.0), 2.0 - abs(t * 6.0 - 4.0)));
+    return lerp(c, 1.0.xxx, step(16.0, ev)) * band;
+}
+
+float4 PS_Tonemap(PostVSOut i) : COLOR0
+{
+    float3 hdr = tex2Dlod(SceneSampler, float4(i.Uv, 0, 0)).rgb;
+    float3 bloom = tex2Dlod(BloomSampler, float4(i.Uv, 0, 0)).rgb * BloomNormalization;
+    // fp16 can hold Inf after blending; keep everything finite before ratios like (Y + Z) / X.
+    hdr = min(lerp(hdr, bloom, BloomStrength), 65000.0);
+
+    float ev = tex2Dlod(ExposureSampler, float4(0.5, 0.5, 0, 0)).r;
+    float exposure = exp2(ExposureCompensation(ev) + ExposureBias) / (1.2 * exp2(ev) * PreExposure);
+    float3 c = hdr * exposure;
+
+    float3 display;
+    if (DebugEv > 0.5)
+    {
+        display = FalseColour(log2(max(Luminance(hdr) / PreExposure, 1e-9) * 8.0));
+    }
+    else
+    {
+        c = mul(float4(c, 0.0), WhiteBalance).xyz;
+        c = Mesopic(max(c, 0.0), exp2(ev) / 8.0);
+        display = LinearToSrgb(Tonemapper < 0.5 ? Agx(c) : PbrNeutral(c));
+    }
+    display = Dither8(display, i.Uv * ScreenSize);
+    return float4(display, dot(saturate(display), float3(0.299, 0.587, 0.114)));
+}
+
+// ---- FXAA ---------------------------------------------------------------------------------------
+// After Lottes, "FXAA 3.11" (NVIDIA 2011), quality variant with a 12-step edge search; luma in alpha.
+static const float EdgeThresholdMin = 0.0312;
+static const float EdgeThresholdMax = 0.125;
+static const float SubpixelQuality = 0.75;
+
+float LumaAt(float2 uv)
+{
+    return tex2Dlod(LdrSampler, float4(uv, 0, 0)).a;
+}
+
+float4 PS_Fxaa(PostVSOut i) : COLOR0
+{
+    float2 texel = 1.0 / ScreenSize;
+    float2 uv = i.Uv;
+    float4 centre = tex2Dlod(LdrSampler, float4(uv, 0, 0));
+    float lumaC = centre.a;
+    float lumaD = LumaAt(uv + float2(0, texel.y));
+    float lumaU = LumaAt(uv - float2(0, texel.y));
+    float lumaL = LumaAt(uv - float2(texel.x, 0));
+    float lumaR = LumaAt(uv + float2(texel.x, 0));
+    float lumaMin = min(lumaC, min(min(lumaD, lumaU), min(lumaL, lumaR)));
+    float lumaMax = max(lumaC, max(max(lumaD, lumaU), max(lumaL, lumaR)));
+    float range = lumaMax - lumaMin;
+    if (range < max(EdgeThresholdMin, lumaMax * EdgeThresholdMax))
+        return float4(centre.rgb, 1.0);
+
+    float lumaDL = LumaAt(uv + float2(-texel.x, texel.y));
+    float lumaUR = LumaAt(uv + float2(texel.x, -texel.y));
+    float lumaUL = LumaAt(uv - texel);
+    float lumaDR = LumaAt(uv + texel);
+    float lumaDownUp = lumaD + lumaU;
+    float lumaLeftRight = lumaL + lumaR;
+    float lumaLeftCorners = lumaDL + lumaUL;
+    float lumaDownCorners = lumaDL + lumaDR;
+    float lumaRightCorners = lumaDR + lumaUR;
+    float lumaUpCorners = lumaUR + lumaUL;
+    float edgeHorizontal = abs(-2.0 * lumaL + lumaLeftCorners) + abs(-2.0 * lumaC + lumaDownUp) * 2.0 + abs(-2.0 * lumaR + lumaRightCorners);
+    float edgeVertical = abs(-2.0 * lumaU + lumaUpCorners) + abs(-2.0 * lumaC + lumaLeftRight) * 2.0 + abs(-2.0 * lumaD + lumaDownCorners);
+    bool isHorizontal = edgeHorizontal >= edgeVertical;
+
+    float luma1 = isHorizontal ? lumaU : lumaL;
+    float luma2 = isHorizontal ? lumaD : lumaR;
+    float gradient1 = luma1 - lumaC;
+    float gradient2 = luma2 - lumaC;
+    bool is1Steepest = abs(gradient1) >= abs(gradient2);
+    float gradientScaled = 0.25 * max(abs(gradient1), abs(gradient2));
+    float stepLength = isHorizontal ? texel.y : texel.x;
+    float lumaLocalAverage;
+    if (is1Steepest)
+    {
+        stepLength = -stepLength;
+        lumaLocalAverage = 0.5 * (luma1 + lumaC);
+    }
+    else
+    {
+        lumaLocalAverage = 0.5 * (luma2 + lumaC);
+    }
+
+    float2 currentUv = uv;
+    if (isHorizontal)
+        currentUv.y += stepLength * 0.5;
+    else
+        currentUv.x += stepLength * 0.5;
+    float2 offset = isHorizontal ? float2(texel.x, 0.0) : float2(0.0, texel.y);
+    float2 uv1 = currentUv - offset;
+    float2 uv2 = currentUv + offset;
+    float lumaEnd1 = LumaAt(uv1) - lumaLocalAverage;
+    float lumaEnd2 = LumaAt(uv2) - lumaLocalAverage;
+    bool reached1 = abs(lumaEnd1) >= gradientScaled;
+    bool reached2 = abs(lumaEnd2) >= gradientScaled;
+    if (!reached1) uv1 -= offset;
+    if (!reached2) uv2 += offset;
+
+    // Edge search with growing steps (FXAA quality preset 12-ish).
+    const float steps[10] = { 1.5, 2.0, 2.0, 2.0, 2.0, 4.0, 8.0, 8.0, 8.0, 8.0 };
+    [unroll]
+    for (int k = 0; k < 10; k++)
+    {
+        if (!reached1)
+        {
+            lumaEnd1 = LumaAt(uv1) - lumaLocalAverage;
+            reached1 = abs(lumaEnd1) >= gradientScaled;
+            if (!reached1) uv1 -= offset * steps[k];
+        }
+        if (!reached2)
+        {
+            lumaEnd2 = LumaAt(uv2) - lumaLocalAverage;
+            reached2 = abs(lumaEnd2) >= gradientScaled;
+            if (!reached2) uv2 += offset * steps[k];
+        }
+    }
+
+    float distance1 = isHorizontal ? (uv.x - uv1.x) : (uv.y - uv1.y);
+    float distance2 = isHorizontal ? (uv2.x - uv.x) : (uv2.y - uv.y);
+    bool isDirection1 = distance1 < distance2;
+    float distanceFinal = min(distance1, distance2);
+    float edgeThickness = distance1 + distance2;
+    float pixelOffset = -distanceFinal / edgeThickness + 0.5;
+    bool isLumaCenterSmaller = lumaC < lumaLocalAverage;
+    bool correctVariation = ((isDirection1 ? lumaEnd1 : lumaEnd2) < 0.0) != isLumaCenterSmaller;
+    float finalOffset = correctVariation ? pixelOffset : 0.0;
+
+    float lumaAverage = (1.0 / 12.0) * (2.0 * (lumaDownUp + lumaLeftRight) + lumaLeftCorners + lumaRightCorners);
+    float subPixelOffset1 = saturate(abs(lumaAverage - lumaC) / range);
+    float subPixelOffset2 = (-2.0 * subPixelOffset1 + 3.0) * subPixelOffset1 * subPixelOffset1;
+    float subPixelOffsetFinal = subPixelOffset2 * subPixelOffset2 * SubpixelQuality;
+    finalOffset = max(finalOffset, subPixelOffsetFinal);
+
+    float2 finalUv = uv;
+    if (isHorizontal)
+        finalUv.y += finalOffset * stepLength;
+    else
+        finalUv.x += finalOffset * stepLength;
+    return float4(tex2Dlod(LdrSampler, float4(finalUv, 0, 0)).rgb, 1.0);
+}
+
+technique Tonemap
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_Tonemap();
+    }
+}
+
+technique Fxaa
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_Fxaa();
+    }
+}

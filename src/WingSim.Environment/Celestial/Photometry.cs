@@ -1,0 +1,70 @@
+namespace WingSim.Environment.Celestial;
+
+/// <summary>
+/// Photometric constants and the camera exposure model shared by the physics (sensors, illuminance
+/// checks) and the renderer. Convention: luminance/radiance in cd/m², illuminance in lux, linear
+/// Rec.709 RGB whose luminance is Y = 0.2126 R + 0.7152 G + 0.0722 B (Frostbite / Filament convention,
+/// Lagarde &amp; de Rousiers 2014, "Moving Frostbite to PBR").
+/// </summary>
+public static class Photometry
+{
+    /// <summary>
+    /// Solar illuminance outside the atmosphere at 1 au, normal incidence, lux. CIE uses ~127.5 klux;
+    /// Darula, Kittler &amp; Gueymard (2005), Solar Energy 79(5), propose ~133.8 klux. 128 klux is the
+    /// value used by Frostbite/Filament.
+    /// </summary>
+    public const double SolarIlluminance = 128_000;
+
+    /// <summary>Mean apparent angular radius of the solar disc, rad (0.2666°: 695 700 km at 1 au).</summary>
+    public const double SunAngularRadius = 0.2666 * Math.PI / 180;
+
+    /// <summary>Solid angle of the mean solar disc, sr (≈ 6.80e-5).</summary>
+    public static readonly double SunSolidAngle = 2 * Math.PI * (1 - Math.Cos(SunAngularRadius));
+
+    /// <summary>Mean lunar radius, km (IAU).</summary>
+    public const double MoonRadiusKm = 1737.4;
+
+    /// <summary>
+    /// Luminance of the natural moonless night-sky background (airglow + unresolved starlight +
+    /// zodiacal light): 21.9 mag/arcsec² at a dark site ≈ 1.9e-4 cd/m²
+    /// (https://en.wikipedia.org/wiki/Sky_brightness).
+    /// </summary>
+    public static readonly double NightSkyLuminance = SurfaceBrightnessToLuminance(21.9);
+
+    /// <summary>Lowest and highest EV100 the auto exposure may reach (starlight … snow at noon).</summary>
+    public const double MinEv100 = -6, MaxEv100 = 17;
+
+    /// <summary>Reflected-light meter calibration constant K (ISO 2720, Lagarde 2014 §4).</summary>
+    public const double MeterCalibration = 12.5;
+
+    /// <summary>Illuminance at the observer from a point source of apparent visual magnitude <paramref name="magnitude"/>, lux.
+    /// E = 10^((−14.18 − m) / 2.5): m = 0 → 2.1e-6 lux (https://en.wikipedia.org/wiki/Apparent_magnitude).</summary>
+    public static double MagnitudeToIlluminance(double magnitude) => Math.Pow(10, (-14.18 - magnitude) / 2.5);
+
+    /// <summary>Surface brightness (mag/arcsec²) → luminance, cd/m²: L = 10.8e4 · 10^(−0.4 m).</summary>
+    public static double SurfaceBrightnessToLuminance(double magnitudePerArcsec2) => 10.8e4 * Math.Pow(10, -0.4 * magnitudePerArcsec2);
+
+    /// <summary>EV100 of a scene metered at average luminance <paramref name="averageLuminance"/> (ISO 100, K = 12.5).</summary>
+    public static double Ev100FromAverageLuminance(double averageLuminance) =>
+        Math.Log2(Math.Max(averageLuminance, 1e-12) * 100 / MeterCalibration);
+
+    /// <summary>Luminance that saturates the sensor at <paramref name="ev100"/>: L_max = 78 / (S q) · 2^EV with q = 0.65 → 1.2 · 2^EV.</summary>
+    public static double SaturationLuminance(double ev100) => 1.2 * Math.Pow(2, ev100);
+
+    /// <summary>
+    /// Exposure compensation (stops, ≤ 0) that keeps dim scenes dim: the eye does not turn night into day.
+    /// EC = −clamp(0.25 (10 − EV), 0, 3): 0 at EV 10+, −1 at civil twilight (EV 6), −3 under moonlight
+    /// (EV −2). The idea of a luminance-dependent key value follows Krawczyk et al. 2005.
+    /// </summary>
+    public static double ExposureCompensation(double ev100) => -Math.Clamp(0.25 * (10 - ev100), 0, 3);
+
+    /// <summary>
+    /// Linear exposure multiplier (cd/m² → [0, 1] sensor value) for a metered EV100, including the
+    /// compensation curve, EV limits and a user bias in stops.
+    /// </summary>
+    public static double Exposure(double meteredEv100, double biasStops = 0)
+    {
+        double ev = Math.Clamp(meteredEv100, MinEv100, MaxEv100);
+        return Math.Pow(2, ExposureCompensation(ev) + biasStops) / SaturationLuminance(ev);
+    }
+}

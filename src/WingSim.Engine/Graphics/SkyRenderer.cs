@@ -1,25 +1,35 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using WingSim.Engine.Graphics.Post;
 
 namespace WingSim.Engine.Graphics;
 
-/// <summary>Full-screen analytic sky. Drawn first, no depth writes; view rays from frustum corners.</summary>
+/// <summary>
+/// Full-screen physically based sky (sky-view tables + true-size solar disc). Drawn first, with the
+/// colour + linear-depth targets bound; no depth test or write. View rays from the frustum corners.
+/// </summary>
 public sealed class SkyRenderer
 {
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
-    private readonly VertexPositionTexture[] _triangle =
-    [
-        // One oversized triangle covering the screen; UV (0,0) = top-left, (1,1) = bottom-right.
-        new(new Vector3(-1, 1, 0), new Vector2(0, 0)),
-        new(new Vector3(3, 1, 0), new Vector2(2, 0)),
-        new(new Vector3(-1, -3, 0), new Vector2(0, 2)),
-    ];
+    private readonly FullScreenTriangle _triangle;
+    private readonly SceneUniforms _uniforms;
+    private readonly EffectParameter _topLeft, _topRight, _bottomLeft, _bottomRight, _disc, _radius, _pixelAngle;
 
-    public SkyRenderer(GraphicsDevice device, Effect skyEffect)
+    public SkyRenderer(GraphicsDevice device, Effect skyEffect, FullScreenTriangle triangle)
     {
         _device = device;
         _effect = skyEffect;
+        _triangle = triangle;
+        _uniforms = new SceneUniforms(skyEffect);
+        var p = skyEffect.Parameters;
+        _topLeft = p["CornerTopLeft"];
+        _topRight = p["CornerTopRight"];
+        _bottomLeft = p["CornerBottomLeft"];
+        _bottomRight = p["CornerBottomRight"];
+        _disc = p["SunDiscRadiance"];
+        _radius = p["SunAngularRadius"];
+        _pixelAngle = p["PixelAngle"];
     }
 
     public void Draw(RenderContext ctx)
@@ -27,27 +37,19 @@ public sealed class SkyRenderer
         float ty = MathF.Tan(ctx.FieldOfView * 0.5f);
         float tx = ty * ctx.AspectRatio;
         var cameraToWorld = Matrix.Transpose(ctx.View); // rotation-only view: inverse == transpose
-        Vector3 Corner(float x, float y) => Vector3.TransformNormal(new Vector3(x * tx, y * ty, -1f), cameraToWorld);
-
-        var p = _effect.Parameters;
-        p["CornerTopLeft"].SetValue(Corner(-1, 1));
-        p["CornerTopRight"].SetValue(Corner(1, 1));
-        p["CornerBottomLeft"].SetValue(Corner(-1, -1));
-        p["CornerBottomRight"].SetValue(Corner(1, -1));
-        p["SunDirection"].SetValue(ctx.SunDirection);
-        p["SunColor"].SetValue(ctx.SunColor);
-        p["Exposure"].SetValue(ctx.Exposure);
-        p["SkyLutTexture"].SetValue(ctx.SkyLut);
-        p["NightFactor"].SetValue(ctx.NightFactor);
+        _topLeft.SetValue(Vector3.TransformNormal(new Vector3(-tx, ty, -1f), cameraToWorld));
+        _topRight.SetValue(Vector3.TransformNormal(new Vector3(tx, ty, -1f), cameraToWorld));
+        _bottomLeft.SetValue(Vector3.TransformNormal(new Vector3(-tx, -ty, -1f), cameraToWorld));
+        _bottomRight.SetValue(Vector3.TransformNormal(new Vector3(tx, -ty, -1f), cameraToWorld));
+        _disc.SetValue(ctx.SunDiscRadiance);
+        _radius.SetValue(ctx.SunAngularRadius);
+        _pixelAngle.SetValue(ctx.PixelAngle);
+        _uniforms.Apply(ctx);
 
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
-        foreach (var pass in _effect.CurrentTechnique.Passes)
-        {
-            pass.Apply();
-            _device.DrawUserPrimitives(PrimitiveType.TriangleList, _triangle, 0, 1);
-        }
+        _triangle.Draw(_effect);
         _device.DepthStencilState = DepthStencilState.Default;
     }
 }

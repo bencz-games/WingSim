@@ -6,101 +6,366 @@ namespace WingSim.Environment.Celestial;
 public readonly record struct Rgb(double R, double G, double B)
 {
     public static Rgb operator +(Rgb a, Rgb b) => new(a.R + b.R, a.G + b.G, a.B + b.B);
+    public static Rgb operator -(Rgb a, Rgb b) => new(a.R - b.R, a.G - b.G, a.B - b.B);
     public static Rgb operator *(Rgb a, Rgb b) => new(a.R * b.R, a.G * b.G, a.B * b.B);
     public static Rgb operator *(Rgb a, double s) => new(a.R * s, a.G * s, a.B * s);
     public static Rgb Exp(Rgb a) => new(Math.Exp(a.R), Math.Exp(a.G), Math.Exp(a.B));
     public double Luminance => 0.2126 * R + 0.7152 * G + 0.0722 * B;
+    public double Max => Math.Max(R, Math.Max(G, B));
 }
 
 /// <summary>
-/// Single-scattering model of the Earth's atmosphere (Rayleigh + Mie + ozone absorption), integrated
-/// numerically along view and light rays. Evaluated on the CPU for a small set of directions; the GPU
-/// interpolates. Sunsets, twilight and the deep blue zenith all come from the same physics.
-/// Directions use a local frame with +Z up (x, y horizontal).
+/// Physically based model of the clear atmosphere (Rayleigh + Mie + ozone) after Hillaire 2020, "A
+/// Scalable and Production Ready Sky and Atmosphere Rendering Technique" (EGSR,
+/// https://sebh.github.io/publications/egsr2020.pdf): a transmittance table (Bruneton 2017
+/// parametrisation), a multiple-scattering table Ψ_ms (isotropic 2nd order + geometric series) and a
+/// ray-marched single-scattering integral with energy-conserving steps. Evaluated on the CPU (tables
+/// built once, ~0.1 s) for the GPU sky table, the light colours and tests.
+/// Units are photometric: with <see cref="SunIlluminance"/> in lux, radiance comes out in cd/m².
+/// Directions use a local frame with +Z up (x, y horizontal). Thread-safe after construction.
 /// </summary>
 public sealed class AtmosphericScattering
 {
-    private const double PlanetRadius = 6_360_000;
-    private const double AtmosphereRadius = 6_460_000;
+    /// <summary>Planet radius, m (Hillaire 2020 / Bruneton 2017 Earth preset).</summary>
+    public const double PlanetRadius = 6_360_000;
+
+    /// <summary>Top of the atmosphere, m.</summary>
+    public const double AtmosphereRadius = 6_460_000;
+
+    /// <summary>Henyey–Greenstein/Cornette–Shanks asymmetry of aerosols (Hillaire 2020 uses 0.8).</summary>
+    public const double MieAsymmetry = 0.8;
+
     private const double RayleighHeight = 8_000;
     private const double MieHeight = 1_200;
-    private const double MieG = 0.76;
-    private const int ViewSteps = 24;
-    private const int LightSteps = 8;
+    private const double MieExtinctionRatio = 4.40 / 3.996; // Hillaire 2020: extinction 4.40e-6, scattering 3.996e-6
+    private const int ViewSteps = 32;
 
-    private static readonly Rgb RayleighScattering = new(5.802e-6, 13.558e-6, 33.1e-6);
-    private static readonly Rgb OzoneAbsorption = new(0.650e-6, 1.881e-6, 0.085e-6);
+    private const int TransmittanceMuSize = 256, TransmittanceRSize = 64, TransmittanceSteps = 40;
+    private const int MsSize = 32, MsDirections = 8, MsSteps = 20;
 
-    /// <summary>Solar irradiance at the top of the atmosphere in renderer units.</summary>
-    public double SunIntensity { get; set; } = 6.0;
+    /// <summary>Rayleigh scattering at sea level, 1/m, for the sRGB primaries (Bruneton 2017, Hillaire 2020).</summary>
+    public static readonly Rgb RayleighScattering = new(5.802e-6, 13.558e-6, 33.1e-6);
 
-    /// <summary>Mie (aerosol/haze) scattering at sea level, 1/m. Raised for hazy or polluted days.</summary>
-    public double MieScattering { get; set; } = 4.0e-6;
+    /// <summary>Ozone absorption at peak density, 1/m (tent profile centred at 25 km, half width 15 km).</summary>
+    public static readonly Rgb OzoneAbsorption = new(0.650e-6, 1.881e-6, 0.085e-6);
 
-    /// <summary>Crude multiple-scattering compensation (single scattering alone is too dark at twilight).</summary>
-    public double MultipleScatteringBoost { get; set; } = 1.25;
+    private readonly double[] _transmittance = new double[TransmittanceMuSize * TransmittanceRSize * 3];
+    private readonly double[] _multiScattering = new double[MsSize * MsSize * 3];
 
-    private Rgb MieExtinction => new(MieScattering * 1.11, MieScattering * 1.11, MieScattering * 1.11);
+    /// <summary>
+    /// Aerosol scattering at sea level for a typical clear continental day, 1/m: aerosol optical depth
+    /// ≈ 0.1 at 550 nm (AERONET background) over the 1.2 km scale height. With Rayleigh this gives a
+    /// meteorological visibility of ~40 km (Koschmieder), a zenith of ~2.7 kcd/m² and ~15 % of the
+    /// global illuminance as sky light at noon.
+    /// </summary>
+    public const double ClearContinentalAerosol = 8.0e-5;
 
-    /// <summary>Fraction of sunlight reaching an observer at <paramref name="altitude"/> (direct beam).</summary>
+    /// <summary>Hillaire 2020's Earth preset: an exceptionally clean, deep-blue sky (visibility ~200 km).</summary>
+    public const double VeryClearAerosol = 3.996e-6;
+
+    /// <summary>Builds the transmittance and multiple-scattering tables for the given aerosol load.</summary>
+    /// <param name="mieScattering">Aerosol scattering at sea level, 1/m (weather: β ≈ 3.912 / visibility − Rayleigh).</param>
+    /// <param name="groundAlbedo">Average ground albedo seen by multiple scattering.</param>
+    public AtmosphericScattering(double mieScattering = ClearContinentalAerosol, double groundAlbedo = 0.3)
+    {
+        MieScattering = mieScattering;
+        GroundAlbedo = groundAlbedo;
+        BuildTransmittance();
+        BuildMultipleScattering();
+    }
+
+    /// <summary>Solar illuminance at the top of the atmosphere, lux (radiance results scale with it).</summary>
+    public double SunIlluminance { get; set; } = Photometry.SolarIlluminance;
+
+    /// <summary>Aerosol scattering coefficient at sea level, 1/m.</summary>
+    public double MieScattering { get; }
+
+    /// <summary>Ground albedo used by the multiple-scattering table.</summary>
+    public double GroundAlbedo { get; }
+
+    private Rgb MieExtinction => new(MieScattering * MieExtinctionRatio, MieScattering * MieExtinctionRatio, MieScattering * MieExtinctionRatio);
+
+    /// <summary>Rayleigh phase function, 1/sr.</summary>
+    public static double RayleighPhase(double cosTheta) => 3.0 / (16 * Math.PI) * (1 + cosTheta * cosTheta);
+
+    /// <summary>Cornette–Shanks phase function for aerosols, 1/sr.</summary>
+    public static double MiePhase(double cosTheta)
+    {
+        const double G = MieAsymmetry, G2 = G * G;
+        return 3.0 / (8 * Math.PI) * (1 - G2) * (1 + cosTheta * cosTheta) / ((2 + G2) * Math.Pow(1 + G2 - 2 * G * cosTheta, 1.5));
+    }
+
+    /// <summary>Zenith angle of the geometric horizon seen from <paramref name="altitude"/>, rad (π/2 + dip).</summary>
+    public static double HorizonZenithAngle(double altitude)
+    {
+        double r = PlanetRadius + Math.Max(altitude, 0);
+        return Math.PI - Math.Asin(PlanetRadius / r);
+    }
+
+    /// <summary>
+    /// Fraction of direct sunlight reaching an observer at <paramref name="altitude"/>, including the
+    /// part of the solar disc hidden below the geometric horizon.
+    /// </summary>
     public Rgb SunTransmittance(double altitude, Vec3d sunDirectionUp)
     {
-        var origin = new Vec3d(0, 0, PlanetRadius + Math.Max(altitude, 1));
-        return Transmittance(origin, sunDirectionUp.Normalized());
+        var s = sunDirectionUp.Normalized();
+        return TransmittanceToSun(PlanetRadius + Math.Max(altitude, 1), s.Z);
     }
 
-    /// <summary>Sky radiance seen from <paramref name="altitude"/> in direction <paramref name="view"/>.</summary>
+    /// <summary>Optical depth from <paramref name="altitude"/> to space towards the zenith (for star extinction via air mass).</summary>
+    public Rgb ZenithOpticalDepth(double altitude)
+    {
+        var t = TransmittanceToSpace(PlanetRadius + Math.Max(altitude, 1), 1);
+        return new Rgb(-Math.Log(Math.Max(t.R, 1e-30)), -Math.Log(Math.Max(t.G, 1e-30)), -Math.Log(Math.Max(t.B, 1e-30)));
+    }
+
+    /// <summary>Sky radiance (cd/m² for <see cref="SunIlluminance"/> in lux) seen from <paramref name="altitude"/> along <paramref name="view"/>.</summary>
     public Rgb SkyRadiance(double altitude, Vec3d view, Vec3d sunDirectionUp)
     {
-        var origin = new Vec3d(0, 0, PlanetRadius + Math.Max(altitude, 1));
         view = view.Normalized();
         var sun = sunDirectionUp.Normalized();
-        double length = RayLength(origin, view, out _);
-        if (length <= 0)
-            return default;
-
-        double ds = length / ViewSteps;
-        double mu = Vec3d.Dot(view, sun);
-        double phaseR = 3.0 / (16 * Math.PI) * (1 + mu * mu);
-        double g2 = MieG * MieG;
-        double phaseM = 3.0 / (8 * Math.PI) * (1 - g2) * (1 + mu * mu) / ((2 + g2) * Math.Pow(1 + g2 - 2 * MieG * mu, 1.5));
-
-        var sumR = default(Rgb);
-        var sumM = default(Rgb);
-        var opticalView = default(Rgb);
-        for (int i = 0; i < ViewSteps; i++)
-        {
-            var p = origin + view * ((i + 0.5) * ds);
-            double h = p.Length - PlanetRadius;
-            var (dr, dm, dO) = Densities(h);
-            opticalView += (RayleighScattering * dr + MieExtinction * dm + OzoneAbsorption * dO) * ds;
-
-            // Shadowed by the planet?
-            if (RayLength(p, sun, out bool sunBlocked) <= 0 || sunBlocked)
-                continue;
-            var tSun = Transmittance(p, sun);
-            var attenuation = Rgb.Exp(opticalView * -1.0) * tSun;
-            sumR += attenuation * (dr * ds);
-            sumM += attenuation * (dm * ds);
-        }
-        var radiance = (sumR * RayleighScattering * phaseR + sumM * (MieScattering * phaseM)) * SunIntensity;
-        return radiance * MultipleScatteringBoost;
+        SkyRadianceSplit(altitude, view, sun, out var rayleigh, out var mie);
+        return (rayleigh + mie * MiePhase(Vec3d.Dot(view, sun))) * SunIlluminance;
     }
 
-    private Rgb Transmittance(Vec3d origin, Vec3d direction)
+    /// <summary>
+    /// Sky radiance per unit solar illuminance split for a texture: <paramref name="rayleighAndMultiple"/>
+    /// holds Rayleigh single scattering (phase included) plus multiple scattering;
+    /// <paramref name="mieWithoutPhase"/> must be multiplied by <see cref="MiePhase"/> of the view–sun
+    /// angle, which the GPU evaluates per pixel so the sharp aureole survives a coarse table.
+    /// </summary>
+    public void SkyRadianceSplit(double altitude, Vec3d view, Vec3d sunDirectionUp, out Rgb rayleighAndMultiple, out Rgb mieWithoutPhase)
     {
-        double length = RayLength(origin, direction, out bool hitsGround);
-        if (hitsGround)
-            return default;
-        double ds = length / LightSteps;
-        var optical = default(Rgb);
-        for (int i = 0; i < LightSteps; i++)
+        var origin = new Vec3d(0, 0, PlanetRadius + Math.Max(altitude, 1));
+        double length = RayLength(origin, view, out _);
+        rayleighAndMultiple = default;
+        mieWithoutPhase = default;
+        if (length <= 0)
+            return;
+
+        double phaseR = RayleighPhase(Vec3d.Dot(view, sunDirectionUp));
+        var throughput = new Rgb(1, 1, 1);
+        double previousT = 0;
+        for (int i = 0; i < ViewSteps; i++)
         {
-            double h = (origin + direction * ((i + 0.5) * ds)).Length - PlanetRadius;
-            var (dr, dm, dO) = Densities(h);
-            optical += (RayleighScattering * dr + MieExtinction * dm + OzoneAbsorption * dO) * ds;
+            // Quadratic step distribution: dense near the camera where the air is thickest.
+            double f = (i + 1) / (double)ViewSteps;
+            double t = length * f * f;
+            double dt = t - previousT;
+            var p = origin + view * (previousT + 0.5 * dt);
+            previousT = t;
+
+            double r = p.Length;
+            var (dr, dm, dO) = Densities(r - PlanetRadius);
+            var extinction = RayleighScattering * dr + MieExtinction * dm + OzoneAbsorption * dO;
+            double mus = Vec3d.Dot(p, sunDirectionUp) / r;
+            var sunT = TransmittanceToSun(r, mus);
+            var ms = MultipleScattering(r - PlanetRadius, mus);
+            var scatteringR = RayleighScattering * dr;
+            double scatteringM = MieScattering * dm;
+
+            var sourceR = sunT * scatteringR * phaseR + ms * (scatteringR + new Rgb(scatteringM, scatteringM, scatteringM));
+            var sourceM = sunT * scatteringM;
+
+            // Energy-conserving integration of the source over the step (Hillaire 2016, §5.6.3).
+            var stepT = Rgb.Exp(extinction * -dt);
+            var weight = new Rgb(Integral(extinction.R, stepT.R, dt), Integral(extinction.G, stepT.G, dt), Integral(extinction.B, stepT.B, dt));
+            rayleighAndMultiple += throughput * sourceR * weight;
+            mieWithoutPhase += throughput * sourceM * weight;
+            throughput *= stepT;
         }
-        return Rgb.Exp(optical * -1.0);
+    }
+
+    /// <summary>
+    /// Illuminance on a horizontal surface at <paramref name="altitude"/> (lux, luminance-weighted) for a
+    /// sun at <paramref name="sunElevation"/> (rad): direct beam and diffuse sky, integrated numerically.
+    /// </summary>
+    public (double Direct, double Diffuse) HorizontalIlluminance(double altitude, double sunElevation)
+    {
+        var sun = new Vec3d(Math.Cos(sunElevation), 0, Math.Sin(sunElevation));
+        double direct = SunTransmittance(altitude, sun).Luminance * SunIlluminance * Math.Max(0, Math.Sin(sunElevation));
+        return (direct, SkyIrradiance(altitude, sun).Luminance);
+    }
+
+    /// <summary>Diffuse sky irradiance on a horizontal surface (RGB lux), cosine-weighted hemisphere integral.</summary>
+    public Rgb SkyIrradiance(double altitude, Vec3d sunDirectionUp)
+    {
+        const int Elevations = 16, Azimuths = 32;
+        var sun = sunDirectionUp.Normalized();
+        var sum = default(Rgb);
+        for (int i = 0; i < Elevations; i++)
+        {
+            // Uniform in sin²(elevation): equal cosine-weighted solid angle per band.
+            double u = (i + 0.5) / Elevations;
+            double sinE = Math.Sqrt(u);
+            double cosE = Math.Sqrt(1 - u);
+            for (int j = 0; j < Azimuths; j++)
+            {
+                double phi = (j + 0.5) / Azimuths * 2 * Math.PI;
+                var view = new Vec3d(cosE * Math.Cos(phi), cosE * Math.Sin(phi), sinE);
+                sum += SkyRadiance(altitude, view, sun);
+            }
+        }
+        // E = ∫ L cosθ dω = π · mean(L) under cosine-weighted sampling.
+        return sum * (Math.PI / (Elevations * Azimuths));
+    }
+
+    private static double Integral(double sigma, double stepTransmittance, double dt) =>
+        sigma > 1e-12 ? (1 - stepTransmittance) / sigma : dt;
+
+    // ---- Transmittance table (Bruneton 2017 parametrisation) -------------------------------------
+
+    private static readonly double TopH = Math.Sqrt(AtmosphereRadius * AtmosphereRadius - PlanetRadius * PlanetRadius);
+
+    /// <summary>Transmittance to the top of the atmosphere from radius <paramref name="r"/> along cos-zenith <paramref name="mu"/> (ray assumed above the ground).</summary>
+    private Rgb TransmittanceToSpace(double r, double mu)
+    {
+        r = Math.Clamp(r, PlanetRadius, AtmosphereRadius);
+        double rho = Math.Sqrt(Math.Max(r * r - PlanetRadius * PlanetRadius, 0));
+        double d = DistanceToTop(r, mu);
+        double dMin = AtmosphereRadius - r, dMax = rho + TopH;
+        double xMu = dMax > dMin ? (d - dMin) / (dMax - dMin) : 0;
+        double xR = rho / TopH;
+        return Bilinear(_transmittance, TransmittanceMuSize, TransmittanceRSize, xMu, xR);
+    }
+
+    /// <summary>Sun transmittance with the planet's shadow softened over the solar disc.</summary>
+    private Rgb TransmittanceToSun(double r, double mus)
+    {
+        double sinHorizon = -Math.Sqrt(Math.Max(1 - PlanetRadius * PlanetRadius / (r * r), 0));
+        double cosHorizon = PlanetRadius / r;
+        double visible = MathUtil.Clamp01((mus - sinHorizon) / (2 * Photometry.SunAngularRadius * cosHorizon) + 0.5);
+        if (visible <= 0)
+            return default;
+        return TransmittanceToSpace(r, Math.Max(mus, sinHorizon + 1e-6)) * visible;
+    }
+
+    private static double DistanceToTop(double r, double mu)
+    {
+        double disc = r * r * (mu * mu - 1) + AtmosphereRadius * AtmosphereRadius;
+        return Math.Max(-r * mu + Math.Sqrt(Math.Max(disc, 0)), 0);
+    }
+
+    private void BuildTransmittance()
+    {
+        // Rows are independent: build them in parallel (startup only).
+        Parallel.For(0, TransmittanceRSize, ir =>
+        {
+            double rho = TopH * ir / (TransmittanceRSize - 1);
+            double r = Math.Sqrt(rho * rho + PlanetRadius * PlanetRadius);
+            double dMin = AtmosphereRadius - r, dMax = rho + TopH;
+            for (int im = 0; im < TransmittanceMuSize; im++)
+            {
+                double d = dMin + im / (double)(TransmittanceMuSize - 1) * (dMax - dMin);
+                double mu = d <= 0 ? 1 : Math.Clamp((TopH * TopH - rho * rho - d * d) / (2 * r * d), -1, 1);
+                var origin = new Vec3d(0, 0, r);
+                var dir = new Vec3d(Math.Sqrt(1 - mu * mu), 0, mu);
+                var optical = default(Rgb);
+                double ds = d / TransmittanceSteps;
+                for (int s = 0; s < TransmittanceSteps; s++)
+                {
+                    double h = (origin + dir * ((s + 0.5) * ds)).Length - PlanetRadius;
+                    var (dr, dm, dO) = Densities(h);
+                    optical += (RayleighScattering * dr + MieExtinction * dm + OzoneAbsorption * dO) * ds;
+                }
+                var t = Rgb.Exp(optical * -1.0);
+                int k = (ir * TransmittanceMuSize + im) * 3;
+                _transmittance[k] = t.R;
+                _transmittance[k + 1] = t.G;
+                _transmittance[k + 2] = t.B;
+            }
+        });
+    }
+
+    // ---- Multiple-scattering table Ψ_ms(h, μ_s) (Hillaire 2020 §5.5) -----------------------------
+
+    private Rgb MultipleScattering(double altitude, double mus)
+    {
+        double u = (Math.Clamp(mus, -1, 1) + 1) * 0.5;
+        double v = Math.Clamp(altitude / (AtmosphereRadius - PlanetRadius), 0, 1);
+        return Bilinear(_multiScattering, MsSize, MsSize, u, v);
+    }
+
+    private void BuildMultipleScattering()
+    {
+        const double IsotropicPhase = 1 / (4 * Math.PI);
+        Parallel.For(0, MsSize, iv =>
+        {
+            double r = PlanetRadius + Math.Max(iv / (double)(MsSize - 1) * (AtmosphereRadius - PlanetRadius), 1);
+            var origin = new Vec3d(0, 0, r);
+            for (int iu = 0; iu < MsSize; iu++)
+            {
+                double mus = -1 + 2.0 * iu / (MsSize - 1);
+                var sun = new Vec3d(Math.Sqrt(Math.Max(1 - mus * mus, 0)), 0, mus);
+                var secondOrder = default(Rgb);
+                var transfer = default(Rgb);
+                for (int a = 0; a < MsDirections; a++)
+                {
+                    for (int b = 0; b < MsDirections; b++)
+                    {
+                        // Stratified uniform directions on the sphere.
+                        double cosT = 1 - 2 * (b + 0.5) / MsDirections;
+                        double sinT = Math.Sqrt(1 - cosT * cosT);
+                        double phi = 2 * Math.PI * (a + 0.5) / MsDirections;
+                        var dir = new Vec3d(sinT * Math.Cos(phi), sinT * Math.Sin(phi), cosT);
+                        double length = RayLength(origin, dir, out bool hitsGround);
+                        if (length <= 0)
+                            continue;
+                        double dt = length / MsSteps;
+                        var throughput = new Rgb(1, 1, 1);
+                        var luminance = default(Rgb);
+                        var f = default(Rgb);
+                        for (int s = 0; s < MsSteps; s++)
+                        {
+                            var p = origin + dir * ((s + 0.5) * dt);
+                            double pr = p.Length;
+                            var (dr, dm, dO) = Densities(pr - PlanetRadius);
+                            var scattering = RayleighScattering * dr + new Rgb(MieScattering * dm, MieScattering * dm, MieScattering * dm);
+                            var extinction = RayleighScattering * dr + MieExtinction * dm + OzoneAbsorption * dO;
+                            var sunT = TransmittanceToSun(pr, Vec3d.Dot(p, sun) / pr);
+                            var stepT = Rgb.Exp(extinction * -dt);
+                            var weight = new Rgb(Integral(extinction.R, stepT.R, dt), Integral(extinction.G, stepT.G, dt), Integral(extinction.B, stepT.B, dt));
+                            luminance += throughput * sunT * scattering * IsotropicPhase * weight;
+                            f += throughput * scattering * weight;
+                            throughput *= stepT;
+                        }
+                        if (hitsGround)
+                        {
+                            var ground = origin + dir * length;
+                            double gr = ground.Length;
+                            double cosSun = Vec3d.Dot(ground, sun) / gr;
+                            luminance += throughput * TransmittanceToSun(gr, cosSun) * (Math.Max(cosSun, 0) * GroundAlbedo / Math.PI);
+                        }
+                        secondOrder += luminance;
+                        transfer += f;
+                    }
+                }
+                const double N = MsDirections * MsDirections;
+                secondOrder *= 1 / N;
+                transfer *= 1 / N;
+                var psi = new Rgb(secondOrder.R / (1 - transfer.R), secondOrder.G / (1 - transfer.G), secondOrder.B / (1 - transfer.B));
+                int k = (iv * MsSize + iu) * 3;
+                _multiScattering[k] = psi.R;
+                _multiScattering[k + 1] = psi.G;
+                _multiScattering[k + 2] = psi.B;
+            }
+        });
+    }
+
+    // ---- Helpers ----------------------------------------------------------------------------------
+
+    private static Rgb Bilinear(double[] table, int width, int height, double u, double v)
+    {
+        double x = Math.Clamp(u, 0, 1) * (width - 1);
+        double y = Math.Clamp(v, 0, 1) * (height - 1);
+        int x0 = Math.Min((int)x, width - 2), y0 = Math.Min((int)y, height - 2);
+        double fx = x - x0, fy = y - y0;
+        int k00 = (y0 * width + x0) * 3, k10 = k00 + 3, k01 = k00 + width * 3, k11 = k01 + 3;
+        double w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+        return new Rgb(
+            table[k00] * w00 + table[k10] * w10 + table[k01] * w01 + table[k11] * w11,
+            table[k00 + 1] * w00 + table[k10 + 1] * w10 + table[k01 + 1] * w01 + table[k11 + 1] * w11,
+            table[k00 + 2] * w00 + table[k10 + 2] * w10 + table[k01 + 2] * w01 + table[k11 + 2] * w11);
     }
 
     private static (double Rayleigh, double Mie, double Ozone) Densities(double h)

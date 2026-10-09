@@ -5,19 +5,6 @@ using WingSim.Environment.Weather;
 
 namespace WingSim.Engine.Graphics.Clouds;
 
-/// <summary>How <see cref="CloudRenderer.Composite"/> blends the clouds over the frame.</summary>
-public enum CloudCompositeMode
-{
-    /// <summary>
-    /// Current LDR back buffer whose opaque shaders already tone map per pixel: the cloud's mean radiance is
-    /// tone mapped with the same curve and alpha-blended. Temporary, until the HDR pipeline lands.
-    /// </summary>
-    ToneMappedLdr,
-
-    /// <summary>Linear HDR target: <c>scene · T + L</c> (premultiplied in-scatter, alpha = transmittance).</summary>
-    LinearHdr,
-}
-
 /// <summary>Quality and look settings of <see cref="CloudRenderer"/>.</summary>
 public sealed class CloudRendererSettings
 {
@@ -98,19 +85,19 @@ public sealed class CloudRendererSettings
 }
 
 /// <summary>
-/// Self-contained volumetric cloud renderer (docs/research/05 §4): ray marches the <see cref="CloudLayers"/>
-/// at quarter resolution — one quarter of those pixels per frame in a 2×2 pattern, as in Horizon Zero Dawn
-/// (Schneider &amp; Vos 2015) — reprojects the rest temporally, and returns a quarter-resolution target with
-/// premultiplied in-scattered radiance (rgb) and transmittance (a), plus a mean-depth target, for any frame
-/// organisation to composite. It also renders a Beer shadow map of the clouds along the sun for terrain and
-/// aircraft lighting (see <c>CloudsShadow.fxh</c>).
+/// Volumetric cloud renderer (docs/research/05 §4), plugged into the HDR frame through
+/// <see cref="IVolumetricRenderer"/>: ray marches the <see cref="CloudLayers"/> at quarter resolution — one
+/// quarter of those pixels per frame in a 2×2 pattern, as in Horizon Zero Dawn (Schneider &amp; Vos 2015) —
+/// bounded by the opaque scene's linear depth, reprojects the rest temporally, and composites premultiplied
+/// pre-exposed in-scatter (rgb) and transmittance (a) as <c>scene · T + L</c>. It also renders a Beer shadow
+/// map of the clouds along the sun (<c>CloudsShadow.fxh</c>) and applies it to the opaque scene.
 /// </summary>
 /// <remarks>
 /// Lighting: Beer–Powder, HG + Draine phase (Jendersie &amp; d'Eon 2023), multiple-scattering octaves
 /// (Hillaire 2016), sun illuminance per altitude from the atmosphere model and ambient from the sky. The
 /// per-frame path allocates nothing.
 /// </remarks>
-public sealed class CloudRenderer : IDisposable
+public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 {
     private const int SunLutSize = 64;
     private const float SunLutMaxAltitude = 20_000f;
@@ -147,22 +134,9 @@ public sealed class CloudRenderer : IDisposable
         AlphaDestinationBlend = Blend.One,
     };
 
-    private static readonly BlendState DepthOnlyBlend = new()
-    {
-        Name = "CloudDepthOnly",
-        ColorWriteChannels = ColorWriteChannels.None,
-    };
-
-    private static readonly DepthStencilState DepthWrite = new()
-    {
-        Name = "CloudDepthWrite",
-        DepthBufferEnable = true,
-        DepthBufferWriteEnable = true,
-        DepthBufferFunction = CompareFunction.LessEqual,
-    };
-
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
+    private readonly SceneUniforms _uniforms;
     private readonly CloudRendererSettings _settings;
     private readonly Texture3D _shape;
     private readonly Texture3D _shapeLow;
@@ -231,6 +205,7 @@ public sealed class CloudRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(cloudsEffect);
         _device = device;
         _effect = cloudsEffect;
+        _uniforms = new SceneUniforms(cloudsEffect);
         _settings = settings ?? new CloudRendererSettings();
         string cache = _settings.CacheDirectory ?? CloudNoiseCache.DefaultDirectory;
 
@@ -281,20 +256,20 @@ public sealed class CloudRenderer : IDisposable
     }
 
     /// <summary>
-    /// Direct-sun illuminance after the atmosphere, in the renderer's light units, as a function of altitude
-    /// (m MSL) and sun elevation (rad). Gives pink sunsets and lit cloud tops after ground sunset. When
-    /// null, <see cref="RenderContext.SunColor"/> is used at every altitude.
+    /// Direct-sun illuminance after the atmosphere (lux, not pre-exposed) as a function of altitude (m MSL)
+    /// and sun elevation (rad): pink sunsets, and cloud tops still lit after ground sunset. When null,
+    /// <see cref="RenderContext.SunColor"/> (the camera's) is used at every altitude.
     /// </summary>
     public Func<double, double, Vector3>? SunIlluminance { get; set; }
 
-    /// <summary>Ground elevation, m MSL: rays end on this sphere (until a scene depth is supplied).</summary>
+    /// <summary>Ground elevation, m MSL: rays also end on this sphere (outside the scene depth's reach).</summary>
     public float GroundAltitude { get; set; }
 
-    /// <summary>Multiplier applied to the output radiance (pre-exposure of an HDR pipeline).</summary>
-    public float OutputScale { get; set; } = 1f;
+    /// <summary>Darkens the opaque scene under the clouds (until scene shaders sample <see cref="ShadowMap"/>).</summary>
+    public bool ShadowScene { get; set; } = true;
 
-    /// <summary>Sky radiance table layout (columns × rows) used for aerial perspective on the clouds.</summary>
-    public Vector2 SkyLutSize { get; set; } = new(SkyLighting.Columns, SkyLighting.Rows);
+    /// <summary>Seconds of cloud drift so far (advanced by <see cref="Render(in VolumetricFrameInputs)"/>).</summary>
+    public double Time { get; set; }
 
     /// <summary>Quarter-resolution result of the last <see cref="Render"/>: rgb in-scatter, a transmittance.</summary>
     public RenderTarget2D? Result => _history[_historyIndex];
@@ -308,11 +283,46 @@ public sealed class CloudRenderer : IDisposable
     /// <summary>Whether the shadow map holds valid data (sun above the horizon, volumetric layers present).</summary>
     public bool ShadowValid => _shadowFrontValid && _sunUp && _layers is { Volumetric.Length: > 0 };
 
+    /// <inheritdoc />
+    public void Render(in VolumetricFrameInputs inputs)
+    {
+        Time += inputs.DeltaTime;
+        Render(inputs.Context, Time, inputs.LinearDepth);
+    }
+
+    /// <inheritdoc />
+    public void Composite(in VolumetricFrameInputs inputs)
+    {
+        var ctx = inputs.Context;
+        if (Result is null || _layers is null)
+            return;
+        var rasterizer = _device.RasterizerState;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
+        var p = _effect.Parameters;
+        SetCorners(ctx, Vector2.Zero);
+        if (ShadowScene && ShadowValid)
+        {
+            // Cloud shadow on the opaque scene, reconstructed from its linear depth: removes the direct-sun
+            // share of the radiance (RenderContext.ShadowFactor), like the planar aircraft shadow does.
+            ApplyShadowParameters(_effect);
+            p["SceneDepthTexture"]?.SetValue(inputs.LinearDepth);
+            p["ShadowFactor"]?.SetValue(ctx.ShadowFactor);
+            _device.BlendState = MultiplyBlend;
+            Draw("SceneShadow");
+        }
+        p["HistoryTexture"]?.SetValue(Result);
+        _device.BlendState = CompositeBlend;
+        Draw("Composite");
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = rasterizer;
+    }
+
     /// <summary>
-    /// Renders the clouds for this frame into <see cref="Result"/>. Call before drawing to the back buffer
-    /// (it switches render targets). <paramref name="time"/> (s) drifts the layers with their wind.
-    /// <paramref name="sceneLinearDepth"/>, if given, is the opaque scene's view-space depth in metres at
-    /// any resolution (rays stop there); otherwise rays stop on the ground sphere.
+    /// Renders the clouds for this frame into <see cref="Result"/> (switches render targets).
+    /// <paramref name="time"/> (s) drifts the layers with their wind. <paramref name="sceneLinearDepth"/>, if
+    /// given, is the opaque scene's view depth in metres (≥ 1e8 = sky) at any resolution: rays stop there.
     /// </summary>
     public RenderTarget2D? Render(RenderContext ctx, double time, Texture2D? sceneLinearDepth = null)
     {
@@ -343,62 +353,6 @@ public sealed class CloudRenderer : IDisposable
         _previousCamera = ctx.CameraPosition;
         _frame++;
         return Result;
-    }
-
-    /// <summary>
-    /// Blends the last <see cref="Result"/> over the current render target (full-screen, bilinear upsample).
-    /// With <paramref name="writeDepth"/>, dense cloud (T &lt; 0.5) also writes its logarithmic depth so that
-    /// geometry drawn afterwards is hidden behind it.
-    /// </summary>
-    public void Composite(RenderContext ctx, CloudCompositeMode mode, bool writeDepth)
-    {
-        ArgumentNullException.ThrowIfNull(ctx);
-        if (Result is null || _layers is null)
-            return;
-        var p = _effect.Parameters;
-        SetCorners(ctx, Vector2.Zero);
-        p["HistoryTexture"]?.SetValue(Result);
-        p["HistoryDepthTexture"]?.SetValue(ResultDepth);
-        p["Exposure"]?.SetValue(ctx.Exposure);
-        p["LogDepthFactor"]?.SetValue(ctx.LogDepthFactor);
-
-        var rasterizer = _device.RasterizerState;
-        _device.RasterizerState = RasterizerState.CullNone;
-        _device.DepthStencilState = DepthStencilState.None;
-        _device.BlendState = CompositeBlend;
-        Draw(mode == CloudCompositeMode.LinearHdr ? "CompositeHdr" : "CompositeLdr");
-        if (writeDepth)
-        {
-            _device.BlendState = DepthOnlyBlend;
-            _device.DepthStencilState = DepthWrite;
-            Draw("CloudDepth");
-        }
-        _device.BlendState = BlendState.Opaque;
-        _device.DepthStencilState = DepthStencilState.Default;
-        _device.RasterizerState = rasterizer;
-    }
-
-    /// <summary>
-    /// Verification helper until terrain shaders sample <see cref="ShadowMap"/>: darkens the analytic ground
-    /// sphere by the cloud shadow. <paramref name="directFraction"/> is the share of direct sun in the ground
-    /// lighting (the ambient part is not shadowed).
-    /// </summary>
-    public void DrawGroundShadow(RenderContext ctx, float directFraction)
-    {
-        ArgumentNullException.ThrowIfNull(ctx);
-        if (!ShadowValid)
-            return;
-        SetCorners(ctx, Vector2.Zero);
-        ApplyShadowParameters(_effect);
-        _effect.Parameters["DirectFraction"]?.SetValue(directFraction);
-        var rasterizer = _device.RasterizerState;
-        _device.RasterizerState = RasterizerState.CullNone;
-        _device.DepthStencilState = DepthStencilState.None;
-        _device.BlendState = MultiplyBlend;
-        Draw("GroundShadow");
-        _device.BlendState = BlendState.Opaque;
-        _device.DepthStencilState = DepthStencilState.Default;
-        _device.RasterizerState = rasterizer;
     }
 
     /// <summary>
@@ -573,8 +527,7 @@ public sealed class CloudRenderer : IDisposable
     private void SetFrameParameters(RenderContext ctx, Texture2D? sceneLinearDepth)
     {
         var p = _effect.Parameters;
-        p["SunDirection"]?.SetValue(ctx.SunDirection);
-        p["CameraAltitude"]?.SetValue(ctx.CameraAltitude);
+        _uniforms.Apply(ctx); // Common.fxh: sun, ambient, sky-view tables, haze, pre-exposure
         p["GroundAltitude"]?.SetValue(GroundAltitude);
         p["MaxDistance"]?.SetValue(_settings.MaxDistance);
         // Golden-ratio sequence decorrelates the blue-noise jitter between frames.
@@ -585,15 +538,12 @@ public sealed class CloudRenderer : IDisposable
         if (sceneLinearDepth is not null)
             p["SceneDepthTexture"]?.SetValue(sceneLinearDepth);
 
-        p["SkyAmbient"]?.SetValue(ctx.SkyAmbient);
-        p["GroundAmbient"]?.SetValue(ctx.GroundAmbient);
         p["PhaseParams"]?.SetValue(PhaseParameters(_settings.DropletDiameter));
-        p["LightParams"]?.SetValue(new Vector4(_settings.AmbientScale, _settings.PowderStrength, _settings.ScatteringScale, OutputScale));
+        p["LightParams"]?.SetValue(new Vector4(_settings.AmbientScale, _settings.PowderStrength, _settings.ScatteringScale, 1f));
         p["OctaveParams"]?.SetValue(new Vector4(_settings.OctaveWeight, _settings.OctaveExtinction, _settings.OctaveAnisotropy, 0));
-        p["HazeParams"]?.SetValue(new Vector4(ctx.FogDensity, ctx.FogHeight, SkyLutSize.X, SkyLutSize.Y));
-        p["SkyLutTexture"]?.SetValue(ctx.SkyLut);
+        // The sun table holds lux; the shader applies this frame's pre-exposure.
         p["SunLutTexture"]?.SetValue(_sunLut);
-        p["SunLutParams"]?.SetValue(new Vector4(1f / SunLutMaxAltitude, SunLutMaxAltitude, (SunLutSize - 1f) / SunLutSize, 0.5f / SunLutSize));
+        p["SunLutParams"]?.SetValue(new Vector4(1f / SunLutMaxAltitude, ctx.PreExposure * 1000f, (SunLutSize - 1f) / SunLutSize, 0.5f / SunLutSize));
 
         p["ShapeTexture"]?.SetValue(_shape);
         p["ShapeLowTexture"]?.SetValue(_shapeLow);
@@ -706,17 +656,19 @@ public sealed class CloudRenderer : IDisposable
         }
     }
 
+    // Table of the direct sun per altitude in kilolux (half-float range); SunLutParams.y = 1000 · PreExposure.
     private void UpdateSunLut(RenderContext ctx)
     {
         double elevation = Math.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f));
         if (SunIlluminance is null)
         {
-            if (ctx.SunColor == _sunLutFallback && double.IsNaN(_sunLutElevation))
+            var lux = ctx.SunColor / MathF.Max(ctx.PreExposure, 1e-30f);
+            if (lux == _sunLutFallback && double.IsNaN(_sunLutElevation))
                 return;
-            _sunLutFallback = ctx.SunColor;
+            _sunLutFallback = lux;
             _sunLutElevation = double.NaN;
             for (int i = 0; i < SunLutSize; i++)
-                _sunLutData[i] = new HalfVector4(ctx.SunColor.X, ctx.SunColor.Y, ctx.SunColor.Z, 1);
+                _sunLutData[i] = new HalfVector4(lux.X * 1e-3f, lux.Y * 1e-3f, lux.Z * 1e-3f, 1);
             _sunLut.SetData(_sunLutData);
             return;
         }
@@ -726,7 +678,7 @@ public sealed class CloudRenderer : IDisposable
         for (int i = 0; i < SunLutSize; i++)
         {
             double altitude = i / (SunLutSize - 1.0) * SunLutMaxAltitude;
-            var e = SunIlluminance(altitude, elevation);
+            var e = SunIlluminance(altitude, elevation) * 1e-3f;
             _sunLutData[i] = new HalfVector4(e.X, e.Y, e.Z, 1);
         }
         _sunLut.SetData(_sunLutData);

@@ -1,0 +1,226 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using WingSim.Environment.Celestial;
+
+namespace WingSim.Engine.Graphics.Post;
+
+/// <summary>
+/// HDR → display chain, all on the GPU and without read-back stalls:
+/// <list type="number">
+/// <item>bloom pyramid (dual filter, 6 levels, Karis average on the first);</item>
+/// <item>auto exposure: centre-weighted log luminance of bloom level 3 → 64×32 → … → 1×1, then a 1×1
+/// EV100 adaptation step (ping-pong);</item>
+/// <item>bloom upsample (each level alpha-blended into the next larger one);</item>
+/// <item>tonemap pass: exposure/PreExposure, white balance, mesopic shift, AgX/PBR Neutral, sRGB, dither → RGBA8;</item>
+/// <item>FXAA → back buffer (or the given target).</item>
+/// </list>
+/// </summary>
+public sealed class PostProcessor : IDisposable
+{
+    public const int BloomLevels = 6;
+    private const int MeterLevel = 2; // 1/8 resolution feeds the exposure meter
+
+    /// <summary>Share of each wider level when folding the pyramid: larger = wider, softer veil.</summary>
+    private const float BloomSpread = 0.6f;
+
+    private readonly GraphicsDevice _device;
+    private readonly FullScreenTriangle _triangle;
+    private readonly Effect _bloom, _exposure, _final;
+    private readonly EffectTechnique _downKaris, _down, _up, _logLuminance, _reduce, _adapt, _tonemap, _fxaa;
+    private readonly EffectParameter _bloomSource, _bloomTexel, _bloomWeight;
+    private readonly EffectParameter _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax;
+    private readonly EffectParameter _finScene, _finBloom, _finExposure, _finLdr, _finWb, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finDebug, _finScreen, _finFrame;
+    private readonly RenderTarget2D[] _bloomChain = new RenderTarget2D[BloomLevels];
+    private readonly RenderTarget2D[] _meter = new RenderTarget2D[4];   // 64×32, 16×8, 4×2, 1×1
+    private readonly RenderTarget2D[] _adapted = new RenderTarget2D[2];
+    private RenderTarget2D? _ldr;
+    private int _width, _height, _adaptIndex, _frame;
+    private bool _snap = true;
+
+    public PostProcessor(GraphicsDevice device, FullScreenTriangle triangle, Effect bloom, Effect exposure, Effect final)
+    {
+        _device = device;
+        _triangle = triangle;
+        _bloom = bloom;
+        _exposure = exposure;
+        _final = final;
+        _downKaris = bloom.Techniques["DownsampleKaris"];
+        _down = bloom.Techniques["Downsample"];
+        _up = bloom.Techniques["Upsample"];
+        _logLuminance = exposure.Techniques["LogLuminance"];
+        _reduce = exposure.Techniques["Reduce"];
+        _adapt = exposure.Techniques["Adapt"];
+        _tonemap = final.Techniques["Tonemap"];
+        _fxaa = final.Techniques["Fxaa"];
+
+        var b = bloom.Parameters;
+        _bloomSource = b["Source"];
+        _bloomTexel = b["SourceTexel"];
+        _bloomWeight = b["Weight"];
+        var e = exposure.Parameters;
+        _expSource = e["Source"];
+        _expPrevious = e["Previous"];
+        _expTexel = e["SourceTexel"];
+        _expPreExposure = e["PreExposure"];
+        _expAspect = e["AspectRatio"];
+        _expDt = e["DeltaTime"];
+        _expSnap = e["Snap"];
+        _expTauUp = e["TauBrighter"];
+        _expTauDown = e["TauDarker"];
+        _expMin = e["MinEv"];
+        _expMax = e["MaxEv"];
+        var f = final.Parameters;
+        _finScene = f["Scene"];
+        _finBloom = f["Bloom"];
+        _finExposure = f["Exposure"];
+        _finLdr = f["Ldr"];
+        _finWb = f["WhiteBalance"];
+        _finPreExposure = f["PreExposure"];
+        _finBloomStrength = f["BloomStrength"];
+        _finBloomNorm = f["BloomNormalization"];
+        _finBias = f["ExposureBias"];
+        _finTonemapper = f["Tonemapper"];
+        _finDebug = f["DebugEv"];
+        _finScreen = f["ScreenSize"];
+        _finFrame = f["FrameIndex"];
+
+        int w = 64, h = 32;
+        for (int i = 0; i < _meter.Length; i++)
+        {
+            _meter[i] = new RenderTarget2D(device, w, h, false, SurfaceFormat.HalfVector4, DepthFormat.None);
+            w = Math.Max(1, w / 4);
+            h = Math.Max(1, h / 4);
+        }
+        for (int i = 0; i < 2; i++)
+            _adapted[i] = new RenderTarget2D(device, 1, 1, false, SurfaceFormat.Single, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+    }
+
+    /// <summary>The adapted EV100 texture (1×1, R32F) of the last frame.</summary>
+    public Texture2D AdaptedEv => _adapted[_adaptIndex];
+
+    /// <summary>Makes the next frame adopt the metered exposure instantly (start-up, time jumps, camera cuts).</summary>
+    public void SnapExposure() => _snap = true;
+
+    /// <summary>Runs the chain on <paramref name="targets"/> and writes the display image to <paramref name="output"/> (null = back buffer).</summary>
+    public void Process(RenderContext ctx, HdrTargets targets, PostSettings settings, float dt, RenderTarget2D? output)
+    {
+        EnsureSize(targets.Width, targets.Height);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+
+        // 1. Bloom downsample chain.
+        Texture2D source = targets.SceneColor;
+        for (int i = 0; i < BloomLevels; i++)
+        {
+            _device.SetRenderTarget(_bloomChain[i]);
+            _bloom.CurrentTechnique = i == 0 ? _downKaris : _down;
+            _bloomSource.SetValue(source);
+            _bloomTexel.SetValue(new Vector2(1f / source.Width, 1f / source.Height));
+            _triangle.Draw(_bloom);
+            source = _bloomChain[i];
+        }
+
+        // 2. Exposure metering and adaptation.
+        _expPreExposure.SetValue(ctx.PreExposure);
+        _expAspect.SetValue(ctx.AspectRatio);
+        source = _bloomChain[MeterLevel];
+        for (int i = 0; i < _meter.Length; i++)
+        {
+            var target = _meter[i];
+            _device.SetRenderTarget(target);
+            _exposure.CurrentTechnique = i == 0 ? _logLuminance : _reduce;
+            _expSource.SetValue(source);
+            // Log pass: taps a quarter destination texel apart; reduce passes: one source texel.
+            _expTexel.SetValue(i == 0
+                ? new Vector2(0.5f / target.Width, 0.5f / target.Height)
+                : new Vector2(1f / source.Width, 1f / source.Height));
+            _triangle.Draw(_exposure);
+            source = target;
+        }
+        int next = 1 - _adaptIndex;
+        _device.SetRenderTarget(_adapted[next]);
+        _exposure.CurrentTechnique = _adapt;
+        _expSource.SetValue(_meter[^1]);
+        _expPrevious.SetValue(_adapted[_adaptIndex]);
+        _expDt.SetValue(dt);
+        _expSnap.SetValue(_snap ? 1f : 0f);
+        _expTauUp.SetValue(settings.AdaptationBrighter);
+        _expTauDown.SetValue(settings.AdaptationDarker);
+        _expMin.SetValue((float)Photometry.MinEv100);
+        _expMax.SetValue((float)Photometry.MaxEv100);
+        _triangle.Draw(_exposure);
+        _adaptIndex = next;
+        _snap = false;
+
+        // 3. Bloom upsample: each level blended into the next larger one (convex combination).
+        _device.BlendState = BlendState.NonPremultiplied;
+        _bloom.CurrentTechnique = _up;
+        _bloomWeight.SetValue(BloomSpread);
+        for (int i = BloomLevels - 1; i > 0; i--)
+        {
+            _device.SetRenderTarget(_bloomChain[i - 1]);
+            _bloomSource.SetValue(_bloomChain[i]);
+            _bloomTexel.SetValue(new Vector2(1f / _bloomChain[i].Width, 1f / _bloomChain[i].Height));
+            _triangle.Draw(_bloom);
+        }
+        _device.BlendState = BlendState.Opaque;
+
+        // 4. Tonemap into 8 bits (luma in alpha for FXAA).
+        _device.SetRenderTarget(settings.Fxaa ? _ldr : output);
+        _final.CurrentTechnique = _tonemap;
+        _finScene.SetValue(targets.SceneColor);
+        _finBloom.SetValue(_bloomChain[0]);
+        _finExposure.SetValue(_adapted[_adaptIndex]);
+        _finWb.SetValue(ctx.WhiteBalance);
+        _finPreExposure.SetValue(ctx.PreExposure);
+        _finBloomStrength.SetValue(settings.BloomStrength);
+        _finBloomNorm.SetValue(1f);
+        _finBias.SetValue(settings.ExposureBias);
+        _finTonemapper.SetValue(settings.Tonemapper == Tonemapper.AgX ? 0f : 1f);
+        _finDebug.SetValue(settings.DebugEv ? 1f : 0f);
+        _finScreen.SetValue(new Vector2(_width, _height));
+        _finFrame.SetValue((float)(_frame++ % 64));
+        _triangle.Draw(_final);
+
+        // 5. FXAA.
+        if (settings.Fxaa)
+        {
+            _device.SetRenderTarget(output);
+            _final.CurrentTechnique = _fxaa;
+            _finLdr.SetValue(_ldr);
+            _triangle.Draw(_final);
+        }
+        _device.DepthStencilState = DepthStencilState.Default;
+    }
+
+    private void EnsureSize(int width, int height)
+    {
+        if (width == _width && height == _height && _ldr is not null)
+            return;
+        _width = width;
+        _height = height;
+        _ldr?.Dispose();
+        _ldr = new RenderTarget2D(_device, width, height, false, SurfaceFormat.Color, DepthFormat.None);
+        int w = width, h = height;
+        for (int i = 0; i < BloomLevels; i++)
+        {
+            w = Math.Max(1, w / 2);
+            h = Math.Max(1, h / 2);
+            _bloomChain[i]?.Dispose();
+            _bloomChain[i] = new RenderTarget2D(_device, w, h, false, SurfaceFormat.HalfVector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        }
+        _snap = true;
+    }
+
+    public void Dispose()
+    {
+        _ldr?.Dispose();
+        foreach (var t in _bloomChain)
+            t?.Dispose();
+        foreach (var t in _meter)
+            t.Dispose();
+        foreach (var t in _adapted)
+            t.Dispose();
+    }
+}

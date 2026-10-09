@@ -16,15 +16,10 @@
 // interpolated from the frustum corners have a forward component of 1, so |ray| converts view depth into
 // distance along the ray. Earth curvature is included (spherical shells around the planet centre).
 
-#if OPENGL
-    #define VS_SHADERMODEL vs_3_0
-    #define PS_SHADERMODEL ps_3_0
-#else
-    #define VS_SHADERMODEL vs_4_0
-    #define PS_SHADERMODEL ps_4_0
-#endif
+// Lighting is photometric and pre-exposed like the rest of the HDR scene (Common.fxh): SunDirection,
+// SkyAmbient, GroundAmbient, the sky-view tables and the haze come from there; nothing is tone mapped here.
+#include "Common.fxh"
 
-static const float PI = 3.14159265;
 static const float EarthRadius = 6360000.0;
 static const float LargeScale = 0.1731;          // CloudWeatherMap.LargeScale
 static const float LargeScaleAmplitude = 0.35;   // CloudWeatherMap.LargeScaleAmplitude
@@ -35,8 +30,6 @@ float3 CornerTopRight;
 float3 CornerBottomLeft;
 float3 CornerBottomRight;
 float2 RayUvOffset;      // sub-pixel offset of the rays (quarter-res pixel this march texel represents)
-float3 SunDirection;
-float CameraAltitude;    // m MSL
 float GroundAltitude;    // m MSL (analytic ground sphere: clouds end there)
 float MaxDistance;       // m
 float4 MarchParams;      // x: blue-noise temporal offset, y: steps per layer, z: min step (m), w: detail distance (m)
@@ -44,13 +37,10 @@ float2 BlueNoiseScale;   // march target size / 64
 float UseSceneDepth;     // 1 when SceneDepthTexture holds linear view depth (m)
 
 // ---- Lighting ----------------------------------------------------------------------------------------
-float3 SkyAmbient;       // mean sky radiance from above
-float3 GroundAmbient;    // radiance from below
 float4 PhaseParams;      // HG+Draine: x g_HG, y g_D, z alpha, w w_D
 float4 LightParams;      // x: ambient scale, y: powder strength, z: multiple-scattering scale, w: output scale
 float4 OctaveParams;     // multiple-scattering octaves (Wrenninge 2017): x: a (weight), y: b (extinction), z: c (anisotropy)
-float4 HazeParams;       // x: sea-level haze extinction (1/m), y: haze scale height (m), z/w: sky LUT size
-float4 SunLutParams;     // x: 1/max altitude (m), z/w: texel scale/offset of the table
+float4 SunLutParams;     // x: 1/max altitude (m), y: scale to lux · PreExposure, z/w: texel scale/offset of the table
 
 // ---- Layer drawn by the current march pass (one draw per layer, see CloudRenderer) -------------------
 float4 MarchGeom;          // base, top, 1/thickness, sigma max
@@ -91,9 +81,7 @@ float3 CameraDelta;        // current camera - previous camera, m
 float4 TemporalParams;     // xy: this frame's sub-pixel (0/1), z: history valid, w: blend of new samples
 float4 MarchSize;          // xy: march target size, zw: 1/size
 float4 TargetSize;         // xy: quarter-res target size, zw: 1/size
-float Exposure;            // legacy LDR composite only
-float LogDepthFactor;      // 1 / log2(far + 1) (depth-write composite)
-float DirectFraction;      // ground overlay: share of direct sun in the ground lighting
+float3 ShadowFactor;       // fraction of lit-surface radiance left without the direct sun (RenderContext.ShadowFactor)
 
 // ---- Shadow map pass ---------------------------------------------------------------------------------
 float3 ShadowCenter;
@@ -166,14 +154,6 @@ texture SunLutTexture;
 sampler SunLutSampler = sampler_state
 {
     Texture = <SunLutTexture>;
-    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
-    AddressU = Clamp; AddressV = Clamp;
-};
-
-texture SkyLutTexture;
-sampler SkyLutSampler = sampler_state
-{
-    Texture = <SkyLutTexture>;
     MinFilter = Linear; MagFilter = Linear; MipFilter = None;
     AddressU = Clamp; AddressV = Clamp;
 };
@@ -485,27 +465,15 @@ float LightOpticalDepth(float3 p, float3 q, float w0, Layer l)
 float3 SunAt(float h)
 {
     float u = saturate(h * SunLutParams.x) * SunLutParams.z + SunLutParams.w;
-    return tex2Dlod(SunLutSampler, float4(u, 0.5, 0, 0)).rgb;
+    return tex2Dlod(SunLutSampler, float4(u, 0.5, 0, 0)).rgb * SunLutParams.y;
 }
 
-// ---- Aerial perspective on the clouds (same model as the opaque geometry until the HDR pipeline) -----
-float3 SkyRadiance(float3 dir)
-{
-    float elevationDeg = degrees(asin(clamp(dir.y, -1.0, 1.0)));
-    float s = sqrt(saturate((elevationDeg + 10.0) / 100.0));
-    float2 flatDir = dir.xz;
-    float2 flatSun = SunDirection.xz;
-    float cosPhi = dot(flatDir, flatSun) * rsqrt(max(dot(flatDir, flatDir) * dot(flatSun, flatSun), 1e-8));
-    float phi = acos(clamp(cosPhi, -1.0, 1.0)) / PI;
-    float2 size = HazeParams.zw;
-    float2 uv = float2((phi * (size.x - 1.0) + 0.5) / size.x, (s * (size.y - 1.0) + 0.5) / size.y);
-    return tex2Dlod(SkyLutSampler, float4(uv, 0, 0)).rgb;
-}
-
+// ---- Aerial perspective on the clouds: the same exponential haze and sky-view table as the opaque scene
+// (Common.fxh ApplyAtmosphere), evaluated at the cloud's transmittance-weighted mean depth.
 float HazeTransmittance(float3 dir, float dist)
 {
-    float k = HazeParams.x * exp(-max(CameraAltitude, 0.0) / HazeParams.y);
-    float dy = dir.y * dist / HazeParams.y;
+    float k = FogDensity * exp(-max(CameraAltitude, 0.0) / FogHeight);
+    float dy = dir.y * dist / FogHeight;
     float od = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
     return exp(-od);
 }
@@ -541,7 +509,7 @@ MarchOut FinishLayer(float3 rd, float3 L, float T, float depthSum, float depthWe
 {
     float depth = depthWeight > 1e-4 ? depthSum / depthWeight : MaxDistance;
     float tap = HazeTransmittance(rd, depth);
-    float3 haze = SkyRadiance(float3(rd.x, max(rd.y, -0.02), rd.z));
+    float3 haze = SkySample(normalize(float3(rd.x, max(rd.y, -0.02), rd.z)));
     MarchOut o;
     o.Color = float4((L * tap + haze * (1.0 - T) * (1.0 - tap)) * LightParams.w, T);
     o.Depth = float4(depthSum * 0.001, depthWeight, 0.0, T);
@@ -745,53 +713,11 @@ TemporalOut PS_Temporal(VSOut i)
 }
 
 // ---- Pass 3: composite ------------------------------------------------------------------------------------
-// Legacy LDR back buffer (until the HDR pipeline): the opaque shaders tone map per pixel, so the cloud is
-// tone mapped as an average radiance and blended with alpha = transmittance. Same curve as Common.fxh.
-float3 LinearToSrgb(float3 c)
-{
-    float3 low = c * 12.92;
-    float3 high = 1.055 * pow(max(c, 0.0031308), 1.0 / 2.4) - 0.055;
-    return lerp(high, low, step(c, 0.0031308));
-}
-
-float3 LegacyToneMap(float3 hdr)
-{
-    float3 x = hdr * Exposure;
-    float3 mapped = saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
-    return LinearToSrgb(mapped);
-}
-
-float4 PS_CompositeLdr(VSOut i) : COLOR0
-{
-    float4 c = tex2Dlod(HistorySampler, float4(i.Uv, 0, 0));
-    float opacity = 1.0 - c.a;
-    float3 mean = c.rgb / max(opacity, 1e-3);
-    return float4(LegacyToneMap(mean) * opacity, c.a);
-}
-
-// HDR pipeline: scene·T + L (blend One / SrcAlpha), radiance already scaled by LightParams.w.
-float4 PS_CompositeHdr(VSOut i) : COLOR0
+// HDR scene: dst · T + L (blend One / SrcAlpha); L is already pre-exposed. Bilinear upsample of the
+// quarter-resolution result.
+float4 PS_Composite(VSOut i) : COLOR0
 {
     return tex2Dlod(HistorySampler, float4(i.Uv, 0, 0));
-}
-
-// Depth-only pass: dense cloud writes its log depth so geometry drawn afterwards is hidden behind it.
-struct DepthOut
-{
-    float4 Color : COLOR0;
-    float Depth : DEPTH0;
-};
-
-DepthOut PS_CloudDepth(VSOut i)
-{
-    float4 c = tex2Dlod(HistorySampler, float4(i.Uv, 0, 0));
-    clip(0.5 - c.a);
-    float distance = tex2Dlod(HistoryDepthSampler, float4(i.Uv, 0, 0)).r;
-    float viewDepth = distance / length(i.Ray);
-    DepthOut o;
-    o.Color = 0.0;
-    o.Depth = log2(max(1e-6, 1.0 + viewDepth)) * LogDepthFactor;
-    return o;
 }
 
 // ---- Pass 4: Beer shadow map ------------------------------------------------------------------------------
@@ -851,17 +777,16 @@ float4 PS_Shadow(VSOut i) : COLOR0
     return float4(front * 0.001, od / span * 1000.0, od, 1.0);
 }
 
-// Verification hook only: darkens the analytic ground by the cloud shadow (the terrain shader will call
-// CloudShadow() itself once the HDR pipeline lands). Multiplicative blend (Zero / SrcColor).
-float4 PS_GroundShadow(VSOut i) : COLOR0
+// Cloud shadow on the opaque scene, reconstructed from the linear depth (multiplicative blend, Zero /
+// SrcColor): only the direct-sun share of the radiance is removed (RenderContext.ShadowFactor). Interim
+// until the terrain/aircraft shaders call CloudShadow() themselves with the right normal.
+float4 PS_SceneShadow(VSOut i) : COLOR0
 {
-    float3 rd = normalize(i.Ray);
-    float b = rd.y * (EarthRadius + CameraAltitude);
-    float2 g = SphereRoots(b, CameraAltitude, GroundAltitude);
-    if (!(g.x <= g.y && g.x > 0.0))
+    float viewDepth = tex2Dlod(SceneDepthSampler, float4(i.Uv, 0, 0)).r;
+    if (viewDepth > 1.0e8)
         return 1.0;
-    float shadow = CloudShadow(rd * g.x);
-    return float4((1.0 - DirectFraction * (1.0 - shadow)).xxx, 1.0);
+    float shadow = CloudShadow(i.Ray * viewDepth);
+    return float4(lerp(ShadowFactor, 1.0, shadow), 1.0);
 }
 
 technique MarchLayer
@@ -891,30 +816,12 @@ technique Temporal
     }
 }
 
-technique CompositeLdr
+technique Composite
 {
     pass P0
     {
         VertexShader = compile VS_SHADERMODEL VS_FullScreen();
-        PixelShader = compile PS_SHADERMODEL PS_CompositeLdr();
-    }
-}
-
-technique CompositeHdr
-{
-    pass P0
-    {
-        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
-        PixelShader = compile PS_SHADERMODEL PS_CompositeHdr();
-    }
-}
-
-technique CloudDepth
-{
-    pass P0
-    {
-        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
-        PixelShader = compile PS_SHADERMODEL PS_CloudDepth();
+        PixelShader = compile PS_SHADERMODEL PS_Composite();
     }
 }
 
@@ -927,11 +834,11 @@ technique Shadow
     }
 }
 
-technique GroundShadow
+technique SceneShadow
 {
     pass P0
     {
         VertexShader = compile VS_SHADERMODEL VS_FullScreen();
-        PixelShader = compile PS_SHADERMODEL PS_GroundShadow();
+        PixelShader = compile PS_SHADERMODEL PS_SceneShadow();
     }
 }
