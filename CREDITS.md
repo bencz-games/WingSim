@@ -7,3 +7,7 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   (modified: re-scaled, split into animated parts, rigged for wing flex).
 - Boeing KC-46A Pegasus 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/boeing-kc-46a-pegasus-e6520680689c47f58e1c742b3bb11150
+- Boeing KC-135R Stratotanker 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
+  https://sketchfab.com/3d-models/boeing-kc-135r-stratotanker-86f1e11310e546db9bf323fa1a62f069
+- Boeing E-3A Sentry AWACS 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
+  https://sketchfab.com/3d-models/boeing-e-3a-sentry-awacs-ea83f2a9677d42dab9b3f53eddd3562e
