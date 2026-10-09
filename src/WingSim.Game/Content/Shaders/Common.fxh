@@ -167,8 +167,18 @@ float3 ApplyAtmosphere(float3 color, float3 cameraRelativePos)
 // ---- Surface shading ----------------------------------------------------------------------------
 // Returns diffuse and specular radiance separately (glass needs them apart) and the environment
 // Fresnel term (for glass coverage).
-void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, float3 v,
-                  out float3 diffuse, out float3 specular, out float3 envFresnel)
+
+// Specular occlusion from ambient occlusion (Lagarde & de Rousiers 2014, "Moving Frostbite to PBR"):
+// glossy reflections are occluded less than the cosine-weighted ambient at normal incidence.
+float SpecularOcclusion(float nv, float ao, float roughness)
+{
+    return saturate(pow(abs(nv + ao), exp2(-16.0 * roughness - 1.0)) - 1.0 + ao);
+}
+
+// `occlusion` (material AO, 1 = none) scales only the indirect terms (hemispheric ambient, environment
+// specular); the direct sun and moon are shadowed by the shadow terms, never by baked AO.
+void ShadeSurfaceOccluded(float3 albedo, float metallic, float roughness, float occlusion, float3 n, float3 v,
+                          out float3 diffuse, out float3 specular, out float3 envFresnel)
 {
     float a = SpecularAntiAliasedAlpha(n, max(roughness * roughness, 0.002));
     float3 f0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
@@ -179,7 +189,7 @@ void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, floa
 
     // Hemispheric ambient (E = π L̄, so albedo * L̄ is the Lambertian response).
     float up = n.y * 0.5 + 0.5;
-    diffuse += lerp(GroundAmbient, SkyAmbient, up) * albedo * (1.0 - metallic);
+    diffuse += lerp(GroundAmbient, SkyAmbient, up) * albedo * (1.0 - metallic) * occlusion;
 
     // Environment specular: the real sky in the mirror direction for smooth surfaces, the hemispheric
     // average for rough ones, the ground below the horizon.
@@ -189,5 +199,11 @@ void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, floa
     float3 skyEnv = lerp(skyMirror, SkyAmbient, saturate(roughness * 1.5));
     float3 env = lerp(GroundAmbient, skyEnv, smoothstep(-0.08, 0.04, r.y));
     envFresnel = EnvBrdfApprox(f0, roughness, nv);
-    specular += env * envFresnel;
+    specular += env * envFresnel * SpecularOcclusion(nv, occlusion, roughness);
+}
+
+void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, float3 v,
+                  out float3 diffuse, out float3 specular, out float3 envFresnel)
+{
+    ShadeSurfaceOccluded(albedo, metallic, roughness, 1.0, n, v, diffuse, specular, envFresnel);
 }

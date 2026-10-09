@@ -16,6 +16,18 @@ public sealed class ModelData : IDisposable
 
     public required BoundingBox Bounds { get; init; }
 
+    /// <summary>GPU textures decoded from the file (shared by the materials that reference them).</summary>
+    public IReadOnlyList<Texture2D> Textures { get; init; } = [];
+
+    /// <summary>
+    /// Opaque and alpha-tested draws (node, primitive), sorted by material so consecutive draws share
+    /// textures, factors and rasterizer state.
+    /// </summary>
+    public required ModelDrawItem[] OpaqueDraws { get; init; }
+
+    /// <summary>Alpha-blended draws (glass pass), sorted by material.</summary>
+    public required ModelDrawItem[] TransparentDraws { get; init; }
+
     public int FindNode(string name)
     {
         for (int i = 0; i < Nodes.Count; i++)
@@ -36,6 +48,8 @@ public sealed class ModelData : IDisposable
                 p.Indices.Dispose();
             }
         }
+        foreach (var texture in Textures)
+            texture.Dispose();
     }
 }
 
@@ -66,16 +80,47 @@ public sealed class ModelPrimitive
     public required bool Skinned { get; init; }
 }
 
+/// <summary>A node's primitive in a model's draw list.</summary>
+public readonly record struct ModelDrawItem(int Node, ModelPrimitive Primitive);
+
+/// <summary>
+/// glTF 2.0 metallic-roughness material ready for <c>Model.fx</c>: factors in shader units and the GPU
+/// textures with their sampler and UV set. Slots left null sample neutral 1×1 textures, so untextured
+/// materials (procedural ground, the factor-only 737) shade exactly from their factors.
+/// </summary>
 public sealed class ModelMaterial
 {
     public required string Name { get; init; }
+
+    /// <summary>Linear base colour factor (RGB) and opacity (A).</summary>
     public Vector4 BaseColor { get; init; } = Vector4.One;
     public float Metallic { get; init; }
     public float Roughness { get; init; } = 0.5f;
+
+    /// <summary>Emitted luminance, cd/m² (factor × strength × the loader's emissive scale).</summary>
     public Vector3 Emissive { get; init; }
-    public bool AlphaBlend { get; init; }
+    public MaterialAlphaMode AlphaMode { get; init; }
+    public float AlphaCutoff { get; init; } = 0.5f;
+    public bool AlphaBlend => AlphaMode == MaterialAlphaMode.Blend;
     public bool DoubleSided { get; init; }
+    public float NormalScale { get; init; } = 1f;
+    public float OcclusionStrength { get; init; } = 1f;
+
+    public MaterialTexture? BaseColorTexture { get; init; }
+
+    /// <summary>G = roughness, B = metallic.</summary>
+    public MaterialTexture? MetallicRoughnessTexture { get; init; }
+
+    /// <summary>Tangent-space normal; alpha holds the mip-level roughness widening (see <see cref="MipChainBuilder"/>).</summary>
+    public MaterialTexture? NormalTexture { get; init; }
+
+    /// <summary>R = ambient occlusion, applied to indirect light only.</summary>
+    public MaterialTexture? OcclusionTexture { get; init; }
+    public MaterialTexture? EmissiveTexture { get; init; }
 }
+
+/// <summary>A bound texture: the image, how it is sampled (wrap, filtering) and which UV set it reads.</summary>
+public sealed record MaterialTexture(Texture2D Texture, SamplerState Sampler, int TexCoord);
 
 public sealed class ModelSkin
 {
