@@ -133,16 +133,17 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
                          $"column {_sim["controls.pitch"]:0.000}  alt err {(_sim["airdata.altitude_msl_m"] - alt) * Units.MetersToFeet:0} ft  " +
                          $"mass {_sim["mass.total_kg"]:0}  wing CL {_sim["aero.wing.cl"]:0.000}");
         Assert.InRange(mach, 0.77, 0.79);
-        Assert.InRange(alpha, 1.0, 4.0);
+        Assert.InRange(alpha, 2.5, 3.0);  // QRH pitch at FL350 ≈ 2.5–3.0° (doc 02 §3.8)
         Assert.InRange(n1, 76, 92);
-        Assert.InRange(ff, 1900, 2600);   // 737 MAX 8 typical cruise at ~67 t: ~2,000–2,400 kg/h
+        Assert.InRange(ff, 2000, 2300);   // 737 MAX 8 typical cruise at ~67 t (doc 02 §3.8)
     }
 
     [Theory]
-    [InlineData(0, 135, 160)]   // clean, ~67 t
-    [InlineData(3, 100, 140)]   // flaps 5
-    [InlineData(7, 100, 120)]   // flaps 30
-    [InlineData(8, 100, 120)]   // flaps 40
+    // Targets at 66.7 t from doc 02 §3.7 (VSR UP ≈ 157–160, F5 ≈ 129, F30 ≈ 117, F40 ≈ 113 kt), ±3–4 kt.
+    [InlineData(0, 154, 163)]   // clean
+    [InlineData(3, 125, 134)]   // flaps 5
+    [InlineData(7, 113, 121)]   // flaps 30
+    [InlineData(8, 109, 117)]   // flaps 40
     public void StallSpeed(int flapLever, double minKt, double maxKt)
     {
         var position = SimHarness.Airport with { Height = 1500 };

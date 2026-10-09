@@ -56,6 +56,15 @@ public sealed class AeroSurfaceDefinition
     /// </summary>
     public BodyCrossflowDefinition? Body { get; set; }
 
+    /// <summary>
+    /// Half-width of the fuselage the wing strips run through. The lift those covered strips carry is
+    /// only the body carry-over K_B(W), the exposed panels gain the body up-wash K_W(B) (slender-body
+    /// factors of Pitts, Nielsen &amp; Kaattari, NACA TR-1307, doc 01 §3.6). The total lift slope is kept
+    /// (gross-wing method); only its spanwise share moves outboard — which is what the wing structure
+    /// and its root bending moment see.
+    /// </summary>
+    public double? BodyHalfWidth { get; set; }
+
     public List<DeviceDefinition> Devices { get; set; } = [];
     public DownwashDefinition? Downwash { get; set; }
 }
@@ -152,6 +161,12 @@ public sealed class DownwashDefinition
     /// induced drag but the trailing vortex sheet the tail sits in is set by the geometric span (doc 01 §2.3.1).
     /// </summary>
     public double? AspectRatio { get; set; }
+
+    /// <summary>
+    /// Share of the ground-image upwash (flat-wake horseshoe model) that reaches the tail. A rolled-up wake
+    /// whose vortices drift outward near the ground gives less than the flat-sheet value (ESDU 72023 trend).
+    /// </summary>
+    public double GroundImageFactor { get; set; } = 1.0;
 }
 
 /// <summary>
@@ -598,7 +613,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
         double s = Math.PI * source.Span / 8;
         var tail = new Vec3d(distance, 0, ht - hw); // x aft, z up, origin at the bound vortex
         double free = HorseshoeUpwash(tail, s, 0);
-        double withImage = free - HorseshoeUpwash(tail, s, -2 * hw);
+        double withImage = free - (_def.Downwash?.GroundImageFactor ?? 1.0) * HorseshoeUpwash(tail, s, -2 * hw);
         return Math.Abs(free) > 1e-9 ? Math.Clamp(withImage / free, 0, 1) : 1.0;
     }
 
@@ -731,6 +746,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
         for (int i = 0; i < half; i++)
             dist[i] *= plain / weighted;
 
+        if (_def.BodyHalfWidth is { } halfWidth && !vertical)
+            ApplyBodyCarryOver(halfWidth, tipCoord, area, sweepCos, spanCoord, dist);
+
         // Each strip's lift slope is effectively a·cosΛ (simple sweep theory); normalise so the surface as
         // a whole matches the DATCOM swept-wing slope.
         double cosWeighted = 0, distWeighted = 0;
@@ -799,6 +817,42 @@ public sealed class AeroSurfaceComponent : FlightComponent
             total += _area[s];
         }
         _centroid = centroid / total;
+    }
+
+    /// <summary>
+    /// Rescales the Schrenk loading so the covered strips carry K_B(W)/(K_W(B) + K_B(W)) of the
+    /// α-lift, keeping the total unchanged.
+    /// </summary>
+    private static void ApplyBodyCarryOver(double halfWidth, double semiSpan, List<double> area, List<double> sweepCos,
+        List<double> spanCoord, double[] dist)
+    {
+        double t = Math.Clamp(halfWidth / Math.Max(semiSpan, 1e-3), 0.0, 0.8);
+        double kwb = WingInPresenceOfBody(t);
+        double kbw = (1 + t) * (1 + t) - kwb; // slender-body total (1 + d/b)²
+        double coveredShare = kbw / (kwb + kbw);
+        double covered = 0, exposed = 0;
+        for (int i = 0; i < dist.Length; i++)
+        {
+            double w = area[i] * dist[i] * sweepCos[i];
+            if (spanCoord[i] < halfWidth) covered += w; else exposed += w;
+        }
+        if (covered <= 0 || exposed <= 0)
+            return;
+        double total = covered + exposed;
+        double coveredScale = coveredShare * total / covered;
+        double exposedScale = (1 - coveredShare) * total / exposed;
+        for (int i = 0; i < dist.Length; i++)
+            dist[i] *= spanCoord[i] < halfWidth ? coveredScale : exposedScale;
+    }
+
+    /// <summary>K_W(B) of slender-body theory for body radius / wing semi-span τ (NACA TR-1307).</summary>
+    private static double WingInPresenceOfBody(double t)
+    {
+        if (t < 1e-6)
+            return 1.0;
+        double inv = 1 / t - t;
+        double num = (1 + t * t * t * t) * (0.5 * Math.Atan(0.5 * inv) + Math.PI / 4) - t * t * (inv + 2 * Math.Atan(t));
+        return 2 / Math.PI * num / ((1 - t) * (1 - t));
     }
 
     private void AssignDevices()

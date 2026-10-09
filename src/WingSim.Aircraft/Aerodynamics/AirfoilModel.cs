@@ -39,6 +39,12 @@ public sealed class AirfoilDefinition
     /// </summary>
     public double MachTuck { get; set; }
 
+    /// <summary>
+    /// Fraction of the lift slope lost once the section is well past drag divergence (M_dd + 0.08).
+    /// Together with <see cref="MachTuck"/> this is what makes a transport tuck at constant lift.
+    /// </summary>
+    public double TransonicLiftLoss { get; set; }
+
     /// <summary>Angle over which flow separation develops past the stall, degrees.</summary>
     public double StallWidth { get; set; } = 5.0;
 
@@ -199,6 +205,13 @@ public static class AirfoilModel
         double beta = Math.Sqrt(1 - mn * mn);
         double slope = finiteSlope / beta * liftDistribution;
         double cos2 = Math.Max(sweepCos * sweepCos, 0.05);
+        if (foil.TransonicLiftLoss > 0)
+        {
+            // Past drag divergence the shock-induced separation erodes the lift slope (doc 01 §3.9).
+            double clEstimate = slope * (alpha - foil.ZeroLiftAlpha * MathUtil.DegToRad) * cos2;
+            double mddEstimate = DragDivergenceMach(foil, sweepCos, clEstimate);
+            slope *= 1 - foil.TransonicLiftLoss * MathUtil.SmoothStep(mddEstimate - 0.03, mddEstimate + 0.08, mach);
+        }
 
         // --- Devices ---
         // Fowler flaps: the hinge fraction of the extended chord, c_f′/c′ = (c_f + Δc)/(c + Δc) (DATCOM 6.1.1.1).
@@ -302,8 +315,8 @@ public static class AirfoilModel
         // --- Pitching moment (quarter chord) ---
         double theta = Math.Acos(2 * Math.Clamp(dev.FlapChordFraction, 0.01, 0.99) - 1);
         double cmFlap = -0.5 * Math.Sin(theta) * (1 - Math.Cos(theta)) * viscousEff * dev.FlapEffectiveness * dev.Flap;
-        // Transonic aft shift of the aerodynamic centre: nose-down "tuck" growing past M_dd.
-        double tuck = foil.MachTuck * MathUtil.SmoothStep(mdd - 0.08, mdd + 0.04, mach);
+        // Transonic aft shift of the aerodynamic centre from ~M_crit to M_dd: the nose-down "tuck".
+        double tuck = foil.MachTuck * MathUtil.SmoothStep(mdd - 0.2, mdd + 0.02, mach);
         double cmAttached = foil.Cm0 + cmFlap - 0.06 * dev.FowlerExtension * clFoil / cos2 + 0.2 * clSpoiled - tuck * (clAttached - clSpoiled);
         double cm = MathUtil.Lerp(cmAttached, cmPlate, sep);
 

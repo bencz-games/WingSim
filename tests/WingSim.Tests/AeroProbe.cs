@@ -20,11 +20,15 @@ public sealed class AeroProbe
     private readonly RigidBodyState _base;
     private readonly double _alpha, _beta, _speed;
 
-    public AeroProbe(SimHarness sim)
+    /// <param name="sim">Harness frozen at the flight condition.</param>
+    /// <param name="heightMsl">Optionally moves the frozen state vertically (ground-effect sweeps).</param>
+    public AeroProbe(SimHarness sim, double? heightMsl = null)
     {
         _sim = sim;
         _fm = sim.Aircraft.FlightModel;
         _base = sim.Aircraft.State;
+        if (heightMsl is { } h)
+            _base = _base with { PositionEcef = Core.Geodesy.Wgs84.GeodeticToEcef(_base.Geodetic with { Height = h }) };
         var v = _base.VelocityBody;
         _speed = v.Length;
         _alpha = Math.Atan2(v.Z, v.X);
@@ -44,10 +48,14 @@ public sealed class AeroProbe
     public bool QuasiSteady { get; set; } = true;
 
     /// <summary>Evaluates at the frozen condition with increments (radians, rad/s) on α, β and body rates.</summary>
-    public AeroCoefficients Evaluate(double dAlpha = 0, double dBeta = 0, double p = 0, double q = 0, double r = 0)
+    public AeroCoefficients Evaluate(double dAlpha = 0, double dBeta = 0, double p = 0, double q = 0, double r = 0) =>
+        EvaluateAt(_speed, dAlpha, dBeta, p, q, r);
+
+    /// <summary>Evaluates at another true airspeed (Mach sweeps), same attitude and position.</summary>
+    public AeroCoefficients EvaluateAt(double speed, double dAlpha = 0, double dBeta = 0, double p = 0, double q = 0, double r = 0)
     {
         double a = _alpha + dAlpha, b = _beta + dBeta;
-        var vBody = new Vec3d(_speed * Math.Cos(a) * Math.Cos(b), _speed * Math.Sin(b), _speed * Math.Sin(a) * Math.Cos(b));
+        var vBody = new Vec3d(speed * Math.Cos(a) * Math.Cos(b), speed * Math.Sin(b), speed * Math.Sin(a) * Math.Cos(b));
         var earthRate = _base.BodyToEcef.InverseRotate(Core.Geodesy.Wgs84.EarthRotationEcef);
         var state = _base with
         {
@@ -69,7 +77,7 @@ public sealed class AeroProbe
             loads = Sum(state);
         }
 
-        double qbar = 0.5 * _fm.CurrentStep.Air.Density * _speed * _speed;
+        double qbar = 0.5 * _fm.CurrentStep.Air.Density * speed * speed;
         var f = loads.Force;
         double lift = -f.Z * Math.Cos(a) + f.X * Math.Sin(a);
         double drag = -f.X * Math.Cos(a) - f.Z * Math.Sin(a);

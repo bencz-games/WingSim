@@ -28,16 +28,24 @@
       "oswaldEfficiency": 0.82,
       "aspectRatio": 9.6, // geometric 8.7, raised by the split-tip winglets
       "body": { "axisZ": 0.0, "radius": 1.88 }, // low wing: sideslip cross-flow round the fuselage
+      "bodyHalfWidth": 1.88, // strips inside the fuselage carry only the body carry-over lift
       "airfoil": {
-        "liftSlope": 6.0, "zeroLiftAlpha": -2.0, "clMax": 1.27, "clMin": -0.9,
+        "liftSlope": 6.0, "zeroLiftAlpha": -2.0, "clMax": 1.40, "clMin": -0.9,
         "cd0": 0.0080, "cdLift": 0.004, "cm0": -0.07,
-        "thickness": 0.11, "kornFactor": 0.935, "stallWidth": 4.0, "cd90": 1.9
+        "thickness": 0.11, "kornFactor": 0.935, "stallWidth": 4.0, "cd90": 1.9,
+        // CLmax falls above M ≈ 0.25 and becomes the buffet limit; calibrated (estimate) so buffet onset at
+        // FL350/M0.78 leaves the ~1.3–1.5 g margin airlines plan with (doc 01 §3.9, §4.4).
+        "clMaxMach": [[0.25, 1.0], [0.4, 0.92], [0.55, 0.78], [0.7, 0.62], [0.78, 0.55], [0.85, 0.48], [0.95, 0.40]],
+        // Transonic aft shift of the aerodynamic centre past M_dd → Mach tuck (Mach trim from M 0.615 on the 737).
+        "machTuck": 0.35, "transonicLiftLoss": 0.45,
+        // Stall dynamics (Goman–Khrabrov): relaxation/delay in chord transit times, reattachment hysteresis.
+        "separationLag": 8, "separationDelay": 2, "reattachmentHysteresis": 4, "stallKnee": 0.8
       },
       "sections": [
-        { "le": [-13.6, 0.0, 1.50],   "chord": 7.60, "incidence": 0.5 },
-        { "le": [-14.34, 1.95, 1.45], "chord": 6.91, "incidence": 0.5 },
-        { "le": [-17.46, 5.60, 1.05], "chord": 3.95, "incidence": -0.5 },
-        { "le": [-23.60, 16.9, -0.20], "chord": 1.60, "incidence": -2.5 }
+        { "le": [-13.6, 0.0, 1.50],   "chord": 7.60, "incidence": 1.0 }, // +0.5° re-rig: cruise α 2.5–3.0° (QRH pitch, doc 02 §3.8)
+        { "le": [-14.34, 1.95, 1.45], "chord": 6.91, "incidence": 1.0 },
+        { "le": [-17.46, 5.60, 1.05], "chord": 3.95, "incidence": 0.0 },
+        { "le": [-23.60, 16.9, -0.20], "chord": 1.60, "incidence": -2.0 }
       ],
       "devices": [
         { "kind": "slat",    "from": 1.86,  "to": 4.34,  "var": "surfaces.krueger.{side}.pct", "clMax": 0.5 },
@@ -48,10 +56,10 @@
         // FCTM approach attitude (doc 02 §3.8).
         { "kind": "flap",    "from": 1.86,  "to": 5.03,  "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.28,
           "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]],
-          "deflectionSchedule": [[0, 0], [1, 1.5], [2, 3], [5, 10.5], [10, 13], [15, 16], [25, 24], [30, 28], [40, 38]] },
+          "deflectionSchedule": [[0, 0], [1, 1.5], [2, 3], [5, 9], [10, 11], [15, 13], [25, 16], [30, 17], [40, 23]] },
         { "kind": "flap",    "from": 5.03,  "to": 10.42, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.25,
           "fowlerSchedule": [[0, 0.0], [1, 0.35], [2, 0.45], [5, 0.65], [10, 0.80], [15, 0.90], [25, 1.0], [40, 1.0]],
-          "deflectionSchedule": [[0, 0], [1, 1.5], [2, 3], [5, 10.5], [10, 13], [15, 16], [25, 24], [30, 28], [40, 38]] },
+          "deflectionSchedule": [[0, 0], [1, 1.5], [2, 3], [5, 9], [10, 11], [15, 13], [25, 16], [30, 17], [40, 23]] },
         // Outboard aileron on a swept, flexible wing: the aileron load twists the wing nose-down, so its
         // effectiveness falls with q̄ (estimate: ~55 % at 250 KIAS; keeps the full-wheel roll rate in the
         // 15–25 °/s band of doc 01 §4.3 while the spoilers carry their share).
@@ -72,9 +80,9 @@
       "stripLength": 0.8,
       "oswaldEfficiency": 0.8,
       // η_t: wing/fuselage wake and boundary layer (DATCOM/Roskam 0.85–0.95); fuselage bending and stabiliser
-      // twist take a further ~15 % at 250 KIAS (doc 01 §2.3.1).
-      "dynamicPressureRatio": 0.9,
-      "elasticEffectiveness": { "dynamicPressure": 10000, "ratio": 0.85 },
+      // twist take a further ~20 % at 250 KIAS (doc 01 §2.3.1: 10–20 %).
+      "dynamicPressureRatio": 0.85,
+      "elasticEffectiveness": { "dynamicPressure": 10000, "ratio": 0.8 },
       "airfoil": {
         "liftSlope": 6.0, "zeroLiftAlpha": 0, "clMax": 1.15, "clMin": -1.15,
         "cd0": 0.0065, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 4.0
@@ -87,7 +95,9 @@
         { "kind": "incidence", "from": 0, "to": 8, "var": "surfaces.stabilizer.deg" },
         { "kind": "plain", "from": 0.3, "to": 6.4, "var": "surfaces.elevator.{side}.deg", "chordFraction": 0.30 }
       ],
-      "downwash": { "source": "wing", "factor": 1.0 }
+      // groundImageFactor: the wake rolls up and its vortices drift outward near the ground, so only part of the
+      // flat-wake image upwash reaches the tail; 0.5 gives the ~2–4° extra flare elevator of a transport (doc 01 P1-4).
+      "downwash": { "source": "wing", "factor": 1.0, "groundImageFactor": 0.5 }
     },
     {
       "type": "aero.surface",
