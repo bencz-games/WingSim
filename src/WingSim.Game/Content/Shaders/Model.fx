@@ -166,7 +166,11 @@ struct ShadowVSOut
 ShadowVSOut ShadowTransform(float4 modelPos)
 {
     ShadowVSOut o;
+    // World includes Matrix.CreateShadow, a homogeneous projection (w = N·L ≈ sin of the sun elevation):
+    // dehomogenise before the view transform, or clip w — and so the log depth — is scaled by w and the
+    // flattened shadow lands in front of the aircraft that casts it.
     float4 world = mul(modelPos, World);
+    world = float4(world.xyz / world.w, 1.0);
     o.Position = mul(world, ViewProj);
     o.Depth = o.Position.w;
     return o;
