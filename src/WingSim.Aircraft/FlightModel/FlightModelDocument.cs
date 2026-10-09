@@ -33,6 +33,9 @@ public sealed class MassDefinition
 
     public List<PointMassDefinition> Payload { get; set; } = [];
     public List<TankDefinition> Tanks { get; set; } = [];
+
+    /// <summary>Crossfeed valve (bool variable): joins the engine feed manifolds. Empty: no crossfeed.</summary>
+    public string CrossfeedVar { get; set; } = "";
 }
 
 public sealed class PointMassDefinition
@@ -51,6 +54,12 @@ public sealed class TankDefinition
 
     /// <summary>Lower numbers are burned first (centre tank before wing tanks on airliners).</summary>
     public int Priority { get; set; }
+
+    /// <summary>Trapped fuel below the pump inlets, kg: part of the tank content that never reaches an engine.</summary>
+    public double Unusable { get; set; }
+
+    /// <summary>Engines this tank can feed (see <see cref="MassModel"/>). None: the tank feeds no engine directly.</summary>
+    public List<TankFeedDefinition> Feeds { get; set; } = [];
 }
 
 [JsonSourceGenerationOptions(
@@ -64,4 +73,5 @@ public sealed class TankDefinition
 [JsonSerializable(typeof(Propulsion.TurbofanDefinition))]
 [JsonSerializable(typeof(Gear.LandingGearDefinition))]
 [JsonSerializable(typeof(Gear.ContactPointsDefinition))]
+[JsonSerializable(typeof(Structures.StructureBeamDefinition))]
 internal sealed partial class FlightModelJsonContext : JsonSerializerContext;

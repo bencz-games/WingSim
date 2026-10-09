@@ -39,8 +39,8 @@ public sealed class FlightInput
     }
 
     public static string Help =>
-        "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn thrust  F1 idle  F4 TOGA  F2 reverse (hold)\n" +
-        "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset";
+        "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn or +/- thrust  F1/Backspace/Shift+PgDn idle  F4/Shift+PgUp TOGA  F2 reverse (hold)\n" +
+        "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  B or / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset";
 
     public bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && _prev.IsKeyUp(key);
 
@@ -77,8 +77,13 @@ public sealed class FlightInput
         double thr = _bus[_thr1];
         if (k.IsKeyDown(Keys.PageUp)) thr += 0.35 * dt;
         if (k.IsKeyDown(Keys.PageDown)) thr -= 0.35 * dt;
-        if (Pressed(k, Keys.F1)) thr = 0;
-        if (Pressed(k, Keys.F4)) thr = 0.97;
+        // Laptop keyboards often turn F1–F12 into media keys, so every F-key action has a plain-key twin:
+        // idle = F1 / Shift+PgDn / Backspace, TOGA = F4 / Shift+PgUp, +/- (main or numpad) move the levers.
+        bool shift = k.IsKeyDown(Keys.LeftShift) || k.IsKeyDown(Keys.RightShift);
+        if (k.IsKeyDown(Keys.OemPlus) || k.IsKeyDown(Keys.Add)) thr += 0.35 * dt;
+        if (k.IsKeyDown(Keys.OemMinus) || k.IsKeyDown(Keys.Subtract)) thr -= 0.35 * dt;
+        if (Pressed(k, Keys.F1) || Pressed(k, Keys.Back) || (shift && Pressed(k, Keys.PageDown))) thr = 0;
+        if (Pressed(k, Keys.F4) || (shift && Pressed(k, Keys.PageUp))) thr = 0.97;
         if (throttle is { } t) thr = t;
         thr = Math.Clamp(thr, 0, 1);
         _bus[_thr1] = thr;
@@ -94,7 +99,10 @@ public sealed class FlightInput
         if (Pressed(k, Keys.F7) || Pressed(k, Keys.D2)) _bus[_flaps] = Math.Min(8, Math.Round(_bus[_flaps]) + 1);
         if (Pressed(k, Keys.F8)) _bus[_flaps] = 8;
         if (Pressed(k, Keys.G)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
-        if (Pressed(k, Keys.OemQuestion)) _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
+        // Speedbrake: B on every layout (MonoGame does not expose the ABNT2 "/" key), or "/" on US layouts.
+        // Cycles DOWN → FLIGHT DETENT → UP (ground) → DOWN.
+        if (Pressed(k, Keys.B) || Pressed(k, Keys.OemQuestion))
+            _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
 
         bool ctrl = k.IsKeyDown(Keys.LeftControl) || k.IsKeyDown(Keys.RightControl);
         if (ctrl && Pressed(k, Keys.OemPeriod)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;

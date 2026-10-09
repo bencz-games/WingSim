@@ -5,17 +5,28 @@
   "reference": { "wingArea": 127.0, "span": 35.92, "chord": 3.96 },
 
   "mass": {
-    "emptyMass": 45070,
+    "emptyMass": 45000, // typical OEW 45 070 (S23) minus the 70 kg of unusable fuel now carried in the tanks
     "emptyCg": [-18.45, 0, 0.6],
     "emptyInertia": [1000000, 2800000, 3700000, 100000], // ±30 %: Roskam / scaled JSBSim / component sum
     "payload": [
       { "name": "cabin", "mass": 12000, "position": [-18.8, 0, 0.2] },
       { "name": "cargo", "mass": 2500, "position": [-17.0, 0, 1.2] }
     ],
+    // Usable capacity: EASA TCDS IM.A.120 (centre 16 179 L, mains 4 819 L each, 0.803 kg/L). Capacity below = usable
+    // + unusable; "initial" is the content including the unusable fuel. Unusable amounts are ESTIMATES (no public
+    // 737-8 W&B figure): ~25 L per main tank, ~37 L centre.
+    // Feed (737NG/MAX FCOM fuel system): two AC pumps per main tank feed their own engine (suction feed possible
+    // with the pumps off); the two centre override/jettison pumps (CTR L → engine 1, CTR R → engine 2) out-pressure
+    // the main tank pumps, so the centre tank empties first; the crossfeed valve joins the two manifolds.
+    "crossfeedVar": "controls.fuel.crossfeed",
     "tanks": [
-      { "name": "center", "capacity": 12990, "initial": 0,    "position": [-17.6, 0, 1.6],    "priority": 0 },
-      { "name": "left",   "capacity": 3870,  "initial": 3600, "position": [-19.5, -5.5, 1.0], "priority": 1 },
-      { "name": "right",  "capacity": 3870,  "initial": 3600, "position": [-19.5, 5.5, 1.0],  "priority": 1 }
+      { "name": "center", "capacity": 13020, "initial": 30, "unusable": 30, "position": [-17.6, 0, 1.6], "priority": 0,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.ctr_l"] },
+                   { "engine": 2, "pumps": ["controls.fuel.pump.ctr_r"] } ] },
+      { "name": "left", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, -5.5, 1.0], "priority": 1,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.l_fwd", "controls.fuel.pump.l_aft"], "suction": true } ] },
+      { "name": "right", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, 5.5, 1.0], "priority": 1,
+        "feeds": [ { "engine": 2, "pumps": ["controls.fuel.pump.r_fwd", "controls.fuel.pump.r_aft"], "suction": true } ] }
     ]
   },
 
@@ -99,32 +110,101 @@
     { "type": "aero.body", "name": "nacelles", "mirror": true, "nose": [-13.6, 5.03, 2.23], "axis": [1, 0, 0],
       "length": 4.6, "diameter": 2.15, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3 },
 
+    // CFM LEAP-1B28. Sources (docs/research/02-dados-737-max8.md §3.5): EASA TCDS E.115 (rated thrust 130.4 kN,
+    // 100 % N1 = 4 397 rpm, 100 % N2 = 17 167 rpm, EGT limits: start 753 °C, take-off 1 038 °C, max continuous
+    // 1 013 °C, indicated); ICAO Engine Emissions Databank UID 08P28CM143 (SL static TSFC 0.29, idle fuel flow);
+    // 14 CFR 33.73(b) (flight idle → 95 % take-off thrust ≤ 5 s). ESTIMATES (no public LEAP-1B data): idle N1
+    // levels (ground 21 / flight 25 / approach 31 % at SL, CFM56-7B-like), the spool acceleration schedule
+    // (tuned to ground idle → 95 % thrust ≈ 6 s, flight idle → 95 % ≈ 4.7 s), start sequence (starter 28 % N2
+    // max motoring, light-off ≥ 20 % N2 within 2.5 s, cut-out 56 % N2 as on the 737NG, ~30 s light-off → idle),
+    // windmill N2 per Mach, relight envelope (≤ 30 000 ft, windmill N2 ≥ 11 % — 737NG QRH-like), EGT start peak.
     { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-17.8, -5.03, 2.3], "direction": [1, 0, 0],
-      "ratedThrust": 130400, "n1Rpm100": 4397, "idleN1": 21, "maxN1": 101, "spoolTauIdle": 3.6, "spoolTauHigh": 0.9,
+      "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
+      "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
       "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.29, "tsfcMach": 0.42,
-      "idleFuelFlow": 300, "spoolInertia": 100, "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1" },
+      "idleFuelFlow": 300, "spoolInertia": 100,
+      "starterMaxN2": 28, "starterTau": 8, "starterCutoutN2": 56, "lightOffMinN2": 20, "lightOffDelay": 2.5,
+      "startAccelRate": 1.3, "startAccelRateWindmill": 0.9, "windmillN1PerMach": 32, "windmillN2PerMach": 30,
+      "relightMaxAltitude": 9144, "windmillRelightMinN2": 11, "autoRelight": true,
+      "egtBase": 300, "egtPerN1": 5.2, "egtStartPeak": 250, "egtStartLimit": 753, "egtTakeoffLimit": 1038, "egtContinuousLimit": 1013,
+      "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1",
+      "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.fuel_control",
+      "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.1",
+      "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.8, 5.03, 2.3], "direction": [1, 0, 0],
-      "ratedThrust": 130400, "n1Rpm100": 4397, "idleN1": 21, "maxN1": 101, "spoolTauIdle": 3.6, "spoolTauHigh": 0.9,
+      "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
+      "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
       "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.29, "tsfcMach": 0.42,
-      "idleFuelFlow": 300, "spoolInertia": 100, "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2" },
+      "idleFuelFlow": 300, "spoolInertia": 100,
+      "starterMaxN2": 28, "starterTau": 8, "starterCutoutN2": 56, "lightOffMinN2": 20, "lightOffDelay": 2.5,
+      "startAccelRate": 1.3, "startAccelRateWindmill": 0.9, "windmillN1PerMach": 32, "windmillN2PerMach": 30,
+      "relightMaxAltitude": 9144, "windmillRelightMinN2": 11, "autoRelight": true,
+      "egtBase": 300, "egtPerN1": 5.2, "egtStartPeak": 250, "egtStartLimit": 753, "egtTakeoffLimit": 1038, "egtContinuousLimit": 1013,
+      "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2",
+      "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.fuel_control",
+      "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.2",
+      "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
 
+    // ---- Landing gear --------------------------------------------------------------------------------
+    // Geometry: wheelbase/track from the Boeing APD (docs/research/02 §3.6), contact = bottom of the unloaded
+    // tyre with the strut fully extended (validated by the 11.0° tail-strike attitude, struts extended).
+    // Oleo struts [est]: no NG/MAX data is public (stroke 0.36 m is the 737-200 value). Main air spring after
+    // Currey's rules (static ≈ 70–80 % of the stroke, extended:static pressure ≈ 1:3, so touchdowns break out
+    // softly): static stroke ≈ 0.25 m at 67 t and ≈ 0.28 m at MTOW, close to the strut compression drawn in the
+    // 3D model (modelCompression). Checked with a virtual 25.473/25.723 drop test (MLW/2 per leg, lift = weight):
+    // 10 ft/s → ≈2.5 g at the CG, ≈0.31 m stroke, efficiency ≈0.83, no bottoming; 12 ft/s → no failure.
+    // limitLoad = ground load of the 10 ft/s limit landing; the leg collapses above 1.5× (25.303), i.e. at a
+    // ≈14 ft/s arrival. sideUltimateLoad: 25.485 side load (0.8 × the vertical reaction at ~MLW/2) × 1.5 [est].
+    // Tyres: nose 27x7.75R15 at 185 psi, main H44.5x16.5R21 at 207 psi (Boeing APD); main loaded radius
+    // ≈0.50 m (≈0.065 m deflection at ~150 kN) gives ≈2.2 MN/m [est]. Wheel spacing ±0.43 m main, ±0.25 m
+    // nose; spin inertia ≈30 kg·m² main (tyre ≈20 + wheel ≈5 + rotors), ≈4 nose [est]. Brakes and anti-skid: 737-class estimates, see BrakeDefinition / AntiSkidDefinition and
+    // docs/research/04 §4.4–4.6.
+    // Steering: tiller ±78°, pedals ±7° (APD/FCOM); mechanical linkage, no speed schedule on the 737.
     { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-4.05, 0, 3.91],
-      "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
-      "modelCompression": 0.18, "tyreRadius": 0.343, "rollingFriction": 0.015, "peakFriction": 0.75, "peakSlipAngle": 7,
+      "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "polytropicExponent": 1.2,
+      "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
+      "modelCompression": 0.18, "unsprungMass": 90,
+      "wheels": [ { "y": -0.25 }, { "y": 0.25 } ],
+      "tyre": { "radius": 0.343, "rollingRadius": 0.33, "verticalStiffness": 1.0e6, "rimDeflection": 0.09,
+                "pressurePsi": 185, "inertia": 4, "relaxationLongitudinal": 0.25, "relaxationLateral": 0.4,
+                "bearingTorque": 20 },
       "tillerVar": "controls.tiller", "pedalVar": "controls.yaw", "tillerAngle": 78, "pedalAngle": 7, "steeringRate": 20,
-      "dragArea": 0.4 },
+      "dragArea": 0.4, "retractionTorque": 300, "limitLoad": 200000, "sideUltimateLoad": 150000 },
     { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-19.745, -2.86, 3.98],
-      "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
-      "modelCompression": 0.20, "tyreRadius": 0.565, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
-      "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
+      "stroke": 0.36, "gasLength": 0.40, "extendedForce": 101000, "polytropicExponent": 1.1,
+      "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
+      "modelCompression": 0.20, "unsprungMass": 520,
+      "wheels": [ { "y": -0.43 }, { "y": 0.43 } ],
+      "tyre": { "radius": 0.565, "rollingRadius": 0.54, "verticalStiffness": 2.2e6, "rimDeflection": 0.18,
+                "pressurePsi": 207, "inertia": 30 },
+      "brake": { "maxTorque": 47000 },
+      "antiSkid": { "targetSlip": 0.10 },
+      "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000 },
     { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-19.745, 2.86, 3.98],
-      "stroke": 0.36, "gasLength": 0.45, "extendedForce": 150000, "dampingCompression": 120000, "dampingRebound": 300000, "dampingLinear": 110000,
-      "modelCompression": 0.20, "tyreRadius": 0.565, "rollingFriction": 0.015, "brakeFriction": 0.55, "peakFriction": 0.8,
-      "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "dragArea": 1.1 },
+      "stroke": 0.36, "gasLength": 0.40, "extendedForce": 101000, "polytropicExponent": 1.1,
+      "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
+      "modelCompression": 0.20, "unsprungMass": 520,
+      "wheels": [ { "y": -0.43 }, { "y": 0.43 } ],
+      "tyre": { "radius": 0.565, "rollingRadius": 0.54, "verticalStiffness": 2.2e6, "rimDeflection": 0.18,
+                "pressurePsi": 207, "inertia": 30 },
+      "brake": { "maxTorque": 47000 },
+      "antiSkid": { "targetSlip": 0.10 },
+      "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000 },
 
     {
       "type": "contact.points",
       "name": "airframe",
+      // Touchdown report and hard-landing damage (14 CFR 25.473 / 25.723): MLW 69 308 kg, MTOW 82 644 kg (APD).
+      "touchdown": { "mainGear": ["gear.main.L", "gear.main.R"], "referencePoint": [-19.745, 0, 3.98],
+                     "designLandingMass": 69308, "designTakeoffMass": 82644, "hardLandingLoadFactor": 2.0 },
       "points": [
         { "name": "tail",        "position": [-31.0, 0, 1.81],     "damageSpeed": 0.2, "crashSpeed": 6 },
         { "name": "nose",        "position": [-1.0, 0, 1.0],       "damageSpeed": 0.5, "crashSpeed": 4 },
@@ -138,6 +218,55 @@
         { "name": "wingtip_R",   "position": [-25.2, 17.9, 0.0],   "damageSpeed": 0.2, "crashSpeed": 5 },
         { "name": "stab_tip_L",  "position": [-39.4, -7.2, -1.9],  "damageSpeed": 0.2, "crashSpeed": 5 },
         { "name": "stab_tip_R",  "position": [-39.4, 7.2, -1.9],   "damageSpeed": 0.2, "crashSpeed": 5 }
+      ]
+    },
+
+    // Flexible wing (docs/research/04 §1). Must come after "wing" and the main gear: it reads their
+    // outputs of the same step. 10 elements = bones wing_X_01..10 (side of body |y| 1.95 m → winglet
+    // root 16.95 m, every 1.5 m of span); bone 11 (winglet) is rigid. All structural numbers are [est]:
+    // no public Boeing data exists. Masses and GJ = 3.0e8·t^4.0 from docs/research/04 §1.2 (t = linear
+    // structural chord / root chord); masses per metre of the swept elastic axis (report table × cos 25.8°,
+    // so the dry wing outboard of the side of body is 3.6 t). EI recalibrated to 4.3e8·t^3.5 (report:
+    // 4.0e8·t^4.5, ±30 %): on the true swept axis (16.7 m, not 15 m) the report law gives a first mode of
+    // only 1.7–1.8 Hz; this one meets the report's targets (f1 2.2–2.9 Hz full → empty, tip 0.6–0.9 m at
+    // 1 g and 1.5–2.2 m at 2.5 g, ground droop 5–10 cm), see tests/WingSim.Tests/BeamTests.cs.
+    {
+      "type": "structure.beam",
+      "name": "wing",
+      "surface": "wing",
+      "variables": "structure.wing",
+      "mirror": true,
+      // Elastic axis at 38 % of the chord [est] on the aero planform; quarter-chord sweep 25° [pub].
+      "elasticAxisRoot": [-16.97, 1.95, 1.45],
+      "elasticAxisTip": [-24.23, 16.95, -0.21],
+      "chords": [6.91, 5.69, 4.48, 3.77, 3.46, 3.15, 2.84, 2.53, 2.21, 1.90, 1.59],
+      "bendingStiffness": [3.7e8, 2.8e8, 2.0e8, 1.4e8, 9.7e7, 6.3e7, 3.8e7, 2.1e7, 1.1e7, 4.4e6],
+      "torsionStiffness": [2.6e8, 1.8e8, 1.3e8, 8.6e7, 5.5e7, 3.3e7, 1.9e7, 9.7e6, 4.3e6, 1.6e6],
+      "massPerLength":    [414, 362, 314, 267, 224, 183, 146, 111, 81, 54],
+      "torsionGyrationRatio": 0.25,
+      "aerodynamicCentreOffset": 0.13,  // c/4 ahead of the 38 % elastic axis
+      "pitchingMoment": -0.07,          // airfoil cm0, until the strips expose their moments
+      "pointMasses": [
+        // LEAP-1B dry 2,780 kg [pub, EASA TCDS E.110] + nacelle, reverser and pylon ≈ 4.2 t [est];
+        // CG ~2.9 m ahead of and 1.5 m below the elastic axis [est]; own pitch inertia m·(0.7 m)².
+        { "name": "engine", "mass": 4200, "position": [-15.6, 5.03, 2.6], "pitchInertia": 2058 },
+        // Main gear (attached to the wing rear spar on the 737) ~1 t [est]; its strut load enters here.
+        // Reference (3D model) shape: parked at the package's 67 t, ~300 kN per main leg (measured in the sim).
+        { "name": "main_gear", "mass": 1000, "position": [-19.6, 2.86, 2.5], "loadVar": "gear.main.{side}.load_n", "referenceLoad": 300000 },
+        // AT winglet, rigid on the tip node: ~60 kg of composite [est] (its attachment is in the tip element).
+        { "name": "winglet", "mass": 60, "position": [-24.9, 17.4, -0.9] }
+      ],
+      // Main tanks (3,870 kg each): fuel per metre ∝ t² up to 80 % of the semi-span [est, report table].
+      "fuel": [ { "left": "left", "right": "right", "distribution": [588, 498, 415, 340, 272, 212, 159, 114, 0, 0] } ],
+      "modes": 6,
+      "structuralDamping": 0.02,        // riveted aluminium 1–3 % [est, classic literature value]
+      "aeroDampingLiftSlope": 2.0,      // plunge damping −½ρV·a·c·ẇ, a set for ζ ≈ 4.5 % at FL350 / 8 % at 250 kt SL (report §1.4) [est]
+      "limitLoadFactor": 2.5,           // 14 CFR 25.337, flaps up
+      "negativeLimitLoadFactor": -1.0,
+      "ultimateFactor": 1.5,            // 14 CFR 25.303
+      "limitCases": [
+        { "name": "MTOW, wing tanks full", "mass": 82191, "wingFuel": 3870 },   // MTOW [pub, EASA TCDS IM.A.120]
+        { "name": "MZFW, wing tanks empty", "mass": 65952, "wingFuel": 0 }      // MZFW [pub, EASA TCDS IM.A.120]
       ]
     }
   ]

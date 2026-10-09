@@ -26,6 +26,16 @@ sessão principal.
 | **F. Estrutura flexível** | Componente `structure.beam`: 10 elementos alinhados aos bones, massas (motor ~4,2 t/lado, combustível, trem), 4–6 modos, integração exata a 240 Hz, cargas das faixas + inércia; publica bend/twist; substitui o `WingFlexPlaceholder` (sem realimentação aero nesta etapa) | `src/WingSim.Aircraft/Structures/**`, seção `structure.beam` do JSON, remoção do placeholder (+ `package.json`), testes de viga | 04 |
 | **G. Motor, combustível e trim** | Máquina de estados do turbofan (partida, ignição, relight, windmill, shutdown), approach idle, EGT, tanques com combustível não utilizável e alimentação por motor; rotina de **trim** para início em voo | `src/WingSim.Aircraft/Propulsion/**`, `FlightModel/MassModel.cs`, novo `FlightModel/TrimSolver.cs`, `src/WingSim.Simulation/AircraftEntity.cs` (PlaceInAir) | 02, 06 |
 
+## Pendências de integração
+
+- **F ↔ A:** ligar a viga às cargas reais das faixas com `beam.ResolveLoadSource(_components)` no
+  construtor do `AircraftFlightModel` **depois** que a frente A corrigir a distribuição de sustentação. Hoje
+  ~25 % da sustentação de cada lado cai dentro da fuselagem e a ponta fica com 0,32 m em vez de ~0,6 m.
+  Os testes `BeamTests`/`B737WingFlexTests` precisam ser revalidados com as faixas reais.
+- **A ↔ F:** realimentação aeroelástica (torção/plunge/inclinação nas faixas), conforme o contrato
+  documentado em `StructureBeamComponent`, com compensação da torção de fabricação.
+- **C ↔ G:** o solver de trim chama `BeginStep`; manter a turbulência desligada/congelada durante o trim.
+
 ## Ordem de integração
 
 1. G e B (física de base, poucos pontos de contato) → 2. A (calibração usa o trim de G) →
