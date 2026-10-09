@@ -32,9 +32,10 @@ float3 CornerBottomRight;
 float2 RayUvOffset;      // sub-pixel offset of the rays (quarter-res pixel this march texel represents)
 float GroundAltitude;    // m MSL (analytic ground sphere: clouds end there)
 float MaxDistance;       // m
-float4 MarchParams;      // x: blue-noise temporal offset, y: steps per layer, z: min step (m), w: detail distance (m)
+float4 MarchParams;      // x: blue-noise temporal offset, y: steps per layer, z: min step (m)
 float2 BlueNoiseScale;   // march target size / 64
 float UseSceneDepth;     // 1 when SceneDepthTexture holds linear view depth (m)
+float FootprintAngle;    // angle covered by one march pixel, rad (noise LOD)
 
 // ---- Lighting ----------------------------------------------------------------------------------------
 float4 PhaseParams;      // HG+Draine: x g_HG, y g_D, z alpha, w w_D
@@ -326,14 +327,14 @@ Layer MarchLayer()
 // fraction w of the area is covered (CoverageLutTexture). Cloud walls therefore vary with height through
 // the 3D noise, the curl warp and the shear, instead of being a 2D footprint extruded vertically.
 
-// Noise-frame rotations (CloudNoise.ShapeRotation / DetailRotation): oblique lattices, so trilinear texel
-// planes never line up with altitude (they show as terraced contour lines on smooth tops otherwise).
-static const float3 ShapeRot0 = float3(0.809634, -0.050996, 0.584715);
-static const float3 ShapeRot1 = float3(0.230164, 0.94401, -0.236368);
-static const float3 ShapeRot2 = float3(-0.539923, 0.325952, 0.77604);
-static const float3 DetailRot0 = float3(0.544663, -0.818735, 0.181699);
-static const float3 DetailRot1 = float3(0.6366, 0.544663, 0.545969);
-static const float3 DetailRot2 = float3(-0.545969, -0.181699, 0.817865);
+// Noise-frame rotations (CloudNoise.ShapeRotation / DetailRotation): the vertical maps onto a lattice
+// diagonal, so trilinear texel planes never line up with altitude (they show as terraced contour lines on smooth tops otherwise).
+static const float3 ShapeRot0 = float3(0.808712, 0.57735, 0.112481);
+static const float3 ShapeRot1 = float3(-0.306944, 0.57735, -0.756606);
+static const float3 ShapeRot2 = float3(-0.501768, 0.57735, 0.644124);
+static const float3 DetailRot0 = float3(0.007346, -0.57735, 0.816464);
+static const float3 DetailRot1 = float3(0.710751, 0.57735, 0.40187);
+static const float3 DetailRot2 = float3(-0.703405, 0.57735, 0.414593);
 
 // Local cloud fraction w: the same expression as CloudLayers.LocalCoverage on the CPU.
 float Coverage(float3 p, float hn, Layer l)
@@ -393,13 +394,13 @@ float ShapeDensity(float3 q, float hn, float w, Layer l, float lod)
 
 // High-frequency Worley erosion of the edges: fbm (wispy) at the base, inverted fbm (billowy) higher up
 // (HZD 2015); strongest at the base (ragged, wispy bottoms) and again towards the top (cauliflower).
-float Erode(float density, float3 q, float hn, Layer l)
+float Erode(float density, float3 q, float hn, Layer l, float fade)
 {
     float3 c = float3(dot(DetailRot0, q), dot(DetailRot1, q), dot(DetailRot2, q)) * l.Detail.w + l.Detail.xyz;
     float3 d = tex3Dlod(DetailSampler, float4(c, 0)).rgb;
     float hf = dot(d, float3(0.625, 0.25, 0.125));
     hf = lerp(hf, 1.0 - hf, saturate(hn * 4.0));
-    float strength = l.Shape.x * (1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.3, hn)) + 0.3 * smoothstep(0.55, 1.0, hn));
+    float strength = fade * l.Shape.x * (1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.3, hn)) + 0.3 * smoothstep(0.55, 1.0, hn));
     return saturate(Remap(density, hf * strength, 1.0, 0.0, 1.0));
 }
 
@@ -545,16 +546,16 @@ MarchOut PS_MarchLayer(VSOut i)
     float3 phase = float3(CloudPhase(mu, 1.0),
                           CloudPhase(mu, OctaveParams.z) * OctaveParams.x * LightParams.z,
                           CloudPhase(mu, OctaveParams.z * OctaveParams.z) * OctaveParams.x * OctaveParams.x * LightParams.z);
-    // Powder (Beer-Powder, HZD 2015) only away from the sun, as in Nubis 2017.
-    float powderMix = LightParams.y * saturate(0.5 - 0.5 * mu);
-    // Shape texel size (m): mip selection from the larger of the pixel footprint and the step length.
-    float texel = 1.0 / (l.Weather.w * 128.0);
 
     float3 L = 0.0;
     float T = 1.0;
     float depthSum = 0.0, depthWeight = 0.0;
     // Step: fixed count per layer segment, never finer than a distance-dependent minimum.
-    float ds = max((t1 - t0) / MarchParams.y, MarchParams.z + t0 * 0.004);
+    // Step: a fixed count across the layer segment, kept between a near bound (fine detail close by) and a
+    // far bound that grows with distance, so a camera inside a thick layer (rays tens of km long) still
+    // samples densely near itself instead of slicing the whole segment into a few huge steps.
+    float dsSegment = (t1 - t0) / MarchParams.y;
+    float ds = clamp(dsSegment, MarchParams.z + t0 * 0.004, MarchParams.z + t0 * 0.03);
     float t = t0 + ds * jitter;
     [loop] for (float n = 0.0; n < 200.0; n += 1.0)
     {
@@ -566,15 +567,20 @@ MarchOut PS_MarchLayer(VSOut i)
         float stepScale = 2.0; // empty space: stride twice as far (HZD "cheap" mode)
         if (hn >= 0.0 && hn <= 1.0)
         {
-            float mip = clamp(log2(max(ds * 0.35, t * 0.0019) / texel), 0.0, 4.0);
+            // Noise LOD from the larger of the pixel footprint and the step: coarse volume where the fine
+            // one would alias (MonoGame has no mipmapped Texture3D), erosion faded out where the detail
+            // texels get smaller than about two pixels.
+            float footprint = max(ds * 0.5, t * FootprintAngle);
+            float mip = clamp(log2(footprint * l.Weather.w * 128.0), 0.0, 3.0); // texel = tile / 128
+            float detailFade = saturate(2.0 - footprint * l.Detail.w * 32.0 * 0.5);
             float w = Coverage(p, hn, l);
             float3 q = CloudPosition(p, h, hn, l);
             float base = ShapeDensity(q, hn, w, l, mip);
             if (base > 0.0)
             {
                 stepScale = 1.0;
-                if (t < MarchParams.w)
-                    base = Erode(base, q, hn, l);
+                if (detailFade > 0.0)
+                    base = Erode(base, q, hn, l, detailFade);
                 float sigma = base * l.Geom.w;
                 if (sigma > 1e-6)
                 {
@@ -582,7 +588,8 @@ MarchOut PS_MarchLayer(VSOut i)
                     // Multiple-scattering octaves (Wrenninge 2017; Hillaire 2016).
                     float ms = phase.x * exp(-tauL) + phase.y * exp(-OctaveParams.y * tauL)
                              + phase.z * exp(-OctaveParams.y * OctaveParams.y * tauL);
-                    float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), powderMix);
+                    // Powder (Beer-Powder, HZD 2015) only away from the sun, as in Nubis 2017.
+                    float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), LightParams.y * saturate(0.5 - 0.5 * dot(rd, SunDirection)));
                     // Ambient: sky light from above, occluded towards the base (dark, flat Cu bases), plus
                     // light bounced off the ground below.
                     float3 ambient = (SkyAmbient * lerp(0.3, 1.0, smoothstep(0.0, 1.0, hn))
@@ -599,6 +606,7 @@ MarchOut PS_MarchLayer(VSOut i)
             }
         }
         t += ds * stepScale;
+        ds = clamp(dsSegment, MarchParams.z + t * 0.004, MarchParams.z + t * 0.03);
     }
     return FinishLayer(rd, L, T, depthSum, depthWeight);
 }

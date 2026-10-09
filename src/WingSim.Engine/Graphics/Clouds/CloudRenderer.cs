@@ -14,9 +14,6 @@ public sealed class CloudRendererSettings
     /// <summary>Smallest march step near the camera, m (grows by 0.4 % of the distance).</summary>
     public float MinStep { get; set; } = 20;
 
-    /// <summary>Beyond this distance the detail erosion noise is skipped, m.</summary>
-    public float DetailDistance { get; set; } = 25_000;
-
     /// <summary>Clouds farther than this are not marched, m.</summary>
     public float MaxDistance { get; set; } = 150_000;
 
@@ -532,9 +529,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["MaxDistance"]?.SetValue(_settings.MaxDistance);
         // Golden-ratio sequence decorrelates the blue-noise jitter between frames.
         float temporalOffset = (float)(_frame * 0.61803398875 % 1.0);
-        p["MarchParams"]?.SetValue(new Vector4(temporalOffset, _settings.StepsPerLayer, _settings.MinStep, _settings.DetailDistance));
+        p["MarchParams"]?.SetValue(new Vector4(temporalOffset, _settings.StepsPerLayer, _settings.MinStep, 0));
         p["BlueNoiseScale"]?.SetValue(new Vector2(_march!.Width / (float)BlueNoiseSize, _march.Height / (float)BlueNoiseSize));
         p["UseSceneDepth"]?.SetValue(sceneLinearDepth is null ? 0f : 1f);
+        p["FootprintAngle"]?.SetValue(2f * MathF.Tan(ctx.FieldOfView * 0.5f) / _march!.Height);
         if (sceneLinearDepth is not null)
             p["SceneDepthTexture"]?.SetValue(sceneLinearDepth);
 

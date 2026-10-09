@@ -84,23 +84,23 @@ public static class CloudNoise
     }
 
     /// <summary>
-    /// Rotation from world (east, altitude, south) to shape-noise coordinates (rows). Sampling the lattice
-    /// obliquely keeps the trilinear texel planes from lining up with altitude, which otherwise shows as
+    /// Rotation from world (east, altitude, south) to shape-noise coordinates (rows). The vertical maps onto the lattice
+    /// diagonal (1,1,1)/√3, which keeps the trilinear texel planes from lining up with altitude, which otherwise shows as
     /// terraced contour lines on smooth cloud tops. Mirrored in Clouds.fx.
     /// </summary>
     public static readonly Vector3[] ShapeRotation =
     [
-        new(0.809634f, -0.050996f, 0.584715f),
-        new(0.230164f, 0.94401f, -0.236368f),
-        new(-0.539923f, 0.325952f, 0.77604f),
+        new(0.808712f, 0.57735f, 0.112481f),
+        new(-0.306944f, 0.57735f, -0.756606f),
+        new(-0.501768f, 0.57735f, 0.644124f),
     ];
 
     /// <summary>Rotation for the detail-noise coordinates (different axis so both lattices never align).</summary>
     public static readonly Vector3[] DetailRotation =
     [
-        new(0.544663f, -0.818735f, 0.181699f),
-        new(0.6366f, 0.544663f, 0.545969f),
-        new(-0.545969f, -0.181699f, 0.817865f),
+        new(0.007346f, -0.57735f, 0.816464f),
+        new(0.710751f, 0.57735f, 0.40187f),
+        new(-0.703405f, 0.57735f, 0.414593f),
     ];
 
     /// <summary>
@@ -314,7 +314,7 @@ public static class CloudNoise
     }
 
     /// <summary>Tileable 3D improved Perlin noise (Perlin 2002 fade and gradient set), roughly in [−1, 1].</summary>
-    internal static float Perlin(float x, float y, float z, int period, uint seed)
+    public static float Perlin(float x, float y, float z, int period, uint seed)
     {
         int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y), iz = (int)MathF.Floor(z);
         float fx = x - ix, fy = y - iy, fz = z - iz;
