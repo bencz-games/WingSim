@@ -6,14 +6,14 @@ import math
 import os
 import sys
 
-import bmesh
 import bpy
 import mathutils
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import lib  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import parts_b737max as P  # noqa: E402
+from common import cutting, hinges, meshes, scene as lib  # noqa: E402
 
 out_path = sys.argv[sys.argv.index("--") + 1]
 MIRROR_TOL = 0.03
@@ -69,8 +69,7 @@ def mirror_of(name, tol=MIRROR_TOL):
     return best
 
 
-def world_verts(objs):
-    return [o.matrix_world @ v.co for o in objs for v in o.data.vertices]
+world_verts = lib.world_verts
 
 
 def bvh_for(objs):
@@ -112,45 +111,9 @@ def build_part(part, names):
 
 
 # ----------------------------------------------------------------------------------------------
-# Hinges
+# Hinges (common.hinges: origin on the inboard end of the forward/aft edge, local X along it)
 # ----------------------------------------------------------------------------------------------
-def hinge_points(obj, edge):
-    """Inboard/outboard points of the forward ("le") or aft ("te") edge of a spanwise surface."""
-    vs = world_verts([obj])
-    ax = [abs(v.x) for v in vs]
-    lo, hi = min(ax), max(ax)
-    band = 0.06 * (hi - lo) + 0.02
-
-    def edge_point(subset):
-        if edge == "le":
-            ext = min(v.y for v in subset)
-            pts = [v for v in subset if v.y <= ext + 0.03]
-        else:
-            ext = max(v.y for v in subset)
-            pts = [v for v in subset if v.y >= ext - 0.03]
-        return sum(pts, mathutils.Vector()) / len(pts)
-
-    inner = edge_point([v for v in vs if abs(v.x) <= lo + band])
-    outer = edge_point([v for v in vs if abs(v.x) >= hi - band])
-    return inner, outer
-
-
-def place_pivot(obj, hinge, positive):
-    if hinge == "none":
-        mn, mx = lib.object_bounds(obj)
-        lib.set_frame(obj, (mn + mx) * 0.5, (-1, 0, 0))
-        return
-    inner, outer = hinge_points(obj, hinge)
-    axis = outer - inner
-    # Orient local X so that a positive rotation is the natural deployment direction.
-    # Rotating about an axis pointing to world -X moves aft points down.
-    wants_minus_x = positive in ("te_down",)
-    if positive in ("te_up", "le_down"):
-        wants_minus_x = False
-    if (axis.x < 0) != wants_minus_x:
-        axis = -axis
-    lib.set_frame(obj, inner, axis)
-    obj["wingsim_positive"] = positive
+place_pivot = hinges.place_pivot
 
 
 # ----------------------------------------------------------------------------------------------
@@ -174,35 +137,11 @@ def cut_rudder():
     if plane_no.y < 0:
         plane_no = -plane_no  # points aft
 
-    pieces = []
-    for o in fin:
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        for co, no in ((h_lo, plane_no), ((0, 0, z_lo), (0, 0, 1)), ((0, 0, z_hi), (0, 0, 1))):
-            geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-            bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=co, plane_no=no)
-
-        def is_rudder(f):
-            c = f.calc_center_median()
-            return (c - h_lo).dot(plane_no) > 0 and z_lo < c.z < z_hi and abs(c.x) < 0.45
-
-        rudder_faces = [f for f in bm.faces if is_rudder(f)]
-        if not rudder_faces:
-            bm.free()
-            continue
-        part_bm = bm.copy()
-        bmesh.ops.delete(part_bm, geom=[f for f in part_bm.faces if not is_rudder(f)], context='FACES')
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if is_rudder(f)], context='FACES')
-        bm.to_mesh(o.data)
-        bm.free()
-        me = bpy.data.meshes.new(o.name + "_rudder")
-        part_bm.to_mesh(me)
-        part_bm.free()
-        for m in o.data.materials:
-            me.materials.append(m)
-        piece = bpy.data.objects.new(me.name, me)
-        bpy.context.scene.collection.objects.link(piece)
-        pieces.append(piece)
+    # Cut the fin along the hinge plane between the rudder's lower and upper ends.
+    planes = [(h_lo, plane_no), (mathutils.Vector((0, 0, z_lo)), mathutils.Vector((0, 0, 1))),
+              (mathutils.Vector((0, 0, z_hi)), mathutils.Vector((0, 0, -1)))]
+    cut, _ = cutting.carve(fin, planes, "rudder", select=lambda c: abs(c.x) < 0.45)
+    pieces = [cut]
 
     # Rounded rudder nose so no gap opens when it deflects (half-thickness at the hinge line).
     half_t = []
@@ -211,7 +150,7 @@ def cut_rudder():
         hy = h_lo.y + (h_hi.y - h_lo.y) * (z - z_lo) / (z_hi - z_lo)
         xs = [abs(v.x) for v in world_verts(fin) if abs(v.z - z) < 0.08 and abs(v.y - hy) < 0.08]
         half_t.append(max(xs) * 0.97 if xs else 0.08)
-    nose = make_tapered_cylinder("rudder_nose", h_lo, h_hi, half_t[0], half_t[1], fin[0].data.materials[0])
+    nose = meshes.make_tapered_cylinder("rudder_nose", h_lo, h_hi, half_t[0], half_t[1], fin[0].data.materials[0])
     pieces.append(nose)
 
     rudder = lib.join(pieces, "rudder")
@@ -220,28 +159,6 @@ def cut_rudder():
     for o in fin:
         infos[o.name] = Info(o)
     return rudder
-
-
-def make_tapered_cylinder(name, p0, p1, r0, r1, material, segments=16):
-    bm = bmesh.new()
-    axis = (p1 - p0).normalized()
-    u = axis.orthogonal().normalized()
-    v = axis.cross(u)
-    rings = []
-    for p, r in ((p0, r0), (p1, r1)):
-        rings.append([bm.verts.new(p + (u * math.cos(a) + v * math.sin(a)) * r)
-                      for a in (2 * math.pi * k / segments for k in range(segments))])
-    for k in range(segments):
-        k2 = (k + 1) % segments
-        bm.faces.new((rings[0][k], rings[0][k2], rings[1][k2], rings[1][k]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    me.materials.append(material)
-    obj = bpy.data.objects.new(name, me)
-    bpy.context.scene.collection.objects.link(obj)
-    return obj
 
 
 # ----------------------------------------------------------------------------------------------
@@ -409,21 +326,7 @@ parts["stabilizer"] = stab
 parts["fuselage"] = build_part("fuselage", [n for n in infos if n not in assigned])
 
 # 7. Two-sided movable plates + back-face culling everywhere.
-def ensure_two_sided(obj):
-    """Adds a flipped copy of every face that has no coincident back face (thin moving plates)."""
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    key = lambda f: tuple(sorted(tuple(round(c, 4) for c in v.co) for v in f.verts))
-    counts = {}
-    for f in bm.faces:
-        counts[key(f)] = counts.get(key(f), 0) + 1
-    singles = [f for f in bm.faces if counts[key(f)] == 1]
-    dup = bmesh.ops.duplicate(bm, geom=singles)
-    new_faces = [g for g in dup["geom"] if isinstance(g, bmesh.types.BMFace)]
-    bmesh.ops.reverse_faces(bm, faces=new_faces)
-    bm.to_mesh(obj.data)
-    bm.free()
-    return len(new_faces)
+ensure_two_sided = meshes.ensure_two_sided
 
 
 TWO_SIDED = ("slat_", "krueger_", "spoiler_", "aileron_", "flap_L", "flap_R", "elevator_", "rudder", "door_")
