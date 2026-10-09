@@ -17,7 +17,8 @@ public readonly record struct HorizontalCoordinates(double Azimuth, double Eleva
 }
 
 /// <summary>
-/// Solar position (low-precision almanac, ~0.01°) with standard atmospheric refraction.
+/// Solar position (low-precision almanac of the Astronomical Almanac / USNO, ~0.01°) with standard
+/// atmospheric refraction; sidereal time comes from <see cref="Sidereal"/>.
 /// Azimuth is measured from true north, clockwise; elevation above the horizon. Radians.
 /// </summary>
 public static class SunPosition
@@ -37,8 +38,7 @@ public static class SunPosition
         double rightAscension = Math.Atan2(Math.Cos(obliquity) * Math.Sin(eclipticLongitude), Math.Cos(eclipticLongitude));
         double declination = Math.Asin(Math.Sin(obliquity) * Math.Sin(eclipticLongitude));
 
-        double gmstHours = (18.697374558 + 24.06570982441908 * n) % 24.0;
-        double localSidereal = gmstHours * 15.0 * MathUtil.DegToRad + longitude;
+        double localSidereal = Sidereal.GreenwichMeanSiderealTime(utc) + longitude;
         double hourAngle = MathUtil.WrapPi(localSidereal - rightAscension);
 
         double sinElevation = Math.Sin(latitude) * Math.Sin(declination)
@@ -60,5 +60,13 @@ public static class SunPosition
         return arcMinutes / 60.0 * MathUtil.DegToRad;
     }
 
-    public static double JulianDay(DateTime utc) => utc.ToOADate() + 2415018.5;
+    public static double JulianDay(DateTime utc) => Sidereal.JulianDay(utc);
+
+    /// <summary>Earth–Sun distance, au (low-precision almanac, ±0.0003 au).</summary>
+    public static double DistanceAu(DateTime utc)
+    {
+        double n = JulianDay(utc) - 2451545.0;
+        double g = (357.528 + 0.9856003 * n) * MathUtil.DegToRad;
+        return 1.00014 - 0.01671 * Math.Cos(g) - 0.00014 * Math.Cos(2 * g);
+    }
 }

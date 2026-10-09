@@ -5,41 +5,68 @@ using WingSim.Engine.Graphics.Models;
 namespace WingSim.Engine.Graphics;
 
 /// <summary>
-/// Draws posed models with <c>Model.fx</c>: opaque primitives first, then alpha-blended ones (glass)
-/// with depth writes disabled. Effect parameters are cached once.
+/// Draws posed models with <c>Model.fx</c> into the HDR scene: opaque primitives (colour + linear depth
+/// targets bound), premultiplied glass (colour only, depth read) and multiplicative planar shadows.
+/// Effect parameters are cached once.
 /// </summary>
 public sealed class ModelRenderer
 {
     private const int MaxBones = 32;
 
+    /// <summary>Premultiplied "over": the glass reflection is not attenuated by its own coverage.</summary>
+    private static readonly BlendState GlassBlend = new()
+    {
+        Name = "Glass",
+        ColorSourceBlend = Blend.One,
+        ColorDestinationBlend = Blend.InverseSourceAlpha,
+        AlphaSourceBlend = Blend.One,
+        AlphaDestinationBlend = Blend.InverseSourceAlpha,
+    };
+
+    /// <summary>dst · src: the shadow pass multiplies the lit ground by the shadow factor.</summary>
+    private static readonly BlendState ShadowBlend = new()
+    {
+        Name = "PlanarShadow",
+        ColorSourceBlend = Blend.Zero,
+        ColorDestinationBlend = Blend.SourceColor,
+        AlphaSourceBlend = Blend.Zero,
+        AlphaDestinationBlend = Blend.One,
+    };
+
+    /// <summary>Stencil: overlapping parts of the flattened model shade each ground pixel once.</summary>
+    private static readonly DepthStencilState ShadowStencil = new()
+    {
+        DepthBufferEnable = true,
+        DepthBufferWriteEnable = false,
+        StencilEnable = true,
+        StencilFunction = CompareFunction.Equal,
+        ReferenceStencil = 0,
+        StencilPass = StencilOperation.Increment,
+    };
+
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
-    private readonly EffectTechnique _static;
-    private readonly EffectTechnique _skinned;
-    private readonly EffectTechnique _shadowStatic;
-    private readonly EffectTechnique _shadowSkinned;
-    private readonly EffectParameter _gridAmount, _gridOrigin, _shadowColor;
-    private readonly EffectParameter _skyLut, _cameraAltitude, _fogDensity, _fogHeight;
+    private readonly SceneUniforms _uniforms;
+    private readonly EffectTechnique _static, _skinned, _glassStatic, _glassSkinned, _shadowStatic, _shadowSkinned;
+    private readonly EffectParameter _gridAmount, _gridOrigin, _shadowFactor;
     private readonly EffectParameter _world, _viewProj, _bones, _baseColor, _metallic, _roughness, _emissive;
-    private readonly EffectParameter _sunDir, _sunColor, _skyAmbient, _groundAmbient, _exposure, _logDepth;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
 
     public ModelRenderer(GraphicsDevice device, Effect modelEffect)
     {
         _device = device;
         _effect = modelEffect;
+        _uniforms = new SceneUniforms(modelEffect);
         _static = modelEffect.Techniques["Static"];
         _skinned = modelEffect.Techniques["Skinned"];
+        _glassStatic = modelEffect.Techniques["GlassStatic"];
+        _glassSkinned = modelEffect.Techniques["GlassSkinned"];
         _shadowStatic = modelEffect.Techniques["ShadowStatic"];
         _shadowSkinned = modelEffect.Techniques["ShadowSkinned"];
         var p = modelEffect.Parameters;
         _gridAmount = p["GridAmount"];
         _gridOrigin = p["GridOrigin"];
-        _shadowColor = p["ShadowColor"];
-        _skyLut = p["SkyLutTexture"];
-        _cameraAltitude = p["CameraAltitude"];
-        _fogDensity = p["FogDensity"];
-        _fogHeight = p["FogHeight"];
+        _shadowFactor = p["ShadowFactor"];
         _world = p["World"];
         _viewProj = p["ViewProj"];
         _bones = p["Bones"];
@@ -47,58 +74,48 @@ public sealed class ModelRenderer
         _metallic = p["Metallic"];
         _roughness = p["Roughness"];
         _emissive = p["Emissive"];
-        _sunDir = p["SunDirection"];
-        _sunColor = p["SunColor"];
-        _skyAmbient = p["SkyAmbient"];
-        _groundAmbient = p["GroundAmbient"];
-        _exposure = p["Exposure"];
-        _logDepth = p["LogDepthFactor"];
     }
 
-    /// <summary>Uploads per-frame constants (camera, sun, exposure).</summary>
+    /// <summary>Uploads per-frame constants (camera, lights, sky tables, exposure).</summary>
     public void BeginFrame(RenderContext ctx)
     {
         _viewProj.SetValue(ctx.ViewProjection);
-        _sunDir.SetValue(ctx.SunDirection);
-        _sunColor.SetValue(ctx.SunColor);
-        _skyAmbient.SetValue(ctx.SkyAmbient);
-        _groundAmbient.SetValue(ctx.GroundAmbient);
-        _exposure.SetValue(ctx.Exposure);
-        _logDepth.SetValue(ctx.LogDepthFactor);
+        _uniforms.Apply(ctx);
+        _shadowFactor.SetValue(ctx.ShadowFactor);
         _gridAmount.SetValue(0f);
-        _skyLut.SetValue(ctx.SkyLut);
-        _cameraAltitude.SetValue(ctx.CameraAltitude);
-        _fogDensity.SetValue(ctx.FogDensity);
-        _fogHeight.SetValue(ctx.FogHeight);
     }
 
-    /// <summary>Draws <paramref name="instance"/> with <paramref name="modelToRender"/> (model → camera-relative render space).</summary>
-    public void Draw(ModelInstance instance, Matrix modelToRender)
+    /// <summary>Opaque primitives of <paramref name="instance"/> (model → camera-relative render space).</summary>
+    public void DrawOpaque(ModelInstance instance, Matrix modelToRender)
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         // glTF front faces are counter-clockwise; MonoGame/XNA treats clockwise as front, so cull clockwise.
         _device.RasterizerState = RasterizerState.CullClockwise;
         DrawPass(instance, modelToRender, transparent: false);
+    }
 
-        _device.BlendState = BlendState.NonPremultiplied;
+    /// <summary>Glass and other blended primitives, premultiplied, depth-tested without writes.</summary>
+    public void DrawTransparent(ModelInstance instance, Matrix modelToRender)
+    {
+        _device.BlendState = GlassBlend;
         _device.DepthStencilState = DepthStencilState.DepthRead;
+        _device.RasterizerState = RasterizerState.CullNone;
         DrawPass(instance, modelToRender, transparent: true);
-
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
     }
 
     /// <summary>
-    /// Planar shadow: the posed model flattened onto a ground plane by <paramref name="shadowMatrix"/>.
+    /// Planar shadow: the posed model flattened onto a ground plane by <paramref name="shadowMatrix"/>,
+    /// multiplied into the lit ground so that only the direct sunlight is removed (the sky light stays).
     /// The stencil buffer ensures overlapping parts darken the ground only once.
     /// </summary>
-    public void DrawShadow(ModelInstance instance, Matrix modelToRender, Matrix shadowMatrix, Vector4 color)
+    public void DrawShadow(ModelInstance instance, Matrix modelToRender, Matrix shadowMatrix)
     {
-        _device.BlendState = BlendState.AlphaBlend;
+        _device.BlendState = ShadowBlend;
         _device.DepthStencilState = ShadowStencil;
         _device.RasterizerState = RasterizerState.CullNone;
-        _shadowColor.SetValue(color);
         var data = instance.Data;
         var world = instance.World;
         for (int n = 0; n < data.Nodes.Count; n++)
@@ -118,8 +135,10 @@ public sealed class ModelRenderer
             {
                 _world.SetValue(world[n] * modelToRender * shadowMatrix);
             }
-            foreach (var prim in data.Meshes[node.Mesh].Primitives)
+            var primitives = data.Meshes[node.Mesh].Primitives;
+            for (int k = 0; k < primitives.Count; k++)
             {
+                var prim = primitives[k];
                 if (data.Materials[prim.Material].AlphaBlend)
                     continue;
                 _effect.CurrentTechnique = prim.Skinned && skinned ? _shadowSkinned : _shadowStatic;
@@ -136,16 +155,6 @@ public sealed class ModelRenderer
         _device.DepthStencilState = DepthStencilState.Default;
     }
 
-    private static readonly DepthStencilState ShadowStencil = new()
-    {
-        DepthBufferEnable = true,
-        DepthBufferWriteEnable = false,
-        StencilEnable = true,
-        StencilFunction = CompareFunction.Equal,
-        ReferenceStencil = 0,
-        StencilPass = StencilOperation.Increment,
-    };
-
     /// <summary>Procedural ground detail for the next <see cref="DrawPrimitive"/> calls (0 disables).</summary>
     public void SetGroundDetail(float amount, Vector3 origin)
     {
@@ -153,7 +162,7 @@ public sealed class ModelRenderer
         _gridOrigin.SetValue(origin);
     }
 
-    /// <summary>Draws a single static primitive set (ground, debug meshes) with an explicit material.</summary>
+    /// <summary>Draws a single static opaque primitive set (ground, debug meshes) with an explicit material.</summary>
     public void DrawPrimitive(VertexBuffer vertices, IndexBuffer indices, int primitiveCount, Matrix world, ModelMaterial material)
     {
         _device.BlendState = BlendState.Opaque;
@@ -181,6 +190,12 @@ public sealed class ModelRenderer
             if (node.Mesh < 0)
                 continue;
             bool skinned = node.Skin >= 0;
+            var primitives = data.Meshes[node.Mesh].Primitives;
+            bool any = false;
+            for (int k = 0; k < primitives.Count; k++)
+                any |= data.Materials[primitives[k].Material].AlphaBlend == transparent;
+            if (!any)
+                continue;
             if (skinned)
             {
                 var palette = instance.SkinPalette(node.Skin);
@@ -194,12 +209,14 @@ public sealed class ModelRenderer
                 _world.SetValue(world[n] * modelToRender);
             }
 
-            foreach (var prim in data.Meshes[node.Mesh].Primitives)
+            for (int k = 0; k < primitives.Count; k++)
             {
+                var prim = primitives[k];
                 var material = data.Materials[prim.Material];
                 if (material.AlphaBlend != transparent)
                     continue;
-                _effect.CurrentTechnique = prim.Skinned && skinned ? _skinned : _static;
+                bool skin = prim.Skinned && skinned;
+                _effect.CurrentTechnique = transparent ? (skin ? _glassSkinned : _glassStatic) : (skin ? _skinned : _static);
                 SetMaterial(material);
                 _device.SetVertexBuffer(prim.Vertices);
                 _device.Indices = prim.Indices;

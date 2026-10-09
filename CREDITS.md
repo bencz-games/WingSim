@@ -11,3 +11,8 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   https://sketchfab.com/3d-models/boeing-kc-135r-stratotanker-86f1e11310e546db9bf323fa1a62f069
 - Boeing E-3A Sentry AWACS 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/boeing-e-3a-sentry-awacs-ea83f2a9677d42dab9b3f53eddd3562e
+- Yale Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991; NASA ADC, distributed by CDS as
+  catalogue V/50, https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50) — positions, V magnitudes and B−V of
+  the 9 096 naked-eye stars, embedded in `src/WingSim.Environment/Celestial/BrightStarData.cs` by
+  `tools/starcatalog/convert_bsc5.py`. Factual astronomical data published by NASA's Astronomical Data
+  Center without copyright restrictions; acknowledged here as requested by CDS.
