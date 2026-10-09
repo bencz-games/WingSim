@@ -144,6 +144,7 @@ public sealed class TrimSolver
     private const double PitchResidualScale = 100; // m: makes q̇ commensurate with linear accelerations
 
     private readonly AircraftFlightModel _model;
+    private readonly Aerodynamics.AeroSurfaceComponent[] _surfaces;
     private readonly VariableBus _bus;
     private readonly TrimOptions _options;
     private readonly VarHandle[] _effector;
@@ -161,6 +162,7 @@ public sealed class TrimSolver
         if (_effector.Length == 0)
             throw new InvalidOperationException($"Trim: none of the {_options.Effector} surface variables exist on the bus.");
         _engines = model.Components.OfType<ITrimmablePropulsion>().Where(e => e.ThrottleHandle.IsValid).ToArray();
+        _surfaces = model.Components.OfType<Aerodynamics.AeroSurfaceComponent>().ToArray();
     }
 
     private VarHandle[] Resolve(IReadOnlyList<string> names)
@@ -340,6 +342,9 @@ public sealed class TrimSolver
         {
             _model.BeginStep(state, time, _options.SettleDt);
             _model.ComputeLoads(state, time, true);
+            // Downwash, device and separation lags jump to their steady values (a trim has no history).
+            foreach (var surface in _surfaces)
+                surface.SettleLaggedStates();
         }
         var loads = _model.ComputeLoads(state, time, false);
         var mass = _model.Mass.Properties;
