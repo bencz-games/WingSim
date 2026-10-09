@@ -1,6 +1,11 @@
 namespace WingSim.Environment.Atmosphere;
 
 /// <summary>Thermodynamic state of the air at a point.</summary>
+/// <remarks>
+/// <see cref="Density"/> and <see cref="SpeedOfSound"/> already include the effect of humidity (through
+/// the virtual temperature); <see cref="VaporPressure"/> is 0 for dry air, the default for every sample
+/// built by <see cref="StandardAtmosphere"/>.
+/// </remarks>
 public readonly record struct AtmosphereSample(
     double Temperature,   // K
     double Pressure,      // Pa
@@ -8,7 +13,22 @@ public readonly record struct AtmosphereSample(
     double SpeedOfSound,  // m/s
     double DynamicViscosity) // Pa·s
 {
+    /// <summary>Partial pressure of water vapour, Pa (0 = dry air).</summary>
+    public double VaporPressure { get; init; }
+
     public double DensityRatio => Density / StandardAtmosphere.SeaLevelDensity;
+
+    /// <summary>Virtual temperature, K: the temperature dry air would need to have the same density.</summary>
+    public double VirtualTemperature => Humidity.VirtualTemperature(Temperature, Pressure, VaporPressure);
+
+    /// <summary>Dew point, K (<see cref="double.NaN"/> for perfectly dry air).</summary>
+    public double DewPoint => VaporPressure > 0 ? Humidity.DewPoint(VaporPressure) : double.NaN;
+
+    /// <summary>Relative humidity over water, 0–1.</summary>
+    public double RelativeHumidity => VaporPressure / Humidity.SaturationVaporPressure(Temperature);
+
+    /// <summary>Density altitude, m: the ISA altitude with the same density.</summary>
+    public double DensityAltitude => StandardAtmosphere.DensityAltitude(Density);
 }
 
 /// <summary>
@@ -87,6 +107,51 @@ public static class StandardAtmosphere
         // Sutherland's law.
         double mu = 1.458e-6 * Math.Pow(temperature, 1.5) / (temperature + 110.4);
         return new AtmosphereSample(temperature, pressure, density, a, mu);
+    }
+
+    /// <summary>
+    /// Moist air: density ρ = p/(R_d·T_v) and speed of sound a = √(γ·R_d·T_v) from the virtual temperature
+    /// (the change of γ with humidity is below 0.1 % and ignored). Viscosity stays Sutherland(T): the
+    /// effect of vapour on μ is negligible for the Reynolds number (doc 03 §3.2).
+    /// </summary>
+    public static AtmosphereSample FromTemperaturePressure(double temperature, double pressure, double vaporPressure)
+    {
+        if (vaporPressure <= 0)
+            return FromTemperaturePressure(temperature, pressure);
+        double tv = Humidity.VirtualTemperature(temperature, pressure, vaporPressure);
+        double density = pressure / (GasConstant * tv);
+        double a = Math.Sqrt(Gamma * GasConstant * tv);
+        double mu = 1.458e-6 * Math.Pow(temperature, 1.5) / (temperature + 110.4);
+        return new AtmosphereSample(temperature, pressure, density, a, mu) { VaporPressure = vaporPressure };
+    }
+
+    /// <summary>
+    /// Density altitude (geometric, m): the altitude at which the ISA density equals <paramref name="density"/>.
+    /// In a gradient layer ρ/ρ_b = (T/T_b)^−(1 + g0/(R·L)); in an isothermal layer ρ/ρ_b = exp(−g0·Δh/(R·T_b)).
+    /// In the troposphere this is the classic DA = (T0/L)·[1 − (ρ/ρ0)^(L·R/(g0 − L·R))].
+    /// </summary>
+    public static double DensityAltitude(double density)
+    {
+        int i = 0;
+        while (i < BaseHeight.Length - 1 && density < BaseDensity(i + 1))
+            i++;
+        double tb = BaseTemperature[i], rhob = BaseDensity(i), l = LapseRate[i];
+        double hp = l == 0.0
+            ? BaseHeight[i] - GasConstant * tb / G0 * Math.Log(density / rhob)
+            : BaseHeight[i] + tb / l * (Math.Pow(density / rhob, -1.0 / (1.0 + G0 / (GasConstant * l))) - 1.0);
+        return GeopotentialToGeometric(hp);
+    }
+
+    private static double BaseDensity(int i) => BasePressure[i] / (GasConstant * BaseTemperature[i]);
+
+    /// <summary>ISA layer breakpoints (geopotential m), used to continue a sounding upwards.</summary>
+    internal static ReadOnlySpan<double> LayerBaseHeights => BaseHeight;
+
+    /// <summary>ISA temperature (K) at a geopotential height.</summary>
+    internal static double TemperatureAtGeopotential(double hp)
+    {
+        int i = Layer(hp);
+        return BaseTemperature[i] + LapseRate[i] * (hp - BaseHeight[i]);
     }
 
     private static int Layer(double hp)
