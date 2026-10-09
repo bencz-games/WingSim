@@ -175,7 +175,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
     private double[] _area = [];      // normal-plane area c·cosΛ·length (true surface area)
     private double[] _chordLength = []; // normal-plane chord c·cosΛ
     private double[] _streamChord = []; // streamwise chord (time scales, Schrenk)
-    private double[] _incidence = [], _sweepCos = [], _liftDist = [], _spanCoord = [];
+    private double[] _incidence = [], _sweepCos = [], _hingeRatio = [], _liftDist = [], _spanCoord = [];
     private bool[] _left = [];
     private int _half;
 
@@ -530,7 +530,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 ? deflection.Evaluate(delta * MathUtil.RadToDeg) * MathUtil.DegToRad
                 : delta;
             s.FlapChordFraction = d.ChordFraction;
-            s.FlapEffectiveness = _deviceEffectiveness[_teDevice[i]];
+            // A trailing-edge control works through its hinge line: ΔCL ∝ τ·δ·cosΛ_HL (DATCOM 6.1.4.1), while
+            // the strip applies its quarter-chord sweep; correct by the ratio.
+            s.FlapEffectiveness = _deviceEffectiveness[_teDevice[i]] * _hingeRatio[i];
             s.PlainFlap = d.Kind == "plain";
             if (d.FowlerExtension > 0)
             {
@@ -641,6 +643,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
         var area = new List<double>();
         var chordLen = new List<double>();
         var sweepCos = new List<double>();
+        var hingeRatio = new List<double>();
         var inc = new List<double>();
         var spanCoord = new List<double>();
         double tanSqWeighted = 0, panelAreaSum = 0;
@@ -657,6 +660,11 @@ public sealed class AeroSurfaceComponent : FlightComponent
             int n = Math.Max(1, (int)Math.Ceiling(panelSpan / _def.StripLength));
             var spanOut = (qcB - qcA).Normalized();
             double cosSweep = Math.Sqrt(Math.Max(1e-6, 1 - spanOut.X * spanOut.X));
+            // Typical control hinge line at ~72 % chord.
+            var hlA = leA - new Vec3d(a.Chord * 0.72, 0, 0);
+            var hlB = leB - new Vec3d(b.Chord * 0.72, 0, 0);
+            var hlDir = (hlB - hlA).Normalized();
+            double cosHinge = Math.Sqrt(Math.Max(1e-6, 1 - hlDir.X * hlDir.X));
 
             // Half-chord sweep for the DATCOM lift slope, measured in the surface plane.
             var hcA = leA - new Vec3d(a.Chord * 0.5, 0, 0);
@@ -687,6 +695,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 area.Add(c * cosSweep * (p1 - p0).Length);
                 chordLen.Add(c);
                 sweepCos.Add(cosSweep);
+                hingeRatio.Add(cosHinge / cosSweep);
                 inc.Add(MathUtil.Lerp(a.Incidence, b.Incidence, tm) * MathUtil.DegToRad);
                 var mid = Vec3d.Lerp(p0, p1, 0.5);
                 spanCoord.Add(vertical ? -mid.Z : Math.Abs(mid.Y));
@@ -743,6 +752,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
         _streamChord = new double[count];
         _incidence = new double[count];
         _sweepCos = new double[count];
+        _hingeRatio = new double[count];
         _liftDist = new double[count];
         _spanCoord = new double[count];
         _left = new bool[count];
@@ -775,6 +785,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
             _streamChord[s] = chordLen[i];
             _incidence[s] = inc[i];
             _sweepCos[s] = sweepCos[i];
+            _hingeRatio[s] = hingeRatio[i];
             _liftDist[s] = dist[i];
             _spanCoord[s] = spanCoord[i];
             _left[s] = left;

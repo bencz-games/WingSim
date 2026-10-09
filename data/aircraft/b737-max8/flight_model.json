@@ -94,7 +94,7 @@
       "name": "fin",
       "orientation": "vertical",
       "stripLength": 0.8,
-      "aspectRatio": 3.0, // end-plated by the fuselage and stabiliser
+      "aspectRatio": 3.3, // geometric 1.94 × ~1.7 end-plate factor (fuselage + low stabiliser, DATCOM 5.3.1.1)
       // Side-wash from the cross-flow round the tail cone (axis ~0.3 m up, radius ~1.3 m at the fin root):
       // DATCOM 5.2.1.1 gives η_v(1 + dσ/dβ) ≈ 1.27 for this layout.
       "body": { "axisZ": -0.3, "radius": 1.3 },
@@ -107,7 +107,7 @@
         { "le": [-37.4, 0, -8.4], "chord": 1.7 }
       ],
       "devices": [
-        { "kind": "plain", "from": 1.69, "to": 8.39, "var": "surfaces.rudder.deg", "chordFraction": 0.30 }
+        { "kind": "plain", "from": 1.69, "to": 8.39, "var": "surfaces.rudder.deg", "chordFraction": 0.35 } // rudder ≈ 1/3 of the fin chord (planform estimate)
       ]
     },
 

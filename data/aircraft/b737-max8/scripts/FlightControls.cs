@@ -108,7 +108,8 @@ public sealed class FlightControls : AircraftScript
         double yawDamper = _yawDamperOn.AsBool && !onGround
             ? Math.Clamp(-YawDamperGain * (r - _yawRateWashout), -ydAuthority, ydAuthority)
             : 0;
-        Drive(_rudder, Math.Clamp(_yaw.Value, -1, 1) * travel + yawDamper, RudderRate, dt);
+        // The yaw damper acts in series with the pedals, but the surface never exceeds the limiter travel.
+        Drive(_rudder, Math.Clamp(Math.Clamp(_yaw.Value, -1, 1) * travel + yawDamper, -travel, travel), RudderRate, dt);
 
         // Stabilizer trim (the trim wheel position is controls.stab_trim, in units).
         double stabTarget = StabAtZeroUnits - Math.Clamp(_trim.Value, 0, 17) * StabDegPerUnit;

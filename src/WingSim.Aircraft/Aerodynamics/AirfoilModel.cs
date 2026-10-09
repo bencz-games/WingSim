@@ -274,7 +274,12 @@ public static class AirfoilModel
 
         // Spoilers act as an α₀ shift (Δcl almost independent of cl in the linear range) that fades as the
         // flow separates; they also remove aft upper-surface loading, so the section pitches up a little.
-        double clSpoiled = SpoilerLiftLoss(Math.Clamp(dev.Spoiler, 0, Math.PI / 2)) * dev.SpoilerEffectiveness * chordGrowth;
+        // Ahead of a slotted flap the spoiler also kills the slot flow, so it removes a growing share of
+        // the flap's own lift (≈60 % when fully raised): the reason ground spoilers dump ΔCL ≈ 0.8–1.0
+        // with landing flaps (doc 01 §3.8; JSBSim's 737 scales the whole lift by 0.6).
+        double spoilerLoss = SpoilerLiftLoss(Math.Clamp(dev.Spoiler, 0, Math.PI / 2));
+        double flapLift = Math.Max(slopeC * flapAlpha, 0);
+        double clSpoiled = (spoilerLoss * chordGrowth + spoilerLoss / 0.7 * 0.6 * flapLift) * dev.SpoilerEffectiveness;
         double cl = MathUtil.Lerp(clAttached - clSpoiled, clPlate, sep);
 
         // --- Drag. Profile, induced and wave drag are free-stream quantities (simple sweep theory applies
