@@ -11,7 +11,6 @@
   // Executed in this order every simulation step.
   "scripts": [
     "scripts/FlightControls.cs",
-    "scripts/LandingGear.cs",
-    "scripts/WingFlexPlaceholder.cs"
+    "scripts/LandingGear.cs"
   ]
 }

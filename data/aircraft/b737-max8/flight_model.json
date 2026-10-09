@@ -182,6 +182,55 @@
         { "name": "stab_tip_L",  "position": [-39.4, -7.2, -1.9],  "damageSpeed": 0.2, "crashSpeed": 5 },
         { "name": "stab_tip_R",  "position": [-39.4, 7.2, -1.9],   "damageSpeed": 0.2, "crashSpeed": 5 }
       ]
+    },
+
+    // Flexible wing (docs/research/04 §1). Must come after "wing" and the main gear: it reads their
+    // outputs of the same step. 10 elements = bones wing_X_01..10 (side of body |y| 1.95 m → winglet
+    // root 16.95 m, every 1.5 m of span); bone 11 (winglet) is rigid. All structural numbers are [est]:
+    // no public Boeing data exists. Masses and GJ = 3.0e8·t^4.0 from docs/research/04 §1.2 (t = linear
+    // structural chord / root chord); masses per metre of the swept elastic axis (report table × cos 25.8°,
+    // so the dry wing outboard of the side of body is 3.6 t). EI recalibrated to 4.3e8·t^3.5 (report:
+    // 4.0e8·t^4.5, ±30 %): on the true swept axis (16.7 m, not 15 m) the report law gives a first mode of
+    // only 1.7–1.8 Hz; this one meets the report's targets (f1 2.2–2.9 Hz full → empty, tip 0.6–0.9 m at
+    // 1 g and 1.5–2.2 m at 2.5 g, ground droop 5–10 cm), see tests/WingSim.Tests/BeamTests.cs.
+    {
+      "type": "structure.beam",
+      "name": "wing",
+      "surface": "wing",
+      "variables": "structure.wing",
+      "mirror": true,
+      // Elastic axis at 38 % of the chord [est] on the aero planform; quarter-chord sweep 25° [pub].
+      "elasticAxisRoot": [-16.97, 1.95, 1.45],
+      "elasticAxisTip": [-24.23, 16.95, -0.21],
+      "chords": [6.91, 5.69, 4.48, 3.77, 3.46, 3.15, 2.84, 2.53, 2.21, 1.90, 1.59],
+      "bendingStiffness": [3.7e8, 2.8e8, 2.0e8, 1.4e8, 9.7e7, 6.3e7, 3.8e7, 2.1e7, 1.1e7, 4.4e6],
+      "torsionStiffness": [2.6e8, 1.8e8, 1.3e8, 8.6e7, 5.5e7, 3.3e7, 1.9e7, 9.7e6, 4.3e6, 1.6e6],
+      "massPerLength":    [414, 362, 314, 267, 224, 183, 146, 111, 81, 54],
+      "torsionGyrationRatio": 0.25,
+      "aerodynamicCentreOffset": 0.13,  // c/4 ahead of the 38 % elastic axis
+      "pitchingMoment": -0.07,          // airfoil cm0, until the strips expose their moments
+      "pointMasses": [
+        // LEAP-1B dry 2,780 kg [pub, EASA TCDS E.110] + nacelle, reverser and pylon ≈ 4.2 t [est];
+        // CG ~2.9 m ahead of and 1.5 m below the elastic axis [est]; own pitch inertia m·(0.7 m)².
+        { "name": "engine", "mass": 4200, "position": [-15.6, 5.03, 2.6], "pitchInertia": 2058 },
+        // Main gear (attached to the wing rear spar on the 737) ~1 t [est]; its strut load enters here.
+        // Reference (3D model) shape: parked at the package's 67 t, ~300 kN per main leg (measured in the sim).
+        { "name": "main_gear", "mass": 1000, "position": [-19.6, 2.86, 2.5], "loadVar": "gear.main.{side}.load_n", "referenceLoad": 300000 },
+        // AT winglet, rigid on the tip node: ~60 kg of composite [est] (its attachment is in the tip element).
+        { "name": "winglet", "mass": 60, "position": [-24.9, 17.4, -0.9] }
+      ],
+      // Main tanks (3,870 kg each): fuel per metre ∝ t² up to 80 % of the semi-span [est, report table].
+      "fuel": [ { "left": "left", "right": "right", "distribution": [588, 498, 415, 340, 272, 212, 159, 114, 0, 0] } ],
+      "modes": 6,
+      "structuralDamping": 0.02,        // riveted aluminium 1–3 % [est, classic literature value]
+      "aeroDampingLiftSlope": 2.0,      // plunge damping −½ρV·a·c·ẇ, a set for ζ ≈ 4.5 % at FL350 / 8 % at 250 kt SL (report §1.4) [est]
+      "limitLoadFactor": 2.5,           // 14 CFR 25.337, flaps up
+      "negativeLimitLoadFactor": -1.0,
+      "ultimateFactor": 1.5,            // 14 CFR 25.303
+      "limitCases": [
+        { "name": "MTOW, wing tanks full", "mass": 82191, "wingFuel": 3870 },   // MTOW [pub, EASA TCDS IM.A.120]
+        { "name": "MZFW, wing tanks empty", "mass": 65952, "wingFuel": 0 }      // MZFW [pub, EASA TCDS IM.A.120]
+      ]
     }
   ]
 }
