@@ -10,6 +10,7 @@ using WingSim.Core.Units;
 using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
+using WingSim.Engine.Graphics.Clouds;
 using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Input;
 using WingSim.Engine.UI;
@@ -61,6 +62,13 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
     private bool _paused, _showHud = true;
     private int _frames;
     private double _fps, _frameMs;
+
+    // ---- Clouds (workstream E): minimal hook for visual verification; the HDR pipeline integration
+    // should call _clouds.Render before the scene and Composite(LinearHdr) after the opaques. ----------
+    private CloudRenderer? _clouds;
+    private double _cloudTime;
+    private readonly Stopwatch _benchTimer = new();
+    private int _benchFrames;
 
     public WingSimGame(CommandLineOptions options)
     {
@@ -114,6 +122,24 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _flightHud = new FlightDataHud(_aircraft.Instance.Variables);
         _input = new FlightInput(_aircraft.Instance.Variables);
+        _showHud = !_options.NoHud;
+
+        // ---- Clouds (workstream E hook) ----
+        if (_options.Clouds is { } cloudSpec)
+        {
+            var atmosphere = _skyLighting.Atmosphere;
+            _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"))
+            {
+                Layers = CloudLayers.Parse(cloudSpec, _options.CloudSeed),
+                GroundAltitude = (float)FieldElevation,
+                SunIlluminance = (altitude, elevation) =>
+                {
+                    var t = atmosphere.SunTransmittance(altitude, new Vec3d(Math.Cos(elevation), 0, Math.Sin(elevation)))
+                            * atmosphere.SunIntensity;
+                    return new Vector3((float)t.R, (float)t.G, (float)t.B);
+                },
+            };
+        }
 
         var orbit = new AircraftOrbitCamera();
         if (_options.Orbit is { } o)
@@ -177,6 +203,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _runwayRenderer.Dispose();
         _hud.Dispose();
         _skyLighting.Dispose();
+        _clouds?.Dispose();
     }
 
     protected override void Update(GameTime gameTime)
@@ -256,6 +283,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _render.SetProjection(MathHelper.ToRadians(55) * fovScale, vp.AspectRatio, 0.1f, 200_000f);
         cam.Apply(_render);
         UpdateSun(gameTime.ElapsedGameTime.TotalSeconds);
+        _cloudTime += _paused ? 0 : gameTime.ElapsedGameTime.TotalSeconds;
+        _clouds?.Render(_render, _cloudTime); // workstream E hook: before the back buffer is drawn
 
         GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Color.Black, 1f, 0);
         _sky.Draw(_render);
@@ -269,6 +298,16 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _modelRenderer.SetGroundDetail(0.35f, gridOrigin);
         _runwayRenderer.Draw(_modelRenderer, _render);
         _modelRenderer.SetGroundDetail(0f, Vector3.Zero);
+
+        // ---- Clouds (workstream E hook): cloud shadow on the ground, then the clouds over the scene;
+        // dense cloud writes depth so the aircraft behind it is hidden. ----
+        if (_clouds is not null)
+        {
+            float sunOnGround = Luminance(_render.SunColor) * MathF.Max(_render.SunDirection.Y, 0f) / MathF.PI;
+            // Light scattered by the clouds themselves keeps shadows from going black (not in SkyAmbient yet).
+            _clouds.DrawGroundShadow(_render, MathF.Min(0.6f, sunOnGround / (sunOnGround + Luminance(_render.SkyAmbient) + 1e-6f)));
+            _clouds.Composite(_render, CloudCompositeMode.ToneMappedLdr, writeDepth: true);
+        }
 
         // Aircraft: model (glTF) → body (datum) → about the CG → render orientation → camera-relative.
         var cg = _pose.CgDatum;
@@ -290,8 +329,18 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
 
         base.Draw(gameTime);
 
+        if (_options.ScreenshotPath is not null)
+        {
+            // Workstream E: average frame time of the second half of the run (GPU bound, vsync off).
+            if (_frames == _options.ScreenshotFrames / 2) _benchTimer.Restart();
+            else if (_frames > _options.ScreenshotFrames / 2) _benchFrames++;
+        }
+
         if (_options.ScreenshotPath is { } path && ++_frames >= _options.ScreenshotFrames)
         {
+            if (_benchFrames > 0)
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms"));
             SaveScreenshot(path);
             Exit();
         }
@@ -308,6 +357,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game
         _flightHud.Compose(t);
         _hud.Draw(new Vector2(16, 12));
     }
+
+    private static float Luminance(Vector3 c) => 0.2126f * c.X + 0.7152f * c.Y + 0.0722f * c.Z;
 
     private void SaveScreenshot(string path)
     {
