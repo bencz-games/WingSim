@@ -29,8 +29,62 @@ public sealed class AeroSurfaceDefinition
     /// <summary>Overrides the geometric aspect ratio (e.g. a fin end-plated by the fuselage and stabiliser).</summary>
     public double? AspectRatio { get; set; }
 
+    /// <summary>
+    /// Ratio of the dynamic pressure this surface sees to the free-stream one, η. Tails sit in the wing
+    /// and fuselage wake/boundary layer: DATCOM and Roskam use η_t ≈ 0.85–0.95 (doc 01 §2.3.1, P0-2).
+    /// </summary>
+    public double DynamicPressureRatio { get; set; } = 1.0;
+
+    /// <summary>
+    /// Static aeroelastic loss of the whole surface's lift (fuselage bending and surface twist under its
+    /// own load): elastic/rigid ratio η_e = 1/(1 + K·q̄), given as the ratio at a reference dynamic
+    /// pressure. Transport tails lose ~10–20 % at high q̄ (doc 01 §2.3.1 item 5; Bisplinghoff/Roskam VI).
+    /// </summary>
+    public ElasticEffectivenessDefinition? ElasticEffectiveness { get; set; }
+
+    /// <summary>
+    /// Lifting-line correction of antisymmetric loading on mirrored surfaces (roll rate, ailerons,
+    /// sideslip): the n = 2 spanwise mode sees twice the induced angle of the symmetric one, which a
+    /// strip model with one global finite slope misses (doc 01 §2.3.5).
+    /// </summary>
+    public bool AntisymmetricCorrection { get; set; } = true;
+
+    /// <summary>
+    /// Fuselage the surface is attached to, for the sideslip cross-flow around it. On a low wing the flow
+    /// round the body pushes the windward root down and the leeward root up, cancelling part of the
+    /// geometric dihedral effect (DATCOM 5.2.2.1: ΔClβ = +1.2·√A·(z_w/b)·(2d/b), doc 01 §2.3.4).
+    /// </summary>
+    public BodyCrossflowDefinition? Body { get; set; }
+
+    /// <summary>
+    /// Half-width of the fuselage the wing strips run through. The lift those covered strips carry is
+    /// only the body carry-over K_B(W), the exposed panels gain the body up-wash K_W(B) (slender-body
+    /// factors of Pitts, Nielsen &amp; Kaattari, NACA TR-1307, doc 01 §3.6). The total lift slope is kept
+    /// (gross-wing method); only its spanwise share moves outboard — which is what the wing structure
+    /// and its root bending moment see.
+    /// </summary>
+    public double? BodyHalfWidth { get; set; }
+
     public List<DeviceDefinition> Devices { get; set; } = [];
     public DownwashDefinition? Downwash { get; set; }
+}
+
+public sealed class BodyCrossflowDefinition
+{
+    /// <summary>Height (body z, datum) of the fuselage axis, m.</summary>
+    public double AxisZ { get; set; }
+
+    /// <summary>Equivalent circular radius of the fuselage at the surface, m.</summary>
+    public double Radius { get; set; }
+}
+
+public sealed class ElasticEffectivenessDefinition
+{
+    /// <summary>Reference dynamic pressure, Pa.</summary>
+    public double DynamicPressure { get; set; } = 10000;
+
+    /// <summary>Elastic-to-rigid lift ratio at the reference dynamic pressure.</summary>
+    public double Ratio { get; set; } = 1.0;
 }
 
 public sealed class SectionDefinition
@@ -56,6 +110,21 @@ public sealed class DeviceDefinition
 
     public double ChordFraction { get; set; } = 0.25;
 
+    /// <summary>
+    /// Multiplier on the device's aerodynamic increment (flap/control lift, spoiler lift loss). Used for
+    /// effects a strip model cannot see, such as partial-span tip losses of an outboard aileron.
+    /// </summary>
+    public double Effectiveness { get; set; } = 1.0;
+
+    /// <summary>
+    /// Static aeroelastic loss of this control's effectiveness with dynamic pressure (e.g. an outboard
+    /// aileron twisting a swept wing nose-down), same form as the surface-level ratio.
+    /// </summary>
+    public ElasticEffectivenessDefinition? ElasticEffectiveness { get; set; }
+
+    /// <summary>Actuation/aerodynamic response time constant, s. Spoilers take ~0.1–0.3 s to "bite" (doc 01 P0-4).</summary>
+    public double? TimeConstant { get; set; }
+
     /// <summary>Fowler flaps: chord growth c'/c − 1 at full aft travel.</summary>
     public double FowlerExtension { get; set; }
 
@@ -68,6 +137,13 @@ public sealed class DeviceDefinition
     /// </summary>
     public List<double[]>? FowlerSchedule { get; set; }
 
+    /// <summary>
+    /// Aerodynamic deflection (deg) of the main flap element versus the commanded position (flap lever
+    /// units): [[units, deg], …]. Lets a multi-element flap whose indicator is in "units" be represented by
+    /// the single equivalent deflection the strip model needs (doc 01 P1-8).
+    /// </summary>
+    public List<double[]>? DeflectionSchedule { get; set; }
+
     /// <summary>Leading-edge devices: CLmax increment at full deployment (variable 0..100 %).</summary>
     public double ClMax { get; set; } = 0.6;
 }
@@ -79,15 +155,31 @@ public sealed class DownwashDefinition
 
     /// <summary>Multiplier on the classic ε = 2·CL/(π·AR).</summary>
     public double Factor { get; set; } = 1.0;
+
+    /// <summary>
+    /// Aspect ratio of the wake. Defaults to the source's geometric aspect ratio: winglets reduce the
+    /// induced drag but the trailing vortex sheet the tail sits in is set by the geometric span (doc 01 §2.3.1).
+    /// </summary>
+    public double? AspectRatio { get; set; }
+
+    /// <summary>
+    /// Share of the ground-image upwash (flat-wake horseshoe model) that reaches the tail. A rolled-up wake
+    /// whose vortices drift outward near the ground gives less than the flat-sheet value (ESDU 72023 trend).
+    /// </summary>
+    public double GroundImageFactor { get; set; } = 1.0;
 }
 
 /// <summary>
 /// Lifting surface computed by strip theory. Each strip sees its own local airflow (rigid-body rotation,
 /// downwash), so damping, dihedral effect, adverse yaw, asymmetric stall and spins emerge from geometry.
-/// Simple sweep theory: only the velocity component normal to the swept span axis generates lift.
+/// Simple sweep theory: only the velocity component normal to the swept span axis generates lift; the
+/// finite-wing slope is normalised so the whole surface reproduces the DATCOM swept-wing lift slope.
+/// Each strip carries a Goman–Khrabrov separation state, so stall and reattachment have hysteresis.
 /// </summary>
 public sealed class AeroSurfaceComponent : FlightComponent
 {
+    private const double DefaultSpoilerTimeConstant = 0.15;
+
     private readonly AeroSurfaceDefinition _def;
 
     // Strip geometry (structure of arrays).
@@ -95,16 +187,22 @@ public sealed class AeroSurfaceComponent : FlightComponent
     private Vec3d[] _chord = [];      // unit chord direction normal to the span (forward)
     private Vec3d[] _up = [];         // unit normal, positive-lift side
     private Vec3d[] _span = [];       // chord × up (both sides consistent)
-    private double[] _area = [], _chordLength = [], _incidence = [], _sweepCos = [], _liftDist = [], _spanCoord = [];
+    private double[] _area = [];      // normal-plane area c·cosΛ·length (true surface area)
+    private double[] _chordLength = []; // normal-plane chord c·cosΛ
+    private double[] _streamChord = []; // streamwise chord (time scales, Schrenk)
+    private double[] _incidence = [], _sweepCos = [], _hingeRatio = [], _liftDist = [], _spanCoord = [];
     private bool[] _left = [];
+    private int _half;
 
     // Device bindings per strip (indices into _devices, -1 = none).
     private int[] _teDevice = [], _spoiler = [], _leDevice = [], _incDevice = [];
     private readonly List<(DeviceDefinition Def, VarHandle Left, VarHandle Right)> _devices = [];
-    private LookupTable1D?[] _fowlerSchedules = [];
-    private double[] _deviceLeft = [], _deviceRight = [];
+    private LookupTable1D?[] _fowlerSchedules = [], _deflectionSchedules = [];
+    private double[] _deviceLeft = [], _deviceRight = [], _deviceLag = [], _deviceEffectiveness = [];
+    private LookupTable1D? _clMaxMach;
 
-    private double _areaTotal, _spanTotal, _aspectRatio, _finiteSlope, _inducedFactor;
+    private double _areaTotal, _spanTotal, _aspectRatio, _geometricAspectRatio, _tanSqHalfChordSweep, _sweepSlopeFactor;
+    private double _finiteSlope, _inducedFactor;
     private Vec3d _centroid;
     private VariableBus _bus = null!;
 
@@ -112,29 +210,79 @@ public sealed class AeroSurfaceComponent : FlightComponent
     private AeroSurfaceComponent? _downwashSource;
     private double _epsilon, _epsilonTarget, _downwashLag;
 
+    // Separation (Goman–Khrabrov) per strip, driven by the angle of attack recorded at the first stage.
+    private double[] _sep = [], _sepTarget = [], _alphaRec = [], _alphaPrev = [], _alphaStall = [], _alphaStallNeg = [];
+    private bool _alphaRecorded, _alphaPrevValid;
+
+    // Per-evaluation scratch (two-pass loads; never allocated in the loop).
+    private double[] _sCl = [], _sCd = [], _sCm = [], _sQa = [];
+    private bool[] _sValid = [], _sStalled = [];
+    private Vec3d[] _sR = [], _sVp = [];
+
     // Outputs (recorded at the first RK stage).
-    private double _lift, _liftLeft, _liftRight, _cl, _stalledFraction;
-    private VarHandle _outLift, _outCl, _outStall, _outLiftG, _outLiftLeft, _outLiftRight;
+    private double _lift, _liftLeft, _liftRight, _cl, _stalledFraction, _separationMean;
+    private VarHandle _outLift, _outCl, _outStall, _outLiftG, _outLiftLeft, _outLiftRight, _outSeparation, _outBuffet;
     private double[] _stripNormalForce = [];
 
     public AeroSurfaceComponent(AeroSurfaceDefinition def) : base(def.Name)
     {
         _def = def;
         BuildStrips();
+        if (def.Airfoil.ClMaxMach is { Count: >= 2 } cm)
+            _clMaxMach = new LookupTable1D(cm.Select(k => k[0]).ToArray(), cm.Select(k => k[1]).ToArray());
     }
 
     public double Area => _areaTotal;
     public double Span => _spanTotal;
     public double AspectRatioValue => _aspectRatio;
+
+    /// <summary>Span²/area of the strips themselves (no winglet or end-plate allowance).</summary>
+    public double GeometricAspectRatio => _geometricAspectRatio;
+
     public Vec3d Centroid => _centroid;
 
     /// <summary>Last lift coefficient based on this surface's area (used by downstream surfaces).</summary>
     public double LiftCoefficient => _cl;
 
+    /// <summary>Area-weighted separation state, 0 attached … 1 fully separated.</summary>
+    public double Separation => _separationMean;
+
+    /// <summary>Downwash angle currently applied to this surface, rad.</summary>
+    public double Downwash => _epsilon;
+
     /// <summary>Normal force of each strip at the last first-stage evaluation (structure input).</summary>
     public ReadOnlySpan<double> StripNormalForces => _stripNormalForce;
     public ReadOnlySpan<double> StripSpanCoordinates => _spanCoord;
     public ReadOnlySpan<bool> StripIsLeft => _left;
+
+    /// <summary>
+    /// Snaps every lagged aerodynamic state (downwash transport lag, separation, spoiler response) onto
+    /// its current target, i.e. the quasi-steady solution at the last evaluated flow. Used by trim
+    /// solvers and derivative extraction, never by the time loop. Call after <c>BeginStep</c>; repeat
+    /// together with a load evaluation until converged (the targets depend on the loads).
+    /// </summary>
+    public void SettleLaggedStates()
+    {
+        _epsilon = _epsilonTarget;
+        for (int i = 0; i < _devices.Count; i++)
+        {
+            ReadDeviceTargets(i, out double left, out double right);
+            _deviceLeft[i] = left;
+            _deviceRight[i] = right;
+        }
+        if (!_alphaRecorded)
+            return;
+        double h = _def.Airfoil.ReattachmentHysteresis * MathUtil.DegToRad;
+        double width = _def.Airfoil.StallWidth * MathUtil.DegToRad;
+        for (int s = 0; s < _sep.Length; s++)
+        {
+            for (int k = 0; k < 8; k++)
+                _sep[s] = AirfoilModel.StaticSeparation(_alphaRec[s], _alphaStall[s] - h * _sep[s], _alphaStallNeg[s] + h * _sep[s], width);
+            _sepTarget[s] = _sep[s];
+            _alphaPrev[s] = _alphaRec[s];
+        }
+        _alphaPrevValid = true;
+    }
 
     internal void ResolveDownwashSource(IEnumerable<FlightComponent> components)
     {
@@ -155,13 +303,20 @@ public sealed class AeroSurfaceComponent : FlightComponent
         }
         _deviceLeft = new double[_devices.Count];
         _deviceRight = new double[_devices.Count];
+        _deviceEffectiveness = _devices.Select(d => d.Def.Effectiveness).ToArray();
+        _deviceLag = _devices.Select(d => d.Def.TimeConstant ?? (d.Def.Kind == "spoiler" ? DefaultSpoilerTimeConstant : 0)).ToArray();
         _fowlerSchedules = _devices.Select(d => d.Def.FowlerSchedule is { Count: >= 2 } fs
             ? new LookupTable1D(fs.Select(k => k[0]).ToArray(), fs.Select(k => k[1]).ToArray())
+            : null).ToArray();
+        _deflectionSchedules = _devices.Select(d => d.Def.DeflectionSchedule is { Count: >= 2 } ds
+            ? new LookupTable1D(ds.Select(k => k[0]).ToArray(), ds.Select(k => k[1]).ToArray())
             : null).ToArray();
         AssignDevices();
         _outLift = bus.Register($"aero.{Name}.lift_n", "N", 0, Name);
         _outCl = bus.Register($"aero.{Name}.cl", "", 0, Name);
         _outStall = bus.Register($"aero.{Name}.stalled", "ratio", 0, Name, "Fraction of strips with separated flow");
+        _outSeparation = bus.Register($"aero.{Name}.separation", "ratio", 0, Name, "Area-weighted flow separation (0 attached, 1 separated)");
+        _outBuffet = bus.Register($"aero.{Name}.buffet", "ratio", 0, Name, "Buffet intensity from separated flow (cueing, sound, shaker)");
         _outLiftG = bus.Register($"aero.{Name}.lift_g", "g", 0, Name, "Lift as a load factor");
         if (_def.Mirror)
         {
@@ -170,14 +325,22 @@ public sealed class AeroSurfaceComponent : FlightComponent
         }
     }
 
+    private void ReadDeviceTargets(int i, out double left, out double right)
+    {
+        var (d, l, r) = _devices[i];
+        double scale = d.Kind == "slat" ? d.Scale / 100.0 : d.Scale * MathUtil.DegToRad;
+        right = _bus[r] * scale;
+        left = l.IsValid ? _bus[l] * scale : right;
+    }
+
     public override void PreStep(StepContext env, in RigidBodyState state)
     {
+        double dt = env.Dt;
         for (int i = 0; i < _devices.Count; i++)
         {
-            var (d, l, r) = _devices[i];
-            double scale = d.Kind == "slat" ? d.Scale / 100.0 : d.Scale * MathUtil.DegToRad;
-            _deviceRight[i] = _bus[r] * scale;
-            _deviceLeft[i] = l.IsValid ? _bus[l] * scale : _deviceRight[i];
+            ReadDeviceTargets(i, out double left, out double right);
+            _deviceRight[i] = MathUtil.FirstOrderLag(_deviceRight[i], right, _deviceLag[i], dt);
+            _deviceLeft[i] = MathUtil.FirstOrderLag(_deviceLeft[i], left, _deviceLag[i], dt);
         }
 
         // Ground effect (Wieselsberger/McCormick): reduces induced drag and raises the lift slope.
@@ -189,17 +352,42 @@ public sealed class AeroSurfaceComponent : FlightComponent
             phi = x * x / (1 + x * x);
         }
         double arEffective = Math.Min(_aspectRatio / Math.Max(phi, 0.25), 4 * _aspectRatio);
-        _finiteSlope = AirfoilModel.FiniteSpanSlope(_def.Airfoil.LiftSlope, arEffective);
+        _finiteSlope = AirfoilModel.SweptWingSlope(_def.Airfoil.LiftSlope, arEffective, _tanSqHalfChordSweep) / _sweepSlopeFactor;
         _inducedFactor = phi / (Math.PI * _def.OswaldEfficiency * _aspectRatio);
 
-        // Downwash with transport lag (the source of the classic Cmα̇ damping).
+        // Downwash with transport lag (the source of the classic Cmα̇ damping); near the ground the image
+        // of the wing's vortex system induces upwash at the tail (nose-down ground-effect pitching moment).
         if (_downwashSource is not null)
         {
+            var dw = _def.Downwash!;
             double speed = Math.Max(env.TrueAirspeed, 1.0);
             double distance = Math.Abs(_downwashSource.Centroid.X - _centroid.X);
-            _epsilonTarget = _def.Downwash!.Factor * 2 * _downwashSource.LiftCoefficient / (Math.PI * _downwashSource.AspectRatioValue) * phi;
+            double wakeAr = dw.AspectRatio ?? _downwashSource.GeometricAspectRatio;
+            double ground = GroundDownwashRatio(env, state, _downwashSource, distance);
+            _epsilonTarget = dw.Factor * 2 * _downwashSource.LiftCoefficient / (Math.PI * wakeAr) * ground;
             _downwashLag = distance / speed;
-            _epsilon = MathUtil.FirstOrderLag(_epsilon, _epsilonTarget, _downwashLag, env.Dt);
+            _epsilon = MathUtil.FirstOrderLag(_epsilon, _epsilonTarget, _downwashLag, dt);
+        }
+
+        // Separation state (Goman–Khrabrov): τ₁·ḟ + f = f₀(α − τ₂·α̇), with the stall angle lowered by the
+        // reattachment hysteresis while the strip is separated.
+        if (_alphaRecorded)
+        {
+            var foil = _def.Airfoil;
+            double v = Math.Max(env.TrueAirspeed, 5.0);
+            double hyst = foil.ReattachmentHysteresis * MathUtil.DegToRad;
+            double width = foil.StallWidth * MathUtil.DegToRad;
+            for (int s = 0; s < _sep.Length; s++)
+            {
+                double transit = _streamChord[s] / v;
+                double alphaDot = _alphaPrevValid ? Math.Clamp((_alphaRec[s] - _alphaPrev[s]) / dt, -3, 3) : 0;
+                double alphaEff = _alphaRec[s] - foil.SeparationDelay * transit * alphaDot;
+                double target = AirfoilModel.StaticSeparation(alphaEff, _alphaStall[s] - hyst * _sep[s], _alphaStallNeg[s] + hyst * _sep[s], width);
+                _sepTarget[s] = target;
+                _sep[s] = MathUtil.FirstOrderLag(_sep[s], target, Math.Clamp(foil.SeparationLag * transit, dt, 3.0), dt);
+                _alphaPrev[s] = _alphaRec[s];
+            }
+            _alphaPrevValid = true;
         }
     }
 
@@ -211,37 +399,96 @@ public sealed class AeroSurfaceComponent : FlightComponent
         double freeSpeed = ctx.AirVelocityBody.Length;
         double qFree = 0.5 * rho * freeSpeed * freeSpeed;
         double mach = freeSpeed * invSound;
-        double liftL = 0, liftR = 0, normalSum = 0;
-        int stalled = 0;
+        double clMaxFactor = _clMaxMach?.Evaluate(mach) ?? 1.0;
+        double eta = _def.DynamicPressureRatio;
+        if (_def.ElasticEffectiveness is { } elastic && elastic.Ratio < 1)
+            eta /= 1 + (1 / elastic.Ratio - 1) * qFree / elastic.DynamicPressure;
+        for (int d = 0; d < _devices.Count; d++)
+        {
+            var def = _devices[d].Def;
+            _deviceEffectiveness[d] = def.ElasticEffectiveness is { Ratio: < 1 } de
+                ? def.Effectiveness / (1 + (1 / de.Ratio - 1) * qFree / de.DynamicPressure)
+                : def.Effectiveness;
+        }
 
-        var force = Vec3d.Zero;
-        var moment = Vec3d.Zero;
+        // Pass 1: section coefficients of every strip.
         for (int i = 0; i < _pos.Length; i++)
         {
             var r = ctx.FromCg(_pos[i]);
             var v = ctx.AirVelocityBody + Vec3d.Cross(ctx.AngularRateBody, r);
             if (_epsilon != 0)
                 v += _up[i] * (freeSpeed * _epsilon);
+            if (_def.Body is { } body)
+                v -= BodySidewash(body, _pos[i], v.Y);
 
             var span = _span[i];
             var vp = v - span * Vec3d.Dot(v, span);
             double vp2 = vp.LengthSquared;
-            if (vp2 < 1e-4)
+            _sR[i] = r;
+            _sVp[i] = vp;
+            _sValid[i] = vp2 >= 1e-4;
+            if (!_sValid[i])
                 continue;
-            double vpLen = Math.Sqrt(vp2);
 
             var dev = DevicesFor(i);
             double incidence = _incidence[i] + (_incDevice[i] >= 0 ? DeviceValue(_incDevice[i], i) : 0);
             double alpha = Math.Atan2(-Vec3d.Dot(vp, _up[i]), Vec3d.Dot(vp, _chord[i])) + incidence;
 
-            var c = AirfoilModel.Evaluate(_def.Airfoil, alpha, mach, _finiteSlope, _liftDist[i], _sweepCos[i], _inducedFactor, dev);
-            double qa = 0.5 * rho * vp2 * _area[i];
+            var c = AirfoilModel.Evaluate(_def.Airfoil, alpha, mach, _finiteSlope, _liftDist[i], _sweepCos[i], _inducedFactor,
+                clMaxFactor, _sep[i], dev);
+            _sCl[i] = c.Cl;
+            _sCd[i] = c.Cd;
+            _sCm[i] = c.Cm;
+            _sStalled[i] = c.Stalled;
+            _sQa[i] = 0.5 * rho * vp2 * _area[i] * eta;
+
+            if (isFirstStage)
+            {
+                _alphaRec[i] = alpha;
+                _alphaStall[i] = c.AlphaStall;
+                _alphaStallNeg[i] = c.AlphaStallNegative;
+            }
+        }
+        if (isFirstStage)
+            _alphaRecorded = true;
+
+        // Pass 2: lifting-line reduction of the antisymmetric part of the loading (mode n = 2 of an
+        // elliptic wing: a₂/a₁ = (1 + a₀/πA)/(1 + 2a₀/πA), Prandtl lifting-line theory).
+        if (_def.Mirror && _def.AntisymmetricCorrection)
+        {
+            double k = _def.Airfoil.LiftSlope / (Math.PI * _aspectRatio);
+            double keep = (1 + k) / (1 + 2 * k);
+            for (int i = 0; i < _half; i++)
+            {
+                int m = i + _half;
+                if (!_sValid[i] || !_sValid[m])
+                    continue;
+                // Antisymmetric part of the section loading (per unit free-stream pressure).
+                double li = _sCl[i] * _sQa[i], lm = _sCl[m] * _sQa[m];
+                double anti = 0.5 * (li - lm) * (1 - keep);
+                _sCl[i] -= anti / _sQa[i];
+                _sCl[m] += anti / _sQa[m];
+            }
+        }
+
+        double liftL = 0, liftR = 0, normalSum = 0, sepSum = 0, areaSum = 0;
+        int stalled = 0;
+        var force = Vec3d.Zero;
+        var moment = Vec3d.Zero;
+        for (int i = 0; i < _pos.Length; i++)
+        {
+            if (!_sValid[i])
+                continue;
+            var vp = _sVp[i];
+            double vpLen = vp.Length;
+            var span = _span[i];
+            double qa = _sQa[i];
             var liftDir = Vec3d.Cross(span, vp) / vpLen;
             var dragDir = vp * (-1.0 / vpLen);
-            var f = liftDir * (qa * c.Cl) + dragDir * (qa * c.Cd);
+            var f = liftDir * (qa * _sCl[i]) + dragDir * (qa * _sCd[i]);
 
             force += f;
-            moment += Vec3d.Cross(r, f) + span * (qa * _chordLength[i] * c.Cm);
+            moment += Vec3d.Cross(_sR[i], f) + span * (qa * _chordLength[i] * _sCm[i]);
 
             if (isFirstStage)
             {
@@ -249,7 +496,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 _stripNormalForce[i] = normal;
                 normalSum += normal;
                 if (_left[i]) liftL += normal; else liftR += normal;
-                if (c.Stalled) stalled++;
+                if (_sStalled[i]) stalled++;
+                sepSum += _sep[i] * _area[i];
+                areaSum += _area[i];
             }
         }
 
@@ -261,8 +510,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
             _lift = normalSum;
             _liftLeft = liftL;
             _liftRight = liftR;
-            _cl = qFree > 1.0 ? normalSum / (qFree * _areaTotal) : 0;
+            _cl = qFree > 1.0 ? normalSum / (qFree * _areaTotal * eta) : 0;
             _stalledFraction = _pos.Length > 0 ? stalled / (double)_pos.Length : 0;
+            _separationMean = areaSum > 0 ? sepSum / areaSum : 0;
         }
     }
 
@@ -271,6 +521,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
         _bus[_outLift] = _lift;
         _bus[_outCl] = _cl;
         _bus[_outStall] = _stalledFraction;
+        _bus[_outSeparation] = _separationMean;
+        // Buffet is felt from the first few percent of separated area and saturates around a quarter.
+        _bus[_outBuffet] = MathUtil.Clamp01((_separationMean - 0.02) / 0.2);
         _bus[_outLiftG] = _lift / (env.Mass * Core.Units.Units.StandardGravity);
         if (_def.Mirror)
         {
@@ -283,13 +536,18 @@ public sealed class AeroSurfaceComponent : FlightComponent
 
     private DeviceState DevicesFor(int i)
     {
-        var s = new DeviceState { FlapChordFraction = 0.25 };
+        var s = new DeviceState { FlapChordFraction = 0.25, FlapEffectiveness = 1, SpoilerEffectiveness = 1 };
         if (_teDevice[i] >= 0)
         {
             var d = _devices[_teDevice[i]].Def;
             double delta = DeviceValue(_teDevice[i], i);
-            s.Flap = delta;
+            s.Flap = _deflectionSchedules[_teDevice[i]] is { } deflection
+                ? deflection.Evaluate(delta * MathUtil.RadToDeg) * MathUtil.DegToRad
+                : delta;
             s.FlapChordFraction = d.ChordFraction;
+            // A trailing-edge control works through its hinge line: ΔCL ∝ τ·δ·cosΛ_HL (DATCOM 6.1.4.1), while
+            // the strip applies its quarter-chord sweep; correct by the ratio.
+            s.FlapEffectiveness = _deviceEffectiveness[_teDevice[i]] * _hingeRatio[i];
             s.PlainFlap = d.Kind == "plain";
             if (d.FowlerExtension > 0)
             {
@@ -300,7 +558,10 @@ public sealed class AeroSurfaceComponent : FlightComponent
             }
         }
         if (_spoiler[i] >= 0)
+        {
             s.Spoiler = DeviceValue(_spoiler[i], i);
+            s.SpoilerEffectiveness = _deviceEffectiveness[_spoiler[i]];
+        }
         if (_leDevice[i] >= 0)
         {
             s.LeadingEdge = Math.Clamp(DeviceValue(_leDevice[i], i), 0, 1);
@@ -309,11 +570,76 @@ public sealed class AeroSurfaceComponent : FlightComponent
         return s;
     }
 
-    private double HeightOfCentroid(StepContext env, in RigidBodyState state)
+    /// <summary>
+    /// Perturbation air velocity (body y/z) at <paramref name="p"/> from the sideslip cross-flow around a
+    /// circular fuselage: a 2D doublet, (u − iv) = −Ū·R²/ζ² with ζ the position relative to the body axis.
+    /// Only the lateral cross-flow is used — the α up-wash is already part of the gross-wing lift slope.
+    /// </summary>
+    private static Vec3d BodySidewash(BodyCrossflowDefinition body, Vec3d p, double bodyVelocityY)
     {
-        var offsetEcef = state.BodyToEcef.Rotate(_centroid - env.Cg);
+        double y = p.Y, z = p.Z - body.AxisZ;
+        double r2 = y * y + z * z;
+        double rr = body.Radius * body.Radius;
+        if (r2 < rr * 1.0201)
+            return Vec3d.Zero; // inside the fuselage: the carry-through structure sees no cross-flow
+        double uy = -bodyVelocityY; // air relative to the body
+        // 1/ζ² = conj(ζ²)/|ζ²|², ζ² = (y² − z²) + i·2yz.
+        double re = y * y - z * z, im = 2 * y * z, mag = re * re + im * im;
+        double pr = -uy * rr * re / mag, pi = uy * rr * im / mag; // p = −U·R²/ζ²
+        return new Vec3d(0, pr, -pi);
+    }
+
+    private double HeightOfCentroid(StepContext env, in RigidBodyState state) => HeightOf(_centroid, env, state);
+
+    private static double HeightOf(Vec3d datumPoint, StepContext env, in RigidBodyState state)
+    {
+        var offsetEcef = state.BodyToEcef.Rotate(datumPoint - env.Cg);
         var offsetNed = env.NedToEcef.InverseRotate(offsetEcef);
         return env.HeightAboveGround - offsetNed.Z;
+    }
+
+    /// <summary>
+    /// Ratio of the downwash at this surface with the ground present to the free-air value. The source
+    /// wing is a horseshoe vortex of semi-span πb/8 (elliptic loading); the ground is modelled by its
+    /// mirror image with opposite circulation, whose upwash at the tail cancels part of the downwash
+    /// (doc 01 §2.3.9; ESDU 72023 uses the same image construction).
+    /// </summary>
+    private double GroundDownwashRatio(StepContext env, in RigidBodyState state, AeroSurfaceComponent source, double distance)
+    {
+        double hw = HeightOf(source.Centroid, env, state);
+        double ht = HeightOf(_centroid, env, state);
+        if (hw <= 0 || hw > 3 * source.Span)
+            return 1.0;
+        double s = Math.PI * source.Span / 8;
+        var tail = new Vec3d(distance, 0, ht - hw); // x aft, z up, origin at the bound vortex
+        double free = HorseshoeUpwash(tail, s, 0);
+        double withImage = free - (_def.Downwash?.GroundImageFactor ?? 1.0) * HorseshoeUpwash(tail, s, -2 * hw);
+        return Math.Abs(free) > 1e-9 ? Math.Clamp(withImage / free, 0, 1) : 1.0;
+    }
+
+    /// <summary>Vertical (z-up) velocity per unit circulation induced at <paramref name="p"/> by a horseshoe vortex in the plane z = <paramref name="z0"/>.</summary>
+    private static double HorseshoeUpwash(Vec3d p, double s, double z0)
+    {
+        const double far = 5000;
+        var a = new Vec3d(far, -s, z0);
+        var b = new Vec3d(0, -s, z0);
+        var c = new Vec3d(0, s, z0);
+        var d = new Vec3d(far, s, z0);
+        return (Segment(p, a, b) + Segment(p, b, c) + Segment(p, c, d)).Z;
+    }
+
+    /// <summary>Biot–Savart velocity of a straight vortex segment a→b of unit circulation at p.</summary>
+    private static Vec3d Segment(Vec3d p, Vec3d a, Vec3d b)
+    {
+        var r1 = p - a;
+        var r2 = p - b;
+        var cross = Vec3d.Cross(r1, r2);
+        double c2 = cross.LengthSquared;
+        if (c2 < 1e-12)
+            return Vec3d.Zero;
+        var r0 = b - a;
+        double k = Vec3d.Dot(r0, r1 / r1.Length - r2 / r2.Length) / (4 * Math.PI * c2);
+        return cross * k;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -331,8 +657,11 @@ public sealed class AeroSurfaceComponent : FlightComponent
         var up = new List<Vec3d>();
         var area = new List<double>();
         var chordLen = new List<double>();
+        var sweepCos = new List<double>();
+        var hingeRatio = new List<double>();
         var inc = new List<double>();
         var spanCoord = new List<double>();
+        double tanSqWeighted = 0, panelAreaSum = 0;
 
         for (int k = 0; k + 1 < sections.Count; k++)
         {
@@ -345,6 +674,26 @@ public sealed class AeroSurfaceComponent : FlightComponent
             double panelSpan = (qcB - qcA).Length;
             int n = Math.Max(1, (int)Math.Ceiling(panelSpan / _def.StripLength));
             var spanOut = (qcB - qcA).Normalized();
+            double cosSweep = Math.Sqrt(Math.Max(1e-6, 1 - spanOut.X * spanOut.X));
+            // Typical control hinge line at ~72 % chord.
+            var hlA = leA - new Vec3d(a.Chord * 0.72, 0, 0);
+            var hlB = leB - new Vec3d(b.Chord * 0.72, 0, 0);
+            var hlDir = (hlB - hlA).Normalized();
+            double cosHinge = Math.Sqrt(Math.Max(1e-6, 1 - hlDir.X * hlDir.X));
+
+            // Half-chord sweep for the DATCOM lift slope, measured in the surface plane.
+            var hcA = leA - new Vec3d(a.Chord * 0.5, 0, 0);
+            var hcB = leB - new Vec3d(b.Chord * 0.5, 0, 0);
+            var hc = hcB - hcA;
+            double lateral = Math.Sqrt(hc.Y * hc.Y + hc.Z * hc.Z);
+            double panelArea = 0.5 * (a.Chord + b.Chord) * lateral;
+            if (lateral > 1e-6)
+            {
+                double tanHalf = hc.X / lateral;
+                tanSqWeighted += tanHalf * tanHalf * panelArea;
+                panelAreaSum += panelArea;
+            }
+
             for (int j = 0; j < n; j++)
             {
                 double t0 = j / (double)n, t1 = (j + 1) / (double)n, tm = 0.5 * (t0 + t1);
@@ -356,23 +705,29 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 pos.Add(Vec3d.Lerp(p0, p1, 0.5));
                 chord.Add(chordN);
                 up.Add(normal);
-                area.Add(c * (p1 - p0).Length);
+                // Simple sweep theory works in the plane normal to the span axis: the strip's chord there
+                // is c·cosΛ, so its area is c·cosΛ·length (the true surface area, not c·length).
+                area.Add(c * cosSweep * (p1 - p0).Length);
                 chordLen.Add(c);
+                sweepCos.Add(cosSweep);
+                hingeRatio.Add(cosHinge / cosSweep);
                 inc.Add(MathUtil.Lerp(a.Incidence, b.Incidence, tm) * MathUtil.DegToRad);
                 var mid = Vec3d.Lerp(p0, p1, 0.5);
                 spanCoord.Add(vertical ? -mid.Z : Math.Abs(mid.Y));
             }
         }
+        _tanSqHalfChordSweep = panelAreaSum > 0 ? tanSqWeighted / panelAreaSum : 0;
 
         int half = pos.Count;
+        _half = _def.Mirror ? half : 0;
         _areaTotal = area.Sum() * (_def.Mirror ? 2 : 1);
         var rootQc = Vec(sections[0].Le) - new Vec3d(sections[0].Chord * 0.25, 0, 0);
         var tipQc = Vec(sections[^1].Le) - new Vec3d(sections[^1].Chord * 0.25, 0, 0);
         double semiSpan = vertical ? Math.Abs(tipQc.Z - rootQc.Z) : Math.Abs(tipQc.Y - rootQc.Y);
         // Mirrored surfaces span both sides; a single fin acts like half a wing reflected in the fuselage.
         _spanTotal = _def.Mirror ? 2 * (Math.Abs(tipQc.Y)) : 2 * semiSpan;
-        double geometricAr = _spanTotal * _spanTotal / (_def.Mirror ? _areaTotal : 2 * _areaTotal);
-        _aspectRatio = _def.AspectRatio ?? geometricAr;
+        _geometricAspectRatio = _spanTotal * _spanTotal / (_def.Mirror ? _areaTotal : 2 * _areaTotal);
+        _aspectRatio = _def.AspectRatio ?? _geometricAspectRatio;
 
         // Schrenk lift distribution: average of planform and elliptic chord, normalised to unit mean.
         var dist = new double[half];
@@ -391,6 +746,20 @@ public sealed class AeroSurfaceComponent : FlightComponent
         for (int i = 0; i < half; i++)
             dist[i] *= plain / weighted;
 
+        if (_def.BodyHalfWidth is { } halfWidth && !vertical)
+            ApplyBodyCarryOver(halfWidth, tipCoord, area, sweepCos, spanCoord, dist);
+
+        // Each strip's lift slope is effectively a·cosΛ (simple sweep theory); normalise so the surface as
+        // a whole matches the DATCOM swept-wing slope.
+        double cosWeighted = 0, distWeighted = 0;
+        for (int i = 0; i < half; i++)
+        {
+            cosWeighted += area[i] * dist[i] * sweepCos[i];
+            distWeighted += area[i] * dist[i];
+        }
+        _sweepSlopeFactor = cosWeighted / distWeighted;
+        _finiteSlope = AirfoilModel.SweptWingSlope(_def.Airfoil.LiftSlope, _aspectRatio, _tanSqHalfChordSweep) / _sweepSlopeFactor;
+
         int count = _def.Mirror ? 2 * half : half;
         _pos = new Vec3d[count];
         _chord = new Vec3d[count];
@@ -398,12 +767,28 @@ public sealed class AeroSurfaceComponent : FlightComponent
         _span = new Vec3d[count];
         _area = new double[count];
         _chordLength = new double[count];
+        _streamChord = new double[count];
         _incidence = new double[count];
         _sweepCos = new double[count];
+        _hingeRatio = new double[count];
         _liftDist = new double[count];
         _spanCoord = new double[count];
         _left = new bool[count];
         _stripNormalForce = new double[count];
+        _sep = new double[count];
+        _sepTarget = new double[count];
+        _alphaRec = new double[count];
+        _alphaPrev = new double[count];
+        _alphaStall = new double[count];
+        _alphaStallNeg = new double[count];
+        _sCl = new double[count];
+        _sCd = new double[count];
+        _sCm = new double[count];
+        _sQa = new double[count];
+        _sValid = new bool[count];
+        _sStalled = new bool[count];
+        _sR = new Vec3d[count];
+        _sVp = new Vec3d[count];
         for (int s = 0; s < count; s++)
         {
             int i = s % half;
@@ -414,9 +799,11 @@ public sealed class AeroSurfaceComponent : FlightComponent
             _up[s] = left ? Mirror(up[i]) : up[i];
             _span[s] = Vec3d.Cross(_chord[s], _up[s]);
             _area[s] = area[i];
-            _chordLength[s] = chordLen[i];
+            _chordLength[s] = chordLen[i] * sweepCos[i];
+            _streamChord[s] = chordLen[i];
             _incidence[s] = inc[i];
-            _sweepCos[s] = Math.Sqrt(Math.Max(0, 1 - _span[s].X * _span[s].X));
+            _sweepCos[s] = sweepCos[i];
+            _hingeRatio[s] = hingeRatio[i];
             _liftDist[s] = dist[i];
             _spanCoord[s] = spanCoord[i];
             _left[s] = left;
@@ -430,6 +817,42 @@ public sealed class AeroSurfaceComponent : FlightComponent
             total += _area[s];
         }
         _centroid = centroid / total;
+    }
+
+    /// <summary>
+    /// Rescales the Schrenk loading so the covered strips carry K_B(W)/(K_W(B) + K_B(W)) of the
+    /// α-lift, keeping the total unchanged.
+    /// </summary>
+    private static void ApplyBodyCarryOver(double halfWidth, double semiSpan, List<double> area, List<double> sweepCos,
+        List<double> spanCoord, double[] dist)
+    {
+        double t = Math.Clamp(halfWidth / Math.Max(semiSpan, 1e-3), 0.0, 0.8);
+        double kwb = WingInPresenceOfBody(t);
+        double kbw = (1 + t) * (1 + t) - kwb; // slender-body total (1 + d/b)²
+        double coveredShare = kbw / (kwb + kbw);
+        double covered = 0, exposed = 0;
+        for (int i = 0; i < dist.Length; i++)
+        {
+            double w = area[i] * dist[i] * sweepCos[i];
+            if (spanCoord[i] < halfWidth) covered += w; else exposed += w;
+        }
+        if (covered <= 0 || exposed <= 0)
+            return;
+        double total = covered + exposed;
+        double coveredScale = coveredShare * total / covered;
+        double exposedScale = (1 - coveredShare) * total / exposed;
+        for (int i = 0; i < dist.Length; i++)
+            dist[i] *= spanCoord[i] < halfWidth ? coveredScale : exposedScale;
+    }
+
+    /// <summary>K_W(B) of slender-body theory for body radius / wing semi-span τ (NACA TR-1307).</summary>
+    private static double WingInPresenceOfBody(double t)
+    {
+        if (t < 1e-6)
+            return 1.0;
+        double inv = 1 / t - t;
+        double num = (1 + t * t * t * t) * (0.5 * Math.Atan(0.5 * inv) + Math.PI / 4) - t * t * (inv + 2 * Math.Atan(t));
+        return 2 / Math.PI * num / ((1 - t) * (1 - t));
     }
 
     private void AssignDevices()

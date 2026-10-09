@@ -63,13 +63,50 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
         Assert.True(_sim["airdata.vs_fpm"] > 500, "should be climbing after liftoff");
     }
 
-    [Fact(Skip = "Calibration pending: the whole-aircraft lift slope (~6.9/rad vs ~5.5) and pitch stiffness " +
-                 "(Cmα ≈ −3.0/rad vs −1.0…−1.6) are too high, so the aircraft lifts off at ~5° instead of the FCTM ~8°. " +
-                 "See docs/research/01-aerodinamica-dinamica-de-voo.md (P0).")]
+    /// <summary>
+    /// FCTM take-off: flaps 5, ~67 t, rotation at 2–3°/s from VR ≈ 145 kt. The 737-800/MAX 8 lifts off at
+    /// ~8.0° (FCTM liftoff attitude table, doc 02 §3.8) with tail clearance (tail strike at 11°).
+    /// Liftoff = both main gears unloaded and the aircraft climbing (the oleos extend before the wheels
+    /// actually leave the runway).
+    /// </summary>
+    [Fact]
     public void TakeoffLiftoffAttitudeMatchesFctm()
     {
-        // Target (FCTM, 737-800/MAX, flaps 5, ~67 t): liftoff ~8° ± 1 at ~150–153 kt with a 2–3°/s rotation.
-        Assert.Fail("not calibrated yet");
+        _sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        _sim["controls.flaps.lever"] = 3;
+        _sim["controls.parking_brake"] = 1;
+        _sim.Run(20);
+        _sim["controls.parking_brake"] = 0;
+        _sim["controls.throttle.1"] = _sim["controls.throttle.2"] = 0.97;
+        double t = 0, vrTime = -1, liftoffPitch = double.NaN, liftoffIas = 0, maxPitchOnGround = 0;
+        while (t < 80)
+        {
+            _sim.Run(0.05, () =>
+            {
+                if (vrTime >= 0)
+                    _sim.Rotate(Math.Min(15.0, 2.75 * (t - vrTime)));
+            });
+            t += 0.05;
+            if (vrTime < 0 && _sim["airdata.ias_kt"] >= 145)
+                vrTime = t;
+            bool unloaded = _sim["gear.main.L.wow"] < 0.5 && _sim["gear.main.R.wow"] < 0.5;
+            if (!unloaded)
+                maxPitchOnGround = Math.Max(maxPitchOnGround, _sim["attitude.pitch_deg"]);
+            if (vrTime >= 0 && unloaded && double.IsNaN(liftoffPitch) && _sim["airdata.vs_fpm"] > 100)
+            {
+                liftoffPitch = _sim["attitude.pitch_deg"];
+                liftoffIas = _sim["airdata.ias_kt"];
+            }
+            if (!double.IsNaN(liftoffPitch) && t > vrTime + 10)
+                break;
+        }
+        output.WriteLine($"VR at {vrTime:0.0} s; liftoff {liftoffIas:0} kt at pitch {liftoffPitch:0.0}° (max on ground {maxPitchOnGround:0.0}°); " +
+                         $"tail strike {_sim["damage.tail"]}");
+        Assert.InRange(liftoffPitch, 7.0, 9.0);   // FCTM flaps 5: 8.0° ± 1
+        // FCTM: V_LOF ≈ 150–153 kt; with full (undrated) thrust at this weight the 3 s rotation adds ~5 kt.
+        Assert.InRange(liftoffIas, 148, 162);
+        Assert.True(maxPitchOnGround < 11.0, "tail strike attitude reached on the ground");
+        Assert.Equal(0.0, _sim["damage.tail"]);
     }
 
     [Fact]
@@ -96,14 +133,17 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
                          $"column {_sim["controls.pitch"]:0.000}  alt err {(_sim["airdata.altitude_msl_m"] - alt) * Units.MetersToFeet:0} ft  " +
                          $"mass {_sim["mass.total_kg"]:0}  wing CL {_sim["aero.wing.cl"]:0.000}");
         Assert.InRange(mach, 0.77, 0.79);
-        Assert.InRange(alpha, 1.0, 4.0);
+        Assert.InRange(alpha, 2.5, 3.0);  // QRH pitch at FL350 ≈ 2.5–3.0° (doc 02 §3.8)
         Assert.InRange(n1, 76, 92);
-        Assert.InRange(ff, 1900, 2600);   // 737 MAX 8 typical cruise at ~67 t: ~2,000–2,400 kg/h
+        Assert.InRange(ff, 2000, 2300);   // 737 MAX 8 typical cruise at ~67 t (doc 02 §3.8)
     }
 
     [Theory]
-    [InlineData(0, 135, 160)]   // clean, ~67 t
-    [InlineData(7, 100, 120)]   // flaps 30
+    // Targets at 66.7 t from doc 02 §3.7 (VSR UP ≈ 157–160, F5 ≈ 129, F30 ≈ 117, F40 ≈ 113 kt), ±3–4 kt.
+    [InlineData(0, 154, 163)]   // clean
+    [InlineData(3, 125, 134)]   // flaps 5
+    [InlineData(7, 113, 121)]   // flaps 30
+    [InlineData(8, 109, 117)]   // flaps 40
     public void StallSpeed(int flapLever, double minKt, double maxKt)
     {
         var position = SimHarness.Airport with { Height = 1500 };
