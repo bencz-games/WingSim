@@ -52,6 +52,9 @@ public sealed class CommandLineOptions
     /// <summary>Seed of the procedural cloud weather map.</summary>
     public int CloudSeed { get; private set; } = 1;
 
+    /// <summary>Aerodrome lighting panel: automatic (dusk to dawn), or forced on/off (<c>--airport-lights on</c>).</summary>
+    public WingSim.World.Airports.AirportLightingMode AirportLighting { get; private set; }
+
     /// <summary>Hide the debug HUD (clean screenshots).</summary>
     public bool NoHud { get; private set; }
 
@@ -148,6 +151,14 @@ public sealed class CommandLineOptions
                         "ON" or "1" or "TRUE" => true,
                         "OFF" or "0" or "FALSE" => false,
                         _ => throw new ArgumentException($"--vsync expects on|off, got '{vsync}'."),
+                    };
+                    break;
+                case "--airport-lights":
+                    o.AirportLighting = Next().ToLowerInvariant() switch
+                    {
+                        "on" => WingSim.World.Airports.AirportLightingMode.On,
+                        "off" => WingSim.World.Airports.AirportLightingMode.Off,
+                        _ => WingSim.World.Airports.AirportLightingMode.Automatic,
                     };
                     break;
                 case "--lighting": o.Lighting = Next(); break;

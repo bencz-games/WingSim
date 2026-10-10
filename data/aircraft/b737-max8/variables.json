@@ -1,6 +1,7 @@
 [
   // Pilot / input layer. Everything below "controls." is written by the input system or the UI.
-  { "name": "controls.pitch",            "unit": "ratio",  "description": "Column, -1 push .. +1 pull" },
+  { "name": "controls.pitch",            "unit": "ratio",  "description": "Column force, -1 push .. +1 pull (about 75 lbf); position when controls.column_feel = 0" },
+  { "name": "controls.column_feel",      "unit": "bool",   "initial": 1, "description": "1: controls.pitch is the pilot's force through the elevator feel system; 0: direct column position (autopilot servo, tests)" },
   { "name": "controls.roll",             "unit": "ratio",  "description": "Wheel, -1 left .. +1 right" },
   { "name": "controls.yaw",              "unit": "ratio",  "description": "Pedals, -1 left .. +1 right" },
   { "name": "controls.flaps.lever",      "unit": "detent", "description": "0=UP 1=1 2=2 3=5 4=10 5=15 6=25 7=30 8=40" },

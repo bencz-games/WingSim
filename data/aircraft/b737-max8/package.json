@@ -14,6 +14,7 @@
     "scripts/FlightControls.cs",
     "scripts/LandingGear.cs",
     "scripts/AutoBrake.cs",
-    "scripts/ExteriorLights.cs"
+    "scripts/ExteriorLights.cs",
+    "scripts/StallWarning.cs"
   ]
 }

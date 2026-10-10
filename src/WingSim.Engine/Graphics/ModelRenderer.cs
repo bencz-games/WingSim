@@ -59,7 +59,7 @@ public sealed class ModelRenderer : IDisposable
     private readonly EffectTechnique _motionStatic, _motionSkinned;
     private readonly EffectParameter _prevWorld, _prevViewProj, _motionBones, _clipJitter, _motionSceneDepth;
     private readonly Vector4[] _motionBoneColumns = new Vector4[MaxBones * 3 * 2];
-    private readonly EffectParameter _gridAmount, _gridOrigin, _shadowViewProj;
+    private readonly EffectParameter _shadowViewProj;
     private readonly EffectParameter _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
 
@@ -91,8 +91,6 @@ public sealed class ModelRenderer : IDisposable
         _motionStatic = modelEffect.Techniques["MotionStatic"];
         _motionSkinned = modelEffect.Techniques["MotionSkinned"];
         var p = modelEffect.Parameters;
-        _gridAmount = p["GridAmount"];
-        _gridOrigin = p["GridOrigin"];
         _shadowViewProj = p["ShadowViewProj"];
         _world = p["World"];
         _viewProj = p["ViewProj"];
@@ -151,7 +149,6 @@ public sealed class ModelRenderer : IDisposable
     {
         _viewProj.SetValue(ctx.ViewProjection);
         _uniforms.Apply(ctx);
-        _gridAmount.SetValue(0f);
         _material = null; // other effects may have rebound textures and samplers since the last frame
     }
 
@@ -300,13 +297,6 @@ public sealed class ModelRenderer : IDisposable
             _motionBoneColumns[first + 3 * j + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42);
             _motionBoneColumns[first + 3 * j + 2] = new Vector4(m.M13, m.M23, m.M33, m.M43);
         }
-    }
-
-    /// <summary>Procedural ground detail for the next <see cref="DrawPrimitive"/> calls (0 disables).</summary>
-    public void SetGroundDetail(float amount, Vector3 origin)
-    {
-        _gridAmount.SetValue(amount);
-        _gridOrigin.SetValue(origin);
     }
 
     /// <summary>

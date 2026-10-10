@@ -10,10 +10,6 @@ float4x4 World;      // model space -> camera-relative render space
 float4x4 ViewProj;   // camera-relative render space -> clip
 float4x4 Bones[32];  // skin palette, model space (inverse bind * joint world)
 
-// Procedural ground detail (until the terrain renderer): world-anchored pattern so motion is visible.
-float GridAmount;     // 0 = off
-float3 GridOrigin;    // camera position modulo the pattern period (computed in double on the CPU)
-
 // Procedural geometry (ground, runway): position + normal only (VertexPositionNormalPacked).
 struct VSFlat
 {
@@ -103,29 +99,6 @@ VSOut VS_Skinned(VSSkinned i)
     return Transform(mul(i.Position, skin), mul(i.Normal, skin3), float4(mul(i.Tangent.xyz, skin3), i.Tangent.w), float4(i.Uv0, i.Uv1));
 }
 
-float Hash2(float2 p)
-{
-    return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
-}
-
-float ValueNoise(float2 p)
-{
-    float2 i = floor(p);
-    float2 f = frac(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = Hash2(i), b = Hash2(i + float2(1, 0)), c = Hash2(i + float2(0, 1)), d = Hash2(i + float2(1, 1));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-}
-
-float3 GroundDetail(float3 albedo, float3 worldPos)
-{
-    float2 p = worldPos.xz + GridOrigin.xz;
-    float n = ValueNoise(p * 0.02) * 0.5 + ValueNoise(p * 0.11) * 0.3 + ValueNoise(p * 0.6) * 0.2;
-    float2 cell = abs(frac(p / 100.0) - 0.5);
-    float gridLine = smoothstep(0.4985, 0.5, max(cell.x, cell.y)) * 0.25;
-    return albedo * lerp(0.75, 1.2, n) * (1.0 - gridLine);
-}
-
 // VFACE is +1 on the faces the rasterizer treats as front. MonoGame culls clockwise as back faces while
 // glTF fronts are counter-clockwise, so glTF front faces arrive with VFACE < 0.
 float GltfFace(float vface)
@@ -138,8 +111,6 @@ PSOut PS_Lit(VSOut i, float vface : VFACE)
     float3 v = normalize(-i.WorldPos); // camera at the origin
     Surface s = SampleSurface(i.Uv, i.Normal, i.Tangent, v, GltfFace(vface));
     AlphaTest(s.Alpha);
-    if (GridAmount > 0)
-        s.Albedo = lerp(s.Albedo, GroundDetail(s.Albedo, i.WorldPos), GridAmount);
     float3 diffuse, specular, envFresnel;
     // Geometric normal on the same side as the shading normal (SampleSurface already flipped double-sided backs).
     float3 geometric = normalize(i.Normal);

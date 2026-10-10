@@ -57,18 +57,20 @@ public sealed class FlightInput
     public static string Help =>
         "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn or +/- thrust  F1/Backspace/Shift+PgDn idle  F4/Shift+PgUp TOGA  F2 reverse (hold)\n" +
         "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  B or / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset\n" +
-        "Lights: L landing  Shift+L all exterior  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing";
+        "Lights: L landing  Shift+L all exterior  Ctrl+L airport  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing";
 
     public bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && _prev.IsKeyUp(key);
 
     public void Update(KeyboardState k, double dt)
     {
         // Keyboard is a crude input device: limited authority and a slow ramp, so holding a key gives a
-        // controlled manoeuvre instead of a full-deflection bang (joysticks get the full range).
-        _kPitch = Ramp(_kPitch, 0.5 * Axis(k, Keys.Up, Keys.Down), dt);   // Down arrow = pull (nose up)
-        _kRoll = Ramp(_kRoll, 0.6 * Axis(k, Keys.Left, Keys.Right), dt);
-        _kYaw = Ramp(_kYaw, 0.6 * Axis(k, Keys.Z, Keys.X), dt);
-        _kTiller = Ramp(_kTiller, Axis(k, Keys.OemOpenBrackets, Keys.OemCloseBrackets), dt);
+        // controlled manoeuvre instead of a full-deflection bang (joysticks get the full range). Pitch builds
+        // up slowest: a 737 is flown with a few degrees of elevator, and half travel held for 2–3 s takes it
+        // from 180 kt to the stall (tap for small corrections, hold for a firm pull).
+        _kPitch = Ramp(_kPitch, 0.5 * Axis(k, Keys.Up, Keys.Down), dt, rise: 0.25);   // Down arrow = pull (nose up)
+        _kRoll = Ramp(_kRoll, 0.6 * Axis(k, Keys.Left, Keys.Right), dt, rise: 0.8);
+        _kYaw = Ramp(_kYaw, 0.6 * Axis(k, Keys.Z, Keys.X), dt, rise: 0.8);
+        _kTiller = Ramp(_kTiller, Axis(k, Keys.OemOpenBrackets, Keys.OemCloseBrackets), dt, rise: 0.8);
 
         double pitch = _kPitch, roll = _kRoll, yaw = _kYaw;
         double? throttle = null;
@@ -78,8 +80,8 @@ public sealed class FlightInput
             // A device's throttle axis only takes over once it is actually moved, so a resting
             // gamepad trigger or an unrelated controller can never pin the thrust levers.
             bool Moved(int axis) => axis < joy.Axes.Length && axis < _lastAxes.Length && Math.Abs(joy.Axes[axis] - _lastAxes[axis]) > 300;
-            if (Math.Abs(_kRoll) < 1e-3) roll = Deadzone(joy.Axes[0] / 32768.0);
-            if (Math.Abs(_kPitch) < 1e-3) pitch = -Deadzone(joy.Axes[1] / 32768.0);
+            if (Math.Abs(_kRoll) < 1e-3) roll = Expo(Deadzone(joy.Axes[0] / 32768.0));
+            if (Math.Abs(_kPitch) < 1e-3) pitch = -Expo(Deadzone(joy.Axes[1] / 32768.0));
             if (joy.Axes.Length >= 3 && Moved(2)) throttle = (1 - joy.Axes[2] / 32768.0) * 0.5;
             if (joy.Axes.Length >= 4 && Math.Abs(_kYaw) < 1e-3) yaw = Deadzone(joy.Axes[3] / 32768.0);
             if (_lastAxes.Length != joy.Axes.Length) _lastAxes = new float[joy.Axes.Length];
@@ -141,7 +143,8 @@ public sealed class FlightInput
     /// <summary>Exterior light switches: each key toggles its group (both sides together).</summary>
     private void UpdateLights(KeyboardState k, bool shift)
     {
-        if (Pressed(k, Keys.L))
+        bool ctrl = k.IsKeyDown(Keys.LeftControl) || k.IsKeyDown(Keys.RightControl);
+        if (!ctrl && Pressed(k, Keys.L)) // Ctrl+L is the airport lighting override (game)
         {
             if (shift)
             {
@@ -193,12 +196,21 @@ public sealed class FlightInput
         (k.IsKeyDown(positive) ? 1.0 : 0.0) - (k.IsKeyDown(negative) ? 1.0 : 0.0);
 
     /// <summary>Keyboard "stick": moves towards the held direction at 2.5/s and springs back at 4/s.</summary>
-    private static double Ramp(double current, double target, double dt)
+    private static double Ramp(double current, double target, double dt, double rise)
     {
-        double rate = target == 0 ? 2.5 : 0.8;
+        // Moving towards a larger deflection uses the rise rate; centring (or reversing) is quick.
+        double rate = Math.Abs(target) > Math.Abs(current) && Math.Sign(target) != -Math.Sign(current) ? rise : 2.5;
         double step = rate * dt;
         return Math.Abs(target - current) <= step ? target : current + Math.Sign(target - current) * step;
     }
 
     private static double Deadzone(double v) => Math.Abs(v) < 0.04 ? 0 : (v - Math.Sign(v) * 0.04) / 0.96;
+
+    /// <summary>
+    /// Stick response curve: fine control near centre, full travel at the stops (x·(1−e) + x³·e, e = 0.5).
+    /// Desktop sticks have ~5 cm of throw against ~30 cm of a real control column.
+    /// </summary>
+    private static double Expo(double v) => v * (1 - StickExpo) + v * v * v * StickExpo;
+
+    private const double StickExpo = 0.5;
 }

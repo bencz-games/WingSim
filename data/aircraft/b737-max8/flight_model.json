@@ -43,14 +43,14 @@
       "airfoil": {
         "liftSlope": 6.0, "zeroLiftAlpha": -2.0, "clMax": 1.40, "clMin": -0.9,
         "cd0": 0.0080, "cdLift": 0.004, "cm0": -0.07,
-        "thickness": 0.11, "kornFactor": 0.935, "stallWidth": 4.0, "cd90": 1.9,
+        "thickness": 0.11, "kornFactor": 0.935, "stallWidth": 6.0, "cd90": 1.9,
         // CLmax falls above M ≈ 0.25 and becomes the buffet limit; calibrated (estimate) so buffet onset at
         // FL350/M0.78 leaves the ~1.3–1.5 g margin airlines plan with (doc 01 §3.9, §4.4).
         "clMaxMach": [[0.25, 1.0], [0.4, 0.92], [0.55, 0.78], [0.7, 0.62], [0.78, 0.55], [0.85, 0.48], [0.95, 0.40]],
         // Transonic aft shift of the aerodynamic centre past M_dd → Mach tuck (Mach trim from M 0.615 on the 737).
         "machTuck": 0.35, "transonicLiftLoss": 0.45,
         // Stall dynamics (Goman–Khrabrov): relaxation/delay in chord transit times, reattachment hysteresis.
-        "separationLag": 8, "separationDelay": 2, "reattachmentHysteresis": 4, "stallKnee": 0.8
+        "separationLag": 8, "separationDelay": 2, "reattachmentHysteresis": 3, "stallKnee": 0.8
       },
       "sections": [
         { "le": [-13.6, 0.0, 1.50],   "chord": 7.60, "incidence": 1.0 }, // +0.5° re-rig: cruise α 2.5–3.0° (QRH pitch, doc 02 §3.8)

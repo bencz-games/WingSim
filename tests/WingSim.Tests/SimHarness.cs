@@ -20,6 +20,9 @@ public sealed class SimHarness : IDisposable
         World = new FlatAirportWorld(Airport, fieldElevation: 0);
         World.AddRunway(new Runway("09", Airport, Math.PI / 2, 3000, 45));
         Aircraft = AircraftEntity.Create(AircraftPackage.Load(PackageDir), World, new AtmosphereModel(), new WindModel());
+        // The harness autopilot drives the column like an autopilot servo (position), not through the
+        // pilot's force feel; tests of the feel system switch it back on.
+        this["controls.column_feel"] = 0;
     }
 
     public FlatAirportWorld World { get; }

@@ -62,3 +62,29 @@ data/world/<nível>/<x>/<y>.tile   formato próprio: altura (16 bits) + materiai
 3. Aeroportos procedurais (OurAirports + OSM) com iluminação noturna.
 4. Água (oceano/lagos com ondas e reflexo), vegetação instanciada e cidades extrudadas.
 5. Pipeline mundial e distribuição dos tiles (download sob demanda).
+
+## 5. Estado atual (workstream R3: solo, pista e luzes)
+
+Enquanto o DEM e o import do OSM não existem, o aeroporto é **dados** (`WingSim.World/Airports`), não
+código de render:
+
+- `AirportLayout`: pistas (`RunwayLayout` + `RunwayEnd` com designador, ALS, PAPI, TDZ), taxiways
+  (`TaxiwaySegment`: paralela, conectores com posição de espera, ligações de pátio) e pátios. Daí saem os
+  `PavementElement` (pista, acostamentos, blast pads, taxiways, pátio) usados pelo render e pelo
+  `FlatAirportWorld` (tipo de superfície na física). `AirportLayout.Synthesize` monta um aeródromo código
+  4E plausível em volta da pista; o import do OSM/OurAirports só precisa preencher as mesmas classes.
+- `RunwayMarkings`: geometria ICAO Annex 14 (cabeceira, designador, ponto de visada, TDZ padrão A, eixo,
+  faixas laterais), rasterizada num atlas de distância com sinal (`RunwayMarkingAtlas`).
+- `AirportLightingGenerator`: luzes com posição, cor, intensidade (cd) e feixe pela Annex 14 Vol I cap. 5
+  e AC 150/5340-30 (borda com zona de cautela amarela, cabeceira/fim, eixo com código vermelho/branco,
+  TDZ, taxiway azul/verde, guard lights, PAPI de 4 unidades, ALSF-2 com flashers sequenciais).
+  `AirportLightingControl`: painel automático (anoitecer → amanhecer, passo noturno) ou forçado
+  (`--airport-lights on|off`, tecla L).
+- `GroundCurvature`: a mesma queda d²/2R para terreno, pavimento e luzes, coerente com o elipsoide da física.
+
+Render (`Engine/Graphics/Terrain`, `Engine/Graphics/Airport`, `Ground.fx`, `Pavement.fx`, `AirportLights.fx`):
+terreno polar centrado na câmera até 190 km com curvatura, cobertura procedural (lavoura, pasto, cana,
+solo vermelho, eucalipto; grama aparada com faixas de corte dentro do aeródromo) e texturas CC0 de perto;
+pavimentos com fotos CC0 de asfalto e concreto (tiling estocástico, POM, rachaduras seladas, remendos,
+juntas, depósitos de borracha nas TDZ, pista molhada); luzes como sprites fotométricos (I·T/d², feixe,
+extinção atmosférica) avaliados na GPU a partir de um buffer estático.
