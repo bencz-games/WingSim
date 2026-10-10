@@ -7,13 +7,17 @@ namespace WingSim.Engine.Input;
 /// <summary>
 /// Maps keyboard and joystick to the standard cockpit control variables. Keyboard axes ramp and
 /// self-centre like a spring-loaded stick; a connected joystick (axis 0 roll, 1 pitch, 2 throttle,
-/// 3 rudder) takes precedence for the axes it provides.
+/// 3 rudder) takes precedence for the axes it provides. What differs per type (number of thrust levers,
+/// flap detents, trim travel) comes from the package's <see cref="CockpitLayout"/>; controls a package
+/// lacks (tiller, speedbrake, reversers…) are skipped.
 /// TODO: load bindings and response curves from data/input/*.json.
 /// </summary>
 public sealed class FlightInput
 {
     private readonly VariableBus _bus;
-    private readonly VarHandle _pitch, _roll, _yaw, _tiller, _thr1, _thr2, _rev1, _rev2, _flaps, _gear, _speedbrake;
+    private readonly CockpitLayout _cockpit;
+    private readonly VarHandle[] _throttles, _reversers; // only the levers the package has
+    private readonly VarHandle _pitch, _roll, _yaw, _tiller, _flaps, _gear, _speedbrake;
     private readonly VarHandle _brakeL, _brakeR, _parking, _trim;
     private readonly VarHandle _nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing;
     private readonly VarHandle[] _allLights;
@@ -21,24 +25,25 @@ public sealed class FlightInput
     private double _kPitch, _kRoll, _kYaw, _kTiller;
     private float[] _lastAxes = [];
 
-    public FlightInput(VariableBus bus)
+    public FlightInput(VariableBus bus, CockpitLayout cockpit)
     {
+        ArgumentNullException.ThrowIfNull(bus);
+        ArgumentNullException.ThrowIfNull(cockpit);
         _bus = bus;
+        _cockpit = cockpit;
         _pitch = bus.Resolve("controls.pitch");
         _roll = bus.Resolve("controls.roll");
         _yaw = bus.Resolve("controls.yaw");
-        _tiller = bus.Resolve("controls.tiller");
-        _thr1 = bus.Resolve("controls.throttle.1");
-        _thr2 = bus.Resolve("controls.throttle.2");
-        _rev1 = bus.Resolve("controls.reverser.1");
-        _rev2 = bus.Resolve("controls.reverser.2");
-        _flaps = bus.Resolve("controls.flaps.lever");
-        _gear = bus.Resolve("controls.gear.lever");
-        _speedbrake = bus.Resolve("controls.speedbrake.lever");
-        _brakeL = bus.Resolve("controls.brakes.left");
-        _brakeR = bus.Resolve("controls.brakes.right");
-        _parking = bus.Resolve("controls.parking_brake");
-        _trim = bus.Resolve("controls.stab_trim");
+        _tiller = Optional(bus, "controls.tiller");
+        _throttles = Levers(bus, "controls.throttle.{n}", cockpit.Engines);
+        _reversers = Levers(bus, "controls.reverser.{n}", cockpit.Engines);
+        _flaps = Optional(bus, "controls.flaps.lever");
+        _gear = Optional(bus, "controls.gear.lever");
+        _speedbrake = cockpit.HasSpeedbrake ? Optional(bus, "controls.speedbrake.lever") : VarHandle.Invalid;
+        _brakeL = Optional(bus, "controls.brakes.left");
+        _brakeR = Optional(bus, "controls.brakes.right");
+        _parking = Optional(bus, "controls.parking_brake");
+        _trim = Optional(bus, "controls.stab_trim");
 
         // Exterior light switches are optional: a package without e.g. turnoff lights simply lacks them.
         _nav = Optional(bus, ExteriorLightSwitches.Nav);
@@ -57,7 +62,19 @@ public sealed class FlightInput
     public static string Help =>
         "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn or +/- thrust  F1/Backspace/Shift+PgDn idle  F4/Shift+PgUp TOGA  F2 reverse (hold)\n" +
         "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  B or / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset\n" +
-        "Lights: L landing  Shift+L all exterior  Ctrl+L airport  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing";
+        "Lights: L landing  Shift+L all exterior  Ctrl+L airport  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing   Ctrl+A next aircraft";
+
+    /// <summary>The lever variables 1..<paramref name="engines"/> that exist on the bus.</summary>
+    private static VarHandle[] Levers(VariableBus bus, string template, int engines)
+    {
+        var levers = new List<VarHandle>(engines);
+        for (int n = 1; n <= engines; n++)
+        {
+            if (bus.TryResolve(CockpitLayout.EngineVariable(template, n), out var h))
+                levers.Add(h);
+        }
+        return [.. levers];
+    }
 
     public bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && _prev.IsKeyUp(key);
 
@@ -90,10 +107,10 @@ public sealed class FlightInput
         _bus[_pitch] = pitch;
         _bus[_roll] = roll;
         _bus[_yaw] = yaw;
-        _bus[_tiller] = _kTiller;
+        Set(_tiller, _kTiller);
 
-        // Thrust levers.
-        double thr = _bus[_thr1];
+        // Thrust levers: all of them move together (the first one is the reference).
+        double thr = _throttles.Length > 0 ? _bus[_throttles[0]] : 0;
         if (k.IsKeyDown(Keys.PageUp)) thr += 0.35 * dt;
         if (k.IsKeyDown(Keys.PageDown)) thr -= 0.35 * dt;
         // Laptop keyboards often turn F1–F12 into media keys, so every F-key action has a plain-key twin:
@@ -105,37 +122,43 @@ public sealed class FlightInput
         if (Pressed(k, Keys.F4) || (shift && Pressed(k, Keys.PageUp))) thr = 0.97;
         if (throttle is { } t) thr = t;
         thr = Math.Clamp(thr, 0, 1);
-        _bus[_thr1] = thr;
-        _bus[_thr2] = thr;
+        foreach (var lever in _throttles)
+            _bus[lever] = thr;
         double reverse = k.IsKeyDown(Keys.F2) ? 1 : 0;
-        _bus[_rev1] = reverse;
-        _bus[_rev2] = reverse;
+        foreach (var lever in _reversers)
+            _bus[lever] = reverse;
 
-        if (Pressed(k, Keys.F5)) _bus[_flaps] = 0;
-        // One detent at a time: UP-1-2-5-10-15-25-30-40. F6/F7 (MSFS) or 1/2 (X-Plane; laptops often
-        // map F6/F7 to media keys).
-        if (Pressed(k, Keys.F6) || Pressed(k, Keys.D1)) _bus[_flaps] = Math.Max(0, Math.Round(_bus[_flaps]) - 1);
-        if (Pressed(k, Keys.F7) || Pressed(k, Keys.D2)) _bus[_flaps] = Math.Min(8, Math.Round(_bus[_flaps]) + 1);
-        if (Pressed(k, Keys.F8)) _bus[_flaps] = 8;
-        if (Pressed(k, Keys.G)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
+        if (_flaps.IsValid)
+        {
+            // One detent at a time over the package's detents. F6/F7 (MSFS) or 1/2 (X-Plane; laptops often
+            // map F6/F7 to media keys); F5 up, F8 the last detent.
+            if (Pressed(k, Keys.F5)) _bus[_flaps] = 0;
+            if (Pressed(k, Keys.F6) || Pressed(k, Keys.D1)) _bus[_flaps] = _cockpit.StepFlapLever(_bus[_flaps], -1);
+            if (Pressed(k, Keys.F7) || Pressed(k, Keys.D2)) _bus[_flaps] = _cockpit.StepFlapLever(_bus[_flaps], +1);
+            if (Pressed(k, Keys.F8)) _bus[_flaps] = _cockpit.FlapLeverMax;
+        }
+        if (_gear.IsValid && Pressed(k, Keys.G)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
         // Speedbrake: B on every layout (MonoGame does not expose the ABNT2 "/" key), or "/" on US layouts.
         // Cycles DOWN → FLIGHT DETENT → UP (ground) → DOWN.
-        if (Pressed(k, Keys.B) || Pressed(k, Keys.OemQuestion))
+        if (_speedbrake.IsValid && (Pressed(k, Keys.B) || Pressed(k, Keys.OemQuestion)))
             _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
 
         bool ctrl = k.IsKeyDown(Keys.LeftControl) || k.IsKeyDown(Keys.RightControl);
-        if (ctrl && Pressed(k, Keys.OemPeriod)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
+        if (_parking.IsValid && ctrl && Pressed(k, Keys.OemPeriod)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
         double brakes = !ctrl && k.IsKeyDown(Keys.OemPeriod) ? 1 : 0;
         if (brakes > 0)
-            _bus[_parking] = 0; // stepping on the brakes releases the parking brake (as in the real cockpit)
-        _bus[_brakeL] = brakes;
-        _bus[_brakeR] = brakes;
+            Set(_parking, false); // stepping on the brakes releases the parking brake (as in the real cockpit)
+        Set(_brakeL, brakes);
+        Set(_brakeR, brakes);
 
-        double trim = _bus[_trim];
-        // Main electric trim switches (the stabilizer itself moves at 0.2–0.4 units/s).
-        if (k.IsKeyDown(Keys.Home)) trim -= 0.3 * dt; // nose down
-        if (k.IsKeyDown(Keys.End)) trim += 0.3 * dt;  // nose up
-        _bus[_trim] = Math.Clamp(trim, 0, 17);
+        if (_trim.IsValid)
+        {
+            // Main electric trim switches, at the package's trim rate and stopped at its trim travel.
+            double trim = _bus[_trim];
+            if (k.IsKeyDown(Keys.Home)) trim -= _cockpit.TrimRate * dt; // nose down
+            if (k.IsKeyDown(Keys.End)) trim += _cockpit.TrimRate * dt;  // nose up
+            _bus[_trim] = Math.Clamp(trim, _cockpit.TrimMin, _cockpit.TrimMax);
+        }
 
         UpdateLights(k, shift);
     }
@@ -182,10 +205,12 @@ public sealed class FlightInput
         Set(b, !on);
     }
 
-    private void Set(VarHandle h, bool on)
+    private void Set(VarHandle h, bool on) => Set(h, on ? 1.0 : 0.0);
+
+    private void Set(VarHandle h, double value)
     {
         if (h.IsValid)
-            _bus[h] = on ? 1 : 0;
+            _bus[h] = value;
     }
 
     private static VarHandle Optional(VariableBus bus, string name) => bus.TryResolve(name, out var h) ? h : VarHandle.Invalid;

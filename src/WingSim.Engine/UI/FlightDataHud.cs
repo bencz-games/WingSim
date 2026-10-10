@@ -1,45 +1,76 @@
 using System.Globalization;
 using System.Text;
+using WingSim.Aircraft.Packages;
+using WingSim.Engine.Input;
 using WingSim.Sdk.Variables;
 
 namespace WingSim.Engine.UI;
 
 /// <summary>
-/// Text flight data readout (until the glass cockpit exists). Only reads the standard variables, so
-/// it works for any aircraft package that provides them.
+/// Text flight data readout (until the glass cockpit exists). Reads the standard variables and the package's
+/// <see cref="CockpitLayout"/> (engine instruments, flap detent names), so it works for any aircraft package:
+/// whatever a package does not publish (slats, speedbrake, trim, a stall warning) is simply left out.
+/// Composing allocates nothing.
 /// </summary>
 public sealed class FlightDataHud
 {
+    private const int ValueWidth = 5;
+
     private readonly VariableBus _bus;
+    private readonly CockpitLayout _cockpit;
     private readonly (string Name, VarHandle Handle)[] _damage;
+    private readonly EngineItem[] _engineItems;
+    private readonly VarHandle[] _n1, _throttles;
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
-    private readonly VarHandle _n1a, _n1b, _thrA, _thrB, _ffA, _ffB, _flapLever, _flap, _slat, _gearPos, _sb, _trim;
+    private readonly VarHandle _flapLever, _flap, _slat, _gearPos, _sb, _trim;
     private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
 
-    private static readonly string[] FlapNames = ["UP", "1", "2", "5", "10", "15", "25", "30", "40"];
+    /// <summary>One HUD item resolved for every engine (invalid handles where an engine lacks the variable).</summary>
+    private sealed record EngineItem(HudItem Item, VarHandle[] Handles);
 
-    public FlightDataHud(VariableBus bus)
+    public FlightDataHud(VariableBus bus, CockpitLayout cockpit)
     {
+        ArgumentNullException.ThrowIfNull(bus);
+        ArgumentNullException.ThrowIfNull(cockpit);
         _bus = bus;
+        _cockpit = cockpit;
         VarHandle R(string n) => bus.Resolve(n);
+        // Optional: packages without e.g. slats, a speedbrake or a stall warning system simply don't publish them.
+        VarHandle O(string n) => bus.TryResolve(n, out var h) ? h : VarHandle.Invalid;
         _ias = R("airdata.ias_kt"); _mach = R("airdata.mach"); _gs = R("motion.groundspeed_kt");
         _alt = R("airdata.altitude_ft"); _vs = R("airdata.vs_fpm"); _agl = R("airdata.height_agl_m");
         _hdg = R("attitude.heading_deg"); _pitch = R("attitude.pitch_deg"); _roll = R("attitude.roll_deg");
         _alpha = R("airdata.alpha_deg"); _nz = R("motion.load_factor");
-        _n1a = R("engines.1.n1_pct"); _n1b = R("engines.2.n1_pct");
-        _thrA = R("engines.1.thrust_n"); _thrB = R("engines.2.thrust_n");
-        _ffA = R("engines.1.ff_kgph"); _ffB = R("engines.2.ff_kgph");
-        _flapLever = R("controls.flaps.lever"); _flap = R("surfaces.flap.L.deg"); _slat = R("surfaces.slat.L.pct");
-        _gearPos = R("gear.position"); _sb = R("controls.speedbrake.lever"); _trim = R("controls.stab_trim");
-        _parking = R("controls.parking_brake"); _brake = R("controls.brakes.left");
-        _fuel = R("fuel.total_kg"); _mass = R("mass.total_kg"); _crash = R("damage.crashed");
-        _wowL = R("gear.main.L.wow"); _wowR = R("gear.main.R.wow"); _wowN = R("gear.nose.wow");
-        // Optional: packages without a stall warning system simply don't publish it.
-        _stall = bus.TryResolve("warnings.stall", out var stall) ? stall : VarHandle.Invalid;
-        _toConfig = bus.TryResolve("warnings.takeoff_config", out var toConfig) ? toConfig : VarHandle.Invalid;
-        _toReason = bus.TryResolve("warnings.takeoff_config_reason", out var toReason) ? toReason : VarHandle.Invalid;
+        _fuel = R("fuel.total_kg"); _mass = R("mass.total_kg");
+        _flapLever = O("controls.flaps.lever"); _flap = O("surfaces.flap.L.deg"); _slat = O("surfaces.slat.L.pct");
+        _gearPos = O("gear.position"); _sb = cockpit.HasSpeedbrake ? O("controls.speedbrake.lever") : VarHandle.Invalid;
+        _trim = O("controls.stab_trim");
+        _parking = O("controls.parking_brake"); _brake = O("controls.brakes.left"); _crash = O("damage.crashed");
+        _wowL = O("gear.main.L.wow"); _wowR = O("gear.main.R.wow"); _wowN = O("gear.nose.wow");
+        _stall = O("warnings.stall");
+        _toConfig = O("warnings.takeoff_config");
+        _toReason = O("warnings.takeoff_config_reason");
+
+        var items = new List<EngineItem>();
+        foreach (var item in cockpit.Hud)
+        {
+            var handles = Engines(item.Var);
+            if (Array.Exists(handles, h => h.IsValid))
+                items.Add(new EngineItem(item, handles));
+        }
+        _engineItems = [.. items];
+        _n1 = Engines("engines.{n}.n1_pct");
+        _throttles = Engines("controls.throttle.{n}");
         _damage = bus.Variables.Where(v => v.Name.StartsWith("damage.", StringComparison.Ordinal) && v.Name != "damage.crashed" && v.Unit == "bool")
             .Select(v => (v.Name["damage.".Length..].ToUpperInvariant(), bus.Resolve(v.Name))).ToArray();
+
+        VarHandle[] Engines(string template)
+        {
+            var handles = new VarHandle[cockpit.Engines];
+            for (int n = 0; n < handles.Length; n++)
+                handles[n] = O(CockpitLayout.EngineVariable(template, n + 1));
+            return handles;
+        }
     }
 
     /// <summary>Rounds for display and removes negative zero ("-0.0" → "0.0").</summary>
@@ -47,29 +78,129 @@ public sealed class FlightDataHud
 
     public void Compose(StringBuilder t)
     {
+        ArgumentNullException.ThrowIfNull(t);
         var c = CultureInfo.InvariantCulture;
-        double gear = _bus[_gearPos];
-        string gearText = gear >= 0.999 ? "DOWN" : gear <= 0.001 ? "UP" : "TRANSIT";
-        int detent = (int)Math.Clamp(Math.Round(_bus[_flapLever]), 0, 8);
-        string wow = $"{(_bus[_wowL] > 0.5 ? "L" : "-")}{(_bus[_wowN] > 0.5 ? "N" : "-")}{(_bus[_wowR] > 0.5 ? "R" : "-")}";
 
-        t.Append(c, $"IAS {_bus[_ias],5:0} kt   M {_bus[_mach]:0.000}   GS {_bus[_gs],4:0} kt      ");
+        // Values without a field width go through AppendNumber: the interpolated StringBuilder handler allocates
+        // a string for those (measured), while aligned holes and TryFormat do not.
+        t.Append(c, $"IAS {_bus[_ias],5:0} kt   M ");
+        AppendNumber(t, _bus[_mach], "0.000").Append(c, $"   GS {_bus[_gs],4:0} kt      ");
         t.Append(c, $"ALT {_bus[_alt],6:0} ft   VS {Clean(_bus[_vs], 0),6:+0;-0;0} fpm   RA {_bus[_agl] * 3.28084,5:0} ft\n");
-        t.Append(c, $"HDG {_bus[_hdg],3:000}    PITCH {Clean(_bus[_pitch], 1),5:+0.0;-0.0;0.0}   ROLL {Clean(_bus[_roll], 1),6:+0.0;-0.0;0.0}   AOA {_bus[_alpha],5:0.0}   G {_bus[_nz]:0.00}\n");
-        t.Append(c, $"N1 {_bus[_n1a],5:0.0} {_bus[_n1b],5:0.0} %   THR {(_bus[_thrA] + _bus[_thrB]) / 1000,5:0.0} kN   FF {_bus[_ffA] + _bus[_ffB],5:0} kg/h   ");
-        t.Append(c, $"FUEL {_bus[_fuel],6:0} kg   GW {_bus[_mass] / 1000:0.0} t\n");
-        t.Append(c, $"FLAP LEVER {FlapNames[detent]} -> flaps {_bus[_flap]:0.0}°  slats {_bus[_slat]:0}%   GEAR {gearText}  [{wow}]   ");
-        t.Append(c, $"SPDBRK {(_bus[_sb] > 1.05 ? "UP" : _bus[_sb] > 0.5 ? "FLT" : "DN")}   TRIM {_bus[_trim]:0.0}u");
-        if (_bus[_parking] >= 0.5) t.Append("   PARK BRK");
-        else if (_bus[_brake] > 0.5) t.Append("   BRAKES");
-        t.Append('\n');
+        t.Append(c, $"HDG {_bus[_hdg],3:000}    PITCH {Clean(_bus[_pitch], 1),5:+0.0;-0.0;0.0}   ROLL {Clean(_bus[_roll], 1),6:+0.0;-0.0;0.0}   AOA {_bus[_alpha],5:0.0}   G ");
+        AppendNumber(t, _bus[_nz], "0.00").Append('\n');
+        ComposeEngines(t);
+        t.Append(c, $"FUEL {_bus[_fuel],6:0} kg   GW ");
+        AppendNumber(t, _bus[_mass] / 1000, "0.0").Append(" t\n");
+        ComposeConfiguration(t);
+        ComposeWarnings(t);
+    }
 
+    /// <summary>Engine instruments: one value per engine, or the sum, for every item of the package's HUD list.</summary>
+    private void ComposeEngines(StringBuilder t)
+    {
+        foreach (var (item, handles) in _engineItems)
+        {
+            t.Append(item.Label);
+            if (item.Total)
+            {
+                double sum = 0;
+                foreach (var h in handles)
+                {
+                    if (h.IsValid)
+                        sum += _bus[h];
+                }
+                AppendValue(t, sum * item.Scale, item.Format);
+            }
+            else
+            {
+                foreach (var h in handles)
+                {
+                    if (h.IsValid)
+                        AppendValue(t, _bus[h] * item.Scale, item.Format);
+                    else
+                        t.Append(' ', ValueWidth - 1).Append("--"); // " " + "   --": this engine lacks the variable
+                }
+            }
+            if (item.Unit.Length > 0)
+                t.Append(' ').Append(item.Unit);
+            t.Append("   ");
+        }
+    }
+
+    /// <summary>" value", right-aligned in <see cref="ValueWidth"/> characters.</summary>
+    private static void AppendValue(StringBuilder t, double value, string format) =>
+        AppendNumber(t.Append(' '), value, format, ValueWidth);
+
+    /// <summary>A number in a package-given (or fixed) format, right-aligned in <paramref name="width"/>, without allocating.</summary>
+    private static StringBuilder AppendNumber(StringBuilder t, double value, string format, int width = 0)
+    {
+        Span<char> buffer = stackalloc char[32];
+        if (!value.TryFormat(buffer, out int written, format, CultureInfo.InvariantCulture))
+            return t.Append('#', Math.Max(width, 1));
+        if (written < width)
+            t.Append(' ', width - written);
+        return t.Append(buffer[..written]);
+    }
+
+    /// <summary>Flaps, gear, speedbrake, trim and brakes: only what the package has.</summary>
+    private void ComposeConfiguration(StringBuilder t)
+    {
+        bool first = true;
+        void Separator(StringBuilder sb)
+        {
+            if (!first)
+                sb.Append("   ");
+            first = false;
+        }
+
+        if (_flapLever.IsValid)
+        {
+            Separator(t);
+            t.Append("FLAP LEVER ").Append(_cockpit.FlapName(_bus[_flapLever]));
+            if (_flap.IsValid)
+                AppendNumber(t.Append(" -> flaps "), _bus[_flap], "0.0").Append('°');
+            if (_slat.IsValid)
+                AppendNumber(t.Append("  slats "), _bus[_slat], "0").Append('%');
+        }
+        if (_gearPos.IsValid)
+        {
+            Separator(t);
+            double gear = _bus[_gearPos];
+            t.Append("GEAR ").Append(gear >= 0.999 ? "DOWN" : gear <= 0.001 ? "UP" : "TRANSIT");
+        }
+        if (_wowL.IsValid || _wowN.IsValid || _wowR.IsValid)
+        {
+            if (_gearPos.IsValid)
+                t.Append("  ");
+            else
+                Separator(t);
+            t.Append('[').Append(Wow(_wowL, 'L')).Append(Wow(_wowN, 'N')).Append(Wow(_wowR, 'R')).Append(']');
+        }
+        if (_sb.IsValid)
+        {
+            Separator(t);
+            t.Append("SPDBRK ").Append(_bus[_sb] > 1.05 ? "UP" : _bus[_sb] > 0.5 ? "FLT" : "DN");
+        }
+        if (_trim.IsValid)
+        {
+            Separator(t);
+            AppendNumber(t.Append("TRIM "), _bus[_trim], "0.0").Append(_cockpit.TrimUnit);
+        }
+        if (_parking.IsValid && _bus[_parking] >= 0.5) t.Append("   PARK BRK");
+        else if (_brake.IsValid && _bus[_brake] > 0.5) t.Append("   BRAKES");
+        t.Append('\n');
+    }
+
+    private char Wow(VarHandle h, char name) => h.IsValid && _bus[h] > 0.5 ? name : '-';
+
+    private void ComposeWarnings(StringBuilder t)
+    {
         if (_toConfig.IsValid && _bus[_toConfig] >= 0.5)
         {
             int reason = _toReason.IsValid ? (int)_bus[_toReason] : 0;
             t.Append(">> TAKEOFF CONFIG").Append(reason switch
             {
-                1 => ": FLAPS (set take-off flaps, e.g. 5 with the 1/2 or F6/F7 keys)",
+                1 => ": FLAPS (set take-off flaps with the 1/2 or F6/F7 keys)",
                 2 => ": STAB TRIM (Home/End)",
                 3 => ": SPEEDBRAKE (B)",
                 4 => ": PARKING BRAKE (.)",
@@ -78,7 +209,7 @@ public sealed class FlightDataHud
         }
         if (_stall.IsValid && _bus[_stall] >= 0.5)
             t.Append(">> STALL - STICK SHAKER - release back pressure <<\n");
-        if (_bus[_parking] >= 0.5 && Math.Max(_bus[_n1a], _bus[_n1b]) > 40)
+        if (_parking.IsValid && _bus[_parking] >= 0.5 && ThrustSet())
             t.Append(">> PARKING BRAKE SET - press . (period) to release <<\n");
 
         bool any = false;
@@ -89,9 +220,35 @@ public sealed class FlightDataHud
             t.Append(any ? ", " : "!! DAMAGE: ").Append(name);
             any = true;
         }
-        if (_bus[_crash] >= 0.5)
+        bool crashed = _crash.IsValid && _bus[_crash] >= 0.5;
+        if (crashed)
             t.Append(any ? "  " : "").Append("!! CRASHED - simulation frozen, press R (runway) or Shift+R (approach) to restart");
-        if (any || _bus[_crash] >= 0.5)
+        if (any || crashed)
             t.Append('\n');
+    }
+
+    /// <summary>
+    /// Take-off thrust against the parking brake: any engine above 40 % N1, or (engines without an N1, e.g.
+    /// turboprops) any thrust lever beyond 20 % of its travel.
+    /// </summary>
+    private bool ThrustSet()
+    {
+        bool hasN1 = false;
+        foreach (var h in _n1)
+        {
+            if (!h.IsValid)
+                continue;
+            hasN1 = true;
+            if (_bus[h] > 40)
+                return true;
+        }
+        if (hasN1)
+            return false;
+        foreach (var h in _throttles)
+        {
+            if (h.IsValid && _bus[h] > 0.2)
+                return true;
+        }
+        return false;
     }
 }

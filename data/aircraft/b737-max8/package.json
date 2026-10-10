@@ -9,6 +9,32 @@
   "animations": "animations.json",
   "flightModel": "flight_model.json",
   "lights": "lights.json",
+  // Generic cockpit input and HUD: two thrust levers, the nine 737 flap detents, stabilizer trim 0–17 units
+  // moved by the main electric trim at 0.3 units/s (FCOM: 0.2 flaps up – 0.4 flaps down).
+  "cockpit": {
+    "engines": 2,
+    "flapDetents": ["UP", "1", "2", "5", "10", "15", "25", "30", "40"],
+    "speedbrake": true,
+    "trimUnit": "u",
+    "trimRange": [0, 17],
+    "trimRate": 0.3
+  },
+  "cameras": {
+    "cockpitEye": [-3.3, -0.55, -0.6],
+    "chaseDistance": 55, "tailDistance": 48,
+    "orbitDistance": 60
+  },
+  "hud": [
+    { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },
+    { "label": "THR", "var": "engines.{n}.thrust_n", "format": "0.0", "unit": "kN", "scale": 0.001, "total": true },
+    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+  ],
+  // In-air starts: 10 NM final on the 3° glide path at 145 KCAS (flaps 30, Vref + 5 at a typical landing
+  // weight); cruise at FL350, M0.78 (long-range cruise).
+  "startConditions": {
+    "approach": { "distanceNm": 10, "glidePathDeg": 3, "kcas": 145 },
+    "cruise": { "altitudeFt": 35000, "mach": 0.78 }
+  },
   // Cockpit set-up for each start (FCOM normal procedures): take-off flaps 5 with the stabilizer in the green
   // band and RTO armed; landing flaps 30 with autobrake 2; clean in cruise. Surfaces are set directly so the
   // airplane does not wait ~15 s for the flaps to travel.

@@ -31,6 +31,108 @@ public sealed class PackageManifest
     /// the aircraft.
     /// </summary>
     public Dictionary<string, Dictionary<string, double>> StartStates { get; set; } = [];
+
+    /// <summary>
+    /// Flight conditions of the in-air starts (optional). The host places every aircraft at the same places
+    /// (10 NM final, cruise over the field), but only the package knows at what speed and altitude its type
+    /// flies there: an E-2D cannot trim at FL350 / M0.78.
+    /// </summary>
+    public StartConditionsSection? StartConditions { get; set; }
+
+    /// <summary>What the generic cockpit controls (keyboard, joystick, text HUD) drive (optional).</summary>
+    public CockpitSection? Cockpit { get; set; }
+
+    /// <summary>External camera distances and the pilot's eye point (optional; defaults scale with the model).</summary>
+    public CameraSection? Cameras { get; set; }
+
+    /// <summary>
+    /// Engine instruments of the text HUD (optional): each item is shown for every engine (or summed), its
+    /// <c>var</c> templated with <c>{n}</c> = 1..engines. Absent: N1, total thrust and total fuel flow.
+    /// </summary>
+    public List<HudItem>? Hud { get; set; }
+}
+
+/// <summary>
+/// <c>package.json</c> <c>cockpit</c>: the parts of the cockpit the host's generic input and HUD need to know,
+/// because they differ per type (number of thrust levers, flap detents) while the variables stay standard.
+/// </summary>
+public sealed class CockpitSection
+{
+    /// <summary>Number of thrust levers: <c>controls.throttle.N</c> / <c>controls.reverser.N</c>, N = 1..engines. Null = counted on the bus.</summary>
+    public int? Engines { get; set; }
+
+    /// <summary>Flap lever detent names; the lever value (<c>controls.flaps.lever</c>) is the index.</summary>
+    public List<string>? FlapDetents { get; set; }
+
+    /// <summary>Has a speedbrake lever (<c>controls.speedbrake.lever</c>). Null = whether the variable exists.</summary>
+    public bool? Speedbrake { get; set; }
+
+    /// <summary>Unit label shown next to <c>controls.stab_trim</c> (e.g. "u" for stabilizer units).</summary>
+    public string TrimUnit { get; set; } = "";
+
+    /// <summary>
+    /// Travel of <c>controls.stab_trim</c> [min, max] that the trim switches stop at. Null = no stop in the input
+    /// (the package's systems limit the surface).
+    /// </summary>
+    public double[]? TrimRange { get; set; }
+
+    /// <summary>Speed of <c>controls.stab_trim</c> while a trim switch is held, units/s (the main electric trim rate).</summary>
+    public double TrimRate { get; set; } = 0.3;
+}
+
+/// <summary><c>package.json</c> <c>cameras</c>. Distances in metres; the eye in body axes from the nose datum.</summary>
+public sealed class CameraSection
+{
+    /// <summary>Pilot eye point [x, y, z], body axes (X fwd, Y right, Z down) from the nose datum, m.</summary>
+    public double[]? CockpitEye { get; set; }
+
+    public double? ChaseDistance { get; set; }
+    public double? TailDistance { get; set; }
+    public double? OrbitDistance { get; set; }
+}
+
+/// <summary>One engine instrument row of the text HUD.</summary>
+public sealed class HudItem
+{
+    public string Label { get; set; } = "";
+
+    /// <summary>Variable name; <c>{n}</c> is replaced by the engine number (1-based).</summary>
+    public string Var { get; set; } = "";
+
+    /// <summary>.NET numeric format of each value (invariant culture).</summary>
+    public string Format { get; set; } = "0.0";
+
+    /// <summary>Unit text after the values.</summary>
+    public string Unit { get; set; } = "";
+
+    /// <summary>Display factor (e.g. 0.001 for N → kN).</summary>
+    public double Scale { get; set; } = 1.0;
+
+    /// <summary>Show the sum over all engines instead of one value per engine.</summary>
+    public bool Total { get; set; }
+}
+
+/// <summary><c>package.json</c> <c>startConditions</c>.</summary>
+public sealed class StartConditionsSection
+{
+    public ApproachStart? Approach { get; set; }
+    public CruiseStart? Cruise { get; set; }
+}
+
+/// <summary>Final approach start: on the extended centre line, trimmed on the glide path.</summary>
+public sealed class ApproachStart
+{
+    public double DistanceNm { get; set; } = 10;
+    public double GlidePathDeg { get; set; } = 3;
+    public double Kcas { get; set; } = 145;
+}
+
+/// <summary>Cruise start over the field, trimmed level. Exactly one of <see cref="Mach"/> or <see cref="Kcas"/> applies (Mach wins).</summary>
+public sealed class CruiseStart
+{
+    public double AltitudeFt { get; set; } = 35_000;
+    public double? Mach { get; set; }
+    public double? Kcas { get; set; }
 }
 
 /// <summary>One entry of <c>variables.json</c>.</summary>

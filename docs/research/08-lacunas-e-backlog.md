@@ -1,0 +1,98 @@
+# Lacunas frente à especificação e backlog (2026-10-10)
+
+A especificação está no `CLAUDE.md`: simulador **realista, não arcade**, realista tanto na física quanto
+no visual, inclusive nas cores. Este documento compara essa meta com o que existe de fato e diz qual
+frente cuida de cada lacuna.
+
+- Revisar o documento a cada integração.
+- Nada sai de "faltando" sem um critério de aceite **medido**: dados publicados, referência
+  colorimétrica, teste automatizado ou comparação de screenshots.
+
+**Legenda:**
+- ✅ feito e validado
+- 🟡 parcial / sem validação objetiva
+- 🔴 faltando
+- ▶ em andamento (frente)
+
+## 1. Experiência de simulador
+
+| Item | Estado | Frente / critério |
+|---|---|---|
+| Menu de configuração do voo: aeronave, aeroporto/pista/gate, data/hora/estação, clima, peso/combustível | 🔴 → ▶ | UI. Hoje a configuração é só por linha de comando e atalhos. |
+| Menu de pausa (reposicionar, trocar clima/hora/avião, sair) | 🔴 → ▶ | UI |
+| Configurações persistentes: gráficos, controles com editor de bindings e curvas, unidades | 🔴 → ▶ | UI. Bindings hoje no código. |
+| Tela de carregamento sem travar a janela | 🔴 → ▶ | UI |
+| Cockpit 3D com instrumentos (PFD, ND, EICAS, standby), MCP | 🔴 | futura; hoje há só o HUD de texto de depuração |
+| Áudio: motores, vento, trem, toque, avisos (GPWS, stall, config) | 🔴 | futura; não existe nenhum som |
+| Replay, câmeras externas livres, câmera de torre | 🔴 | futura |
+
+## 2. Física e desempenho
+
+| Item | Estado | Frente / critério |
+|---|---|---|
+| 6-DOF, aero por faixas, Mach, flaps/slats/spoilers, efeito solo | ✅ | B737FlightTests, AeroCharacteristics |
+| Estol: quebra gradual, histerese, stick shaker (FAR 25.207), feel da coluna com EFS | ✅ | ColumnFeelTests, StallSpeed |
+| Densidade (temperatura, QNH, umidade) → TAS, empuxo, distância de decolagem | 🟡 → ▶ | PERF: validar contra Boeing D6-38A004 (ISA+15/+27, 0–8000 ft) |
+| Motor *flat-rated* (LEAP-1B: ISA+15), limite de N1 por TAT/altitude | 🔴 → ▶ | PERF |
+| Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🔴 → ▶ | PERF |
+| Subida, cruzeiro, teto, descida contra dados publicados | 🟡 → ▶ | PERF |
+| Asa flexível acoplada às cargas | ✅ | B737WingFlexTests |
+| Realimentação aeroelástica (torção → α local) | 🔴 | futura (F↔A) |
+| MCAS, Mach trim, speed trim, auto-slat | 🔴 | futura (sistemas 737) |
+| Sistemas: hidráulico A/B, elétrico, pneumático/pressurização, combustível | 🟡 | só o combustível existe |
+| Piloto automático / autothrottle / FMC | 🔴 | futura |
+| Navegação: VOR/ILS/GPS, radioaltímetro com terreno real | 🔴 | depois de W1/W3 |
+| Gelo, chuva forte no motor, birdstrike, panes configuráveis | 🔴 | futura |
+
+## 3. Clima e atmosfera
+
+| Item | Estado | Frente / critério |
+|---|---|---|
+| Atmosfera com umidade, QNH, ISA±ΔT; vento por camadas; Dryden; rajadas; microburst | ✅ (física) | sem interface ao usuário até agora |
+| Estado único de clima (`WeatherScenario`) usado por física e visual | 🔴 → ▶ | UI cria o tipo, WX aplica |
+| METAR/TAF real, ventos em altitude reais | 🔴 → ▶ | WX |
+| Todos os tipos de nuvem (Cu, TCU, Cb com bigorna, Sc, St, As, Ns, Ac, Ci/Cs/Cc) | 🟡 → ▶ | WX: hoje só alguns tipos são convincentes |
+| Luz volumétrica (raios crepusculares), feixe dos faróis na névoa | 🔴 → ▶ | WX |
+| Névoa e nevoeiro coerentes com visibilidade e RVR (Koschmieder) | 🔴 → ▶ | WX + LOOK |
+| Umidade → base das nuvens (LCL), névoa seca, nevoeiro | 🔴 → ▶ | WX |
+| Chuva e neve (partículas, para-brisa, pista molhada), virga | 🔴 → ▶ | WX |
+| Fumaça de pneu, exaustão, trilhas de condensação (Schmidt–Appleman) | 🔴 → ▶ | WX |
+
+## 4. Visual e cor
+
+| Item | Estado | Frente / critério |
+|---|---|---|
+| Cores vivas e corretas | 🔴 → ▶ | LOOK: ColorChecker com ΔE2000 médio < 4; AgX hoje sem *look* acinzenta a imagem |
+| Exposição e balanço de branco fotográficos | 🟡 → ▶ | LOOK |
+| Céu e perspectiva aérea validados (luminância e cor do zênite, horizonte, azul a distância) | 🟡 → ▶ | LOOK |
+| Albedos calibrados (asfalto, concreto, grama, pintura) | 🟡 → ▶ | LOOK |
+| PBR com texturas, CSM/PCSS, IBL, GTAO, TAA | ✅ | — |
+| Luzes do avião e do aeroporto, noite escotópica | ✅ | ajustar o halo alaranjado do ALS |
+
+## 5. Mundo
+
+| Item | Estado | Frente / critério |
+|---|---|---|
+| Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🔴 → ▶ | W1 |
+| Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3 |
+| Imagem de satélite (Sentinel-2) e uso do solo (ESA WorldCover) | 🔴 | W2 (depois da W1) |
+| Oceano com ondas e reflexo, rios e lagos | 🔴 | W2 |
+| Vegetação, cidades, estradas, prédios e luzes urbanas | 🔴 | futura |
+
+## 6. Frota
+
+| Item | Estado | Frente |
+|---|---|---|
+| Motor genérico para qualquer avião (HUD, manetes, câmeras, partida) | ✅ | G2 |
+| KC-135R, E-3A (escala corrigida) | ▶ | AC707 |
+| KC-46A, KC-10A | ▶ | ACW |
+| P-3C, E-2D + componentes de hélice, turboélice e pistão | ▶ | ACP |
+| C-97 | 🔴 | aguarda a origem e a licença do modelo |
+
+## Processo
+
+- Cada relato do dono vira um teste ou um critério medido, não um ajuste a olho.
+- Ferramentas de teste (opções de linha de comando) servem à automação; a experiência do usuário passa
+  pelos menus.
+- Cada frente entrega screenshots inspecionados, custo medido em GPU e testes; a integração só acontece
+  com o build sem warnings e a suíte verde.

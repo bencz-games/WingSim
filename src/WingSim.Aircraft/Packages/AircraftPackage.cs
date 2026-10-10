@@ -44,6 +44,25 @@ public sealed class AircraftPackage
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
     public IEnumerable<string> ScriptPaths => Manifest.Scripts.Select(s => Path.Combine(Directory, s));
 
+    /// <summary>
+    /// Ids of the packages installed under <paramref name="root"/> (e.g. <c>data/aircraft</c>): the folders that
+    /// hold a <c>package.json</c>, in ordinal order so cycling through them is stable. Folders still being built
+    /// (a model, no manifest yet) are skipped; nothing is parsed here.
+    /// </summary>
+    public static IReadOnlyList<string> FindInstalled(string root)
+    {
+        if (!System.IO.Directory.Exists(root))
+            return [];
+        var ids = new List<string>();
+        foreach (var dir in System.IO.Directory.EnumerateDirectories(root))
+        {
+            if (File.Exists(Path.Combine(dir, "package.json")))
+                ids.Add(Path.GetFileName(dir));
+        }
+        ids.Sort(StringComparer.Ordinal);
+        return ids;
+    }
+
     public static AircraftPackage Load(string directory)
     {
         directory = Path.GetFullPath(directory);
@@ -60,6 +79,7 @@ public sealed class AircraftPackage
                 throw new PackageException($"package.json references missing file '{file}'.");
         }
         ValidateAnimations(animations, Path.Combine(directory, manifest.Animations));
+        ValidateManifest(manifest, Path.Combine(directory, "package.json"));
 
         var lights = ExteriorLightSet.Empty;
         if (manifest.Lights is { } lightsFile)
@@ -89,6 +109,57 @@ public sealed class AircraftPackage
         catch (JsonException ex)
         {
             throw new PackageException($"{path}: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Checks the optional cockpit, camera, HUD and start sections, so a typo fails at load with the file
+    /// named instead of showing up later as a broken HUD or a camera inside the fuselage.
+    /// </summary>
+    public static void ValidateManifest(PackageManifest manifest, string path)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        if (manifest.Cockpit is { } c)
+        {
+            if (c.Engines is { } n && n is < 1 or > 16)
+                throw new PackageException($"{path}: cockpit.engines must be 1..16 (is {n}).");
+            if (c.FlapDetents is { } d && (d.Count == 0 || d.Exists(string.IsNullOrWhiteSpace)))
+                throw new PackageException($"{path}: cockpit.flapDetents needs at least one name, none empty.");
+            if (c.TrimRange is { } r && (r.Length != 2 || !(r[0] < r[1])))
+                throw new PackageException($"{path}: cockpit.trimRange must be [min, max] with min < max.");
+            if (!(c.TrimRate > 0))
+                throw new PackageException($"{path}: cockpit.trimRate must be positive.");
+        }
+        if (manifest.Cameras is { } cam)
+        {
+            if (cam.CockpitEye is { Length: not 3 })
+                throw new PackageException($"{path}: cameras.cockpitEye needs 3 components (body axes, m).");
+            if (cam.ChaseDistance is <= 0 || cam.TailDistance is <= 0 || cam.OrbitDistance is <= 0)
+                throw new PackageException($"{path}: cameras distances must be positive.");
+        }
+        if (manifest.Hud is { } hud)
+        {
+            for (int i = 0; i < hud.Count; i++)
+            {
+                var item = hud[i];
+                if (string.IsNullOrWhiteSpace(item.Label) || string.IsNullOrWhiteSpace(item.Var))
+                    throw new PackageException($"{path}: hud #{i} needs a label and a var.");
+                try
+                {
+                    _ = 1.5.ToString(item.Format, System.Globalization.CultureInfo.InvariantCulture);
+                }
+                catch (FormatException ex)
+                {
+                    throw new PackageException($"{path}: hud #{i}: invalid number format '{item.Format}'.", ex);
+                }
+            }
+        }
+        if (manifest.StartConditions is { } s)
+        {
+            if (s.Approach is { } a && !(a.Kcas > 0 && a.DistanceNm > 0 && a.GlidePathDeg is > 0 and < 10))
+                throw new PackageException($"{path}: startConditions.approach needs kcas > 0, distanceNm > 0 and a glide path of 0–10°.");
+            if (s.Cruise is { } cr && (cr.Mach is <= 0 || cr.Kcas is <= 0 || !(cr.AltitudeFt > 0)))
+                throw new PackageException($"{path}: startConditions.cruise needs a positive altitudeFt, mach and kcas.");
         }
     }
 
