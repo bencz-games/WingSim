@@ -48,6 +48,12 @@ public sealed class CommandLineOptions
     /// <summary>Hide the debug HUD (clean screenshots).</summary>
     public bool NoHud { get; private set; }
 
+    /// <summary>
+    /// Model viewer: renders this .glb standing on the runway (orbit camera, no physics, no animation)
+    /// instead of the aircraft package's model. For checking assets and materials.
+    /// </summary>
+    public string? ModelPath { get; private set; }
+
     public static CommandLineOptions Parse(string[] args)
     {
         var o = new CommandLineOptions();
@@ -100,6 +106,7 @@ public sealed class CommandLineOptions
                         _ => WingSim.World.Airports.AirportLightingMode.Automatic,
                     };
                     break;
+                case "--model": o.ModelPath = Next(); break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

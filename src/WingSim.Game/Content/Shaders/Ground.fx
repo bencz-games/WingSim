@@ -1,194 +1,29 @@
-// Ground surfaces: the curved-earth terrain (procedural land cover + CC0 photoscan detail) and the airport
-// pavements (asphalt / concrete photoscans with stochastic tiling, parallax, wear, rubber deposits and
-// ICAO Annex 14 markings painted in the material). Both write HDR radiance (pre-exposed) to COLOR0 and
+// Terrain: the curved-earth ground around the camera out to 190 km. Procedural land cover (airport
+// grounds with mowing stripes and worn verges, farmland fields with hedgerows, tracks and forest) at
+// macro scale, CC0 photoscan detail (grass, grass/soil, soil; stochastic tiling, height-based blending)
+// near the camera, aerial perspective from Common.fxh. Writes HDR radiance (pre-exposed) to COLOR0 and
 // the view depth in metres to COLOR1, like the opaque techniques of Model.fx.
 //
-// Lighting goes through ONE entry point, ShadeGround() below, which today calls Common.fxh's
-// ShadeSurface. Workstream R2 (shadow maps, IBL, GTAO in Lighting.fxh) only has to swap that function.
-//
-// Coordinates: render space is camera-relative (camera at the origin), Y up, X east, Z south. World
-// anchored patterns use coordinates that the CPU wraps in double precision (TerrainDetailOrigin etc.),
-// so float precision stays sub-millimetre near the camera anywhere on the planet; every procedural
-// pattern of the terrain is periodic over that wrap.
-#include "Common.fxh"
+// World-anchored patterns use coordinates that the CPU wraps in double precision (TerrainDetailOrigin,
+// TerrainMacroOrigin), so float precision stays sub-millimetre near the camera anywhere on the planet;
+// every procedural pattern is periodic over its wrap.
+#include "GroundCommon.fxh"
 
-float4x4 ViewProj;
-float PixelAngleGround;      // rad per pixel (screen centre), for pattern anti-aliasing
+GROUND_SAMPLER(GrassAlbedo)
+GROUND_SAMPLER(GrassNormal)
+GROUND_SAMPLER(GrassDirtAlbedo)
+GROUND_SAMPLER(GrassDirtHeight)
 
-// ---- Hashing and noise ----------------------------------------------------------------------------
-// "Hash without sine" (Hoskins 2014): stable for the moderate lattice coordinates used here.
-float Hash12(float2 p)
+// Airport map (CPU-built, see AirportGroundMap.cs), plan-aligned square: R = distance to the nearest
+// pavement / 32 m, G = (signed distance to the airport boundary + 64 m) / 128 m, B = same for the
+// runway strip. Bilinear filtering of a distance field is exact for straight edges.
+texture AirportMapTexture;
+sampler AirportMapSampler = sampler_state
 {
-    float3 p3 = frac(float3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return frac((p3.x + p3.y) * p3.z);
-}
-
-float2 Hash22(float2 p)
-{
-    float3 p3 = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return frac((p3.xx + p3.yz) * p3.zy);
-}
-
-// Lattice coordinates wrapped to a period (in cells) so patterns tile seamlessly over the CPU wrap.
-float2 WrapCell(float2 i, float period)
-{
-    return i - period * floor(i / period);
-}
-
-// Value noise in [0, 1] on a lattice of the given period (cells).
-float Noise(float2 p, float period)
-{
-    float2 i = floor(p);
-    float2 f = frac(p);
-    float2 u = f * f * (3.0 - 2.0 * f);
-    float a = Hash12(WrapCell(i, period));
-    float b = Hash12(WrapCell(i + float2(1, 0), period));
-    float c = Hash12(WrapCell(i + float2(0, 1), period));
-    float d = Hash12(WrapCell(i + float2(1, 1), period));
-    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
-}
-
-// ---- Material textures ----------------------------------------------------------------------------
-// No sampler states here: the renderer sets anisotropic wrap sampling on the device (MonoGame applies
-// an effect's sampler_state over the device state, so declaring one would disable anisotropy).
-// Naming follows the material convention: _albedo (sRGB), _n (OpenGL normal), _orm (AO, roughness,
-// metalness), _h (height, 0.5 = mean surface).
-#define MATERIAL_SAMPLER(name) texture name##Texture; sampler name##Sampler = sampler_state { Texture = <name##Texture>; };
-MATERIAL_SAMPLER(AsphaltAlbedo)
-MATERIAL_SAMPLER(AsphaltNormal)
-MATERIAL_SAMPLER(AsphaltOrm)
-MATERIAL_SAMPLER(AsphaltHeight)
-MATERIAL_SAMPLER(AsphaltCracks)
-MATERIAL_SAMPLER(ConcreteAlbedo)
-MATERIAL_SAMPLER(ConcreteNormal)
-MATERIAL_SAMPLER(ConcreteOrm)
-MATERIAL_SAMPLER(ConcreteHeight)
-MATERIAL_SAMPLER(GrassAlbedo)
-MATERIAL_SAMPLER(GrassNormal)
-MATERIAL_SAMPLER(GrassDirtAlbedo)
-MATERIAL_SAMPLER(GrassDirtNormal)
-MATERIAL_SAMPLER(GrassDirtHeight)
-MATERIAL_SAMPLER(SoilAlbedo)
-MATERIAL_SAMPLER(GrassHeight)
-
-float3 SrgbToLinear(float3 c)
-{
-    return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); // Hoffmann's cubic fit, < 0.2 % error
-}
-
-float3 UnpackNormal(float3 t)
-{
-    float2 xy = t.xy * 2.0 - 1.0;
-    return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
-}
-
-// Tangent-space normal → render space. Texture u runs east (+X), v runs south (+Z), so the map's +Y
-// ("image up", OpenGL convention) points north (−Z).
-float3 TangentToWorld(float3 nTs, float strength)
-{
-    nTs.xy *= strength;
-    return normalize(float3(nTs.x, nTs.z, -nTs.y));
-}
-
-// Stochastic tiling (Quilez 2017, "texture repetition", technique 3): a smooth noise picks a virtual
-// tile index; the texture is read at two random offsets and blended, with the blend sharpened by the
-// colour difference so no ghosting appears. Two reads per map instead of the three of hex-tiling
-// (Mikkelsen 2022); explicit gradients avoid seams where the offsets change.
-struct NoTile
-{
-    float2 UvA;
-    float2 UvB;
-    float2 Dx;
-    float2 Dy;
-    float Blend;   // raw fraction before the colour-aware sharpening
+    Texture = <AirportMapTexture>;
+    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
 };
-
-// uv: texture coordinates; index: smooth noise in [0, 1]; dx, dy: screen derivatives of uv, taken by the
-// caller in uniform control flow (derivatives inside divergent branches are undefined).
-NoTile MakeNoTile(float2 uv, float index, float2 dx, float2 dy)
-{
-    NoTile t;
-    float l = index * 8.0;
-    float ia = floor(l);
-    t.Blend = l - ia;
-    t.UvA = uv + Hash22(float2(ia, 17.0));
-    t.UvB = uv + Hash22(float2(ia + 1.0, 17.0));
-    t.Dx = dx;
-    t.Dy = dy;
-    return t;
-}
-
-float NoTileWeight(NoTile t, float3 a, float3 b)
-{
-    float diff = dot(a - b, float3(1, 1, 1));
-    return smoothstep(0.2, 0.8, t.Blend - 0.1 * diff);
-}
-
-float4 SampleA(sampler s, NoTile t) { return tex2Dgrad(s, t.UvA, t.Dx, t.Dy); }
-float4 SampleB(sampler s, NoTile t) { return tex2Dgrad(s, t.UvB, t.Dx, t.Dy); }
-
-// Parallax occlusion mapping (linear search + secant refinement). NOTE for the integrator: workstream R1
-// is adding a shared POM function to Material.fxh; this local copy exists because that header was not
-// on main yet. Swap it when merging. viewTs = view vector in (u, v, up) tangent axes; depth in uv units.
-float2 ParallaxOffset(sampler heightMap, float2 uv, float2 dx, float2 dy, float3 viewTs, float depth, float fade)
-{
-    if (fade <= 0.0)
-        return float2(0, 0);
-    const int Steps = 12;
-    float2 delta = -viewTs.xy / max(viewTs.z, 0.15) * depth * fade / Steps;
-    float layer = 1.0;
-    float2 offset = float2(0, 0);
-    float prevH = 1.0, prevLayer = 1.0;
-    float h = tex2Dgrad(heightMap, uv, dx, dy).r;
-    [loop]
-    for (int i = 0; i < Steps; i++)
-    {
-        if (h >= layer)
-            break;
-        prevH = h;
-        prevLayer = layer;
-        layer -= 1.0 / Steps;
-        offset += delta;
-        h = tex2Dgrad(heightMap, uv + offset, dx, dy).r;
-    }
-    // Secant step between the last two layers.
-    float a = prevLayer - prevH;
-    float b = h - layer;
-    float w = saturate(a / max(a + b, 1e-4));
-    return offset - delta * (1.0 - w);
-}
-
-// ---- Lighting hook (R2) ---------------------------------------------------------------------------
-// The only place ground surfaces are lit. ao multiplies the indirect light only.
-float3 ShadeGround(float3 albedo, float roughness, float3 n, float3 v, float ao, float3 worldPos)
-{
-    float3 diffuse, specular, envFresnel;
-    ShadeSurface(albedo, 0.0, roughness, n, v, diffuse, specular, envFresnel);
-    // ShadeSurface has no separate ambient output yet: apply AO to the whole response, weighted by how
-    // much of it is indirect (ambient share of the horizontal illuminance).
-    float direct = max(dot(SunColor, float3(0.2126, 0.7152, 0.0722)) * saturate(dot(n, SunDirection)), 0.0);
-    float indirect = dot(SkyAmbient, float3(0.2126, 0.7152, 0.0722)) * PI;
-    float aoWeight = indirect / max(direct + indirect, 1e-6);
-    return (diffuse + specular) * lerp(1.0, ao, aoWeight);
-}
-
-struct PSOut
-{
-    float4 Color       : COLOR0;
-    float4 LinearDepth : COLOR1;
-    float  Depth       : DEPTH0;
-};
-
-PSOut Finish(float3 radiance, float3 rel, float viewDepth)
-{
-    PSOut o;
-    o.Color = float4(ApplyAtmosphere(radiance, rel), 1.0);
-    o.LinearDepth = float4(viewDepth, 0, 0, 1);
-    o.Depth = LogDepth(viewDepth);
-    return o;
-}
 
 // =================================================================================================
 // Terrain
@@ -200,20 +35,14 @@ float2 TerrainMacroOrigin;    // camera xz wrapped to MacroWrap, m
 static const float DetailWrap = 16384.0;
 static const float MacroWrap = 262144.0;
 
-// Airport: boundary (mown grass) and paved rectangles (worn edges), camera-relative.
-float4 AirportBox;            // centre xz, axis (unit, along) xz
-float2 AirportHalf;           // half length, half width, m
-float4 RunwayStripBox;        // graded strip around the main runway (mowing pattern)
-float2 RunwayStripHalf;
-#define MAX_PAVED 24
-float4 PavedBox[MAX_PAVED];   // centre xz, axis xz
-float4 PavedHalf[MAX_PAVED];  // half length, half width
-float PavedCount;
+// Airport map placement: camera-relative xz of its (min x, min z) corner, and 1 / its size in metres.
+float2 AirportMapCorner;
+float AirportMapInvSize;
+float4 RunwayAxis;            // camera-relative xz of a point on the main runway's centre line, its axis (unit) xz
 
 // Mean linear colour of each terrain texture (detail ratios are taken against it).
 float3 GrassMean;
 float3 GrassDirtMean;
-float3 SoilMean;
 
 struct TerrainVSIn
 {
@@ -243,121 +72,118 @@ TerrainVSOut VS_Terrain(TerrainVSIn i)
     return o;
 }
 
-float BoxDistance(float2 p, float4 box, float2 half)
-{
-    float2 d = p - box.xy;
-    float2 local = float2(dot(d, box.zw), dot(d, float2(-box.w, box.z)));
-    float2 q = abs(local) - half;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-}
-
-// Voronoi on a warped lattice: returns (edge distance in cells, cell hash, second hash).
-float3 Fields(float2 p, float period)
-{
-    float2 cell = floor(p);
-    float2 f = p - cell;
-    float d1 = 8.0, d2 = 8.0;
-    float2 best = float2(0, 0);
-    [unroll]
-    for (int y = -1; y <= 1; y++)
-    {
-        [unroll]
-        for (int x = -1; x <= 1; x++)
-        {
-            float2 g = float2(x, y);
-            float2 id = WrapCell(cell + g, period);
-            float2 o = g + 0.15 + 0.7 * Hash22(id) - f;
-            float d = dot(o, o);
-            if (d < d1)
-            {
-                d2 = d1;
-                d1 = d;
-                best = id;
-            }
-            else if (d < d2)
-            {
-                d2 = d;
-            }
-        }
-    }
-    return float3(sqrt(d2) - sqrt(d1), Hash12(best), Hash12(best + 71.3));
-}
+// ---- Land cover ---------------------------------------------------------------------------------
+// Noise cell sizes divide the wraps into multiples of 256 lattice cells (the noise texture's period):
+// detail coordinates use 64/k m cells, macro coordinates 1024/k m cells.
 
 struct LandCover
 {
     float3 Albedo;      // linear albedo at macro scale
-    float3 Weights;     // detail texture weights: grass, grass/dirt, soil
-    float Roughness;
-    float Canopy;       // 0..1 forest canopy (rough, bumpy at macro scale)
+    float2 Weights;     // detail texture weights: grass, grass/soil mix
+    float Canopy;       // 0..1 forest canopy (no ground detail texture)
 };
 
+// Farmland of south-east Brazil seen from the air: rectangular parcels (blocks of 512 m split into one to
+// three strips, edges warped by noise) of pasture, sugar cane, harvested straw and bare red soil, with
+// eucalyptus woods, hedgerows and dirt tracks on the boundaries, scattered trees, tractor tramlines.
 LandCover RuralCover(float2 q, float pixelSize)
 {
     LandCover c;
-    // Region: some areas are mostly forest, others farmland.
-    float region = Noise(q / 8192.0, MacroWrap / 8192.0) * 0.6 + Noise(q / 2048.0, MacroWrap / 2048.0) * 0.4;
-    float2 warp = float2(Noise(q / 512.0, MacroWrap / 512.0), Noise(q / 512.0 + 31.7, MacroWrap / 512.0)) - 0.5;
-    float3 field = Fields((q + warp * 260.0) / 409.6, MacroWrap / 409.6);
-    float edgeM = field.x * 409.6;
+    float4 large = Noise4(q / 1024.0);
+    float2 qw = q + (Noise4(q / 256.0).xy - 0.5) * 140.0;
+    float2 cell = floor(qw / 512.0);
+    float2 local = qw / 512.0 - cell;
+    float4 r = Cell4(cell);
 
-    // Land use per field (south-east Brazil: pasture, sugar cane, bare red soil, eucalyptus).
-    float h = field.y;
-    float forestBias = smoothstep(0.55, 0.75, region) * 0.45;
-    float3 pasture = float3(0.060, 0.082, 0.032);
-    float3 cane = float3(0.038, 0.080, 0.024);
-    float3 straw = float3(0.150, 0.125, 0.070);
-    float3 redSoil = float3(0.120, 0.060, 0.036);
-    float3 forest = float3(0.022, 0.040, 0.018);
-    float3 albedo;
-    float3 weights;
+    // Split the block into strips along a random axis.
+    float alongX = r.x < 0.5 ? 1.0 : 0.0;
+    float k = 1.0 + floor(r.y * 3.0);
+    float u = lerp(local.y, local.x, alongX) * k;
+    float strip = floor(u);
+    float4 f = Cell4(cell * 3.0 + float2(strip * 61.0, strip * 17.0) + 101.0);
+    float2 edges = min(local, 1.0 - local) * 512.0;
+    float stripEdge = min(frac(u), 1.0 - frac(u)) * 512.0 / k;
+    float edgeM = min(min(edges.x, edges.y), stripEdge);
+
+    // Land use (forest more likely in some regions).
+    float forestBias = smoothstep(0.5, 0.75, large.x) * 0.35;
+    float h = f.x;
+    float3 pasture = float3(0.074, 0.083, 0.040);
+    float3 cane = float3(0.052, 0.080, 0.031);
+    float3 straw = float3(0.128, 0.112, 0.070);
+    float3 redSoil = float3(0.098, 0.066, 0.043);
+    float3 forest = float3(0.024, 0.038, 0.019);
+    float3 albedo = pasture;
+    float2 weights = float2(1.0, 0.4);
     float canopy = 0.0;
-    if (h < 0.30 - forestBias * 0.5)      { albedo = pasture; weights = float3(1, 0.3, 0); }
-    else if (h < 0.55 - forestBias * 0.7) { albedo = cane; weights = float3(1, 0, 0); }
-    else if (h < 0.67 - forestBias * 0.8) { albedo = straw; weights = float3(0.2, 1, 0); }
-    else if (h < 0.78 - forestBias)       { albedo = redSoil; weights = float3(0, 0.15, 1); }
-    else                                  { albedo = forest; weights = float3(1, 0, 0); canopy = 1.0; }
+    float rows = 0.0;
+    if (h < 0.32 - forestBias)      { albedo = pasture; weights = float2(1.0, 0.5); }
+    else if (h < 0.58 - forestBias) { albedo = cane; weights = float2(1.0, 0.1); rows = 1.0; }
+    else if (h < 0.70 - forestBias) { albedo = straw; weights = float2(0.4, 1.0); rows = 0.6; }
+    else if (h < 0.80 - forestBias) { albedo = redSoil; weights = float2(0.0, 1.0); rows = 0.8; }
+    else                            { albedo = forest; weights = float2(1.0, 0.0); canopy = 1.0; }
 
-    // Within-field variation: moisture and growth (low frequency), slightly different per field.
-    float v = Noise(q / 96.0 + field.z * 50.0, MacroWrap / 96.0) * 0.6 + Noise(q / 24.0, MacroWrap / 24.0) * 0.4;
-    albedo *= lerp(0.82, 1.15, v) * lerp(0.9, 1.1, field.z);
+    // Within-field variation: growth and moisture, a per-field brightness and hue, and streaks along the
+    // working direction (rows, wheel tracks, uneven growth).
+    float4 m = Noise4(q / 64.0);
+    float4 m16 = Noise4(q / 16.0);
+    float2 rowAxes = alongX > 0.5 ? qw.xy : qw.yx;   // (across the rows, along the rows)
+    float streak = Noise4(float2(rowAxes.x / 4.0, rowAxes.y / 64.0) + f.zw * 50.0).w;
+    float streakFade = saturate(1.5 - pixelSize / 6.0);
+    float growth = m.x * 0.5 + m16.x * 0.3 + lerp(0.5, streak, streakFade * (1.0 - canopy)) * 0.2;
+    albedo *= lerp(0.8, 1.2, growth) * lerp(0.88, 1.12, f.y);
+    albedo *= lerp(float3(1.04, 1.0, 0.94), float3(0.96, 1.0, 1.06), f.z);
 
-    // Forest canopy: crowns ~6–10 m, faded out once sub-pixel (no shimmering from altitude).
-    float crowns = Noise(q / 7.0, MacroWrap / 7.0) * 0.6 + Noise(q / 19.0, MacroWrap / 19.0) * 0.4;
-    float crownFade = saturate(1.5 - pixelSize / 6.0);
-    albedo *= lerp(1.0, lerp(0.55, 1.35, crowns), canopy * crownFade);
+    // Tramlines / crop rows along the strip (tractor tracks every ~20 m), faded once sub-pixel.
+    float rowCoord = rowAxes.x / (18.0 + 8.0 * f.z);
+    float rowLine = abs(frac(rowCoord) - 0.5) * 2.0;
+    float rowFade = saturate(1.5 - pixelSize / 4.0);
+    albedo *= 1.0 - rows * rowFade * 0.18 * smoothstep(0.85, 1.0, rowLine);
 
-    // Field boundaries: hedgerows / tree lines on some edges, dirt tracks on others.
-    float edgeKind = Hash12(floor(q / 409.6 * 2.0));
-    float lineW = max(pixelSize * 0.7, 3.0);
+    // Forest canopy: crowns ~8–16 m (bright tops, dark gaps), averaged out from altitude.
+    float4 crown = Noise4(q / 8.0);
+    float crownFade = saturate(1.5 - pixelSize / 8.0);
+    albedo *= lerp(1.0, lerp(0.6, 1.3, crown.x * 0.7 + crown.y * 0.3), canopy * crownFade);
+
+    // Scattered trees in pastures and along tracks (one per ~32 m cell at most).
+    float2 tc = floor(q / 32.0);
+    float4 tr = Cell4(tc + 13.0);
+    float2 tp = (tc + 0.2 + 0.6 * tr.xy) * 32.0;
+    float treeR = 3.0 + 3.0 * tr.z;
+    float treeD = length(q - tp) - treeR;
+    float treeChance = (h < 0.32 - forestBias ? 0.12 : 0.02);
+    float tree = (tr.w < treeChance ? 1.0 : 0.0) * saturate(0.5 - treeD / max(pixelSize, 1.0));
+    albedo = lerp(albedo, forest * 1.1, tree * (1.0 - canopy));
+
+    // Field boundaries: hedgerows / tree lines (dark) or dirt tracks (light), with gaps.
+    float lineW = max(pixelSize * 0.8, 3.0);
     float edgeLine = 1.0 - smoothstep(lineW * 0.5, lineW, edgeM);
-    float gaps = step(0.35, Noise(q / 60.0, MacroWrap / 60.0));
-    float3 hedge = forest * 0.9;
-    float3 track = float3(0.16, 0.10, 0.065);
-    float3 edgeColour = edgeKind < 0.65 ? hedge : track;
-    albedo = lerp(albedo, edgeColour, edgeLine * gaps * (canopy > 0.5 ? 0.0 : 0.85));
+    float gaps = smoothstep(0.35, 0.5, m.y);
+    bool hedge = f.w < 0.45;
+    float3 edgeColour = hedge ? forest * 1.2 : float3(0.14, 0.105, 0.07);
+    albedo = lerp(albedo, edgeColour, edgeLine * gaps * (1.0 - canopy) * (hedge ? 0.7 : 0.5));
 
     c.Albedo = albedo;
     c.Weights = weights;
-    c.Roughness = 0.95;
     c.Canopy = canopy;
     return c;
 }
 
-LandCover AirportGrass(float2 rel, float2 p)
+// Mown airport grass, yellowed in patches, with mowing stripes along the runway inside the strip.
+LandCover AirportGrass(float2 rel, float2 p, float strip)
 {
     LandCover c;
-    // Mown grass, slightly yellowed in patches; mowing stripes along the runway in the graded strip.
-    float patches = Noise(p / 40.0, DetailWrap / 40.0) * 0.65 + Noise(p / 9.0, DetailWrap / 9.0) * 0.35;
-    float3 green = float3(0.062, 0.088, 0.034);
-    float3 dry = float3(0.105, 0.098, 0.052);
+    float4 n = Noise4(p / 32.0);
+    float patches = n.x * 0.65 + Noise4(p / 8.0).x * 0.35;
+    float3 green = float3(0.064, 0.086, 0.036);
+    float3 dry = float3(0.105, 0.096, 0.054);
     c.Albedo = lerp(green, dry, smoothstep(0.45, 0.85, patches) * 0.7);
-    float2 d = rel - RunwayStripBox.xy;
-    float across = dot(d, float2(-RunwayStripBox.w, RunwayStripBox.z));
-    float stripe = frac(across / 12.0) < 0.5 ? 1.0 : 0.0;
-    float inStrip = 1.0 - smoothstep(-10.0, 0.0, BoxDistance(rel, RunwayStripBox, RunwayStripHalf));
-    c.Albedo *= 1.0 + inStrip * (stripe - 0.5) * 0.12;
-    c.Weights = float3(1.0, smoothstep(0.55, 0.9, patches), 0.0);
-    c.Roughness = 0.95;
+    float across = dot(rel - RunwayAxis.xy, float2(-RunwayAxis.w, RunwayAxis.z));
+    float fw = max(fwidth(across), 1e-3) / 12.0;
+    float stripe = Stripes(across / 12.0, fw, 0.5);
+    float inStrip = 1.0 - smoothstep(-10.0, 0.0, strip);
+    c.Albedo *= 1.0 + inStrip * (stripe - 0.5) * 0.10;
+    c.Weights = float2(1.0, smoothstep(0.5, 0.9, patches));
     c.Canopy = 0.0;
     return c;
 }
@@ -367,81 +193,59 @@ PSOut PS_Terrain(TerrainVSOut i)
     float3 rel = i.Rel;
     float dist = length(rel);
     float3 v = rel / -dist;
-    float2 p = i.World.xy;   // detail coordinates
-    float2 q = i.World.zw;   // macro coordinates
+    float2 p = i.World.xy;   // detail coordinates (wrapped)
+    float2 q = i.World.zw;   // macro coordinates (wrapped)
     float pixelSize = dist * PixelAngleGround / max(abs(v.y), 0.05);
 
+    // Airport map: distance to pavement, airport boundary and runway strip (signed, m).
+    float4 map = tex2Dlod(AirportMapSampler, float4((rel.xz - AirportMapCorner) * AirportMapInvSize, 0, 0));
+    float edge = map.r * 32.0;
+    float boundary = map.g * 128.0 - 64.0;
+    float strip = map.b * 128.0 - 64.0;
+
     // Land cover: airport grounds inside the boundary, farmland outside, blended across the fence.
-    float boundary = BoxDistance(rel.xz, AirportBox, AirportHalf);
     float inAirport = 1.0 - smoothstep(-15.0, 15.0, boundary);
-    LandCover cover = RuralCover(q, pixelSize);
-    if (inAirport > 0.0)
+    LandCover cover = AirportGrass(rel.xz, p, strip);
+    if (inAirport < 1.0)
     {
-        LandCover grass = AirportGrass(rel.xz, p);
-        cover.Albedo = lerp(cover.Albedo, grass.Albedo, inAirport);
-        cover.Weights = lerp(cover.Weights, grass.Weights, inAirport);
-        cover.Canopy *= 1.0 - inAirport;
+        LandCover rural = RuralCover(q, pixelSize);
+        cover.Albedo = lerp(rural.Albedo, cover.Albedo, inAirport);
+        cover.Weights = lerp(rural.Weights, cover.Weights, inAirport);
+        cover.Canopy = rural.Canopy * (1.0 - inAirport);
     }
 
     // Worn verges along the pavement edges: bare soil and sand where jet blast and mowers reach.
-    float edge = 1e4;
-    if (boundary < 50.0)
-    {
-        [loop]
-        for (int k = 0; k < MAX_PAVED; k++)
-        {
-            if (k >= PavedCount)
-                break;
-            edge = min(edge, BoxDistance(rel.xz, PavedBox[k], PavedHalf[k].xy));
-        }
-        float ragged = Noise(p / 3.0, DetailWrap / 3.0);
-        float verge = 1.0 - smoothstep(0.0, 2.5 + 2.0 * ragged, edge);
-        cover.Weights = lerp(cover.Weights, float3(0.15, 1.0, 0.25), verge);
-        cover.Albedo = lerp(cover.Albedo, float3(0.10, 0.088, 0.055), verge * 0.7);
-    }
+    float ragged = Noise4(p / 2.0).y;
+    float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * ragged, edge);
+    cover.Weights = lerp(cover.Weights, float2(0.2, 1.0), verge);
+    cover.Albedo = lerp(cover.Albedo, float3(0.10, 0.088, 0.055), verge * 0.6);
 
-    // Detail textures near the camera, as ratios against their mean colour (so near and far agree).
-    float3 n = float3(0, 1, 0);
-    float3 detail = float3(1, 1, 1);
-    float ao = 1.0;
-    float roughness = cover.Roughness;
-    float near = 1.0 - smoothstep(600.0, 1500.0, dist);
-    float2 uv = p / 3.0;
-    NoTile t = MakeNoTile(uv, Noise(p / 24.0, DetailWrap / 24.0), ddx(uv), ddy(uv));
-    if (near > 0.0)
-    {
-        float3 gA = SrgbToLinear(SampleA(GrassAlbedoSampler, t).rgb);
-        float3 gB = SrgbToLinear(SampleB(GrassAlbedoSampler, t).rgb);
-        float wg = NoTileWeight(t, gA, gB);
-        float3 grass = lerp(gA, gB, wg) / GrassMean;
-        float3 mA = SrgbToLinear(SampleA(GrassDirtAlbedoSampler, t).rgb);
-        float3 mB = SrgbToLinear(SampleB(GrassDirtAlbedoSampler, t).rgb);
-        float3 mixed = lerp(mA, mB, wg) / GrassDirtMean;
-        float3 soil = SrgbToLinear(tex2Dgrad(SoilAlbedoSampler, t.UvA * 0.5, t.Dx * 0.5, t.Dy * 0.5).rgb) / SoilMean;
+    // Detail textures (grass, grass/soil photoscans; stochastic tiling) near the camera, as ratios to their
+    // mean colour so near and far agree; the soil shows through the grass by height. Always sampled
+    // (no texture read in a dynamic branch), faded out with distance.
+    float near = (1.0 - smoothstep(150.0, 400.0, dist)) * (1.0 - cover.Canopy);
+    float2 uv = p / 3.2;
+    NoTile t = MakeNoTile(uv, Noise4(p / 32.0).z, ddx(uv), ddy(uv));
+    float3 gA = SrgbToLinearFast(SampleA(GrassAlbedoSampler, t).rgb);
+    float3 gB = SrgbToLinearFast(SampleB(GrassAlbedoSampler, t).rgb);
+    float wg = NoTileWeight(t, gA, gB);
+    float3 grass = lerp(gA, gB, wg) / GrassMean;
+    float3 mixed = SrgbToLinearFast(lerp(SampleA(GrassDirtAlbedoSampler, t).rgb, SampleB(GrassDirtAlbedoSampler, t).rgb, wg)) / GrassDirtMean;
+    float hMix = SampleA(GrassDirtHeightSampler, t).r;
+    // Height-based blend: the mix (with its bare patches) wins where its height beats the grass weight.
+    float wMix = saturate((cover.Weights.y * 1.2 - cover.Weights.x * 0.6 + (0.5 - hMix) * 0.8 + 0.2) / 0.3);
+    float3 detail = lerp(float3(1, 1, 1), lerp(grass, mixed, wMix), near);
+    float3 nTs = UnpackNormal(lerp(SampleA(GrassNormalSampler, t).rgb, SampleB(GrassNormalSampler, t).rgb, wg));
+    float3 n = TangentToWorld(nTs, 0.6 * near);
+    float ao = lerp(1.0, saturate(0.6 + hMix * 0.8), near * wMix);
 
-        // Height-based blend: grass (tall) grows over the soil in the mixed texture's low spots.
-        float hGrass = lerp(SampleA(GrassHeightSampler, t).r, SampleB(GrassHeightSampler, t).r, wg);
-        float hMix = lerp(SampleA(GrassDirtHeightSampler, t).r, SampleB(GrassDirtHeightSampler, t).r, wg);
-        float3 w = cover.Weights + float3(hGrass, hMix, 0.5 - hMix * 0.5) * 0.6;
-        float wmax = max(w.x, max(w.y, w.z));
-        w = max(w - (wmax - 0.25), 0.0);
-        w /= max(w.x + w.y + w.z, 1e-4);
-        float3 d = grass * w.x + mixed * w.y + soil * w.z;
-        detail = lerp(float3(1, 1, 1), d, near);
-
-        float3 nG = UnpackNormal(lerp(SampleA(GrassNormalSampler, t).rgb, SampleB(GrassNormalSampler, t).rgb, wg));
-        float3 nM = UnpackNormal(lerp(SampleA(GrassDirtNormalSampler, t).rgb, SampleB(GrassDirtNormalSampler, t).rgb, wg));
-        n = TangentToWorld(normalize(nG * w.x + nM * (w.y + w.z)), 0.7 * near);
-        ao = lerp(1.0, saturate(0.55 + (hGrass * w.x + hMix * (w.y + w.z)) * 0.9), near);
-    }
-
-    // Mid-distance breakup: a large-scale read of the mixed texture keeps the farmland from looking flat.
-    float mid = smoothstep(200.0, 900.0, dist) * (1.0 - smoothstep(4000.0, 9000.0, dist));
-    float3 macroDetail = SrgbToLinear(tex2Dgrad(GrassDirtAlbedoSampler, p / 61.0, t.Dx * (3.0 / 61.0), t.Dy * (3.0 / 61.0)).rgb) / GrassDirtMean;
-    detail *= lerp(float3(1, 1, 1), lerp(float3(1, 1, 1), macroDetail, 0.45), mid * (1.0 - cover.Canopy));
+    // Mid-distance breakup: a large-scale read of the mix keeps fields and verges from looking flat.
+    float mid = smoothstep(150.0, 600.0, dist) * (1.0 - smoothstep(4000.0, 9000.0, dist));
+    float3 macroDetail = SrgbToLinearFast(tex2Dgrad(GrassDirtAlbedoSampler, p / 64.0, t.Dx * (3.2 / 64.0), t.Dy * (3.2 / 64.0)).rgb) / GrassDirtMean;
+    detail *= lerp(float3(1, 1, 1), macroDetail, 0.4 * mid * (1.0 - cover.Canopy));
 
     float3 albedo = cover.Albedo * detail;
-    float3 radiance = ShadeGround(albedo, roughness, n, v, ao, rel);
+    float3 radiance = ShadeGround(albedo, 0.95, n, v, ao, rel);
     return Finish(radiance, rel, i.Depth);
 }
 
@@ -453,5 +257,3 @@ technique Terrain
         PixelShader = compile PS_SHADERMODEL PS_Terrain();
     }
 }
-
-#include "GroundPavement.fxh"

@@ -22,6 +22,7 @@ física, os sistemas, a animação, os instrumentos e o som. O WingSim adota o m
 data/aircraft/b737-max8/
 ├── package.json          manifesto: id, nome, categoria, versão, créditos, arquivos de entrada
 ├── model/model.glb       malha com nós nomeados, armature (asa flexível) e clips de animação
+├── model/materials.json  (opcional) texturas soltas e ajustes de material sobre o glb (seção 6)
 ├── flight_model.json     componentes físicos: massa, superfícies aero, motores, trem, estrutura
 ├── variables.json        variáveis próprias do pacote (além das padrão)
 ├── animations.json       ligação nó/clip ← expressão de variáveis
@@ -123,3 +124,84 @@ Os componentes **leem e escrevem variáveis**. Um aileron, por exemplo, lê
   `aileron_L`, `elevator_L`, `rudder`, `stabilizer`, `fan_L`, `reverser_L`, `gear_nose`,
   `strut_lower_nose`, `wheel_nose_1`, `door_nose_L`…
 - Peças de um lado só levam sufixo `_L`/`_R`. Nunca se usam "left"/"right" por extenso.
+
+## 6. Materiais e texturas
+
+O renderer lê o material **metallic-roughness do glTF 2.0** completo: baseColor, metallicRoughness
+(G = rugosidade, B = metálico), normal (espaço tangente, convenção OpenGL), occlusion (R, só na luz
+indireta) e emissive, com seus fatores, `alphaMode` (`MASK` recorta e projeta sombra recortada,
+`BLEND` vai para o passe de vidro), `doubleSided`, os dois conjuntos de UV, `KHR_texture_transform`
+e `KHR_materials_emissive_strength`. Sem `TANGENT`, as tangentes são geradas na carga (construção
+MikkTSpace). As texturas embutidas são decodificadas e ganham mipmaps na CPU (cor média em luz
+linear; o alfa do normal map guarda a variância das normais para o anti-aliasing especular).
+
+Unidade do emissive: emissive 1 (fator × textura × strength) = **500 cd/m²**
+(`GltfLoadOptions.EmissiveLuminance`), o brilho de uma janela iluminada ou de um display.
+Luzes fortes usam `KHR_materials_emissive_strength` (ou `emissiveStrength` abaixo).
+
+### `model/materials.json`: texturas soltas sem reexportar o glb
+
+Como no MSFS, o modder pode trocar ou acrescentar texturas deixando arquivos PNG/JPEG ao lado do
+modelo. O arquivo é opcional e vale para qualquer glb (inclusive no visualizador `--model`). Cada
+chave é o **nome do material no glTF**; caminhos são relativos à pasta do `materials.json`.
+
+```jsonc
+{
+  "materials": {
+    "paint_ffffff": {
+      // pasta + nome-base: resolve tex/fuselage_albedo.png, tex/fuselage_n.png, tex/fuselage_r.png …
+      "textures": "tex/fuselage",
+      // arquivos explícitos por slot têm prioridade sobre os resolvidos por sufixo
+      "normal": "tex/fuselage_normal_baked.png",
+      "normalConvention": "directx",          // "opengl" (padrão) ou "directx" (inverte o verde)
+      "texCoord": 0,                           // conjunto de UV das texturas soltas (0 ou 1)
+      "transform": { "offset": [0, 0], "scale": [1, 1], "rotation": 0 },  // graus
+      // fatores (multiplicam a textura do slot)
+      "baseColorFactor": [1, 1, 1, 1],
+      "metallicFactor": 0, "roughnessFactor": 1,
+      "emissiveFactor": [1, 1, 1], "emissiveStrength": 20,
+      "normalScale": 1, "occlusionStrength": 1,
+      "alphaMode": "MASK", "alphaCutoff": 0.5, "doubleSided": true,
+      // relevo com parallax occlusion mapping; só quando há mapa de altura
+      "parallax": { "scale": 0.01, "steps": 12 }
+    }
+  }
+}
+```
+
+Sufixos reconhecidos (sem distinção de maiúsculas, `<base>_<sufixo>.png|jpg|jpeg`):
+
+| Sufixo | Slot | Espaço |
+|--------|------|--------|
+| `_albedo` `_basecolor` `_color` `_diff` | base color | sRGB |
+| `_n` `_normal` `_normalgl` | normal (OpenGL, +Y para cima) | linear |
+| `_normaldx` | normal DirectX (o verde é invertido na carga) | linear |
+| `_r` `_rough` `_roughness` | rugosidade | linear |
+| `_m` `_metal` `_metallic` | metálico | linear |
+| `_ao` `_occlusion` | oclusão ambiente | linear |
+| `_orm` `_arm` | empacotado: R = AO, G = rugosidade, B = metálico | linear |
+| `_e` `_emissive` | emissive | sRGB |
+| `_h` `_height` `_disp` `_displacement` | altura (branco = alto) para parallax | linear |
+| `_opacity` `_alpha` | opacidade (vai para o alfa da base color) | linear |
+
+Regras:
+
+- **Uma textura solta define o valor do slot:** o fator glTF correspondente volta a 1 (como os
+  exportadores escrevem para slots com textura), a menos que o `materials.json` defina o fator.
+  O emissive solto passa a fator 1, então brilha mesmo se o glb tinha emissive preto.
+- **AO, rugosidade e metálico separados viram uma textura ORM** na carga (um único acesso no shader).
+  Cada mapa substitui um canal (R, G, B) da base: o `_orm` solto, senão a textura metallicRoughness do
+  glb. Mapas em cinza usam o canal R; tamanhos diferentes são reamostrados para o da base.
+  Quando há AO solto ou `_orm`, essa mesma textura vira a de oclusão.
+- **`_opacity`** substitui o alfa da base color e transforma um material `OPAQUE` em `MASK`.
+- **`normalConvention: "directx"` sem `normal` solto** inverte o verde do normal map embutido no glb,
+  para corrigir assets cuja tangente e normal map discordam.
+- **Parallax** (`_h` + `"parallax"`): `scale` é a profundidade do relevo em unidades de UV do conjunto
+  usado; o efeito some suavemente em ângulos rasantes e com a distância (sem buracos na silhueta).
+  Em aeronave normalmente basta o normal map; o relevo serve sobretudo para superfícies de solo.
+  Função reutilizável: `ParallaxOcclusionUv` em `Content/Shaders/Material.fxh`.
+- Nomes de material inexistentes e arquivos ausentes geram aviso no console, sem interromper a carga.
+
+Cena de teste: `python3 -I tools/materials/make_pom_demo.py` gera um piso de pavers com
+`_albedo/_h/_n/_r/_ao` e `materials.json`; veja com
+`dotnet run --project src/WingSim.Game -- --model assets/test/pom-demo/work/scene.glb --orbit 150,35,7`.

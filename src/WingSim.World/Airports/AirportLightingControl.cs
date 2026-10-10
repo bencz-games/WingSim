@@ -11,9 +11,8 @@ public enum AirportLightingMode
 
 /// <summary>
 /// The tower's lighting panel: lights on from sunset to sunrise (and in twilight) at a brightness step
-/// that suits the ambient light. Approach and runway lights have five steps (100, 25, 5, 1.5 and 0.5 %
-/// for ALS/HIRL, FAA AC 150/5340-30 Table 2-1 style); at night the controller selects a low step so the
-/// lights are not dazzling, in twilight a higher one. The override modes force the panel on or off.
+/// that suits the ambient light: full intensity in twilight, about an eighth at night (FAA AC 150/5340-30:
+/// HIRL and ALS run at their middle steps after dark so the lights are not dazzling). The override modes force the panel on or off.
 /// </summary>
 public static class AirportLightingControl
 {
@@ -23,7 +22,7 @@ public static class AirportLightingControl
     public const double SwitchOffElevation = 2 * Deg;
 
     /// <summary>Night brightness step (fraction of the peak intensity).</summary>
-    public const double NightStep = 0.25;
+    public const double NightStep = 0.12;
 
     /// <summary>
     /// Brightness factor (0 = off, 1 = 100 %) for a sun elevation (rad). Automatic: 100 % at the

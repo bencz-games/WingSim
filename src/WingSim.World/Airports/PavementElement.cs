@@ -34,7 +34,9 @@ public enum PavementKind
 /// <param name="End">End of the strip along the axis, m.</param>
 /// <param name="HalfWidth">Half width, m.</param>
 /// <param name="Owner">Index of the owning runway, taxiway or apron in its <see cref="AirportLayout"/> list.</param>
-public readonly record struct PavementElement(PavementKind Kind, PlanPoint Origin, double Heading, double Start, double End, double HalfWidth, int Owner)
+/// <param name="Offset">Across-axis position of the strip's centre line, m (shoulders lie beside their runway or taxiway,
+/// not under it: overlapping layers would be shaded twice).</param>
+public readonly record struct PavementElement(PavementKind Kind, PlanPoint Origin, double Heading, double Start, double End, double HalfWidth, int Owner, double Offset = 0)
 {
     /// <summary>Along/across (right positive) coordinates of a plan point in this element's axes.</summary>
     public (double Along, double Across) ToLocal(PlanPoint p)
@@ -51,8 +53,14 @@ public readonly record struct PavementElement(PavementKind Kind, PlanPoint Origi
     public bool Contains(PlanPoint p, double margin = 0)
     {
         var (along, across) = ToLocal(p);
-        return along >= Start - margin && along <= End + margin && Math.Abs(across) <= HalfWidth + margin;
+        return along >= Start - margin && along <= End + margin && Math.Abs(across - Offset) <= HalfWidth + margin;
     }
 
     public double Length => End - Start;
+
+    /// <summary>Distance of the strip's outer edge from the axis, m.</summary>
+    public double OuterHalfWidth => Math.Abs(Offset) + HalfWidth;
+
+    /// <summary>Plan point on the strip's own centre line at <paramref name="along"/>.</summary>
+    public PlanPoint CentreAt(double along) => ToPlan(along, Offset);
 }

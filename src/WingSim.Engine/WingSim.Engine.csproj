@@ -5,6 +5,8 @@
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.DesktopGL" PrivateAssets="All" />
     <PackageReference Include="SharpGLTF.Core" />
+    <!-- PNG/JPEG decoding of glTF textures on worker threads (MIT, public-domain stb_image port). -->
+    <PackageReference Include="StbImageSharp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />

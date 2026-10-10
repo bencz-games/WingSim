@@ -51,13 +51,15 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private AircraftEntity _aircraft = null!;
     private ModelData _model = null!;
     private ModelInstance _instance = null!;
-    private PackageAnimator _animator = null!;
+    private PackageAnimator? _animator;
+    private AircraftPose? _viewerPose; // --model: fixed pose, no physics
     private ModelRenderer _modelRenderer = null!;
     private FrameRenderer _frame = null!;
     private SkyLighting _skyLighting = null!;
     private DateTime _utc;
     private Matrix _modelToRender, _shadowMatrix;
-    private GroundRenderer _ground = null!;
+    private TerrainRenderer _terrain = null!;
+    private PavementRenderer _pavement = null!;
     private AirportLightRenderer _airportLights = null!;
     private AirportLightingMode _airportLighting;
     private DebugHud _hud = null!;
@@ -114,9 +116,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
 
-        _model = GltfModelLoader.Load(GraphicsDevice, package.ModelPath);
+        _model = GltfModelLoader.Load(GraphicsDevice, _options.ModelPath ?? package.ModelPath);
         _instance = new ModelInstance(_model);
-        _animator = new PackageAnimator(_instance, package.Animations, _aircraft.Instance.Variables);
+        if (_options.ModelPath is null)
+            _animator = new PackageAnimator(_instance, package.Animations, _aircraft.Instance.Variables);
+        else
+            _viewerPose = ViewerPose();
 
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
@@ -127,8 +132,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         // Ground and airport (workstream R3): terrain, pavements and aeronautical lights from the layout.
         var layout = _world.Layout;
         var planOrigin = _space.ToRender(layout.Frame.OriginEcef);
-        _ground = new GroundRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Ground"),
-            name => Content.Load<Texture2D>("Textures/Ground/" + name), layout, planOrigin);
+        Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
+        _terrain = new TerrainRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Ground"), GroundTexture, layout, planOrigin);
+        _pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
         _airportLights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
             AirportLightingGenerator.Generate(layout), planOrigin);
         _airportLighting = _options.AirportLighting;
@@ -164,7 +170,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             orbit.Orbit.Distance = o.Distance;
         }
         _cameras = [new ChaseCamera(), new TailCamera(), new CockpitCamera(new Vec3d(-3.3, -0.55, -0.6)), orbit];
-        _camera = _options.Orbit is not null ? Array.IndexOf(_cameras, orbit) : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
+        _camera = _options.Orbit is not null || _viewerPose is not null ? Array.IndexOf(_cameras, orbit) : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
         if (_camera < 0) _camera = 0;
         UpdatePose();
     }
@@ -212,11 +218,13 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     {
         _aircraft.Dispose();
         _model.Dispose();
-        _ground.Dispose();
+        _terrain.Dispose();
+        _pavement.Dispose();
         _airportLights.Dispose();
         _hud.Dispose();
         _skyLighting.Dispose();
         _frame.Dispose();
+        _modelRenderer.Dispose();
         _clouds?.Dispose();
     }
 
@@ -247,20 +255,39 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 
         if (!_paused)
             _utc = _utc.AddSeconds(dt);
-        int steps = _clock.Accumulate(dt, _paused ? 0 : 1);
+        int steps = _clock.Accumulate(dt, _paused || _viewerPose is not null ? 0 : 1);
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
         _aircraft.Frame(dt);
 
         UpdatePose();
         _cameras[_camera].Update(_pose, dt);
-        _animator.Apply(_paused ? 0 : dt);
+        _animator?.Apply(_paused ? 0 : dt);
         _instance.UpdateTransforms();
         base.Update(gameTime);
     }
 
+    /// <summary>
+    /// <c>--model</c>: the glb stands level on the runway heading, its bounding-box centre as the pivot
+    /// (the orbit camera's target) and its lowest point on the ground.
+    /// </summary>
+    private AircraftPose ViewerPose()
+    {
+        var b = _model.Bounds;
+        var centre = (b.Min + b.Max) * 0.5f;
+        var centreBody = Vector3.Transform(centre, Frames.ModelToBody);
+        var position = Offset(_runway.Threshold, 120, FieldElevation + centre.Y - b.Min.Y);
+        var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(position, 0, 0, _runway.Heading, Vec3d.Zero);
+        return new AircraftPose(_space.ToRender(state.PositionEcef), _space.BodyToRender(state.BodyToEcef), new Vec3d(centreBody.X, centreBody.Y, centreBody.Z));
+    }
+
     private void UpdatePose()
     {
+        if (_viewerPose is { } viewer)
+        {
+            _pose = viewer;
+            return;
+        }
         // Interpolate between the last two physics states for smooth motion at any frame rate.
         double a = _clock.Alpha;
         var prev = _aircraft.PreviousState;
@@ -299,7 +326,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                          * Matrix.CreateTranslation(new Vector3((float)-cg.X, (float)-cg.Y, (float)-cg.Z))
                          * _pose.BodyToRender
                          * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
-        float groundY = (float)(_ground.SurfaceY(_pose.CgRender) + 0.08 - _render.CameraPosition.Y); // curved ground below the aircraft
+        float groundY = (float)(_terrain.SurfaceY(_pose.CgRender) + 0.08 - _render.CameraPosition.Y); // curved ground below the aircraft
         _shadowMatrix = Matrix.CreateShadow(_render.SunDirection, new Plane(Vector3.Up, -groundY));
 
         // Lens ghosts belong to cameras, not to the pilot's eye.
@@ -335,8 +362,10 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// <inheritdoc />
     public void DrawOpaque(RenderContext ctx)
     {
-        _ground.Wetness = RunwayWetness();
-        _ground.Draw(ctx);
+        var skip = System.Environment.GetEnvironmentVariable("WS_SKIP") ?? ""; // TEMPPROFILE
+        if (!skip.Contains('t', StringComparison.Ordinal)) _terrain.Draw(ctx);
+        _pavement.Wetness = RunwayWetness();
+        if (!skip.Contains('p', StringComparison.Ordinal)) _pavement.Draw(ctx);
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
     }
 

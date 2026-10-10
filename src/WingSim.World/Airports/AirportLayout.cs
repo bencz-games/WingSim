@@ -219,7 +219,12 @@ public sealed class AirportLayout
             var r = Runways[i];
             var origin = ThresholdOf(r);
             double h = r.Runway.Heading, length = r.Runway.Length, half = r.Runway.Width * 0.5;
-            list.Add(new PavementElement(PavementKind.RunwayShoulder, origin, h, -r.BlastPadLength, length + r.BlastPadLength, half + r.ShoulderWidth, i));
+            if (r.ShoulderWidth > 0)
+            {
+                foreach (int side in (int[])[-1, 1])
+                    list.Add(new PavementElement(PavementKind.RunwayShoulder, origin, h, -r.BlastPadLength, length + r.BlastPadLength,
+                        r.ShoulderWidth * 0.5, i, side * (half + r.ShoulderWidth * 0.5)));
+            }
             if (r.BlastPadLength > 0)
             {
                 list.Add(new PavementElement(PavementKind.BlastPad, origin, h, -r.BlastPadLength, 0, half, i));
@@ -233,7 +238,11 @@ public sealed class AirportLayout
             // Extend both ends by half a width so straight segments join without notches.
             double ext = t.Width * 0.5;
             if (t.ShoulderWidth > 0)
-                list.Add(new PavementElement(PavementKind.TaxiwayShoulder, t.Start, t.Heading, -ext, t.Length + ext, ext + t.ShoulderWidth, i));
+            {
+                foreach (int side in (int[])[-1, 1])
+                    list.Add(new PavementElement(PavementKind.TaxiwayShoulder, t.Start, t.Heading, -ext, t.Length + ext,
+                        t.ShoulderWidth * 0.5, i, side * (ext + t.ShoulderWidth * 0.5)));
+            }
             list.Add(new PavementElement(PavementKind.Taxiway, t.Start, t.Heading, -ext, t.Length + ext, ext, i));
         }
         for (int i = 0; i < Aprons.Count; i++)
