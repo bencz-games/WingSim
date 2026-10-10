@@ -56,6 +56,9 @@ public sealed class ModelRenderer : IDisposable
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned;
     private readonly EffectTechnique _casterStatic, _casterSkinned, _prepassFlat, _prepassStatic, _prepassSkinned;
+    private readonly EffectTechnique _motionStatic, _motionSkinned;
+    private readonly EffectParameter _prevWorld, _prevViewProj, _motionBones, _clipJitter, _motionSceneDepth;
+    private readonly Vector4[] _motionBoneColumns = new Vector4[MaxBones * 3 * 2];
     private readonly EffectParameter _shadowViewProj;
     private readonly EffectParameter _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
@@ -85,11 +88,18 @@ public sealed class ModelRenderer : IDisposable
         _prepassFlat = modelEffect.Techniques["PrepassFlat"];
         _prepassStatic = modelEffect.Techniques["PrepassStatic"];
         _prepassSkinned = modelEffect.Techniques["PrepassSkinned"];
+        _motionStatic = modelEffect.Techniques["MotionStatic"];
+        _motionSkinned = modelEffect.Techniques["MotionSkinned"];
         var p = modelEffect.Parameters;
         _shadowViewProj = p["ShadowViewProj"];
         _world = p["World"];
         _viewProj = p["ViewProj"];
         _bones = p["Bones"];
+        _prevWorld = p["PrevWorld"];
+        _prevViewProj = p["PrevViewProj"];
+        _motionBones = p["MotionBones"];
+        _clipJitter = p["ClipJitter"];
+        _motionSceneDepth = p["MotionSceneDepth"];
         _baseColor = p["BaseColor"];
         _metallic = p["Metallic"];
         _roughness = p["Roughness"];
@@ -198,6 +208,94 @@ public sealed class ModelRenderer : IDisposable
             SetDepthOnlyMaterial(data.Materials[prim.Material]);
             _effect.CurrentTechnique = prim.Skinned && skinned ? _casterSkinned : _casterStatic;
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
+        }
+    }
+
+    /// <summary>
+    /// Screen motion of <paramref name="instance"/> for TAA (opaque and glass primitives), with the motion
+    /// target bound (<see cref="Post.HdrTargets.BeginMotionVectors"/>); fragments behind
+    /// <paramref name="sceneDepth"/> (the scene's linear depth) are rejected. <paramref name="previousModelToRender"/>
+    /// is last frame's model → camera-relative transform, relative to last frame's camera; together with
+    /// <see cref="ModelInstance.PreviousWorld"/>, the previous skin palettes and
+    /// <see cref="RenderContext.PreviousViewProjection"/> it gives each vertex's previous clip position.
+    /// </summary>
+    public void DrawMotionVectors(ModelInstance instance, Matrix modelToRender, Matrix previousModelToRender, RenderContext ctx, Texture2D sceneDepth)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(ctx);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _prevViewProj.SetValue(ctx.PreviousViewProjection);
+        _clipJitter.SetValue(ctx.Jitter);
+        _motionSceneDepth.SetValue(sceneDepth);
+        BeginDepthOnly();
+        DrawMotionList(instance, instance.Data.OpaqueDraws, modelToRender, previousModelToRender, transparent: false);
+        DrawMotionList(instance, instance.Data.TransparentDraws, modelToRender, previousModelToRender, transparent: true);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+    }
+
+    private void DrawMotionList(ModelInstance instance, ModelDrawItem[] draws, Matrix modelToRender, Matrix previousModelToRender, bool transparent)
+    {
+        var data = instance.Data;
+        var world = instance.World;
+        var previousWorld = instance.PreviousWorld;
+        int uploadedSkin = -1;
+        int cullNone = -1;
+        for (int k = 0; k < draws.Length; k++)
+        {
+            var (n, prim) = draws[k];
+            var node = data.Nodes[n];
+            bool skinned = node.Skin >= 0;
+            if (skinned)
+            {
+                if (node.Skin != uploadedSkin)
+                {
+                    UploadMotionPalettes(instance, node.Skin);
+                    uploadedSkin = node.Skin;
+                }
+                _world.SetValue(modelToRender);
+                _prevWorld.SetValue(previousModelToRender);
+            }
+            else
+            {
+                _world.SetValue(world[n] * modelToRender);
+                _prevWorld.SetValue(previousWorld[n] * previousModelToRender);
+            }
+            var material = data.Materials[prim.Material];
+            SetDepthOnlyMaterial(material);
+            int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
+            if (cullNone != wantCullNone)
+            {
+                _device.RasterizerState = wantCullNone == 1 ? RasterizerState.CullNone : RasterizerState.CullClockwise;
+                cullNone = wantCullNone;
+            }
+            _effect.CurrentTechnique = prim.Skinned && skinned ? _motionSkinned : _motionStatic;
+            Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
+        }
+    }
+
+    /// <summary>
+    /// This frame's and the previous frame's skin palettes as three columns per bone (affine matrices),
+    /// in one array (Model.fx, MotionBones): fits the vs_3_0 constant budget with a single relatively
+    /// addressed array.
+    /// </summary>
+    private void UploadMotionPalettes(ModelInstance instance, int skin)
+    {
+        PackColumns(instance.SkinPalette(skin), 0);
+        PackColumns(instance.PreviousSkinPalette(skin), MaxBones * 3);
+        _motionBones.SetValue(_motionBoneColumns);
+    }
+
+    private void PackColumns(ReadOnlySpan<Matrix> palette, int first)
+    {
+        int count = Math.Min(palette.Length, MaxBones);
+        for (int j = 0; j < count; j++)
+        {
+            ref readonly var m = ref palette[j];
+            _motionBoneColumns[first + 3 * j] = new Vector4(m.M11, m.M21, m.M31, m.M41);
+            _motionBoneColumns[first + 3 * j + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42);
+            _motionBoneColumns[first + 3 * j + 2] = new Vector4(m.M13, m.M23, m.M33, m.M43);
         }
     }
 

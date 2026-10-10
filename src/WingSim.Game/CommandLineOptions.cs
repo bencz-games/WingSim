@@ -1,4 +1,5 @@
 using System.Globalization;
+using WingSim.Engine.Graphics.Post;
 
 namespace WingSim.Game;
 
@@ -62,6 +63,29 @@ public sealed class CommandLineOptions
     /// rate, e.g. 60 fps). Physics runs at a fixed 240 Hz either way. Off with <c>--vsync off</c> or F11.
     /// </summary>
     public bool VSync { get; private set; } = true;
+
+    // ---- Anti-aliasing (workstream AA) ------------------------------------------------------------------
+    /// <summary><c>--aa taa|smaa|fxaa|off</c> (F3 cycles at run time).</summary>
+    public AntiAliasingMode AntiAliasing { get; private set; } = AntiAliasingMode.Taa;
+
+    /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–2 (above 1 = supersampling).</summary>
+    public float RenderScale { get; private set; } = 1f;
+
+    /// <summary>
+    /// <c>--dump-frames dir</c>: saves every frame of a scripted run as <c>dir/frame_NNN.png</c> (with
+    /// <c>--frames N</c>), simulating and rendering with a fixed 1/60 s step so runs with different
+    /// settings show the same instants (temporal stability and AA comparisons).
+    /// </summary>
+    public string? DumpFramesPath { get; private set; }
+
+    /// <summary><c>--gpu-timing</c>: GPU time per frame section (timestamp queries); printed at the end of capture runs, shown in the HUD.</summary>
+    public bool GpuTiming { get; private set; }
+
+    /// <summary><c>--sharpen 0..1</c>: contrast-adaptive sharpening after the TAA resolve (null = default).</summary>
+    public float? Sharpen { get; private set; }
+
+    /// <summary>Scripted capture run: <c>--screenshot</c> or <c>--dump-frames</c> (vsync off, exits after <c>--frames</c>).</summary>
+    public bool Capture => ScreenshotPath is not null || DumpFramesPath is not null;
 
     /// <summary>Lighting switches, e.g. <c>noshadows,noao</c> or <c>debug-ao</c> (see <c>LightingSettings.Apply</c>).</summary>
     public string Lighting { get; private set; } = "";
@@ -139,6 +163,16 @@ public sealed class CommandLineOptions
                     break;
                 case "--lighting": o.Lighting = Next(); break;
                 case "--model": o.ModelPath = Next(); break;
+                case "--aa": o.AntiAliasing = AntiAliasingModes.Parse(Next()); break;
+                case "--render-scale":
+                    float scale = float.Parse(Next(), CultureInfo.InvariantCulture);
+                    if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxRenderScale))
+                        throw new ArgumentException($"--render-scale must be within {PostSettings.MinRenderScale}–{PostSettings.MaxRenderScale}, got {scale}.");
+                    o.RenderScale = scale;
+                    break;
+                case "--dump-frames": o.DumpFramesPath = Next(); break;
+                case "--gpu-timing": o.GpuTiming = true; break;
+                case "--sharpen": o.Sharpen = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 1f); break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

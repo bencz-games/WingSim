@@ -12,6 +12,8 @@
 - Render: log-depth, PBR, skinning, sombras do sol em cascata com penumbra física (PCSS), IBL do céu
   (SH L2 + GGX pré-filtrado), GTAO, pista ICAO, céu por espalhamento físico (Rayleigh/Mie/ozônio),
   posição solar real, crepúsculo, estrelas, perspectiva aérea, adaptação de exposição.
+- Anti-aliasing: TAA em HDR (jitter Halton, vetores de movimento do avião com bones, clipping de
+  variância, nitidez adaptativa) como padrão, SMAA 1x e FXAA como alternativas, render scale 0,5–2.
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).

@@ -39,6 +39,9 @@ namespace WingSim.Game;
 public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 {
     private static readonly GeodeticPosition AirportReference = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
+
+    /// <summary>Fixed frame step of <c>--dump-frames</c> runs, s (reproducible instants across settings).</summary>
+    private const double CaptureStep = 1.0 / 60.0;
     private const double FieldElevation = 600;
 
     private readonly GraphicsDeviceManager _graphics;
@@ -62,6 +65,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private SkyLighting _skyLighting = null!;
     private DateTime _utc;
     private Matrix _modelToRender;
+    private Matrix _previousModelToRender; // last frame's, relative to last frame's camera (TAA motion vectors)
+    private bool _hasPreviousModelToRender;
     private TerrainRenderer _terrain = null!;
     private PavementRenderer _pavement = null!;
     private AirportLightRenderer _airportLights = null!;
@@ -88,7 +93,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         {
             PreferredBackBufferWidth = options.Width,
             PreferredBackBufferHeight = options.Height,
-            SynchronizeWithVerticalRetrace = options.VSync && options.ScreenshotPath is null,
+            SynchronizeWithVerticalRetrace = options.VSync && !options.Capture,
             GraphicsProfile = GraphicsProfile.HiDef,
             // The scene renders into an RGBA16F target with its own depth buffer; the back buffer only
             // receives the tonemapped, FXAA-filtered image and the HUD (MSAA there would be wasted).
@@ -138,6 +143,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
         _frame.Lighting.ViewCascades = false; // flat airfield: the aircraft (focus cascade) is the only caster
         _frame.Lighting.Apply(_options.Lighting);
+        _frame.Settings.AntiAliasing = _options.AntiAliasing;
+        _frame.Settings.RenderScale = _options.RenderScale;
+        if (_options.Sharpen is { } sharpen)
+            _frame.Settings.TaaSharpness = sharpen;
+        if (_options.GpuTiming)
+            _frame.Profiler = GpuProfiler.TryCreate() ?? throw new InvalidOperationException("GPU timer queries are unavailable.");
         _skyLighting = new SkyLighting(GraphicsDevice);
         // Local mean solar time → UTC (longitude / 15° per hour), on today's date (or --date).
         double utcHours = _options.TimeOfDay - AirportReference.LongitudeDegrees / 15.0;
@@ -258,28 +269,37 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _frame.Dispose();
         _modelRenderer.Dispose();
         _clouds?.Dispose();
+        _frame.Profiler?.Dispose();
     }
 
     protected override void Update(GameTime gameTime)
     {
-        double dt = gameTime.ElapsedGameTime.TotalSeconds;
+        double dt = _options.DumpFramesPath is null ? gameTime.ElapsedGameTime.TotalSeconds : CaptureStep;
         var keyboard = Keyboard.GetState();
         if (keyboard.IsKeyDown(Keys.Escape))
             Exit();
 
-        if (_options.ScreenshotPath is null)
+        if (!_options.Capture)
         {
             _input.Update(keyboard, dt);
             if (_input.Pressed(keyboard, Keys.P)) _paused = !_paused;
             if (_input.Pressed(keyboard, Keys.H)) _showHud = !_showHud;
-            if (_input.Pressed(keyboard, Keys.C)) _camera = (_camera + 1) % _cameras.Length;
-            if (_input.Pressed(keyboard, Keys.R)) StartAt(keyboard.IsKeyDown(Keys.LeftShift) ? "approach" : "runway");
+            if (_input.Pressed(keyboard, Keys.C))
+            {
+                _camera = (_camera + 1) % _cameras.Length;
+                _frame.InvalidateHistory(); // camera cut: nothing to reproject
+            }
+            if (_input.Pressed(keyboard, Keys.R))
+            {
+                StartAt(keyboard.IsKeyDown(Keys.LeftShift) ? "approach" : "runway");
+                _frame.InvalidateHistory();
+            }
             if (_input.Pressed(keyboard, Keys.T)) _utc = _utc.AddMinutes(keyboard.IsKeyDown(Keys.LeftShift) ? -30 : 30);
             if (_input.Pressed(keyboard, Keys.F12)) SaveScreenshot(Path.Combine("screenshots", $"wingsim-{DateTime.Now:yyyyMMdd-HHmmss}.png"));
             // Ctrl+L: L alone (and Shift+L) are the aircraft's exterior light switches.
             bool ctrlDown = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
             if (ctrlDown && _input.Pressed(keyboard, Keys.L)) _airportLighting = (AirportLightingMode)(((int)_airportLighting + 1) % 3);
-            if (_input.Pressed(keyboard, Keys.F3)) _frame.Settings.Fxaa = !_frame.Settings.Fxaa;
+            if (_input.Pressed(keyboard, Keys.F3)) _frame.Settings.AntiAliasing = AntiAliasingModes.Next(_frame.Settings.AntiAliasing);
             if (_input.Pressed(keyboard, Keys.F11))
             {
                 _graphics.SynchronizeWithVerticalRetrace = !_graphics.SynchronizeWithVerticalRetrace;
@@ -367,15 +387,18 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                          * _pose.BodyToRender
                          * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
 
+        if (!_hasPreviousModelToRender)
+            _previousModelToRender = _modelToRender;
+
         // Lens ghosts belong to cameras, not to the pilot's eye.
         _frame.Settings.LensGhosts = cam is not CockpitCamera;
-        float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+        float dt = _options.DumpFramesPath is null ? (float)gameTime.ElapsedGameTime.TotalSeconds : (float)CaptureStep;
 
         // Exterior lights (sprites + surface lighting) for this frame's pose.
         _frame.Lights.Clear();
         _lightsClock += dt;
         double lightsWindow = dt;
-        if (_options is { ScreenshotPath: not null, LightsClock: { } shotClock })
+        if (_options is { Capture: true, LightsClock: { } shotClock })
         {
             // Screenshot of a given flash instant: the last frame lands exactly on --lights-clock; earlier
             // frames (the exposure snap among them) step back 0.35 s at a time, between flashes.
@@ -384,6 +407,10 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         }
         _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
         _frame.Render(_render, this, dt);
+        // This frame's pose becomes "previous" for the next frame's motion vectors.
+        _previousModelToRender = _modelToRender;
+        _hasPreviousModelToRender = true;
+        _instance.CapturePreviousPose();
 
         _frameMs = _frameTimer.Elapsed.TotalMilliseconds;
         if (dt > 0)
@@ -393,20 +420,31 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 
         base.Draw(gameTime);
 
+        if (_options.DumpFramesPath is { } dumpDir)
+            SaveScreenshot(Path.Combine(dumpDir, string.Create(CultureInfo.InvariantCulture, $"frame_{_frames:000}.png")));
+
         // Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).
-        if (_options.ScreenshotPath is not null)
+        if (_options.Capture)
         {
-            if (_frames == _options.ScreenshotFrames / 2) _benchTimer.Restart();
+            if (_frames == _options.ScreenshotFrames / 2)
+            {
+                _benchTimer.Restart();
+                _frame.Profiler?.ResetAverages();
+            }
             else if (_frames > _options.ScreenshotFrames / 2) _benchFrames++;
         }
 
-        if (_options.ScreenshotPath is { } path && ++_frames >= _options.ScreenshotFrames)
+        if (_options.Capture && ++_frames >= _options.ScreenshotFrames)
         {
             if (_benchFrames > 0)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms"));
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));            SaveScreenshot(path);
+                $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
+            if (_frame.Profiler is { } gpu)
+                Console.WriteLine(gpu.Report());
+            if (_options.ScreenshotPath is { } path)
+                SaveScreenshot(path);
             Exit();
         }
     }
@@ -492,17 +530,36 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// <inheritdoc />
     public void DrawTransparent(RenderContext ctx) => _modelRenderer.DrawTransparent(_instance, _modelToRender);
 
+    /// <inheritdoc />
+    public void DrawMotionVectors(RenderContext ctx, Texture2D sceneDepth) =>
+        _modelRenderer.DrawMotionVectors(_instance, _modelToRender, _previousModelToRender, ctx, sceneDepth);
+
     private void DrawHud()
     {
         var t = _hud.Text;
         t.Append(CultureInfo.InvariantCulture,
-            $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
+            $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms");
+        AppendGpuTiming(t);
+        t.Append(CultureInfo.InvariantCulture, $"  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         double localHours = (_utc.TimeOfDay.TotalHours + AirportReference.LongitudeDegrees / 15.0 + 24) % 24;
         t.Append(CultureInfo.InvariantCulture, $"Local time {(int)localHours:00}:{(int)(localHours % 1 * 60):00} (T/Shift+T +/-30 min)   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
-        t.Append(CultureInfo.InvariantCulture, $"F3 FXAA {(_frame.Settings.Fxaa ? "on" : "off")}  F9 EV view  F10 {_frame.Settings.Tonemapper}  F11 VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}  Ctrl+L airport lights {_airportLighting}\n");
+        var post = _frame.Settings;
+        t.Append(CultureInfo.InvariantCulture, $"F3 AA {AntiAliasingModes.Label(post.AntiAliasing)}");
+        if (post.RenderScale != 1f)
+            t.Append(CultureInfo.InvariantCulture, $" x{post.RenderScale:0.##}");
+        t.Append(CultureInfo.InvariantCulture, $"  F9 EV view  F10 {_frame.Settings.Tonemapper}  F11 VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}  Ctrl+L airport lights {_airportLighting}\n");
         t.Append(FlightInput.Help).Append("\n\n");
         _flightHud.Compose(t);
         _hud.Draw(new Vector2(16, 12));
+    }
+
+    /// <summary>GPU frame time and the anti-aliasing share of it (<c>--gpu-timing</c>).</summary>
+    private void AppendGpuTiming(System.Text.StringBuilder t)
+    {
+        if (_frame.Profiler is not { } gpu)
+            return;
+        double aa = gpu.Last(GpuSection.MotionVectors) + gpu.Last(GpuSection.TaaResolve) + gpu.Last(GpuSection.PostAntiAliasing);
+        t.Append(CultureInfo.InvariantCulture, $"  gpu {gpu.Last(GpuSection.Frame):0.0} ms (AA {aa:0.00})");
     }
 
     private void SaveScreenshot(string path)

@@ -11,6 +11,8 @@ public sealed class ModelInstance
     private readonly Matrix[] _local;
     private readonly Matrix[] _world;
     private readonly Matrix[][] _palettes;
+    private readonly Matrix[] _previousWorld;
+    private readonly Matrix[][] _previousPalettes;
 
     public ModelInstance(ModelData data)
     {
@@ -18,8 +20,11 @@ public sealed class ModelInstance
         _local = new Matrix[data.Nodes.Count];
         _world = new Matrix[data.Nodes.Count];
         _palettes = data.Skins.Select(s => new Matrix[s.Joints.Length]).ToArray();
+        _previousWorld = new Matrix[data.Nodes.Count];
+        _previousPalettes = data.Skins.Select(s => new Matrix[s.Joints.Length]).ToArray();
         ResetPose();
         UpdateTransforms();
+        CapturePreviousPose();
     }
 
     public ModelData Data { get; }
@@ -31,6 +36,26 @@ public sealed class ModelInstance
     public ReadOnlySpan<Matrix> World => _world;
 
     public ReadOnlySpan<Matrix> SkinPalette(int skin) => _palettes[skin];
+
+    /// <summary>
+    /// <see cref="World"/> as it was when <see cref="CapturePreviousPose"/> last ran, i.e. in the previous
+    /// rendered frame (motion vectors for TAA: control surfaces, gear).
+    /// </summary>
+    public ReadOnlySpan<Matrix> PreviousWorld => _previousWorld;
+
+    /// <summary>The skin palette of the previous rendered frame (wing flex motion vectors).</summary>
+    public ReadOnlySpan<Matrix> PreviousSkinPalette(int skin) => _previousPalettes[skin];
+
+    /// <summary>
+    /// Remembers the current pose as "previous". Call once per rendered frame, after drawing it (not per
+    /// <see cref="UpdateTransforms"/>, which may run several times or not at all between frames).
+    /// </summary>
+    public void CapturePreviousPose()
+    {
+        _world.CopyTo(_previousWorld, 0);
+        for (int s = 0; s < _palettes.Length; s++)
+            _palettes[s].CopyTo(_previousPalettes[s], 0);
+    }
 
     /// <summary>
     /// Extra emitted luminance for individual primitives, keyed by (node, material): a light's lens glows

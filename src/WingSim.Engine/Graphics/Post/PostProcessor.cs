@@ -11,9 +11,12 @@ namespace WingSim.Engine.Graphics.Post;
 /// <item>auto exposure: centre-weighted log luminance of bloom level 3 → 64×32 → … → 1×1, then a 1×1
 /// EV100 adaptation step (ping-pong);</item>
 /// <item>bloom upsample (each level alpha-blended into the next larger one);</item>
-/// <item>tonemap pass: exposure/PreExposure, white balance, mesopic shift, AgX/PBR Neutral, sRGB, dither → RGBA8;</item>
-/// <item>FXAA → back buffer (or the given target).</item>
+/// <item>tonemap pass: [CAS sharpening after TAA] exposure/PreExposure, white balance, mesopic shift,
+/// AgX/PBR Neutral, sRGB, dither → RGBA8 (or straight to the output with TAA or no AA);</item>
+/// <item>FXAA or SMAA → back buffer (or the given target).</item>
 /// </list>
+/// The input is the HDR scene at the output resolution: after the TAA resolve and the render-scale
+/// resampling, so bloom and the exposure meter see the stable image.
 /// </summary>
 public sealed class PostProcessor : IDisposable
 {
@@ -32,7 +35,8 @@ public sealed class PostProcessor : IDisposable
     private readonly EffectTechnique _downKaris, _down, _up, _logLuminance, _reduce, _adapt, _tonemap, _fxaa;
     private readonly EffectParameter _bloomSource, _bloomTexel, _bloomWeight;
     private readonly EffectParameter _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax;
-    private readonly EffectParameter _finScene, _finBloom, _finExposure, _finLdr, _finWb, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finDebug, _finScreen, _finFrame;
+    private readonly EffectParameter _finScene, _finBloom, _finExposure, _finLdr, _finWb, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finDebug, _finScreen, _finFrame, _finSharpness;
+    private readonly Smaa _smaa;
     private readonly RenderTarget2D[] _bloomChain = new RenderTarget2D[BloomLevels];
     private readonly RenderTarget2D[] _meter = new RenderTarget2D[4];   // 64×32, 16×8, 4×2, 1×1
     private readonly RenderTarget2D[] _adapted = new RenderTarget2D[2];
@@ -40,7 +44,7 @@ public sealed class PostProcessor : IDisposable
     private int _width, _height, _adaptIndex, _frame;
     private bool _snap = true;
 
-    public PostProcessor(GraphicsDevice device, FullScreenTriangle triangle, Effect bloom, Effect exposure, Effect final)
+    public PostProcessor(GraphicsDevice device, FullScreenTriangle triangle, Effect bloom, Effect exposure, Effect final, Effect smaa)
     {
         _device = device;
         _triangle = triangle;
@@ -86,6 +90,8 @@ public sealed class PostProcessor : IDisposable
         _finDebug = f["DebugEv"];
         _finScreen = f["ScreenSize"];
         _finFrame = f["FrameIndex"];
+        _finSharpness = f["Sharpness"];
+        _smaa = new Smaa(device, triangle, smaa);
 
         int w = 64, h = 32;
         for (int i = 0; i < _meter.Length; i++)
@@ -98,22 +104,31 @@ public sealed class PostProcessor : IDisposable
             _adapted[i] = new RenderTarget2D(device, 1, 1, false, SurfaceFormat.Single, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
     }
 
+    /// <summary>Times the FXAA/SMAA step when set (see <see cref="GpuProfiler"/>).</summary>
+    public GpuProfiler? Profiler { get; set; }
+
     /// <summary>The adapted EV100 texture (1×1, R32F) of the last frame.</summary>
     public Texture2D AdaptedEv => _adapted[_adaptIndex];
 
     /// <summary>Makes the next frame adopt the metered exposure instantly (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _snap = true;
 
-    /// <summary>Runs the chain on <paramref name="targets"/> and writes the display image to <paramref name="output"/> (null = back buffer).</summary>
-    public void Process(RenderContext ctx, HdrTargets targets, PostSettings settings, float dt, RenderTarget2D? output)
+    /// <summary>
+    /// Runs the chain on <paramref name="scene"/> (HDR, pre-exposed, output resolution) and writes the
+    /// display image to <paramref name="output"/> (null = back buffer).
+    /// </summary>
+    public void Process(RenderContext ctx, Texture2D scene, PostSettings settings, float dt, RenderTarget2D? output)
     {
-        EnsureSize(targets.Width, targets.Height);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(settings);
+        EnsureSize(scene.Width, scene.Height);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
 
         // 1. Bloom downsample chain.
-        Texture2D source = targets.SceneColor;
+        Texture2D source = scene;
         for (int i = 0; i < BloomLevels; i++)
         {
             _device.SetRenderTarget(_bloomChain[i]);
@@ -175,10 +190,13 @@ public sealed class PostProcessor : IDisposable
         }
         _device.BlendState = BlendState.Opaque;
 
-        // 4. Tonemap into 8 bits (luma in alpha for FXAA).
-        _device.SetRenderTarget(settings.Fxaa ? _ldr : output);
+        // 4. Tonemap into 8 bits (luma in alpha for FXAA); straight to the output when no filter follows.
+        var aa = settings.AntiAliasing;
+        bool postFilter = aa is AntiAliasingMode.Fxaa or AntiAliasingMode.Smaa;
+        _device.SetRenderTarget(postFilter ? _ldr : output);
         _final.CurrentTechnique = _tonemap;
-        _finScene.SetValue(targets.SceneColor);
+        _finScene.SetValue(scene);
+        _finSharpness.SetValue(aa == AntiAliasingMode.Taa ? settings.TaaSharpness : 0f);
         _finBloom.SetValue(_bloomChain[0]);
         _finExposure.SetValue(_adapted[_adaptIndex]);
         _finWb.SetValue(ctx.WhiteBalance);
@@ -192,14 +210,22 @@ public sealed class PostProcessor : IDisposable
         _finFrame.SetValue((float)(_frame++ % 64));
         _triangle.Draw(_final);
 
-        // 5. FXAA.
-        if (settings.Fxaa)
+        // 5. FXAA or SMAA on the tonemapped image.
+        if (postFilter)
+            Profiler?.Begin(GpuSection.PostAntiAliasing);
+        if (aa == AntiAliasingMode.Fxaa)
         {
             _device.SetRenderTarget(output);
             _final.CurrentTechnique = _fxaa;
             _finLdr.SetValue(_ldr);
             _triangle.Draw(_final);
         }
+        else if (aa == AntiAliasingMode.Smaa)
+        {
+            _smaa.Apply(_ldr!, output);
+        }
+        if (postFilter)
+            Profiler?.End(GpuSection.PostAntiAliasing);
         _device.DepthStencilState = DepthStencilState.Default;
     }
 
@@ -224,6 +250,7 @@ public sealed class PostProcessor : IDisposable
 
     public void Dispose()
     {
+        _smaa.Dispose();
         _ldr?.Dispose();
         foreach (var t in _bloomChain)
             t?.Dispose();

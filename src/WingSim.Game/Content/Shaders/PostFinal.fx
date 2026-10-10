@@ -1,7 +1,8 @@
 // The single display transform of the frame and the post-tonemap anti-aliasing.
-//  Tonemap: (scene + bloom) · exposure/PreExposure → white balance → mesopic shift → AgX (or Khronos
-//           PBR Neutral) → exact sRGB OETF → ±1 LSB triangular dither → 8-bit target (luma in alpha).
-//  Fxaa:    FXAA 3.11-style edge search on the 8-bit image → back buffer.
+//  Tonemap: [CAS sharpening after TAA] → (scene + bloom) · exposure/PreExposure → white balance →
+//           mesopic shift → AgX (or Khronos PBR Neutral) → exact sRGB OETF → ±1 LSB triangular dither →
+//           8-bit target (luma in alpha).
+//  Fxaa:    FXAA 3.11-style edge search on the 8-bit image → back buffer. (SMAA: PostSmaa.fx.)
 #include "Post.fxh"
 
 texture Scene;
@@ -45,6 +46,7 @@ float Tonemapper;           // 0 = AgX, 1 = Khronos PBR Neutral
 float DebugEv;              // 1 = false-colour EV100 of every pixel
 float2 ScreenSize;
 float FrameIndex;
+float Sharpness;            // contrast-adaptive sharpening after TAA, 0..1 (0 = off)
 
 // ---- Tone mapping -------------------------------------------------------------------------------
 // Minimal AgX (Sobotka; fit by Wrensch / iolite 2023, https://iolite-engine.com/blog_posts/minimal_agx_implementation).
@@ -145,15 +147,49 @@ float3 FalseColour(float ev)
     return lerp(c, 1.0.xxx, step(16.0, ev)) * band;
 }
 
-float4 PS_Tonemap(PostVSOut i) : COLOR0
+float3 SceneAt(float2 uv)
 {
     // fp16 can hold Inf after blending; keep everything finite before ratios like (Y + Z) / X.
-    float3 scene = min(tex2Dlod(SceneSampler, float4(i.Uv, 0, 0)).rgb, 65000.0);
-    float3 bloom = min(tex2Dlod(BloomSampler, float4(i.Uv, 0, 0)).rgb * BloomNormalization, 65000.0);
-    float3 hdr = lerp(scene, bloom, BloomStrength);
+    return clamp(tex2Dlod(SceneSampler, float4(uv, 0, 0)).rgb, 0.0, 65000.0);
+}
 
+// Contrast-adaptive sharpening (after AMD FidelityFX CAS, Lottes 2019) on the cross neighbourhood, per
+// channel in a Reinhard space of the exposed image, so the adaptive weight sees display-like contrast
+// and HDR highlights cannot ring. Undoes the softness of the TAA reconstruction and history resampling.
+float3 SharpenedScene(float2 uv, float exposure)
+{
+    float3 c = SceneAt(uv);
+    [branch]
+    if (Sharpness <= 0.0)
+        return c;
+    float2 t = 1.0 / ScreenSize;
+    float3 up = SceneAt(uv - float2(0, t.y)) * exposure;
+    float3 left = SceneAt(uv - float2(t.x, 0)) * exposure;
+    float3 right = SceneAt(uv + float2(t.x, 0)) * exposure;
+    float3 down = SceneAt(uv + float2(0, t.y)) * exposure;
+    float3 centre = c * exposure;
+    up /= 1.0 + up;
+    left /= 1.0 + left;
+    right /= 1.0 + right;
+    down /= 1.0 + down;
+    centre /= 1.0 + centre;
+    float3 lo = min(centre, min(min(up, left), min(right, down)));
+    float3 hi = max(centre, max(max(up, left), max(right, down)));
+    float3 amplitude = sqrt(saturate(min(lo, 1.0 - hi) / max(hi, 1.0e-5)));
+    // Peak lobe −0.2 at full sharpness (CAS spans −1/8 … −1/5 with no "off"; here 0 really is off).
+    float3 w = amplitude * (-0.2 * saturate(Sharpness));
+    float3 r = clamp((centre + (up + left + right + down) * w) / (1.0 + 4.0 * w), 0.0, 0.999);
+    return r / (1.0 - r) / max(exposure, 1.0e-20);
+}
+
+float4 PS_Tonemap(PostVSOut i) : COLOR0
+{
     float ev = tex2Dlod(ExposureSampler, float4(0.5, 0.5, 0, 0)).r;
     float exposure = exp2(ExposureCompensation(ev) + ExposureBias) / (1.2 * exp2(ev) * PreExposure);
+
+    float3 scene = SharpenedScene(i.Uv, exposure);
+    float3 bloom = min(tex2Dlod(BloomSampler, float4(i.Uv, 0, 0)).rgb * BloomNormalization, 65000.0);
+    float3 hdr = lerp(scene, bloom, BloomStrength);
 
     float3 display;
     if (DebugEv > 0.5)
