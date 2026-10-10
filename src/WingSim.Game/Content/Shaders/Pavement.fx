@@ -14,7 +14,7 @@ GROUND_SAMPLER(ConcreteAlbedo)
 GROUND_SAMPLER(ConcreteNormal)
 GROUND_SAMPLER(ConcreteOrh)
 
-float3 AnchorOffset;          // camera-relative position of the airport plan origin
+float4x4 PlanToRender;        // airport plan axes → camera-relative render space (rotation + plan origin)
 float Wetness;                // 0 dry … 1 standing water (runway condition)
 
 static const float KindRunwayShoulder = 0.0;
@@ -23,10 +23,11 @@ static const float KindBlastPad = 2.0;
 static const float KindApron = 3.0;
 static const float KindTaxiway = 4.0;
 static const float KindRunway = 5.0;
+static const float KindPlain = 6.0;      // OSM aprons and fillets: no markings (no marking test matches it)
 
 struct PavementVSIn
 {
-    float4 Position : POSITION0;   // plan-anchored render position (curved, layered), m
+    float4 Position : POSITION0;   // position in the airport's plan axes (curved, on its height field, layered), m
     float4 Coords   : TEXCOORD0;   // xy: element (along, across), zw: plan render xz (texture space), m
     float4 Info     : TEXCOORD1;   // kind, element length, half width, kind parameter
     float4 Info2    : TEXCOORD2;   // runway index, unused, element heading (rad), flags
@@ -45,7 +46,7 @@ struct PavementVSOut
 PavementVSOut VS_Pavement(PavementVSIn i)
 {
     PavementVSOut o;
-    float3 rel = i.Position.xyz + AnchorOffset;
+    float3 rel = mul(float4(i.Position.xyz, 1.0), PlanToRender).xyz;
     o.Position = mul(float4(rel, 1.0), ViewProj);
     o.Rel = rel;
     o.Coords = i.Coords;

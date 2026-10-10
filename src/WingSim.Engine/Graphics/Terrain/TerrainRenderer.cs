@@ -62,27 +62,31 @@ public sealed class TerrainRenderer : IDisposable
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly VertexBuffer _vertices;
+    private readonly DynamicVertexBuffer _vertices;
+    private readonly VertexPosition[] _grid;          // camera-relative grid; y = airport ground height, rewritten per frame
+    private Vec3d _heightsCamera = new(double.NaN, 0, 0);
+    private AirportGpu? _heightsAirport;
     private readonly IndexBuffer _indices;
     private readonly int _triangles;
-    private readonly Texture2D _airportMap, _noise, _palette;
-    private readonly AirportLayout _layout;
-    private readonly Vec3d _planOrigin, _mapCorner, _runwayPoint;
-    private readonly Vector2 _runwayAxis;
+    private readonly Texture2D _noise, _palette, _noAirportMap;
     private readonly EffectTechnique _shaded, _prepass;
-    private readonly EffectParameter? _viewProj, _pixelAngle, _cameraAnchor, _detailOrigin, _macroOrigin, _mapCornerP, _runwayAxisP;
+    private readonly EffectParameter? _viewProj, _pixelAngle, _cameraAnchor, _detailOrigin, _macroOrigin, _mapPlacement, _mapAxes, _runwayAxisP,
+        _curvature, _mapTexture;
+    private AirportGpu? _airport;
+    private Vec3d _origin;
+    private GroundCurvature _curvatureRadii;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="groundEffect">Compiled Ground.fx.</param>
     /// <param name="loadTexture">Loads a texture by name relative to Content/Textures/Ground (e.g. "grass_albedo").</param>
-    /// <param name="layout">Airport layout (curvature, airport grounds).</param>
-    /// <param name="planOrigin">Render position of the layout's plan origin.</param>
-    public TerrainRenderer(GraphicsDevice device, Effect groundEffect, Func<string, Texture2D> loadTexture, AirportLayout layout, Vec3d planOrigin)
+    /// <param name="origin">Render position of the curvature origin while no airport is set (the render anchor).</param>
+    /// <param name="curvature">Curvature there.</param>
+    public TerrainRenderer(GraphicsDevice device, Effect groundEffect, Func<string, Texture2D> loadTexture, Vec3d origin, GroundCurvature curvature)
     {
         _device = device;
         _effect = groundEffect;
-        _layout = layout;
-        _planOrigin = planOrigin;
+        _origin = origin;
+        _curvatureRadii = curvature;
         _uniforms = new SceneUniforms(groundEffect);
         _shaded = groundEffect.Techniques["Terrain"];
         _prepass = groundEffect.Techniques["TerrainPrepass"];
@@ -92,12 +96,14 @@ public sealed class TerrainRenderer : IDisposable
         _cameraAnchor = p["CameraAnchor"];
         _detailOrigin = p["TerrainDetailOrigin"];
         _macroOrigin = p["TerrainMacroOrigin"];
-        _mapCornerP = p["AirportMapCorner"];
+        _mapPlacement = p["AirportMapPlacement"];
+        _mapAxes = p["AirportMapAxes"];
         _runwayAxisP = p["RunwayAxis"];
+        _curvature = p["CurvatureInvRadius"];
+        _mapTexture = p["AirportMapTexture"];
 
         p["GrassMean"]?.SetValue(GrassMean);
         p["GrassDirtMean"]?.SetValue(GrassDirtMean);
-        p["CurvatureInvRadius"]?.SetValue(new Vector2((float)(1 / layout.Curvature.PrimeVertical), (float)(1 / layout.Curvature.Meridional)));
         foreach (var (parameter, texture) in new[]
                  {
                      ("GrassAlbedoTexture", "grass_albedo"), ("GrassNormalTexture", "grass_n"), ("GrassOrhTexture", "grass_orh"),
@@ -114,27 +120,46 @@ public sealed class TerrainRenderer : IDisposable
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 
-        // Airport map: distance fields for verges, grounds and the runway strip.
-        var map = AirportGroundMap.Build(layout);
-        _airportMap = new Texture2D(device, AirportGroundMap.Size, AirportGroundMap.Size, false, SurfaceFormat.Color);
-        _airportMap.SetData(map.Rgba);
-        p["AirportMapTexture"]?.SetValue(_airportMap);
-        p["AirportMapInvSize"]?.SetValue((float)(1 / map.Extent));
-        // Render xz of the map's (min x, min z) corner: west edge, north edge (render z = −north).
-        _mapCorner = planOrigin + new Vec3d(map.MinCorner.East, 0, -(map.MinCorner.North + map.Extent));
-        var runway = layout.Runways[0];
-        var threshold = layout.ThresholdOf(runway);
-        _runwayPoint = planOrigin + new Vec3d(threshold.East, 0, -threshold.North);
-        _runwayAxis = new Vector2((float)Math.Sin(runway.Runway.Heading), (float)-Math.Cos(runway.Runway.Heading));
+        // Without an airport: a map that says "far from everything" and no height offset.
+        _noAirportMap = new Texture2D(device, 1, 1, false, SurfaceFormat.Color);
+        _noAirportMap.SetData([Color.White]);
 
-        (_vertices, _indices, _triangles) = BuildGrid(device);
+        (_grid, _indices, _triangles) = BuildGrid(device);
+        _vertices = new DynamicVertexBuffer(device, VertexPosition.VertexDeclaration, _grid.Length, BufferUsage.WriteOnly);
+        _vertices.SetData(_grid);
     }
 
-    /// <summary>Height of the terrain surface at a render position (the ellipsoid seen from the plan), m.</summary>
+    /// <summary>The airport whose grounds, verges and height field shape the terrain (null: plain ellipsoid at the origin height).</summary>
+    public AirportGpu? Airport => _airport;
+
+    /// <summary>
+    /// Sets the airport the terrain is shaped around (the nearest one): its ground map and height field, and
+    /// its plan origin as the curvature origin, so the grass plane meets that airport's pavement.
+    /// </summary>
+    public void SetAirport(AirportGpu? airport)
+    {
+        _airport = airport is { GroundMap: not null } ? airport : null;
+        if (_airport is not null)
+        {
+            _origin = _airport.PlanOrigin;
+            _curvatureRadii = _airport.Airport.Layout.Curvature;
+        }
+    }
+
+    /// <summary>Moves the curvature origin while no airport is set (e.g. to the render anchor at a new height).</summary>
+    public void SetOrigin(Vec3d origin, GroundCurvature curvature)
+    {
+        if (_airport is not null)
+            return;
+        _origin = origin;
+        _curvatureRadii = curvature;
+    }
+
+    /// <summary>Height of the terrain surface at a render position (the ellipsoid seen from the curvature origin), m.</summary>
     public double SurfaceY(Vec3d renderPosition)
     {
-        var d = renderPosition - _planOrigin;
-        return _planOrigin.Y - _layout.Curvature.Drop(d.X, -d.Z);
+        var d = renderPosition - _origin;
+        return _origin.Y - _curvatureRadii.Drop(d.X, -d.Z);
     }
 
     /// <summary>Draws the terrain (MRT colour + linear depth must be bound), after the pavement.</summary>
@@ -149,14 +174,33 @@ public sealed class TerrainRenderer : IDisposable
         _viewProj?.SetValue(ctx.ViewProjection);
         _pixelAngle?.SetValue(ctx.PixelAngle);
         var cam = ctx.CameraPosition;
-        var anchor = cam - _planOrigin;
+        var anchor = cam - _origin;
         _cameraAnchor?.SetValue(new Vector3((float)anchor.X, (float)anchor.Y, (float)anchor.Z));
+        _curvature?.SetValue(new Vector2((float)(1 / _curvatureRadii.PrimeVertical), (float)(1 / _curvatureRadii.Meridional)));
         _detailOrigin?.SetValue(new Vector2((float)Wrap(cam.X, DetailWrap), (float)Wrap(cam.Z, DetailWrap)));
         _macroOrigin?.SetValue(new Vector2((float)Wrap(cam.X, MacroWrap), (float)Wrap(cam.Z, MacroWrap)));
-        var corner = ctx.Relative(_mapCorner);
-        _mapCornerP?.SetValue(new Vector2(corner.X, corner.Z));
-        var runway = ctx.Relative(_runwayPoint);
-        _runwayAxisP?.SetValue(new Vector4(runway.X, runway.Z, _runwayAxis.X, _runwayAxis.Y));
+        UpdateHeights(cam);
+        if (_airport is { GroundMap: { } map } a && a.Data.GroundMap is { } m)
+        {
+            // Map centre and axes in render space (the airport's plan is rotated against the render frame).
+            var centre = ctx.Relative(a.PlanToRenderPosition(m.Centre, 0));
+            var rot = a.PlanRotation;
+            var u = new Vector2(rot.M11, rot.M13);    // plan east in render xz
+            var v = new Vector2(rot.M31, rot.M33);    // plan south in render xz
+            _mapPlacement?.SetValue(new Vector4(centre.X, centre.Z, (float)(1 / m.Extent), m.UnpavedKind));
+            _mapAxes?.SetValue(new Vector4(u.X, u.Y, v.X, v.Y));
+            var runway = ctx.Relative(a.PlanToRenderPosition(m.RunwayPoint, 0));
+            var axis = Vector3.TransformNormal(new Vector3((float)Math.Sin(m.RunwayHeading), 0, (float)-Math.Cos(m.RunwayHeading)), rot);
+            _runwayAxisP?.SetValue(new Vector4(runway.X, runway.Z, axis.X, axis.Z));
+            _mapTexture?.SetValue(map);
+        }
+        else
+        {
+            _mapPlacement?.SetValue(new Vector4(0, 0, 1e-6f, 0));
+            _mapAxes?.SetValue(new Vector4(1, 0, 0, 1));
+            _runwayAxisP?.SetValue(new Vector4(0, 0, 1, 0));
+            _mapTexture?.SetValue(_noAirportMap);
+        }
 
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = depthStencil;
@@ -178,7 +222,7 @@ public sealed class TerrainRenderer : IDisposable
     {
         _vertices.Dispose();
         _indices.Dispose();
-        _airportMap.Dispose();
+        _noAirportMap.Dispose();
         _noise.Dispose();
         _palette.Dispose();
     }
@@ -190,7 +234,59 @@ public sealed class TerrainRenderer : IDisposable
     /// <see cref="Radius"/>, so cells stay roughly square and similar in screen size at any distance and the
     /// curvature is interpolated smoothly (the chord always lies below the ellipsoid, never above the pavement).
     /// </summary>
-    private static (VertexBuffer, IndexBuffer, int) BuildGrid(GraphicsDevice device)
+    /// <summary>
+    /// Writes the airport ground's height (flattened runway profiles, blend ring) into the grid vertices for
+    /// the camera's position: MojoShader has no vertex texture fetch, so the vertex shader reads it from the
+    /// position's y instead of the height raster. ~15 000 bilinear samples, once per camera move; no allocation.
+    /// </summary>
+    private void UpdateHeights(Vec3d camera)
+    {
+        if (ReferenceEquals(_heightsAirport, _airport) && camera == _heightsCamera)
+            return;
+        bool hadAirport = _heightsAirport is not null;
+        _heightsAirport = _airport;
+        _heightsCamera = camera;
+        if (_airport?.Data.GroundMap is not { } m)
+        {
+            if (hadAirport)
+            {
+                for (int i = 0; i < _grid.Length; i++)
+                    _grid[i] = new VertexPosition(new Vector3(_grid[i].Position.X, 0, _grid[i].Position.Z));
+                _vertices.SetData(_grid);
+            }
+            return;
+        }
+        var centre = _airport.PlanToRenderPosition(m.Centre, 0);
+        var rot = _airport.PlanRotation;
+        double ux = rot.M11, uz = rot.M13, vx = rot.M31, vz = rot.M33;
+        double cx = camera.X - centre.X, cz = camera.Z - centre.Z;
+        var heights = m.Heights;
+        int n = AirportGroundMap.HeightSize;
+        double scale = n / m.Extent;
+        for (int i = 0; i < _grid.Length; i++)
+        {
+            var g = _grid[i].Position;
+            double dx = cx + g.X, dz = cz + g.Z;
+            double col = (dx * ux + dz * uz) * scale + n * 0.5 - 0.5;
+            double row = (dx * vx + dz * vz) * scale + n * 0.5 - 0.5;
+            float h = 0;
+            if (col > -1 && row > -1 && col < n && row < n)
+            {
+                col = Math.Clamp(col, 0, n - 1.001);
+                row = Math.Clamp(row, 0, n - 1.001);
+                int c0 = (int)col, r0 = (int)row;
+                double fc = col - c0, fr = row - r0;
+                int k = r0 * n + c0;
+                double a = heights[k] + (heights[k + 1] - heights[k]) * fc;
+                double b = heights[k + n] + (heights[k + n + 1] - heights[k + n]) * fc;
+                h = (float)(a + (b - a) * fr);
+            }
+            _grid[i] = new VertexPosition(new Vector3(g.X, h, g.Z));
+        }
+        _vertices.SetData(_grid);
+    }
+
+    private static (VertexPosition[], IndexBuffer, int) BuildGrid(GraphicsDevice device)
     {
         var vertices = new VertexPosition[1 + Rings * Segments];
         vertices[0] = new VertexPosition(Vector3.Zero);
@@ -216,10 +312,8 @@ public sealed class TerrainRenderer : IDisposable
                 indices.AddRange([a, c, d, a, d, b]);
             }
         }
-        var vb = new VertexBuffer(device, VertexPosition.VertexDeclaration, vertices.Length, BufferUsage.WriteOnly);
-        vb.SetData(vertices);
         var ib = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Count, BufferUsage.WriteOnly);
         ib.SetData(indices.ToArray());
-        return (vb, ib, indices.Count / 3);
+        return (vertices, ib, indices.Count / 3);
     }
 }

@@ -18,6 +18,11 @@ public enum PavementKind
     Taxiway,
     /// <summary>Runway (ICAO Annex 14 markings).</summary>
     Runway,
+    /// <summary>
+    /// Unmarked paved area: OSM apron polygons and taxiway fillets (only in <see cref="PavementGeometry"/>,
+    /// never an element; its value is the shader's kind id, not a drawing order).
+    /// </summary>
+    Plain,
 }
 
 /// <summary>

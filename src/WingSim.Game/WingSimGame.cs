@@ -38,11 +38,8 @@ namespace WingSim.Game;
 /// </summary>
 public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 {
-    private static readonly GeodeticPosition AirportReference = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
-
     /// <summary>Fixed frame step of <c>--dump-frames</c> runs, s (reproducible instants across settings).</summary>
     private const double CaptureStep = 1.0 / 60.0;
-    private const double FieldElevation = 600;
 
     private readonly GraphicsDeviceManager _graphics;
     private readonly CommandLineOptions _options;
@@ -50,8 +47,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private readonly RenderContext _render = new();
     private readonly Stopwatch _frameTimer = new();
 
-    private FlatAirportWorld _world = null!;
-    private Runway _runway = null!;
+    private AirportSession _airports = null!; // workstream W3: airport database, streaming, start position
     private RenderSpace _space = null!;
     private AircraftEntity _aircraft = null!;
     private ModelData _model = null!;
@@ -69,7 +65,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private bool _hasPreviousModelToRender;
     private TerrainRenderer _terrain = null!;
     private PavementRenderer _pavement = null!;
-    private AirportLightRenderer _airportLights = null!;
+    private AirportScenery _scenery = null!;
     private AirportLightingMode _airportLighting;
     private DebugHud _hud = null!;
     private FlightDataHud _flightHud = null!;
@@ -109,15 +105,13 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 
     protected override void LoadContent()
     {
-        // World: one airport with a 3 km runway 09/27.
-        _world = new FlatAirportWorld(AirportReference, FieldElevation);
-        _runway = new Runway("09", AirportReference with { Height = FieldElevation }, Math.PI / 2, 3000, 45);
-        _world.AddRunway(_runway);
-        _world.Layout = AirportLayout.Synthesize(AirportReference, FieldElevation, _runway);
-        _space = new RenderSpace(_world.Frame);
+        // ---- Airports (workstream W3): every airport from OurAirports + OSM, streamed; start at --airport. ----
+        _airports = AirportSession.Create(_options, msg => Console.WriteLine(msg));
+        _space = new RenderSpace(_airports.StartAirport.Layout.Frame);
+        // ---- End of airports ----
 
         var package = AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", _options.Aircraft));
-        _aircraft = AircraftEntity.Create(package, _world, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
+        _aircraft = AircraftEntity.Create(package, _airports.World, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
         StartAt(_options.Start);
         foreach (var (name, value) in _options.Sets)
             _aircraft.Instance.Variables[name] = value;
@@ -151,16 +145,18 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             _frame.Profiler = GpuProfiler.TryCreate() ?? throw new InvalidOperationException("GPU timer queries are unavailable.");
         _skyLighting = new SkyLighting(GraphicsDevice);
         // Local mean solar time → UTC (longitude / 15° per hour), on today's date (or --date).
-        double utcHours = _options.TimeOfDay - AirportReference.LongitudeDegrees / 15.0;
+        double utcHours = _options.TimeOfDay - _airports.StartAirport.Layout.Reference.LongitudeDegrees / 15.0;
         _utc = (_options.Date ?? DateTime.UtcNow.Date).AddHours(utcHours);
-        // Ground and airport (workstream R3): terrain, pavements and aeronautical lights from the layout.
-        var layout = _world.Layout;
-        var planOrigin = _space.ToRender(layout.Frame.OriginEcef);
+        // Ground and airports (workstreams R3, W3): terrain, and the pavements, buildings and lights of every
+        // loaded airport, streamed by the airport session.
+        var startLayout = _airports.StartAirport.Layout;
         Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
-        _terrain = new TerrainRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Ground"), GroundTexture, layout, planOrigin);
-        _pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
-        _airportLights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
-            AirportLightingGenerator.Generate(layout), planOrigin);
+        _terrain = new TerrainRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Ground"), GroundTexture,
+            _space.ToRender(startLayout.Frame.OriginEcef), startLayout.Curvature);
+        _pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture);
+        _scenery = new AirportScenery(GraphicsDevice, _space, _pavement,
+            new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights")), _modelRenderer);
+        _airports.Attach(_scenery, _terrain);
         _airportLighting = _options.AirportLighting;
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _flightHud = new FlightDataHud(_aircraft.Instance.Variables);
@@ -174,7 +170,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"))
             {
                 Layers = CloudLayers.Parse(cloudSpec, _options.CloudSeed),
-                GroundAltitude = (float)FieldElevation,
+                GroundAltitude = (float)_airports.StartAirport.Layout.FieldElevation,
                 ShadowScene = false, // the lit shaders apply the cloud shadow to the direct sun (Lighting.fxh)
                 // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
                 SunIlluminance = (altitude, elevation) =>
@@ -205,24 +201,37 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private void StartAt(string start)
     {
         var v = _aircraft.Instance.Variables;
-        var threshold = _runway.Threshold;
+        double heading = _airports.StartHeading;
+        if (start == "runway" && _airports.StartStand is not null)
+            start = "gate";
         ApplyStartState(start);
         switch (start)
         {
             case "approach":
             {
-                // 10 NM final on a 3° glide path, flaps 30, gear down, 145 KCAS — trimmed hands-off.
-                var p = Offset(threshold, -18_520, 3 * Math.PI / 180 * 18_520 + FieldElevation);
-                Report(_aircraft.PlaceInAir(p, _runway.Heading, TrimSpeed.Kcas(145), -3 * Math.PI / 180, gearDown: true));
+                // 10 NM final of the start runway on a 3° glide path crossing the threshold at 50 ft, flaps 30,
+                // gear down, 145 KCAS — trimmed hands-off.
+                var p = _airports.OnCentreline(-18_520, 15 + Math.Tan(3 * Math.PI / 180) * 18_520);
+                Report(_aircraft.PlaceInAir(p, heading, TrimSpeed.Kcas(145), -3 * Math.PI / 180, gearDown: true));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
                 break;
             }
             case "cruise":
-                Report(_aircraft.PlaceInAir(threshold with { Height = 10_668 }, _runway.Heading, TrimSpeed.FromMach(0.78)));
+                Report(_aircraft.PlaceInAir(_airports.ThresholdPosition() with { Height = 10_668 }, heading, TrimSpeed.FromMach(0.78)));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Cruise);
                 break;
+            case "gate":
+            {
+                // At the stand: nose on the stop position, parked (engines running, parking brake set).
+                var stand = _airports.StartStand!.Value;
+                var back = PlanPoint.FromHeading(stand.Heading) * -GateSetback;
+                _aircraft.PlaceOnGround(_airports.PlanToGeodetic(stand.Position + back), stand.Heading);
+                v["controls.parking_brake"] = 1;
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Parked);
+                break;
+            }
             default:
-                _aircraft.PlaceOnGround(Offset(threshold, 120, 0), _runway.Heading);
+                _aircraft.PlaceOnGround(_airports.TakeoffPosition(), heading);
                 v["controls.parking_brake"] = 1;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
                 break;
@@ -233,7 +242,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// <summary>The package's cockpit set-up for this start (package.json <c>startStates</c>).</summary>
     private void ApplyStartState(string start)
     {
-        if (!_aircraft.Package.Manifest.StartStates.TryGetValue(start == "approach" || start == "cruise" ? start : "runway", out var state))
+        if (!_aircraft.Package.Manifest.StartStates.TryGetValue(start is "approach" or "cruise" or "gate" ? start : "runway", out var state)
+            && !_aircraft.Package.Manifest.StartStates.TryGetValue("runway", out state))
             return;
         var v = _aircraft.Instance.Variables;
         foreach (var (name, value) in state)
@@ -249,21 +259,16 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             Console.WriteLine($"Trim did not converge: {result}");
     }
 
-    /// <summary>Point <paramref name="along"/> metres down the runway centre line from the threshold.</summary>
-    private GeodeticPosition Offset(GeodeticPosition threshold, double along, double height)
-    {
-        var frame = new LocalTangentFrame(threshold);
-        var enu = new Vec3d(Math.Sin(_runway.Heading) * along, Math.Cos(_runway.Heading) * along, 0);
-        return Wgs84.EcefToGeodetic(frame.LocalToEcef(enu)) with { Height = height };
-    }
+    /// <summary>Distance from a stand's stop position (nose wheel) back to the reference point the aircraft is placed by, m.</summary>
+    private const double GateSetback = 14;
 
     protected override void UnloadContent()
     {
         _aircraft.Dispose();
         _model.Dispose();
         _terrain.Dispose();
-        _pavement.Dispose();
-        _airportLights.Dispose();
+        _scenery.Dispose();
+        _airports.Dispose();
         _hud.Dispose();
         _skyLighting.Dispose();
         _frame.Dispose();
@@ -316,6 +321,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             _utc = _utc.AddSeconds(dt);
         // After a crash the airframe is gone: freeze the simulation (R resets with a repaired aircraft).
         bool crashed = _aircraft.Instance.Variables.TryResolve("damage.crashed", out var crash) && _aircraft.Instance.Variables[crash] >= 0.5;
+        // Airports (W3): stream around the aircraft, upload finished GPU data, report the runway condition.
+        _airports.Update(_aircraft.State.PositionEcef);
+        _airports.PublishRunwayCondition(_aircraft.Instance.Variables, _aircraft.State.PositionEcef);
         int steps = _clock.Accumulate(dt, _paused || crashed || _viewerPose is not null ? 0 : 1);
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
@@ -337,8 +345,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         var b = _model.Bounds;
         var centre = (b.Min + b.Max) * 0.5f;
         var centreBody = Vector3.Transform(centre, Frames.ModelToBody);
-        var position = Offset(_runway.Threshold, 120, FieldElevation + centre.Y - b.Min.Y);
-        var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(position, 0, 0, _runway.Heading, Vec3d.Zero);
+        var ground = _airports.TakeoffPosition(120);
+        var position = ground with { Height = ground.Height + centre.Y - b.Min.Y };
+        var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(position, 0, 0, _airports.StartHeading, Vec3d.Zero);
         return new AircraftPose(_space.ToRender(state.PositionEcef), _space.BodyToRender(state.BodyToEcef), new Vec3d(centreBody.X, centreBody.Y, centreBody.Z));
     }
 
@@ -453,14 +462,15 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     public void DrawOpaque(RenderContext ctx)
     {
         _pavement.Wetness = RunwayWetness();
-        _pavement.Draw(ctx); // first: it marks the stencil the terrain skips
+        _scenery.DrawPavement(ctx); // first: it marks the stencil the terrain skips
         _terrain.Draw(ctx);
+        _scenery.DrawBuildings(ctx);
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
         // depth; this binds the colour target alone) and before the clouds, which dim them.
         float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
-        _airportLights.Draw(ctx, _frame.Targets, brightness);
+        _scenery.DrawLights(ctx, _frame.Targets, brightness);
     }
 
     /// <summary>
@@ -520,8 +530,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     public void DrawDepthPrepass(RenderContext ctx)
     {
         _terrain.DrawPrepass(ctx);
-        _pavement.DrawPrepass(ctx);
+        _scenery.DrawPavementPrepass(ctx);
         _modelRenderer.Pass = ModelPass.DepthPrepass;
+        _scenery.DrawBuildings(ctx);
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
         _modelRenderer.Pass = ModelPass.Shaded;
     }
@@ -541,13 +552,14 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms");
         AppendGpuTiming(t);
         t.Append(CultureInfo.InvariantCulture, $"  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
-        double localHours = (_utc.TimeOfDay.TotalHours + AirportReference.LongitudeDegrees / 15.0 + 24) % 24;
+        double localHours = (_utc.TimeOfDay.TotalHours + _airports.StartAirport.Layout.Reference.LongitudeDegrees / 15.0 + 24) % 24;
         t.Append(CultureInfo.InvariantCulture, $"Local time {(int)localHours:00}:{(int)(localHours % 1 * 60):00} (T/Shift+T +/-30 min)   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
         var post = _frame.Settings;
         t.Append(CultureInfo.InvariantCulture, $"F3 AA {AntiAliasingModes.Label(post.AntiAliasing)}");
         if (post.RenderScale != 1f)
             t.Append(CultureInfo.InvariantCulture, $" x{post.RenderScale:0.##}");
         t.Append(CultureInfo.InvariantCulture, $"  F9 EV view  F10 {_frame.Settings.Tonemapper}  F11 VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}  Ctrl+L airport lights {_airportLighting}\n");
+        t.Append("Airport ").Append(_airports.Status(_aircraft.State.PositionEcef)).Append('\n');
         t.Append(FlightInput.Help).Append("\n\n");
         _flightHud.Compose(t);
         _hud.Draw(new Vector2(16, 12));

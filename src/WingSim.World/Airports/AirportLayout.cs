@@ -12,6 +12,24 @@ public enum ApproachLightingSystem
     /// 1 000 ft, red side-row barrettes over the inner 1 000 ft, sequenced flashers from 1 000 ft outwards.
     /// </summary>
     Alsf2,
+    /// <summary>
+    /// FAA MALSR (Cat I): 1 400 ft of 5-lamp barrettes every 200 ft, a 1 000 ft crossbar, and runway alignment
+    /// indicator lights (RAIL: sequenced flashers) from 1 600 to 2 400 ft.
+    /// </summary>
+    Malsr,
+}
+
+/// <summary>Which set of ICAO Annex 14 runway markings a landing direction carries (5.2).</summary>
+public enum RunwayMarkingClass
+{
+    /// <summary>Unpaved: no paint.</summary>
+    None,
+    /// <summary>Non-instrument: designation and centre line; threshold and aiming point on code 3/4 runways.</summary>
+    Visual,
+    /// <summary>Non-precision approach: threshold, designation, centre line, aiming point, side stripes.</summary>
+    NonPrecision,
+    /// <summary>Precision approach: the full set, including the touchdown zone.</summary>
+    Precision,
 }
 
 /// <summary>One landing direction of a runway: its markings and visual aids.</summary>
@@ -27,11 +45,29 @@ public sealed record RunwayEnd(
     double GlidePathDeg = 3.0,
     bool TouchdownZoneLights = true)
 {
-    /// <summary>Designation number 1–36.</summary>
-    public int Number => int.Parse(Designator.AsSpan(0, Math.Min(2, Designator.Length)).TrimEnd("LRC"), CultureInfo.InvariantCulture);
+    /// <summary>Distance of the landing threshold from the runway end, m (0 = threshold at the end).</summary>
+    public double DisplacedThreshold { get; init; }
+
+    /// <summary>Marking set painted on this direction's half of the runway.</summary>
+    public RunwayMarkingClass Markings { get; init; } = RunwayMarkingClass.Precision;
+
+    /// <summary>PAPI units: 4 (PAPI) or 2 (APAPI, short runways).</summary>
+    public int PapiUnits { get; init; } = 4;
+
+    /// <summary>Designation number 1–36 (0 when the designator has none, e.g. "N" or "NE").</summary>
+    public int Number
+    {
+        get
+        {
+            int n = 0, i = 0;
+            while (i < Designator.Length && i < 2 && char.IsDigit(Designator[i]))
+                n = n * 10 + (Designator[i++] - '0');
+            return n;
+        }
+    }
 
     /// <summary>Parallel-runway letter (L, R, C) or '\0'.</summary>
-    public char Letter => Designator.Length > 0 && char.IsLetter(Designator[^1]) ? Designator[^1] : '\0';
+    public char Letter => Designator.Length > 1 && char.IsDigit(Designator[0]) && Designator[^1] is 'L' or 'R' or 'C' ? Designator[^1] : '\0';
 
     /// <summary>Designation from a heading: magnetic heading / 10, rounded, 36 for north (true heading used until magnetic variation is modelled).</summary>
     public static string DesignatorFor(double headingRad, char letter = '\0')
@@ -59,6 +95,21 @@ public sealed record RunwayLayout(Runway Runway, RunwayEnd Primary, RunwayEnd Re
 
     /// <summary>Runway centre-line lights (spacing 15 m, Cat II/III).</summary>
     public bool CentrelineLights { get; init; } = true;
+
+    /// <summary>Surface material (unpaved runways get no pavement, markings or shoulders).</summary>
+    public PavementMaterial Surface { get; init; } = PavementMaterial.Asphalt;
+
+    /// <summary>Edge, threshold and end lights (and everything else lit) installed.</summary>
+    public bool Lighted { get; init; } = true;
+
+    /// <summary>Importance for drawing order at intersections: higher is drawn on top (its markings win, Annex 14 5.2.1.6).</summary>
+    public int Priority { get; init; }
+
+    /// <summary>Elevation of the primary end (m, ellipsoidal); NaN = unknown (the plane through the other runways).</summary>
+    public double PrimaryEndHeight { get; init; } = double.NaN;
+
+    /// <summary>Elevation of the reciprocal end (m, ellipsoidal); NaN = unknown.</summary>
+    public double ReciprocalEndHeight { get; init; } = double.NaN;
 }
 
 /// <summary>What a taxiway segment is for.</summary>
@@ -107,14 +158,20 @@ public sealed record ApronLayout(PlanPoint Origin, double Heading, double Length
 
 /// <summary>
 /// An aerodrome as data: runways, taxiways, aprons and the derived paved elements and lights. The
-/// renderer, the ground provider and the light generator all read this one description, so a real
-/// layout (OurAirports + OSM <c>aeroway=*</c>, see docs/WORLD_DATA.md) only has to fill it in.
-/// Until that import exists, <see cref="Synthesize"/> builds a plausible ICAO code 4E layout around a runway.
+/// renderer, the ground provider and the light generator all read this one description. Real airports
+/// fill it from OurAirports and OpenStreetMap (<see cref="AirportLayoutFactory"/>); <see cref="Synthesize"/>
+/// builds a plausible ICAO code 4E layout around a single runway.
+/// <para>
+/// Two geometric descriptions coexist: <see cref="Elements"/>, the straight rectangles (runways, shoulders,
+/// blast pads, synthesised taxiways and aprons), and <see cref="Surface"/>, the triangulated mesh of every
+/// surface including the OSM taxiway strips, fillets and apron polygons, which is what is drawn and rolled on.
+/// </para>
 /// </summary>
 public sealed class AirportLayout
 {
     public AirportLayout(GeodeticPosition reference, double fieldElevation,
-        IReadOnlyList<RunwayLayout> runways, IReadOnlyList<TaxiwaySegment> taxiways, IReadOnlyList<ApronLayout> aprons)
+        IReadOnlyList<RunwayLayout> runways, IReadOnlyList<TaxiwaySegment> taxiways, IReadOnlyList<ApronLayout> aprons,
+        AirportFeatures? features = null, string code = "", string name = "")
     {
         Reference = reference with { Height = fieldElevation };
         FieldElevation = fieldElevation;
@@ -123,8 +180,30 @@ public sealed class AirportLayout
         Runways = runways;
         Taxiways = taxiways;
         Aprons = aprons;
+        Features = features ?? AirportFeatures.Empty;
+        Code = code;
+        Name = name;
         Elements = BuildElements();
+        Elevation = new AirportElevationModel(this);
+        Surface = PavementGeometry.Build(this);
     }
+
+    /// <summary>ICAO code (or OurAirports ident) and name; empty for synthetic layouts.</summary>
+    public string Code { get; }
+
+    public string Name { get; }
+
+    /// <summary>OpenStreetMap features: taxiway centre lines, aprons, stands, holding positions, buildings.</summary>
+    public AirportFeatures Features { get; }
+
+    /// <summary>Surface heights (runway profiles, crown, plane).</summary>
+    public AirportElevationModel Elevation { get; }
+
+    /// <summary>Triangulated surfaces (pavement and unpaved runways) with the physics lookup grid.</summary>
+    public PavementGeometry Surface { get; }
+
+    /// <summary>Surface height at a plan point relative to <see cref="FieldElevation"/>, m.</summary>
+    public double HeightOffset(PlanPoint p) => Elevation.Height(p) - FieldElevation;
 
     /// <summary>Aerodrome reference point at field elevation (origin of the plan).</summary>
     public GeodeticPosition Reference { get; }
@@ -219,6 +298,11 @@ public sealed class AirportLayout
             var r = Runways[i];
             var origin = ThresholdOf(r);
             double h = r.Runway.Heading, length = r.Runway.Length, half = r.Runway.Width * 0.5;
+            if (!r.Surface.IsPaved())
+            {
+                list.Add(new PavementElement(PavementKind.Runway, origin, h, 0, length, half, i));
+                continue;
+            }
             if (r.ShoulderWidth > 0)
             {
                 foreach (int side in (int[])[-1, 1])

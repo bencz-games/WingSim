@@ -15,9 +15,10 @@ GROUND_SAMPLER(GrassOrh)        // occlusion, roughness, height
 GROUND_SAMPLER(GrassDirtAlbedo)
 GROUND_SAMPLER(GrassDirtOrh)
 
-// Airport map (CPU-built, see AirportGroundMap.cs), plan-aligned square: R = (signed distance to the
-// nearest pavement edge + 8 m) / 40 m, G = (signed distance to the airport boundary + 64 m) / 128 m, B = same for the
-// runway strip. Bilinear filtering of a distance field is exact for straight edges.
+// Airport map (CPU-built, see AirportGroundMap.cs), a square aligned with the airport's plan axes: R = (signed
+// distance to the nearest pavement edge + 8 m) / 40 m, G = (signed distance to the airport boundary + 64 m) / 128 m,
+// B = same for the runway strips, A = same for unpaved runways. Bilinear filtering of a distance field is exact
+// for straight edges.
 texture AirportMapTexture;
 sampler AirportMapSampler = sampler_state
 {
@@ -36,9 +37,17 @@ float2 TerrainMacroOrigin;    // camera xz wrapped to MacroWrap, m
 static const float DetailWrap = 16384.0;
 static const float MacroWrap = 262144.0;
 
-// Airport map placement: camera-relative xz of its (min x, min z) corner, and 1 / its size in metres.
-float2 AirportMapCorner;
-float AirportMapInvSize;
+// Airport map placement: xy = camera-relative xz of the map centre, z = 1 / its size (m), w = unpaved runway
+// surface (0 grass, 1 gravel/dirt); axes: render xz of the map's +u (plan east) and +v (plan south) axes (the
+// airport's plan is rotated against the render anchor's frame by the curvature between them).
+float4 AirportMapPlacement;
+float4 AirportMapAxes;
+
+float2 AirportMapUv(float2 relXz)
+{
+    float2 d = relXz - AirportMapPlacement.xy;
+    return float2(dot(d, AirportMapAxes.xy), dot(d, AirportMapAxes.zw)) * AirportMapPlacement.z + 0.5;
+}
 float4 RunwayAxis;            // camera-relative xz of a point on the main runway's centre line, its axis (unit) xz
 
 // Mean linear colour of each terrain texture (detail ratios are taken against it).
@@ -47,7 +56,8 @@ float3 GrassDirtMean;
 
 struct TerrainVSIn
 {
-    float4 Position : POSITION0;  // xz: offset from the camera, m
+    float4 Position : POSITION0;  // xz: offset from the camera, m; y: height of the flattened airport ground above the
+                                  // curvature origin's height (written per frame on the CPU: no vertex textures in MojoShader)
 };
 
 struct TerrainVSOut
@@ -65,7 +75,8 @@ TerrainVSOut VS_Terrain(TerrainVSIn i)
     // Drop below the anchor's tangent plane: ½(e²/N + n²/M), with east = x and north = −z.
     float2 w = CameraAnchor.xz + rel;
     float drop = 0.5 * (w.x * w.x * CurvatureInvRadius.x + w.y * w.y * CurvatureInvRadius.y);
-    float3 p = float3(rel.x, -drop - CameraAnchor.y, rel.y);
+    float height = i.Position.y;
+    float3 p = float3(rel.x, height - drop - CameraAnchor.y, rel.y);
     o.Position = mul(float4(p, 1.0), ViewProj);
     o.Rel = p;
     o.World = float4(rel + TerrainDetailOrigin, rel + TerrainMacroOrigin);
@@ -208,7 +219,7 @@ PSOut PS_Terrain(TerrainVSOut i)
     float pixelSize = dist * PixelAngleGround / max(abs(v.y), 0.05);
 
     // Airport map: distance to pavement, airport boundary and runway strip (signed, m).
-    float4 map = tex2Dlod(AirportMapSampler, float4((rel.xz - AirportMapCorner) * AirportMapInvSize, 0, 0));
+    float4 map = tex2Dlod(AirportMapSampler, float4(AirportMapUv(rel.xz), 0, 0));
     float edge = map.r * 40.0 - 8.0;
 
     // Under the pavement (drawn first, it masks these pixels in the stencil): skip the shading. The depth
@@ -236,6 +247,16 @@ PSOut PS_Terrain(TerrainVSOut i)
     float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * ragged, max(edge, 0.0));
     cover.Weights = lerp(cover.Weights, float2(0.2, 1.0), verge);
     cover.Albedo = lerp(cover.Albedo, Palette(7.0), verge * 0.6);
+
+    // Unpaved runways: closely mown, paler grass, or bare gravel and dirt.
+    float onUnpaved = 1.0 - smoothstep(-2.0, 2.0, map.a * 128.0 - 64.0);
+    [flatten]
+    if (onUnpaved > 0.0)
+    {
+        bool bare = AirportMapPlacement.w > 0.5;
+        cover.Albedo = lerp(cover.Albedo, bare ? Palette(8.0) : Palette(5.0) * float3(1.2, 1.15, 1.0), onUnpaved * 0.8);
+        cover.Weights = lerp(cover.Weights, bare ? float2(0.1, 1.0) : float2(1.0, 0.25), onUnpaved);
+    }
 
     // Detail textures (grass, grass/soil photoscans; stochastic tiling) near the camera, as ratios to their
     // mean colour so near and far agree; the soil shows through the grass by height. Gradients are taken

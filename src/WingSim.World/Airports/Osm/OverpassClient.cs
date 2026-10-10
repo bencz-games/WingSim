@@ -1,0 +1,147 @@
+using System.Globalization;
+using WingSim.World.Airports.Database;
+
+namespace WingSim.World.Airports.Osm;
+
+/// <summary>A latitude/longitude box, degrees.</summary>
+public readonly record struct GeoBox(double South, double West, double North, double East)
+{
+    public string ToOverpass() => string.Create(CultureInfo.InvariantCulture, $"{South:0.######},{West:0.######},{North:0.######},{East:0.######}");
+}
+
+/// <summary>
+/// Fetches an aerodrome's <c>aeroway=*</c> features and the buildings around it from the Overpass API,
+/// once, and caches the raw response as <c>osm/&lt;code&gt;.json</c> in the user data directory. Public
+/// Overpass servers are busy and sometimes refuse or time out: the client walks a list of mirrors with
+/// retries and backs off, and a failed fetch is remembered for the session (the layout then falls back to
+/// synthesised taxiways). Data © OpenStreetMap contributors, ODbL: derived databases (this cache) share alike.
+/// </summary>
+public sealed class OverpassClient : IDisposable
+{
+    /// <summary>Public Overpass endpoints, tried in order.</summary>
+    public static readonly string[] Endpoints =
+    [
+        "https://overpass-api.de/api/interpreter",
+        "https://lambert.openstreetmap.de/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+    ];
+
+    private readonly HttpClient _http;
+    private readonly string _cacheDirectory;
+    private readonly SemaphoreSlim _gate = new(1, 1);   // one query at a time (fair use)
+
+    public OverpassClient(string? cacheDirectory = null)
+    {
+        _cacheDirectory = cacheDirectory ?? AirportDataStore.OsmDirectory;
+        _http = AirportDataStore.CreateHttpClient(TimeSpan.FromSeconds(150));
+    }
+
+    /// <summary>Path of the cached extract of an airport.</summary>
+    public string CachePath(string code) => Path.Combine(_cacheDirectory, Sanitize(code) + ".json");
+
+    /// <summary>The cached extract, or null when the airport was never fetched.</summary>
+    public OsmData? TryLoadCached(string code)
+    {
+        var path = CachePath(code);
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            using var file = File.OpenRead(path);
+            return OsmData.Parse(file);
+        }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The Overpass QL query for an aerodrome's box.</summary>
+    public static string Query(GeoBox box, int timeoutSeconds = 120)
+    {
+        string b = box.ToOverpass();
+        return $"[out:json][timeout:{timeoutSeconds.ToString(CultureInfo.InvariantCulture)}];" +
+               "(" +
+               $"way[\"aeroway\"]({b});" +
+               $"relation[\"aeroway\"]({b});" +
+               $"node[\"aeroway\"~\"^(holding_position|parking_position|gate)$\"]({b});" +
+               $"way[\"building\"]({b});" +
+               $"relation[\"building\"][\"type\"=\"multipolygon\"]({b});" +
+               ");out body;>;out skel qt;";
+    }
+
+    /// <summary>
+    /// The airport's OSM extract: from the cache, else fetched (and cached). Returns null when every
+    /// endpoint failed.
+    /// </summary>
+    public async Task<OsmData?> GetAsync(string code, GeoBox box, Action<string>? log, CancellationToken cancel)
+    {
+        var cached = TryLoadCached(code);
+        if (cached is not null)
+            return cached;
+        await _gate.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            cached = TryLoadCached(code);
+            if (cached is not null)
+                return cached;
+            string query = Query(box);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                foreach (var endpoint in Endpoints)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    try
+                    {
+                        using var content = new FormUrlEncodedContent([new KeyValuePair<string, string>("data", query)]);
+                        using var response = await _http.PostAsync(new Uri(endpoint), content, cancel).ConfigureAwait(false);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            log?.Invoke($"OSM {code}: {endpoint} answered {(int)response.StatusCode}");
+                            continue;
+                        }
+                        var bytes = await response.Content.ReadAsByteArrayAsync(cancel).ConfigureAwait(false);
+                        // Busy servers answer 200 with an XML/HTML error page.
+                        if (bytes.Length == 0 || bytes[0] != (byte)'{')
+                        {
+                            log?.Invoke($"OSM {code}: {endpoint} is busy");
+                            continue;
+                        }
+                        var data = OsmData.Parse(new MemoryStream(bytes));
+                        Directory.CreateDirectory(_cacheDirectory);
+                        var path = CachePath(code);
+                        await File.WriteAllBytesAsync(path + ".tmp", bytes, cancel).ConfigureAwait(false);
+                        File.Move(path + ".tmp", path, overwrite: true);
+                        log?.Invoke($"OSM {code}: {data.Ways.Count} ways, {data.Nodes.Count} tagged nodes ({bytes.Length / 1024} KiB) from {endpoint}");
+                        return data;
+                    }
+                    catch (Exception e) when (e is HttpRequestException or IOException or System.Text.Json.JsonException or InvalidDataException
+                                                  || (e is TaskCanceledException && !cancel.IsCancellationRequested))
+                    {
+                        log?.Invoke($"OSM {code}: {endpoint} failed ({e.GetType().Name}: {e.Message})");
+                    }
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5 * (attempt + 1)), cancel).ConfigureAwait(false);
+            }
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private static string Sanitize(string code)
+    {
+        var chars = code.ToUpperInvariant().Where(c => char.IsAsciiLetterOrDigit(c) || c == '-').ToArray();
+        return chars.Length > 0 ? new string(chars) : "unknown";
+    }
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        _gate.Dispose();
+    }
+}

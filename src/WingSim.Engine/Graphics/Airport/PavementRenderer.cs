@@ -1,14 +1,12 @@
 using Microsoft.Xna.Framework.Graphics;
-using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics.Terrain;
-using WingSim.World.Airports;
 
 namespace WingSim.Engine.Graphics.Airport;
 
 /// <summary>
-/// The paved surfaces of an <see cref="AirportLayout"/> (<c>Pavement.fx</c>): one static mesh
-/// (<see cref="PavementMesh"/>), one draw call. Markings, wear and wetness are evaluated in the pixel
-/// shader from the per-vertex element coordinates. Opaque; writes colour + linear depth.
+/// The paved surfaces of the loaded airports (<c>Pavement.fx</c>): one static mesh per airport
+/// (<see cref="PavementMesh"/>), four draw calls (one per shader variant). Markings, wear and wetness are
+/// evaluated in the pixel shader from the per-vertex piece coordinates. Opaque; writes colour + linear depth.
 /// </summary>
 public sealed class PavementRenderer : IDisposable
 {
@@ -31,42 +29,32 @@ public sealed class PavementRenderer : IDisposable
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly VertexBuffer _vertices;
-    private readonly Texture2D _noise, _markings;
-    private readonly IndexBuffer _indices;
-    private readonly (int Start, int Triangles)[] _ranges;
+    private readonly Texture2D _noise;
     private readonly EffectTechnique[] _techniques;
     private readonly EffectTechnique _prepass;
-    private readonly int _triangles;
-    private readonly Vec3d _planOrigin;
-    private readonly EffectParameter? _viewProj, _pixelAngle, _anchorOffset, _wetness;
+    private readonly EffectParameter? _viewProj, _pixelAngle, _planToRender, _wetness, _atlas, _atlasBlocks;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="pavementEffect">Compiled Pavement.fx.</param>
     /// <param name="loadTexture">Loads a texture by name relative to Content/Textures/Ground (e.g. "asphalt_albedo").</param>
-    /// <param name="layout">Airport layout.</param>
-    /// <param name="planOrigin">Render position of the layout's plan origin.</param>
-    public PavementRenderer(GraphicsDevice device, Effect pavementEffect, Func<string, Texture2D> loadTexture, AirportLayout layout, Vec3d planOrigin)
+    public PavementRenderer(GraphicsDevice device, Effect pavementEffect, Func<string, Texture2D> loadTexture)
     {
         _device = device;
         _effect = pavementEffect;
-        _planOrigin = planOrigin;
         _uniforms = new SceneUniforms(pavementEffect);
         var p = pavementEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
-        _anchorOffset = p["AnchorOffset"];
+        _planToRender = p["PlanToRender"];
         _wetness = p["Wetness"];
+        _atlas = p["MarkingAtlasTexture"];
+        _atlasBlocks = p["MarkingAtlasBlocks"];
         foreach (var (parameter, texture) in new[]
                  {
                      ("AsphaltAlbedoTexture", "asphalt_albedo"), ("AsphaltNormalTexture", "asphalt_n"), ("AsphaltOrhTexture", "asphalt_orh"),
                      ("ConcreteAlbedoTexture", "concrete_albedo"), ("ConcreteNormalTexture", "concrete_n"), ("ConcreteOrhTexture", "concrete_orh"),
                  })
             GroundTextures.Bind(pavementEffect, loadTexture, parameter, texture);
-
-        _markings = RunwayMarkingAtlas.Create(device, layout);
-        p["MarkingAtlasTexture"]?.SetValue(_markings);
-        p["MarkingAtlasBlocks"]?.SetValue((float)Math.Max(2, layout.Runways.Count * 2));
         p["Unity"]?.SetValue(1f); // see Pavement.fx: keeps the two surface evaluations apart
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
@@ -76,34 +64,57 @@ public sealed class PavementRenderer : IDisposable
             pavementEffect.Techniques["OtherAsphalt"], pavementEffect.Techniques["OtherConcrete"],
         ];
         _prepass = pavementEffect.Techniques["Prepass"];
-        var (vertices, indices) = PavementMesh.Build(layout, out _ranges);
-        _vertices = new VertexBuffer(device, PavementVertex.Declaration, vertices.Length, BufferUsage.WriteOnly);
-        _vertices.SetData(vertices);
-        _indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
-        _indices.SetData(indices);
-        _triangles = indices.Length / 3;
     }
 
-    /// <summary>Wetness of the pavements, 0 dry … 1 standing water (from the runway condition).</summary>
+    /// <summary>Wetness of every pavement from the weather (0 dry … 1 standing water); an airport's own condition can only add to it.</summary>
     public float Wetness { get; set; }
 
     /// <summary>Draws the pavements (MRT colour + linear depth must be bound), marking them in the stencil: draw before the terrain.</summary>
-    public void Draw(RenderContext ctx)
+    public void Draw(RenderContext ctx, IReadOnlyList<AirportGpu> airports)
     {
-        Setup(ctx);
-        _device.DepthStencilState = MarkStencil;
-        for (int k = 0; k < _techniques.Length; k++)
-            Draw(_techniques[k], _ranges[k].Start, _ranges[k].Triangles);
-        GroundTextures.End(_device);
-        _device.DepthStencilState = DepthStencilState.Default;
+        bool begun = false;
+        for (int a = 0; a < airports.Count; a++)
+        {
+            var airport = airports[a];
+            if (airport.PavementVertices is null || airport.PavementIndices is null)
+                continue;
+            if (!begun)
+            {
+                Setup(ctx);
+                begun = true;
+            }
+            Bind(ctx, airport);
+            _device.DepthStencilState = MarkStencil;
+            var ranges = airport.Data.PavementRanges;
+            for (int k = 0; k < _techniques.Length; k++)
+                Draw(_techniques[k], ranges[k].Start, ranges[k].Triangles);
+        }
+        if (begun)
+        {
+            GroundTextures.End(_device);
+            _device.DepthStencilState = DepthStencilState.Default;
+        }
     }
 
     /// <summary>Depth/normal pre-pass for GTAO (pre-pass targets bound by the frame).</summary>
-    public void DrawPrepass(RenderContext ctx)
+    public void DrawPrepass(RenderContext ctx, IReadOnlyList<AirportGpu> airports)
     {
-        Setup(ctx);
-        Draw(_prepass, 0, _triangles);
-        GroundTextures.End(_device);
+        bool begun = false;
+        for (int a = 0; a < airports.Count; a++)
+        {
+            var airport = airports[a];
+            if (airport.PavementVertices is null || airport.PavementIndices is null)
+                continue;
+            if (!begun)
+            {
+                Setup(ctx);
+                begun = true;
+            }
+            Bind(ctx, airport);
+            Draw(_prepass, 0, airport.PavementIndices.IndexCount / 3);
+        }
+        if (begun)
+            GroundTextures.End(_device);
     }
 
     private void Setup(RenderContext ctx)
@@ -111,15 +122,20 @@ public sealed class PavementRenderer : IDisposable
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
         _pixelAngle?.SetValue(ctx.PixelAngle);
-        _anchorOffset?.SetValue(ctx.Relative(_planOrigin));
-        _wetness?.SetValue(Wetness);
-
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
         GroundTextures.Begin(_device);
-        _device.SetVertexBuffer(_vertices);
-        _device.Indices = _indices;
+    }
+
+    private void Bind(RenderContext ctx, AirportGpu airport)
+    {
+        _planToRender?.SetValue(airport.PlanToRender(ctx));
+        _wetness?.SetValue(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness));
+        _atlas?.SetValue(airport.MarkingAtlas);
+        _atlasBlocks?.SetValue((float)Math.Max(2, airport.Airport.Layout.Runways.Count * 2));
+        _device.SetVertexBuffer(airport.PavementVertices);
+        _device.Indices = airport.PavementIndices;
     }
 
     private void Draw(EffectTechnique technique, int startIndex, int triangles)
@@ -134,11 +150,5 @@ public sealed class PavementRenderer : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        _vertices.Dispose();
-        _noise.Dispose();
-        _markings.Dispose();
-        _indices.Dispose();
-    }
+    public void Dispose() => _noise.Dispose();
 }

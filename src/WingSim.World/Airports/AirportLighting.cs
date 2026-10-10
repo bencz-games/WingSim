@@ -173,11 +173,144 @@ public static class AirportLightingGenerator
     public static List<AirportLight> Generate(AirportLayout layout)
     {
         var lights = new List<AirportLight>();
-        foreach (var runway in layout.Runways)
-            AddRunway(lights, layout, runway);
+        for (int i = 0; i < layout.Runways.Count; i++)
+            AddRunway(lights, layout, layout.Runways[i], i);
         foreach (var taxiway in layout.Taxiways)
             AddTaxiway(lights, layout, taxiway);
+        var paths = layout.Features.Taxiways;
+        foreach (var path in paths)
+            AddTaxiwayPath(lights, layout, path);
+        if (paths.Any(p => p.EdgeLights))
+        {
+            foreach (var arc in layout.Surface.Fillets)
+                AddFilletEdge(lights, layout, arc);
+        }
+        // Runway guard lights where the aerodrome runs low-visibility operations (centre-line lights).
+        if (layout.Runways.Any(r => r.Lighted && r.CentrelineLights))
+        {
+            foreach (var bar in layout.Surface.HoldingBars)
+                AddGuardLights(lights, bar);
+        }
         return lights;
+    }
+
+    /// <summary>
+    /// Lights of an OSM taxiway: green centre-line lights (30 m on straight sections, 15 m on curves; coded
+    /// green/yellow inside the runway strip, Annex 14 5.3.17) and blue edge lights (≤ 60 m, 15 m on curves),
+    /// both left out wherever they would stand on other pavement (junctions, aprons, runways).
+    /// </summary>
+    private static void AddTaxiwayPath(List<AirportLight> lights, AirportLayout layout, TaxiwayPath path)
+    {
+        if (path.Points.Length < 2 || (!path.CentrelineLights && !path.EdgeLights) || path.Kind == TaxiwayPathKind.LeadIn)
+            return;
+        var surface = layout.Surface;
+        var pts = PavementGeometry.Densify(path.Points, 5);
+        int n = pts.Length;
+        var tangent = new PlanPoint[n];
+        for (int i = 0; i < n; i++)
+            tangent[i] = Unit(pts[Math.Min(i + 1, n - 1)] - pts[Math.Max(i - 1, 0)]);
+        bool Curved(int i)
+        {
+            var a = tangent[Math.Max(i - 3, 0)];
+            var b = tangent[Math.Min(i + 3, n - 1)];
+            return PlanPoint.Dot(a, b) < Math.Cos(8 * Deg);
+        }
+        double hw = path.Width * 0.5;
+        double sinceCentre = double.MaxValue, sinceEdge = double.MaxValue;
+        int centreIndex = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (i > 0)
+            {
+                double step = PlanPoint.Distance(pts[i - 1], pts[i]);
+                sinceCentre += step;
+                sinceEdge += step;
+            }
+            bool curved = Curved(i);
+            var p = pts[i];
+            double heading = Math.Atan2(tangent[i].East, tangent[i].North);
+            if (path.CentrelineLights && sinceCentre >= (curved ? 15 : TaxiwayCentrelineSpacing) - 1e-6)
+            {
+                sinceCentre = 0;
+                if (!surface.TryLocate(p, out var piece) || piece.Kind != PavementKind.Runway)
+                {
+                    bool coded = NearestRunwayCentreline(layout, p) < 90;
+                    var colour = coded && centreIndex % 2 == 1 ? AviationColour.Yellow : AviationColour.Green;
+                    lights.Add(new AirportLight(p, Inset, LightFunction.TaxiwayCentreline, colour, TaxiwayCentreIntensity, Normalize(heading + Math.PI), 5 * Deg, 15 * Deg, 6 * Deg, 0.05));
+                    lights.Add(new AirportLight(p, Inset, LightFunction.TaxiwayCentreline, colour, TaxiwayCentreIntensity, Normalize(heading), 5 * Deg, 15 * Deg, 6 * Deg, 0.05));
+                    centreIndex++;
+                }
+            }
+            if (path.EdgeLights && path.Kind == TaxiwayPathKind.Taxiway && sinceEdge >= (curved ? 15 : TaxiwayEdgeSpacing) - 1e-6)
+            {
+                sinceEdge = 0;
+                var right = new PlanPoint(tangent[i].North, -tangent[i].East);
+                foreach (int side in (int[])[-1, 1])
+                {
+                    var q = p + right * (side * (hw + 1.0));
+                    if (!surface.IsPaved(q))
+                        lights.Add(new AirportLight(q, Elevated, LightFunction.TaxiwayEdge, AviationColour.Blue, TaxiwayEdgeIntensity, 0, 0, Math.PI, Math.PI, 1));
+                }
+            }
+        }
+    }
+
+    /// <summary>Blue edge lights along a fillet's arc, 1 m out on the grass side, every ~15 m.</summary>
+    private static void AddFilletEdge(List<AirportLight> lights, AirportLayout layout, FilletArc arc)
+    {
+        double length = 0;
+        for (int i = 1; i < arc.Points.Length; i++)
+            length += PlanPoint.Distance(arc.Points[i - 1], arc.Points[i]);
+        int count = Math.Max(2, (int)Math.Ceiling(length / 15) + 1);
+        for (int k = 0; k < count; k++)
+        {
+            var p = PointAlong(arc.Points, length * k / (count - 1));
+            var q = p + Unit(arc.Centre - p) * 1.0;
+            if (!layout.Surface.IsPaved(q))
+                lights.Add(new AirportLight(q, Elevated, LightFunction.TaxiwayEdge, AviationColour.Blue, TaxiwayEdgeIntensity, 0, 0, Math.PI, Math.PI, 1));
+        }
+    }
+
+    /// <summary>Runway guard lights (wig-wag pair, Annex 14 5.3.23 configuration A) at an OSM holding position.</summary>
+    private static void AddGuardLights(List<AirportLight> lights, HoldingBar bar)
+    {
+        var right = PlanPoint.RightOf(bar.HeadingAwayFromRunway);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var p = bar.Position + right * (side * (bar.Width * 0.5 + 3));
+            lights.Add(new AirportLight(p, 0.8, LightFunction.RunwayGuard, AviationColour.Yellow, GuardIntensity,
+                Normalize(bar.HeadingAwayFromRunway), 5 * Deg, 15 * Deg, 6 * Deg, FlashPeriod: 1.0, FlashOffset: side < 0 ? 0 : 0.5));
+        }
+    }
+
+    private static double NearestRunwayCentreline(AirportLayout layout, PlanPoint p)
+    {
+        double best = double.MaxValue;
+        foreach (var r in layout.Runways)
+        {
+            var a = layout.ThresholdOf(r);
+            var b = a + PlanPoint.FromHeading(r.Runway.Heading) * r.Runway.Length;
+            best = Math.Min(best, Geometry.Polygons.DistanceToSegment(p, a, b));
+        }
+        return best;
+    }
+
+    private static PlanPoint PointAlong(PlanPoint[] pts, double distance)
+    {
+        for (int i = 1; i < pts.Length; i++)
+        {
+            double d = PlanPoint.Distance(pts[i - 1], pts[i]);
+            if (distance <= d || i == pts.Length - 1)
+                return pts[i - 1] + (pts[i] - pts[i - 1]) * (d > 0 ? Math.Min(distance / d, 1) : 0);
+            distance -= d;
+        }
+        return pts[^1];
+    }
+
+    private static PlanPoint Unit(PlanPoint d)
+    {
+        double l = d.Length;
+        return l > 1e-9 ? d * (1 / l) : new PlanPoint(0, 1);
     }
 
     /// <summary>Evenly spaced stations from <paramref name="from"/> to <paramref name="to"/>, no farther apart than <paramref name="maxSpacing"/>.</summary>
@@ -209,8 +342,11 @@ public static class AirportLightingGenerator
     public static AviationColour EdgeColour(double distanceToEnd, double runwayLength) =>
         distanceToEnd <= Math.Min(CautionZoneLength, runwayLength / 3) ? AviationColour.Yellow : AviationColour.White;
 
-    private static void AddRunway(List<AirportLight> lights, AirportLayout layout, RunwayLayout r)
+    private static void AddRunway(List<AirportLight> lights, AirportLayout layout, RunwayLayout r, int index)
     {
+        if (!r.Lighted)
+            return;
+        int first = lights.Count;
         var origin = layout.ThresholdOf(r);
         double h = r.Runway.Heading, length = r.Runway.Length, half = r.Runway.Width * 0.5;
         var along = PlanPoint.FromHeading(h);
@@ -218,8 +354,12 @@ public static class AirportLightingGenerator
         PlanPoint At(double s, double t) => origin + along * s + right * t;
         double towardsPrimaryTraffic = Normalize(h + Math.PI); // faces aircraft travelling along the heading
         double towardsReciprocal = Normalize(h);
+        // Landing thresholds (displaced thresholds move them in from the runway ends).
+        double d0 = Math.Clamp(r.Primary.DisplacedThreshold, 0, length * 0.5);
+        double d1 = Math.Clamp(r.Reciprocal.DisplacedThreshold, 0, length * 0.5);
 
-        // Edge lights, elevated, 1.5 m outside the edge; beams toed in 3.5° towards the centre line.
+        // Edge lights, elevated, 1.5 m outside the edge; beams toed in 3.5° towards the centre line. Before a
+        // displaced threshold they show red towards the approach (Annex 14 5.3.9.8).
         double edgeOffset = half + 1.5;
         foreach (double s in Stations(0, length, RunwayEdgeSpacing))
         {
@@ -227,19 +367,20 @@ public static class AirportLightingGenerator
             {
                 var p = At(s, side * edgeOffset);
                 double toe = 3.5 * Deg * side; // each beam is turned towards the runway centre line
-                var primary = EdgeColour(length - s, length);
-                var reciprocal = EdgeColour(s, length);
+                var primary = s < d0 - 1 ? AviationColour.Red : EdgeColour(length - s, length);
+                var reciprocal = s > length - d1 + 1 ? AviationColour.Red : EdgeColour(s, length);
                 lights.Add(Edge(p, primary, towardsPrimaryTraffic + toe));
                 lights.Add(Edge(p, reciprocal, towardsReciprocal - toe));
             }
         }
 
-        // Threshold (green, facing the approach) and end (red, facing the runway) on both ends.
+        // Threshold (green, facing the approach) and end (red, facing the runway) on both ends. A displaced
+        // threshold gets its own inset green bar across the runway; the end lights stay at the runway end.
         foreach (double t in Stations(-half, half, ThresholdSpacing))
         {
-            lights.Add(Threshold(At(-1.5, t), towardsPrimaryTraffic));
+            lights.Add(Threshold(At(d0 > 0 ? d0 : -1.5, t), towardsPrimaryTraffic));
             lights.Add(End(At(-1.5, t), towardsReciprocal));
-            lights.Add(Threshold(At(length + 1.5, t), towardsReciprocal));
+            lights.Add(Threshold(At(d1 > 0 ? length - d1 : length + 1.5, t), towardsReciprocal));
             lights.Add(End(At(length + 1.5, t), towardsPrimaryTraffic));
         }
 
@@ -262,17 +403,35 @@ public static class AirportLightingGenerator
             }
         }
 
-        AddEnd(lights, r.Primary, (s, t) => At(s, t), towardsPrimaryTraffic, length, half);
-        // The reciprocal direction measures distances from the far end, mirrored across the centre line.
-        AddEnd(lights, r.Reciprocal, (s, t) => At(length - s, -t), towardsReciprocal, length, half);
+        // Each direction measures from its landing threshold; the reciprocal is mirrored across the centre line.
+        AddEnd(lights, r.Primary, (s, t) => At(d0 + s, t), towardsPrimaryTraffic, length - d0, half, d0);
+        AddEnd(lights, r.Reciprocal, (s, t) => At(length - d1 - s, -t), towardsReciprocal, length - d1, half, d1);
+
+        // Where this runway's elevated fittings stand on other pavement (a crossing runway, a taxiway mouth,
+        // a blast pad), they are inset in reality: lower them to the surface.
+        var surface = layout.Surface;
+        for (int i = first; i < lights.Count; i++)
+        {
+            var l = lights[i];
+            if (l.Height <= Inset)
+                continue;
+            if (surface.IsPaved(l.Position, piece => piece.Kind == PavementKind.RunwayShoulder && piece.Owner == index))
+                lights[i] = l with { Height = Inset };
+        }
     }
 
-    /// <summary>Lights belonging to one landing direction: TDZ, PAPI and approach lights.</summary>
-    private static void AddEnd(List<AirportLight> lights, RunwayEnd end, Func<double, double, PlanPoint> at, double facing, double length, double half)
+    /// <summary>
+    /// Lights belonging to one landing direction: TDZ, PAPI and approach lights. <paramref name="at"/> maps
+    /// (distance past the landing threshold, across to the right) to the plan; <paramref name="landingDistance"/>
+    /// is the distance from the threshold to the far end; <paramref name="pavedBefore"/> the displaced runway
+    /// before the threshold (approach lights there are inset).
+    /// </summary>
+    private static void AddEnd(List<AirportLight> lights, RunwayEnd end, Func<double, double, PlanPoint> at, double facing, double landingDistance,
+        double half, double pavedBefore)
     {
         if (end.TouchdownZoneLights)
         {
-            for (double s = TouchdownBarretteSpacing; s <= Math.Min(TouchdownZoneLength, length * 0.5) + 1e-6; s += TouchdownBarretteSpacing)
+            for (double s = TouchdownBarretteSpacing; s <= Math.Min(TouchdownZoneLength, landingDistance * 0.5) + 1e-6; s += TouchdownBarretteSpacing)
             {
                 foreach (int side in (int[])[-1, 1])
                     for (int k = 0; k < 3; k++)
@@ -281,21 +440,78 @@ public static class AirportLightingGenerator
             }
         }
 
-        if (end.Papi)
+        if (end.Papi && end.PapiUnits > 0)
         {
             double glide = end.GlidePathDeg * Deg;
-            var settings = Papi.Settings(glide);
+            double arcMin = Deg / 60;
+            // PAPI: ±10′/±30′ about the glide path; APAPI (2 units): ±15′.
+            double[] settings = end.PapiUnits >= 4 ? Papi.Settings(glide) : [glide + 15 * arcMin, glide - 15 * arcMin];
+            double distance = PapiDistanceFor(landingDistance);
             for (int u = 0; u < settings.Length; u++)
             {
                 // Left of the landing direction: negative across in this end's mirrored coordinates.
-                var p = at(PapiDistance, -(half + PapiEdgeOffset + u * PapiUnitSpacing));
+                var p = at(distance, -(half + PapiEdgeOffset + u * PapiUnitSpacing));
                 lights.Add(new AirportLight(p, 0.6, LightFunction.Papi, AviationColour.White, PapiIntensity,
                     facing, glide + 2 * Deg, 15 * Deg, 5 * Deg, PapiTransition: settings[u]));
             }
         }
 
+        int count = lights.Count;
         if (end.Approach == ApproachLightingSystem.Alsf2)
             AddAlsf2(lights, at, facing);
+        else if (end.Approach == ApproachLightingSystem.Malsr)
+            AddMalsr(lights, at, facing);
+        // Approach lights over the displaced part of the runway are inset fittings.
+        if (pavedBefore > 0)
+        {
+            var threshold = at(0, 0);
+            for (int i = count; i < lights.Count; i++)
+            {
+                if (PlanPoint.Distance(lights[i].Position, threshold) < pavedBefore)
+                    lights[i] = lights[i] with { Height = Inset };
+            }
+        }
+    }
+
+    /// <summary>
+    /// PAPI distance from the threshold for a landing distance: the wheel-clearance position of Annex 14
+    /// Table 5-2, in line with the aiming point marking (Table 5-1) for typical eye-to-wheel heights.
+    /// </summary>
+    public static double PapiDistanceFor(double landingDistance) => landingDistance switch
+    {
+        < 800 => 150,
+        < 1200 => 220,
+        < 2400 => 290,
+        _ => PapiDistance,
+    };
+
+    /// <summary>
+    /// FAA MALSR (AC 150/5340-30 ch. 7): 5-lamp centre-line barrettes every 200 ft from 200 to 1 400 ft, a
+    /// 1 000 ft crossbar (a 3-lamp barrette either side), and RAIL sequenced flashers every 200 ft from
+    /// 1 600 to 2 400 ft.
+    /// </summary>
+    private static void AddMalsr(List<AirportLight> lights, Func<double, double, PlanPoint> at, double facing)
+    {
+        const double lamp = 3.5 * Foot;
+        for (int k = 1; k <= 7; k++)
+        {
+            double s = -k * 200 * Foot;
+            for (int j = -2; j <= 2; j++)
+                lights.Add(Approach(at(s, j * lamp), facing, LightFunction.Approach, AviationColour.White, ApproachIntensity));
+            if (k == 5)
+            {
+                foreach (int side in (int[])[-1, 1])
+                    for (int j = 0; j < 3; j++)
+                        lights.Add(Approach(at(s, side * (4.6 + j * lamp)), facing, LightFunction.Approach, AviationColour.White, ApproachIntensity));
+            }
+        }
+        for (int k = 8; k <= 12; k++)
+        {
+            double s = -k * 200 * Foot;
+            double offset = (12 - k) * FlasherPeriod / 10.0;
+            lights.Add(new AirportLight(at(s, 0), ApproachHeight + 0.3, LightFunction.SequencedFlasher, AviationColour.White,
+                FlasherIntensity, facing, 6 * Deg, 12 * Deg, 7 * Deg, FlashPeriod: FlasherPeriod, FlashOffset: offset));
+        }
     }
 
     /// <summary>
