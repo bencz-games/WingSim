@@ -1,6 +1,9 @@
-"""Stage 3: PBR materials, flexible-wing rig (bones on the elastic axis), skin weights, glTF export.
+"""Stage 3: PBR material families, flexible-wing rig (bones on the elastic axis), skin weights.
 
-Usage: blender -b stage2.blend --python stage3_rig_export.py -- <out.blend> <out.glb>
+Usage: blender -b stage2.blend --python stage3_rig_export.py -- <out.blend> [<flat.glb>]
+
+The textured model is exported by stage 6; the optional <flat.glb> is the untextured
+(factor-only) export of earlier pipeline versions, kept for debugging.
 
 Rig layout (one armature, "wing_rig"):
   wing_root                    fixed, on the centre line
@@ -19,7 +22,8 @@ import mathutils
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from common import export, materials, rig as wingrig  # noqa: E402
 
-out_blend, out_glb = sys.argv[sys.argv.index("--") + 1:][:2]
+args = sys.argv[sys.argv.index("--") + 1:]
+out_blend, out_glb = args[0], (args[1] if len(args) > 1 else None)
 
 SIDE_OF_BODY = 1.95        # |x| where the wing leaves the fuselage (m)
 WINGLET_ROOT = 16.95       # |x| where the blended winglet starts (m)
@@ -69,4 +73,5 @@ wingrig.rig_wings(RIG)
 export.strip_pipeline_props()
 
 bpy.ops.wm.save_as_mainfile(filepath=out_blend, compress=True)
-export.export_glb(out_glb, texcoords=False)
+if out_glb:
+    export.export_glb(out_glb, texcoords=False)

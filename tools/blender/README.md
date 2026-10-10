@@ -16,8 +16,13 @@ tools/blender/
 │   ├── hinges.py        hinge frames: origin on the hinge, local X along it, sign = deployment
 │   ├── materials.py     PBR clean-up (families, merged colours, textures kept)
 │   ├── rig.py           flexible-wing bone chain, skinning, attachment of wing parts to bones
+│   ├── uvs.py           lightmap UV atlases (welded proxies, enclosed-face exclusion, packing)
+│   ├── bake.py          Cycles data/AO/normal bakes, world->tangent normal conversion, image I/O
+│   ├── procedural.py    numpy noise/fBm, grooves, fastener rows, outlines, normal perturbation
 │   ├── export.py        glTF export settings
-│   └── render.py        headless Workbench verification renders, per-part debug colours
+│   ├── glb_compare.py   plain-Python check that a re-export keeps nodes, rig and bounds
+│   ├── render.py        headless Workbench verification renders, per-part debug colours
+│   └── lookdev.py       Cycles look-dev renders: physical sky + sun, ground, ACES tone map
 ├── b737max/             Boeing 737 MAX 8 (SketchUp-derived source, one object per part)
 └── kc135r/              Boeing KC-135R (Sketchfab source merged by material)
 ```
@@ -27,7 +32,8 @@ Each aircraft folder holds `build.sh` (runs every stage), the stage scripts, a p
 `assets/aircraft/<id>/work/` (git-ignored, reproducible).
 
 ```bash
-tools/blender/b737max/build.sh               # -> data/aircraft/b737-max8/model/model.glb (67 parts)
+tools/blender/b737max/build.sh               # -> data/aircraft/b737-max8/model/model.glb (67 parts, PBR textures)
+SKIP_BAKE=1 tools/blender/b737max/build.sh   # reuse work/tex (the Cycles bake is the slow stage)
 tools/blender/kc135r/build.sh                # -> data/aircraft/kc135r/model/model.glb   (60 parts + wing rig)
 PREVIEW=1 tools/blender/kc135r/build.sh      # + verification renders in assets/.../work/preview_*.png
 ```
@@ -41,7 +47,7 @@ custom property, see `common/hinges.py`: `te_down`, `te_up`, `le_down`, `te_righ
 `open`, `down`, `right`, `spin`, `extend`). Fans and wheels spin about local X; telescoping parts
 translate along local X. See `docs/AIRCRAFT_PACKAGES.md` for naming and how the runtime animates nodes.
 
-## The three stages
+## The stages
 
 1. **Normalise** (`stage1_normalize.py`): import, bake the hierarchy, (Sketchfab) weld glTF seams
    with `merge_vertices` and split every mesh into loose parts (`meshes.separate_loose`, each piece
@@ -60,6 +66,48 @@ translate along local X. See `docs/AIRCRAFT_PACKAGES.md` for naming and how the 
 3. **Rig + export** (`stage3_rig_export.py`): PBR materials, wing bone chain along the elastic axis
    (low-poly wings are first bisected at every bone station so they bend smoothly), skinning,
    wing parts attached to the nearest bone, glTF export (`texcoords=True` for textured models).
+   The 737 continues with three texturing stages (below); the KC-135R exports here.
+
+### 737 MAX texturing (stages 4-6)
+
+The SketchUp-derived 737 has flat-coloured materials only (the livery is geometry), so the
+photographic look comes from baked maps on top of the material colours:
+
+4. **Surface** (`stage4_surface.py`, config `surface_b737max.py`): fixes inside-out custom normals
+   of mirrored source instances (`meshes.fix_flipped_custom_normals`), gives every face a physical
+   **role** (glossy livery paint, Boeing grey, bare/polished aluminium leading edges and inlet lip,
+   engine liner, exhaust metal, chrome, rubber, glass, nav/beacon lenses…) and rebuilds the
+   materials per (atlas, role, colour). Livery colours stay in the material factors, so textures
+   only carry what varies across a surface and livery edges stay as sharp as the geometry. Then
+   **lightmap UVs**: four atlases (fuselage 4K, wing+tail 4K, engines 2K, gear 2K), Smart UV
+   Project on welded proxies (livery pieces unwrap as one island), long fuselage islands cut every
+   8 m, density equalised and packed. Faces never seen (inward duplicate skins, inner sheets of
+   closed solids: no ray escapes, `uvs.enclosed_faces`) are parked in a reserved neutral corner.
+5. **Bake** (`stage5_bake.py`, detail in `detail_b737max.py`): Cycles bakes world position,
+   normal and role/part ids per texel; numpy evaluates the 737 structure (frames at 10 in,
+   stringers, lap joints, splices, door gaps and doublers, cargo doors, wing ribs/spars/fuel access
+   panels, nacelle joints and latches) as a height field and in-service weathering (panel tones,
+   dirt in joints, belly film, door streaks, hydraulic stains at gear bays and flap tracks, exhaust
+   soot, pylon heat tint, leading-edge erosion, walkway, brake dust); Cycles converts the perturbed
+   world normals to a tangent-space map (MikkTSpace, as exported) and bakes ambient occlusion
+   (1.5 m, all parts occlude). Outputs `work/tex/<atlas>_{basecolor.jpg,normal.png,orm.png}`.
+6. **Export** (`stage6_export.py`): wires the maps (`baseColor = factor × map`, ORM shared by
+   occlusion and metallic-roughness, roughness texture = multiplier of the role factor, normal map)
+   and exports the GLB with UVs and tangents. `common/glb_compare.py old.glb new.glb` confirms the
+   node names, hierarchy, rest transforms, skin and bounds are unchanged.
+
+Budget (current build): GLB 24.9 MB, of which 10.8 MB textures — fuselage and wing 4K colour +
+normal with 2K ORM, engines and gear 2K/1K, cabin 2K occlusion. Texel size 0.76 cm (fuselage),
+0.61 cm (wing/tail), 0.87 cm (engines), 0.41 cm (gear), 1.56 cm (cabin). Uncompressed RGBA8 with
+mips this is ~0.6 GB of VRAM; GPU block compression (BC7/BC5) would cut it by 4x. The interior
+("cabin") atlas carries occlusion only, baked as sky visibility through the windscreen (60 m AO
+distance, glass removed from the occluders) so the flight deck is not lit like the outside. Lens
+materials carry the light colour as emissive (1 = 500 cd/m² in the runtime) and a `wingsim_light`
+extra (`nav_left`, `nav_right`, `nav_tail`, `beacon`) for the light system to drive.
+
+`preview_lookdev.py model.glb out_prefix` renders the exported GLB in Cycles under a midday sky
+(front/rear 3/4, wing, nacelle, gear, doors, belly, tail). Cycles ignores backface culling, so it
+nudges coincident double-sided skins apart and lets rays pass culled back faces first.
 
 `preview_pose.py` deflects every surface (and lowers/extends the boom, retracts the gear, or bends
 the wing rig) exactly as `animations.json` would, and renders fixed views. **Look at the PNGs**:
