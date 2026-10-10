@@ -103,6 +103,12 @@ public sealed class ModelMaterial
     public float AlphaCutoff { get; init; } = 0.5f;
     public bool AlphaBlend => AlphaMode == MaterialAlphaMode.Blend;
     public bool DoubleSided { get; init; }
+
+    /// <summary>
+    /// Light this material is the lens of (glTF extras <c>wingsim_light</c>). When a package light drives
+    /// it, the light's level replaces the authored emissive (see ModelInstance.EmissiveAdditions).
+    /// </summary>
+    public string? LightKey { get; init; }
     public float NormalScale { get; init; } = 1f;
     public float OcclusionStrength { get; init; } = 1f;
 

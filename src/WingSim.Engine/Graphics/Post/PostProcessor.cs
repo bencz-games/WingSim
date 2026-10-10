@@ -20,6 +20,9 @@ public sealed class PostProcessor : IDisposable
     public const int BloomLevels = 6;
     private const int MeterLevel = 2; // 1/8 resolution feeds the exposure meter
 
+    /// <summary>Meter/adapt iterations on a snap (start-up, time jumps): converges the night highlight cap.</summary>
+    private const int SnapIterations = 6;
+
     /// <summary>Share of each wider level when folding the pyramid: larger = wider, softer veil.</summary>
     private const float BloomSpread = 0.6f;
 
@@ -121,36 +124,42 @@ public sealed class PostProcessor : IDisposable
             source = _bloomChain[i];
         }
 
-        // 2. Exposure metering and adaptation.
+        // 2. Exposure metering and adaptation. The log pass caps night highlights relative to the last
+        // adapted value, so it reads the previous adaptation too; a snap therefore iterates a few times
+        // to reach the fixed point instead of adopting a value metered against a stale adaptation.
         _expPreExposure.SetValue(ctx.PreExposure);
         _expAspect.SetValue(ctx.AspectRatio);
-        source = _bloomChain[MeterLevel];
-        for (int i = 0; i < _meter.Length; i++)
-        {
-            var target = _meter[i];
-            _device.SetRenderTarget(target);
-            _exposure.CurrentTechnique = i == 0 ? _logLuminance : _reduce;
-            _expSource.SetValue(source);
-            // Log pass: taps a quarter destination texel apart; reduce passes: one source texel.
-            _expTexel.SetValue(i == 0
-                ? new Vector2(0.5f / target.Width, 0.5f / target.Height)
-                : new Vector2(1f / source.Width, 1f / source.Height));
-            _triangle.Draw(_exposure);
-            source = target;
-        }
-        int next = 1 - _adaptIndex;
-        _device.SetRenderTarget(_adapted[next]);
-        _exposure.CurrentTechnique = _adapt;
-        _expSource.SetValue(_meter[^1]);
-        _expPrevious.SetValue(_adapted[_adaptIndex]);
         _expDt.SetValue(dt);
-        _expSnap.SetValue(_snap ? 1f : 0f);
         _expTauUp.SetValue(settings.AdaptationBrighter);
         _expTauDown.SetValue(settings.AdaptationDarker);
         _expMin.SetValue((float)Photometry.MinEv100);
         _expMax.SetValue((float)Photometry.MaxEv100);
-        _triangle.Draw(_exposure);
-        _adaptIndex = next;
+        _expSnap.SetValue(_snap ? 1f : 0f);
+        int meterPasses = _snap ? SnapIterations : 1;
+        for (int pass = 0; pass < meterPasses; pass++)
+        {
+            _expPrevious.SetValue(_adapted[_adaptIndex]);
+            source = _bloomChain[MeterLevel];
+            for (int i = 0; i < _meter.Length; i++)
+            {
+                var target = _meter[i];
+                _device.SetRenderTarget(target);
+                _exposure.CurrentTechnique = i == 0 ? _logLuminance : _reduce;
+                _expSource.SetValue(source);
+                // Log pass: taps a quarter destination texel apart; reduce passes: one source texel.
+                _expTexel.SetValue(i == 0
+                    ? new Vector2(0.5f / target.Width, 0.5f / target.Height)
+                    : new Vector2(1f / source.Width, 1f / source.Height));
+                _triangle.Draw(_exposure);
+                source = target;
+            }
+            int next = 1 - _adaptIndex;
+            _device.SetRenderTarget(_adapted[next]);
+            _exposure.CurrentTechnique = _adapt;
+            _expSource.SetValue(_meter[^1]);
+            _triangle.Draw(_exposure);
+            _adaptIndex = next;
+        }
         _snap = false;
 
         // 3. Bloom upsample: each level blended into the next larger one (convex combination).

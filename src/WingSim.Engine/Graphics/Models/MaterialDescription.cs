@@ -163,6 +163,13 @@ public sealed record MaterialDescription
     public int ParallaxSteps { get; init; } = 12;
 
     /// <summary>The material glTF prescribes when a primitive has none.</summary>
+    /// <summary>
+    /// Light this material is the lens of (glTF material extras <c>wingsim_light</c>, e.g. <c>nav_left</c>,
+    /// <c>beacon</c>): its emissive is then driven by the package's lights (lights.json) instead of being
+    /// always on. Null for ordinary materials.
+    /// </summary>
+    public string? LightKey { get; init; }
+
     public static MaterialDescription Default { get; } = new() { Name = "default" };
 
     /// <summary>Every texture slot that is set, in a fixed order.</summary>
@@ -214,8 +221,19 @@ public static class GltfMaterialReader
             NormalTexture = Slot(normal, TextureKind.Normal),
             OcclusionTexture = Slot(occlusion, TextureKind.Linear),
             EmissiveTexture = Slot(emissive, TextureKind.SrgbColor),
+            LightKey = LightKeyOf(m),
         };
     }
+
+    /// <summary>The <c>wingsim_light</c> string of the material's glTF extras, if any.</summary>
+    private static string? LightKeyOf(Material m) =>
+        m.Extras is System.Text.Json.Nodes.JsonObject extras
+        && extras.TryGetPropertyValue("wingsim_light", out var node)
+        && node is System.Text.Json.Nodes.JsonValue value
+        && value.TryGetValue(out string? key)
+        && !string.IsNullOrWhiteSpace(key)
+            ? key
+            : null;
 
     private static TextureReference? Slot(MaterialChannel? channel, TextureKind kind)
     {

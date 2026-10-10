@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.Engine.Graphics.Lighting;
+using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Post;
 
 namespace WingSim.Engine.Graphics;
@@ -87,10 +88,13 @@ public interface IVolumetricRenderer
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
 /// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
+///   Light sources MRT, additive    lamp sprites, depth-tested               (LightSpriteRenderer, FrameLights)
 /// 6 Lens flare   visibility 1×1 + glare/ghost sprites into the scene         (LensFlare)
 /// 7 Post         bloom → GPU exposure → tonemap/WB/sRGB/dither → FXAA → back buffer (PostProcessor)
 /// </code>
-/// The HUD (SpriteBatch) is drawn by the caller afterwards, in display space.
+/// The HUD (SpriteBatch) is drawn by the caller afterwards, in display space. Local lights (aircraft
+/// exterior lights, later airport lighting) are filled into <see cref="Lights"/> before <see cref="Render"/>:
+/// a budget of them lights every surface through <c>ShadeSurface</c>, and all of them are drawn as sprites.
 /// </summary>
 public sealed class FrameRenderer : IDisposable
 {
@@ -102,6 +106,7 @@ public sealed class FrameRenderer : IDisposable
     private readonly CelestialRenderer _celestial;
     private readonly LensFlare _flare;
     private readonly PostProcessor _post;
+    private readonly LightSpriteRenderer _sprites;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="loadEffect">Loads a compiled effect by name relative to Content/Shaders (e.g. "Sky").</param>
@@ -115,6 +120,7 @@ public sealed class FrameRenderer : IDisposable
         _celestial = new CelestialRenderer(device, loadEffect("Celestial"));
         _flare = new LensFlare(device, loadEffect("PostLensFlare"), _triangle);
         _post = new PostProcessor(device, _triangle, loadEffect("PostBloom"), loadEffect("PostExposure"), loadEffect("PostFinal"));
+        _sprites = new LightSpriteRenderer(device, loadEffect("Lights"));
     }
 
     public PostSettings Settings { get; } = new();
@@ -127,8 +133,22 @@ public sealed class FrameRenderer : IDisposable
 
     public HdrTargets Targets => _targets;
 
+    /// <summary>This frame's local lights and light sprites; the scene fills it before <see cref="Render"/>.</summary>
+    public FrameLights Lights { get; } = new();
+
     /// <summary>Adopt the metered exposure instantly on the next frame (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _post.SnapExposure();
+
+    /// <summary>
+    /// The auto exposure's adapted EV100 (GPU meter) of the last frame. Reads a 1×1 texture back, which
+    /// stalls the pipeline: diagnostics only (screenshot runs), never per frame.
+    /// </summary>
+    public float ReadAdaptedEv()
+    {
+        var value = new float[1];
+        _post.AdaptedEv.GetData(value);
+        return value[0];
+    }
 
     /// <summary>Renders one frame of <paramref name="scene"/> to <paramref name="output"/> (null = back buffer).</summary>
     public void Render(RenderContext ctx, IFrameScene scene, float dt, RenderTarget2D? output = null)
@@ -139,7 +159,7 @@ public sealed class FrameRenderer : IDisposable
         ctx.ViewportSize = new Point(width, height);
 
         // 0. Lighting: environment, shadow maps, ambient occlusion (before any lit pass).
-        _lighting.Prepare(ctx, scene, Volumetrics, width, height);
+        _lighting.Prepare(ctx, scene, Volumetrics, width, height, Lights);
         _lighting.RenderShadows(ctx, scene);
         scene.BeginFrame(ctx);
         _lighting.RenderAmbientOcclusion(ctx, scene);
@@ -173,6 +193,9 @@ public sealed class FrameRenderer : IDisposable
         _targets.BindSceneAndDepth();
         scene.DrawTransparent(ctx);
 
+        // 5b. Light sources (after the clouds: a lamp in front of a cloud must not be dimmed by it).
+        _sprites.Draw(ctx, Lights.Sprites);
+
         // 6. Lens flare (measures sun visibility from the finished scene, draws into it).
         _flare.Render(ctx, _targets, Settings, dt);
 
@@ -189,5 +212,6 @@ public sealed class FrameRenderer : IDisposable
         _celestial.Dispose();
         _flare.Dispose();
         _post.Dispose();
+        _sprites.Dispose();
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using WingSim.Aircraft.Lighting;
 
 namespace WingSim.Aircraft.Packages;
 
@@ -22,18 +23,22 @@ public sealed class PackageException : Exception
 public sealed class AircraftPackage
 {
     private AircraftPackage(string directory, PackageManifest manifest, List<VariableDefinition> variables,
-        AnimationDocument animations)
+        AnimationDocument animations, ExteriorLightSet lights)
     {
         Directory = directory;
         Manifest = manifest;
         Variables = variables;
         Animations = animations;
+        Lights = lights;
     }
 
     public string Directory { get; }
     public PackageManifest Manifest { get; }
     public IReadOnlyList<VariableDefinition> Variables { get; }
     public AnimationDocument Animations { get; }
+
+    /// <summary>Exterior lights from <c>lights.json</c> (empty when the package has none).</summary>
+    public ExteriorLightSet Lights { get; }
 
     public string Id => Manifest.Id;
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
@@ -55,7 +60,21 @@ public sealed class AircraftPackage
                 throw new PackageException($"package.json references missing file '{file}'.");
         }
         ValidateAnimations(animations, Path.Combine(directory, manifest.Animations));
-        return new AircraftPackage(directory, manifest, variables, animations);
+
+        var lights = ExteriorLightSet.Empty;
+        if (manifest.Lights is { } lightsFile)
+        {
+            string path = Path.Combine(directory, lightsFile);
+            try
+            {
+                lights = ExteriorLightSet.Compile(Read(path, PackageJsonContext.Default.LightsDocument));
+            }
+            catch (ArgumentException ex)
+            {
+                throw new PackageException($"{path}: {ex.Message}", ex);
+            }
+        }
+        return new AircraftPackage(directory, manifest, variables, animations, lights);
     }
 
     private static T Read<T>(string path, JsonTypeInfo<T> type)

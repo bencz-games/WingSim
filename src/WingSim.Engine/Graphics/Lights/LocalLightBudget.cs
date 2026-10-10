@@ -1,0 +1,52 @@
+namespace WingSim.Engine.Graphics.Lights;
+
+/// <summary>
+/// Chooses the local lights <c>ShadeSurface</c> evaluates: a fixed budget of <see cref="MaxLights"/>
+/// (one shader loop, constant cost per pixel), ranked by how much light each can put on what the camera
+/// sees. The score is flux / (d² + d₀²), d the light's distance from the camera: within ~d₀ of the camera
+/// (the aircraft the camera looks at) the brightest lamps win; far away, nearer lamps win, as for the
+/// lights of an airport. Steady lamps outrank nav lights; a strobe takes a slot only while it flashes.
+/// Allocation-free: a partial insertion sort into the caller's span.
+/// </summary>
+public static class LocalLightBudget
+{
+    /// <summary>Lights per frame in the shading loop (Lighting.fxh: MAX_LOCAL_LIGHTS).</summary>
+    public const int MaxLights = 12;
+
+    /// <summary>Distance below which proximity to the camera stops mattering, m (an airliner's size).</summary>
+    public const float NearField = 40f;
+
+    /// <summary>Ranking score of a light (lm / m²).</summary>
+    public static float Score(in LocalLight light) => light.Flux / (light.Position.LengthSquared() + NearField * NearField);
+
+    /// <summary>
+    /// Writes the indices of the best lights into <paramref name="selected"/> (best first) and returns
+    /// how many were chosen (at most the span's length). Dark lights (no flux) are never chosen.
+    /// </summary>
+    public static int Select(ReadOnlySpan<LocalLight> lights, Span<int> selected)
+    {
+        int capacity = selected.Length;
+        Span<float> scores = stackalloc float[Math.Min(capacity, 64)];
+        capacity = Math.Min(capacity, scores.Length);
+        int count = 0;
+        for (int i = 0; i < lights.Length; i++)
+        {
+            float score = Score(lights[i]);
+            if (!(score > 0))
+                continue;
+            if (count == capacity && score <= scores[count - 1])
+                continue;
+            // Insert keeping descending order; the last entry falls off when full.
+            int j = count < capacity ? count++ : count - 1;
+            while (j > 0 && scores[j - 1] < score)
+            {
+                scores[j] = scores[j - 1];
+                selected[j] = selected[j - 1];
+                j--;
+            }
+            scores[j] = score;
+            selected[j] = i;
+        }
+        return count;
+    }
+}

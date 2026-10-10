@@ -114,15 +114,20 @@ float3 Dither8(float3 c, float2 pixel)
 // Exposure compensation curve: keeps night dark (Photometry.ExposureCompensation).
 float ExposureCompensation(float ev)
 {
-    return -clamp(0.25 * (10.0 - ev), 0.0, 3.0);
+    float below = 10.0 - ev;
+    float stops = below <= 4.0 ? 0.25 * below : 1.0 + 0.15 * (below - 4.0);
+    return -clamp(stops, 0.0, 2.5);
 }
 
 // Purkinje shift: below ~5 cd/m² rods take over (mesopic 0.005–5 cd/m²) and colour fades to a
 // slightly bluish grey (Jensen et al. 2000; Kirk & O'Brien 2011). Scotopic luminance after Larson et
 // al. 1997, V = Y (1.33 (1 + (Y + Z) / X) − 1.68), normalised so a white surface keeps its brightness.
-float3 Mesopic(float3 c, float adaptedLuminance)
+// The rods' share follows the brighter of the adaptation and the pixel's own luminance (local
+// adaptation): a dark-adapted eye still sees a red navigation light or a lit runway in colour, because
+// those stimulate the cones, while the starlit ground around them is colourless.
+float3 Mesopic(float3 c, float adaptedLuminance, float pixelLuminance)
 {
-    float s = saturate((log10(adaptedLuminance) - log10(5.0)) / (log10(0.005) - log10(5.0)));
+    float s = saturate((log10(max(adaptedLuminance, pixelLuminance)) - log10(5.0)) / (log10(0.005) - log10(5.0)));
     float X = dot(c, float3(0.4124564, 0.3575761, 0.1804375));
     float Y = dot(c, float3(0.2126729, 0.7151522, 0.0721750));
     float Z = dot(c, float3(0.0193339, 0.1191920, 0.9503041));
@@ -142,14 +147,13 @@ float3 FalseColour(float ev)
 
 float4 PS_Tonemap(PostVSOut i) : COLOR0
 {
-    float3 hdr = tex2Dlod(SceneSampler, float4(i.Uv, 0, 0)).rgb;
-    float3 bloom = tex2Dlod(BloomSampler, float4(i.Uv, 0, 0)).rgb * BloomNormalization;
     // fp16 can hold Inf after blending; keep everything finite before ratios like (Y + Z) / X.
-    hdr = min(lerp(hdr, bloom, BloomStrength), 65000.0);
+    float3 scene = min(tex2Dlod(SceneSampler, float4(i.Uv, 0, 0)).rgb, 65000.0);
+    float3 bloom = min(tex2Dlod(BloomSampler, float4(i.Uv, 0, 0)).rgb * BloomNormalization, 65000.0);
+    float3 hdr = lerp(scene, bloom, BloomStrength);
 
     float ev = tex2Dlod(ExposureSampler, float4(0.5, 0.5, 0, 0)).r;
     float exposure = exp2(ExposureCompensation(ev) + ExposureBias) / (1.2 * exp2(ev) * PreExposure);
-    float3 c = hdr * exposure;
 
     float3 display;
     if (DebugEv > 0.5)
@@ -158,8 +162,11 @@ float4 PS_Tonemap(PostVSOut i) : COLOR0
     }
     else
     {
-        c = mul(float4(c, 0.0), WhiteBalance).xyz;
-        c = Mesopic(max(c, 0.0), exp2(ev) / 8.0);
+        // The Purkinje shift applies to the image formed on the retina, not to the veiling glare the
+        // eye scatters around bright lights: a red beacon keeps a red halo.
+        float3 sharp = mul(float4(scene * ((1.0 - BloomStrength) * exposure), 0.0), WhiteBalance).xyz;
+        float3 glare = mul(float4(bloom * (BloomStrength * exposure), 0.0), WhiteBalance).xyz;
+        float3 c = Mesopic(max(sharp, 0.0), exp2(ev) / 8.0, Luminance(scene) / PreExposure) + max(glare, 0.0);
         display = LinearToSrgb(Tonemapper < 0.5 ? Agx(c) : PbrNeutral(c));
     }
     display = Dither8(display, i.Uv * ScreenSize);

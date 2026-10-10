@@ -54,7 +54,7 @@ public sealed class SkyRadianceField : IRadianceField
     /// <summary>Unit direction towards the sun (render space).</summary>
     public Vec3d Sun { get; set; } = Vec3d.UnitY;
 
-    /// <summary>Airglow and unresolved starlight, added everywhere in the sky.</summary>
+    /// <summary>Airglow and unresolved starlight at the zenith; brightened towards the horizon by <see cref="Photometry.NightSkyGradient"/>.</summary>
     public Rgb NightSky { get; set; }
 
     /// <summary>Radiance of the lit ground seen from above (no haze).</summary>
@@ -95,8 +95,9 @@ public sealed class SkyRadianceField : IRadianceField
     /// <summary>Same lookup as <c>SkySample</c> (bilinear, clamped), without the solar disc.</summary>
     public Rgb Sky(Vec3d dir)
     {
+        var night = NightSky * Photometry.NightSkyGradient(dir.Y);
         if (_width == 0)
-            return NightSky;
+            return night;
         double theta = Math.Acos(Math.Clamp(dir.Y, -1, 1));
         double v = theta < HorizonZenith
             ? 0.5 * (1 - Math.Sqrt(Math.Clamp(1 - theta / HorizonZenith, 0, 1)))
@@ -109,7 +110,7 @@ public sealed class SkyRadianceField : IRadianceField
         var r = Bilinear(_rayleigh, u, v);
         var m = Bilinear(_mie, u, v);
         double phase = AtmosphericScattering.MiePhase(Vec3d.Dot(dir, sun));
-        return r * RayleighScale + m * (MieScale * phase) + NightSky;
+        return r * RayleighScale + m * (MieScale * phase) + night;
     }
 
     private Rgb Bilinear(float[] table, double u, double v)

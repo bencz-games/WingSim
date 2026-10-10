@@ -12,12 +12,14 @@
 - Render: log-depth, PBR, skinning, sombras do sol em cascata com penumbra física (PCSS), IBL do céu
   (SH L2 + GGX pré-filtrado), GTAO, pista ICAO, céu por espalhamento físico (Rayleigh/Mie/ozônio),
   posição solar real, crepúsculo, estrelas, perspectiva aérea, adaptação de exposição.
+- Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
+  com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
+  noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).
 
 ## Próximas fases
 
-1. **Luz e pós-processamento:** pipeline HDR (render target float), bloom, lens flare com oclusão, lua
-   e luar. Luzes do avião definidas no pacote (navegação, strobe, beacon, logo, pouso, táxi) com halos,
-   e luzes de pista (borda, eixo, ALS, PAPI).
+1. **Luz:** luzes de pista (borda, eixo, ALS, PAPI) no mesmo `FrameLights`; sombra projetada dos faróis
+   de pouso/táxi (hoje um plano de sombra por luz).
 2. **Nuvens volumétricas:** raymarching com ruído Perlin-Worley 3D e mapa de clima 2D. Perfis por tipo
    (Cu, Sc, St, As, Ns, Cb), cirrus como camada 2D. Iluminação com a tabela do céu, reprojeção temporal
    e ¼ da resolução. O mesmo mapa alimenta a física (turbulência, correntes, visibilidade).

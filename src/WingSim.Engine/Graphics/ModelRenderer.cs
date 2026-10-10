@@ -68,6 +68,7 @@ public sealed class ModelRenderer : IDisposable
     private readonly Texture2D _white, _flatNormal;
     private readonly SamplerState[] _samplers = new SamplerState[MaterialSamplerSlots];
     private ModelMaterial? _material;
+    private bool _emissiveAdded; // the Emissive parameter holds a lens glow, not _material's own value
 
     public ModelRenderer(GraphicsDevice device, Effect modelEffect)
     {
@@ -235,6 +236,7 @@ public sealed class ModelRenderer : IDisposable
         bool depthOnly = !transparent && Pass == ModelPass.DepthPrepass;
         if (depthOnly)
             BeginDepthOnly();
+        EmissiveAddition[] additions = depthOnly ? [] : instance.EmissiveAdditions;
         for (int k = 0; k < draws.Length; k++)
         {
             var (n, prim) = draws[k];
@@ -259,6 +261,8 @@ public sealed class ModelRenderer : IDisposable
                 SetDepthOnlyMaterial(material);
             else if (!ReferenceEquals(material, _material))
                 SetMaterial(material);
+            if (additions.Length > 0)
+                ApplyEmissiveAddition(additions, n, prim.Material, material);
             // glTF front faces are counter-clockwise; MonoGame/XNA treats clockwise as front, so cull
             // clockwise. Double-sided materials and glass (single-sided sheets seen from both sides) draw both.
             int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
@@ -272,6 +276,37 @@ public sealed class ModelRenderer : IDisposable
                 : Pass == ModelPass.DepthPrepass ? (skin ? _prepassSkinned : _prepassStatic)
                 : (skin ? _skinned : _static);
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
+        }
+    }
+
+    /// <summary>
+    /// Lens glow: adds the luminance of a lit lamp to this primitive's emissive (or replaces the authored
+    /// glow of a light-keyed lens), and restores the material's own value on the next primitive that
+    /// shares the (cached) material.
+    /// </summary>
+    private void ApplyEmissiveAddition(EmissiveAddition[] additions, int node, int materialIndex, ModelMaterial material)
+    {
+        var extra = Vector3.Zero;
+        bool match = false, replace = false;
+        for (int i = 0; i < additions.Length; i++)
+        {
+            ref readonly var a = ref additions[i];
+            if ((a.Node == node || a.Node < 0) && a.Material == materialIndex)
+            {
+                extra += a.Luminance;
+                match = true;
+                replace |= a.Replace;
+            }
+        }
+        if (match && (replace || extra != Vector3.Zero))
+        {
+            _emissive.SetValue(replace ? extra : material.Emissive + extra);
+            _emissiveAdded = true;
+        }
+        else if (_emissiveAdded)
+        {
+            _emissive.SetValue(material.Emissive);
+            _emissiveAdded = false;
         }
     }
 
@@ -327,6 +362,7 @@ public sealed class ModelRenderer : IDisposable
     private void SetMaterial(ModelMaterial m)
     {
         _material = m;
+        _emissiveAdded = false;
         _baseColor.SetValue(m.BaseColor);
         _metallic.SetValue(m.Metallic);
         _roughness.SetValue(m.Roughness);

@@ -221,6 +221,7 @@ public static class GltfModelLoader
             HeightTexture = height,
             ParallaxScale = height is null ? 0f : d.ParallaxScale,
             ParallaxSteps = d.ParallaxSteps,
+            LightKey = d.LightKey,
         };
     }
 
