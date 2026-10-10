@@ -1,0 +1,49 @@
+{
+  "name": "Clear",
+  "description": "Sky clear, unlimited visibility, light westerly breeze.",
+  "icon": "clear",
+  "order": 10,
+  "scenario": {
+    "surfaceTemperatureC": 18,
+    "dewPointC": 6,
+    "qnhHpa": 1018,
+    "surfaceWind": {
+      "fromDirectionDeg": 270,
+      "speedKt": 5,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 280,
+        "speedKt": 12
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 290,
+        "speedKt": 25
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 280,
+        "speedKt": 45
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 270,
+        "speedKt": 60
+      }
+    ],
+    "turbulence": "None",
+    "clouds": [],
+    "visibilityM": 40000,
+    "fog": null,
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}

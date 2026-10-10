@@ -1,0 +1,56 @@
+{
+  "name": "Hot & high",
+  "description": "38 °C and dry: density altitude far above the field elevation, thermals.",
+  "icon": "hot",
+  "order": 90,
+  "scenario": {
+    "surfaceTemperatureC": 38,
+    "dewPointC": 2,
+    "qnhHpa": 1008,
+    "surfaceWind": {
+      "fromDirectionDeg": 60,
+      "speedKt": 8,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 6000,
+        "fromDirectionDeg": 80,
+        "speedKt": 12
+      },
+      {
+        "altitudeFt": 12000,
+        "fromDirectionDeg": 100,
+        "speedKt": 18
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 120,
+        "speedKt": 30
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 250,
+        "speedKt": 40
+      }
+    ],
+    "turbulence": "Light",
+    "clouds": [
+      {
+        "type": "Cumulus",
+        "coverageOktas": 2,
+        "baseFtAgl": 9000,
+        "topFtAgl": 12000
+      }
+    ],
+    "visibilityM": 35000,
+    "fog": null,
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}
