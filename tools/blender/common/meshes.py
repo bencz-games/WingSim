@@ -124,3 +124,34 @@ def subdivide_spanwise(obj, stations, axis=0):
         bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=inv @ co_w, plane_no=no)
     bm.to_mesh(obj.data)
     bm.free()
+
+
+def fix_flipped_custom_normals(obj):
+    """Negates the custom (split) normals of faces whose normals point against their winding.
+
+    Baking the transform of a mirrored source instance (negative determinant) keeps the winding
+    right but leaves its custom normals inside-out, so the mirrored copy (e.g. the left engine) was
+    shaded as if lit from inside and its tangent frames disagreed with the other side's. Returns the
+    number of faces fixed. Positions are not touched."""
+    import numpy as np
+    me = obj.data
+    if not me.has_custom_normals or not me.polygons:
+        return 0
+    corner = np.empty(len(me.loops) * 3, dtype=np.float32)
+    me.corner_normals.foreach_get("vector", corner)
+    corner = corner.reshape(-1, 3)
+    face_n = np.empty(len(me.polygons) * 3, dtype=np.float32)
+    me.polygons.foreach_get("normal", face_n)
+    face_n = face_n.reshape(-1, 3)
+    totals = np.empty(len(me.polygons), dtype=np.int64)
+    me.polygons.foreach_get("loop_total", totals)
+    loop_face = np.repeat(np.arange(len(me.polygons)), totals)
+    per_face = np.zeros((len(me.polygons), 3), dtype=np.float32)
+    np.add.at(per_face, loop_face, corner)
+    flipped = np.einsum("ij,ij->i", per_face, face_n) < 0.0
+    if not flipped.any():
+        return 0
+    corner[flipped[loop_face]] *= -1.0
+    me.normals_split_custom_set([tuple(v) for v in corner])
+    me.update()
+    return int(flipped.sum())
