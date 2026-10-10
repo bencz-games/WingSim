@@ -80,7 +80,7 @@ public sealed class AircraftEntity : IDisposable
         }
         else
         {
-            foreach (var engine in FlightModel.Components.OfType<TurbofanComponent>())
+            foreach (var engine in FlightModel.Components.OfType<IStartableEngine>())
                 engine.StartRunning();
         }
         var v = Instance.Variables;
@@ -157,7 +157,7 @@ public sealed class AircraftEntity : IDisposable
         }
         if (grossMassKg is { } m)
             FlightModel.Mass.SetGrossMass(m);
-        foreach (var engine in FlightModel.Components.OfType<TurbofanComponent>())
+        foreach (var engine in FlightModel.Components.OfType<IStartableEngine>())
             engine.StartRunning();
 
         // A provisional state so every component has a sensible input while the systems settle.
@@ -175,8 +175,10 @@ public sealed class AircraftEntity : IDisposable
         // package's own control law (e.g. stabilizer trim units → stabilizer angle), then re-solve α and throttle
         // around the exact surface position the systems produce.
         bool stab = opts.Effector == TrimPitchEffector.Stabilizer;
-        string control = stab ? StabTrimControl : ColumnControl;
         string surface = stab ? opts.StabilizerSurfaces[0] : opts.ElevatorSurfaces[0];
+        // Without a trimmable stabilizer the elevator is held by the package's own pitch trim (trim tabs) when
+        // controls.stab_trim moves it — hands off, like the stabilizer — and by the column otherwise.
+        string control = stab || TrimMovesSurface(surface) ? StabTrimControl : ColumnControl;
         if (v.TryResolve(control, out var controlHandle) && v.TryResolve(surface, out var surfaceHandle))
         {
             for (int pass = 0; pass < 2; pass++)
@@ -197,7 +199,7 @@ public sealed class AircraftEntity : IDisposable
         }
 
         // Publish the trimmed condition (air data, engine outputs) without advancing time.
-        var engines = FlightModel.Components.OfType<TurbofanComponent>().ToArray();
+        var engines = FlightModel.Components.OfType<ITrimmablePropulsion>().ToArray();
         foreach (var e in engines)
             e.HoldSteadyState = true;
         FlightModel.BeginStep(result.State, _time, 1.0);
@@ -215,7 +217,7 @@ public sealed class AircraftEntity : IDisposable
     /// </summary>
     public void SetColdAndDark()
     {
-        foreach (var engine in FlightModel.Components.OfType<TurbofanComponent>())
+        foreach (var engine in FlightModel.Components.OfType<IStartableEngine>())
             engine.SetColdAndDark();
     }
 
@@ -270,6 +272,19 @@ public sealed class AircraftEntity : IDisposable
                 return true;
         }
         return Math.Abs(s1 - target) < 1e-6;
+    }
+
+    /// <summary>Whether <c>controls.stab_trim</c> exists and moves <paramref name="surface"/> through the package systems.</summary>
+    private bool TrimMovesSurface(string surface)
+    {
+        var bus = Instance.Variables;
+        if (!bus.TryResolve(StabTrimControl, out var trim) || !bus.TryResolve(surface, out var s))
+            return false;
+        double u = bus[trim];
+        double s0 = SettleSurface(trim, s, u);
+        double s1 = SettleSurface(trim, s, u + 0.5);
+        SettleSurface(trim, s, u);
+        return Math.Abs(s1 - s0) > 1e-6;
     }
 
     private double SettleSurface(VarHandle control, VarHandle surface, double value)
