@@ -22,7 +22,14 @@ public sealed class RenderContext
     /// <summary>Rotation-only view matrix (camera at the origin).</summary>
     public Matrix View { get; set; } = Matrix.Identity;
 
+    /// <summary>
+    /// Projection used to rasterise this frame, including the TAA sub-pixel <see cref="Jitter"/>. Every
+    /// pass that draws scene geometry uses it (through <see cref="ViewProjection"/>), so all of them
+    /// jitter together; see <see cref="UnjitteredProjection"/> for passes that must not.
+    /// </summary>
     public Matrix Projection { get; private set; } = Matrix.Identity;
+
+    /// <summary><see cref="View"/> · <see cref="Projection"/> (jittered when TAA is on).</summary>
     public Matrix ViewProjection { get; private set; } = Matrix.Identity;
 
     public float FieldOfView { get; private set; } = MathHelper.ToRadians(55);
@@ -130,14 +137,62 @@ public sealed class RenderContext
     /// <summary>Scale height of the haze layer, m.</summary>
     public float FogHeight { get; set; } = 1_400f;
 
+    // ---- Temporal anti-aliasing (set by FrameRenderer) -------------------------------------------------
+
+    /// <summary>
+    /// This frame's sub-pixel projection offset in NDC (x right, y up); zero unless TAA is on. A pixel at
+    /// screen NDC s shows what the unjittered camera sees at s − Jitter. Full-screen passes that build
+    /// view rays from the frustum (sky) shift their rays by it; the volumetric clouds may ignore it (their
+    /// own sub-pixel pattern is resolved by their temporal pass, and their edges are soft).
+    /// </summary>
+    public Vector2 Jitter { get; private set; }
+
+    /// <summary><see cref="Jitter"/> in pixels of <see cref="ViewportSize"/> (x right, y down).</summary>
+    public Vector2 JitterPixels { get; private set; }
+
+    /// <summary>The projection without the TAA jitter (screen-space overlays drawn after the resolve, reprojection).</summary>
+    public Matrix UnjitteredProjection { get; private set; } = Matrix.Identity;
+
+    /// <summary><see cref="View"/> · <see cref="UnjitteredProjection"/>.</summary>
+    public Matrix UnjitteredViewProjection { get; private set; } = Matrix.Identity;
+
+    /// <summary>
+    /// Previous frame's unjittered view-projection, relative to the previous camera position
+    /// (<see cref="PreviousCameraPosition"/>): a moving object's previous camera-relative transform
+    /// times this matrix gives its previous clip position (motion vectors). Equals this frame's
+    /// <see cref="UnjitteredViewProjection"/> when there is no previous frame.
+    /// </summary>
+    public Matrix PreviousViewProjection { get; set; } = Matrix.Identity;
+
+    /// <summary>Camera position of the previous frame (render space, double).</summary>
+    public Vec3d PreviousCameraPosition { get; set; }
+
+    /// <summary>False on the first frame and after a history reset (camera cut, mode change).</summary>
+    public bool HasPreviousFrame { get; set; }
+
+    /// <summary>
+    /// Sets the TAA jitter for this frame, in pixels of <see cref="ViewportSize"/> (call after
+    /// <see cref="SetProjection"/> and <see cref="SetCamera"/>, which reset it).
+    /// </summary>
+    public void SetJitter(Vector2 pixels)
+    {
+        JitterPixels = pixels;
+        var ndc = Post.TemporalMath.PixelsToNdc(new System.Numerics.Vector2(pixels.X, pixels.Y), ViewportSize.X, ViewportSize.Y);
+        Jitter = new Vector2(ndc.X, ndc.Y);
+        Projection = Post.TemporalMath.JitterProjection(UnjitteredProjection.ToNumerics(), ndc);
+        ViewProjection = View * Projection;
+    }
+
     public void SetProjection(float fieldOfViewRad, float aspect, float near, float far)
     {
         FieldOfView = fieldOfViewRad;
         AspectRatio = aspect;
         NearPlane = near;
         FarPlane = far;
-        Projection = Matrix.CreatePerspectiveFieldOfView(fieldOfViewRad, aspect, near, far);
-        ViewProjection = View * Projection;
+        UnjitteredProjection = Matrix.CreatePerspectiveFieldOfView(fieldOfViewRad, aspect, near, far);
+        Projection = UnjitteredProjection;
+        Jitter = JitterPixels = Vector2.Zero;
+        ViewProjection = UnjitteredViewProjection = View * Projection;
     }
 
     /// <summary>Camera looking from <paramref name="position"/> along <paramref name="forward"/> (render axes).</summary>
@@ -145,7 +200,9 @@ public sealed class RenderContext
     {
         CameraPosition = position;
         View = Matrix.CreateLookAt(Vector3.Zero, forward, up);
-        ViewProjection = View * Projection;
+        Projection = UnjitteredProjection;
+        Jitter = JitterPixels = Vector2.Zero;
+        ViewProjection = UnjitteredViewProjection = View * Projection;
     }
 
     /// <summary>World position → camera-relative GPU position.</summary>

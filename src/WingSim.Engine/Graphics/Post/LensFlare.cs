@@ -60,14 +60,19 @@ public sealed class LensFlare : IDisposable
     }
 
     /// <summary>
-    /// Measures sun visibility from <paramref name="targets"/> and draws the sprites additively into
-    /// its scene colour (rebinds it). Call after all opaque/cloud/transparent passes, before bloom.
+    /// Measures sun visibility from <paramref name="scene"/> and draws the sprites additively into it
+    /// (rebinds it). Call after all opaque/cloud/transparent passes and the AA resolve, before bloom: the
+    /// sprites are screen-space overlays and use the unjittered projection, so they never enter the TAA
+    /// history.
     /// </summary>
-    public void Render(RenderContext ctx, HdrTargets targets, PostSettings settings, float dt)
+    public void Render(RenderContext ctx, RenderTarget2D scene, PostSettings settings, float dt)
     {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(settings);
         if (!settings.SunGlare && !settings.LensGhosts)
             return;
-        var clip = Vector4.Transform(new Vector4(ctx.SunDirection, 0f), ctx.ViewProjection);
+        var clip = Vector4.Transform(new Vector4(ctx.SunDirection, 0f), ctx.UnjitteredViewProjection);
         bool inFront = clip.W > 1e-4f;
         var ndc = inFront ? new Vector2(clip.X / clip.W, clip.Y / clip.W) : Vector2.Zero;
         var sunUv = new Vector2(ndc.X * 0.5f + 0.5f, 0.5f - ndc.Y * 0.5f);
@@ -80,7 +85,7 @@ public sealed class LensFlare : IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
         _effect.CurrentTechnique = _visibilityTechnique;
-        _scene.SetValue(targets.SceneColor);
+        _scene.SetValue(scene);
         _sunUv.SetValue(sunUv);
         _sunRadius.SetValue(new Vector2(radiusY / ctx.AspectRatio, radiusY));
         _threshold.SetValue(0.25f * discLuminance);
@@ -99,7 +104,7 @@ public sealed class LensFlare : IDisposable
             foreach (var (t, size, shape, tint) in Ghosts)
                 AddSprite(ref count, ndc * (1f - t), size, shape, tint, aspect);
         }
-        targets.BindScene();
+        _device.SetRenderTarget(scene);
         _device.BlendState = BlendState.Additive;
         _effect.CurrentTechnique = _flareTechnique;
         _visibilityTexture.SetValue(_visibility);

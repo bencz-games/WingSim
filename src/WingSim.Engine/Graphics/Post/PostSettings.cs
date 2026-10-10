@@ -30,7 +30,31 @@ public sealed class PostSettings
     /// <summary>False-colour EV100 view for checking luminances against the reference tables.</summary>
     public bool DebugEv { get; set; }
 
-    public bool Fxaa { get; set; } = true;
+    /// <summary>Anti-aliasing of the frame (<c>--aa</c>, F3 cycles).</summary>
+    public AntiAliasingMode AntiAliasing { get; set; } = AntiAliasingMode.Taa;
+
+    /// <summary>
+    /// Scene resolution relative to the output, 0.5–2 (<c>--render-scale</c>). Above 1 the HDR scene is
+    /// supersampled and filtered down (Mitchell-Netravali) before bloom and tonemapping; below 1 it is
+    /// upsampled (Catmull-Rom). The post chain, AA filters on the tonemapped image and the HUD run at the
+    /// output resolution.
+    /// </summary>
+    public float RenderScale
+    {
+        get => _renderScale;
+        set => _renderScale = float.IsFinite(value) ? Math.Clamp(value, MinRenderScale, MaxRenderScale) : 1f;
+    }
+
+    public const float MinRenderScale = 0.5f;
+    public const float MaxRenderScale = 2f;
+    private float _renderScale = 1f;
+
+    /// <summary>
+    /// Contrast-adaptive sharpening (CAS-style, 0–1) applied in the tonemap pass after the TAA resolve:
+    /// compensates the softness of the reconstruction filter and the history resampling. Never fed back
+    /// into the history.
+    /// </summary>
+    public float TaaSharpness { get; set; } = 0.5f;
 
     /// <summary>Sun glare sprite (veiling halo + diffraction spikes).</summary>
     public bool SunGlare { get; set; } = true;

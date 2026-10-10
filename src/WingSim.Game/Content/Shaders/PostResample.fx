@@ -1,0 +1,73 @@
+// Render-scale resampling of the HDR scene to the output resolution (Graphics/Post/HdrResampler.cs), one
+// axis per pass. Downsampling (supersampling, scale > 1) uses the Mitchell-Netravali filter (B = C = 1/3,
+// Mitchell & Netravali 1988) stretched over the source footprint; upsampling (scale < 1) uses Catmull-Rom
+// (B = 0, C = 1/2) for sharpness. Filtering happens in the reversible tonemapped space c / (1 + Y), so
+// bright HDR edges neither alias (fireflies) nor ring through the negative lobes.
+#include "Post.fxh"
+
+texture Source;
+sampler SourceSampler = sampler_state
+{
+    Texture = <Source>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+float4 SourceSize;    // xy = 1 / size, zw = size
+float2 Axis;          // (1, 0) horizontal pass, (0, 1) vertical pass
+float4 KernelParams;  // x = kernel stretch (source pixels per kernel unit, >= 1), y = B, z = C
+
+static const int Taps = 8; // covers the support (±2 kernel units) up to a stretch of 2
+
+float3 Compress(float3 c)
+{
+    return c / (1.0 + Luminance(c));
+}
+
+float3 Expand(float3 c)
+{
+    return c / max(1.0 - Luminance(c), 1.0e-4);
+}
+
+// Mitchell-Netravali family, support |x| < 2.
+float Kernel(float x)
+{
+    float B = KernelParams.y, C = KernelParams.z;
+    x = abs(x);
+    float x2 = x * x, x3 = x2 * x;
+    if (x < 1.0)
+        return ((12.0 - 9.0 * B - 6.0 * C) * x3 + (-18.0 + 12.0 * B + 6.0 * C) * x2 + (6.0 - 2.0 * B)) / 6.0;
+    if (x < 2.0)
+        return ((-B - 6.0 * C) * x3 + (6.0 * B + 30.0 * C) * x2 + (-12.0 * B - 48.0 * C) * x + (8.0 * B + 24.0 * C)) / 6.0;
+    return 0.0;
+}
+
+float4 PS_Resample(PostVSOut i) : COLOR0
+{
+    float size = dot(SourceSize.zw, Axis);
+    float texel = dot(SourceSize.xy, Axis);
+    float centre = dot(i.Uv, Axis) * size;              // output pixel centre, source pixel units
+    float stretch = KernelParams.x;
+    float first = floor(centre - 2.0 * stretch + 0.5);  // first source pixel inside the support
+    float3 sum = 0.0;
+    float weightSum = 0.0;
+    [unroll]
+    for (int k = 0; k < Taps; k++)
+    {
+        float p = first + k + 0.5;                       // tap centre
+        float w = Kernel((p - centre) / stretch);
+        float2 uv = i.Uv * (1.0 - Axis) + Axis * (p * texel);
+        sum += Compress(clamp(tex2Dlod(SourceSampler, float4(uv, 0, 0)).rgb, 0.0, 65000.0)) * w;
+        weightSum += w;
+    }
+    return float4(Expand(max(sum / weightSum, 0.0)), 1.0);
+}
+
+technique Resample
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_Resample();
+    }
+}

@@ -9,6 +9,10 @@
     <PackageReference Include="StbImageSharp" />
   </ItemGroup>
   <ItemGroup>
+    <!-- SMAA area/search tables (MIT, see Graphics/Post/Smaa/CREDITS.md), raw bytes, gzip. -->
+    <EmbeddedResource Include="Graphics/Post/Smaa/*.gz" LogicalName="WingSim.Engine.Graphics.Post.Smaa.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
     <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
     <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
