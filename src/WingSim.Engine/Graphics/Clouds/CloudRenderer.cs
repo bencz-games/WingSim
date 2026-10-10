@@ -9,10 +9,16 @@ namespace WingSim.Engine.Graphics.Clouds;
 public sealed class CloudRendererSettings
 {
     /// <summary>Ray-march steps across one layer segment (before the minimum step clamps it).</summary>
-    public float StepsPerLayer { get; set; } = 48;
+    public float StepsPerLayer { get; set; } = 64;
 
-    /// <summary>Smallest march step near the camera, m (grows by 0.4 % of the distance).</summary>
-    public float MinStep { get; set; } = 20;
+    /// <summary>
+    /// Largest step growth with distance (step ≤ MinStep + StepGrowth · t). Rays grazing a layer top cross
+    /// kilometres of it; coarser steps than ~1 % of the distance alias into ripples and haze.
+    /// </summary>
+    public float StepGrowth { get; set; } = 0.012f;
+
+    /// <summary>Smallest march step near the camera, m (grows by at least 0.4 % of the distance).</summary>
+    public float MinStep { get; set; } = 10;
 
     /// <summary>Clouds farther than this are not marched, m.</summary>
     public float MaxDistance { get; set; } = 150_000;
@@ -56,8 +62,32 @@ public sealed class CloudRendererSettings
     /// <summary>Octave anisotropy factor c: deeper octaves are more isotropic.</summary>
     public float OctaveAnisotropy { get; set; } = 0.45f;
 
-    /// <summary>Weight of a freshly marched sample against the reprojected history (0–1).</summary>
-    public float TemporalBlend { get; set; } = 0.4f;
+    /// <summary>
+    /// Reconstruction pixels (half resolution) per march sample along each axis: 1 marches every pixel each
+    /// frame; 2 marches one in four in a rotating 2×2 pattern (Horizon Zero Dawn) at a quarter of the cost.
+    /// </summary>
+    public int MarchStride { get; set; } = 2;
+
+    /// <summary>Weight of a fresh march sample against the clipped history (≈ 1/frames to converge).</summary>
+    public float TemporalBlend { get; set; } = 0.2f;
+
+    /// <summary>Half width of the YCoCg history clip box, in standard deviations of the fresh samples.</summary>
+    public float ClipGamma { get; set; } = 1.25f;
+
+    /// <summary>History blend added per pixel of screen motion (fast motion trusts fresh samples more).</summary>
+    public float MotionBlend { get; set; } = 0.04f;
+
+    /// <summary>
+    /// Cloud closer than this (m) and in front of an opaque surface is integrated per pixel at full
+    /// resolution (near pass): flying in or along a layer, the aircraft stays crisp and is only veiled.
+    /// </summary>
+    public float NearDistance { get; set; } = 600;
+
+    /// <summary>Samples of the full-resolution near / edge segment.</summary>
+    public float NearSteps { get; set; } = 8;
+
+    /// <summary>Longest segment marched at full resolution on silhouette pixels with no matching low-res sample, m.</summary>
+    public float EdgeMaxDistance { get; set; } = 30_000;
 
     /// <summary>Detail-noise tile size relative to the shape tile.</summary>
     public float DetailScaleRatio { get; set; } = 0.12f;
@@ -69,7 +99,7 @@ public sealed class CloudRendererSettings
     public float CurlRatio { get; set; } = 1.5f;
 
     /// <summary>How far the curl lookup slides (in curl tiles) from the base to the top of a layer.</summary>
-    public float CurlHeightShift { get; set; } = 0.8f;
+    public float CurlHeightShift { get; set; } = 0.12f;
 
     /// <summary>Downwind lean of the layer top, as a fraction of the layer thickness (at most 3 km of it).</summary>
     public float ShearFraction { get; set; } = 0.2f;
@@ -83,16 +113,26 @@ public sealed class CloudRendererSettings
 
 /// <summary>
 /// Volumetric cloud renderer (docs/research/05 §4), plugged into the HDR frame through
-/// <see cref="IVolumetricRenderer"/>: ray marches the <see cref="CloudLayers"/> at quarter resolution — one
-/// quarter of those pixels per frame in a 2×2 pattern, as in Horizon Zero Dawn (Schneider &amp; Vos 2015) —
-/// bounded by the opaque scene's linear depth, reprojects the rest temporally, and composites premultiplied
-/// pre-exposed in-scatter (rgb) and transmittance (a) as <c>scene · T + L</c>. It also renders a Beer shadow
-/// map of the clouds along the sun (<c>CloudsShadow.fxh</c>) and applies it to the opaque scene.
+/// <see cref="IVolumetricRenderer"/>. Per frame:
+/// <list type="number">
+/// <item>Near segment (camera → min(surface, <see cref="CloudRendererSettings.NearDistance"/>)) marched at half
+/// resolution as a medium (mean extinction and source radiance), evaluated per pixel at full resolution
+/// at the surface's exact distance: an aircraft in or beside cloud keeps crisp edges and is only veiled.</item>
+/// <item>Far clouds ray marched beyond it at half resolution — every pixel, or a quarter of them in a rotating
+/// 2×2 pattern as in Horizon Zero Dawn (Schneider &amp; Vos 2015) — bounded by the scene's linear depth.</item>
+/// <item>Temporal reconstruction: reprojection along the cloud's own depth and the wind, YCoCg variance
+/// clipping, scene-depth disocclusion rejection, motion-adaptive blend.</item>
+/// <item>Depth-aware composite: a low-resolution sample only lands on pixels at its own scene depth; edge
+/// pixels with no match are marched at full resolution.</item>
+/// </list>
+/// Output is premultiplied pre-exposed in-scatter (rgb) and transmittance (a), <c>scene · T + L</c>. It also
+/// renders a Beer shadow map of the clouds along the sun (<c>CloudsShadow.fxh</c>) for the scene lighting.
 /// </summary>
 /// <remarks>
 /// Lighting: Beer–Powder, HG + Draine phase (Jendersie &amp; d'Eon 2023), multiple-scattering octaves
 /// (Hillaire 2016), sun illuminance per altitude from the atmosphere model and ambient from the sky. The
-/// per-frame path allocates nothing.
+/// cloud history uses its own un-jittered matrices, independent of any TAA projection jitter. The per-frame
+/// path allocates nothing.
 /// </remarks>
 public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 {
@@ -120,6 +160,17 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         ColorDestinationBlend = Blend.SourceAlpha,
         AlphaSourceBlend = Blend.Zero,
         AlphaDestinationBlend = Blend.One,
+    };
+
+    private static readonly BlendState MinBlend = new()
+    {
+        Name = "CloudDepthMin",
+        ColorSourceBlend = Blend.One,
+        ColorDestinationBlend = Blend.One,
+        ColorBlendFunction = BlendFunction.Min,
+        AlphaSourceBlend = Blend.One,
+        AlphaDestinationBlend = Blend.One,
+        AlphaBlendFunction = BlendFunction.Min,
     };
 
     private static readonly BlendState MultiplyBlend = new()
@@ -166,13 +217,15 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     private readonly RenderTargetBinding[] _marchBindings = new RenderTargetBinding[2];
     private readonly RenderTargetBinding[][] _historyBindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
-    private RenderTarget2D? _march, _marchDepth;
+    private RenderTarget2D? _march, _marchDepth, _nearMedium;
     private readonly RenderTarget2D?[] _history = new RenderTarget2D?[2];
     private readonly RenderTarget2D?[] _historyDepth = new RenderTarget2D?[2];
     private int _historyIndex;
     private bool _historyValid;
 
     private Texture2D? _weatherTexture;
+    private readonly Texture2D _skyDepth;
+    private double _jitterPhase, _previousTime = double.NaN;
     private CloudLayers? _layers;
     private int _frame;
     private Matrix _previousViewProjection;
@@ -228,6 +281,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         var lut = new HalfVector4[CoverageLutSize];
         for (int i = 0; i < lut.Length; i++)
             lut[i] = new HalfVector4(thresholds[i], 0, 0, 1);
+        _skyDepth = new Texture2D(device, 1, 1, false, SurfaceFormat.Single);
+        _skyDepth.SetData([1e9f]);
         _coverageLut = new Texture2D(device, CoverageLutSize, 1, false, SurfaceFormat.HalfVector4);
         _coverageLut.SetData(lut);
         for (int i = 0; i < 2; i++)
@@ -264,6 +319,13 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     /// <summary>Darkens the opaque scene under the clouds (until scene shaders sample <see cref="ShadowMap"/>).</summary>
     public bool ShadowScene { get; set; } = true;
+
+    /// <summary>
+    /// Lower the frame's linear depth to the clouds' representative depth where they hide the scene, so a
+    /// TAA resolve that reprojects with it moves cloud pixels with the clouds, not as infinitely far sky.
+    /// The colour target is rebound by the frame afterwards.
+    /// </summary>
+    public bool WriteDepthForTaa { get; set; } = true;
 
     /// <summary>Seconds of cloud drift so far (advanced by <see cref="Render(in VolumetricFrameInputs)"/>).</summary>
     public double Time { get; set; }
@@ -308,9 +370,29 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _device.BlendState = MultiplyBlend;
             Draw("SceneShadow");
         }
-        p["HistoryTexture"]?.SetValue(Result);
+        var target = Result;
+        p["HistoryTexture"]?.SetValue(target);
+        p["HistoryDepthTexture"]?.SetValue(ResultDepth);
+        p["SceneDepthTexture"]?.SetValue(inputs.LinearDepth);
+        p["TargetSize"]?.SetValue(new Vector4(target.Width, target.Height, 1f / target.Width, 1f / target.Height));
+        p["NearParams"]?.SetValue(new Vector4(_settings.NearSteps, _settings.EdgeMaxDistance,
+            inputs.Width / (float)BlueNoiseSize, inputs.Height / (float)BlueNoiseSize));
+        p["NearMediumTexture"]?.SetValue(_nearMedium);
+        // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass.
+        ApplyShadowParameters(_effect);
         _device.BlendState = CompositeBlend;
         Draw("Composite");
+        if (_layers.Volumetric.Length > 0)
+            Draw("EdgeMarch");
+
+        // Representative cloud depth (from the reconstruction) into the frame's linear depth, for the TAA
+        // resolve's reprojection. The frame rebinds its colour target afterwards.
+        if (WriteDepthForTaa && inputs.LinearDepth is RenderTarget2D linearDepth)
+        {
+            _device.SetRenderTarget(linearDepth);
+            _device.BlendState = MinBlend;
+            Draw("DepthMerge");
+        }
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = rasterizer;
@@ -328,8 +410,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         if (_layers is null || (_layers.Volumetric.Length == 0 && _layers.Cirrus is null))
             return null;
 
-        EnsureTargets();
+        EnsureTargets(sceneLinearDepth?.Width ?? ctx.ViewportSize.X, sceneLinearDepth?.Height ?? ctx.ViewportSize.Y);
         UploadLayers(ctx, time);
+        // Advection of the cloud field since the last frame (render axes: x east, z south), for reprojection.
+        double dt = double.IsNaN(_previousTime) ? 0 : time - _previousTime;
+        var lead = _layers.Volumetric.Length > 0 ? _layers.Volumetric[0] : _layers.Cirrus ?? default;
+        _effect.Parameters["WindDelta"]?.SetValue(new Vector3((float)(lead.WindEast * dt), 0, (float)(-lead.WindNorth * dt)));
         UpdateSunLut(ctx);
         SetFrameParameters(ctx, sceneLinearDepth);
 
@@ -338,6 +424,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _device.DepthStencilState = DepthStencilState.None;
 
         RenderShadowMap(ctx);
+        // Near segment first: the far march skips pixels it already makes opaque.
+        RenderNearMedium(ctx);
         RenderMarch(ctx);
         RenderTemporal(ctx);
 
@@ -346,9 +434,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _device.DepthStencilState = DepthStencilState.Default;
         _device.BlendState = BlendState.Opaque;
 
-        _previousViewProjection = ctx.ViewProjection;
+        _previousViewProjection = ctx.UnjitteredViewProjection;
         _previousCamera = ctx.CameraPosition;
+        _previousTime = time;
         _frame++;
+        // Golden-ratio (R1) sequence accumulated in double: well distributed and never wraps.
+        _jitterPhase = (_jitterPhase + 0.6180339887498949) % 1.0;
         return Result;
     }
 
@@ -430,10 +521,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     private void RenderMarch(RenderContext ctx)
     {
-        var sub = SubPixelOrder[_frame & 3];
+        var sub = SubPixel();
         var target = _history[0]!;
-        // March texel q stands for quarter-res pixel 2q + sub: shift the rays accordingly.
-        SetCorners(ctx, new Vector2((sub.X - 0.5f) / target.Width, (sub.Y - 0.5f) / target.Height));
+        // March texel q stands for reconstruction pixel q·stride + sub: shift the rays (and depth reads) there.
+        float shift = 0.5f - 0.5f * Stride;
+        SetCorners(ctx, new Vector2((sub.X + shift) / target.Width, (sub.Y + shift) / target.Height));
 
         _device.SetRenderTargets(_marchBindings);
         _device.Clear(ClearOptions.Target, new Vector4(0, 0, 0, 1), 1, 0);
@@ -468,7 +560,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     private void RenderTemporal(RenderContext ctx)
     {
-        var sub = SubPixelOrder[_frame & 3];
+        var sub = SubPixel();
         int previous = _historyIndex;
         _historyIndex ^= 1;
         var target = _history[_historyIndex]!;
@@ -487,6 +579,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["PrevClipW"]?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
         p["CameraDelta"]?.SetValue(new Vector3((float)delta.X, (float)delta.Y, (float)delta.Z));
         p["TemporalParams"]?.SetValue(new Vector4(sub.X, sub.Y, valid ? 1f : 0f, _settings.TemporalBlend));
+        p["TemporalParams2"]?.SetValue(new Vector4(Stride, _settings.ClipGamma, _settings.MotionBlend, 0));
         p["MarchSize"]?.SetValue(new Vector4(_march!.Width, _march.Height, 1f / _march.Width, 1f / _march.Height));
         p["TargetSize"]?.SetValue(new Vector4(target.Width, target.Height, 1f / target.Width, 1f / target.Height));
 
@@ -495,6 +588,25 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         Draw("Temporal");
         _historyValid = true;
     }
+
+    private void RenderNearMedium(RenderContext ctx)
+    {
+        if (_layers!.Volumetric.Length == 0)
+            return;
+        var p = _effect.Parameters;
+        SetCorners(ctx, Vector2.Zero);
+        ApplyShadowParameters(_effect);
+        p["NearParams"]?.SetValue(new Vector4(_settings.NearSteps, _settings.EdgeMaxDistance,
+            _nearMedium!.Width / (float)BlueNoiseSize, _nearMedium.Height / (float)BlueNoiseSize));
+        _device.SetRenderTarget(_nearMedium);
+        _device.BlendState = BlendState.Opaque;
+        Draw("NearMedium");
+        p["NearMediumTexture"]?.SetValue(_nearMedium);
+    }
+
+    private int Stride => Math.Clamp(_settings.MarchStride, 1, 2);
+
+    private Point SubPixel() => Stride == 1 ? Point.Zero : SubPixelOrder[_frame & 3];
 
     private void Draw(string technique)
     {
@@ -526,15 +638,23 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         var p = _effect.Parameters;
         _uniforms.Apply(ctx); // Common.fxh: sun, ambient, sky-view tables, haze, pre-exposure
         p["GroundAltitude"]?.SetValue(GroundAltitude);
-        p["MaxDistance"]?.SetValue(_settings.MaxDistance);
+        // March no farther than the haze lets anything through (horizontal-ray optical depth 4, i.e. 2 %
+        // transmittance, at the camera altitude): low down that is ~40 km, at cruise the full distance.
+        float haze = ctx.FogDensity * MathF.Exp(-MathF.Max(ctx.CameraAltitude, 0f) / ctx.FogHeight);
+        float hazeLimit = haze > 0f ? 4f / haze : float.MaxValue;
+        p["MaxDistance"]?.SetValue(Math.Clamp(hazeLimit, 30_000f, _settings.MaxDistance));
         // Golden-ratio sequence decorrelates the blue-noise jitter between frames.
-        float temporalOffset = (float)(_frame * 0.61803398875 % 1.0);
-        p["MarchParams"]?.SetValue(new Vector4(temporalOffset, _settings.StepsPerLayer, _settings.MinStep, 0));
+        float temporalOffset = (float)_jitterPhase;
+        p["MarchParams"]?.SetValue(new Vector4(temporalOffset, _settings.StepsPerLayer, _settings.MinStep, _settings.StepGrowth));
         p["BlueNoiseScale"]?.SetValue(new Vector2(_march!.Width / (float)BlueNoiseSize, _march.Height / (float)BlueNoiseSize));
         p["UseSceneDepth"]?.SetValue(sceneLinearDepth is null ? 0f : 1f);
+        // The near passes have no history of their own: with the frame's TAA active its resolve averages a
+        // per-frame jitter; without it a fixed blue-noise dither is steadier than flickering noise.
+        p["NearJitterOffset"]?.SetValue(ctx.JitterPixels != Vector2.Zero ? temporalOffset : 0f);
+        // No near pass without volumetric layers: the far march then starts at the camera.
+        p["NearDistance"]?.SetValue(_layers!.Volumetric.Length > 0 ? _settings.NearDistance : 0f);
         p["FootprintAngle"]?.SetValue(2f * MathF.Tan(ctx.FieldOfView * 0.5f) / _march!.Height);
-        if (sceneLinearDepth is not null)
-            p["SceneDepthTexture"]?.SetValue(sceneLinearDepth);
+        p["SceneDepthTexture"]?.SetValue(sceneLinearDepth ?? _skyDepth);
 
         p["PhaseParams"]?.SetValue(PhaseParameters(_settings.DropletDiameter));
         p["LightParams"]?.SetValue(new Vector4(_settings.AmbientScale, _settings.PowderStrength, _settings.ScatteringScale, 1f));
@@ -684,11 +804,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     // ---- Resources -----------------------------------------------------------------------------------
 
-    private void EnsureTargets()
+    // Sized from the scene (render scale may differ from the back buffer).
+    private void EnsureTargets(int width, int height)
     {
-        var pp = _device.PresentationParameters;
-        int marchW = Math.Max(1, (pp.BackBufferWidth + 3) / 4), marchH = Math.Max(1, (pp.BackBufferHeight + 3) / 4);
-        if (_march is not null && _march.Width == marchW && _march.Height == marchH)
+        int div = 2 * Stride;
+        int marchW = Math.Max(1, (width + div - 1) / div), marchH = Math.Max(1, (height + div - 1) / div);
+        if (_march is not null && _march.Width == marchW && _march.Height == marchH && _history[0]!.Width == marchW * Stride)
             return;
 
         DisposeTargets();
@@ -698,13 +819,16 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _marchBindings[1] = new RenderTargetBinding(_marchDepth);
         for (int i = 0; i < 2; i++)
         {
-            _history[i] = new RenderTarget2D(_device, marchW * 2, marchH * 2, false, SurfaceFormat.HalfVector4,
+            _history[i] = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.HalfVector4,
                 DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
-            _historyDepth[i] = new RenderTarget2D(_device, marchW * 2, marchH * 2, false, SurfaceFormat.Single,
+            // R: cloud distance (reprojection), G: scene view depth the samples stop at (upsample, disocclusion),
+            // B: representative cloud view depth for the frame's TAA.
+            _historyDepth[i] = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.Vector4,
                 DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
             _historyBindings[i][0] = new RenderTargetBinding(_history[i]);
             _historyBindings[i][1] = new RenderTargetBinding(_historyDepth[i]);
         }
+        _nearMedium = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.HalfVector4, DepthFormat.None);
         _historyValid = false;
     }
 
@@ -712,6 +836,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     {
         _march?.Dispose();
         _marchDepth?.Dispose();
+        _nearMedium?.Dispose();
         for (int i = 0; i < 2; i++)
         {
             _history[i]?.Dispose();
@@ -748,6 +873,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _blueNoise.Dispose();
         _curl.Dispose();
         _coverageLut.Dispose();
+        _skyDepth.Dispose();
         _sunLut.Dispose();
         _shadowMaps[0].Dispose();
         _shadowMaps[1].Dispose();
