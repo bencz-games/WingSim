@@ -31,7 +31,7 @@ public sealed class SceneLighting : IDisposable
     /// <see cref="LightingState"/> in <c>ctx.Lighting</c>. Must run before any scene effect uploads its
     /// per-frame uniforms.
     /// </summary>
-    public void Prepare(RenderContext ctx, IFrameScene scene, IVolumetricRenderer? clouds, int width, int height)
+    public void Prepare(RenderContext ctx, IFrameScene scene, IVolumetricRenderer? clouds, int width, int height, Lights.FrameLights? lights = null)
     {
         var state = State;
         var vp = ctx.ViewProjection;
@@ -46,7 +46,31 @@ public sealed class SceneLighting : IDisposable
         _shadows.Prepare(ctx, focus, state);
         _environment.Prepare(ctx, focus, state);
         _ao.Prepare(width, height, state);
+        SelectLocalLights(ctx, lights, state);
         ctx.Lighting = state;
+    }
+
+    /// <summary>The budget of local lights for <c>ShadeSurface</c> (pre-exposed), best first.</summary>
+    private void SelectLocalLights(RenderContext ctx, Lights.FrameLights? lights, LightingState state)
+    {
+        state.LocalLightCount = 0;
+        if (lights is null || !Settings.LocalLights)
+            return;
+        Span<int> selected = stackalloc int[Lights.LocalLightBudget.MaxLights];
+        int count = Lights.LocalLightBudget.Select(lights.Lights, selected);
+        float exposure = ctx.PreExposure;
+        var all = lights.Lights;
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var l = ref all[selected[i]];
+            state.LocalLightPosition[i] = new Vector4(l.Position.X, l.Position.Y, l.Position.Z, l.SourceRadius * l.SourceRadius);
+            state.LocalLightColor[i] = new Vector4(l.Color.X * exposure, l.Color.Y * exposure, l.Color.Z * exposure, l.CosCutoff);
+            state.LocalLightAxis[i] = new Vector4(l.Axis.X, l.Axis.Y, l.Axis.Z, l.CoreSharpness);
+            state.LocalLightLobe[i] = new Vector4(l.CoreWeight, l.SpillSharpness, l.SpillWeight, l.CutoffFade);
+            var clip = l.ClipPlane;
+            state.LocalLightClip[i] = new Vector4(clip.X, clip.Y, clip.Z, clip.W);
+        }
+        state.LocalLightCount = count;
     }
 
     /// <summary>

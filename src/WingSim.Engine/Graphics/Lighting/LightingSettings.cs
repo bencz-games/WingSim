@@ -48,12 +48,15 @@ public sealed class LightingSettings
     /// <summary>GTAO screen-space radius cap, half-resolution pixels.</summary>
     public float AoMaxPixels { get; set; } = 60;
 
+    /// <summary>Surface lighting from local lights (aircraft landing/taxi/logo lights, strobes); off = sprites only.</summary>
+    public bool LocalLights { get; set; } = true;
+
     /// <summary>Shows one lighting term on grey surfaces instead of the shaded image.</summary>
     public LightingDebugView Debug { get; set; }
 
     /// <summary>
     /// Applies a comma-separated switch list (command line <c>--lighting</c>): <c>noshadows</c>,
-    /// <c>noibl</c>, <c>noao</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
+    /// <c>noibl</c>, <c>noao</c>, <c>nolocal</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
     /// <c>debug-ao</c>, <c>debug-visibility</c>, <c>debug-environment</c> select a debug view.
     /// </summary>
     public void Apply(string switches)
@@ -66,6 +69,7 @@ public sealed class LightingSettings
                 case "NOSHADOWS": Shadows = false; break;
                 case "NOIBL": ImageBasedLighting = false; break;
                 case "NOAO": AmbientOcclusion = false; break;
+                case "NOLOCAL": LocalLights = false; break;
                 case "DEBUG-AO": Debug = LightingDebugView.AmbientOcclusion; break;
                 case "DEBUG-VISIBILITY": Debug = LightingDebugView.DirectVisibility; break;
                 case "DEBUG-ENVIRONMENT": Debug = LightingDebugView.EnvironmentOnly; break;

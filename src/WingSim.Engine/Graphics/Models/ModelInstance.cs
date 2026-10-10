@@ -32,6 +32,12 @@ public sealed class ModelInstance
 
     public ReadOnlySpan<Matrix> SkinPalette(int skin) => _palettes[skin];
 
+    /// <summary>
+    /// Extra emitted luminance for individual primitives, keyed by (node, material): a light's lens glows
+    /// while the lamp is on. Owned and updated by the caller (e.g. ExteriorLights); empty = none.
+    /// </summary>
+    public EmissiveAddition[] EmissiveAdditions { get; set; } = [];
+
     public void ResetPose()
     {
         for (int i = 0; i < _local.Length; i++)
@@ -54,4 +60,19 @@ public sealed class ModelInstance
                 palette[j] = skin.InverseBindMatrices[j] * _world[skin.Joints[j]];
         }
     }
+}
+
+/// <summary>
+/// Luminance added to the emissive of the primitives of <see cref="Material"/> on <see cref="Node"/> (−1 =
+/// on every node), or replacing it when <see cref="Replace"/> is set (a lens whose authored glow belongs
+/// to a light that is switched or flashing).
+/// </summary>
+public struct EmissiveAddition
+{
+    public int Node { get; set; }
+    public int Material { get; set; }
+    public bool Replace { get; set; }
+
+    /// <summary>Linear Rec.709 luminance, cd/m² (not pre-exposed).</summary>
+    public Vector3 Luminance { get; set; }
 }

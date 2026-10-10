@@ -20,6 +20,7 @@ internal sealed class LightingUniforms
     private readonly EffectParameter? _iblMap, _dfg, _iblParams;
     private readonly EffectParameter? _aoMap, _aoParams, _aoEnabled;
     private readonly EffectParameter? _cloudParams, _debug;
+    private readonly EffectParameter? _localPosition, _localColor, _localAxis, _localLobe, _localClip, _localCount;
 
     public LightingUniforms(Effect effect)
     {
@@ -53,6 +54,12 @@ internal sealed class LightingUniforms
         _aoEnabled = p["AoEnabled"];
         _cloudParams = p["CloudShadowParams"];
         _debug = p["LightingDebug"];
+        _localPosition = p["LocalLightPosition"];
+        _localColor = p["LocalLightColor"];
+        _localAxis = p["LocalLightAxis"];
+        _localLobe = p["LocalLightLobe"];
+        _localClip = p["LocalLightClip"];
+        _localCount = p["LocalLightCount"];
         Used = _focusParams is not null || _iblParams is not null || _aoParams is not null || _rowW is not null;
     }
 
@@ -104,6 +111,13 @@ internal sealed class LightingUniforms
         _aoParams?.SetValue(s.AoParams);
         _aoEnabled?.SetValue(s.AoEnabled ? 1f : 0f);
         _debug?.SetValue(s.Debug);
+        // The shader indexes the arrays in a loop, so the compiler keeps them whole (no trimmed tail).
+        _localPosition?.SetValue(s.LocalLightPosition);
+        _localColor?.SetValue(s.LocalLightColor);
+        _localAxis?.SetValue(s.LocalLightAxis);
+        _localLobe?.SetValue(s.LocalLightLobe);
+        _localClip?.SetValue(s.LocalLightClip);
+        _localCount?.SetValue((float)s.LocalLightCount);
         if (_cloudParams is not null)
         {
             if (s.CloudShadows is { } clouds)

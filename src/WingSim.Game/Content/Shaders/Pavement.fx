@@ -1,7 +1,8 @@
 // Airport pavements: asphalt / concrete photoscans (CC0) with stochastic tiling and parallax occlusion
 // near the camera, paving lanes, sealed cracks, patches, concrete slab joints, wheel paths, rubber
-// deposits, wet surfaces, and ICAO Annex 14 markings painted into the material (anti-aliased
-// analytically, so they stay crisp from the cockpit to 10 NM). Writes colour + linear depth like Ground.fx.
+// deposits, wet surfaces, and ICAO Annex 14 markings painted into the material (runway markings from a
+// signed-distance atlas, taxiway and apron lines analytic; anti-aliased with the pixel footprint, so
+// they stay crisp from the cockpit to 10 NM). Writes colour + linear depth like Ground.fx.
 #define MATERIAL_NO_SAMPLERS   // only Material.fxh's parallax helpers: its six pinned samplers would not fit
 #include "Material.fxh"        // ParallaxOcclusionUv, ParallaxMaxOffset, TextureLod
 #include "GroundCommon.fxh"
@@ -9,7 +10,6 @@
 GROUND_SAMPLER(AsphaltAlbedo)
 GROUND_SAMPLER(AsphaltNormal)
 GROUND_SAMPLER(AsphaltOrh)        // occlusion, roughness, height
-GROUND_SAMPLER(AsphaltCracks)
 GROUND_SAMPLER(ConcreteAlbedo)
 GROUND_SAMPLER(ConcreteNormal)
 GROUND_SAMPLER(ConcreteOrh)
@@ -29,7 +29,7 @@ struct PavementVSIn
     float4 Position : POSITION0;   // plan-anchored render position (curved, layered), m
     float4 Coords   : TEXCOORD0;   // xy: element (along, across), zw: plan render xz (texture space), m
     float4 Info     : TEXCOORD1;   // kind, element length, half width, kind parameter
-    float4 Info2    : TEXCOORD2;   // designator A, designator B, element heading (rad), flags
+    float4 Info2    : TEXCOORD2;   // runway index, unused, element heading (rad), flags
 };
 
 struct PavementVSOut
@@ -55,140 +55,45 @@ PavementVSOut VS_Pavement(PavementVSIn i)
     return o;
 }
 
-float SegmentDistance(float2 p, float2 a, float2 b)
+// Runway markings (ICAO Annex 14: threshold, designation, aiming point, touchdown zone, centre line,
+// side stripes) from the signed-distance atlas built on the CPU (RunwayMarkingAtlas.cs from
+// WingSim.World's RunwayMarkings geometry). Block 2·r: runway r seen from its primary end, 2·r + 1 from
+// the reciprocal end; each covers its end's half, s from that threshold, t to the right of that approach.
+texture MarkingAtlasTexture;
+sampler MarkingAtlasSampler = sampler_state { Texture = <MarkingAtlasTexture>; };
+float MarkingAtlasBlocks;     // number of blocks (2 per runway)
+static const float MarkingRange = 1.5;   // RunwayMarkingAtlas.Range, m
+
+float MarkingDistance(float2 uv, float2 duv)
 {
-    float2 pa = p - a, ba = b - a;
-    float h = saturate(dot(pa, ba) / dot(ba, ba));
-    return length(pa - ba * h);
+    return (0.5 - tex2Dgrad(MarkingAtlasSampler, uv, float2(duv.x, 0), float2(0, duv.y)).r) * (2.0 * MarkingRange);
 }
 
-// Runway designation glyphs (ICAO Annex 14 Figure 5-3 proportions: 9 m × 3 m, blocky strokes): ten
-// stroke slots in a 3 × 9 m box; each glyph is a bit mask of slots.
-// Slots: 0 top, 1 upper right, 2 lower right, 3 bottom, 4 lower left, 5 upper left, 6 middle,
-//        7 centre vertical, 8 diagonal leg (R), 9 flag of the 1.
-static const float4 GlyphSlots[10] =
-{
-    float4(0.45, 8.55, 2.55, 8.55), float4(2.55, 4.5, 2.55, 8.55), float4(2.55, 0.45, 2.55, 4.5),
-    float4(0.45, 0.45, 2.55, 0.45), float4(0.45, 0.45, 0.45, 4.5), float4(0.45, 4.5, 0.45, 8.55),
-    float4(0.45, 4.5, 2.55, 4.5), float4(1.6, 0.45, 1.6, 8.55), float4(1.2, 4.5, 2.55, 0.45),
-    float4(0.5, 7.2, 1.6, 8.55),
-};
-
-float GlyphMask(float g)
-{
-    // 0–9, L, R, C
-    return g < 0.5 ? 63.0 : g < 1.5 ? 640.0 : g < 2.5 ? 91.0 : g < 3.5 ? 79.0 : g < 4.5 ? 102.0
-         : g < 5.5 ? 109.0 : g < 6.5 ? 125.0 : g < 7.5 ? 7.0 : g < 8.5 ? 127.0 : g < 9.5 ? 111.0
-         : g < 10.5 ? 56.0 : g < 11.5 ? 371.0 : 57.0;
-}
-
-// Signed distance to a glyph's strokes (m); p in the glyph box (0..3, 0..9).
-float GlyphDistance(float2 p, float glyph)
-{
-    float mask = GlyphMask(glyph);
-    float d = 100.0;
-    [unroll]
-    for (int k = 0; k < 10; k++)
-    {
-        float bit = fmod(floor(mask / exp2((float)k)), 2.0);
-        float dk = SegmentDistance(p, GlyphSlots[k].xy, GlyphSlots[k].zw);
-        d = bit > 0.5 ? min(d, dk) : d;
-    }
-    return d - 0.45;   // strokes 0.9 m wide
-}
-
-float GlyphCoverage(float2 p, float glyph, float fw)
-{
-    if (p.x < -1.0 || p.y < -1.0 || p.x > 4.0 || p.y > 10.0)
-        return 0.0;
-    return saturate(0.5 - GlyphDistance(p, glyph) / max(fw, 1e-4));
-}
-
-// Designation (number 1–36 + 100 × letter: 1 L, 2 R, 3 C) painted from sm = start, centred on tm = 0.
-// The letter (if any) is nearest the threshold. Returns the along-distance where the designation ends.
-float Designation(float sm, float tm, float code, float fw, float start, out float coverage)
-{
-    float letter = floor(code / 100.0);
-    float number = code - letter * 100.0;
-    coverage = 0.0;
-    float y = start;
-    if (letter > 0.5)
-    {
-        coverage = max(coverage, GlyphCoverage(float2(tm + 1.5, sm - y), 9.0 + letter, fw));
-        y += 12.0;
-    }
-    float tens = floor(number / 10.0);
-    float ones = number - tens * 10.0;
-    coverage = max(coverage, GlyphCoverage(float2(tm + 3.75, sm - y), tens, fw));
-    coverage = max(coverage, GlyphCoverage(float2(tm - 0.75, sm - y), ones, fw));
-    return y + 9.0;
-}
-
-// ICAO Annex 14 runway markings (precision approach runway, code 4). sm/tm: along/across measured from
-// the threshold of the nearer end (mirrored for the far end, so text and stripes face that approach).
-float RunwayMarkings(float s, float t, float L, float hw, float codeA, float codeB, float2 fw)
+// runway: index in the layout; fw: pixel footprint along (s) and across (t), m.
+float RunwayMarkings(float s, float t, float L, float hw, float runway, float2 fw)
 {
     bool far = s > L * 0.5;
     float sm = far ? L - s : s;
     float tm = far ? -t : t;
-    float code = far ? codeB : codeA;
-    float paint = 0.0;
-    float at = abs(tm);
-
-    // Threshold (5.2.4): stripes 30 m long from 6 m; the count follows the width (18 m → 4, 23 m → 6,
-    // 30 m → 8, 45 m → 12, 60 m → 16), ~1.8 m wide and apart, filling to 3 m from the edges (or 27 m
-    // from the centre line) with a doubled central gap.
-    float width = hw * 2.0;
-    float count = width < 20.0 ? 4.0 : width < 26.0 ? 6.0 : width < 37.0 ? 8.0 : width < 52.0 ? 12.0 : 16.0;
-    float w = min(1.8, min(hw - 3.0, 27.0) / count);
-    [flatten]
-    if (sm > 5.0 && sm < 37.0)
+    float extent = L * 0.5 + 2.0;            // RunwayMarkingAtlas.AlongExtent
+    float across = 2.0 * (hw + 1.0);         // 2 · RunwayMarkingAtlas.HalfAcross
+    float block = runway * 2.0 + (far ? 1.0 : 0.0);
+    float2 uv = float2(sm / extent, (block + (tm + hw + 1.0) / across) / MarkingAtlasBlocks);
+    float2 duv = float2(fw.x / extent, fw.y / (across * MarkingAtlasBlocks));
+    float d = MarkingDistance(uv, duv);
+    float coverage = 0.0;
+    // Away from every marking (the distance saturates at the atlas range) the answer is 0: skip the rest.
+    [branch]
+    if (d < MarkingRange * 0.95)
     {
-        float u = at / w - 1.0;              // stripes start one width off the centre line
-        float fwu = fw.y / w;
-        float across = Stripes(u * 0.5, fwu * 0.5, 0.5) * Box(float2(u, 0), float2(0, -1), float2(count - 1.0, 1), float2(fwu, 1e-4));
-        paint = max(paint, across * Box(float2(sm, 0), float2(6.0, -1), float2(36.0, 1), float2(fw.x, 1e-4)));
+        // Footprint across the edge: the distance gradient (two extra taps) weighs the along/across footprints.
+        float2 e = float2(0.25 / extent, 0.25 / (across * MarkingAtlasBlocks));
+        float2 g = float2(MarkingDistance(uv + float2(e.x, 0), duv), MarkingDistance(uv + float2(0, e.y), duv)) - d;
+        g /= max(length(g), 1e-4);
+        float footprint = abs(g.x) * fw.x + abs(g.y) * fw.y;
+        coverage = saturate(0.5 - d / max(footprint, 1e-3));
     }
-
-    // Designation, 12 m beyond the threshold stripes (glyph distances only evaluated in its box).
-    float designationEnd = code >= 100.0 ? 48.0 + 21.0 : 48.0 + 9.0;
-    [flatten]
-    if (sm > 46.0 && sm < designationEnd + 2.0 && at < 6.0)
-    {
-        float designation;
-        Designation(sm, tm, code, max(fw.x, fw.y), 48.0, designation);
-        paint = max(paint, designation);
-    }
-
-    // Aiming point (5.2.5, LDA ≥ 2 400 m): from 400 m, 60 m × 9 m, inner edges 18 m apart.
-    paint = max(paint, Box(float2(sm, at), float2(400.0, 9.0), float2(460.0, 18.0), fw));
-
-    // Touchdown zone (5.2.6, pattern A): pairs at 150 m spacing, those within 50 m of the aiming point
-    // omitted; 3,3,2,2,1,1 stripes of 22.5 m × 1.8 m with 1.5 m gaps, inner edges in line with the aiming point.
-    float pairs = L >= 2400.0 ? 6.0 : L >= 1500.0 ? 4.0 : L >= 1200.0 ? 3.0 : L >= 900.0 ? 2.0 : 1.0;
-    float local = (at - 9.0) / 3.3;          // 1.8 m stripe + 1.5 m gap
-    float fwl = fw.y / 3.3;
-    [unroll]
-    for (int k = 0; k < 6; k++)
-    {
-        float start = k < 2 ? 150.0 * (k + 1) : 150.0 * (k + 2);
-        float bars = k < 2 ? 3.0 : (k < 4 ? 2.0 : 1.0);
-        float stripe = Stripes(local, fwl, 1.8 / 3.3) * Box(float2(local, 0), float2(0, -1), float2(bars - 1.5 / 3.3, 1), float2(fwl, 1e-4));
-        float on = k < pairs ? 1.0 : 0.0;
-        paint = max(paint, on * stripe * Box(float2(sm, 0), float2(start, -1), float2(start + 22.5, 1), float2(fw.x, 1e-4)));
-    }
-
-    // Centre line (5.2.7): 30 m stripes, 20 m gaps (fitted evenly), 0.9 m wide (Cat II/III).
-    float c0 = designationEnd + 12.0;
-    float span = L - 2.0 * c0 + 20.0;
-    float n = max(floor(span / 50.0), 1.0);
-    float period = span / n;
-    float cl = Stripes((s - c0) / period, fw.x / period, 30.0 / period) * Box(float2(s, abs(t)), float2(c0, -1), float2(L - c0, 0.45), fw);
-    paint = max(paint, cl);
-
-    // Side stripes (5.2.8): 0.9 m at the edges, full length.
-    paint = max(paint, Box(float2(s, at), float2(0.0, hw - 0.9), float2(L, hw + 1.0), fw));
-    return paint;
+    return coverage;
 }
 
 // Pre-threshold area (blast pad, 7.4): yellow chevrons pointing to the runway, 0.9 m wide, 15 m apart.
@@ -250,15 +155,15 @@ struct PavementSurface
 
 // Parallax occlusion mapping near the camera (Material.fxh), on the stochastic tile's first read; the
 // second read follows with the same displacement. Texture u runs east (+X), v south (+Z), so the view
-// vector in (dP/du, dP/dv, N) is (v.x, v.z, v.y). Relief depth in UV units; fades out by 30 m.
+// vector in (dP/du, dP/dv, N) is (v.x, v.z, v.y). Relief depth in UV units; fades out by 20 m.
 void PavementParallax(sampler2D heightMap, inout NoTile nt, float3 v, float depth, float dist)
 {
-    float fade = 1.0 - smoothstep(8.0, 30.0, dist);
+    float fade = 1.0 - smoothstep(6.0, 20.0, dist);
     if (fade <= 0.0)
         return;
     float lod = TextureLod(nt.Dx, nt.Dy, float2(1024.0, 1024.0));
     float2 maxOffset = ParallaxMaxOffset(float3(v.x, v.z, v.y), depth, lod, 4.0) * fade;
-    float2 displaced = ParallaxOcclusionUvChannel(heightMap, nt.UvA, maxOffset, v.y, 8.0, max(lod, 0.0), float4(0, 0, 1, 0));
+    float2 displaced = ParallaxOcclusionUvChannel(heightMap, nt.UvA, maxOffset, v.y, 6.0, max(lod, 0.0), float4(0, 0, 1, 0));
     float2 offset = displaced - nt.UvA;
     nt.UvA += offset;
     nt.UvB += offset;
@@ -276,7 +181,7 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
     float3 b = SrgbToLinearFast(SampleB(AsphaltAlbedoSampler, nt).rgb);
     float w = NoTileWeight(nt, a, b);
     float3 albedo = lerp(a, b, w);
-    float4 orm = lerp(SampleA(AsphaltOrhSampler, nt), SampleB(AsphaltOrhSampler, nt), w);
+    float4 orm = SampleA(AsphaltOrhSampler, nt);   // one read: only AO and height (paint, rubber) use it here
     o.NormalTs = UnpackNormal(lerp(SampleA(AsphaltNormalSampler, nt).rgb, SampleB(AsphaltNormalSampler, nt).rgb, w));
     o.Height = orm.b;
     o.Ao = orm.r;
@@ -284,8 +189,12 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
 
     // Far scale: the same scan at 13 m breaks the residual mottling repetition at mid distance.
     float far = smoothstep(25.0, 140.0, dist);
-    float3 big = SrgbToLinearFast(tex2Dgrad(AsphaltAlbedoSampler, plan / 13.1 + 0.37, dPlanX / 13.1, dPlanY / 13.1).rgb);
-    albedo = lerp(albedo, albedo * big / 0.12, far * 0.5);
+    [branch]
+    if (far > 0.0)
+    {
+        float3 big = SrgbToLinearFast(tex2Dgrad(AsphaltAlbedoSampler, plan / 13.1 + 0.37, dPlanX / 13.1, dPlanY / 13.1).rgb);
+        albedo = lerp(albedo, albedo * big / 0.12, far * 0.5);
+    }
 
     // Macro tone: weathering and binder variations over tens to hundreds of metres.
     float4 m4 = Noise4(plan / 160.0);
@@ -300,9 +209,11 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
     albedo *= 1.0 - 0.45 * joint * smoothstep(0.25, 0.55, n4.z);
 
     // Sealed cracks (tar: dark and smoother), in patches; more of them on the older shoulders.
-    float crack = tex2Dgrad(AsphaltCracksSampler, plan / 23.0, dPlanX / 23.0, dPlanY / 23.0).r;
     float density = smoothstep(0.45, 0.85, m4.y) * 0.7 + isShoulder * 0.5;
-    crack = saturate(crack * density);
+    float crack = 0.0;
+    [branch]
+    if (density > 0.0)
+        crack = saturate(tex2Dgrad(AsphaltNormalSampler, plan / 23.0, dPlanX / 23.0, dPlanY / 23.0).b * density);   // crack mask in B
     albedo *= 1.0 - 0.45 * crack;
     roughness = lerp(roughness, 0.4, crack);
 
@@ -337,7 +248,7 @@ PavementSurface Concrete(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst,
     float3 b = SrgbToLinearFast(SampleB(ConcreteAlbedoSampler, nt).rgb);
     float w = NoTileWeight(nt, a, b);
     float3 albedo = lerp(a, b, w);
-    float4 orm = lerp(SampleA(ConcreteOrhSampler, nt), SampleB(ConcreteOrhSampler, nt), w);
+    float4 orm = SampleA(ConcreteOrhSampler, nt);   // one read: only AO and height (paint, rubber) use it here
     o.NormalTs = UnpackNormal(lerp(SampleA(ConcreteNormalSampler, nt).rgb, SampleB(ConcreteNormalSampler, nt).rgb, w));
     o.Height = orm.b;
     o.Ao = orm.r;
@@ -360,7 +271,7 @@ PavementSurface Concrete(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst,
 
 // The complete pavement surface at one pixel: material scan, wear, paint, rubber, verge dust, wetness.
 // `unity` is the Unity uniform (always 1) or the literal 1: see Pavement() for why it is evaluated twice.
-PavementSurface PavementLayer(PavementVSOut i, bool concrete, float unity, float2 fw, float dist, float3 v)
+PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float unity, float2 fw, float dist, float3 v)
 {
     float s = i.Coords.x * unity, t = i.Coords.y * unity;
     float2 plan = i.Coords.zw * unity;
@@ -380,24 +291,31 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, float unity, float
     float at = abs(t);
     float wheelPaths = (kind == KindRunway || kind == KindTaxiway)
         ? 0.06 * exp(-at * at / 18.0) + 0.05 * exp(-(at - 3.0) * (at - 3.0) / 3.0) : 0.0;
-    float sm = min(s, L - s);
-    float alongProfile = smoothstep(200.0, 420.0, sm) * (1.0 - smoothstep(650.0, 1250.0, sm));
-    float lateral = exp(-pow((at - 3.0) / 2.6, 2.0)) + 0.6 * exp(-pow((at - 6.0) / 2.2, 2.0)) + 0.5 * exp(-at * at / 4.0);
-    float fine = Noise(float2(s / 30.0, t / 0.35));
-    float coarse = Noise(float2(s / 110.0, t / 1.6) + 17.0);
-    float fadeFine = saturate(1.5 - fw.y / 0.25);        // streaks average out once sub-pixel
-    float streaks = lerp(0.5, fine, fadeFine) * 0.55 + coarse * 0.45;
-    float coverage = alongProfile * saturate(lateral) * (0.25 + 1.2 * streaks) * (kind == KindRunway ? 1.0 : 0.0);
-    // Height-based: at partial coverage the deposits sit in the aggregate's valleys first.
-    float rubber = 0.92 * saturate((coverage - 0.12 + (0.5 - surf.Height) * 0.3 * detailFade) / 0.35) * saturate(coverage * 5.0);
+    float rubber = 0.0;
+    if (runway)
+    {
+        float sm = min(s, L - s);
+        float alongProfile = smoothstep(200.0, 420.0, sm) * (1.0 - smoothstep(650.0, 1250.0, sm));
+        float lateral = exp(-pow((at - 3.0) / 2.6, 2.0)) + 0.6 * exp(-pow((at - 6.0) / 2.2, 2.0)) + 0.5 * exp(-at * at / 4.0);
+        float fine = Noise(float2(s / 30.0, t / 0.35));
+        float coarse = Noise(float2(s / 110.0, t / 1.6) + 17.0);
+        float fadeFine = saturate(1.5 - fw.y / 0.25);        // streaks average out once sub-pixel
+        float streaks = lerp(0.5, fine, fadeFine) * 0.55 + coarse * 0.45;
+        float coverage = alongProfile * saturate(lateral) * (0.25 + 1.2 * streaks);
+        // Height-based: at partial coverage the deposits sit in the aggregate's valleys first.
+        rubber = 0.92 * saturate((coverage - 0.12 + (0.5 - surf.Height) * 0.3 * detailFade) / 0.35) * saturate(coverage * 5.0);
+    }
     surf.Albedo *= 1.0 - wheelPaths;
 
     // Markings (analytic, anti-aliased with the footprint fw), evaluated for every kind and masked: every
     // marking function must stay finite for any kind's parameters (NaN × 0 is still NaN).
-    float white = RunwayMarkings(s, t, L, hw, i.Info2.x, i.Info2.y, fw) * (kind == KindRunway ? 1.0 : 0.0);
-    float yellow = BlastPadMarkings(s, t, L, hw, fw) * (kind == KindBlastPad ? 1.0 : 0.0)
-                 + TaxiwayMarkings(s, t, L, hw, param, i.Info2.w, fw) * (kind == KindTaxiway ? 1.0 : 0.0)
-                 + ApronMarkings(s, t, L, hw, param, fw) * (kind == KindApron ? 1.0 : 0.0);
+    float white = 0.0, yellow = 0.0;
+    if (runway)
+        white = RunwayMarkings(s, t, L, hw, i.Info2.x, fw);
+    else
+        yellow = BlastPadMarkings(s, t, L, hw, fw) * (kind == KindBlastPad ? 1.0 : 0.0)
+               + TaxiwayMarkings(s, t, L, hw, param, i.Info2.w, fw) * (kind == KindTaxiway ? 1.0 : 0.0)
+               + ApronMarkings(s, t, L, hw, param, fw) * (kind == KindApron ? 1.0 : 0.0);
 
     // Paint: retro-reflective (glass beads: smoother), worn in patches and in the wheel paths; the
     // aggregate's cavities (AO) still show through the film near the camera.
@@ -427,7 +345,8 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, float unity, float
 }
 
 // What the lighting needs (normal, roughness, occlusion) at minimum cost: the dominant read of the
-// stochastic tiling only, wetness; paint and rubber change only the albedo (evaluated after the lighting).
+// stochastic tiling only, no parallax (the relief offset is millimetres; it matters for the albedo,
+// where PavementLayer applies it), wetness; paint and rubber change only the albedo.
 PavementSurface PavementShape(PavementVSOut i, bool concrete, float dist, float3 v)
 {
     PavementSurface o;
@@ -441,14 +360,12 @@ PavementSurface PavementShape(PavementVSOut i, bool concrete, float dist, float3
     float3 n;
     if (concrete)
     {
-        PavementParallax(ConcreteOrhSampler, nt, v, 0.004 / 3.5, dist);
         orh = useB ? SampleB(ConcreteOrhSampler, nt) : SampleA(ConcreteOrhSampler, nt);
         n = useB ? SampleB(ConcreteNormalSampler, nt).rgb : SampleA(ConcreteNormalSampler, nt).rgb;
         o.Roughness = lerp(0.65, 0.95, orh.g);
     }
     else
     {
-        PavementParallax(AsphaltOrhSampler, nt, v, 0.006 / 2.4, dist);
         orh = useB ? SampleB(AsphaltOrhSampler, nt) : SampleA(AsphaltOrhSampler, nt);
         n = useB ? SampleB(AsphaltNormalSampler, nt).rgb : SampleA(AsphaltNormalSampler, nt).rgb;
         o.Roughness = 0.6 + 0.35 * orh.g;
@@ -474,7 +391,7 @@ PavementSurface PavementShape(PavementVSOut i, bool concrete, float dist, float3
 // keeps the compiler from merging shared terms of the two parts back into one long-lived value.
 float Unity;
 
-PSOut Pavement(PavementVSOut i, bool concrete)
+PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
 {
     float3 rel = i.Rel;
     float dist = length(rel);
@@ -492,7 +409,7 @@ PSOut Pavement(PavementVSOut i, bool concrete)
     float dist2 = length(rel2);
     float3 v2 = rel2 / -dist2;
     float2 fw2 = GroundFootprint(rel2, dist2, axisS, axisT);
-    PavementSurface colour = PavementLayer(i, concrete, Unity, fw2, dist2, v2);
+    PavementSurface colour = PavementLayer(i, concrete, runway, Unity, fw2, dist2, v2);
     float3 radiance = colour.Albedo * diffuseUnit + specular;
     PSOut o = Finish(radiance, rel2, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
@@ -502,8 +419,10 @@ PSOut Pavement(PavementVSOut i, bool concrete)
     return o;
 }
 
-PSOut PS_Asphalt(PavementVSOut i) { return Pavement(i, false); }
-PSOut PS_Concrete(PavementVSOut i) { return Pavement(i, true); }
+PSOut PS_RunwayAsphalt(PavementVSOut i) { return Pavement(i, false, true); }
+PSOut PS_RunwayConcrete(PavementVSOut i) { return Pavement(i, true, true); }
+PSOut PS_OtherAsphalt(PavementVSOut i) { return Pavement(i, false, false); }
+PSOut PS_OtherConcrete(PavementVSOut i) { return Pavement(i, true, false); }
 
 // Depth/normal pre-pass for GTAO (half resolution), with the same layer bias as the shaded pass.
 PrepassOutput PS_PavementPrepass(PavementVSOut i)
@@ -513,21 +432,39 @@ PrepassOutput PS_PavementPrepass(PavementVSOut i)
     return o;
 }
 
-technique Asphalt
+technique RunwayAsphalt
 {
     pass P0
     {
         VertexShader = compile VS_SHADERMODEL VS_Pavement();
-        PixelShader = compile PS_SHADERMODEL PS_Asphalt();
+        PixelShader = compile PS_SHADERMODEL PS_RunwayAsphalt();
     }
 }
 
-technique Concrete
+technique RunwayConcrete
 {
     pass P0
     {
         VertexShader = compile VS_SHADERMODEL VS_Pavement();
-        PixelShader = compile PS_SHADERMODEL PS_Concrete();
+        PixelShader = compile PS_SHADERMODEL PS_RunwayConcrete();
+    }
+}
+
+technique OtherAsphalt
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_OtherAsphalt();
+    }
+}
+
+technique OtherConcrete
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_OtherConcrete();
     }
 }
 

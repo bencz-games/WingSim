@@ -15,6 +15,7 @@ using WingSim.Engine.Graphics.Airport;
 using WingSim.Engine.Graphics.Clouds;
 using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Graphics.Lighting;
+using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Graphics.Terrain;
 using WingSim.Engine.Input;
@@ -53,6 +54,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private ModelData _model = null!;
     private ModelInstance _instance = null!;
     private PackageAnimator? _animator;
+    private ExteriorLights? _exteriorLights;
+    private double _lightsClock; // s, flash patterns of the exterior lights
     private AircraftPose? _viewerPose; // --model: fixed pose, no physics
     private ModelRenderer _modelRenderer = null!;
     private FrameRenderer _frame = null!;
@@ -120,18 +123,25 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _model = GltfModelLoader.Load(GraphicsDevice, _options.ModelPath ?? package.ModelPath);
         _instance = new ModelInstance(_model);
         if (_options.ModelPath is null)
+        {
             _animator = new PackageAnimator(_instance, package.Animations, _aircraft.Instance.Variables);
+            _exteriorLights = new ExteriorLights(package.Lights, _instance, _aircraft.Instance.Variables, msg => Console.WriteLine(msg));
+            // Start between flashes: the exposure snaps to the first frame, which must not be a strobe flash.
+            _lightsClock = _options.LightsClock ?? 0.5;
+        }
         else
+        {
             _viewerPose = ViewerPose();
+        }
 
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
         _frame.Lighting.ViewCascades = false; // flat airfield: the aircraft (focus cascade) is the only caster
         _frame.Lighting.Apply(_options.Lighting);
         _skyLighting = new SkyLighting(GraphicsDevice);
-        // Local mean solar time → UTC (longitude / 15° per hour), on today's date.
+        // Local mean solar time → UTC (longitude / 15° per hour), on today's date (or --date).
         double utcHours = _options.TimeOfDay - AirportReference.LongitudeDegrees / 15.0;
-        _utc = DateTime.UtcNow.Date.AddHours(utcHours);
+        _utc = (_options.Date ?? DateTime.UtcNow.Date).AddHours(utcHours);
         // Ground and airport (workstream R3): terrain, pavements and aeronautical lights from the layout.
         var layout = _world.Layout;
         var planOrigin = _space.ToRender(layout.Frame.OriginEcef);
@@ -173,6 +183,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             orbit.Orbit.Pitch = MathHelper.ToRadians(o.PitchDeg);
             orbit.Orbit.Distance = o.Distance;
         }
+        if (_options.Target is { } target)
+            orbit.TargetOffset = new Vec3d(target.X, target.Y, target.Z);
         _cameras = [new ChaseCamera(), new TailCamera(), new CockpitCamera(new Vec3d(-3.3, -0.55, -0.6)), orbit];
         _camera = _options.Orbit is not null || _viewerPose is not null ? Array.IndexOf(_cameras, orbit) : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
         if (_camera < 0) _camera = 0;
@@ -191,15 +203,18 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                 var p = Offset(threshold, -18_520, 3 * Math.PI / 180 * 18_520 + FieldElevation);
                 v["controls.flaps.lever"] = 7;
                 Report(_aircraft.PlaceInAir(p, _runway.Heading, TrimSpeed.Kcas(145), -3 * Math.PI / 180, gearDown: true));
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
                 break;
             }
             case "cruise":
                 Report(_aircraft.PlaceInAir(threshold with { Height = 10_668 }, _runway.Heading, TrimSpeed.FromMach(0.78)));
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Cruise);
                 break;
             default:
                 _aircraft.PlaceOnGround(Offset(threshold, 120, 0), _runway.Heading);
                 v["controls.parking_brake"] = 1;
                 v["controls.stab_trim"] = 5.5;
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
                 break;
         }
     }
@@ -333,6 +348,19 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         // Lens ghosts belong to cameras, not to the pilot's eye.
         _frame.Settings.LensGhosts = cam is not CockpitCamera;
         float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+
+        // Exterior lights (sprites + surface lighting) for this frame's pose.
+        _frame.Lights.Clear();
+        _lightsClock += dt;
+        double lightsWindow = dt;
+        if (_options is { ScreenshotPath: not null, LightsClock: { } shotClock })
+        {
+            // Screenshot of a given flash instant: the last frame lands exactly on --lights-clock; earlier
+            // frames (the exposure snap among them) step back 0.35 s at a time, between flashes.
+            _lightsClock = shotClock - (_options.ScreenshotFrames - 1 - _frames) * 0.35;
+            lightsWindow = 1.0 / 60;
+        }
+        _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
         _frame.Render(_render, this, dt);
 
         _frameMs = _frameTimer.Elapsed.TotalMilliseconds;
@@ -355,7 +383,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             if (_benchFrames > 0)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms"));
-            SaveScreenshot(path);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));            SaveScreenshot(path);
             Exit();
         }
     }
@@ -374,19 +403,30 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _airportLights.Draw(ctx, _frame.Targets, brightness);
     }
 
-    /// <summary>Visual wetness of the pavements from the reported runway contaminant (0 dry … 1 flooded).</summary>
+    /// <summary>
+    /// Visual wetness of the pavements (0 dry … 1 flooded) from the reported runway condition (weather
+    /// snapshot) or the gear's runway-condition inputs (<c>runway.rwycc</c>, <c>runway.contaminant_depth_mm</c>),
+    /// whichever is wetter.
+    /// </summary>
     private float RunwayWetness()
     {
         var bus = _aircraft.Instance.Variables;
-        if (!bus.TryResolve("weather.runway_contaminant", out var handle))
-            return 0f;
-        return (RunwayContaminant)(int)bus[handle] switch
+        float wet = 0f;
+        if (bus.TryResolve("weather.runway_contaminant", out var contaminant))
         {
-            RunwayContaminant.Wet or RunwayContaminant.SlipperyWet => 0.5f,
-            RunwayContaminant.StandingWater => 1f,
-            RunwayContaminant.Slush => 0.8f,
-            _ => 0f,
-        };
+            wet = (RunwayContaminant)(int)bus[contaminant] switch
+            {
+                RunwayContaminant.Wet or RunwayContaminant.SlipperyWet => 0.5f,
+                RunwayContaminant.StandingWater => 1f,
+                RunwayContaminant.Slush => 0.8f,
+                _ => 0f,
+            };
+        }
+        if (bus.TryResolve("runway.contaminant_depth_mm", out var depth) && bus[depth] > 0)
+            wet = Math.Max(wet, (float)Math.Clamp(0.5 + bus[depth] / 6.0, 0, 1)); // 3 mm = standing water
+        if (bus.TryResolve("runway.rwycc", out var rwycc) && bus[rwycc] < 6)
+            wet = Math.Max(wet, 0.5f);
+        return wet;
     }
 
     // ---- Lighting passes (workstream R2) -------------------------------------------------------------

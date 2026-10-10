@@ -227,4 +227,64 @@ public class AirportLayoutTests
         }
         Assert.Equal(4 * 2, lights.Count(l => l.Function == LightFunction.RunwayGuard)); // a pair at each connector
     }
+
+    [Fact]
+    public void ThresholdStripesFollowAnnex14Table()
+    {
+        Assert.Equal(4, RunwayMarkings.ThresholdStripes(18));
+        Assert.Equal(6, RunwayMarkings.ThresholdStripes(23));
+        Assert.Equal(8, RunwayMarkings.ThresholdStripes(30));
+        Assert.Equal(12, RunwayMarkings.ThresholdStripes(45));
+        Assert.Equal(16, RunwayMarkings.ThresholdStripes(60));
+
+        // 45 m: 12 stripes, doubled central gap, outermost edge 3 m inside the runway edge.
+        var shapes = RunwayMarkings.Build(new RunwayEnd("09"), 3000, 45);
+        var stripes = shapes.Where(m => m.IsBox && m.S0 == RunwayMarkings.ThresholdStart).ToList();
+        Assert.Equal(12, stripes.Count);
+        Assert.All(stripes, m => Assert.Equal(30, m.S1 - m.S0, 1e-9));
+        Assert.Equal(22.5 - 3, stripes.Max(m => m.T1), 1e-9);
+        double w = RunwayMarkings.ThresholdStripeWidth(45);
+        Assert.InRange(w, 1.5, 1.8);
+        Assert.Equal(w, stripes.Min(m => Math.Abs(m.T0) < Math.Abs(m.T1) ? Math.Abs(m.T0) : Math.Abs(m.T1)), 1e-9);
+    }
+
+    [Fact]
+    public void TouchdownZoneAndAimingPointGeometry()
+    {
+        var shapes = RunwayMarkings.Build(new RunwayEnd("09"), 3000, 45);
+        // Aiming point: 400–460 m, 9 m wide, inner edges 18 m apart.
+        Assert.Contains(shapes, m => m.IsBox && m.S0 == 400 && m.S1 == 460 && m.T0 == 9 && m.T1 == 18);
+        // Pattern A, 6 pairs (≥ 2 400 m), the one at 450 m omitted: 150, 300, 600, 750, 900, 1050 m.
+        var starts = shapes.Where(m => m.IsBox && Math.Abs(m.S1 - m.S0 - 22.5) < 1e-9).Select(m => m.S0).Distinct().OrderBy(x => x).ToArray();
+        Assert.Equal([150.0, 300, 600, 750, 900, 1050], starts);
+        Assert.Equal(2 * 3, shapes.Count(m => m.IsBox && m.S0 == 150));
+        Assert.Equal(2 * 1, shapes.Count(m => m.IsBox && m.S0 == 1050));
+        Assert.Equal(4, RunwayMarkings.TouchdownPairs(2000));
+    }
+
+    [Fact]
+    public void CentrelineStripesAreEvenlySpaced()
+    {
+        var shapes = RunwayMarkings.Build(new RunwayEnd("09"), 3000, 45);
+        var cl = shapes.Where(m => m.IsBox && Math.Abs(m.T0 + 0.45) < 1e-9).OrderBy(m => m.S0).ToList();
+        Assert.True(cl.Count > 10);
+        for (int i = 1; i < cl.Count; i++)
+            Assert.InRange(cl[i].S0 - cl[i - 1].S0, 50, 52);
+        Assert.Equal(30, cl[0].S1 - cl[0].S0, 1e-9);
+        Assert.True(cl[0].S0 > 60 && cl[0].S0 < 90);
+    }
+
+    [Fact]
+    public void DesignationGlyphsReadUpright()
+    {
+        var shapes = RunwayMarkings.Build(new RunwayEnd("09"), 3000, 45);
+        var glyphs = shapes.Where(m => !m.IsBox).ToList();
+        // "0" (6 strokes) left of the centre line, "9" (6 strokes) right of it, 12 m after the threshold bars.
+        Assert.Equal(6, glyphs.Count(m => m.T0 < 0));
+        Assert.Equal(6, glyphs.Count(m => m.T0 > 0));
+        Assert.Equal(48, glyphs.Min(m => Math.Min(m.S0, m.S1)) - 0.45, 1e-9);
+        // The digit-9 tail (lower right) is on the threshold side: lower = smaller s.
+        Assert.Equal(-0.45, new MarkingShape(0, 0, 0, 0, 0.45).Distance(0, 0), 1e-12);
+        Assert.Equal(3, RunwayMarkings.Build(new RunwayEnd("27L"), 3000, 45).Count(m => !m.IsBox && m.S0 < 58));
+    }
 }

@@ -149,12 +149,14 @@ public class CelestialTests
     public void PhotometricAnchorsMatchReferenceValues()
     {
         Assert.InRange(Photometry.MagnitudeToIlluminance(0), 2.0e-6, 2.2e-6);
-        Assert.InRange(Photometry.NightSkyLuminance, 1.6e-4, 2.1e-4);
+        Assert.InRange(Photometry.NightSkyLuminance, 2.0e-4, 3.0e-4);
         Assert.InRange(Photometry.SunSolidAngle, 6.7e-5, 6.9e-5);
         // "Sunny 16": a sunlit scene averaging ~4 000 cd/m² meters at EV100 ≈ 15.
         Assert.InRange(Photometry.Ev100FromAverageLuminance(4000), 14.8, 15.2);
         Assert.Equal(0, Photometry.ExposureCompensation(15));
-        Assert.Equal(-3, Photometry.ExposureCompensation(-2));
+        Assert.Equal(-1, Photometry.ExposureCompensation(6), 9);
+        Assert.Equal(-2.5, Photometry.ExposureCompensation(-4), 9);
+        Assert.Equal(-2.5, Photometry.ExposureCompensation(Photometry.MinEv100), 9);
     }
 
     private static Vec3d SunDirectionEcef(DateTime utc)

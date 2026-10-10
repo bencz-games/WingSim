@@ -41,13 +41,31 @@ public sealed class TerrainRenderer : IDisposable
         ReferenceStencil = 0,
     };
 
+    /// <summary>
+    /// Land-cover albedos, linear Rec.709 (Ground.fx <c>Palette(i)</c>): broadband values of south-east
+    /// Brazilian land cover seen from the air (pasture, sugar cane, harvested straw, red latosol, eucalyptus),
+    /// then the airport grass (green, dry), worn verge soil and dirt tracks.
+    /// </summary>
+    public static readonly Vector3[] Palette =
+    [
+        new(0.074f, 0.083f, 0.040f), // 0 pasture
+        new(0.052f, 0.080f, 0.031f), // 1 sugar cane
+        new(0.128f, 0.112f, 0.070f), // 2 harvested straw
+        new(0.098f, 0.066f, 0.043f), // 3 bare red soil
+        new(0.024f, 0.038f, 0.019f), // 4 forest canopy
+        new(0.064f, 0.086f, 0.036f), // 5 mown airport grass
+        new(0.105f, 0.096f, 0.054f), // 6 dry grass
+        new(0.100f, 0.088f, 0.055f), // 7 worn verge
+        new(0.140f, 0.105f, 0.070f), // 8 dirt track
+    ];
+
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly VertexBuffer _vertices;
     private readonly IndexBuffer _indices;
     private readonly int _triangles;
-    private readonly Texture2D _airportMap, _noise;
+    private readonly Texture2D _airportMap, _noise, _palette;
     private readonly AirportLayout _layout;
     private readonly Vec3d _planOrigin, _mapCorner, _runwayPoint;
     private readonly Vector2 _runwayAxis;
@@ -87,6 +105,12 @@ public sealed class TerrainRenderer : IDisposable
                  })
             GroundTextures.Bind(groundEffect, loadTexture, parameter, texture);
 
+        _palette = new Texture2D(device, 16, 1, false, SurfaceFormat.Vector4);
+        var palette = new Vector4[16];
+        for (int k = 0; k < Palette.Length; k++)
+            palette[k] = new Vector4(Palette[k], 1);
+        _palette.SetData(palette);
+        p["PaletteTexture"]?.SetValue(_palette);
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 
@@ -156,6 +180,7 @@ public sealed class TerrainRenderer : IDisposable
         _indices.Dispose();
         _airportMap.Dispose();
         _noise.Dispose();
+        _palette.Dispose();
     }
 
     private static double Wrap(double x, double period) => x - period * Math.Floor(x / period);

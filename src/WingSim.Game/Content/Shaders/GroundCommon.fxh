@@ -6,12 +6,15 @@
 //
 // Coordinates: render space is camera-relative (camera at the origin), Y up, X east, Z south.
 //
-// Textures: no sampler states are declared for the ground maps; the renderers set anisotropic wrap
-// sampling on the device (MonoGame applies an effect's sampler_state over the device state, so declaring
-// one would disable anisotropy). Registers: Lighting.fxh pins s6–s10; Material.fxh pins s0–s5 but
-// Pavement.fx compiles it without samplers (MATERIAL_NO_SAMPLERS). The ground samplers are not pinned:
-// the compiler packs them, the two sky tables and the cloud shadow into the free slots s0–s5 and
-// s11–s15 (terrain 7 + 3, pavement 8 + 3: exactly the 11 free registers).
+// Textures: the material maps declare no sampler state; the renderers set anisotropic wrap sampling on
+// the device (MonoGame applies an effect's sampler_state over the device state, so declaring one would
+// disable anisotropy). Registers: Lighting.fxh pins s6–s10; Material.fxh's s0–s5 are compiled out in
+// Pavement.fx (MATERIAL_NO_SAMPLERS) and unused in Ground.fx; the compiler packs the ground samplers,
+// the two sky tables and the cloud shadow into the remaining slots. Both effects use all 16 of ps_3_0.
+//
+// Constant registers are just as tight: Lighting.fxh's uniforms (CSM, SH, 12 local lights) take ~130 of
+// the 224, so these shaders keep their literals few (land-cover colours come from a palette texture,
+// runway markings from a distance-field atlas). Check the max ps_c index after edits.
 #ifndef GROUND_COMMON_FXH
 #define GROUND_COMMON_FXH
 #include "Lighting.fxh"   // Common.fxh, shadows, IBL, GTAO

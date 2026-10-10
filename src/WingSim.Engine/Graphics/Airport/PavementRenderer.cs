@@ -32,10 +32,12 @@ public sealed class PavementRenderer : IDisposable
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly VertexBuffer _vertices;
-    private readonly Texture2D _noise;
+    private readonly Texture2D _noise, _markings;
     private readonly IndexBuffer _indices;
-    private readonly int _asphaltTriangles, _concreteStart, _concreteTriangles;
-    private readonly EffectTechnique _asphalt, _concrete, _prepass;
+    private readonly (int Start, int Triangles)[] _ranges;
+    private readonly EffectTechnique[] _techniques;
+    private readonly EffectTechnique _prepass;
+    private readonly int _triangles;
     private readonly Vec3d _planOrigin;
     private readonly EffectParameter? _viewProj, _pixelAngle, _anchorOffset, _wetness;
 
@@ -58,25 +60,28 @@ public sealed class PavementRenderer : IDisposable
         foreach (var (parameter, texture) in new[]
                  {
                      ("AsphaltAlbedoTexture", "asphalt_albedo"), ("AsphaltNormalTexture", "asphalt_n"), ("AsphaltOrhTexture", "asphalt_orh"),
-                     ("AsphaltCracksTexture", "asphalt_cracks"),
                      ("ConcreteAlbedoTexture", "concrete_albedo"), ("ConcreteNormalTexture", "concrete_n"), ("ConcreteOrhTexture", "concrete_orh"),
                  })
             GroundTextures.Bind(pavementEffect, loadTexture, parameter, texture);
 
+        _markings = RunwayMarkingAtlas.Create(device, layout);
+        p["MarkingAtlasTexture"]?.SetValue(_markings);
+        p["MarkingAtlasBlocks"]?.SetValue((float)Math.Max(2, layout.Runways.Count * 2));
         p["Unity"]?.SetValue(1f); // see Pavement.fx: keeps the two surface evaluations apart
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
-        _asphalt = pavementEffect.Techniques["Asphalt"];
-        _concrete = pavementEffect.Techniques["Concrete"];
+        _techniques =
+        [
+            pavementEffect.Techniques["RunwayAsphalt"], pavementEffect.Techniques["RunwayConcrete"],
+            pavementEffect.Techniques["OtherAsphalt"], pavementEffect.Techniques["OtherConcrete"],
+        ];
         _prepass = pavementEffect.Techniques["Prepass"];
-        var (vertices, indices, concreteStart) = PavementMesh.Build(layout);
+        var (vertices, indices) = PavementMesh.Build(layout, out _ranges);
         _vertices = new VertexBuffer(device, PavementVertex.Declaration, vertices.Length, BufferUsage.WriteOnly);
         _vertices.SetData(vertices);
         _indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
         _indices.SetData(indices);
-        _asphaltTriangles = concreteStart / 3;
-        _concreteStart = concreteStart;
-        _concreteTriangles = (indices.Length - concreteStart) / 3;
+        _triangles = indices.Length / 3;
     }
 
     /// <summary>Wetness of the pavements, 0 dry … 1 standing water (from the runway condition).</summary>
@@ -87,8 +92,8 @@ public sealed class PavementRenderer : IDisposable
     {
         Setup(ctx);
         _device.DepthStencilState = MarkStencil;
-        Draw(_asphalt, 0, _asphaltTriangles);
-        Draw(_concrete, _concreteStart, _concreteTriangles);
+        for (int k = 0; k < _techniques.Length; k++)
+            Draw(_techniques[k], _ranges[k].Start, _ranges[k].Triangles);
         GroundTextures.End(_device);
         _device.DepthStencilState = DepthStencilState.Default;
     }
@@ -97,7 +102,7 @@ public sealed class PavementRenderer : IDisposable
     public void DrawPrepass(RenderContext ctx)
     {
         Setup(ctx);
-        Draw(_prepass, 0, _asphaltTriangles + _concreteTriangles);
+        Draw(_prepass, 0, _triangles);
         GroundTextures.End(_device);
     }
 
@@ -133,6 +138,7 @@ public sealed class PavementRenderer : IDisposable
     {
         _vertices.Dispose();
         _noise.Dispose();
+        _markings.Dispose();
         _indices.Dispose();
     }
 }

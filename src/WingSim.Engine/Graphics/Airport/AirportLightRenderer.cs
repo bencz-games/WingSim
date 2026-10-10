@@ -90,14 +90,14 @@ public sealed class AirportLightRenderer : IDisposable
     /// <summary>
     /// Linear Rec.709 colour of each aviation colour, normalised to luminance 1 (so the stored value
     /// times the intensity in cd is photometrically right). Chromaticities inside the ICAO Annex 14
-    /// Appendix 1 boundaries: variable white ≈ 2 800 K incandescent, aviation yellow (0.56, 0.43),
+    /// Appendix 1 boundaries: variable white ≈ 3 300 K (halogen at its night step), aviation yellow (0.56, 0.43),
     /// green (0.17, 0.60), red (0.69, 0.30), blue (0.14, 0.08); out-of-gamut parts are clipped to sRGB.
     /// </summary>
     public static Vector3 ColourOf(AviationColour colour)
     {
         var rgb = colour switch
         {
-            AviationColour.White => Colorimetry.BlackbodyColor(2800),
+            AviationColour.White => Colorimetry.BlackbodyColor(3300),
             AviationColour.Yellow => Colorimetry.ChromaticityToLinearSrgb(0.56, 0.43),
             AviationColour.Green => Colorimetry.ChromaticityToLinearSrgb(0.17, 0.60),
             AviationColour.Red => Colorimetry.ChromaticityToLinearSrgb(0.69, 0.30),

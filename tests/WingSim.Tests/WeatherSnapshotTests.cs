@@ -71,13 +71,15 @@ public class WeatherSnapshotTests
         snapshot = system.Synchronize(0);
         coupling.Update(snapshot, query, new Vec3d(70, 0, 0), 1.0 / 240);
 
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 5000; i++)
+        long allocated = AllocationAssert.SteadyState(() =>
         {
-            snapshot = system.Synchronize(i / 240.0);
-            coupling.Update(snapshot, query, new Vec3d(70, 0, 0), 1.0 / 240);
-        }
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+            for (int i = 0; i < 5000; i++)
+            {
+                snapshot = system.Synchronize(i / 240.0);
+                coupling.Update(snapshot, query, new Vec3d(70, 0, 0), 1.0 / 240);
+            }
+        });
+        Assert.Equal(0, allocated);
         Assert.NotEqual(Vec3d.Zero, coupling.TurbulenceNed);
         Assert.NotEqual(Vec3d.Zero, coupling.GustRateNed);
     }

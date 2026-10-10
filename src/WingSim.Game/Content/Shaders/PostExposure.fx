@@ -29,6 +29,15 @@ float TauDarker;       // s, adaptation to less light
 float MinEv;
 float MaxEv;
 
+// Night metering: at scotopic/mesopic adaptation the rods set the eye's sensitivity, and lamps or a
+// floodlit patch (cone-range stimuli) produce glare more than adaptation. Each texel's log luminance
+// counts only with weight NightHighlightSlope beyond NightHighlightStops above the current adaptation
+// when the adapted EV100 is below 0; the knee opens up to "none" at EV 4, so daylight metering is
+// unchanged. A landing-light pool seen from outside no longer turns the starlit surroundings black,
+// while a pool filling the windscreen still pulls the pilot's adaptation up.
+static const float NightHighlightStops = 4.0;
+static const float NightHighlightSlope = 0.5;
+
 // rg = (Σ w·log2 L, Σ w) in absolute cd/m².
 float4 PS_LogLuminance(PostVSOut i) : COLOR0
 {
@@ -40,7 +49,11 @@ float4 PS_LogLuminance(PostVSOut i) : COLOR0
     // Centre-weighted metering: Gaussian, σ = 0.35 of the screen height.
     float2 d = (i.Uv - 0.5) * float2(AspectRatio, 1.0);
     float w = exp(-dot(d, d) / (2.0 * 0.35 * 0.35));
-    return float4(w * log2(max(L, 1e-7)), w, 0.0, 1.0);
+    float adapted = tex2Dlod(PreviousSampler, float4(0.5, 0.5, 0, 0)).r;   // EV100 of the last frame
+    float knee = adapted - 3.0 + lerp(NightHighlightStops, 64.0, saturate(adapted / 4.0));
+    float logL = log2(max(L, 1e-7));
+    logL = logL > knee ? knee + (logL - knee) * NightHighlightSlope : logL;
+    return float4(w * logL, w, 0.0, 1.0);
 }
 
 // Average of a 4×4 texel block (four bilinear taps on 2×2 corners).

@@ -8,10 +8,12 @@
   "variables": "variables.json",
   "animations": "animations.json",
   "flightModel": "flight_model.json",
+  "lights": "lights.json",
   // Executed in this order every simulation step.
   "scripts": [
     "scripts/FlightControls.cs",
     "scripts/LandingGear.cs",
-    "scripts/AutoBrake.cs"
+    "scripts/AutoBrake.cs",
+    "scripts/ExteriorLights.cs"
   ]
 }

@@ -16,7 +16,7 @@ internal static class GroundTextures
     {
         Name = "GroundAnisotropic",
         Filter = TextureFilter.Anisotropic,
-        MaxAnisotropy = 8,
+        MaxAnisotropy = 4,
         AddressU = TextureAddressMode.Wrap,
         AddressV = TextureAddressMode.Wrap,
         AddressW = TextureAddressMode.Wrap,

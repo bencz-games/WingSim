@@ -28,7 +28,7 @@ public readonly struct PavementVertex(Vector4 position, Vector4 coords, Vector4 
     /// <summary>Kind, element length, half width, kind parameter (holding position / stand spacing).</summary>
     public readonly Vector4 Info = info;
 
-    /// <summary>Designator codes of both ends, element heading (rad, for the pixel footprint), taxiway cross-line flags.</summary>
+    /// <summary>Runway index (marking atlas block), unused, element heading (rad, for the pixel footprint), taxiway cross-line flags.</summary>
     public readonly Vector4 Info2 = info2;
 
     VertexDeclaration IVertexType.VertexDeclaration => Declaration;
@@ -51,26 +51,47 @@ public static class PavementMesh
     public const double BaseLift = 0.01, LayerLift = 0.004;
 
     /// <summary>
-    /// Builds the mesh. Indices come in two runs: asphalt first, then concrete (aprons and the runway end
-    /// slabs), drawn with the two techniques of Pavement.fx.
+    /// Shader variants of Pavement.fx, one index run each: material (asphalt or concrete) × markings
+    /// (runway: atlas markings and rubber; other: taxiway, apron and blast-pad lines). Splitting them keeps
+    /// each pixel shader within the 224 constant registers of ps_3_0 and drops dead code per variant.
     /// </summary>
-    public static (PavementVertex[] Vertices, int[] Indices, int ConcreteStart) Build(AirportLayout layout)
+    public enum Variant
+    {
+        RunwayAsphalt,
+        RunwayConcrete,
+        OtherAsphalt,
+        OtherConcrete,
+    }
+
+    /// <summary>Builds the mesh; <paramref name="ranges"/> receives (first index, triangle count) per <see cref="Variant"/>.</summary>
+    public static (PavementVertex[] Vertices, int[] Indices) Build(AirportLayout layout, out (int Start, int Triangles)[] ranges)
     {
         var vertices = new List<PavementVertex>();
-        var asphalt = new List<int>();
-        var concrete = new List<int>();
+        var runs = new List<int>[4];
+        for (int k = 0; k < runs.Length; k++)
+            runs[k] = [];
         var elements = layout.Elements;
         for (int e = 0; e < elements.Count; e++)
         {
             var el = elements[e];
             var (info, info2) = Parameters(layout, el);
             float layer = Layer(layout, el);
+            bool runway = el.Kind == PavementKind.Runway;
             foreach (var (s0, s1, isConcrete) in Pieces(layout, el))
-                AddStrip(vertices, isConcrete ? concrete : asphalt, layout, el, s0, s1, layer, info, info2);
+            {
+                var variant = runway ? (isConcrete ? Variant.RunwayConcrete : Variant.RunwayAsphalt)
+                                     : (isConcrete ? Variant.OtherConcrete : Variant.OtherAsphalt);
+                AddStrip(vertices, runs[(int)variant], layout, el, s0, s1, layer, info, info2);
+            }
         }
-        int concreteStart = asphalt.Count;
-        asphalt.AddRange(concrete);
-        return (vertices.ToArray(), asphalt.ToArray(), concreteStart);
+        var indices = new List<int>();
+        ranges = new (int, int)[runs.Length];
+        for (int k = 0; k < runs.Length; k++)
+        {
+            ranges[k] = (indices.Count, runs[k].Count / 3);
+            indices.AddRange(runs[k]);
+        }
+        return (vertices.ToArray(), indices.ToArray());
     }
 
     /// <summary>Material pieces of an element along its axis: concrete aprons and runway end slabs, asphalt elsewhere.</summary>
@@ -137,10 +158,6 @@ public static class PavementMesh
         }
     }
 
-    /// <summary>Designator code for the shader: number + 100 × letter (1 L, 2 R, 3 C).</summary>
-    public static float DesignatorCode(RunwayEnd end) =>
-        end.Number + 100 * end.Letter switch { 'L' => 1, 'R' => 2, 'C' => 3, _ => 0 };
-
     private static (Vector4 Info, Vector4 Info2) Parameters(AirportLayout layout, PavementElement el)
     {
         float kind = (int)el.Kind;
@@ -150,7 +167,7 @@ public static class PavementMesh
             {
                 var r = layout.Runways[el.Owner];
                 return (new Vector4(kind, (float)r.Runway.Length, (float)el.OuterHalfWidth, 0),
-                    new Vector4(DesignatorCode(r.Primary), DesignatorCode(r.Reciprocal), (float)el.Heading, 0));
+                    new Vector4(el.Owner, 0, (float)el.Heading, 0));
             }
             case PavementKind.Taxiway or PavementKind.TaxiwayShoulder:
             {

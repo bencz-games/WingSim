@@ -99,11 +99,13 @@ public sealed class SkyLighting : IDisposable
         var moonLight = _atmosphere.SunTransmittance(altitude, moonUp) * MoonlightColor * moon.Illuminance;
 
         // Diffuse light: the table's sky irradiance (built for a nearby sun elevation), the moonlit sky
-        // and the natural night-sky background.
+        // and the natural night-sky background. nightRadiance is the zenith value; the shaders and the
+        // IBL brighten it towards the horizon (Photometry.NightSkyGradient), so its cosine-weighted mean
+        // is NightSkyIrradianceFactor times larger (≈ 1.1e-3 lux on the ground on a moonless night).
         var skyIrradiance = _front.SkyIrradiancePerLux * sunToa;
         double moonSky = moonLight.Luminance * MoonSkyRadiancePerLux * MathUtil.Clamp01(Math.Sin(moonElevation) * 3);
         var nightRadiance = NightSkyColor * Photometry.NightSkyLuminance + MoonSkyColor * moonSky;
-        var skyMean = skyIrradiance * (1 / Math.PI) + nightRadiance;
+        var skyMean = skyIrradiance * (1 / Math.PI) + nightRadiance * Photometry.NightSkyIrradianceFactor;
         double sinSun = Math.Max(Math.Sin(sun.Elevation), 0), sinMoon = Math.Max(Math.Sin(moonElevation), 0);
         var horizontal = sunLight * sinSun + moonLight * sinMoon + skyMean * Math.PI;
         var groundRadiance = horizontal * (GroundAlbedo / Math.PI);

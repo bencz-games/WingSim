@@ -73,6 +73,21 @@ TerrainVSOut VS_Terrain(TerrainVSIn i)
     return o;
 }
 
+// Land-cover albedos (linear, point-sampled float texture; TerrainRenderer.Palette lists them): data,
+// not shader literals, which would not fit the constant registers next to the lighting.
+texture PaletteTexture;
+sampler PaletteSampler = sampler_state
+{
+    Texture = <PaletteTexture>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+float3 Palette(float index)
+{
+    return tex2Dlod(PaletteSampler, float4((index + 0.5) / 16.0, 0.5, 0, 0)).rgb;
+}
+
 // ---- Land cover ---------------------------------------------------------------------------------
 // Noise cell sizes divide the wraps into multiples of 256 lattice cells (the noise texture's period):
 // detail coordinates use 64/k m cells, macro coordinates 1024/k m cells.
@@ -86,7 +101,7 @@ struct LandCover
 
 // Farmland of south-east Brazil seen from the air: rectangular parcels (blocks of 512 m split into one to
 // three strips, edges warped by noise) of pasture, sugar cane, harvested straw and bare red soil, with
-// eucalyptus woods, hedgerows and dirt tracks on the boundaries, scattered trees, tractor tramlines.
+// eucalyptus woods, hedgerows and dirt tracks on the boundaries, scattered trees, streaks along the rows.
 LandCover RuralCover(float2 q, float pixelSize)
 {
     LandCover c;
@@ -109,19 +124,18 @@ LandCover RuralCover(float2 q, float pixelSize)
     // Land use (forest more likely in some regions).
     float forestBias = smoothstep(0.5, 0.75, large.x) * 0.35;
     float h = f.x;
-    float3 pasture = float3(0.074, 0.083, 0.040);
-    float3 cane = float3(0.052, 0.080, 0.031);
-    float3 straw = float3(0.128, 0.112, 0.070);
-    float3 redSoil = float3(0.098, 0.066, 0.043);
-    float3 forest = float3(0.024, 0.038, 0.019);
+    float3 pasture = Palette(0.0);
+    float3 cane = Palette(1.0);
+    float3 straw = Palette(2.0);
+    float3 redSoil = Palette(3.0);
+    float3 forest = Palette(4.0);
     float3 albedo = pasture;
     float2 weights = float2(1.0, 0.4);
     float canopy = 0.0;
-    float rows = 0.0;
     if (h < 0.32 - forestBias)      { albedo = pasture; weights = float2(1.0, 0.5); }
-    else if (h < 0.58 - forestBias) { albedo = cane; weights = float2(1.0, 0.1); rows = 1.0; }
-    else if (h < 0.70 - forestBias) { albedo = straw; weights = float2(0.4, 1.0); rows = 0.6; }
-    else if (h < 0.80 - forestBias) { albedo = redSoil; weights = float2(0.0, 1.0); rows = 0.8; }
+    else if (h < 0.58 - forestBias) { albedo = cane; weights = float2(1.0, 0.1); }
+    else if (h < 0.70 - forestBias) { albedo = straw; weights = float2(0.4, 1.0); }
+    else if (h < 0.80 - forestBias) { albedo = redSoil; weights = float2(0.0, 1.0); }
     else                            { albedo = forest; weights = float2(1.0, 0.0); canopy = 1.0; }
 
     // Within-field variation: growth and moisture, a per-field brightness and hue, and streaks along the
@@ -133,13 +147,7 @@ LandCover RuralCover(float2 q, float pixelSize)
     float streakFade = saturate(1.5 - pixelSize / 6.0);
     float growth = m.x * 0.5 + m16.x * 0.3 + lerp(0.5, streak, streakFade * (1.0 - canopy)) * 0.2;
     albedo *= lerp(0.8, 1.2, growth) * lerp(0.88, 1.12, f.y);
-    albedo *= lerp(float3(1.04, 1.0, 0.94), float3(0.96, 1.0, 1.06), f.z);
-
-    // Tramlines / crop rows along the strip (tractor tracks every ~20 m), faded once sub-pixel.
-    float rowCoord = rowAxes.x / (18.0 + 8.0 * f.z);
-    float rowLine = abs(frac(rowCoord) - 0.5) * 2.0;
-    float rowFade = saturate(1.5 - pixelSize / 4.0);
-    albedo *= 1.0 - rows * rowFade * 0.18 * smoothstep(0.85, 1.0, rowLine);
+    albedo *= 1.0 + (f.z - 0.5) * float3(0.08, 0.0, -0.12);   // per-field hue
 
     // Forest canopy: crowns ~8–16 m (bright tops, dark gaps), averaged out from altitude.
     float4 crown = Noise4(q / 8.0);
@@ -161,7 +169,7 @@ LandCover RuralCover(float2 q, float pixelSize)
     float edgeLine = 1.0 - smoothstep(lineW * 0.5, lineW, edgeM);
     float gaps = smoothstep(0.35, 0.5, m.y);
     bool hedge = f.w < 0.45;
-    float3 edgeColour = hedge ? forest * 1.2 : float3(0.14, 0.105, 0.07);
+    float3 edgeColour = hedge ? forest * 1.2 : Palette(8.0);
     albedo = lerp(albedo, edgeColour, edgeLine * gaps * (1.0 - canopy) * (hedge ? 0.7 : 0.5));
 
     c.Albedo = albedo;
@@ -176,8 +184,8 @@ LandCover AirportGrass(float2 rel, float RelHeight, float2 p, float strip)
     LandCover c;
     float4 n = Noise4(p / 32.0);
     float patches = n.x * 0.65 + Noise4(p / 8.0).x * 0.35;
-    float3 green = float3(0.064, 0.086, 0.036);
-    float3 dry = float3(0.105, 0.096, 0.054);
+    float3 green = Palette(5.0);
+    float3 dry = Palette(6.0);
     c.Albedo = lerp(green, dry, smoothstep(0.45, 0.85, patches) * 0.7);
     float2 perp = float2(-RunwayAxis.w, RunwayAxis.z);
     float across = dot(rel - RunwayAxis.xy, perp);
@@ -227,12 +235,12 @@ PSOut PS_Terrain(TerrainVSOut i)
     float ragged = Noise4(p / 2.0).y;
     float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * ragged, max(edge, 0.0));
     cover.Weights = lerp(cover.Weights, float2(0.2, 1.0), verge);
-    cover.Albedo = lerp(cover.Albedo, float3(0.10, 0.088, 0.055), verge * 0.6);
+    cover.Albedo = lerp(cover.Albedo, Palette(7.0), verge * 0.6);
 
     // Detail textures (grass, grass/soil photoscans; stochastic tiling) near the camera, as ratios to their
     // mean colour so near and far agree; the soil shows through the grass by height. Gradients are taken
-    // before the branch (explicit-gradient reads are safe inside it); beyond 400 m only the macro read runs.
-    float near = (1.0 - smoothstep(150.0, 400.0, dist)) * (1.0 - cover.Canopy);
+    // before the branch (explicit-gradient reads are safe inside it); beyond 250 m only the macro read runs.
+    float near = (1.0 - smoothstep(100.0, 250.0, dist)) * (1.0 - cover.Canopy);
     float2 uv = p / 3.2;
     NoTile t = MakeNoTile(uv, Noise4(p / 32.0).z, ddx(uv), ddy(uv));
     float3 detail = float3(1, 1, 1);

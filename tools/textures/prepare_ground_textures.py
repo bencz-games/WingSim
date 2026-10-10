@@ -13,7 +13,7 @@ src/WingSim.Game/Content/Textures/Ground:
                       pavement shader would otherwise exceed the 16 sampler registers of ps_3_0 next
                       to the shared lighting samplers.
 JPEGs of data maps are written with 4:4:4 chroma (no subsampling), so the channels do not bleed.
-  asphalt_cracks.jpg  1024², sealed-crack mask from the height map of a cracked asphalt scan
+  asphalt_n.jpg B     sealed-crack mask from the height map of a cracked asphalt scan (normal Z is rebuilt)
 
 Usage:  python3 tools/textures/prepare_ground_textures.py   (needs curl, Pillow and NumPy)
 Sources and licences are listed in src/WingSim.Game/Content/Textures/Ground/CREDITS.md.
@@ -43,7 +43,7 @@ MATERIALS = {
 }
 CRACKS = "Asphalt026A"
 # Maps the shaders do not read (kept out of the repository).
-UNUSED = {"grassdirt_n.jpg"}
+UNUSED = {"grassdirt_n.jpg", "asphalt_cracks.jpg"}
 
 
 def fetch(asset):
@@ -142,15 +142,19 @@ def build_material(name, asset, target, saturation, ao_strength, flatten):
 
 
 def build_cracks():
+    """Sealed-crack mask, stored in the blue channel of asphalt_n.jpg (the shader rebuilds the normal's Z
+    from X and Y, so B is free; it saves a sampler register in Pavement.fx)."""
     d = fetch(CRACKS)
     height = load(find(d, "_Displacement.jpg"), 1024, "L")
     # Cracks are the narrow valleys of the height map: band-pass it (drop the aggregate grain and the
     # large-scale undulation), normalise and keep the deep side with a soft threshold.
     band = blur_wrap(height, 16) - blur_wrap(height, 1.5)
     crack = np.clip((band / band.std() - 1.5) / 1.5, 0.0, 1.0)
-    Image.fromarray((crack * 255 + 0.5).astype(np.uint8), mode="L").save(
-        os.path.join(OUT, "asphalt_cracks.jpg"), quality=92, optimize=True)
-    print(f"cracks     {CRACKS:12s} coverage {(crack > 0.5).mean():.3f}")
+    path = os.path.join(OUT, "asphalt_n.jpg")
+    normal = np.asarray(Image.open(path).convert("RGB"), dtype=np.float64) / 255.0
+    normal[..., 2] = crack
+    Image.fromarray((normal * 255 + 0.5).astype(np.uint8)).save(path, quality=95, subsampling=0, optimize=True)
+    print(f"cracks     {CRACKS:12s} coverage {(crack > 0.5).mean():.3f} (asphalt_n.jpg blue)")
 
 
 def main():
