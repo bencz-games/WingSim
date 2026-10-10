@@ -28,7 +28,7 @@ public readonly struct PavementVertex(Vector4 position, Vector4 coords, Vector4 
     /// <summary>Kind, element length, half width, kind parameter (holding position / stand spacing).</summary>
     public readonly Vector4 Info = info;
 
-    /// <summary>Designator codes of both ends, unused, taxiway cross-line flags.</summary>
+    /// <summary>Designator codes of both ends, element heading (rad, for the pixel footprint), taxiway cross-line flags.</summary>
     public readonly Vector4 Info2 = info2;
 
     VertexDeclaration IVertexType.VertexDeclaration => Declaration;
@@ -150,7 +150,7 @@ public static class PavementMesh
             {
                 var r = layout.Runways[el.Owner];
                 return (new Vector4(kind, (float)r.Runway.Length, (float)el.OuterHalfWidth, 0),
-                    new Vector4(DesignatorCode(r.Primary), DesignatorCode(r.Reciprocal), 0, 0));
+                    new Vector4(DesignatorCode(r.Primary), DesignatorCode(r.Reciprocal), (float)el.Heading, 0));
             }
             case PavementKind.Taxiway or PavementKind.TaxiwayShoulder:
             {
@@ -163,12 +163,12 @@ public static class PavementMesh
                     _ => 0,
                 };
                 return (new Vector4(kind, (float)t.Length, (float)el.OuterHalfWidth, (float)(t.HoldingPosition ?? -1)),
-                    new Vector4(0, 0, 0, flags));
+                    new Vector4(0, 0, (float)el.Heading, flags));
             }
             default:
             {
                 var a = layout.Aprons[el.Owner];
-                return (new Vector4(kind, (float)a.Length, (float)el.HalfWidth, (float)a.StandSpacing), Vector4.Zero);
+                return (new Vector4(kind, (float)a.Length, (float)el.HalfWidth, (float)a.StandSpacing), new Vector4(0, 0, (float)el.Heading, 0));
             }
         }
     }

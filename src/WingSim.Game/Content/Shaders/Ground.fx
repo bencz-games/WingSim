@@ -15,8 +15,8 @@ GROUND_SAMPLER(GrassOrh)        // occlusion, roughness, height
 GROUND_SAMPLER(GrassDirtAlbedo)
 GROUND_SAMPLER(GrassDirtOrh)
 
-// Airport map (CPU-built, see AirportGroundMap.cs), plan-aligned square: R = distance to the nearest
-// pavement / 32 m, G = (signed distance to the airport boundary + 64 m) / 128 m, B = same for the
+// Airport map (CPU-built, see AirportGroundMap.cs), plan-aligned square: R = (signed distance to the
+// nearest pavement edge + 8 m) / 40 m, G = (signed distance to the airport boundary + 64 m) / 128 m, B = same for the
 // runway strip. Bilinear filtering of a distance field is exact for straight edges.
 texture AirportMapTexture;
 sampler AirportMapSampler = sampler_state
@@ -171,7 +171,7 @@ LandCover RuralCover(float2 q, float pixelSize)
 }
 
 // Mown airport grass, yellowed in patches, with mowing stripes along the runway inside the strip.
-LandCover AirportGrass(float2 rel, float2 p, float strip)
+LandCover AirportGrass(float2 rel, float RelHeight, float2 p, float strip)
 {
     LandCover c;
     float4 n = Noise4(p / 32.0);
@@ -179,8 +179,9 @@ LandCover AirportGrass(float2 rel, float2 p, float strip)
     float3 green = float3(0.064, 0.086, 0.036);
     float3 dry = float3(0.105, 0.096, 0.054);
     c.Albedo = lerp(green, dry, smoothstep(0.45, 0.85, patches) * 0.7);
-    float across = dot(rel - RunwayAxis.xy, float2(-RunwayAxis.w, RunwayAxis.z));
-    float fw = max(fwidth(across), 1e-3) / 12.0;
+    float2 perp = float2(-RunwayAxis.w, RunwayAxis.z);
+    float across = dot(rel - RunwayAxis.xy, perp);
+    float fw = max(GroundFootprint(float3(rel.x, RelHeight, rel.y), length(float3(rel.x, RelHeight, rel.y)), perp, perp).x, 1e-3) / 12.0;
     float stripe = Stripes(across / 12.0, fw, 0.5);
     float inStrip = 1.0 - smoothstep(-10.0, 0.0, strip);
     c.Albedo *= 1.0 + inStrip * (stripe - 0.5) * 0.10;
@@ -200,13 +201,20 @@ PSOut PS_Terrain(TerrainVSOut i)
 
     // Airport map: distance to pavement, airport boundary and runway strip (signed, m).
     float4 map = tex2Dlod(AirportMapSampler, float4((rel.xz - AirportMapCorner) * AirportMapInvSize, 0, 0));
-    float edge = map.r * 32.0;
+    float edge = map.r * 40.0 - 8.0;
+
+    // Under the pavement (drawn first, it masks these pixels in the stencil): skip the shading. The depth
+    // written by the shader defeats early stencil rejection, so without this the hidden terrain under the
+    // runway would cost as much as the visible grass.
+    [branch]
+    if (edge < -3.0)
+        return Finish(float3(0, 0, 0), rel, i.Depth);
     float boundary = map.g * 128.0 - 64.0;
     float strip = map.b * 128.0 - 64.0;
 
     // Land cover: airport grounds inside the boundary, farmland outside, blended across the fence.
     float inAirport = 1.0 - smoothstep(-15.0, 15.0, boundary);
-    LandCover cover = AirportGrass(rel.xz, p, strip);
+    LandCover cover = AirportGrass(rel.xz, rel.y, p, strip);
     if (inAirport < 1.0)
     {
         LandCover rural = RuralCover(q, pixelSize);
@@ -217,30 +225,39 @@ PSOut PS_Terrain(TerrainVSOut i)
 
     // Worn verges along the pavement edges: bare soil and sand where jet blast and mowers reach.
     float ragged = Noise4(p / 2.0).y;
-    float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * ragged, edge);
+    float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * ragged, max(edge, 0.0));
     cover.Weights = lerp(cover.Weights, float2(0.2, 1.0), verge);
     cover.Albedo = lerp(cover.Albedo, float3(0.10, 0.088, 0.055), verge * 0.6);
 
     // Detail textures (grass, grass/soil photoscans; stochastic tiling) near the camera, as ratios to their
-    // mean colour so near and far agree; the soil shows through the grass by height. Always sampled
-    // (no texture read in a dynamic branch), faded out with distance.
+    // mean colour so near and far agree; the soil shows through the grass by height. Gradients are taken
+    // before the branch (explicit-gradient reads are safe inside it); beyond 400 m only the macro read runs.
     float near = (1.0 - smoothstep(150.0, 400.0, dist)) * (1.0 - cover.Canopy);
     float2 uv = p / 3.2;
     NoTile t = MakeNoTile(uv, Noise4(p / 32.0).z, ddx(uv), ddy(uv));
-    float3 gA = SrgbToLinearFast(SampleA(GrassAlbedoSampler, t).rgb);
-    float3 gB = SrgbToLinearFast(SampleB(GrassAlbedoSampler, t).rgb);
-    float wg = NoTileWeight(t, gA, gB);
-    float3 grass = lerp(gA, gB, wg) / GrassMean;
-    float3 mixed = SrgbToLinearFast(lerp(SampleA(GrassDirtAlbedoSampler, t).rgb, SampleB(GrassDirtAlbedoSampler, t).rgb, wg)) / GrassDirtMean;
-    float3 orhGrass = lerp(SampleA(GrassOrhSampler, t).rgb, SampleB(GrassOrhSampler, t).rgb, wg);
-    float hMix = SampleA(GrassDirtOrhSampler, t).b;
-    // Height-based blend: the soil of the mix shows where it lies higher than the grass canopy, weighted
-    // by the land cover (more soil on worn verges and bare fields).
-    float wMix = saturate((cover.Weights.y * 1.2 - cover.Weights.x * 0.6 + (hMix - orhGrass.b) * 0.8 + 0.2) / 0.3);
-    float3 detail = lerp(float3(1, 1, 1), lerp(grass, mixed, wMix), near);
-    float3 nTs = UnpackNormal(lerp(SampleA(GrassNormalSampler, t).rgb, SampleB(GrassNormalSampler, t).rgb, wg));
-    float3 n = TangentToWorld(nTs, 0.6 * near);
-    float ao = lerp(1.0, lerp(orhGrass.r, saturate(0.6 + hMix * 0.8), wMix), near);
+    float3 detail = float3(1, 1, 1);
+    float3 n = float3(0, 1, 0);
+    float ao = 1.0;
+    [branch]
+    if (near > 0.0)
+    {
+        float3 gA = SrgbToLinearFast(SampleA(GrassAlbedoSampler, t).rgb);
+        float3 gB = SrgbToLinearFast(SampleB(GrassAlbedoSampler, t).rgb);
+        float wg = NoTileWeight(t, gA, gB);
+        float3 grass = lerp(gA, gB, wg) / GrassMean;
+        float3 mixed = SrgbToLinearFast(lerp(SampleA(GrassDirtAlbedoSampler, t).rgb, SampleB(GrassDirtAlbedoSampler, t).rgb, wg)) / GrassDirtMean;
+        // Normal and ORH from the dominant read only (a blended normal map adds little on grass).
+        bool useB = wg > 0.5;
+        float3 orhGrass = useB ? SampleB(GrassOrhSampler, t).rgb : SampleA(GrassOrhSampler, t).rgb;
+        float hMix = useB ? SampleB(GrassDirtOrhSampler, t).b : SampleA(GrassDirtOrhSampler, t).b;
+        // Height-based blend: the soil of the mix shows where it lies higher than the grass canopy, weighted
+        // by the land cover (more soil on worn verges and bare fields).
+        float wMix = saturate((cover.Weights.y * 1.2 - cover.Weights.x * 0.6 + (hMix - orhGrass.b) * 0.8 + 0.2) / 0.3);
+        detail = lerp(float3(1, 1, 1), lerp(grass, mixed, wMix), near);
+        float3 nTs = UnpackNormal(useB ? SampleB(GrassNormalSampler, t).rgb : SampleA(GrassNormalSampler, t).rgb);
+        n = TangentToWorld(nTs, 0.6 * near);
+        ao = lerp(1.0, lerp(orhGrass.r, saturate(0.6 + hMix * 0.8), wMix), near);
+    }
 
     // Mid-distance breakup: a large-scale read of the mix keeps fields and verges from looking flat.
     float mid = smoothstep(150.0, 600.0, dist) * (1.0 - smoothstep(4000.0, 9000.0, dist));

@@ -12,6 +12,22 @@ namespace WingSim.Engine.Graphics.Airport;
 /// </summary>
 public sealed class PavementRenderer : IDisposable
 {
+    /// <summary>
+    /// Marks paved pixels in the stencil (1) so the terrain, drawn afterwards, skips them: both shaders write
+    /// their depth (logarithmic), which defeats early depth rejection, and the hidden terrain under the
+    /// runway would otherwise be shaded in full.
+    /// </summary>
+    public static readonly DepthStencilState MarkStencil = new()
+    {
+        Name = "PavementMarkStencil",
+        DepthBufferEnable = true,
+        DepthBufferWriteEnable = true,
+        StencilEnable = true,
+        StencilFunction = CompareFunction.Always,
+        StencilPass = StencilOperation.Replace,
+        ReferenceStencil = 1,
+    };
+
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
@@ -47,6 +63,7 @@ public sealed class PavementRenderer : IDisposable
                  })
             GroundTextures.Bind(pavementEffect, loadTexture, parameter, texture);
 
+        p["Unity"]?.SetValue(1f); // see Pavement.fx: keeps the two surface evaluations apart
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
         _asphalt = pavementEffect.Techniques["Asphalt"];
@@ -65,13 +82,15 @@ public sealed class PavementRenderer : IDisposable
     /// <summary>Wetness of the pavements, 0 dry … 1 standing water (from the runway condition).</summary>
     public float Wetness { get; set; }
 
-    /// <summary>Draws the pavements (MRT colour + linear depth must be bound).</summary>
+    /// <summary>Draws the pavements (MRT colour + linear depth must be bound), marking them in the stencil: draw before the terrain.</summary>
     public void Draw(RenderContext ctx)
     {
         Setup(ctx);
+        _device.DepthStencilState = MarkStencil;
         Draw(_asphalt, 0, _asphaltTriangles);
         Draw(_concrete, _concreteStart, _concreteTriangles);
         GroundTextures.End(_device);
+        _device.DepthStencilState = DepthStencilState.Default;
     }
 
     /// <summary>Depth/normal pre-pass for GTAO (pre-pass targets bound by the frame).</summary>

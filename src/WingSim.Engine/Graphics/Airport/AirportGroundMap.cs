@@ -6,7 +6,8 @@ namespace WingSim.Engine.Graphics.Airport;
 /// A small plan-aligned raster of an <see cref="AirportLayout"/> for the terrain shader, so it can shape
 /// the grass around any layout with one texture read instead of looping over every paved element:
 /// <list type="bullet">
-/// <item>R: distance to the nearest pavement edge (0 on pavement), / 32 m — worn verges;</item>
+/// <item>R: signed distance to the nearest pavement edge (negative on pavement), + 8 m, / 40 m — worn verges,
+/// and the terrain shader's early out under the pavement;</item>
 /// <item>G: signed distance to the airport grounds (pavement bounding box + 150 m), + 64 m, / 128 m — mown grass;</item>
 /// <item>B: signed distance to the runway strip (ICAO code 4 instrument: 140 m either side, 60 m beyond the ends), same encoding — mowing stripes.</item>
 /// </list>
@@ -16,7 +17,7 @@ namespace WingSim.Engine.Graphics.Airport;
 public sealed class AirportGroundMap
 {
     public const int Size = 1024;
-    public const double EdgeRange = 32, SignedRange = 128;
+    public const double EdgeRange = 40, EdgeInside = 8, SignedRange = 128;
     private const double Margin = 600, GroundsMargin = 150;
 
     private AirportGroundMap(byte[] rgba, PlanPoint minCorner, double extent, PavementElement grounds, PavementElement strip)
@@ -85,9 +86,9 @@ public sealed class AirportGroundMap
                 var p = new PlanPoint(east, north);
                 double edge = double.MaxValue;
                 for (int k = 0; k < elements.Count; k++)
-                    edge = Math.Min(edge, Math.Max(SignedDistance(elements[k], p), 0));
+                    edge = Math.Min(edge, SignedDistance(elements[k], p));
                 int i = (row * Size + col) * 4;
-                rgba[i] = Encode(edge / EdgeRange);
+                rgba[i] = Encode((edge + EdgeInside) / EdgeRange);
                 rgba[i + 1] = Encode((SignedDistance(grounds, p) + SignedRange * 0.5) / SignedRange);
                 rgba[i + 2] = Encode((SignedDistance(strip, p) + SignedRange * 0.5) / SignedRange);
                 rgba[i + 3] = 255;

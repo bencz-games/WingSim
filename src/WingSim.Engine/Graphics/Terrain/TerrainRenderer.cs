@@ -30,6 +30,17 @@ public sealed class TerrainRenderer : IDisposable
     private static readonly Vector3 GrassMean = new(0.0748f, 0.0945f, 0.0204f);
     private static readonly Vector3 GrassDirtMean = new(0.1216f, 0.1134f, 0.0423f);
 
+    /// <summary>Skips pixels the pavement already covers (<see cref="PavementRenderer.MarkStencil"/>).</summary>
+    private static readonly DepthStencilState SkipPavement = new()
+    {
+        Name = "TerrainSkipPavement",
+        DepthBufferEnable = true,
+        DepthBufferWriteEnable = true,
+        StencilEnable = true,
+        StencilFunction = CompareFunction.Equal,
+        ReferenceStencil = 0,
+    };
+
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
@@ -102,13 +113,13 @@ public sealed class TerrainRenderer : IDisposable
         return _planOrigin.Y - _layout.Curvature.Drop(d.X, -d.Z);
     }
 
-    /// <summary>Draws the terrain (MRT colour + linear depth must be bound).</summary>
-    public void Draw(RenderContext ctx) => Draw(ctx, _shaded);
+    /// <summary>Draws the terrain (MRT colour + linear depth must be bound), after the pavement.</summary>
+    public void Draw(RenderContext ctx) => Draw(ctx, _shaded, SkipPavement);
 
     /// <summary>Depth/normal pre-pass for GTAO (pre-pass targets bound by the frame).</summary>
-    public void DrawPrepass(RenderContext ctx) => Draw(ctx, _prepass);
+    public void DrawPrepass(RenderContext ctx) => Draw(ctx, _prepass, DepthStencilState.Default);
 
-    private void Draw(RenderContext ctx, EffectTechnique technique)
+    private void Draw(RenderContext ctx, EffectTechnique technique, DepthStencilState depthStencil)
     {
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
@@ -124,7 +135,7 @@ public sealed class TerrainRenderer : IDisposable
         _runwayAxisP?.SetValue(new Vector4(runway.X, runway.Z, _runwayAxis.X, _runwayAxis.Y));
 
         _device.BlendState = BlendState.Opaque;
-        _device.DepthStencilState = DepthStencilState.Default;
+        _device.DepthStencilState = depthStencil;
         _device.RasterizerState = RasterizerState.CullNone;
         GroundTextures.Begin(_device);
         _device.SetVertexBuffer(_vertices);
@@ -136,6 +147,7 @@ public sealed class TerrainRenderer : IDisposable
             _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, _triangles);
         }
         GroundTextures.End(_device);
+        _device.DepthStencilState = DepthStencilState.Default;
     }
 
     public void Dispose()

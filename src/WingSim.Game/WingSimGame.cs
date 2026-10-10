@@ -363,9 +363,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// <inheritdoc />
     public void DrawOpaque(RenderContext ctx)
     {
-        _terrain.Draw(ctx);
         _pavement.Wetness = RunwayWetness();
-        _pavement.Draw(ctx);
+        _pavement.Draw(ctx); // first: it marks the stencil the terrain skips
+        _terrain.Draw(ctx);
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear

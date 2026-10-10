@@ -29,7 +29,7 @@ struct PavementVSIn
     float4 Position : POSITION0;   // plan-anchored render position (curved, layered), m
     float4 Coords   : TEXCOORD0;   // xy: element (along, across), zw: plan render xz (texture space), m
     float4 Info     : TEXCOORD1;   // kind, element length, half width, kind parameter
-    float4 Info2    : TEXCOORD2;   // designator A, designator B, unused, flags
+    float4 Info2    : TEXCOORD2;   // designator A, designator B, element heading (rad), flags
 };
 
 struct PavementVSOut
@@ -141,6 +141,7 @@ float RunwayMarkings(float s, float t, float L, float hw, float codeA, float cod
     float width = hw * 2.0;
     float count = width < 20.0 ? 4.0 : width < 26.0 ? 6.0 : width < 37.0 ? 8.0 : width < 52.0 ? 12.0 : 16.0;
     float w = min(1.8, min(hw - 3.0, 27.0) / count);
+    [flatten]
     if (sm > 5.0 && sm < 37.0)
     {
         float u = at / w - 1.0;              // stripes start one width off the centre line
@@ -151,7 +152,7 @@ float RunwayMarkings(float s, float t, float L, float hw, float codeA, float cod
 
     // Designation, 12 m beyond the threshold stripes (glyph distances only evaluated in its box).
     float designationEnd = code >= 100.0 ? 48.0 + 21.0 : 48.0 + 9.0;
-    [branch]
+    [flatten]
     if (sm > 46.0 && sm < designationEnd + 2.0 && at < 6.0)
     {
         float designation;
@@ -209,6 +210,7 @@ float TaxiwayMarkings(float s, float t, float L, float hw, float hold, float fla
     float endFlag = fmod(floor(flags / 2.0), 2.0);
     paint = max(paint, startFlag * Box(float2(s, t), float2(-0.075, -hw), float2(0.075, hw), fw));
     paint = max(paint, endFlag * Box(float2(s, t), float2(L - 0.075, -hw), float2(L + 0.075, hw), fw));
+    [flatten]
     if (hold > 0.0)
     {
         float x = s - hold;
@@ -228,6 +230,7 @@ float ApronMarkings(float s, float t, float L, float halfDepth, float spacing, f
 {
     float taxilane = -halfDepth + 25.0;
     float paint = Box(float2(s, t), float2(0.0, taxilane - 0.075), float2(L, taxilane + 0.075), fw);
+    spacing = max(spacing, 1.0);   // also evaluated (masked) on other kinds, where the parameter is 0
     float k = floor(s / spacing);
     float centre = (k + 0.5) * spacing;
     float stop = halfDepth - 14.0;
@@ -306,6 +309,7 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
     // Patches: rectangles of newer, darker asphalt (cells 40 m × 9 m).
     float2 cellP = float2(s / 40.0, t / 9.0);
     float2 cell = floor(cellP);
+    [flatten]
     if (Hash12(cell + 9.7) < 0.08)
     {
         float2 lo = Hash22(cell + 3.1) * 0.4;
@@ -354,17 +358,13 @@ PavementSurface Concrete(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst,
     return o;
 }
 
-// concrete: compile-time material (two techniques), so no texture read sits in a dynamic branch
-// (texture2DGrad inside a divergent GLSL branch returned corrupted samples through MojoShader).
-PSOut Pavement(PavementVSOut i, bool concrete)
+// The complete pavement surface at one pixel: material scan, wear, paint, rubber, verge dust, wetness.
+// `unity` is the Unity uniform (always 1) or the literal 1: see Pavement() for why it is evaluated twice.
+PavementSurface PavementLayer(PavementVSOut i, bool concrete, float unity, float2 fw, float dist, float3 v)
 {
-    float3 rel = i.Rel;
-    float dist = length(rel);
-    float3 v = rel / -dist;
-    float s = i.Coords.x, t = i.Coords.y;
-    float2 plan = i.Coords.zw;
+    float s = i.Coords.x * unity, t = i.Coords.y * unity;
+    float2 plan = i.Coords.zw * unity;
     float kind = i.Info.x, L = i.Info.y, hw = i.Info.z, param = i.Info.w;
-    float2 fw = float2(fwidth(s), fwidth(t));
     float isShoulder = (kind == KindRunwayShoulder || kind == KindTaxiwayShoulder) ? 1.0 : 0.0;
 
     PavementSurface surf;
@@ -373,8 +373,6 @@ PSOut Pavement(PavementVSOut i, bool concrete)
         surf = Concrete(plan, dPlanX, dPlanY, fw, s, t, dist, v);
     else
         surf = Asphalt(plan, dPlanX, dPlanY, fw, s, t, hw, dist, v, isShoulder);
-    float3 albedo = surf.Albedo;
-    float roughness = surf.Roughness;
     float detailFade = 1.0 - smoothstep(60.0, 400.0, dist);   // normal map and height details
 
     // Wear: wheel paths along the centre line (slightly darker: oil and rubber traces) and rubber deposits
@@ -382,70 +380,121 @@ PSOut Pavement(PavementVSOut i, bool concrete)
     float at = abs(t);
     float wheelPaths = (kind == KindRunway || kind == KindTaxiway)
         ? 0.06 * exp(-at * at / 18.0) + 0.05 * exp(-(at - 3.0) * (at - 3.0) / 3.0) : 0.0;
-    float rubber = 0.0;
-    if (kind == KindRunway)
-    {
-        float sm = min(s, L - s);
-        float alongProfile = smoothstep(200.0, 420.0, sm) * (1.0 - smoothstep(650.0, 1250.0, sm));
-        float lateral = exp(-pow((at - 3.0) / 2.6, 2.0)) + 0.6 * exp(-pow((at - 6.0) / 2.2, 2.0)) + 0.5 * exp(-at * at / 4.0);
-        float fine = Noise(float2(s / 30.0, t / 0.35));
-        float coarse = Noise(float2(s / 110.0, t / 1.6) + 17.0);
-        float fadeFine = saturate(1.5 - fw.y / 0.25);        // streaks average out once sub-pixel
-        float streaks = lerp(0.5, fine, fadeFine) * 0.55 + coarse * 0.45;
-        float coverage = alongProfile * saturate(lateral) * (0.25 + 1.2 * streaks);
-        rubber = 0.92 * saturate((coverage * 1.4 - (surf.Height - 0.5) * 0.5 * detailFade - 0.1) / 0.45);
-    }
-    albedo *= 1.0 - wheelPaths;
+    float sm = min(s, L - s);
+    float alongProfile = smoothstep(200.0, 420.0, sm) * (1.0 - smoothstep(650.0, 1250.0, sm));
+    float lateral = exp(-pow((at - 3.0) / 2.6, 2.0)) + 0.6 * exp(-pow((at - 6.0) / 2.2, 2.0)) + 0.5 * exp(-at * at / 4.0);
+    float fine = Noise(float2(s / 30.0, t / 0.35));
+    float coarse = Noise(float2(s / 110.0, t / 1.6) + 17.0);
+    float fadeFine = saturate(1.5 - fw.y / 0.25);        // streaks average out once sub-pixel
+    float streaks = lerp(0.5, fine, fadeFine) * 0.55 + coarse * 0.45;
+    float coverage = alongProfile * saturate(lateral) * (0.25 + 1.2 * streaks) * (kind == KindRunway ? 1.0 : 0.0);
+    // Height-based: at partial coverage the deposits sit in the aggregate's valleys first.
+    float rubber = 0.92 * saturate((coverage - 0.12 + (0.5 - surf.Height) * 0.3 * detailFade) / 0.35) * saturate(coverage * 5.0);
+    surf.Albedo *= 1.0 - wheelPaths;
 
-    // Markings painted into the material: retro-reflective paint (glass beads: smoother), worn in patches,
-    // on the aggregate peaks near the camera, and in the wheel paths.
-    float white = 0.0, yellow = 0.0;
-    if (kind == KindRunway)
-        white = RunwayMarkings(s, t, L, hw, i.Info2.x, i.Info2.y, fw);
-    else if (kind == KindBlastPad)
-        yellow = BlastPadMarkings(s, t, L, hw, fw);
-    else if (kind == KindTaxiway)
-        yellow = TaxiwayMarkings(s, t, L, hw, param, i.Info2.w, fw);
-    else if (kind == KindApron)
-        yellow = ApronMarkings(s, t, L, hw, param, fw);
-    float paint = max(white, yellow);
-    if (paint > 0.0)
-    {
-        float wear = Noise(plan / 4.0 + 3.0);
-        float peaks = smoothstep(0.8, 0.95, surf.Height) * detailFade;
-        paint *= saturate(1.3 - 0.35 * wear - 0.25 * peaks - 2.5 * wheelPaths);
-        float3 paintColour = white >= yellow ? float3(0.72, 0.72, 0.69) : float3(0.62, 0.42, 0.05);
-        albedo = lerp(albedo, paintColour * lerp(0.9, 1.0, surf.Ao), paint);
-        roughness = lerp(roughness, 0.5, paint);
-        surf.NormalTs = lerp(surf.NormalTs, float3(0, 0, 1), paint * 0.5);
-    }
+    // Markings (analytic, anti-aliased with the footprint fw), evaluated for every kind and masked: every
+    // marking function must stay finite for any kind's parameters (NaN × 0 is still NaN).
+    float white = RunwayMarkings(s, t, L, hw, i.Info2.x, i.Info2.y, fw) * (kind == KindRunway ? 1.0 : 0.0);
+    float yellow = BlastPadMarkings(s, t, L, hw, fw) * (kind == KindBlastPad ? 1.0 : 0.0)
+                 + TaxiwayMarkings(s, t, L, hw, param, i.Info2.w, fw) * (kind == KindTaxiway ? 1.0 : 0.0)
+                 + ApronMarkings(s, t, L, hw, param, fw) * (kind == KindApron ? 1.0 : 0.0);
+
+    // Paint: retro-reflective (glass beads: smoother), worn in patches and in the wheel paths; the
+    // aggregate's cavities (AO) still show through the film near the camera.
+    float paint = max(white, yellow) * saturate(1.25 - 0.3 * Noise(plan / 40.0 + 3.0) - 2.5 * wheelPaths);
+    float3 paintColour = white >= yellow ? float3(0.72, 0.72, 0.69) : float3(0.62, 0.42, 0.05);
+    surf.Albedo = lerp(surf.Albedo, paintColour * lerp(1.0, surf.Ao, 0.2 * detailFade), paint);
+    surf.Roughness = lerp(surf.Roughness, 0.5, paint);
+    surf.NormalTs = lerp(surf.NormalTs, float3(0, 0, 1), paint);
 
     // Rubber over everything (paint in the touchdown zone goes grey-black).
-    albedo = lerp(albedo, float3(0.035, 0.035, 0.036), rubber);
-    roughness = lerp(roughness, 0.45, rubber);
+    surf.Albedo = lerp(surf.Albedo, float3(0.035, 0.035, 0.036), rubber);
+    surf.Roughness = lerp(surf.Roughness, 0.45, rubber);
 
     // Outer edge of the shoulders: dust, sand and grass creeping in.
-    if (isShoulder > 0.5)
-    {
-        float edge = hw - at;
-        float ragged = Noise(plan / 1.7);
-        float dirt = 1.0 - smoothstep(0.0, 0.6 + 1.4 * ragged, edge);
-        albedo = lerp(albedo, float3(0.11, 0.095, 0.06), dirt * 0.8);
-    }
+    float ragged = Noise(plan / 1.7);
+    float dirt = isShoulder * (1.0 - smoothstep(0.0, 0.6 + 1.4 * ragged, hw - at));
+    surf.Albedo = lerp(surf.Albedo, float3(0.11, 0.095, 0.06), dirt * 0.8);
 
     // Wet surface: darker (water fills the pores) and smoother; puddles in the low spots when flooded.
-    if (Wetness > 0.0)
-    {
-        float puddle = saturate((Wetness - 0.6) * 2.5) * smoothstep(0.55, 0.7, Noise(plan / 6.0) + (0.5 - surf.Height) * 0.3);
-        albedo *= lerp(1.0, 0.55, saturate(Wetness * 1.5));
-        roughness = lerp(roughness, 0.12, saturate(Wetness * 1.2));
-        roughness = lerp(roughness, 0.02, puddle);
-        surf.NormalTs = lerp(surf.NormalTs, float3(0, 0, 1), saturate(Wetness * 0.6 + puddle));
-    }
+    float puddle = saturate((Wetness - 0.6) * 2.5) * smoothstep(0.55, 0.7, Noise(plan / 6.0) + (0.5 - surf.Height) * 0.3);
+    surf.Albedo *= lerp(1.0, 0.55, saturate(Wetness * 1.5));
+    surf.Roughness = lerp(lerp(surf.Roughness, 0.12, saturate(Wetness * 1.2)), 0.02, puddle);
+    surf.NormalTs = lerp(surf.NormalTs, float3(0, 0, 1), saturate(Wetness * 0.6 + puddle));
+    surf.Ao = lerp(1.0, surf.Ao, detailFade);
+    surf.NormalTs = normalize(lerp(float3(0, 0, 1), surf.NormalTs, detailFade));
+    return surf;
+}
 
-    float3 n = TangentToWorld(surf.NormalTs, detailFade);
-    float3 radiance = ShadeGround(albedo, roughness, n, v, lerp(1.0, surf.Ao, detailFade), rel, i.Depth.x);
-    PSOut o = Finish(radiance, rel, i.Depth.x);
+// What the lighting needs (normal, roughness, occlusion) at minimum cost: the dominant read of the
+// stochastic tiling only, wetness; paint and rubber change only the albedo (evaluated after the lighting).
+PavementSurface PavementShape(PavementVSOut i, bool concrete, float dist, float3 v)
+{
+    PavementSurface o;
+    float2 plan = i.Coords.zw;
+    float2 dx = ddx(plan), dy = ddy(plan);
+    float scale = concrete ? 1.0 / 3.5 : 1.0 / 2.4;
+    float index = concrete ? Noise4(plan / 23.0 + 7.0).x : Noise4(plan / 19.0).x;
+    NoTile nt = MakeNoTile(plan * scale, index, dx * scale, dy * scale);
+    bool useB = smoothstep(0.2, 0.8, nt.Blend) > 0.5;
+    float4 orh;
+    float3 n;
+    if (concrete)
+    {
+        PavementParallax(ConcreteOrhSampler, nt, v, 0.004 / 3.5, dist);
+        orh = useB ? SampleB(ConcreteOrhSampler, nt) : SampleA(ConcreteOrhSampler, nt);
+        n = useB ? SampleB(ConcreteNormalSampler, nt).rgb : SampleA(ConcreteNormalSampler, nt).rgb;
+        o.Roughness = lerp(0.65, 0.95, orh.g);
+    }
+    else
+    {
+        PavementParallax(AsphaltOrhSampler, nt, v, 0.006 / 2.4, dist);
+        orh = useB ? SampleB(AsphaltOrhSampler, nt) : SampleA(AsphaltOrhSampler, nt);
+        n = useB ? SampleB(AsphaltNormalSampler, nt).rgb : SampleA(AsphaltNormalSampler, nt).rgb;
+        o.Roughness = 0.6 + 0.35 * orh.g;
+    }
+    o.NormalTs = UnpackNormal(n);
+    o.Height = orh.b;
+    o.Albedo = float3(0, 0, 0);
+    float detailFade = 1.0 - smoothstep(60.0, 400.0, dist);
+    float puddle = saturate((Wetness - 0.6) * 2.5) * smoothstep(0.55, 0.7, Noise(plan / 6.0) + (0.5 - o.Height) * 0.3);
+    o.Roughness = lerp(lerp(o.Roughness, 0.12, saturate(Wetness * 1.2)), 0.02, puddle);
+    o.NormalTs = normalize(lerp(float3(0, 0, 1), lerp(o.NormalTs, float3(0, 0, 1), saturate(Wetness * 0.6 + puddle)), detailFade));
+    o.Ao = lerp(1.0, orh.r, detailFade);
+    return o;
+}
+
+// concrete: compile-time material (two techniques), so no texture read sits in a dynamic branch.
+//
+// The surface is evaluated in two parts around the lighting: first what the lighting needs (normal,
+// roughness, occlusion: PavementShape), then after it the albedo (PavementLayer), which multiplies the
+// unit-albedo diffuse light. A value computed before Lighting.fxh's ShadeSurface and read after it came back corrupted on
+// some pixels (speckled markings next to the aircraft, run-to-run varying): through MojoShader's GLSL a
+// register live across the shadow code's early-out branches is not preserved. The Unity uniform (= 1)
+// keeps the compiler from merging shared terms of the two parts back into one long-lived value.
+float Unity;
+
+PSOut Pavement(PavementVSOut i, bool concrete)
+{
+    float3 rel = i.Rel;
+    float dist = length(rel);
+    float3 v = rel / -dist;
+    float heading = i.Info2.z;
+    float2 axisS = float2(sin(heading), -cos(heading));   // along the element, render xz
+    float2 axisT = float2(cos(heading), sin(heading));    // across (right of the heading)
+    float2 fw = GroundFootprint(rel, dist, axisS, axisT);
+
+    PavementSurface shape = PavementShape(i, concrete, dist, v);
+    float3 diffuseUnit, specular;
+    ShadeGroundSplit(shape.Roughness, TangentToWorld(shape.NormalTs, 1.0), v, shape.Ao, rel, i.Depth.x, diffuseUnit, specular);
+
+    float3 rel2 = i.Rel * Unity;
+    float dist2 = length(rel2);
+    float3 v2 = rel2 / -dist2;
+    float2 fw2 = GroundFootprint(rel2, dist2, axisS, axisT);
+    PavementSurface colour = PavementLayer(i, concrete, Unity, fw2, dist2, v2);
+    float3 radiance = colour.Albedo * diffuseUnit + specular;
+    PSOut o = Finish(radiance, rel2, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
     // log-depth bias of 2e-6 per layer (≈ 2.4e-5 of the distance: 1 mm at 40 m, 0.4 m at 18 km), on top
     // of their 4 mm geometric step (PavementMesh).

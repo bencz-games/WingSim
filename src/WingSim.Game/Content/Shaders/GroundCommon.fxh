@@ -151,6 +151,19 @@ float NoTileWeight(NoTile t, float3 a, float3 b)
 float4 SampleA(sampler s, NoTile t) { return tex2Dgrad(s, t.UvA, t.Dx, t.Dy); }
 float4 SampleB(sampler s, NoTile t) { return tex2Dgrad(s, t.UvB, t.Dx, t.Dy); }
 
+// Pixel footprint on the ground along two horizontal axes (render xz unit vectors), m: the screen-space
+// derivative widths, computed from the view geometry instead of fwidth. The derivative instructions of
+// this long shader were rematerialised inside branches by the compiler and came back garbage there.
+float2 GroundFootprint(float3 rel, float dist, float2 axisA, float2 axisB)
+{
+    float2 h = -rel.xz / max(length(rel.xz), 1e-3);         // horizontal direction to the camera
+    float2 p = float2(-h.y, h.x);
+    float along = dist * PixelAngleGround / max(abs(rel.y) / dist, 0.02);
+    float across = dist * PixelAngleGround;
+    return float2(abs(dot(axisA, h)) * along + abs(dot(axisA, p)) * across,
+                  abs(dot(axisB, h)) * along + abs(dot(axisB, p)) * across);
+}
+
 // ---- Lighting -------------------------------------------------------------------------------------
 // The only place ground surfaces are lit: Lighting.fxh's ShadeSurface (cascaded sun shadows with cloud
 // shadow, SH + prefiltered IBL, GTAO). The geometric normal is the local vertical (the curvature over a
@@ -162,6 +175,18 @@ float3 ShadeGround(float3 albedo, float roughness, float3 n, float3 v, float ao,
     float3 diffuse, specular, envFresnel;
     ShadeSurface(albedo, 0.0, roughness, n, v, lighting, diffuse, specular, envFresnel);
     return diffuse + specular;
+}
+
+// The same for a unit albedo: the diffuse response of a white surface and the specular, so the caller
+// can apply its albedo after the call (dielectric: the specular does not depend on the albedo; the
+// multi-bounce AO is taken at albedo 1, a < 2 % difference for ground albedos).
+void ShadeGroundSplit(float roughness, float3 n, float3 v, float ao, float3 worldPos, float viewDepth,
+                      out float3 diffuseUnit, out float3 specular)
+{
+    SurfaceLighting lighting = MakeSurfaceLighting(worldPos, float3(0, 1, 0), viewDepth);
+    lighting.Occlusion = ao;
+    float3 envFresnel;
+    ShadeSurface(float3(1, 1, 1), 0.0, roughness, n, v, lighting, diffuseUnit, specular, envFresnel);
 }
 
 struct PSOut
