@@ -160,11 +160,14 @@ internal sealed class AirportSession : IDisposable
         return geo with { Height = layout.Elevation.Height(p) + height };
     }
 
-    /// <summary>Lined up for take-off: <paramref name="along"/> metres down the runway from its end (not before the threshold).</summary>
+    /// <summary>
+    /// Lined up for take-off: <paramref name="along"/> metres down the runway from its end (a displaced
+    /// threshold's runway is available for the take-off run, so the aircraft lines up at the end).
+    /// </summary>
     public GeodeticPosition TakeoffPosition(double along = 60)
     {
         var (threshold, dir, displaced) = StartGeometry();
-        return PlanToGeodetic(threshold + dir * (Math.Max(along, displaced) - displaced));
+        return PlanToGeodetic(threshold + dir * (along - displaced));
     }
 
     /// <summary>Landing threshold (on the surface) of the start direction.</summary>

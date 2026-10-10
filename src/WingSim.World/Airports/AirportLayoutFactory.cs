@@ -189,6 +189,8 @@ public static class AirportLayoutFactory
         }
         if (double.IsNaN(width) || width < 5)
             width = DefaultWidth(length);
+        // Widths are published in metres and rounded to whole feet in OurAirports (45 m → 148 ft = 45.11 m).
+        width = Math.Round(width * 2) / 2;
         return new RunwayGeometry(start, heading, length, width, dispLe, dispHe, osmSurface);
     }
 
