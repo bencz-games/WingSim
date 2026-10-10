@@ -66,4 +66,23 @@ public sealed class LightingState
 
     /// <summary>Cloud renderer whose shadow map multiplies the direct sun (null = clear sky).</summary>
     public IVolumetricRenderer? CloudShadows { get; internal set; }
+
+    // ---- Local lights (Lights.LocalLightBudget; Lighting.fxh, AddLocalLights) ----
+    /// <summary>xyz camera-relative position (m), w source radius² (m²).</summary>
+    internal Vector4[] LocalLightPosition { get; } = new Vector4[Lights.LocalLightBudget.MaxLights];
+
+    /// <summary>rgb peak intensity × PreExposure (cd), w cosine of the cutoff angle.</summary>
+    internal Vector4[] LocalLightColor { get; } = new Vector4[Lights.LocalLightBudget.MaxLights];
+
+    /// <summary>xyz unit lobe axis, w core sharpness.</summary>
+    internal Vector4[] LocalLightAxis { get; } = new Vector4[Lights.LocalLightBudget.MaxLights];
+
+    /// <summary>x core weight, y spill sharpness, z spill weight, w cutoff fade.</summary>
+    internal Vector4[] LocalLightLobe { get; } = new Vector4[Lights.LocalLightBudget.MaxLights];
+
+    /// <summary>Shadow plane: xyz normal towards the lit side, w offset (camera-relative).</summary>
+    internal Vector4[] LocalLightClip { get; } = new Vector4[Lights.LocalLightBudget.MaxLights];
+
+    /// <summary>Number of valid entries in the local-light arrays.</summary>
+    public int LocalLightCount { get; internal set; }
 }

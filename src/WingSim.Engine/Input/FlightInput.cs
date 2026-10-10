@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework.Input;
 using WingSim.Sdk.Variables;
+using WingSim.Simulation;
 
 namespace WingSim.Engine.Input;
 
@@ -14,6 +15,8 @@ public sealed class FlightInput
     private readonly VariableBus _bus;
     private readonly VarHandle _pitch, _roll, _yaw, _tiller, _thr1, _thr2, _rev1, _rev2, _flaps, _gear, _speedbrake;
     private readonly VarHandle _brakeL, _brakeR, _parking, _trim;
+    private readonly VarHandle _nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing;
+    private readonly VarHandle[] _allLights;
     private KeyboardState _prev;
     private double _kPitch, _kRoll, _kYaw, _kTiller;
     private float[] _lastAxes = [];
@@ -36,11 +39,25 @@ public sealed class FlightInput
         _brakeR = bus.Resolve("controls.brakes.right");
         _parking = bus.Resolve("controls.parking_brake");
         _trim = bus.Resolve("controls.stab_trim");
+
+        // Exterior light switches are optional: a package without e.g. turnoff lights simply lacks them.
+        _nav = Optional(bus, ExteriorLightSwitches.Nav);
+        _strobe = Optional(bus, ExteriorLightSwitches.Strobe);
+        _beacon = Optional(bus, ExteriorLightSwitches.Beacon);
+        _landingL = Optional(bus, ExteriorLightSwitches.LandingL);
+        _landingR = Optional(bus, ExteriorLightSwitches.LandingR);
+        _turnoffL = Optional(bus, ExteriorLightSwitches.TurnoffL);
+        _turnoffR = Optional(bus, ExteriorLightSwitches.TurnoffR);
+        _taxi = Optional(bus, ExteriorLightSwitches.Taxi);
+        _logo = Optional(bus, ExteriorLightSwitches.Logo);
+        _wing = Optional(bus, ExteriorLightSwitches.Wing);
+        _allLights = [_nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing];
     }
 
     public static string Help =>
         "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn or +/- thrust  F1/Backspace/Shift+PgDn idle  F4/Shift+PgUp TOGA  F2 reverse (hold)\n" +
-        "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  B or / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset";
+        "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  B or / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset\n" +
+        "Lights: L landing  Shift+L all exterior  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing";
 
     public bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && _prev.IsKeyUp(key);
 
@@ -117,7 +134,58 @@ public sealed class FlightInput
         if (k.IsKeyDown(Keys.Home)) trim -= 0.3 * dt; // nose down
         if (k.IsKeyDown(Keys.End)) trim += 0.3 * dt;  // nose up
         _bus[_trim] = Math.Clamp(trim, 0, 17);
+
+        UpdateLights(k, shift);
     }
+
+    /// <summary>Exterior light switches: each key toggles its group (both sides together).</summary>
+    private void UpdateLights(KeyboardState k, bool shift)
+    {
+        if (Pressed(k, Keys.L))
+        {
+            if (shift)
+            {
+                // All exterior lights: off if any is on, otherwise everything on.
+                bool anyOn = false;
+                foreach (var h in _allLights)
+                    anyOn |= h.IsValid && _bus[h] >= 0.5;
+                foreach (var h in _allLights)
+                    Set(h, !anyOn);
+            }
+            else
+            {
+                Toggle(_landingL, _landingR);
+            }
+        }
+        if (Pressed(k, Keys.N))
+        {
+            if (shift)
+                Toggle(_strobe, VarHandle.Invalid);
+            else
+                Toggle(_nav, VarHandle.Invalid);
+        }
+        if (Pressed(k, Keys.K)) Toggle(_beacon, VarHandle.Invalid);
+        if (Pressed(k, Keys.J)) Toggle(_taxi, VarHandle.Invalid);
+        if (Pressed(k, Keys.U)) Toggle(_turnoffL, _turnoffR);
+        if (Pressed(k, Keys.O)) Toggle(_logo, VarHandle.Invalid);
+        if (Pressed(k, Keys.I)) Toggle(_wing, VarHandle.Invalid);
+    }
+
+    /// <summary>Toggles a switch pair as one: if either is on, both go off.</summary>
+    private void Toggle(VarHandle a, VarHandle b)
+    {
+        bool on = (a.IsValid && _bus[a] >= 0.5) || (b.IsValid && _bus[b] >= 0.5);
+        Set(a, !on);
+        Set(b, !on);
+    }
+
+    private void Set(VarHandle h, bool on)
+    {
+        if (h.IsValid)
+            _bus[h] = on ? 1 : 0;
+    }
+
+    private static VarHandle Optional(VariableBus bus, string name) => bus.TryResolve(name, out var h) ? h : VarHandle.Invalid;
 
     public void EndFrame(KeyboardState k) => _prev = k;
 

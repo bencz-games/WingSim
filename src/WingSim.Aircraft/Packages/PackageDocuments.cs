@@ -18,6 +18,9 @@ public sealed class PackageManifest
     public string Animations { get; set; } = "animations.json";
     public string? FlightModel { get; set; }
 
+    /// <summary>Exterior lights (<c>lights.json</c>, optional; see <see cref="Lighting.LightsDocument"/>).</summary>
+    public string? Lights { get; set; }
+
     /// <summary>C# script files, compiled together, executed in this order.</summary>
     public List<string> Scripts { get; set; } = [];
 }
@@ -127,4 +130,5 @@ public sealed class BeamBehaviour
 [JsonSerializable(typeof(PackageManifest))]
 [JsonSerializable(typeof(List<VariableDefinition>))]
 [JsonSerializable(typeof(AnimationDocument))]
+[JsonSerializable(typeof(Lighting.LightsDocument))]
 internal sealed partial class PackageJsonContext : JsonSerializerContext;

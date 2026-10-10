@@ -106,7 +106,7 @@ float2 SkyLutSize;        // texels
 float SkyRayleighScale;
 float SkyMieScale;
 float SkyHorizonZenith;   // zenith angle of the geometric horizon at the camera altitude, rad (> π/2)
-float3 NightSkyRadiance;  // airglow + unresolved starlight, cd/m² * PreExposure
+float3 NightSkyRadiance;  // airglow + unresolved starlight at the zenith, cd/m² * PreExposure
 float CameraAltitude;     // m MSL
 float FogDensity;         // 1/m at sea level
 float FogHeight;          // m
@@ -131,13 +131,23 @@ float2 SkyLutUv(float3 dir)
     return float2((u * (SkyLutSize.x - 1.0) + 0.5) / SkyLutSize.x, (v * (SkyLutSize.y - 1.0) + 0.5) / SkyLutSize.y);
 }
 
+// Dark-sky brightening towards the horizon relative to the zenith (airglow van Rhijn effect with
+// extinction, Krisciunas & Schaefer 1991): X · 10^(−0.4 k (X − 1)), X = (1 − 0.96 sin² z)^−½, k = 0.172.
+// Same function as Photometry.NightSkyGradient (1 at the zenith, 2.65 at the horizon).
+float NightSkyGradient(float cosZenith)
+{
+    float mu = saturate(cosZenith);
+    float airMass = rsqrt(1.0 - 0.96 * (1.0 - mu * mu));
+    return airMass * exp2(-0.4 * 0.172 * 3.3219281 * (airMass - 1.0));
+}
+
 // Sky radiance (cd/m² * PreExposure) along a unit direction, without the solar disc.
 float3 SkySample(float3 dir)
 {
     float2 uv = SkyLutUv(dir);
     float3 rayleigh = tex2Dlod(SkyLutRayleighSampler, float4(uv, 0, 0)).rgb * SkyRayleighScale;
     float3 mie = tex2Dlod(SkyLutMieSampler, float4(uv, 0, 0)).rgb * SkyMieScale;
-    return rayleigh + mie * MiePhase(dot(dir, SunDirection)) + NightSkyRadiance;
+    return rayleigh + mie * MiePhase(dot(dir, SunDirection)) + NightSkyRadiance * NightSkyGradient(dir.y);
 }
 
 // Aerial perspective: exponential haze integrated analytically along the view ray, in-scattered

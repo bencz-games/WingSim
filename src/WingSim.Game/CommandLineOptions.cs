@@ -16,6 +16,15 @@ public sealed class CommandLineOptions
     /// <summary>Local solar time of day at the airport, hours (e.g. 18.25 = 18:15).</summary>
     public double TimeOfDay { get; private set; } = 14.0;
 
+    /// <summary>Calendar date (UTC) of the session; null = today. Fixes the Moon phase for repeatable screenshots.</summary>
+    public DateTime? Date { get; private set; }
+
+    /// <summary>
+    /// Time offset of the flashing exterior lights, s (null = free running). Lets a screenshot catch a
+    /// strobe or beacon flash: the flash clock starts at this value.
+    /// </summary>
+    public double? LightsClock { get; private set; }
+
     /// <summary>chase | tail | cockpit | orbit</summary>
     public string Camera { get; private set; } = "chase";
     public string? ScreenshotPath { get; private set; }
@@ -69,6 +78,10 @@ public sealed class CommandLineOptions
                     var hm = Next().Split(':');
                     o.TimeOfDay = int.Parse(hm[0], CultureInfo.InvariantCulture) + (hm.Length > 1 ? int.Parse(hm[1], CultureInfo.InvariantCulture) / 60.0 : 0);
                     break;
+                case "--date":
+                    o.Date = DateTime.ParseExact(Next(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
+                    break;
+                case "--lights-clock": o.LightsClock = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--screenshot": o.ScreenshotPath = Next(); break;
                 case "--frames": o.ScreenshotFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--sim-seconds": o.SimSeconds = double.Parse(Next(), CultureInfo.InvariantCulture); break;

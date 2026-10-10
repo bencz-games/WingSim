@@ -366,6 +366,50 @@ float SpecularOcclusion(float nv, float ao, float roughness)
     return saturate(pow(abs(nv + ao), exp2(-16.0 * roughness - 1.0)) - 1.0 + ao);
 }
 
+// ---- Local lights (workstream R5: aircraft exterior lights, later airport floodlights) ---------------
+// A fixed budget chosen on the CPU (Graphics/Lights/LocalLightBudget.cs), uploaded by LightingUniforms.
+// Each light is a point source with a two-lobe angular distribution about its axis,
+//   I(c) = Color · (core.w·e^{a1 (c−1)} + spill.w·e^{a2 (c−1)}) · saturate((c − cosCutoff) · fade),
+// inverse-square falloff (clamped inside the lens) and no shadow map: light reaches only surfaces whose
+// geometric normal faces it, each lamp emits only into its own cone or hemisphere, and an optional shadow
+// plane per lamp (the surface it is mounted on, the wing it shines across) darkens everything behind it.
+// So a logo light paints the fin from its own side, never the ground under the stabilizer, and the upper
+// beacon never lights the ground through the fuselage.
+// The loop indexes the arrays dynamically ([loop]): constant cost, no trimmed-array uploads.
+#define MAX_LOCAL_LIGHTS 12
+float4 LocalLightPosition[MAX_LOCAL_LIGHTS];   // xyz camera-relative position (m), w source radius² (m²)
+float4 LocalLightColor[MAX_LOCAL_LIGHTS];      // rgb peak intensity × PreExposure (cd), w cos(cutoff)
+float4 LocalLightAxis[MAX_LOCAL_LIGHTS];       // xyz unit lobe axis, w core sharpness a1
+float4 LocalLightLobe[MAX_LOCAL_LIGHTS];       // x core weight, y spill sharpness a2, z spill weight, w cutoff fade
+float4 LocalLightClip[MAX_LOCAL_LIGHTS];       // shadow plane: xyz normal to the lit side, w offset; (0,0,0,1) = none
+float LocalLightCount;
+
+void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, float3 f0, float metallic, float a,
+                    inout float3 diffuse, inout float3 specular)
+{
+    [loop] for (int i = 0; i < MAX_LOCAL_LIGHTS; i++)
+    {
+        if (i >= LocalLightCount)
+            break;
+        float4 position = LocalLightPosition[i];
+        float4 colour = LocalLightColor[i];
+        float4 axis = LocalLightAxis[i];
+        float4 lobe = LocalLightLobe[i];
+        float3 toLight = position.xyz - p;
+        float d2 = dot(toLight, toLight);
+        float3 l = toLight * rsqrt(max(d2, 1e-8));
+        float c = -dot(l, axis.xyz);
+        float shape = lobe.x * exp(axis.w * (c - 1.0)) + lobe.z * exp(lobe.y * (c - 1.0));
+        shape *= saturate((c - colour.w) * lobe.w);
+        // Surfaces facing away from the lamp (geometric normal) receive nothing: no light through skins.
+        float facing = saturate(dot(ng, l) * 16.0);
+        float4 plane = LocalLightClip[i];
+        facing *= saturate((dot(plane.xyz, p) + plane.w) * 20.0);   // 5 cm soft edge
+        float3 illuminance = colour.rgb * (shape * facing / max(d2, position.w));
+        AddDirectLight(l, illuminance, n, v, albedo, f0, metallic, a, diffuse, specular);
+    }
+}
+
 // ---- Surface shading -------------------------------------------------------------------------------
 float LightingDebug;   // 0 off, 1 ambient occlusion, 2 direct-light visibility, 3 environment only
 
@@ -421,6 +465,7 @@ void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, floa
     specular = 0;
     AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, diffuse, specular);
     AddDirectLight(MoonDirection, MoonColor * visibility, n, v, albedo, f0, metallic, a, diffuse, specular);
+    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, diffuse, specular);
     specular *= energy;
 
     // Ambient occlusion: material AO combined with GTAO, multi-bounce for the diffuse term.

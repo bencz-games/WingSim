@@ -25,14 +25,46 @@ public static class Photometry
     public const double MoonRadiusKm = 1737.4;
 
     /// <summary>
-    /// Luminance of the natural moonless night-sky background (airglow + unresolved starlight +
-    /// zodiacal light): 21.9 mag/arcsec² at a dark site ≈ 1.9e-4 cd/m²
-    /// (https://en.wikipedia.org/wiki/Sky_brightness).
+    /// Zenith luminance of the natural moonless night-sky background (airglow + zodiacal light +
+    /// unresolved starlight): 21.6 mag/arcsec² in V at a dark site ≈ 2.5e-4 cd/m²
+    /// (https://en.wikipedia.org/wiki/Sky_brightness: 21.5–22 mag/arcsec², ≈ 2–3e-4 cd/m²).
     /// </summary>
-    public static readonly double NightSkyLuminance = SurfaceBrightnessToLuminance(21.9);
+    public static readonly double NightSkyLuminance = SurfaceBrightnessToLuminance(21.6);
 
-    /// <summary>Lowest and highest EV100 the auto exposure may reach (starlight … snow at noon).</summary>
-    public const double MinEv100 = -6, MaxEv100 = 17;
+    /// <summary>V-band extinction coefficient of a clear sky, mag per air mass (Krisciunas &amp; Schaefer 1991).</summary>
+    public const double NightSkyExtinction = 0.172;
+
+    /// <summary>
+    /// Brightening of the dark sky away from the zenith, relative to the zenith (1 at the zenith, ≈2.65 at
+    /// the horizon). The airglow layer (~90 km) is seen through a longer path at low elevation (van Rhijn
+    /// effect) and dimmed by extinction: B(z) = B_zen · X · 10^(−0.4 k (X − 1)), X = (1 − 0.96 sin² z)^−½
+    /// (Krisciunas &amp; Schaefer 1991, PASP 103, 1033, eq. 2). <paramref name="cosZenith"/> is clamped to
+    /// [0, 1]: below the horizon the haze model of the renderer takes over.
+    /// </summary>
+    public static double NightSkyGradient(double cosZenith)
+    {
+        double mu = Math.Clamp(cosZenith, 0, 1);
+        double airMass = 1 / Math.Sqrt(1 - 0.96 * (1 - mu * mu));
+        return airMass * Math.Pow(10, -0.4 * NightSkyExtinction * (airMass - 1));
+    }
+
+    /// <summary>
+    /// Horizontal illuminance of the moonless night sky per unit zenith luminance, E / (π L_zen) =
+    /// 2 ∫ g(μ) μ dμ ≈ 1.44 (the sky is brighter than its zenith on average). With
+    /// <see cref="NightSkyLuminance"/> the ground receives ≈ 1.1e-3 lux, the measured 1–3e-3 lux of a
+    /// clear moonless night (https://en.wikipedia.org/wiki/Lux).
+    /// </summary>
+    public static readonly double NightSkyIrradianceFactor = IntegrateNightSky();
+
+    /// <summary>Horizontal illuminance from the moonless night sky, lux.</summary>
+    public static double NightSkyIlluminance => Math.PI * NightSkyLuminance * NightSkyIrradianceFactor;
+
+    /// <summary>
+    /// Lowest and highest EV100 the auto exposure may meter (starlight … snow at noon). The dark limit is
+    /// a rod-adapted eye under a moonless sky (≈ 7e-4 cd/m² average); with the night compensation of
+    /// <see cref="ExposureCompensation"/> (−2.5 EV) the exposure actually applied there is EV100 −5.
+    /// </summary>
+    public const double MinEv100 = -7.5, MaxEv100 = 17;
 
     /// <summary>Reflected-light meter calibration constant K (ISO 2720, Lagarde 2014 §4).</summary>
     public const double MeterCalibration = 12.5;
@@ -53,10 +85,18 @@ public static class Photometry
 
     /// <summary>
     /// Exposure compensation (stops, ≤ 0) that keeps dim scenes dim: the eye does not turn night into day.
-    /// EC = −clamp(0.25 (10 − EV), 0, 3): 0 at EV 10+, −1 at civil twilight (EV 6), −3 under moonlight
-    /// (EV −2). The idea of a luminance-dependent key value follows Krawczyk et al. 2005.
+    /// −0.25 per stop below EV 10 down to −1 at civil twilight (EV 6), then −0.15 per stop down to −2.5 at
+    /// EV −4 (full moonlight) and below. Darker scenes still darken on screen because the metering stops
+    /// at <see cref="MinEv100"/>: a moonless night shows ≈ 1 stop under a moonlit one. The idea of a
+    /// luminance-dependent key value follows Krawczyk et al. 2005, whose key also flattens at night
+    /// (−2.5 EV below ~0.01 cd/m²). PostFinal.fx has the same curve.
     /// </summary>
-    public static double ExposureCompensation(double ev100) => -Math.Clamp(0.25 * (10 - ev100), 0, 3);
+    public static double ExposureCompensation(double ev100)
+    {
+        double below = 10 - ev100;
+        double stops = below <= 4 ? 0.25 * below : 1 + 0.15 * (below - 4);
+        return -Math.Clamp(stops, 0, 2.5);
+    }
 
     /// <summary>
     /// Linear exposure multiplier (cd/m² → [0, 1] sensor value) for a metered EV100, including the
@@ -66,5 +106,18 @@ public static class Photometry
     {
         double ev = Math.Clamp(meteredEv100, MinEv100, MaxEv100);
         return Math.Pow(2, ExposureCompensation(ev) + biasStops) / SaturationLuminance(ev);
+    }
+
+    private static double IntegrateNightSky()
+    {
+        // 2 ∫₀¹ g(μ) μ dμ, midpoint rule (g is smooth; 512 steps give 1e-6 accuracy).
+        const int steps = 512;
+        double sum = 0;
+        for (int i = 0; i < steps; i++)
+        {
+            double mu = (i + 0.5) / steps;
+            sum += NightSkyGradient(mu) * mu;
+        }
+        return 2 * sum / steps;
     }
 }

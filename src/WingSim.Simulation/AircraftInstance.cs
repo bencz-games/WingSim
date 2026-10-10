@@ -41,6 +41,9 @@ public sealed class AircraftInstance : IDisposable
             var missing = package.AnimationVariables().Where(n => !bus.TryResolve(n, out _)).Distinct().ToList();
             if (missing.Count > 0)
                 throw new PackageException($"{package.Id}: animations reference undeclared variables: {string.Join(", ", missing)}");
+            missing = package.Lights.Variables.Where(n => !bus.TryResolve(n, out _)).ToList();
+            if (missing.Count > 0)
+                throw new PackageException($"{package.Id}: lights reference undeclared variables: {string.Join(", ", missing)}");
             bus.Freeze();
             scripts.Start();
         }
