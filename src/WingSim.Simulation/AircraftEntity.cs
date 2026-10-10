@@ -73,6 +73,7 @@ public sealed class AircraftEntity : IDisposable
     /// </summary>
     public void PlaceOnGround(GeodeticPosition position, double headingRad, double settleSeconds = 6.0, bool coldAndDark = false)
     {
+        FlightModel.Repair();
         if (coldAndDark)
         {
             SetColdAndDark();
@@ -84,6 +85,9 @@ public sealed class AircraftEntity : IDisposable
         }
         var v = Instance.Variables;
         v["controls.gear.lever"] = 1;
+        // The gear itself, not only the lever: placing an aircraft that last flew gear-up would otherwise drop
+        // it on its belly from the extended-gear height (the reset showed up as a crash).
+        if (v.TryResolve("gear.position", out var gearPosition)) v[gearPosition] = 1;
         double parking = v.TryResolve("controls.parking_brake", out var pb) ? v[pb] : 0;
         if (pb.IsValid) v[pb] = 1;
 
@@ -142,6 +146,7 @@ public sealed class AircraftEntity : IDisposable
         bool gearDown = false, double? grossMassKg = null, double alphaGuessRad = 0.04, double throttleGuess = 0.6,
         TrimOptions? options = null)
     {
+        FlightModel.Repair();
         var v = Instance.Variables;
         if (v.TryResolve("controls.gear.lever", out var lever)) v[lever] = gearDown ? 1 : 0;
         if (v.TryResolve("gear.position", out var gp)) v[gp] = gearDown ? 1 : 0;

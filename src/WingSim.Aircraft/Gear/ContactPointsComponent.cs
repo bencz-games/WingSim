@@ -159,6 +159,24 @@ public sealed class ContactPointsComponent : FlightComponent
 
     public bool Crashed => _crashed;
 
+    public override void Repair()
+    {
+        Array.Clear(_damaged);
+        Array.Clear(_impact);
+        Array.Clear(_slip);
+        Array.Clear(_hadContact);
+        _worstImpact = 0;
+        _crashed = _hard = _severe = false;
+        // Touchdown monitor: a placement is not a landing.
+        _airTime = _lastSink = _window = _peakNz = _rollout = _limitSink = 0;
+        _rolling = false;
+        for (int i = 0; i < _outDamage.Length; i++)
+            _bus[_outDamage[i]] = 0;
+        _bus[_outCrash] = 0;
+        _bus[_outHard] = 0;
+        _bus[_outSevere] = 0;
+    }
+
     public override void Bind(VariableBus bus)
     {
         _bus = bus;

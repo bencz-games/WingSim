@@ -89,6 +89,14 @@ public abstract class FlightComponent
     {
     }
 
+    /// <summary>
+    /// Clears latched damage (collapsed gear, strikes, overstress, crash) when the aircraft is placed for a
+    /// new flight: a reset is a fresh, serviceable airframe.
+    /// </summary>
+    public virtual void Repair()
+    {
+    }
+
     /// <summary>Spinning parts (fans, rotors) for gyroscopic coupling, body axes.</summary>
     public virtual Vec3d AngularMomentumBody => Vec3d.Zero;
 

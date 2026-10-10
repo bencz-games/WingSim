@@ -195,13 +195,13 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     {
         var v = _aircraft.Instance.Variables;
         var threshold = _runway.Threshold;
+        ApplyStartState(start);
         switch (start)
         {
             case "approach":
             {
                 // 10 NM final on a 3° glide path, flaps 30, gear down, 145 KCAS — trimmed hands-off.
                 var p = Offset(threshold, -18_520, 3 * Math.PI / 180 * 18_520 + FieldElevation);
-                v["controls.flaps.lever"] = 7;
                 Report(_aircraft.PlaceInAir(p, _runway.Heading, TrimSpeed.Kcas(145), -3 * Math.PI / 180, gearDown: true));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
                 break;
@@ -213,9 +213,22 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             default:
                 _aircraft.PlaceOnGround(Offset(threshold, 120, 0), _runway.Heading);
                 v["controls.parking_brake"] = 1;
-                v["controls.stab_trim"] = 5.5;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
                 break;
+        }
+        ApplyStartState(start);
+    }
+
+    /// <summary>The package's cockpit set-up for this start (package.json <c>startStates</c>).</summary>
+    private void ApplyStartState(string start)
+    {
+        if (!_aircraft.Package.Manifest.StartStates.TryGetValue(start == "approach" || start == "cruise" ? start : "runway", out var state))
+            return;
+        var v = _aircraft.Instance.Variables;
+        foreach (var (name, value) in state)
+        {
+            if (v.TryResolve(name, out var h))
+                v[h] = value;
         }
     }
 
@@ -281,7 +294,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 
         if (!_paused)
             _utc = _utc.AddSeconds(dt);
-        int steps = _clock.Accumulate(dt, _paused || _viewerPose is not null ? 0 : 1);
+        // After a crash the airframe is gone: freeze the simulation (R resets with a repaired aircraft).
+        bool crashed = _aircraft.Instance.Variables.TryResolve("damage.crashed", out var crash) && _aircraft.Instance.Variables[crash] >= 0.5;
+        int steps = _clock.Accumulate(dt, _paused || crashed || _viewerPose is not null ? 0 : 1);
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
         _aircraft.Frame(dt);

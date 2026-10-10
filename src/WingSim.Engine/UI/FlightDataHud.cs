@@ -14,7 +14,7 @@ public sealed class FlightDataHud
     private readonly (string Name, VarHandle Handle)[] _damage;
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
     private readonly VarHandle _n1a, _n1b, _thrA, _thrB, _ffA, _ffB, _flapLever, _flap, _slat, _gearPos, _sb, _trim;
-    private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall;
+    private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
 
     private static readonly string[] FlapNames = ["UP", "1", "2", "5", "10", "15", "25", "30", "40"];
 
@@ -36,6 +36,8 @@ public sealed class FlightDataHud
         _wowL = R("gear.main.L.wow"); _wowR = R("gear.main.R.wow"); _wowN = R("gear.nose.wow");
         // Optional: packages without a stall warning system simply don't publish it.
         _stall = bus.TryResolve("warnings.stall", out var stall) ? stall : VarHandle.Invalid;
+        _toConfig = bus.TryResolve("warnings.takeoff_config", out var toConfig) ? toConfig : VarHandle.Invalid;
+        _toReason = bus.TryResolve("warnings.takeoff_config_reason", out var toReason) ? toReason : VarHandle.Invalid;
         _damage = bus.Variables.Where(v => v.Name.StartsWith("damage.", StringComparison.Ordinal) && v.Name != "damage.crashed" && v.Unit == "bool")
             .Select(v => (v.Name["damage.".Length..].ToUpperInvariant(), bus.Resolve(v.Name))).ToArray();
     }
@@ -62,6 +64,18 @@ public sealed class FlightDataHud
         else if (_bus[_brake] > 0.5) t.Append("   BRAKES");
         t.Append('\n');
 
+        if (_toConfig.IsValid && _bus[_toConfig] >= 0.5)
+        {
+            int reason = _toReason.IsValid ? (int)_bus[_toReason] : 0;
+            t.Append(">> TAKEOFF CONFIG").Append(reason switch
+            {
+                1 => ": FLAPS (set take-off flaps, e.g. 5 with the 1/2 or F6/F7 keys)",
+                2 => ": STAB TRIM (Home/End)",
+                3 => ": SPEEDBRAKE (B)",
+                4 => ": PARKING BRAKE (.)",
+                _ => "",
+            }).Append(" <<\n");
+        }
         if (_stall.IsValid && _bus[_stall] >= 0.5)
             t.Append(">> STALL - STICK SHAKER - release back pressure <<\n");
         if (_bus[_parking] >= 0.5 && Math.Max(_bus[_n1a], _bus[_n1b]) > 40)
@@ -76,7 +90,7 @@ public sealed class FlightDataHud
             any = true;
         }
         if (_bus[_crash] >= 0.5)
-            t.Append(any ? "  " : "").Append("!! CRASHED");
+            t.Append(any ? "  " : "").Append("!! CRASHED - simulation frozen, press R (runway) or Shift+R (approach) to restart");
         if (any || _bus[_crash] >= 0.5)
             t.Append('\n');
     }

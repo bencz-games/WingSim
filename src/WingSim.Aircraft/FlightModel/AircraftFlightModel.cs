@@ -66,6 +66,13 @@ public sealed class AircraftFlightModel : IForceModel
     public MassModel Mass { get; }
     public IReadOnlyList<FlightComponent> Components => _components;
 
+    /// <summary>Clears every component's latched damage (new flight).</summary>
+    public void Repair()
+    {
+        foreach (var component in _components)
+            component.Repair();
+    }
+
     /// <summary>Atmosphere front end (forwards to <see cref="Weather"/>).</summary>
     public AtmosphereModel Atmosphere
     {

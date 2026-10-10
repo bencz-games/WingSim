@@ -23,6 +23,14 @@ public sealed class PackageManifest
 
     /// <summary>C# script files, compiled together, executed in this order.</summary>
     public List<string> Scripts { get; set; } = [];
+
+    /// <summary>
+    /// Cockpit set-up per start situation (<c>runway</c>, <c>approach</c>, <c>cruise</c>…): variable → value,
+    /// applied before the aircraft is placed (so the trim sees the configuration) and again after. Lets each
+    /// package start configured the way its crew would (take-off flaps, trim, RTO), without the host knowing
+    /// the aircraft.
+    /// </summary>
+    public Dictionary<string, Dictionary<string, double>> StartStates { get; set; } = [];
 }
 
 /// <summary>One entry of <c>variables.json</c>.</summary>
