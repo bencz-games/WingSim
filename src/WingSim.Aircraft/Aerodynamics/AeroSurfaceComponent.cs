@@ -206,6 +206,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
     private Vec3d _centroid;
     private VariableBus _bus = null!;
 
+    // Propeller slipstreams over the strips (empty for an unpropelled or jet aircraft).
+    private Propulsion.ISlipstreamSource[] _slipstream = [];
+
     // Downwash.
     private AeroSurfaceComponent? _downwashSource;
     private double _epsilon, _epsilonTarget, _downwashLag;
@@ -286,6 +289,8 @@ public sealed class AeroSurfaceComponent : FlightComponent
 
     internal void ResolveDownwashSource(IEnumerable<FlightComponent> components)
     {
+        // Wakes that blow over the strips (propeller slipstreams); resolved with the downwash source.
+        _slipstream = components.OfType<Propulsion.ISlipstreamSource>().ToArray();
         if (_def.Downwash is null)
             return;
         _downwashSource = components.OfType<AeroSurfaceComponent>().FirstOrDefault(c => c.Name == _def.Downwash.Source)
@@ -420,6 +425,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 v += _up[i] * (freeSpeed * _epsilon);
             if (_def.Body is { } body)
                 v -= BodySidewash(body, _pos[i], v.Y);
+            // Slipstream: the strip moves faster relative to the air of a propeller wake (and against its swirl).
+            for (int k = 0; k < _slipstream.Length; k++)
+                v += _slipstream[k].SlipstreamVelocity(_pos[i], 0.5 * _area[i] / _chordLength[i]);
 
             var span = _span[i];
             var vp = v - span * Vec3d.Dot(v, span);
