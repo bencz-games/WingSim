@@ -12,8 +12,11 @@ def strip_pipeline_props(keys=("src_group", "src_mesh")):
                 del o[k]
 
 
-def export_glb(path, texcoords=False):
-    """Y-up glTF binary with skins and node extras. `texcoords` must be True for textured models."""
+def export_glb(path, texcoords=False, tangents=False):
+    """Y-up glTF binary with skins and node extras. `texcoords` must be True for textured models,
+    `tangents` for normal-mapped ones (exports the MikkTSpace tangents the normal maps were baked
+    against, so the runtime does not have to regenerate them). Images keep their file format
+    (JPEG colour, PNG data)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     bpy.ops.export_scene.gltf(
@@ -25,7 +28,8 @@ def export_glb(path, texcoords=False):
         export_animations=True,
         export_extras=True,
         export_texcoords=texcoords,
-        export_tangents=False,
+        export_tangents=tangents,
+        export_image_format='AUTO',
         export_cameras=False,
         export_lights=False,
     )
