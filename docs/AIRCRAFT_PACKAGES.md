@@ -20,7 +20,7 @@ física, os sistemas, a animação, os instrumentos e o som. O WingSim adota o m
 
 ```
 data/aircraft/b737-max8/
-├── package.json          manifesto: id, nome, categoria, versão, créditos, arquivos de entrada
+├── package.json          manifesto: id, nome, categoria, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8)
 ├── model/model.glb       malha com nós nomeados, armature (asa flexível) e clips de animação
 ├── model/materials.json  (opcional) texturas soltas e ajustes de material sobre o glb (seção 6)
 ├── flight_model.json     componentes físicos: massa, superfícies aero, motores, trem, estrutura
@@ -281,3 +281,70 @@ Regras e unidades:
 Para conferir: `--time 23:00 --orbit 30,10,40`; `--set lights.landing.L=0,...` liga/desliga;
 `--lights-clock 0.03` fixa o instante do flash numa captura (`--date 2026-10-10` = lua nova);
 `--lighting nolocal` desliga a iluminação local (só os sprites).
+
+## 8. Cabine, câmeras, HUD e partidas (`package.json`)
+
+O motor não conhece nenhum tipo de aeronave: o teclado/joystick (`FlightInput`), o HUD de texto
+(`FlightDataHud`) e as câmeras leem do manifesto o que muda de um tipo para outro. Todas as seções são
+opcionais; sem elas valem os padrões abaixo. Campos desconhecidos são erro de carga (como no resto do
+manifesto), assim como valores inválidos (`AircraftPackage.ValidateManifest`).
+
+```jsonc
+"cockpit": {
+  "engines": 4,                    // manetes: controls.throttle.N / controls.reverser.N, N = 1..engines
+  "flapDetents": ["UP","1","2","5","10","15","25","30","40"],  // nomes; índice = posição de controls.flaps.lever
+  "speedbrake": true,              // tem alavanca de speedbrake (controls.speedbrake.lever)
+  "trimUnit": "u",                 // rótulo ao lado de controls.stab_trim no HUD
+  "trimRange": [0, 17],            // (extra, opcional) batentes do compensador nas teclas Home/End
+  "trimRate": 0.3                  // (extra, opcional) velocidade do compensador, unidades/s
+},
+"cameras": {
+  "cockpitEye": [-3.3, -0.55, -0.6],  // olho do piloto, eixos do corpo (X frente, Y direita, Z baixo) a partir do nariz, m
+  "chaseDistance": 60, "tailDistance": 45,
+  "orbitDistance": 70
+},
+"hud": [                           // instrumentos de motor do HUD, um valor por motor ({n} = 1..engines)
+  { "label": "N1",  "var": "engines.{n}.n1_pct",   "format": "0.0", "unit": "%" },
+  { "label": "THR", "var": "engines.{n}.thrust_n", "format": "0.0", "unit": "kN", "scale": 0.001, "total": true },
+  { "label": "FF",  "var": "engines.{n}.ff_kgph",  "format": "0",   "unit": "kg/h", "total": true }
+],
+"startConditions": {               // condições das partidas em voo (R / Shift+R / --start)
+  "approach": { "distanceNm": 10, "glidePathDeg": 3, "kcas": 145 },
+  "cruise":   { "altitudeFt": 35000, "mach": 0.78 }   // ou "kcas" (turbo-hélices); mach tem prioridade
+}
+```
+
+Padrões e regras:
+
+- **`cockpit.engines`** ausente: conta `controls.throttle.1`, `.2`… existentes no barramento. As teclas
+  de potência movem todas as manetes juntas; F2 (segurar) comanda todos os reversores que existirem
+  (pacotes sem reverso simplesmente não declaram `controls.reverser.N`).
+- **`flapDetents`** ausente: alavanca de duas posições (`UP`, `DOWN`). 1/2 ou F6/F7 movem um detent,
+  F5 recolhe, F8 vai ao último (`detents − 1`). O HUD mostra o nome do detent e, se existirem,
+  `surfaces.flap.L.deg` e `surfaces.slat.L.pct`.
+- **`speedbrake`** ausente: verdadeiro se `controls.speedbrake.lever` existir. B ou `/` alternam
+  DOWN → FLIGHT DETENT (1.0) → UP (1.2).
+- **`trimRange`** ausente: sem batente na entrada (os scripts do pacote limitam a superfície);
+  `trimRate` padrão 0,3 unidade/s.
+- **Câmeras:** distâncias ausentes escalam com o raio da esfera envolvente do modelo (`R`): perseguição
+  2,0 R, cauda 1,75 R, órbita 2,2 R (o 737, R ≈ 27 m, declara 55/48/60 m explicitamente). O zoom mínimo
+  também escala. Sem `cockpitEye`, o olho fica a 8,4 % do comprimento atrás do nariz — só um
+  paliativo: todo pacote deve declarar o seu.
+- **`hud`** ausente: N1 por motor, empuxo total e fluxo de combustível total (o que um
+  `propulsion.turbofan` publica). Itens cujas variáveis não existem são omitidos; um turbo-hélice
+  declara p. ex. `{ "label": "TQ", "var": "engines.{n}.torque_pct", "format": "0", "unit": "%" }` e
+  `{ "label": "RPM", "var": "engines.{n}.rpm", "format": "0" }`. `format` é um formato numérico .NET
+  (cultura invariante), `scale` multiplica o valor, `total` soma os motores. Cada valor ocupa 5 colunas.
+- **Avisos do HUD:** `warnings.stall`, `warnings.takeoff_config(_reason)` e `damage.*` (bool) aparecem
+  se o pacote os publicar. O aviso de freio de estacionamento usa N1 > 40 % ou, sem N1, manete > 20 %.
+- **`startConditions`** ausente: valores acima (perfil de um jato comercial). Tipos lentos ou de teto
+  baixo (E-2D, P-3) **devem** declará-las, senão o trim de cruzeiro não converge. A partida no solo usa a
+  geometria do próprio trem (`gear.strut` → `contact`; sem trem, os `contact.points`) e `startStates`
+  continua definindo a configuração da cabine em cada partida. O trim usa o estabilizador se o pacote
+  publicar `surfaces.stabilizer.deg`, senão o profundor.
+
+Seleção de aeronave: `--aircraft <id>` escolhe o pacote, `--list-aircraft` lista os instalados em
+`data/aircraft/` (validando cada manifesto) e **Ctrl+A** / **Ctrl+Shift+A** trocam, durante o voo, para o
+próximo / anterior pacote instalado, na mesma partida (pista ou aproximação). A aeronave anterior
+(scripts, modelo e texturas) é descartada; um pacote que falha ao carregar é reportado no console e no
+HUD e pulado, e a aeronave atual continua voando se nenhum outro carregar.

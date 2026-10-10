@@ -14,12 +14,16 @@ public interface IAircraftCamera
     void Apply(RenderContext ctx);
 }
 
-/// <summary>External chase view: behind and above, lagging the aircraft's heading like a camera ship.</summary>
-public sealed class ChaseCamera : IAircraftCamera
+/// <summary>
+/// External chase view: behind and above, lagging the aircraft's heading like a camera ship. Distance and
+/// zoom limits scale with the aircraft (<see cref="AircraftViewGeometry"/>).
+/// </summary>
+public sealed class ChaseCamera(AircraftViewGeometry geometry) : IAircraftCamera
 {
     private Vec3d _target;
     private Vector3 _smoothedForward = -Vector3.UnitZ;
-    private float _yaw, _pitch = 0.18f, _distance = 55f;
+    private float _yaw, _pitch = 0.18f, _distance = geometry.ChaseDistance;
+    private readonly float _minDistance = 0.44f * geometry.Radius; // 12 m for a 737
     private bool _initialised;
 
     public string Name => "Chase";
@@ -42,7 +46,7 @@ public sealed class ChaseCamera : IAircraftCamera
         _pitch = Math.Clamp(_pitch + deltaPitch, -1.2f, 1.4f);
     }
 
-    public void Zoom(float factor) => _distance = Math.Clamp(_distance * factor, 12f, 2000f);
+    public void Zoom(float factor) => _distance = Math.Clamp(_distance * factor, _minDistance, 2000f);
 
     public void Apply(RenderContext ctx)
     {
@@ -58,10 +62,11 @@ public sealed class ChaseCamera : IAircraftCamera
 /// Locked external view from behind the tail: rigidly attached to the airframe, so it banks and pitches
 /// with the aircraft (the "locked spot" view). The mouse swings it around, the wheel changes distance.
 /// </summary>
-public sealed class TailCamera : IAircraftCamera
+public sealed class TailCamera(AircraftViewGeometry geometry) : IAircraftCamera
 {
     private AircraftPose _pose;
-    private float _yaw, _pitch = 0.12f, _distance = 48f;
+    private float _yaw, _pitch = 0.12f, _distance = geometry.TailDistance;
+    private readonly float _minDistance = 0.55f * geometry.Radius; // 15 m for a 737
 
     public string Name => "Tail";
 
@@ -73,7 +78,7 @@ public sealed class TailCamera : IAircraftCamera
         _pitch = Math.Clamp(_pitch + deltaPitch, -1.2f, 1.4f);
     }
 
-    public void Zoom(float factor) => _distance = Math.Clamp(_distance * factor, 15f, 600f);
+    public void Zoom(float factor) => _distance = Math.Clamp(_distance * factor, _minDistance, 600f);
 
     public void Apply(RenderContext ctx)
     {
@@ -88,7 +93,10 @@ public sealed class TailCamera : IAircraftCamera
     }
 }
 
-/// <summary>Pilot's eye view, rigidly attached to the airframe; the mouse turns the head.</summary>
+/// <summary>
+/// Pilot's eye view, rigidly attached to the airframe; the mouse turns the head. The eye point (body axes from
+/// the nose datum) comes from the package (<see cref="AircraftViewGeometry.CockpitEye"/>).
+/// </summary>
 public sealed class CockpitCamera(Vec3d eyeDatum) : IAircraftCamera
 {
     private AircraftPose _pose;
@@ -120,10 +128,10 @@ public sealed class CockpitCamera(Vec3d eyeDatum) : IAircraftCamera
     }
 }
 
-/// <summary>Free orbit around the aircraft (inspection, screenshots).</summary>
-public sealed class AircraftOrbitCamera : IAircraftCamera
+/// <summary>Free orbit around the aircraft (inspection, screenshots), starting at the aircraft's orbit distance.</summary>
+public sealed class AircraftOrbitCamera(AircraftViewGeometry geometry) : IAircraftCamera
 {
-    private readonly OrbitCamera _orbit = new() { Distance = 60, Pitch = 0.25f };
+    private readonly OrbitCamera _orbit = new() { Distance = geometry.OrbitDistance, Pitch = 0.25f };
 
     public string Name => "Orbit";
     public OrbitCamera Orbit => _orbit;
