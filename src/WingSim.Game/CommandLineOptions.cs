@@ -9,7 +9,11 @@ namespace WingSim.Game;
 /// </summary>
 public sealed class CommandLineOptions
 {
+    /// <summary>Package id (folder under <c>data/aircraft</c>); Ctrl+A cycles through the installed ones in game.</summary>
     public string Aircraft { get; private set; } = "b737-max8";
+
+    /// <summary><c>--list-aircraft</c>: print the installed packages and exit.</summary>
+    public bool ListAircraft { get; private set; }
 
     /// <summary>runway | approach | cruise</summary>
     public string Start { get; private set; } = "runway";
@@ -105,6 +109,7 @@ public sealed class CommandLineOptions
             switch (args[i])
             {
                 case "--aircraft": o.Aircraft = Next(); break;
+                case "--list-aircraft": o.ListAircraft = true; break;
                 case "--start": o.Start = Next(); break;
                 case "--camera": o.Camera = Next(); break;
                 case "--time":

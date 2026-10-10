@@ -91,8 +91,8 @@ public sealed class AircraftEntity : IDisposable
         double parking = v.TryResolve("controls.parking_brake", out var pb) ? v[pb] : 0;
         if (pb.IsValid) v[pb] = 1;
 
-        // Start with the CG at the height that puts the extended gear just on the ground.
-        double gearDepth = FlightModel.Document.Components.Count > 0 ? LowestGearBelowCg() : 3.0;
+        // Start with the CG at the height that puts this package's extended gear just on the ground.
+        double gearDepth = LowestGearBelowCg();
         var ground = FlightModel.Ground.Query(Wgs84.GeodeticToEcef(position with { Height = 0 }));
         var start = position with { Height = ground.GroundElevation + gearDepth + 0.05 };
         SetState(RigidBodyState.FromGeodetic(start, 0, 0, headingRad, Vec3d.Zero));
@@ -164,7 +164,7 @@ public sealed class AircraftEntity : IDisposable
         SetState(RigidBodyState.FromGeodetic(position, 0, alphaGuessRad, headingRad, new Vec3d(100, 0, 0)));
         SettleSystems(90);
 
-        var opts = options ?? new TrimOptions();
+        var opts = options ?? DefaultTrimOptions();
         var solver = new TrimSolver(FlightModel, v, opts);
         var condition = new TrimCondition(position, headingRad, speed, flightPathAngleRad);
         var result = solver.Solve(condition, alphaGuessRad, throttleGuess, _time);
@@ -289,16 +289,47 @@ public sealed class AircraftEntity : IDisposable
         return bus[surface];
     }
 
+    /// <summary>
+    /// Trim on the stabilizer when the package has one (how an airliner is flown), otherwise on the elevator:
+    /// the solver needs a pitch effector that exists on this aircraft.
+    /// </summary>
+    private TrimOptions DefaultTrimOptions()
+    {
+        var options = new TrimOptions();
+        bool hasStabilizer = false;
+        foreach (string name in options.StabilizerSurfaces)
+            hasStabilizer |= Instance.Variables.TryResolve(name, out _);
+        if (!hasStabilizer)
+            options.Effector = TrimPitchEffector.Elevator;
+        return options;
+    }
+
+    /// <summary>
+    /// Depth of the lowest wheel contact (extended gear) below the CG, from this package's <c>gear.strut</c>
+    /// components; an aircraft without struts (skids) rests on its <c>contact.points</c>.
+    /// </summary>
     private double LowestGearBelowCg()
     {
         double cgZ = FlightModel.Mass.Cg.Z;
-        double deepest = 0;
+        double? deepest = null;
         foreach (var e in FlightModel.Document.Components)
         {
             if (e.TryGetProperty("type", out var t) && t.GetString() == "gear.strut" && e.TryGetProperty("contact", out var c))
-                deepest = Math.Max(deepest, c[2].GetDouble() - cgZ);
+                deepest = Math.Max(deepest ?? double.MinValue, c[2].GetDouble() - cgZ);
         }
-        return deepest;
+        if (deepest is { } gear)
+            return gear;
+        foreach (var e in FlightModel.Document.Components)
+        {
+            if (!e.TryGetProperty("type", out var t) || t.GetString() != "contact.points" || !e.TryGetProperty("points", out var points))
+                continue;
+            foreach (var p in points.EnumerateArray())
+            {
+                if (p.TryGetProperty("position", out var position))
+                    deepest = Math.Max(deepest ?? double.MinValue, position[2].GetDouble() - cgZ);
+            }
+        }
+        return deepest ?? 0;
     }
 
     public void Dispose() => Instance.Dispose();
