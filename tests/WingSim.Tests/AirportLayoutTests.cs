@@ -1,0 +1,230 @@
+using WingSim.Core.Geodesy;
+using WingSim.World;
+using WingSim.World.Airports;
+
+namespace WingSim.Tests;
+
+/// <summary>
+/// Airport layout data and the aeronautical ground lights generated from it, checked against ICAO
+/// Annex 14 Vol I chapter 5 / FAA AC 150/5340-30 geometry and photometry.
+/// </summary>
+public class AirportLayoutTests
+{
+    private const double Deg = Math.PI / 180;
+    private static readonly GeodeticPosition Reference = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
+    private const double FieldElevation = 600;
+
+    private static AirportLayout Layout()
+    {
+        var runway = new Runway("09", Reference with { Height = FieldElevation }, Math.PI / 2, 3000, 45);
+        return AirportLayout.Synthesize(Reference, FieldElevation, runway);
+    }
+
+    [Fact]
+    public void CurvatureMatchesTheEllipsoid()
+    {
+        // The tangent-plane drop must match the WGS-84 surface (raised to field elevation) to a few mm.
+        var layout = Layout();
+        foreach (var (east, north) in new[] { (3000.0, 0.0), (0.0, 10_000.0), (-20_000.0, 15_000.0) })
+        {
+            var enu = new WingSim.Core.Mathematics.Vec3d(east, north, 0);
+            var geo = Wgs84.EcefToGeodetic(layout.Frame.LocalToEcef(enu));
+            double heightAbovePlaneSurface = geo.Height - FieldElevation; // the plane point lies this far above the ground
+            double drop = layout.Curvature.Drop(east, north);
+            Assert.Equal(heightAbovePlaneSurface, drop, 0.01 + 1e-5 * drop);
+        }
+        Assert.Equal(0.31, layout.Curvature.Drop(2000, 0), 0.01);
+    }
+
+    [Fact]
+    public void SynthesizedLayoutHasIcaoSeparationsAndDrawingOrder()
+    {
+        var layout = Layout();
+        Assert.Single(layout.Runways);
+        Assert.Equal("09", layout.Runways[0].Primary.Designator);
+        Assert.Equal("27", layout.Runways[0].Reciprocal.Designator);
+        Assert.Equal(27, layout.Runways[0].Reciprocal.Number);
+
+        var parallel = layout.Taxiways.Single(t => t.Role == TaxiwayRole.Parallel);
+        // Runway 09 runs east from the origin: the parallel taxiway is 182.5 m to the north (left).
+        Assert.Equal(182.5, parallel.Start.North, 1e-6);
+        Assert.Equal(3000, parallel.Length, 1e-6);
+        Assert.All(layout.Taxiways.Where(t => t.Role == TaxiwayRole.Connector), c => Assert.Equal(90, c.HoldingPosition!.Value));
+
+        for (int i = 1; i < layout.Elements.Count; i++)
+            Assert.True(layout.Elements[i - 1].Kind <= layout.Elements[i].Kind);
+
+        Assert.True(layout.TryGetPavement(new PlanPoint(1500, 0), out var e) && e.Kind == PavementKind.Runway);
+        Assert.True(layout.TryGetPavement(new PlanPoint(1500, 24), out e) && e.Kind == PavementKind.RunwayShoulder);
+        Assert.True(layout.TryGetPavement(new PlanPoint(-30, 0), out e) && e.Kind == PavementKind.BlastPad);
+        Assert.True(layout.TryGetPavement(new PlanPoint(1500, 182.5), out e) && e.Kind == PavementKind.Taxiway);
+        Assert.True(layout.TryGetPavement(new PlanPoint(1500, 182.5 + 45 + 75), out e) && e.Kind == PavementKind.Apron);
+        Assert.False(layout.TryGetPavement(new PlanPoint(1500, -100), out _));
+    }
+
+    [Fact]
+    public void GroundProviderReportsPavementFromTheLayout()
+    {
+        var layout = Layout();
+        var world = new FlatAirportWorld(Reference, FieldElevation) { Layout = layout };
+        Physics.Contact.SurfaceType At(double east, double north) =>
+            world.Query(layout.Frame.LocalToEcef(new WingSim.Core.Mathematics.Vec3d(east, north, 1))).Surface;
+        Assert.Equal(Physics.Contact.SurfaceType.Asphalt, At(1000, 0));
+        Assert.Equal(Physics.Contact.SurfaceType.Asphalt, At(1000, 182.5));
+        Assert.Equal(Physics.Contact.SurfaceType.Concrete, At(1500, 300));
+        Assert.Equal(Physics.Contact.SurfaceType.Grass, At(1000, -120));
+    }
+
+    [Fact]
+    public void RunwayEdgeLightsAreAtMost60mApartWithYellowCautionZone()
+    {
+        var layout = Layout();
+        var lights = AirportLightingGenerator.Generate(layout);
+        // Faces seen by traffic landing on 09 (beam pointing west, towards the aircraft).
+        var edge = lights.Where(l => l.Function == LightFunction.RunwayEdge && Math.Abs(l.BeamHeading - 1.5 * Math.PI) < 0.2).ToList();
+        var north = edge.Where(l => l.Position.North > 0).OrderBy(l => l.Position.East).ToList();
+        Assert.Equal(edge.Count / 2, north.Count);
+        for (int i = 1; i < north.Count; i++)
+            Assert.InRange(north[i].Position.East - north[i - 1].Position.East, 1, AirportLightingGenerator.RunwayEdgeSpacing + 1e-9);
+        Assert.All(north, l => Assert.InRange(l.Position.North, 22.5, 25.5)); // ≤ 3 m outside the edge
+        foreach (var l in north)
+            Assert.Equal(3000 - l.Position.East <= 600 ? AviationColour.Yellow : AviationColour.White, l.Colour);
+    }
+
+    [Fact]
+    public void ThresholdAndEndLightsCoverTheWidthAt3mIntervals()
+    {
+        var lights = AirportLightingGenerator.Generate(Layout());
+        var green09 = lights.Where(l => l.Function == LightFunction.Threshold && l.Position.East < 0).ToList();
+        Assert.Equal(16, green09.Count); // 45 m / 3 m + 1
+        Assert.All(green09, l => Assert.Equal(AviationColour.Green, l.Colour));
+        var red = lights.Where(l => l.Function == LightFunction.RunwayEnd && l.Position.East > 1500).ToList();
+        Assert.Equal(16, red.Count);
+        Assert.All(red, l => Assert.Equal(AviationColour.Red, l.Colour));
+    }
+
+    [Fact]
+    public void CentrelineLightsAreColourCodedTowardsTheEnd()
+    {
+        Assert.Equal(AviationColour.White, AirportLightingGenerator.CentrelineColour(1500, 100, 3000));
+        Assert.Equal(AviationColour.Red, AirportLightingGenerator.CentrelineColour(250, 16, 3000));
+        Assert.Equal(AviationColour.Red, AirportLightingGenerator.CentrelineColour(600, 40, 3000));
+        Assert.Equal(AviationColour.White, AirportLightingGenerator.CentrelineColour(615, 41, 3000));
+
+        var lights = AirportLightingGenerator.Generate(Layout());
+        var cl = lights.Where(l => l.Function == LightFunction.RunwayCentreline && Math.Abs(l.BeamHeading - 1.5 * Math.PI) < 0.1)
+            .OrderBy(l => l.Position.East).ToList();
+        Assert.Equal(200, cl.Count); // 3000 m at 15 m
+        Assert.Equal(15, cl[1].Position.East - cl[0].Position.East, 1e-9);
+        int redInCoded = cl.Count(l => 3000 - l.Position.East is > 300 and <= 900 && l.Colour == AviationColour.Red);
+        int whiteInCoded = cl.Count(l => 3000 - l.Position.East is > 300 and <= 900 && l.Colour == AviationColour.White);
+        Assert.Equal(20, redInCoded);
+        Assert.Equal(20, whiteInCoded);
+        Assert.All(cl.Where(l => 3000 - l.Position.East <= 300), l => Assert.Equal(AviationColour.Red, l.Colour));
+    }
+
+    [Fact]
+    public void TouchdownZoneHas30BarrettePairsOver900m()
+    {
+        var lights = AirportLightingGenerator.Generate(Layout());
+        var tdz09 = lights.Where(l => l.Function == LightFunction.TouchdownZone && l.Position.East < 1500).ToList();
+        Assert.Equal(30 * 2 * 3, tdz09.Count);
+        Assert.Equal(900, tdz09.Max(l => l.Position.East), 1e-6);
+        // Inner lamps 18 m apart, matching the touchdown-zone marking.
+        Assert.Equal(9, tdz09.Min(l => Math.Abs(l.Position.North)), 1e-6);
+    }
+
+    [Fact]
+    public void PapiShowsTwoWhiteTwoRedOnTheGlidePath()
+    {
+        var settings = Papi.Settings(3 * Deg);
+        double[] expectedArcMin = [210, 190, 170, 150];
+        for (int i = 0; i < 4; i++)
+            Assert.Equal(expectedArcMin[i], settings[i] / Deg * 60, 1e-9);
+
+        Assert.Equal(2, Papi.WhiteUnits(3.0 * Deg, 3 * Deg));
+        Assert.Equal(4, Papi.WhiteUnits(3.6 * Deg, 3 * Deg));
+        Assert.Equal(3, Papi.WhiteUnits(3.25 * Deg, 3 * Deg));
+        Assert.Equal(1, Papi.WhiteUnits(2.75 * Deg, 3 * Deg));
+        Assert.Equal(0, Papi.WhiteUnits(2.3 * Deg, 3 * Deg));
+        // The transition is sharp: within 3′ of arc.
+        Assert.Equal(0, Papi.WhiteFraction(settings[0] - 1.6 / 60 * Deg, settings[0]));
+        Assert.Equal(1, Papi.WhiteFraction(settings[0] + 1.6 / 60 * Deg, settings[0]));
+
+        var papi = AirportLightingGenerator.Generate(Layout()).Where(l => l.Function == LightFunction.Papi && l.Position.East < 1500)
+            .OrderBy(l => l.Position.North).ToList();
+        Assert.Equal(4, papi.Count);
+        // Left of runway 09 (north), inner unit 15 m from the edge, 9 m apart, 330 m from the threshold.
+        Assert.Equal(22.5 + 15, papi[0].Position.North, 1e-6);
+        Assert.Equal(9, papi[1].Position.North - papi[0].Position.North, 1e-6);
+        Assert.All(papi, l => Assert.Equal(330, l.Position.East, 1e-6));
+        Assert.Equal(settings[0], papi[0].PapiTransition, 1e-12); // unit A is nearest the runway
+    }
+
+    [Fact]
+    public void Alsf2HasTheFaaConfiguration()
+    {
+        var lights = AirportLightingGenerator.Generate(Layout());
+        var approach = lights.Where(l => l.Function == LightFunction.Approach).ToList();
+        var flashers = lights.Where(l => l.Function == LightFunction.SequencedFlasher).OrderBy(l => l.FlashOffset).ToList();
+        var sideRow = lights.Where(l => l.Function == LightFunction.ApproachSideRow).ToList();
+        Assert.Equal(24 * 5 + 2 * 4 + 2 * 5, approach.Count);
+        Assert.Equal(9 * 2 * 3, sideRow.Count);
+        Assert.All(sideRow, l => Assert.Equal(AviationColour.Red, l.Colour));
+        Assert.Equal(15, flashers.Count);
+        Assert.Equal(-2400 * AirportLightingGenerator.Foot, approach.Min(l => l.Position.East), 1e-6);
+        // The rabbit runs towards the threshold: the outermost flasher fires first.
+        Assert.True(flashers[0].Position.East < flashers[^1].Position.East);
+        Assert.All(flashers, f => Assert.Equal(AirportLightingGenerator.FlasherPeriod, f.FlashPeriod));
+        Assert.True(flashers[^1].FlashOffset < AirportLightingGenerator.FlasherPeriod);
+    }
+
+    [Fact]
+    public void BeamIsHalfIntensityAtItsHalfAngle()
+    {
+        var l = new AirportLight(default, 0, LightFunction.Approach, AviationColour.White, 1000, 0, 5 * Deg, 10 * Deg, 6 * Deg);
+        Assert.Equal(1000, l.IntensityToward(0, 5 * Deg), 1e-9);
+        Assert.Equal(500, l.IntensityToward(10 * Deg, 5 * Deg), 1e-6);
+        Assert.Equal(500, l.IntensityToward(0, -1 * Deg), 1e-6);
+        Assert.Equal(500, l.IntensityToward(2 * Math.PI - 10 * Deg, 5 * Deg), 1e-6); // wraps through north
+    }
+
+    [Fact]
+    public void ApproachLightsAreVisibleFrom10NmAtNight()
+    {
+        // Allard's law: E = I·T^d / d², visible when E exceeds the night illuminance threshold
+        // (ICAO Annex 14 Att. A §14 / Doc 9328: E_t ≈ 8×10⁻⁷ lux at night). Meteorological visibility 40 km
+        // (the renderer's default haze, σ = 3.912 / V), night brightness step, on the 3° glide path.
+        var layout = Layout();
+        var alsOuter = AirportLightingGenerator.Generate(layout)
+            .Where(l => l.Function == LightFunction.Approach).OrderBy(l => l.Position.East).First();
+        double d = 18_520 - 731;
+        double elevation = Math.Atan2(18_520 * Math.Tan(3 * Deg), d);
+        double brightness = AirportLightingControl.Brightness(AirportLightingMode.Automatic, -20 * Deg);
+        double illuminance = alsOuter.IntensityToward(alsOuter.BeamHeading, elevation) * brightness * Math.Exp(-3.912 / 40_000 * d) / (d * d);
+        Assert.True(illuminance > 8e-7, $"E = {illuminance:E2} lux");
+
+        Assert.Equal(0, AirportLightingControl.Brightness(AirportLightingMode.Automatic, 30 * Deg));
+        Assert.Equal(1, AirportLightingControl.Brightness(AirportLightingMode.On, 30 * Deg));
+        Assert.Equal(0, AirportLightingControl.Brightness(AirportLightingMode.Off, -30 * Deg));
+    }
+
+    [Fact]
+    public void TaxiwayLightsStayOffOtherPavementAndCodeTheRunwayStrip()
+    {
+        var layout = Layout();
+        var lights = AirportLightingGenerator.Generate(layout);
+        var centre = lights.Where(l => l.Function == LightFunction.TaxiwayCentreline).ToList();
+        Assert.DoesNotContain(centre, l => layout.Runways.Count > 0 && Math.Abs(l.Position.North) < 22.5 && l.Position.East is > 0 and < 3000);
+        Assert.Contains(centre, l => l.Colour == AviationColour.Yellow);
+        var edges = lights.Where(l => l.Function == LightFunction.TaxiwayEdge).ToList();
+        Assert.All(edges, l => Assert.Equal(AviationColour.Blue, l.Colour));
+        // No blue edge light inside another taxiway (connector mouths stay clear).
+        foreach (var l in edges)
+        {
+            int inside = layout.Elements.Count(e => e.Kind == PavementKind.Taxiway && e.Contains(l.Position));
+            Assert.Equal(0, inside);
+        }
+        Assert.Equal(4 * 2, lights.Count(l => l.Function == LightFunction.RunwayGuard)); // a pair at each connector
+    }
+}

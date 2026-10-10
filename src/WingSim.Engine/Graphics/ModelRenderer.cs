@@ -63,7 +63,7 @@ public sealed class ModelRenderer
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _static, _skinned, _glassStatic, _glassSkinned, _shadowStatic, _shadowSkinned;
-    private readonly EffectParameter _gridAmount, _gridOrigin, _shadowFactor;
+    private readonly EffectParameter _shadowFactor;
     private readonly EffectParameter _world, _viewProj, _bones, _baseColor, _metallic, _roughness, _emissive;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
 
@@ -79,8 +79,6 @@ public sealed class ModelRenderer
         _shadowStatic = modelEffect.Techniques["ShadowStatic"];
         _shadowSkinned = modelEffect.Techniques["ShadowSkinned"];
         var p = modelEffect.Parameters;
-        _gridAmount = p["GridAmount"];
-        _gridOrigin = p["GridOrigin"];
         _shadowFactor = p["ShadowFactor"];
         _world = p["World"];
         _viewProj = p["ViewProj"];
@@ -97,7 +95,6 @@ public sealed class ModelRenderer
         _viewProj.SetValue(ctx.ViewProjection);
         _uniforms.Apply(ctx);
         _shadowFactor.SetValue(ctx.ShadowFactor);
-        _gridAmount.SetValue(0f);
     }
 
     /// <summary>Opaque primitives of <paramref name="instance"/> (model → camera-relative render space).</summary>
@@ -170,14 +167,7 @@ public sealed class ModelRenderer
         _device.DepthStencilState = DepthStencilState.Default;
     }
 
-    /// <summary>Procedural ground detail for the next <see cref="DrawPrimitive"/> calls (0 disables).</summary>
-    public void SetGroundDetail(float amount, Vector3 origin)
-    {
-        _gridAmount.SetValue(amount);
-        _gridOrigin.SetValue(origin);
-    }
-
-    /// <summary>Draws a single static opaque primitive set (ground, debug meshes) with an explicit material.</summary>
+    /// <summary>Draws a single static opaque primitive set (debug meshes) with an explicit material.</summary>
     public void DrawPrimitive(VertexBuffer vertices, IndexBuffer indices, int primitiveCount, Matrix world, ModelMaterial material)
     {
         _device.BlendState = BlendState.Opaque;

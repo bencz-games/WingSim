@@ -42,6 +42,9 @@ public sealed class CommandLineOptions
     /// <summary>Seed of the procedural cloud weather map.</summary>
     public int CloudSeed { get; private set; } = 1;
 
+    /// <summary>Aerodrome lighting panel: automatic (dusk to dawn), or forced on/off (<c>--airport-lights on</c>).</summary>
+    public WingSim.World.Airports.AirportLightingMode AirportLighting { get; private set; }
+
     /// <summary>Hide the debug HUD (clean screenshots).</summary>
     public bool NoHud { get; private set; }
 
@@ -89,6 +92,14 @@ public sealed class CommandLineOptions
                     break;
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
+                case "--airport-lights":
+                    o.AirportLighting = Next().ToLowerInvariant() switch
+                    {
+                        "on" => WingSim.World.Airports.AirportLightingMode.On,
+                        "off" => WingSim.World.Airports.AirportLightingMode.Off,
+                        _ => WingSim.World.Airports.AirportLightingMode.Automatic,
+                    };
+                    break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

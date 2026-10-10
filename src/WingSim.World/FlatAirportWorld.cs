@@ -1,6 +1,7 @@
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Physics.Contact;
+using WingSim.World.Airports;
 
 namespace WingSim.World;
 
@@ -49,6 +50,12 @@ public sealed class FlatAirportWorld : IGroundProvider
 
     /// <summary>Ground slope as rise over run along the steepest direction (0 = level).</summary>
     public double Slope => Math.Sqrt(_gradEast * _gradEast + _gradNorth * _gradNorth);
+
+    /// <summary>
+    /// Full aerodrome layout (taxiways, aprons, shoulders). When set, surface types come from its paved
+    /// elements (concrete aprons, asphalt elsewhere); without it only the runways are paved.
+    /// </summary>
+    public AirportLayout? Layout { get; set; }
 
     public void AddRunway(Runway runway) =>
         _runways.Add((runway, new LocalTangentFrame(runway.Threshold with { Height = FieldElevation })));
@@ -104,6 +111,13 @@ public sealed class FlatAirportWorld : IGroundProvider
 
     private SurfaceType SurfaceAt(Vec3d pointEcef)
     {
+        if (Layout is { } layout)
+        {
+            var enu = layout.Frame.EcefToLocal(pointEcef);
+            if (!layout.TryGetPavement(new PlanPoint(enu.X, enu.Y), out var element))
+                return SurfaceType.Grass;
+            return element.Kind == PavementKind.Apron ? SurfaceType.Concrete : SurfaceType.Asphalt;
+        }
         foreach (var (runway, frame) in _runways)
         {
             var (along, across) = AlongAcross(runway, frame, pointEcef);

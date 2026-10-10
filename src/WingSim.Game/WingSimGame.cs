@@ -11,16 +11,20 @@ using WingSim.Core.Units;
 using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
+using WingSim.Engine.Graphics.Airport;
 using WingSim.Engine.Graphics.Clouds;
 using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Graphics.Post;
+using WingSim.Engine.Graphics.Terrain;
 using WingSim.Engine.Input;
 using WingSim.Engine.UI;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Celestial;
+using WingSim.Environment.Surface;
 using WingSim.Environment.Weather;
 using WingSim.Simulation;
 using WingSim.World;
+using WingSim.World.Airports;
 
 namespace WingSim.Game;
 
@@ -53,8 +57,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private SkyLighting _skyLighting = null!;
     private DateTime _utc;
     private Matrix _modelToRender, _shadowMatrix;
-    private GroundPlane _ground = null!;
-    private RunwayRenderer _runwayRenderer = null!;
+    private GroundRenderer _ground = null!;
+    private AirportLightRenderer _airportLights = null!;
+    private AirportLightingMode _airportLighting;
     private DebugHud _hud = null!;
     private FlightDataHud _flightHud = null!;
     private FlightInput _input = null!;
@@ -97,6 +102,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _world = new FlatAirportWorld(AirportReference, FieldElevation);
         _runway = new Runway("09", AirportReference with { Height = FieldElevation }, Math.PI / 2, 3000, 45);
         _world.AddRunway(_runway);
+        _world.Layout = AirportLayout.Synthesize(AirportReference, FieldElevation, _runway);
         _space = new RenderSpace(_world.Frame);
 
         var package = AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", _options.Aircraft));
@@ -118,8 +124,14 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         // Local mean solar time → UTC (longitude / 15° per hour), on today's date.
         double utcHours = _options.TimeOfDay - AirportReference.LongitudeDegrees / 15.0;
         _utc = DateTime.UtcNow.Date.AddHours(utcHours);
-        _ground = new GroundPlane(GraphicsDevice, 60_000f);
-        _runwayRenderer = new RunwayRenderer(GraphicsDevice, _runway, _world.Frame);
+        // Ground and airport (workstream R3): terrain, pavements and aeronautical lights from the layout.
+        var layout = _world.Layout;
+        var planOrigin = _space.ToRender(layout.Frame.OriginEcef);
+        _ground = new GroundRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Ground"),
+            name => Content.Load<Texture2D>("Textures/Ground/" + name), layout, planOrigin);
+        _airportLights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
+            AirportLightingGenerator.Generate(layout), planOrigin);
+        _airportLighting = _options.AirportLighting;
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _flightHud = new FlightDataHud(_aircraft.Instance.Variables);
         _input = new FlightInput(_aircraft.Instance.Variables);
@@ -201,7 +213,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _aircraft.Dispose();
         _model.Dispose();
         _ground.Dispose();
-        _runwayRenderer.Dispose();
+        _airportLights.Dispose();
         _hud.Dispose();
         _skyLighting.Dispose();
         _frame.Dispose();
@@ -224,6 +236,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             if (_input.Pressed(keyboard, Keys.R)) StartAt(keyboard.IsKeyDown(Keys.LeftShift) ? "approach" : "runway");
             if (_input.Pressed(keyboard, Keys.T)) _utc = _utc.AddMinutes(keyboard.IsKeyDown(Keys.LeftShift) ? -30 : 30);
             if (_input.Pressed(keyboard, Keys.F12)) SaveScreenshot(Path.Combine("screenshots", $"wingsim-{DateTime.Now:yyyyMMdd-HHmmss}.png"));
+            if (_input.Pressed(keyboard, Keys.L)) _airportLighting = (AirportLightingMode)(((int)_airportLighting + 1) % 3);
             if (_input.Pressed(keyboard, Keys.F3)) _frame.Settings.Fxaa = !_frame.Settings.Fxaa;
             if (_input.Pressed(keyboard, Keys.F9)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
             if (_input.Pressed(keyboard, Keys.F10))
@@ -286,7 +299,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                          * Matrix.CreateTranslation(new Vector3((float)-cg.X, (float)-cg.Y, (float)-cg.Z))
                          * _pose.BodyToRender
                          * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
-        float groundY = _render.Relative(new Vec3d(0, 0.08, 0)).Y;
+        float groundY = (float)(_ground.SurfaceY(_pose.CgRender) + 0.08 - _render.CameraPosition.Y); // curved ground below the aircraft
         _shadowMatrix = Matrix.CreateShadow(_render.SunDirection, new Plane(Vector3.Up, -groundY));
 
         // Lens ghosts belong to cameras, not to the pilot's eye.
@@ -322,14 +335,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// <inheritdoc />
     public void DrawOpaque(RenderContext ctx)
     {
-        // Ground: world-anchored detail pattern; origin passed modulo the pattern period (double → float).
-        var cp = ctx.CameraPosition;
-        var gridOrigin = new Vector3((float)(cp.X % 1000.0), 0, (float)(cp.Z % 1000.0));
-        _modelRenderer.SetGroundDetail(1f, gridOrigin);
-        _ground.Draw(_modelRenderer, ctx.Relative(new Vec3d(cp.X, 0, cp.Z)));
-        _modelRenderer.SetGroundDetail(0.35f, gridOrigin);
-        _runwayRenderer.Draw(_modelRenderer, ctx);
-        _modelRenderer.SetGroundDetail(0f, Vector3.Zero);
+        _ground.Wetness = RunwayWetness();
+        _ground.Draw(ctx);
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
     }
 
@@ -338,6 +345,26 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     {
         if (ctx.SunDirection.Y > 0.01f)
             _modelRenderer.DrawShadow(_instance, _modelToRender, _shadowMatrix);
+
+        // Aeronautical lights after the opaque scene is complete (they test occlusion against its linear
+        // depth) and before the clouds, which dim them.
+        float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
+        _airportLights.Draw(ctx, _frame.Targets, brightness);
+    }
+
+    /// <summary>Visual wetness of the pavements from the reported runway contaminant (0 dry … 1 flooded).</summary>
+    private float RunwayWetness()
+    {
+        var bus = _aircraft.Instance.Variables;
+        if (!bus.TryResolve("weather.runway_contaminant", out var handle))
+            return 0f;
+        return (RunwayContaminant)(int)bus[handle] switch
+        {
+            RunwayContaminant.Wet or RunwayContaminant.SlipperyWet => 0.5f,
+            RunwayContaminant.StandingWater => 1f,
+            RunwayContaminant.Slush => 0.8f,
+            _ => 0f,
+        };
     }
 
     /// <inheritdoc />
@@ -350,7 +377,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         double localHours = (_utc.TimeOfDay.TotalHours + AirportReference.LongitudeDegrees / 15.0 + 24) % 24;
         t.Append(CultureInfo.InvariantCulture, $"Local time {(int)localHours:00}:{(int)(localHours % 1 * 60):00} (T/Shift+T +/-30 min)   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
-        t.Append(CultureInfo.InvariantCulture, $"F3 FXAA {(_frame.Settings.Fxaa ? "on" : "off")}  F9 EV view  F10 {_frame.Settings.Tonemapper}\n");
+        t.Append(CultureInfo.InvariantCulture, $"F3 FXAA {(_frame.Settings.Fxaa ? "on" : "off")}  F9 EV view  F10 {_frame.Settings.Tonemapper}  L airport lights {_airportLighting}\n");
         t.Append(FlightInput.Help).Append("\n\n");
         _flightHud.Compose(t);
         _hud.Draw(new Vector2(16, 12));
