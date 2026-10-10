@@ -14,7 +14,7 @@ public sealed class FlightDataHud
     private readonly (string Name, VarHandle Handle)[] _damage;
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
     private readonly VarHandle _n1a, _n1b, _thrA, _thrB, _ffA, _ffB, _flapLever, _flap, _slat, _gearPos, _sb, _trim;
-    private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN;
+    private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall;
 
     private static readonly string[] FlapNames = ["UP", "1", "2", "5", "10", "15", "25", "30", "40"];
 
@@ -34,6 +34,8 @@ public sealed class FlightDataHud
         _parking = R("controls.parking_brake"); _brake = R("controls.brakes.left");
         _fuel = R("fuel.total_kg"); _mass = R("mass.total_kg"); _crash = R("damage.crashed");
         _wowL = R("gear.main.L.wow"); _wowR = R("gear.main.R.wow"); _wowN = R("gear.nose.wow");
+        // Optional: packages without a stall warning system simply don't publish it.
+        _stall = bus.TryResolve("warnings.stall", out var stall) ? stall : VarHandle.Invalid;
         _damage = bus.Variables.Where(v => v.Name.StartsWith("damage.", StringComparison.Ordinal) && v.Name != "damage.crashed" && v.Unit == "bool")
             .Select(v => (v.Name["damage.".Length..].ToUpperInvariant(), bus.Resolve(v.Name))).ToArray();
     }
@@ -60,6 +62,8 @@ public sealed class FlightDataHud
         else if (_bus[_brake] > 0.5) t.Append("   BRAKES");
         t.Append('\n');
 
+        if (_stall.IsValid && _bus[_stall] >= 0.5)
+            t.Append(">> STALL - STICK SHAKER - release back pressure <<\n");
         if (_bus[_parking] >= 0.5 && Math.Max(_bus[_n1a], _bus[_n1b]) > 40)
             t.Append(">> PARKING BRAKE SET - press . (period) to release <<\n");
 
