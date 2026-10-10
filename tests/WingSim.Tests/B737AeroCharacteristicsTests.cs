@@ -105,24 +105,31 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
 
         probe.QuasiSteady = false;
         const double rate = 2.0; // deg/s
-        double up14 = 0, down14 = 0;
+        double up14 = 0, down14 = 0, up16 = 0, down16 = 0;
         double alpha = 0;
         for (int i = 0; alpha <= 20; i++)
         {
             alpha = i * rate * SimHarness.Dt;
             var c = probe.Evaluate(alpha * MathUtil.DegToRad - probe.Alpha);
             if (Math.Abs(alpha - 14) < 0.5 * rate * SimHarness.Dt) up14 = c.Lift;
+            if (Math.Abs(alpha - 16) < 0.5 * rate * SimHarness.Dt) up16 = c.Lift;
         }
         for (int i = 0; alpha >= 10; i++)
         {
             alpha = 20 - i * rate * SimHarness.Dt;
             var c = probe.Evaluate(alpha * MathUtil.DegToRad - probe.Alpha);
             if (Math.Abs(alpha - 14) < 0.5 * rate * SimHarness.Dt) down14 = c.Lift;
+            if (Math.Abs(alpha - 16) < 0.5 * rate * SimHarness.Dt) down16 = c.Lift;
         }
-        output.WriteLine($"static CLmax {clMax:0.000} at α {alphaAtMax:0.0}°; at α 14°: CL up {up14:0.000}, down {down14:0.000} ({(1 - down14 / up14) * 100:0}% lower)");
+        output.WriteLine($"static CLmax {clMax:0.000} at α {alphaAtMax:0.0}°; at α 14°: CL up {up14:0.000}, down {down14:0.000} ({(1 - down14 / up14) * 100:0}% lower); " +
+                         $"at α 16°: up {up16:0.000}, down {down16:0.000} ({(1 - down16 / up16) * 100:0}% lower)");
         Assert.InRange(clMax, 1.15, 1.40);
         Assert.InRange(alphaAtMax, 11, 17);
-        Assert.True(down14 < 0.85 * up14, "reattachment must lag the separation");
+        // Static hysteresis loops of transport configurations (NASA GTM, Murch & Foster 2007) open in the
+        // post-stall region: 10–20 % lower CL on the way back down, a few degrees past CLmax. A loop that
+        // already opens at CLmax makes the stall/recovery cycle violent (the owner's "seesaw").
+        Assert.True(down16 < 0.92 * up16, "reattachment must lag the separation past the stall");
+        Assert.True(down14 > 0.85 * up14, "no large loop right at CLmax");
     }
 
     /// <summary>
