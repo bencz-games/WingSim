@@ -26,6 +26,7 @@ data/aircraft/b737-max8/
 ├── flight_model.json     componentes físicos: massa, superfícies aero, motores, trem, estrutura
 ├── variables.json        variáveis próprias do pacote (além das padrão)
 ├── animations.json       ligação nó/clip ← expressão de variáveis
+├── lights.json           (opcional) luzes externas: posição, cor, candelas, distribuição, flash (seção 7)
 ├── scripts/*.cs          sistemas: flaps, hidráulica, elétrica, FBW, autopiloto…
 ├── sounds/  panels/  liveries/
 └── CREDITS.md
@@ -205,3 +206,78 @@ Regras:
 Cena de teste: `python3 -I tools/materials/make_pom_demo.py` gera um piso de pavers com
 `_albedo/_h/_n/_r/_ao` e `materials.json`; veja com
 `dotnet run --project src/WingSim.Game -- --model assets/test/pom-demo/work/scene.glb --orbit 150,35,7`.
+
+## 7. Luzes externas (`lights.json`)
+
+Opcional, declarado no manifesto (`"lights": "lights.json"`). Cada luz é uma fonte fotométrica: o
+renderer desenha a própria lâmpada (um sprite HDR com o brilho físico I·T/d², que vira ofuscamento no
+bloom) e a usa para iluminar a fuselagem, as asas e a pista (orçamento de 12 luzes em `ShadeSurface`,
+as mais importantes do quadro). Nada disso é específico do 737: é só dado.
+
+```jsonc
+{
+  "lights": [
+    {
+      "name": "nav.red",              // único
+      "type": "point",                // point (tabelas), spot (feixe) ou flash (pontual piscante)
+      "var": "lights.nav",            // variável que liga: 0 desligada, 1 intensidade total (entre = dimmer)
+      "position": [16.90, 23.23, 0.24], // espaço do modelo, eixos do Blender: +X asa esquerda, +Y para trás, +Z para cima (m)
+      "direction": [0, -1, 0],        // eixo óptico (az/el 0 das tabelas); padrão: para frente
+      "up": [0, 0, 1],                // "cima" do referencial da luz; padrão: +Z
+      "node": "wing_L_11",            // (opcional) nó/bone que a luz acompanha: trem, flape, asa flexível
+      "color": "aviation-red",        // aviation-red | aviation-green | aviation-white | white
+      "cct": 5000,                    // (white/aviation-white) temperatura de cor, K
+      "chromaticity": [0.70, 0.299],  // (opcional) xy CIE 1931, sobrepõe "color"
+      "intensity": 80,                // candelas de pico (pico instantâneo para flash)
+      "radius": 0.03,                 // raio da lente, m: tamanho aparente de perto e luminância
+      // Distribuição tabelada (point/flash): [ângulo °, fator], linear entre pontos, 0 fora da tabela.
+      "horizontal": [[-110, 0.12], [-10, 0.75], [0, 1], [10, 0.12]], // azimute, positivo à direita da luz
+      "vertical": [[-90, 0.08], [0, 1], [90, 0.08]],                 // elevação, positiva para cima
+      // ou um feixe simétrico (spot): núcleo + espalhamento, cortado pela carcaça
+      "beam": { "fwhm": 11, "spill": 0.01, "spillFwhm": 30, "cutoff": 60 },
+      // flash: pulsos por minuto, duração (s), quantidade por ciclo, intervalo, fase (fração do ciclo), rampa
+      "flash": { "perMinute": 50, "pulse": 0.08, "count": 1, "gap": 0.1, "phase": 0, "rise": 0.005 },
+      // lente que brilha: pela chave wingsim_light do material (extras do glTF) ou pelo nome do material
+      "lens": { "light": "nav_left", "node": "wing_L" },
+      // "sombra" barata: superfícies atrás deste plano não recebem a luz (a superfície onde a lâmpada
+      // está montada, a asa que ela ilumina por cima); a câmera atrás dele não vê a lâmpada
+      "shadowPlane": { "point": [0, 38, 0], "normal": [1, 0, 0] }
+    }
+  ]
+}
+```
+
+Regras e unidades:
+
+- **Cores aeronáuticas** (FAR 25.1397 / SAE AS8037): vermelho, verde e branco são regiões do
+  diagrama CIE; os presets ficam dentro delas (testado). Vermelho e verde aeronáuticos estão fora do
+  gamut sRGB e são recortados mantendo a luminância.
+- **Intensidade e distribuição:** luzes de posição e anticolisão seguem os mínimos da FAR 25.1391/1393
+  (40/30/5 cd por setor, fatores verticais), os limites de sobreposição da 25.1389(b)(3) e a 25.1401
+  (anticolisão: 40–100 flashes/min, intensidade efetiva ≥ 400 cd em 360° até ±75°, Blondel–Rey
+  Ie = ∫I dt / (0,2 + t₂ − t₁)). `tests/WingSim.Tests/ExteriorLightTests.cs` verifica o pacote do 737
+  contra essas tabelas; um pacote novo pode copiar o teste. Pouso, táxi, turnoff, logo e asa usam dados
+  de lâmpadas reais (pouso LED ≈ 400 kcd com feixe de 11°).
+- **Flash:** o nível é a média exata do pulso no intervalo do quadro, então um flash de xenônio de 1 ms
+  aparece num quadro com toda a energia, a qualquer taxa de quadros.
+- **Interlocks** ficam em scripts: o 737 alimenta a luz de táxi por `lights.taxi.lamp`
+  (`scripts/ExteriorLights.cs`: interruptor E trem do nariz baixado e travado).
+- **Lentes com `wingsim_light`:** materiais do glb com a chave `wingsim_light` nos extras (o pipeline do
+  Blender marca `nav_left`, `nav_right`, `nav_tail`, `beacon`) têm o emissive *controlado pelas luzes*:
+  o brilho autorado (emissive do material) vira o aspecto "ligada" e é multiplicado pelo interruptor e
+  pelo flash; com a luz desligada a lente fica apagada. Lentes referenciadas por `material` (sem a chave)
+  somam o brilho ao emissive próprio. Em ambos os casos soma-se a luminância da lâmpada vista da câmera,
+  I(θ) / (π r²). `node` restringe a um nó (o mesmo material nas duas pontas de asa); sem `node`, vale para
+  todos os nós que usam o material.
+- **Interruptores padrão** (`WingSim.Simulation.ExteriorLightSwitches`): `lights.nav`, `lights.strobe`,
+  `lights.beacon`, `lights.landing.L/R`, `lights.turnoff.L/R`, `lights.taxi`, `lights.logo`,
+  `lights.wing`. O pacote declara os que tem em `variables.json`; o teclado (L pouso, Shift+L todas,
+  N navegação, Shift+N strobe, K beacon, J táxi, U turnoff, O logo, I asa) e os presets de início
+  (pista/aproximação: tudo de decolagem ligado; cruzeiro: navegação, strobe e beacon) ignoram os
+  ausentes.
+- Nós, materiais de lente e variáveis inexistentes: as variáveis são validadas na carga (erro); nós e
+  lentes ausentes geram aviso no console.
+
+Para conferir: `--time 23:00 --orbit 30,10,40`; `--set lights.landing.L=0,...` liga/desliga;
+`--lights-clock 0.03` fixa o instante do flash numa captura (`--date 2026-10-10` = lua nova);
+`--lighting nolocal` desliga a iluminação local (só os sprites).

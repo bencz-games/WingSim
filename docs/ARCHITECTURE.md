@@ -99,7 +99,18 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   upsampling bilateral; afeta só a luz indireta (multi-bounce no difuso, oclusão especular de Lagarde),
   combinado com o AO do material (`Surface.Occlusion`).
 
-`--lighting noshadows,noibl,noao` desliga partes (comparações e custo por recurso);
+- **Luzes locais e noite:** as luzes externas do pacote (`lights.json`, ver AIRCRAFT_PACKAGES §7) chegam
+  ao `FrameRenderer.Lights` a cada quadro. `LocalLightBudget` escolhe 12 (fluxo / (d² + 40²)) para
+  `ShadeSurface` (lobo duplo, inverso do quadrado, plano de sombra por luz; ≈1,4 ms numa GTX 1050 Ti a
+  1600×900 com as 12); todas viram sprites HDR (`Lights.fx`) com extinção por névoa e Rayleigh. O céu
+  noturno sem lua tem 2,5e-4 cd/m² no zênite (21,6 mag/arcsec²), mais claro no horizonte (van Rhijn +
+  extinção, Krisciunas & Schaefer 1991), ≈1,1e-3 lux no chão. A exposição automática mede até EV100
+  −7,5 (olho adaptado ao escuro; com a compensação noturna de −2,5 EV a exposição aplicada fica em −5);
+  à noite, o medidor dá meio peso ao que passa 4 EV acima da adaptação (a poça do farol de pouso e os
+  flashes ofuscam em vez de escurecer o resto). O deslocamento de Purkinje é por pixel: lâmpadas e a
+  pista iluminada mantêm a cor, o chão sob as estrelas fica azulado e sem cor.
+
+`--lighting noshadows,noibl,noao,nolocal` desliga partes (comparações e custo por recurso);
 `--lighting debug-ao|debug-visibility|debug-environment` mostra um termo isolado.
 
 ## Asa flexível (aeroelasticidade)

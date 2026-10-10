@@ -280,20 +280,27 @@ public sealed class ModelRenderer : IDisposable
     }
 
     /// <summary>
-    /// Lens glow: adds the luminance of a lit lamp to this primitive's emissive, and restores the
-    /// material's own value on the next primitive that shares the (cached) material.
+    /// Lens glow: adds the luminance of a lit lamp to this primitive's emissive (or replaces the authored
+    /// glow of a light-keyed lens), and restores the material's own value on the next primitive that
+    /// shares the (cached) material.
     /// </summary>
     private void ApplyEmissiveAddition(EmissiveAddition[] additions, int node, int materialIndex, ModelMaterial material)
     {
         var extra = Vector3.Zero;
+        bool match = false, replace = false;
         for (int i = 0; i < additions.Length; i++)
         {
-            if (additions[i].Node == node && additions[i].Material == materialIndex)
-                extra += additions[i].Luminance;
+            ref readonly var a = ref additions[i];
+            if ((a.Node == node || a.Node < 0) && a.Material == materialIndex)
+            {
+                extra += a.Luminance;
+                match = true;
+                replace |= a.Replace;
+            }
         }
-        if (extra != Vector3.Zero)
+        if (match && (replace || extra != Vector3.Zero))
         {
-            _emissive.SetValue(material.Emissive + extra);
+            _emissive.SetValue(replace ? extra : material.Emissive + extra);
             _emissiveAdded = true;
         }
         else if (_emissiveAdded)

@@ -129,11 +129,19 @@ public sealed class FlashDefinition
     public double Rise { get; set; }
 }
 
-/// <summary>A lens primitive: the glTF material of a mesh on a glTF node (both must match).</summary>
+/// <summary>
+/// A lens primitive, found by <see cref="Light"/> (the <c>wingsim_light</c> key in the glTF material's
+/// extras; the light then owns the authored emissive, which goes dark when the light is off) or by
+/// <see cref="Material"/> name (the lamp's glow is added to the material's own emissive).
+/// </summary>
 public sealed class LensDefinition
 {
-    public string Material { get; set; } = "";
+    /// <summary>glTF material extras <c>wingsim_light</c> value, e.g. <c>nav_left</c>, <c>nav_tail</c>, <c>beacon</c>.</summary>
+    public string? Light { get; set; }
 
-    /// <summary>Node whose mesh holds the lens primitive (defaults to the light's <see cref="LightDefinition.Node"/>).</summary>
+    /// <summary>glTF material name (when the material carries no <c>wingsim_light</c> key).</summary>
+    public string? Material { get; set; }
+
+    /// <summary>Node whose mesh holds the lens primitive; omitted = every node using the material.</summary>
     public string? Node { get; set; }
 }

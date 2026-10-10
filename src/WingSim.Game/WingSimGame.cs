@@ -334,7 +334,15 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         // Exterior lights (sprites + surface lighting) for this frame's pose.
         _frame.Lights.Clear();
         _lightsClock += dt;
-        _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, dt);
+        double lightsWindow = dt;
+        if (_options is { ScreenshotPath: not null, LightsClock: { } shotClock })
+        {
+            // Screenshot of a given flash instant: the last frame lands exactly on --lights-clock; earlier
+            // frames (the exposure snap among them) step back 0.35 s at a time, between flashes.
+            _lightsClock = shotClock - (_options.ScreenshotFrames - 1 - _frames) * 0.35;
+            lightsWindow = 1.0 / 60;
+        }
+        _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
         _frame.Render(_render, this, dt);
 
         _frameMs = _frameTimer.Elapsed.TotalMilliseconds;

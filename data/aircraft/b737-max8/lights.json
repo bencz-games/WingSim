@@ -8,8 +8,8 @@
 {
   "lights": [
     // ---- Position lights (POSITION switch, STEADY) --------------------------------------------------
-    // Forward red/green: leading edge of the wingtips (lens glass_383838 on wing_L/wing_R, weighted to
-    // bone wing_*_11). FAR 25.1391 minimums 40/30/5 cd in 0–10/10–20/20–110°, overlap limits 25.1389(b)(3).
+    // Forward red/green: leading edge of the wingtips (lens materials keyed nav_left/nav_right), mounted on
+    // bone wing_*_11. FAR 25.1391 minimums 40/30/5 cd in 0–10/10–20/20–110°, overlap limits 25.1389(b)(3).
     {
       "name": "nav.red", "type": "point", "var": "lights.nav",
       "position": [16.90, 23.23, 0.24], "direction": [0, -1, 0], "node": "wing_L_11",
@@ -18,7 +18,7 @@
                      [9.5, 0.55], [10, 0.12], [19.5, 0.1], [20, 0.012], [30, 0], [180, 0]],
       "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
                    [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]],
-      "lens": { "material": "glass_383838", "node": "wing_L" }
+      "lens": { "light": "nav_left" }
     },
     {
       "name": "nav.green", "type": "point", "var": "lights.nav",
@@ -28,9 +28,9 @@
                      [21, 0.42], [40, 0.2], [90, 0.12], [112, 0.09], [121, 0], [180, 0]],
       "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
                    [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]],
-      "lens": { "material": "glass_383838", "node": "wing_R" }
+      "lens": { "light": "nav_right" }
     },
-    // Rear white: the 737 carries it on the trailing edge of each wingtip (lens lens_fff0ad, bone
+    // Rear white: the 737 carries it on the trailing edge of each wingtip (lens wingsim_light nav_tail, bone
     // wing_*_10); together they cover the 140° aft dihedral with ≥ 20 cd (FAR 25.1391(c)).
     {
       "name": "nav.white.L", "type": "point", "var": "lights.nav",
@@ -40,7 +40,7 @@
                      [90, 0.03], [100, 0], [180, 0]],
       "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
                    [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]],
-      "lens": { "material": "lens_fff0ad", "node": "wing_L" }
+      "lens": { "light": "nav_tail", "node": "wing_L" }
     },
     {
       "name": "nav.white.R", "type": "point", "var": "lights.nav",
@@ -50,11 +50,11 @@
                      [0, 1], [25, 0.7], [40, 0], [180, 0]],
       "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
                    [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]],
-      "lens": { "material": "lens_fff0ad", "node": "wing_R" }
+      "lens": { "light": "nav_tail", "node": "wing_R" }
     },
 
     // ---- Anti-collision: red beacons (ANTI COLLISION switch) ------------------------------------------
-    // Upper beacon on the crown above the wing box (red lens paint_990000 at station x = 15.43 m), lower
+    // Upper beacon on the crown above the wing box (red lens wingsim_light beacon at station x = 15.43 m), lower
     // beacon on the belly fairing below it; they alternate. LED, 45 flashes/min, effective ≈ 700 cd.
     // The fuselage skin they sit on is their shadow plane (no light into the other hemisphere).
     {
@@ -62,7 +62,7 @@
       "position": [0, 15.43, 1.72], "color": "aviation-red", "intensity": 2500, "radius": 0.07,
       "vertical": [[-90, 0], [-12, 0], [-6, 0.6], [0, 1], [5, 1], [10, 0.7], [20, 0.35], [30, 0.25], [75, 0.15], [90, 0.15]],
       "flash": { "perMinute": 45, "pulse": 0.12, "rise": 0.03, "phase": 0 },
-      "lens": { "material": "paint_990000", "node": "fuselage" },
+      "lens": { "light": "beacon" },
       "shadowPlane": { "point": [0, 15.43, 1.62], "normal": [0, 0, 1] }
     },
     {
@@ -75,38 +75,38 @@
 
     // ---- Anti-collision: white strobes (POSITION switch, STROBE & STEADY) ----------------------------
     // In the wingtip leading-edge housings with the red/green lights, and on top of the tail cone above
-    // the APU exhaust. Single flash, all three together, 50/min; 50 ms LED pulse, effective ≈ 1 100 cd.
+    // the APU exhaust. Single flash, all three together, 50/min; 80 ms LED pulse of 3 kcd, effective ≈ 800 cd.
     {
       "name": "strobe.L", "type": "flash", "var": "lights.strobe",
       "position": [16.95, 23.24, 0.25], "direction": [0, -1, 0], "node": "wing_L_11",
-      "color": "aviation-white", "cct": 6500, "intensity": 6000, "radius": 0.03,
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
       "horizontal": [[-180, 0.5], [-160, 0.8], [-120, 1], [0, 1], [10, 0.8], [20, 0], [180, 0]],
       "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
                    [30, 0.25], [75, 0.15], [90, 0.1]],
-      "flash": { "perMinute": 50, "pulse": 0.05, "rise": 0.005 },
-      "lens": { "material": "glass_383838", "node": "wing_L" }
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 },
+      "lens": { "light": "nav_left" }
     },
     {
       "name": "strobe.R", "type": "flash", "var": "lights.strobe",
       "position": [-16.95, 23.24, 0.25], "direction": [0, -1, 0], "node": "wing_R_11",
-      "color": "aviation-white", "cct": 6500, "intensity": 6000, "radius": 0.03,
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
       "horizontal": [[-180, 0], [-20, 0], [-10, 0.8], [0, 1], [120, 1], [160, 0.8], [180, 0.5]],
       "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
                    [30, 0.25], [75, 0.15], [90, 0.1]],
-      "flash": { "perMinute": 50, "pulse": 0.05, "rise": 0.005 },
-      "lens": { "material": "glass_383838", "node": "wing_R" }
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 },
+      "lens": { "light": "nav_right" }
     },
     {
       "name": "strobe.tail", "type": "flash", "var": "lights.strobe",
       "position": [0, 39.25, 1.28], "direction": [0, 1, 0],
-      "color": "aviation-white", "cct": 6500, "intensity": 6000, "radius": 0.03,
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
       "horizontal": [[-180, 0], [-100, 0], [-85, 0.6], [-60, 1], [60, 1], [85, 0.6], [100, 0], [180, 0]],
       "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
                    [30, 0.25], [75, 0.15], [90, 0.1]],
-      "flash": { "perMinute": 50, "pulse": 0.05, "rise": 0.005 }
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 }
     },
 
-    // ---- Landing and runway turnoff lights (wing root leading edge, glass_f0f5ff) ---------------------
+    // ---- Landing and runway turnoff lights (wing root leading edge, glass_light_f0f5ff_a83) -----------
     // Fixed LED landing lights, 400 kcd with an 11° beam aimed 3° down and 3° out; turnoff lights outboard
     // of them, 60 kcd, 24° beam toed out 15°. The fairing around the recessed lamps keeps their light off
     // the fuselage just inboard: shadow plane through the lamp, facing outboard and 50° down (the runway
@@ -117,7 +117,7 @@
       "color": "aviation-white", "cct": 5000, "intensity": 400000, "radius": 0.11,
       "beam": { "fwhm": 11, "spill": 0.01, "spillFwhm": 30, "cutoff": 60 },
       "shadowPlane": { "normal": [0.643, 0, -0.766] },
-      "lens": { "material": "glass_f0f5ff", "node": "wing_L" }
+      "lens": { "material": "glass_light_f0f5ff_a83", "node": "wing_L" }
     },
     {
       "name": "landing.R", "type": "spot", "var": "lights.landing.R",
@@ -125,7 +125,7 @@
       "color": "aviation-white", "cct": 5000, "intensity": 400000, "radius": 0.11,
       "beam": { "fwhm": 11, "spill": 0.01, "spillFwhm": 30, "cutoff": 60 },
       "shadowPlane": { "normal": [-0.643, 0, -0.766] },
-      "lens": { "material": "glass_f0f5ff", "node": "wing_R" }
+      "lens": { "material": "glass_light_f0f5ff_a83", "node": "wing_R" }
     },
     {
       "name": "turnoff.L", "type": "spot", "var": "lights.turnoff.L",
@@ -133,7 +133,7 @@
       "color": "aviation-white", "cct": 5000, "intensity": 60000, "radius": 0.08,
       "beam": { "fwhm": 24, "spill": 0.05, "spillFwhm": 60, "cutoff": 80 },
       "shadowPlane": { "normal": [0.643, 0, -0.766] },
-      "lens": { "material": "glass_f0f5ff", "node": "wing_L" }
+      "lens": { "material": "glass_light_f0f5ff_a83", "node": "wing_L" }
     },
     {
       "name": "turnoff.R", "type": "spot", "var": "lights.turnoff.R",
@@ -141,7 +141,7 @@
       "color": "aviation-white", "cct": 5000, "intensity": 60000, "radius": 0.08,
       "beam": { "fwhm": 24, "spill": 0.05, "spillFwhm": 60, "cutoff": 80 },
       "shadowPlane": { "normal": [-0.643, 0, -0.766] },
-      "lens": { "material": "glass_f0f5ff", "node": "wing_R" }
+      "lens": { "material": "glass_light_f0f5ff_a83", "node": "wing_R" }
     },
 
     // ---- Taxi light (nose gear strut, retracts with it) -----------------------------------------------

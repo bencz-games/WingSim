@@ -26,7 +26,7 @@ public sealed class ExteriorLight
 {
     internal ExteriorLight(string name, ExteriorLightKind kind, Vec3d position, Vec3d axis, Vec3d up, (double X, double Y) chromaticity,
         double intensity, AngularDistribution distribution, FlashPattern? flash, string variable, string? node, double radius,
-        string? lensMaterial, string? lensNode, (Vec3d Point, Vec3d Normal)? shadowPlane)
+        string? lensMaterial, string? lensLight, string? lensNode, (Vec3d Point, Vec3d Normal)? shadowPlane)
     {
         ShadowPlane = shadowPlane;
         Name = name;
@@ -42,7 +42,8 @@ public sealed class ExteriorLight
         Node = node;
         Radius = radius;
         LensMaterial = lensMaterial;
-        LensNode = lensNode ?? node;
+        LensLight = lensLight;
+        LensNode = lensNode;
 
         // Light frame: x = axis, z = "down" (−up made orthogonal to the axis), y = z × x (right).
         var down = (-up).RejectFrom(axis);
@@ -92,6 +93,11 @@ public sealed class ExteriorLight
 
     /// <summary>glTF material and node of the lens primitive that glows (null = none).</summary>
     public string? LensMaterial { get; }
+
+    /// <summary><c>wingsim_light</c> key of the lens material(s) (null = by <see cref="LensMaterial"/> name).</summary>
+    public string? LensLight { get; }
+
+    /// <summary>Node of the lens primitive (null = every node).</summary>
     public string? LensNode { get; }
 
     /// <summary>
@@ -209,6 +215,9 @@ public sealed class ExteriorLightSet
         if (!(xy.X > 0 && xy.Y > 0 && xy.X + xy.Y <= 1))
             throw new ArgumentException("chromaticity outside the CIE diagram.");
 
+        if (d.Lens is { } lens && string.IsNullOrWhiteSpace(lens.Light) == string.IsNullOrWhiteSpace(lens.Material))
+            throw new ArgumentException("'lens' needs exactly one of 'light' (material extras key) or 'material'.");
+
         (Vec3d, Vec3d)? shadowPlane = null;
         if (d.ShadowPlane is { } sp)
         {
@@ -218,7 +227,7 @@ public sealed class ExteriorLightSet
             shadowPlane = (sp.Point is null ? position : Vector(sp.Point, "shadowPlane.point"), normal.Normalized());
         }
         return new ExteriorLight(d.Name, kind, position, axis.Normalized(), up.Normalized(), xy, d.Intensity, distribution, flash,
-            d.Var, d.Node, d.Radius, d.Lens?.Material, d.Lens?.Node, shadowPlane);
+            d.Var, d.Node, d.Radius, d.Lens?.Material, d.Lens?.Light, d.Lens?.Node, shadowPlane);
     }
 
     private static Vec3d Vector(double[] v, string name) =>

@@ -28,8 +28,9 @@ public sealed class ExteriorLights
     private readonly Matrix[] _inverseRest;     // per light: rest model → node local
     private readonly Vector3[] _position, _axis, _right, _down, _lobeAxis; // glTF model space, rest pose
     private readonly Vector3[] _planePoint, _planeNormal;                  // shadow plane (normal zero = none)
-    private readonly int[] _lens;               // index into the instance's emissive additions, or -1
+    private readonly int[][] _lens;             // indices into the instance's emissive additions
     private readonly EmissiveAddition[] _additions;
+    private readonly Vector3[] _lensGlow;       // authored emissive of light-keyed lenses (their "on" look)
 
     /// <param name="lights">The package's compiled lights.</param>
     /// <param name="instance">The posed model the lights are mounted on.</param>
@@ -54,11 +55,12 @@ public sealed class ExteriorLights
         _lobeAxis = new Vector3[n];
         _planePoint = new Vector3[n];
         _planeNormal = new Vector3[n];
-        _lens = new int[n];
+        _lens = new int[n][];
 
         var data = instance.Data;
         var restWorld = RestWorld(data);
         var lensKeys = new List<(int Node, int Material)>();
+        var found = new List<int>();
         for (int i = 0; i < n; i++)
         {
             var light = _lights[i];
@@ -80,28 +82,53 @@ public sealed class ExteriorLights
                 log?.Invoke($"lights: '{light.Name}' is mounted on node '{light.Node}', which the model does not have (using the airframe).");
             _inverseRest[i] = _nodes[i] >= 0 ? Matrix.Invert(restWorld[_nodes[i]]) : Matrix.Identity;
 
-            _lens[i] = -1;
-            if (light.LensMaterial is { } material)
+            // Lens primitives: by wingsim_light key (every material carrying it) or by material name.
+            found.Clear();
+            if (light.LensLight is not null || light.LensMaterial is not null)
             {
                 int node = light.LensNode is null ? -1 : data.FindNode(light.LensNode);
-                int mat = FindMaterial(data, material);
-                if (node < 0 || mat < 0)
+                for (int m = 0; m < data.Materials.Count; m++)
                 {
-                    log?.Invoke($"lights: lens of '{light.Name}' (material '{material}' on node '{light.LensNode}') not found in the model.");
-                    continue;
+                    var material = data.Materials[m];
+                    bool match = light.LensLight is { } key
+                        ? string.Equals(material.LightKey, key, StringComparison.Ordinal)
+                        : string.Equals(material.Name, light.LensMaterial, StringComparison.Ordinal);
+                    if (!match)
+                        continue;
+                    int entry = lensKeys.IndexOf((node, m));
+                    if (entry < 0)
+                    {
+                        entry = lensKeys.Count;
+                        lensKeys.Add((node, m));
+                    }
+                    found.Add(entry);
                 }
-                int key = lensKeys.IndexOf((node, mat));
-                if (key < 0)
+                if (found.Count == 0 || (light.LensNode is not null && node < 0))
                 {
-                    key = lensKeys.Count;
-                    lensKeys.Add((node, mat));
+                    log?.Invoke($"lights: lens of '{light.Name}' ({light.LensLight ?? light.LensMaterial} on {light.LensNode ?? "any node"}) not found in the model.");
+                    found.Clear();
                 }
-                _lens[i] = key;
             }
+            _lens[i] = [.. found];
         }
         _additions = new EmissiveAddition[lensKeys.Count];
         for (int k = 0; k < lensKeys.Count; k++)
-            _additions[k] = new EmissiveAddition { Node = lensKeys[k].Node, Material = lensKeys[k].Material };
+        {
+            var material = data.Materials[lensKeys[k].Material];
+            _additions[k] = new EmissiveAddition
+            {
+                Node = lensKeys[k].Node,
+                Material = lensKeys[k].Material,
+                // A light-keyed lens's authored glow is the lamp itself: dark when the lamp is off.
+                Replace = material.LightKey is not null,
+            };
+        }
+        _lensGlow = new Vector3[lensKeys.Count];
+        for (int k = 0; k < lensKeys.Count; k++)
+        {
+            var material = data.Materials[lensKeys[k].Material];
+            _lensGlow[k] = material.LightKey is not null ? material.Emissive : Vector3.Zero;
+        }
         instance.EmissiveAdditions = _additions;
     }
 
@@ -189,14 +216,16 @@ public sealed class ExteriorLights
                     Intensity = peak * (float)toward,
                     Radius = (float)light.Radius,
                 });
-                if (_lens[i] >= 0)
-                {
-                    // Luminance of the lens seen from the camera: I(θ) / projected area.
-                    float area = MathF.PI * (float)(light.Radius * light.Radius);
-                    var l = new Vector3(peak.X, peak.Y, peak.Z) * (float)(toward / area);
-                    ref var addition = ref _additions[_lens[i]];
-                    addition.Luminance = Vector3.Min(addition.Luminance + l, new Vector3(lensLimit));
-                }
+            }
+            // Lens: the authored glow (light-keyed lenses) scaled by switch and flash, plus the luminance
+            // of the lamp seen through it from the camera, I(θ) / projected area.
+            float area = MathF.PI * (float)(light.Radius * light.Radius);
+            var direct = new Vector3(peak.X, peak.Y, peak.Z) * (float)(toward / area);
+            foreach (int entry in _lens[i])
+            {
+                ref var addition = ref _additions[entry];
+                var glow = _lensGlow[entry] * (float)(power * level) + direct;
+                addition.Luminance = Vector3.Min(addition.Luminance + glow, new Vector3(lensLimit));
             }
         }
         LitCount = lit;
@@ -216,13 +245,4 @@ public sealed class ExteriorLights
         return world;
     }
 
-    private static int FindMaterial(ModelData data, string name)
-    {
-        for (int i = 0; i < data.Materials.Count; i++)
-        {
-            if (string.Equals(data.Materials[i].Name, name, StringComparison.Ordinal))
-                return i;
-        }
-        return -1;
-    }
 }
