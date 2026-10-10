@@ -17,3 +17,10 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   the 9 096 naked-eye stars, embedded in `src/WingSim.Environment/Celestial/BrightStarData.cs` by
   `tools/starcatalog/convert_bsc5.py`. Factual astronomical data published by NASA's Astronomical Data
   Center without copyright restrictions; acknowledged here as requested by CDS.
+- Ground and pavement photoscans (Asphalt 015, Asphalt 026 A, Concrete 047 A, Grass 004, Ground 037) from
+  **ambientCG** (https://ambientcg.com) by Lennart Demes, CC0 1.0 — processed by
+  `tools/textures/prepare_ground_textures.py`; see `src/WingSim.Game/Content/Textures/Ground/CREDITS.md`.
+- SMAA area and search textures and shader (Jimenez, Echevarria, Sousa, Gutierrez, "SMAA: Enhanced
+  Subpixel Morphological Antialiasing", 2012), MIT licence — https://github.com/iryoku/smaa; tables in
+  `src/WingSim.Engine/Graphics/Post/Smaa/` (see its `CREDITS.md`), shader adapted in
+  `src/WingSim.Game/Content/Shaders/PostSmaa.fx`.

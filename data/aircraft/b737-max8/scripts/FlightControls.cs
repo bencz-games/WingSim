@@ -29,6 +29,14 @@ public sealed class FlightControls : AircraftScript
     private const double StabAtZeroUnits = 4.2, StabDegPerUnit = 17.1 / 17.0;
     private const double StabRateFlapsUp = 0.2, StabRateFlapsDown = 0.4; // deg/s (main electric trim)
 
+    // Elevator feel (column force → column position). The pilot applies a force; the feel computer makes the
+    // force per column travel grow with dynamic pressure, so a given force gives roughly the same load
+    // factor at any speed. controls.pitch = pilot force, ±1 ≈ ±75 lbf (FAR 25.143 two-hand temporary force).
+    // Column per unit force = 1 / (K0 + K1·q̄): full force gives full travel up to ~150 KCAS (q̄ ≈ 3.65 kPa).
+    // The Elevator Feel Shift module raises the feel pressure while the stick shaker runs (737NG/MAX FCOM
+    // 9.20), so a constant pull backs the airplane off the stall instead of driving it through.
+    private const double FeelK0 = 0.3, FeelQRef = 3650, FeelEfsFactor = 2.0, FeelEfsTime = 0.3;
+
     // Rudder pressure limiter (blow-down ∝ 1/q above these speeds) and yaw damper.
     private const double RudderFullAuthorityKtFlapsUp = 120, RudderFullAuthorityKtFlapsDown = 170;
     private const double RudderMinTravel = 4;
@@ -44,6 +52,8 @@ public sealed class FlightControls : AircraftScript
     private VarRef _pitch, _roll, _yaw, _flapLever, _speedbrake, _trim;
     private VarRef _ailL, _ailR, _elevL, _elevR, _rudder, _stab;
     private VarRef _ias, _yawRate, _yawDamperOn, _onGround;
+    private VarRef _qbar, _columnFeel, _shaker, _column;
+    private double _efs = 1;
     private VarRef _flapL, _flapR, _slatL, _slatR, _kruegerL, _kruegerR;
     private readonly VarRef[] _spoilerL = new VarRef[6];
     private readonly VarRef[] _spoilerR = new VarRef[6];
@@ -61,6 +71,10 @@ public sealed class FlightControls : AircraftScript
         _yawRate = Context.GetVar("motion.r_dps");
         _onGround = Context.GetVar("gear.main.L.wow");
         _yawDamperOn = Context.DefineVar("controls.yaw_damper", "bool", 1, "Yaw damper engaged");
+        _qbar = Context.GetVar("airdata.qbar_pa");
+        _columnFeel = Context.GetVar("controls.column_feel");
+        _shaker = Context.DefineVar("warnings.stall", "bool", 0, "Stick shaker active");
+        _column = Context.DefineVar("controls.column.pos", "ratio", 0, "Column position after the feel system, -1 forward .. +1 aft");
 
         _ailL = Context.DefineVar("surfaces.aileron.L.deg", "deg");
         _ailR = Context.DefineVar("surfaces.aileron.R.deg", "deg");
@@ -84,6 +98,14 @@ public sealed class FlightControls : AircraftScript
     public override void OnSimulate(double dt)
     {
         double pitch = Math.Clamp(_pitch.Value, -1, 1);
+        if (_columnFeel.AsBool)
+        {
+            double efsTarget = _shaker.AsBool ? FeelEfsFactor : 1;
+            _efs += (efsTarget - _efs) * Math.Min(1, dt / FeelEfsTime);
+            double gradient = (FeelK0 + (1 - FeelK0) * Math.Max(0, _qbar.Value) / FeelQRef) * _efs;
+            pitch = Math.Clamp(pitch / Math.Max(gradient, FeelK0), -1, 1);
+        }
+        _column.Value = pitch;
         double roll = Math.Clamp(_roll.Value, -1, 1);
         bool onGround = _onGround.AsBool;
         bool flapsUp = _flapL.Value < 0.5;

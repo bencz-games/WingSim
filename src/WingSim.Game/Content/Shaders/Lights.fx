@@ -1,12 +1,22 @@
 // Light sources as the eye sees them (Graphics/Lights/LightSpriteRenderer.cs): one camera-facing quad per
-// lamp, additive, depth-tested against the scene with the same logarithmic depth as the geometry. The
+// lamp, additive, depth-tested per pixel against the scene's linear depth. They are drawn after the AA
+// resolve with the unjittered projection (an analytic, band-limited splat needs no TAA, and a flashing
+// strobe must not leave history behind), so the test reads the depth texture instead of a depth buffer. The
 // kernel is a flat lens disc with a Gaussian point-spread edge, normalised on the CPU so the sprite
 // delivers exactly the lamp's illuminance at the eye (I·T/d², pre-exposed): a point at 10 NM, a glowing
 // lens of the right luminance up close. Glare comes from the bloom.
 #include "Common.fxh"
 
-float4x4 ViewProj;    // camera-relative render space -> clip
+float4x4 ViewProj;    // camera-relative render space -> clip (unjittered)
 float2 ScreenSize;    // pixels
+
+texture SceneDepth;   // linear view depth of the scene, metres (HdrTargets.LinearDepth)
+sampler SceneDepthSampler = sampler_state
+{
+    Texture = <SceneDepth>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
 
 struct VSIn
 {
@@ -23,13 +33,7 @@ struct VSOut
     float4 Shape    : TEXCOORD1;
     float3 Colour   : TEXCOORD2;
     float  Depth    : TEXCOORD3;   // view depth, m
-};
-
-struct PSOut
-{
-    float4 Color       : COLOR0;
-    float4 LinearDepth : COLOR1;   // blended away (Zero/One): the sprite must not change the linear depth
-    float  Depth       : DEPTH0;
+    float3 Screen   : TEXCOORD4;   // clip x, y, w (screen position for the depth test)
 };
 
 VSOut VS_Sprite(VSIn i)
@@ -42,19 +46,17 @@ VSOut VS_Sprite(VSIn i)
     o.Shape = i.Shape;
     o.Colour = i.Colour.rgb;
     o.Depth = clip.w;
+    o.Screen = clip.xyw;
     return o;
 }
 
-PSOut PS_Sprite(VSOut i)
+float4 PS_Sprite(VSOut i) : COLOR0
 {
+    float2 uv = i.Screen.xy / i.Screen.z * float2(0.5, -0.5) + 0.5;
+    clip(tex2Dlod(SceneDepthSampler, float4(uv, 0, 0)).r - i.Depth);
     float edge = max(length(i.Offset) - i.Shape.x, 0.0);
     float kernel = exp(-edge * edge / (2.0 * i.Shape.y * i.Shape.y));
-
-    PSOut o;
-    o.Color = float4(min(i.Colour * (kernel * i.Shape.w), 60000.0), 1.0);
-    o.LinearDepth = float4(0, 0, 0, 0);
-    o.Depth = LogDepth(i.Depth);
-    return o;
+    return float4(min(i.Colour * (kernel * i.Shape.w), 60000.0), 1.0);
 }
 
 technique Sprites

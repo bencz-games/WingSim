@@ -7,21 +7,20 @@ namespace WingSim.Engine.Graphics.Lights;
 /// <summary>
 /// Draws the light sources themselves (<see cref="FrameLights.Sprites"/>) into the HDR scene: one
 /// camera-facing quad per light with the energy-conserving kernel of <see cref="LightSpriteMath"/>,
-/// brightness I·T/d² (directivity, inverse square, haze and Rayleigh extinction), depth-tested against the
-/// scene so the airframe hides lights behind it. Bloom turns the brightest into glare. Runs after the
-/// transparents with the colour + linear-depth MRT bound; additive on colour, linear depth untouched.
+/// brightness I·T/d² (directivity, inverse square, haze and Rayleigh extinction), depth-tested per pixel
+/// against the scene's linear depth so the airframe hides lights behind it. Bloom turns the brightest into
+/// glare. Runs after the AA resolve, additively into the resolved HDR image (bound by the caller), with the
+/// unjittered projection: the kernel is already band-limited, and a strobe flash must not linger in the
+/// TAA history.
 /// </summary>
 public sealed class LightSpriteRenderer : IDisposable
 {
     public const int MaxSprites = 4096;
 
-    /// <summary>Additive colour; target 1 (linear depth) keeps its value (see ModelRenderer.KeepLinearDepth).</summary>
-    private static readonly BlendState AdditiveKeepDepth = CreateBlend();
-
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly EffectParameter _viewProj, _screenSize;
+    private readonly EffectParameter _viewProj, _screenSize, _sceneDepth;
     private readonly DynamicVertexBuffer _vertices;
     private readonly IndexBuffer _indices;
     private readonly SpriteVertex[] _data = new SpriteVertex[MaxSprites * 4];
@@ -33,6 +32,7 @@ public sealed class LightSpriteRenderer : IDisposable
         _uniforms = new SceneUniforms(lightsEffect);
         _viewProj = lightsEffect.Parameters["ViewProj"];
         _screenSize = lightsEffect.Parameters["ScreenSize"];
+        _sceneDepth = lightsEffect.Parameters["SceneDepth"];
         _vertices = new DynamicVertexBuffer(device, SpriteVertex.Declaration, MaxSprites * 4, BufferUsage.WriteOnly);
         var indices = new ushort[MaxSprites * 6];
         for (int i = 0; i < MaxSprites; i++)
@@ -49,8 +49,11 @@ public sealed class LightSpriteRenderer : IDisposable
         _indices.SetData(indices);
     }
 
-    /// <summary>Draws <paramref name="sprites"/>; the scene colour + linear depth MRT must be bound.</summary>
-    public void Draw(RenderContext ctx, ReadOnlySpan<LightSprite> sprites)
+    /// <summary>
+    /// Draws <paramref name="sprites"/> additively into the bound HDR target, hidden where
+    /// <paramref name="sceneDepth"/> (linear view depth, same size as the target) is nearer.
+    /// </summary>
+    public void Draw(RenderContext ctx, ReadOnlySpan<LightSprite> sprites, Texture2D sceneDepth)
     {
         float pixelAngle = ctx.PixelAngle;
         float exposure = ctx.PreExposure;
@@ -89,10 +92,11 @@ public sealed class LightSpriteRenderer : IDisposable
 
         _vertices.SetData(_data, 0, count * 4, SetDataOptions.Discard);
         _uniforms.Apply(ctx);
-        _viewProj.SetValue(ctx.ViewProjection);
+        _viewProj.SetValue(ctx.UnjitteredViewProjection);
         _screenSize.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
-        _device.BlendState = AdditiveKeepDepth;
-        _device.DepthStencilState = DepthStencilState.DepthRead;
+        _sceneDepth.SetValue(sceneDepth);
+        _device.BlendState = BlendState.Additive;
+        _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
         _device.SetVertexBuffer(_vertices);
         _device.Indices = _indices;
@@ -109,22 +113,6 @@ public sealed class LightSpriteRenderer : IDisposable
     {
         _vertices.Dispose();
         _indices.Dispose();
-    }
-
-    private static BlendState CreateBlend()
-    {
-        var state = new BlendState
-        {
-            Name = "LightSprites",
-            IndependentBlendEnable = true,
-            ColorSourceBlend = Blend.One,
-            ColorDestinationBlend = Blend.One,
-            AlphaSourceBlend = Blend.Zero,
-            AlphaDestinationBlend = Blend.One,
-        };
-        state[1].ColorSourceBlend = state[1].AlphaSourceBlend = Blend.Zero;
-        state[1].ColorDestinationBlend = state[1].AlphaDestinationBlend = Blend.One;
-        return state;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]

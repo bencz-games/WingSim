@@ -215,6 +215,12 @@ public sealed class LandingGearComponent : FlightComponent
 
     public bool Collapsed => _collapsed;
 
+    public override void Repair()
+    {
+        _collapsed = false;
+        _bus[_outDamage] = 0;
+    }
+
     /// <summary>Vertical tyre–ground load of the leg (all wheels), N.</summary>
     public double Load => _load;
 

@@ -154,7 +154,7 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
             _sim["controls.gear.lever"] = 1;
         _sim.Run(60, () => _sim.HoldAltitudeAndSpeed(1500, flapLever > 0 ? 160 : 210));
         // Idle and hold altitude: the speed bleeds off until the wing can no longer support the aircraft.
-        double minIas = double.MaxValue, maxAlpha = 0;
+        double minIas = double.MaxValue, maxAlpha = 0, shakerIas = double.NaN;
         _sim["controls.throttle.1"] = _sim["controls.throttle.2"] = 0;
         for (int i = 0; i < 1200; i++)
         {
@@ -164,9 +164,15 @@ public sealed class B737FlightTests(ITestOutputHelper output) : IDisposable
                 break;
             minIas = Math.Min(minIas, _sim["airdata.ias_kt"]);
             maxAlpha = Math.Max(maxAlpha, _sim["airdata.alpha_deg"]);
+            if (double.IsNaN(shakerIas) && _sim["warnings.stall"] >= 0.5)
+                shakerIas = _sim["airdata.ias_kt"];
         }
         output.WriteLine($"flaps lever {flapLever}: minimum level-flight IAS {minIas:0} kt, max alpha {maxAlpha:0.0}°, column {_sim["controls.pitch"]:0.00}, trim {_sim["controls.stab_trim"]:0.0}, " +
                          $"stalled strips {_sim["aero.wing.stalled"]:0.00}, mass {_sim["mass.total_kg"]:0}");
         Assert.InRange(minIas, minKt, maxKt);
+        // FAR 25.207: the stall warning starts at least 5 kt or 5 % (whichever is greater) above the stall,
+        // and not so early that it becomes a nuisance.
+        output.WriteLine($"stick shaker at {shakerIas:0} kt ({shakerIas - minIas:0.0} kt margin)");
+        Assert.InRange(shakerIas - minIas, Math.Max(5, 0.05 * minIas), 0.15 * minIas);
     }
 }

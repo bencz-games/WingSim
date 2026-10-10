@@ -10,10 +10,6 @@ float4x4 World;      // model space -> camera-relative render space
 float4x4 ViewProj;   // camera-relative render space -> clip
 float4x4 Bones[32];  // skin palette, model space (inverse bind * joint world)
 
-// Procedural ground detail (until the terrain renderer): world-anchored pattern so motion is visible.
-float GridAmount;     // 0 = off
-float3 GridOrigin;    // camera position modulo the pattern period (computed in double on the CPU)
-
 // Procedural geometry (ground, runway): position + normal only (VertexPositionNormalPacked).
 struct VSFlat
 {
@@ -103,29 +99,6 @@ VSOut VS_Skinned(VSSkinned i)
     return Transform(mul(i.Position, skin), mul(i.Normal, skin3), float4(mul(i.Tangent.xyz, skin3), i.Tangent.w), float4(i.Uv0, i.Uv1));
 }
 
-float Hash2(float2 p)
-{
-    return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
-}
-
-float ValueNoise(float2 p)
-{
-    float2 i = floor(p);
-    float2 f = frac(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = Hash2(i), b = Hash2(i + float2(1, 0)), c = Hash2(i + float2(0, 1)), d = Hash2(i + float2(1, 1));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-}
-
-float3 GroundDetail(float3 albedo, float3 worldPos)
-{
-    float2 p = worldPos.xz + GridOrigin.xz;
-    float n = ValueNoise(p * 0.02) * 0.5 + ValueNoise(p * 0.11) * 0.3 + ValueNoise(p * 0.6) * 0.2;
-    float2 cell = abs(frac(p / 100.0) - 0.5);
-    float gridLine = smoothstep(0.4985, 0.5, max(cell.x, cell.y)) * 0.25;
-    return albedo * lerp(0.75, 1.2, n) * (1.0 - gridLine);
-}
-
 // VFACE is +1 on the faces the rasterizer treats as front. MonoGame culls clockwise as back faces while
 // glTF fronts are counter-clockwise, so glTF front faces arrive with VFACE < 0.
 float GltfFace(float vface)
@@ -138,8 +111,6 @@ PSOut PS_Lit(VSOut i, float vface : VFACE)
     float3 v = normalize(-i.WorldPos); // camera at the origin
     Surface s = SampleSurface(i.Uv, i.Normal, i.Tangent, v, GltfFace(vface));
     AlphaTest(s.Alpha);
-    if (GridAmount > 0)
-        s.Albedo = lerp(s.Albedo, GroundDetail(s.Albedo, i.WorldPos), GridAmount);
     float3 diffuse, specular, envFresnel;
     // Geometric normal on the same side as the shading normal (SampleSurface already flipped double-sided backs).
     float3 geometric = normalize(i.Normal);
@@ -280,6 +251,107 @@ technique PrepassSkinned
     }
 }
 // ---- End of lighting passes ---------------------------------------------------------------------------
+
+// ---- Motion vectors (temporal anti-aliasing) --------------------------------------------------------
+// Moving objects (the aircraft) are drawn again after the opaque pass into the motion target (RG16F with
+// its own depth buffer, see HdrTargets.Motion): UV now − UV in the previous frame, both without the TAA
+// jitter. The previous position uses the previous model → camera-relative transform (relative to the
+// previous camera) and the previous skin palette; static geometry gets its motion from depth in
+// PostTemporal.fx instead. The pass depth-tests only against itself (ordinary hardware depth, early-Z),
+// and a fragment hidden by other scene geometry is rejected against the scene's linear depth, so it
+// never touches the HDR targets. Glass is drawn too, so its reflections follow the aircraft.
+float4x4 PrevWorld;          // previous model space -> previous camera-relative render space
+float4x4 PrevViewProj;       // previous camera-relative render space -> previous clip (unjittered)
+// Both skin palettes as columns 1-3 of each affine bone matrix: [0, 96) this frame, [96, 192) the previous
+// frame (32 bones each). One array on purpose: with two relatively addressed arrays in one vs_3_0 shader
+// (e.g. Bones and a second palette) MojoShader/MonoGame upload one over the other.
+float4 MotionBones[192];
+float2 ClipJitter;           // this frame's projection jitter, NDC (removed from the motion)
+
+texture MotionSceneDepth;    // HdrTargets.LinearDepth (view depth, m)
+sampler MotionSceneDepthSampler : register(s11) = sampler_state
+{
+    Texture = <MotionSceneDepth>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+struct MotionVSOut
+{
+    float4 Position : POSITION0;
+    float4 Current  : TEXCOORD0; // jittered clip position (= Position)
+    float4 Previous : TEXCOORD1; // previous clip position, unjittered
+    float  Depth    : TEXCOORD2;
+    float4 Uv       : TEXCOORD3; // alpha-tested (MASK) materials keep their cut-out
+};
+
+// Linear blend skinning with palette `first` (0 = this frame, 96 = previous) of MotionBones.
+float4 SkinnedMotion(float4 position, float4 indices, float4 weights, int first)
+{
+    float3 p = 0;
+    [unroll]
+    for (int k = 0; k < 4; k++)
+    {
+        int b = first + (int)indices[k] * 3;
+        p += weights[k] * float3(dot(position, MotionBones[b]), dot(position, MotionBones[b + 1]), dot(position, MotionBones[b + 2]));
+    }
+    return float4(p, 1.0);
+}
+
+MotionVSOut MotionTransform(float4 modelPos, float4 previousModelPos, float4 uv)
+{
+    MotionVSOut o;
+    o.Position = mul(mul(modelPos, World), ViewProj);
+    o.Current = o.Position;
+    o.Previous = mul(mul(previousModelPos, PrevWorld), PrevViewProj);
+    o.Depth = o.Position.w;
+    o.Uv = uv;
+    return o;
+}
+
+MotionVSOut VS_MotionStatic(VSStatic i)
+{
+    return MotionTransform(i.Position, i.Position, float4(i.Uv0, i.Uv1));
+}
+
+MotionVSOut VS_MotionSkinned(VSSkinned i)
+{
+    float4 p = float4(i.Position.xyz, 1.0);
+    return MotionTransform(SkinnedMotion(p, i.Indices, i.Weights, 0), SkinnedMotion(p, i.Indices, i.Weights, 96), float4(i.Uv0, i.Uv1));
+}
+
+float4 PS_Motion(MotionVSOut i) : COLOR0
+{
+    if (AlphaCutoff >= 0)
+        AlphaTest(SampleBaseColor(i.Uv).a);
+    float2 ndc = i.Current.xy / i.Current.w; // jittered, like the scene's raster
+    // Hidden by other geometry (terrain, buildings): the scene is nearer than this surface.
+    float sceneDepth = tex2Dlod(MotionSceneDepthSampler, float4(ndc * float2(0.5, -0.5) + 0.5, 0, 0)).r;
+    clip(sceneDepth * 1.01 + 0.05 - i.Depth);
+    float2 current = ndc - ClipJitter;
+    // Behind the previous camera: no usable history, send the lookup off-screen.
+    float2 previous = i.Previous.w > 1e-4 ? i.Previous.xy / i.Previous.w : current - 4.0;
+    return float4((current - previous) * float2(0.5, -0.5), 0, 1);
+}
+
+technique MotionStatic
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_MotionStatic();
+        PixelShader = compile PS_SHADERMODEL PS_Motion();
+    }
+}
+
+technique MotionSkinned
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_MotionSkinned();
+        PixelShader = compile PS_SHADERMODEL PS_Motion();
+    }
+}
+// ---- End of motion vectors ----------------------------------------------------------------------------
 
 technique Flat
 {

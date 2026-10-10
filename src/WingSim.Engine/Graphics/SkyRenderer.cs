@@ -37,10 +37,13 @@ public sealed class SkyRenderer
         float ty = MathF.Tan(ctx.FieldOfView * 0.5f);
         float tx = ty * ctx.AspectRatio;
         var cameraToWorld = Matrix.Transpose(ctx.View); // rotation-only view: inverse == transpose
-        _topLeft.SetValue(Vector3.TransformNormal(new Vector3(-tx, ty, -1f), cameraToWorld));
-        _topRight.SetValue(Vector3.TransformNormal(new Vector3(tx, ty, -1f), cameraToWorld));
-        _bottomLeft.SetValue(Vector3.TransformNormal(new Vector3(-tx, -ty, -1f), cameraToWorld));
-        _bottomRight.SetValue(Vector3.TransformNormal(new Vector3(tx, -ty, -1f), cameraToWorld));
+        // TAA jitter: screen NDC s shows the unjittered direction at s − jitter (the solar disc edge and the
+        // horizon get anti-aliased like the geometry).
+        var j = ctx.Jitter;
+        _topLeft.SetValue(Vector3.TransformNormal(new Vector3((-1f - j.X) * tx, (1f - j.Y) * ty, -1f), cameraToWorld));
+        _topRight.SetValue(Vector3.TransformNormal(new Vector3((1f - j.X) * tx, (1f - j.Y) * ty, -1f), cameraToWorld));
+        _bottomLeft.SetValue(Vector3.TransformNormal(new Vector3((-1f - j.X) * tx, (-1f - j.Y) * ty, -1f), cameraToWorld));
+        _bottomRight.SetValue(Vector3.TransformNormal(new Vector3((1f - j.X) * tx, (-1f - j.Y) * ty, -1f), cameraToWorld));
         _disc.SetValue(ctx.SunDiscRadiance);
         _radius.SetValue(ctx.SunAngularRadius);
         _pixelAngle.SetValue(ctx.PixelAngle);

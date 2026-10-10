@@ -9,11 +9,34 @@
   "animations": "animations.json",
   "flightModel": "flight_model.json",
   "lights": "lights.json",
+  // Cockpit set-up for each start (FCOM normal procedures): take-off flaps 5 with the stabilizer in the green
+  // band and RTO armed; landing flaps 30 with autobrake 2; clean in cruise. Surfaces are set directly so the
+  // airplane does not wait ~15 s for the flaps to travel.
+  "startStates": {
+    "runway": {
+      "controls.flaps.lever": 3, "surfaces.flap.L.deg": 5, "surfaces.flap.R.deg": 5,
+      "surfaces.slat.L.pct": 50, "surfaces.slat.R.pct": 50, "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100,
+      "controls.stab_trim": 5.5, "controls.autobrake": -1, "controls.speedbrake.lever": 0,
+      "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.parking_brake": 1
+    },
+    "approach": {
+      "controls.flaps.lever": 7, "surfaces.flap.L.deg": 30, "surfaces.flap.R.deg": 30,
+      "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100, "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100,
+      "controls.autobrake": 2, "controls.speedbrake.lever": 0
+    },
+    "cruise": {
+      "controls.flaps.lever": 0, "surfaces.flap.L.deg": 0, "surfaces.flap.R.deg": 0,
+      "surfaces.slat.L.pct": 0, "surfaces.slat.R.pct": 0, "surfaces.krueger.L.pct": 0, "surfaces.krueger.R.pct": 0,
+      "controls.autobrake": 0, "controls.speedbrake.lever": 0
+    }
+  },
   // Executed in this order every simulation step.
   "scripts": [
     "scripts/FlightControls.cs",
     "scripts/LandingGear.cs",
     "scripts/AutoBrake.cs",
-    "scripts/ExteriorLights.cs"
+    "scripts/ExteriorLights.cs",
+    "scripts/StallWarning.cs",
+    "scripts/TakeoffConfigWarning.cs"
   ]
 }

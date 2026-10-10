@@ -40,6 +40,17 @@ public interface IFrameScene
 
     /// <summary>Glass and other premultiplied transparents, after clouds. Colour target only.</summary>
     void DrawTransparent(RenderContext ctx);
+
+    /// <summary>
+    /// Motion vectors of moving objects for TAA (e.g. <see cref="ModelRenderer.DrawMotionVectors"/>), after
+    /// the opaque pass, with <see cref="HdrTargets.Motion"/> and its own depth buffer bound and cleared
+    /// (<see cref="HdrTargets.BeginMotionVectors"/>): depth-test among the moving objects, and reject
+    /// fragments that <paramref name="sceneDepth"/> (linear view depth) shows hidden. Static geometry needs
+    /// nothing: the resolve reprojects it from depth.
+    /// </summary>
+    void DrawMotionVectors(RenderContext ctx, Texture2D sceneDepth)
+    {
+    }
 }
 
 /// <summary>What a volumetric renderer receives each frame (see <see cref="IVolumetricRenderer"/>).</summary>
@@ -86,12 +97,19 @@ public interface IVolumetricRenderer
 /// 1 Sky          MRT colour+depth  sky-view tables + solar disc            (SkyRenderer)
 /// 2 Celestial    colour, additive  stars (BSC5) + Moon                      (CelestialRenderer)
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
+///   Motion (TAA) MRT +motion       screen motion of moving objects          (IFrameScene.DrawMotionVectors)
 /// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
-///   Light sources MRT, additive    lamp sprites, depth-tested               (LightSpriteRenderer, FrameLights)
-/// 6 Lens flare   visibility 1×1 + glare/ghost sprites into the scene         (LensFlare)
-/// 7 Post         bloom → GPU exposure → tonemap/WB/sRGB/dither → FXAA → back buffer (PostProcessor)
+/// 6 TAA resolve  history + resolved HDR (TAA only)                          (TemporalAntiAliasing)
+/// 7 Light sources additive         lamp sprites, unjittered, depth-tested   (LightSpriteRenderer, FrameLights)
+///   Lens flare   visibility 1×1 + glare/ghost sprites                       (LensFlare)
+/// 8 Render scale HDR resample to the output size (scale ≠ 1)                (HdrResampler)
+/// 9 Post         bloom → GPU exposure → [CAS] tonemap/WB/sRGB/dither → FXAA|SMAA → back buffer (PostProcessor)
 /// </code>
+/// With TAA every scene pass rasterises with a sub-pixel jittered projection (<see cref="RenderContext.Jitter"/>,
+/// Halton 2,3 over <see cref="TemporalMath.DefaultSampleCount"/> frames); screen-space overlays drawn after the
+/// resolve use <see cref="RenderContext.UnjitteredViewProjection"/>. Passes 0–7 run at the render resolution
+/// (output × <see cref="PostSettings.RenderScale"/>), 9 at the output resolution.
 /// The HUD (SpriteBatch) is drawn by the caller afterwards, in display space. Local lights (aircraft
 /// exterior lights, later airport lighting) are filled into <see cref="Lights"/> before <see cref="Render"/>:
 /// a budget of them lights every surface through <c>ShadeSurface</c>, and all of them are drawn as sprites.
@@ -107,6 +125,10 @@ public sealed class FrameRenderer : IDisposable
     private readonly LensFlare _flare;
     private readonly PostProcessor _post;
     private readonly LightSpriteRenderer _sprites;
+    private readonly TemporalAntiAliasing _taa;
+    private readonly HdrResampler _resampler;
+    private readonly TemporalFrameHistory _history = new();
+    private AntiAliasingMode _lastMode;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="loadEffect">Loads a compiled effect by name relative to Content/Shaders (e.g. "Sky").</param>
@@ -119,14 +141,19 @@ public sealed class FrameRenderer : IDisposable
         _sky = new SkyRenderer(device, loadEffect("Sky"), _triangle);
         _celestial = new CelestialRenderer(device, loadEffect("Celestial"));
         _flare = new LensFlare(device, loadEffect("PostLensFlare"), _triangle);
-        _post = new PostProcessor(device, _triangle, loadEffect("PostBloom"), loadEffect("PostExposure"), loadEffect("PostFinal"));
+        _post = new PostProcessor(device, _triangle, loadEffect("PostBloom"), loadEffect("PostExposure"), loadEffect("PostFinal"), loadEffect("PostSmaa"));
         _sprites = new LightSpriteRenderer(device, loadEffect("Lights"));
+        _taa = new TemporalAntiAliasing(device, _triangle, loadEffect("PostTemporal"));
+        _resampler = new HdrResampler(device, _triangle, loadEffect("PostResample"));
     }
 
     public PostSettings Settings { get; } = new();
 
     /// <summary>Shadow, IBL and AO switches.</summary>
     public LightingSettings Lighting => _lighting.Settings;
+
+    /// <summary>GPU timestamp profiler (<c>--gpu-timing</c>); null = off.</summary>
+    public GpuProfiler? Profiler { get; set; }
 
     /// <summary>Volumetric cloud renderer hook (null = clear sky).</summary>
     public IVolumetricRenderer? Volumetrics { get; set; }
@@ -138,6 +165,16 @@ public sealed class FrameRenderer : IDisposable
 
     /// <summary>Adopt the metered exposure instantly on the next frame (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _post.SnapExposure();
+
+    /// <summary>
+    /// Forgets the previous frame (camera cuts, teleports): TAA restarts from the current frame and motion
+    /// vectors are zero for one frame.
+    /// </summary>
+    public void InvalidateHistory()
+    {
+        _history.Invalidate();
+        _taa.Invalidate();
+    }
 
     /// <summary>
     /// The auto exposure's adapted EV100 (GPU meter) of the last frame. Reads a 1×1 texture back, which
@@ -153,10 +190,24 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Renders one frame of <paramref name="scene"/> to <paramref name="output"/> (null = back buffer).</summary>
     public void Render(RenderContext ctx, IFrameScene scene, float dt, RenderTarget2D? output = null)
     {
-        int width = output?.Width ?? _device.PresentationParameters.BackBufferWidth;
-        int height = output?.Height ?? _device.PresentationParameters.BackBufferHeight;
-        _targets.EnsureSize(width, height);
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(scene);
+        int outputWidth = output?.Width ?? _device.PresentationParameters.BackBufferWidth;
+        int outputHeight = output?.Height ?? _device.PresentationParameters.BackBufferHeight;
+        float renderScale = Settings.RenderScale;
+        int width = Math.Max(1, (int)MathF.Round(outputWidth * renderScale));
+        int height = Math.Max(1, (int)MathF.Round(outputHeight * renderScale));
+        var mode = Settings.AntiAliasing;
+        bool taa = mode == AntiAliasingMode.Taa;
+        if (_targets.EnsureSize(width, height) || mode != _lastMode)
+            InvalidateHistory();
+        _lastMode = mode;
         ctx.ViewportSize = new Point(width, height);
+        BeginTemporalFrame(ctx, taa);
+        var profiler = Profiler;
+        profiler?.BeginFrame();
+        profiler?.Begin(GpuSection.Frame);
+        profiler?.Begin(GpuSection.Scene);
 
         // 0. Lighting: environment, shadow maps, ambient occlusion (before any lit pass).
         _lighting.Prepare(ctx, scene, Volumetrics, width, height, Lights);
@@ -177,6 +228,17 @@ public sealed class FrameRenderer : IDisposable
         _targets.BindSceneAndDepth();
         scene.DrawOpaque(ctx);
 
+        // 3b. Motion vectors of moving objects (static geometry is reprojected from depth in the resolve).
+        if (taa)
+        {
+            profiler?.Begin(GpuSection.MotionVectors);
+            _targets.BeginMotionVectors();
+            scene.DrawMotionVectors(ctx, _targets.LinearDepth);
+            profiler?.End(GpuSection.MotionVectors);
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.Default;
+        }
+
         // 4. Volumetric clouds hook.
         if (Volumetrics is { } volumetrics)
         {
@@ -193,15 +255,59 @@ public sealed class FrameRenderer : IDisposable
         _targets.BindSceneAndDepth();
         scene.DrawTransparent(ctx);
 
-        // 5b. Light sources (after the clouds: a lamp in front of a cloud must not be dimmed by it).
-        _sprites.Draw(ctx, Lights.Sprites);
+        // 6. TAA resolve (HDR, before bloom and exposure, which then see the stable image).
+        profiler?.End(GpuSection.Scene);
+        RenderTarget2D hdr = _targets.SceneColor;
+        if (taa)
+        {
+            profiler?.Begin(GpuSection.TaaResolve);
+            var toPrevious = TemporalMath.CurrentToPreviousClip(ctx.PreviousViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreviousCameraPosition);
+            hdr = _taa.Resolve(ctx, _targets, toPrevious, _history.PreExposureRatio(ctx.PreExposure));
+            profiler?.End(GpuSection.TaaResolve);
+        }
 
-        // 6. Lens flare (measures sun visibility from the finished scene, draws into it).
-        _flare.Render(ctx, _targets, Settings, dt);
+        // 7. Light sources (after the clouds: a lamp in front of a cloud must not be dimmed by it) and the
+        // lens flare (measures sun visibility from the finished scene): unjittered overlays.
+        profiler?.Begin(GpuSection.Overlays);
+        _device.SetRenderTarget(hdr);
+        _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth);
+        _flare.Render(ctx, hdr, Settings, dt);
+        profiler?.End(GpuSection.Overlays);
 
-        // 7. Post → display.
-        _post.Process(ctx, _targets, Settings, dt, output);
+        // 8. Render scale → output resolution.
+        Texture2D display = hdr;
+        if (width != outputWidth || height != outputHeight)
+        {
+            profiler?.Begin(GpuSection.Resample);
+            display = _resampler.Resample(hdr, outputWidth, outputHeight);
+            profiler?.End(GpuSection.Resample);
+        }
+
+        // 9. Post → display.
+        profiler?.Begin(GpuSection.Post);
+        _post.Profiler = profiler;
+        _post.Process(ctx, display, Settings, dt, output);
+        profiler?.End(GpuSection.Post);
+        profiler?.End(GpuSection.Frame);
+        _history.Commit(ctx.UnjitteredViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreExposure);
         ctx.Lighting = null;
+    }
+
+    /// <summary>
+    /// Publishes the previous frame (motion vectors, reprojection) in <paramref name="ctx"/> and, with TAA,
+    /// jitters this frame's projection. Without a valid previous frame the "previous" camera is the current
+    /// one, so every motion vector is zero.
+    /// </summary>
+    private void BeginTemporalFrame(RenderContext ctx, bool taa)
+    {
+        ctx.HasPreviousFrame = _history.Valid;
+        ctx.PreviousViewProjection = _history.Valid ? _history.PreviousViewProjection : ctx.UnjitteredViewProjection;
+        ctx.PreviousCameraPosition = _history.Valid ? _history.PreviousCamera : ctx.CameraPosition;
+        if (taa)
+        {
+            var j = TemporalMath.JitterPixels(_history.Frame);
+            ctx.SetJitter(new Vector2(j.X, j.Y));
+        }
     }
 
     public void Dispose()
@@ -213,5 +319,7 @@ public sealed class FrameRenderer : IDisposable
         _flare.Dispose();
         _post.Dispose();
         _sprites.Dispose();
+        _taa.Dispose();
+        _resampler.Dispose();
     }
 }

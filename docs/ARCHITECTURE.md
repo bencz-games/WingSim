@@ -113,6 +113,39 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
 `--lighting noshadows,noibl,noao,nolocal` desliga partes (comparações e custo por recurso);
 `--lighting debug-ao|debug-visibility|debug-environment` mostra um termo isolado.
 
+## Anti-aliasing
+
+MSAA não existe aqui: no MonoGame 3.8.4 DesktopGL um render target multisample é sempre RGBA8, e a cena
+é HDR (RGBA16F). `--aa taa|smaa|fxaa|off` escolhe o filtro (F3 alterna; padrão TAA) e
+`--render-scale 0.5–2` muda a resolução da cena (acima de 1 = supersampling); ver `FrameRenderer`.
+
+- **TAA** (`Post/TemporalAntiAliasing`, `PostTemporal.fx`; Karis 2014, Pedersen/INSIDE 2016, Salvi 2016):
+  toda a cena rasteriza com um jitter subpixel Halton(2,3) de 8 amostras (média zero) embutido em
+  `RenderContext.Projection`/`ViewProjection`; `UnjitteredViewProjection` fica para o que é desenhado
+  depois do resolve. O céu desloca os raios pelo mesmo jitter. Movimento: o avião escreve o próprio
+  vetor (`IFrameScene.DrawMotionVectors`, `HdrTargets.Motion` com depth buffer próprio; transformação e
+  paleta de bones do quadro anterior, relativas à câmera anterior); o resto é reprojetado a partir da
+  profundidade linear com o deslocamento da câmera calculado em `double`
+  (`TemporalMath.CurrentToPreviousClip`). O resolve roda em HDR antes de bloom/exposição, num espaço
+  tonemapeado reversível c/(1+Y): reconstrução gaussiana σ = 0,4 px na cruz de 5 amostras, profundidade
+  mais próxima num X (dilata silhuetas), histórico Catmull-Rom (5 taps; 1 tap se parado), clipping na
+  caixa de variância YCoCg (γ = 1,5), rejeição por desoclusão com 1000/profundidade guardado no alfa do
+  histórico, peso do quadro atual 0,04 parado → 0,2 a 6 px/quadro. Depois, nitidez adaptativa (estilo
+  CAS, `--sharpen`, padrão 0,5) no passe de tonemap, fora do histórico. Sprites das luzes e lens flare
+  são desenhados depois do resolve, sem jitter, com teste de profundidade manual (não entram no
+  histórico: um strobe não deixa rastro). O vidro escreve vetor de movimento junto com o avião. As nuvens
+  são compostas antes do TAA; o renderizador de nuvens pode ignorar o jitter (ver `RenderContext.Jitter`),
+  mas deve reprojetar com `UnjitteredViewProjection`.
+- **SMAA 1x** (`Post/Smaa`, `PostSmaa.fx`, preset HIGH; Jimenez et al. 2012, MIT) e **FXAA 3.11** rodam
+  na imagem tonemapeada de 8 bits.
+- **Render scale:** reamostragem separável em HDR (Mitchell-Netravali para reduzir, Catmull-Rom para
+  ampliar, no espaço c/(1+Y)) antes do bloom (`Post/HdrResampler`).
+- **Custo** (GTX 1050 Ti, 1600×900, `--gpu-timing`, timestamps de GPU): resolve TAA 0,54–0,60 ms, passe de
+  vetores de movimento ≈0,25 ms (196 draw calls; limitado pela submissão), CAS ≈0,19 ms; SMAA ≈0,5 ms,
+  FXAA ≈0,26 ms; render scale 1,5 ≈1,1 ms de reamostragem além da cena maior.
+- **Captura:** `--dump-frames dir --frames N` salva cada quadro com passo fixo de 1/60 s (mesmos instantes
+  em qualquer configuração) para medir estabilidade temporal e comparar filtros.
+
 ## Asa flexível (aeroelasticidade)
 
 Ver [AEROELASTICITY.md](AEROELASTICITY.md).
