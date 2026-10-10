@@ -54,6 +54,12 @@ public sealed class CommandLineOptions
     /// <summary>Hide the debug HUD (clean screenshots).</summary>
     public bool NoHud { get; private set; }
 
+    /// <summary>
+    /// Synchronise presentation with the display refresh (no tearing; caps the frame rate at the monitor's
+    /// rate, e.g. 60 fps). Physics runs at a fixed 240 Hz either way. Off with <c>--vsync off</c> or F11.
+    /// </summary>
+    public bool VSync { get; private set; } = true;
+
     /// <summary>Lighting switches, e.g. <c>noshadows,noao</c> or <c>debug-ao</c> (see <c>LightingSettings.Apply</c>).</summary>
     public string Lighting { get; private set; } = "";
 
@@ -111,6 +117,15 @@ public sealed class CommandLineOptions
                     break;
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
+                case "--vsync":
+                    string vsync = Next();
+                    o.VSync = vsync.ToUpperInvariant() switch
+                    {
+                        "ON" or "1" or "TRUE" => true,
+                        "OFF" or "0" or "FALSE" => false,
+                        _ => throw new ArgumentException($"--vsync expects on|off, got '{vsync}'."),
+                    };
+                    break;
                 case "--lighting": o.Lighting = Next(); break;
                 case "--model": o.ModelPath = Next(); break;
                 default:

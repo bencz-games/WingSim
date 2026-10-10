@@ -82,7 +82,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         {
             PreferredBackBufferWidth = options.Width,
             PreferredBackBufferHeight = options.Height,
-            SynchronizeWithVerticalRetrace = options.ScreenshotPath is null,
+            SynchronizeWithVerticalRetrace = options.VSync && options.ScreenshotPath is null,
             GraphicsProfile = GraphicsProfile.HiDef,
             // The scene renders into an RGBA16F target with its own depth buffer; the back buffer only
             // receives the tonemapped, FXAA-filtered image and the HUD (MSAA there would be wasted).
@@ -247,6 +247,11 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             if (_input.Pressed(keyboard, Keys.T)) _utc = _utc.AddMinutes(keyboard.IsKeyDown(Keys.LeftShift) ? -30 : 30);
             if (_input.Pressed(keyboard, Keys.F12)) SaveScreenshot(Path.Combine("screenshots", $"wingsim-{DateTime.Now:yyyyMMdd-HHmmss}.png"));
             if (_input.Pressed(keyboard, Keys.F3)) _frame.Settings.Fxaa = !_frame.Settings.Fxaa;
+            if (_input.Pressed(keyboard, Keys.F11))
+            {
+                _graphics.SynchronizeWithVerticalRetrace = !_graphics.SynchronizeWithVerticalRetrace;
+                _graphics.ApplyChanges();
+            }
             if (_input.Pressed(keyboard, Keys.F9)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
             if (_input.Pressed(keyboard, Keys.F10))
                 _frame.Settings.Tonemapper = _frame.Settings.Tonemapper == Tonemapper.AgX ? Tonemapper.PbrNeutral : Tonemapper.AgX;
@@ -429,7 +434,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         double localHours = (_utc.TimeOfDay.TotalHours + AirportReference.LongitudeDegrees / 15.0 + 24) % 24;
         t.Append(CultureInfo.InvariantCulture, $"Local time {(int)localHours:00}:{(int)(localHours % 1 * 60):00} (T/Shift+T +/-30 min)   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
-        t.Append(CultureInfo.InvariantCulture, $"F3 FXAA {(_frame.Settings.Fxaa ? "on" : "off")}  F9 EV view  F10 {_frame.Settings.Tonemapper}\n");
+        t.Append(CultureInfo.InvariantCulture, $"F3 FXAA {(_frame.Settings.Fxaa ? "on" : "off")}  F9 EV view  F10 {_frame.Settings.Tonemapper}  F11 VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}\n");
         t.Append(FlightInput.Help).Append("\n\n");
         _flightHud.Compose(t);
         _hud.Draw(new Vector2(16, 12));
