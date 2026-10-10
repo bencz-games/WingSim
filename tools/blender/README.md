@@ -186,3 +186,18 @@ each movable part in its own colour to check what a region captured.
   at the dome centre (0, 30.36, 6.66), local X = +Z up, positive = counter-clockwise seen from above.
 - The source's long aft-pointing wingtip probes (4.8 m) are kept static on the wing.
 
+
+## Scale check across aircraft
+
+`tools/blender/e3a/compare_scale.py` imports exported models side by side (noses aligned, 10 m ground
+grid) and renders plan and front views, printing each model's length, span and height:
+
+```bash
+blender -b --python tools/blender/e3a/compare_scale.py -- /tmp/scale \
+  "737 MAX 8=data/aircraft/b737-max8/model/model.glb" "KC-135R=data/aircraft/kc135r/model/model.glb" \
+  "E-3A=data/aircraft/e3a/model/model.glb"
+```
+
+Current result (gear extended): 737 MAX 8 39.52 × 36.58 m (published 39.52 × 35.92 m incl. winglets),
+KC-135R 41.53 × 39.88 m (41.53 × 39.88), E-3A 46.61 × 44.67 m (46.61 × 44.42); see
+`docs/screenshots/scale-737-kc135r-e3a-{plan,front}.png`.

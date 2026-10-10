@@ -1,0 +1,67 @@
+{
+  "id": "e3a",
+  "name": "Boeing E-3A Sentry (AWACS)",
+  "category": "awacs",
+  "version": "0.1.0",
+  "credits": "CREDITS.md",
+  "model": "model/model.glb",
+  "variables": "variables.json",
+  "animations": "animations.json",
+  "flightModel": "flight_model.json",
+  "lights": "lights.json",
+  // Four thrust levers with reversers; 707-320B flap selector 0/10/14/20/25/30/40/50° [est, see README];
+  // spoiler lever; stabilizer trim 0–17 units (≈1°/unit) at ≈0.5°/s [est].
+  "cockpit": {
+    "engines": 4,
+    "flapDetents": ["UP", "10", "14", "20", "25", "30", "40", "50"],
+    "speedbrake": true,
+    "trimUnit": "u",
+    "trimRange": [0, 17],
+    "trimRate": 0.5
+  },
+  "cameras": {
+    "cockpitEye": [-2.5, -0.55, -0.85],
+    "chaseDistance": 66, "tailDistance": 55,
+    "orbitDistance": 72
+  },
+  "hud": [
+    { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },
+    { "label": "THR", "var": "engines.{n}.thrust_n", "format": "0.0", "unit": "kN", "scale": 0.001, "total": true },
+    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+  ],
+  // In-air starts: 10 NM final, 3°, flaps 50 at 150 KCAS (≈ 1.3 × the flaps-50 stall speed at the default
+  // 132 t [est]); cruise / on station at FL290 (the E-3 operates above 29,000 ft [USAF]) at M0.74 [est].
+  "startConditions": {
+    "approach": { "distanceNm": 10, "glidePathDeg": 3, "kcas": 150 },
+    "cruise": { "altitudeFt": 29000, "mach": 0.74 }
+  },
+  // Cockpit set-up per start: take-off flaps 14 with the Krueger flaps out, rotodome in maintenance rotation;
+  // landing flaps 50; clean in cruise with the radar operating (6 rpm). Surfaces are set directly.
+  "startStates": {
+    "runway": {
+      "controls.flaps.lever": 2, "surfaces.flap.L.deg": 14, "surfaces.flap.R.deg": 14,
+      "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100,
+      "controls.stab_trim": 7.5, "controls.speedbrake.lever": 0, "controls.rotodome.mode": 1,
+      "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.throttle.3": 0, "controls.throttle.4": 0,
+      "controls.parking_brake": 1
+    },
+    "approach": {
+      "controls.flaps.lever": 7, "surfaces.flap.L.deg": 50, "surfaces.flap.R.deg": 50,
+      "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100,
+      "controls.speedbrake.lever": 0, "controls.rotodome.mode": 1
+    },
+    "cruise": {
+      "controls.flaps.lever": 0, "surfaces.flap.L.deg": 0, "surfaces.flap.R.deg": 0,
+      "surfaces.krueger.L.pct": 0, "surfaces.krueger.R.pct": 0,
+      "controls.speedbrake.lever": 0, "controls.rotodome.mode": 2, "systems.rotodome.rpm": 6
+    }
+  },
+  "scripts": [
+    "scripts/FlightControls.cs",
+    "scripts/LandingGear.cs",
+    "scripts/Rotodome.cs",
+    "scripts/ExteriorLights.cs",
+    "scripts/StallWarning.cs",
+    "scripts/TakeoffConfigWarning.cs"
+  ]
+}
