@@ -276,13 +276,12 @@ public class DrydenTurbulenceTests(ITestOutputHelper output)
     {
         var p = new TurbulenceParameters(2, 2, 2, 300, 300, 300);
         var turb = new DrydenTurbulence(5, 1);
-        // Warm up past tiered JIT / OSR recompilation, which can allocate on this thread mid-loop.
-        for (int k = 0; k < 10_000; k++)
-            turb.Step(1.0 / 240, new Vec3d(80, 0, 0), p, 35.92);
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int k = 0; k < 10_000; k++)
-            turb.Step(1.0 / 240, new Vec3d(80, 0, 0), p, 35.92);
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        long allocated = AllocationAssert.SteadyState(() =>
+        {
+            for (int k = 0; k < 10_000; k++)
+                turb.Step(1.0 / 240, new Vec3d(80, 0, 0), p, 35.92);
+        });
+        Assert.Equal(0, allocated);
     }
 
     private static double Autocorrelation(double[] x, int lag)

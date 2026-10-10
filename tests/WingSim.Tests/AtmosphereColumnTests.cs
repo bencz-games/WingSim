@@ -182,10 +182,12 @@ public class AtmosphereColumnTests
             [new AtmosphereLevel(0, 290, 285), new AtmosphereLevel(500, 293, 280), new AtmosphereLevel(4000, 270, 250)],
             PressureAnchor.AtSeaLevel(101325));
         double sum = column.Sample(100).Density;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10000; i++)
-            sum += column.Sample(i).Density;
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        long allocated = AllocationAssert.SteadyState(() =>
+        {
+            for (int i = 0; i < 10000; i++)
+                sum += column.Sample(i).Density;
+        });
+        Assert.Equal(0, allocated);
         Assert.True(sum > 0);
     }
 }

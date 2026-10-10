@@ -413,10 +413,11 @@ public sealed class B737GearTests(ITestOutputHelper output) : IDisposable
         var rig = new GearRig("main_L", MlwPerLeg, 1.0, 70);
         for (int i = 0; i < 100; i++)
             rig.Step(); // warm up (JIT, first contact)
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++)
-            rig.Step();
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        long allocated = AllocationAssert.SteadyState(() =>
+        {
+            for (int i = 0; i < 1000; i++)
+                rig.Step();
+        });
         output.WriteLine($"allocated {allocated} bytes in 1000 steps");
         Assert.Equal(0, allocated);
     }
