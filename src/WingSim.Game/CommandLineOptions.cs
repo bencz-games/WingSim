@@ -54,6 +54,9 @@ public sealed class CommandLineOptions
     /// <summary>Hide the debug HUD (clean screenshots).</summary>
     public bool NoHud { get; private set; }
 
+    /// <summary>With --screenshot: also save the N frames before the last one (stability checks).</summary>
+    public int CaptureFrames { get; private set; }
+
     /// <summary>Lighting switches, e.g. <c>noshadows,noao</c> or <c>debug-ao</c> (see <c>LightingSettings.Apply</c>).</summary>
     public string Lighting { get; private set; } = "";
 
@@ -111,6 +114,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
+                case "--capture": o.CaptureFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--lighting": o.Lighting = Next(); break;
                 case "--model": o.ModelPath = Next(); break;
                 default:

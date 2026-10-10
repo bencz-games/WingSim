@@ -360,6 +360,11 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             else if (_frames > _options.ScreenshotFrames / 2) _benchFrames++;
         }
 
+        // --capture N: also save the last N frames before the screenshot (frame-to-frame stability checks).
+        if (_options.ScreenshotPath is { } seq && _options.CaptureFrames > 0 && _frames >= _options.ScreenshotFrames - 1 - _options.CaptureFrames
+            && _frames < _options.ScreenshotFrames - 1)
+            SaveScreenshot(Path.ChangeExtension(seq, null) + string.Create(CultureInfo.InvariantCulture, $"-{_frames:000}.png"));
+
         if (_options.ScreenshotPath is { } path && ++_frames >= _options.ScreenshotFrames)
         {
             if (_benchFrames > 0)
