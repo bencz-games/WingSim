@@ -128,7 +128,10 @@ public sealed class AircraftOrbitCamera : IAircraftCamera
     public string Name => "Orbit";
     public OrbitCamera Orbit => _orbit;
 
-    public void Update(in AircraftPose aircraft, double dt) => _orbit.Target = aircraft.CgRender;
+    /// <summary>Offset of the orbit centre from the aircraft CG, render axes (east, up, south), m: frames what lies beyond the aircraft.</summary>
+    public Vec3d TargetOffset { get; set; }
+
+    public void Update(in AircraftPose aircraft, double dt) => _orbit.Target = aircraft.CgRender + TargetOffset;
     public void Look(float deltaYaw, float deltaPitch) => _orbit.Orbit(deltaYaw, deltaPitch);
     public void Zoom(float factor) => _orbit.Zoom(factor);
     public void Apply(RenderContext ctx) => _orbit.Apply(ctx);

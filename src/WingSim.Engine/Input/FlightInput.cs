@@ -57,7 +57,7 @@ public sealed class FlightInput
     public static string Help =>
         "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn or +/- thrust  F1/Backspace/Shift+PgDn idle  F4/Shift+PgUp TOGA  F2 reverse (hold)\n" +
         "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  B or / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset\n" +
-        "Lights: L landing  Shift+L all exterior  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing";
+        "Lights: L landing  Shift+L all exterior  Ctrl+L airport  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing";
 
     public bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && _prev.IsKeyUp(key);
 
@@ -143,7 +143,8 @@ public sealed class FlightInput
     /// <summary>Exterior light switches: each key toggles its group (both sides together).</summary>
     private void UpdateLights(KeyboardState k, bool shift)
     {
-        if (Pressed(k, Keys.L))
+        bool ctrl = k.IsKeyDown(Keys.LeftControl) || k.IsKeyDown(Keys.RightControl);
+        if (!ctrl && Pressed(k, Keys.L)) // Ctrl+L is the airport lighting override (game)
         {
             if (shift)
             {

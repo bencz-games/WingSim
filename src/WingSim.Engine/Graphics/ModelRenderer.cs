@@ -56,7 +56,7 @@ public sealed class ModelRenderer : IDisposable
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned;
     private readonly EffectTechnique _casterStatic, _casterSkinned, _prepassFlat, _prepassStatic, _prepassSkinned;
-    private readonly EffectParameter _gridAmount, _gridOrigin, _shadowViewProj;
+    private readonly EffectParameter _shadowViewProj;
     private readonly EffectParameter _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
 
@@ -86,8 +86,6 @@ public sealed class ModelRenderer : IDisposable
         _prepassStatic = modelEffect.Techniques["PrepassStatic"];
         _prepassSkinned = modelEffect.Techniques["PrepassSkinned"];
         var p = modelEffect.Parameters;
-        _gridAmount = p["GridAmount"];
-        _gridOrigin = p["GridOrigin"];
         _shadowViewProj = p["ShadowViewProj"];
         _world = p["World"];
         _viewProj = p["ViewProj"];
@@ -141,7 +139,6 @@ public sealed class ModelRenderer : IDisposable
     {
         _viewProj.SetValue(ctx.ViewProjection);
         _uniforms.Apply(ctx);
-        _gridAmount.SetValue(0f);
         _material = null; // other effects may have rebound textures and samplers since the last frame
     }
 
@@ -202,13 +199,6 @@ public sealed class ModelRenderer : IDisposable
             _effect.CurrentTechnique = prim.Skinned && skinned ? _casterSkinned : _casterStatic;
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
         }
-    }
-
-    /// <summary>Procedural ground detail for the next <see cref="DrawPrimitive"/> calls (0 disables).</summary>
-    public void SetGroundDetail(float amount, Vector3 origin)
-    {
-        _gridAmount.SetValue(amount);
-        _gridOrigin.SetValue(origin);
     }
 
     /// <summary>
