@@ -24,7 +24,8 @@ tools/blender/
 │   ├── render.py        headless Workbench verification renders, per-part debug colours
 │   └── lookdev.py       Cycles look-dev renders: physical sky + sun, ground, ACES tone map
 ├── b737max/             Boeing 737 MAX 8 (SketchUp-derived source, one object per part)
-└── kc135r/              Boeing KC-135R (Sketchfab source merged by material)
+├── kc135r/              Boeing KC-135R (Sketchfab source merged by material)
+└── e3a/                 Boeing E-3A Sentry (same author and structure as the KC-135R)
 ```
 
 Each aircraft folder holds `build.sh` (runs every stage), the stage scripts, a part configuration
@@ -139,10 +140,49 @@ each movable part in its own colour to check what a region captured.
   a separate piece; the only cut is the telescoping refuelling tube, carved off the outer boom tube
   at 7.5 m along the boom axis (28 faces split, both ends capped). The inner tube pieces already
   modelled inside the boom make the extension visible up to ~5.8 m.
-- Measured after scaling to the published length (factor 1.0214): length 41.53 m (41.53),
-  span **44.43 m (39.88)**, height 12.95 m (12.70). The source wings are ~11 % too long relative to
-  the fuselage; the model is scaled uniformly (non-uniform scaling would make the engines oval)
-  and the discrepancy is left for the flight model, which uses the published geometry.
+- Measured after scaling to the published length (factor 1.0214): length 41.53 m (41.53), span 44.43 m
+  (39.88), height 12.95 m (12.70). The source wings are ~11 % too long while the chords, the planform area
+  ratio and the fuselage match: the trapezoidal reference area is 252 m² against 226 m² published, and a
+  span-only correction gives exactly 226 m², 7.0° dihedral (7°) and 36° c/4 sweep (35°). Stage 2 therefore
+  ends with `common/planform.stretch_span`: |x| outboard of the side of body (2.05 m) is mapped by
+  K = 0.8873 on the wing structure (wing, flaps, ailerons, spoilers, root doors, the few wing-root pieces in
+  the fuselage), hinge frames included; engines with their pylons and the main gear are translated rigidly
+  with their attachment point (engines at ±9.18/±14.42 m, gear track 6.65 m). The tailplane keeps its
+  modelled span. Final span 39.88 m; table in `data/aircraft/kc135r/README.md`.
 - Removed: the HF antenna wire from the fin to the cabin roof and its fittings (17 pieces).
 - No thrust reversers are created: the KC-135R's F108 (CFM56) installation has none. The separate
   lower leading-edge panels are kept static (no slats/Krueger flaps are animated).
+- Spoilers: two outboard plates and one inboard plate per wing (`spoiler_R1..3`); a second inboard region
+  only caught a 4-triangle sliver with a chordwise "hinge" and was dropped.
+
+## E-3A notes
+
+- Source: Sketchfab "Boeing E-3A Sentry AWACS" (Muhamad Mirza Arrafi, CC-BY-4.0), 14 meshes / 11
+  textured materials, 7 008 loose pieces after welding, no antenna wires. Built by
+  `tools/blender/e3a/build.sh` (`PREVIEW=1` adds the pose renders, a part-colour pass and the bent rig).
+- Orientation: the source has the nose at -X and the right wing at +Y; stage 1 turns it +90 deg about
+  Z (a rotation, no mirror: the roundel/"USAF" placement and the green right-wing lens confirm it).
+  Centre line = mid-height of the fuselage skin at 30 % of the length (the double-lobe section is 3.82 m
+  wide, 4.45 m tall).
+- Scaled to the published length 46.61 m (factor 1.0038): span 44.67 m (published 44.42 m, +0.6 %:
+  left as is, below the 1 % threshold; the planform is not stretched like the KC-135R's).
+- Two dimensional errors in the source, corrected in stage 1 (`fixes.py`, values in `config.py`):
+  * Rotodome 9.64 m across and 1.67 m thick: rescaled to 9.14 x 1.83 m (30 ft x 6 ft, USAF fact
+    sheet), radially about its own axis and in height about its bottom so it stays on the struts.
+  * Landing gear legs ~1 m too long: the extended-gear height was 13.83 m (published 12.60 m on the
+    ground) with the fin and fuselage identical to the KC-135R model, whose height checks out; the
+    main wheels hung 2.1 m below the fuselage bottom instead of ~1.2 m. Each leg is compressed along z
+    between its trunnion and the wheels (main by 0.98 m, nose by 0.47 m; wheels and bogies move
+    rigidly, the leg doors follow). Result: wheel bottoms at z = -3.39 m, extended-gear height 12.85 m,
+    i.e. 12.60 m with ~0.25 m of static strut + tyre compression.
+- Every movable surface except the Krueger flaps is already a separate piece; the regions only have
+  to contain the piece centres (no cuts). Spoilers: one upper-surface plate ahead of each flap
+  (`spoiler_R1` between the engines, `spoiler_R2` inboard). Ailerons: outboard (two segments + tab)
+  and inboard (between the engines). Krueger flaps: the lower leading-edge strips in three spans
+  (outboard, between the engines, inboard), hinged at their forward edge, positive = leading edge down.
+  Large wing skins are claimed before leftovers are absorbed (the source layers skins over the
+  surfaces, so a skin centre can lie on an aileron).
+- Fans: both TF33 fan stages and the spinner. Rotodome: node `rotodome`, origin on the rotation axis
+  at the dome centre (0, 30.36, 6.66), local X = +Z up, positive = counter-clockwise seen from above.
+- The source's long aft-pointing wingtip probes (4.8 m) are kept static on the wing.
+
