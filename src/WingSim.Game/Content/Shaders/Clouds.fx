@@ -85,6 +85,7 @@ float4 TemporalParams2;    // x: march stride (1 or 2 temporal pixels), y: clip 
 float4 MarchSize;          // xy: march target size, zw: 1/size
 float4 TargetSize;         // xy: temporal (reconstruction) target size, zw: 1/size
 float NearDistance;        // m: cloud in front of nearer opaque surfaces is integrated per pixel (near pass)
+float NearJitterOffset;     // per-frame jitter offset of the full/half-res near passes (0 without TAA: stable dither)
 float4 NearParams;         // x: steps, y: max edge segment (m), z: full-res width / 64, w: full-res height / 64
 float3 ShadowFactor;       // fraction of lit-surface radiance left without the direct sun (RenderContext.ShadowFactor)
 
@@ -441,19 +442,19 @@ float CloudPhase(float mu, float scale)
 }
 
 // ---- Light march (shape only, coarse volume) ----------------------------------------------------------
-// Four cone samples at growing distances (40 m … 1.4 km) plus one at 3 km for the shadow of towers
-// (HZD 2015). The near samples reuse the coverage of the lit sample; all read the coarse 32³ volume, which
-// is plenty for optical depth and keeps them to one fetch. A dynamic loop keeps the ps_3_0 register
+// Three cone samples at growing distances (50 m … 800 m) plus one at 3 km for the shadow of towers
+// (HZD 2015); beyond 3 km two coarser ones. The near samples reuse the coverage of the lit sample; all read
+// the coarse 32³ volume, which is plenty for optical depth. A dynamic loop keeps the ps_3_0 register
 // pressure low.
 float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t)
 {
     // Far away the fine cone samples resolve detail smaller than a pixel: two of them (plus the long one)
     // are enough there.
-    float count = t > 3000.0 ? 2.0 : 4.0;
-    float growth = t > 3000.0 ? 5.0 : 3.0;   // 120 m, 600 m (far) or 40 … 1080 m (near), then 3 km
+    float count = t > 3000.0 ? 2.0 : 3.0;
+    float growth = t > 3000.0 ? 5.0 : 4.0;   // 120 m, 600 m (far) or 50, 200, 800 m (near), then 3 km
     float od = 0.0;
     float previous = 0.0;
-    float dist = t > 3000.0 ? 120.0 : 40.0;
+    float dist = t > 3000.0 ? 120.0 : 50.0;
     [loop] for (float i = 0.0; i < count; i += 1.0)
     {
         float3 offset = (SunDirection + float3(sin(i * 2.3 + 1.0), cos(i * 3.1 + 2.0), sin(i * 4.7 + 3.0)) * 0.3) * dist;
@@ -706,7 +707,7 @@ float3 YCoCgToRgb(float3 c)
 struct TemporalOut
 {
     float4 Color : COLOR0;   // rgb: radiance, a: transmittance
-    float4 Depth : COLOR1;   // r: cloud distance (m), g: scene view depth the samples stop at (m)
+    float4 Depth : COLOR1;   // r: cloud distance (m), g: scene view depth the samples stop at (m), b: TAA depth
 };
 
 TemporalOut PS_Temporal(VSOut i)
@@ -797,45 +798,22 @@ TemporalOut PS_Temporal(VSOut i)
         result = lerp(history, current, alpha);
     }
 
+    // Representative view depth for the frame's TAA, which reprojects the composited image with the linear
+    // depth (sky = infinitely far): where the clouds hide more than half of what is behind them — inside
+    // fog where the near segment's transmittance reaches ½ (ln 2 / σ̄), otherwise the far cloud's depth.
+    float rayLength = length(RayAt(uv));
+    float4 near = tex2Dlod(NearMediumSampler, float4(uv, 0, 0));
+    float nearT = exp(-near.a * min(sceneDepth * rayLength, NearDistance));
+    float taaDepth = 1e9;
+    if (nearT < 0.5)
+        taaDepth = 0.6931 / max(near.a, 1e-6) / rayLength;
+    else if (nearT * result.a < 0.5)
+        taaDepth = currentDepth / rayLength;
+
     TemporalOut o;
     o.Color = result;
-    o.Depth = float4(currentDepth, sceneDepth, 0, 1);
+    o.Depth = float4(currentDepth, sceneDepth, taaDepth, 1);
     return o;
-}
-
-// ---- Pass 3: composite (full resolution) -----------------------------------------------------------------
-// Depth-aware upsample: only reconstruction texels whose scene depth matches this pixel's may contribute,
-// so a cloud sample from behind the aircraft never bleeds onto its silhouette. Pixels nearer than
-// NearDistance, or with no matching texel (edges), are left to the full-resolution near pass.
-float EdgeWeights(float2 uv, float sceneDepth, out float4 color)
-{
-    float2 tc = uv * TargetSize.xy - 0.5;
-    float2 t0 = floor(tc);
-    float2 f = tc - t0;
-    float4 sum = 0.0;
-    float sumW = 0.0;
-    [unroll] for (int k = 0; k < 4; k++)
-    {
-        float2 o = QuadOffset[k];
-        float2 tuv = (t0 + o + 0.5) * TargetSize.zw;
-        float g = tex2Dlod(HistoryDepthSampler, float4(tuv, 0, 0)).g;
-        float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
-        float w = (bil + 0.02) * DepthMatch(g, sceneDepth);
-        sum += tex2Dlod(HistorySampler, float4(tuv, 0, 0)) * w;
-        sumW += w;
-    }
-    color = sumW > 1e-4 ? sum / sumW : float4(0, 0, 0, 1);
-    return sumW;
-}
-
-float4 PS_Composite(VSOut i) : COLOR0
-{
-    float sceneDepth = SceneViewDepth(i.Uv);
-    if (sceneDepth * length(i.Ray) <= NearDistance)
-        return float4(0, 0, 0, 1);
-    float4 color;
-    float w = EdgeWeights(i.Uv, sceneDepth, color);
-    return w > 0.05 ? color : float4(0, 0, 0, 1);
 }
 
 // ---- Pass 3b: near segment ------------------------------------------------------------------------------
@@ -905,34 +883,18 @@ float4 PS_NearMedium(VSOut i) : COLOR0
     float rayLength = length(i.Ray);
     float3 rd = i.Ray / rayLength;
     float d = min(SceneViewDepth(i.Uv) * rayLength, NearDistance);
-    float jitter = tex2Dlod(BlueNoiseSampler, float4(i.Uv * NearParams.zw, 0, 0)).r;
+    float jitter = frac(tex2Dlod(BlueNoiseSampler, float4(i.Uv * NearParams.zw, 0, 0)).r + NearJitterOffset);
     float4 seg = MarchSegment(rd, d, jitter);
     float opacity = 1.0 - seg.a;
     float sigmaMean = d > 1e-3 ? -log(max(seg.a, 1e-6)) / d : 0.0;
     return float4(opacity > 1e-4 ? seg.rgb / opacity : 0.0, sigmaMean);
 }
 
-// Full resolution: the near medium evaluated at this pixel's exact distance (crisp silhouettes), or, on
-// edge pixels beyond NearDistance with no depth-matching far sample, the whole segment marched here.
-float4 PS_Near(VSOut i) : COLOR0
+// Depth-aware pick of the near medium among the four nearest half-resolution texels: a texel whose own
+// segment was cut short by a nearer surface knows nothing beyond it.
+float4 NearMediumAt(float2 uv, float sceneDepth, float rayLength, float d)
 {
-    float sceneDepth = SceneViewDepth(i.Uv);
-    float rayLength = length(i.Ray);
-    float distance = sceneDepth * rayLength;
-    if (distance > NearDistance)
-    {
-        float4 unused;
-        if (EdgeWeights(i.Uv, sceneDepth, unused) <= 0.05)
-        {
-            float jitter = tex2Dlod(BlueNoiseSampler, float4(i.Uv * NearParams.zw * 2.0, 0, 0)).r;
-            float3 rd = i.Ray / rayLength;
-            float b = rd.y * (EarthRadius + CameraAltitude);
-            return MarchSegment(rd, min(min(distance, NearParams.y), RayLimit(rd, b, rayLength, i.Uv)), jitter);
-        }
-    }
-    float d = min(distance, NearDistance);
-    // Depth-aware pick of the medium among the four nearest half-resolution texels.
-    float2 tc = i.Uv * TargetSize.xy - 0.5;
+    float2 tc = uv * TargetSize.xy - 0.5;
     float2 t0 = floor(tc);
     float2 f = tc - t0;
     float4 medium = 0.0;
@@ -945,7 +907,6 @@ float4 PS_Near(VSOut i) : COLOR0
         float2 tuv = (t0 + o + 0.5) * TargetSize.zw;
         float g = tex2Dlod(HistoryDepthSampler, float4(tuv, 0, 0)).g;
         float4 m = tex2Dlod(NearMediumSampler, float4(tuv, 0, 0));
-        // A texel whose own segment was cut short by a nearer surface knows nothing beyond it.
         float match = min(g, sceneDepth) * rayLength >= d - 1.0 ? 1.0 : DepthMatch(g, sceneDepth);
         float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
         float w = (bil + 0.02) * match;
@@ -957,9 +918,111 @@ float4 PS_Near(VSOut i) : COLOR0
             nearest = m;
         }
     }
-    medium = sumW > 1e-4 ? medium / sumW : nearest;
+    return sumW > 1e-4 ? medium / sumW : nearest;
+}
+
+// ---- Pass 3: composite (full resolution) -----------------------------------------------------------------
+// Depth-aware upsample of the far clouds: only reconstruction texels whose scene depth matches this
+// pixel's may contribute, so a cloud sample from behind the aircraft never bleeds onto its silhouette.
+float EdgeWeights(float2 uv, float sceneDepth, out float4 color)
+{
+    float2 tc = uv * TargetSize.xy - 0.5;
+    float2 t0 = floor(tc);
+    float2 f = tc - t0;
+    float4 sum = 0.0;
+    float sumW = 0.0;
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        float2 o = QuadOffset[k];
+        float2 tuv = (t0 + o + 0.5) * TargetSize.zw;
+        float g = tex2Dlod(HistoryDepthSampler, float4(tuv, 0, 0)).g;
+        float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
+        float w = (bil + 0.02) * DepthMatch(g, sceneDepth);
+        sum += tex2Dlod(HistorySampler, float4(tuv, 0, 0)) * w;
+        sumW += w;
+    }
+    color = sumW > 1e-4 ? sum / sumW : float4(0, 0, 0, 1);
+    return sumW;
+}
+
+// True on pixels beyond NearDistance with no depth-matching reconstruction texel (thin silhouettes):
+// their whole segment is marched at full resolution by the EdgeMarch pass instead.
+bool IsEdge(float2 uv, float sceneDepth, float rayLength)
+{
+    if (sceneDepth * rayLength <= NearDistance)
+        return false;
+    float2 t0 = floor(uv * TargetSize.xy - 0.5);
+    float match = 0.0;
+    [unroll] for (int k = 0; k < 4; k++)
+        match = max(match, DepthMatch(tex2Dlod(HistoryDepthSampler, float4((t0 + QuadOffset[k] + 0.5) * TargetSize.zw, 0, 0)).g, sceneDepth));
+    return match < 0.1;
+}
+
+// Near medium evaluated at this pixel's exact distance (crisp silhouettes) over the depth-aware far clouds.
+float4 PS_Composite(VSOut i) : COLOR0
+{
+    float sceneDepth = SceneViewDepth(i.Uv);
+    float rayLength = length(i.Ray);
+    float distance = sceneDepth * rayLength;
+    float d = min(distance, NearDistance);
+    bool beyond = distance > NearDistance;
+    // One pass over the four nearest reconstruction texels: far clouds (depth-matched), near medium
+    // (texels whose segment covers d), and the edge test.
+    float2 tc = i.Uv * TargetSize.xy - 0.5;
+    float2 t0 = floor(tc);
+    float4 g;
+    g.x = tex2Dlod(HistoryDepthSampler, float4((t0 + 0.5) * TargetSize.zw, 0, 0)).g;
+    g.y = tex2Dlod(HistoryDepthSampler, float4((t0 + float2(1.5, 0.5)) * TargetSize.zw, 0, 0)).g;
+    g.z = tex2Dlod(HistoryDepthSampler, float4((t0 + float2(0.5, 1.5)) * TargetSize.zw, 0, 0)).g;
+    g.w = tex2Dlod(HistoryDepthSampler, float4((t0 + 1.5) * TargetSize.zw, 0, 0)).g;
+    float maxMatch = max(max(DepthMatch(g.x, sceneDepth), DepthMatch(g.y, sceneDepth)),
+                         max(DepthMatch(g.z, sceneDepth), DepthMatch(g.w, sceneDepth)));
+    // Edge pixels (beyond the near segment, no texel at their depth) are marched by the EdgeMarch pass.
+    if (beyond && maxMatch < 0.1)
+        return float4(0, 0, 0, 1);
+    float2 f = tc - t0;
+    float4 far = 0.0, medium = 0.0, nearestMedium = 0.0;
+    float farW = 0.0, mediumW = 0.0, bestMatch = -1.0;
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        float2 o = QuadOffset[k];
+        float2 tuv = (t0 + o + 0.5) * TargetSize.zw;
+        float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) + 0.02;
+        float match = DepthMatch(g[k], sceneDepth);
+        far += tex2Dlod(HistorySampler, float4(tuv, 0, 0)) * (bil * match);
+        farW += bil * match;
+        float4 m = tex2Dlod(NearMediumSampler, float4(tuv, 0, 0));
+        float covers = min(g[k], sceneDepth) * rayLength >= d - 1.0 ? 1.0 : match;
+        medium += m * (bil * covers);
+        mediumW += bil * covers;
+        if (covers > bestMatch)
+        {
+            bestMatch = covers;
+            nearestMedium = m;
+        }
+    }
+    far = beyond && farW > 1e-4 ? far / farW : float4(0, 0, 0, 1);
+    medium = mediumW > 1e-4 ? medium / mediumW : nearestMedium;
     float T = exp(-medium.a * d);
-    return float4(medium.rgb * (1.0 - T), T);
+    return float4(medium.rgb * (1.0 - T) + T * far.rgb, T * far.a);
+}
+
+// Edge pixels only (others discarded): the whole segment up to the surface, marched at full resolution.
+float4 PS_EdgeMarch(VSOut i) : COLOR0
+{
+    float sceneDepth = SceneViewDepth(i.Uv);
+    float rayLength = length(i.Ray);
+    clip(IsEdge(i.Uv, sceneDepth, rayLength) ? 1.0 : -1.0);
+    float jitter = frac(tex2Dlod(BlueNoiseSampler, float4(i.Uv * NearParams.zw, 0, 0)).r + NearJitterOffset);
+    float3 rd = i.Ray / rayLength;
+    float b = rd.y * (EarthRadius + CameraAltitude);
+    return MarchSegment(rd, min(min(sceneDepth * rayLength, NearParams.y), RayLimit(rd, b, rayLength, i.Uv)), jitter);
+}
+
+// Lowers the frame's linear depth to the clouds' TAA depth (blend Min keeps whichever is nearer).
+float4 PS_DepthMerge(VSOut i) : COLOR0
+{
+    return float4(tex2Dlod(HistoryDepthSampler, float4(i.Uv, 0, 0)).b, 0, 0, 1);
 }
 
 // ---- Pass 4: Beer shadow map ------------------------------------------------------------------------------
@@ -1067,21 +1130,30 @@ technique Composite
     }
 }
 
+technique EdgeMarch
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_EdgeMarch();
+    }
+}
+
+technique DepthMerge
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_DepthMerge();
+    }
+}
+
 technique NearMedium
 {
     pass P0
     {
         VertexShader = compile VS_SHADERMODEL VS_FullScreen();
         PixelShader = compile PS_SHADERMODEL PS_NearMedium();
-    }
-}
-
-technique Near
-{
-    pass P0
-    {
-        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
-        PixelShader = compile PS_SHADERMODEL PS_Near();
     }
 }
 
