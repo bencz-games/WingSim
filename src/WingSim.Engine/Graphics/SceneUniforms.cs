@@ -5,7 +5,8 @@ namespace WingSim.Engine.Graphics;
 
 /// <summary>
 /// Uploads the shared lighting/atmosphere constants of <c>Common.fxh</c> from a <see cref="RenderContext"/>
-/// into one effect. Parameters are looked up once; those the compiler stripped (unused by every
+/// into one effect, plus the frame's shadow/IBL/AO state of <c>Lighting.fxh</c> when
+/// <see cref="RenderContext.Lighting"/> is set (so every lit renderer gets it without extra code). Parameters are looked up once; those the compiler stripped (unused by every
 /// technique) are null and skipped.
 /// </summary>
 internal sealed class SceneUniforms
@@ -14,6 +15,7 @@ internal sealed class SceneUniforms
     private readonly EffectParameter? _sunDir, _sunColor, _moonDir, _moonColor, _skyAmbient, _groundAmbient;
     private readonly EffectParameter? _lutR, _lutM, _lutSize, _scaleR, _scaleM, _horizon, _night;
     private readonly EffectParameter? _altitude, _fogDensity, _fogHeight;
+    private readonly Lighting.LightingUniforms _lighting;
 
     public SceneUniforms(Effect effect)
     {
@@ -36,6 +38,7 @@ internal sealed class SceneUniforms
         _altitude = p["CameraAltitude"];
         _fogDensity = p["FogDensity"];
         _fogHeight = p["FogHeight"];
+        _lighting = new Lighting.LightingUniforms(effect);
     }
 
     public void Apply(RenderContext ctx)
@@ -59,5 +62,7 @@ internal sealed class SceneUniforms
         _altitude?.SetValue(ctx.CameraAltitude);
         _fogDensity?.SetValue(ctx.FogDensity);
         _fogHeight?.SetValue(ctx.FogHeight);
+        if (ctx.Lighting is { } lighting)
+            _lighting.Apply(lighting);
     }
 }

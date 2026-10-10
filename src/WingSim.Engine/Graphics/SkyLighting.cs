@@ -35,6 +35,7 @@ public sealed class SkyLighting : IDisposable
     private readonly object _gate = new();
     private LutBuild _front = new(), _back = new();
     private bool _workerBusy, _resultReady, _initialised;
+    private int _tableVersion;
     private double _requestElevation, _requestAltitude;
     private volatile bool _disposed;
 
@@ -128,6 +129,9 @@ public sealed class SkyLighting : IDisposable
         ctx.NightSkyRadiance = ToVector(nightRadiance * p);
         ctx.SkyLutRayleigh = _lutRayleigh;
         ctx.SkyLutMie = _lutMie;
+        ctx.SkyTableRayleighData = _front.RayleighFloats;
+        ctx.SkyTableMieData = _front.MieFloats;
+        ctx.SkyTableVersion = _tableVersion;
         ctx.SkyRayleighScale = (float)(_front.ScaleRayleigh * sunToa * p);
         ctx.SkyMieScale = (float)(_front.ScaleMie * sunToa * p);
         ctx.SkyHorizonZenith = (float)AtmosphericScattering.HorizonZenithAngle(altitude);
@@ -234,6 +238,12 @@ public sealed class SkyLighting : IDisposable
             var m = mie[i] * (1 / maxM);
             target.Rayleigh[i] = new HalfVector4((float)r.R, (float)r.G, (float)r.B, 1f);
             target.Mie[i] = new HalfVector4((float)m.R, (float)m.G, (float)m.B, 1f);
+            target.RayleighFloats[i * 3] = (float)r.R;
+            target.RayleighFloats[i * 3 + 1] = (float)r.G;
+            target.RayleighFloats[i * 3 + 2] = (float)r.B;
+            target.MieFloats[i * 3] = (float)m.R;
+            target.MieFloats[i * 3 + 1] = (float)m.G;
+            target.MieFloats[i * 3 + 2] = (float)m.B;
         }
         target.ScaleRayleigh = maxR;
         target.ScaleMie = maxM;
@@ -252,6 +262,7 @@ public sealed class SkyLighting : IDisposable
     {
         _lutRayleigh.SetData(build.Rayleigh);
         _lutMie.SetData(build.Mie);
+        _tableVersion++;
     }
 
     private static Vector3 ToVector(Rgb c) => new((float)c.R, (float)c.G, (float)c.B);
@@ -275,6 +286,10 @@ public sealed class SkyLighting : IDisposable
         public readonly HalfVector4[] Mie = new HalfVector4[LutWidth * LutHeight];
         public readonly Rgb[] RayleighValues = new Rgb[LutWidth * LutHeight];
         public readonly Rgb[] MieValues = new Rgb[LutWidth * LutHeight];
+
+        // CPU copies of the uploaded (normalised) tables, RGB triplets, for the IBL's SH projection.
+        public readonly float[] RayleighFloats = new float[LutWidth * LutHeight * 3];
+        public readonly float[] MieFloats = new float[LutWidth * LutHeight * 3];
         public double ScaleRayleigh, ScaleMie, SunElevation, Altitude;
         public Rgb SkyIrradiancePerLux;
     }

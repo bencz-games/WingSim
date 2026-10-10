@@ -102,14 +102,16 @@ void AlphaTest(float alpha)
 // map's UV space (ParallaxMaxOffset builds it). Marches `steps` layers (up to twice as many at grazing
 // incidence, cosTheta = N·V), then intersects the last segment linearly. Explicit LOD keeps the loop free
 // of gradient instructions. Returns the displaced UV.
-float2 ParallaxOcclusionUv(sampler2D heightMap, float2 uv, float2 maxOffset, float cosTheta, float steps, float lod)
+// `channel` selects the height channel (dot product with the texel): packed maps keep height elsewhere
+// than in red (the ground's ORH maps: occlusion, roughness, height).
+float2 ParallaxOcclusionUvChannel(sampler2D heightMap, float2 uv, float2 maxOffset, float cosTheta, float steps, float lod, float4 channel)
 {
     float layers = clamp(lerp(steps * 2.0, steps, saturate(cosTheta)), 2.0, 64.0);
     float layer = 1.0 / layers;
     float2 delta = maxOffset * layer;
     float2 cur = uv;
     float depth = 0.0;
-    float mapDepth = 1.0 - tex2Dlod(heightMap, float4(cur, 0, lod)).r;
+    float mapDepth = 1.0 - dot(tex2Dlod(heightMap, float4(cur, 0, lod)), channel);
     float2 prev = cur;
     float prevGap = mapDepth;
     [loop]
@@ -121,11 +123,16 @@ float2 ParallaxOcclusionUv(sampler2D heightMap, float2 uv, float2 maxOffset, flo
         prevGap = mapDepth - depth;
         cur += delta;
         depth += layer;
-        mapDepth = 1.0 - tex2Dlod(heightMap, float4(cur, 0, lod)).r;
+        mapDepth = 1.0 - dot(tex2Dlod(heightMap, float4(cur, 0, lod)), channel);
     }
     float gap = mapDepth - depth; // <= 0 once the ray is below the surface
     float w = gap / min(gap - prevGap, -1e-5);
     return lerp(cur, prev, saturate(w));
+}
+
+float2 ParallaxOcclusionUv(sampler2D heightMap, float2 uv, float2 maxOffset, float cosTheta, float steps, float lod)
+{
+    return ParallaxOcclusionUvChannel(heightMap, uv, maxOffset, cosTheta, steps, lod, float4(1, 0, 0, 0));
 }
 
 // UV offset at full relief depth for a unit view vector `viewUv` = (V·dP/du, V·dP/dv, V·N) (directions

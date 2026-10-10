@@ -1,0 +1,85 @@
+namespace WingSim.Engine.Graphics.Lighting;
+
+/// <summary>
+/// Quality and tuning switches of <see cref="SceneLighting"/>. The defaults fit the frame budget of a
+/// GTX 1050 Ti class GPU at 1600×900 (about 2 ms for shadows, IBL and AO together).
+/// </summary>
+public sealed class LightingSettings
+{
+    /// <summary>Sun shadow maps. When off the direct light is unshadowed (debugging).</summary>
+    public bool Shadows { get; set; } = true;
+
+    /// <summary>Resolution of the cascade fitted around the shadow focus (the aircraft): ≈2 cm texels.</summary>
+    public int FocusMapSize { get; set; } = 2048;
+
+    /// <summary>
+    /// Render the view cascades. A scene whose only caster is the focus object (today's flat airfield)
+    /// turns them off and saves their clears; terrain, buildings and other aircraft need them.
+    /// </summary>
+    public bool ViewCascades { get; set; } = true;
+
+    /// <summary>Resolution of each view cascade tile.</summary>
+    public int ViewMapSize { get; set; } = 1024;
+
+    /// <summary>View distance covered by the view cascades, m.</summary>
+    public double ShadowDistance { get; set; } = 1_500;
+
+    /// <summary>Weight of the logarithmic split in the practical split scheme (1 = logarithmic).</summary>
+    public double SplitLambda { get; set; } = 0.8;
+
+    /// <summary>How far towards the light the view cascades accept casters beyond their sphere, m.</summary>
+    public double CasterReach { get; set; } = 300;
+
+    /// <summary>Largest soft-shadow filter radius, texels of the focus map.</summary>
+    public float MaxFilterTexels { get; set; } = 40;
+
+    /// <summary>Image-based lighting from the sky; off = black environment (debugging).</summary>
+    public bool ImageBasedLighting { get; set; } = true;
+
+    /// <summary>Rebuild the environment map when the sun moved more than this, rad.</summary>
+    public double IblSunThreshold { get; set; } = 0.25 * Math.PI / 180;
+
+    /// <summary>Screen-space ambient occlusion (GTAO).</summary>
+    public bool AmbientOcclusion { get; set; } = true;
+
+    /// <summary>GTAO world-space radius, m (aircraft details: wing root, pylons, wheel wells).</summary>
+    public float AoRadius { get; set; } = 2.5f;
+
+    /// <summary>GTAO screen-space radius cap, half-resolution pixels.</summary>
+    public float AoMaxPixels { get; set; } = 60;
+
+    /// <summary>Shows one lighting term on grey surfaces instead of the shaded image.</summary>
+    public LightingDebugView Debug { get; set; }
+
+    /// <summary>
+    /// Applies a comma-separated switch list (command line <c>--lighting</c>): <c>noshadows</c>,
+    /// <c>noibl</c>, <c>noao</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
+    /// <c>debug-ao</c>, <c>debug-visibility</c>, <c>debug-environment</c> select a debug view.
+    /// </summary>
+    public void Apply(string switches)
+    {
+        ArgumentNullException.ThrowIfNull(switches);
+        foreach (var item in switches.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            switch (item.ToUpperInvariant())
+            {
+                case "NOSHADOWS": Shadows = false; break;
+                case "NOIBL": ImageBasedLighting = false; break;
+                case "NOAO": AmbientOcclusion = false; break;
+                case "DEBUG-AO": Debug = LightingDebugView.AmbientOcclusion; break;
+                case "DEBUG-VISIBILITY": Debug = LightingDebugView.DirectVisibility; break;
+                case "DEBUG-ENVIRONMENT": Debug = LightingDebugView.EnvironmentOnly; break;
+                default: throw new ArgumentException($"Unknown lighting switch '{item}'.", nameof(switches));
+            }
+        }
+    }
+}
+
+/// <summary>Debug views of <see cref="LightingSettings.Debug"/> (values match <c>LightingDebug</c> in Lighting.fxh).</summary>
+public enum LightingDebugView
+{
+    None = 0,
+    AmbientOcclusion = 1,
+    DirectVisibility = 2,
+    EnvironmentOnly = 3,
+}

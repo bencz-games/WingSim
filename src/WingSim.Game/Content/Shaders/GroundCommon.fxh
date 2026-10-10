@@ -1,20 +1,20 @@
 // Shared code of the ground effects (Ground.fx: terrain, Pavement.fx: airport pavements): hashing and
 // value noise, stochastic tiling, tangent frames, the lighting hook and the MRT output.
 //
-// Lighting goes through ONE entry point, ShadeGround() below, which today calls Common.fxh's
-// ShadeSurfaceOccluded. Workstream R2 (shadow maps, IBL, GTAO in Lighting.fxh) only has to swap that
-// function; every ground pixel passes albedo, roughness, normal, view, AO and position through it.
+// Lighting goes through ONE entry point, ShadeGround() below (Lighting.fxh: shadow maps, IBL, GTAO);
+// every ground pixel passes albedo, roughness, normal, view, AO, position and depth through it.
 //
 // Coordinates: render space is camera-relative (camera at the origin), Y up, X east, Z south.
 //
 // Textures: no sampler states are declared for the ground maps; the renderers set anisotropic wrap
 // sampling on the device (MonoGame applies an effect's sampler_state over the device state, so declaring
-// one would disable anisotropy). No sampler registers are pinned: Material.fxh pins s0–s5 (Pavement.fx
-// compiles it without samplers, MATERIAL_NO_SAMPLERS) and R2's lighting samplers will pin s6 and up; the
-// compiler packs the ground samplers (terrain 8, pavement 9, plus the two sky tables) into free slots.
+// one would disable anisotropy). Registers: Lighting.fxh pins s6–s10; Material.fxh pins s0–s5 but
+// Pavement.fx compiles it without samplers (MATERIAL_NO_SAMPLERS). The ground samplers are not pinned:
+// the compiler packs them, the two sky tables and the cloud shadow into the free slots s0–s5 and
+// s11–s15 (terrain 7 + 3, pavement 8 + 3: exactly the 11 free registers).
 #ifndef GROUND_COMMON_FXH
 #define GROUND_COMMON_FXH
-#include "Common.fxh"
+#include "Lighting.fxh"   // Common.fxh, shadows, IBL, GTAO
 
 float4x4 ViewProj;
 float PixelAngleGround;      // rad per pixel (screen centre), for pattern anti-aliasing
@@ -151,18 +151,17 @@ float NoTileWeight(NoTile t, float3 a, float3 b)
 float4 SampleA(sampler s, NoTile t) { return tex2Dgrad(s, t.UvA, t.Dx, t.Dy); }
 float4 SampleB(sampler s, NoTile t) { return tex2Dgrad(s, t.UvB, t.Dx, t.Dy); }
 
-// ---- Lighting hook (R2) ---------------------------------------------------------------------------
-// The only place ground surfaces are lit. ao multiplies the indirect light only.
-float3 ShadeGround(float3 albedo, float roughness, float3 n, float3 v, float ao, float3 worldPos)
+// ---- Lighting -------------------------------------------------------------------------------------
+// The only place ground surfaces are lit: Lighting.fxh's ShadeSurface (cascaded sun shadows with cloud
+// shadow, SH + prefiltered IBL, GTAO). The geometric normal is the local vertical (the curvature over a
+// pixel is negligible); ao is the material occlusion, combined with GTAO there, indirect light only.
+float3 ShadeGround(float3 albedo, float roughness, float3 n, float3 v, float ao, float3 worldPos, float viewDepth)
 {
+    SurfaceLighting lighting = MakeSurfaceLighting(worldPos, float3(0, 1, 0), viewDepth);
+    lighting.Occlusion = ao;
     float3 diffuse, specular, envFresnel;
-    ShadeSurfaceOccluded(albedo, 0.0, roughness, ao, n, v, diffuse, specular, envFresnel);
-    // ShadeSurface has no separate ambient output yet: apply AO to the whole response, weighted by how
-    // much of it is indirect (ambient share of the horizontal illuminance).
-    float direct = max(dot(SunColor, float3(0.2126, 0.7152, 0.0722)) * saturate(dot(n, SunDirection)), 0.0);
-    float indirect = dot(SkyAmbient, float3(0.2126, 0.7152, 0.0722)) * PI;
-    float aoWeight = indirect / max(direct + indirect, 1e-6);
-    return (diffuse + specular) * lerp(1.0, ao, aoWeight);
+    ShadeSurface(albedo, 0.0, roughness, n, v, lighting, diffuse, specular, envFresnel);
+    return diffuse + specular;
 }
 
 struct PSOut

@@ -87,6 +87,21 @@ public sealed class RenderContext
     public Texture2D? SkyLutRayleigh { get; set; }
     public Texture2D? SkyLutMie { get; set; }
 
+    /// <summary>
+    /// CPU copies of the normalised sky-view tables currently on the GPU (RGB float triplets, row-major,
+    /// same layout as <see cref="SkyLutRayleigh"/>/<see cref="SkyLutMie"/>), for CPU-side lighting such as
+    /// the IBL's spherical harmonics. Valid for this frame only: copy them when
+    /// <see cref="SkyTableVersion"/> changes.
+    /// </summary>
+    public ReadOnlyMemory<float> SkyTableRayleighData { get; set; }
+    public ReadOnlyMemory<float> SkyTableMieData { get; set; }
+
+    /// <summary>Incremented whenever new sky tables are uploaded.</summary>
+    public int SkyTableVersion { get; set; }
+
+    /// <summary>Per-frame lighting resources (shadow maps, IBL, AO) set up by <see cref="FrameRenderer"/>; null outside a frame.</summary>
+    public Lighting.LightingState? Lighting { get; set; }
+
     /// <summary>Scales that turn the normalised tables into cd/m² · PreExposure.</summary>
     public float SkyRayleighScale { get; set; }
     public float SkyMieScale { get; set; }
@@ -100,7 +115,7 @@ public sealed class RenderContext
     /// <summary>Vertical optical depth above the camera, per channel (star and Moon extinction).</summary>
     public Vector3 StarOpticalDepth { get; set; }
 
-    /// <summary>Fraction of the lit-ground radiance left in a planar shadow (direct sun removed), per channel.</summary>
+    /// <summary>Fraction of the lit-ground radiance left in shadow (direct sun removed), per channel.</summary>
     public Vector3 ShadowFactor { get; set; } = Vector3.One;
 
     /// <summary>Partial chromatic adaptation applied by the final pass (row-vector convention).</summary>

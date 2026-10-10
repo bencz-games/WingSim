@@ -4,10 +4,20 @@ using WingSim.Engine.Graphics.Models;
 
 namespace WingSim.Engine.Graphics;
 
+/// <summary>Which output the opaque draw calls of <see cref="ModelRenderer"/> produce.</summary>
+public enum ModelPass
+{
+    /// <summary>Lit HDR colour + linear depth (the scene).</summary>
+    Shaded,
+
+    /// <summary>Half-resolution view depth + normal for GTAO (Lighting.fxh, MakePrepassOutput).</summary>
+    DepthPrepass,
+}
+
 /// <summary>
 /// Draws posed models with <c>Model.fx</c> into the HDR scene: opaque primitives (colour + linear depth
-/// targets bound), premultiplied glass (depth read, linear depth preserved) and multiplicative planar shadows.
-/// Effect parameters are cached once; models draw from their material-sorted draw lists so consecutive
+/// targets bound), premultiplied glass (depth read, linear depth preserved), and for the lighting passes
+/// the sun shadow casters and the AO depth pre-pass (<see cref="Pass"/>). Effect parameters are cached once; models draw from their material-sorted draw lists so consecutive
 /// primitives share textures and states, and nothing is allocated per frame.
 /// </summary>
 public sealed class ModelRenderer : IDisposable
@@ -28,22 +38,11 @@ public sealed class ModelRenderer : IDisposable
         AlphaDestinationBlend = Blend.InverseSourceAlpha,
     });
 
-    /// <summary>dst · src: the shadow pass multiplies the lit ground by the shadow factor.</summary>
-    private static readonly BlendState ShadowBlend = KeepLinearDepth(new BlendState
-    {
-        Name = "PlanarShadow",
-        IndependentBlendEnable = true,
-        ColorSourceBlend = Blend.Zero,
-        ColorDestinationBlend = Blend.SourceColor,
-        AlphaSourceBlend = Blend.Zero,
-        AlphaDestinationBlend = Blend.One,
-    });
-
     /// <summary>
-    /// Shadows and glass are depth-tested, so they draw with the colour + linear-depth MRT still bound (on
-    /// DesktopGL, rebinding the colour target alone loses the depth test against the opaque pass and the
-    /// shadow shows through the aircraft). Their pixel shaders only write COLOR0; target 1 blends Zero/One
-    /// so the linear depth is left untouched (GL has no per-target write mask in MonoGame).
+    /// Glass is depth-tested, so it draws with the colour + linear-depth MRT still bound (on DesktopGL,
+    /// rebinding the colour target alone loses the depth test against the opaque pass). Its pixel shader
+    /// only writes COLOR0; target 1 blends Zero/One so the linear depth is left untouched (GL has no
+    /// per-target write mask in MonoGame).
     /// </summary>
     private static BlendState KeepLinearDepth(BlendState state)
     {
@@ -52,22 +51,12 @@ public sealed class ModelRenderer : IDisposable
         return state;
     }
 
-    /// <summary>Stencil: overlapping parts of the flattened model shade each ground pixel once.</summary>
-    private static readonly DepthStencilState ShadowStencil = new()
-    {
-        DepthBufferEnable = true,
-        DepthBufferWriteEnable = false,
-        StencilEnable = true,
-        StencilFunction = CompareFunction.Equal,
-        ReferenceStencil = 0,
-        StencilPass = StencilOperation.Increment,
-    };
-
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned, _shadowStatic, _shadowSkinned;
-    private readonly EffectParameter _shadowFactor;
+    private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned;
+    private readonly EffectTechnique _casterStatic, _casterSkinned, _prepassFlat, _prepassStatic, _prepassSkinned;
+    private readonly EffectParameter _shadowViewProj;
     private readonly EffectParameter _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
 
@@ -90,10 +79,13 @@ public sealed class ModelRenderer : IDisposable
         _skinned = modelEffect.Techniques["Skinned"];
         _glassStatic = modelEffect.Techniques["GlassStatic"];
         _glassSkinned = modelEffect.Techniques["GlassSkinned"];
-        _shadowStatic = modelEffect.Techniques["ShadowStatic"];
-        _shadowSkinned = modelEffect.Techniques["ShadowSkinned"];
+        _casterStatic = modelEffect.Techniques["ShadowCasterStatic"];
+        _casterSkinned = modelEffect.Techniques["ShadowCasterSkinned"];
+        _prepassFlat = modelEffect.Techniques["PrepassFlat"];
+        _prepassStatic = modelEffect.Techniques["PrepassStatic"];
+        _prepassSkinned = modelEffect.Techniques["PrepassSkinned"];
         var p = modelEffect.Parameters;
-        _shadowFactor = p["ShadowFactor"];
+        _shadowViewProj = p["ShadowViewProj"];
         _world = p["World"];
         _viewProj = p["ViewProj"];
         _bones = p["Bones"];
@@ -125,6 +117,8 @@ public sealed class ModelRenderer : IDisposable
         _white.SetData([Color.White]);
         _flatNormal = new Texture2D(device, 1, 1, false, SurfaceFormat.Color) { Name = "Material flat normal" };
         _flatNormal.SetData([new Color(128, 128, 255, 0)]);
+        // Depth-only passes can draw before any material was bound (shadow maps come first in the frame).
+        Array.Fill(_samplers, MaterialSamplers.Default);
     }
 
     public void Dispose()
@@ -133,12 +127,17 @@ public sealed class ModelRenderer : IDisposable
         _flatNormal.Dispose();
     }
 
-    /// <summary>Uploads per-frame constants (camera, lights, sky tables, exposure).</summary>
+    /// <summary>
+    /// Output of <see cref="DrawOpaque"/> and <see cref="DrawPrimitive"/>: the lit scene, or the AO depth
+    /// pre-pass (so a scene can run its ordinary opaque draw list for both).
+    /// </summary>
+    public ModelPass Pass { get; set; } = ModelPass.Shaded;
+
+    /// <summary>Uploads per-frame constants (camera, lights, sky tables, exposure, shadows, IBL, AO).</summary>
     public void BeginFrame(RenderContext ctx)
     {
         _viewProj.SetValue(ctx.ViewProjection);
         _uniforms.Apply(ctx);
-        _shadowFactor.SetValue(ctx.ShadowFactor);
         _material = null; // other effects may have rebound textures and samplers since the last frame
     }
 
@@ -161,16 +160,18 @@ public sealed class ModelRenderer : IDisposable
     }
 
     /// <summary>
-    /// Planar shadow: the posed model flattened onto a ground plane by <paramref name="shadowMatrix"/>,
-    /// multiplied into the lit ground so that only the direct sunlight is removed (the sky light stays).
-    /// The stencil buffer ensures overlapping parts darken the ground only once. Blended primitives cast
-    /// no shadow; alpha-tested ones cast their cut-out.
+    /// Opaque primitives into a sun shadow map: light-space depth through <paramref name="lightViewProjection"/>
+    /// (camera-relative render space → light clip). Both faces are rasterised: thin parts (winglets,
+    /// flaps, gear doors) are often single sheets, and the normal-offset bias handles the acne. Blended
+    /// primitives cast no shadow; alpha-tested ones cast their cut-out.
     /// </summary>
-    public void DrawShadow(ModelInstance instance, Matrix modelToRender, Matrix shadowMatrix)
+    public void DrawShadowCaster(ModelInstance instance, Matrix modelToRender, Matrix lightViewProjection)
     {
-        _device.BlendState = ShadowBlend;
-        _device.DepthStencilState = ShadowStencil;
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
+        _shadowViewProj.SetValue(lightViewProjection);
+        BeginDepthOnly();
         var data = instance.Data;
         var world = instance.World;
         var draws = data.OpaqueDraws;
@@ -187,24 +188,20 @@ public sealed class ModelRenderer : IDisposable
                     UploadPalette(instance, node.Skin);
                     uploadedSkin = node.Skin;
                 }
-                _world.SetValue(modelToRender * shadowMatrix);
+                _world.SetValue(modelToRender);
             }
             else
             {
-                _world.SetValue(world[n] * modelToRender * shadowMatrix);
+                _world.SetValue(world[n] * modelToRender);
             }
-            var material = data.Materials[prim.Material];
-            if (!ReferenceEquals(material, _material))
-                SetMaterial(material);
-            _effect.CurrentTechnique = prim.Skinned && skinned ? _shadowSkinned : _shadowStatic;
+            SetDepthOnlyMaterial(data.Materials[prim.Material]);
+            _effect.CurrentTechnique = prim.Skinned && skinned ? _casterSkinned : _casterStatic;
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
         }
-        _device.BlendState = BlendState.Opaque;
-        _device.DepthStencilState = DepthStencilState.Default;
     }
 
     /// <summary>
-    /// Draws a single opaque, untextured primitive set (debug meshes: <see cref="VertexPositionNormalPacked"/>)
+    /// Draws a single opaque, untextured primitive set (ground, debug meshes: <see cref="VertexPositionNormalPacked"/>)
     /// with an explicit material.
     /// </summary>
     public void DrawPrimitive(VertexBuffer vertices, IndexBuffer indices, int primitiveCount, Matrix world, ModelMaterial material)
@@ -212,7 +209,7 @@ public sealed class ModelRenderer : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
-        _effect.CurrentTechnique = _flat;
+        _effect.CurrentTechnique = Pass == ModelPass.DepthPrepass ? _prepassFlat : _flat;
         _world.SetValue(world);
         if (!ReferenceEquals(material, _material))
             SetMaterial(material);
@@ -225,6 +222,9 @@ public sealed class ModelRenderer : IDisposable
         var world = instance.World;
         int uploadedSkin = -1;
         int cullNone = -1; // unknown
+        bool depthOnly = !transparent && Pass == ModelPass.DepthPrepass;
+        if (depthOnly)
+            BeginDepthOnly();
         for (int k = 0; k < draws.Length; k++)
         {
             var (n, prim) = draws[k];
@@ -245,7 +245,9 @@ public sealed class ModelRenderer : IDisposable
             }
 
             var material = data.Materials[prim.Material];
-            if (!ReferenceEquals(material, _material))
+            if (depthOnly)
+                SetDepthOnlyMaterial(material);
+            else if (!ReferenceEquals(material, _material))
                 SetMaterial(material);
             // glTF front faces are counter-clockwise; MonoGame/XNA treats clockwise as front, so cull
             // clockwise. Double-sided materials and glass (single-sided sheets seen from both sides) draw both.
@@ -256,8 +258,34 @@ public sealed class ModelRenderer : IDisposable
                 cullNone = wantCullNone;
             }
             bool skin = prim.Skinned && skinned;
-            _effect.CurrentTechnique = transparent ? (skin ? _glassSkinned : _glassStatic) : (skin ? _skinned : _static);
+            _effect.CurrentTechnique = transparent ? (skin ? _glassSkinned : _glassStatic)
+                : Pass == ModelPass.DepthPrepass ? (skin ? _prepassSkinned : _prepassStatic)
+                : (skin ? _skinned : _static);
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
+        }
+    }
+
+    /// <summary>
+    /// Depth-only passes (shadow casters, AO pre-pass) need a material only for alpha-tested cut-outs:
+    /// every other primitive draws with the alpha test off and no texture rebinding, which keeps their
+    /// CPU cost per draw call low. <see cref="_material"/> = null forces a full bind on the next lit draw.
+    /// </summary>
+    private void BeginDepthOnly()
+    {
+        _alphaCutoff.SetValue(-1f);
+        _material = null;
+    }
+
+    private void SetDepthOnlyMaterial(ModelMaterial m)
+    {
+        if (m.AlphaMode == MaterialAlphaMode.Mask)
+        {
+            if (!ReferenceEquals(m, _material))
+                SetMaterial(m);
+        }
+        else if (_material is not null)
+        {
+            BeginDepthOnly();
         }
     }
 

@@ -79,6 +79,29 @@ testes verdes.
 
 Próximas fases: ver [ROADMAP.md](ROADMAP.md).
 
+## Iluminação da cena
+
+`Graphics/Lighting` (orquestrado por `SceneLighting`, chamado pelo `FrameRenderer` antes do céu) e
+`Shaders/Lighting.fxh` (incluído por qualquer shader iluminado, que só chama `ShadeSurface`):
+
+- **Sombras do sol (CSM):** uma cascata "foco" de 2048² ajustada à esfera do avião (≈2 cm/texel), que
+  dá a autossombra e, por construção, toda a sombra do avião no chão; mais 3 cascatas da vista (splits
+  práticos, esfera, snapping de texel) para outros projetores (terreno, prédios; desligadas enquanto o
+  mundo é plano). Profundidade em R32F (o DesktopGL do MonoGame não amostra texturas de profundidade),
+  PCSS com o tamanho angular real do sol (penumbra = distância × tan 0,27°), normal offset + bias por
+  inclinação. A sombra das nuvens (`CloudShadow`) multiplica o sol direto no próprio shader.
+- **IBL do céu vivo:** irradiância em harmônicos esféricos L2 projetados na CPU a partir das mesmas
+  tabelas do céu (sem read-back), separada em céu e chão iluminado; especular GGX pré-filtrado num atlas
+  octaédrico de 5 níveis (o MonoGame não renderiza em mips), tabela DFG (split sum) e compensação de
+  espalhamento múltiplo (Fdez-Agüera). O hemisfério de baixo é o chão com a névoa, escurecido onde a
+  sombra do avião o cobre (sem luz vazando sob as asas).
+- **AO:** GTAO em ½ resolução a partir de um pré-passe de profundidade + normal, com blur 4×4 e
+  upsampling bilateral; afeta só a luz indireta (multi-bounce no difuso, oclusão especular de Lagarde),
+  combinado com o AO do material (`Surface.Occlusion`).
+
+`--lighting noshadows,noibl,noao` desliga partes (comparações e custo por recurso);
+`--lighting debug-ao|debug-visibility|debug-environment` mostra um termo isolado.
+
 ## Asa flexível (aeroelasticidade)
 
 Ver [AEROELASTICITY.md](AEROELASTICITY.md).

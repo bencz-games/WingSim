@@ -1,14 +1,18 @@
 """Builds the ground and pavement material textures from CC0 photoscans (ambientCG).
 
 Reproducible: downloads the source archives with curl into assets/textures/work (git-ignored), then
-writes the packed, calibrated maps used by Ground.fx into src/WingSim.Game/Content/Textures/Ground:
+writes the packed, calibrated maps used by Ground.fx (terrain) and Pavement.fx into
+src/WingSim.Game/Content/Textures/Ground:
 
   <name>_albedo.jpg   2048², sRGB base colour; large-scale shading flattened and the mean linear
                       luminance calibrated to a measured albedo (so lighting stays physical)
   <name>_n.jpg        1024², tangent-space normal, OpenGL convention (ambientCG NormalGL)
-  <name>_orm.jpg      1024², R = ambient occlusion, G = roughness, B = metalness (0)
-  <name>_h.jpg        1024², height (displacement), mean surface at 0.5; parallax occlusion mapping
-                      and height-based blending
+  <name>_orh.jpg      1024², R = ambient occlusion, G = roughness, B = height (displacement, mean surface
+                      at 0.5: parallax occlusion mapping and height-based blending). The `_orm` packing
+                      with the metalness channel (always 0 on the ground) replaced by height: the
+                      pavement shader would otherwise exceed the 16 sampler registers of ps_3_0 next
+                      to the shared lighting samplers.
+JPEGs of data maps are written with 4:4:4 chroma (no subsampling), so the channels do not bleed.
   asphalt_cracks.jpg  1024², sealed-crack mask from the height map of a cracked asphalt scan
 
 Usage:  python3 tools/textures/prepare_ground_textures.py   (needs curl, Pillow and NumPy)
@@ -29,16 +33,17 @@ RES = "2K-JPG"
 
 # name: (ambientCG asset, target mean linear albedo (luminance), saturation scale, AO strength, flatten)
 # Albedo targets: aged runway asphalt ~0.12 (fresh 0.05, very old 0.18), weathered concrete ~0.30,
-# mown summer grass ~0.085 (strong green, low red), grass/soil mix ~0.11, dry tropical soil ~0.13
+# mown summer grass ~0.085 (strong green, low red), grass/soil mix ~0.11
 # (Pinty & Verstraete; Taha 1997 urban surface albedos; ASTER spectral library broadband averages).
 MATERIALS = {
     "asphalt": ("Asphalt015", 0.12, 0.6, 0.5, 0.85),
     "concrete": ("Concrete047A", 0.30, 0.35, 0.5, 0.85),
     "grass": ("Grass004", 0.085, 1.0, 0.6, 0.7),
     "grassdirt": ("Ground037", 0.11, 1.0, 0.5, 0.5),
-    "soil": ("Ground103", 0.13, 1.0, 0.5, 0.6),
 }
 CRACKS = "Asphalt026A"
+# Maps the shaders do not read (kept out of the repository).
+UNUSED = {"grassdirt_n.jpg"}
 
 
 def fetch(asset):
@@ -112,16 +117,14 @@ def build_material(name, asset, target, saturation, ao_strength, flatten):
     # Normal map, OpenGL convention (+Y = image up), unchanged apart from the resize.
     normal = load(find(d, "_NormalGL.jpg"), 1024)
     Image.fromarray((normal * 255 + 0.5).astype(np.uint8)).save(
-        os.path.join(OUT, f"{name}_n.jpg"), quality=95, optimize=True)
+        os.path.join(OUT, f"{name}_n.jpg"), quality=95, subsampling=0, optimize=True)
 
     # Height: full range, mean-centred at 0.5 so parallax and height blending see "0.5 = mean surface".
     height = load(find(d, "_Displacement.jpg"), 1024, "L")
     height = np.clip((height - height.mean()) / max(4.0 * height.std(), 1e-3) + 0.5, 0.0, 1.0)
-    Image.fromarray((height * 255 + 0.5).astype(np.uint8), mode="L").save(
-        os.path.join(OUT, f"{name}_h.jpg"), quality=95, optimize=True)
 
-    # ORM: occlusion, roughness, metalness (always 0 for ground). Scans without an AO map get a cavity
-    # term from the height map (local depth below the blurred surface).
+    # ORH: occlusion, roughness, height. Scans without an AO map get a cavity term from the height map
+    # (local depth below the blurred surface).
     ao_path = find(d, "_AmbientOcclusion.jpg")
     if ao_path:
         ao = load(ao_path, 1024, "L")
@@ -129,9 +132,9 @@ def build_material(name, asset, target, saturation, ao_strength, flatten):
         ao = np.clip(1.0 - 2.5 * np.maximum(blur_wrap(height, 6.0) - height, 0.0), 0.0, 1.0)
     ao = 1.0 - ao_strength + ao_strength * ao
     rough = load(find(d, "_Roughness.jpg"), 1024, "L")
-    orm = np.stack([ao, rough, np.zeros_like(rough)], axis=-1)
-    Image.fromarray((orm * 255 + 0.5).astype(np.uint8)).save(
-        os.path.join(OUT, f"{name}_orm.jpg"), quality=95, optimize=True)
+    orh = np.stack([ao, rough, height], axis=-1)
+    Image.fromarray((orh * 255 + 0.5).astype(np.uint8)).save(
+        os.path.join(OUT, f"{name}_orh.jpg"), quality=95, subsampling=0, optimize=True)
 
     srgb_mean = linear_to_srgb(albedo.reshape(-1, 3).mean(axis=0))
     print(f"{name:10s} {asset:12s} mean linear {albedo.reshape(-1, 3).mean(axis=0).round(4)} sRGB {srgb_mean.round(3)}"
@@ -156,6 +159,10 @@ def main():
     for name, spec in MATERIALS.items():
         build_material(name, *spec)
     build_cracks()
+    for name in UNUSED:
+        path = os.path.join(OUT, name)
+        if os.path.exists(path):
+            os.remove(path)
     return 0
 
 

@@ -9,7 +9,8 @@
   efeito solo, Schrenk), corpos com Munk, turbofan (N1/N2, lapse, TSFC, reversor), trem óleo-pneumático com
   atrito de pneu, freios e direção, colisões de airframe (tail strike, nacele, ponta de asa, crash).
 - Validação contra o 737 MAX 8: equilíbrio no solo, decolagem, cruzeiro FL350 M0,78, estol limpo e flaps 30.
-- Render: log-depth, PBR, skinning, sombra planar, pista ICAO, céu por espalhamento físico (Rayleigh/Mie/ozônio),
+- Render: log-depth, PBR, skinning, sombras do sol em cascata com penumbra física (PCSS), IBL do céu
+  (SH L2 + GGX pré-filtrado), GTAO, pista ICAO, céu por espalhamento físico (Rayleigh/Mie/ozônio),
   posição solar real, crepúsculo, estrelas, perspectiva aérea, adaptação de exposição.
 
 ## Próximas fases

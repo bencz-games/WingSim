@@ -106,7 +106,15 @@ LightOut VS_Light(LightIn i)
     // Footprint: the diffraction/seeing kernel (~1.5 px FWHM) or the lens disc when it is resolved.
     float lensPixels = i.Corner.z / max(dist, 1e-3) / PixelAngle;
     float sigma = max(0.65, lensPixels * 0.6);
-    float halfSize = 3.0 * sigma;
+    // fp16 holds 65504: a light that would exceed it in its core is spread over a wider Gaussian with the
+    // same energy (what the lens/eye PSF does to it anyway) instead of being clipped flat, which the bloom
+    // pyramid would turn into a square glow.
+    float fluxLum = dot(illuminance, float3(0.2126, 0.7152, 0.0722)) * PreExposure;
+    sigma = max(sigma, sqrt(fluxLum / (2.0 * PI * PixelSolidAngle * 30000.0)));
+    // Quad radius: where the Gaussian falls below ~1/500 of display white (pre-exposed radiance 1), so a
+    // very bright light is not clipped to a visible square; capped at 48 px (bloom does the wide glare).
+    float peak = fluxLum / (2.0 * PI * sigma * sigma * PixelSolidAngle);
+    float halfSize = min(sigma * sqrt(2.0 * log(max(peak * 500.0, 90.0))), 48.0);
 
     float4 clip = mul(float4(rel, 1.0), ViewProj);
     float visible = (dist > 2.0 && clip.w > 0.5 && dot(illuminance, float3(1, 1, 1)) * PreExposure > 1e-7) ? 1.0 : 0.0;

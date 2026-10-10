@@ -40,6 +40,7 @@ public sealed class TerrainRenderer : IDisposable
     private readonly AirportLayout _layout;
     private readonly Vec3d _planOrigin, _mapCorner, _runwayPoint;
     private readonly Vector2 _runwayAxis;
+    private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectParameter? _viewProj, _pixelAngle, _cameraAnchor, _detailOrigin, _macroOrigin, _mapCornerP, _runwayAxisP;
 
     /// <param name="device">Graphics device.</param>
@@ -54,6 +55,8 @@ public sealed class TerrainRenderer : IDisposable
         _layout = layout;
         _planOrigin = planOrigin;
         _uniforms = new SceneUniforms(groundEffect);
+        _shaded = groundEffect.Techniques["Terrain"];
+        _prepass = groundEffect.Techniques["TerrainPrepass"];
         var p = groundEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
@@ -68,8 +71,8 @@ public sealed class TerrainRenderer : IDisposable
         p["CurvatureInvRadius"]?.SetValue(new Vector2((float)(1 / layout.Curvature.PrimeVertical), (float)(1 / layout.Curvature.Meridional)));
         foreach (var (parameter, texture) in new[]
                  {
-                     ("GrassAlbedoTexture", "grass_albedo"), ("GrassNormalTexture", "grass_n"),
-                     ("GrassDirtAlbedoTexture", "grassdirt_albedo"), ("GrassDirtHeightTexture", "grassdirt_h"),
+                     ("GrassAlbedoTexture", "grass_albedo"), ("GrassNormalTexture", "grass_n"), ("GrassOrhTexture", "grass_orh"),
+                     ("GrassDirtAlbedoTexture", "grassdirt_albedo"), ("GrassDirtOrhTexture", "grassdirt_orh"),
                  })
             GroundTextures.Bind(groundEffect, loadTexture, parameter, texture);
 
@@ -100,7 +103,12 @@ public sealed class TerrainRenderer : IDisposable
     }
 
     /// <summary>Draws the terrain (MRT colour + linear depth must be bound).</summary>
-    public void Draw(RenderContext ctx)
+    public void Draw(RenderContext ctx) => Draw(ctx, _shaded);
+
+    /// <summary>Depth/normal pre-pass for GTAO (pre-pass targets bound by the frame).</summary>
+    public void DrawPrepass(RenderContext ctx) => Draw(ctx, _prepass);
+
+    private void Draw(RenderContext ctx, EffectTechnique technique)
     {
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
@@ -121,7 +129,8 @@ public sealed class TerrainRenderer : IDisposable
         GroundTextures.Begin(_device);
         _device.SetVertexBuffer(_vertices);
         _device.Indices = _indices;
-        foreach (var pass in _effect.CurrentTechnique.Passes)
+        _effect.CurrentTechnique = technique;
+        foreach (var pass in technique.Passes)
         {
             pass.Apply();
             _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, _triangles);

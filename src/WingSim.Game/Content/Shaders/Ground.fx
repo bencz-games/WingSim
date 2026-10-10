@@ -11,8 +11,9 @@
 
 GROUND_SAMPLER(GrassAlbedo)
 GROUND_SAMPLER(GrassNormal)
+GROUND_SAMPLER(GrassOrh)        // occlusion, roughness, height
 GROUND_SAMPLER(GrassDirtAlbedo)
-GROUND_SAMPLER(GrassDirtHeight)
+GROUND_SAMPLER(GrassDirtOrh)
 
 // Airport map (CPU-built, see AirportGroundMap.cs), plan-aligned square: R = distance to the nearest
 // pavement / 32 m, G = (signed distance to the airport boundary + 64 m) / 128 m, B = same for the
@@ -231,13 +232,15 @@ PSOut PS_Terrain(TerrainVSOut i)
     float wg = NoTileWeight(t, gA, gB);
     float3 grass = lerp(gA, gB, wg) / GrassMean;
     float3 mixed = SrgbToLinearFast(lerp(SampleA(GrassDirtAlbedoSampler, t).rgb, SampleB(GrassDirtAlbedoSampler, t).rgb, wg)) / GrassDirtMean;
-    float hMix = SampleA(GrassDirtHeightSampler, t).r;
-    // Height-based blend: the mix (with its bare patches) wins where its height beats the grass weight.
-    float wMix = saturate((cover.Weights.y * 1.2 - cover.Weights.x * 0.6 + (0.5 - hMix) * 0.8 + 0.2) / 0.3);
+    float3 orhGrass = lerp(SampleA(GrassOrhSampler, t).rgb, SampleB(GrassOrhSampler, t).rgb, wg);
+    float hMix = SampleA(GrassDirtOrhSampler, t).b;
+    // Height-based blend: the soil of the mix shows where it lies higher than the grass canopy, weighted
+    // by the land cover (more soil on worn verges and bare fields).
+    float wMix = saturate((cover.Weights.y * 1.2 - cover.Weights.x * 0.6 + (hMix - orhGrass.b) * 0.8 + 0.2) / 0.3);
     float3 detail = lerp(float3(1, 1, 1), lerp(grass, mixed, wMix), near);
     float3 nTs = UnpackNormal(lerp(SampleA(GrassNormalSampler, t).rgb, SampleB(GrassNormalSampler, t).rgb, wg));
     float3 n = TangentToWorld(nTs, 0.6 * near);
-    float ao = lerp(1.0, saturate(0.6 + hMix * 0.8), near * wMix);
+    float ao = lerp(1.0, lerp(orhGrass.r, saturate(0.6 + hMix * 0.8), wMix), near);
 
     // Mid-distance breakup: a large-scale read of the mix keeps fields and verges from looking flat.
     float mid = smoothstep(150.0, 600.0, dist) * (1.0 - smoothstep(4000.0, 9000.0, dist));
@@ -245,7 +248,7 @@ PSOut PS_Terrain(TerrainVSOut i)
     detail *= lerp(float3(1, 1, 1), macroDetail, 0.4 * mid * (1.0 - cover.Canopy));
 
     float3 albedo = cover.Albedo * detail;
-    float3 radiance = ShadeGround(albedo, 0.95, n, v, ao, rel);
+    float3 radiance = ShadeGround(albedo, 0.95, n, v, ao, rel, i.Depth);
     return Finish(radiance, rel, i.Depth);
 }
 
@@ -255,5 +258,20 @@ technique Terrain
     {
         VertexShader = compile VS_SHADERMODEL VS_Terrain();
         PixelShader = compile PS_SHADERMODEL PS_Terrain();
+    }
+}
+
+// Depth/normal pre-pass for GTAO (half resolution): flat ground, normal up.
+PrepassOutput PS_TerrainPrepass(TerrainVSOut i)
+{
+    return MakePrepassOutput(i.Depth, float3(0, 1, 0));
+}
+
+technique TerrainPrepass
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Terrain();
+        PixelShader = compile PS_SHADERMODEL PS_TerrainPrepass();
     }
 }

@@ -8,13 +8,11 @@
 
 GROUND_SAMPLER(AsphaltAlbedo)
 GROUND_SAMPLER(AsphaltNormal)
-GROUND_SAMPLER(AsphaltOrm)
-GROUND_SAMPLER(AsphaltHeight)
+GROUND_SAMPLER(AsphaltOrh)        // occlusion, roughness, height
 GROUND_SAMPLER(AsphaltCracks)
 GROUND_SAMPLER(ConcreteAlbedo)
 GROUND_SAMPLER(ConcreteNormal)
-GROUND_SAMPLER(ConcreteOrm)
-GROUND_SAMPLER(ConcreteHeight)
+GROUND_SAMPLER(ConcreteOrh)
 
 float3 AnchorOffset;          // camera-relative position of the airport plan origin
 float Wetness;                // 0 dry … 1 standing water (runway condition)
@@ -257,7 +255,7 @@ void PavementParallax(sampler2D heightMap, inout NoTile nt, float3 v, float dept
         return;
     float lod = TextureLod(nt.Dx, nt.Dy, float2(1024.0, 1024.0));
     float2 maxOffset = ParallaxMaxOffset(float3(v.x, v.z, v.y), depth, lod, 4.0) * fade;
-    float2 displaced = ParallaxOcclusionUv(heightMap, nt.UvA, maxOffset, v.y, 8.0, max(lod, 0.0));
+    float2 displaced = ParallaxOcclusionUvChannel(heightMap, nt.UvA, maxOffset, v.y, 8.0, max(lod, 0.0), float4(0, 0, 1, 0));
     float2 offset = displaced - nt.UvA;
     nt.UvA += offset;
     nt.UvB += offset;
@@ -270,14 +268,14 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
     PavementSurface o;
     float4 n4 = Noise4(plan / 19.0);
     NoTile nt = MakeNoTile(plan / 2.4, n4.x, dPlanX / 2.4, dPlanY / 2.4);
-    PavementParallax(AsphaltHeightSampler, nt, v, 0.006 / 2.4, dist);
+    PavementParallax(AsphaltOrhSampler, nt, v, 0.006 / 2.4, dist);
     float3 a = SrgbToLinearFast(SampleA(AsphaltAlbedoSampler, nt).rgb);
     float3 b = SrgbToLinearFast(SampleB(AsphaltAlbedoSampler, nt).rgb);
     float w = NoTileWeight(nt, a, b);
     float3 albedo = lerp(a, b, w);
-    float4 orm = lerp(SampleA(AsphaltOrmSampler, nt), SampleB(AsphaltOrmSampler, nt), w);
+    float4 orm = lerp(SampleA(AsphaltOrhSampler, nt), SampleB(AsphaltOrhSampler, nt), w);
     o.NormalTs = UnpackNormal(lerp(SampleA(AsphaltNormalSampler, nt).rgb, SampleB(AsphaltNormalSampler, nt).rgb, w));
-    o.Height = SampleA(AsphaltHeightSampler, nt).r;
+    o.Height = orm.b;
     o.Ao = orm.r;
     float roughness = 0.6 + 0.35 * orm.g;
 
@@ -330,14 +328,14 @@ PavementSurface Concrete(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst,
     PavementSurface o;
     float4 n4 = Noise4(plan / 23.0 + 7.0);
     NoTile nt = MakeNoTile(plan / 3.5, n4.x, dPlanX / 3.5, dPlanY / 3.5);
-    PavementParallax(ConcreteHeightSampler, nt, v, 0.004 / 3.5, dist);
+    PavementParallax(ConcreteOrhSampler, nt, v, 0.004 / 3.5, dist);
     float3 a = SrgbToLinearFast(SampleA(ConcreteAlbedoSampler, nt).rgb);
     float3 b = SrgbToLinearFast(SampleB(ConcreteAlbedoSampler, nt).rgb);
     float w = NoTileWeight(nt, a, b);
     float3 albedo = lerp(a, b, w);
-    float4 orm = lerp(SampleA(ConcreteOrmSampler, nt), SampleB(ConcreteOrmSampler, nt), w);
+    float4 orm = lerp(SampleA(ConcreteOrhSampler, nt), SampleB(ConcreteOrhSampler, nt), w);
     o.NormalTs = UnpackNormal(lerp(SampleA(ConcreteNormalSampler, nt).rgb, SampleB(ConcreteNormalSampler, nt).rgb, w));
-    o.Height = SampleA(ConcreteHeightSampler, nt).r;
+    o.Height = orm.b;
     o.Ao = orm.r;
 
     float2 slab = floor(float2(s, t) / 5.0);
@@ -446,7 +444,7 @@ PSOut Pavement(PavementVSOut i, bool concrete)
     }
 
     float3 n = TangentToWorld(surf.NormalTs, detailFade);
-    float3 radiance = ShadeGround(albedo, roughness, n, v, lerp(1.0, surf.Ao, detailFade), rel);
+    float3 radiance = ShadeGround(albedo, roughness, n, v, lerp(1.0, surf.Ao, detailFade), rel, i.Depth.x);
     PSOut o = Finish(radiance, rel, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
     // log-depth bias of 2e-6 per layer (≈ 2.4e-5 of the distance: 1 mm at 40 m, 0.4 m at 18 km), on top
@@ -457,6 +455,14 @@ PSOut Pavement(PavementVSOut i, bool concrete)
 
 PSOut PS_Asphalt(PavementVSOut i) { return Pavement(i, false); }
 PSOut PS_Concrete(PavementVSOut i) { return Pavement(i, true); }
+
+// Depth/normal pre-pass for GTAO (half resolution), with the same layer bias as the shaded pass.
+PrepassOutput PS_PavementPrepass(PavementVSOut i)
+{
+    PrepassOutput o = MakePrepassOutput(i.Depth.x, float3(0, 1, 0));
+    o.Z -= i.Depth.y * 2e-6;
+    return o;
+}
 
 technique Asphalt
 {
@@ -473,5 +479,14 @@ technique Concrete
     {
         VertexShader = compile VS_SHADERMODEL VS_Pavement();
         PixelShader = compile PS_SHADERMODEL PS_Concrete();
+    }
+}
+
+technique Prepass
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_PavementPrepass();
     }
 }

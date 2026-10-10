@@ -19,7 +19,7 @@ public sealed class PavementRenderer : IDisposable
     private readonly Texture2D _noise;
     private readonly IndexBuffer _indices;
     private readonly int _asphaltTriangles, _concreteStart, _concreteTriangles;
-    private readonly EffectTechnique _asphalt, _concrete;
+    private readonly EffectTechnique _asphalt, _concrete, _prepass;
     private readonly Vec3d _planOrigin;
     private readonly EffectParameter? _viewProj, _pixelAngle, _anchorOffset, _wetness;
 
@@ -41,10 +41,9 @@ public sealed class PavementRenderer : IDisposable
         _wetness = p["Wetness"];
         foreach (var (parameter, texture) in new[]
                  {
-                     ("AsphaltAlbedoTexture", "asphalt_albedo"), ("AsphaltNormalTexture", "asphalt_n"), ("AsphaltOrmTexture", "asphalt_orm"),
-                     ("AsphaltHeightTexture", "asphalt_h"), ("AsphaltCracksTexture", "asphalt_cracks"),
-                     ("ConcreteAlbedoTexture", "concrete_albedo"), ("ConcreteNormalTexture", "concrete_n"),
-                     ("ConcreteOrmTexture", "concrete_orm"), ("ConcreteHeightTexture", "concrete_h"),
+                     ("AsphaltAlbedoTexture", "asphalt_albedo"), ("AsphaltNormalTexture", "asphalt_n"), ("AsphaltOrhTexture", "asphalt_orh"),
+                     ("AsphaltCracksTexture", "asphalt_cracks"),
+                     ("ConcreteAlbedoTexture", "concrete_albedo"), ("ConcreteNormalTexture", "concrete_n"), ("ConcreteOrhTexture", "concrete_orh"),
                  })
             GroundTextures.Bind(pavementEffect, loadTexture, parameter, texture);
 
@@ -52,6 +51,7 @@ public sealed class PavementRenderer : IDisposable
         p["NoiseTexture"]?.SetValue(_noise);
         _asphalt = pavementEffect.Techniques["Asphalt"];
         _concrete = pavementEffect.Techniques["Concrete"];
+        _prepass = pavementEffect.Techniques["Prepass"];
         var (vertices, indices, concreteStart) = PavementMesh.Build(layout);
         _vertices = new VertexBuffer(device, PavementVertex.Declaration, vertices.Length, BufferUsage.WriteOnly);
         _vertices.SetData(vertices);
@@ -68,6 +68,22 @@ public sealed class PavementRenderer : IDisposable
     /// <summary>Draws the pavements (MRT colour + linear depth must be bound).</summary>
     public void Draw(RenderContext ctx)
     {
+        Setup(ctx);
+        Draw(_asphalt, 0, _asphaltTriangles);
+        Draw(_concrete, _concreteStart, _concreteTriangles);
+        GroundTextures.End(_device);
+    }
+
+    /// <summary>Depth/normal pre-pass for GTAO (pre-pass targets bound by the frame).</summary>
+    public void DrawPrepass(RenderContext ctx)
+    {
+        Setup(ctx);
+        Draw(_prepass, 0, _asphaltTriangles + _concreteTriangles);
+        GroundTextures.End(_device);
+    }
+
+    private void Setup(RenderContext ctx)
+    {
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
         _pixelAngle?.SetValue(ctx.PixelAngle);
@@ -80,9 +96,6 @@ public sealed class PavementRenderer : IDisposable
         GroundTextures.Begin(_device);
         _device.SetVertexBuffer(_vertices);
         _device.Indices = _indices;
-        Draw(_asphalt, 0, _asphaltTriangles);
-        Draw(_concrete, _concreteStart, _concreteTriangles);
-        GroundTextures.End(_device);
     }
 
     private void Draw(EffectTechnique technique, int startIndex, int triangles)
