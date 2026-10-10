@@ -1,9 +1,9 @@
 // Aircraft and scene meshes: PBR lighting, optional skinning (flexible wings), logarithmic depth.
 // Opaque techniques write HDR radiance (pre-exposed) to COLOR0 and the view depth in metres to COLOR1
-// (linear-depth target, read by clouds and post effects). Glass is premultiplied; planar shadows are
-// a multiplicative pass that removes only the direct sunlight.
+// (linear-depth target, read by clouds and post effects). Glass is premultiplied. Shadows, IBL and AO
+// come from Lighting.fxh; the shadow-caster and pre-pass techniques feed it.
 // Material inputs (glTF metallic-roughness textures, normal mapping, alpha modes) come from Material.fxh.
-#include "Common.fxh"
+#include "Lighting.fxh"
 #include "Material.fxh"
 
 float4x4 World;      // model space -> camera-relative render space
@@ -13,10 +13,6 @@ float4x4 Bones[32];  // skin palette, model space (inverse bind * joint world)
 // Procedural ground detail (until the terrain renderer): world-anchored pattern so motion is visible.
 float GridAmount;     // 0 = off
 float3 GridOrigin;    // camera position modulo the pattern period (computed in double on the CPU)
-
-// Planar shadows: fraction of the lit-ground radiance that remains in the shadow, per channel:
-// k = E_sky / (E_sky + E_sun cos θ), computed on the CPU (SkyLighting.ShadowFactor).
-float3 ShadowFactor;
 
 // Procedural geometry (ground, runway): position + normal only (VertexPositionNormalPacked).
 struct VSFlat
@@ -145,7 +141,12 @@ PSOut PS_Lit(VSOut i, float vface : VFACE)
     if (GridAmount > 0)
         s.Albedo = lerp(s.Albedo, GroundDetail(s.Albedo, i.WorldPos), GridAmount);
     float3 diffuse, specular, envFresnel;
-    ShadeSurfaceOccluded(s.Albedo, s.Metallic, s.Roughness, s.Occlusion, s.Normal, v, diffuse, specular, envFresnel);
+    // Geometric normal on the same side as the shading normal (SampleSurface already flipped double-sided backs).
+    float3 geometric = normalize(i.Normal);
+    geometric = dot(geometric, s.Normal) < 0 ? -geometric : geometric;
+    SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, geometric, i.Depth);
+    lighting.Occlusion = s.Occlusion;
+    ShadeSurface(s.Albedo, s.Metallic, s.Roughness, s.Normal, v, lighting, diffuse, specular, envFresnel);
     float3 hdr = ApplyAtmosphere(diffuse + specular + s.Emissive * PreExposure, i.WorldPos);
 
     PSOut o;
@@ -166,7 +167,10 @@ PSOutColor PS_Glass(VSOut i)
     float face = dot(i.Normal, v) < 0 ? -1.0 : 1.0;
     Surface s = SampleSurface(i.Uv, i.Normal * face, i.Tangent, v, 1.0);
     float3 diffuse, specular, envFresnel;
-    ShadeSurfaceOccluded(s.Albedo, 0.0, s.Roughness, s.Occlusion, s.Normal, v, diffuse, specular, envFresnel);
+    SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, normalize(i.Normal) * face, i.Depth);
+    lighting.Occlusion = s.Occlusion;
+    lighting.ScreenSpace = 0.0; // the AO pre-pass only sees opaque geometry
+    ShadeSurface(s.Albedo, 0.0, s.Roughness, s.Normal, v, lighting, diffuse, specular, envFresnel);
     float opacity = s.Alpha;
     float fresnel = saturate(dot(envFresnel, float3(0.2126, 0.7152, 0.0722)));
     float coverage = 1.0 - (1.0 - opacity) * (1.0 - fresnel);
@@ -181,65 +185,101 @@ PSOutColor PS_Glass(VSOut i)
     return o;
 }
 
-struct ShadowVSOut
+// ---- Lighting passes (workstream R2: shadow casters, depth/normal pre-pass) -------------------------
+// Sun shadow maps: light-space depth 0..1 (orthographic clip z) as colour, see Lighting.fxh.
+float4x4 ShadowViewProj;   // camera-relative render space -> light clip
+
+struct CasterVSOut
 {
     float4 Position : POSITION0;
     float  Depth    : TEXCOORD0;
     float4 Uv       : TEXCOORD1; // alpha-tested (MASK) materials cast cut-out shadows
 };
 
-ShadowVSOut ShadowTransform(float4 modelPos, float4 uv)
+CasterVSOut CasterTransform(float4 modelPos, float4 uv)
 {
-    ShadowVSOut o;
-    // World includes Matrix.CreateShadow, a homogeneous projection (w = N·L ≈ sin of the sun elevation):
-    // dehomogenise before the view transform, or clip w — and so the log depth — is scaled by w and the
-    // flattened shadow lands in front of the aircraft that casts it.
-    float4 world = mul(modelPos, World);
-    world = float4(world.xyz / world.w, 1.0);
-    o.Position = mul(world, ViewProj);
-    o.Depth = o.Position.w;
+    CasterVSOut o;
+    o.Position = mul(mul(modelPos, World), ShadowViewProj);
+    o.Depth = o.Position.z;
     o.Uv = uv;
     return o;
 }
 
-ShadowVSOut VS_ShadowStatic(VSStatic i)
+CasterVSOut VS_CasterStatic(VSStatic i)
 {
-    return ShadowTransform(i.Position, float4(i.Uv0, i.Uv1));
+    return CasterTransform(i.Position, float4(i.Uv0, i.Uv1));
 }
 
-ShadowVSOut VS_ShadowSkinned(VSSkinned i)
+CasterVSOut VS_CasterSkinned(VSSkinned i)
 {
-    return ShadowTransform(mul(i.Position, SkinMatrix(i.Indices, i.Weights)), float4(i.Uv0, i.Uv1));
+    return CasterTransform(mul(i.Position, SkinMatrix(i.Indices, i.Weights)), float4(i.Uv0, i.Uv1));
 }
 
-// Multiplied into the lit ground (blend Zero / SourceColor): only the direct sunlight is removed.
-PSOutColor PS_Shadow(ShadowVSOut i)
+float4 PS_Caster(CasterVSOut i) : COLOR0
 {
     if (AlphaCutoff >= 0)
         AlphaTest(SampleBaseColor(i.Uv).a);
-    PSOutColor o;
-    o.Color = float4(ShadowFactor, 1.0);
-    o.Depth = LogDepth(i.Depth);
-    return o;
+    return ShadowCasterColor(i.Depth);
 }
 
-technique ShadowStatic
+// Half-resolution depth + normal for GTAO.
+PrepassOutput PS_Prepass(VSOut i)
+{
+    if (AlphaCutoff >= 0)
+        AlphaTest(SampleBaseColor(i.Uv).a);
+    return MakePrepassOutput(i.Depth, i.Normal);
+}
+
+PrepassOutput PS_PrepassFlat(VSOut i)
+{
+    return MakePrepassOutput(i.Depth, i.Normal);
+}
+
+technique ShadowCasterStatic
 {
     pass P0
     {
-        VertexShader = compile VS_SHADERMODEL VS_ShadowStatic();
-        PixelShader = compile PS_SHADERMODEL PS_Shadow();
+        VertexShader = compile VS_SHADERMODEL VS_CasterStatic();
+        PixelShader = compile PS_SHADERMODEL PS_Caster();
     }
 }
 
-technique ShadowSkinned
+technique ShadowCasterSkinned
 {
     pass P0
     {
-        VertexShader = compile VS_SHADERMODEL VS_ShadowSkinned();
-        PixelShader = compile PS_SHADERMODEL PS_Shadow();
+        VertexShader = compile VS_SHADERMODEL VS_CasterSkinned();
+        PixelShader = compile PS_SHADERMODEL PS_Caster();
     }
 }
+
+technique PrepassFlat
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Flat();
+        PixelShader = compile PS_SHADERMODEL PS_PrepassFlat();
+    }
+}
+
+technique PrepassStatic
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Static();
+        PixelShader = compile PS_SHADERMODEL PS_Prepass();
+    }
+}
+
+technique PrepassSkinned
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Skinned();
+        PixelShader = compile PS_SHADERMODEL PS_Prepass();
+    }
+}
+// ---- End of lighting passes ---------------------------------------------------------------------------
 
 technique Flat
 {

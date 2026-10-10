@@ -1,0 +1,483 @@
+// Scene lighting shared by every lit shader (aircraft, ground, runway): sun shadows (cascaded shadow
+// maps with contact-hardening soft shadows), image-based lighting from the live sky (L2 SH irradiance +
+// GGX-prefiltered specular with multiple-scattering compensation), screen-space ambient occlusion
+// (GTAO), cloud shadows and the "lit ground" seen from below. All parameters are uploaded by
+// Graphics/Lighting/LightingUniforms.cs through SceneUniforms; a renderer only has to include this
+// file and call ShadeSurface. Units follow Common.fxh: pre-exposed photometric radiance.
+//
+// Direct sunlight is the only term that is shadowed; ambient light comes from the IBL and is occluded
+// by AO only (never by the shadow map), which is what keeps shadowed areas sky-lit and blue-ish.
+//
+// Uniforms deliberately avoid matrices in pixel shaders: MojoShader compacts the registers of a partly
+// used matrix and MonoGame then uploads every later constant into the wrong slot (see Celestial.fx).
+#include "Common.fxh"
+#include "CloudsShadow.fxh"
+
+// ---- Screen mapping --------------------------------------------------------------------------------
+// Columns of ViewProj as rows: clip.x = dot(float4(p, 1), ScreenRowX), etc.
+float4 ScreenRowX;
+float4 ScreenRowY;
+float4 ScreenRowW;
+float2 LightScreenSize;   // scene target size, pixels
+
+float2 ScreenUv(float3 p)
+{
+    float4 p4 = float4(p, 1.0);
+    float w = dot(p4, ScreenRowW);
+    return float2(dot(p4, ScreenRowX) / w * 0.5 + 0.5, 0.5 - dot(p4, ScreenRowY) / w * 0.5);
+}
+
+// Interleaved gradient noise (Jimenez 2014): per-pixel rotation for the shadow filter kernels.
+float InterleavedGradientNoise(float2 pixel)
+{
+    return frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
+}
+
+// ---- Octahedral environment mapping (render-space y is the pole; see Lighting/Octahedral.cs) -------
+float2 OctSignNotZero(float2 v)
+{
+    return float2(v.x >= 0.0 ? 1.0 : -1.0, v.y >= 0.0 ? 1.0 : -1.0);
+}
+
+float2 OctEncode(float3 d)
+{
+    float2 p = d.xz / (abs(d.x) + abs(d.y) + abs(d.z));
+    if (d.y < 0.0)
+        p = (1.0 - abs(p.yx)) * OctSignNotZero(p);
+    return p * 0.5 + 0.5;
+}
+
+float3 OctDecode(float2 uv)
+{
+    float2 p = uv * 2.0 - 1.0;
+    float y = 1.0 - abs(p.x) - abs(p.y);
+    if (y < 0.0)
+        p = (1.0 - abs(p.yx)) * OctSignNotZero(p);
+    return normalize(float3(p.x, y, p.y));
+}
+
+// ---- Cascaded sun shadows --------------------------------------------------------------------------
+// Focus cascade: an orthographic map fitted tightly around the aircraft (≈2 cm texels), used wherever a
+// receiver projects inside it, which by construction includes the aircraft's whole shadow on the
+// ground. View cascades: practical-split, sphere-fitted, texel-snapped maps of the view frustum for every
+// other caster. Depth is stored as 0..1 along the light (R32F colour targets; DesktopGL has no depth
+// textures in MonoGame). Each cascade maps a camera-relative position p to (u, v, depth) with three rows.
+texture CsmFocusMap;
+sampler CsmFocusSampler : register(s6) = sampler_state
+{
+    Texture = <CsmFocusMap>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+texture CsmViewMap;
+sampler CsmViewSampler : register(s7) = sampler_state
+{
+    Texture = <CsmViewMap>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+float4 CsmFocusU;
+float4 CsmFocusV;
+float4 CsmFocusZ;
+float4 CsmFocusParams;     // x: texel size (m), y: depth range (m), z: 1 / map size, w: enabled
+// Separate vectors rather than arrays: MonoGame overflows arrays the compiler trimmed.
+float4 CsmViewU0, CsmViewU1, CsmViewU2;
+float4 CsmViewV0, CsmViewV1, CsmViewV2;
+float4 CsmViewZ0, CsmViewZ1, CsmViewZ2;
+float4 CsmViewParams0, CsmViewParams1, CsmViewParams2; // x: texel (m), y: depth range (m), z: 1 / tile size, w: far split (view depth, m)
+float4 CsmSettings;        // x: tan(sun angular radius), y: view cascades enabled, z: max blocker search (texels)
+float3 ShadowLightDirection; // unit vector towards the light the maps were rendered for (sun, or Moon at night)
+
+// Vogel disk (golden-angle spiral), radius 1: uniform area density, no clumping, cheap to rotate.
+static const float2 Vogel16[16] =
+{
+    float2(0.1768, 0.0000), float2(-0.2258, 0.2068), float2(0.0346, -0.3938), float2(0.2846, 0.3712),
+    float2(-0.5222, -0.0924), float2(0.4947, -0.3147), float2(-0.1655, 0.6155), float2(-0.3156, -0.6076),
+    float2(0.6846, 0.2500), float2(-0.7123, 0.2940), float2(0.3434, -0.7337), float2(0.2537, 0.8089),
+    float2(-0.7647, -0.4432), float2(0.8971, -0.1972), float2(-0.5475, 0.7788), float2(-0.1265, -0.9761),
+};
+
+static const float2 Vogel8[8] =
+{
+    float2(0.2500, 0.0000), float2(-0.3193, 0.2925), float2(0.0489, -0.5569), float2(0.4024, 0.5249),
+    float2(-0.7385, -0.1306), float2(0.6996, -0.4450), float2(-0.2340, 0.8705), float2(-0.4463, -0.8593),
+};
+
+float2 RotateTap(float2 tap, float2 cs)
+{
+    return float2(tap.x * cs.x - tap.y * cs.y, tap.x * cs.y + tap.y * cs.x);
+}
+
+// Normal-offset receiver position: pushes the lookup off the surface by a slope-dependent number of
+// texels, which removes acne without the light leaks of a large constant depth bias (Holbert 2011).
+float3 ShadowOffsetPosition(float3 p, float3 ng, float nl, float texel)
+{
+    float sinL = sqrt(saturate(1.0 - nl * nl));
+    return p + ng * texel * (0.5 + 1.5 * sinL);
+}
+
+// Contact-hardening filter for the focus cascade (PCSS, Fernando 2005) with the physical sun: the
+// penumbra width is (receiver − blocker distance) · tan(angular radius), so the wing root shadow on the
+// fuselage is crisp and the tail shadow on the runway at sunset is metres wide.
+float FocusShadow(float3 p, float3 ng, float nl, float rotation)
+{
+    float texel = CsmFocusParams.x;
+    float range = CsmFocusParams.y;
+    float3 q = ShadowOffsetPosition(p, ng, nl, texel);
+    float4 q4 = float4(q, 1.0);
+    float2 uv = float2(dot(q4, CsmFocusU), dot(q4, CsmFocusV));
+    if (CsmFocusParams.w < 0.5 || any(abs(uv - 0.5) > 0.5))
+        return 1.0;
+    float z = dot(q4, CsmFocusZ);
+    // Slope-scaled depth bias (one texel of depth at grazing incidence, capped).
+    float tanL = sqrt(saturate(1.0 - nl * nl)) / max(nl, 0.25);
+    float zr = z - texel * (0.6 + 1.2 * tanL) / range;
+    float2 cs = float2(cos(rotation), sin(rotation));
+
+    // Blocker search over the largest penumbra this receiver can have.
+    float search = clamp(z * range * CsmSettings.x / texel, 2.0, CsmSettings.z) * CsmFocusParams.z;
+    float blockerSum = 0.0, blockers = 0.0;
+    [unroll] for (int i = 0; i < 8; i++)
+    {
+        float d = tex2Dlod(CsmFocusSampler, float4(uv + RotateTap(Vogel8[i], cs) * search, 0, 0)).r;
+        if (d < zr)
+        {
+            blockerSum += d;
+            blockers += 1.0;
+        }
+    }
+    if (blockers < 0.5)
+        return 1.0;
+    // Every search tap occluded: the (smaller) filter region is in the umbra too.
+    if (blockers > 7.5)
+        return 0.0;
+
+    float penumbra = (zr - blockerSum / blockers) * range * CsmSettings.x / texel; // texels (half width)
+    // At least 1.5 texels: below that the 2 cm texels show as stair steps in close-ups (cockpit).
+    float radius = clamp(penumbra, 1.5, CsmSettings.z) * CsmFocusParams.z;
+    float lit = 0.0;
+    [unroll] for (int k = 0; k < 16; k++)
+    {
+        float d = tex2Dlod(CsmFocusSampler, float4(uv + RotateTap(Vogel16[k], cs) * radius, 0, 0)).r;
+        lit += d < zr ? 0.0 : 1.0;
+    }
+    return lit / 16.0;
+}
+
+// View cascades: fixed 1.5-texel PCF (their casters are distant; the focus cascade does the close-ups).
+float ViewShadow(float3 p, float3 ng, float nl, float viewDepth, float rotation)
+{
+    if (CsmSettings.y < 0.5 || viewDepth > CsmViewParams2.w)
+        return 1.0;
+    float4 U = CsmViewU2, V = CsmViewV2, Z = CsmViewZ2, P = CsmViewParams2;
+    float tile = 2.0;
+    if (viewDepth < CsmViewParams1.w)
+    {
+        U = CsmViewU1; V = CsmViewV1; Z = CsmViewZ1; P = CsmViewParams1;
+        tile = 1.0;
+    }
+    if (viewDepth < CsmViewParams0.w)
+    {
+        U = CsmViewU0; V = CsmViewV0; Z = CsmViewZ0; P = CsmViewParams0;
+        tile = 0.0;
+    }
+    float3 q = ShadowOffsetPosition(p, ng, nl, P.x);
+    float4 q4 = float4(q, 1.0);
+    float2 uv = float2(dot(q4, U), dot(q4, V));
+    if (any(abs(uv - 0.5) > 0.5))
+        return 1.0;
+    float tanL = sqrt(saturate(1.0 - nl * nl)) / max(nl, 0.25);
+    float zr = dot(q4, Z) - P.x * (0.6 + 1.2 * tanL) / P.y;
+    float2 cs = float2(cos(rotation), sin(rotation));
+    float lit = 0.0;
+    [unroll] for (int i = 0; i < 8; i++)
+    {
+        float2 t = clamp(uv + RotateTap(Vogel8[i], cs) * 1.5 * P.z, 0.5 * P.z, 1.0 - 0.5 * P.z);
+        float d = tex2Dlod(CsmViewSampler, float4((tile + t.x) / 3.0, t.y, 0, 0)).r;
+        lit += d < zr ? 0.0 : 1.0;
+    }
+    return lit / 8.0;
+}
+
+// Visibility of the shadow-casting light (the sun by day, the Moon at night) at camera-relative p.
+float LightVisibility(float3 p, float3 ng, float nl, float viewDepth, float2 pixel)
+{
+    float rotation = InterleavedGradientNoise(pixel) * 6.2831853;
+    float focus = FocusShadow(p, ng, nl, rotation);
+    return min(focus, ViewShadow(p, ng, nl, viewDepth, rotation));
+}
+
+// ---- Ground seen from below ------------------------------------------------------------------------
+// The IBL's lower hemisphere is the sunlit ground. Under the wings and in the wheel wells most of that
+// ground is in the aircraft's own shadow, so the ground term is attenuated by the shadow of the ground
+// point the surface faces (focus cascade, 4 taps) and by the cloud shadow there. A single point stands
+// for the whole visible ground patch: good near the ground, where the aircraft shadow dominates it.
+float4 GroundBounce;        // x: ground height (camera-relative y, m), y: enabled
+float3 GroundShadowFactor;  // radiance left on shadowed ground relative to lit ground, per channel
+
+float3 GroundBounceVisibility(float3 p, float3 n)
+{
+    float3 g = n - float3(0.0, 1.0, 0.0);
+    float len = length(g);
+    float h = p.y - GroundBounce.x;
+    if (GroundBounce.y < 0.5 || len < 0.2 || h < 0.02)
+        return 1.0;
+    g /= len;
+    float3 q = p + g * (h / max(-g.y, 0.3));
+    float lit = 1.0;
+    float4 q4 = float4(q, 1.0);
+    float2 uv = float2(dot(q4, CsmFocusU), dot(q4, CsmFocusV));
+    if (CsmFocusParams.w > 0.5 && all(abs(uv - 0.5) < 0.5))
+    {
+        float z = dot(q4, CsmFocusZ) - 0.02 / CsmFocusParams.y;
+        float radius = 0.35 * h / CsmFocusParams.x * CsmFocusParams.z;
+        lit = 0.0;
+        [unroll] for (int i = 0; i < 4; i++)
+        {
+            float d = tex2Dlod(CsmFocusSampler, float4(uv + Vogel8[i * 2 + 1] * radius, 0, 0)).r;
+            lit += d < z ? 0.0 : 0.25;
+        }
+    }
+    // Cloud shadow on that ground point; from high up the surface sees kilometres of ground, whose
+    // mean cloud shadowing a point lookup cannot represent, so fade it out with height.
+    lit *= lerp(CloudShadow(q), 1.0, saturate(h / 100.0));
+    return lerp(GroundShadowFactor, 1.0, lit);
+}
+
+// ---- Image-based lighting --------------------------------------------------------------------------
+// Specular: octahedral atlas of the environment prefiltered for 5 roughness levels (r = level / 4):
+// level k is a (128 / 2^k)² tile at x = 256 − 256 / 2^k of a 256 × 128 texture (EnvironmentLighting.cs).
+texture IblSpecularMap;
+sampler IblSpecularSampler : register(s8) = sampler_state
+{
+    Texture = <IblSpecularMap>;
+    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+// Split-sum DFG table: x = n·v, y = perceptual roughness → (A, B), directional albedo = F0·A + B.
+texture IblDfgLut;
+sampler IblDfgSampler : register(s9) = sampler_state
+{
+    Texture = <IblDfgLut>;
+    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+// Irradiance SH (cosine-convolved, pre-exposed) of the sky + haze and of the haze-attenuated lit ground.
+float3 IblShSky0, IblShSky1, IblShSky2, IblShSky3, IblShSky4, IblShSky5, IblShSky6, IblShSky7, IblShSky8;
+float3 IblShGround0, IblShGround1, IblShGround2, IblShGround3, IblShGround4, IblShGround5, IblShGround6, IblShGround7, IblShGround8;
+float4 IblParams;        // x: specular map scale (pre-exposure now / at build), y: enabled
+
+static const float IblLevels = 4.0;   // last level index
+static const float DfgSize = 32.0;
+
+float3 ShIrradiance(float3 c0, float3 c1, float3 c2, float3 c3, float3 c4, float3 c5, float3 c6, float3 c7, float3 c8, float3 n)
+{
+    // Same basis order and constants as Lighting/SphericalHarmonics.cs.
+    return c0 * 0.282095
+         + c1 * (0.488603 * n.y) + c2 * (0.488603 * n.z) + c3 * (0.488603 * n.x)
+         + c4 * (1.092548 * n.x * n.y) + c5 * (1.092548 * n.y * n.z)
+         + c6 * (0.315392 * (3.0 * n.z * n.z - 1.0))
+         + c7 * (1.092548 * n.x * n.z) + c8 * (0.546274 * (n.x * n.x - n.y * n.y));
+}
+
+float3 SkyIrradiance(float3 n)
+{
+    return ShIrradiance(IblShSky0, IblShSky1, IblShSky2, IblShSky3, IblShSky4, IblShSky5, IblShSky6, IblShSky7, IblShSky8, n);
+}
+
+float3 GroundIrradiance(float3 n)
+{
+    return ShIrradiance(IblShGround0, IblShGround1, IblShGround2, IblShGround3, IblShGround4, IblShGround5, IblShGround6, IblShGround7, IblShGround8, n);
+}
+
+float3 IblTile(float2 oct, float level)
+{
+    float s = exp2(-level);
+    float size = 128.0 * s;
+    float2 texel = clamp(oct * size, 0.5, size - 0.5);
+    float2 uv = float2((256.0 - 256.0 * s + texel.x) / 256.0, texel.y / 128.0);
+    return tex2Dlod(IblSpecularSampler, float4(uv, 0, 0)).rgb;
+}
+
+// Prefiltered environment radiance along r for a perceptual roughness (two levels, blended).
+float3 IblSpecular(float3 r, float roughness)
+{
+    float2 oct = OctEncode(r);
+    float level = saturate(roughness) * IblLevels;
+    float l0 = min(floor(level), IblLevels - 1.0);
+    float3 a = IblTile(oct, l0);
+    float3 b = IblTile(oct, l0 + 1.0);
+    return lerp(a, b, saturate(level - l0)) * IblParams.x;
+}
+
+float2 EnvDfg(float nv, float roughness)
+{
+    float2 uv = (float2(nv, roughness) * (DfgSize - 1.0) + 0.5) / DfgSize;
+    return tex2Dlod(IblDfgSampler, float4(uv, 0, 0)).rg;
+}
+
+// ---- Ambient occlusion -----------------------------------------------------------------------------
+// Half-resolution GTAO (Ao.fx), RG32F: x = visibility, y = view depth (m) of that half-res texel.
+texture AoMap;
+sampler AoSampler : register(s10) = sampler_state
+{
+    Texture = <AoMap>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+float4 AoParams;   // xy: AO map size, zw: 1 / size
+float AoEnabled;
+
+// Joint-bilateral upsampling: the four nearest half-res texels, bilinear weights damped by how far
+// their depth is from this pixel's, so AO does not bleed across silhouettes.
+float ScreenAmbientOcclusion(float2 uv, float viewDepth)
+{
+    if (AoEnabled < 0.5)
+        return 1.0;
+    float2 t = uv * AoParams.xy - 0.5;
+    float2 f = frac(t);
+    float2 base = (floor(t) + 0.5) * AoParams.zw;
+    float2 s00 = tex2Dlod(AoSampler, float4(base, 0, 0)).rg;
+    float2 s10 = tex2Dlod(AoSampler, float4(base + float2(AoParams.z, 0), 0, 0)).rg;
+    float2 s01 = tex2Dlod(AoSampler, float4(base + float2(0, AoParams.w), 0, 0)).rg;
+    float2 s11 = tex2Dlod(AoSampler, float4(base + AoParams.zw, 0, 0)).rg;
+    float4 depths = float4(s00.y, s10.y, s01.y, s11.y);
+    float4 bilinear = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
+    float4 w = bilinear * (1.0 / (1e-3 + abs(depths - viewDepth) / (0.03 * viewDepth))) + 1e-6;
+    return dot(w, float4(s00.x, s10.x, s01.x, s11.x)) / dot(w, 1.0);
+}
+
+// Multiple-bounce approximation of the occluded light reflected by bright surroundings (Jimenez et
+// al. 2016, "Practical Real-Time Strategies for Accurate Indirect Occlusion").
+float3 MultiBounceOcclusion(float visibility, float3 albedo)
+{
+    float3 a = 2.0404 * albedo - 0.3324;
+    float3 b = -4.7951 * albedo + 0.6417;
+    float3 c = 2.7552 * albedo + 0.6903;
+    float x = visibility;
+    return max(x, ((x * a + b) * x + c) * x);
+}
+
+// Specular occlusion from AO (Lagarde & de Rousiers 2014, "Moving Frostbite to PBR").
+float SpecularOcclusion(float nv, float ao, float roughness)
+{
+    return saturate(pow(abs(nv + ao), exp2(-16.0 * roughness - 1.0)) - 1.0 + ao);
+}
+
+// ---- Surface shading -------------------------------------------------------------------------------
+float LightingDebug;   // 0 off, 1 ambient occlusion, 2 direct-light visibility, 3 environment only
+
+struct SurfaceLighting
+{
+    float3 Position;          // camera-relative render space, m
+    float3 GeometricNormal;   // unit, facing the viewer: shadow normal offset and horizon occlusion
+    float  ViewDepth;         // m (the linear-depth value)
+    float  Occlusion;         // material ambient occlusion (1 = none)
+    float  ScreenSpace;       // 1: apply GTAO (opaque pass), 0: not available (transparents)
+};
+
+SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, float viewDepth)
+{
+    SurfaceLighting s;
+    s.Position = position;
+    s.GeometricNormal = geometricNormal;
+    s.ViewDepth = viewDepth;
+    s.Occlusion = 1.0;
+    s.ScreenSpace = 1.0;
+    return s;
+}
+
+// Returns diffuse and specular radiance separately (glass needs them apart) and the environment
+// specular albedo (for glass coverage). n is the shading normal, v the unit vector to the camera.
+void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, float3 v, SurfaceLighting s,
+                  out float3 diffuse, out float3 specular, out float3 envFresnel)
+{
+    float a = SpecularAntiAliasedAlpha(n, max(roughness * roughness, 0.002));
+    float3 f0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
+    float3 diffuseColor = albedo * (1.0 - metallic);
+    float nv = max(dot(n, v), 1e-3);
+
+    // Split-sum terms with multiple-scattering compensation (Fdez-Agüera 2019).
+    float2 dfg = EnvDfg(nv, roughness);
+    float3 fr = max(1.0 - roughness, f0) - f0;
+    float3 kS = f0 + fr * pow(1.0 - nv, 5.0);
+    float3 fssEss = kS * dfg.x + dfg.y;
+    float ess = dfg.x + dfg.y;
+    float ems = 1.0 - ess;
+    float3 fAvg = f0 + (1.0 - f0) / 21.0;
+    float3 fmsEms = ems * fssEss * fAvg / (1.0 - ems * fAvg);
+    float3 energy = 1.0 + f0 * (1.0 / max(ess, 0.05) - 1.0);
+
+    // Direct light: sun and Moon, shadowed by the cascades and the clouds.
+    float2 uv = ScreenUv(s.Position);
+    float nlLight = dot(s.GeometricNormal, ShadowLightDirection);
+    float visibility = 0.0;
+    if (nlLight > 0.0)
+        visibility = LightVisibility(s.Position, s.GeometricNormal, nlLight, s.ViewDepth, uv * LightScreenSize);
+    float cloud = CloudShadow(s.Position);
+    diffuse = 0;
+    specular = 0;
+    AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, diffuse, specular);
+    AddDirectLight(MoonDirection, MoonColor * visibility, n, v, albedo, f0, metallic, a, diffuse, specular);
+    specular *= energy;
+
+    // Ambient occlusion: material AO combined with GTAO, multi-bounce for the diffuse term.
+    float ao = s.Occlusion;
+    if (s.ScreenSpace > 0.5)
+        ao = min(ao, ScreenAmbientOcclusion(uv, s.ViewDepth));
+    float3 diffuseOcclusion = MultiBounceOcclusion(ao, diffuseColor);
+    float specularOcclusion = SpecularOcclusion(nv, ao, roughness);
+
+    // Diffuse IBL: sky + lit ground (shadowed where the aircraft hides the sun from it).
+    float3 groundVisibility = GroundBounceVisibility(s.Position, n);
+    float3 irradiance = max(SkyIrradiance(n) + GroundIrradiance(n) * groundVisibility, 0.0);
+    float3 meanRadiance = irradiance / PI;
+    float3 kD = diffuseColor * saturate(1.0 - fssEss - fmsEms);
+    diffuse += kD * meanRadiance * diffuseOcclusion;
+
+    // Specular IBL: prefiltered environment, ground part shadowed like the diffuse one, faded where the
+    // reflected ray would leave through the geometric surface (horizon occlusion).
+    float3 r = reflect(-v, n);
+    float3 env = IblSpecular(r, roughness);
+    env *= lerp(1.0, groundVisibility, smoothstep(0.02, -0.1, r.y));
+    float horizon = saturate(1.0 + dot(r, s.GeometricNormal));
+    horizon *= horizon;
+    envFresnel = fssEss + fmsEms;
+    specular += (fssEss * env + fmsEms * meanRadiance) * (specularOcclusion * horizon);
+
+    // Debug views (LightingSettings.Debug): grey surfaces showing one term at sky-lit brightness.
+    if (LightingDebug > 0.5)
+    {
+        float3 grey = SkyAmbient * 2.0;
+        float term = LightingDebug < 1.5 ? ao : LightingDebug < 2.5 ? visibility * cloud : 1.0;
+        diffuse = LightingDebug < 2.5 ? grey * term : meanRadiance + IblSpecular(r, roughness) * envFresnel;
+        specular = 0;
+    }
+}
+
+// ---- Pass helpers for scene renderers ---------------------------------------------------------------
+// Depth/normal pre-pass at half resolution (input of GTAO): every opaque technique needs a twin that
+// writes these (COLOR0 R32F view depth in metres, COLOR1 RGBA8 render-space normal) and the log depth.
+struct PrepassOutput
+{
+    float4 Depth  : COLOR0;
+    float4 Normal : COLOR1;
+    float  Z      : DEPTH0;
+};
+
+PrepassOutput MakePrepassOutput(float viewDepth, float3 normal)
+{
+    PrepassOutput o;
+    o.Depth = float4(viewDepth, 0, 0, 1);
+    o.Normal = float4(normalize(normal) * 0.5 + 0.5, 1);
+    o.Z = LogDepth(viewDepth);
+    return o;
+}
+
+// Shadow casters write their light-space depth (0..1, the orthographic clip z) as colour.
+float4 ShadowCasterColor(float depth01)
+{
+    return float4(depth01, 0, 0, 1);
+}

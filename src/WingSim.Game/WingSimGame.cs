@@ -13,6 +13,7 @@ using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Clouds;
 using WingSim.Engine.Graphics.Models;
+using WingSim.Engine.Graphics.Lighting;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Input;
 using WingSim.Engine.UI;
@@ -53,7 +54,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private FrameRenderer _frame = null!;
     private SkyLighting _skyLighting = null!;
     private DateTime _utc;
-    private Matrix _modelToRender, _shadowMatrix;
+    private Matrix _modelToRender;
     private GroundPlane _ground = null!;
     private RunwayRenderer _runwayRenderer = null!;
     private DebugHud _hud = null!;
@@ -118,6 +119,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
+        _frame.Lighting.ViewCascades = false; // flat airfield: the aircraft (focus cascade) is the only caster
+        _frame.Lighting.Apply(_options.Lighting);
         _skyLighting = new SkyLighting(GraphicsDevice);
         // Local mean solar time → UTC (longitude / 15° per hour), on today's date.
         double utcHours = _options.TimeOfDay - AirportReference.LongitudeDegrees / 15.0;
@@ -137,6 +140,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             {
                 Layers = CloudLayers.Parse(cloudSpec, _options.CloudSeed),
                 GroundAltitude = (float)FieldElevation,
+                ShadowScene = false, // the lit shaders apply the cloud shadow to the direct sun (Lighting.fxh)
                 // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
                 SunIlluminance = (altitude, elevation) =>
                 {
@@ -302,7 +306,6 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         cam.Apply(_render);
         _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
         _skyLighting.Update(_render, _utc, _space);
-        _modelRenderer.BeginFrame(_render);
 
         // Aircraft: model (glTF) → body (datum) → about the CG → render orientation → camera-relative.
         var cg = _pose.CgDatum;
@@ -310,8 +313,6 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                          * Matrix.CreateTranslation(new Vector3((float)-cg.X, (float)-cg.Y, (float)-cg.Z))
                          * _pose.BodyToRender
                          * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
-        float groundY = _render.Relative(new Vec3d(0, 0.08, 0)).Y;
-        _shadowMatrix = Matrix.CreateShadow(_render.SunDirection, new Plane(Vector3.Up, -groundY));
 
         // Lens ghosts belong to cameras, not to the pilot's eye.
         _frame.Settings.LensGhosts = cam is not CockpitCamera;
@@ -357,12 +358,39 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
     }
 
+    // ---- Lighting passes (workstream R2) -------------------------------------------------------------
+
     /// <inheritdoc />
-    public void DrawShadows(RenderContext ctx)
+    public LightingFocus? GetLightingFocus(RenderContext ctx)
     {
-        if (ctx.SunDirection.Y > 0.01f)
-            _modelRenderer.DrawShadow(_instance, _modelToRender, _shadowMatrix);
+        // Bounding sphere of the rest-pose model, with 10 % margin for wing flex, gear and surfaces.
+        var bounds = _model.Bounds;
+        var center = Vector3.Transform((bounds.Min + bounds.Max) * 0.5f, _modelToRender);
+        float radius = (bounds.Max - bounds.Min).Length() * 0.55f;
+        return new LightingFocus(center, radius, ctx.Relative(Vec3d.Zero).Y);
     }
+
+    /// <inheritdoc />
+    public void BeginFrame(RenderContext ctx) => _modelRenderer.BeginFrame(ctx);
+
+    /// <inheritdoc />
+    public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
+    {
+        // The flat ground casts nothing; the aircraft only needs the focus map.
+        if (pass.Kind != ShadowCascadeKind.Focus)
+            return false;
+        _modelRenderer.DrawShadowCaster(_instance, _modelToRender, pass.ViewProjection);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public void DrawDepthPrepass(RenderContext ctx)
+    {
+        _modelRenderer.Pass = ModelPass.DepthPrepass;
+        DrawOpaque(ctx);
+        _modelRenderer.Pass = ModelPass.Shaded;
+    }
+    // ---- End of lighting passes ------------------------------------------------------------------------
 
     /// <inheritdoc />
     public void DrawTransparent(RenderContext ctx) => _modelRenderer.DrawTransparent(_instance, _modelToRender);

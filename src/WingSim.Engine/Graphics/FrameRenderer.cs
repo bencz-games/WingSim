@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using WingSim.Engine.Graphics.Lighting;
 using WingSim.Engine.Graphics.Post;
 
 namespace WingSim.Engine.Graphics;
@@ -7,11 +8,34 @@ namespace WingSim.Engine.Graphics;
 /// <summary>The world content drawn into the HDR scene by <see cref="FrameRenderer"/>.</summary>
 public interface IFrameScene
 {
+    /// <summary>
+    /// The object the lighting concentrates on (focus shadow cascade, IBL probe), or null. Called first
+    /// in the frame; positions are camera-relative for this frame's <see cref="RenderContext"/>.
+    /// </summary>
+    LightingFocus? GetLightingFocus(RenderContext ctx);
+
+    /// <summary>
+    /// Uploads per-frame constants into the scene's effects (through <see cref="SceneUniforms"/>). Called
+    /// once lighting is prepared (<c>ctx.Lighting</c> is set) and the shadow maps are drawn, before any
+    /// other pass.
+    /// </summary>
+    void BeginFrame(RenderContext ctx);
+
+    /// <summary>
+    /// Shadow casters for one shadow map (target and viewport bound, see <see cref="ShadowCasterPass"/>).
+    /// Called before <see cref="BeginFrame"/>: casters need only their world transform and the pass matrix.
+    /// Returns whether anything was drawn.
+    /// </summary>
+    bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass);
+
+    /// <summary>
+    /// The opaque geometry again, at half resolution, writing view depth (COLOR0, R32F) and the
+    /// render-space normal (COLOR1, RGBA8) for GTAO: <c>MakePrepassOutput</c> in Lighting.fxh.
+    /// </summary>
+    void DrawDepthPrepass(RenderContext ctx);
+
     /// <summary>Opaque geometry. Colour + linear-depth targets are bound (Model.fx techniques write both).</summary>
     void DrawOpaque(RenderContext ctx);
-
-    /// <summary>Planar shadows (multiplicative, stencil-guarded). Colour target only.</summary>
-    void DrawShadows(RenderContext ctx);
 
     /// <summary>Glass and other premultiplied transparents, after clouds. Colour target only.</summary>
     void DrawTransparent(RenderContext ctx);
@@ -27,9 +51,9 @@ public readonly record struct VolumetricFrameInputs(RenderContext Context, Textu
 
 /// <summary>
 /// Hook for the volumetric cloud renderer (workstream E, <c>Graphics/Clouds</c>). The frame calls
-/// <see cref="Render"/> after the opaque scene and its shadows exist (so the linear depth is complete),
-/// then rebinds the HDR colour target and calls <see cref="Composite"/>; transparents, the lens-flare
-/// visibility test (which therefore sees cloud occlusion), bloom and exposure come afterwards.
+/// <see cref="Render"/> after the opaque scene exists (so the linear depth is complete), then rebinds
+/// the HDR colour target and calls <see cref="Composite"/>; transparents, the lens-flare visibility test
+/// (which therefore sees cloud occlusion), bloom and exposure come afterwards.
 /// </summary>
 public interface IVolumetricRenderer
 {
@@ -45,20 +69,26 @@ public interface IVolumetricRenderer
     /// (ColorSourceBlend = One, ColorDestinationBlend = SourceAlpha with T in alpha, or InverseSourceAlpha with 1 − T).
     /// </summary>
     void Composite(in VolumetricFrameInputs inputs);
+
+    /// <summary>
+    /// Sets the <c>CloudShadow*</c> parameters of <c>CloudsShadow.fxh</c> on a lit effect, so the scene
+    /// shaders multiply the direct sun by the cloud transmittance (the map of the previous frame).
+    /// </summary>
+    void ApplyShadowParameters(Effect effect);
 }
 
 /// <summary>
 /// The frame graph. Every pass renders into the HDR scene in photometric units with pre-exposure; the
 /// only display transform is the final post pass:
 /// <code>
+/// 0 Lighting     IBL refresh (when the sky changed) · sun shadow maps · ½-res depth pre-pass + GTAO (SceneLighting)
 /// 1 Sky          MRT colour+depth  sky-view tables + solar disc            (SkyRenderer)
 /// 2 Celestial    colour, additive  stars (BSC5) + Moon                      (CelestialRenderer)
-/// 3 Opaque       MRT colour+depth  ground, runway, aircraft                 (IFrameScene.DrawOpaque)
-/// 4 Shadows      MRT, multiply     planar shadow removes direct sun only    (IFrameScene.DrawShadows)
-/// 5 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
-/// 6 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
-/// 7 Lens flare   visibility 1×1 + glare/ghost sprites into the scene         (LensFlare)
-/// 8 Post         bloom → GPU exposure → tonemap/WB/sRGB/dither → FXAA → back buffer (PostProcessor)
+/// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
+/// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
+/// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
+/// 6 Lens flare   visibility 1×1 + glare/ghost sprites into the scene         (LensFlare)
+/// 7 Post         bloom → GPU exposure → tonemap/WB/sRGB/dither → FXAA → back buffer (PostProcessor)
 /// </code>
 /// The HUD (SpriteBatch) is drawn by the caller afterwards, in display space.
 /// </summary>
@@ -67,6 +97,7 @@ public sealed class FrameRenderer : IDisposable
     private readonly GraphicsDevice _device;
     private readonly FullScreenTriangle _triangle;
     private readonly HdrTargets _targets;
+    private readonly SceneLighting _lighting;
     private readonly SkyRenderer _sky;
     private readonly CelestialRenderer _celestial;
     private readonly LensFlare _flare;
@@ -79,6 +110,7 @@ public sealed class FrameRenderer : IDisposable
         _device = device;
         _triangle = new FullScreenTriangle(device);
         _targets = new HdrTargets(device);
+        _lighting = new SceneLighting(device, _triangle, loadEffect("Ibl"), loadEffect("Ao"));
         _sky = new SkyRenderer(device, loadEffect("Sky"), _triangle);
         _celestial = new CelestialRenderer(device, loadEffect("Celestial"));
         _flare = new LensFlare(device, loadEffect("PostLensFlare"), _triangle);
@@ -86,6 +118,9 @@ public sealed class FrameRenderer : IDisposable
     }
 
     public PostSettings Settings { get; } = new();
+
+    /// <summary>Shadow, IBL and AO switches.</summary>
+    public LightingSettings Lighting => _lighting.Settings;
 
     /// <summary>Volumetric cloud renderer hook (null = clear sky).</summary>
     public IVolumetricRenderer? Volumetrics { get; set; }
@@ -103,6 +138,12 @@ public sealed class FrameRenderer : IDisposable
         _targets.EnsureSize(width, height);
         ctx.ViewportSize = new Point(width, height);
 
+        // 0. Lighting: environment, shadow maps, ambient occlusion (before any lit pass).
+        _lighting.Prepare(ctx, scene, Volumetrics, width, height);
+        _lighting.RenderShadows(ctx, scene);
+        scene.BeginFrame(ctx);
+        _lighting.RenderAmbientOcclusion(ctx, scene);
+
         // 1. Sky (also initialises the linear depth to "sky").
         _targets.BindSceneAndDepth();
         _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Vector4.Zero, 1f, 0);
@@ -116,10 +157,7 @@ public sealed class FrameRenderer : IDisposable
         _targets.BindSceneAndDepth();
         scene.DrawOpaque(ctx);
 
-        // 4. Planar shadows (depth-tested against the aircraft: keep the MRT and its depth buffer bound).
-        scene.DrawShadows(ctx);
-
-        // 5. Volumetric clouds hook.
+        // 4. Volumetric clouds hook.
         if (Volumetrics is { } volumetrics)
         {
             var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt);
@@ -131,21 +169,23 @@ public sealed class FrameRenderer : IDisposable
             _device.RasterizerState = RasterizerState.CullCounterClockwise;
         }
 
-        // 6. Transparents (depth-tested; their blend states leave the linear depth untouched).
+        // 5. Transparents (depth-tested; their blend states leave the linear depth untouched).
         _targets.BindSceneAndDepth();
         scene.DrawTransparent(ctx);
 
-        // 7. Lens flare (measures sun visibility from the finished scene, draws into it).
+        // 6. Lens flare (measures sun visibility from the finished scene, draws into it).
         _flare.Render(ctx, _targets, Settings, dt);
 
-        // 8. Post → display.
+        // 7. Post → display.
         _post.Process(ctx, _targets, Settings, dt, output);
+        ctx.Lighting = null;
     }
 
     public void Dispose()
     {
         _triangle.Dispose();
         _targets.Dispose();
+        _lighting.Dispose();
         _celestial.Dispose();
         _flare.Dispose();
         _post.Dispose();
