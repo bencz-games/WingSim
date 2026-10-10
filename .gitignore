@@ -25,9 +25,6 @@ assets/aircraft/b737/source/boeing_737.blend
 # Claude Code agent worktrees (parallel workstreams; merged through branches)
 .claude/worktrees/
 
-# Third-party source art dropped in by the owner, pending licence/credits check (and too large for GitHub:
-# C-97.blend is 234 MB). Add a CREDITS.md and remove the line before committing any of them.
+# Third-party source art pending a licence/credits check (and too large for GitHub: C-97.blend is 234 MB).
+# Add a CREDITS.md and remove the line before committing it.
 assets/aircraft/C-97/
-assets/aircraft/grumman_e-2d_advanced_hawkeye/
-assets/aircraft/lockheed_p-3_orion_vp-11/
-assets/aircraft/mcdonnell_douglas_kc-10a_extender/
