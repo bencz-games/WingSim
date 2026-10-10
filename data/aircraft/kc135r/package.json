@@ -20,7 +20,7 @@
     "trimRate": 0.5
   },
   "cameras": {
-    "cockpitEye": [-3.9, -0.53, -1.0],
+    "cockpitEye": [-2.65, -0.53, -0.85],
     "chaseDistance": 60, "tailDistance": 50,
     "orbitDistance": 66
   },
@@ -41,7 +41,7 @@
   "startStates": {
     "runway": {
       "controls.flaps.lever": 1, "surfaces.flap.L.deg": 20, "surfaces.flap.R.deg": 20,
-      "controls.stab_trim": 6.0, "controls.speedbrake.lever": 0, "controls.boom.hoist": 1,
+      "controls.stab_trim": 7.0, "controls.speedbrake.lever": 0, "controls.boom.hoist": 1,
       "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.throttle.3": 0, "controls.throttle.4": 0,
       "controls.parking_brake": 1
     },

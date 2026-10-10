@@ -16,7 +16,7 @@
   { "name": "controls.brakes.left",      "unit": "ratio" },
   { "name": "controls.brakes.right",     "unit": "ratio" },
   { "name": "controls.parking_brake",    "unit": "bool" },
-  { "name": "controls.stab_trim",        "unit": "units",  "initial": 6, "description": "Stabilizer trim, 0 (nose down) .. 17 units (nose up), about 1°/unit" },
+  { "name": "controls.stab_trim",        "unit": "units",  "initial": 7.0, "description": "Stabilizer trim, 0 (nose down) .. 17 units (nose up), about 1°/unit" },
   { "name": "controls.rudder_power",     "unit": "bool",   "initial": 1, "description": "Rudder hydraulic power ON (OFF: manual reversion through the rudder tab)" },
 
   // Engine start panel (defaults = engines running; AircraftEntity.SetColdAndDark sets CUTOFF/OFF).

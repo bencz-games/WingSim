@@ -116,11 +116,11 @@
         "cd0": 0.0070, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 4.0
       },
       // Adjustable stabilizer, span 14.86 m on the model, 6° dihedral (model).
-      // Rigging incidence +2.5° (leading edge up) at 0° of stabilizer travel [est, cal]: puts the trims of every
+      // Rigging incidence +3.5° (leading edge up) at 0° of stabilizer travel [est, cal]: puts the trims of every
       // flight phase inside the stabilizer travel (scripts/FlightControls.cs).
       "sections": [
-        { "le": [-34.60, 0.60, -1.10], "chord": 4.85, "incidence": 2.5 },
-        { "le": [-39.42, 7.30, -1.80], "chord": 2.10, "incidence": 2.5 }
+        { "le": [-34.60, 0.60, -1.10], "chord": 4.85, "incidence": 3.5 },
+        { "le": [-39.42, 7.30, -1.80], "chord": 2.10, "incidence": 3.5 }
       ],
       "devices": [
         { "kind": "incidence", "from": 0, "to": 8, "var": "surfaces.stabilizer.deg" },

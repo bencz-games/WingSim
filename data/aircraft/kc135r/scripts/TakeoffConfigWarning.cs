@@ -12,7 +12,7 @@ public sealed class TakeoffConfigWarning : AircraftScript
 {
     private const double ThrustLeverTakeoff = 0.6;
     private const double FlapMin = 19.5, FlapMax = 30.5;   // take-off flaps 20 (normal) or 30 (short field)
-    private const double TrimMin = 3.5, TrimMax = 8.5;     // units, take-off band over the CG range [est, from the trims this package needs]
+    private const double TrimMin = 4.5, TrimMax = 9.5;     // units, take-off band over the CG range [est, from the trims this package needs]
 
     private readonly VarRef[] _throttles = new VarRef[4];
     private VarRef _flap, _trim, _speedbrake, _parking, _wowL, _wowR, _warning, _reason;

@@ -125,7 +125,7 @@ public sealed class Kc135rTests(ITestOutputHelper output) : IDisposable
         _sim.Aircraft.FlightModel.Mass.SetGrossMass(120000);
         _sim["controls.flaps.lever"] = 1;
         _sim["surfaces.flap.L.deg"] = _sim["surfaces.flap.R.deg"] = 20;
-        _sim["controls.stab_trim"] = 6.0;
+        _sim["controls.stab_trim"] = 7.0;
         _sim["controls.parking_brake"] = 1;
         _sim.Run(10);
         _sim["controls.parking_brake"] = 0;
