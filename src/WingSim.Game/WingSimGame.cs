@@ -73,6 +73,11 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private IAircraftCamera[] _cameras = [];
     private int _camera;
 
+    // Aircraft selection (workstream G2): installed packages, the current start, the last load failure.
+    private IReadOnlyList<string> _installedAircraft = [];
+    private string _start = "runway";
+    private string? _aircraftMessage;
+
     private AircraftPose _pose;
     private MouseState _previousMouse;
     private bool _paused, _showHud = true;
@@ -110,28 +115,21 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _space = new RenderSpace(_airports.StartAirport.Layout.Frame);
         // ---- End of airports ----
 
-        var package = AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", _options.Aircraft));
-        _aircraft = AircraftEntity.Create(package, _airports.World, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
-        StartAt(_options.Start);
+        _installedAircraft = AircraftPackage.FindInstalled(AircraftRoot);
+        _start = _options.Start;
+        var loaded = LoadAircraft(_options.Aircraft, _options.ModelPath);
+        StartAt(loaded.Entity, _start);
+        Install(loaded);
         foreach (var (name, value) in _options.Sets)
             _aircraft.Instance.Variables[name] = value;
         int steps = (int)(_options.SimSeconds / _clock.Step);
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
 
-        _model = GltfModelLoader.Load(GraphicsDevice, _options.ModelPath ?? package.ModelPath);
-        _instance = new ModelInstance(_model);
         if (_options.ModelPath is null)
-        {
-            _animator = new PackageAnimator(_instance, package.Animations, _aircraft.Instance.Variables);
-            _exteriorLights = new ExteriorLights(package.Lights, _instance, _aircraft.Instance.Variables, msg => Console.WriteLine(msg));
-            // Start between flashes: the exposure snaps to the first frame, which must not be a strobe flash.
-            _lightsClock = _options.LightsClock ?? 0.5;
-        }
+            _lightsClock = _options.LightsClock ?? 0.5; // start between flashes: the exposure snaps to the first frame
         else
-        {
             _viewerPose = ViewerPose();
-        }
 
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
@@ -159,8 +157,6 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _airports.Attach(_scenery, _terrain);
         _airportLighting = _options.AirportLighting;
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
-        _flightHud = new FlightDataHud(_aircraft.Instance.Variables);
-        _input = new FlightInput(_aircraft.Instance.Variables);
         _showHud = !_options.NoHud;
 
         // Volumetric clouds (workstream E) through the frame's volumetrics hook.
@@ -183,7 +179,125 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             _frame.Volumetrics = _clouds;
         }
 
-        var orbit = new AircraftOrbitCamera();
+        CreateCameras(_options.Orbit is not null || _viewerPose is not null ? "orbit" : _options.Camera);
+        UpdatePose();
+    }
+
+    // ---- Aircraft selection (workstream G2) ------------------------------------------------------------
+
+    private static string AircraftRoot => Path.Combine(AppContext.BaseDirectory, "data", "aircraft");
+
+    /// <summary>Everything that belongs to one loaded aircraft; swapped as a unit when the aircraft changes.</summary>
+    private sealed record LoadedAircraft(AircraftEntity Entity, ModelData Model, ModelInstance Instance,
+        PackageAnimator? Animator, ExteriorLights? Lights, FlightDataHud FlightHud, FlightInput Input);
+
+    /// <summary>
+    /// Loads a package with its runtime, model and cockpit (<paramref name="modelOverride"/>: the <c>--model</c>
+    /// viewer's glb, without animation). Touches no field, so a failure leaves the current aircraft flying;
+    /// whatever was created before the failure is disposed.
+    /// </summary>
+    private LoadedAircraft LoadAircraft(string id, string? modelOverride = null)
+    {
+        var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
+        var entity = AircraftEntity.Create(package, _airports.World, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
+        ModelData? model = null;
+        try
+        {
+            model = GltfModelLoader.Load(GraphicsDevice, modelOverride ?? package.ModelPath);
+            var instance = new ModelInstance(model);
+            var bus = entity.Instance.Variables;
+            var animator = modelOverride is null ? new PackageAnimator(instance, package.Animations, bus) : null;
+            var lights = modelOverride is null ? new ExteriorLights(package.Lights, instance, bus, msg => Console.WriteLine(msg)) : null;
+            var cockpit = CockpitLayout.Create(package.Manifest, bus);
+            return new LoadedAircraft(entity, model, instance, animator, lights, new FlightDataHud(bus, cockpit), new FlightInput(bus, cockpit));
+        }
+        catch
+        {
+            model?.Dispose();
+            entity.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Makes <paramref name="next"/> the current aircraft and disposes the previous one (runtime, model, textures).</summary>
+    private void Install(LoadedAircraft next)
+    {
+        AircraftEntity? previousAircraft = _aircraft; // null on the first load
+        ModelData? previousModel = _model;
+        _aircraft = next.Entity;
+        _model = next.Model;
+        _instance = next.Instance;
+        _animator = next.Animator;
+        _exteriorLights = next.Lights;
+        _flightHud = next.FlightHud;
+        _input = next.Input;
+        _hasPreviousModelToRender = false;
+        previousAircraft?.Dispose();
+        previousModel?.Dispose();
+    }
+
+    /// <summary>
+    /// Ctrl+A / Ctrl+Shift+A: the next (previous) installed package, placed at the current start. A package that
+    /// fails to load is reported and skipped; the current aircraft keeps flying if none other loads.
+    /// </summary>
+    private void CycleAircraft(int direction, KeyboardState keyboard)
+    {
+        int count = _installedAircraft.Count;
+        if (_viewerPose is not null || count == 0)
+            return;
+        string currentId = _aircraft.Package.Id;
+        int current = IndexOf(_installedAircraft, currentId);
+        for (int step = 1; step <= count; step++)
+        {
+            int index = current < 0 ? step - 1 : ((current + direction * step) % count + count) % count;
+            string id = _installedAircraft[index];
+            if (id == currentId)
+                break; // full circle: nothing else loads
+            LoadedAircraft? loaded = null;
+            try
+            {
+                loaded = LoadAircraft(id);
+                StartAt(loaded.Entity, _start);
+            }
+            // A broken package (bad JSON, script errors, missing model, an aircraft that cannot be placed) must not
+            // take the session down: any failure of this one package is reported and the next one is tried.
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                loaded?.Entity.Dispose();
+                loaded?.Model.Dispose();
+                _aircraftMessage = $"{id}: {ex.Message}";
+                Console.WriteLine($"Aircraft '{id}' failed to load: {ex}");
+                continue;
+            }
+            int camera = _camera;
+            Install(loaded);
+            CreateCameras(_cameras[camera].Name);
+            loaded.Input.EndFrame(keyboard); // the held Ctrl+A must not count as a new press for the new input
+            _aircraftMessage = null;
+            _frame.InvalidateHistory();
+            Console.WriteLine($"Aircraft: {_aircraft.Package.Manifest.Name} ({id})");
+            return;
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<string> list, string value)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (string.Equals(list[i], value, StringComparison.Ordinal))
+                return i;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// The views for the current aircraft: distances and eye point from the package (<c>cameras</c>), scaled
+    /// from the model bounds where it gives none. <paramref name="selected"/> names the active view.
+    /// </summary>
+    private void CreateCameras(string selected)
+    {
+        var geometry = AircraftViewGeometry.From(_aircraft.Package.Manifest.Cameras, _model.Bounds);
+        var orbit = new AircraftOrbitCamera(geometry);
         if (_options.Orbit is { } o)
         {
             orbit.Orbit.Yaw = MathHelper.ToRadians(o.YawDeg);
@@ -192,60 +306,77 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         }
         if (_options.Target is { } target)
             orbit.TargetOffset = new Vec3d(target.X, target.Y, target.Z);
-        _cameras = [new ChaseCamera(), new TailCamera(), new CockpitCamera(new Vec3d(-3.3, -0.55, -0.6)), orbit];
-        _camera = _options.Orbit is not null || _viewerPose is not null ? Array.IndexOf(_cameras, orbit) : Array.FindIndex(_cameras, c => c.Name.Equals(_options.Camera, StringComparison.OrdinalIgnoreCase));
-        if (_camera < 0) _camera = 0;
-        UpdatePose();
+        _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), new CockpitCamera(geometry.CockpitEye), orbit];
+        _camera = Math.Max(0, Array.FindIndex(_cameras, c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private void StartAt(string start)
+    // ---- End of aircraft selection ---------------------------------------------------------------------
+
+    private void StartAt(string start) => StartAt(_aircraft, start);
+
+    /// <summary>
+    /// Places <paramref name="aircraft"/> at a start situation. Where and how it flies there is the package's:
+    /// its <c>startStates</c> (cockpit set-up), <c>startConditions</c> (approach and cruise speeds, altitude)
+    /// and its own gear geometry for the ground start.
+    /// </summary>
+    private void StartAt(AircraftEntity aircraft, string start)
     {
-        var v = _aircraft.Instance.Variables;
+        var v = aircraft.Instance.Variables;
+        var conditions = aircraft.Package.Manifest.StartConditions;
         double heading = _airports.StartHeading;
         if (start == "runway" && _airports.StartStand is not null)
             start = "gate";
-        ApplyStartState(start);
+        ApplyStartState(aircraft, start);
         switch (start)
         {
             case "approach":
             {
-                // 10 NM final of the start runway on a 3° glide path crossing the threshold at 50 ft, flaps 30,
-                // gear down, 145 KCAS — trimmed hands-off.
-                var p = _airports.OnCentreline(-18_520, 15 + Math.Tan(3 * Math.PI / 180) * 18_520);
-                Report(_aircraft.PlaceInAir(p, heading, TrimSpeed.Kcas(145), -3 * Math.PI / 180, gearDown: true));
+                // On the final approach of the start runway (10 NM, 3° by default, crossing the threshold at
+                // 50 ft) with the package's approach set-up (flaps, gear down) at its approach speed — trimmed hands-off.
+                var a = conditions?.Approach ?? new ApproachStart();
+                double distance = a.DistanceNm * Units.NauticalMilesToMeters;
+                double gamma = a.GlidePathDeg * Math.PI / 180;
+                var p = _airports.OnCentreline(-distance, 15 + Math.Tan(gamma) * distance);
+                Report(aircraft.PlaceInAir(p, heading, TrimSpeed.Kcas(a.Kcas), -gamma, gearDown: true));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
                 break;
             }
             case "cruise":
-                Report(_aircraft.PlaceInAir(_airports.ThresholdPosition() with { Height = 10_668 }, heading, TrimSpeed.FromMach(0.78)));
+            {
+                var c = conditions?.Cruise ?? new CruiseStart();
+                var speed = c.Mach is { } mach ? TrimSpeed.FromMach(mach) : c.Kcas is { } kcas ? TrimSpeed.Kcas(kcas) : TrimSpeed.FromMach(0.78);
+                Report(aircraft.PlaceInAir(_airports.ThresholdPosition() with { Height = c.AltitudeFt * Units.FeetToMeters }, heading, speed));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Cruise);
                 break;
+            }
             case "gate":
             {
-                // At the stand: nose on the stop position, parked (engines running, parking brake set).
+                // At the stand (--gate): nose on the stop position, parked (engines running, parking brake set).
                 var stand = _airports.StartStand!.Value;
                 var back = PlanPoint.FromHeading(stand.Heading) * -GateSetback;
-                _aircraft.PlaceOnGround(_airports.PlanToGeodetic(stand.Position + back), stand.Heading);
-                v["controls.parking_brake"] = 1;
+                aircraft.PlaceOnGround(_airports.PlanToGeodetic(stand.Position + back), stand.Heading);
+                if (v.TryResolve("controls.parking_brake", out var brake))
+                    v[brake] = 1;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Parked);
                 break;
             }
             default:
-                _aircraft.PlaceOnGround(_airports.TakeoffPosition(), heading);
-                v["controls.parking_brake"] = 1;
+                aircraft.PlaceOnGround(_airports.TakeoffPosition(), heading);
+                if (v.TryResolve("controls.parking_brake", out var parking))
+                    v[parking] = 1;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
                 break;
         }
-        ApplyStartState(start);
+        ApplyStartState(aircraft, start);
     }
 
     /// <summary>The package's cockpit set-up for this start (package.json <c>startStates</c>).</summary>
-    private void ApplyStartState(string start)
+    private static void ApplyStartState(AircraftEntity aircraft, string start)
     {
-        if (!_aircraft.Package.Manifest.StartStates.TryGetValue(start is "approach" or "cruise" or "gate" ? start : "runway", out var state)
-            && !_aircraft.Package.Manifest.StartStates.TryGetValue("runway", out state))
+        if (!aircraft.Package.Manifest.StartStates.TryGetValue(start is "approach" or "cruise" or "gate" ? start : "runway", out var state)
+            && !aircraft.Package.Manifest.StartStates.TryGetValue("runway", out state))
             return;
-        var v = _aircraft.Instance.Variables;
+        var v = aircraft.Instance.Variables;
         foreach (var (name, value) in state)
         {
             if (v.TryResolve(name, out var h))
@@ -296,7 +427,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             }
             if (_input.Pressed(keyboard, Keys.R))
             {
-                StartAt(keyboard.IsKeyDown(Keys.LeftShift) ? "approach" : "runway");
+                _start = keyboard.IsKeyDown(Keys.LeftShift) ? "approach" : "runway";
+                StartAt(_start);
                 _frame.InvalidateHistory();
             }
             if (_input.Pressed(keyboard, Keys.T)) _utc = _utc.AddMinutes(keyboard.IsKeyDown(Keys.LeftShift) ? -30 : 30);
@@ -313,6 +445,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             if (_input.Pressed(keyboard, Keys.F9)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
             if (_input.Pressed(keyboard, Keys.F10))
                 _frame.Settings.Tonemapper = _frame.Settings.Tonemapper == Tonemapper.AgX ? Tonemapper.PbrNeutral : Tonemapper.AgX;
+            // Ctrl+A / Ctrl+Shift+A: next / previous installed aircraft (last, so the new aircraft's input takes over).
+            if (ctrlDown && _input.Pressed(keyboard, Keys.A))
+                CycleAircraft(keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift) ? -1 : 1, keyboard);
             _input.EndFrame(keyboard);
             UpdateMouse();
         }
@@ -550,6 +685,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         var t = _hud.Text;
         t.Append(CultureInfo.InvariantCulture,
             $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms");
+        if (_aircraftMessage is { } failure)
+            t.Append("  [aircraft load failed: ").Append(failure).Append(']');
         AppendGpuTiming(t);
         t.Append(CultureInfo.InvariantCulture, $"  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         double localHours = (_utc.TimeOfDay.TotalHours + _airports.StartAirport.Layout.Reference.LongitudeDegrees / 15.0 + 24) % 24;

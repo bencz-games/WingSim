@@ -1,0 +1,99 @@
+using System.Globalization;
+using WingSim.Aircraft.Packages;
+using WingSim.Sdk.Variables;
+
+namespace WingSim.Engine.Input;
+
+/// <summary>
+/// The loaded package's <c>cockpit</c> and <c>hud</c> sections with every default filled in from the bus.
+/// The generic keyboard input and the text HUD only ever read this, so they never assume an aircraft type:
+/// the number of thrust levers, the flap detents and the trim travel all come from the package.
+/// </summary>
+public sealed class CockpitLayout
+{
+    /// <summary>Flap lever of a package that has one but names no detents: two positions.</summary>
+    private static readonly string[] DefaultFlapDetents = ["UP", "DOWN"];
+
+    /// <summary>
+    /// Engine readout of a package without a <c>hud</c> list: what every <c>propulsion.turbofan</c> publishes
+    /// (N1 per engine, total thrust, total fuel flow). Items whose variables are absent are dropped.
+    /// </summary>
+    public static readonly IReadOnlyList<HudItem> DefaultHud =
+    [
+        new() { Label = "N1", Var = "engines.{n}.n1_pct", Format = "0.0", Unit = "%" },
+        new() { Label = "THR", Var = "engines.{n}.thrust_n", Format = "0.0", Unit = "kN", Scale = 0.001, Total = true },
+        new() { Label = "FF", Var = "engines.{n}.ff_kgph", Format = "0", Unit = "kg/h", Total = true },
+    ];
+
+    private CockpitLayout(int engines, IReadOnlyList<string> flapDetents, bool speedbrake, string trimUnit,
+        double trimMin, double trimMax, double trimRate, IReadOnlyList<HudItem> hud)
+    {
+        Engines = engines;
+        FlapDetents = flapDetents;
+        HasSpeedbrake = speedbrake;
+        TrimUnit = trimUnit;
+        TrimMin = trimMin;
+        TrimMax = trimMax;
+        TrimRate = trimRate;
+        Hud = hud;
+    }
+
+    /// <summary>Number of thrust levers (<c>controls.throttle.1..N</c>).</summary>
+    public int Engines { get; }
+
+    /// <summary>Flap lever detent names, indexed by the lever value.</summary>
+    public IReadOnlyList<string> FlapDetents { get; }
+
+    /// <summary>Highest flap lever position.</summary>
+    public int FlapLeverMax => FlapDetents.Count - 1;
+
+    public bool HasSpeedbrake { get; }
+    public string TrimUnit { get; }
+
+    /// <summary>Trim switch stops (infinite when the package declares none).</summary>
+    public double TrimMin { get; }
+    public double TrimMax { get; }
+
+    /// <summary>Trim switch speed, units/s.</summary>
+    public double TrimRate { get; }
+
+    public IReadOnlyList<HudItem> Hud { get; }
+
+    /// <summary>Resolves the layout for a package whose variables are on <paramref name="bus"/>.</summary>
+    public static CockpitLayout Create(PackageManifest manifest, VariableBus bus)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(bus);
+        var c = manifest.Cockpit;
+        int engines = c?.Engines ?? CountEngines(bus);
+        IReadOnlyList<string> detents = c?.FlapDetents is { Count: > 0 } names ? names.ToArray() : DefaultFlapDetents;
+        bool speedbrake = (c?.Speedbrake ?? true) && bus.TryResolve("controls.speedbrake.lever", out _);
+        double min = c?.TrimRange is [var lo, var hi] ? lo : double.NegativeInfinity;
+        double max = c?.TrimRange is [_, var top] ? top : double.PositiveInfinity;
+        return new CockpitLayout(engines, detents, speedbrake, c?.TrimUnit ?? "", min, max, c?.TrimRate ?? 0.3,
+            manifest.Hud is { } hud ? hud.ToArray() : DefaultHud);
+    }
+
+    /// <summary>Consecutive thrust levers on the bus: <c>controls.throttle.1</c>, <c>.2</c>…</summary>
+    public static int CountEngines(VariableBus bus)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        int n = 0;
+        while (bus.TryResolve(EngineVariable("controls.throttle.{n}", n + 1), out _))
+            n++;
+        return n;
+    }
+
+    /// <summary>Replaces <c>{n}</c> in a variable template by the 1-based engine number.</summary>
+    public static string EngineVariable(string template, int engine)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        return template.Replace("{n}", engine.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    /// <summary>Flap lever moved <paramref name="step"/> detents from <paramref name="lever"/>, kept on the lever's travel.</summary>
+    public double StepFlapLever(double lever, int step) => Math.Clamp(Math.Round(lever) + step, 0, FlapLeverMax);
+
+    /// <summary>Name of the detent nearest to the lever value.</summary>
+    public string FlapName(double lever) => FlapDetents[(int)Math.Clamp(Math.Round(lever), 0, FlapLeverMax)];
+}
