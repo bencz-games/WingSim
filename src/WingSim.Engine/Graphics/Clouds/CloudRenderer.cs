@@ -704,7 +704,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             var l = volumetric[i];
             var prof = CloudLayers.Profile(l.Type);
             double tile = CloudLayers.WeatherTileSize(prof);
-            var (offU, offV) = CloudWeatherMap.LayerOffset(i);
+            var (offU, offV) = CloudWeatherMap.LayerOffset(l.FieldSlot ?? i);
             double u0 = (cam.X - l.WindEast * time) / tile + offU;
             double v0 = (-cam.Z - l.WindNorth * time) / tile + offV;
             double shapeScale = prof.ShapeScale;
