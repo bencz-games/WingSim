@@ -143,7 +143,7 @@ public sealed class AirportScenery : IDisposable
         [BuildingMaterial.Terminal] = new ModelMaterial
         {
             Name = "airport-terminal", BaseColor = new Vector4(0.30f, 0.34f, 0.38f, 1), Metallic = 0.35f, Roughness = 0.28f,
-            Emissive = new Vector3(1.6f, 1.4f, 1.1f),
+            Emissive = new Vector3(0.016f, 0.013f, 0.009f),
         },
         [BuildingMaterial.Hangar] = new ModelMaterial
         {
@@ -152,12 +152,12 @@ public sealed class AirportScenery : IDisposable
         [BuildingMaterial.Concrete] = new ModelMaterial
         {
             Name = "airport-concrete", BaseColor = new Vector4(0.42f, 0.41f, 0.38f, 1), Metallic = 0, Roughness = 0.85f,
-            Emissive = new Vector3(0.3f, 0.28f, 0.22f),
+            Emissive = new Vector3(0.004f, 0.0035f, 0.0025f),
         },
         [BuildingMaterial.Residential] = new ModelMaterial
         {
             Name = "airport-residential", BaseColor = new Vector4(0.45f, 0.36f, 0.30f, 1), Metallic = 0, Roughness = 0.9f,
-            Emissive = new Vector3(0.12f, 0.1f, 0.07f),
+            Emissive = new Vector3(0.0015f, 0.0012f, 0.0008f),
         },
         [BuildingMaterial.Industrial] = new ModelMaterial
         {

@@ -58,7 +58,11 @@ public sealed class OverpassClient : IDisposable
         }
     }
 
-    /// <summary>The Overpass QL query for an aerodrome's box.</summary>
+    /// <summary>
+    /// The Overpass QL query for an aerodrome's box: every <c>aeroway=*</c> feature in the box, and the
+    /// buildings inside the aerodrome boundary or within 800 m of a runway (so a city airport like Congonhas
+    /// gets the blocks around it without pulling a whole city: KJFK's box alone holds 130 000 buildings).
+    /// </summary>
     public static string Query(GeoBox box, int timeoutSeconds = 120)
     {
         string b = box.ToOverpass();
@@ -67,9 +71,16 @@ public sealed class OverpassClient : IDisposable
                $"way[\"aeroway\"]({b});" +
                $"relation[\"aeroway\"]({b});" +
                $"node[\"aeroway\"~\"^(holding_position|parking_position|gate)$\"]({b});" +
-               $"way[\"building\"]({b});" +
-               $"relation[\"building\"][\"type\"=\"multipolygon\"]({b});" +
-               ");out body;>;out skel qt;";
+               ")->.aero;" +
+               $"(way[\"aeroway\"=\"aerodrome\"]({b});relation[\"aeroway\"=\"aerodrome\"]({b});)->.ad;" +
+               $"way[\"aeroway\"=\"runway\"]({b})->.rw;" +
+               ".ad map_to_area->.inside;" +
+               "(" +
+               "way[\"building\"](area.inside);" +
+               "relation[\"building\"][\"type\"=\"multipolygon\"](area.inside);" +
+               "way[\"building\"](around.rw:800);" +
+               ")->.bld;" +
+               "(.aero;.bld;);out body;>;out skel qt;";
     }
 
     /// <summary>

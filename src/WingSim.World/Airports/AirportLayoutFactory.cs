@@ -100,6 +100,7 @@ public static class AirportLayoutFactory
         double width = r.WidthFt > 0 ? r.WidthM : double.NaN;
         PlanPoint start;
         double heading, length;
+        double coordinateSpan = double.NaN; // distance between the published end coordinates
         if (r.Le.HasPosition && r.He.HasPosition)
         {
             var a = PlanPoint.FromGeodetic(frame, GeodeticPosition.FromDegrees(r.Le.LatitudeDeg, r.Le.LongitudeDeg, 0));
@@ -110,6 +111,7 @@ public static class AirportLayoutFactory
             heading = PlanPoint.Heading(a, b);
             length = d;
             start = a;
+            coordinateSpan = d;
             // Coordinates that look like thresholds: extend symmetrically to the published length.
             if (!double.IsNaN(published) && published > d + Math.Max(15, 0.01 * d) && published < 1.3 * d)
             {
@@ -161,7 +163,16 @@ public static class AirportLayoutFactory
                 across /= match.Points.Length;
                 double osmLength = max - min;
                 double reference = double.IsNaN(published) ? length : published;
-                if (osmLength > 0.85 * reference && osmLength < 1.15 * reference)
+                // OSM centre lines are sometimes incomplete (EGLL 09L: 3 594 of 3 902 m), OurAirports' coordinates
+                // sometimes thresholds (SBGR 10L): the ends come from whichever span fits the published length.
+                bool coordinatesFitBetter = !double.IsNaN(published) && !double.IsNaN(coordinateSpan)
+                                            && Math.Abs(coordinateSpan - published) < Math.Abs(osmLength - published);
+                if (coordinatesFitBetter)
+                {
+                    if (Math.Abs(across) < 30)
+                        start += PlanPoint.RightOf(heading) * across;
+                }
+                else if (osmLength > 0.85 * reference && osmLength < 1.15 * reference)
                 {
                     // Re-fit the axis through the OSM points (least squares) for the heading.
                     var (fitStart, fitHeading, fitLength) = FitAxis(match.Points, heading);

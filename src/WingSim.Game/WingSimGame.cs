@@ -304,8 +304,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             orbit.Orbit.Pitch = MathHelper.ToRadians(o.PitchDeg);
             orbit.Orbit.Distance = o.Distance;
         }
+        var targetOffset = Vec3d.Zero;
+        if (_options.ViewAirport) // W3: orbit the start airport's reference point (overview screenshots)
+            targetOffset = _space.ToRender(_airports.StartAirport.Layout.Frame.OriginEcef) - _space.ToRender(_aircraft.State.PositionEcef);
         if (_options.Target is { } target)
-            orbit.TargetOffset = new Vec3d(target.X, target.Y, target.Z);
+            targetOffset += new Vec3d(target.X, target.Y, target.Z);
+        orbit.TargetOffset = targetOffset;
         _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), new CockpitCamera(geometry.CockpitEye), orbit];
         _camera = Math.Max(0, Array.FindIndex(_cameras, c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)));
     }

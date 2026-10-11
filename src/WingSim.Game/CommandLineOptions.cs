@@ -66,6 +66,9 @@ public sealed class CommandLineOptions
     /// <summary><c>--gate 301</c>: start at an OSM parking position or gate (cold, parking brake set).</summary>
     public string? Gate { get; private set; }
 
+    /// <summary><c>--view-airport</c>: the orbit camera circles the start airport's reference point instead of the aircraft.</summary>
+    public bool ViewAirport { get; private set; }
+
     /// <summary><c>--osm off</c>: no network for OpenStreetMap or OurAirports (cached data and synthesised taxiways only).</summary>
     public bool Osm { get; private set; } = true;
 
@@ -185,6 +188,7 @@ public sealed class CommandLineOptions
                 case "--airport": o.Airport = Next(); break;
                 case "--runway": o.Runway = Next(); break;
                 case "--gate": o.Gate = Next(); break;
+                case "--view-airport": o.ViewAirport = true; break;
                 case "--osm":
                     string osm = Next();
                     o.Osm = osm.ToUpperInvariant() switch

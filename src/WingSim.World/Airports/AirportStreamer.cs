@@ -49,7 +49,8 @@ public static class AirportStreaming
             }
         }
         double longest = runways.Count > 0 ? runways.Max(r => r.LengthM) : 0;
-        double margin = 1500 + longest * 0.5;
+        // Runways without coordinates are laid around the reference point: cover half their length too.
+        double margin = 1200 + (runways.Any(r => !r.Le.HasPosition || !r.He.HasPosition) ? longest * 0.5 : 0);
         double dLat = margin / 111_195;
         double dLon = margin / (111_195 * Math.Max(Math.Cos(airport.LatitudeDeg * Math.PI / 180), 0.05));
         return new GeoBox(s - dLat, w - dLon, n + dLat, e + dLon);
