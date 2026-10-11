@@ -102,7 +102,8 @@ internal sealed class SetupScreen
         b.PopOpacity();
 
         DrawSummary(size);
-        MenuChrome.HintBar(_ui, tabs: true, "Quit", "Drag the scene to look around · scroll to zoom");
+        if (interactive)
+            MenuChrome.HintBar(_ui, tabs: true, "Quit", "Drag the scene to look around · scroll to zoom");
 
         if (interactive && _ui.BackPressed)
         {

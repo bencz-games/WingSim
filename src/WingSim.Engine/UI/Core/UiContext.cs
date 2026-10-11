@@ -502,6 +502,13 @@ public sealed partial class UiContext
             s.Target = bottom + margin - s.View;
     }
 
+    /// <summary>Scrolls a region to <paramref name="offset"/> (design units from the top) at once.</summary>
+    public void SetScroll(int id, float offset)
+    {
+        ref var s = ref CollectionsMarshal.GetValueRefOrAddDefault(_scroll, id, out _);
+        s.Target = s.Current = Math.Max(0, offset);
+    }
+
     /// <summary>Resets a scroll region to the top (page changes).</summary>
     public void ResetScroll(int id) => _scroll.Remove(id);
 }

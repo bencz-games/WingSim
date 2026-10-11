@@ -545,14 +545,17 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_shotCounter < 240)
             return;
         long input = 0, build = 0, submit = 0;
+        int allocating = 0;
         foreach (var (i, b, s) in _uiAllocSamples)
         {
             input = Math.Max(input, i);
             build = Math.Max(build, b);
             submit = Math.Max(submit, s);
+            if (i + b + s > 0)
+                allocating++;
         }
         Console.WriteLine(FormattableString.Invariant(
-            $"UI: median {_uiMs:0.000} ms/frame CPU over 120 frames (max {_uiSamples.Max():0.000}), {_uiBatch.DrawCalls} draw calls, {_uiBatch.Quads} quads, submit {_uiBatch.SubmitMilliseconds:0.000} ms; max allocation per frame: input {input} B, build {build} B, submit {submit} B"));
+            $"UI: median {_uiMs:0.000} ms/frame CPU over 120 frames (max {_uiSamples.Max():0.000}), {_uiBatch.DrawCalls} draw calls, {_uiBatch.Quads} quads, submit {_uiBatch.SubmitMilliseconds:0.000} ms; max allocation per frame: input {input} B, build {build} B, submit {submit} B; {allocating} of 120 frames allocated"));
         SaveScreenshot(_options.ScreenshotPath ?? $"ui-{screen}.png");
         Exit();
     }

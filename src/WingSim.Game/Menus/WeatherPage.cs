@@ -44,6 +44,15 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
     /// <summary>Selected editor section (Surface, Wind, Clouds, Visibility, Runway).</summary>
     public int Editor { get; set; }
 
+    private bool _scrollToEditor;
+
+    /// <summary>Opens an editor section scrolled into view (screenshots, deep links).</summary>
+    public void ShowEditor(int editor)
+    {
+        Editor = editor;
+        _scrollToEditor = true;
+    }
+
     public void Draw(UiRect area)
     {
         var setup = shell.Setup;
@@ -76,7 +85,7 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
         for (int i = 0; i < presets.Count; i++)
         {
             var p = presets[i];
-            var cell = new UiRect(r.X + (i % columns) * (pw + 8), y + (i / columns) * 58, pw, 50);
+            var cell = new UiRect(r.X + (i % columns) * (pw + 8), y + (i / columns) * 50, pw, 44);
             bool selected = !setup.WeatherCustomised && p.Id == setup.WeatherPresetId;
             var it = ui.Selectable(UiContext.Id("weather.preset", i), cell, selected, 10);
             if (it.Clicked)
@@ -89,7 +98,7 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
             ui.Batch.Icon(Icons.ForWeather(p.Icon), new Vector2(cell.X + 24, cell.Center.Y), 22, selected ? UiTheme.AccentBright : UiTheme.TextSecondary);
             ui.LabelFit(new UiRect(cell.X + 44, cell.Y, cell.W - 50, cell.H), p.Name, UiTheme.Small + 0.5f, selected ? UiTheme.Text : UiTheme.TextSecondary, UiTheme.Medium);
         }
-        y += (presets.Count + columns - 1) / columns * 58 + 10;
+        y += (presets.Count + columns - 1) / columns * 50 + 12;
 
         // METAR line.
         var metar = new UiRect(r.X, y, r.W, 40);
@@ -101,6 +110,11 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
 
         // Editor.
         int editor = Editor;
+        if (_scrollToEditor)
+        {
+            ui.SetScroll(ScrollId, y - rest.Y - 12);
+            _scrollToEditor = false;
+        }
         if (ui.Segmented(UiContext.Id("weather.editor"), new UiRect(r.X, y, r.W, UiTheme.ControlHeight), EditorNames, ref editor))
             Editor = editor;
         y += UiTheme.ControlHeight + 16;
@@ -272,7 +286,7 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
             if (ui.NumberStepper(UiContext.Id("wx.aloft.spd", i), a.Offset(2 * (cw + 8), 0), ref s, 0, Math.Round(u.ToDisplay(Quantity.Speed, 200 * 0.514444)), 5, "0", spd))
                 SetAloft(i, l with { SpeedKt = u.FromDisplay(Quantity.Speed, s) / 0.514444 });
             if (ui.IconButton(UiContext.Id("wx.aloft.del", i), new UiRect(r.Right - 38, y + 2, 34, 34), Icons.Delete, false, 18))
-                Set(wx with { WindsAloft = [.. layers.Where((_, k) => k != i)] });
+                Set(wx with { WindsAloft = Without(layers, i) });
             y += UiTheme.ControlHeight + 8;
         }
         if (layers.Count < 8 && ui.Button(UiContext.Id("wx.aloft.add"), new UiRect(r.X, y + 2, 170, 34), "Add wind layer", ButtonKind.Ghost, Icons.Add, true, UiTheme.Small + 0.5f))
@@ -281,6 +295,14 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
             Set(wx with { WindsAloft = [.. layers, new WindLayerSpec(last.AltitudeFt + 5000, last.FromDirectionDeg, last.SpeedKt + 10)] });
         }
         return y + 48;
+    }
+
+    /// <summary>A copy of a list without one element (no lambda: a captured loop index would allocate every frame).</summary>
+    private static T[] Without<T>(IReadOnlyList<T> list, int index)
+    {
+        var copy = new List<T>(list);
+        copy.RemoveAt(index);
+        return [.. copy];
     }
 
     private void SetAloft(int index, WindLayerSpec layer)
@@ -347,7 +369,7 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
         for (int i = 0; i < layers.Count; i++)
         {
             var l = layers[i];
-            var card = new UiRect(r.X, y, r.W, 112);
+            var card = new UiRect(r.X, y, r.W, 128);
             ui.Card(card, 10);
             float cw = (card.W - 24 - 44 - 8) / 2;
             int type = Array.IndexOf(CloudTypes, l.Type);
@@ -359,12 +381,12 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
             if (dc != 0)
                 SetCloud(i, l with { CoverageOktas = Math.Clamp(l.CoverageOktas + dc, 1, 8) });
             if (ui.IconButton(UiContext.Id("wx.cloud.del", i), new UiRect(card.Right - 46, card.Y + 14, 34, 34), Icons.Delete, false, 18))
-                Set(wx with { Clouds = [.. layers.Where((_, k) => k != i)] });
+                Set(wx with { Clouds = Without(layers, i) });
             double baseFt = u.ToDisplay(Quantity.Altitude, l.BaseFtAgl * 0.3048);
             double topFt = u.ToDisplay(Quantity.Altitude, l.TopFtAgl * 0.3048);
-            var baseRect = new UiRect(card.X + 12, card.Y + 62, cw, UiTheme.ControlHeight);
-            ui.Caption(new UiRect(baseRect.X + 2, baseRect.Y - 13, cw, 12), "Base AGL");
-            ui.Caption(new UiRect(baseRect.X + cw + 10, baseRect.Y - 13, cw, 12), "Top AGL");
+            var baseRect = new UiRect(card.X + 12, card.Y + 78, cw, UiTheme.ControlHeight);
+            ui.Caption(new UiRect(baseRect.X + 2, baseRect.Y - 17, cw, 14), "Base AGL");
+            ui.Caption(new UiRect(baseRect.X + cw + 10, baseRect.Y - 17, cw, 14), "Top AGL");
             if (ui.NumberStepper(UiContext.Id("wx.cloud.base", i), baseRect, ref baseFt, 0, topFt - step, step, "#,0", alt))
                 SetCloud(i, l with { BaseFtAgl = u.FromDisplay(Quantity.Altitude, baseFt) / 0.3048 });
             if (ui.NumberStepper(UiContext.Id("wx.cloud.top", i), baseRect.Offset(cw + 8, 0), ref topFt, baseFt + step, u.ToDisplay(Quantity.Altitude, 50_000 * 0.3048), step, "#,0", alt))

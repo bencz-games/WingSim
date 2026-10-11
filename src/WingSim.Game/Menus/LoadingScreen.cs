@@ -42,7 +42,7 @@ internal sealed class LoadingScreen(ISimulatorShell shell, UiContext ui)
 
         const float w = 620;
         float x = size.X * 0.5f - w * 0.5f;
-        float y = size.Y * 0.5f - 170;
+        float y = size.Y * 0.5f - 40;
         var entry = AircraftCatalog.Find(shell.Aircraft, setup.AircraftId);
         if (shell.ThumbnailOf(setup.AircraftId) is { } thumb)
         {

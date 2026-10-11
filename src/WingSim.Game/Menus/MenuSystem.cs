@@ -184,10 +184,10 @@ public sealed class MenuSystem
             case "setup-location-search": _setup.SelectTab(1); _setup.Location.SetSearch("wingsim"); break;
             case "setup-time": _setup.SelectTab(2); break;
             case "setup-weather": _setup.SelectTab(3); break;
-            case "setup-weather-clouds": _setup.SelectTab(3); _setup.Weather.Editor = 2; break;
-            case "setup-weather-wind": _setup.SelectTab(3); _setup.Weather.Editor = 1; break;
+            case "setup-weather-clouds": _setup.SelectTab(3); _setup.Weather.ShowEditor(2); break;
+            case "setup-weather-wind": _setup.SelectTab(3); _setup.Weather.ShowEditor(1); break;
             case "pause": _pause.Select(-1); break;
-            case "pause-weather": _pause.Select(1); break;
+            case "pause-weather": _pause.Select(1); _setup.Weather.ShowEditor(0); break;
             case "pause-reposition": _pause.Select(2); break;
             case "settings-graphics": OpenSettings(0); break;
             case "settings-controls": OpenSettings(1); _settings.ControlsTab = 0; break;

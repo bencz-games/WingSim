@@ -153,7 +153,7 @@ internal sealed class LocationPage
         _ui.Label(new UiRect(info.X, info.Y, info.W, 40), airport.Ident, 32, UiTheme.Text, UiTheme.Strong);
         _ui.Paragraph(new UiRect(info.X, info.Y + 46, info.W, 0), airport.Name, UiTheme.Body, UiTheme.Text, 2);
         _ui.LabelFit(new UiRect(info.X, info.Y + 92, info.W, 20), text.Concat(airport.City, ", ", airport.Country), UiTheme.Small, UiTheme.TextSecondary);
-        var offset = FlightSetup.UtcOffsetAt(airport, setup.Utc);
+        var offset = setup.UtcOffset;
         _ui.LabelFit(new UiRect(info.X, info.Y + 114, info.W, 20),
             text.Concat("Elevation ", Elevation(airport.Elevation), "  ·  UTC", text.Number(offset.TotalHours, "+0;−0;±0")), UiTheme.Small, UiTheme.TextSecondary);
         _ui.LabelFit(new UiRect(info.X, info.Y + 136, info.W, 20),
@@ -269,9 +269,15 @@ internal sealed class LocationPage
 
     private void PrepareDiagram()
     {
+        // The check lives apart from the builder: the builder's lambdas capture locals, and C# allocates their
+        // closure on entry to the method, even on an early return.
+        if (!ReferenceEquals(_diagramAirport, _shell.Setup.Airport))
+            BuildDiagram();
+    }
+
+    private void BuildDiagram()
+    {
         var setup = _shell.Setup;
-        if (ReferenceEquals(_diagramAirport, setup.Airport))
-            return;
         _diagramAirport = setup.Airport;
         var frame = new LocalTangentFrame(setup.Airport.Reference);
         Vector2 Plan(GeodeticPosition p)
@@ -296,8 +302,10 @@ internal sealed class LocationPage
         _max = new Vector2(float.MinValue);
         foreach (var (a, b, _) in _runways)
         {
-            _min = Vector2.Min(_min, Vector2.Min(a, b));
-            _max = Vector2.Max(_max, Vector2.Max(a, b));
+            // Room beyond each end for the designator labels.
+            var along = Vector2.Normalize(b - a) * 420;
+            _min = Vector2.Min(_min, Vector2.Min(a - along, b + along));
+            _max = Vector2.Max(_max, Vector2.Max(a - along, b + along));
         }
         foreach (var (_, p) in _stands)
         {

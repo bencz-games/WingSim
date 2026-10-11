@@ -106,7 +106,25 @@ public sealed class FlightSetup
     }
 
     /// <summary>Offset of the airport's local time from UTC (its time zone, or the solar estimate from the longitude).</summary>
-    public TimeSpan UtcOffset => UtcOffsetAt(Airport, Utc);
+    public TimeSpan UtcOffset
+    {
+        get
+        {
+            // The zone lookup allocates (adjustment rules): cache it per airport and UTC hour.
+            long hour = Utc.Ticks / TimeSpan.TicksPerHour;
+            if (!ReferenceEquals(_offsetAirport, Airport) || hour != _offsetHour)
+            {
+                _offsetAirport = Airport;
+                _offsetHour = hour;
+                _offset = UtcOffsetAt(Airport, Utc);
+            }
+            return _offset;
+        }
+    }
+
+    private AirportInfo? _offsetAirport;
+    private long _offsetHour = long.MinValue;
+    private TimeSpan _offset;
 
     public static TimeSpan UtcOffsetAt(AirportInfo? airport, DateTime utc)
     {

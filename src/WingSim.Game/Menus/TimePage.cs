@@ -87,7 +87,12 @@ internal sealed class TimePage(ISimulatorShell shell, UiContext ui)
             SetTime(shown.Date.AddHours(hours), local, offset);
         }
         for (int h = 0; h <= 24; h += 6)
-            b.Text(text.Number(h % 24, "00", ":00"), new UiRect(r.X + 9 + (r.W - 18) * h / 24f - 30, y + 30, 60, 16), UiTheme.Regular, UiTheme.Caption, UiTheme.TextMuted, TextAlign.Center);
+        {
+            var align = h == 0 ? TextAlign.Start : h == 24 ? TextAlign.End : TextAlign.Center;
+            float hx = r.X + 9 + (r.W - 18) * h / 24f;
+            var label = new UiRect(align == TextAlign.Start ? hx - 9 : align == TextAlign.End ? hx - 51 : hx - 30, y + 30, 60, 16);
+            b.Text(text.Concat(text.Number(h % 24, "00"), ":00"), label, UiTheme.Regular, UiTheme.Caption, UiTheme.TextMuted, align);
+        }
         y += 58;
 
         // Presets from the real sun.

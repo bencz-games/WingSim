@@ -73,8 +73,9 @@ internal sealed class SettingsScreen
     {
         var b = _ui.Batch;
         var size = b.Size;
-        b.FillRect(new UiRect(0, 0, size.X, size.Y), UiTheme.Scrim);
+        b.FillRect(new UiRect(0, 0, size.X, size.Y), new Color(2, 4, 8, 190));
         _ui.Block(new UiRect(0, 0, size.X, size.Y));
+        MenuChrome.HintBar(_ui, tabs: true, _capture is null ? "Back" : "Cancel", _capture is null ? "Settings are saved automatically" : "Waiting for a key or button");
         float w = Math.Min(1180, size.X - 80);
         var panel = new UiRect(size.X * 0.5f - w * 0.5f, 56, w, size.Y - 112);
         _ui.Panel(panel, UiTheme.PanelRadius, deep: true);
@@ -424,7 +425,7 @@ internal sealed class SettingsScreen
             var axis = axes[i];
             var a = bindings.Axis(axis);
             bool unipolar = AxisBinding.IsUnipolar(axis);
-            var card = new UiRect(x, y, w, 172);
+            var card = new UiRect(x, y, w, 196);
             _ui.Card(card, 12);
             var left = new UiRect(card.X + 18, card.Y + 14, card.W - 230 - 36, card.H - 28);
             _ui.Label(new UiRect(left.X, left.Y, left.W - 160, 24), AxisNames[i], UiTheme.Heading, UiTheme.Text, UiTheme.Medium);
@@ -500,7 +501,7 @@ internal sealed class SettingsScreen
         }
         else
         {
-            b.Text("no input", new UiRect(r.X, r.Bottom - 22, r.W - 10, 16), UiTheme.Regular, UiTheme.Caption, UiTheme.TextMuted, TextAlign.End);
+            b.Text("no input", new UiRect(r.X + 10, r.Y + 6, r.W - 20, 16), UiTheme.Regular, UiTheme.Caption, UiTheme.TextMuted, TextAlign.End);
         }
     }
 

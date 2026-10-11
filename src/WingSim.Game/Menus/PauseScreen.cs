@@ -136,7 +136,8 @@ internal sealed class PauseScreen
             }
         }
 
-        MenuChrome.HintBar(_ui, tabs: false, _page >= 0 ? "Close" : "Resume", "Simulation paused");
+        if (interactive)
+            MenuChrome.HintBar(_ui, tabs: false, _page >= 0 ? "Close" : "Resume", "Simulation paused");
     }
 
     private void Open(int page) => _page = _page == page ? -1 : page;
