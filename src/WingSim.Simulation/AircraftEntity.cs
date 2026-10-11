@@ -97,9 +97,27 @@ public sealed class AircraftEntity : IDisposable
         var start = position with { Height = ground.GroundElevation + gearDepth + 0.05 };
         SetState(RigidBodyState.FromGeodetic(start, 0, 0, headingRad, Vec3d.Zero));
 
+        // Quasi-static settle: the struts start fully extended, so releasing the full weight at once is a step
+        // load whose dynamic overshoot (≈2× static) collapsed the main gear above ~75 t. During the first two
+        // thirds the motion is bled off every step (an overdamped lowering, as onto jacks); the last third runs
+        // free so the aircraft ends in true equilibrium.
         const double dt = 1.0 / 240.0;
-        for (int i = 0; i < (int)(settleSeconds / dt); i++)
+        const double bleed = 0.95; // per step: ≈12 1/s of extra damping, ζ ≈ 0.6 on the gear's ~1.5 Hz mode
+        int steps = (int)(settleSeconds / dt);
+        for (int i = 0; i < steps; i++)
+        {
             Step(dt);
+            if (i < steps * 2 / 3)
+            {
+                var s = State;
+                var earthRate = s.BodyToEcef.InverseRotate(Wgs84.EarthRotationEcef);
+                SetState(s with
+                {
+                    VelocityEcef = s.VelocityEcef * bleed,
+                    AngularVelocityBody = earthRate + (s.AngularVelocityBody - earthRate) * bleed,
+                });
+            }
+        }
         var settled = State;
         SetState(settled with { VelocityEcef = Vec3d.Zero, AngularVelocityBody = settled.BodyToEcef.InverseRotate(Wgs84.EarthRotationEcef) });
         if (pb.IsValid) v[pb] = parking;
