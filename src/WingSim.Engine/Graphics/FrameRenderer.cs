@@ -87,6 +87,18 @@ public interface IVolumetricRenderer
     /// shaders multiply the direct sun by the cloud transmittance (the map of the previous frame).
     /// </summary>
     void ApplyShadowParameters(Effect effect);
+
+    /// <summary>
+    /// Clouds around the camera as an octahedral map for the image-based lighting (rgb: pre-exposed radiance,
+    /// a: transmittance), or null; <see cref="EnvironmentVersion"/> changes whenever it is redrawn.
+    /// </summary>
+    Texture2D? EnvironmentClouds => null;
+
+    /// <summary>Version of <see cref="EnvironmentClouds"/>.</summary>
+    int EnvironmentVersion => 0;
+
+    /// <summary>Pre-exposure <see cref="EnvironmentClouds"/> was rendered with.</summary>
+    float EnvironmentPreExposure => 1f;
 }
 
 /// <summary>

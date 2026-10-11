@@ -23,6 +23,7 @@ float OcclusionInMr;       // 1 = occlusion is the R channel of the metallic-rou
 float AlphaCutoff;         // MASK: discard below this alpha; < 0 = no alpha test
 float DoubleSided;         // 1 = back faces are shaded with the flipped normal
 float4 Parallax;           // x = relief depth (UV units, 0 = off), y = steps, zw = height map size (texels)
+float2 ClearCoat;          // KHR_materials_clearcoat: x = coat factor (0 = none), y = coat perceptual roughness
 
 // Per texture slot (0 baseColor, 1 metallicRoughness, 2 normal, 3 occlusion, 4 emissive, 5 height):
 // KHR_texture_transform rows, u' = dot(U.xyz, (u, v, 1)), v' = dot(V.xyz, (u, v, 1)); U.w = UV set (0/1).
