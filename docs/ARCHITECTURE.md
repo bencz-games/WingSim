@@ -240,11 +240,20 @@ quadro. Física e visual não têm como divergir.
 4. **Nuvens:** os gêneros Cs (véu com halo de 22°) e Cc (células) existem na folha de gelo; TCu é volumétrico.
    A neve acumulada no terreno do globo vem de `WeatherSnowCover`.
 
-Custos medidos com `--gpu-timing` (GTX 1050 Ti, 1600×900; GPU compartilhada, valor mínimo de 3 execuções):
+Custos medidos com `--gpu-timing` (GTX 1050 Ti, 1600×900; GPU compartilhada, mínimo de 3 execuções):
 
-- **Meio atmosférico:** ≈ 1,0–1,1 ms com chuva ou raios crepusculares; ≈ 2 ms com nevoeiro denso ou neve;
-  ≈ 2,5 ms com colunas de Cb.
-- **Partículas:** 0,04–0,07 ms.
+| Cena | Meio atmosférico | dos quais o *march* | Partículas |
+|---|---|---|---|
+| Chuva forte, faróis | 1,08 ms | 0,49 ms | 0,17 ms |
+| Raios crepusculares | 1,0 ms | — | — |
+| Nevoeiro denso | 1,7 ms | 1,1 ms | — |
+| Neve | 1,74 ms | 1,15 ms | 0,07 ms |
+| Colunas de Cb | 1,81 ms | 1,19 ms | — |
+| Para-brisa (cockpit) | — | — | 0,33 ms |
+
+Meta: ≤ 1,5 ms para a luz volumétrica e ≤ 1 ms para a precipitação. A precipitação cabe; o meio passa da
+meta nas cenas densas. Por isso o *march* roda a ¼ da resolução, com poucas amostras, limitado à
+profundidade óptica 7.
 
 ## Asa flexível (aeroelasticidade)
 
