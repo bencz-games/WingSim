@@ -139,23 +139,27 @@ public sealed class AirportScenery : IDisposable
     }
 
     /// <summary>
-    /// Simple PBR materials of the building classes (linear base colour, metallic, roughness). Terminals and
-    /// the tower emit a little (lit interiors behind glass): invisible by day, a soft glow at night.
+    /// Simple PBR materials of the building classes (linear base colour, metallic, roughness). Façades are
+    /// dielectric: glass, paint, concrete and plaster are not metals, and the former metallic terminals and
+    /// hangars, lit almost only by reflection, rendered as near-black blue boxes. Albedos after typical façade
+    /// reflectances: concrete ≈ 0.35, light painted cladding ≈ 0.55–0.6, tinted curtain glass ≈ 0.25 (its
+    /// sky reflection does the rest). Terminals and the tower emit a little (lit interiors behind glass):
+    /// invisible by day, a soft glow at night.
     /// </summary>
     private static Dictionary<BuildingMaterial, ModelMaterial> BuildingMaterials() => new()
     {
         [BuildingMaterial.Terminal] = new ModelMaterial
         {
-            Name = "airport-terminal", BaseColor = new Vector4(0.30f, 0.34f, 0.38f, 1), Metallic = 0.35f, Roughness = 0.28f,
+            Name = "airport-terminal", BaseColor = new Vector4(0.26f, 0.30f, 0.33f, 1), Metallic = 0, Roughness = 0.22f,
             Emissive = new Vector3(0.016f, 0.013f, 0.009f),
         },
         [BuildingMaterial.Hangar] = new ModelMaterial
         {
-            Name = "airport-hangar", BaseColor = new Vector4(0.50f, 0.52f, 0.54f, 1), Metallic = 0.6f, Roughness = 0.45f,
+            Name = "airport-hangar", BaseColor = new Vector4(0.58f, 0.60f, 0.62f, 1), Metallic = 0, Roughness = 0.5f,
         },
         [BuildingMaterial.Concrete] = new ModelMaterial
         {
-            Name = "airport-concrete", BaseColor = new Vector4(0.42f, 0.41f, 0.38f, 1), Metallic = 0, Roughness = 0.85f,
+            Name = "airport-concrete", BaseColor = new Vector4(0.36f, 0.35f, 0.33f, 1), Metallic = 0, Roughness = 0.85f,
             Emissive = new Vector3(0.004f, 0.0035f, 0.0025f),
         },
         [BuildingMaterial.Residential] = new ModelMaterial
@@ -165,11 +169,16 @@ public sealed class AirportScenery : IDisposable
         },
         [BuildingMaterial.Industrial] = new ModelMaterial
         {
-            Name = "airport-industrial", BaseColor = new Vector4(0.40f, 0.40f, 0.40f, 1), Metallic = 0.2f, Roughness = 0.7f,
+            Name = "airport-industrial", BaseColor = new Vector4(0.45f, 0.45f, 0.44f, 1), Metallic = 0, Roughness = 0.7f,
         },
         [BuildingMaterial.JetBridge] = new ModelMaterial
         {
-            Name = "airport-jetbridge", BaseColor = new Vector4(0.55f, 0.56f, 0.58f, 1), Metallic = 0.5f, Roughness = 0.4f,
+            Name = "airport-jetbridge", BaseColor = new Vector4(0.55f, 0.56f, 0.58f, 1), Metallic = 0, Roughness = 0.45f,
+        },
+        [BuildingMaterial.Roof] = new ModelMaterial
+        {
+            // Gravel ballast, membranes and concrete decks: rough, light grey (≈ 0.4).
+            Name = "airport-roof", BaseColor = new Vector4(0.40f, 0.40f, 0.39f, 1), Metallic = 0, Roughness = 0.9f,
         },
     };
 
