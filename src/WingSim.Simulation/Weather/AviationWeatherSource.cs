@@ -95,7 +95,7 @@ public sealed class AviationWeatherSource : IRealWeatherSource, IAreaWeatherSour
         LastMessage = messages.Count > 0 ? string.Join("; ", messages) : null;
         if (stations.Count == 0)
             return null;
-        var s = stations[0];
+        var s = stations.Find(st => st.Station == id) ?? stations[0];
         var winds = await WindsAloftAsync(s.LatitudeDeg, s.LongitudeDeg, utc, messages, cancellation).ConfigureAwait(false);
         var scenario = MetarScenarioBuilder.Build(s.Metar, null,
             winds?.Winds ?? WindsAloftClimatology.Estimate(s.LatitudeDeg, utc.Month, MetarScenarioBuilder.Build(s.Metar).SurfaceWind));
