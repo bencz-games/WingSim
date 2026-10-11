@@ -154,6 +154,31 @@ float3 ShadeDistantGround(TerrainSurface s, float3 ng, float3 v, float3 rel)
     return kD / PI * (direct + irradiance * s.Occlusion) + fss * reflected / PI;
 }
 
+// ---- W2: full shading near the camera, the distant approximation beyond, cross-faded between 2 and 3 km. A hard
+// switch at FullShadingDistance drew a line across the ground, one side darker than the other (the two differ in
+// AO, multi-scattering and the aircraft's shadow). Glossy surfaces always take the full path.
+float3 ShadeTerrain(TerrainSurface s, float alpha, float3 ng, float3 v, float3 rel, float depth)
+{
+    float far = s.Roughness < 0.5 ? 0.0 : saturate(depth * 0.001 - 2.0);
+    float3 radiance = 0;
+    [branch]
+    if (far < 1.0)
+    {
+        SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
+        lighting.Occlusion = s.Occlusion;
+        float3 toLights = rel - LocalLightReach.xyz;
+        lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
+        float3 diffuse, specular, envFresnel;
+        ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
+        radiance = diffuse + specular;
+    }
+    [branch]
+    if (far > 0.0)
+        radiance = lerp(radiance, ShadeDistantGround(s, ng, v, rel), far);
+    return radiance;
+}
+// ---- end W2 ----
+
 PSOut PS_Globe(GlobeVSOut i)
 {
     float3 rel = i.RelDepth.xyz;
@@ -191,23 +216,8 @@ PSOut PS_Globe(GlobeVSOut i)
     NoTile t = MakeNoTile(uv, Noise4(i.World.xy / 32.0).z, ddx(uv), ddy(uv));
     TerrainSurface s = EvaluateTerrainMaterial(m, t);
 
-    float3 radiance;
     float alpha = SpecularAntiAliasedAlpha(s.Normal, max(s.Roughness * s.Roughness, 0.002)); // gradients before the branch
-    [branch]
-    if (depth < FullShadingDistance || s.Roughness < 0.5)
-    {
-        SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
-        lighting.Occlusion = s.Occlusion;
-        float3 toLights = rel - LocalLightReach.xyz;
-        lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
-        float3 diffuse, specular, envFresnel;
-        ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
-        radiance = diffuse + specular;
-    }
-    else
-    {
-        radiance = ShadeDistantGround(s, ng, v, rel);
-    }
+    float3 radiance = ShadeTerrain(s, alpha, ng, v, rel, depth);   // W2: cross-faded near/far shading
 
     PSOut o;
     o.Color = float4(ApplyAtmosphereCurved(DebugAerialPerspectiveInput(radiance), rel), 1.0);
@@ -402,23 +412,7 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     float3 radiance = 0;
     [branch]
     if (water < 1.0)
-    {
-        [branch]
-        if (depth < FullShadingDistance)
-        {
-            SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
-            lighting.Occlusion = s.Occlusion;
-            float3 toLights = rel - LocalLightReach.xyz;
-            lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
-            float3 diffuse, specular, envFresnel;
-            ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
-            radiance = diffuse + specular;
-        }
-        else
-        {
-            radiance = ShadeDistantGround(s, ng, v, rel);
-        }
-    }
+        radiance = ShadeTerrain(s, alpha, ng, v, rel, depth);
 
     // ---- Water ----
     [branch]
