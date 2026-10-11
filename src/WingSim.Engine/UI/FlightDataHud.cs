@@ -79,17 +79,22 @@ public sealed class FlightDataHud
     public void Compose(StringBuilder t)
     {
         ArgumentNullException.ThrowIfNull(t);
-        var c = CultureInfo.InvariantCulture;
-
-        // Values without a field width go through AppendNumber: the interpolated StringBuilder handler allocates
-        // a string for those (measured), while aligned holes and TryFormat do not.
-        t.Append(c, $"IAS {_bus[_ias],5:0} kt   M ");
-        AppendNumber(t, _bus[_mach], "0.000").Append(c, $"   GS {_bus[_gs],4:0} kt      ");
-        t.Append(c, $"ALT {_bus[_alt],6:0} ft   VS {Clean(_bus[_vs], 0),6:+0;-0;0} fpm   RA {_bus[_agl] * 3.28084,5:0} ft\n");
-        t.Append(c, $"HDG {_bus[_hdg],3:000}    PITCH {Clean(_bus[_pitch], 1),5:+0.0;-0.0;0.0}   ROLL {Clean(_bus[_roll], 1),6:+0.0;-0.0;0.0}   AOA {_bus[_alpha],5:0.0}   G ");
+        // Every number goes through AppendNumber (TryFormat into a stack buffer). The interpolated StringBuilder
+        // handler allocates depending on the JIT tier (boxing in Tier0/PGO-instrumented code, ToString when the
+        // chunk is short), which made the zero-allocation test fail only inside the full suite.
+        AppendNumber(t.Append("IAS "), _bus[_ias], "0", 5).Append(" kt   M ");
+        AppendNumber(t, _bus[_mach], "0.000").Append("   GS ");
+        AppendNumber(t, _bus[_gs], "0", 4).Append(" kt      ");
+        AppendNumber(t.Append("ALT "), _bus[_alt], "0", 6).Append(" ft   VS ");
+        AppendNumber(t, Clean(_bus[_vs], 0), "+0;-0;0", 6).Append(" fpm   RA ");
+        AppendNumber(t, _bus[_agl] * 3.28084, "0", 5).Append(" ft\n");
+        AppendNumber(t.Append("HDG "), _bus[_hdg], "000", 3).Append("    PITCH ");
+        AppendNumber(t, Clean(_bus[_pitch], 1), "+0.0;-0.0;0.0", 5).Append("   ROLL ");
+        AppendNumber(t, Clean(_bus[_roll], 1), "+0.0;-0.0;0.0", 6).Append("   AOA ");
+        AppendNumber(t, _bus[_alpha], "0.0", 5).Append("   G ");
         AppendNumber(t, _bus[_nz], "0.00").Append('\n');
         ComposeEngines(t);
-        t.Append(c, $"FUEL {_bus[_fuel],6:0} kg   GW ");
+        AppendNumber(t.Append("FUEL "), _bus[_fuel], "0", 6).Append(" kg   GW ");
         AppendNumber(t, _bus[_mass] / 1000, "0.0").Append(" t\n");
         ComposeConfiguration(t);
         ComposeWarnings(t);

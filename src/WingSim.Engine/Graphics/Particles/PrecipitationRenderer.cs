@@ -104,8 +104,7 @@ public sealed class PrecipitationRenderer : ISceneOverlay, IDisposable
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(target);
-        if (Precipitation is not { } pr || pr.RateMmPerHour <= 0 || ctx.CameraAltitude > pr.BaseMsl
-            || System.Environment.GetEnvironmentVariable("WX_NOPRECIP") is not null) // TEMP profiling
+        if (Precipitation is not { } pr || pr.RateMmPerHour <= 0 || ctx.CameraAltitude > pr.BaseMsl)
             return;
         bool snow = pr.IsFrozen;
         var p = _effect.Parameters;

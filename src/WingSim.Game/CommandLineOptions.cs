@@ -117,6 +117,53 @@ public sealed class CommandLineOptions
     /// </summary>
     public string? ModelPath { get; private set; }
 
+    // ---- World (workstream W1) -----------------------------------------------------------------------
+    /// <summary><c>--terrain real|flat</c>: the streamed globe (default) or R3's flat airfield.</summary>
+    public bool RealTerrain { get; private set; } = true;
+
+    /// <summary><c>--world-data dir</c>: terrain data directory (default: the platform data directory).</summary>
+    public string? WorldData { get; private set; }
+
+    /// <summary><c>--offline</c>: never download terrain; use only tiles already on disk.</summary>
+    public bool Offline { get; private set; }
+
+    /// <summary>
+    /// <c>--position lat,lon[,altitudeFt[,headingDeg]]</c>: start anywhere on Earth, in the air at that altitude
+    /// above mean sea level (default 10 000 ft), instead of at the airport.
+    /// </summary>
+    public (double LatDeg, double LonDeg, double AltitudeFt, double HeadingDeg)? Position { get; private set; }
+
+    /// <summary><c>--terrain-wait seconds</c>: capture runs wait (up to this long) for the terrain to finish streaming.</summary>
+    public double TerrainWait { get; private set; } = 180;
+
+    // ---- Colour and exposure (colour-science workstream) ------------------------------------------------
+    /// <summary><c>--scene colorchecker</c>: the colour-validation scene (clear sky, sun at 60°, chart on the runway; see <c>ColorCheckerScene</c>).</summary>
+    public string? Scene { get; private set; }
+
+    /// <summary><c>--tonemap photographic|pbr|agx|measurement</c> (null = default; F10 cycles).</summary>
+    public Tonemapper? Tonemap { get; private set; }
+
+    /// <summary><c>--look natural|filmic</c>.</summary>
+    public DisplayLook? Look { get; private set; }
+
+    /// <summary><c>--white-balance daylight|adaptive|illuminant</c>.</summary>
+    public WhiteBalanceMode? WhiteBalance { get; private set; }
+
+    /// <summary><c>--exposure EV100</c>: fixed (manual) exposure; null = automatic.</summary>
+    public float? FixedEv100 { get; private set; }
+
+    /// <summary><c>--visibility km</c>: meteorological visibility of the aerosol haze (default 50 km).</summary>
+    public double? VisibilityKm { get; private set; }
+
+    private static T ParseEnum<T>(string option, string value) where T : struct, Enum
+    {
+        if (Enum.TryParse<T>(value.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out var result))
+            return result;
+        if (typeof(T) == typeof(Tonemapper) && value.Equals("pbr", StringComparison.OrdinalIgnoreCase))
+            return (T)(object)Tonemapper.PbrNeutral;
+        throw new ArgumentException($"{option}: unknown value '{value}' (expected {string.Join('|', Enum.GetNames<T>()).ToLowerInvariant()}).");
+    }
+
     public static CommandLineOptions Parse(string[] args)
     {
         var o = new CommandLineOptions();
@@ -191,6 +238,26 @@ public sealed class CommandLineOptions
                     break;
                 case "--lighting": o.Lighting = Next(); break;
                 case "--model": o.ModelPath = Next(); break;
+                case "--terrain":
+                    string terrain = Next();
+                    o.RealTerrain = terrain.ToUpperInvariant() switch
+                    {
+                        "REAL" => true,
+                        "FLAT" => false,
+                        _ => throw new ArgumentException($"--terrain expects real|flat, got '{terrain}'."),
+                    };
+                    break;
+                case "--world-data": o.WorldData = Next(); break;
+                case "--offline": o.Offline = true; break;
+                case "--terrain-wait": o.TerrainWait = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--position":
+                {
+                    var v = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    if (v.Length < 2)
+                        throw new ArgumentException("--position expects lat,lon[,altitudeFt[,headingDeg]].");
+                    o.Position = (v[0], v[1], v.Length > 2 ? v[2] : 10_000, v.Length > 3 ? v[3] : 0);
+                    break;
+                }
                 case "--aa": o.AntiAliasing = AntiAliasingModes.Parse(Next()); break;
                 case "--render-scale":
                     float scale = float.Parse(Next(), CultureInfo.InvariantCulture);
@@ -201,6 +268,17 @@ public sealed class CommandLineOptions
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
                 case "--sharpen": o.Sharpen = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 1f); break;
+                case "--scene":
+                    o.Scene = Next().ToLowerInvariant();
+                    if (o.Scene != "colorchecker")
+                        throw new ArgumentException($"--scene: unknown scene '{o.Scene}' (expected colorchecker).");
+                    o.Clouds = null; // clear sky
+                    break;
+                case "--tonemap": o.Tonemap = ParseEnum<Tonemapper>("--tonemap", Next()); break;
+                case "--look": o.Look = ParseEnum<DisplayLook>("--look", Next()); break;
+                case "--white-balance": o.WhiteBalance = ParseEnum<WhiteBalanceMode>("--white-balance", Next()); break;
+                case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

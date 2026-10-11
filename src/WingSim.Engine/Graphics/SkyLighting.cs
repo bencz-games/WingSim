@@ -11,8 +11,9 @@ namespace WingSim.Engine.Graphics;
 /// Turns the physical sky into GPU lighting, in photometric units: Sun, Moon and star directions from
 /// the ephemerides; the sky-view tables (Rayleigh + multiple scattering, Mie without phase) from
 /// <see cref="AtmosphericScattering"/>; extincted Sun/Moon illuminance; hemispheric ambient; the planar
-/// shadow factor; partial white balance; and the analytic pre-exposure that keeps the HDR target in
-/// fp16 range. Rebuilding the tables (~2 500 ray marches) runs on a worker thread whenever the Sun
+/// shadow factor; the illuminant chromaticities for the white balance; the aerial-perspective
+/// coefficients; and the analytic pre-exposure that keeps the HDR target in fp16 range. The aerosol load
+/// follows <see cref="VisibilityM"/> (weather), through Koschmieder. Rebuilding the tables (~2 500 ray marches) runs on a worker thread whenever the Sun
 /// moved ~0.1° or the camera altitude changed; the GPU keeps the previous table meanwhile.
 /// </summary>
 public sealed class SkyLighting : IDisposable
@@ -28,7 +29,10 @@ public sealed class SkyLighting : IDisposable
     // evaluated with the Moon as the source.
     private const double MoonSkyRadiancePerLux = 0.03;
 
-    private readonly AtmosphericScattering _atmosphere = new();
+    private volatile AtmosphericScattering _atmosphere = new();
+    private double _requestVisibility = AtmosphericScattering.DefaultVisibility;
+    private double _visibility = AtmosphericScattering.DefaultVisibility;
+    private readonly (double X, double Y) _daylight;
     private readonly Texture2D _lutRayleigh, _lutMie;
     private readonly Thread _worker;
     private readonly AutoResetEvent _wake = new(false);
@@ -47,11 +51,38 @@ public sealed class SkyLighting : IDisposable
     {
         _lutRayleigh = new Texture2D(device, LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
         _lutMie = new Texture2D(device, LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
+        _daylight = DaylightChromaticity(_atmosphere);
         _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "Sky tables", Priority = ThreadPriority.BelowNormal };
         _worker.Start();
     }
 
+    /// <summary>The current atmosphere model (replaced when <see cref="VisibilityM"/> changes).</summary>
     public AtmosphericScattering Atmosphere => _atmosphere;
+
+    /// <summary>
+    /// Meteorological visibility at sea level, m (weather: <c>WeatherScenario.VisibilityM</c>, METAR). Sets the
+    /// aerosol of the sky, the sun's extinction and the aerial perspective (Koschmieder: β_ext = 3.912 / V).
+    /// A change rebuilds the atmosphere tables on the worker thread (~0.1 s); the old ones stay meanwhile.
+    /// </summary>
+    public double VisibilityM
+    {
+        get => _requestVisibility;
+        set => _requestVisibility = Math.Clamp(double.IsFinite(value) ? value : AtmosphericScattering.DefaultVisibility, 1_000, 300_000);
+    }
+
+    /// <summary>
+    /// Chromaticity of clear-noon daylight on a horizontal surface (sun at 60° plus sky, sea level): the
+    /// white of a camera set to "daylight". With the model's D65 sun outside the atmosphere it lands at
+    /// x ≈ 0.318, y ≈ 0.333 (≈ 6 100 K), between the 5 500 K of a camera's daylight preset and D65.
+    /// </summary>
+    public static (double X, double Y) DaylightChromaticity(AtmosphericScattering atmosphere)
+    {
+        ArgumentNullException.ThrowIfNull(atmosphere);
+        double e = 60 * MathUtil.DegToRad;
+        var sun = new Vec3d(Math.Cos(e), 0, Math.Sin(e));
+        var global = atmosphere.SunTransmittance(0, sun) * (atmosphere.SunIlluminance * Math.Sin(e)) + atmosphere.SkyIrradiance(0, sun);
+        return Colorimetry.Chromaticity(global);
+    }
 
     /// <summary>Elevation of the Sun at the camera (refracted), rad.</summary>
     public double SunElevation { get; private set; }
@@ -89,14 +120,15 @@ public sealed class SkyLighting : IDisposable
         ctx.CelestialToRender = new Matrix(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
 
         UpdateTables(sun.Elevation, altitude);
+        var atmosphere = _atmosphere;
 
         // Direct light after extinction (lux). The Sun's illuminance scales with 1/r².
         double au = SunPosition.DistanceAu(utc);
         double sunToa = Photometry.SolarIlluminance / (au * au);
         var sunUp = new Vec3d(Math.Cos(sun.Elevation), 0, Math.Sin(sun.Elevation));
-        var sunLight = _atmosphere.SunTransmittance(altitude, sunUp) * sunToa;
+        var sunLight = atmosphere.SunTransmittance(altitude, sunUp) * sunToa;
         var moonUp = new Vec3d(Math.Cos(moonElevation), 0, Math.Sin(moonElevation));
-        var moonLight = _atmosphere.SunTransmittance(altitude, moonUp) * MoonlightColor * moon.Illuminance;
+        var moonLight = atmosphere.SunTransmittance(altitude, moonUp) * MoonlightColor * moon.Illuminance;
 
         // Diffuse light: the table's sky irradiance (built for a nearby sun elevation), the moonlit sky
         // and the natural night-sky background. nightRadiance is the zenith value; the shaders and the
@@ -137,7 +169,7 @@ public sealed class SkyLighting : IDisposable
         ctx.SkyRayleighScale = (float)(_front.ScaleRayleigh * sunToa * p);
         ctx.SkyMieScale = (float)(_front.ScaleMie * sunToa * p);
         ctx.SkyHorizonZenith = (float)AtmosphericScattering.HorizonZenithAngle(altitude);
-        ctx.StarOpticalDepth = ToVector(_atmosphere.ZenithOpticalDepth(altitude));
+        ctx.StarOpticalDepth = ToVector(atmosphere.ZenithOpticalDepth(altitude));
         ctx.CameraAltitude = (float)geo.Height;
 
         // Planar shadow: what is left of a horizontal lit surface without the direct sun.
@@ -147,14 +179,16 @@ public sealed class SkyLighting : IDisposable
             (float)Ratio(skyMean.G, sunOnGround.G),
             (float)Ratio(skyMean.B, sunOnGround.B));
 
-        // White balance: partial adaptation to the light falling on the scene.
-        double degree = 0.3 + 0.3 * MathUtil.SmoothStep(0, 20 * MathUtil.DegToRad, sun.Elevation);
-        var wb = Colorimetry.WhiteBalance(Colorimetry.Chromaticity(horizontal), degree);
-        ctx.WhiteBalance = new Matrix(
-            (float)wb.M11, (float)wb.M21, (float)wb.M31, 0,
-            (float)wb.M12, (float)wb.M22, (float)wb.M32, 0,
-            (float)wb.M13, (float)wb.M23, (float)wb.M33, 0,
-            0, 0, 0, 1);
+        // White balance inputs (the policy is the post chain's, PostSettings.WhiteBalance) and the incident
+        // light the exposure meter reads (the GPU applies the cloud shadow at the camera to the direct part).
+        ctx.SceneIlluminant = Colorimetry.Chromaticity(horizontal);
+        ctx.DaylightIlluminant = _daylight;
+        ctx.DirectHorizontalIlluminance = (float)(sunLight * sinSun + moonLight * sinMoon).Luminance;
+        ctx.DiffuseHorizontalIlluminance = (float)(skyMean * Math.PI).Luminance;
+
+        // Aerial perspective from the same aerosol and air as the sky (Common.fxh ApplyAtmosphere).
+        ctx.FogDensity = (float)atmosphere.MieExtinctionSeaLevel;
+        ctx.FogHeight = (float)AtmosphericScattering.MieHeight;
     }
 
     private static double Ratio(double ambient, double direct) => ambient + direct > 1e-30 ? ambient / (ambient + direct) : 1;
@@ -163,6 +197,11 @@ public sealed class SkyLighting : IDisposable
     {
         if (!_initialised)
         {
+            if (_requestVisibility != _visibility)
+            {
+                _atmosphere = new AtmosphericScattering(AtmosphericScattering.MieScatteringForVisibility(_requestVisibility));
+                _visibility = _requestVisibility;
+            }
             Build(_front, sunElevation, altitude);
             Upload(_front);
             _initialised = true;
@@ -178,7 +217,8 @@ public sealed class SkyLighting : IDisposable
                 Upload(_front);
             }
             bool changed = Math.Abs(sunElevation - _front.SunElevation) > 0.1 * MathUtil.DegToRad
-                           || Math.Abs(altitude - _front.Altitude) > Math.Max(100, 0.03 * _front.Altitude);
+                           || Math.Abs(altitude - _front.Altitude) > Math.Max(100, 0.03 * _front.Altitude)
+                           || _requestVisibility != _visibility;
             if (changed && !_workerBusy)
             {
                 _requestElevation = sunElevation;
@@ -196,15 +236,25 @@ public sealed class SkyLighting : IDisposable
             _wake.WaitOne();
             if (_disposed)
                 return;
-            double elevation, altitude;
+            double elevation, altitude, visibility;
             lock (_gate)
             {
                 elevation = _requestElevation;
                 altitude = _requestAltitude;
+                visibility = _requestVisibility;
+            }
+            bool newAtmosphere;
+            lock (_gate)
+                newAtmosphere = visibility != _visibility;
+            if (newAtmosphere)
+            {
+                // New aerosol load: new transmittance and multiple-scattering tables, then the sky table.
+                _atmosphere = new AtmosphericScattering(AtmosphericScattering.MieScatteringForVisibility(visibility));
             }
             Build(_back, elevation, altitude);
             lock (_gate)
             {
+                _visibility = visibility;
                 _resultReady = true;
                 _workerBusy = false;
             }
@@ -213,6 +263,7 @@ public sealed class SkyLighting : IDisposable
 
     private void Build(LutBuild target, double sunElevation, double altitude)
     {
+        var atmosphere = _atmosphere;
         var sun = new Vec3d(Math.Cos(sunElevation), 0, Math.Sin(sunElevation));
         double horizon = AtmosphericScattering.HorizonZenithAngle(altitude);
         var rayleigh = target.RayleighValues;
@@ -225,7 +276,7 @@ public sealed class SkyLighting : IDisposable
             {
                 double phi = col / (double)(LutWidth - 1) * Math.PI;
                 var view = new Vec3d(Math.Sin(theta) * Math.Cos(phi), Math.Sin(theta) * Math.Sin(phi), Math.Cos(theta));
-                _atmosphere.SkyRadianceSplit(altitude, view, sun, out var r, out var m);
+                atmosphere.SkyRadianceSplit(altitude, view, sun, out var r, out var m);
                 int i = row * LutWidth + col;
                 rayleigh[i] = r;
                 mie[i] = m;
@@ -249,7 +300,7 @@ public sealed class SkyLighting : IDisposable
         }
         target.ScaleRayleigh = maxR;
         target.ScaleMie = maxM;
-        target.SkyIrradiancePerLux = _atmosphere.SkyIrradiance(altitude, sun) * (1 / _atmosphere.SunIlluminance);
+        target.SkyIrradiancePerLux = atmosphere.SkyIrradiance(altitude, sun) * (1 / atmosphere.SunIlluminance);
         target.SunElevation = sunElevation;
         target.Altitude = altitude;
     }

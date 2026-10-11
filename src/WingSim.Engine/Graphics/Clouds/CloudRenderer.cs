@@ -323,6 +323,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     /// <summary>Ground elevation, m MSL: rays also end on this sphere (outside the scene depth's reach).</summary>
     public float GroundAltitude { get; set; }
 
+    /// <summary>
+    /// Offset added to the camera's render position for the weather-map coordinates. When the render anchor
+    /// moves (re-anchoring), subtract the jump of the render coordinates so the cloud field stays put on the ground.
+    /// </summary>
+    public WingSim.Core.Mathematics.Vec3d WeatherOrigin { get; set; }
+
     /// <summary>Darkens the opaque scene under the clouds (until scene shaders sample <see cref="ShadowMap"/>).</summary>
     public bool ShadowScene { get; set; } = true;
 
@@ -729,7 +735,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private void UploadLayers(RenderContext ctx, double time)
     {
         var layers = _layers!;
-        var cam = ctx.CameraPosition; // render space: x east, y up, z south
+        var cam = ctx.CameraPosition + WeatherOrigin; // render space: x east, y up, z south; continuous across re-anchoring
         var volumetric = layers.Volumetric;
         for (int i = 0; i < CloudLayers.MaxVolumetricLayers; i++)
         {

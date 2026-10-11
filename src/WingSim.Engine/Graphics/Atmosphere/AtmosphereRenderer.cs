@@ -74,7 +74,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     private readonly EffectParameter[][] _lightParams = new EffectParameter[MaxBeams][];
     private readonly int[] _selected = new int[16];
     private RenderTarget2D? _march, _marchDepth, _blurred;
-    private bool _active, _skipComposite;
+    private bool _active;
     private double _jitterPhase;
 
     public AtmosphereRenderer(GraphicsDevice device, Effect effect, AtmosphereRendererSettings? settings = null)
@@ -231,15 +231,6 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         p["MarchParams"]?.SetValue(new Vector4(longRange ? Settings.LongSteps : Settings.Steps, maxDistance, temporal,
             godRays ? Settings.HazeShadowing : 0f));
         int beams = SetLights(ctx);
-        if (System.Environment.GetEnvironmentVariable("WX_DEBUG") is { } dbg) // TEMP profiling
-        {
-            if (dbg.Contains('L', StringComparison.Ordinal)) beams = 0;
-            if (dbg.Contains('S', StringComparison.Ordinal)) p["MarchParams"]?.SetValue(new Vector4(1, maxDistance, temporal, 0));
-            if (dbg.Contains('C', StringComparison.Ordinal)) _skipComposite = true;
-            if (dbg.Contains('P', StringComparison.Ordinal) && medium.Fog is { } f2) p["FogParams"]?.SetValue(new Vector4((float)f2.Extinction, (float)f2.KneeMsl, (float)(1 / f2.ScaleHeight), 0));
-            if (dbg.Contains('F', StringComparison.Ordinal)) p["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
-            if (dbg.Contains('T', StringComparison.Ordinal)) p["MarchParams"]?.SetValue(new Vector4(10, maxDistance, temporal, 0));
-        }
         p["LightParams"]?.SetValue(new Vector4(AmbientScale, Settings.FogAsymmetry, beams, Settings.MediumAlbedo));
         var march = _march!;
         p["BlueNoiseScale"]?.SetValue(new Vector2(march.Width / (float)BlueNoiseSize, march.Height / (float)BlueNoiseSize));
@@ -251,7 +242,6 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.SetRenderTargets(_bindings);
         _device.Viewport = new Viewport(0, 0, march.Width, march.Height);
-        p["MarchVariant"]?.SetValue(float.Parse(System.Environment.GetEnvironmentVariable("WX_TECH") ?? "0", System.Globalization.CultureInfo.InvariantCulture)); // TEMP
         _effect.CurrentTechnique = _effect.Techniques["March"];
         _triangle.Draw(_effect);
         _device.SetRenderTarget(_blurred);
@@ -267,7 +257,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     /// <inheritdoc />
     public void Composite(in VolumetricFrameInputs inputs)
     {
-        if (!_active || _skipComposite)
+        if (!_active)
             return;
         var p = _effect.Parameters;
         p["MarchTexture"]?.SetValue(_blurred);

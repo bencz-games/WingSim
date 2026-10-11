@@ -15,6 +15,10 @@ public enum GpuSection
     Resample,
     Post,
     PostAntiAliasing,
+    /// <summary>Globe terrain, shaded pass (inside Scene).</summary>
+    Terrain,
+    /// <summary>Globe terrain, depth/normal pre-pass for GTAO (inside Scene).</summary>
+    TerrainPrepass,
     Clouds,
     Atmosphere,
     WeatherOverlays,

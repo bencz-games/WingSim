@@ -231,11 +231,8 @@ struct MarchOut
     float4 Depth : COLOR1;   // r: scene view depth the ray stopped at
 };
 
-float MarchVariant; // TEMP profiling
-
 MarchOut PS_March(VSOut i)
 {
-    float variant = MarchVariant;
     float rayLength = length(i.Ray);
     float3 rd = i.Ray / rayLength;
     float viewDepth = tex2Dlod(SceneDepthSampler, float4(i.Uv, 0, 0)).r;
@@ -281,7 +278,11 @@ MarchOut PS_March(VSOut i)
     // Quadratic spacing: dense near the camera (beams, near fog), coarse far away (shafts, haze shadows).
     float steps = MarchParams.x;
     float3 L = 0.0;
-    float hazeShadow = 0.0;   // ∫ T σ_h (1 − V) along the ray: the haze's lost sun light
+    // ∫ T σ_h (V_cam − V) along the ray: the scene shaders' aerial perspective lights the haze as the camera
+    // is lit (CloudShadow at the camera, Common.fxh); where the ray runs through other shadows (or other gaps)
+    // the difference is removed (or added): the dark and bright shafts.
+    float hazeShadow = 0.0;
+    float vCam = CloudShadowParams.z > 0.5 ? CloudShadow(float3(0.0, 0.0, 0.0)) : 1.0;
     float od = 0.0;           // medium optical depth (fog + precipitation)
     float hazeOd = 0.0;
     float tPrev = tStart;
@@ -303,7 +304,7 @@ MarchOut PS_March(VSOut i)
         [branch] if (FogParams.x > 0.0)
         {
             sigmaFog = FogParams.x * FogProfile(h);
-            [branch] if (variant < 1 && FogParams.w > 0.01 && sigmaFog > FogParams.x * 0.01)
+            [branch] if (FogParams.w > 0.01 && sigmaFog > FogParams.x * 0.01)
                 sigmaFog *= FogPatches(p);
             fogAbove = FogParams.x * (h <= FogParams.y ? (FogParams.y - h) + 1.0 / FogParams.z
                                                       : exp(-(h - FogParams.y) * FogParams.z) / FogParams.z);
@@ -336,8 +337,6 @@ MarchOut PS_March(VSOut i)
             // diffuses down as a nearly isotropic radiance (≈ E·sinθ·(1 − T)·0.75/π), what makes fog glow white.
             float3 diffused = SunColor * (vCloud * sunUp * (1.0 - vSun / max(vCloud, 1e-4)) * 0.75 / PI);
             float3 source = SunColor * (vSun * fogPhase) + diffused + ambient;
-            if (variant > 1)
-                source = ambient;
             // Energy-conserving step (Hillaire 2015): ∫ T σ_s S over the step, albedo LightParams.w.
             float w = Tm * LightParams.w * (1.0 - exp(-sigmaM * ds));
             L += source * w;
@@ -348,7 +347,7 @@ MarchOut PS_March(VSOut i)
         if (t < hazeEnd)
         {
             lightWeight += Tm * sigmaH * ds;
-            hazeShadow += Tm * sigmaH * ds * (1.0 - vCloud);
+            hazeShadow += Tm * sigmaH * ds * (vCam - vCloud);
         }
         [branch] if (LightParams.z > 0.5 && lightWeight > 0.0)
             L += LocalLights(p, rd) * lightWeight;
@@ -358,11 +357,10 @@ MarchOut PS_March(VSOut i)
     // Haze shadowing, bounded by what the scene shaders' aerial perspective added in the first place.
     float3 hazeSky = SkySample(normalize(float3(rd.x, max(rd.y, -0.02), rd.z)));
     float3 removed = SunColor * hazePhase * hazeShadow * MarchParams.w;
-    L -= min(removed, hazeSky * 0.85 * (1.0 - exp(-hazeOd)));
+    float3 bound = hazeSky * 0.85 * (1.0 - exp(-hazeOd));
+    L -= clamp(removed, -bound, bound);
 
     o.Color = float4(min(L, 60000.0), od);
-    if (variant > 2.5)
-        o.Color = float4(hazeShadow * 1000.0 * PreExposure * 1e4, CloudShadowParams.z * PreExposure * 1e4, MarchParams.w * PreExposure * 1e4, od);
     return o;
 }
 
@@ -475,10 +473,6 @@ float4 PS_Composite(VSOut i) : COLOR0
     if (ShaftLayer.w > 0.5)
         odPixel = max(odPixel, sum.a);
     float T = exp(-odPixel);
-    if ((MarchVariant > 0.5 && MarchVariant < 1.5) || MarchVariant > 2.5)
-        return float4(sum.rgb, 0.0);
-    if (MarchVariant > 1.5 && MarchVariant < 2.5)
-        return float4(T, T, T, 0.0) * PreExposure * 3000.0;
     return float4(sum.rgb, T);
 }
 

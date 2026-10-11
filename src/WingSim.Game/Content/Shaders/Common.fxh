@@ -82,6 +82,7 @@ void AddDirectLight(float3 l, float3 illuminance, float3 n, float3 v, float3 alb
 }
 
 // ---- Atmosphere --------------------------------------------------------------------------------
+#include "CloudsShadow.fxh"   // cloud shadow of the aerial-perspective in-scatter (compiled out where unused)
 // Sky-view tables (SkyLighting): u = azimuth from the sun / π, v = zenith angle mapped non-linearly
 // around the geometric horizon (Hillaire 2020). Table A = Rayleigh single scattering (with phase) +
 // multiple scattering; table B = Mie single scattering without phase, multiplied per pixel by the
@@ -107,9 +108,14 @@ float SkyRayleighScale;
 float SkyMieScale;
 float SkyHorizonZenith;   // zenith angle of the geometric horizon at the camera altitude, rad (> π/2)
 float3 NightSkyRadiance;  // airglow + unresolved starlight at the zenith, cd/m² * PreExposure
-float CameraAltitude;     // m MSL
-float FogDensity;         // 1/m at sea level
-float FogHeight;          // m
+// Packed in one register (the ground shaders use all 224 constant registers of ps_3_0).
+float4 AerialHaze;        // x: aerosol extinction at sea level, 1/m (grey); y: its scale height, m; z: camera altitude, m MSL;
+                          // w: share of the clear-sky in-scatter that is not lit by the direct sun (diffuse / global illuminance)
+#define FogDensity AerialHaze.x
+#define FogHeight AerialHaze.y
+#define CameraAltitude AerialHaze.z
+// Rayleigh extinction at sea level, 1/m (AtmosphericScattering.RayleighScattering; scale height 8 km).
+static const float3 RayleighExtinction = float3(5.802e-6, 13.558e-6, 33.1e-6);
 
 float MiePhase(float c)
 {
@@ -150,16 +156,52 @@ float3 SkySample(float3 dir)
     return rayleigh + mie * MiePhase(dot(dir, SunDirection)) + NightSkyRadiance * NightSkyGradient(dir.y);
 }
 
-// Aerial perspective: exponential haze integrated analytically along the view ray, in-scattered
-// light taken from the sky table in the same direction (so distant terrain melts into the horizon).
+// Aerial perspective: the same air as the sky tables. Extinction is aerosol (grey, FogDensity at sea
+// level, scale height FogHeight) plus Rayleigh (per channel, RayleighExtinction, scale height 8 km),
+// integrated analytically along the ray, so a clear day turns distant terrain blue before it fades and
+// the contrast loss follows Koschmieder (3.912 / V). In-scattered light:
+//  - rays that reach the ground in the sky table (below the horizon dip): the table holds the light
+//    scattered between the camera and the sea-level ground along that direction; a point at distance d
+//    receives the share (1 − T(d)) / (1 − T(ground)) of it, per channel (looking down from altitude the
+//    haze is the blue-grey of the air column, not the bright horizon);
+//  - other rays: the horizon sky radiance is the asymptote of a long horizontal path, L·(1 − T(d)).
+// Under cloud shadow the air loses its direct-sun share of the in-scatter and keeps the sky-lit share
+// (AerialHaze.w): an overcast keeps the clear day's haze-to-ground ratio instead of a bright sunlit veil
+// over a shadowed landscape. The lookup is at the camera (an overcast, the cumulus overhead), like the
+// incident exposure: a lookup along the ray stretched the shadows of single clouds into curtains over the
+// distance. Shafts through broken cloud (path-resolved shadowing) belong to the volumetric-light work.
+float3 AerialOpticalDepth(float3 dir, float dist, float h0)
+{
+    float dyM = dir.y * dist / FogHeight;
+    float dyR = dir.y * dist / 8000.0;
+    float pathM = abs(dyM) > 1e-4 ? dist * (1.0 - exp(-dyM)) / dyM : dist;
+    float pathR = abs(dyR) > 1e-4 ? dist * (1.0 - exp(-dyR)) / dyR : dist;
+    return FogDensity * exp(-h0 / FogHeight) * pathM + RayleighExtinction * (exp(-h0 / 8000.0) * pathR);
+}
+
 float3 ApplyAtmosphere(float3 color, float3 cameraRelativePos)
 {
     float dist = length(cameraRelativePos);
     float3 dir = cameraRelativePos / max(dist, 1e-3);
-    float k = FogDensity * exp(-max(CameraAltitude, 0.0) / FogHeight);
-    float dy = dir.y * dist / FogHeight;
-    float opticalDepth = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
-    float transmittance = exp(-opticalDepth);
-    float3 haze = SkySample(normalize(float3(dir.x, max(dir.y, -0.02), dir.z)));
-    return color * transmittance + haze * (1.0 - transmittance);
+    float h0 = max(CameraAltitude, 0.0);
+    float3 transmittance = exp(-AerialOpticalDepth(dir, dist, h0));
+    // Distance to the sea-level sphere along dir (the sky table's ground), m; the dip of the horizon is
+    // where the discriminant vanishes.
+    const float R = 6360000.0;
+    float s = -dir.y;
+    float disc = s * s - 2.0 * h0 / R;
+    float3 haze;
+    [branch]
+    if (s > 0.0 && disc > 0.0)
+    {
+        float groundDist = R * (s - sqrt(disc));
+        float3 groundT = exp(-AerialOpticalDepth(dir, groundDist, h0));
+        haze = SkySample(dir) * saturate((1.0 - transmittance) / max(1.0 - groundT, 1e-4));
+    }
+    else
+    {
+        haze = SkySample(normalize(float3(dir.x, max(dir.y, -0.02), dir.z))) * (1.0 - transmittance);
+    }
+    haze *= lerp(AerialHaze.w, 1.0, CloudShadow(float3(0.0, 0.0, 0.0)));
+    return color * transmittance + haze;
 }

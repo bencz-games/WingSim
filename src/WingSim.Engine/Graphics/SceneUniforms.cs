@@ -14,7 +14,7 @@ internal sealed class SceneUniforms
     private readonly EffectParameter? _preExposure, _logDepth;
     private readonly EffectParameter? _sunDir, _sunColor, _moonDir, _moonColor, _skyAmbient, _groundAmbient;
     private readonly EffectParameter? _lutR, _lutM, _lutSize, _scaleR, _scaleM, _horizon, _night;
-    private readonly EffectParameter? _altitude, _fogDensity, _fogHeight;
+    private readonly EffectParameter? _aerialHaze, _overcast;
     private readonly Lighting.LightingUniforms _lighting;
 
     public SceneUniforms(Effect effect)
@@ -35,9 +35,8 @@ internal sealed class SceneUniforms
         _scaleM = p["SkyMieScale"];
         _horizon = p["SkyHorizonZenith"];
         _night = p["NightSkyRadiance"];
-        _altitude = p["CameraAltitude"];
-        _fogDensity = p["FogDensity"];
-        _fogHeight = p["FogHeight"];
+        _aerialHaze = p["AerialHaze"];
+        _overcast = p["Overcast"];
         _lighting = new Lighting.LightingUniforms(effect);
     }
 
@@ -59,9 +58,10 @@ internal sealed class SceneUniforms
         _scaleM?.SetValue(ctx.SkyMieScale);
         _horizon?.SetValue(ctx.SkyHorizonZenith);
         _night?.SetValue(ctx.NightSkyRadiance);
-        _altitude?.SetValue(ctx.CameraAltitude);
-        _fogDensity?.SetValue(ctx.FogDensity);
-        _fogHeight?.SetValue(ctx.FogHeight);
+        float global = ctx.DirectHorizontalIlluminance + ctx.DiffuseHorizontalIlluminance;
+        float diffuseShare = global > 1e-6f ? ctx.DiffuseHorizontalIlluminance / global : 1f;
+        _aerialHaze?.SetValue(new Vector4(ctx.FogDensity, ctx.FogHeight, ctx.CameraAltitude, diffuseShare));
+        _overcast?.SetValue(ctx.Overcast);
         if (ctx.Lighting is { } lighting)
             _lighting.Apply(lighting);
     }
