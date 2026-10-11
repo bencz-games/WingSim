@@ -1,0 +1,123 @@
+// Exterior lights of the E-3A (docs/AIRCRAFT_PACKAGES.md, section 7).
+// Model space (Blender axes): +X = left wing, +Y = aft, +Z = up, metres from the nose tip. Positions read on
+// model/model.glb: wing-tip glass lenses at (±21.92, 30.50, 0.39) facing forward and (±21.85, 31.10, 0.31)
+// facing aft (strobes), tail light bulb on the tail cone (0, 44.56, 1.41), landing light lenses in the wing-root
+// leading edge (±3.11, 15.81, -0.99), taxi light on the nose strut (0, 5.01, -2.46). The beacons are not
+// modelled: crown and belly at x = -20 m, clear of the rotodome struts (y 29.1–31.6) [est].
+// Intensities and distributions as in the KC-135R package (FAR 25.1389–25.1401 position/anti-collision).
+{
+  "lights": [
+    // ---- Position lights -----------------------------------------------------------------------------
+    {
+      "name": "nav.red", "type": "point", "var": "lights.nav",
+      "position": [21.92, 30.50, 0.39], "direction": [0, -1, 0], "node": "wing_L_10",
+      "color": "aviation-red", "intensity": 80, "radius": 0.04,
+      "horizontal": [[-180, 0], [-121, 0], [-112, 0.09], [-90, 0.12], [-40, 0.2], [-21, 0.42], [-10, 0.75], [0, 1], [5, 1],
+                     [9.5, 0.55], [10, 0.12], [19.5, 0.1], [20, 0.012], [30, 0], [180, 0]],
+      "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
+                   [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]]
+    },
+    {
+      "name": "nav.green", "type": "point", "var": "lights.nav",
+      "position": [-21.92, 30.50, 0.39], "direction": [0, -1, 0], "node": "wing_R_10",
+      "color": "aviation-green", "intensity": 80, "radius": 0.04,
+      "horizontal": [[-180, 0], [-30, 0], [-20, 0.012], [-19.5, 0.1], [-10, 0.12], [-9.5, 0.55], [-5, 1], [0, 1], [10, 0.75],
+                     [21, 0.42], [40, 0.2], [90, 0.12], [112, 0.09], [121, 0], [180, 0]],
+      "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
+                   [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]]
+    },
+    // Rear white light on the tail cone: one lamp covers the 140° aft dihedral (FAR 25.1391(c) ≥ 20 cd).
+    {
+      "name": "nav.white", "type": "point", "var": "lights.nav",
+      "position": [0, 44.56, 1.41], "direction": [0, 1, 0],
+      "color": "aviation-white", "cct": 5000, "intensity": 30, "radius": 0.04,
+      "horizontal": [[-180, 0], [-80, 0], [-72, 0.75], [-60, 0.9], [0, 1], [60, 0.9], [72, 0.75], [80, 0], [180, 0]],
+      "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
+                   [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]]
+    },
+
+    // ---- Anti-collision: red beacons on the crown ahead of the rotodome and on the belly --------------
+    {
+      "name": "beacon.upper", "type": "flash", "var": "lights.beacon",
+      "position": [0, 20.0, 2.36], "color": "aviation-red", "intensity": 2500, "radius": 0.08,
+      "vertical": [[-90, 0], [-12, 0], [-6, 0.6], [0, 1], [5, 1], [10, 0.7], [20, 0.35], [30, 0.25], [75, 0.15], [90, 0.15]],
+      "flash": { "perMinute": 45, "pulse": 0.12, "rise": 0.03, "phase": 0 },
+      "shadowPlane": { "point": [0, 20.0, 2.26], "normal": [0, 0, 1] }
+    },
+    {
+      "name": "beacon.lower", "type": "flash", "var": "lights.beacon",
+      "position": [0, 20.0, -2.30], "color": "aviation-red", "intensity": 2500, "radius": 0.08,
+      "vertical": [[-90, 0.15], [-75, 0.15], [-30, 0.25], [-20, 0.35], [-10, 0.7], [-5, 1], [0, 1], [6, 0.6], [12, 0], [90, 0]],
+      "flash": { "perMinute": 45, "pulse": 0.12, "rise": 0.03, "phase": 0.5 },
+      "shadowPlane": { "point": [0, 20.0, -2.20], "normal": [0, 0, -1] }
+    },
+
+    // ---- Anti-collision: white strobes in the wing tips and on the tail cone --------------------------
+    {
+      "name": "strobe.L", "type": "flash", "var": "lights.strobe",
+      "position": [21.85, 31.10, 0.31], "direction": [0, -1, 0], "node": "wing_L_10",
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
+      "horizontal": [[-180, 0.5], [-160, 0.8], [-120, 1], [0, 1], [10, 0.8], [20, 0], [180, 0]],
+      "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
+                   [30, 0.25], [75, 0.15], [90, 0.1]],
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 }
+    },
+    {
+      "name": "strobe.R", "type": "flash", "var": "lights.strobe",
+      "position": [-21.85, 31.10, 0.31], "direction": [0, -1, 0], "node": "wing_R_10",
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
+      "horizontal": [[-180, 0], [-20, 0], [-10, 0.8], [0, 1], [120, 1], [160, 0.8], [180, 0.5]],
+      "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
+                   [30, 0.25], [75, 0.15], [90, 0.1]],
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 }
+    },
+    {
+      "name": "strobe.tail", "type": "flash", "var": "lights.strobe",
+      "position": [0, 44.60, 1.55], "direction": [0, 1, 0],
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
+      "horizontal": [[-180, 0], [-100, 0], [-85, 0.6], [-60, 1], [60, 1], [85, 0.6], [100, 0], [180, 0]],
+      "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
+                   [30, 0.25], [75, 0.15], [90, 0.1]],
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 }
+    },
+
+    // ---- Landing lights in the wing-root leading edge (PAR-64 class, 300 kcd, 11° beam, 3° down/out) -----
+    {
+      "name": "landing.L", "type": "spot", "var": "lights.landing.L",
+      "position": [3.11, 15.81, -0.99], "direction": [0.0523, -0.9973, -0.0523],
+      "color": "aviation-white", "cct": 4500, "intensity": 300000, "radius": 0.12,
+      "beam": { "fwhm": 11, "spill": 0.01, "spillFwhm": 30, "cutoff": 60 },
+      "shadowPlane": { "normal": [0.643, 0, -0.766] }
+    },
+    {
+      "name": "landing.R", "type": "spot", "var": "lights.landing.R",
+      "position": [-3.11, 15.81, -0.99], "direction": [-0.0523, -0.9973, -0.0523],
+      "color": "aviation-white", "cct": 4500, "intensity": 300000, "radius": 0.12,
+      "beam": { "fwhm": 11, "spill": 0.01, "spillFwhm": 30, "cutoff": 60 },
+      "shadowPlane": { "normal": [-0.643, 0, -0.766] }
+    },
+
+    // ---- Taxi light on the nose gear strut (retracts with it; lamp power from scripts/ExteriorLights.cs) --
+    {
+      "name": "taxi", "type": "spot", "var": "lights.taxi.lamp",
+      "position": [0, 5.01, -2.46], "direction": [0, -0.9945, -0.1045], "node": "gear_nose",
+      "color": "aviation-white", "cct": 4500, "intensity": 60000, "radius": 0.08,
+      "beam": { "fwhm": 22, "spill": 0.04, "spillFwhm": 60, "cutoff": 80 },
+      "shadowPlane": { "point": [0, 5.01, -2.16], "normal": [0, 0, -1] }
+    },
+
+    // ---- Wing / nacelle illumination: fuselage side ahead of the wing root, aimed outboard and aft -----
+    {
+      "name": "wing.L", "type": "spot", "var": "lights.wing",
+      "position": [1.92, 13.5, 0.40], "direction": [0.66, 0.74, -0.12],
+      "color": "aviation-white", "cct": 4500, "intensity": 5000, "radius": 0.06,
+      "beam": { "fwhm": 30, "spill": 0.05, "spillFwhm": 70, "cutoff": 40 }
+    },
+    {
+      "name": "wing.R", "type": "spot", "var": "lights.wing",
+      "position": [-1.92, 13.5, 0.40], "direction": [-0.66, 0.74, -0.12],
+      "color": "aviation-white", "cct": 4500, "intensity": 5000, "radius": 0.06,
+      "beam": { "fwhm": 30, "spill": 0.05, "spillFwhm": 70, "cutoff": 40 }
+    }
+  ]
+}
