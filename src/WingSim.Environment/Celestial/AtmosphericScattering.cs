@@ -35,9 +35,24 @@ public sealed class AtmosphericScattering
     /// <summary>Henyey–Greenstein/Cornette–Shanks asymmetry of aerosols (Hillaire 2020 uses 0.8).</summary>
     public const double MieAsymmetry = 0.8;
 
-    private const double RayleighHeight = 8_000;
-    private const double MieHeight = 1_200;
-    private const double MieExtinctionRatio = 4.40 / 3.996; // Hillaire 2020: extinction 4.40e-6, scattering 3.996e-6
+    /// <summary>Scale height of the Rayleigh (molecular) density, m.</summary>
+    public const double RayleighHeight = 8_000;
+
+    /// <summary>Scale height of the aerosol density, m (boundary-layer haze).</summary>
+    public const double MieHeight = 1_200;
+
+    /// <summary>Aerosol extinction / scattering (single-scattering albedo ≈ 0.9; Hillaire 2020: 4.40e-6 / 3.996e-6).</summary>
+    public const double MieExtinctionRatio = 4.40 / 3.996;
+
+    /// <summary>Koschmieder constant: meteorological visibility V = 3.912 / β_ext (2 % contrast threshold).</summary>
+    public const double Koschmieder = 3.912;
+
+    /// <summary>
+    /// Meteorological visibility of the default clear day, m. 50 km is a clean continental air mass
+    /// (aerosol optical depth ≈ 0.08 at 550 nm, AERONET background 0.05–0.15): a deep-blue zenith and
+    /// distant terrain that turns blue before it fades.
+    /// </summary>
+    public const double DefaultVisibility = 50_000;
     private const int ViewSteps = 32;
 
     private const int TransmittanceMuSize = 256, TransmittanceRSize = 64, TransmittanceSteps = 40;
@@ -64,10 +79,12 @@ public sealed class AtmosphericScattering
     public const double VeryClearAerosol = 3.996e-6;
 
     /// <summary>Builds the transmittance and multiple-scattering tables for the given aerosol load.</summary>
-    /// <param name="mieScattering">Aerosol scattering at sea level, 1/m (weather: β ≈ 3.912 / visibility − Rayleigh).</param>
+    /// <param name="mieScattering">Aerosol scattering at sea level, 1/m (<see cref="MieScatteringForVisibility"/>); negative = the <see cref="DefaultVisibility"/> clear day.</param>
     /// <param name="groundAlbedo">Average ground albedo seen by multiple scattering.</param>
-    public AtmosphericScattering(double mieScattering = ClearContinentalAerosol, double groundAlbedo = 0.3)
+    public AtmosphericScattering(double mieScattering = -1, double groundAlbedo = 0.3)
     {
+        if (mieScattering < 0)
+            mieScattering = MieScatteringForVisibility(DefaultVisibility);
         MieScattering = mieScattering;
         GroundAlbedo = groundAlbedo;
         BuildTransmittance();
@@ -82,6 +99,47 @@ public sealed class AtmosphericScattering
 
     /// <summary>Ground albedo used by the multiple-scattering table.</summary>
     public double GroundAlbedo { get; }
+
+    /// <summary>
+    /// Aerosol scattering at sea level (1/m) that gives meteorological visibility <paramref name="visibility"/>
+    /// (m) at sea level by Koschmieder: β_ext = 3.912 / V = β_Rayleigh(550 nm) + β_Mie,ext. Visibilities beyond
+    /// the Rayleigh limit (~290 km) clamp to a trace of aerosol.
+    /// </summary>
+    public static double MieScatteringForVisibility(double visibility)
+    {
+        double total = Koschmieder / Math.Max(visibility, 1);
+        double mieExtinction = Math.Max(total - RayleighScattering.G, 1e-7);
+        return mieExtinction / MieExtinctionRatio;
+    }
+
+    /// <summary>Meteorological visibility (m) at <paramref name="altitude"/> (m) for this aerosol load (Koschmieder, 550 nm).</summary>
+    public double Visibility(double altitude = 0)
+    {
+        double h = Math.Max(altitude, 0);
+        return Koschmieder / (MieExtinctionSeaLevel * Math.Exp(-h / MieHeight) + RayleighScattering.G * Math.Exp(-h / RayleighHeight));
+    }
+
+    /// <summary>
+    /// Transmittance of the aerial perspective (Common.fxh <c>AerialOpticalDepth</c>, the same formula): aerosol
+    /// (grey) and Rayleigh (per channel) extinction integrated along a straight ray of length
+    /// <paramref name="distance"/> (m) from <paramref name="altitude"/> (m MSL) with vertical direction
+    /// component <paramref name="directionUp"/> (flat-Earth exponential layers).
+    /// </summary>
+    public Rgb AerialTransmittance(double altitude, double directionUp, double distance)
+    {
+        double h0 = Math.Max(altitude, 0);
+        static double Path(double up, double dist, double scale)
+        {
+            double dy = up * dist / scale;
+            return Math.Abs(dy) > 1e-4 ? dist * (1 - Math.Exp(-dy)) / dy : dist;
+        }
+        double mie = MieExtinctionSeaLevel * Math.Exp(-h0 / MieHeight) * Path(directionUp, distance, MieHeight);
+        var rayleigh = RayleighScattering * (Math.Exp(-h0 / RayleighHeight) * Path(directionUp, distance, RayleighHeight));
+        return Rgb.Exp(new Rgb(-mie - rayleigh.R, -mie - rayleigh.G, -mie - rayleigh.B));
+    }
+
+    /// <summary>Aerosol extinction at sea level, 1/m (grey).</summary>
+    public double MieExtinctionSeaLevel => MieScattering * MieExtinctionRatio;
 
     private Rgb MieExtinction => new(MieScattering * MieExtinctionRatio, MieScattering * MieExtinctionRatio, MieScattering * MieExtinctionRatio);
 

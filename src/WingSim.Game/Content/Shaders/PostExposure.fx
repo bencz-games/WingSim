@@ -1,7 +1,10 @@
 // Automatic exposure on the GPU, without CPU read-back: centre-weighted log-average luminance of a
 // small bloom level, reduced to 1×1, then a 1×1 adaptation step in EV100 with asymmetric time
 // constants (light adaptation fast, dark adaptation slow). Lagarde & de Rousiers 2014 §4.
+// By day the target blends in an incident-light reading (the illuminance falling on a horizontal surface at
+// the camera, with the cloud shadow there): surfaces then display by their albedo whatever the framing.
 #include "Post.fxh"
+#include "CloudsShadow.fxh"
 
 texture Source;
 sampler SourceSampler = sampler_state
@@ -28,6 +31,10 @@ float TauBrighter;     // s, adaptation to more light
 float TauDarker;       // s, adaptation to less light
 float MinEv;
 float MaxEv;
+float DirectIlluminance;   // sun + Moon on a horizontal surface at the camera, lux (before cloud shadow)
+float DiffuseIlluminance;  // sky on a horizontal surface, lux
+float IncidentWeight;      // share of the incident reading by day (PostSettings.IncidentMetering)
+float FixedEv;             // > -100: manual exposure, EV100 (meter bypassed)
 
 // Night metering: at scotopic/mesopic adaptation the rods set the eye's sensitivity, and lamps or a
 // floodlit patch (cone-range stimuli) produce glare more than adaptation. Each texel's log luminance
@@ -71,12 +78,18 @@ float4 PS_Adapt(PostVSOut i) : COLOR0
 {
     float4 s = tex2Dlod(SourceSampler, float4(0.5, 0.5, 0, 0));
     float meanLog2 = s.r / max(s.g, 1e-6);
-    // EV100 = log2(L_avg · S / K) = log2(L_avg) + log2(100 / 12.5)
-    float target = clamp(meanLog2 + 3.0, MinEv, MaxEv);
+    // Reflected reading: EV100 = log2(L_avg · S / K) = log2(L_avg) + log2(100 / 12.5).
+    float reflected = meanLog2 + 3.0;
+    // Incident reading (ISO 2720 flat receptor, C = 250): EV100 = log2(E · 100 / C). Night (EV < 4) keeps
+    // the reflected reading: lamps and the Purkinje regime are handled there.
+    float illuminance = DirectIlluminance * CloudShadow(float3(0.0, 0.0, 0.0)) + DiffuseIlluminance;
+    float incident = log2(max(illuminance, 1e-9) * 0.4);
+    float target = lerp(reflected, incident, IncidentWeight * smoothstep(4.0, 8.0, incident));
+    target = clamp(target, MinEv, MaxEv);
     float previous = tex2Dlod(PreviousSampler, float4(0.5, 0.5, 0, 0)).r;
     float tau = target > previous ? TauBrighter : TauDarker;
     float k = Snap > 0.5 ? 1.0 : 1.0 - exp(-DeltaTime / tau);
-    float ev = previous + (target - previous) * k;
+    float ev = FixedEv > -100.0 ? FixedEv : previous + (target - previous) * k;
     return float4(ev, ev, ev, 1.0);
 }
 

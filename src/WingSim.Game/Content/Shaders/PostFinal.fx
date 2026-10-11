@@ -1,7 +1,11 @@
 // The single display transform of the frame and the post-tonemap anti-aliasing.
 //  Tonemap: [CAS sharpening after TAA] → (scene + bloom) · exposure/PreExposure → white balance →
-//           mesopic shift → AgX (or Khronos PBR Neutral) → exact sRGB OETF → ±1 LSB triangular dither →
-//           8-bit target (luma in alpha).
+//           mesopic shift → display transform (photographic by default; PBR Neutral, AgX, measurement) →
+//           exact sRGB OETF → ±1 LSB triangular dither → 8-bit target (luma in alpha).
+//  Exposure: x = L · (π·100/C) / 2^EV100 (ISO 2720 incident calibration C = 250): a Lambertian surface of
+//           albedo ρ under the light an incident meter read displays as scene value ρ, so the display
+//           transforms receive diffuse white = 1 and middle grey = 0.18 (Photometry.DisplayExposure).
+//  The CPU reference of every display transform is Graphics/Post/DisplayTransform.cs.
 //  Fxaa:    FXAA 3.11-style edge search on the 8-bit image → back buffer. (SMAA: PostSmaa.fx.)
 #include "Post.fxh"
 
@@ -42,7 +46,8 @@ float PreExposure;
 float BloomStrength;        // fraction of the image replaced by its PSF-blurred copy
 float BloomNormalization;   // scale of the bloom pyramid (1 for a normalised pyramid)
 float ExposureBias;         // user compensation, stops
-float Tonemapper;           // 0 = AgX, 1 = Khronos PBR Neutral
+float Tonemapper;           // 0 = photographic, 1 = Khronos PBR Neutral, 2 = AgX, 3 = measurement (linear)
+float4 LookParams;          // photographic: contrast a, shoulder p, path-to-white q, saturation s
 float DebugEv;              // 1 = false-colour EV100 of every pixel
 float2 ScreenSize;
 float FrameIndex;
@@ -94,6 +99,39 @@ float3 PbrNeutral(float3 c)
     c *= newPeak / peak;
     float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
     return lerp(c, newPeak.xxx, g);
+}
+
+// Photographic tone scale (DisplayTransform.Photographic): chroma gain about the luminance axis limited to
+// the gamut, then g = 0.18^(1−a) x^a on the largest channel, y = g / (1 + g^p)^(1/p), RGB ratios kept
+// (hue preserved), highlights desaturated by (1 − y/g)^q where the shoulder compresses.
+float3 Photographic(float3 c)
+{
+    c = max(c, 0.0);
+    float y = dot(c, float3(0.2126, 0.7152, 0.0722));
+    float lo = min(c.r, min(c.g, c.b));
+    float s = lo < y ? min(LookParams.w, y / max(y - lo, 1e-12)) : LookParams.w;
+    c = y + s * (c - y);
+    float n = min(max(c.r, max(c.g, c.b)), 1.0e6);
+    if (n <= 1.0e-12)
+        return float3(0.0, 0.0, 0.0);
+    float a = LookParams.x;
+    float p = LookParams.y;
+    float g = exp2((1.0 - a) * log2(0.18) + a * log2(n));
+    float t = g / exp2(log2(1.0 + exp2(p * log2(g))) / p);
+    float k = exp2(LookParams.z * log2(max(1.0 - t / g, 1.0e-6)));
+    float3 r = c / n;
+    return t * (r + (1.0 - r) * k);
+}
+
+float3 DisplayTransform(float3 c)
+{
+    if (Tonemapper < 0.5)
+        return Photographic(c);
+    if (Tonemapper < 1.5)
+        return PbrNeutral(c);
+    if (Tonemapper < 2.5)
+        return Agx(c);
+    return saturate(c);
 }
 
 float3 LinearToSrgb(float3 c)
@@ -185,7 +223,7 @@ float3 SharpenedScene(float2 uv, float exposure)
 float4 PS_Tonemap(PostVSOut i) : COLOR0
 {
     float ev = tex2Dlod(ExposureSampler, float4(0.5, 0.5, 0, 0)).r;
-    float exposure = exp2(ExposureCompensation(ev) + ExposureBias) / (1.2 * exp2(ev) * PreExposure);
+    float exposure = exp2(ExposureCompensation(ev) + ExposureBias) * 1.2566371 / (exp2(ev) * PreExposure);
 
     float3 scene = SharpenedScene(i.Uv, exposure);
     float3 bloom = min(tex2Dlod(BloomSampler, float4(i.Uv, 0, 0)).rgb * BloomNormalization, 65000.0);
@@ -203,7 +241,7 @@ float4 PS_Tonemap(PostVSOut i) : COLOR0
         float3 sharp = mul(float4(scene * ((1.0 - BloomStrength) * exposure), 0.0), WhiteBalance).xyz;
         float3 glare = mul(float4(bloom * (BloomStrength * exposure), 0.0), WhiteBalance).xyz;
         float3 c = Mesopic(max(sharp, 0.0), exp2(ev) / 8.0, Luminance(scene) / PreExposure) + max(glare, 0.0);
-        display = LinearToSrgb(Tonemapper < 0.5 ? Agx(c) : PbrNeutral(c));
+        display = LinearToSrgb(DisplayTransform(c));
     }
     display = Dither8(display, i.Uv * ScreenSize);
     return float4(display, dot(saturate(display), float3(0.299, 0.587, 0.114)));
