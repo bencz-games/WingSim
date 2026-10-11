@@ -149,6 +149,8 @@ public sealed partial class WingSimGame
         _atmosphere.Medium = wx.Medium;
         _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
         _atmosphere.Time = _clock.Time;
+        _atmosphere.Profiler = _frame.Profiler;
+        _atmosphere.MediumStartDistance = ActiveCamera is CockpitCamera ? 2.5f : 0f;
         if (_gameWorld.Globe is { } globeTerrain)
             globeTerrain.WeatherSnowCover = (float)wx.Medium.SnowCover;
 

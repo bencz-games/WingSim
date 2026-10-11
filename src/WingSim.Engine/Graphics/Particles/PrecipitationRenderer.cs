@@ -114,6 +114,7 @@ public sealed class PrecipitationRenderer : ISceneOverlay, IDisposable
         p["PixelAngle"]?.SetValue(ctx.PixelAngle);
         p["SceneDepth"]?.SetValue(linearDepth);
         p["Time"]?.SetValue((float)(Time % 10_000));
+        p["NearClip"]?.SetValue(Cockpit ? 2.5f : 0f);
         SetLights(ctx, p);
 
         // Camera velocity from the frame history (render axes): what the streaks are relative to.

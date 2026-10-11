@@ -176,6 +176,76 @@ MSAA não existe aqui: no MonoGame 3.8.4 DesktopGL um render target multisample 
 - **Captura:** `--dump-frames dir --frames N` salva cada quadro com passo fixo de 1/60 s (mesmos instantes
   em qualquer configuração) para medir estabilidade temporal e comparar filtros.
 
+## Clima: um estado para a física e o visual
+
+O menu (ou um preset, ou um METAR) descreve o tempo com um `WeatherScenario`. `WeatherScenarioMapper` o
+transforma em **um** `WeatherSnapshot`, que a aeronave usa a cada passo e o renderizador desenha a cada
+quadro. Física e visual não têm como divergir.
+
+- **Coluna atmosférica:** T e T_d da estação, ISA±ΔT acima, QNH. A coluna fica saturada dentro de cada
+  camada de nuvem e mais seca entre elas. Na altitude de cruzeiro vale a umidade sobre gelo do cenário.
+  Densidade, *density altitude*, TAS e empuxo respondem a ISA, QNH e umidade (`WeatherPhysicsTests`).
+- **Umidade como causa comum:**
+  - a base de Cu sai do LCL (Bolton; ≈ 125 m/°C);
+  - a névoa seca cresce com a umidade (Hänel, f(RH) = (1 − RH)^−0,6);
+  - no tempo do usuário, *spread* ≤ 2 °C com vento ≤ 5 kt gera névoa úmida ou nevoeiro.
+- **Visibilidade particionada:** a visibilidade reportada fixa a extinção total (MOR, 3,0/σ).
+  - Nevoeiro (ou o RVR, por Allard) e precipitação ficam com a sua parte; o resto é névoa seca.
+  - O céu (`SkyLighting.VisibilityM`, Koschmieder) recebe a visibilidade da névoa seca.
+  - O RVR das luzes de pista confere com o reportado: a física e o teste usam o mesmo σ.
+- **Nuvens, turbulência e pista:**
+  - camadas de nuvem com *slot* estável no mapa de clima e cobertura contínua (para transições);
+  - turbulência convectiva dentro e abaixo de Cu, TCu e Cb, somada ao Dryden;
+  - chuva e neve geram o RWYCC (RCAM), que chega ao atrito dos pneus.
+- **Transições:** `WeatherDirector` reconstrói o snapshot 4 vezes por segundo durante uma
+  `WeatherTransition`, em tempo de simulação.
+  - Camadas do mesmo gênero se transformam; as demais aparecem ou somem pela cobertura.
+  - A visibilidade interpola em escala log; o vento, como vetor.
+  - Em voo a transição dura 30 s.
+- **Tempo real (METAR):** `AviationWeatherSource` busca os dados de aviationweather.gov, que são de domínio
+  público:
+  - JSON `ids=` para o aeródromo; para a área, o arquivo *bulk* `metars.cache.csv.gz` (ou `bbox=`);
+  - TAF, e ventos em altitude da previsão por níveis de pressão do Open-Meteo (CC BY 4.0), ou climatologia
+    sem ela;
+  - o `rawOb` é decodificado pelo nosso parser (`MetarParser`); os campos JSON só cobrem lacunas;
+  - cache em disco, no máximo uma requisição por URL por minuto, `User-Agent` descritivo;
+  - sem rede, usa o último cache ou o cenário do menu;
+  - as estações próximas são interpoladas (IDW) na posição da aeronave a cada 2 min;
+  - o menu mostra o METAR aplicado.
+
+**Renderização** (`Graphics/Atmosphere`, `Graphics/Particles`; ver `FrameRenderer`):
+
+1. **Meio atmosférico** (`AtmosphereRenderer`, `Atmosphere.fx`), depois das nuvens:
+   - *ray march* a ¼ da resolução, com 8 amostras (16 com raios crepusculares ou colunas de chuva);
+   - borra bilateral 5×5;
+   - composição em resolução cheia, que recalcula T por pixel em forma fechada (silhuetas nítidas no
+     nevoeiro). Pixels de borda sem amostra compatível marcham ali mesmo.
+   - O meio inclui:
+     - nevoeiro com topo exponencial e manchas;
+     - precipitação abaixo da base;
+     - colunas de chuva sob Cb e TCu, pelo mapa de clima;
+     - o feixe dos 4 faróis mais fortes;
+     - a luz do sol que a névoa seca perde nas sombras das nuvens (raios crepusculares, relativos à
+       sombra na câmera que `ApplyAtmosphere` já aplica).
+   - Dentro do nevoeiro, o sol direto das superfícies é atenuado e a luz espalhada vira radiância difusa.
+2. **Céu encoberto:** `WeatherVisuals.ApplyCloudCover` combina o IBL e o ambiente com um céu CIE encoberto.
+   A iluminância é a global de céu claro vezes a transmissão difusa das camadas (dois fluxos).
+3. **Sobreposições depois do TAA** (`ISceneOverlay`):
+   - chuva e neve: caixa ancorada no mundo, rastros pela velocidade relativa, gotas que brilham no feixe
+     dos faróis;
+   - chuva no para-brisa, na vista do cockpit;
+   - trilhas de condensação: critério de Schmidt–Appleman; persistentes com RH_gelo ≥ 100 %; gelo por metro
+     de trilha conforme o CoCiP;
+   - fumaça de pneu no *spin-up* e fumaça da partida dos motores.
+4. **Nuvens:** os gêneros Cs (véu com halo de 22°) e Cc (células) existem na folha de gelo; TCu é volumétrico.
+   A neve acumulada no terreno do globo vem de `WeatherSnowCover`.
+
+Custos medidos com `--gpu-timing` (GTX 1050 Ti, 1600×900; GPU compartilhada, valor mínimo de 3 execuções):
+
+- **Meio atmosférico:** ≈ 1,0–1,1 ms com chuva ou raios crepusculares; ≈ 2 ms com nevoeiro denso ou neve;
+  ≈ 2,5 ms com colunas de Cb.
+- **Partículas:** 0,04–0,07 ms.
+
 ## Asa flexível (aeroelasticidade)
 
 Ver [AEROELASTICITY.md](AEROELASTICITY.md).

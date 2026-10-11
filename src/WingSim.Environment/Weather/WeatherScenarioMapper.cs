@@ -346,7 +346,7 @@ public static class WeatherScenarioMapper
     public static FogSpec? AutomaticFog(WeatherScenario scenario)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        if (scenario.RealWeather || scenario.SurfaceWind.SpeedKt > 5 || scenario.Precipitation is not null)
+        if (scenario.RealWeather || scenario.ReportedMetar is not null || scenario.SurfaceWind.SpeedKt > 5 || scenario.Precipitation is not null)
             return null;
         double spread = scenario.DewPointSpreadC;
         if (spread <= 0.5)

@@ -41,7 +41,8 @@ internal static class WeatherSetup
     {
         var report = MetarParser.Parse(metar);
         var scenario = MetarScenarioBuilder.Build(report);
-        return scenario with { WindsAloft = WindsAloftClimatology.Estimate(latitudeDeg, utc.Month, scenario.SurfaceWind) };
+        // A given report, not the live feed: RealWeather would make the director fetch and replace it.
+        return scenario with { RealWeather = false, WindsAloft = WindsAloftClimatology.Estimate(latitudeDeg, utc.Month, scenario.SurfaceWind) };
     }
 
     /// <summary>The legacy <c>type:oktas:baseMsl:topMsl</c> list as scenario layers (feet above the field).</summary>

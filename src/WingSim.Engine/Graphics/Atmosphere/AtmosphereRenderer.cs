@@ -10,10 +10,10 @@ namespace WingSim.Engine.Graphics.Atmosphere;
 public sealed class AtmosphereRendererSettings
 {
     /// <summary>March samples per pixel (half resolution) with fog or precipitation only.</summary>
-    public int Steps { get; set; } = 10;
+    public int Steps { get; set; } = 8;
 
     /// <summary>March samples when crepuscular rays or rain shafts need the long range.</summary>
-    public int LongSteps { get; set; } = 24;
+    public int LongSteps { get; set; } = 16;
 
     /// <summary>How far the haze shadowing (god rays) is integrated, m.</summary>
     public float GodRayDistance { get; set; } = 30_000;
@@ -137,6 +137,15 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     /// </summary>
     public Vector3 SunAboveWeather { get; set; }
 
+    /// <summary>
+    /// Distance from the camera within which there is no medium, m: from the cockpit the windscreen is the
+    /// boundary (rain and fog are outside), elsewhere 0.
+    /// </summary>
+    public float MediumStartDistance { get; set; }
+
+    /// <summary>GPU timestamps (<c>--gpu-timing</c>): the march is timed apart from the composite.</summary>
+    public GpuProfiler? Profiler { get; set; }
+
     /// <summary>Simulation time, s (drift of the fog patches).</summary>
     public double Time { get; set; }
 
@@ -232,6 +241,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
                 shadowTop = MathF.Max(shadowTop, (float)l.TopMsl);
         }
         p["ShadowTop"]?.SetValue(shadowTop);
+        p["MediumStart"]?.SetValue(MediumStartDistance);
         bool longRange = godRays || shafts;
         float maxDistance = shafts ? Settings.ShaftDistance : godRays ? Settings.GodRayDistance : 20_000f;
         float temporal = ctx.JitterPixels != Vector2.Zero ? (float)_jitterPhase : 0f;
@@ -247,6 +257,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         _device.RasterizerState = RasterizerState.CullNone;
         _device.DepthStencilState = DepthStencilState.None;
         _device.BlendState = BlendState.Opaque;
+        Profiler?.Begin(GpuSection.AtmosphereMarch);
         _device.SetRenderTargets(_bindings);
         _device.Viewport = new Viewport(0, 0, march.Width, march.Height);
         _effect.CurrentTechnique = _effect.Techniques["March"];
@@ -257,6 +268,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         p["MarchDepthTexture"]?.SetValue(_marchDepth);
         _effect.CurrentTechnique = _effect.Techniques["Blur"];
         _triangle.Draw(_effect);
+        Profiler?.End(GpuSection.AtmosphereMarch);
         _device.RasterizerState = rasterizer;
         _jitterPhase = (_jitterPhase + 0.6180339887498949) % 1.0;
     }

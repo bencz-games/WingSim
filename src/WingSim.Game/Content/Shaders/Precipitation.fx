@@ -20,6 +20,7 @@ float3 BoxOffset;       // frac((world − drift) / box) of the camera, per axis
 float3 Velocity;        // particle velocity relative to the camera, render axes, m/s
 float4 DropParams;      // x: drop radius (m), y: base opacity, z: fog extinction (1/m), w: sun visibility
 float Time;             // s (snow swirl)
+float NearClip;         // m: no particles closer (inside the cockpit)
 
 float4 Light0Pos; float4 Light0Axis; float4 Light0Color; float4 Light0Lobe;
 float4 Light1Pos; float4 Light1Axis; float4 Light1Color; float4 Light1Lobe;
@@ -87,7 +88,7 @@ VSOut VS_Particle(VSIn i)
     // Thin the box towards its faces (no pop at the wrap) and keep the requested density.
     float3 edge = abs(p) / (0.5 * box);
     float fade = saturate((1.0 - max(edge.x, max(edge.y, edge.z))) * 6.0) * (i.Seed.w < BoxParams.y ? 1.0 : 0.0);
-    fade *= saturate((dist - 0.6) * 2.0); // not inside the eye
+    fade *= saturate((dist - max(NearClip, 0.6)) * 2.0); // not inside the eye (or the cockpit)
     if (head.w < 0.3 || back.w < 0.3)
         fade = 0.0;
 

@@ -32,6 +32,7 @@ float4 ShaftLayer;      // weather-map mapping of the precipitating convective l
 float4 ShaftUv;         // xy small-scale uv at the camera, zw large-scale uv at the camera
 float4 ShaftShape;      // x cellularity, y coverage, z shaft sigma (1/m), w layer base (m MSL)
 float ShadowTop;        // highest cloud top, m MSL (no cloud shadow above it)
+float MediumStart;      // m: no medium closer to the camera (the inside of the cockpit is not raining)
 float4 MarchParams;     // x: steps, y: max distance (m), z: temporal jitter offset, w: haze shadowing strength
 float4 LightParams;     // x: ambient scale (overcast), y: fog phase g, z: local light count, w: medium single-scattering albedo
 float2 BlueNoiseScale;  // target size / 64
@@ -252,6 +253,7 @@ MarchOut PS_March(VSOut i)
         hazeEnd = min(hazeEnd, max(ShadowTop - CameraAltitude, 0.0) / rd.y);
     // Above the medium looking down, start where the ray enters it (unless the haze needs the whole ray).
     float tStart = CameraAltitude > top && rd.y < -1e-4 && hazeEnd <= 0.0 ? min((CameraAltitude - top) / -rd.y, mediumEnd) : 0.0;
+    tStart = max(tStart, min(MediumStart, sceneDist));
     // Nothing beyond an optical depth of ~7 of the uniform medium contributes (e^-7 < 0.1 %): cap the
     // segment there so the samples land where the light comes from (fog: ~300 m instead of 20 km). Shafts
     // and patches are not uniform, so the cap uses the densest uniform extinction only.
@@ -414,7 +416,7 @@ float3 EdgeMarch(float3 rd, float dist)
     float ds = dist / 6.0;
     [loop] for (float n = 0.5; n < 6.0; n += 1.0)
     {
-        float3 p = rd * (n * ds);
+        float3 p = rd * (MediumStart + n * ds);
         float h = CameraAltitude + p.y;
         float sigma = (FogParams.x > 0.0 ? FogParams.x * FogProfile(h) : 0.0)
                     + (h < PrecipParams.y && PrecipParams.z < 0.5 ? PrecipParams.x : 0.0);
@@ -445,7 +447,7 @@ float4 PS_Composite(VSOut i) : COLOR0
     float4 sum = 0.0;
     float wsum = 0.0;
     float odRatio = 0.0;
-    float odHere = MediumOpticalDepth(rd, min(viewDepth * rayLength, 1e6));
+    float odHere = MediumOpticalDepth(rd, max(min(viewDepth * rayLength, 1e6) - MediumStart, 0.0));
     float nearest = 1e10;
     [unroll] for (int k = 0; k < 4; k++)
     {
@@ -458,7 +460,7 @@ float4 PS_Composite(VSOut i) : COLOR0
         float rel = abs(d - viewDepth) / max(min(d, viewDepth), 1.0);
         float w = bil * exp(-rel * rel * 60.0) + 1e-4 * bil;
         // Patches and shafts: measured / closed-form optical depth at that texel's own depth.
-        float analytic = MediumOpticalDepth(rd, min(d * rayLength, 1e6));
+        float analytic = MediumOpticalDepth(rd, max(min(d * rayLength, 1e6) - MediumStart, 0.0));
         // A texel that saw farther than this pixel gathered more in-scattered light than this pixel's
         // shorter path can (silhouettes in fog and rain): scale it by the ratio of the two paths' opacity.
         // Without a closed form (shafts) the share of the path is the best guess.
@@ -473,7 +475,7 @@ float4 PS_Composite(VSOut i) : COLOR0
     sum /= wsum;
     odRatio /= wsum;
     [branch] if (edge && odHere > 1e-3)
-        sum.rgb = EdgeMarch(rd, viewDepth * rayLength);
+        sum.rgb = EdgeMarch(rd, max(viewDepth * rayLength - MediumStart, 0.0));
     float odPixel = odHere * clamp(odRatio, 0.0, 4.0);
     // Shafts (no closed form) keep the measured value.
     if (ShaftLayer.w > 0.5)

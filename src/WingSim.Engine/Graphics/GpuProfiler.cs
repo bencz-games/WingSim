@@ -22,6 +22,8 @@ public enum GpuSection
     Clouds,
     Atmosphere,
     WeatherOverlays,
+    /// <summary>Weather medium ray march and blur (inside Atmosphere).</summary>
+    AtmosphereMarch,
 }
 
 /// <summary>
