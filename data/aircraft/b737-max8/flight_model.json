@@ -152,7 +152,7 @@
     // windmill N2 per Mach, relight envelope (≤ 30 000 ft, windmill N2 ≥ 11 % — 737NG QRH-like), EGT start peak.
     { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-17.8, -5.03, 2.3], "direction": [1, 0, 0],
       "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
-      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 104.3,
       "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
       "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
       "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
@@ -165,10 +165,13 @@
       "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1",
       "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.fuel_control",
       "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.1",
+      "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
+                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 106 },
+      "ratingModeVar": "fmc.thrust_rating", "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c", "derateVar": "fmc.takeoff.derate",
       "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.8, 5.03, 2.3], "direction": [1, 0, 0],
       "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
-      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 104.3,
       "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
       "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
       "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
@@ -181,6 +184,9 @@
       "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2",
       "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.fuel_control",
       "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.2",
+      "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
+                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 106 },
+      "ratingModeVar": "fmc.thrust_rating", "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c", "derateVar": "fmc.takeoff.derate",
       "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
 
     // ---- Landing gear --------------------------------------------------------------------------------

@@ -152,6 +152,8 @@ public sealed class LandingGearComponent : FlightComponent
 
     private VariableBus _bus = null!;
     private VarHandle _position, _brake, _parking, _autobrake, _antiSkidOn, _tiller, _pedals, _rwycc, _depth;
+    private VarHandle _weatherRwycc, _weatherDepth;
+    private bool _weatherResolved;
     private VarHandle _outCompression, _outLoad, _outWow, _outWheelRpm, _outSteer, _outDamage;
     private VarHandle _outStrut, _outTyre, _outStrutForce, _outWheelSpeed, _outDrag, _outSide, _outBrakePsi;
     private VarHandle _outBrakeTemp, _outWheelTemp, _outAntiSkid, _outTouchdownSink, _outTyreDamage;
@@ -385,6 +387,19 @@ public sealed class LandingGearComponent : FlightComponent
         bool wow = tyreLoad > ContactLoadThreshold;
         UpdateAirGround(wow, dt);
         double rwycc = _bus[_rwycc], depth = _bus[_depth];
+        // The reported runway condition of the weather (weather.runway_rwycc / _contaminant_depth_mm, published by
+        // the flight model after the components bind, hence resolved here) applies too: the worse of the two wins,
+        // so a scenario's wet or contaminated runway reaches the tyres without a script copying it over.
+        if (!_weatherResolved)
+        {
+            _bus.TryResolve("weather.runway_rwycc", out _weatherRwycc);
+            _bus.TryResolve("weather.runway_contaminant_depth_mm", out _weatherDepth);
+            _weatherResolved = true;
+        }
+        if (_weatherRwycc.IsValid)
+            rwycc = Math.Min(rwycc, _bus[_weatherRwycc]);
+        if (_weatherDepth.IsValid)
+            depth = Math.Max(depth, _bus[_weatherDepth]);
         double sideTotal = 0, longTotal = 0;
         for (int i = 0; i < _wheels.Length; i++)
         {

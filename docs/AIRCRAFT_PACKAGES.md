@@ -62,6 +62,45 @@ data/aircraft/b737-max8/
 Os componentes **leem e escrevem variáveis**. Um aileron, por exemplo, lê
 `surfaces.aileron.L.deg` (escrita pelo sistema de comandos) e publica `aero.wing.L.lift_n`.
 
+### 2.1 `propulsion.turbofan`: tração *flat-rated* (opcional)
+
+Sem o bloco `rating`, o motor usa o modelo antigo: manete toda à frente = `maxN1`, e a tração cai com a
+densidade (`σ^densityExponent`). Um dia quente custa tração imediatamente, o que **não** é o que um turbofan
+moderno faz. Os pacotes antigos continuam funcionando sem mudança.
+
+Com `"rating": { … }` (todos os campos são opcionais; `"rating": {}` já liga o modelo), o motor passa a ser
+descrito em **parâmetros corrigidos** e a FADEC/EEC calcula o N1 como na aeronave real:
+
+- tração = `ratedThrust` · δ · f(N1c) · (1 − `machLinear`·M + `machQuadratic`·M²), com N1c = N1/√θ_t2 e
+  θ_t2 calculado com a temperatura virtual (a umidade reduz um pouco o N1 corrigido e a tração);
+- manete toda à frente = tração de decolagem plena para as condições. O N1 corrigido de cada *rating* é
+  constante até o *corner point* ISA + `flatRatedIsaDeviation` (tração "plana"); acima dele a tração cai
+  `hotDayThrustLapse` por kelvin (limite de EGT). O N1 corrigido sobe `correctedN1PerKft` % por 1 000 ft de
+  altitude-pressão (isso define o lapso de decolagem com δ) e é limitado a `maxCorrectedN1`; o N1 físico é
+  limitado a `maxN1` (a *red line* do TCDS);
+- `takeoffCorrectedN1`, `continuousCorrectedN1` e `climbCorrectedN1` são os N1 corrigidos dos *ratings* TO,
+  CON (MCT) e CLB ao nível do mar; com 100 em TO, `ratedThrust` é a tração estática certificada;
+- entradas opcionais no barramento: `ratingModeVar` (0 TO, 1 CLB, 2 CON, 3 GA; vazio = TO no solo, CLB no
+  ar), `assumedTemperatureVar` (°C, método da temperatura assumida, redução limitada a
+  `maxAssumedTemperatureReduction`, 25 % pela AC 25-13) e `derateVar` (fração de *derate* fixo);
+- saídas: `engines.N.n1_limit_pct` (N1 de referência do *rating* selecionado, o que o FMC mostra),
+  `engines.N.n1_max_pct` (N1 da manete toda à frente), `engines.N.n1_corrected_pct` e
+  `engines.N.rating_mode`. Um *autothrottle* usa `TurbofanComponent.ThrottleForN1(n1)` para pôr a manete no
+  N1 de referência.
+
+| campo | padrão | significado |
+|---|---|---|
+| `flatRatedIsaDeviation` | 15 K | *corner point* (LEAP-1B, CFM56-7B: ISA+15 = 30 °C ao nível do mar) |
+| `hotDayThrustLapse` | 0,01 /K | perda de tração acima do *corner* |
+| `takeoffCorrectedN1` | 100 % | N1c de decolagem ao nível do mar |
+| `continuousCorrectedN1` | 99 % | N1c de MCT |
+| `climbCorrectedN1` | 96 % | N1c de CLB |
+| `correctedN1PerKft` | 0,25 %/1000 ft | subida do N1c com a altitude-pressão |
+| `maxCorrectedN1` | 106 % | limite aerodinâmico do fan |
+| `maxAssumedTemperatureReduction` | 0,25 | redução máxima por temperatura assumida |
+
+Os valores do 737 MAX 8 e a validação contra a Boeing estão em `docs/research/07-desempenho.md`.
+
 ## 3. Scripts (C# por pacote)
 
 - Os arquivos `scripts/*.cs` são compilados **na carga** com Roslyn, num `AssemblyLoadContext`
