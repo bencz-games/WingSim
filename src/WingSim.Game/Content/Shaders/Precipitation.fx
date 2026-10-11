@@ -99,7 +99,7 @@ VSOut VS_Particle(VSIn i)
     float2 dir = lenPx > 1e-3 ? axisPx / lenPx : float2(0.0, 1.0);
     float2 normal = float2(-dir.y, dir.x);
     float radiusPx = DropParams.x / max(dist, 0.1) / PixelAngle;
-    float halfWidth = clamp(radiusPx, 0.6, snow ? 6.0 : 2.0);
+    float halfWidth = clamp(radiusPx, snow ? 1.1 : 0.6, snow ? 6.0 : 2.0);
     float4 clip = i.Corner.y < 0.5 ? head : back;
     float2 along = (i.Corner.y < 0.5 ? dir : -dir) * halfWidth; // round caps
     clip.xy += (normal * i.Corner.x * halfWidth + along) * 2.0 / ScreenSize * clip.w;

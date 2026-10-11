@@ -136,8 +136,8 @@ public sealed class PrecipitationRenderer : ISceneOverlay, IDisposable
         _device.RasterizerState = RasterizerState.CullNone;
         float rateScale = (float)Math.Clamp(Math.Sqrt(pr.RateMmPerHour / (snow ? 4.0 : 16.0)), 0.12, 1.0);
         // Two nested boxes: near drops are few and large, far ones many and faint.
-        DrawBox(ctx, p, snow ? 16f : 14f, rateScale * (snow ? 0.55f : 0.5f), particleVel, relative, snow, pr);
-        DrawBox(ctx, p, snow ? 45f : 40f, rateScale, particleVel, relative, snow, pr);
+        DrawBox(ctx, p, snow ? 16f : 14f, rateScale * (snow ? 0.35f : 0.5f), particleVel, relative, snow, pr);
+        DrawBox(ctx, p, snow ? 45f : 40f, rateScale * (snow ? 0.6f : 1f), particleVel, relative, snow, pr);
 
         if (Cockpit && !snow)
             DrawWindscreen(ctx, target, linearDepth, pr);
@@ -153,11 +153,11 @@ public sealed class PrecipitationRenderer : ISceneOverlay, IDisposable
             Frac((-cam.X + particleVel.X * t) / box),
             Frac((-cam.Y + particleVel.Y * t) / box),
             Frac((-cam.Z + particleVel.Z * t) / box));
-        p["BoxParams"]?.SetValue(new Vector4(box, density, snow ? 1f / 60f : 1f / 45f, snow ? 1 : 0));
+        p["BoxParams"]?.SetValue(new Vector4(box, density, snow ? 1f / 100f : 1f / 45f, snow ? 1 : 0));
         p["BoxOffset"]?.SetValue(Offset());
         p["Velocity"]?.SetValue(relative);
-        float radius = snow ? 0.004f : (float)(0.0004 + 0.00006 * Math.Min(pr.RateMmPerHour, 25));
-        float opacity = snow ? 0.75f : (box < 20 ? 0.16f : 0.07f);
+        float radius = snow ? 0.006f : (float)(0.0004 + 0.00006 * Math.Min(pr.RateMmPerHour, 25));
+        float opacity = snow ? 0.45f : (box < 20 ? 0.16f : 0.07f);
         p["DropParams"]?.SetValue(new Vector4(radius, opacity, FogExtinction, SunVisibility));
         _effect.CurrentTechnique = _effect.Techniques["Particles"];
         foreach (var pass in _effect.CurrentTechnique.Passes)
