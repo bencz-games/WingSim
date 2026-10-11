@@ -34,3 +34,12 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   Subpixel Morphological Antialiasing", 2012), MIT licence — https://github.com/iryoku/smaa; tables in
   `src/WingSim.Engine/Graphics/Post/Smaa/` (see its `CREDITS.md`), shader adapted in
   `src/WingSim.Game/Content/Shaders/PostSmaa.fx`.
+- Airports, runways, navaids and frequencies from **OurAirports** (https://ourairports.com,
+  https://davidmegginson.github.io/ourairports-data/), released into the public domain. Downloaded at run
+  time into the user data directory and compiled into `airports.wsad`; a small extract is the test fixture
+  `tests/WingSim.Tests/Data/OurAirports` (see its `CREDITS.md`).
+- Airport layouts (taxiways, aprons, stands, holding positions, buildings) from **OpenStreetMap**,
+  © OpenStreetMap contributors, available under the Open Database License (ODbL 1.0,
+  https://www.openstreetmap.org/copyright). Fetched per airport through the Overpass API at run time and
+  cached in the user data directory (the cache is a derived database and stays under the ODbL); no OSM
+  data is distributed in this repository.
