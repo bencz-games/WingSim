@@ -48,7 +48,7 @@ public sealed class TiffImage
         if ((uint)index >= (uint)Offsets.Length)
             throw new ArgumentOutOfRangeException(nameof(blockX), $"Block ({blockX}, {blockY}) outside {File.Location}.");
         int bytesPerSample = BitsPerSample / 8;
-        int expected = BlockWidth * BlockHeight * bytesPerSample;
+        int expected = BlockWidth * BlockHeight * bytesPerSample * SamplesPerPixel; // chunky (interleaved) samples: band 0 is extracted below
         var output = new float[BlockWidth * BlockHeight];
         if (ByteCounts[index] == 0)
             return output; // sparse block (GDAL): all zero / nodata

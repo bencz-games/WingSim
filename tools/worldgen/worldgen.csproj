@@ -3,10 +3,15 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>worldgen</AssemblyName>
     <RootNamespace>WingSim.WorldGen</RootNamespace>
-    <Description>Builds the global terrain tile pyramid (Copernicus DEM, ETOPO 2022, EGM2008) for WingSim.</Description>
+    <Description>Builds WingSim's global terrain tiles (Copernicus DEM, ETOPO 2022, EGM2008) and their imagery, land-cover, water and night-light layers.</Description>
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/WingSim.World/WingSim.World.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Imagery tiles are JPEG (public-domain stb_image / stb_image_write ports, MIT/PD). -->
+    <PackageReference Include="StbImageSharp" />
+    <PackageReference Include="StbImageWriteSharp" />
   </ItemGroup>
 </Project>

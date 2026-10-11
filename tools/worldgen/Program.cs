@@ -18,7 +18,7 @@ namespace WingSim.WorldGen;
 /// The runtime builds missing tiles the same way on demand; baking a region ahead of time just avoids the
 /// downloads during flight.
 /// </summary>
-public static class Program
+public static partial class Program
 {
     public static int Main(string[] args)
     {
@@ -39,6 +39,10 @@ public static class Program
                 "tile" => Tile(options),
                 "preview" => Preview(options),
                 "info" => Info(options),
+                "imagery" => Imagery(options),
+                "imagery-probe" => ImageryProbe(options),
+                "surface" => Surface(options),
+                "layers-preview" => LayersPreview(options),
                 _ => throw new ArgumentException($"Unknown command '{args[0]}'."),
             };
         }
@@ -61,6 +65,9 @@ public static class Program
               tile    L/X/Y
               preview --region S,W,N,E --level L --out FILE.png
               info
+              imagery --region S,W,N,E [--levels 6-11] [--dates 2019-01-01/2024-12-31] [--max-cloud 20] [--scenes 4]
+              surface --region S,W,N,E [--levels 6-11]      land cover, water and night lights
+              layers-preview --region S,W,N,E --level L --out FILE.png [--layer imagery|class|water|lights]
 
             Common: --data DIR (default: the platform data directory, or $WINGSIM_WORLD_DATA), --offline.
             """);
@@ -318,6 +325,12 @@ public static class Program
         public (double Lat, double Lon)? Point { get; private set; }
         public TileId? TileId { get; private set; }
         public string? Output { get; private set; }
+        public DateTime From { get; private set; } = new(2019, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        public DateTime To { get; private set; } = new(2024, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+        public double MaxCloud { get; private set; } = 20;
+        public int ScenesPerGranule { get; private set; } = 4;
+        public string Layer { get; private set; } = "imagery";
+        public bool LevelsGiven { get; private set; }
 
         public TerrainTileStore CreateStore() =>
             new(DataDirectory, new TerrainTileBuilder(DataDirectory, Offline));
@@ -337,11 +350,22 @@ public static class Program
                     case "--threads": o.Threads = int.Parse(Next(args), CultureInfo.InvariantCulture); break;
                     case "--level": o.Level = int.Parse(Next(args), CultureInfo.InvariantCulture); break;
                     case "--out": o.Output = Next(args); break;
+                    case "--max-cloud": o.MaxCloud = double.Parse(Next(args), CultureInfo.InvariantCulture); break;
+                    case "--scenes": o.ScenesPerGranule = int.Parse(Next(args), CultureInfo.InvariantCulture); break;
+                    case "--layer": o.Layer = Next(args); break;
+                    case "--dates":
+                    {
+                        var parts = Next(args).Split('/');
+                        o.From = DateTime.SpecifyKind(DateTime.Parse(parts[0], CultureInfo.InvariantCulture), DateTimeKind.Utc);
+                        o.To = DateTime.SpecifyKind(DateTime.Parse(parts[^1], CultureInfo.InvariantCulture), DateTimeKind.Utc);
+                        break;
+                    }
                     case "--levels":
                     {
                         var parts = Next(args).Split('-');
                         o.MinLevel = int.Parse(parts[0], CultureInfo.InvariantCulture);
                         o.MaxLevel = int.Parse(parts[^1], CultureInfo.InvariantCulture);
+                        o.LevelsGiven = true;
                         break;
                     }
                     case "--region":
