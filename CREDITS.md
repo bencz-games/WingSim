@@ -74,6 +74,9 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **EGM2008** geoid (U.S. National Geospatial-Intelligence Agency), public domain, through the ETOPO 2022
   geoid grid. Reference undulations of the geoid tests computed with GeographicLib's GeoidEval
   (C. F. F. Karney, MIT licence; values only, no code).
+- **World Magnetic Model WMM2025** (NOAA NCEI and BGS, 2024), public domain (U.S. Government work):
+  coefficients `src/WingSim.Core/Geodesy/WMM2025.COF` and the test values
+  `tests/WingSim.Tests/Data/Wmm/WMM2025_TestValues.txt`, from https://www.ncei.noaa.gov/products/world-magnetic-model.
 - **OurAirports** (public domain) and **OpenStreetMap** (ODbL) airports: see above.
   The offline/test stub `src/WingSim.World/Airports/SyntheticAirportCatalog.cs` uses SBGR runway
   10L's OurAirports threshold, heading and length.

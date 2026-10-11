@@ -20,7 +20,7 @@ public sealed class AirportCpuData
     public List<(int Width, int Height, byte[] Data)>? MarkingAtlas { get; init; }
     public AirportLightVertex[] LightVertices { get; init; } = [];
     public int LightCount { get; init; }
-    public List<(BuildingMaterial Material, VertexPositionNormalPacked[] Vertices, int[] Indices)> Buildings { get; init; } = [];
+    public List<(BuildingMaterial Material, VertexModel[] Vertices, int[] Indices)> Buildings { get; init; } = [];
     public AirportGroundMap? GroundMap { get; init; }
 
     /// <summary>Builds the data; <paramref name="full"/> = pavement, buildings and ground map, else lights only.</summary>
@@ -117,7 +117,7 @@ public sealed class AirportGpu : IDisposable
         {
             if (indices.Length == 0)
                 continue;
-            var vb = new VertexBuffer(device, VertexPositionNormalPacked.Declaration, vertices.Length, BufferUsage.WriteOnly);
+            var vb = new VertexBuffer(device, VertexModel.Declaration, vertices.Length, BufferUsage.WriteOnly);
             vb.SetData(vertices);
             var ib = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
             ib.SetData(indices);

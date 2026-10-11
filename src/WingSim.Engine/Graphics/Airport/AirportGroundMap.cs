@@ -201,11 +201,18 @@ public sealed class AirportGroundMap
 
     private static byte Encode(double x) => (byte)Math.Round(Math.Clamp(x, 0, 1) * 255);
 
-    /// <summary>Boundary edges of every visible piece (edges used by one triangle of that piece), hashed for distance queries.</summary>
-    private static SegmentIndex BoundaryEdges(PavementGeometry surface)
+    /// <summary>
+    /// Edges of the outline of the paved area, hashed for distance queries: the boundary edges of every visible
+    /// piece (edges used by one triangle of that piece) that are not covered on their outer side by another
+    /// piece. The seams where pieces overlap (runway/shoulder, a taxiway strip over an apron) lie inside the
+    /// pavement; counting them made the signed distance ≈ 0 along them, so the terrain was not dropped there
+    /// and poked through the pavement as grey verge-coloured blobs.
+    /// </summary>
+    public static IReadOnlyList<(PlanPoint A, PlanPoint B)> OutlineEdges(PavementGeometry surface)
     {
-        var index = new SegmentIndex(16);
-        var count = new Dictionary<(int, int), int>();
+        ArgumentNullException.ThrowIfNull(surface);
+        var list = new List<(PlanPoint, PlanPoint)>();
+        var count = new Dictionary<(int, int), (int N, int Third)>();
         var v = surface.Vertices;
         var idx = surface.Indices;
         foreach (var piece in surface.Pieces)
@@ -217,17 +224,44 @@ public sealed class AirportGroundMap
             {
                 for (int k = 0; k < 3; k++)
                 {
-                    int a = idx[i + k], b = idx[i + (k + 1) % 3];
+                    int a = idx[i + k], b = idx[i + (k + 1) % 3], c = idx[i + (k + 2) % 3];
                     var key = a < b ? (a, b) : (b, a);
-                    count[key] = count.GetValueOrDefault(key) + 1;
+                    count[key] = (count.GetValueOrDefault(key).N + 1, c);
                 }
             }
-            foreach (var (key, n) in count)
+            foreach (var (key, (n, third)) in count)
             {
-                if (n == 1)
-                    index.Add(v[key.Item1].Position, v[key.Item2].Position);
+                if (n != 1)
+                    continue;
+                PlanPoint pa = v[key.Item1].Position, pb = v[key.Item2].Position, pc = v[third].Position;
+                double len = PlanPoint.Distance(pa, pb);
+                if (len < 1e-6)
+                    continue;
+                var dir = (pb - pa) * (1 / len);
+                var normal = new PlanPoint(-dir.North, dir.East);
+                if (PlanPoint.Dot(normal, pc - pa) > 0)
+                    normal *= -1; // away from the triangle
+                bool covered = true;
+                foreach (double f in (ReadOnlySpan<double>)[0.1, 0.5, 0.9])
+                {
+                    if (!surface.IsPaved(pa + (pb - pa) * f + normal * 0.3))
+                    {
+                        covered = false;
+                        break;
+                    }
+                }
+                if (!covered)
+                    list.Add((pa, pb));
             }
         }
+        return list;
+    }
+
+    private static SegmentIndex BoundaryEdges(PavementGeometry surface)
+    {
+        var index = new SegmentIndex(16);
+        foreach (var (a, b) in OutlineEdges(surface))
+            index.Add(a, b);
         return index;
     }
 

@@ -55,6 +55,12 @@ public sealed record RunwayEnd(
     /// <summary>PAPI units: 4 (PAPI) or 2 (APAPI, short runways).</summary>
     public int PapiUnits { get; init; } = 4;
 
+    /// <summary>Take-offs are made in this direction (one-way runways: false on the landing-only end).</summary>
+    public bool Departures { get; init; } = true;
+
+    /// <summary>Landings are made in this direction (one-way runways: false on the take-off-only end).</summary>
+    public bool Arrivals { get; init; } = true;
+
     /// <summary>Designation number 1–36 (0 when the designator has none, e.g. "N" or "NE").</summary>
     public int Number
     {
@@ -228,6 +234,11 @@ public sealed class AirportLayout
 
     /// <summary>Triangulated surfaces (pavement and unpaved runways) with the physics lookup grid.</summary>
     public PavementGeometry Surface { get; }
+
+    /// <summary>High-mast apron floodlighting (built on first use; none at aerodromes without runway lights).</summary>
+    public ApronFloodlighting Floodlighting => _floodlighting ??= ApronFloodlighting.Generate(this);
+
+    private ApronFloodlighting? _floodlighting;
 
     /// <summary>Distance beyond the paved footprint over which the terrain keeps the airport's height, m.</summary>
     public double TerrainFlatMargin { get; init; } = LoadedAirport.FlatMargin;

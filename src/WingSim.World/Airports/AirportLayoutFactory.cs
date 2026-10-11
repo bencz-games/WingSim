@@ -161,6 +161,8 @@ public static class AirportLayoutFactory
                 GlidePathDeg = e.GlidePathDeg ?? end.GlidePathDeg,
                 DisplacedThreshold = e.DisplacedThresholdM ?? end.DisplacedThreshold,
                 TouchdownZoneLights = e.TouchdownZoneLights ?? end.TouchdownZoneLights,
+                Departures = e.Takeoff ?? end.Departures,
+                Arrivals = e.Landing ?? end.Arrivals,
             };
         }
         var result = r with

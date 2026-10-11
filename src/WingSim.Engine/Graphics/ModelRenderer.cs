@@ -315,6 +315,31 @@ public sealed class ModelRenderer : IDisposable
         Draw(vertices, indices, primitiveCount);
     }
 
+    /// <summary>
+    /// Draws an opaque, textured primitive set built at run time (<see cref="VertexModel"/>: airport buildings) with
+    /// an explicit material, through the Static technique (or its depth pre-pass).
+    /// </summary>
+    public void DrawPrimitiveTextured(VertexBuffer vertices, IndexBuffer indices, int primitiveCount, Matrix world, ModelMaterial material)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = material.DoubleSided ? RasterizerState.CullNone : RasterizerState.CullClockwise;
+        _world?.SetValue(world);
+        if (Pass == ModelPass.DepthPrepass)
+        {
+            _effect.CurrentTechnique = _prepassStatic;
+            SetDepthOnlyMaterial(material);
+        }
+        else
+        {
+            _effect.CurrentTechnique = _static;
+            if (!ReferenceEquals(material, _material))
+                SetMaterial(material);
+        }
+        Draw(vertices, indices, primitiveCount);
+    }
+
     private void DrawList(ModelInstance instance, ModelDrawItem[] draws, Matrix modelToRender, bool transparent)
     {
         var data = instance.Data;

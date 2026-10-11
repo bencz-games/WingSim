@@ -193,13 +193,14 @@ internal sealed class LocationPage
                 _shell.LocationChanged();
             }
             _ui.Label(new UiRect(chip.X + 14, chip.Y + 8, chip.W - 28, 26), text.Concat("RWY ", end.Designator), UiTheme.Heading, UiTheme.Text, UiTheme.Strong);
-            _ui.Label(new UiRect(chip.X + 14, chip.Y + 8, chip.W - 28, 26), text.Number(end.HeadingDeg, "000", "°"), UiTheme.Small, UiTheme.TextSecondary, UiTheme.Regular, TextAlign.End);
-            var u = _shell.Units;
+            // Magnetic heading first (as charted and flown), true heading as secondary text.
+            _ui.Label(new UiRect(chip.X + 14, chip.Y + 8, chip.W - 28, 26), text.Number(setup.MagneticHeadingDeg(end), "000", "°M"), UiTheme.Small, UiTheme.TextSecondary, UiTheme.Regular, TextAlign.End);
             _ui.LabelFit(new UiRect(chip.X + 14, chip.Y + 34, chip.W - 28, 20),
                 text.Concat(text.Number(end.Length, "#,0"), " × ", text.Number(end.Width, "0", "m"),
-                    text.Concat("  ·  ", end.Surface, end.Lighted ? "  ·  lit" : "", end.GlideSlopeDeg is { } gs ? text.Concat("  ·  GS ", text.Number(gs, "0.0", "°")) : default)),
+                    text.Concat("  ·  ", end.Surface, end.Lighted ? "  ·  lit" : "",
+                        text.Concat(end.GlideSlopeDeg is { } gs ? text.Concat("  ·  GS ", text.Number(gs, "0.0", "°")) : default,
+                            "  ·  ", text.Number(end.HeadingDeg, "000", "°T"), OperationNote(end)))),
                 UiTheme.Caption + 0.5f, UiTheme.TextMuted);
-            _ = u;
         }
         y += (setup.Runways.Count + 1) / 2 * 70 + 8;
 
@@ -257,6 +258,10 @@ internal sealed class LocationPage
         }
         return y + (setup.ParkingSpots.Count + columns - 1) / columns * 62 + 8;
     }
+
+    /// <summary>One-way runway ends (Lukla): which operation the end is limited to.</summary>
+    private static string OperationNote(RunwayEndInfo end) =>
+        !end.Departures && end.Arrivals ? "  ·  landing only" : end.Departures && !end.Arrivals ? "  ·  take-off only" : "";
 
     private static string KindName(ParkingKind k) => k switch
     {
@@ -390,7 +395,8 @@ internal sealed class LocationPage
         foreach (var (designator, threshold, dir) in _ends)
         {
             var p = Screen(threshold - dir * 260);
-            bool sel = setup.Start != StartKind.Parking && designator == setup.RunwayDesignator;
+            string? active = setup.Start == StartKind.Approach ? setup.ApproachRunway?.Designator : setup.RunwayDesignator;
+            bool sel = setup.Start != StartKind.Parking && designator == active;
             b.Text(designator, new UiRect(p.X - 20, p.Y - 9, 40, 18), UiTheme.Medium, UiTheme.Caption, sel ? UiTheme.AccentBright : UiTheme.TextSecondary, TextAlign.Center);
             if (!sel)
                 continue;

@@ -3,4 +3,9 @@
     <Description>Math (double precision + SIMD helpers), geodesy, units, lookup tables. No external dependencies.</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- World Magnetic Model 2025 coefficients (NOAA NCEI, public domain). -->
+    <EmbeddedResource Include="Geodesy/WMM2025.COF" LogicalName="WingSim.Core.Geodesy.WMM2025.COF" />
+  </ItemGroup>
+
 </Project>

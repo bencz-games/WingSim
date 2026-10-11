@@ -376,6 +376,128 @@ public class AirportDataTests
         Assert.Equal(3000, layout.Runways[0].Runway.Length, 0.5);
     }
 
+    [Fact]
+    public void EveryTriangleLiesInsideItsSourceShape()
+    {
+        // Strips (taxiways, painted lines) are exactly the buffer of their centre line: round caps at junction ends
+        // and round joins at sharp bends. Square extensions and long miters used to stick out of the other
+        // taxiway's edge as grey shards in the grass. Aprons: every triangle inside its polygon.
+        var layout = SyntheticOsmLayout();
+        var s = layout.Surface;
+        int strips = 0;
+        foreach (var piece in s.Pieces)
+        {
+            for (int k = piece.FirstIndex; k < piece.FirstIndex + piece.IndexCount; k += 3)
+            {
+                var a = s.Vertices[s.Indices[k]].Position;
+                var b = s.Vertices[s.Indices[k + 1]].Position;
+                var c = s.Vertices[s.Indices[k + 2]].Position;
+                var centroid = new PlanPoint((a.East + b.East + c.East) / 3, (a.North + b.North + c.North) / 3);
+                if (piece.Centreline is { } line)
+                {
+                    strips++;
+                    foreach (var p in new[] { a, b, c, centroid })
+                        Assert.True(Polygons.DistanceToEdges(line, p, closed: false) <= piece.HalfWidth + 0.01,
+                            $"strip vertex {p} lies {Polygons.DistanceToEdges(line, p, closed: false) - piece.HalfWidth:0.00} m outside its buffer");
+                }
+                else if (piece.Layer == PavementGeometry.LayerApron)
+                {
+                    var apron = layout.Features.Aprons[piece.Owner];
+                    Assert.True(Polygons.Contains(apron.Outer, apron.Holes, centroid), $"apron triangle at {centroid} outside its polygon");
+                }
+            }
+        }
+        Assert.True(strips > 0);
+    }
+
+    [Fact]
+    public void GroundMapOutlineIgnoresTheSeamsBetweenPieces()
+    {
+        // The runway/shoulder seam and a strip lying on an apron are inside the pavement: the terrain must be dropped
+        // there (signed distance well below 0), not left to poke through as grey verge blobs.
+        var layout = SyntheticOsmLayout();
+        var outline = WingSim.Engine.Graphics.Airport.AirportGroundMap.OutlineEdges(layout.Surface);
+        var r = layout.Runways[0];
+        var t0 = layout.ThresholdOf(r);
+        var seam = t0 + PlanPoint.FromHeading(r.Runway.Heading) * 1500 + PlanPoint.RightOf(r.Runway.Heading) * (r.Runway.Width / 2);
+        double nearest = outline.Min(e => Polygons.DistanceToSegment(seam, e.A, e.B));
+        Assert.Equal(r.ShoulderWidth, nearest, 0.5); // the outline is the shoulder's outer edge, 7.5 m away
+        var map = WingSim.Engine.Graphics.Airport.AirportGroundMap.Build(new LoadedAirport(-1, null, layout, [], AirportDetail.Full));
+        double cell = map.Extent / WingSim.Engine.Graphics.Airport.AirportGroundMap.Size;
+        int col = (int)((seam.East - map.MinCorner.East) / cell);
+        int row = WingSim.Engine.Graphics.Airport.AirportGroundMap.Size - 1 - (int)((seam.North - map.MinCorner.North) / cell);
+        double edge = map.Rgba[(row * WingSim.Engine.Graphics.Airport.AirportGroundMap.Size + col) * 4] / 255.0 * 40 - 8;
+        Assert.True(edge < -4, $"signed distance at the seam {edge:0.0} m");
+    }
+
+    [Fact]
+    public void BuildingsGetFacadeCoordinatesAndRoofColours()
+    {
+        var layout = SyntheticOsmLayout();
+        var groups = WingSim.Engine.Graphics.Airport.BuildingMesh.Build(new LoadedAirport(-1, null, layout, [], AirportDetail.Full));
+        var walls = groups.Single(g => g.Material == WingSim.Engine.Graphics.Airport.BuildingMaterial.Terminal);
+        Assert.Contains(groups, g => g.Material == WingSim.Engine.Graphics.Airport.BuildingMaterial.RoofWhite); // terminal roof
+        // Facade v = −(height above the ground): storeys line up all round; u runs along the perimeter in metres.
+        Assert.Equal(-15, walls.Vertices.Min(v => v.TexCoord0.Y), 0.01);
+        Assert.Equal(0.5, walls.Vertices.Max(v => v.TexCoord0.Y), 0.01); // sunk 0.5 m into the ground
+        foreach (var v in walls.Vertices)
+        {
+            Assert.Equal(0, Microsoft.Xna.Framework.Vector3.Dot(v.Normal, new Microsoft.Xna.Framework.Vector3(v.Tangent.X, v.Tangent.Y, v.Tangent.Z)), 1e-5);
+            // Bitangent (texture v) points down the wall.
+            var bitangent = Microsoft.Xna.Framework.Vector3.Cross(v.Normal, new Microsoft.Xna.Framework.Vector3(v.Tangent.X, v.Tangent.Y, v.Tangent.Z)) * v.Tangent.W;
+            Assert.True(bitangent.Y < -0.99f);
+        }
+        var b = layout.Features.Buildings[0];
+        Assert.Equal(WingSim.Engine.Graphics.Airport.BuildingMaterial.RoofTerracotta, WingSim.Engine.Graphics.Airport.BuildingMesh.RoofOf(b with { Colour = "#a0522d" }));
+        Assert.Equal(WingSim.Engine.Graphics.Airport.BuildingMaterial.RoofBlue, WingSim.Engine.Graphics.Airport.BuildingMesh.RoofOf(b with { Colour = "blue" }));
+        Assert.Equal(WingSim.Engine.Graphics.Airport.BuildingMaterial.RoofMetal, WingSim.Engine.Graphics.Airport.BuildingMesh.RoofOf(b with { Kind = BuildingKind.Hangar }));
+    }
+
+    [Fact]
+    public void OsmStandsGetMarkingsAndFloodlights()
+    {
+        var layout = SyntheticOsmLayout();
+        var stand = layout.Features.Stands.Single();
+        var s = layout.Surface;
+        var fwd = PlanPoint.FromHeading(stand.Heading);
+        var right = PlanPoint.RightOf(stand.Heading);
+        // Stop line across the lead-in at the nose-wheel stop.
+        Assert.True(s.TryLocate(stand.Position + right * 2.5, out var piece));
+        Assert.Equal(PavementGeometry.LayerLine + 1, piece.Layer);
+        Assert.True(s.TryLocate(stand.Position + right * 4, out piece));
+        Assert.NotEqual(PavementGeometry.LayerLine + 1, piece.Layer); // 3 m each side only
+        // Stand identification "12", 2.4 m characters 9 m short of the stop: the "1" upright at 0.9 m left.
+        Assert.True(s.TryLocate(stand.Position - fwd * (PavementGeometry.StandTextSetback - 1.2) - right * 0.9, out piece));
+        Assert.Equal(PavementGeometry.LayerLine + 1, piece.Layer);
+        // A floodlight mast at the stand head lights the stand to the ICAO level.
+        Assert.Contains(layout.Floodlighting.Masts, m => PlanPoint.Distance(m.Position, stand.Position + fwd * ApronFloodlighting.StandSetback) < 1);
+        Assert.InRange(layout.Floodlighting.Illuminance(stand.Position), 15, 60);
+    }
+
+    [Fact]
+    public void OsmCacheExpiresAfterThirtyDays()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "wingsim-osm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var now = new DateTime(2026, 10, 11, 12, 0, 0, DateTimeKind.Utc);
+            using var client = new OverpassClient(dir) { UtcNow = () => now };
+            Assert.False(client.IsStale("SBGR")); // nothing cached: fetched, not refreshed
+            File.WriteAllText(client.CachePath("SBGR"), "{\"elements\":[]}");
+            File.SetLastWriteTimeUtc(client.CachePath("SBGR"), now.AddDays(-29));
+            Assert.False(client.IsStale("SBGR"));
+            Assert.Null(client.RefreshIfStale("SBGR", default, null)); // fresh: no download
+            File.SetLastWriteTimeUtc(client.CachePath("SBGR"), now.AddDays(-31));
+            Assert.True(client.IsStale("SBGR"));
+            Assert.NotNull(client.TryLoadCached("SBGR")); // still served at once while it refreshes
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     [Theory]
     [InlineData("23", 23)]
     [InlineData("23 m", 23)]

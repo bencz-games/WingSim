@@ -21,6 +21,39 @@ public class AirportLayoutTests
     }
 
     [Fact]
+    public void ApronFloodlightingLightsTheStandsToTheIcaoLevel()
+    {
+        // Annex 14 / ADM Part 4: ≈ 20 lux average horizontal illuminance on the stands, average/minimum ≤ 4.
+        var layout = Layout();
+        var flood = layout.Floodlighting;
+        Assert.NotEmpty(flood.Masts);
+        var samples = new List<double>();
+        foreach (var a in layout.Aprons)
+        {
+            var along = PlanPoint.FromHeading(a.Heading);
+            var right = PlanPoint.RightOf(a.Heading);
+            int stands = (int)(a.Length / a.StandSpacing);
+            for (int k = 0; k < stands; k++)
+            {
+                // Nose stop, mid-fuselage and tail of a code C aircraft on the stand (stop line 14 m from the edge).
+                foreach (double back in new[] { 0.0, 20.0, 38.0 })
+                    samples.Add(flood.Illuminance(a.Origin + along * ((k + 0.5) * a.StandSpacing) + right * (a.Depth - 14 - back)));
+            }
+        }
+        double average = samples.Average(), minimum = samples.Min();
+        Assert.InRange(average, 20, 50);
+        Assert.True(average / minimum <= 4, $"uniformity {average / minimum:0.0} (avg {average:0.0}, min {minimum:0.0} lux)");
+        // Full cut-off: nothing beyond 70° from the nadir; the photometric model integrates to the stated flux.
+        Assert.Equal(0, ApronFloodlighting.IntensityAt(71 * Deg));
+        double flux = 0;
+        for (double g = 0.0005; g < ApronFloodlighting.CutoffAngle; g += 0.001)
+            flux += ApronFloodlighting.IntensityAt(g) * 2 * Math.PI * Math.Sin(g) * 0.001;
+        Assert.Equal(ApronFloodlighting.LuminousFlux, flux, ApronFloodlighting.LuminousFlux * 0.01);
+        // The lamp rings are light points, switched with the aerodrome lighting.
+        Assert.Equal(flood.Masts.Count, AirportLightingGenerator.Generate(layout).Count(l => l.Function == LightFunction.ApronFloodlight));
+    }
+
+    [Fact]
     public void CurvatureMatchesTheEllipsoid()
     {
         // The tangent-plane drop must match the WGS-84 surface (raised to field elevation) to a few mm.
