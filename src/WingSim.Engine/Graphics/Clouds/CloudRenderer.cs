@@ -81,8 +81,13 @@ public sealed class CloudRendererSettings
     /// <summary>Half width of the YCoCg history clip box, in standard deviations of the fresh samples.</summary>
     public float ClipGamma { get; set; } = 1.25f;
 
-    /// <summary>History blend added per pixel of screen motion (fast motion trusts fresh samples more).</summary>
-    public float MotionBlend { get; set; } = 0.04f;
+    /// <summary>
+    /// History blend added per pixel of screen motion (fast motion trusts fresh samples more). Kept small: the
+    /// samples between the fresh ones of a frame are interpolated from the quarter-resolution march, and trusting
+    /// them under motion turned hard cloud edges into stair steps of the march grid (the YCoCg clip box already
+    /// keeps a moving history from ghosting).
+    /// </summary>
+    public float MotionBlend { get; set; } = 0.015f;
 
     /// <summary>
     /// Cloud closer than this (m) and in front of an opaque surface is integrated per pixel at full
@@ -226,6 +231,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly RenderTargetBinding[][] _historyBindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
     private RenderTarget2D? _march, _marchDepth, _nearMedium;
     private RenderTarget2D? _environment;
+    private RenderTarget2D? _nearBlur; // near medium after the horizontal blur pass
 
     /// <summary>Texels across the cloud environment map (the IBL source's resolution).</summary>
     private const int EnvironmentSize = 128;
@@ -589,9 +595,15 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     {
         var sub = SubPixel();
         var target = _history[0]!;
-        // March texel q stands for reconstruction pixel q·stride + sub: shift the rays (and depth reads) there.
+        // March texel q stands for reconstruction pixel q·stride + sub: shift the rays (and depth reads) there,
+        // plus a sub-texel jitter (R2 sequence over the visits of that pixel) so the temporal reconstruction
+        // integrates each pixel's area instead of point-sampling its centre. Without it cloud edges were aliased
+        // at half resolution, which the bilinear upsample turned into 2-pixel stair steps.
         float shift = 0.5f - 0.5f * Stride;
-        SetCorners(ctx, new Vector2((sub.X + shift) / target.Width, (sub.Y + shift) / target.Height));
+        long visit = _frame / (Stride * Stride);
+        float jx = (float)((0.5 + visit * 0.7548776662466927) % 1.0) - 0.5f;
+        float jy = (float)((0.5 + visit * 0.5698402909980532) % 1.0) - 0.5f;
+        SetCorners(ctx, new Vector2((sub.X + shift + jx) / target.Width, (sub.Y + shift + jy) / target.Height));
 
         _device.SetRenderTargets(_marchBindings);
         _device.Clear(ClearOptions.Target, new Vector4(0, 0, 0, 1), 1, 0);
@@ -667,6 +679,15 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _device.SetRenderTarget(_nearMedium);
         _device.BlendState = BlendState.Opaque;
         Draw("NearMedium");
+        // Denoise (see Clouds.fx PS_NearBlur): horizontal into _nearBlur, vertical back into _nearMedium.
+        p["NearBlurInput"]?.SetValue(_nearMedium);
+        p["NearBlurStep"]?.SetValue(new Vector2(1f / _nearMedium!.Width, 0f));
+        _device.SetRenderTarget(_nearBlur);
+        Draw("NearBlur");
+        p["NearBlurInput"]?.SetValue(_nearBlur);
+        p["NearBlurStep"]?.SetValue(new Vector2(0f, 1f / _nearMedium!.Height));
+        _device.SetRenderTarget(_nearMedium);
+        Draw("NearBlur");
         p["NearMediumTexture"]?.SetValue(_nearMedium);
     }
 
@@ -936,6 +957,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _historyBindings[i][1] = new RenderTargetBinding(_historyDepth[i]);
         }
         _nearMedium = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.HalfVector4, DepthFormat.None);
+        _nearBlur = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.HalfVector4, DepthFormat.None);
         _historyValid = false;
     }
 
@@ -944,6 +966,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _march?.Dispose();
         _marchDepth?.Dispose();
         _nearMedium?.Dispose();
+        _nearBlur?.Dispose();
         _environment?.Dispose();
         _environment = null;
         EnvironmentClouds = null;

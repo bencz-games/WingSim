@@ -209,6 +209,16 @@ sampler NearMediumSampler = sampler_state
     AddressU = Clamp; AddressV = Clamp;
 };
 
+// Input of the near-medium blur (one axis per pass).
+texture NearBlurInput;
+sampler NearBlurSampler = sampler_state
+{
+    Texture = <NearBlurInput>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+float2 NearBlurStep;   // uv step of one texel along this pass's axis
+
 texture HistoryDepthTexture;
 sampler HistoryDepthSampler = sampler_state
 {
@@ -622,7 +632,10 @@ MarchOut PS_MarchLayer(VSOut i)
                 stepScale = 1.0;
                 if (detailFade > 0.0)
                     base = Erode(base, q, hn, l, detailFade);
-                base = Contrast(base);
+                // Pre-filtered contrast: an edge sharper than about two march pixels aliases into stair steps
+                // at the march grid (quarter resolution) that the reconstruction cannot remove under motion,
+                // so the contrast fades towards 1 where a march pixel covers more than ~75 m of cloud.
+                base = saturate(base * clamp(150.0 / footprint, 1.0, DensityContrast));
                 float sigma = base * l.Geom.w;
                 if (sigma > 1e-6)
                 {
@@ -960,6 +973,37 @@ float4 PS_NearMedium(VSOut i) : COLOR0
     float opacity = 1.0 - seg.a;
     float sigmaMean = d > 1e-3 ? -log(max(seg.a, 1e-6)) / d : 0.0;
     return float4(opacity > 1e-4 ? seg.rgb / opacity : 0.0, sigmaMean);
+}
+
+// Near medium denoise: the near segment is marched with few jittered steps and has no history of its own, so on
+// its own it is blue-noise speckle that the frame's TAA averages only slowly while the camera moves (the "sponge"
+// texture of cumulus close to the aircraft). The medium (mean source S, mean extinction σ̄ over the segment) is
+// smooth in space, so a separable 5-tap binomial blur removes most of the variance; taps whose segment length
+// differs (a nearer surface cut them short: the aircraft's silhouette) are excluded.
+float4 PS_NearBlur(VSOut i) : COLOR0
+{
+    float rayLength = length(i.Ray);
+    float dc = min(SceneViewDepth(i.Uv) * rayLength, NearDistance);
+    float4 sum = 0.0;
+    float weight = 0.0;
+    [unroll] for (int k = -2; k <= 2; k++)
+    {
+        float2 uv = i.Uv + NearBlurStep * k;
+        float d = min(SceneViewDepth(uv) * rayLength, NearDistance);
+        float w = (k == 0 ? 6.0 : (k == -1 || k == 1) ? 4.0 : 1.0) * (abs(d - dc) <= 0.1 * dc + 1.0 ? 1.0 : 0.0);
+        sum += tex2Dlod(NearBlurSampler, float4(uv, 0, 0)) * w;
+        weight += w;
+    }
+    return sum / weight;
+}
+
+technique NearBlur
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_NearBlur();
+    }
 }
 
 // Depth-aware pick of the near medium among the four nearest half-resolution texels: a texel whose own
