@@ -21,7 +21,7 @@ LAYER_SAMPLER(Imagery)       // 1024², BC1, sRGB-encoded linear albedo (Sentine
 LAYER_SAMPLER(Surface)       // 512² RGBA8: water distance, class × 20, sea, night lights (SurfaceTile.cs)
 LAYER_SAMPLER(DetailGrass)   // packed photo detail (DetailTextures.cs): normal xy, AO, luminance ratio / 2
 LAYER_SAMPLER(DetailSoil)
-LAYER_SAMPLER(Wave)          // 128² unorm16: slopes x, z of cascade A (512 Mercator m) and B (64 m)
+LAYER_SAMPLER(Wave)          // 128² unorm16: slopes of cascade A (rg, 409.6 m) and B (ba, 78.8 m) in their rotated frames
 
 // Palette texels after the 16 land-cover colours (layout: TerrainLayerTextures.WriteParameters).
 float4 TerrainParam(float i)
@@ -64,7 +64,8 @@ float ResolvedSlopes(float k, float4 p1, float4 p2)
     return p2.w * exp(-x) * log(1.0 + 0.5615 / max(x, 1e-6));
 }
 
-WaterSurface EvaluateWater(TerrainMaterialInput m, float4 wavesA, float4 wavesB, float sea, float shoreMetres,
+// waves: the resolved slope of both cascades (east, south), already filtered to the pixel by the mips.
+WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float sea, float shoreMetres,
                            float3 imageryAlbedo, float4 noise)
 {
     WaterSurface w;
@@ -77,7 +78,7 @@ WaterSurface EvaluateWater(TerrainMaterialInput m, float4 wavesA, float4 wavesB,
     // Inland water: fetch-limited, a mirror in calm air. Slopes scale with the square root of the variance.
     float variance = lerp(p1.y, p1.x, sea);
     float amplitude = sqrt(variance / max(p1.x, 1e-6));
-    float2 slope = (wavesA.xy + wavesB.zw) * amplitude;
+    float2 slope = waves * amplitude;
     // What the waves cannot show at this pixel goes into the BRDF (Cox–Munk total minus the resolved part).
     float k = min(PI / max(m.PixelSize, 0.05), p2.z);
     float unresolved = max(variance - ResolvedSlopes(k, p1, p2) * amplitude * amplitude, 1e-4);

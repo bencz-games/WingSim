@@ -446,7 +446,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         p[b + 0] = new Vector4((float)dirX, (float)dirZ, (float)u, (float)(Time % 3600.0));
         p[b + 1] = new Vector4((float)OceanSpectrum.CoxMunkSlopeVariance(u), (float)OceanSpectrum.InlandSlopeVariance(u),
             (float)Math.Min(xCoefficient, 1e30), (float)OceanSpectrum.WhitecapCoverage(u));
-        p[b + 2] = new Vector4((float)(1 / OceanWaves.PatternPeriod), (float)(OceanWaveField.CascadeRatio / OceanWaves.PatternPeriod),
+        p[b + 2] = new Vector4(1f / 2048, 1f / 1024,
             (float)_waves.NyquistB, (float)(OceanSpectrum.Alpha / 4));
         // Street lights come on through civil twilight: off with the sun 3° up, full at 4° down.
         float sunElevation = MathF.Asin(Math.Clamp(context.SunDirection.Y, -1f, 1f)) * 180 / MathF.PI;

@@ -321,8 +321,11 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     NoTile t = MakeNoTile(detailUv, Noise4(i.World.xy / 32.0).z, float2(footprint.x / 3.2, 0.0), float2(0.0, footprint.y / 3.2));
     float2 midUv = i.World.xy / 41.0;   // the same photos at ~13× scale: texture between 100 m and 3 km
     NoTile tm = MakeNoTile(midUv, Noise4(i.World.xy / 512.0).w, float2(footprint.x / 41.0, 0.0), float2(0.0, footprint.y / 41.0));
-    float2 waveUv = i.World.xy * p2.x;
-    float2 waveDx = float2(footprint.x * p2.x, 0.0), waveDy = float2(0.0, footprint.y * p2.x);
+    // Wave cascades on rotated lattices (OceanWaves.PatternPeriodB): A = (4, 3)/5 at 1/2048, B = (12, 5)/13 at 1/1024.
+    float2 waveUv = float2(4.0 * i.World.x + 3.0 * i.World.y, 4.0 * i.World.y - 3.0 * i.World.x) * p2.x;
+    float2 waveDx = float2(4.0, -3.0) * (footprint.x * p2.x), waveDy = float2(3.0, 4.0) * (footprint.y * p2.x);
+    float2 waveUvB = float2(12.0 * i.World.x + 5.0 * i.World.y, 12.0 * i.World.y - 5.0 * i.World.x) * p2.y;
+    float2 waveDxB = float2(12.0, -5.0) * (footprint.x * p2.y), waveDyB = float2(5.0, 12.0) * (footprint.y * p2.y);
 
     // Land class of the four nearest texels of the surface layer; their materials blend bilinearly (a class
     // read at one texel would step the roughness and detail at every 19 m class boundary).
@@ -422,10 +425,13 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     if (water > 0.0)
     {
         // Slopes stored as unorm16: (t − ½) · 4 (OceanWaves.SlopeRange).
-        float4 wavesA = tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy) * 4.0 - 2.0;
-        float4 wavesB = tex2Dgrad(WaveSampler, waveUv * 8.0, waveDx * 8.0, waveDy * 8.0) * 4.0 - 2.0;
+        float2 slopeA = tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy).xy * 4.0 - 2.0;
+        float2 slopeB = tex2Dgrad(WaveSampler, waveUvB, waveDxB, waveDyB).zw * 4.0 - 2.0;
+        // Back from each cascade's frame to east/south.
+        float2 waves = slopeA.x * float2(0.8, 0.6) + slopeA.y * float2(-0.6, 0.8)
+                     + slopeB.x * float2(0.923077, 0.384615) + slopeB.y * float2(-0.384615, 0.923077);
         float4 foamNoise = Noise4(i.World.xy / 9.0 + p0.xy * (p0.w * 0.15));
-        WaterSurface w = EvaluateWater(m, wavesA, wavesB, sea, max(shoreMetres, 0.0), imagery, foamNoise);
+        WaterSurface w = EvaluateWater(m, waves, sea, max(shoreMetres, 0.0), imagery, foamNoise);
         // The aircraft's shadow on the water: shadow cascades within the focus range only.
         float visibility = 1.0;
         [branch]

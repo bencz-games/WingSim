@@ -8,7 +8,8 @@ namespace WingSim.Environment.Ocean;
 /// deep-water dispersion ω = √(g k), and transformed to the surface by an inverse FFT each update.
 /// <para>
 /// Two cascades of <see cref="Size"/>² samples tile the spectrum without overlap: A spans
-/// <see cref="PatchA"/> metres (swell and wind waves down to its Nyquist wavenumber), B spans an eighth of it
+/// <see cref="PatchA"/> metres (swell and wind waves down to its Nyquist wavenumber), B spans <see cref="PatchB"/> (a
+/// non-power-of-two fraction, so the two never line up)
 /// and carries only the wavenumbers above A's Nyquist (short waves). Only slopes are produced (what a
 /// normal needs): the x and z slopes of a cascade are the real and imaginary parts of one complex transform,
 /// i k_x ĥ − k_z ĥ, since both are real fields. Waves shorter than B's Nyquist are not resolved; their slope
@@ -19,7 +20,6 @@ namespace WingSim.Environment.Ocean;
 public sealed class OceanWaveField
 {
     public const int Size = 128;
-    public const int CascadeRatio = 8;
 
     private readonly Fft _fft = new(Size);
     private readonly double[] _h0Re = new double[2 * Size * Size], _h0Im = new double[2 * Size * Size];
@@ -42,7 +42,14 @@ public sealed class OceanWaveField
 
     /// <summary>Patch size of cascade A, m (ground).</summary>
     public double PatchA { get; private set; } = 512;
-    public double PatchB => PatchA / CascadeRatio;
+    public double PatchB { get; private set; } = 64;
+
+    /// <summary>
+    /// Wind direction in each cascade's own texture frame: the renderer samples the cascades rotated against the
+    /// world axes and against each other (no axis-aligned or common grid in the glitter), so each spectrum is drawn
+    /// with the wind expressed in its frame.
+    /// </summary>
+    public (double X, double Z) WindDirectionB { get; private set; } = (1, 0);
 
     /// <summary>10 m wind speed the spectrum was built for, m/s, and the direction it blows towards (unit, x east, z south).</summary>
     public double Wind { get; private set; }
@@ -66,12 +73,17 @@ public sealed class OceanWaveField
     /// Draws the amplitudes for a wind (10 m speed, direction it blows towards) and patch size. Deterministic for a
     /// seed: the same wind always gives the same sea.
     /// </summary>
-    public void Configure(double wind10, double directionX, double directionZ, double patchA)
+    public void Configure(double wind10, double directionX, double directionZ, double patchA) =>
+        Configure(wind10, (directionX, directionZ), patchA, (directionX, directionZ), patchA / 8);
+
+    /// <summary>Draws the amplitudes with a patch size and wind direction (in that cascade's frame) per cascade.</summary>
+    public void Configure(double wind10, (double X, double Z) directionA, double patchA, (double X, double Z) directionB, double patchB)
     {
-        double norm = Math.Sqrt(directionX * directionX + directionZ * directionZ);
-        WindDirection = norm > 1e-9 ? (directionX / norm, directionZ / norm) : (1, 0);
+        WindDirection = Normalise(directionA);
+        WindDirectionB = Normalise(directionB);
         Wind = Math.Max(0, wind10);
         PatchA = patchA;
+        PatchB = patchB;
         // Seeded Gaussian draws: deterministic content, not security.
 #pragma warning disable CA5394 // Do not use insecure randomness
         var random = new Random(_seed);
@@ -91,7 +103,8 @@ public sealed class OceanWaveField
                     _kx[k] = kx;
                     _kz[k] = kz;
                     _omega[k] = Math.Sqrt(OceanSpectrum.Gravity * kk);
-                    double amplitude = inBand ? Math.Sqrt(OceanSpectrum.WavenumberDensity(kx, kz, Wind, WindDirection.X, WindDirection.Z) * dk * dk / 4) : 0;
+                    var dir = cascade == 0 ? WindDirection : WindDirectionB;
+                    double amplitude = inBand ? Math.Sqrt(OceanSpectrum.WavenumberDensity(kx, kz, Wind, dir.X, dir.Z) * dk * dk / 4) : 0;
                     // Each mode appears at +k and (conjugated) at −k: E|h0|² = F Δk² / 2 gives Σ E|ĥ|² = m₀.
                     var (g1, g2) = Gaussian(random);
                     _h0Re[k] = g1 * amplitude;
@@ -137,6 +150,12 @@ public sealed class OceanWaveField
         for (int k = 0; k < slopes.Length; k++)
             sum += slopes[k] * (double)slopes[k];
         return sum / (Size * Size);
+    }
+
+    private static (double X, double Z) Normalise((double X, double Z) d)
+    {
+        double norm = Math.Sqrt(d.X * d.X + d.Z * d.Z);
+        return norm > 1e-9 ? (d.X / norm, d.Z / norm) : (1, 0);
     }
 
     private static (double, double) Gaussian(Random random)

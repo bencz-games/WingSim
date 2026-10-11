@@ -19,7 +19,15 @@ namespace WingSim.Engine.Graphics.Terrain;
 internal sealed class OceanWaves : IDisposable
 {
     /// <summary>Mercator metres of one period of cascade A (and an eighth of it for B): divides the 16 384 m pattern wrap.</summary>
-    public const double PatternPeriod = 512;
+    public const double PatternPeriod = 2048.0 / 5;
+
+    /// <summary>
+    /// The cascades are sampled on rotated lattices with rational rotations, (4, 3)/5 for A and (12, 5)/13 for B:
+    /// u = (4x + 3y)/2048, v = (−3x + 4y)/2048 and u = (12x + 5y)/1024, v = (−5x + 12y)/1024 in pattern metres. Neither
+    /// is aligned with the world axes nor with the other (no grid in the glitter), their periods (409.6 m and
+    /// 78.8 m) are in a ratio of 5.2, and both stay exactly periodic over the 16 384 m pattern wrap.
+    /// </summary>
+    public const double PatternPeriodB = 1024.0 / 13;
 
     private const int Size = OceanWaveField.Size;
     // A ring of textures: each upload goes to one the GPU is not sampling in the frames still in flight
@@ -31,7 +39,7 @@ internal sealed class OceanWaves : IDisposable
     private readonly Thread _worker;
     private readonly object _lock = new();
     private readonly float[] _scratch = new float[Size * Size * 4];
-    private double _requestTime, _requestWind, _requestDirX = 1, _requestDirZ, _requestPatch = PatternPeriod;
+    private double _requestTime, _requestWind, _requestDirX = 1, _requestDirZ, _requestPatch = 1;
     private bool _requested, _ready, _stop;
     private double _configuredWind = -1, _configuredDirX, _configuredDirZ, _configuredPatch;
 
@@ -73,12 +81,12 @@ internal sealed class OceanWaves : IDisposable
     public double ConfiguredWind => _configuredWind;
 
     /// <summary>Unresolved slope variance and resolved cut-off of the spectrum currently shown.</summary>
-    public double NyquistB => Math.PI * Size / (_requestPatch / OceanWaveField.CascadeRatio);
+    public double NyquistB => Math.PI * Size / (PatternPeriodB * _requestPatch);
 
     /// <summary>
     /// Main thread, once per frame: uploads the field computed for the previous request, and asks for the next
-    /// one at <paramref name="time"/> (s). The patch is <see cref="PatternPeriod"/> Mercator metres, i.e.
-    /// <c>PatternPeriod · cos(latitude)</c> ground metres, so the waves keep their real size at any latitude.
+    /// one at <paramref name="time"/> (s). A patch is its pattern period in Mercator metres, i.e. that × cos(latitude)
+    /// ground metres, so the waves keep their real size at any latitude.
     /// </summary>
     public void Update(double time, double wind10, double directionX, double directionZ, double latitudeDeg)
     {
@@ -96,7 +104,7 @@ internal sealed class OceanWaves : IDisposable
             _requestWind = wind10;
             _requestDirX = directionX;
             _requestDirZ = directionZ;
-            _requestPatch = PatternPeriod * Math.Max(0.05, Math.Cos(latitudeDeg * Math.PI / 180));
+            _requestPatch = Math.Max(0.05, Math.Cos(latitudeDeg * Math.PI / 180)); // ground metres per pattern metre
             _requested = true;
             Monitor.Pulse(_lock);
         }
@@ -120,7 +128,9 @@ internal sealed class OceanWaves : IDisposable
             double turn = dx * _configuredDirZ - dz * _configuredDirX;
             if (Math.Abs(wind - _configuredWind) > 0.25 || Math.Abs(turn) > 0.05 || Math.Abs(patch / _configuredPatch - 1) > 0.01)
             {
-                _field.Configure(wind, dx, dz, patch);
+                // The wind in each cascade's rotated texture frame (see PatternPeriodB).
+                _field.Configure(wind, (0.8 * dx + 0.6 * dz, -0.6 * dx + 0.8 * dz), PatternPeriod * patch,
+                    ((12 * dx + 5 * dz) / 13, (-5 * dx + 12 * dz) / 13), PatternPeriodB * patch);
                 (_configuredWind, _configuredDirX, _configuredDirZ, _configuredPatch) = (wind, dx, dz, patch);
             }
             _field.Update(time);
