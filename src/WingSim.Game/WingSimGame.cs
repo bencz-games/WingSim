@@ -55,6 +55,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private readonly RenderContext _render = new();
     private readonly Stopwatch _frameTimer = new();
     private readonly MainThreadWork _mainThread = new();
+    private int _uploadsThisFrame;
 
     private Mode _mode = Mode.Setup;
     private ModelRenderer _modelRenderer = null!;
@@ -122,7 +123,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     protected override void LoadContent()
     {
         // Rendering.
-        if (_options.UiScreenshot is not null)
+        var bb = GraphicsDevice.PresentationParameters;
+        if (_options.UiScreenshot is not null && (bb.BackBufferWidth != _options.Width || bb.BackBufferHeight != _options.Height))
             _offscreen = new RenderTarget2D(GraphicsDevice, _options.Width, _options.Height, false, SurfaceFormat.Color, DepthFormat.None);
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
@@ -219,9 +221,13 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         var keyboard = Keyboard.GetState();
         _input.Update(keyboard, _options.Automation ? -1 : _settings.Controls.Joystick);
 
-        _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
+        // The frame's GPU work point, before anything is drawn: background-load uploads and disposals, installs
+        // and world builds, thumbnail loads and read-backs. The device cache is reset at the end of Update so the
+        // draw passes rebind what they use (these steps bind GL objects behind MonoGame's state tracking).
+        _uploadsThisFrame = _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
         ProcessMenuCommands();
         PollBackgroundWork();
+        ProcessThumbnailReadback();
 
         switch (_mode)
         {
@@ -264,6 +270,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             if (_mode == Mode.Setup)
                 FrameMenuCamera();
         }
+        ResetDeviceBindings(); // after every GPU-touching step of the update (uploads, installs, cloud maps)
         base.Update(gameTime);
     }
 
@@ -314,9 +321,24 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
     private static readonly int TonemapperCount = Enum.GetValues<Tonemapper>().Length;
 
+    /// <summary>Forgets the device's cached buffer, texture and target bindings (see Update).</summary>
+    private void ResetDeviceBindings()
+    {
+        var device = GraphicsDevice;
+        device.SetRenderTarget(null);
+        device.SetVertexBuffer(null);
+        device.Indices = null;
+        for (int i = 0; i < 16; i++)
+        {
+            device.Textures[i] = null;
+            device.SamplerStates[i] = SamplerState.LinearClamp;
+        }
+    }
+
     /// <summary>
-    /// <c>--ui-screenshot</c> runs draw into an off-screen target of exactly <c>--size</c>: the window manager may
-    /// clamp the window to the desktop, and a 2560×1440 capture must not depend on the monitor.
+    /// <c>--ui-screenshot</c> runs whose window was clamped by the window manager (a 2560×1440 capture on a
+    /// 1080p desktop) draw into an off-screen target of exactly <c>--size</c>; otherwise they use the back buffer,
+    /// like a normal session.
     /// </summary>
     private RenderTarget2D? _offscreen;
 

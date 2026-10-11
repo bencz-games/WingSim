@@ -336,7 +336,8 @@ public sealed partial class WingSimGame
         }
         catch
         {
-            model?.Dispose();
+            if (model is { } m)
+                _mainThread.Run(m.Dispose);
             entity.Dispose();
             throw;
         }
@@ -571,7 +572,7 @@ public sealed partial class WingSimGame
             }
             catch
             {
-                loaded.Dispose();
+                _mainThread.Run(loaded.Dispose);
                 throw;
             }
         });
@@ -667,7 +668,7 @@ public sealed partial class WingSimGame
         {
             // A preview of another aircraft is still loading: let it finish and drop it.
             var stale = _previewTask;
-            _ = stale.ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.Dispose(); }, TaskScheduler.Default);
+            _ = stale.ContinueWith(t => { if (t.IsCompletedSuccessfully) _mainThread.Post(t.Result.Dispose); }, TaskScheduler.Default);
         }
         _previewTask = null;
         _previewTaskId = null;
@@ -719,7 +720,7 @@ public sealed partial class WingSimGame
             catch
             {
                 if (isNew)
-                    aircraft.Dispose();
+                    _mainThread.Run(aircraft.Dispose);
                 throw;
             }
         });
