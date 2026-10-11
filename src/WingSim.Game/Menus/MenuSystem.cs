@@ -153,7 +153,7 @@ public sealed class MenuSystem
         var size = b.Size;
         b.FillRect(new UiRect(0, 0, size.X, size.Y), UiTheme.Scrim);
         _ui.Block(new UiRect(0, 0, size.X, size.Y));
-        var r = new UiRect(size.X * 0.5f - 230, size.Y * 0.5f - 110, 460, 220);
+        var r = new UiRect(size.X * 0.5f - 230, size.Y * 0.5f - 95, 460, 190);
         _ui.Panel(r, UiTheme.PanelRadius, deep: true);
         b.Circle(new Vector2(r.X + 50, r.Y + 58), 22, UiTheme.Fade(UiTheme.Danger, 0.16f));
         b.Icon(Icons.Power, new Vector2(r.X + 50, r.Y + 58), 24, UiTheme.Danger);

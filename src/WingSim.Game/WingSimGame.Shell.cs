@@ -502,6 +502,9 @@ public sealed partial class WingSimGame : ISimulatorShell
 
     // ---- --ui-screenshot ---------------------------------------------------------------------------------------------
 
+    private readonly Stopwatch _shotWatch = new(), _loadWatch = new();
+    private double _longestLoadingFrame;
+
     private void PrepareUiScreenshot(string screen)
     {
         _menus.PrepareScreenshot(screen);
@@ -522,7 +525,7 @@ public sealed partial class WingSimGame : ISimulatorShell
             case 0:
                 if ((_aircraft is null || _previewTask is not null) && _aircraftError is null && _shotCounter < 12000)
                     return;
-                if (screen.StartsWith("pause", StringComparison.Ordinal))
+                if (screen.StartsWith("pause", StringComparison.Ordinal) || screen == "change-aircraft")
                 {
                     BeginFly();
                     _shotStage = 1;
@@ -538,6 +541,31 @@ public sealed partial class WingSimGame : ISimulatorShell
                     return;
                 OpenPauseMenu();
                 _menus.PrepareScreenshot(screen);
+                _shotStage = 2;
+                _shotCounter = 0;
+                if (screen == "change-aircraft")
+                {
+                    // In flight: pause, pick the next installed aircraft, load it behind the loading screen.
+                    var next = _aircraftList.Where(a => a.Flyable && a.Id != _setup.AircraftId).Select(a => a.Id).FirstOrDefault();
+                    if (next is not null)
+                        _setup.AircraftId = next;
+                    BeginFly();
+                    _shotStage = 3;
+                    _shotWatch.Restart();
+                    _loadWatch.Restart();
+                    _longestLoadingFrame = 0;
+                }
+                return;
+            case 3:
+                double frameMs = _shotWatch.Elapsed.TotalMilliseconds;
+                _shotWatch.Restart();
+                if (_mode == Mode.Loading)
+                {
+                    _longestLoadingFrame = Math.Max(_longestLoadingFrame, frameMs);
+                    return;
+                }
+                Console.WriteLine(FormattableString.Invariant(
+                    $"Aircraft change to {_setup.AircraftId}: loaded in {_loadWatch.Elapsed.TotalSeconds:0.0} s, longest frame while loading {_longestLoadingFrame:0} ms"));
                 _shotStage = 2;
                 _shotCounter = 0;
                 return;

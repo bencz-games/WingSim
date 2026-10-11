@@ -39,7 +39,7 @@ public sealed class CommandLineOptions
     [
         "setup-aircraft", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
         "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "settings-graphics",
-        "settings-controls", "settings-axes", "settings-units", "settings-interface", "quit",
+        "settings-controls", "settings-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
     ];
 
     /// <summary>

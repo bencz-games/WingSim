@@ -106,7 +106,7 @@ internal sealed class LocationPage
                 UiTheme.Small, UiTheme.TextMuted);
             return y + 110;
         }
-        _ui.Caption(new UiRect(r.X, y, r.W, 18), _ui.Text.Concat(_ui.Text.Number(_results.Count, "0"), " results"));
+        _ui.Caption(new UiRect(r.X, y, r.W, 18), _ui.Text.Concat(_ui.Text.Number(_results.Count, "0"), _results.Count == 1 ? " result" : " results"));
         y += 26;
         for (int i = 0; i < _results.Count; i++)
         {
