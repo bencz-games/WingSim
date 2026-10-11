@@ -45,9 +45,9 @@ WING_SURFACES = [
          hinge="le", positive="te_up"),
     dict(name="spoiler_R2", upper=[(-12.00, 22.03), (-15.00, 23.50), (-14.74, 24.12), (-11.68, 22.68)],
          hinge="le", positive="te_up"),
-    dict(name="spoiler_R3", upper=[(-6.03, 19.92), (-7.68, 20.40), (-7.48, 21.07), (-5.95, 20.60)],
-         hinge="le", positive="te_up"),
-    dict(name="spoiler_R4", upper=[(-4.47, 19.38), (-6.03, 19.92), (-5.95, 20.60), (-4.22, 20.06)],
+    # Inboard spoiler. (A second inboard plate region, outboard of this one, only ever caught a 4-triangle
+    # sliver whose "hinge" ran chordwise; it is left on the wing.)
+    dict(name="spoiler_R3", upper=[(-4.47, 19.38), (-6.03, 19.92), (-5.95, 20.60), (-4.22, 20.06)],
          hinge="le", positive="te_up"),
     # Trailing-edge surfaces.
     dict(name="aileron_R_out", region=te([(-15.30, 24.50), (-20.85, 27.05), (-20.85, 28.30), (-15.25, 25.75)]),
@@ -127,8 +127,19 @@ BOOM = dict(
 SIDE_OF_BODY = 2.05
 WING_BOX = Box((-23.0, 8.0, -2.6), (-SIDE_OF_BODY, 30.0, 1.8))
 WING_MATERIALS = {"wings"}
-TIP_STATION = 21.6
 RIG_SEGMENTS = 10
+
+# Span correction (common/planform.py). After scaling to the published length the source wing tips are at
+# |x| = 22.213 (span 44.43 m) while the fuselage, the chords and the planform area match the published data:
+# the trapezoidal reference area measured on the source is 252 m² against 226.0 m² (2,433 ft², USAF fact
+# sheet) and the span 11 % too long, i.e. a span-only error. Mapping |x| outboard of the side of body by
+# K = (19.94 - 2.05) / (22.213 - 2.05) = 0.8873 gives span 39.88 m, area 226 m², c/4 sweep 36° (pub. 35°)
+# and dihedral 7.0° (pub. 7°). Engines (with pylons) and the main gear are moved rigidly with the wing point
+# they hang from (no oval nacelles or wheels). Region coordinates in this file are measured BEFORE the
+# correction; everything stage 3 and the package read is after it.
+SOURCE_SEMISPAN = 22.213
+SPAN_FACTOR = (0.5 * WING_SPAN - SIDE_OF_BODY) / (SOURCE_SEMISPAN - SIDE_OF_BODY)
+TIP_STATION = SIDE_OF_BODY + (21.6 - SIDE_OF_BODY) * SPAN_FACTOR   # rig: last regular bone (source 21.6)
 
 TWO_SIDED = ()  # materials stay double-sided (the source relies on it); nothing to duplicate
 
