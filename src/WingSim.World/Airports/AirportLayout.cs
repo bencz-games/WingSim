@@ -55,6 +55,9 @@ public sealed record RunwayEnd(
     /// <summary>PAPI units: 4 (PAPI) or 2 (APAPI, short runways).</summary>
     public int PapiUnits { get; init; } = 4;
 
+    /// <summary>Threshold crossing height of the approach path (ILS reference datum, PAPI eye height), m (ICAO: 15 m = 50 ft).</summary>
+    public double ThresholdCrossingHeight { get; init; } = 15;
+
     /// <summary>Take-offs are made in this direction (one-way runways: false on the landing-only end).</summary>
     public bool Departures { get; init; } = true;
 

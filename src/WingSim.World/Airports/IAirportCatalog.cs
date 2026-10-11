@@ -64,6 +64,9 @@ public sealed record RunwayEndInfo(string Designator, GeodeticPosition Threshold
     /// <summary>Heading in degrees true, 0–360.</summary>
     public double HeadingDeg => (Heading * 180 / Math.PI % 360 + 360) % 360;
 
+    /// <summary>Threshold crossing height of the approach path, m (ICAO default 15 m = 50 ft).</summary>
+    public double ThresholdCrossingHeight { get; init; } = 15;
+
     /// <summary>Take-offs are made in this direction (false on the landing-only end of a one-way runway, e.g. Lukla 06).</summary>
     public bool Departures { get; init; } = true;
 
