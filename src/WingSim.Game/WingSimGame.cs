@@ -721,7 +721,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                     $"Terrain: {terrainStats.DrawnTiles} tiles, {terrainStats.DrawCalls} draws, {terrainStats.Triangles / 1000} k triangles, finest L{terrainStats.FinestLevelDrawn}, CPU {terrainStats.CpuMilliseconds:0.00} ms, {terrainStats.AllocatedBytes} B allocated"));
             if (_gameWorld.Globe is { } layeredStats && _gameWorld.Layers is { } layers) // W2
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"Layers: {layeredStats.LayeredTiles} tiles layered, {layers.ImageryCount} imagery + {layers.SurfaceCount} surface textures ({layers.GpuBytes >> 20} MB, {(layers.CompressedImagery ? "BC1" : "RGBA8")})"));
+                    $"Layers: {layeredStats.LayeredTiles} tiles layered, {layers.ImageryCount} imagery + {layers.SurfaceCount} surface textures ({layers.GpuBytes >> 20} MB, {(layers.CompressedImagery ? "BC1" : "RGBA8")}), imagery {layers.ResidentLevels()}"));
             if (_frameStats is { } stats)
                 Console.WriteLine(FrameStatistics(stats));
             if (_options.ScreenshotPath is { } path)

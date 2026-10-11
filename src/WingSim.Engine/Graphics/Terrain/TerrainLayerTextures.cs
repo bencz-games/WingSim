@@ -97,6 +97,18 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         }
     }
 
+    /// <summary>Diagnostics (failed tiles).</summary>
+    public Action<string>? Log { get; set; }
+
+    /// <summary>Resident imagery tiles per level (diagnostics).</summary>
+    public string ResidentLevels()
+    {
+        var counts = new int[TileId.MaxLevel + 1];
+        foreach (var id in _resident[0].Keys)
+            counts[id.Level]++;
+        return string.Join(' ', counts.Select((c, l) => c > 0 ? $"L{l}:{c}" : "").Where(x => x.Length > 0));
+    }
+
     /// <summary>True when imagery is uploaded as BC1 (S3TC available), false for RGBA8.</summary>
     public bool CompressedImagery => _dxt;
 
@@ -332,8 +344,9 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
             {
                 prepared = job.Kind == Kind.Imagery ? PrepareImagery(job.Id) : PrepareSurface(job.Id);
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException or ArgumentException)
             {
+                Log?.Invoke($"Terrain layers: {job.Kind} {job.Id} failed: {e.Message}");
                 prepared = null;
             }
             if (prepared is null)

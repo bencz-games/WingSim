@@ -294,16 +294,29 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     float4 surface = tex2D(SurfaceSampler, ClampToTexture(uvS, fS, 512.0));
     float2 detailUv = i.World.xy / 3.2;
     NoTile t = MakeNoTile(detailUv, Noise4(i.World.xy / 32.0).z, ddx(detailUv), ddy(detailUv));
+    float2 midUv = i.World.xy / 41.0;   // the same photos at ~13× scale: texture between 100 m and 3 km
+    NoTile tm = MakeNoTile(midUv, Noise4(i.World.xy / 512.0).w, ddx(midUv), ddy(midUv));
     float4 p0 = TerrainParam(0.0);
     float4 p2 = TerrainParam(2.0);
     float2 waveUv = i.World.xy * p2.x;
     float2 waveDx = ddx(waveUv), waveDy = ddy(waveUv);
 
-    // Land class at the nearest texel centre of the surface layer (classes do not blend).
+    // Land class of the four nearest texels of the surface layer; their materials blend bilinearly (a class
+    // read at one texel would step the roughness and detail at every 19 m class boundary).
     float hasSurface = i.Info.y < 5000.0 ? 1.0 : 0.0;
-    float2 centre = (floor(saturate(uvS) * 512.0) + 0.5) / 512.0;
-    float landClass = floor(tex2Dlod(SurfaceSampler, float4(centre, 0, 0)).g * 12.75 + 0.5);
-    float4 material = TerrainParam(8.0 + landClass);   // roughness, detail kind, detail strength, macro variation
+    float2 st = saturate(uvS) * 512.0 - 0.5;
+    float2 sf = frac(st);
+    float2 s0 = (floor(st) + 0.5) / 512.0;
+    float4 classes = floor(float4(tex2Dlod(SurfaceSampler, float4(s0, 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + float2(1.0 / 512.0, 0), 0, 0)).g,
+                                  tex2Dlod(SurfaceSampler, float4(s0 + float2(0, 1.0 / 512.0), 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + 1.0 / 512.0, 0, 0)).g) * 12.75 + 0.5);
+    float4 bw = float4((1.0 - sf.x) * (1.0 - sf.y), sf.x * (1.0 - sf.y), (1.0 - sf.x) * sf.y, sf.x * sf.y);
+    float4 m00 = TerrainParam(8.0 + classes.x), m10 = TerrainParam(8.0 + classes.y), m01 = TerrainParam(8.0 + classes.z), m11 = TerrainParam(8.0 + classes.w);
+    float4 material = m00 * bw.x + m10 * bw.y + m01 * bw.z + m11 * bw.w;   // roughness, (kind), detail strength, macro variation
+    float4 kinds = float4(m00.y, m10.y, m01.y, m11.y);
+    float grassWeight = dot(bw, step(kinds, 0.5));
+    float soilWeight = dot(bw, step(abs(kinds - 1.0), 0.5));
+    float canopyWeight = dot(bw, step(abs(kinds - 2.0), 0.5));
+    float landClass = classes.x;
 
     // Water: the shore from the signed distance (sub-texel), anti-aliased over the pixel footprint; without a
     // surface layer, the elevation tile's bathymetry.
@@ -316,21 +329,35 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     float ao = 1.0;
     float4 nz = Noise4(i.World.xy / 24.0);
     float3 albedo = imagery * (1.0 + material.w * (nz.x + nz.y - 1.0) * (1.0 - smoothstep(1500.0, 4000.0, dist)));
-    float near = 1.0 - smoothstep(800.0, 2200.0, dist);
+    // Photo detail by land class in two octaves: 3.2 m (relief, AO) within ~400 m, ~40 m (brightness only)
+    // from ~100 m to ~3 km, where the 10 m imagery alone would look soft.
+    float near = 1.0 - smoothstep(150.0, 450.0, dist);
+    float mid = smoothstep(40.0, 160.0, dist) * (1.0 - smoothstep(1800.0, 3500.0, dist));
     [branch]
-    if (near > 0.0 && water < 1.0)
+    if ((near > 0.0 || mid > 0.0) && water < 1.0)
     {
-        float strength = material.z * near;
+        float strength = material.z;
+        float3 none = ng;
+        float noAo = 1.0;
         [branch]
-        if (material.y < 0.5)
-            albedo *= DetailRatio(DetailGrassSampler, t, n, ao, ng, strength);
-        else if (material.y < 1.5)
-            albedo *= DetailRatio(DetailSoilSampler, t, n, ao, ng, strength);
-        else if (material.y < 2.5)
+        if (grassWeight > 0.0)
+        {
+            albedo *= DetailRatio(DetailGrassSampler, t, n, ao, ng, strength * grassWeight * near);
+            albedo *= DetailRatio(DetailGrassSampler, tm, none, noAo, ng, 0.8 * strength * grassWeight * mid);
+        }
+        [branch]
+        if (soilWeight > 0.0)
+        {
+            albedo *= DetailRatio(DetailSoilSampler, t, n, ao, ng, strength * soilWeight * near);
+            albedo *= DetailRatio(DetailSoilSampler, tm, none, noAo, ng, 0.8 * strength * soilWeight * mid);
+        }
+        [branch]
+        if (canopyWeight > 0.0)
         {
             // Canopy: crowns of a few metres in light and shade.
-            albedo *= 0.7 + 0.6 * Noise4(i.World.xy / 5.0).w * near + 0.3 * (1.0 - near);
-            ao = lerp(1.0, 0.85, near);
+            float crowns = 0.7 + 0.6 * Noise4(i.World.xy / 5.0).w;
+            albedo *= lerp(1.0, crowns, canopyWeight * max(near, 0.5 * mid));
+            ao = lerp(ao, 0.85, canopyWeight * near);
         }
     }
     float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * Noise4(i.World.xy / 2.0).y, max(edge, 0.0));

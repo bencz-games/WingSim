@@ -144,7 +144,7 @@ public sealed class GameWorld : IDisposable
         {
             _globe = new GlobeTerrainRenderer(device, loadEffect("Terrain"), loadTexture, cache, space, Layout);
             if (layers && DataDirectory is { } data)
-                _globe.Layers = _layers = new TerrainLayerTextures(device, data, loadTexture);
+                _globe.Layers = _layers = new TerrainLayerTextures(device, data, loadTexture) { Log = Console.WriteLine };
         }
         else
             _flat = new TerrainRenderer(device, loadEffect("Ground"), loadTexture, Layout, space.ToRender(Layout.Frame.OriginEcef));
