@@ -593,8 +593,12 @@ public sealed partial class WingSimGame
                 // approach set-up (flaps, gear down) at its approach speed — trimmed hands-off.
                 var a = conditions?.Approach ?? new ApproachStart();
                 double distance = (_options.Automation ? a.DistanceNm : setup.ApproachDistanceNm) * Units.NauticalMilesToMeters;
+                // The runway's published path (airport package, else the layout's ILS/PAPI angle, 3° by default)
+                // and threshold crossing height, started no farther out than the terrain allows.
                 double gamma = (setup.GlidePathDeg ?? runway.GlideSlopeDeg ?? a.GlidePathDeg) * Math.PI / 180;
-                var p = airports.OnCentreline(-distance, ThresholdCrossingHeight + Math.Tan(gamma) * distance);
+                double tch = runway.ThresholdCrossingHeight;
+                distance = ClearApproachDistance(airports, gamma, tch, distance);
+                var p = airports.OnCentreline(-distance, tch + Math.Tan(gamma) * distance);
                 Report(aircraft.PlaceInAir(p, heading, TrimSpeed.Kcas(a.Kcas), -gamma, gearDown: true));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
                 break;
@@ -628,8 +632,32 @@ public sealed partial class WingSimGame
         ApplyStartState(aircraft, setup.Start);
     }
 
-    /// <summary>Threshold crossing height of the approach start, m (ICAO: 50 ft).</summary>
-    private const double ThresholdCrossingHeight = 15;
+    /// <summary>
+    /// The approach start distance (m) along the extended centre line, at most <paramref name="requested"/>, at which
+    /// the path (<paramref name="gamma"/>, crossing the threshold at <paramref name="tch"/>) keeps clear of the
+    /// terrain all the way in: at least 10 m + 5 % of the distance (150 m beyond 2.8 km; roughly the PANS-OPS
+    /// visual-segment surface). Where the ground rises into the path (Lukla's valley sides beyond ~3 NM on its
+    /// 4° visual approach) the start moves in to 1 km short of the first conflict, never closer than 1 NM.
+    /// </summary>
+    private double ClearApproachDistance(AirportSession airports, double gamma, double tch, double requested)
+    {
+        const double step = 100, minimum = 1852;
+        for (double d = step; d <= requested + 1e-6; d += step)
+        {
+            var p = airports.OnCentreline(-d, tch + Math.Tan(gamma) * d);
+            _gameWorld.EnsureTerrain(p);
+            double ground = _gameWorld.Ground.Query(Wgs84.GeodeticToEcef(p)).GroundElevation;
+            double clearance = p.Height - ground;
+            if (clearance < Math.Min(150, 10 + 0.05 * d))
+            {
+                double start = Math.Max(minimum, d - 1000);
+                Console.WriteLine(FormattableString.Invariant(
+                    $"Approach: terrain {clearance:0} m below the {gamma * 180 / Math.PI:0.0}° path at {d / 1852:0.0} NM: starting at {Math.Min(start, requested) / 1852:0.0} NM"));
+                return Math.Min(start, requested);
+            }
+        }
+        return requested;
+    }
 
     /// <summary>CG position that puts this aircraft's nose 2 m short of a stand's stop point.</summary>
     private static GeodeticPosition NoseAt(AircraftEntity aircraft, GeodeticPosition stop, double heading)

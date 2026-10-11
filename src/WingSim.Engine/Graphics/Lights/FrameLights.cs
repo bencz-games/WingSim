@@ -38,6 +38,12 @@ public struct LocalLight
     /// with dot(n, p) + w &lt; 0 receive nothing. (0, 0, 0, 1) = no plane.
     /// </summary>
     public Vector4 ClipPlane { get; set; }
+
+    /// <summary>
+    /// An apron floodlight: it shades everything except the pavement, which carries the illuminance of every
+    /// mast of its airport per vertex (Pavement.fx). The budget lists these lights last.
+    /// </summary>
+    public bool Floodlight { get; set; }
 }
 
 /// <summary>

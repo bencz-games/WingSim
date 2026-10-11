@@ -144,9 +144,12 @@ public sealed class PavementRenderer : IDisposable
         _planToRenderX?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
         _planToRenderY?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
         _planToRenderZ?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
-        // rgb: Lambertian radiance per lux of floodlight illuminance (colour · on · PreExposure / π); a: wetness.
+        // rgb: Lambertian radiance per lux of floodlight illuminance (colour · on · PreExposure / π); a: wetness
+        // (0–1) + 2 × the local lights the pavement evaluates (the floodlights, listed last, are its vertex term).
         var flood = FloodColour * (Floodlights * ctx.PreExposure / MathF.PI);
-        _lighting?.SetValue(new Vector4(flood, Math.Max(Wetness, (float)airport.Airport.Condition.Wetness)));
+        float wetness = Math.Min(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness), 1);
+        int localLights = ctx.Lighting?.LocalLightCountExceptFloodlights ?? 0;
+        _lighting?.SetValue(new Vector4(flood, wetness + 2 * localLights));
         _atlas?.SetValue(airport.MarkingAtlas);
         _atlasBlocks?.SetValue((float)Math.Max(2, airport.Airport.Layout.Runways.Count * 2));
         _device.SetVertexBuffer(airport.PavementVertices);

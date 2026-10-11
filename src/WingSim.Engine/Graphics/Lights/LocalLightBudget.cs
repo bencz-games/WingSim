@@ -49,4 +49,26 @@ public static class LocalLightBudget
         }
         return count;
     }
+
+    /// <summary>
+    /// Copies <paramref name="ranked"/> into <paramref name="ordered"/> with the apron floodlights moved to the end
+    /// (each group keeping its rank order) and returns how many lights precede them: the pavement evaluates only
+    /// those, as it carries the floodlights' illuminance per vertex.
+    /// </summary>
+    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered)
+    {
+        int lead = 0;
+        foreach (int i in ranked)
+        {
+            if (!lights[i].Floodlight)
+                ordered[lead++] = i;
+        }
+        int next = lead;
+        foreach (int i in ranked)
+        {
+            if (lights[i].Floodlight)
+                ordered[next++] = i;
+        }
+        return lead;
+    }
 }

@@ -452,6 +452,24 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   metal nos hangares, cerâmica nas casas). A malha leva coordenadas em metros (u ao longo do perímetro,
   v = −altura), então os pavimentos ficam nivelados em volta do prédio.
 
+### Aproximação, concordâncias e pátio à noite
+
+- **Largada em aproximação**: usa a rampa publicada da cabeceira (pacote, senão a do layout: ILS/PAPI,
+  3° por padrão) e a altura de cruzamento da cabeceira (pacote `thresholdCrossingHeightFt`, senão 50 ft).
+  A distância pedida é reduzida se o relevo subir na rampa: livre de 10 m + 5 % da distância (150 m além de
+  2,8 km) até a cabeceira, começando 1 km antes do primeiro conflito, nunca a menos de 1 NM. Em Lukla
+  (4°, vale do Dudh Koshi) a largada fica a 2,2 NM (`w3-vnlk-approach-4deg.jpg`).
+- **Concordâncias**: os ramos de cada junção agora são medidos nas linhas centrais já arredondadas, e o
+  comprimento de tangência fica limitado ao trecho reto (até 0,25 m do primeiro segmento). Concordâncias com
+  taxiways de grama ou cascalho não são mais asfaltadas. Lados de concordância sobre grama: SBGR 1 655 → 0,
+  KJFK 1 021 → 0, SBSP 688 → 0, LOWI 106 → 0, EGLL 6 561 → 10 amostras (a 0,3 m do lado).
+- **Luz de pátio em tudo**: os mastros a até 3 km da câmera entram nas luzes locais do quadro
+  (`AirportScenery.AddFloodlights`, lobo exponencial ajustado ao "batwing", mesmo fluxo), então iluminam
+  aeronaves, prédios e a grama; o orçamento de 12 luzes põe os mastros por último e o pavimento só avalia as
+  anteriores (o seu termo por vértice já tem todos os mastros). A medição de exposição dá um décimo do peso
+  aos texels mais escuros que um céu sem lua (≈ 10⁻³ cd/m²): o céu negro segurava a média do pátio
+  iluminado quatro stops abaixo. O pátio sai com EV 2,9 sem `--exposure` (`w3-sbgr-night-apron-auto.jpg`).
+
 ### Limitações conhecidas
 
 - O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,

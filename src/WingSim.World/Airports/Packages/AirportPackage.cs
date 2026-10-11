@@ -116,6 +116,9 @@ public sealed record RunwayEndPackage
     public double? DisplacedThresholdM { get; init; }
     public bool? TouchdownZoneLights { get; init; }
 
+    /// <summary>Threshold crossing height of the published approach path, ft (default 50 ft).</summary>
+    public double? ThresholdCrossingHeightFt { get; init; }
+
     /// <summary>Take-offs are made in this direction (false on one-way runways: Lukla 06 is landing only).</summary>
     public bool? Takeoff { get; init; }
 

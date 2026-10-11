@@ -59,6 +59,10 @@ float4 PS_LogLuminance(PostVSOut i) : COLOR0
     float adapted = tex2Dlod(PreviousSampler, float4(0.5, 0.5, 0, 0)).r;   // EV100 of the last frame
     float knee = adapted - 3.0 + lerp(NightHighlightStops, 64.0, saturate(adapted / 4.0));
     float logL = log2(max(L, 1e-6)); // not 1e-7: MojoShader would write it as 0.0 (log2(0) = −inf)
+    // Texels darker than a moonless sky (≈ 10⁻³ cd/m², log2 −10) count a tenth, rising to full weight at
+    // 0.016 cd/m²: a black sky holds no detail to adapt to, and filling half the frame it held the mean of a
+    // floodlit apron (≈ 3 cd/m²) four stops down and blew the apron out. An all-dark scene keeps its mean.
+    w *= lerp(0.1, 1.0, saturate((logL + 10.0) / 4.0));
     logL = logL > knee ? knee + (logL - knee) * NightHighlightSlope : logL;
     return float4(w * logL, w, 0.0, 1.0);
 }
