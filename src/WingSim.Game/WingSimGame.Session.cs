@@ -87,9 +87,6 @@ public sealed partial class WingSimGame
 
     // Weather and time transitions.
     private WeatherScenario _weatherApplied = WeatherScenario.Standard;
-    private WeatherScenario _weatherFrom = WeatherScenario.Standard;
-    private double _weatherT = 1, _weatherApplyTimer;
-    private bool _weatherDirty;
     private string _cloudKey = "";
     private bool _useCliClouds;
     private DateTime _timeFrom, _timeTarget;
@@ -226,7 +223,6 @@ public sealed partial class WingSimGame
             }
         }
         _weatherApplied = _setup.Weather;
-        _weatherFrom = _setup.Weather;
     }
 
     /// <summary>Runway designators and stand names compared as pilots say them: case and leading zeros ignored ("9" = "09").</summary>
@@ -387,7 +383,7 @@ public sealed partial class WingSimGame
         if (_clouds is not null)
             _clouds.GroundAltitude = (float)world.FieldElevation;
         _cloudKey = "";
-        UpdateClouds(_weatherApplied, force: true);
+        ResetWeather(world);
         ApplyVisibility(_weatherApplied);
         _frame?.InvalidateHistory();
     }
@@ -407,6 +403,7 @@ public sealed partial class WingSimGame
         _scenery?.Replace(); // every airport's plan → render matrix
         if (_clouds is not null)
             _clouds.WeatherOrigin -= new Vec3d(shift.X, 0, shift.Z); // the cloud field stays on the ground
+        _trails?.Shift(shift); // contrails and smoke stay where they were left
         _frame.InvalidateHistory();
     }
 
@@ -820,8 +817,6 @@ public sealed partial class WingSimGame
             if (_clouds is not null && result.Clouds is not null)
                 _clouds.Layers = result.Clouds;
             _weatherApplied = _setup.Weather;
-            _weatherFrom = _setup.Weather;
-            _weatherT = 1;
             _timeT = 1;
             _utc = _setup.Utc;
             _paused = false;
@@ -915,11 +910,12 @@ public sealed partial class WingSimGame
 
     // ---- Weather ---------------------------------------------------------------------------------------------------
 
+    /// <summary>The aircraft flies in the session's one weather state (WingSimGame.Weather.cs).</summary>
     private void ApplyWeatherToEntity(AircraftEntity entity, double? fieldElevation = null)
     {
-        if (_useCliClouds)
-            return; // historic automation: standard atmosphere, calm
-        _weatherApplied.Apply(entity.FlightModel.Weather, fieldElevation ?? _gameWorld.FieldElevation);
+        _ = fieldElevation; // the weather state is laid out over the world it was created for
+        if (_weather is not null)
+            entity.FlightModel.Weather = _weather.System;
     }
 
     /// <summary>
@@ -929,10 +925,9 @@ public sealed partial class WingSimGame
     /// </summary>
     private void ApplyVisibility(WeatherScenario scenario)
     {
+        _ = scenario; // the weather's haze drives it every frame (ApplyWeatherVisuals)
         if (_options.VisibilityKm is { } km)
             _skyLighting.VisibilityM = km * 1000;
-        else if (!_useCliClouds)
-            _skyLighting.VisibilityM = scenario.VisibilityM;
     }
 
     private CloudLayers? BuildCloudLayers(WeatherScenario scenario, double elevation)
@@ -967,44 +962,16 @@ public sealed partial class WingSimGame
     private void OnWeatherEdited()
     {
         _useCliClouds = false;
-        if (_mode == Mode.Setup)
-        {
-            _weatherApplied = _setup.Weather;
-            _weatherFrom = _setup.Weather;
-            _weatherT = 1;
-            _weatherDirty = true;
-        }
-        else
-        {
-            _weatherFrom = _weatherApplied;
-            _weatherT = 0;
-            UpdateClouds(_setup.Weather);
-        }
+        _weatherApplied = _setup.Weather;
+        ApplyWeatherScenario(_setup.Weather, _mode == Mode.Setup ? 0 : InFlightWeatherTransition);
     }
 
+    /// <summary>Weather transitions run in the weather director (WingSimGame.Weather.cs), in simulation time.</summary>
     private void UpdateWeatherTransition(double dt)
     {
-        _weatherApplyTimer -= dt;
-        if (_weatherT < 1)
-        {
-            _weatherT = Math.Min(1, _weatherT + dt / WeatherBlendSeconds);
-            double s = _weatherT * _weatherT * (3 - 2 * _weatherT);
-            _weatherApplied = _weatherFrom.Blend(_setup.Weather, s);
-            _weatherDirty = true;
-        }
-        if (_weatherDirty && (_weatherApplyTimer <= 0 || _weatherT >= 1))
-        {
-            _weatherDirty = false;
-            _weatherApplyTimer = 0.2;
-            if (_aircraft is not null && _mode != Mode.Loading)
-                ApplyWeatherToEntity(_aircraft);
-            UpdateClouds(_weatherApplied);
-            ApplyVisibility(_weatherApplied);
-        }
+        _ = dt;
+        UpdateWeather();
     }
-
-    /// <summary>Seconds over which a weather change made in flight blends in.</summary>
-    private const double WeatherBlendSeconds = 6;
 
     // ---- Time ----------------------------------------------------------------------------------------------------------
 

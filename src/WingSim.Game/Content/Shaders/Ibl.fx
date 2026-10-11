@@ -10,6 +10,14 @@ float3 EnvGround;        // radiance of the lit ground seen from above (GroundAm
 float EnvProbeHeight;    // height of the probe above the ground, m
 float EnvRoughness;      // perceptual roughness of the level being prefiltered
 float EnvSourceSize;     // texels across the octahedral source (mip 0)
+float4 Overcast;         // rgb: overcast zenith radiance (pre-exposed), w: share of the sky it covers (RenderContext.Overcast)
+
+// The sky under the weather's cloud cover: the clear-sky tables blended towards a CIE overcast sky.
+float3 SkyUnderClouds(float3 d)
+{
+    float3 overcast = Overcast.rgb * (1.0 + 2.0 * saturate(d.y)) / 3.0;
+    return lerp(SkySample(d), overcast, Overcast.w);
+}
 
 texture EnvSource;
 sampler EnvSourceSampler = sampler_state
@@ -43,13 +51,13 @@ VSOut VS_FullScreen(VSIn i)
 float3 EnvRadiance(float3 d)
 {
     if (d.y >= 0.0)
-        return SkySample(d);
+        return SkyUnderClouds(d);
     float dist = min(max(EnvProbeHeight, 0.5) / max(-d.y, 1e-4), 1e6);
     float k = FogDensity * exp(-max(CameraAltitude, 0.0) / FogHeight);
     float dy = d.y * dist / FogHeight;
     float opticalDepth = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
     float t = exp(-opticalDepth);
-    float3 haze = SkySample(normalize(float3(d.x, max(d.y, -0.02), d.z)));
+    float3 haze = SkyUnderClouds(normalize(float3(d.x, max(d.y, -0.02), d.z)));
     return EnvGround * t + haze * (1.0 - t);
 }
 

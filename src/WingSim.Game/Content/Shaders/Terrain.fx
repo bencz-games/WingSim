@@ -42,6 +42,18 @@ float2 AirportMapUv(float2 relXz)
 // pixels beyond it skip the light loop (GlobeTerrainRenderer.PrepareLightReach).
 float4 LocalLightReach;
 
+// ---- Per-frame scalars, packed: ps_3_0 has 224 float4 constant registers and a lone float takes a whole one
+// (this shader sits at the limit). Declared before the material include, which reads WeatherSnowCover.
+//  x  TerrainCameraAltitude: camera height above the ellipsoid, m.
+//  y  TerrainCurvature: curvature drop per squared horizontal distance, 1 / (2 R) with R = 6 371 km, 1/m. A
+//     uniform, not a literal: 0.5 / R = 7.8e-8 reached the GLSL as 0.0 (MojoShader writes six decimals),
+//     which flattened the Earth for the haze and the material height.
+//  z  WeatherSnowCover: lying snow from the weather, 0..1 (AtmosphericMedium.SnowCover).
+float4 TerrainParams;
+#define TerrainCameraAltitude TerrainParams.x
+#define TerrainCurvature TerrainParams.y
+#define WeatherSnowCover TerrainParams.z
+
 #include "GroundCover.fxh"
 #include "TerrainMaterial.fxh"
 
@@ -51,13 +63,6 @@ float2 MorphRange;         // morph start distance (m), 1 / morph length
 float4 PatternOrigin;      // pattern coordinates of the tile's north-west corner: detail xy, macro zw (wrapped)
 float2 PatternExtent;      // pattern metres across the tile (east, south)
 
-// ---- Per frame (pixel shader) ---------------------------------------------------------------------
-float TerrainCameraAltitude;   // camera height above the ellipsoid, m
-
-// Curvature drop per squared horizontal distance, 1 / (2 R) with R = 6 371 km, 1/m; set once by
-// GlobeTerrainRenderer. A uniform, not a literal: 0.5 / R = 7.8e-8 reached the GLSL as 0.0 (MojoShader writes
-// six decimals), which flattened the Earth for the haze and the material height.
-float TerrainCurvature;
 
 struct GlobeVSIn
 {

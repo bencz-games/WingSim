@@ -185,7 +185,6 @@ public sealed partial class WingSimGame : ISimulatorShell
             {
                 _mode = Mode.Setup;
                 _setup.Utc = _utc;
-                _weatherT = 1;
                 _menus.Show(MenuScreen.Setup);
                 if (_aircraft is not null && _aircraft.Package.Id == _setup.AircraftId)
                     PlaceForPreview(_aircraft, _gameWorld);
@@ -319,7 +318,9 @@ public sealed partial class WingSimGame : ISimulatorShell
     IReadOnlyList<AircraftEntry> ISimulatorShell.Aircraft => _aircraftList;
     IReadOnlyList<WeatherPreset> ISimulatorShell.WeatherPresets => _weatherPresets;
     IAirportCatalog ISimulatorShell.Airports => _airports;
-    IRealWeatherSource? ISimulatorShell.RealWeather => null; // the weather workstream provides the METAR source
+    IRealWeatherSource? ISimulatorShell.RealWeather => RealWeatherSource;
+
+    string? ISimulatorShell.AppliedMetar => AppliedMetar;
     InputFrame ISimulatorShell.Input => _input;
     InputBindings ISimulatorShell.Bindings => _bindings;
     IReadOnlyList<DisplayResolution> ISimulatorShell.Resolutions => _resolutions;

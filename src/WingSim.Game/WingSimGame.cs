@@ -136,6 +136,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _airportLighting = _options.AirportLighting;
         CreateCloudRenderer();
+        CreateWeatherRenderers();
         ApplyGraphicsSettings(initial: true);
 
         // Input.
@@ -211,6 +212,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _frame.Dispose();
         _modelRenderer.Dispose();
         _clouds?.Dispose();
+        DisposeWeather();
         _colorChecker?.Dispose();
         _offscreen?.Dispose();
         _frame.Profiler?.Dispose();
@@ -269,6 +271,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             _aircraft.Frame(_mode == Mode.Flying ? dt : 0);
             UpdateAnchor();
             UpdatePose();
+            UpdateTrails(dt);
             _animator?.Apply(running ? dt : 0);
             _instance!.UpdateTransforms();
         }
@@ -473,6 +476,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             _colorChecker?.ApplyCamera(_render);
             _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
             _skyLighting.Update(_render, _utc, _space);
+            ApplyWeatherVisuals();
             if (_colorChecker is not null)
                 _frame.Settings.FixedEv100 = ColorCheckerScene.IncidentEv(_render);
 
@@ -581,6 +585,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
             if (_frame.Profiler is { } gpu)
                 Console.WriteLine(gpu.Report());
+            Console.WriteLine(WeatherReport());
             if (_gameWorld.Globe is { } terrainStats) // W1
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Terrain: {terrainStats.DrawnTiles} tiles, {terrainStats.DrawCalls} draws, {terrainStats.Triangles / 1000} k triangles, finest L{terrainStats.FinestLevelDrawn}, CPU {terrainStats.CpuMilliseconds:0.00} ms, {terrainStats.AllocatedBytes} B allocated"));
@@ -630,7 +635,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             wet = Math.Max(wet, (float)Math.Clamp(0.5 + bus[depth] / 6.0, 0, 1)); // 3 mm = standing water
         if (bus.TryResolve("runway.rwycc", out var rwycc) && bus[rwycc] < 6)
             wet = Math.Max(wet, 0.5f);
-        return wet;
+        return Math.Max(wet, (float)(_weather?.Snapshot.Medium.SurfaceWetness ?? 0)); // rain, melting snow, fog drip
     }
 
     private static float WetnessOf(RunwayContaminant contaminant) => contaminant switch

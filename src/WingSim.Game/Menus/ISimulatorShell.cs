@@ -51,6 +51,9 @@ public interface ISimulatorShell
     IReadOnlyList<WeatherPreset> WeatherPresets { get; }
     IAirportCatalog Airports { get; }
     IRealWeatherSource? RealWeather { get; }
+
+    /// <summary>The METAR the weather in force was decoded from when real weather is on, else null.</summary>
+    string? AppliedMetar { get; }
     InputFrame Input { get; }
     InputBindings Bindings { get; }
     IReadOnlyList<DisplayResolution> Resolutions { get; }

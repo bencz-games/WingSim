@@ -90,6 +90,17 @@ public interface IVolumetricRenderer
 }
 
 /// <summary>
+/// Something drawn over the resolved HDR scene after anti-aliasing, unjittered (precipitation particles,
+/// smoke, windscreen rain): soft or fast-moving effects that must not enter the TAA history. The target is
+/// bound; <paramref name="linearDepth"/> (view depth, m, clouds included) is for manual depth tests.
+/// </summary>
+public interface ISceneOverlay
+{
+    /// <summary>Draws into the bound <paramref name="target"/> (pre-exposed radiance).</summary>
+    void Draw(RenderContext ctx, RenderTarget2D target, Texture2D linearDepth, float dt);
+}
+
+/// <summary>
 /// The frame graph. Every pass renders into the HDR scene in photometric units with pre-exposure; the
 /// only display transform is the final post pass:
 /// <code>
@@ -99,9 +110,11 @@ public interface IVolumetricRenderer
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
 ///   Motion (TAA) MRT +motion       screen motion of moving objects          (IFrameScene.DrawMotionVectors)
 /// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
+///   Atmosphere   hook              fog, precipitation, god rays, light beams (IVolumetricRenderer, after the clouds)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
 /// 6 TAA resolve  history + resolved HDR (TAA only)                          (TemporalAntiAliasing)
 /// 7 Light sources additive         lamp sprites, unjittered, depth-tested   (LightSpriteRenderer, FrameLights)
+///   Overlays     weather particles, smoke, windscreen rain, unjittered      (ISceneOverlay)
 ///   Lens flare   visibility 1×1 + glare/ghost sprites                       (LensFlare)
 /// 8 Render scale HDR resample to the output size (scale ≠ 1)                (HdrResampler)
 /// 9 Post         bloom → GPU exposure → [CAS] tonemap/WB/sRGB/dither → FXAA|SMAA → back buffer (PostProcessor)
@@ -157,6 +170,12 @@ public sealed class FrameRenderer : IDisposable
 
     /// <summary>Volumetric cloud renderer hook (null = clear sky).</summary>
     public IVolumetricRenderer? Volumetrics { get; set; }
+
+    /// <summary>Weather medium after the clouds: fog, precipitation, crepuscular rays, light beams (null = none).</summary>
+    public IVolumetricRenderer? Atmosphere { get; set; }
+
+    /// <summary>Post-resolve overlays (precipitation particles, smoke, windscreen), drawn in order.</summary>
+    public List<ISceneOverlay> Overlays { get; } = [];
 
     public HdrTargets Targets => _targets;
 
@@ -242,6 +261,7 @@ public sealed class FrameRenderer : IDisposable
         // 4. Volumetric clouds hook.
         if (Volumetrics is { } volumetrics)
         {
+            profiler?.Begin(GpuSection.Clouds);
             var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt);
             volumetrics.Render(inputs);
             _targets.BindScene();
@@ -249,6 +269,21 @@ public sealed class FrameRenderer : IDisposable
             _device.BlendState = BlendState.Opaque;
             _device.DepthStencilState = DepthStencilState.Default;
             _device.RasterizerState = RasterizerState.CullCounterClockwise;
+            profiler?.End(GpuSection.Clouds);
+        }
+
+        // 4b. Weather medium in front of everything opaque and the clouds (it reads their merged depth).
+        if (Atmosphere is { } atmosphere)
+        {
+            profiler?.Begin(GpuSection.Atmosphere);
+            var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt);
+            atmosphere.Render(inputs);
+            _targets.BindScene();
+            atmosphere.Composite(inputs);
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.Default;
+            _device.RasterizerState = RasterizerState.CullCounterClockwise;
+            profiler?.End(GpuSection.Atmosphere);
         }
 
         // 5. Transparents (depth-tested; their blend states leave the linear depth untouched).
@@ -271,6 +306,20 @@ public sealed class FrameRenderer : IDisposable
         profiler?.Begin(GpuSection.Overlays);
         _device.SetRenderTarget(hdr);
         _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth);
+        if (Overlays.Count > 0)
+        {
+            profiler?.Begin(GpuSection.WeatherOverlays);
+            for (int i = 0; i < Overlays.Count; i++)
+            {
+                _device.SetRenderTarget(hdr);
+                Overlays[i].Draw(ctx, hdr, _targets.LinearDepth, dt);
+            }
+            _device.SetRenderTarget(hdr);
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.Default;
+            _device.RasterizerState = RasterizerState.CullCounterClockwise;
+            profiler?.End(GpuSection.WeatherOverlays);
+        }
         _flare.Render(ctx, hdr, Settings, dt);
         profiler?.End(GpuSection.Overlays);
 

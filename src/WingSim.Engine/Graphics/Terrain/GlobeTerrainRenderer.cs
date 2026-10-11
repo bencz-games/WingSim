@@ -59,7 +59,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly Texture2D _noAirportMap;
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCamera, _morphRange, _patternOrigin, _patternExtent,
-        _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _cameraAltitude;
+        _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _terrainParams;
     private readonly TerrainLod _lod = new();
     private readonly TerrainFrustum _frustum = new();
     private readonly List<TerrainGpuTile> _selected = [];
@@ -73,6 +73,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private Vec3d _cameraEcef, _cameraScaled, _cameraRender;
     private readonly (Vec3d Position, double Reach)[] _lightReach = new (Vec3d, double)[Lights.LocalLightBudget.MaxLights];
     private readonly EffectParameter? _localLightCount, _lightReachParameter;
+
+    /// <summary>Curvature drop per squared horizontal distance, 1 / (2 R), 1/m (Terrain.fx TerrainParams.y).</summary>
+    private const float Curvature = (float)(0.5 / 6_371_000.0);
     private int _lightCount;
     private long _cpuTicks, _allocated;
 
@@ -122,10 +125,11 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _mapAxes = p["AirportMapAxes"];
         _mapTexture = p["AirportMapTexture"];
         _runwayAxis = p["RunwayAxis"];
-        _cameraAltitude = p["TerrainCameraAltitude"];
+        // Camera altitude, curvature and lying snow share one float4 (Terrain.fx TerrainParams: constant budget).
+        _terrainParams = p["TerrainParams"];
         _localLightCount = p["LocalLightCount"];
         _lightReachParameter = p["LocalLightReach"];
-        p["TerrainCurvature"]?.SetValue((float)(0.5 / 6_371_000.0)); // 1 / (2 R), Terrain.fx
+
 
         foreach (var (parameter, texture) in new[]
                  {
@@ -185,6 +189,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
 
     /// <summary>Sets the airport of the ground map (the nearest fully loaded one; only its map is sampled).</summary>
     public void SetAirport(AirportGpu? airport) => _airport = airport is { GroundMap: not null } ? airport : null;
+
+    /// <summary>Lying snow from the weather, 0 none … 1 snow-covered ground (AtmosphericMedium.SnowCover).</summary>
+    public float WeatherSnowCover { get; set; }
 
     /// <summary>
     /// Main thread, once per frame before any terrain pass: streaming housekeeping and the LOD selection for
@@ -331,7 +338,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
         _pixelAngle?.SetValue(ctx.PixelAngle);
-        _cameraAltitude?.SetValue((float)Wgs84.EcefToGeodetic(_cameraEcef).Height);
+        _terrainParams?.SetValue(new Vector4((float)Wgs84.EcefToGeodetic(_cameraEcef).Height, Curvature, WeatherSnowCover, 0));
         SetAirportMap(ctx);
         Layers?.BeginPass(_effect, ctx);
 

@@ -77,3 +77,12 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **OurAirports** (public domain) and **OpenStreetMap** (ODbL) airports: see above.
   The offline/test stub `src/WingSim.World/Airports/SyntheticAirportCatalog.cs` uses SBGR runway
   10L's OurAirports threshold, heading and length.
+- **OurAirports** (public domain) — SBGR runway 10L threshold, heading and length for the synthetic
+  aerodrome's site (`src/WingSim.World/Airports/SyntheticAirportCatalog.cs`).
+- Live weather (optional, "Real weather (METAR)"): METAR/TAF from the **NOAA Aviation Weather Center**
+  (https://aviationweather.gov/data/api/, US Government work, public domain), fetched at run time and cached
+  locally; recorded sample responses under `tests/WingSim.Tests/Fixtures/Weather` for tests.
+- Winds and temperatures aloft for live weather: **Open-Meteo** pressure-level forecast (https://open-meteo.com,
+  data under CC BY 4.0, attribution shown with the weather; the free API is for non-commercial use — a
+  commercial distribution must use the self-hosted Open-Meteo server or another source). Fetched at run time
+  only, nothing is redistributed; without it a climatological estimate is used.
