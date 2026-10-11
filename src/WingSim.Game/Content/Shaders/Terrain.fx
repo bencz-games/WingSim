@@ -45,7 +45,10 @@ float2 PatternExtent;      // pattern metres across the tile (east, south)
 // ---- Per frame (pixel shader) ---------------------------------------------------------------------
 float TerrainCameraAltitude;   // camera height above the ellipsoid, m
 
-static const float EarthRadius = 6371000.0;
+// Curvature drop per squared horizontal distance, 1 / (2 R) with R = 6 371 km, 1/m; set once by
+// GlobeTerrainRenderer. A uniform, not a literal: 0.5 / R = 7.8e-8 reached the GLSL as 0.0 (MojoShader writes
+// six decimals), which flattened the Earth for the haze and the material height.
+float TerrainCurvature;
 
 struct GlobeVSIn
 {
@@ -88,7 +91,7 @@ float3 ApplyAtmosphereCurved(float3 color, float3 rel)
 {
     float dist = length(rel);
     float3 dir = rel / max(dist, 1e-3);
-    float rise = rel.y + dot(rel.xz, rel.xz) * (0.5 / EarthRadius);
+    float rise = rel.y + dot(rel.xz, rel.xz) * TerrainCurvature;
     float k = FogDensity * exp(-max(CameraAltitude, 0.0) / FogHeight);
     float dy = rise / FogHeight;
     float opticalDepth = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
@@ -163,7 +166,7 @@ PSOut PS_Globe(GlobeVSOut i)
     m.TileUv = i.Uv;
     m.World = i.World;
     m.PixelSize = dist * PixelAngleGround / max(abs(dot(v, ng)), 0.05);
-    m.Height = TerrainCameraAltitude + rel.y + dot(rel.xz, rel.xz) * (0.5 / EarthRadius);
+    m.Height = TerrainCameraAltitude + rel.y + dot(rel.xz, rel.xz) * TerrainCurvature;
     m.AirportMap = float3(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0);
 
     // Gradients in uniform control flow, before the material's branches.
@@ -190,7 +193,7 @@ PSOut PS_Globe(GlobeVSOut i)
     }
 
     PSOut o;
-    o.Color = float4(ApplyAtmosphereCurved(radiance, rel), 1.0);
+    o.Color = float4(ApplyAtmosphereCurved(DebugAerialPerspectiveInput(radiance), rel), 1.0);
     o.LinearDepth = float4(depth, 0, 0, 1);
     o.Depth = LogDepth(depth);
     return o;

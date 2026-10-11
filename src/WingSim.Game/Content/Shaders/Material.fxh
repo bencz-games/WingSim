@@ -149,7 +149,7 @@ float2 ParallaxMaxOffset(float3 viewUv, float depth, float lod, float fadeLod)
 float TextureLod(float2 dx, float2 dy, float2 size)
 {
     float2 a = dx * size, b = dy * size;
-    return 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-8));
+    return 0.5 * log2(max(max(dot(a, a), dot(b, b)), 1e-6));
 }
 
 #ifndef MATERIAL_NO_SAMPLERS
@@ -164,7 +164,7 @@ Surface SampleSurface(float4 uv, float3 normal, float4 tangent, float3 view, flo
     // Back faces of double-sided materials flip the whole frame (glTF reference viewer convention).
     float3 n = normalize(normal);
     float3 t = tangent.xyz - n * dot(n, tangent.xyz);
-    t *= rsqrt(max(dot(t, t), 1e-12));
+    t *= rsqrt(max(dot(t, t), 1e-6));
     float3 b = cross(n, t) * (tangent.w < 0.0 ? -1.0 : 1.0);
     float flip = DoubleSided > 0.5 ? face : 1.0;
     n *= flip;
@@ -185,7 +185,7 @@ Surface SampleSurface(float4 uv, float3 normal, float4 tangent, float3 view, flo
         float2x2 m = float2x2(UvU5.xy, UvV5.xy);
         float det = m[0][0] * m[1][1] - m[0][1] * m[1][0];
         float2 d = displaced - heightUv;
-        float2 rawDelta = float2(m[1][1] * d.x - m[0][1] * d.y, -m[1][0] * d.x + m[0][0] * d.y) / (abs(det) > 1e-8 ? det : 1.0);
+        float2 rawDelta = float2(m[1][1] * d.x - m[0][1] * d.y, -m[1][0] * d.x + m[0][0] * d.y) / (abs(det) > 1e-6 ? det : 1.0);
         if (UvU5.w > 0.5)
             uv.zw += rawDelta;
         else

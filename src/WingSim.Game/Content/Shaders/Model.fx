@@ -99,17 +99,26 @@ VSOut VS_Skinned(VSSkinned i)
     return Transform(mul(i.Position, skin), mul(i.Normal, skin3), float4(mul(i.Tangent.xyz, skin3), i.Tangent.w), float4(i.Uv0, i.Uv1));
 }
 
-// VFACE is +1 on the faces the rasterizer treats as front. MonoGame culls clockwise as back faces while
-// glTF fronts are counter-clockwise, so glTF front faces arrive with VFACE < 0.
-float GltfFace(float vface)
+// Which side of a double-sided surface the camera sees: +1 front (the side the glTF vertex normal points
+// to), −1 back. Not VFACE: on DesktopGL, gl_FrontFacing follows glFrontFace, which MonoGame sets only
+// when a culling RasterizerState is applied (CullMode.None leaves the previous draw's winding). A model
+// whose materials are all double-sided (drawn with CullNone throughout) therefore inherited the winding
+// of whatever was drawn before it (terrain, pavement, the HUD's SpriteBatch in the previous frame), and
+// its front faces were shaded as back faces with inverted normals. Instead: the true face normal from
+// screen derivatives, turned towards the camera, compared with the interpolated vertex normal (which
+// agrees with the winding in glTF). Needs uniform control flow (called first thing in the pixel shader).
+float ViewerFace(float3 position, float3 vertexNormal)
 {
-    return vface < 0 ? 1.0 : -1.0;
+    float3 faceNormal = cross(ddx(position), ddy(position));
+    faceNormal = dot(faceNormal, position) > 0 ? -faceNormal : faceNormal; // towards the camera at the origin
+    return dot(vertexNormal, faceNormal) < 0 ? -1.0 : 1.0;
 }
 
-PSOut PS_Lit(VSOut i, float vface : VFACE)
+PSOut PS_Lit(VSOut i)
 {
+    float face = ViewerFace(i.WorldPos, i.Normal);
     float3 v = normalize(-i.WorldPos); // camera at the origin
-    Surface s = SampleSurface(i.Uv, i.Normal, i.Tangent, v, GltfFace(vface));
+    Surface s = SampleSurface(i.Uv, i.Normal, i.Tangent, v, face);
     AlphaTest(s.Alpha);
     float3 diffuse, specular, envFresnel;
     // Geometric normal on the same side as the shading normal (SampleSurface already flipped double-sided backs).
@@ -118,7 +127,7 @@ PSOut PS_Lit(VSOut i, float vface : VFACE)
     SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, geometric, i.Depth);
     lighting.Occlusion = s.Occlusion;
     ShadeSurface(s.Albedo, s.Metallic, s.Roughness, s.Normal, v, lighting, diffuse, specular, envFresnel);
-    float3 hdr = ApplyAtmosphere(diffuse + specular + s.Emissive * PreExposure, i.WorldPos);
+    float3 hdr = ApplyAtmosphere(DebugAerialPerspectiveInput(diffuse + specular + s.Emissive * PreExposure), i.WorldPos);
 
     PSOut o;
     o.Color = float4(hdr, 1.0);

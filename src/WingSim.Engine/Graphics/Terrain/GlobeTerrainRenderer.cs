@@ -125,6 +125,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _cameraAltitude = p["TerrainCameraAltitude"];
         _localLightCount = p["LocalLightCount"];
         _lightReachParameter = p["LocalLightReach"];
+        p["TerrainCurvature"]?.SetValue((float)(0.5 / 6_371_000.0)); // 1 / (2 R), Terrain.fx
 
         foreach (var (parameter, texture) in new[]
                  {
