@@ -258,6 +258,7 @@ technique GlobeTerrainPrepass
 float4 ImageryTransform;   // VS: imagery uv = tile uv · x + yz (an ancestor's texture until the tile's own streams in)
 float4 SurfaceTransform;   // VS: the same for the surface layer
 float4 LayerInfo;          // VS → PS: imagery texel (m), surface texel (m; 1e4 = no surface layer), has water, has lights
+float4 LayerFrame;         // VS → PS, per frame: x animation time (s, modulo 3600)
 
 struct GlobeLayeredVSOut
 {
@@ -268,6 +269,7 @@ struct GlobeLayeredVSOut
     float2 Uv          : TEXCOORD3;
     float4 LayerUv     : TEXCOORD4;  // imagery uv, surface uv
     float4 Info        : TEXCOORD5;  // LayerInfo
+    float4 Frame       : TEXCOORD6;  // LayerFrame
 };
 
 GlobeLayeredVSOut VS_GlobeLayered(GlobeVSIn i)
@@ -281,6 +283,7 @@ GlobeLayeredVSOut VS_GlobeLayered(GlobeVSIn i)
     o.Uv = b.Uv;
     o.LayerUv = float4(i.Uv * ImageryTransform.x + ImageryTransform.yz, i.Uv * SurfaceTransform.x + SurfaceTransform.yz);
     o.Info = LayerInfo;
+    o.Frame = LayerFrame;
     return o;
 }
 
@@ -419,13 +422,13 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     if (water > 0.0)
     {
         // Slopes stored as unorm16: (t − ½) · 4 (OceanWaves.SlopeRange).
-        float2 slopeA = tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy).xy * 4.0 - 2.0;
-        float2 slopeB = tex2Dgrad(WaveSampler, waveUvB, waveDxB, waveDyB).zw * 4.0 - 2.0;
+        float2 slopeA = tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy).xy;
+        float2 slopeB = tex2Dgrad(WaveSampler, waveUvB, waveDxB, waveDyB).zw;
         // Back from each cascade's frame to east/south.
         float2 waves = slopeA.x * float2(0.8, 0.6) + slopeA.y * float2(-0.6, 0.8)
                      + slopeB.x * float2(0.923077, 0.384615) + slopeB.y * float2(-0.384615, 0.923077);
-        float4 foamNoise = Noise4(i.World.xy / 9.0 + p0.xy * (p0.w * 0.15));
-        WaterSurface w = EvaluateWater(m, waves, sea, max(shoreMetres, 0.0), imagery, foamNoise);
+        float4 foamNoise = Noise4(i.World.xy / 9.0 + p0.xy * (i.Frame.x * 0.15));
+        WaterSurface w = EvaluateWater(m, waves, i.Frame.x, sea, max(shoreMetres, 0.0), imagery, foamNoise);
         // The aircraft's shadow on the water: shadow cascades within the focus range only.
         float visibility = 1.0;
         [branch]
@@ -453,7 +456,7 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
         float lamps = Noise4(r / 9.0).z;
         float pattern = lerp(street * lamps * lamps * 18.0, 1.0, saturate(m.PixelSize / 20.0));
         float3 colour = lerp(float3(1.30, 0.93, 0.48), float3(1.0, 1.0, 0.97), meander.w * meander.w * 0.6);   // mostly sodium, some LED; unit luminance
-        radiance += colour * (viirs * p3.x * pattern * (1.0 - water));
+        radiance += colour * (viirs * p3.x * PreExposure * pattern * (1.0 - water));
     }
 
     // Debug views (TerrainLayerTextures.DebugView): 1 water, sea, surface layer; 2 land class; 3 shore distance;
@@ -466,7 +469,7 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
                      : p3.z < 2.5 ? float3(landClass / 11.0, frac(landClass * 0.37), material.x)
                      : p3.z < 3.5 ? float3(saturate(shoreMetres / 200.0), saturate(-shoreMetres / 200.0), i.Info.y / 100.0)
                      : p3.z < 4.5 ? imagery * 4.0
-                     : p3.z < 5.5 ? saturate((tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy).xyx - 0.5) * 16.0 + 0.5)
+                     : p3.z < 5.5 ? saturate(tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy).xyx * 4.0 + 0.5)
                      : float3(frac(waveUv), saturate(footprint.x * p2.x * 128.0));
         shown = debug * SkyAmbient.g * 3.0;
     }

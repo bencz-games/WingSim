@@ -340,6 +340,42 @@ public class WorldLayerTests
     }
 
     [Fact]
+    public void WaveComponentsCarryTheSpectrumAndTileSeamlessly()
+    {
+        // The GPU sum (OceanWaves.fx): band variances from the closed form, integer wavevectors, a 120 s loop.
+        var waves = new OceanWaveComponents(7);
+        double patch = 409.6 * Math.Cos(24 * Math.PI / 180), kMin = 2 * Math.PI / patch, kMax = Math.PI * 128 / patch;
+        waves.Build(10, 0.6, 0.8, patch, kMin, kMax);
+        double expected = OceanSpectrum.ResolvedSlopeVariance(kMax, 10) - OceanSpectrum.ResolvedSlopeVariance(kMin, 10);
+        Assert.Equal(expected, waves.SlopeVariance(), expected * 1e-9);
+        double sum = 0;
+        const int n = 64;
+        for (int j = 0; j < n; j++)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                var (su, sv) = waves.Slope((i + 0.5) / n, (j + 0.5) / n, 3.7);
+                sum += su * su + sv * sv;
+            }
+        }
+        Assert.Equal(expected, sum / (n * n), expected * 0.25);
+        var a = waves.Slope(0.3, 0.7, 12.5);
+        var b = waves.Slope(1.3, -0.3, 12.5 + OceanWaveComponents.LoopSeconds);
+        Assert.Equal(a.U, b.U, 9);
+        Assert.Equal(a.V, b.V, 9);
+        // Directions follow the wind (cos² spreading): most energy runs with it.
+        double along = 0, across = 0;
+        for (int i = 0; i < OceanWaveComponents.Count; i++)
+        {
+            double len = Math.Sqrt(waves.Nu[i] * waves.Nu[i] + waves.Nv[i] * waves.Nv[i]);
+            double c = (waves.Nu[i] * 0.6 + waves.Nv[i] * 0.8) / len;
+            along += waves.SlopeAmplitude[i] * waves.SlopeAmplitude[i] * c * c;
+            across += waves.SlopeAmplitude[i] * waves.SlopeAmplitude[i] * (1 - c * c);
+        }
+        Assert.True(along > 2 * across);
+    }
+
+    [Fact]
     public void WaveFieldCarriesTheSpectrumSlopeVariance()
     {
         var field = new OceanWaveField();

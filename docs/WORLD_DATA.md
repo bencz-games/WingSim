@@ -559,6 +559,9 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   3. `Texture.SetData` liga a textura na unidade ativa sem avisar o cache de slots do MonoGame: depois dos
      uploads por quadro (paleta), os slots do device são esquecidos para o próximo passe religar.
   4. Literais com mais de seis casas decimais são truncados pelo MojoShader (ver W1: `TerrainCurvature`).
+  5. `SetData` numa textura que quadros ainda em voo amostram bloqueia a thread principal até a GPU alcançar
+     (~7 ms na GTX 1050 Ti): paleta e ondas são anéis de três texturas. (Num quadro limitado pela GPU, o
+     primeiro upload do quadro ainda absorve a espera do driver; o contador "terrain CPU" da W1 inclui isso.)
 
 ### 8.7 Água
 
@@ -568,11 +571,18 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   testada contra integração numérica), e o resto vira rugosidade (Beckmann m² = σ²). Largura do brilho do sol
   (meia largura a meia altura, sol e observador no nadir) testada contra a densidade de Beckmann: ~14° a
   3,5 m/s, ~27° a 13 m/s.
-- **Ondas (Tessendorf 2001):** `OceanWaveField`, duas cascatas FFT de 128² (512 m e 64 m em metros de
-  Mercator, isto é, 512·cos(lat) m no chão, para emendar com o wrap do padrão de 16 384 m), só inclinações (x e
-  z de uma cascata são a parte real e imaginária de uma única FFT complexa). FFT numa thread de trabalho, um
-  quadro adiantada; upload de 170 KB em RGBA16 unorm (texturas float não amostram no DesktopGL dessa GPU).
-  Variância medida do campo = do espectro (± 15 %, teste).
+- **Ondas (Tessendorf 2001):** `OceanWaveField`, duas cascatas FFT de 128², só inclinações (x e z de uma
+  cascata são a parte real e imaginária de uma única FFT complexa). **Sem grade:** as cascatas são amostradas
+  em reticulados girados por rotações racionais, (4, 3)/5 e (12, 5)/13 — nem alinhados aos eixos nem um ao
+  outro, períodos de 409,6 m e 78,8 m (razão 5,2, não potência de 2), e ainda exatamente periódicos no wrap
+  de 16 384 m do padrão; o espectro de cada cascata é gerado com o vento no referencial dela e as inclinações
+  voltam para leste/sul no shader. Metros de Mercator × cos(lat) = metros no chão (tamanho real em qualquer
+  latitude). FFT numa thread de trabalho, um quadro adiantada; upload de 170 KB em RGBA16 unorm. Variância
+  medida do campo = do espectro (± 15 %, teste). O brilho do sol é filtrado pela variância (mips das
+  inclinações + a variância não resolvida na rugosidade), nunca por realces amostrados num ponto.
+- **Oceano procedural (W1, tiles sem camadas):** o mesmo princípio — dois reticulados de ruído girados
+  (atan 3/4 e atan 4/3) no lugar do reticulado alinhado aos eixos que deixava o brilho "quadriculado", e
+  rugosidade de Cox–Munk a uma brisa moderada (0,42 perceptual) no lugar de 0,06.
 - **Sombreamento único** (perto e longe; dois caminhos deixavam uma costura): brilho do sol GGX com α da
   variância não resolvida (o lobo se alarga com o vento e com a distância), reflexo de Fresnel do céu
   pré-filtrado (IBL), sombra do avião pelas cascatas até 600 m, sombra de nuvem.
@@ -597,8 +607,13 @@ Hidroaviões ficam para depois; o tipo de superfície já chega ao trem.
 
 Luminância = radiância × 10⁻⁵ W m⁻² sr⁻¹ × 300 lm/W (eficácia luminosa da luz urbana vista pela banda DNB:
 683 ∫V·S / ∫R_DNB·S dá 270–330 lm/W para sódio e LED 4000 K), acesa ao longo do crepúsculo civil (sol de +3° a
-−4°), cor entre sódio e LED por texel, cintilação de postes perto da câmera (média conservada). Um centro
-urbano a 100 nW cm⁻² sr⁻¹ vira ~0,3 cd/m² de média, concentrados nos texels construídos.
+−4°). Um centro urbano a 100 nW cm⁻² sr⁻¹ vira ~0,3 cd/m² de média (coerente com ruas iluminadas a
+0,5–2 cd/m², EN 13201, em ~20 % da área). Essa média sai das **ruas**: linhas sinuosas de ~8 m a cada 90 m num
+reticulado girado, com postes, normalizadas para conservar a radiância medida; um pixel mais largo que uma
+rua vê a média. Cor majoritariamente sódio, parte LED. (Sem dados de ruas ainda: o OSM vem depois.)
+**Exposição:** a medição noturna atual para em EV −3 sobre a cidade (meio peso ao que passa 4 EV acima da
+adaptação), o que deixa uma cidade inteira ~20× acima do cinza médio; as capturas noturnas usam
+`--exposure -1` (olho adaptado à cidade) — ajuste da medição repassado à frente de look.
 
 ### 8.10 Comandos
 

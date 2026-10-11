@@ -21,7 +21,7 @@ LAYER_SAMPLER(Imagery)       // 1024², BC1, sRGB-encoded linear albedo (Sentine
 LAYER_SAMPLER(Surface)       // 512² RGBA8: water distance, class × 20, sea, night lights (SurfaceTile.cs)
 LAYER_SAMPLER(DetailGrass)   // packed photo detail (DetailTextures.cs): normal xy, AO, luminance ratio / 2
 LAYER_SAMPLER(DetailSoil)
-LAYER_SAMPLER(Wave)          // 128² unorm16: slopes of cascade A (rg, 409.6 m) and B (ba, 78.8 m) in their rotated frames
+LAYER_SAMPLER(Wave)          // 128² half, synthesised on the GPU: slopes of cascade A (rg, 409.6 m) and B (ba, 78.8 m), rotated frames
 
 // Palette texels after the 16 land-cover colours (layout: TerrainLayerTextures.WriteParameters).
 float4 TerrainParam(float i)
@@ -65,7 +65,7 @@ float ResolvedSlopes(float k, float4 p1, float4 p2)
 }
 
 // waves: the resolved slope of both cascades (east, south), already filtered to the pixel by the mips.
-WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float sea, float shoreMetres,
+WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float time, float sea, float shoreMetres,
                            float3 imageryAlbedo, float4 noise)
 {
     WaterSurface w;
@@ -95,7 +95,7 @@ WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float sea, floa
 
     // Foam: the swash band along the coast and whitecaps above ~7 m/s (Monahan's coverage), animated.
     float wind = p0.z;
-    float t = p0.w;
+    float t = time;
     float band = 8.0 + 2.5 * wind;
     float swash = saturate(1.0 - shoreMetres / band) * saturate(wind / 4.0);
     swash *= smoothstep(0.45, 0.75, frac(shoreMetres / band * 0.8 - t * 0.12 + noise.x * 0.6));

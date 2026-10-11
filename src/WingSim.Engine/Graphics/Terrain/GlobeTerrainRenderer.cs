@@ -65,6 +65,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectTechnique? _layered;
     private readonly Vector4[] _paletteData = new Vector4[ITerrainMaterialLayers.PaletteTexels];
+    private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCamera, _morphRange, _patternOrigin, _patternExtent,
         _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _terrainParams;
     private readonly TerrainLod _lod = new();
@@ -228,8 +229,13 @@ public sealed class GlobeTerrainRenderer : IDisposable
         if (Layers is { } layers)
         {
             layers.BeginFrame(ctx, _paletteData.AsSpan(ITerrainMaterialLayers.FirstParameter));
-            _paletteIndex = (_paletteIndex + 1) % _palettes.Length;
-            _palettes[_paletteIndex].SetData(_paletteData);
+            // Upload only on change: SetData ends with glFinish on DesktopGL (a GPU drain per call).
+            if (!_paletteData.AsSpan().SequenceEqual(_paletteUploaded))
+            {
+                _paletteIndex = (_paletteIndex + 1) % _palettes.Length;
+                _palettes[_paletteIndex].SetData(_paletteData);
+                _paletteData.CopyTo(_paletteUploaded, 0);
+            }
             // Texture.SetData binds the texture on whichever unit is active without telling MonoGame's slot cache
             // (DesktopGL): forget every binding so the next pass rebinds what its samplers expect. Without this the
             // wave sampler read the palette every frame.

@@ -72,6 +72,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     private readonly OceanWaves _waves;
     private readonly EffectParameter?[] _parameters = new EffectParameter?[8];
     private Effect? _boundEffect;
+    private EffectParameter? _frameParameter;
     private volatile bool _stop;
     private long _frame;
     private int _uploadBytes;
@@ -79,7 +80,8 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     /// <param name="device">Graphics device.</param>
     /// <param name="dataDirectory">World data directory (<c>imagery/</c> and <c>surface/</c>).</param>
     /// <param name="loadGroundTexture">Loads Content/Textures/Ground/&lt;name&gt; (the R3 photo textures packed into detail maps).</param>
-    public TerrainLayerTextures(GraphicsDevice device, string dataDirectory, Func<string, Texture2D> loadGroundTexture)
+    /// <param name="oceanEffect">Compiled OceanWaves.fx (GPU wave synthesis).</param>
+    public TerrainLayerTextures(GraphicsDevice device, string dataDirectory, Func<string, Texture2D> loadGroundTexture, Effect oceanEffect)
     {
         ArgumentNullException.ThrowIfNull(loadGroundTexture);
         _device = device;
@@ -88,7 +90,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         _dryLand = new Texture2D(device, 1, 1, false, SurfaceFormat.Color);
         _dryLand.SetData([new Color(0, 0, 0, 0)]);
         (_detailGrass, _detailSoil) = DetailTextures.Create(device, loadGroundTexture);
-        _waves = new OceanWaves(device);
+        _waves = new OceanWaves(device, oceanEffect);
         _workers = new Thread[2];
         for (int i = 0; i < _workers.Length; i++)
         {
@@ -103,7 +105,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     /// <summary>Resident imagery tiles per level and the wave field state (diagnostics).</summary>
     public string ResidentLevels()
     {
-        string waves = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"; waves: {_waves.Uploads} uploads, wind {_waves.ConfiguredWind:0.0} m/s, rms slope {_waves.RmsSlope:0.000}");
+        string waves = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"; waves: wind {_waves.Wind:0.0} m/s, rms slope {Math.Sqrt(_waves.SlopeVariance):0.000}");
         var counts = new int[TileId.MaxLevel + 1];
         foreach (var id in _resident[0].Keys)
             counts[id.Level]++;
@@ -192,10 +194,14 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
             _parameters[5] = p["DetailSoilTexture"];
             _parameters[6] = p["WaveTexture"];
             _parameters[7] = p["LayerInfo"];
+            _frameParameter = p["LayerFrame"];
         }
         _parameters[4]?.SetValue(_detailGrass);
         _parameters[5]?.SetValue(_detailSoil);
         _parameters[6]?.SetValue(_waves.Texture);
+        // Values that change every frame go to the vertex shader (an effect parameter costs nothing), not into the
+        // palette: re-uploading a texture each frame stalls DesktopGL (SetData ends with glFinish).
+        _frameParameter?.SetValue(new Vector4((float)(Time % 3600.0), 0, 0, 0));
     }
 
     public bool BindTile(Effect effect, TileId tile)
@@ -443,15 +449,15 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         // x = β (ω0² / (g k))²: the shader needs ω0⁴ β / g² as one number (∞ in calm air → no resolved waves).
         double xCoefficient = double.IsInfinity(omega0) ? 1e30 : OceanSpectrum.Beta * Math.Pow(omega0, 4) / (OceanSpectrum.Gravity * OceanSpectrum.Gravity);
         double dirX = u > 1e-3 ? wind.X / u : 1, dirZ = u > 1e-3 ? -wind.Y / u : 0;
-        p[b + 0] = new Vector4((float)dirX, (float)dirZ, (float)u, (float)(Time % 3600.0));
+        p[b + 0] = new Vector4((float)dirX, (float)dirZ, (float)u, 0);
         p[b + 1] = new Vector4((float)OceanSpectrum.CoxMunkSlopeVariance(u), (float)OceanSpectrum.InlandSlopeVariance(u),
             (float)Math.Min(xCoefficient, 1e30), (float)OceanSpectrum.WhitecapCoverage(u));
         p[b + 2] = new Vector4(1f / 2048, 1f / 1024,
             (float)_waves.NyquistB, (float)(OceanSpectrum.Alpha / 4));
         // Street lights come on through civil twilight: off with the sun 3° up, full at 4° down.
         float sunElevation = MathF.Asin(Math.Clamp(context.SunDirection.Y, -1f, 1f)) * 180 / MathF.PI;
-        float night = Math.Clamp((3f - sunElevation) / 7f, 0f, 1f);
-        p[b + 3] = new Vector4((float)NightLightLuminance * night * context.PreExposure, night, DebugView,
+        float night = MathF.Round(Math.Clamp((3f - sunElevation) / 7f, 0f, 1f) * 64) / 64; // steps: the palette re-uploads only on change
+        p[b + 3] = new Vector4((float)NightLightLuminance * night, night, DebugView,
             (float)(1 / Math.Max(0.05, Math.Cos(Latitude * Math.PI / 180)))); // pattern (Mercator) metres per ground metre
         // Water optics (linear): water-leaving reflectance of deep clear ocean (π·R_rs at 665/560/490 nm),
         // diffuse attenuation K_d of Jerlov type I–II water (1/m), sand seabed albedo.
