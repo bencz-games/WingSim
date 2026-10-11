@@ -162,6 +162,12 @@ public sealed class CommandLineOptions
     /// <summary><c>--gpu-timing</c>: GPU time per frame section (timestamp queries); printed at the end of capture runs, shown in the HUD.</summary>
     public bool GpuTiming { get; private set; }
 
+    /// <summary>
+    /// <c>--check-haze</c>: renders the <c>debug-haze</c> view with eye level through the aircraft and exits with code 3
+    /// if the near surfaces differ above and below it (the below-horizon veil; <see cref="WingSim.Engine.Graphics.HazeVeilCheck"/>).
+    /// </summary>
+    public bool CheckHaze { get; private set; }
+
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
 
@@ -371,9 +377,20 @@ public sealed class CommandLineOptions
                 case "--white-balance": o.WhiteBalance = ParseEnum<WhiteBalanceMode>("--white-balance", Next()); break;
                 case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--check-haze": o.CheckHaze = true; break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }
+        }
+        if (o.CheckHaze)
+        {
+            // The aerial-perspective regression view: clear sky, every surface one grey (debug-haze), camera at
+            // the aircraft's height so eye level cuts through it (unless --orbit says otherwise).
+            o.ScreenshotPath ??= "haze-check.png";
+            o.Lighting = o.Lighting.Length == 0 ? "debug-haze" : o.Lighting + ",debug-haze";
+            o.Clouds = null;
+            o.Orbit ??= (200f, 1f, 45f);
+            o.RenderScale = 1f;
         }
         return o;
     }

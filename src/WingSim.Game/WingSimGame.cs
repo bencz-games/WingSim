@@ -603,6 +603,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 SaveScreenshot(path);
                 if (_colorChecker is not null)
                     ColorCheckerAnalysis(path, (float)CaptureStep);
+                if (_options.CheckHaze)
+                    CheckHazeVeil();
             }
             Exit();
         }
@@ -749,6 +751,26 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             return;
         double aa = gpu.Last(GpuSection.MotionVectors) + gpu.Last(GpuSection.TaaResolve) + gpu.Last(GpuSection.PostAntiAliasing);
         t.Append(CultureInfo.InvariantCulture, $"  gpu {gpu.Last(GpuSection.Frame):0.0} ms (AA {aa:0.00})");
+    }
+
+    /// <summary><c>--check-haze</c>: compares the near surfaces above and below eye level (see <see cref="HazeVeilCheck"/>).</summary>
+    private void CheckHazeVeil()
+    {
+        int w = OutputWidth, h = OutputHeight;
+        var depthTarget = _frame.Targets.LinearDepth;
+        if (depthTarget.Width != w || depthTarget.Height != h)
+            throw new InvalidOperationException("--check-haze needs render scale 1.");
+        var pixels = new Color[w * h];
+        if (_offscreen is { } target)
+            target.GetData(pixels);
+        else
+            GraphicsDevice.GetBackBufferData(pixels);
+        var depth = new float[w * h];
+        depthTarget.GetData(depth);
+        var result = HazeVeilCheck.Analyze(pixels, depth, w, h, HazeVeilCheck.HorizonRow(_render, h));
+        Console.WriteLine($"Haze check {(result.Passed ? "PASSED" : "FAILED")}: {result.Message}");
+        if (!result.Passed)
+            System.Environment.ExitCode = 3;
     }
 
     private void SaveScreenshot(string path)
