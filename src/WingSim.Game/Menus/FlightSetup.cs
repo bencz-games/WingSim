@@ -1,0 +1,145 @@
+using WingSim.Core.Units;
+using WingSim.Environment.Celestial;
+using WingSim.Environment.Weather;
+using WingSim.World.Airports;
+
+namespace WingSim.Game.Menus;
+
+/// <summary>Where the flight begins.</summary>
+public enum StartKind
+{
+    /// <summary>Lined up on the runway, engines running, take-off configuration.</summary>
+    Runway,
+
+    /// <summary>Parked at a gate or stand.</summary>
+    Parking,
+
+    /// <summary>On final approach to the runway.</summary>
+    Approach,
+
+    /// <summary>In cruise above the airport.</summary>
+    Cruise,
+}
+
+/// <summary>
+/// The flight being prepared on the flight-setup screen (and edited live from the pause menu): aircraft and
+/// load, airport and start position, date and time, weather. Plain mutable state owned by the menu; the game
+/// reads it when the user presses Fly.
+/// </summary>
+public sealed class FlightSetup
+{
+    public string AircraftId { get; set; } = "b737-max8";
+
+    /// <summary>Fuel load as a fraction of tank capacity (null = the package's initial fuel).</summary>
+    public double? FuelFraction { get; set; }
+
+    /// <summary>Payload per station, kg (stations missing here keep the package value).</summary>
+    public Dictionary<string, double> Payload { get; } = [];
+
+    public AirportInfo Airport { get; set; } = null!;
+    public IReadOnlyList<RunwayEndInfo> Runways { get; set; } = [];
+    public IReadOnlyList<ParkingInfo> ParkingSpots { get; set; } = [];
+
+    /// <summary>Runway end for runway, approach and cruise starts (approach and cruise fly its heading).</summary>
+    public string RunwayDesignator { get; set; } = "";
+
+    public string? ParkingName { get; set; }
+    public StartKind Start { get; set; } = StartKind.Runway;
+
+    /// <summary>Approach start: distance from the threshold, NM.</summary>
+    public double ApproachDistanceNm { get; set; } = 10;
+
+    /// <summary>Approach start: glide path angle, degrees (null = the runway's published angle or 3°).</summary>
+    public double? GlidePathDeg { get; set; }
+
+    /// <summary>Cruise start: altitude MSL, ft (null = the package's cruise condition).</summary>
+    public double? CruiseAltitudeFt { get; set; }
+
+    /// <summary>Session start, UTC.</summary>
+    public DateTime Utc { get; set; } = DateTime.UtcNow;
+
+    public string? WeatherPresetId { get; set; } = "few-clouds";
+    public WeatherScenario Weather { get; set; } = WeatherScenario.Standard;
+
+    /// <summary>The weather was edited after picking the preset.</summary>
+    public bool WeatherCustomised { get; set; }
+
+    public RunwayEndInfo? Runway
+    {
+        get
+        {
+            foreach (var r in Runways)
+            {
+                if (string.Equals(r.Designator, RunwayDesignator, StringComparison.OrdinalIgnoreCase))
+                    return r;
+            }
+            return Runways.Count > 0 ? Runways[0] : null;
+        }
+    }
+
+    public ParkingInfo? Parking
+    {
+        get
+        {
+            foreach (var p in ParkingSpots)
+            {
+                if (string.Equals(p.Name, ParkingName, StringComparison.Ordinal))
+                    return p;
+            }
+            return ParkingSpots.Count > 0 ? ParkingSpots[0] : null;
+        }
+    }
+
+    /// <summary>Selects an airport and its first (longest-listed) runway and first stand.</summary>
+    public void SetAirport(IAirportCatalog catalog, AirportInfo airport)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        Airport = airport ?? throw new ArgumentNullException(nameof(airport));
+        Runways = catalog.GetRunways(airport.Ident);
+        ParkingSpots = catalog.GetParking(airport.Ident);
+        if (Runway is not { } r || !string.Equals(r.Designator, RunwayDesignator, StringComparison.OrdinalIgnoreCase))
+            RunwayDesignator = Runways.Count > 0 ? Runways[0].Designator : "";
+        if (Parking is not { } p || p.Name != ParkingName)
+            ParkingName = ParkingSpots.Count > 0 ? ParkingSpots[0].Name : null;
+        if (Start == StartKind.Parking && ParkingSpots.Count == 0)
+            Start = StartKind.Runway;
+    }
+
+    /// <summary>Offset of the airport's local time from UTC (its time zone, or the solar estimate from the longitude).</summary>
+    public TimeSpan UtcOffset => UtcOffsetAt(Airport, Utc);
+
+    public static TimeSpan UtcOffsetAt(AirportInfo? airport, DateTime utc)
+    {
+        if (airport is null)
+            return TimeSpan.Zero;
+        if (airport.TimeZone is { } id)
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(id).GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+            }
+            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+            {
+                // Fall through to the solar estimate.
+            }
+        }
+        return TimeSpan.FromHours(Math.Round(airport.Reference.LongitudeDegrees / 15.0));
+    }
+
+    public DateTime Local => Utc + UtcOffset;
+
+    public Season Season => SolarDay.SeasonOf(Local, Airport?.Reference.Latitude ?? 0);
+
+    /// <summary>The weather made true for the selected runway (runway-relative presets).</summary>
+    public double RunwayHeadingDeg => Runway?.HeadingDeg ?? 0;
+
+    /// <summary>Wind components on the selected runway, kt (head positive, cross from the right positive).</summary>
+    public (double Head, double Cross) RunwayWind()
+    {
+        double rel = (Weather.SurfaceWind.FromDirectionDeg - RunwayHeadingDeg) * Math.PI / 180;
+        return (Weather.SurfaceWind.SpeedKt * Math.Cos(rel), Weather.SurfaceWind.SpeedKt * Math.Sin(rel));
+    }
+
+    /// <summary>Field elevation, ft.</summary>
+    public double ElevationFt => (Airport?.Elevation ?? 0) * Units.MetersToFeet;
+}

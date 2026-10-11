@@ -1,0 +1,783 @@
+using System.Globalization;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using WingSim.Aircraft.FlightModel;
+using WingSim.Aircraft.Packages;
+using WingSim.Core.Geodesy;
+using WingSim.Core.Mathematics;
+using WingSim.Core.Units;
+using WingSim.Engine.Animation;
+using WingSim.Engine.Cameras;
+using WingSim.Engine.Graphics;
+using WingSim.Engine.Graphics.Airport;
+using WingSim.Engine.Graphics.Clouds;
+using WingSim.Engine.Graphics.Lights;
+using WingSim.Engine.Graphics.Models;
+using WingSim.Engine.Graphics.Terrain;
+using WingSim.Engine.Input;
+using WingSim.Engine.Settings;
+using WingSim.Engine.UI;
+using WingSim.Environment.Atmosphere;
+using WingSim.Environment.Celestial;
+using WingSim.Environment.Weather;
+using WingSim.Game.Menus;
+using WingSim.Simulation;
+using WingSim.World;
+using WingSim.World.Airports;
+
+namespace WingSim.Game;
+
+/// <summary>Session: the airport world, the aircraft, starts, weather and time, and the background loads.</summary>
+public sealed partial class WingSimGame
+{
+    /// <summary>Everything that belongs to one loaded aircraft; swapped as a unit when the aircraft changes.</summary>
+    private sealed record LoadedAircraft(AircraftEntity Entity, ModelData Model, ModelInstance Instance,
+        PackageAnimator? Animator, ExteriorLights? Lights, FlightDataHud FlightHud, FlightInput Input) : IDisposable
+    {
+        public void Dispose()
+        {
+            Entity.Dispose();
+            Model.Dispose();
+        }
+    }
+
+    private readonly FlightSetup _setup = new();
+    private readonly LoadProgress _progress = new();
+    private UserSettings _settings = new();
+    private string? _settingsPath;
+    private Engine.Input.Bindings.InputBindings _bindings = Engine.Input.Bindings.InputBindings.Defaults();
+    private Engine.Input.Bindings.InputFrame _input = null!;
+    private string _inputHelp = "";
+    private UnitSystem _units = null!;
+    private IAirportCatalog _airports = null!;
+    private IReadOnlyList<AircraftEntry> _aircraftList = [];
+    private IReadOnlyList<WeatherPreset> _weatherPresets = [];
+
+    // World of the current airport.
+    private AirportInfo? _worldAirport;
+    private FlatAirportWorld _world = null!;
+    private RenderSpace _space = null!;
+    private TerrainRenderer? _terrain;
+    private PavementRenderer? _pavement;
+    private AirportLightRenderer? _airportLights;
+
+    // The aircraft in the scene (null until the first one is loaded).
+    private LoadedAircraft? _loaded;
+    private AircraftEntity? _aircraft;
+    private ModelData? _model;
+    private ModelInstance? _instance;
+    private PackageAnimator? _animator;
+    private ExteriorLights? _exteriorLights;
+    private FlightDataHud? _flightHud;
+    private FlightInput? _flightInput;
+    private string? _aircraftError;
+
+    // Background work.
+    private Task<LoadedAircraft>? _previewTask;
+    private string? _previewTaskId;
+    private Task<FlyResult>? _flyTask;
+    private Mode _modeBeforeLoading;
+
+    // Weather and time transitions.
+    private WeatherScenario _weatherApplied = WeatherScenario.Standard;
+    private WeatherScenario _weatherFrom = WeatherScenario.Standard;
+    private double _weatherT = 1, _weatherApplyTimer;
+    private bool _weatherDirty;
+    private string _cloudKey = "";
+    private bool _useCliClouds;
+    private DateTime _timeFrom, _timeTarget;
+    private double _timeT = 1;
+
+    private sealed record FlyResult(LoadedAircraft Aircraft, bool IsNew, CloudLayers? Clouds);
+
+    private static AircraftViewGeometry DefaultViewGeometry => new(27, 55, 48, 60, new Vec3d(-3.3, -0.55, -0.6));
+
+    // ---- Initial set-up ------------------------------------------------------------------------------------
+
+    /// <summary>The flight set-up at launch: the last flight (from settings), overridden by explicit command-line options.</summary>
+    private void InitialiseSetup()
+    {
+        var last = _settings.LastFlight;
+        bool automation = _options.Automation;
+
+        string id = _options.Given("--aircraft") || automation || last.Aircraft is null ? _options.Aircraft : last.Aircraft;
+        if (!_aircraftList.Any(a => a.Id == id && a.Flyable))
+            id = _aircraftList.FirstOrDefault(a => a.Flyable)?.Id ?? id;
+        _setup.AircraftId = id;
+        if (!automation)
+        {
+            _setup.FuelFraction = last.FuelFraction;
+            foreach (var (station, kg) in last.Payload)
+                _setup.Payload[station] = kg;
+        }
+
+        string? ident = _options.Airport ?? (automation ? null : last.Airport);
+        var airport = (ident is null ? null : _airports.GetAirport(ident))
+                      ?? _airports.GetAirport(SyntheticAirportCatalog.Ident)
+                      ?? _airports.Search("", 1)[0];
+        _setup.SetAirport(_airports, airport);
+        if (!automation)
+        {
+            if (last.Runway is { } rwy && _setup.Runways.Any(r => r.Designator == rwy))
+                _setup.RunwayDesignator = rwy;
+            if (last.Parking is { } stand && _setup.ParkingSpots.Any(p => p.Name == stand))
+                _setup.ParkingName = stand;
+            _setup.ApproachDistanceNm = last.ApproachDistanceNm;
+            _setup.CruiseAltitudeFt = last.CruiseAltitudeFt;
+        }
+        string? start = _options.Given("--start") || automation ? _options.Start : last.Start;
+        _setup.Start = start switch
+        {
+            "approach" => StartKind.Approach,
+            "cruise" => StartKind.Cruise,
+            "parking" when _setup.ParkingSpots.Count > 0 => StartKind.Parking,
+            _ => StartKind.Runway,
+        };
+
+        if (_options.Given("--time") || _options.Given("--date") || automation)
+        {
+            // Local mean solar time → UTC (longitude / 15° per hour), on today's date (or --date).
+            double utcHours = _options.TimeOfDay - airport.Reference.LongitudeDegrees / 15.0;
+            _setup.Utc = DateTime.SpecifyKind((_options.Date ?? DateTime.UtcNow.Date).AddHours(utcHours), DateTimeKind.Utc);
+        }
+        else
+        {
+            var today = DateTime.UtcNow.Date;
+            var offset = FlightSetup.UtcOffsetAt(airport, DateTime.UtcNow);
+            _setup.Utc = DateTime.SpecifyKind(today.AddHours(14) - offset, DateTimeKind.Utc);
+        }
+        _utc = _setup.Utc;
+
+        WeatherPreset? preset = null;
+        if (_options.Weather is { } wanted)
+        {
+            preset = _weatherPresets.FirstOrDefault(p => p.Id == wanted)
+                     ?? throw new ArgumentException($"Unknown weather preset '{wanted}' (data/weather).");
+        }
+        if (preset is not null)
+        {
+            _setup.WeatherPresetId = preset.Id;
+            _setup.Weather = preset.ScenarioFor(_setup.RunwayHeadingDeg);
+        }
+        else if (automation)
+        {
+            // Historic automation sky: ISA, calm, and the --clouds layers in metres MSL.
+            _useCliClouds = true;
+            _setup.WeatherPresetId = null;
+            _setup.Weather = WeatherScenario.Standard;
+        }
+        else if (last.Weather is { } json)
+        {
+            try
+            {
+                _setup.Weather = WeatherPresets.Deserialize(json);
+                _setup.WeatherPresetId = last.WeatherPreset;
+                _setup.WeatherCustomised = true;
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException)
+            {
+                Console.WriteLine($"Saved weather ignored: {ex.Message}");
+            }
+        }
+        if (!_useCliClouds && last.Weather is null && preset is null)
+        {
+            var p = MenuLookup.Preset(_weatherPresets, last.WeatherPreset ?? "few-clouds") ?? (_weatherPresets.Count > 0 ? _weatherPresets[0] : null);
+            if (p is not null)
+            {
+                _setup.WeatherPresetId = p.Id;
+                _setup.Weather = p.ScenarioFor(_setup.RunwayHeadingDeg);
+            }
+        }
+        _weatherApplied = _setup.Weather;
+        _weatherFrom = _setup.Weather;
+    }
+
+    /// <summary>Remembers the set-up for the next launch.</summary>
+    private void StoreLastFlight()
+    {
+        var last = _settings.LastFlight;
+        last.Aircraft = _setup.AircraftId;
+        last.Airport = _setup.Airport.Ident;
+        last.Runway = _setup.RunwayDesignator;
+        last.Parking = _setup.ParkingName;
+        last.Start = _setup.Start.ToString().ToLowerInvariant();
+        last.ApproachDistanceNm = _setup.ApproachDistanceNm;
+        last.CruiseAltitudeFt = _setup.CruiseAltitudeFt ?? last.CruiseAltitudeFt;
+        last.WeatherPreset = _setup.WeatherPresetId;
+        last.Weather = _setup.WeatherCustomised ? WeatherPresets.Serialize(_setup.Weather) : null;
+        last.FuelFraction = _setup.FuelFraction;
+        last.Payload.Clear();
+        foreach (var (k, v) in _setup.Payload)
+            last.Payload[k] = v;
+    }
+
+    // ---- World -------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The airport catalogue the menus search. Workstream W3's OurAirports database (<c>Airports/Database</c>)
+    /// plugs in here; until it lands the synthetic test field is the only airport.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859",
+        Justification = "The catalogue is an extension point: W3's database implementation replaces the stub here.")]
+    private static IAirportCatalog OpenAirportCatalog() => new SyntheticAirportCatalog();
+
+    /// <summary>Builds the flat world, layout and ground renderers of an airport (replacing the previous one).</summary>
+    private void BuildWorld(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runways)
+    {
+        var (world, layout) = AirportWorldFactory.Build(airport, runways);
+        var space = new RenderSpace(world.Frame);
+        var planOrigin = space.ToRender(layout.Frame.OriginEcef);
+        Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
+        var terrain = new TerrainRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Ground"), GroundTexture, layout, planOrigin);
+        var pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
+        var lights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
+            AirportLightingGenerator.Generate(layout), planOrigin);
+        DisposeWorld();
+        _world = world;
+        _space = space;
+        _terrain = terrain;
+        _pavement = pavement;
+        _airportLights = lights;
+        _worldAirport = airport;
+        if (_clouds is not null)
+            _clouds.GroundAltitude = (float)world.FieldElevation;
+        _cloudKey = "";
+        UpdateClouds(_weatherApplied, force: true);
+        _frame?.InvalidateHistory();
+    }
+
+    private void DisposeWorld()
+    {
+        _terrain?.Dispose();
+        _pavement?.Dispose();
+        _airportLights?.Dispose();
+        _terrain = null;
+        _pavement = null;
+        _airportLights = null;
+    }
+
+    private bool WorldMatches(AirportInfo airport) =>
+        _worldAirport is not null && string.Equals(_worldAirport.Ident, airport.Ident, StringComparison.OrdinalIgnoreCase);
+
+    // ---- Aircraft ------------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Loads a package with its runtime, model and cockpit (<paramref name="modelOverride"/>: the <c>--model</c>
+    /// viewer's glb, without animation). Touches no field, so it can run on a loader thread (MonoGame marshals the
+    /// GPU uploads to the main thread) and a failure leaves the current aircraft flying.
+    /// </summary>
+    private LoadedAircraft LoadAircraft(string id, string? modelOverride = null, Action<string, double>? report = null)
+    {
+        report?.Invoke("Reading aircraft package", 0.04);
+        var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
+        report?.Invoke("Compiling aircraft systems", 0.10);
+        var entity = AircraftEntity.Create(package, _world, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
+        ModelData? model = null;
+        try
+        {
+            report?.Invoke("Loading 3D model and textures", 0.35);
+            model = GltfModelLoader.Load(GraphicsDevice, modelOverride ?? package.ModelPath);
+            report?.Invoke("Rigging animations and lights", 0.70);
+            var instance = new ModelInstance(model);
+            var bus = entity.Instance.Variables;
+            var animator = modelOverride is null ? new PackageAnimator(instance, package.Animations, bus) : null;
+            var lights = modelOverride is null ? new ExteriorLights(package.Lights, instance, bus, msg => Console.WriteLine(msg)) : null;
+            var cockpit = CockpitLayout.Create(package.Manifest, bus);
+            return new LoadedAircraft(entity, model, instance, animator, lights, new FlightDataHud(bus, cockpit), new FlightInput(bus, cockpit));
+        }
+        catch
+        {
+            model?.Dispose();
+            entity.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Makes <paramref name="next"/> the current aircraft and disposes the previous one (runtime, model, textures).</summary>
+    private void Install(LoadedAircraft next)
+    {
+        var previous = _loaded;
+        _loaded = next;
+        _aircraft = next.Entity;
+        _model = next.Model;
+        _instance = next.Instance;
+        _animator = next.Animator;
+        _exteriorLights = next.Lights;
+        _flightHud = next.FlightHud;
+        _flightInput = next.Input;
+        _hasPreviousModelToRender = false;
+        _aircraftError = null;
+        if (!ReferenceEquals(previous, next))
+            previous?.Dispose();
+        var geometry = ViewGeometry;
+        var orbit = _menuCamera?.Orbit;
+        _menuCamera = new AircraftOrbitCamera(geometry);
+        _menuCamera.Orbit.Distance = geometry.OrbitDistance * 1.2f;
+        _menuCamera.Orbit.Pitch = orbit?.Pitch ?? 0.10f;
+        _menuCamera.Orbit.Yaw = orbit?.Yaw ?? 2.35f;
+        _frame.InvalidateHistory();
+        RequestThumbnail();
+    }
+
+    private AircraftViewGeometry ViewGeometry =>
+        _aircraft is null || _model is null ? DefaultViewGeometry : AircraftViewGeometry.From(_aircraft.Package.Manifest.Cameras, _model.Bounds);
+
+    /// <summary>
+    /// The views for the current aircraft: distances and eye point from the package (<c>cameras</c>), scaled
+    /// from the model bounds where it gives none. <paramref name="selected"/> names the active view.
+    /// </summary>
+    private void CreateCameras(string selected)
+    {
+        var geometry = ViewGeometry;
+        var orbit = new AircraftOrbitCamera(geometry);
+        if (_options.Orbit is { } o)
+        {
+            orbit.Orbit.Yaw = MathHelper.ToRadians(o.YawDeg);
+            orbit.Orbit.Pitch = MathHelper.ToRadians(o.PitchDeg);
+            orbit.Orbit.Distance = o.Distance;
+        }
+        if (_options.Target is { } target)
+            orbit.TargetOffset = new Vec3d(target.X, target.Y, target.Z);
+        _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), new CockpitCamera(geometry.CockpitEye), orbit];
+        _camera = Math.Max(0, Array.FindIndex(_cameras, c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // ---- Starts ----------------------------------------------------------------------------------------------------
+
+    /// <summary>Where the aircraft stands in the flight-setup preview: the stand, or 120 m down the runway.</summary>
+    private (GeodeticPosition Position, double Heading) PreviewPosition()
+    {
+        if (_setup.Start == StartKind.Parking && _setup.Parking is { } stand)
+            return (stand.Position, stand.Heading);
+        var r = _setup.Runway!;
+        return (Offset(r.Threshold, r.Heading, 120, 0), r.Heading);
+    }
+
+    /// <summary>Puts an aircraft on the ground for the flight-setup preview (short settle, parking brake set).</summary>
+    private void PlaceForPreview(AircraftEntity aircraft, FlatAirportWorld world)
+    {
+        aircraft.FlightModel.Ground = world;
+        var start = _setup.Start == StartKind.Parking ? StartKind.Parking : StartKind.Runway;
+        ApplyStartState(aircraft, start);
+        ApplyLoad(aircraft);
+        var (position, heading) = PreviewPosition();
+        if (start == StartKind.Parking)
+            position = NoseAt(aircraft, position, heading);
+        aircraft.PlaceOnGround(position, heading, settleSeconds: 2.0);
+        if (aircraft.Instance.Variables.TryResolve("controls.parking_brake", out var parking))
+            aircraft.Instance.Variables[parking] = 1;
+        ExteriorLightSwitches.ApplyDefaults(aircraft.Instance.Variables, start == StartKind.Parking ? LightingPhase.Parked : LightingPhase.Runway);
+        ApplyStartState(aircraft, start);
+    }
+
+    /// <summary>
+    /// Places <paramref name="aircraft"/> at the set-up's start. Where and how it flies there is the package's:
+    /// its <c>startStates</c> (cockpit set-up), <c>startConditions</c> (approach and cruise speeds, altitude)
+    /// and its own gear geometry for the ground starts.
+    /// </summary>
+    private void PlaceForFlight(AircraftEntity aircraft, FlightSetup setup)
+    {
+        aircraft.FlightModel.Ground = _world;
+        var v = aircraft.Instance.Variables;
+        var runway = setup.Runway!;
+        var threshold = runway.Threshold with { Height = _world.FieldElevation };
+        var conditions = aircraft.Package.Manifest.StartConditions;
+        ApplyStartState(aircraft, setup.Start);
+        ApplyLoad(aircraft);
+        switch (setup.Start)
+        {
+            case StartKind.Approach:
+            {
+                // On the final approach (10 NM, 3° by default) with the package's approach set-up (flaps, gear
+                // down) at its approach speed — trimmed hands-off.
+                var a = conditions?.Approach ?? new ApproachStart();
+                double distance = (_options.Automation ? a.DistanceNm : setup.ApproachDistanceNm) * Units.NauticalMilesToMeters;
+                double gamma = (setup.GlidePathDeg ?? runway.GlideSlopeDeg ?? a.GlidePathDeg) * Math.PI / 180;
+                var p = Offset(threshold, runway.Heading, -distance, gamma * distance + _world.FieldElevation);
+                Report(aircraft.PlaceInAir(p, runway.Heading, TrimSpeed.Kcas(a.Kcas), -gamma, gearDown: true));
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
+                break;
+            }
+            case StartKind.Cruise:
+            {
+                var c = conditions?.Cruise ?? new CruiseStart();
+                var speed = c.Mach is { } mach ? TrimSpeed.FromMach(mach) : c.Kcas is { } kcas ? TrimSpeed.Kcas(kcas) : TrimSpeed.FromMach(0.78);
+                double altitudeFt = setup.CruiseAltitudeFt ?? c.AltitudeFt;
+                Report(aircraft.PlaceInAir(threshold with { Height = altitudeFt * Units.FeetToMeters }, runway.Heading, speed));
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Cruise);
+                break;
+            }
+            case StartKind.Parking when setup.Parking is { } stand:
+            {
+                aircraft.PlaceOnGround(NoseAt(aircraft, stand.Position, stand.Heading), stand.Heading);
+                if (v.TryResolve("controls.parking_brake", out var parking))
+                    v[parking] = 1;
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Parked);
+                break;
+            }
+            default:
+                aircraft.PlaceOnGround(Offset(threshold, runway.Heading, 120, 0), runway.Heading);
+                if (v.TryResolve("controls.parking_brake", out var brake))
+                    v[brake] = 1;
+                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
+                break;
+        }
+        ApplyStartState(aircraft, setup.Start);
+    }
+
+    /// <summary>CG position that puts this aircraft's nose 2 m short of a stand's stop point.</summary>
+    private static GeodeticPosition NoseAt(AircraftEntity aircraft, GeodeticPosition stop, double heading)
+    {
+        double back = -aircraft.FlightModel.Mass.Cg.X + 2; // the datum is the nose; the CG lies aft (negative x)
+        return Offset(stop, heading, -back, 0);
+    }
+
+    /// <summary>The package's cockpit set-up for a start (package.json <c>startStates</c>; parking falls back to runway).</summary>
+    private static void ApplyStartState(AircraftEntity aircraft, StartKind start)
+    {
+        var states = aircraft.Package.Manifest.StartStates;
+        string key = start switch
+        {
+            StartKind.Approach => "approach",
+            StartKind.Cruise => "cruise",
+            StartKind.Parking when states.ContainsKey("parking") => "parking",
+            _ => "runway",
+        };
+        if (!states.TryGetValue(key, out var state))
+            return;
+        var v = aircraft.Instance.Variables;
+        foreach (var (name, value) in state)
+        {
+            if (v.TryResolve(name, out var h))
+                v[h] = value;
+        }
+    }
+
+    /// <summary>Payload per station and fuel from the set-up, through the mass model's bus variables.</summary>
+    private void ApplyLoad(AircraftEntity aircraft)
+    {
+        var entry = _aircraftList.FirstOrDefault(a => a.Id == aircraft.Package.Id);
+        if (entry?.Mass is not { } mass)
+            return;
+        var v = aircraft.Instance.Variables;
+        foreach (var station in mass.Payload)
+        {
+            double kg = _setup.Payload.TryGetValue(station.Name, out double p) ? p : station.Mass;
+            if (v.TryResolve($"payload.{station.Name}.kg", out var h))
+                v[h] = kg;
+        }
+        var fill = entry.TankFill(_setup.FuelFraction);
+        for (int i = 0; i < mass.Tanks.Count; i++)
+        {
+            if (v.TryResolve($"fuel.{mass.Tanks[i].Name}.kg", out var h))
+                v[h] = fill[i];
+        }
+        aircraft.FlightModel.Mass.SyncFromBus();
+        aircraft.FlightModel.Mass.Publish();
+    }
+
+    private static void Report(TrimResult result)
+    {
+        if (!result.Converged)
+            Console.WriteLine($"Trim did not converge: {result}");
+    }
+
+    /// <summary>Point <paramref name="along"/> metres along a true heading from a position, at a height.</summary>
+    private static GeodeticPosition Offset(GeodeticPosition from, double heading, double along, double height)
+    {
+        var frame = new LocalTangentFrame(from);
+        var enu = new Vec3d(Math.Sin(heading) * along, Math.Cos(heading) * along, 0);
+        return Wgs84.EcefToGeodetic(frame.LocalToEcef(enu)) with { Height = height };
+    }
+
+    // ---- Background loads --------------------------------------------------------------------------------------
+
+    /// <summary>Shows the selected aircraft in the flight-setup scene (loads it on a worker thread if needed).</summary>
+    private void StartPreview()
+    {
+        string id = _setup.AircraftId;
+        if (_aircraft is not null && _aircraft.Package.Id == id && _loaded is not null)
+        {
+            PlaceForPreview(_aircraft, _world);
+            return;
+        }
+        if (_previewTask is not null && _previewTaskId == id)
+            return;
+        var entry = _aircraftList.FirstOrDefault(a => a.Id == id);
+        if (entry is null || !entry.Flyable)
+        {
+            _aircraftError = entry?.Error;
+            return;
+        }
+        var world = _world;
+        _previewTaskId = id;
+        _previewTask = Task.Run(() =>
+        {
+            var loaded = LoadAircraft(id);
+            try
+            {
+                ApplyWeatherToEntity(loaded.Entity, world.FieldElevation);
+                PlaceForPreview(loaded.Entity, world);
+                return loaded;
+            }
+            catch
+            {
+                loaded.Dispose();
+                throw;
+            }
+        });
+    }
+
+    /// <summary>Installs finished background loads (main thread).</summary>
+    private void PollBackgroundWork()
+    {
+        if (_previewTask is { IsCompleted: true } preview)
+        {
+            _previewTask = null;
+            string? id = _previewTaskId;
+            _previewTaskId = null;
+            if (preview.IsFaulted)
+            {
+                _aircraftError = preview.Exception?.GetBaseException().Message;
+                Console.WriteLine($"Aircraft '{id}' failed to load: {preview.Exception?.GetBaseException()}");
+            }
+            else
+            {
+                var loaded = preview.Result;
+                if (_mode != Mode.Setup || loaded.Entity.Package.Id != _setup.AircraftId)
+                {
+                    loaded.Dispose(); // superseded by another selection
+                    if (_mode == Mode.Setup)
+                        StartPreview();
+                }
+                else
+                {
+                    Install(loaded);
+                    if (!ReferenceEquals(loaded.Entity.FlightModel.Ground, _world))
+                        PlaceForPreview(loaded.Entity, _world);
+                    CreateCameras(_options.Camera);
+                }
+            }
+        }
+
+        if (_flyTask is { IsCompleted: true } fly)
+        {
+            _flyTask = null;
+            if (fly.IsFaulted)
+            {
+                var error = fly.Exception?.GetBaseException();
+                Console.WriteLine($"Flight could not start: {error}");
+                _progress.Error = error?.Message;
+                _aircraftError = error?.Message;
+                _mode = _modeBeforeLoading == Mode.Paused ? Mode.Paused : Mode.Setup;
+                _menus.Show(_mode == Mode.Paused ? MenuScreen.Pause : MenuScreen.Setup);
+                if (_mode == Mode.Setup)
+                    StartPreview();
+                return;
+            }
+            var result = fly.Result;
+            string camera = _cameras.Length > 0 ? _cameras[_camera].Name : _options.Camera;
+            if (result.IsNew || !ReferenceEquals(result.Aircraft, _loaded))
+                Install(result.Aircraft);
+            CreateCameras(camera);
+            if (_clouds is not null && result.Clouds is not null)
+                _clouds.Layers = result.Clouds;
+            _weatherApplied = _setup.Weather;
+            _weatherFrom = _setup.Weather;
+            _weatherT = 1;
+            _timeT = 1;
+            _utc = _setup.Utc;
+            _paused = false;
+            _mode = Mode.Flying;
+            _menus.Show(MenuScreen.None);
+            _input.Suppress();
+            _frame.InvalidateHistory();
+            _frame.SnapExposure();
+            StoreLastFlight();
+            SaveSettings();
+        }
+    }
+
+    /// <summary>Applies the set-up and starts flying behind the loading screen; the window keeps rendering.</summary>
+    private void BeginFly()
+    {
+        if (_flyTask is not null)
+            return;
+        var entry = _aircraftList.FirstOrDefault(a => a.Id == _setup.AircraftId);
+        if (entry is null || !entry.Flyable)
+            return;
+        _modeBeforeLoading = _mode;
+        _progress.Error = null;
+        _progress.Report("Preparing flight", 0);
+        bool airportChanged = !WorldMatches(_setup.Airport);
+        string id = _setup.AircraftId;
+        var current = _loaded;
+        bool reuse = current is not null && current.Entity.Package.Id == id;
+        var pending = _previewTaskId == id ? _previewTask : null;
+        if (_previewTask is not null && pending is null)
+        {
+            // A preview of another aircraft is still loading: let it finish and drop it.
+            var stale = _previewTask;
+            _ = stale.ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.Dispose(); }, TaskScheduler.Default);
+        }
+        _previewTask = null;
+        _previewTaskId = null;
+        _mode = Mode.Loading;
+        _menus.Show(MenuScreen.Loading);
+        var setup = _setup;
+        _flyTask = Task.Run(() =>
+        {
+            if (airportChanged)
+            {
+                _progress.Report("Building airport " + setup.Airport.Ident, 0.02);
+                BuildWorld(setup.Airport, setup.Runways);
+            }
+            LoadedAircraft aircraft;
+            bool isNew;
+            if (reuse)
+            {
+                aircraft = current!;
+                isNew = false;
+            }
+            else if (pending is not null)
+            {
+                _progress.Report("Loading aircraft", 0.2);
+                aircraft = pending.GetAwaiter().GetResult();
+                isNew = true;
+            }
+            else
+            {
+                aircraft = LoadAircraft(id, null, (stage, f) => _progress.Report(stage, 0.05 + f * 0.75));
+                isNew = true;
+            }
+            try
+            {
+                _progress.Report("Setting up the weather", 0.82);
+                double elevation = _world.FieldElevation;
+                ApplyWeatherToEntity(aircraft.Entity, elevation);
+                var clouds = BuildCloudLayers(setup.Weather, elevation);
+                _progress.Report(setup.Start switch
+                {
+                    StartKind.Approach => "Trimming on the approach",
+                    StartKind.Cruise => "Trimming in cruise",
+                    StartKind.Parking => "Parking at " + (setup.ParkingName ?? "the stand"),
+                    _ => "Lining up on runway " + setup.RunwayDesignator,
+                }, 0.88);
+                PlaceForFlight(aircraft.Entity, setup);
+                _progress.Report("Ready", 1);
+                return new FlyResult(aircraft, isNew, clouds);
+            }
+            catch
+            {
+                if (isNew)
+                    aircraft.Dispose();
+                throw;
+            }
+        });
+    }
+
+    // ---- Weather ---------------------------------------------------------------------------------------------------
+
+    private void ApplyWeatherToEntity(AircraftEntity entity, double? fieldElevation = null)
+    {
+        if (_useCliClouds)
+            return; // historic automation: standard atmosphere, calm
+        _weatherApplied.Apply(entity.FlightModel.Weather, fieldElevation ?? _world.FieldElevation);
+    }
+
+    private CloudLayers? BuildCloudLayers(WeatherScenario scenario, double elevation)
+    {
+        if (_useCliClouds)
+            return _options.Clouds is { } spec ? CloudLayers.Parse(spec, _options.CloudSeed) : null;
+        return scenario.Clouds.Count == 0 ? null : scenario.BuildClouds(elevation, _options.CloudSeed);
+    }
+
+    /// <summary>Rebuilds the cloud field when the layers changed (types, coverage, heights).</summary>
+    private void UpdateClouds(WeatherScenario scenario, bool force = false)
+    {
+        if (_clouds is null || _world is null)
+            return;
+        string key = _useCliClouds ? "cli" : CloudKey(scenario, _world.FieldElevation);
+        if (!force && key == _cloudKey)
+            return;
+        _cloudKey = key;
+        _clouds.Layers = BuildCloudLayers(scenario, _world.FieldElevation);
+    }
+
+    private static string CloudKey(WeatherScenario s, double elevation)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append(elevation.ToString("0", CultureInfo.InvariantCulture));
+        foreach (var c in s.Clouds)
+            sb.Append(CultureInfo.InvariantCulture, $"|{c.Type}:{c.CoverageOktas}:{c.BaseFtAgl:0}:{c.TopFtAgl:0}");
+        return sb.ToString();
+    }
+
+    /// <summary>The menu edited the weather: immediate in the set-up, a smooth blend in flight.</summary>
+    private void OnWeatherEdited()
+    {
+        _useCliClouds = false;
+        if (_mode == Mode.Setup)
+        {
+            _weatherApplied = _setup.Weather;
+            _weatherFrom = _setup.Weather;
+            _weatherT = 1;
+            _weatherDirty = true;
+        }
+        else
+        {
+            _weatherFrom = _weatherApplied;
+            _weatherT = 0;
+            UpdateClouds(_setup.Weather);
+        }
+    }
+
+    private void UpdateWeatherTransition(double dt)
+    {
+        _weatherApplyTimer -= dt;
+        if (_weatherT < 1)
+        {
+            _weatherT = Math.Min(1, _weatherT + dt / WeatherBlendSeconds);
+            double s = _weatherT * _weatherT * (3 - 2 * _weatherT);
+            _weatherApplied = _weatherFrom.Blend(_setup.Weather, s);
+            _weatherDirty = true;
+        }
+        if (_weatherDirty && (_weatherApplyTimer <= 0 || _weatherT >= 1))
+        {
+            _weatherDirty = false;
+            _weatherApplyTimer = 0.2;
+            if (_aircraft is not null && _mode != Mode.Loading)
+                ApplyWeatherToEntity(_aircraft);
+            UpdateClouds(_weatherApplied);
+        }
+    }
+
+    /// <summary>Seconds over which a weather change made in flight blends in.</summary>
+    private const double WeatherBlendSeconds = 6;
+
+    // ---- Time ----------------------------------------------------------------------------------------------------------
+
+    /// <summary>The menu changed the date or time: the sun moves there smoothly (instantly across more than half a day).</summary>
+    private void OnTimeEdited()
+    {
+        var target = _setup.Utc;
+        if (Math.Abs((target - _utc).TotalHours) > 14 || _options.UiScreenshot is not null)
+        {
+            _utc = target;
+            _timeT = 1;
+            return;
+        }
+        _timeFrom = _utc;
+        _timeTarget = target;
+        _timeT = 0;
+    }
+
+    private void UpdateTimeTransition(double dt)
+    {
+        if (_timeT >= 1)
+            return;
+        _timeT = Math.Min(1, _timeT + dt / 1.6);
+        double s = _timeT * _timeT * (3 - 2 * _timeT);
+        _utc = _timeFrom + (_timeTarget - _timeFrom) * s;
+    }
+}

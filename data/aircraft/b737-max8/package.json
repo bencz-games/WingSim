@@ -3,6 +3,8 @@
   "name": "Boeing 737 MAX 8",
   "category": "airliner",
   "version": "0.1.0",
+  "manufacturer": "Boeing",
+  "description": "Narrow-body twinjet, two CFM LEAP-1B, 162–178 seats in two classes. Flexible wing, full fuel system, take-off configuration warning.",
   "credits": "CREDITS.md",
   "model": "model/model.glb",
   "variables": "variables.json",

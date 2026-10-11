@@ -234,5 +234,17 @@ public class WeatherScenarioTests
         Assert.Same(b, a.Blend(b, 1));
     }
 
+    [Fact]
+    public void MetarSummaryFollowsAnnex3()
+    {
+        var utc = new DateTime(2026, 10, 10, 15, 30, 0, DateTimeKind.Utc);
+        var storm = WeatherPresets.Load(Path.Combine(PresetDirectory, "thunderstorms.json")).Scenario;
+        Assert.Equal("XWSF 101530Z 24018G35KT 3000 +SHRA SCT030CB 28/22 Q1006", storm.ToMetar("XWSF", utc));
+        var clear = WeatherPresets.Load(Path.Combine(PresetDirectory, "clear.json")).Scenario;
+        Assert.Equal("XWSF 101530Z 27005KT CAVOK 18/06 Q1018", clear.ToMetar("XWSF", utc));
+        var winter = WeatherScenario.Standard with { SurfaceTemperatureC = -15.4, DewPointC = -19, VisibilityM = 350, Fog = new FogSpec(350, 200), SurfaceWind = SurfaceWindSpec.Calm };
+        Assert.Equal("XWSF 101530Z 00000KT 0350 FG NSC M15/M19 Q1013", winter.ToMetar("XWSF", utc));
+    }
+
     private static double Degrees(double rad) => ((rad * 180 / Math.PI) % 360 + 360) % 360;
 }
