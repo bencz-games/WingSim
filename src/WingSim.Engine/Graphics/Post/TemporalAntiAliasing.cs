@@ -31,6 +31,12 @@ public sealed class TemporalAntiAliasing : IDisposable
     public const float VarianceGamma = 1.5f;
 
     /// <summary>
+    /// Variance box widening for still pixels (reprojection under ¼ pixel): sub-pixel features keep their
+    /// accumulated coverage instead of being clipped away in the jitter frames that miss them (flicker).
+    /// </summary>
+    public const float StillGammaScale = 3f;
+
+    /// <summary>
     /// Gaussian reconstruction of the current frame, exp(−k d²) with σ = 0.4 px: narrower than the
     /// Blackman-Harris fit of Karis 2014 (k = 2.29), which looked soft at 1600×900.
     /// </summary>
@@ -111,7 +117,7 @@ public sealed class TemporalAntiAliasing : IDisposable
         _prevY?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
         _prevW?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
         _blend?.SetValue(new Vector4(RestWeight, MovingWeight, MovingSpeed, _historyValid ? 1f : 0f));
-        _clip?.SetValue(new Vector4(VarianceGamma, float.IsFinite(preExposureRatio) ? preExposureRatio : 1f, DepthTolerance, 0f));
+        _clip?.SetValue(new Vector4(VarianceGamma, float.IsFinite(preExposureRatio) ? preExposureRatio : 1f, DepthTolerance, StillGammaScale));
 
         _device.SetRenderTargets(_bindings[_index]);
         _device.BlendState = BlendState.Opaque;
