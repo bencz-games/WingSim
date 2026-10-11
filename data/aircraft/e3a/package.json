@@ -6,6 +6,7 @@
   "manufacturer": "Boeing",
   "description": "Airborne warning and control system on the 707-320 airframe: four TF33 turbofans and the 30 ft rotating rotodome.",
   "credits": "CREDITS.md",
+  "thumbnail": "thumbnail.png",
   "model": "model/model.glb",
   "variables": "variables.json",
   "animations": "animations.json",

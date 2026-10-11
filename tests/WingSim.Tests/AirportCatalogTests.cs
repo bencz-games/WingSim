@@ -12,7 +12,8 @@ public class AirportCatalogTests
     [Theory]
     [InlineData("xwsf")]
     [InlineData("WingSim")]
-    [InlineData("synth")]
+    [InlineData("guarulhos")]
+    [InlineData("SBGR")]
     [InlineData("")]
     public void SearchFindsTheFieldByIdentNameOrCity(string query)
     {
@@ -29,10 +30,10 @@ public class AirportCatalogTests
     {
         var ends = _catalog.GetRunways("xwsf");
         Assert.Equal(2, ends.Count);
-        Assert.Equal("09", ends[0].Designator);
-        Assert.Equal("27", ends[0].ReciprocalDesignator);
-        Assert.Equal(90, ends[0].HeadingDeg, 1e-9);
-        Assert.Equal(270, ends[1].HeadingDeg, 1e-9);
+        Assert.Equal("07", ends[0].Designator);      // 074° true (the synthesised markings use true headings)
+        Assert.Equal("25", ends[0].ReciprocalDesignator);
+        Assert.Equal(74, ends[0].HeadingDeg, 1e-9);
+        Assert.Equal(254, ends[1].HeadingDeg, 1e-9);
         // The far threshold is one runway length away.
         double d = (Wgs84.GeodeticToEcef(ends[0].Threshold) - Wgs84.GeodeticToEcef(ends[1].Threshold)).Length;
         Assert.Equal(ends[0].Length, d, 0.01);
@@ -40,13 +41,13 @@ public class AirportCatalogTests
     }
 
     [Fact]
-    public void WorldFromTheCatalogMatchesTheHistoricSyntheticField()
+    public void WorldFromTheCatalogHasOneRunwayAndTheSynthesisedApron()
     {
         var airport = _catalog.GetAirport("XWSF")!;
         var (world, layout) = AirportWorldFactory.Build(airport, _catalog.GetRunways(airport.Ident));
         Assert.Single(world.Runways);       // one physical runway from two ends
-        Assert.Equal("09", world.Runways[0].Name);
-        Assert.Equal(600, world.FieldElevation);
+        Assert.Equal("07", world.Runways[0].Name);
+        Assert.Equal(SyntheticAirportCatalog.FieldElevation, world.FieldElevation);
         Assert.Same(layout, world.Layout);
         Assert.Single(layout.Aprons);
     }

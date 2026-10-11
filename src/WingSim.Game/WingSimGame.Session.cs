@@ -55,9 +55,8 @@ public sealed partial class WingSimGame
 
     // World of the current airport.
     private AirportInfo? _worldAirport;
-    private FlatAirportWorld _world = null!;
+    private GameWorld _gameWorld = null!;
     private RenderSpace _space = null!;
-    private TerrainRenderer? _terrain;
     private PavementRenderer? _pavement;
     private AirportLightRenderer? _airportLights;
 
@@ -137,7 +136,8 @@ public sealed partial class WingSimGame
         if (_options.Given("--time") || _options.Given("--date") || automation)
         {
             // Local mean solar time → UTC (longitude / 15° per hour), on today's date (or --date).
-            double utcHours = _options.TimeOfDay - airport.Reference.LongitudeDegrees / 15.0;
+            double longitude = _options.Position?.LonDeg ?? airport.Reference.LongitudeDegrees;
+            double utcHours = _options.TimeOfDay - longitude / 15.0;
             _setup.Utc = DateTime.SpecifyKind((_options.Date ?? DateTime.UtcNow.Date).AddHours(utcHours), DateTimeKind.Utc);
         }
         else
@@ -221,21 +221,35 @@ public sealed partial class WingSimGame
         Justification = "The catalogue is an extension point: W3's database implementation replaces the stub here.")]
     private static IAirportCatalog OpenAirportCatalog() => new SyntheticAirportCatalog();
 
-    /// <summary>Builds the flat world, layout and ground renderers of an airport (replacing the previous one).</summary>
+    /// <summary>
+    /// Builds the world of an airport (W1's <see cref="GameWorld"/>: streamed real terrain or the flat airfield)
+    /// and its renderers, replacing the previous one. The terrain preload runs on the calling thread; the GPU part
+    /// on the main thread (inline when called from it).
+    /// </summary>
     private void BuildWorld(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runways)
     {
-        var (world, layout) = AirportWorldFactory.Build(airport, runways);
-        var space = new RenderSpace(world.Frame);
+        var preload = new List<GeodeticPosition>();
+        if (_options.Position is { } at)
+            preload.Add(GeodeticPosition.FromDegrees(at.LatDeg, at.LonDeg, 0));
+        var world = GameWorld.Create(_options, airport, runways, preload, msg => Console.WriteLine(msg));
+        _mainThread.Run(() => InstallWorld(world, airport));
+    }
+
+    private void InstallWorld(GameWorld world, AirportInfo airport)
+    {
+        var space = new RenderSpace(world.Layout.Frame);
+        var layout = world.Layout;
         var planOrigin = space.ToRender(layout.Frame.OriginEcef);
         Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
-        var terrain = new TerrainRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Ground"), GroundTexture, layout, planOrigin);
+        world.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, space);
+        if (world.Globe is { } globe)
+            globe.Profiler = _frame.Profiler;
         var pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
         var lights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
             AirportLightingGenerator.Generate(layout), planOrigin);
         DisposeWorld();
-        _world = world;
+        _gameWorld = world;
         _space = space;
-        _terrain = terrain;
         _pavement = pavement;
         _airportLights = lights;
         _worldAirport = airport;
@@ -243,17 +257,52 @@ public sealed partial class WingSimGame
             _clouds.GroundAltitude = (float)world.FieldElevation;
         _cloudKey = "";
         UpdateClouds(_weatherApplied, force: true);
+        ApplyVisibility(_weatherApplied);
         _frame?.InvalidateHistory();
     }
 
     private void DisposeWorld()
     {
-        _terrain?.Dispose();
+        _gameWorld?.Dispose();
         _pavement?.Dispose();
         _airportLights?.Dispose();
-        _terrain = null;
         _pavement = null;
         _airportLights = null;
+    }
+
+    /// <summary>Re-anchors the render frame near the aircraft (W1, GameWorld) and moves what is placed in render space.</summary>
+    private void UpdateAnchor()
+    {
+        if (_aircraft is null || _gameWorld.UpdateAnchor(_space, _aircraft.State.PositionEcef) is not { } shift)
+            return;
+        var planOrigin = _space.ToRender(_gameWorld.Layout.Frame.OriginEcef);
+        if (_pavement is not null)
+            _pavement.PlanOrigin = planOrigin;
+        if (_airportLights is not null)
+            _airportLights.PlanOrigin = planOrigin;
+        if (_clouds is not null)
+            _clouds.WeatherOrigin -= new Vec3d(shift.X, 0, shift.Z); // the cloud field stays on the ground
+        _frame.InvalidateHistory();
+    }
+
+    /// <summary>
+    /// <c>--position</c> (W1): in the air anywhere on Earth (altitude above mean sea level, at least 300 m above the
+    /// terrain there), wings level on the given heading: cruise speed high up, 250 KCAS below FL150.
+    /// </summary>
+    private void StartAtPosition(AircraftEntity aircraft, (double LatDeg, double LonDeg, double AltitudeFt, double HeadingDeg) at)
+    {
+        double latRad = at.LatDeg * MathUtil.DegToRad, lonRad = at.LonDeg * MathUtil.DegToRad;
+        double terrain = (_gameWorld.Ground as GlobalWorld)?.HeightAt(latRad, lonRad) ?? _gameWorld.FieldElevation;
+        double height = Math.Max(at.AltitudeFt * Units.FeetToMeters, terrain + 300);
+        var start = new GeodeticPosition(latRad, lonRad, height);
+        var c = aircraft.Package.Manifest.StartConditions?.Cruise ?? new CruiseStart();
+        var speed = at.AltitudeFt >= 15_000
+            ? c.Mach is { } mach ? TrimSpeed.FromMach(mach) : TrimSpeed.FromMach(0.78)
+            : TrimSpeed.Kcas(250);
+        ApplyStartState(aircraft, StartKind.Cruise);
+        Report(aircraft.PlaceInAir(start, at.HeadingDeg * MathUtil.DegToRad, speed));
+        ExteriorLightSwitches.ApplyDefaults(aircraft.Instance.Variables, LightingPhase.Cruise);
+        ApplyStartState(aircraft, StartKind.Cruise);
     }
 
     private bool WorldMatches(AirportInfo airport) =>
@@ -271,7 +320,7 @@ public sealed partial class WingSimGame
         report?.Invoke("Reading aircraft package", 0.04);
         var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
         report?.Invoke("Compiling aircraft systems", 0.10);
-        var entity = AircraftEntity.Create(package, _world, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
+        var entity = AircraftEntity.Create(package, _gameWorld.Ground, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
         ModelData? model = null;
         try
         {
@@ -354,9 +403,9 @@ public sealed partial class WingSimGame
     }
 
     /// <summary>Puts an aircraft on the ground for the flight-setup preview (short settle, parking brake set).</summary>
-    private void PlaceForPreview(AircraftEntity aircraft, FlatAirportWorld world)
+    private void PlaceForPreview(AircraftEntity aircraft, GameWorld world)
     {
-        aircraft.FlightModel.Ground = world;
+        aircraft.FlightModel.Ground = world.Ground;
         var start = _setup.Start == StartKind.Parking ? StartKind.Parking : StartKind.Runway;
         ApplyStartState(aircraft, start);
         ApplyLoad(aircraft);
@@ -377,10 +426,10 @@ public sealed partial class WingSimGame
     /// </summary>
     private void PlaceForFlight(AircraftEntity aircraft, FlightSetup setup)
     {
-        aircraft.FlightModel.Ground = _world;
+        aircraft.FlightModel.Ground = _gameWorld.Ground;
         var v = aircraft.Instance.Variables;
         var runway = setup.Runway!;
-        var threshold = runway.Threshold with { Height = _world.FieldElevation };
+        var threshold = runway.Threshold with { Height = _gameWorld.FieldElevation };
         var conditions = aircraft.Package.Manifest.StartConditions;
         ApplyStartState(aircraft, setup.Start);
         ApplyLoad(aircraft);
@@ -393,7 +442,7 @@ public sealed partial class WingSimGame
                 var a = conditions?.Approach ?? new ApproachStart();
                 double distance = (_options.Automation ? a.DistanceNm : setup.ApproachDistanceNm) * Units.NauticalMilesToMeters;
                 double gamma = (setup.GlidePathDeg ?? runway.GlideSlopeDeg ?? a.GlidePathDeg) * Math.PI / 180;
-                var p = Offset(threshold, runway.Heading, -distance, gamma * distance + _world.FieldElevation);
+                var p = Offset(threshold, runway.Heading, -distance, gamma * distance + _gameWorld.FieldElevation);
                 Report(aircraft.PlaceInAir(p, runway.Heading, TrimSpeed.Kcas(a.Kcas), -gamma, gearDown: true));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
                 break;
@@ -498,7 +547,7 @@ public sealed partial class WingSimGame
         string id = _setup.AircraftId;
         if (_aircraft is not null && _aircraft.Package.Id == id && _loaded is not null)
         {
-            PlaceForPreview(_aircraft, _world);
+            PlaceForPreview(_aircraft, _gameWorld);
             return;
         }
         if (_previewTask is not null && _previewTaskId == id)
@@ -509,7 +558,7 @@ public sealed partial class WingSimGame
             _aircraftError = entry?.Error;
             return;
         }
-        var world = _world;
+        var world = _gameWorld;
         _previewTaskId = id;
         _previewTask = Task.Run(() =>
         {
@@ -553,8 +602,8 @@ public sealed partial class WingSimGame
                 else
                 {
                     Install(loaded);
-                    if (!ReferenceEquals(loaded.Entity.FlightModel.Ground, _world))
-                        PlaceForPreview(loaded.Entity, _world);
+                    if (!ReferenceEquals(loaded.Entity.FlightModel.Ground, _gameWorld.Ground))
+                        PlaceForPreview(loaded.Entity, _gameWorld);
                     CreateCameras(_options.Camera);
                 }
             }
@@ -630,7 +679,7 @@ public sealed partial class WingSimGame
             if (airportChanged)
             {
                 _progress.Report("Building airport " + setup.Airport.Ident, 0.02);
-                _mainThread.Run(() => BuildWorld(setup.Airport, setup.Runways));
+                BuildWorld(setup.Airport, setup.Runways);
             }
             LoadedAircraft aircraft;
             bool isNew;
@@ -653,7 +702,7 @@ public sealed partial class WingSimGame
             try
             {
                 _progress.Report("Setting up the weather", 0.82);
-                double elevation = _world.FieldElevation;
+                double elevation = _gameWorld.FieldElevation;
                 ApplyWeatherToEntity(aircraft.Entity, elevation);
                 var clouds = BuildCloudLayers(setup.Weather, elevation);
                 _progress.Report(setup.Start switch
@@ -682,7 +731,20 @@ public sealed partial class WingSimGame
     {
         if (_useCliClouds)
             return; // historic automation: standard atmosphere, calm
-        _weatherApplied.Apply(entity.FlightModel.Weather, fieldElevation ?? _world.FieldElevation);
+        _weatherApplied.Apply(entity.FlightModel.Weather, fieldElevation ?? _gameWorld.FieldElevation);
+    }
+
+    /// <summary>
+    /// The weather's prevailing visibility drives the sky's aerosol and the aerial perspective
+    /// (<see cref="SkyLighting.VisibilityM"/>); <c>--visibility</c> overrides it. Fog stays a ground layer and is
+    /// not folded in (the sky model is one aerosol column).
+    /// </summary>
+    private void ApplyVisibility(WeatherScenario scenario)
+    {
+        if (_options.VisibilityKm is { } km)
+            _skyLighting.VisibilityM = km * 1000;
+        else if (!_useCliClouds)
+            _skyLighting.VisibilityM = scenario.VisibilityM;
     }
 
     private CloudLayers? BuildCloudLayers(WeatherScenario scenario, double elevation)
@@ -695,13 +757,13 @@ public sealed partial class WingSimGame
     /// <summary>Rebuilds the cloud field when the layers changed (types, coverage, heights).</summary>
     private void UpdateClouds(WeatherScenario scenario, bool force = false)
     {
-        if (_clouds is null || _world is null)
+        if (_clouds is null || _gameWorld is null)
             return;
-        string key = _useCliClouds ? "cli" : CloudKey(scenario, _world.FieldElevation);
+        string key = _useCliClouds ? "cli" : CloudKey(scenario, _gameWorld.FieldElevation);
         if (!force && key == _cloudKey)
             return;
         _cloudKey = key;
-        _clouds.Layers = BuildCloudLayers(scenario, _world.FieldElevation);
+        _clouds.Layers = BuildCloudLayers(scenario, _gameWorld.FieldElevation);
     }
 
     private static string CloudKey(WeatherScenario s, double elevation)
@@ -749,6 +811,7 @@ public sealed partial class WingSimGame
             if (_aircraft is not null && _mode != Mode.Loading)
                 ApplyWeatherToEntity(_aircraft);
             UpdateClouds(_weatherApplied);
+            ApplyVisibility(_weatherApplied);
         }
     }
 

@@ -69,6 +69,30 @@ public static class Photometry
     /// <summary>Reflected-light meter calibration constant K (ISO 2720, Lagarde 2014 §4).</summary>
     public const double MeterCalibration = 12.5;
 
+    /// <summary>
+    /// Incident-light meter calibration constant C for a flat receptor, lux·s (ISO 2720:1974 gives 240–400;
+    /// 250 is the usual flat-disc value). An incident meter reading illuminance E sets EV100 = log2(E·100/C).
+    /// </summary>
+    public const double IncidentCalibration = 250;
+
+    /// <summary>EV100 an incident meter gives for illuminance <paramref name="illuminance"/> (lux) at ISO 100.</summary>
+    public static double Ev100FromIlluminance(double illuminance) =>
+        Math.Log2(Math.Max(illuminance, 1e-12) * 100 / IncidentCalibration);
+
+    /// <summary>
+    /// Scene luminance (cd/m²) → scene-referred display input for an exposure of <paramref name="ev100"/>:
+    /// k = π·100 / (C·2^EV). With the incident reading of the light falling on a Lambertian surface of
+    /// albedo ρ, the surface maps to exactly ρ: diffuse white → 1, an 18 % card → 0.18 ("Sunny 16": a sunlit
+    /// grey card at EV100 ≈ 15 lands on middle grey). A reflected reading (K = 12.5) maps the metered
+    /// average to πK/C = 0.157, the standard ≈ 12–18 % placement. This is the scale the display transform
+    /// expects (middle grey 0.18 in, middle grey out), unlike <see cref="Exposure"/>, which normalises to
+    /// sensor saturation (78/(S q) rule) and would underexpose mid-tones by ~0.6 EV before a tone curve.
+    /// </summary>
+    public static double DisplayExposure(double ev100) => Math.PI * 100 / (IncidentCalibration * Math.Pow(2, ev100));
+
+    /// <summary><see cref="DisplayExposure"/> times 2^EV: the constant π·100/C (≈ 1.2566).</summary>
+    public const double DisplayKey = Math.PI * 100 / IncidentCalibration;
+
     /// <summary>Illuminance at the observer from a point source of apparent visual magnitude <paramref name="magnitude"/>, lux.
     /// E = 10^((−14.18 − m) / 2.5): m = 0 → 2.1e-6 lux (https://en.wikipedia.org/wiki/Apparent_magnitude).</summary>
     public static double MagnitudeToIlluminance(double magnitude) => Math.Pow(10, (-14.18 - magnitude) / 2.5);

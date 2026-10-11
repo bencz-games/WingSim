@@ -113,6 +113,36 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
 `--lighting noshadows,noibl,noao,nolocal` desliga partes (comparações e custo por recurso);
 `--lighting debug-ao|debug-visibility|debug-environment` mostra um termo isolado.
 
+## Cor, exposição e transformação de display
+
+Validado contra referências medidas (ColorChecker, CIE, IES), não por gosto; números em
+`docs/screenshots/look-colorchecker.md`.
+
+- **Exposição:** cena → display por `π·100/(C·2^EV)` com a constante de fotômetro incidente da ISO 2720
+  (C = 250, `Photometry.DisplayExposure`): uma superfície lambertiana de albedo ρ sob a luz lida por um
+  fotômetro incidente vira exatamente ρ (cinza 18 % → 0,18; "Sunny 16": EV100 ≈ 15 ao sol). A automática
+  mistura, de dia, a leitura incidente (sol × sombra de nuvem na câmera + céu, 75 %) com a refletida
+  ponderada ao centro; com o sol abaixo de 20° e à noite volta à refletida. `--exposure EV` fixa.
+- **Transformação** (`PostSettings.Tonemapper`, F10, `--tonemap`; referência de CPU em
+  `Post/DisplayTransform.cs`, conferida contra a GPU a ±2 códigos): padrão **photographic** — curva no
+  maior canal preservando razões RGB (matiz), cinza médio 0,18 → 0,18, gama de sistema 1,15 (Hunt,
+  ambiente de visualização escuro), branco difuso perto do branco do display, ombro curto com caminho
+  para o branco, ganho de croma 1,2 limitado ao gamut (efeito Hunt). Look opcional **filmic**
+  (`--look filmic`); PBR Neutral, AgX base e **measurement** (linear, para ler albedos) continuam.
+  ColorChecker sob o sol a 60°: measurement ΔE00 médio 2,5; padrão 3,5 com croma ×1,08 e |Δh| 2°;
+  o AgX base anterior dava 6,4 com croma ×0,70 (gama de sistema 0,80, branco em sRGB ~200).
+- **Balanço de branco** (`--white-balance`): padrão **daylight** — câmera fixa em "luz do dia" (o
+  iluminante do meio-dia claro do modelo → D65): sombra azulada, pôr do sol quente. `adaptive` (olho) e
+  `illuminant` (cartão cinza) existem.
+- **Atmosfera:** a visibilidade (`SkyLighting.VisibilityM`, `--visibility km`, padrão 50 km) define o
+  aerossol por Koschmieder (β = 3,912/V); a perspectiva aérea usa o mesmo ar do céu (aerossol cinza +
+  Rayleigh por canal, escala 8 km), o in-scatter das linhas de chão da tabela do céu quando se olha para
+  baixo, e perde a parcela do sol direto sob sombra de nuvem. Céu validado contra o céu claro padrão
+  CIE (tipo 12) escalado pelo difuso IES, cromaticidade medida do zênite e Koschmieder.
+- **Cena de teste:** `--scene colorchecker --screenshot x.png` (céu limpo, sol a 60°, carta e painéis de
+  albedo na pista) grava `x.md` com ΔE00, croma e matiz por patch para cada transformação, mais as
+  imagens measurement/before/after.
+
 ## Anti-aliasing
 
 MSAA não existe aqui: no MonoGame 3.8.4 DesktopGL um render target multisample é sempre RGBA8, e a cena

@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
@@ -161,7 +162,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             ApplyWeatherToEntity(loaded.Entity);
             if (_options.ModelPath is null)
                 PlaceForFlight(loaded.Entity, _setup);
+            if (_options.Position is { } position)
+                StartAtPosition(loaded.Entity, position);
             Install(loaded);
+            UpdateAnchor();
             foreach (var (name, value) in _options.Sets)
                 _aircraft!.Instance.Variables[name] = value;
             int steps = (int)(_options.SimSeconds / _clock.Step);
@@ -172,6 +176,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             else
                 _viewerPose = ViewerPose();
             CreateCameras(_options.Orbit is not null || _viewerPose is not null ? "orbit" : _options.Camera);
+            _terrainSettling = _options.Capture && _gameWorld.IsReal;
+            if (_options.Scene == "colorchecker")
+                CreateColorChecker();
             _mode = Mode.Flying;
             _menus.Show(MenuScreen.None);
         }
@@ -197,6 +204,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _frame.Dispose();
         _modelRenderer.Dispose();
         _clouds?.Dispose();
+        _colorChecker?.Dispose();
         _frame.Profiler?.Dispose();
         DisposeMenus();
         _thumbAtlas?.Dispose();
@@ -233,10 +241,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         {
             // After a crash the airframe is gone: freeze the simulation (R resets with a repaired aircraft).
             bool crashed = _aircraft.Instance.Variables.TryResolve("damage.crashed", out var crash) && _aircraft.Instance.Variables[crash] >= 0.5;
-            int steps = _clock.Accumulate(dt, !running || crashed || _viewerPose is not null ? 0 : 1);
+            int steps = _clock.Accumulate(dt, !running || crashed || _viewerPose is not null || _terrainSettling ? 0 : 1);
             for (int i = 0; i < steps; i++)
                 _aircraft.Step(_clock.Step);
             _aircraft.Frame(_mode == Mode.Flying ? dt : 0);
+            UpdateAnchor();
             UpdatePose();
             _animator?.Apply(running ? dt : 0);
             _instance!.UpdateTransforms();
@@ -296,8 +305,23 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         }
         if (f.Pressed(InputAction.ExposureDebug)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
         if (f.Pressed(InputAction.CycleTonemapper))
-            _frame.Settings.Tonemapper = _frame.Settings.Tonemapper == Tonemapper.AgX ? Tonemapper.PbrNeutral : Tonemapper.AgX;
+            _frame.Settings.Tonemapper = (Tonemapper)(((int)_frame.Settings.Tonemapper + 1) % TonemapperCount);
         _ = keyboard;
+    }
+
+    private static readonly int TonemapperCount = Enum.GetValues<Tonemapper>().Length;
+
+    /// <summary><c>--scene colorchecker</c> (colour science): the chart 420 m down the runway, sun at 60°.</summary>
+    private void CreateColorChecker()
+    {
+        _utc = ColorCheckerScene.MorningUtcForElevation(_options.Date ?? DateTime.UtcNow.Date, _gameWorld.AirportReference.Latitude, _gameWorld.AirportReference.Longitude);
+        _colorChecker = new ColorCheckerScene(GraphicsDevice);
+        // Ground height from the physics ground provider: valid for the flat airfield and the globe alike.
+        var runway = _gameWorld.Runway;
+        var chartEcef = Wgs84.GeodeticToEcef(Offset(runway.Threshold, runway.Heading, 420, _gameWorld.FieldElevation));
+        var chart = _space.ToRender(chartEcef);
+        double aboveGround = _gameWorld.Ground.Query(chartEcef).HeightAboveGround;
+        _colorChecker.Centre = new Vec3d(chart.X, chart.Y - aboveGround, chart.Z);
     }
 
     private IAircraftCamera ActiveCamera => _mode == Mode.Setup || _cameras.Length == 0 ? _menuCamera : _cameras[_camera];
@@ -312,7 +336,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         var centre = (b.Min + b.Max) * 0.5f;
         var centreBody = Vector3.Transform(centre, Frames.ModelToBody);
         var runway = _setup.Runway!;
-        var position = Offset(runway.Threshold, runway.Heading, 120, _world.FieldElevation + centre.Y - b.Min.Y);
+        var position = Offset(runway.Threshold, runway.Heading, 120, _gameWorld.FieldElevation + centre.Y - b.Min.Y);
         var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(position, 0, 0, runway.Heading, Vec3d.Zero);
         return new AircraftPose(_space.ToRender(state.PositionEcef), _space.BodyToRender(state.BodyToEcef), new Vec3d(centreBody.X, centreBody.Y, centreBody.Z));
     }
@@ -328,7 +352,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         {
             // No aircraft yet (preview loading): look at the start position.
             var p = PreviewPosition();
-            var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(p.Position with { Height = _world.FieldElevation + 4 }, 0, 0, p.Heading, Vec3d.Zero);
+            var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(p.Position with { Height = _gameWorld.FieldElevation + 4 }, 0, 0, p.Heading, Vec3d.Zero);
             _pose = new AircraftPose(_space.ToRender(state.PositionEcef), _space.BodyToRender(state.BodyToEcef), Vec3d.Zero);
             return;
         }
@@ -397,10 +421,14 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         {
             var cam = ActiveCamera;
             float fovScale = cam is CockpitCamera cockpit ? cockpit.FieldOfViewScale : 1f;
-            _render.SetProjection(MathHelper.ToRadians(55) * fovScale, pp.BackBufferWidth / (float)pp.BackBufferHeight, 0.1f, 200_000f);
+            double cameraHeight = _aircraft is not null ? Wgs84.EcefToGeodetic(_aircraft.State.PositionEcef).Height : _gameWorld.FieldElevation;
+            _render.SetProjection(MathHelper.ToRadians(55) * fovScale, pp.BackBufferWidth / (float)pp.BackBufferHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
             cam.Apply(_render);
+            _colorChecker?.ApplyCamera(_render);
             _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
             _skyLighting.Update(_render, _utc, _space);
+            if (_colorChecker is not null)
+                _frame.Settings.FixedEv100 = ColorCheckerScene.IncidentEv(_render);
 
             if (_aircraft is not null || _viewerPose is not null)
             {
@@ -469,6 +497,23 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         if (!_options.Capture)
             return;
+        _terrainSettling = TerrainSettling();
+        if (_terrainSettling)
+            return; // the frame does not count until the terrain has streamed in
+        if (_gameWorld.Globe is { } globe)
+        {
+            if (_frames == 0)
+            {
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Terrain settled after {_terrainWait.Elapsed.TotalSeconds:0.0} s: {globe.Meshes.ResidentCount} meshes, finest level {globe.FinestLevelDrawn}"));
+                _frameStats = new double[_options.ScreenshotFrames, 4];
+            }
+            // Hitch measurement (W1): wall-clock frame interval, terrain main-thread time, uploaded bytes.
+            _frameStats![_frames, 0] = TargetElapsedTime.TotalMilliseconds;
+            _frameStats[_frames, 1] = globe.CpuMilliseconds;
+            _frameStats[_frames, 2] = globe.Meshes.LastUploadBytes;
+            _frameStats[_frames, 3] = globe.AllocatedBytes;
+        }
         if (_frames == _options.ScreenshotFrames / 2)
         {
             _benchTimer.Restart();
@@ -488,8 +533,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
             if (_frame.Profiler is { } gpu)
                 Console.WriteLine(gpu.Report());
+            if (_gameWorld.Globe is { } terrainStats) // W1
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Terrain: {terrainStats.DrawnTiles} tiles, {terrainStats.DrawCalls} draws, {terrainStats.Triangles / 1000} k triangles, finest L{terrainStats.FinestLevelDrawn}, CPU {terrainStats.CpuMilliseconds:0.00} ms, {terrainStats.AllocatedBytes} B allocated"));
+            if (_frameStats is { } stats)
+                Console.WriteLine(FrameStatistics(stats));
             if (_options.ScreenshotPath is { } path)
+            {
                 SaveScreenshot(path);
+                if (_colorChecker is not null)
+                    ColorCheckerAnalysis(path, (float)CaptureStep);
+            }
             Exit();
         }
     }
@@ -498,10 +552,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     public void DrawOpaque(RenderContext ctx)
     {
         _pavement!.Wetness = RunwayWetness();
-        _pavement.Draw(ctx); // first: it marks the stencil the terrain skips
-        _terrain!.Draw(ctx);
+        _pavement.Draw(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
+        _gameWorld.DrawTerrain(ctx);
         if (_instance is not null)
             _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        _colorChecker?.Draw(_modelRenderer, ctx);
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
         // depth; this binds the colour target alone) and before the clouds, which dim them.
@@ -549,12 +604,16 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         var center = Vector3.Transform((bounds.Min + bounds.Max) * 0.5f, _modelToRender);
         float radius = (bounds.Max - bounds.Min).Length() * 0.55f;
         var cg = _pose.CgRender;
-        float groundY = ctx.Relative(new Vec3d(cg.X, _terrain!.SurfaceY(cg), cg.Z)).Y; // curved ground below the aircraft
+        float groundY = ctx.Relative(new Vec3d(cg.X, _gameWorld.GroundRenderY(_space, cg), cg.Z)).Y; // ground below the aircraft
         return new LightingFocus(center, radius, groundY);
     }
 
     /// <inheritdoc />
-    public void BeginFrame(RenderContext ctx) => _modelRenderer.BeginFrame(ctx);
+    public void BeginFrame(RenderContext ctx)
+    {
+        _modelRenderer.BeginFrame(ctx);
+        _gameWorld.Prepare(ctx); // terrain streaming + LOD selection (W1), before the depth pre-pass
+    }
 
     /// <inheritdoc />
     public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
@@ -569,12 +628,12 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     /// <inheritdoc />
     public void DrawDepthPrepass(RenderContext ctx)
     {
-        _terrain!.DrawPrepass(ctx);
+        _gameWorld.DrawTerrainPrepass(ctx);
         _pavement!.DrawPrepass(ctx);
-        if (_instance is null)
-            return;
         _modelRenderer.Pass = ModelPass.DepthPrepass;
-        _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        if (_instance is not null)
+            _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        _colorChecker?.Draw(_modelRenderer, ctx);
         _modelRenderer.Pass = ModelPass.Shaded;
     }
     // ---- End of lighting passes ------------------------------------------------------------------------
@@ -607,6 +666,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         if (post.RenderScale != 1f)
             t.Append(CultureInfo.InvariantCulture, $" x{post.RenderScale:0.##}");
         t.Append(CultureInfo.InvariantCulture, $"  {_frame.Settings.Tonemapper}  VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}  airport lights {_airportLighting}\n");
+        if (_gameWorld.Globe is { } globe && _gameWorld.Terrain is { } terrain) // W1: terrain streaming
+            t.Append(CultureInfo.InvariantCulture,
+                $"Terrain: finest L{globe.FinestLevelDrawn}, {globe.DrawnTiles} tiles / {globe.DrawCalls} draws, {globe.Meshes.ResidentCount} meshes, {terrain.Count} tiles ({terrain.Bytes >> 20} MB), {terrain.PendingCount + globe.Meshes.QueuedJobs} loading\n");
         t.Append(_inputHelp).Append("\n\n");
         _flightHud!.Compose(t);
         _hud.Draw(new Vector2(16, 12));
@@ -627,6 +689,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         int h = GraphicsDevice.PresentationParameters.BackBufferHeight;
         var pixels = new Color[w * h];
         GraphicsDevice.GetBackBufferData(pixels);
+        // The back buffer's alpha carries post-processing data (anti-aliasing luma), not coverage: save opaque.
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i].A = 255;
         using var texture = new Texture2D(GraphicsDevice, w, h);
         texture.SetData(pixels);
         var full = Path.GetFullPath(path);

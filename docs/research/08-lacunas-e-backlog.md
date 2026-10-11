@@ -73,7 +73,7 @@ frente cuida de cada lacuna.
 
 | Item | Estado | Frente / critério |
 |---|---|---|
-| Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🔴 → ▶ | W1 |
+| Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🟡 | W1: relevo global (Copernicus + ETOPO + EGM2008), CDLOD, física = render (teste < 1 cm), horizonte de 400 km com curvatura; falta: GPU ≤ 3 ms (hoje 4–6 ms), sombra do relevo |
 | Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3 |
 | Imagem de satélite (Sentinel-2) e uso do solo (ESA WorldCover) | 🔴 | W2 (depois da W1) |
 | Oceano com ondas e reflexo, rios e lagos | 🔴 | W2 |
@@ -86,7 +86,9 @@ frente cuida de cada lacuna.
 | Motor genérico para qualquer avião (HUD, manetes, câmeras, partida) | ✅ | G2 |
 | KC-135R, E-3A (escala corrigida) | ▶ | AC707 |
 | KC-46A, KC-10A | ▶ | ACW |
-| P-3C, E-2D + componentes de hélice, turboélice e pistão | ▶ | ACP |
+| P-3C, E-2D + componentes de hélice, turboélice e pistão (validação: NACA TR-640, NATOPS P-3, guia do R-4360, desempenho publicado; ver os README dos pacotes) | ✅ | ACP |
+| Hélice: rotação aumentada no estol estático, mapas Ct/Cp publicados do 54H60/NP2000, tração de esteira em lâmina (esteira por tira) | 🟡 | ACP |
+| R-4360: injeção ADI (3 500 bhp molhado), turbocompressor com limite de rotação e controle de boost real | 🟡 | ACP (com o C-97) |
 | C-97 | 🔴 | aguarda a origem e a licença do modelo |
 
 ## Processo

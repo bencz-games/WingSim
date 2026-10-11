@@ -38,7 +38,14 @@ public sealed class PavementRenderer : IDisposable
     private readonly EffectTechnique[] _techniques;
     private readonly EffectTechnique _prepass;
     private readonly int _triangles;
-    private readonly Vec3d _planOrigin;
+    private Vec3d _planOrigin;
+
+    /// <summary>Render position of the layout's plan origin; reset it when the render anchor moves (re-anchoring).</summary>
+    public Vec3d PlanOrigin
+    {
+        get => _planOrigin;
+        set => _planOrigin = value;
+    }
     private readonly EffectParameter? _viewProj, _pixelAngle, _anchorOffset, _wetness;
 
     /// <param name="device">Graphics device.</param>

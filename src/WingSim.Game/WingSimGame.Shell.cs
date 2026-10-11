@@ -142,7 +142,7 @@ public sealed partial class WingSimGame : ISimulatorShell
                 if (!WorldMatches(_setup.Airport))
                     BuildWorld(_setup.Airport, _setup.Runways);
                 if (_aircraft is not null)
-                    PlaceForPreview(_aircraft, _world);
+                    PlaceForPreview(_aircraft, _gameWorld);
                 _frame.InvalidateHistory();
             }
         }
@@ -182,7 +182,7 @@ public sealed partial class WingSimGame : ISimulatorShell
                 _weatherT = 1;
                 _menus.Show(MenuScreen.Setup);
                 if (_aircraft is not null && _aircraft.Package.Id == _setup.AircraftId)
-                    PlaceForPreview(_aircraft, _world);
+                    PlaceForPreview(_aircraft, _gameWorld);
                 else
                     StartPreview();
                 _frame.InvalidateHistory();
@@ -228,6 +228,14 @@ public sealed partial class WingSimGame : ISimulatorShell
         _frame.Settings.RenderScale = cli || _options.Given("--render-scale") ? _options.RenderScale : g.RenderScale;
         if (_options.Sharpen is { } sharpen)
             _frame.Settings.TaaSharpness = sharpen;
+        // Display transform overrides (colour science): command line only.
+        if (_options.Tonemap is { } tonemap)
+            _frame.Settings.Tonemapper = tonemap;
+        if (_options.Look is { } look)
+            _frame.Settings.Look = look;
+        if (_options.WhiteBalance is { } whiteBalance)
+            _frame.Settings.WhiteBalance = whiteBalance;
+        _frame.Settings.FixedEv100 = _options.FixedEv100;
 
         var cloudQuality = cli ? CloudQuality.High : g.CloudQuality;
         (_cloudSettings.StepsPerLayer, _cloudSettings.NearSteps) = cloudQuality switch
@@ -466,7 +474,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         float sy = (0.5f - clip.Y / clip.W * 0.5f) * scene.Height;
         float radius = (_model.Bounds.Max - _model.Bounds.Min).Length() * 0.5f;
         float pixels = radius / clip.W * scene.Height * 0.5f / MathF.Tan(_render.FieldOfView * 0.5f);
-        int w = (int)Math.Clamp(pixels * 1.9f, 64, scene.Width);
+        int w = (int)Math.Clamp(pixels * 1.5f, 64, scene.Width);
         int h = Math.Min(scene.Height, w * 9 / 16);
         int x = (int)Math.Clamp(sx - w * 0.5f, 0, scene.Width - w);
         int y = (int)Math.Clamp(sy - h * 0.5f, 0, scene.Height - h);

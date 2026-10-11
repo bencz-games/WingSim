@@ -4,6 +4,9 @@
 // inside or above a layer are shadowed correctly and not just everything below the map plane.
 // Parameters are set by CloudRenderer.ApplyShadowParameters(effect) (camera-relative render space).
 
+#ifndef CLOUDS_SHADOW_FXH
+#define CLOUDS_SHADOW_FXH
+
 texture CloudShadowTexture;
 sampler CloudShadowSampler = sampler_state
 {
@@ -29,3 +32,5 @@ float CloudShadow(float3 p)
     float2 edge = saturate((0.5 - abs(uv - 0.5)) * 5.0); // fade out over the outer 20 % of the map
     return lerp(1.0, exp(-opticalDepth), edge.x * edge.y * CloudShadowParams.z);
 }
+
+#endif

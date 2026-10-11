@@ -4,24 +4,28 @@ using WingSim.Core.Mathematics;
 namespace WingSim.World.Airports;
 
 /// <summary>
-/// Catalog with the one synthetic aerodrome the simulator has flown from so far: a 3000 × 45 m runway 09/27 at
-/// 600 m in the interior of São Paulo state, with the synthesised code 4E layout. It stands in for the global
-/// OurAirports database (workstream W3, <c>Airports/Database</c>), which implements the same interface, and
-/// stays available as a test field. Its ident <c>XWSF</c> uses the unallocated ICAO prefix X so it can never
-/// collide with a real airport.
+/// Catalog with the one synthetic aerodrome the simulator flies from until the global OurAirports database
+/// (workstream W3, <c>Airports/Database</c>) implements the same interface: the synthesised code 4E layout on the
+/// real site of São Paulo/Guarulhos runway 10L/28R (OurAirports: threshold 23.434059° S 46.482548° W, 074° true,
+/// 3 700 × 45 m), where workstream W1 streams the real terrain around it. Its ident <c>XWSF</c> uses the
+/// unallocated ICAO prefix X, so the synthetic layout is never mistaken for the real airport; its runway
+/// designators follow the synthesised markings (true heading), not SBGR's magnetic 10L/28R.
 /// </summary>
 public sealed class SyntheticAirportCatalog : IAirportCatalog
 {
     /// <summary>Ident of the synthetic field.</summary>
     public const string Ident = "XWSF";
 
-    /// <summary>Field elevation, m MSL.</summary>
-    public const double FieldElevation = 600;
+    /// <summary>Field elevation without terrain data: SBGR 2 445 ft MSL + EGM2008 N (−3.15 m), m (WGS-84).</summary>
+    public const double FieldElevation = 742.1;
 
-    /// <summary>Threshold of runway 09, also the aerodrome reference point.</summary>
-    public static readonly GeodeticPosition Reference = GeodeticPosition.FromDegrees(-23.0, -47.0, FieldElevation);
+    /// <summary>Threshold of the 074° runway (SBGR 10L), also the aerodrome reference point.</summary>
+    public static readonly GeodeticPosition Reference = GeodeticPosition.FromDegrees(-23.434059, -46.482548, FieldElevation);
 
-    private const double RunwayLength = 3000, RunwayWidth = 45;
+    /// <summary>True heading of the primary runway direction, degrees.</summary>
+    public const double HeadingDeg = 74.0;
+
+    private const double RunwayLength = 3700, RunwayWidth = 45;
 
     private readonly AirportInfo _airport;
     private readonly RunwayEndInfo[] _runways;
@@ -29,14 +33,17 @@ public sealed class SyntheticAirportCatalog : IAirportCatalog
 
     public SyntheticAirportCatalog()
     {
-        _airport = new AirportInfo(Ident, null, "WingSim Test Field", "Synthetic", "BR", Reference, AirportKind.MediumAirport,
+        _airport = new AirportInfo(Ident, null, "WingSim Test Field (SBGR site)", "Guarulhos", "BR", Reference, AirportKind.MediumAirport,
             "America/Sao_Paulo");
+        double heading = HeadingDeg * Math.PI / 180;
         var frame = new LocalTangentFrame(Reference);
-        var far = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Vec3d(RunwayLength, 0, 0))) with { Height = FieldElevation };
+        var far = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Vec3d(Math.Sin(heading) * RunwayLength, Math.Cos(heading) * RunwayLength, 0)))
+            with { Height = FieldElevation };
+        string primary = RunwayEnd.DesignatorFor(heading), reciprocal = RunwayEnd.DesignatorFor(heading + Math.PI);
         _runways =
         [
-            new RunwayEndInfo("09", Reference, Math.PI / 2, RunwayLength, RunwayWidth, "ASP", true, 3.0, "27"),
-            new RunwayEndInfo("27", far, 3 * Math.PI / 2, RunwayLength, RunwayWidth, "ASP", true, 3.0, "09"),
+            new RunwayEndInfo(primary, Reference, heading, RunwayLength, RunwayWidth, "ASP", true, 3.0, reciprocal),
+            new RunwayEndInfo(reciprocal, far, heading + Math.PI, RunwayLength, RunwayWidth, "ASP", true, 3.0, primary),
         ];
         _parking = new(() => [.. AirportWorldFactory.Stands(AirportWorldFactory.Build(_airport, _runways).Layout)]);
     }

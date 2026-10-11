@@ -9,6 +9,9 @@
   efeito solo, Schrenk), corpos com Munk, turbofan (N1/N2, lapse, TSFC, reversor), trem óleo-pneumático com
   atrito de pneu, freios e direção, colisões de airframe (tail strike, nacele, ponta de asa, crash).
 - Validação contra o 737 MAX 8: equilíbrio no solo, decolagem, cruzeiro FL350 M0,78, estol limpo e flaps 30.
+- Propulsão a hélice: hélice por elementos de pá/momento (validada na NACA TR-640) com governador, beta/reverso,
+  embandeiramento, P-factor, torque e esteira sobre as faixas; turboélice T56 (ciclo Brayton calibrado, TIT, partida,
+  NTS); motor a pistão R-4360. Pacotes P-3C Orion e E-2D Hawkeye validados contra dados publicados.
 - Render: log-depth, PBR, skinning, sombras do sol em cascata com penumbra física (PCSS), IBL do céu
   (SH L2 + GGX pré-filtrado), GTAO, pista ICAO, céu por espalhamento físico (Rayleigh/Mie/ozônio),
   posição solar real, crepúsculo, estrelas, perspectiva aérea, adaptação de exposição.
@@ -28,7 +31,9 @@
 3. **Clima:** METAR real (NOAA), turbulência Dryden, rajadas, wind shear, chuva, neve e gelo.
 4. **Estrutura flexível real** (`structure.beam`): viga modal alimentada pelas cargas das faixas,
    substituindo o `WingFlexPlaceholder`.
-5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md).
+5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md). Relevo global feito (W1, §6): Copernicus
+   GLO-30/90 + ETOPO 2022 + EGM2008, `tools/worldgen`, streaming, CDLOD, física = render. Faltam
+   aeroportos reais (W3), imagem/uso do solo/água (W2), sombra do relevo e o orçamento de GPU.
 6. **Cockpit:** PFD/ND/EICAS como texturas renderizadas (render targets), MCP/autopiloto, FMC básico,
    sistemas (hidráulico A/B, elétrico, pneumático, combustível com crossfeed).
 7. **Input:** bindings em JSON, curvas de resposta, perfis de joystick e yoke/pedais; force feedback.
