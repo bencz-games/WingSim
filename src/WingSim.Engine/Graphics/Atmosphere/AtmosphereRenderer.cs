@@ -10,10 +10,10 @@ namespace WingSim.Engine.Graphics.Atmosphere;
 public sealed class AtmosphereRendererSettings
 {
     /// <summary>March samples per pixel (half resolution) with fog or precipitation only.</summary>
-    public int Steps { get; set; } = 8;
+    public int Steps { get; set; } = 10;
 
     /// <summary>March samples when crepuscular rays or rain shafts need the long range.</summary>
-    public int LongSteps { get; set; } = 16;
+    public int LongSteps { get; set; } = 32;
 
     /// <summary>How far the haze shadowing (god rays) is integrated, m.</summary>
     public float GodRayDistance { get; set; } = 30_000;
@@ -73,7 +73,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     private readonly RenderTargetBinding[] _bindings = new RenderTargetBinding[2];
     private readonly EffectParameter[][] _lightParams = new EffectParameter[MaxBeams][];
     private readonly int[] _selected = new int[16];
-    private RenderTarget2D? _march, _marchDepth;
+    private RenderTarget2D? _march, _marchDepth, _blurred;
     private bool _active, _skipComposite;
     private double _jitterPhase;
 
@@ -218,6 +218,13 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         p["BlueNoiseTexture"]?.SetValue(_blueNoise);
         p["SceneDepthTexture"]?.SetValue(inputs.LinearDepth);
 
+        float shadowTop = 0;
+        if (Clouds?.Layers is { } cl)
+        {
+            foreach (var l in cl.Volumetric)
+                shadowTop = MathF.Max(shadowTop, (float)l.TopMsl);
+        }
+        p["ShadowTop"]?.SetValue(shadowTop);
         bool longRange = godRays || shafts;
         float maxDistance = shafts ? Settings.ShaftDistance : godRays ? Settings.GodRayDistance : 20_000f;
         float temporal = ctx.JitterPixels != Vector2.Zero ? (float)_jitterPhase : 0f;
@@ -243,8 +250,15 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         _device.BlendState = BlendState.Opaque;
         _device.SetRenderTargets(_bindings);
+        _device.Viewport = new Viewport(0, 0, march.Width, march.Height);
         p["MarchVariant"]?.SetValue(float.Parse(System.Environment.GetEnvironmentVariable("WX_TECH") ?? "0", System.Globalization.CultureInfo.InvariantCulture)); // TEMP
         _effect.CurrentTechnique = _effect.Techniques["March"];
+        _triangle.Draw(_effect);
+        _device.SetRenderTarget(_blurred);
+        _device.Viewport = new Viewport(0, 0, march.Width, march.Height);
+        p["MarchTexture"]?.SetValue(_march);
+        p["MarchDepthTexture"]?.SetValue(_marchDepth);
+        _effect.CurrentTechnique = _effect.Techniques["Blur"];
         _triangle.Draw(_effect);
         _device.RasterizerState = rasterizer;
         _jitterPhase = (_jitterPhase + 0.6180339887498949) % 1.0;
@@ -256,7 +270,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         if (!_active || _skipComposite)
             return;
         var p = _effect.Parameters;
-        p["MarchTexture"]?.SetValue(_march);
+        p["MarchTexture"]?.SetValue(_blurred);
         p["MarchDepthTexture"]?.SetValue(_marchDepth);
         p["SceneDepthTexture"]?.SetValue(inputs.LinearDepth);
         var rasterizer = _device.RasterizerState;
@@ -319,6 +333,8 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             return;
         _march?.Dispose();
         _marchDepth?.Dispose();
+        _blurred?.Dispose();
+        _blurred = new RenderTarget2D(_device, w, h, false, SurfaceFormat.HalfVector4, DepthFormat.None);
         _march = new RenderTarget2D(_device, w, h, false, SurfaceFormat.HalfVector4, DepthFormat.None);
         _marchDepth = new RenderTarget2D(_device, w, h, false, SurfaceFormat.Single, DepthFormat.None);
         _bindings[0] = new RenderTargetBinding(_march);
@@ -331,6 +347,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     {
         _march?.Dispose();
         _marchDepth?.Dispose();
+        _blurred?.Dispose();
         _noise.Dispose();
         _blueNoise.Dispose();
         _triangle.Dispose();

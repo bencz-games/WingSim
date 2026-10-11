@@ -15,6 +15,7 @@ using WingSim.Engine.Graphics.Airport;
 using WingSim.Engine.Graphics.Atmosphere;
 using WingSim.Engine.Graphics.Clouds;
 using WingSim.Engine.Graphics.Models;
+using WingSim.Engine.Graphics.Particles;
 using WingSim.Engine.Graphics.Lighting;
 using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Post;
@@ -93,6 +94,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     // Weather (one state for physics and visuals): director, medium renderer, scripted change.
     private WeatherDirector _weather = null!;
     private AtmosphereRenderer _atmosphere = null!;
+    private PrecipitationRenderer _precipitation = null!;
     private bool _weatherChanged;
     private readonly Stopwatch _benchTimer = new();
     private int _benchFrames;
@@ -203,6 +205,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             Lights = _frame.Lights,
         };
         _frame.Atmosphere = _atmosphere;
+        _precipitation = new PrecipitationRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Precipitation")) { Lights = _frame.Lights };
+        _frame.Overlays.Add(_precipitation);
 
         CreateCameras(_options.Orbit is not null || _viewerPose is not null ? "orbit" : _options.Camera);
         UpdatePose();
@@ -423,6 +427,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _modelRenderer.Dispose();
         _clouds?.Dispose();
         _atmosphere.Dispose();
+        _precipitation.Dispose();
         _frame.Profiler?.Dispose();
     }
 
@@ -693,6 +698,19 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _atmosphere.Medium = wx.Medium;
         _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
         _atmosphere.Time = _clock.Time;
+
+        // Precipitation particles: the wind and fog at the camera, the aircraft's airspeed for the windscreen.
+        var medium = wx.Medium;
+        float alt = _render.CameraAltitude;
+        _precipitation.Precipitation = medium.Precipitation;
+        _precipitation.FogExtinction = (float)(medium.Fog?.ExtinctionAt(alt) ?? 0);
+        var w = wx.Wind.VelocityNed(alt, Math.Max(alt - FieldElevation, 0));
+        _precipitation.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
+        _precipitation.Time = _clock.Time;
+        _precipitation.Cockpit = _cameras[_camera] is CockpitCamera;
+        var bus = _aircraft.Instance.Variables;
+        _precipitation.Airspeed = bus.TryResolve("airdata.tas_mps", out var tas) ? (float)bus[tas] : 0f;
+        _precipitation.SunVisibility = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
     }
 
     // ---- Lighting passes (workstream R2) -------------------------------------------------------------

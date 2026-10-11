@@ -247,3 +247,9 @@
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
 /build:Shaders/Atmosphere.fx
+
+#begin Shaders/Precipitation.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/Precipitation.fx

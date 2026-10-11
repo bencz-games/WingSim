@@ -31,6 +31,7 @@ float4 PrecipParams;    // x: sigma below the base (1/m), y: base (m MSL), z: 1 
 float4 ShaftLayer;      // weather-map mapping of the precipitating convective layer: x 1/tile, y median, z gain, w enabled
 float4 ShaftUv;         // xy small-scale uv at the camera, zw large-scale uv at the camera
 float4 ShaftShape;      // x cellularity, y coverage, z shaft sigma (1/m), w layer base (m MSL)
+float ShadowTop;        // highest cloud top, m MSL (no cloud shadow above it)
 float4 MarchParams;     // x: steps, y: max distance (m), z: temporal jitter offset, w: haze shadowing strength
 float4 LightParams;     // x: ambient scale (overcast), y: fog phase g, z: local light count, w: medium single-scattering albedo
 float2 BlueNoiseScale;  // target size / 64
@@ -203,7 +204,9 @@ float MediumTop()
 float3 LightAt(float3 p, float3 rd, float4 pos, float4 axis, float4 color, float4 lobe)
 {
     float3 l = p - pos.xyz;
-    float d2 = max(dot(l, l), pos.w * pos.w);
+    // Within ~2 m of the lamp the sparse march would alias the 1/d² peak into blobs; the beam only forms
+    // beyond the lamp's housing anyway.
+    float d2 = max(dot(l, l), max(pos.w * pos.w, 4.0));
     float3 ld = l * rsqrt(d2);
     float c = dot(ld, axis.xyz);
     float shape = (lobe.y * exp(lobe.x * (c - 1.0)) + lobe.w * exp(lobe.z * (c - 1.0))) * saturate((c - axis.w) * color.w);
@@ -246,6 +249,10 @@ MarchOut PS_March(VSOut i)
     if (CameraAltitude >= top && rd.y >= -1e-4)
         mediumEnd = 0.0;
     float hazeEnd = MarchParams.w > 0.0 ? min(sceneDist, MarchParams.y) : 0.0;
+    // Above the highest cloud top the haze is lit everywhere: the shadowing (god rays) only needs the part of
+    // the ray below it, so the samples concentrate where the shafts are.
+    if (hazeEnd > 0.0 && rd.y > 1e-3)
+        hazeEnd = min(hazeEnd, max(ShadowTop - CameraAltitude, 0.0) / rd.y);
     // Above the medium looking down, start where the ray enters it (unless the haze needs the whole ray).
     float tStart = CameraAltitude > top && rd.y < -1e-4 && hazeEnd <= 0.0 ? min((CameraAltitude - top) / -rd.y, mediumEnd) : 0.0;
     // Nothing beyond an optical depth of ~7 of the uniform medium contributes (e^-7 < 0.1 %): cap the
@@ -354,10 +361,74 @@ MarchOut PS_March(VSOut i)
     L -= min(removed, hazeSky * 0.85 * (1.0 - exp(-hazeOd)));
 
     o.Color = float4(min(L, 60000.0), od);
+    if (variant > 2.5)
+        o.Color = float4(hazeShadow * 1000.0 * PreExposure * 1e4, CloudShadowParams.z * PreExposure * 1e4, MarchParams.w * PreExposure * 1e4, od);
     return o;
 }
 
-// ---- Pass 2: composite -------------------------------------------------------------------------------------
+// ---- Pass 2: depth-aware blur at the march resolution (the march is jittered per pixel with blue noise:
+// a 5×5 bilateral Gaussian turns the residual noise into a smooth field the frame's TAA can hold). ------------
+float4 PS_Blur(VSOut i) : COLOR0
+{
+    float centre = tex2Dlod(MarchDepthSampler, float4(i.Uv, 0, 0)).r;
+    float4 sum = 0.0;
+    float wsum = 0.0;
+    [unroll] for (int y = -2; y <= 2; y++)
+    {
+        [unroll] for (int x = -2; x <= 2; x++)
+        {
+            float2 uv = i.Uv + float2(x, y) * TargetSize.zw;
+            float d = tex2Dlod(MarchDepthSampler, float4(uv, 0, 0)).r;
+            float rel = abs(d - centre) / max(min(d, centre), 1.0);
+            float w = exp(-(x * x + y * y) * 0.25) * exp(-rel * rel * 60.0);
+            sum += tex2Dlod(MarchSampler, float4(uv, 0, 0)) * w;
+            wsum += w;
+        }
+    }
+    return sum / wsum;
+}
+
+technique Blur
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_Blur();
+    }
+}
+
+// ---- Pass 3: composite -------------------------------------------------------------------------------------
+
+// Short march for silhouette pixels no march texel matches (thin wings, struts, engines in fog or rain):
+// the uniform medium only (no patches or shafts), six samples from the camera to the pixel's own depth.
+float3 EdgeMarch(float3 rd, float dist)
+{
+    float mu = dot(rd, SunDirection);
+    float sunUp = max(SunDirection.y, 0.03);
+    float fogPhase = FogPhase(mu);
+    float3 ambient = (SkyAmbient * 0.85 + GroundAmbient * 0.35) * LightParams.x;
+    float3 L = 0.0;
+    float od = 0.0;
+    float ds = dist / 6.0;
+    [loop] for (float n = 0.5; n < 6.0; n += 1.0)
+    {
+        float3 p = rd * (n * ds);
+        float h = CameraAltitude + p.y;
+        float sigma = (FogParams.x > 0.0 ? FogParams.x * FogProfile(h) : 0.0)
+                    + (h < PrecipParams.y && PrecipParams.z < 0.5 ? PrecipParams.x : 0.0);
+        float fogAbove = FogParams.x > 0.0 ? FogParams.x * (h <= FogParams.y ? (FogParams.y - h) + 1.0 / FogParams.z
+                                                                          : exp(-(h - FogParams.y) * FogParams.z) / FogParams.z) : 0.0;
+        float vCloud = CloudShadowParams.z > 0.5 ? CloudShadow(p) : 1.0;
+        float vSun = vCloud * exp(-fogAbove / sunUp);
+        float3 diffused = SunColor * (vCloud * sunUp * (1.0 - vSun / max(vCloud, 1e-4)) * 0.75 / PI);
+        float3 source = SunColor * (vSun * fogPhase) + diffused + ambient;
+        [branch] if (LightParams.z > 0.5)
+            source += LocalLights(p, rd);
+        L += exp(-od) * source * LightParams.w * (1.0 - exp(-sigma * ds));
+        od += sigma * ds;
+    }
+    return L;
+}
 
 float4 PS_Composite(VSOut i) : COLOR0
 {
@@ -372,28 +443,42 @@ float4 PS_Composite(VSOut i) : COLOR0
     float4 sum = 0.0;
     float wsum = 0.0;
     float odRatio = 0.0;
+    float odHere = MediumOpticalDepth(rd, min(viewDepth * rayLength, 1e6));
+    float nearest = 1e10;
     [unroll] for (int k = 0; k < 4; k++)
     {
         float2 o = float2(fmod((float)k, 2.0), floor((float)k * 0.5));
         float2 uv = (base + o + 0.5) * TargetSize.zw;
         float4 s = tex2Dlod(MarchSampler, float4(uv, 0, 0));
         float d = tex2Dlod(MarchDepthSampler, float4(uv, 0, 0)).r;
+        nearest = min(nearest, d);
         float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
         float rel = abs(d - viewDepth) / max(min(d, viewDepth), 1.0);
         float w = bil * exp(-rel * rel * 60.0) + 1e-4 * bil;
-        sum += s * w;
-        wsum += w;
         // Patches and shafts: measured / closed-form optical depth at that texel's own depth.
         float analytic = MediumOpticalDepth(rd, min(d * rayLength, 1e6));
+        // A texel that saw farther than this pixel gathered more in-scattered light than this pixel's
+        // shorter path can (silhouettes in fog and rain): scale it by the ratio of the two paths' opacity.
+        float scale = d > viewDepth && analytic > 1e-4 ? saturate((1.0 - exp(-odHere)) / max(1.0 - exp(-analytic), 1e-4)) : 1.0;
+        sum += float4(s.rgb * scale, s.a) * w;
+        wsum += w;
         odRatio += w * (analytic > 1e-4 ? s.a / analytic : 1.0);
     }
+    // No texel at this pixel's depth (wsum is then only the 1e-4 fallback): march the short segment here.
+    bool edge = wsum < 0.05 && nearest > viewDepth * 1.1;
     sum /= wsum;
     odRatio /= wsum;
-    float odPixel = MediumOpticalDepth(rd, min(viewDepth * rayLength, 1e6)) * clamp(odRatio, 0.0, 4.0);
+    [branch] if (edge && odHere > 1e-3)
+        sum.rgb = EdgeMarch(rd, viewDepth * rayLength);
+    float odPixel = odHere * clamp(odRatio, 0.0, 4.0);
     // Shafts (no closed form) keep the measured value.
     if (ShaftLayer.w > 0.5)
         odPixel = max(odPixel, sum.a);
     float T = exp(-odPixel);
+    if ((MarchVariant > 0.5 && MarchVariant < 1.5) || MarchVariant > 2.5)
+        return float4(sum.rgb, 0.0);
+    if (MarchVariant > 1.5 && MarchVariant < 2.5)
+        return float4(T, T, T, 0.0) * PreExposure * 3000.0;
     return float4(sum.rgb, T);
 }
 
