@@ -308,14 +308,14 @@ public class AirportDataTests
 
     private static AirportLayout SyntheticOsmLayout()
     {
-        var airport = new AirportInfo(0, "TEST", AirportType.LargeAirport, "Test", OsmReference.LatitudeDegrees, OsmReference.LongitudeDegrees,
+        var airport = new AirportEntry(0, "TEST", AirportType.LargeAirport, "Test", OsmReference.LatitudeDegrees, OsmReference.LongitudeDegrees,
             2000, "BR", "BR-SP", "", true, "TEST", "", "TEST", "", -20);
         var frame = new LocalTangentFrame(OsmReference);
         var le = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Vec3d(0, 0, 0)));
         var he = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Vec3d(3000, 0, 0)));
-        var runway = new RunwayInfo(3000 / 0.3048, 45 / 0.3048, "ASP", RunwaySurface.Asphalt, true, false,
-            new RunwayEndInfo("09", le.LatitudeDegrees, le.LongitudeDegrees, 2000, 90, 0, true),
-            new RunwayEndInfo("27", he.LatitudeDegrees, he.LongitudeDegrees, 2000, 270, 0, true));
+        var runway = new RunwayEntry(3000 / 0.3048, 45 / 0.3048, "ASP", RunwaySurface.Asphalt, true, false,
+            new RunwayEndEntry("09", le.LatitudeDegrees, le.LongitudeDegrees, 2000, 90, 0, true),
+            new RunwayEndEntry("27", he.LatitudeDegrees, he.LongitudeDegrees, 2000, 270, 0, true));
         return AirportLayoutFactory.Build(airport, [runway], OsmData.Parse(SyntheticOverpass()));
     }
 

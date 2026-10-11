@@ -39,13 +39,13 @@ public enum RunwaySurface : byte
 /// <param name="HeadingDegT">True heading of the landing direction, deg (NaN when unknown).</param>
 /// <param name="DisplacedThresholdFt">Displaced threshold, ft (0 = at the runway end).</param>
 /// <param name="Ils">An ILS is published for this end (from the airport frequency list).</param>
-public sealed record RunwayEndInfo(string Ident, double LatitudeDeg, double LongitudeDeg, double ElevationFt, double HeadingDegT, double DisplacedThresholdFt, bool Ils)
+public sealed record RunwayEndEntry(string Ident, double LatitudeDeg, double LongitudeDeg, double ElevationFt, double HeadingDegT, double DisplacedThresholdFt, bool Ils)
 {
     public bool HasPosition => !double.IsNaN(LatitudeDeg) && !double.IsNaN(LongitudeDeg);
 }
 
 /// <summary>A runway from the database (both ends, OurAirports units: feet, degrees).</summary>
-public sealed record RunwayInfo(double LengthFt, double WidthFt, string SurfaceCode, RunwaySurface Surface, bool Lighted, bool Closed, RunwayEndInfo Le, RunwayEndInfo He)
+public sealed record RunwayEntry(double LengthFt, double WidthFt, string SurfaceCode, RunwaySurface Surface, bool Lighted, bool Closed, RunwayEndEntry Le, RunwayEndEntry He)
 {
     public double LengthM => LengthFt * Units.FeetToMeters;
     public double WidthM => WidthFt * Units.FeetToMeters;
@@ -59,7 +59,7 @@ public sealed record RunwayInfo(double LengthFt, double WidthFt, string SurfaceC
 }
 
 /// <summary>An airport from the database (OurAirports units: feet, degrees).</summary>
-public sealed record AirportInfo(
+public sealed record AirportEntry(
     int Index,
     string Ident,
     AirportType Type,

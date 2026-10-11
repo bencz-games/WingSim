@@ -27,7 +27,7 @@ namespace WingSim.World.Airports;
 public static class AirportLayoutFactory
 {
     /// <summary>Builds the layout of a database airport, with its OSM extract when available.</summary>
-    public static AirportLayout Build(AirportInfo airport, IReadOnlyList<RunwayInfo> runways, OsmData? osm, IGeoid? geoid = null)
+    public static AirportLayout Build(AirportEntry airport, IReadOnlyList<RunwayEntry> runways, OsmData? osm, IGeoid? geoid = null)
     {
         geoid ??= ZeroGeoid.Instance;
         var usable = runways.Where(r => !r.Closed && !r.IsHelipad && r.Surface != RunwaySurface.Water && (r.LengthFt > 0 || r.Le.HasPosition && r.He.HasPosition)).ToList();
@@ -94,7 +94,7 @@ public static class AirportLayoutFactory
     /// <summary>Runway ends on the plan: primary physical end, heading, length, and the OSM displaced thresholds if any.</summary>
     private readonly record struct RunwayGeometry(PlanPoint Start, double Heading, double Length, double Width, double OsmDisplacedLe, double OsmDisplacedHe, PavementMaterial? OsmSurface);
 
-    private static RunwayGeometry? Geometry(RunwayInfo r, LocalTangentFrame frame, AirportInfo airport, IReadOnlyList<OsmRunway>? osm, int index, List<RunwayInfo> all)
+    private static RunwayGeometry? Geometry(RunwayEntry r, LocalTangentFrame frame, AirportEntry airport, IReadOnlyList<OsmRunway>? osm, int index, List<RunwayEntry> all)
     {
         double published = r.LengthFt > 0 ? r.LengthM : double.NaN;
         double width = r.WidthFt > 0 ? r.WidthM : double.NaN;
@@ -205,7 +205,7 @@ public static class AirportLayoutFactory
         return new RunwayGeometry(start, heading, length, width, dispLe, dispHe, osmSurface);
     }
 
-    private static OsmRunway? MatchOsm(RunwayInfo r, IReadOnlyList<OsmRunway> osm, PlanPoint start, double heading, double length)
+    private static OsmRunway? MatchOsm(RunwayEntry r, IReadOnlyList<OsmRunway> osm, PlanPoint start, double heading, double length)
     {
         string le = AirportDatabaseBuilder.NormaliseIdent(r.Le.Ident), he = AirportDatabaseBuilder.NormaliseIdent(r.He.Ident);
         foreach (var o in osm)
@@ -267,7 +267,7 @@ public static class AirportLayoutFactory
     }
 
     /// <summary>True heading of the le direction from the published headings or the designator and magnetic variation, rad.</summary>
-    private static double? HeadingOf(RunwayInfo r, AirportInfo airport)
+    private static double? HeadingOf(RunwayEntry r, AirportEntry airport)
     {
         const double Deg = Math.PI / 180;
         if (!double.IsNaN(r.Le.HeadingDegT))
@@ -281,7 +281,7 @@ public static class AirportLayoutFactory
         return ((n * 10 + variation) % 360 + 360) % 360 * Deg;
     }
 
-    private static RunwayLayout MakeRunway(RunwayInfo r, RunwayGeometry g, LocalTangentFrame frame, IGeoid geoid, bool large, bool airline, bool anyIls)
+    private static RunwayLayout MakeRunway(RunwayEntry r, RunwayGeometry g, LocalTangentFrame frame, IGeoid geoid, bool large, bool airline, bool anyIls)
     {
         var material = Material(r.Surface, r.Lighted, g.OsmSurface);
         bool paved = material.IsPaved();
@@ -293,7 +293,7 @@ public static class AirportLayoutFactory
         dHe = dHe < 5 ? 0 : Math.Min(dHe, length * 0.4);
 
         bool plausiblePrecision = paved && lighted && airline && length >= 1800 && width >= 30;
-        bool Precision(RunwayEndInfo e) => paved && lighted && (anyIls ? e.Ils : plausiblePrecision);
+        bool Precision(RunwayEndEntry e) => paved && lighted && (anyIls ? e.Ils : plausiblePrecision);
         bool precisionLe = Precision(r.Le), precisionHe = Precision(r.He);
         RunwayMarkingClass Marks(bool precision) => !paved ? RunwayMarkingClass.None
             : precision ? RunwayMarkingClass.Precision

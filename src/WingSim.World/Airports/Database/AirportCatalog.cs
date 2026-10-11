@@ -129,7 +129,7 @@ public sealed class AirportCatalog
         _ => 4,
     };
 
-    private static double HeadingOf(RunwayEndInfo le, RunwayEndInfo he, AirportInfo airport)
+    private static double HeadingOf(RunwayEndEntry le, RunwayEndEntry he, AirportEntry airport)
     {
         if (le.HasPosition && he.HasPosition)
         {

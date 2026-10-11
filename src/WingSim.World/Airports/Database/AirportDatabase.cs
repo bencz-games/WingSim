@@ -48,10 +48,10 @@ public sealed class AirportDatabase
     public DateTime BuiltUtc { get; }
 
     /// <summary>The airport at <paramref name="index"/> (0 … <see cref="Count"/> − 1).</summary>
-    public AirportInfo GetAirport(int index)
+    public AirportEntry GetAirport(int index)
     {
         ref readonly var a = ref _airports[index];
-        return new AirportInfo(index, _strings[a.Ident], (AirportType)a.Type, _strings[a.Name], Deg(a.LatE7), Deg(a.LonE7), a.ElevationFt,
+        return new AirportEntry(index, _strings[a.Ident], (AirportType)a.Type, _strings[a.Name], Deg(a.LatE7), Deg(a.LonE7), a.ElevationFt,
             _strings[a.Country], _strings[a.Region], _strings[a.Municipality], (a.Flags & 1) != 0, _strings[a.Icao], _strings[a.Iata],
             _strings[a.Gps], _strings[a.Local], a.MagneticVariation);
     }
@@ -62,14 +62,14 @@ public sealed class AirportDatabase
     public AirportType TypeOf(int index) => (AirportType)_airports[index].Type;
 
     /// <summary>The runways of an airport.</summary>
-    public IReadOnlyList<RunwayInfo> GetRunways(int airport)
+    public IReadOnlyList<RunwayEntry> GetRunways(int airport)
     {
         ref readonly var a = ref _airports[airport];
-        var list = new RunwayInfo[a.RunwayCount];
+        var list = new RunwayEntry[a.RunwayCount];
         for (int i = 0; i < a.RunwayCount; i++)
         {
             ref readonly var r = ref _runways[a.FirstRunway + i];
-            list[i] = new RunwayInfo(r.LengthFt, r.WidthFt, _strings[r.SurfaceCode], (RunwaySurface)r.Surface, (r.Flags & 1) != 0, (r.Flags & 2) != 0,
+            list[i] = new RunwayEntry(r.LengthFt, r.WidthFt, _strings[r.SurfaceCode], (RunwaySurface)r.Surface, (r.Flags & 1) != 0, (r.Flags & 2) != 0,
                 End(r.Le), End(r.He));
         }
         return list;
@@ -285,7 +285,7 @@ public sealed class AirportDatabase
         return -1;
     }
 
-    private RunwayEndInfo End(in RunwayEndRow e) => new(_strings[e.Ident], Deg(e.LatE7), Deg(e.LonE7), e.ElevationFt, e.HeadingT, e.DisplacedFt, (e.Flags & 1) != 0);
+    private RunwayEndEntry End(in RunwayEndRow e) => new(_strings[e.Ident], Deg(e.LatE7), Deg(e.LonE7), e.ElevationFt, e.HeadingT, e.DisplacedFt, (e.Flags & 1) != 0);
 
     private static double Deg(int e7) => e7 == Unknown ? double.NaN : e7 / E7;
 

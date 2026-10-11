@@ -35,7 +35,7 @@ public sealed record AirportStreamingSettings
 public static class AirportStreaming
 {
     /// <summary>The box an airport's OSM extract covers: its runways (or reference point) plus 1.5 km.</summary>
-    public static GeoBox OsmBox(AirportInfo airport, IReadOnlyList<RunwayInfo> runways)
+    public static GeoBox OsmBox(AirportEntry airport, IReadOnlyList<RunwayEntry> runways)
     {
         double s = airport.LatitudeDeg, n = s, w = airport.LongitudeDeg, e = w;
         foreach (var r in runways)
@@ -276,7 +276,7 @@ public sealed class AirportStreamer : IDisposable
         }, token);
     }
 
-    private LoadedAirport Build(int index, AirportInfo airport, IReadOnlyList<RunwayInfo> runways, OsmData? osm, AirportDetail tier)
+    private LoadedAirport Build(int index, AirportEntry airport, IReadOnlyList<RunwayEntry> runways, OsmData? osm, AirportDetail tier)
     {
         var layout = AirportLayoutFactory.Build(airport, runways, tier == AirportDetail.Full ? osm : null, _geoid);
         var lights = AirportLightingGenerator.Generate(layout);

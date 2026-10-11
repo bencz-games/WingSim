@@ -43,7 +43,7 @@ public sealed class LoadedAirport
 
     private readonly double _minLat, _maxLat, _minLon, _maxLon;
 
-    public LoadedAirport(int databaseIndex, AirportInfo? info, AirportLayout layout, IReadOnlyList<AirportLight> lights, AirportDetail detail)
+    public LoadedAirport(int databaseIndex, AirportEntry? info, AirportLayout layout, IReadOnlyList<AirportLight> lights, AirportDetail detail)
     {
         DatabaseIndex = databaseIndex;
         Info = info;
@@ -68,7 +68,7 @@ public sealed class LoadedAirport
     /// <summary>Index in the airport database (−1 for synthetic airports).</summary>
     public int DatabaseIndex { get; }
 
-    public AirportInfo? Info { get; }
+    public AirportEntry? Info { get; }
     public AirportLayout Layout { get; }
     public IReadOnlyList<AirportLight> Lights { get; }
     public AirportDetail Detail { get; }
