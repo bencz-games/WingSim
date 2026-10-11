@@ -9,6 +9,9 @@
   efeito solo, Schrenk), corpos com Munk, turbofan (N1/N2, lapse, TSFC, reversor), trem óleo-pneumático com
   atrito de pneu, freios e direção, colisões de airframe (tail strike, nacele, ponta de asa, crash).
 - Validação contra o 737 MAX 8: equilíbrio no solo, decolagem, cruzeiro FL350 M0,78, estol limpo e flaps 30.
+- Propulsão a hélice: hélice por elementos de pá/momento (validada na NACA TR-640) com governador, beta/reverso,
+  embandeiramento, P-factor, torque e esteira sobre as faixas; turboélice T56 (ciclo Brayton calibrado, TIT, partida,
+  NTS); motor a pistão R-4360. Pacotes P-3C Orion e E-2D Hawkeye validados contra dados publicados.
 - Render: log-depth, PBR, skinning, sombras do sol em cascata com penumbra física (PCSS), IBL do céu
   (SH L2 + GGX pré-filtrado), GTAO, pista ICAO, céu por espalhamento físico (Rayleigh/Mie/ozônio),
   posição solar real, crepúsculo, estrelas, perspectiva aérea, adaptação de exposição.

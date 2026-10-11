@@ -18,8 +18,12 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   the rotating rotodome, rigged for wing flex; `data/aircraft/e3a`).
 - Grumman E-2D Advanced Hawkeye 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/grumman-e-2d-advanced-hawkeye-0082cf8f15044cfd80ebd4e11b96789d
+  (modified: re-scaled, outer wing panels, propellers and rotodome corrected to the published dimensions, split
+  into animated parts incl. the rotodome, Sto-Wing fold and arresting hook; `data/aircraft/e2d`).
 - Lockheed P-3 Orion (VP-11) 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/lockheed-p-3-orion-vp-11-66f5f500267e43cbaee979abe76b1407
+  (modified: re-scaled, wing span, fuselage section, fin, propellers and landing gear corrected to the published
+  P-3C dimensions, split into animated parts; `data/aircraft/p3c`).
 - McDonnell Douglas KC-10A Extender 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/mcdonnell-douglas-kc-10a-extender-559b98176d224eada43136fee44ea07b
 - Yale Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991; NASA ADC, distributed by CDS as

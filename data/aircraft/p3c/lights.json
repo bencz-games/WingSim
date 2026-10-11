@@ -1,0 +1,115 @@
+// Exterior lights of the P-3C Orion (docs/AIRCRAFT_PACKAGES.md, section 7).
+// Model space (Blender axes): +X = left wing, +Y = aft, +Z = up, metres from the nose tip. Positions read on
+// model.glb (wingtips at |x| 15.18, tail cone, fuselage crown/belly above the wing box, wing root leading edge,
+// nose gear). The source model has no separate lens materials, so the lamps are drawn as sprites only.
+// Position and anti-collision lights use the FAR 25.1389–25.1401 distributions of the 737 package (the P-3 was
+// built to the equivalent MIL-L-6503 requirements); lamp intensities of the landing/taxi lights are typical
+// PAR-64 incandescent values [est].
+{
+  "lights": [
+    {
+      "name": "nav.red", "type": "point", "var": "lights.nav",
+      "position": [15.18, 12.60, 0.0], "direction": [0, -1, 0],
+      "color": "aviation-red", "intensity": 80, "radius": 0.04,
+      "horizontal": [[-180, 0], [-121, 0], [-112, 0.09], [-90, 0.12], [-40, 0.2], [-21, 0.42], [-10, 0.75], [0, 1], [5, 1],
+                     [9.5, 0.55], [10, 0.12], [19.5, 0.1], [20, 0.012], [30, 0], [180, 0]],
+      "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
+                   [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]]
+    },
+    {
+      "name": "nav.green", "type": "point", "var": "lights.nav",
+      "position": [-15.18, 12.60, 0.0], "direction": [0, -1, 0],
+      "color": "aviation-green", "intensity": 80, "radius": 0.04,
+      "horizontal": [[-180, 0], [-30, 0], [-20, 0.012], [-19.5, 0.1], [-10, 0.12], [-9.5, 0.55], [-5, 1], [0, 1], [10, 0.75],
+                     [21, 0.42], [40, 0.2], [90, 0.12], [112, 0.09], [121, 0], [180, 0]],
+      "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
+                   [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]]
+    },
+    // Rear white light on the tail cone, ahead of the MAD boom: 140° aft dihedral, ≥ 20 cd.
+    {
+      "name": "nav.white", "type": "point", "var": "lights.nav",
+      "position": [0, 31.4, 0.35], "direction": [0, 1, 0],
+      "color": "aviation-white", "cct": 3000, "intensity": 30, "radius": 0.04,
+      "horizontal": [[-180, 0], [-75, 0], [-70, 0.9], [0, 1], [70, 0.9], [75, 0], [180, 0]],
+      "vertical": [[-90, 0.08], [-40, 0.15], [-30, 0.35], [-20, 0.55], [-15, 0.75], [-10, 0.85], [-5, 0.95], [0, 1],
+                   [5, 0.95], [10, 0.85], [15, 0.75], [20, 0.55], [30, 0.35], [40, 0.15], [90, 0.08]]
+    },
+
+    // Red rotating beacons on the crown and the belly above/below the wing box; they alternate.
+    {
+      "name": "beacon.upper", "type": "flash", "var": "lights.beacon",
+      "position": [0, 13.0, 1.75], "color": "aviation-red", "intensity": 2500, "radius": 0.08,
+      "vertical": [[-90, 0], [-12, 0], [-6, 0.6], [0, 1], [5, 1], [10, 0.7], [20, 0.35], [30, 0.25], [75, 0.15], [90, 0.15]],
+      "flash": { "perMinute": 45, "pulse": 0.12, "rise": 0.03, "phase": 0 },
+      "shadowPlane": { "point": [0, 13.0, 1.65], "normal": [0, 0, 1] }
+    },
+    {
+      "name": "beacon.lower", "type": "flash", "var": "lights.beacon",
+      "position": [0, 13.6, -1.92], "color": "aviation-red", "intensity": 2500, "radius": 0.08,
+      "vertical": [[-90, 0.15], [-75, 0.15], [-30, 0.25], [-20, 0.35], [-10, 0.7], [-5, 1], [0, 1], [6, 0.6], [12, 0], [90, 0]],
+      "flash": { "perMinute": 45, "pulse": 0.12, "rise": 0.03, "phase": 0.5 },
+      "shadowPlane": { "point": [0, 13.6, -1.85], "normal": [0, 0, -1] }
+    },
+
+    // White anti-collision strobes in the wingtips.
+    {
+      "name": "strobe.L", "type": "flash", "var": "lights.strobe",
+      "position": [15.20, 12.70, 0.0], "direction": [0, -1, 0],
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
+      "horizontal": [[-180, 0.5], [-160, 0.8], [-120, 1], [0, 1], [10, 0.8], [20, 0], [180, 0]],
+      "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
+                   [30, 0.25], [75, 0.15], [90, 0.1]],
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 }
+    },
+    {
+      "name": "strobe.R", "type": "flash", "var": "lights.strobe",
+      "position": [-15.20, 12.70, 0.0], "direction": [0, -1, 0],
+      "color": "aviation-white", "cct": 6500, "intensity": 3000, "radius": 0.03,
+      "horizontal": [[-180, 0], [-20, 0], [-10, 0.8], [0, 1], [120, 1], [160, 0.8], [180, 0.5]],
+      "vertical": [[-90, 0.1], [-75, 0.15], [-30, 0.25], [-20, 0.4], [-10, 0.75], [-5, 1], [5, 1], [10, 0.75], [20, 0.4],
+                   [30, 0.25], [75, 0.15], [90, 0.1]],
+      "flash": { "perMinute": 50, "pulse": 0.08, "rise": 0.005 }
+    },
+
+    // Landing lights in the wing leading edge inboard of the inboard nacelles, 3° down and 3° out [est].
+    {
+      "name": "landing.L", "type": "spot", "var": "lights.landing.L",
+      "position": [3.2, 10.98, -1.12], "direction": [0.0523, -0.9973, -0.0523], "node": "wing_L",
+      "color": "aviation-white", "cct": 3200, "intensity": 300000, "radius": 0.12,
+      "beam": { "fwhm": 11, "spill": 0.01, "spillFwhm": 30, "cutoff": 60 },
+      "shadowPlane": { "normal": [0.643, 0, -0.766] }
+    },
+    {
+      "name": "landing.R", "type": "spot", "var": "lights.landing.R",
+      "position": [-3.2, 10.98, -1.12], "direction": [-0.0523, -0.9973, -0.0523], "node": "wing_R",
+      "color": "aviation-white", "cct": 3200, "intensity": 300000, "radius": 0.12,
+      "beam": { "fwhm": 11, "spill": 0.01, "spillFwhm": 30, "cutoff": 60 },
+      "shadowPlane": { "normal": [-0.643, 0, -0.766] }
+    },
+
+    // Taxi light on the nose gear (powered through lights.taxi.lamp: switch and gear down and locked).
+    {
+      "name": "taxi", "type": "spot", "var": "lights.taxi.lamp",
+      "position": [0, 3.90, -2.45], "direction": [0, -0.9945, -0.1045], "node": "gear_nose",
+      "color": "aviation-white", "cct": 3200, "intensity": 60000, "radius": 0.08,
+      "beam": { "fwhm": 22, "spill": 0.04, "spillFwhm": 60, "cutoff": 80 },
+      "shadowPlane": { "point": [0, 3.9, -1.6], "normal": [0, 0, -1] }
+    },
+
+    // Wing and engine inlet ice inspection lights on the fuselage sides ahead of the wing.
+    {
+      "name": "wing.L", "type": "spot", "var": "lights.wing",
+      "position": [1.74, 9.0, 0.3], "direction": [0.69, 0.72, -0.06],
+      "color": "aviation-white", "cct": 3200, "intensity": 5000, "radius": 0.06,
+      "beam": { "fwhm": 30, "spill": 0.05, "spillFwhm": 70, "cutoff": 40 },
+      "shadowPlane": { "point": [5, 12, -0.9], "normal": [-0.09, 0, 0.996] }
+    },
+    {
+      "name": "wing.R", "type": "spot", "var": "lights.wing",
+      "position": [-1.74, 9.0, 0.3], "direction": [-0.69, 0.72, -0.06],
+      "color": "aviation-white", "cct": 3200, "intensity": 5000, "radius": 0.06,
+      "beam": { "fwhm": 30, "spill": 0.05, "spillFwhm": 70, "cutoff": 40 },
+      "shadowPlane": { "point": [-5, 12, -0.9], "normal": [0.09, 0, 0.996] }
+    }
+  ]
+}
