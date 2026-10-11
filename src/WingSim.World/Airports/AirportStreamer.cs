@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using WingSim.Core.Units;
 using WingSim.World.Airports.Database;
 using WingSim.World.Airports.Osm;
+using WingSim.World.Airports.Packages;
 using WingSim.World.Terrain;
 
 namespace WingSim.World.Airports;
@@ -73,6 +74,7 @@ public sealed class AirportStreamer : IDisposable
     private readonly AirportDatabase _db;
     private readonly OverpassClient? _osm;
     private readonly IGeoid _geoid;
+    private readonly AirportPackageLibrary _packages;
     private readonly Action<string>? _log;
     private readonly ConcurrentQueue<LoadedAirport> _completed = new();
     private readonly Dictionary<int, AirportDetail> _pending = [];
@@ -82,8 +84,10 @@ public sealed class AirportStreamer : IDisposable
     private readonly CancellationTokenSource _cancel = new();
     private double _lastLat = double.NaN, _lastLon = double.NaN;
 
-    public AirportStreamer(AirportDatabase db, OverpassClient? osm, IGeoid? geoid = null, AirportStreamingSettings? settings = null, Action<string>? log = null)
+    public AirportStreamer(AirportDatabase db, OverpassClient? osm, IGeoid? geoid = null, AirportStreamingSettings? settings = null, Action<string>? log = null,
+        AirportPackageLibrary? packages = null)
     {
+        _packages = packages ?? AirportPackageLibrary.Empty;
         _db = db;
         _osm = osm;
         _geoid = geoid ?? ZeroGeoid.Instance;
@@ -278,7 +282,7 @@ public sealed class AirportStreamer : IDisposable
 
     private LoadedAirport Build(int index, AirportEntry airport, IReadOnlyList<RunwayEntry> runways, OsmData? osm, AirportDetail tier)
     {
-        var layout = AirportLayoutFactory.Build(airport, runways, tier == AirportDetail.Full ? osm : null, _geoid);
+        var layout = AirportLayoutFactory.Build(airport, runways, tier == AirportDetail.Full ? osm : null, _geoid, _packages.Find(airport.Code));
         var lights = AirportLightingGenerator.Generate(layout);
         if (tier == AirportDetail.Lights)
             lights = lights.Where(l => l.Function is not (LightFunction.TaxiwayCentreline or LightFunction.TaxiwayEdge or LightFunction.RunwayGuard)).ToList();

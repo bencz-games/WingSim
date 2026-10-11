@@ -85,7 +85,7 @@ public sealed class AirportSession : IDisposable
         else
         {
             var settings = new AirportStreamingSettings { UseOsm = options.Osm };
-            var streamer = new AirportStreamer(services.Database, services.Osm, geoid, settings, log);
+            var streamer = new AirportStreamer(services.Database, services.Osm, geoid, settings, log, services.Packages);
             var start = streamer.LoadNow(index, TimeSpan.FromSeconds(90));
             session = new AirportSession(new AirportWorld(streamer.Airports, start.Layout.FieldElevation), streamer, start, log);
         }

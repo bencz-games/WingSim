@@ -333,7 +333,8 @@ Os testes de OSM usam uma resposta Overpass **sintética** (nenhum dado do OSM n
   padrão é a SBGR 10L do banco, no relevo real.
 - **Aplainamento**: a área pavimentada + a faixa preparada das pistas (75 m para cada lado em código
   3/4, 40 m nas menores, 60 m além das extremidades) toma a altura do aeroporto; depois de uma margem
-  (30 m) um anel (300 m) mistura (smoothstep) com o terreno natural.
+  (30 m) um anel (300 m) mistura (smoothstep) com o terreno natural. Margem e anel são por aeroporto
+  (pacotes: Lukla usa 8 m e 60 m para não transformar o penhasco num aterro).
 - **Ids de superfície**: `(int)WingSim.Physics.Contact.SurfaceType` (Asphalt 0, Concrete 1, Grass 2,
   Dirt 3, Water 4, Gravel 5 — Gravel é novo, com atrito próprio em `SurfaceFriction`).
 - **Geoide**: as elevações do OurAirports (pés MSL) viram elipsoidais pelo EGM2008 do W1
@@ -347,6 +348,33 @@ Os testes de OSM usam uma resposta Overpass **sintética** (nenhum dado do OSM n
 - `--terrain flat` continua: `AirportWorld` (terreno plano na elevação do aeroporto mais próximo,
   aplainado), com as alturas do aeroporto escritas por vértice na malha polar (sem leitura de textura no
   vertex shader no MojoShader).
+
+### Perfis de pista e rugosidade
+
+- **Perfil longitudinal**: reta entre as elevações publicadas das cabeceiras, ou um perfil levantado
+  (`RunwayLayout.Profile`, de um pacote) interpolado por cúbica monótona (Fritsch–Carlson: passa pelos
+  pontos, não oscila entre eles, inclinação contínua). Mais abaulamento (1 % padrão) e declividade
+  transversal única por pista. O plano dos pátios/taxiways pode inclinar como as pistas (não fica preso
+  a 2 % em aeródromos íngremes).
+- **Rugosidade** (só a física sente: milímetros a centímetros): perfil aleatório determinístico com o
+  espectro ISO 8608, G(n) = G(n₀)(n/n₀)⁻², n₀ = 0,1 ciclo/m, 24 senoides de 0,4 a 100 m de comprimento de
+  onda, fases fixas por superfície; o nível vem do IRI (International Roughness Index): G(n₀) ≈
+  (IRI/0,78)² × 10⁻⁶ m³ [est]. Típico: pavimento bom 1,5 m/km (RMS ~2 mm), grama 6 (~8 mm), cascalho 8,
+  terra 10; taxiways e pátios 2. Os dois trens principais veem perfis correlacionados, não iguais.
+
+### Pacotes de aeroporto (`data/airports/<ICAO>/airport.json`)
+
+Opcionais: todo aeroporto é lido e desenhado só com os dados abertos; um pacote apenas corrige o que eles
+não dizem, escrito uma vez, como dado (formato em `data/airports/README.md`):
+comprimento, largura, superfície e iluminação de cada pista; perfil levantado; abaulamento, declividade
+transversal e rugosidade; por cabeceira, sinalização, ALS, PAPI, rampa e cabeceira deslocada; elevação
+do aeródromo; uso do OSM; margens do aplainamento. Primeiro pacote: **Lukla (VNLK)**, 527 × 30 m,
+11,7 % em média (9 134 → 9 334 ft), mais suave embaixo e mais íngreme na metade de cima [est], pista
+única de pouso pela 06 e decolagem pela 24, sem luzes. Os pacotes também valem no menu (o catálogo monta o
+layout com eles). `AircraftEntity.PlaceOnGround` inclina a aeronave conforme o declive do chão sob ela
+(arfagem e rolagem medidas ±10 m em volta do CG): nivelada sobre os 12 % de Lukla o trem do nariz batia na
+rampa e quebrava. Capturas `w3-vnlk-runway-06.jpg` (de baixo da cabeceira 06, olhando a rampa até o pátio) e
+`w3-vnlk-runway-side.jpg`.
 
 ### Render (`src/WingSim.Engine/Graphics/Airport`)
 

@@ -32,16 +32,17 @@ public readonly record struct AirportRunwayCondition(int Rwycc, double Contamina
 /// </summary>
 public sealed class LoadedAirport
 {
-    /// <summary>Beyond the footprint the airport height is kept for this distance before blending, m.</summary>
+    /// <summary>Default distance beyond the footprint over which the airport height is kept before blending, m (<see cref="AirportLayout.TerrainFlatMargin"/>).</summary>
     public const double FlatMargin = 30;
 
-    /// <summary>Width of the blend ring between the flattened airport and the natural terrain, m.</summary>
+    /// <summary>Default width of the blend ring between the flattened airport and the natural terrain, m (<see cref="AirportLayout.TerrainBlendRing"/>).</summary>
     public const double BlendRing = 300;
 
     /// <summary>Height of the lowest pavement layer above the flattened terrain and the step per layer (PavementMesh uses the same), m.</summary>
     public const double BaseLift = 0.01, LayerLift = 0.004;
 
     private readonly double _minLat, _maxLat, _minLon, _maxLon;
+    private readonly int _seed; // roughness phases: fixed per airport
 
     public LoadedAirport(int databaseIndex, AirportEntry? info, AirportLayout layout, IReadOnlyList<AirportLight> lights, AirportDetail detail)
     {
@@ -51,8 +52,10 @@ public sealed class LoadedAirport
         Lights = lights;
         Detail = detail;
         Footprint = BuildFootprint(layout);
+        foreach (char c in layout.Code)
+            _seed = _seed * 31 + c;
         // Geographic box of everything this airport affects (footprint plus the blend ring).
-        double reach = FlatMargin + BlendRing + 10;
+        double reach = layout.TerrainFlatMargin + layout.TerrainBlendRing + 10;
         var min = Footprint.MinCorner;
         double ext = Footprint.Extent;
         _minLat = double.MaxValue; _maxLat = double.MinValue; _minLon = double.MaxValue; _maxLon = double.MinValue;
@@ -104,22 +107,40 @@ public sealed class LoadedAirport
             return false;
         }
         piece = found;
-        height = Layout.Elevation.Height(p) + (found.Visible ? BaseLift + LayerLift * found.Layer : 0);
+        height = Layout.Elevation.Height(p) + (found.Visible ? BaseLift + LayerLift * found.Layer : 0) + Roughness(p, found);
         surface = found.Material.ToSurfaceType();
         return true;
+    }
+
+    /// <summary>
+    /// Bumps of the surface under a point (<see cref="SurfaceRoughness"/>): runways in their own axes with their
+    /// roughness index, other pavement in plan axes (IRI 2, taxiways and aprons are rougher than runways).
+    /// </summary>
+    private double Roughness(PlanPoint p, SurfacePiece piece)
+    {
+        if (piece.Kind is PavementKind.Runway or PavementKind.RunwayShoulder or PavementKind.BlastPad && piece.Owner < Layout.Runways.Count)
+        {
+            var r = Layout.Runways[piece.Owner];
+            var d = p - Layout.ThresholdOf(r);
+            var dir = PlanPoint.FromHeading(r.Runway.Heading);
+            double along = PlanPoint.Dot(d, dir), across = d.East * dir.North - d.North * dir.East;
+            return SurfaceRoughness.Height(along, across, r.RoughnessIri, _seed + piece.Owner);
+        }
+        double iri = piece.Material.IsPaved() ? 2.0 : SurfaceRoughness.TypicalIri(piece.Material);
+        return SurfaceRoughness.Height(p.North, p.East, iri, _seed - 1);
     }
 
     /// <summary>Flattened terrain height at a plan point, blended with <paramref name="terrainHeight"/>; false outside the ring.</summary>
     public bool TryFlatten(PlanPoint p, double terrainHeight, out double height)
     {
         double d = Footprint.Covers(p) ? Footprint.Sample(p) : double.MaxValue;
-        if (d >= FlatMargin + BlendRing)
+        if (d >= Layout.TerrainFlatMargin + Layout.TerrainBlendRing)
         {
             height = terrainHeight;
             return false;
         }
         double airport = Layout.Elevation.Height(p);
-        double x = Math.Clamp((d - FlatMargin) / BlendRing, 0, 1);
+        double x = Math.Clamp((d - Layout.TerrainFlatMargin) / Layout.TerrainBlendRing, 0, 1);
         double w = x * x * (3 - 2 * x);
         height = airport + (terrainHeight - airport) * w;
         return true;
@@ -142,7 +163,7 @@ public sealed class LoadedAirport
                 max = new PlanPoint(Math.Max(max.East, p.East + 150), Math.Max(max.North, p.North + 150));
             }
         }
-        double margin = FlatMargin + BlendRing + 50;
+        double margin = layout.TerrainFlatMargin + layout.TerrainBlendRing + 50;
         double extent = Math.Max(max.East - min.East, max.North - min.North) + 2 * margin;
         int size = Math.Clamp((int)Math.Ceiling(extent / 6.0), 64, 1024);
         double cell = extent / size;

@@ -3,6 +3,7 @@ using System.Text;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.World.Airports.Osm;
+using WingSim.World.Airports.Packages;
 using WingSim.World.Terrain;
 
 namespace WingSim.World.Airports.Database;
@@ -28,6 +29,7 @@ public sealed class AirportCatalog : IAirportCatalog
 
     private readonly AirportDatabase _db;
     private readonly OverpassClient? _osm;
+    private readonly AirportPackageLibrary _packages;
     private readonly string[] _codes, _names;
     private readonly Lock _gate = new();
     private readonly List<(int Index, Details Details)> _recent = [];
@@ -35,11 +37,13 @@ public sealed class AirportCatalog : IAirportCatalog
 
     /// <param name="db">The compiled OurAirports database.</param>
     /// <param name="osmCache">Reads the cached OSM extracts (never downloads); null = runways only, synthesised taxiways.</param>
-    public AirportCatalog(AirportDatabase db, OverpassClient? osmCache = null)
+    /// <param name="packages">Airport packages (<c>data/airports</c>) applied over the procedural layouts, as the world applies them.</param>
+    public AirportCatalog(AirportDatabase db, OverpassClient? osmCache = null, AirportPackageLibrary? packages = null)
     {
         ArgumentNullException.ThrowIfNull(db);
         _db = db;
         _osm = osmCache;
+        _packages = packages ?? AirportPackageLibrary.Empty;
         _codes = new string[db.Count];
         _names = new string[db.Count];
         for (int i = 0; i < db.Count; i++)
@@ -162,7 +166,7 @@ public sealed class AirportCatalog : IAirportCatalog
         if (!runways.Any(r => !r.Closed && !r.IsHelipad && r.Surface != RunwaySurface.Water))
             return new Details(null, [], [], []);
         var osm = _osm?.TryLoadCached(airport.Code);
-        var layout = AirportLayoutFactory.Build(airport, runways, osm, ZeroGeoid.Instance);
+        var layout = AirportLayoutFactory.Build(airport, runways, osm, ZeroGeoid.Instance, _packages.Find(airport.Code));
         return new Details(layout, [.. RunwayEnds(layout)], [.. Parking(layout)], [.. Diagram(layout)]);
     }
 
