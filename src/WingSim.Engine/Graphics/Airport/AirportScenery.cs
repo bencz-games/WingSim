@@ -25,7 +25,7 @@ public sealed class AirportScenery : IDisposable
     private readonly ConcurrentQueue<AirportCpuData> _ready = new();
     private readonly HashSet<LoadedAirport> _wanted = [];
     private readonly List<AirportGpu> _airports = [];
-    private readonly Dictionary<BuildingMaterial, ModelMaterial> _materials;
+    private readonly BuildingMaterials _materials;
 
     public AirportScenery(GraphicsDevice device, RenderSpace space, PavementRenderer pavement, AirportLightRenderer lights, ModelRenderer models)
     {
@@ -34,7 +34,7 @@ public sealed class AirportScenery : IDisposable
         _pavement = pavement;
         _lights = lights;
         _models = models;
-        _materials = BuildingMaterials();
+        _materials = new BuildingMaterials(device);
     }
 
     /// <summary>Airports with GPU resources, in load order.</summary>
@@ -124,7 +124,7 @@ public sealed class AirportScenery : IDisposable
                 continue;
             var world = airport.PlanToRender(ctx);
             foreach (var (material, vertices, indices, triangles) in airport.Buildings)
-                _models.DrawPrimitive(vertices, indices, triangles, world, material);
+                _models.DrawPrimitiveTextured(vertices, indices, triangles, world, material);
         }
     }
 
@@ -138,46 +138,12 @@ public sealed class AirportScenery : IDisposable
             a.Place(_space);
     }
 
-    /// <summary>
-    /// Simple PBR materials of the building classes (linear base colour, metallic, roughness). Terminals and
-    /// the tower emit a little (lit interiors behind glass): invisible by day, a soft glow at night.
-    /// </summary>
-    private static Dictionary<BuildingMaterial, ModelMaterial> BuildingMaterials() => new()
-    {
-        [BuildingMaterial.Terminal] = new ModelMaterial
-        {
-            Name = "airport-terminal", BaseColor = new Vector4(0.30f, 0.34f, 0.38f, 1), Metallic = 0.35f, Roughness = 0.28f,
-            Emissive = new Vector3(0.016f, 0.013f, 0.009f),
-        },
-        [BuildingMaterial.Hangar] = new ModelMaterial
-        {
-            Name = "airport-hangar", BaseColor = new Vector4(0.50f, 0.52f, 0.54f, 1), Metallic = 0.6f, Roughness = 0.45f,
-        },
-        [BuildingMaterial.Concrete] = new ModelMaterial
-        {
-            Name = "airport-concrete", BaseColor = new Vector4(0.42f, 0.41f, 0.38f, 1), Metallic = 0, Roughness = 0.85f,
-            Emissive = new Vector3(0.004f, 0.0035f, 0.0025f),
-        },
-        [BuildingMaterial.Residential] = new ModelMaterial
-        {
-            Name = "airport-residential", BaseColor = new Vector4(0.45f, 0.36f, 0.30f, 1), Metallic = 0, Roughness = 0.9f,
-            Emissive = new Vector3(0.0015f, 0.0012f, 0.0008f),
-        },
-        [BuildingMaterial.Industrial] = new ModelMaterial
-        {
-            Name = "airport-industrial", BaseColor = new Vector4(0.40f, 0.40f, 0.40f, 1), Metallic = 0.2f, Roughness = 0.7f,
-        },
-        [BuildingMaterial.JetBridge] = new ModelMaterial
-        {
-            Name = "airport-jetbridge", BaseColor = new Vector4(0.55f, 0.56f, 0.58f, 1), Metallic = 0.5f, Roughness = 0.4f,
-        },
-    };
-
     /// <summary>Releases the airports' GPU data; the pavement and light renderers are shared and stay with their owner.</summary>
     public void Dispose()
     {
         foreach (var a in _airports)
             a.Dispose();
         _airports.Clear();
+        _materials.Dispose();
     }
 }

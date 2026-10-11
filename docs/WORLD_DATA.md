@@ -423,6 +423,35 @@ genérico) conferem layout e luzes de SBGR, SBSP, KJFK, EGLL, SBRJ, LOWI e da pi
 imagens: orientação e comprimento das pistas, rede de taxiways, posição dos terminais (SBGR: terminais ao
 norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quarteirões).
 
+### Chão do aeroporto: correções de outubro de 2026 (`w3-ground-before/after-*.jpg`)
+
+- **Estilhaços cinza nas bordas** tinham duas causas. (1) Faixas de taxiway com extensão quadrada (meia
+  largura) nas pontas de junção e esquadria até 2× nas curvas fechadas saíam pela borda da outra taxiway
+  quando o ângulo era oblíquo: agora as pontas de junção têm calota redonda e as curvas > 30° junta redonda,
+  então cada faixa é exatamente o buffer da sua linha central (teste: todo triângulo de faixa dentro do
+  buffer e todo triângulo de pátio dentro do polígono; o SBGR real com o OSM em cache dá 0 triângulos fora).
+  (2) O relevo furava o pavimento: a malha do terreno (mais grossa) liga o pavimento aplainado ao anel de
+  transição e passa por cima dos acostamentos, e o Terrain.fx só descartava o terreno 3 m para dentro da
+  borda. Também as costuras internas entre peças (pista/acostamento, faixa sobre pátio) contavam como borda
+  no mapa de distância, deixando o terreno vivo (cor de "verge" cinza) ao longo delas. Agora o contorno usa só
+  arestas sem pavimento do lado de fora (`AirportGroundMap.OutlineEdges`), e dentro do contorno o terreno é
+  empurrado até 1 % da distância para trás na profundidade, de modo que o pavimento ganha o teste. Os 3 m de
+  tolerância do descarte continuam porque ilhas de grama mais finas que o texel (5 m) abriam buracos.
+- **Listras de corte**: eram ±5 % de albedo em faixas de 6 m, iguais de qualquer ângulo. Agora são passadas
+  de 5 m de cortador, ±3 % no máximo, com o sinal trocando com a direção de visada ao longo da pista, sumindo
+  olhando de través e mais fortes olhando a favor do sol (o efeito real de brilho das folhas deitadas).
+- **Retângulos escuros na pista**: eram intencionais (remendos de asfalto novo em 8 % das células de
+  40 × 9 m, 28 % mais escuros, e tons de faixa de pavimentação de ±5 %). Ficaram 4 % das células, 14 % mais
+  escuros, e ±2,5 % nas faixas, que também apareciam como retângulos onde uma peça (marca de espera,
+  conector) tem coordenadas (s, t) próprias.
+- **Prédios**: fachadas com textura procedural e PBR por classe (`BuildingMaterials`): terminais com
+  faixas de vidro escuro e liso entre painéis claros, montantes a cada 1,5 m e janelas acesas à noite
+  (≈ 40 cd/m²); hangares com chapa trapezoidal (mapa de normais a cada 0,25 m); galpões com faixa de
+  janelas altas; residências com janelas por pavimento; concreto com juntas. Os telhados usam o
+  `roof:colour` do OSM (paleta mais próxima) ou o telhado típico da classe (membrana branca nos terminais,
+  metal nos hangares, cerâmica nas casas). A malha leva coordenadas em metros (u ao longo do perímetro,
+  v = −altura), então os pavimentos ficam nivelados em volta do prédio.
+
 ### Limitações conhecidas
 
 - O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,

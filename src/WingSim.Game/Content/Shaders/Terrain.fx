@@ -167,6 +167,9 @@ PSOut PS_Globe(GlobeVSOut i)
 
     // Under the pavement (drawn before, it keeps those pixels): drop the terrain fragment. Terrain in front
     // of the pavement (a hill between the camera and the runway) lies elsewhere on the map and still draws.
+    // The 3 m of tolerance keep narrow grass islands (thinner than the 5 m map texels, where the bilinear
+    // distance turns negative) from opening holes; inside that band the fragment is pushed back in depth
+    // (below), so the pavement wins where the coarser terrain mesh bridges above it to the blend ring.
     float4 map = tex2Dlod(AirportMapSampler, float4(AirportMapUv(rel.xz), 0, 0));
     float edge = map.r * 40.0 - 8.0;
     clip(edge + 3.0);
@@ -209,7 +212,9 @@ PSOut PS_Globe(GlobeVSOut i)
     PSOut o;
     o.Color = float4(ApplyAtmosphereCurved(DebugAerialPerspectiveInput(radiance), rel), 1.0);
     o.LinearDepth = float4(depth, 0, 0, 1);
-    o.Depth = LogDepth(depth);
+    // Inside the pavement outline (edge < 0) the terrain loses the depth test to the pavement drawn before it:
+    // up to 1 % of the distance farther (1 m at 100 m), which covers the terrain mesh rising above the shoulders.
+    o.Depth = LogDepth(depth * (1.0 + saturate(-edge) * 0.01));
     return o;
 }
 
