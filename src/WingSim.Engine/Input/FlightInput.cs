@@ -1,19 +1,22 @@
-using Microsoft.Xna.Framework.Input;
+using WingSim.Engine.Input.Bindings;
 using WingSim.Sdk.Variables;
 using WingSim.Simulation;
 
 namespace WingSim.Engine.Input;
 
 /// <summary>
-/// Maps keyboard and joystick to the standard cockpit control variables. Keyboard axes ramp and
-/// self-centre like a spring-loaded stick; a connected joystick (axis 0 roll, 1 pitch, 2 throttle,
-/// 3 rudder) takes precedence for the axes it provides. What differs per type (number of thrust levers,
-/// flap detents, trim travel) comes from the package's <see cref="CockpitLayout"/>; controls a package
-/// lacks (tiller, speedbrake, reversers…) are skipped.
-/// TODO: load bindings and response curves from data/input/*.json.
+/// Maps the bound keys, buttons and joystick axes (<see cref="InputFrame"/>, user-editable in Settings →
+/// Controls) to the standard cockpit control variables. Keyboard axes ramp and self-centre like a
+/// spring-loaded stick; a bound joystick axis takes precedence for the control it drives, with its own
+/// deadzone, expo and inversion. What differs per type (number of thrust levers, flap detents, trim travel)
+/// comes from the package's <see cref="CockpitLayout"/>; controls a package lacks (tiller, speedbrake,
+/// reversers…) are skipped. Allocation free.
 /// </summary>
 public sealed class FlightInput
 {
+    /// <summary>Raw axis travel in one frame that hands the thrust levers to the joystick (≈1 % of travel).</summary>
+    private const double ThrottleTakeover = 0.009;
+
     private readonly VariableBus _bus;
     private readonly CockpitLayout _cockpit;
     private readonly VarHandle[] _throttles, _reversers; // only the levers the package has
@@ -21,9 +24,8 @@ public sealed class FlightInput
     private readonly VarHandle _brakeL, _brakeR, _parking, _trim;
     private readonly VarHandle _nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing;
     private readonly VarHandle[] _allLights;
-    private KeyboardState _prev;
     private double _kPitch, _kRoll, _kYaw, _kTiller;
-    private float[] _lastAxes = [];
+    private bool _throttleAxisActive;
 
     public FlightInput(VariableBus bus, CockpitLayout cockpit)
     {
@@ -59,11 +61,6 @@ public sealed class FlightInput
         _allLights = [_nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing];
     }
 
-    public static string Help =>
-        "Arrows pitch/roll  Z/X rudder  [ ] tiller  PgUp/PgDn or +/- thrust  F1/Backspace/Shift+PgDn idle  F4/Shift+PgUp TOGA  F2 reverse (hold)\n" +
-        "Flaps: 1/2 or F6/F7 one detent, F5 up, F8 full  G gear  B or / speedbrake  . brakes (releases parking)  Ctrl+. parking  Home/End trim  C camera  P pause  H HUD  R reset\n" +
-        "Lights: L landing  Shift+L all exterior  Ctrl+L airport  N nav  Shift+N strobe  K beacon  J taxi  U runway turnoff  O logo  I wing   Ctrl+A next aircraft";
-
     /// <summary>The lever variables 1..<paramref name="engines"/> that exist on the bus.</summary>
     private static VarHandle[] Levers(VariableBus bus, string template, int engines)
     {
@@ -76,125 +73,100 @@ public sealed class FlightInput
         return [.. levers];
     }
 
-    public bool Pressed(KeyboardState k, Keys key) => k.IsKeyDown(key) && _prev.IsKeyUp(key);
-
-    public void Update(KeyboardState k, double dt)
+    public void Update(InputFrame f, double dt)
     {
+        ArgumentNullException.ThrowIfNull(f);
         // Keyboard is a crude input device: limited authority and a slow ramp, so holding a key gives a
         // controlled manoeuvre instead of a full-deflection bang (joysticks get the full range). Pitch builds
         // up slowest: a 737 is flown with a few degrees of elevator, and half travel held for 2–3 s takes it
         // from 180 kt to the stall (tap for small corrections, hold for a firm pull).
-        _kPitch = Ramp(_kPitch, 0.5 * Axis(k, Keys.Up, Keys.Down), dt, rise: 0.25);   // Down arrow = pull (nose up)
-        _kRoll = Ramp(_kRoll, 0.6 * Axis(k, Keys.Left, Keys.Right), dt, rise: 0.8);
-        _kYaw = Ramp(_kYaw, 0.6 * Axis(k, Keys.Z, Keys.X), dt, rise: 0.8);
-        _kTiller = Ramp(_kTiller, Axis(k, Keys.OemOpenBrackets, Keys.OemCloseBrackets), dt, rise: 0.8);
+        _kPitch = Ramp(_kPitch, 0.5 * Axis(f, InputAction.PitchDown, InputAction.PitchUp), dt, rise: 0.25);
+        _kRoll = Ramp(_kRoll, 0.6 * Axis(f, InputAction.RollLeft, InputAction.RollRight), dt, rise: 0.8);
+        _kYaw = Ramp(_kYaw, 0.6 * Axis(f, InputAction.YawLeft, InputAction.YawRight), dt, rise: 0.8);
+        _kTiller = Ramp(_kTiller, Axis(f, InputAction.TillerLeft, InputAction.TillerRight), dt, rise: 0.8);
 
-        double pitch = _kPitch, roll = _kRoll, yaw = _kYaw;
-        double? throttle = null;
-        var joy = Joystick.GetState(0);
-        if (joy.IsConnected && joy.Axes.Length >= 2)
-        {
-            // A device's throttle axis only takes over once it is actually moved, so a resting
-            // gamepad trigger or an unrelated controller can never pin the thrust levers.
-            bool Moved(int axis) => axis < joy.Axes.Length && axis < _lastAxes.Length && Math.Abs(joy.Axes[axis] - _lastAxes[axis]) > 300;
-            if (Math.Abs(_kRoll) < 1e-3) roll = Expo(Deadzone(joy.Axes[0] / 32768.0));
-            if (Math.Abs(_kPitch) < 1e-3) pitch = -Expo(Deadzone(joy.Axes[1] / 32768.0));
-            if (joy.Axes.Length >= 3 && Moved(2)) throttle = (1 - joy.Axes[2] / 32768.0) * 0.5;
-            if (joy.Axes.Length >= 4 && Math.Abs(_kYaw) < 1e-3) yaw = Deadzone(joy.Axes[3] / 32768.0);
-            if (_lastAxes.Length != joy.Axes.Length) _lastAxes = new float[joy.Axes.Length];
-            for (int i = 0; i < joy.Axes.Length; i++) _lastAxes[i] = joy.Axes[i];
-        }
-        _bus[_pitch] = pitch;
-        _bus[_roll] = roll;
-        _bus[_yaw] = yaw;
-        Set(_tiller, _kTiller);
+        // A bound joystick axis drives its control unless the keyboard is deflecting it right now.
+        _bus[_pitch] = Math.Abs(_kPitch) < 1e-3 && f.Axis(FlightAxis.Pitch) is { } jp ? jp : _kPitch;
+        _bus[_roll] = Math.Abs(_kRoll) < 1e-3 && f.Axis(FlightAxis.Roll) is { } jr ? jr : _kRoll;
+        _bus[_yaw] = Math.Abs(_kYaw) < 1e-3 && f.Axis(FlightAxis.Yaw) is { } jy ? jy : _kYaw;
+        Set(_tiller, Math.Abs(_kTiller) < 1e-3 && f.Axis(FlightAxis.Tiller) is { } jt ? jt : _kTiller);
 
         // Thrust levers: all of them move together (the first one is the reference).
         double thr = _throttles.Length > 0 ? _bus[_throttles[0]] : 0;
-        if (k.IsKeyDown(Keys.PageUp)) thr += 0.35 * dt;
-        if (k.IsKeyDown(Keys.PageDown)) thr -= 0.35 * dt;
-        // Laptop keyboards often turn F1–F12 into media keys, so every F-key action has a plain-key twin:
-        // idle = F1 / Shift+PgDn / Backspace, TOGA = F4 / Shift+PgUp, +/- (main or numpad) move the levers.
-        bool shift = k.IsKeyDown(Keys.LeftShift) || k.IsKeyDown(Keys.RightShift);
-        if (k.IsKeyDown(Keys.OemPlus) || k.IsKeyDown(Keys.Add)) thr += 0.35 * dt;
-        if (k.IsKeyDown(Keys.OemMinus) || k.IsKeyDown(Keys.Subtract)) thr -= 0.35 * dt;
-        if (Pressed(k, Keys.F1) || Pressed(k, Keys.Back) || (shift && Pressed(k, Keys.PageDown))) thr = 0;
-        if (Pressed(k, Keys.F4) || (shift && Pressed(k, Keys.PageUp))) thr = 0.97;
-        if (throttle is { } t) thr = t;
+        bool keys = false;
+        if (f.Down(InputAction.ThrottleIncrease)) { thr += 0.35 * dt; keys = true; }
+        if (f.Down(InputAction.ThrottleDecrease)) { thr -= 0.35 * dt; keys = true; }
+        if (f.Pressed(InputAction.ThrottleIdle)) { thr = 0; keys = true; }
+        if (f.Pressed(InputAction.ThrottleToga)) { thr = 0.97; keys = true; }
+        // A throttle axis only takes over once it is actually moved, so a resting gamepad trigger or an
+        // unrelated controller can never pin the thrust levers; the keyboard takes them back.
+        if (keys)
+            _throttleAxisActive = false;
+        else if (f.AxisMoved(FlightAxis.Throttle, ThrottleTakeover))
+            _throttleAxisActive = true;
+        if (_throttleAxisActive && f.Axis(FlightAxis.Throttle) is { } t)
+            thr = t;
         thr = Math.Clamp(thr, 0, 1);
         foreach (var lever in _throttles)
             _bus[lever] = thr;
-        double reverse = k.IsKeyDown(Keys.F2) ? 1 : 0;
+        double reverse = f.Down(InputAction.Reverse) ? 1 : 0;
         foreach (var lever in _reversers)
             _bus[lever] = reverse;
 
         if (_flaps.IsValid)
         {
-            // One detent at a time over the package's detents. F6/F7 (MSFS) or 1/2 (X-Plane; laptops often
-            // map F6/F7 to media keys); F5 up, F8 the last detent.
-            if (Pressed(k, Keys.F5)) _bus[_flaps] = 0;
-            if (Pressed(k, Keys.F6) || Pressed(k, Keys.D1)) _bus[_flaps] = _cockpit.StepFlapLever(_bus[_flaps], -1);
-            if (Pressed(k, Keys.F7) || Pressed(k, Keys.D2)) _bus[_flaps] = _cockpit.StepFlapLever(_bus[_flaps], +1);
-            if (Pressed(k, Keys.F8)) _bus[_flaps] = _cockpit.FlapLeverMax;
+            // One detent at a time over the package's detents.
+            if (f.Pressed(InputAction.FlapsUp)) _bus[_flaps] = 0;
+            if (f.Pressed(InputAction.FlapsRetractStep)) _bus[_flaps] = _cockpit.StepFlapLever(_bus[_flaps], -1);
+            if (f.Pressed(InputAction.FlapsExtendStep)) _bus[_flaps] = _cockpit.StepFlapLever(_bus[_flaps], +1);
+            if (f.Pressed(InputAction.FlapsFull)) _bus[_flaps] = _cockpit.FlapLeverMax;
         }
-        if (_gear.IsValid && Pressed(k, Keys.G)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
-        // Speedbrake: B on every layout (MonoGame does not expose the ABNT2 "/" key), or "/" on US layouts.
-        // Cycles DOWN → FLIGHT DETENT → UP (ground) → DOWN.
-        if (_speedbrake.IsValid && (Pressed(k, Keys.B) || Pressed(k, Keys.OemQuestion)))
+        if (_gear.IsValid && f.Pressed(InputAction.GearToggle)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
+        // Speedbrake cycles DOWN → FLIGHT DETENT → UP (ground) → DOWN.
+        if (_speedbrake.IsValid && f.Pressed(InputAction.Speedbrake))
             _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
 
-        bool ctrl = k.IsKeyDown(Keys.LeftControl) || k.IsKeyDown(Keys.RightControl);
-        if (_parking.IsValid && ctrl && Pressed(k, Keys.OemPeriod)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
-        double brakes = !ctrl && k.IsKeyDown(Keys.OemPeriod) ? 1 : 0;
-        if (brakes > 0)
+        if (_parking.IsValid && f.Pressed(InputAction.ParkingBrake)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
+        double left = f.Down(InputAction.Brakes) ? 1 : 0, right = left;
+        if (f.Axis(FlightAxis.BrakeLeft) is { } bl) left = Math.Max(left, bl);
+        if (f.Axis(FlightAxis.BrakeRight) is { } br) right = Math.Max(right, br);
+        if (left > 0.5 || right > 0.5)
             Set(_parking, false); // stepping on the brakes releases the parking brake (as in the real cockpit)
-        Set(_brakeL, brakes);
-        Set(_brakeR, brakes);
+        Set(_brakeL, left);
+        Set(_brakeR, right);
 
         if (_trim.IsValid)
         {
             // Main electric trim switches, at the package's trim rate and stopped at its trim travel.
             double trim = _bus[_trim];
-            if (k.IsKeyDown(Keys.Home)) trim -= _cockpit.TrimRate * dt; // nose down
-            if (k.IsKeyDown(Keys.End)) trim += _cockpit.TrimRate * dt;  // nose up
+            if (f.Down(InputAction.TrimNoseDown)) trim -= _cockpit.TrimRate * dt;
+            if (f.Down(InputAction.TrimNoseUp)) trim += _cockpit.TrimRate * dt;
             _bus[_trim] = Math.Clamp(trim, _cockpit.TrimMin, _cockpit.TrimMax);
         }
 
-        UpdateLights(k, shift);
+        UpdateLights(f);
     }
 
-    /// <summary>Exterior light switches: each key toggles its group (both sides together).</summary>
-    private void UpdateLights(KeyboardState k, bool shift)
+    /// <summary>Exterior light switches: each binding toggles its group (both sides together).</summary>
+    private void UpdateLights(InputFrame f)
     {
-        bool ctrl = k.IsKeyDown(Keys.LeftControl) || k.IsKeyDown(Keys.RightControl);
-        if (!ctrl && Pressed(k, Keys.L)) // Ctrl+L is the airport lighting override (game)
+        if (f.Pressed(InputAction.AllExteriorLights))
         {
-            if (shift)
-            {
-                // All exterior lights: off if any is on, otherwise everything on.
-                bool anyOn = false;
-                foreach (var h in _allLights)
-                    anyOn |= h.IsValid && _bus[h] >= 0.5;
-                foreach (var h in _allLights)
-                    Set(h, !anyOn);
-            }
-            else
-            {
-                Toggle(_landingL, _landingR);
-            }
+            // All exterior lights: off if any is on, otherwise everything on.
+            bool anyOn = false;
+            foreach (var h in _allLights)
+                anyOn |= h.IsValid && _bus[h] >= 0.5;
+            foreach (var h in _allLights)
+                Set(h, !anyOn);
         }
-        if (Pressed(k, Keys.N))
-        {
-            if (shift)
-                Toggle(_strobe, VarHandle.Invalid);
-            else
-                Toggle(_nav, VarHandle.Invalid);
-        }
-        if (Pressed(k, Keys.K)) Toggle(_beacon, VarHandle.Invalid);
-        if (Pressed(k, Keys.J)) Toggle(_taxi, VarHandle.Invalid);
-        if (Pressed(k, Keys.U)) Toggle(_turnoffL, _turnoffR);
-        if (Pressed(k, Keys.O)) Toggle(_logo, VarHandle.Invalid);
-        if (Pressed(k, Keys.I)) Toggle(_wing, VarHandle.Invalid);
+        if (f.Pressed(InputAction.LandingLights)) Toggle(_landingL, _landingR);
+        if (f.Pressed(InputAction.NavLights)) Toggle(_nav, VarHandle.Invalid);
+        if (f.Pressed(InputAction.StrobeLights)) Toggle(_strobe, VarHandle.Invalid);
+        if (f.Pressed(InputAction.BeaconLight)) Toggle(_beacon, VarHandle.Invalid);
+        if (f.Pressed(InputAction.TaxiLight)) Toggle(_taxi, VarHandle.Invalid);
+        if (f.Pressed(InputAction.TurnoffLights)) Toggle(_turnoffL, _turnoffR);
+        if (f.Pressed(InputAction.LogoLights)) Toggle(_logo, VarHandle.Invalid);
+        if (f.Pressed(InputAction.WingLights)) Toggle(_wing, VarHandle.Invalid);
     }
 
     /// <summary>Toggles a switch pair as one: if either is on, both go off.</summary>
@@ -215,12 +187,10 @@ public sealed class FlightInput
 
     private static VarHandle Optional(VariableBus bus, string name) => bus.TryResolve(name, out var h) ? h : VarHandle.Invalid;
 
-    public void EndFrame(KeyboardState k) => _prev = k;
+    private static double Axis(InputFrame f, InputAction negative, InputAction positive) =>
+        (f.Down(positive) ? 1.0 : 0.0) - (f.Down(negative) ? 1.0 : 0.0);
 
-    private static double Axis(KeyboardState k, Keys negative, Keys positive) =>
-        (k.IsKeyDown(positive) ? 1.0 : 0.0) - (k.IsKeyDown(negative) ? 1.0 : 0.0);
-
-    /// <summary>Keyboard "stick": moves towards the held direction at 2.5/s and springs back at 4/s.</summary>
+    /// <summary>Keyboard "stick": moves towards the held direction at the rise rate and springs back at 2.5/s.</summary>
     private static double Ramp(double current, double target, double dt, double rise)
     {
         // Moving towards a larger deflection uses the rise rate; centring (or reversing) is quick.
@@ -228,14 +198,4 @@ public sealed class FlightInput
         double step = rate * dt;
         return Math.Abs(target - current) <= step ? target : current + Math.Sign(target - current) * step;
     }
-
-    private static double Deadzone(double v) => Math.Abs(v) < 0.04 ? 0 : (v - Math.Sign(v) * 0.04) / 0.96;
-
-    /// <summary>
-    /// Stick response curve: fine control near centre, full travel at the stops (x·(1−e) + x³·e, e = 0.5).
-    /// Desktop sticks have ~5 cm of throw against ~30 cm of a real control column.
-    /// </summary>
-    private static double Expo(double v) => v * (1 - StickExpo) + v * v * v * StickExpo;
-
-    private const double StickExpo = 0.5;
 }

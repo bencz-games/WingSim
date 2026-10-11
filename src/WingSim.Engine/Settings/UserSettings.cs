@@ -1,0 +1,213 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using WingSim.Engine.Graphics.Post;
+using WingSim.Engine.Input.Bindings;
+
+namespace WingSim.Engine.Settings;
+
+public enum WindowMode
+{
+    Windowed,
+    Borderless,
+    Fullscreen,
+}
+
+/// <summary>Volumetric cloud march quality (steps per layer and near-field steps).</summary>
+public enum CloudQuality
+{
+    Low,
+    Medium,
+    High,
+    Ultra,
+}
+
+/// <summary>Sun shadow map resolution and view cascades.</summary>
+public enum ShadowQuality
+{
+    Off,
+    Low,
+    Medium,
+    High,
+}
+
+public enum SpeedUnit
+{
+    Knots,
+    KilometresPerHour,
+    MilesPerHour,
+}
+
+public enum AltitudeUnit
+{
+    Feet,
+    Metres,
+}
+
+public enum PressureUnit
+{
+    Hectopascal,
+    InchesOfMercury,
+}
+
+public enum TemperatureUnit
+{
+    Celsius,
+    Fahrenheit,
+}
+
+public enum WeightUnit
+{
+    Kilograms,
+    Pounds,
+}
+
+public enum DistanceUnit
+{
+    NauticalMiles,
+    Kilometres,
+}
+
+public sealed class GraphicsSettings
+{
+    public AntiAliasingMode AntiAliasing { get; set; } = AntiAliasingMode.Taa;
+
+    /// <summary>Scene resolution relative to the window, 0.5–2.</summary>
+    public float RenderScale { get; set; } = 1f;
+
+    public CloudQuality CloudQuality { get; set; } = CloudQuality.High;
+    public ShadowQuality ShadowQuality { get; set; } = ShadowQuality.High;
+    public bool VSync { get; set; } = true;
+    public WindowMode WindowMode { get; set; } = WindowMode.Windowed;
+
+    /// <summary>Window or fullscreen resolution, pixels (0 = default: 1600×900 windowed, desktop size otherwise).</summary>
+    public int Width { get; set; }
+
+    public int Height { get; set; }
+}
+
+public sealed class UnitSettings
+{
+    public SpeedUnit Speed { get; set; } = SpeedUnit.Knots;
+    public AltitudeUnit Altitude { get; set; } = AltitudeUnit.Feet;
+    public PressureUnit Pressure { get; set; } = PressureUnit.Hectopascal;
+    public TemperatureUnit Temperature { get; set; } = TemperatureUnit.Celsius;
+    public WeightUnit Weight { get; set; } = WeightUnit.Kilograms;
+    public DistanceUnit Distance { get; set; } = DistanceUnit.NauticalMiles;
+}
+
+public sealed class InterfaceSettings
+{
+    /// <summary>Show the text flight-data overlay when a flight starts (H toggles it in flight).</summary>
+    public bool ShowDebugOverlay { get; set; } = true;
+
+    /// <summary>Menu size relative to the automatic, resolution-based scale, 0.75–1.5.</summary>
+    public float UiScale { get; set; } = 1f;
+
+    /// <summary>Show local time (true) or UTC in the time-of-day editor.</summary>
+    public bool LocalTime { get; set; } = true;
+}
+
+public sealed class ControlSettings
+{
+    /// <summary>Joystick used for flight axes and buttons (SDL index), −1 = none.</summary>
+    public int Joystick { get; set; }
+
+    public InputBindingsDocument? Bindings { get; set; }
+}
+
+/// <summary>The last flight set-up, restored on the next launch.</summary>
+public sealed class FlightSetupMemory
+{
+    public string? Aircraft { get; set; }
+    public string? Airport { get; set; }
+    public string? Runway { get; set; }
+    public string? Parking { get; set; }
+
+    /// <summary>runway | parking | approach | cruise</summary>
+    public string? Start { get; set; }
+
+    public double ApproachDistanceNm { get; set; } = 10;
+    public double CruiseAltitudeFt { get; set; } = 35_000;
+    public string? WeatherPreset { get; set; }
+
+    /// <summary>Custom weather (null = the preset), serialised <c>WeatherScenario</c>.</summary>
+    public string? Weather { get; set; }
+
+    /// <summary>Fuel load, fraction of capacity (null = the package default).</summary>
+    public double? FuelFraction { get; set; }
+
+    /// <summary>Payload per station, kg (station name → mass).</summary>
+    public Dictionary<string, double> Payload { get; set; } = [];
+}
+
+/// <summary>
+/// Everything the user sets in the menus, persisted as JSON in the per-user configuration folder
+/// (<c>~/.config/WingSim/settings.json</c> on Linux, <c>%APPDATA%\WingSim</c> on Windows,
+/// <c>~/Library/Application Support/WingSim</c> on macOS). Unknown fields are ignored and missing ones keep their
+/// defaults, so files from older and newer builds both load.
+/// </summary>
+public sealed class UserSettings
+{
+    public GraphicsSettings Graphics { get; set; } = new();
+    public ControlSettings Controls { get; set; } = new();
+    public UnitSettings Units { get; set; } = new();
+    public InterfaceSettings Interface { get; set; } = new();
+    public FlightSetupMemory LastFlight { get; set; } = new();
+
+    /// <summary>Default file location.</summary>
+    public static string DefaultPath => Path.Combine(
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData, System.Environment.SpecialFolderOption.Create),
+        "WingSim", "settings.json");
+
+    /// <summary>Loads <paramref name="path"/>; a missing or unreadable file gives the defaults (reported through <paramref name="log"/>).</summary>
+    public static UserSettings Load(string path, Action<string>? log = null)
+    {
+        if (!File.Exists(path))
+            return new UserSettings();
+        try
+        {
+            string json = File.ReadAllText(path);
+            return Parse(json);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            log?.Invoke($"Settings '{path}' could not be read ({ex.Message}); using defaults.");
+            return new UserSettings();
+        }
+    }
+
+    public static UserSettings Parse(string json)
+    {
+        var s = JsonSerializer.Deserialize(json, SettingsJsonContext.Default.UserSettings) ?? new UserSettings();
+        s.Graphics ??= new();
+        s.Controls ??= new();
+        s.Units ??= new();
+        s.Interface ??= new();
+        s.LastFlight ??= new();
+        s.Graphics.RenderScale = Math.Clamp(s.Graphics.RenderScale, PostSettings.MinRenderScale, PostSettings.MaxRenderScale);
+        s.Interface.UiScale = Math.Clamp(s.Interface.UiScale, 0.75f, 1.5f);
+        return s;
+    }
+
+    public string ToJson() => JsonSerializer.Serialize(this, SettingsJsonContext.Default.UserSettings);
+
+    /// <summary>Writes atomically (temporary file + rename), so a crash never leaves a truncated file.</summary>
+    public void Save(string path)
+    {
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (dir is not null)
+            Directory.CreateDirectory(dir);
+        string temp = path + ".tmp";
+        File.WriteAllText(temp, ToJson());
+        File.Move(temp, path, overwrite: true);
+    }
+}
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    ReadCommentHandling = JsonCommentHandling.Skip,
+    AllowTrailingCommas = true,
+    UseStringEnumConverter = true,
+    WriteIndented = true)]
+[JsonSerializable(typeof(UserSettings))]
+internal sealed partial class SettingsJsonContext : JsonSerializerContext;

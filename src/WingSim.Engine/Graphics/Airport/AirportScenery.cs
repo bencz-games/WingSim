@@ -43,13 +43,17 @@ public sealed class AirportScenery : IDisposable
     /// <summary>Loads waiting for their upload.</summary>
     public int Pending => _wanted.Count - _airports.Count;
 
-    /// <summary>Schedules an airport's GPU data (worker task); <paramref name="immediately"/> builds and uploads now (start airport).</summary>
-    public void Add(LoadedAirport airport, bool immediately = false)
+    /// <summary>
+    /// Schedules an airport's GPU data (worker task); <paramref name="immediately"/> uploads now (start airport),
+    /// from <paramref name="prebuilt"/> when its CPU half was already built on a loader thread.
+    /// </summary>
+    public void Add(LoadedAirport airport, bool immediately = false, AirportCpuData? prebuilt = null)
     {
+        ArgumentNullException.ThrowIfNull(airport);
         _wanted.Add(airport);
         if (immediately)
         {
-            Upload(AirportCpuData.Build(airport));
+            Upload(prebuilt is not null && ReferenceEquals(prebuilt.Airport, airport) ? prebuilt : AirportCpuData.Build(airport));
             return;
         }
         _ = Task.Run(() =>
@@ -169,11 +173,11 @@ public sealed class AirportScenery : IDisposable
         },
     };
 
+    /// <summary>Releases the airports' GPU data; the pavement and light renderers are shared and stay with their owner.</summary>
     public void Dispose()
     {
         foreach (var a in _airports)
             a.Dispose();
         _airports.Clear();
-        _pavement.Dispose();
     }
 }

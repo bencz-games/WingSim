@@ -502,16 +502,57 @@ public class AirportDataTests
     public void CatalogSearchesByCodeNameAndCity()
     {
         var catalog = new AirportCatalog(Db);
-        Assert.Equal("SBGR", catalog.Search("SBGR")[0].Icao);
-        Assert.Equal("SBGR", catalog.Search("guarulhos")[0].Icao);
-        Assert.Equal("SBSP", catalog.Search("congonhas")[0].Icao);
-        Assert.Contains(catalog.Search("são paulo"), a => a.Icao == "SBGR");
-        Assert.Equal("KJFK", catalog.Search("jfk")[0].Icao);
+        Assert.Equal("SBGR", catalog.Search("SBGR")[0].Ident);
+        Assert.Equal("SBGR", catalog.Search("guarulhos")[0].Ident);
+        Assert.Equal("SBSP", catalog.Search("congonhas")[0].Ident);
+        Assert.Contains(catalog.Search("são paulo"), a => a.Ident == "SBGR");
+        Assert.Contains(catalog.Search("sao paulo"), a => a.Ident == "SBGR"); // accents folded under invariant globalization
+        Assert.Equal("KJFK", catalog.Search("jfk")[0].Ident);
+        Assert.NotEmpty(catalog.Search(""));
+        var gru = catalog.GetAirport("GRU"); // by IATA code
+        Assert.NotNull(gru);
+        Assert.Equal("SBGR", gru.Ident);
+        Assert.Equal("GRU", gru.Iata);
+        Assert.Equal(AirportKind.LargeAirport, gru.Kind);
+        Assert.Equal(2461 * 0.3048, gru.Elevation, 0.1); // OurAirports: 2 461 ft
+        Assert.Null(catalog.GetAirport("XXXX"));
+    }
+
+    [Fact]
+    public void CatalogRunwaysAndStandsComeFromTheLayout()
+    {
+        var catalog = new AirportCatalog(Db);
         var runways = catalog.GetRunways("SBGR");
         Assert.Equal(4, runways.Count);
-        var r10L = runways.Single(r => r.Designator == "10L");
-        Assert.Equal(74, r10L.HeadingDegT, 1.0);
-        Assert.True(r10L.Ils);
-        Assert.Empty(catalog.GetParking("SBGR")); // no OSM cache given
+        // The main runway first (the menu's default start): 10L, 3 700 m, then its reciprocal.
+        Assert.Equal("10L", runways[0].Designator);
+        Assert.Equal("28R", runways[1].Designator);
+        Assert.Equal("28R", runways[0].ReciprocalDesignator);
+        var r10L = runways[0];
+        Assert.Equal(74, r10L.HeadingDeg, 1.0);
+        Assert.Equal(3.0, r10L.GlideSlopeDeg ?? 0, 0.5);
+        Assert.Equal(45, r10L.Width, 0.5);
+        Assert.Equal("ASP", r10L.Surface);
+        // Threshold on OurAirports' 10L position (no displaced threshold), height MSL.
+        var published = GeodeticPosition.FromDegrees(-23.434059, -46.482548, 0);
+        var frame = new LocalTangentFrame(published);
+        var enu = frame.EcefToLocal(Wgs84.GeodeticToEcef(r10L.Threshold with { Height = 0 }));
+        // On the published centre line; OurAirports' end coordinates span 3 552 m of the published 3 700 m, so the
+        // factory extends the pavement 74 m beyond each and the runway (and its threshold markings) starts there.
+        var along10L = PlanPoint.FromHeading(r10L.Heading);
+        double along = enu.X * along10L.East + enu.Y * along10L.North;
+        double lateral = enu.X * along10L.North - enu.Y * along10L.East;
+        Assert.True(Math.Abs(lateral) < 3, $"10L threshold {lateral:0.0} m off the centre line");
+        Assert.InRange(along, -80, 0);
+        Assert.Equal(2445 * 0.3048, r10L.Threshold.Height, 3.0); // 10L end: 2 445 ft MSL
+        // The reciprocal's threshold is the far end.
+        Assert.Equal(r10L.Length, PlanPoint.Distance(PlanPoint.FromGeodetic(frame, r10L.Threshold), PlanPoint.FromGeodetic(frame, runways[1].Threshold)), 5.0);
+
+        // No OSM cache: the synthesised apron's stands and taxiways.
+        Assert.NotEmpty(catalog.GetParking("SBGR"));
+        Assert.NotEmpty(catalog.GetDiagram("SBGR"));
+        Assert.Contains(catalog.GetDiagram("SBGR"), d => d.Kind == DiagramPathKind.Taxiway);
+        Assert.Same(catalog.GetLayout("SBGR"), catalog.GetLayout("sbgr")); // cached
     }
+
 }

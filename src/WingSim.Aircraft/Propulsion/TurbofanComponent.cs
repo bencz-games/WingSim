@@ -80,6 +80,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     private VarHandle _startSwitch, _fuelControl, _ignitionSelect, _starterAir, _ground, _flap, _gear, _antiIce, _feed;
     private VarHandle _outN1, _outN1Rpm, _outN2, _outN2Rpm, _outThrust, _outFf, _outEgt, _outEgtRedline, _outEgtExceed;
     private VarHandle _outReverser, _outRunning, _outState, _outStarter, _outIgnition, _outIgniters, _outStarved, _outIdleMode;
+    private VarHandle _ratingMode, _assumedTemp, _derate, _outN1Limit, _outN1Max, _outN1Corrected, _outRatingMode;
 
     private TurbofanState _state = TurbofanState.Running;
     private double _n1, _n2;
@@ -97,6 +98,10 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     private const double TakeoffEgtTime = 300; // s, take-off rating time limit (EASA TCDS E.115: 5 min)
     private IdleMode _idleMode = IdleMode.Ground;
 
+    // EEC rating outputs of the last step (physical N1, %): full-forward thrust lever and the selected rating.
+    private double _idleTarget, _n1Max, _n1Limit, _n1Corrected;
+    private ThrustRatingMode _ratingModeNow;
+
     public TurbofanComponent(TurbofanDefinition def) : base(def.Name)
     {
         _def = def;
@@ -106,6 +111,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _groundIdleN2 = N2FromN1(def.IdleN1);
         _n2 = _groundIdleN2;
         _groundTimer = def.GroundIdleDelay;
+        _n1Max = _n1Limit = def.MaxN1;
+        _idleTarget = def.IdleN1;
     }
 
     public TurbofanDefinition Definition => _def;
@@ -115,6 +122,25 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     public double Egt => _egt;
     public double Thrust => _thrust;
     public IdleMode IdleMode => _idleMode;
+
+    /// <summary>True when the package wires a reverse thrust lever (<c>reverserVar</c>); without one there is no reverser.</summary>
+    public bool HasReverser => _reverseLever.IsValid;
+
+    /// <summary>EEC maximum N1 (full-forward thrust lever: full take-off rating) for the current conditions, %.</summary>
+    public double N1Max => _n1Max;
+
+    /// <summary>N1 limit of the selected rating (TO with derate / assumed temperature, CLB, CON, GA), %: the FMC N1 reference.</summary>
+    public double N1Limit => _n1Limit;
+
+    /// <summary>Corrected fan speed N1/√θ_t2 (with the moist-air gas constant), %.</summary>
+    public double CorrectedN1 => _n1Corrected;
+
+    /// <summary>
+    /// Thrust lever position (0..1) that makes the EEC command <paramref name="n1"/> at the conditions of the last
+    /// step — what an autothrottle does to fly the N1 reference.
+    /// </summary>
+    public double ThrottleForN1(double n1) =>
+        _n1Max - _idleTarget < 1e-6 ? 1 : Math.Clamp((n1 - _idleTarget) / (_n1Max - _idleTarget), 0, 1);
     public override double FuelFlow => _fuelFlow;
 
     /// <summary>Combustion is established (starting, relighting or running).</summary>
@@ -133,7 +159,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     {
         _bus = bus;
         _throttle = bus.Register(_def.ThrottleVar, "ratio");
-        _reverseLever = bus.Register(_def.ReverserVar, "ratio");
+        // No reverser lever variable: the engine has no thrust reverser (sleeves never move).
+        _reverseLever = Optional(bus, _def.ReverserVar, "ratio", 0);
         _startSwitch = Optional(bus, _def.StartSwitchVar, "enum", (double)EngineStartSwitch.Off);
         _fuelControl = Optional(bus, _def.FuelControlVar, "enum", 1);
         _ignitionSelect = Optional(bus, _def.IgnitionSelectVar, "enum", 1);
@@ -162,6 +189,13 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _outIgniters = bus.Register(p + "igniters", "count", 0, Name, "Number of igniters firing (0..2)");
         _outStarved = bus.Register(p + "starved", "bool", 0, Name, "Fuel control at RUN but no fuel reaching the engine");
         _outIdleMode = bus.Register(p + "idle_mode", "enum", 0, Name, "FADEC idle: 0 ground, 1 flight, 2 approach");
+        _ratingMode = Optional(bus, _def.RatingModeVar, "enum", -1);
+        _assumedTemp = Optional(bus, _def.AssumedTemperatureVar, "°C", -99);
+        _derate = Optional(bus, _def.DerateVar, "ratio", 0);
+        _outN1Limit = bus.Register(p + "n1_limit_pct", "%", _def.MaxN1, Name, "N1 limit of the selected thrust rating (FMC N1 reference)");
+        _outN1Max = bus.Register(p + "n1_max_pct", "%", _def.MaxN1, Name, "EEC N1 at full-forward thrust lever (full take-off rating)");
+        _outN1Corrected = bus.Register(p + "n1_corrected_pct", "%", _n1, Name, "Corrected fan speed N1/sqrt(theta_t2)");
+        _outRatingMode = bus.Register(p + "rating_mode", "enum", 0, Name, "Thrust rating of the N1 limit: 0 TO, 1 CLB, 2 CON, 3 GA");
     }
 
     private static VarHandle Optional(VariableBus bus, string name, string unit, double initial) =>
@@ -373,15 +407,16 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     {
         var air = env.Air;
         double idle = IdleN1(env.AltitudeMsl);
+        UpdateRating(air, mach, idle);
 
         // Reverser sleeves: commanded by the reverse thrust lever.
-        double reverseCmd = _bus[_reverseLever];
+        double reverseCmd = _reverseLever.IsValid ? _bus[_reverseLever] : 0;
         double sleeveTarget = reverseCmd > 0.05 ? 1 : 0;
         _reverser = HoldSteadyState ? sleeveTarget : MathUtil.MoveTowards(_reverser, sleeveTarget, dt / _def.ReverserTransitTime);
 
         double target = reverseCmd > 0.05
             ? idle + (_def.ReverserMaxN1 - idle) * Math.Clamp((reverseCmd - 0.05) / 0.95, 0, 1) * _reverser
-            : idle + (_def.MaxN1 - idle) * Math.Clamp(_bus[_throttle], 0, 1);
+            : idle + (_n1Max - idle) * Math.Clamp(_bus[_throttle], 0, 1);
 
         if (HoldSteadyState)
         {
@@ -491,9 +526,124 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
 
     private double GrossThrust(in AtmosphereSample air, double mach, double n1)
     {
-        double lapse = Math.Pow(air.DensityRatio, _def.DensityExponent) * Math.Max(0.1, 1 - _def.MachLinear * mach + _def.MachQuadratic * mach * mach);
-        double n = n1 / 100;
-        return _def.RatedThrust * lapse * (Math.Pow(n, _def.ThrustExponent) + _def.IdleThrustTerm * n * (1 - n));
+        double ram = Math.Max(0.1, 1 - _def.MachLinear * mach + _def.MachQuadratic * mach * mach);
+        if (_def.Rating is null)
+        {
+            _n1Corrected = n1;
+            return _def.RatedThrust * Math.Pow(air.DensityRatio, _def.DensityExponent) * ram * ThrustFraction(n1 / 100);
+        }
+
+        // Corrected parameters: F/δ = f(N1/√θ_t2, M). The fan sees γ·R·T of the real (moist) air, so humidity
+        // lowers the corrected speed of a given N1 through the virtual temperature (the EEC's T_t2 sensor does not
+        // know about water vapour, so the rated N1 does not compensate it).
+        double thetaT2 = air.VirtualTemperature * (1 + 0.2 * mach * mach) / StandardAtmosphere.SeaLevelTemperature;
+        _n1Corrected = n1 / Math.Sqrt(thetaT2);
+        double delta = air.Pressure / StandardAtmosphere.SeaLevelPressure;
+        return _def.RatedThrust * delta * ram * ThrustFraction(_n1Corrected / 100);
+    }
+
+    /// <summary>f(n) = n^k + c·n·(1 − n): thrust (or corrected thrust) fraction of fan speed n = N1/100.</summary>
+    private double ThrustFraction(double n) => Math.Pow(n, _def.ThrustExponent) + _def.IdleThrustTerm * n * (1 - n);
+
+    // ------------------------------------------------------------------ EEC thrust rating
+
+    /// <summary>Thrust rating references (FMC thrust mode select).</summary>
+    private enum ThrustRatingMode
+    {
+        Takeoff = 0,
+        Climb = 1,
+        Continuous = 2,
+        GoAround = 3,
+    }
+
+    /// <summary>
+    /// EEC/FMC rating computation for this step: full-forward N1 (full take-off rating) and the N1 limit of the
+    /// selected rating, from the pressure altitude, the static and total temperatures (sensor, dry) and the Mach
+    /// number. Below the corner point the corrected N1 of a rating is constant (flat-rated thrust); above it the
+    /// thrust falls by <see cref="TurbofanRatingDefinition.HotDayThrustLapse"/> per kelvin.
+    /// </summary>
+    private void UpdateRating(in AtmosphereSample air, double mach, double idle)
+    {
+        _idleTarget = idle;
+        bool onGround = !_ground.IsValid || _bus[_ground] >= 0.5;
+        int selected = _ratingMode.IsValid ? (int)Math.Round(_bus[_ratingMode]) : -1;
+        _ratingModeNow = selected is >= 0 and <= 3 ? (ThrustRatingMode)selected : onGround ? ThrustRatingMode.Takeoff : ThrustRatingMode.Climb;
+        if (_def.Rating is not { } r)
+        {
+            _n1Max = _n1Limit = _def.MaxN1;
+            return;
+        }
+
+        double pressureAltitudeFt = StandardAtmosphere.PressureAltitude(air.Pressure) * Core.Units.Units.MetersToFeet;
+        double cornerTemperature = StandardAtmosphere.Temperature(pressureAltitudeFt * Core.Units.Units.FeetToMeters) + r.FlatRatedIsaDeviation;
+        double ram = 1 + 0.2 * mach * mach;
+        double oat = air.Temperature;
+        _n1Max = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0);
+
+        double limit;
+        switch (_ratingModeNow)
+        {
+            case ThrustRatingMode.Climb:
+                limit = RatedN1(r, r.ClimbCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0);
+                break;
+            case ThrustRatingMode.Continuous:
+                limit = RatedN1(r, r.ContinuousCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0);
+                break;
+            case ThrustRatingMode.GoAround:
+                limit = _n1Max;
+                break;
+            default:
+            {
+                double derate = _derate.IsValid ? Math.Clamp(_bus[_derate], 0, 0.5) : 0;
+                double assumed = _assumedTemp.IsValid ? _bus[_assumedTemp] + CelsiusOffset : 0;
+                double factor = 1 - derate;
+                if (assumed > oat && r.HotDayThrustLapse > 0)
+                {
+                    // Assumed-temperature method (ATM / FLEX): the thrust the engine would give on the assumed day,
+                    // set at the real one (the FMC N1 adjustment for assumed − OAT), at most 25 % below the rating
+                    // (AC 25-13). The margin of the method lies in the performance computed for the hotter day
+                    // (higher TAS), not in extra thrust.
+                    double actualHot = Math.Max(0.3, 1 - r.HotDayThrustLapse * Math.Max(0, oat - cornerTemperature));
+                    double assumedHot = Math.Max(1 - r.MaxAssumedTemperatureReduction,
+                        1 - r.HotDayThrustLapse * Math.Max(0, assumed - cornerTemperature));
+                    if (assumedHot < actualHot)
+                        factor *= assumedHot / actualHot;
+                }
+                limit = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, factor);
+                break;
+            }
+        }
+        _n1Limit = Math.Min(limit, _n1Max);
+    }
+
+    /// <summary>Physical N1 (%) of a rating whose sea-level corrected N1 is <paramref name="seaLevelN1c"/>, at static temperature <paramref name="temperature"/>.</summary>
+    private double RatedN1(TurbofanRatingDefinition r, double seaLevelN1c, double pressureAltitudeFt, double temperature,
+        double cornerTemperature, double ram, double thrustFactor)
+    {
+        double n1c = Math.Min(seaLevelN1c + r.CorrectedN1PerKft * pressureAltitudeFt / 1000, r.MaxCorrectedN1);
+        double factor = thrustFactor;
+        double above = temperature - cornerTemperature;
+        if (above > 0)
+            factor *= Math.Max(0.3, 1 - r.HotDayThrustLapse * above);
+        if (factor < 1)
+            n1c = CorrectedN1ForThrust(n1c, factor);
+        double n1 = n1c * Math.Sqrt(temperature * ram / StandardAtmosphere.SeaLevelTemperature);
+        return Math.Min(n1, _def.MaxN1);
+    }
+
+    /// <summary>Corrected N1 giving <paramref name="factor"/> times the corrected thrust of <paramref name="n1c"/> (Newton on f(n)).</summary>
+    private double CorrectedN1ForThrust(double n1c, double factor)
+    {
+        double k = _def.ThrustExponent, c = _def.IdleThrustTerm;
+        double target = factor * ThrustFraction(n1c / 100);
+        double n = n1c / 100 * Math.Pow(factor, 1 / k);
+        for (int i = 0; i < 6; i++)
+        {
+            double f = ThrustFraction(n) - target;
+            double df = k * Math.Pow(n, k - 1) + c * (1 - 2 * n);
+            n -= f / df;
+        }
+        return n * 100;
     }
 
     public override void AddLoads(in LoadContext ctx, ref Wrench loads, bool isFirstStage) =>
@@ -523,6 +673,10 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _bus[_outIgniters] = _igniters;
         _bus[_outStarved] = _starved ? 1 : 0;
         _bus[_outIdleMode] = (double)_idleMode;
+        _bus[_outN1Limit] = _n1Limit;
+        _bus[_outN1Max] = _n1Max;
+        _bus[_outN1Corrected] = _n1Corrected;
+        _bus[_outRatingMode] = (double)_ratingModeNow;
     }
 
     /// <summary>Core speed on the running working line: ~61 % N2 at ground idle, ~98 % at take-off.</summary>

@@ -18,8 +18,10 @@ namespace WingSim.Game;
 /// <c>--terrain real</c> (the streamed globe, default) or <c>--terrain flat</c> (the ellipsoid raised to
 /// the airports' elevations, for tests and offline use).
 /// <list type="bullet">
-/// <item>Airports come from the airport session (<see cref="AirportSession"/>: OurAirports + OSM, streamed
-/// around the aircraft; default start SBGR 10L).</item>
+/// <item>The world is built for the airport the flight-setup menu picked from the catalog
+/// (<see cref="IAirportCatalog"/>, W3's OurAirports database); its airport session (<see cref="AirportSession"/>)
+/// loads it with its OSM layout and streams the other airports around the aircraft. Repositioning to another
+/// airport builds a new world.</item>
 /// <item>Real terrain: the tile cache flattens itself with the loaded airports (<see cref="AirportSet"/> is
 /// its <see cref="ITerrainFlattening"/>), and reloads the tiles under an airport whenever one is loaded or
 /// unloaded (<see cref="AirportSet.Changed"/>); the physics rolls on <see cref="GlobalWorld"/> with the
@@ -65,14 +67,21 @@ public sealed class GameWorld : IDisposable
     public TerrainTileCache? Terrain { get; }
     public GlobeTerrainRenderer? Globe => _globe;
 
-    /// <summary>Builds the world; <paramref name="preloadAt"/> are extra places whose tiles load before the first frame.</summary>
-    public static GameWorld Create(CommandLineOptions options, IReadOnlyList<GeodeticPosition> preloadAt, Action<string> log)
+    /// <summary>
+    /// Builds the world of <paramref name="airport"/> (its catalog runways are used only without the database);
+    /// <paramref name="preloadAt"/> are extra places whose tiles load before the first frame. Blocks while the
+    /// airport and the terrain around it load: call it from a worker thread where the UI must stay live.
+    /// </summary>
+    public static GameWorld Create(CommandLineOptions options, AirportServices? services, AirportInfo airport,
+        IReadOnlyList<RunwayEndInfo> runwayEnds, IReadOnlyList<GeodeticPosition> preloadAt, Action<string> log)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(airport);
         ArgumentNullException.ThrowIfNull(preloadAt);
         if (!options.RealTerrain)
         {
-            var flatAirports = AirportSession.Create(options, ZeroGeoid.Instance, log);
+            var flatAirports = AirportSession.Create(services, airport, runwayEnds, options, ZeroGeoid.Instance, log);
+            _ = flatAirports.StartAirportData;
             return new GameWorld(false, flatAirports, flatAirports.World, null);
         }
 
@@ -84,9 +93,9 @@ public sealed class GameWorld : IDisposable
         log($"Terrain data: {settings.DataDirectory}{(settings.Offline ? " (offline)" : "")}");
         var builder = settings.Offline ? null : new TerrainTileBuilder(settings.DataDirectory);
         var cache = new TerrainTileCache(new TerrainTileStore(settings.DataDirectory, builder), settings, log: log);
-        var geoid = Egm2008Geoid.Open(settings.DataDirectory, settings.Offline);
+        var geoid = Geoid(settings);
 
-        var airports = AirportSession.Create(options, geoid, log);
+        var airports = AirportSession.Create(services, airport, runwayEnds, options, geoid, log);
         var set = airports.World.Airports;
         cache.Flattening = set; // the cache is still empty: nothing to reload yet
         set.Changed += airport =>
@@ -100,7 +109,22 @@ public sealed class GameWorld : IDisposable
         cache.PreloadBlocking(start.Layout.Reference.LatitudeDegrees, start.Layout.Reference.LongitudeDegrees, settings.MaxLevel);
         foreach (var place in preloadAt)
             cache.PreloadBlocking(place.LatitudeDegrees, place.LongitudeDegrees, settings.MaxLevel);
+        _ = airports.StartAirportData; // meshes on this (loader) thread; the main thread only uploads them
         return new GameWorld(true, airports, new GlobalWorld(cache, set), cache);
+    }
+
+    private static readonly Lock GeoidGate = new();
+    private static (string Directory, IGeoid Geoid)? _geoid;
+
+    /// <summary>W1's EGM2008 grid, read once per data directory (every reposition builds a new world).</summary>
+    private static IGeoid Geoid(TerrainSettings settings)
+    {
+        lock (GeoidGate)
+        {
+            if (_geoid is not { } g || g.Directory != settings.DataDirectory)
+                _geoid = g = (settings.DataDirectory, Egm2008Geoid.Open(settings.DataDirectory, settings.Offline));
+            return g.Geoid;
+        }
     }
 
     /// <summary>Creates the terrain renderer for the mode (flat: the polar grid; real: the globe).</summary>

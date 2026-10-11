@@ -7,6 +7,8 @@
     <PackageReference Include="SharpGLTF.Core" />
     <!-- PNG/JPEG decoding of glTF textures on worker threads (MIT, public-domain stb_image port). -->
     <PackageReference Include="StbImageSharp" />
+    <!-- TrueType parsing and signed-distance-field glyphs for the UI text (MIT, public-domain stb_truetype port). -->
+    <PackageReference Include="StbTrueTypeSharp" />
   </ItemGroup>
   <ItemGroup>
     <!-- SMAA area/search tables (MIT, see Graphics/Post/Smaa/CREDITS.md), raw bytes, gzip. -->

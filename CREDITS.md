@@ -1,5 +1,9 @@
 # Credits
 
+WingSim's own code, tools, shaders and data are licensed under the **GNU General Public License, version 2 or
+(at your option) any later version** (`GPL-2.0-or-later`, see `LICENSE`). Third-party assets and data keep
+their own licences, listed below; they are distributed alongside WingSim, not relicensed.
+
 Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md` next to the source files.
 
 - Boeing 737 MAX 8 3D model by **SAIMON584Models**, licensed under CC-BY-4.0 —
@@ -47,6 +51,15 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   https://www.openstreetmap.org/copyright). Fetched per airport through the Overpass API at run time and
   cached in the user data directory (the cache is a derived database and stays under the ODbL); no OSM
   data is distributed in this repository.
+- **Inter** typeface (Regular, SemiBold, Bold) by Rasmus Andersson and the Inter Project Authors, SIL Open
+  Font License 1.1 — https://github.com/rsms/inter (v4.1); `src/WingSim.Game/Content/Fonts/Inter/` with its
+  `LICENSE.txt` and `CREDITS.md`. Rasterised at run time into the UI's signed-distance-field atlas.
+- **Material Icons** by Google, Apache License 2.0 — https://github.com/google/material-design-icons;
+  `src/WingSim.Game/Content/Fonts/MaterialIcons/` with its `LICENSE` and `CREDITS.md`.
+- **StbTrueTypeSharp** (Roman Shapiro, MIT; C# port of Sean Barrett's public-domain stb_truetype) — TrueType
+  parsing, kerning and signed-distance-field glyphs for the UI text (NuGet package).
+- Aircraft selection thumbnails (`data/aircraft/*/thumbnail.png`) are renders of each package's model in the
+  simulator and carry that model's licence and attribution (see each package's `CREDITS.md`).
 
 ## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6)
 
@@ -62,3 +75,5 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   geoid grid. Reference undulations of the geoid tests computed with GeographicLib's GeoidEval
   (C. F. F. Karney, MIT licence; values only, no code).
 - **OurAirports** (public domain) and **OpenStreetMap** (ODbL) airports: see above.
+  The offline/test stub `src/WingSim.World/Airports/SyntheticAirportCatalog.cs` uses SBGR runway
+  10L's OurAirports threshold, heading and length.

@@ -7,136 +7,177 @@ using WingSim.Sdk.Variables;
 using WingSim.World;
 using WingSim.World.Airports;
 using WingSim.World.Airports.Database;
-using WingSim.World.Airports.Osm;
 using WingSim.World.Terrain;
 
 namespace WingSim.Game;
 
 /// <summary>
-/// The airports of a session (workstream W3): the airport database, the streamer that loads airports
-/// around the aircraft, the ground provider built on them, and where the aircraft starts (<c>--airport</c>,
-/// <c>--runway</c>, <c>--gate</c>; SBGR runway 10L by default). Without the database (offline on the very
-/// first run) it falls back to a synthesised aerodrome. The game only wires this into its loop.
+/// The airports of a world (workstream W3): the streamer that loads airports around the aircraft from the shared
+/// database (<see cref="AirportServices"/>), the ground provider built on them, and the start geometry of the
+/// airport the world was built for — the runway direction and stand the flight-setup menu picked, resolved on the
+/// loaded layout (OurAirports + OSM, with its runway profile) so the aircraft stands exactly on what is drawn.
+/// Without the database (offline on the very first run) the airport is built from the catalog's runways alone.
+/// The game only wires this into its loop.
 /// </summary>
 public sealed class AirportSession : IDisposable
 {
+    /// <summary>Default start: São Paulo/Guarulhos runway 10L.</summary>
     public const string DefaultAirport = "SBGR", DefaultRunway = "10L";
 
-    private readonly OverpassClient? _osm;
     private readonly Action<string> _log;
     private AirportScenery? _scenery;
     private Action<AirportGpu?>? _setTerrainAirport;
     private LoadedAirport? _terrainAirport;
 
-    private AirportSession(AirportWorld world, AirportStreamer? streamer, OverpassClient? osm, LoadedAirport start, Action<string> log)
+    private AirportSession(AirportWorld world, AirportStreamer? streamer, LoadedAirport start, Action<string> log)
     {
         World = world;
         Streamer = streamer;
-        _osm = osm;
         StartAirport = start;
         _log = log;
+        StartRunway = MainRunway(start.Layout);
     }
 
     /// <summary>Ground for the physics: airport surfaces and the flattened (interim, level) terrain.</summary>
     public AirportWorld World { get; }
 
-    /// <summary>Streams airports around the aircraft (null in the synthetic fallback).</summary>
+    /// <summary>Streams airports around the aircraft (null in the catalog-only fallback).</summary>
     public AirportStreamer? Streamer { get; }
 
-    /// <summary>The airport the session starts at.</summary>
+    /// <summary>The airport the world was built for.</summary>
     public LoadedAirport StartAirport { get; }
 
-    /// <summary>The runway (and direction) the aircraft lines up on and the approach flies to.</summary>
-    public RunwayLayout StartRunway { get; private set; } = null!;
+    /// <summary>The runway (and direction, <see cref="StartReciprocal"/>) the aircraft lines up on and the approach flies to.</summary>
+    public RunwayLayout StartRunway { get; private set; }
 
     /// <summary>True when the start direction is the runway's reciprocal.</summary>
     public bool StartReciprocal { get; private set; }
-
-    /// <summary>The stand the aircraft starts at (<c>--gate</c>), if found.</summary>
-    public Stand? StartStand { get; private set; }
 
     /// <summary>The airport whose ground map currently shapes the terrain.</summary>
     public LoadedAirport? TerrainAirport => _terrainAirport;
 
     /// <summary>True heading of the start direction, rad.</summary>
-    public double StartHeading => Wrap(StartRunway.Runway.Heading + (StartReciprocal ? Math.PI : 0));
+    public double StartHeading => MathUtil.Wrap2Pi(StartRunway.Runway.Heading + (StartReciprocal ? Math.PI : 0));
 
-    /// <param name="options">Command line (start airport, runway, gate, OSM use, runway condition).</param>
+    /// <summary>Designator of the start direction.</summary>
+    public string StartDesignator => (StartReciprocal ? StartRunway.Reciprocal : StartRunway.Primary).Designator;
+
+    /// <param name="services">Shared airport database and OSM client; null = no database (catalog-only fallback).</param>
+    /// <param name="airport">The airport the world is built for (from the catalog).</param>
+    /// <param name="runwayEnds">Its runways as the catalog lists them (used only by the fallback).</param>
+    /// <param name="options">Command line (OSM use, runway condition).</param>
     /// <param name="geoid">MSL → ellipsoid (W1's EGM2008 on real terrain, zero on the flat ground).</param>
     /// <param name="log">Console log.</param>
-    public static AirportSession Create(CommandLineOptions options, IGeoid geoid, Action<string> log)
+    public static AirportSession Create(AirportServices? services, AirportInfo airport, IReadOnlyList<RunwayEndInfo> runwayEnds,
+        CommandLineOptions options, IGeoid geoid, Action<string> log)
     {
-        var db = AirportDataStore.Open(log, allowDownload: options.Osm);
-        string code = options.Airport ?? DefaultAirport;
-        int index = db?.Find(code) ?? -1;
-        if (db is null || index < 0)
+        ArgumentNullException.ThrowIfNull(airport);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(geoid);
+        ArgumentNullException.ThrowIfNull(log);
+        int index = services?.Database.Find(airport.Ident) ?? -1;
+        AirportSession session;
+        if (services is null || index < 0)
         {
-            log(db is null ? "No airport database: starting at a synthesised aerodrome." : $"Unknown airport '{code}': starting at a synthesised aerodrome.");
-            return Synthetic(log);
+            log($"{airport.Ident} is not in the airport database: building it from its catalog runways.");
+            session = FromCatalog(airport, runwayEnds, geoid, log);
         }
-        var osm = options.Osm ? new OverpassClient() : null;
-        var settings = new AirportStreamingSettings { UseOsm = options.Osm };
-        var streamer = new AirportStreamer(db, osm, geoid, settings, log);
-        var start = streamer.LoadNow(index, TimeSpan.FromSeconds(90));
-        var world = new AirportWorld(streamer.Airports, start.Layout.FieldElevation);
-        var session = new AirportSession(world, streamer, osm, start, log);
-        session.ChooseStart(options);
+        else
+        {
+            var settings = new AirportStreamingSettings { UseOsm = options.Osm };
+            var streamer = new AirportStreamer(services.Database, services.Osm, geoid, settings, log);
+            var start = streamer.LoadNow(index, TimeSpan.FromSeconds(90));
+            session = new AirportSession(new AirportWorld(streamer.Airports, start.Layout.FieldElevation), streamer, start, log);
+        }
         if (options.RunwayCondition is { } condition)
-            start.Condition = condition;
+            session.StartAirport.Condition = condition;
         return session;
     }
 
-    /// <summary>Fallback: the synthesised code 4E aerodrome with a 3 km runway 09/27 at 600 m.</summary>
-    private static AirportSession Synthetic(Action<string> log)
+    /// <summary>
+    /// Fallback without the database: the catalog's runways on a synthesised layout (<see cref="AirportWorldFactory"/>),
+    /// e.g. the synthetic test field on a first offline run.
+    /// </summary>
+    private static AirportSession FromCatalog(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runwayEnds, IGeoid geoid, Action<string> log)
     {
-        var reference = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
-        const double field = 600;
-        var runway = new Runway("09", reference with { Height = field }, Math.PI / 2, 3000, 45);
-        var layout = AirportLayout.Synthesize(reference, field, runway);
+        var r = airport.Reference;
+        double field = geoid.MslToEllipsoid(r.Latitude, r.Longitude, airport.Elevation);
+        var (_, layout) = AirportWorldFactory.Build(airport with { Reference = r with { Height = field } }, runwayEnds);
         var loaded = new LoadedAirport(-1, null, layout, AirportLightingGenerator.Generate(layout), AirportDetail.Full);
         var set = new AirportSet();
         set.Add(loaded);
-        var session = new AirportSession(new AirportWorld(set, field), null, null, loaded, log)
-        {
-            StartRunway = layout.Runways[0],
-        };
-        return session;
+        return new AirportSession(new AirportWorld(set, field), null, loaded, log);
     }
 
-    private void ChooseStart(CommandLineOptions options)
-    {
-        var layout = StartAirport.Layout;
-        var runways = layout.Runways;
-        string wanted = options.Runway ?? (StartAirport.Code == DefaultAirport && options.Airport is null ? DefaultRunway : "");
-        if (wanted.Length > 0)
-        {
-            string w = AirportDatabaseBuilder.NormaliseIdent(wanted);
-            foreach (var r in runways)
-            {
-                if (AirportDatabaseBuilder.NormaliseIdent(r.Primary.Designator) == w) { StartRunway = r; StartReciprocal = false; break; }
-                if (AirportDatabaseBuilder.NormaliseIdent(r.Reciprocal.Designator) == w) { StartRunway = r; StartReciprocal = true; break; }
-            }
-            if (StartRunway is null)
-                _log($"Runway {wanted} not found at {StartAirport.Code}; runways: {string.Join(", ", runways.Select(r => r.Runway.Name))}");
-        }
-        // Default: the most important (precision, then longest) paved runway, its primary direction.
-        StartRunway ??= runways.OrderByDescending(r => r.Surface.IsPaved()).ThenByDescending(r => r.Priority).ThenByDescending(r => r.Runway.Length).First();
+    /// <summary>The most important runway: paved, then precision (priority), then longest; its primary direction.</summary>
+    private static RunwayLayout MainRunway(AirportLayout layout) =>
+        layout.Runways.OrderByDescending(r => r.Surface.IsPaved()).ThenByDescending(r => r.Priority).ThenByDescending(r => r.Runway.Length).First();
 
-        if (options.Gate is { } gate)
+    /// <summary>
+    /// Makes the runway direction <paramref name="designator"/> the start direction; when the loaded layout has no
+    /// such designator (the catalog read another source), the direction closest to <paramref name="heading"/>.
+    /// </summary>
+    public void SelectRunway(string designator, double heading)
+    {
+        ArgumentNullException.ThrowIfNull(designator);
+        string wanted = AirportDatabaseBuilder.NormaliseIdent(designator);
+        foreach (var r in StartAirport.Layout.Runways)
         {
-            var stands = layout.Features.Stands;
-            string g = gate.Trim();
-            var match = stands.FirstOrDefault(s => string.Equals(s.Ref, g, StringComparison.OrdinalIgnoreCase));
-            if (match.Ref is null)
-                match = stands.FirstOrDefault(s => string.Equals(s.Ref.TrimStart('0'), g.TrimStart('0'), StringComparison.OrdinalIgnoreCase));
-            if (match.Ref is not null)
-                StartStand = match;
-            else
-                _log($"Stand/gate '{gate}' not found at {StartAirport.Code} (OSM has {stands.Count}): {string.Join(" ", stands.Select(s => s.Ref).Where(r => r.Length > 0).Distinct().Take(40))}");
+            if (AirportDatabaseBuilder.NormaliseIdent(r.Primary.Designator) == wanted) { Select(r, false); return; }
+            if (AirportDatabaseBuilder.NormaliseIdent(r.Reciprocal.Designator) == wanted) { Select(r, true); return; }
         }
-        _log(string.Create(CultureInfo.InvariantCulture,
-            $"Start: {StartAirport.Code} {StartAirport.Layout.Name}, runway {(StartReciprocal ? StartRunway.Reciprocal : StartRunway.Primary).Designator}" +
-            $"{(StartStand is { } st ? $", stand {st.Ref}" : "")}"));
+        double best = double.MaxValue;
+        foreach (var r in StartAirport.Layout.Runways)
+        {
+            foreach (bool reciprocal in (ReadOnlySpan<bool>)[false, true])
+            {
+                double d = Math.Abs(MathUtil.WrapPi(r.Runway.Heading + (reciprocal ? Math.PI : 0) - heading));
+                if (d < best)
+                {
+                    best = d;
+                    StartRunway = r;
+                    StartReciprocal = reciprocal;
+                }
+            }
+        }
+        _log($"Runway {designator} not found at {StartAirport.Code}: using {StartDesignator}");
+
+        void Select(RunwayLayout r, bool reciprocal)
+        {
+            StartRunway = r;
+            StartReciprocal = reciprocal;
+        }
+    }
+
+    /// <summary>
+    /// A stand of the loaded layout: by reference (<paramref name="name"/>, leading zeros ignored), else the one
+    /// nearest <paramref name="near"/> within 60 m. Returns the nose-wheel stop point on the surface and the
+    /// parked heading, or null when the layout has no such stand (synthesised aprons: the catalog's own point).
+    /// </summary>
+    public (GeodeticPosition Position, double Heading)? FindStand(string name, GeodeticPosition near)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        var layout = StartAirport.Layout;
+        var stands = layout.Features.Stands;
+        string n = name.Trim().TrimStart('0');
+        foreach (var s in stands)
+        {
+            if (s.Kind == StandKind.ParkingPosition && string.Equals(s.Ref.Trim().TrimStart('0'), n, StringComparison.OrdinalIgnoreCase))
+                return (layout.PlanToGeodetic(s.Position), s.Heading);
+        }
+        var p = PlanPoint.FromGeodetic(layout.Frame, near);
+        Stand? nearest = null;
+        double best = 60;
+        foreach (var s in stands)
+        {
+            double d = PlanPoint.Distance(s.Position, p);
+            if (s.Kind == StandKind.ParkingPosition && d < best)
+            {
+                best = d;
+                nearest = s;
+            }
+        }
+        return nearest is { } found ? (layout.PlanToGeodetic(found.Position), found.Heading) : null;
     }
 
     /// <summary>The start direction's landing threshold on the plan, and the distance from the runway end to it.</summary>
@@ -156,12 +197,7 @@ public sealed class AirportSession : IDisposable
     }
 
     /// <summary>Geodetic position of a plan point of the start airport, on its surface + <paramref name="height"/>.</summary>
-    public GeodeticPosition PlanToGeodetic(PlanPoint p, double height = 0)
-    {
-        var layout = StartAirport.Layout;
-        var geo = Wgs84.EcefToGeodetic(layout.Frame.LocalToEcef(new Vec3d(p.East, p.North, 0)));
-        return geo with { Height = layout.Elevation.Height(p) + height };
-    }
+    public GeodeticPosition PlanToGeodetic(PlanPoint p, double height = 0) => StartAirport.Layout.PlanToGeodetic(p, height);
 
     /// <summary>
     /// Lined up for take-off: <paramref name="along"/> metres down the runway from its end (a displaced
@@ -187,13 +223,24 @@ public sealed class AirportSession : IDisposable
         return geo with { Height = thr.Height + height };
     }
 
+    /// <summary>
+    /// CPU half of the start airport's GPU data (meshes, ground map), built with the world on the loader thread so
+    /// that <see cref="Attach"/> on the main thread only uploads it.
+    /// </summary>
+    public AirportCpuData StartAirportData => _startData ??= AirportCpuData.Build(StartAirport);
+
+    private AirportCpuData? _startData;
+
     /// <summary>Wires the renderers: GPU data follows the streamer; the start airport is uploaded now.</summary>
     public void Attach(AirportScenery scenery, Action<AirportGpu?> setTerrainAirport)
     {
+        ArgumentNullException.ThrowIfNull(scenery);
+        ArgumentNullException.ThrowIfNull(setTerrainAirport);
         _scenery = scenery;
         _setTerrainAirport = setTerrainAirport;
         foreach (var a in World.Airports.Airports)
-            scenery.Add(a, immediately: ReferenceEquals(a, StartAirport));
+            scenery.Add(a, immediately: ReferenceEquals(a, StartAirport), ReferenceEquals(a, StartAirport) ? StartAirportData : null);
+        _startData = null; // uploaded: let the meshes go
         if (Streamer is not null)
         {
             Streamer.Loaded += a => scenery.Add(a);
@@ -270,15 +317,5 @@ public sealed class AirportSession : IDisposable
         return $"{nearest?.Code ?? "-"} | airports {World.Airports.Airports.Count} ({full} full, {Streamer?.PendingCount ?? 0} loading)";
     }
 
-    private static double Wrap(double a)
-    {
-        a %= 2 * Math.PI;
-        return a < 0 ? a + 2 * Math.PI : a;
-    }
-
-    public void Dispose()
-    {
-        Streamer?.Dispose();
-        _osm?.Dispose();
-    }
+    public void Dispose() => Streamer?.Dispose();
 }

@@ -4,18 +4,61 @@ using WingSim.Engine.Graphics.Post;
 namespace WingSim.Game;
 
 /// <summary>
-/// Command line switches. Besides normal use they make the simulator scriptable for automated visual
-/// checks, e.g. <c>--set controls.flaps.lever=8 --sim-seconds 30 --orbit 220,15,55 --screenshot out.png</c>.
+/// Command line switches, for automation and tests: people use the flight-setup menu. Without <c>--fly</c> (or a
+/// capture switch) the simulator opens on the flight-setup screen, with any explicit option (aircraft, start,
+/// time, date, weather, airport) preselected. Scripted visual checks look like
+/// <c>--set controls.flaps.lever=8 --sim-seconds 30 --orbit 220,15,55 --screenshot out.png</c>.
 /// </summary>
 public sealed class CommandLineOptions
 {
-    /// <summary>Package id (folder under <c>data/aircraft</c>); Ctrl+A cycles through the installed ones in game.</summary>
+    private readonly HashSet<string> _given = new(StringComparer.Ordinal);
+
+    /// <summary>True when the switch (e.g. <c>--aircraft</c>) was on the command line.</summary>
+    public bool Given(string option) => _given.Contains(option);
+
+    /// <summary>Package id (folder under <c>data/aircraft</c>).</summary>
     public string Aircraft { get; private set; } = "b737-max8";
+
+    /// <summary><c>--fly</c>: skip the flight-setup screen and start flying with the command-line set-up.</summary>
+    public bool Fly { get; private set; }
+
+    /// <summary><c>--airport</c>: airport for the flight, ICAO, IATA or OurAirports ident (default: SBGR, São Paulo/Guarulhos).</summary>
+    public string? Airport { get; private set; }
+
+    /// <summary><c>--weather</c>: weather preset id from <c>data/weather</c> (default with --fly: the historic --clouds sky).</summary>
+    public string? Weather { get; private set; }
+
+    /// <summary>
+    /// <c>--ui-screenshot screen</c>: opens a menu screen (see <see cref="UiScreens"/>), waits for the preview to settle,
+    /// saves it to <c>--screenshot</c> (default <c>ui-&lt;screen&gt;.png</c>) and exits.
+    /// </summary>
+    public string? UiScreenshot { get; private set; }
+
+    /// <summary>
+    /// <c>--ui-search TEXT</c>: what <c>--ui-screenshot setup-location-search</c> types in the airport search (default
+    /// "guarulhos"); for <c>reposition-airport</c>, the airport the pause menu repositions to (default LOWI).
+    /// </summary>
+    public string? UiSearch { get; private set; }
+
+    /// <summary>Screens <c>--ui-screenshot</c> accepts.</summary>
+    public static readonly string[] UiScreens =
+    [
+        "setup-aircraft", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
+        "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "settings-graphics",
+        "settings-controls", "settings-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
+        "reposition-airport",
+    ];
+
+    /// <summary>
+    /// Automation run (<c>--fly</c>, captures, UI screenshots): user settings are neither read nor written, so results
+    /// do not depend on the machine's saved preferences.
+    /// </summary>
+    public bool Automation => Fly || Capture || UiScreenshot is not null;
 
     /// <summary><c>--list-aircraft</c>: print the installed packages and exit.</summary>
     public bool ListAircraft { get; private set; }
 
-    /// <summary>runway | approach | cruise</summary>
+    /// <summary>runway | parking | approach | cruise</summary>
     public string Start { get; private set; } = "runway";
 
     /// <summary>Local solar time of day at the airport, hours (e.g. 18.25 = 18:15).</summary>
@@ -57,13 +100,10 @@ public sealed class CommandLineOptions
     public int CloudSeed { get; private set; } = 1;
 
     // ---- Airports (workstream W3) -----------------------------------------------------------------------
-    /// <summary><c>--airport ICAO</c>: start airport (ICAO, IATA or OurAirports ident); null = SBGR.</summary>
-    public string? Airport { get; private set; }
-
-    /// <summary><c>--runway 10L</c>: start runway direction (default: SBGR 10L, else the main runway).</summary>
+    /// <summary><c>--runway 10L</c>: start runway direction (default: SBGR 10L, else the airport's main runway).</summary>
     public string? Runway { get; private set; }
 
-    /// <summary><c>--gate 301</c>: start at an OSM parking position or gate (cold, parking brake set).</summary>
+    /// <summary><c>--gate 301</c>: start at this OSM parking position or gate (implies <c>--start parking</c>).</summary>
     public string? Gate { get; private set; }
 
     /// <summary><c>--view-airport</c>: the orbit camera circles the start airport's reference point instead of the aircraft.</summary>
@@ -107,8 +147,8 @@ public sealed class CommandLineOptions
     /// <summary><c>--sharpen 0..1</c>: contrast-adaptive sharpening after the TAA resolve (null = default).</summary>
     public float? Sharpen { get; private set; }
 
-    /// <summary>Scripted capture run: <c>--screenshot</c> or <c>--dump-frames</c> (vsync off, exits after <c>--frames</c>).</summary>
-    public bool Capture => ScreenshotPath is not null || DumpFramesPath is not null;
+    /// <summary>Scripted flight capture: <c>--screenshot</c> or <c>--dump-frames</c> without <c>--ui-screenshot</c> (vsync off, exits after <c>--frames</c>).</summary>
+    public bool Capture => UiScreenshot is null && (ScreenshotPath is not null || DumpFramesPath is not null);
 
     /// <summary>Lighting switches, e.g. <c>noshadows,noao</c> or <c>debug-ao</c> (see <c>LightingSettings.Apply</c>).</summary>
     public string Lighting { get; private set; } = "";
@@ -172,11 +212,25 @@ public sealed class CommandLineOptions
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"Missing value after {args[i]}");
+            o._given.Add(args[i]);
             switch (args[i])
             {
                 case "--aircraft": o.Aircraft = Next(); break;
+                case "--fly": o.Fly = true; break;
+                case "--airport": o.Airport = Next(); break;
+                case "--weather": o.Weather = Next(); break;
+                case "--ui-screenshot":
+                    string screen = Next();
+                    if (Array.IndexOf(UiScreens, screen) < 0)
+                        throw new ArgumentException($"--ui-screenshot expects one of {string.Join(", ", UiScreens)}; got '{screen}'.");
+                    o.UiScreenshot = screen;
+                    break;
                 case "--list-aircraft": o.ListAircraft = true; break;
-                case "--start": o.Start = Next(); break;
+                case "--start":
+                    o.Start = Next();
+                    if (o.Start is not ("runway" or "approach" or "cruise" or "parking"))
+                        throw new ArgumentException($"--start expects runway|parking|approach|cruise, got '{o.Start}'.");
+                    break;
                 case "--camera": o.Camera = Next(); break;
                 case "--time":
                     var hm = Next().Split(':');
@@ -232,8 +286,8 @@ public sealed class CommandLineOptions
                         _ => WingSim.World.Airports.AirportLightingMode.Automatic,
                     };
                     break;
-                case "--airport": o.Airport = Next(); break;
                 case "--runway": o.Runway = Next(); break;
+                case "--ui-search": o.UiSearch = Next(); break;
                 case "--gate": o.Gate = Next(); break;
                 case "--view-airport": o.ViewAirport = true; break;
                 case "--osm":

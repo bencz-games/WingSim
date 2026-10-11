@@ -1,0 +1,62 @@
+{
+  "name": "Overcast",
+  "description": "Low overcast stratus, grey and calm. A real IMC day.",
+  "icon": "overcast",
+  "order": 50,
+  "scenario": {
+    "surfaceTemperatureC": 9,
+    "dewPointC": 7,
+    "qnhHpa": 1004,
+    "surfaceWind": {
+      "fromDirectionDeg": 200,
+      "speedKt": 12,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 210,
+        "speedKt": 20
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 230,
+        "speedKt": 32
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 250,
+        "speedKt": 55
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 260,
+        "speedKt": 75
+      }
+    ],
+    "turbulence": "Light",
+    "clouds": [
+      {
+        "type": "Stratus",
+        "coverageOktas": 8,
+        "baseFtAgl": 1200,
+        "topFtAgl": 3500
+      },
+      {
+        "type": "Altostratus",
+        "coverageOktas": 6,
+        "baseFtAgl": 9000,
+        "topFtAgl": 12000
+      }
+    ],
+    "visibilityM": 8000,
+    "fog": null,
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}

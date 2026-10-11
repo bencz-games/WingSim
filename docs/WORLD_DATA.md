@@ -356,9 +356,31 @@ gira em relação à âncora do render pela curvatura: 0,2° a 20 km). `Pavement
 recebem `PlanToRender`; `Ground.fx` amostra o mapa do aeroporto nos eixos do plano e pinta pistas de
 grama/terra (canal A).
 
+### Menus (workstream UI): catálogo e reposicionamento
+
+`AirportCatalog` (`Airports/Database`) implementa o `IAirportCatalog` da UI sobre o banco OurAirports: a busca
+da página Location acha qualquer aeroporto do mundo por ICAO, IATA, nome ou cidade (sem acento: "sao paulo";
+a tabela de dobra é própria porque o runtime usa globalização invariante, em que `string.Normalize` não
+decompõe). Pistas, posições de estacionamento e o diagrama (taxiways e pátios, `GetDiagram`) vêm do **mesmo
+`AirportLayout`** que é desenhado e rodado (OurAirports + OSM em cache, alturas MSL), então a cabeceira ou o
+stand escolhido no menu é onde a aeronave aparece; o jogo ainda resolve a escolha no layout carregado
+(`AirportSession.SelectRunway`/`FindStand`, por designador/nome e, na falta, pelo rumo/posição mais
+próximos). O catálogo nunca acessa a rede: aeroporto sem OSM em cache mostra as taxiways e stands
+sintetizados até o primeiro voo lá baixar o OSM. Pistas: a principal primeiro (pavimentada, precisão, mais
+longa), o que dá a 10L como padrão em SBGR.
+
+O mundo (`GameWorld`) é construído para o aeroporto do setup: ao trocar de aeroporto no menu de setup ele é
+montado numa thread de fundo (layout, OSM, relevo, malhas do aeroporto inicial) e instalado quando pronto; no
+menu de pausa, "Reposition aircraft" para outro aeroporto monta o mundo novo atrás da tela de carregamento
+(LOWI a partir de SBGR: 5,2 s, quadro mais longo 362 ms). Os renderizadores de pavimento e luzes são
+compartilhados entre mundos; cada mundo tem seu `AirportScenery`. Sem o banco (primeira execução offline) o
+catálogo sintético XWSF continua como reserva, e os testes usam-no. Capturas: `w3-ui-*.jpg`
+(`--ui-screenshot setup-location-search --ui-search LOWI`, `setup-location`, `pause-reposition`,
+`reposition-airport --ui-search LOWI`).
+
 ### Jogo
 
-`--airport <ICAO|IATA> [--runway 10L] [--gate 301]` (padrão **SBGR 10L**, no relevo real; `--terrain flat` para o modo plano); `--start approach` usa a
+`--airport <ICAO|IATA> [--runway 10L] [--gate 301]` (padrão **SBGR 10L**, no relevo real; `--gate` implica `--start parking`; `--terrain flat` para o modo plano); `--start approach` usa a
 final da pista escolhida; `--runway-condition wet|water:5|slush|ice` define a condição do aeroporto
 de partida (vai para `runway.rwycc` e a lâmina d'água do trem); `--osm off` não usa a rede;
 `--view-airport` orbita o ponto de referência (capturas). Ferramenta offline:

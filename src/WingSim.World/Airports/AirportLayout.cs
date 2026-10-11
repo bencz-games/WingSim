@@ -1,5 +1,6 @@
 using System.Globalization;
 using WingSim.Core.Geodesy;
+using WingSim.Core.Mathematics;
 
 namespace WingSim.World.Airports;
 
@@ -224,6 +225,13 @@ public sealed class AirportLayout
 
     /// <summary>Plan position of a runway's primary threshold.</summary>
     public PlanPoint ThresholdOf(RunwayLayout runway) => PlanPoint.FromGeodetic(Frame, runway.Runway.Threshold);
+
+    /// <summary>Geodetic position of a plan point on the airport's surface (runway profile included), plus <paramref name="aboveSurface"/> metres.</summary>
+    public GeodeticPosition PlanToGeodetic(PlanPoint p, double aboveSurface = 0)
+    {
+        var geo = Wgs84.EcefToGeodetic(Frame.LocalToEcef(new Vec3d(p.East, p.North, 0)));
+        return geo with { Height = Elevation.Height(p) + aboveSurface };
+    }
 
     /// <summary>The topmost paved element at a plan point; false on unpaved ground.</summary>
     public bool TryGetPavement(PlanPoint p, out PavementElement element)

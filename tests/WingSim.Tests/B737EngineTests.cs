@@ -53,7 +53,10 @@ public sealed class B737EngineTests(ITestOutputHelper output) : IDisposable
         Assert.InRange(idleN2, 58, 62);               // ~58–62 % N2
         Assert.InRange(idleFf, 250, 320);             // real ground idle ~250–320 kg/h (ICAO 7 % point 361)
         Assert.InRange(idleEgt, 350, 550);
-        Assert.InRange(n1, 100.5, 101.0);
+        // Full-forward thrust lever = the EEC take-off rating: 100 % corrected N1 on an ISA sea-level day (the
+        // rated 130.4 kN of EASA TCDS E.115); the flat rating raises it to ≈ 102.6 % at the 30 °C corner point,
+        // below the 104.3 % red line (docs/research/07 §2).
+        Assert.InRange(n1, 99.8, 100.2);
         Assert.Equal(51 + 0.47 * n1, n2, 6);          // working line
         Assert.Equal(n1 / 100 * 4397, _sim["engines.1.n1_rpm"], 3); // EASA TCDS E.115: 100 % N1 = 4 397 rpm
         Assert.Equal(n2 / 100 * 17167, _sim["engines.1.n2_rpm"], 3); // 100 % N2 = 17 167 rpm

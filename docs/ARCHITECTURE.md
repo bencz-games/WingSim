@@ -180,6 +180,46 @@ MSAA não existe aqui: no MonoGame 3.8.4 DesktopGL um render target multisample 
 
 Ver [AEROELASTICITY.md](AEROELASTICITY.md).
 
+## Menus, configurações e entrada
+
+O simulador abre na **tela de configuração do voo** (aeronave e carga, aeroporto e posição de partida,
+data/hora/estação, clima) sobre a cena 3D ao vivo, com a aeronave escolhida em órbita lenta no aeroporto
+escolhido. **Esc** em voo abre o menu de pausa: retomar, hora e clima ao vivo (o sol anda em 1,6 s, o clima
+se mistura em 6 s), reposicionar, trocar de aeronave, configurações, voltar à configuração do voo, sair. As
+opções de linha de comando continuam para automação (`--fly`, capturas, `--ui-screenshot <tela>`).
+
+- **Estados** (`WingSimGame`): Setup → Loading → Flying ⇄ Paused. A carga (pacote, compilação dos scripts,
+  modelo, clima, posicionamento/trim) roda numa thread; os uploads de GPU vão em blocos para o thread principal
+  (`MainThreadWork`, 6–12 ms por quadro) e a janela continua desenhando. Troca de aeronave em voo medida:
+  maior quadro durante a carga 121 ms (`--ui-screenshot change-aircraft`).
+- **Contrato com os menus** (`Game/Menus/ISimulatorShell`): os menus editam `FlightSetup` e `UserSettings` e
+  pedem ações; o jogo as executa entre quadros. Aeroportos vêm de `IAirportCatalog` (`World/Airports`;
+  hoje `SyntheticAirportCatalog`, a W3 implementa o OurAirports) e o mundo de `GameWorld` (W1). Clima real
+  passa por `IRealWeatherSource` (frente de clima).
+- **Clima**: um único `WeatherScenario` (`Environment/Weather`), serializável, com presets em `data/weather`;
+  `Apply` monta a coluna atmosférica ancorada no QNH, o vento (METAR + ventos em altitude), a turbulência e a
+  pista (RCAM); `BuildClouds` gera as camadas em m MSL; a visibilidade alimenta `SkyLighting.VisibilityM`.
+- **Configurações** (`Engine/Settings/UserSettings`): `settings.json` na pasta do usuário
+  (`~/.config/WingSim`, `%APPDATA%\WingSim`, `~/Library/Application Support/WingSim`): gráficos, controles,
+  unidades, interface e o último voo. **Entrada** (`Engine/Input/Bindings`): cada comando é uma `InputAction`
+  com teclas (modificadores exatos) e botões; eixos com deadzone, expo, sensibilidade e inversão. Os padrões
+  são as teclas de sempre (teste `InputBindingsTests`).
+
+**UI** (`Engine/UI`): imediata (sem objetos de widget), desenhada por um único shader (`Ui.fx`): retângulos
+arredondados por SDF (preenchimento, borda, sombra suave, gradiente), texto e ícones por campo de distância
+(Inter regular/semibold/bold e Material Icons, um canal do atlas RGBA cada, gerados em execução pelo
+stb_truetype e guardados em cache), imagens de um atlas próprio e painéis de vidro fosco sobre a cena borrada
+(dual Kawase, ½ → ⅛). O recorte é por vértice, então um menu inteiro sai em 1–2 draw calls. Navegação por
+mouse, teclado (setas espaciais, Tab, Enter, Esc, Ctrl+Tab) e gamepad (D-pad/analógico, A/B, LB/RB). Escala
+pelo tamanho da tela (900 unidades de altura) vezes a escala do usuário: o texto continua nítido em
+qualquer resolução. Custo medido (Release, GTX 1050 Ti, 1600×900): 0,08–0,44 ms de CPU por quadro na
+mediana, conforme a tela, e **zero bytes alocados por quadro** em regime.
+
+Avaliação feita antes da escolha (mesma tela de teste: 20 rótulos, 5 botões, lista de 50 itens, slider,
+600 quadros): Myra 1.6.7, 2,3 KB alocados por quadro e 0,33 ms; Gum.MonoGame 2026.10.1, 66 B por quadro e
+0,75 ms; ambos com fontes em bitmap por tamanho. A UI própria atende o "zero alocação" e o texto nítido
+em qualquer escala, e tem o visual sob controle.
+
 ## Pipeline de assets
 
 ```

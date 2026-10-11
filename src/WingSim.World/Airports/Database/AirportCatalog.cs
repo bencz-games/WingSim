@@ -1,36 +1,43 @@
 using System.Globalization;
 using System.Text;
 using WingSim.Core.Geodesy;
-using WingSim.Core.Units;
+using WingSim.Core.Mathematics;
 using WingSim.World.Airports.Osm;
+using WingSim.World.Terrain;
 
 namespace WingSim.World.Airports.Database;
 
-/// <summary>An airport as a flight-setup menu lists it.</summary>
-public sealed record AirportSummary(string Icao, string Iata, string Name, string Municipality, string Country, AirportType Type,
-    double LatitudeDeg, double LongitudeDeg, double ElevationFt);
-
-/// <summary>One runway direction as a flight-setup menu lists it (metres, true heading in degrees).</summary>
-public sealed record RunwaySummary(string Designator, double LengthM, double WidthM, RunwaySurface Surface, bool Lighted, double HeadingDegT,
-    double DisplacedThresholdM, bool Ils);
-
-/// <summary>A stand or gate from OpenStreetMap (true heading the aircraft parks on, degrees).</summary>
-public sealed record ParkingSummary(string Ref, StandKind Kind, double LatitudeDeg, double LongitudeDeg, double HeadingDegT);
-
 /// <summary>
-/// Read-only queries for menus (the shape of the UI workstream's <c>IAirportCatalog</c>: <see cref="Search"/>,
-/// <see cref="GetRunways"/>, <see cref="GetParking"/>), over the compiled OurAirports database. Parking comes
-/// from the cached OSM extract of an airport (no network access here: an airport never loaded has none yet).
-/// Thread-safe after construction; searches scan a prebuilt, accent-folded key table (≈ 72 000 entries, ~2 ms).
+/// The flight-setup menu's <see cref="IAirportCatalog"/> over the compiled OurAirports database: every airport
+/// in the world, searched by ICAO, IATA, name or city (accent-insensitive: "sao paulo" finds São Paulo).
+/// <para>
+/// Runways, stands and the diagram come from the same <see cref="AirportLayout"/> the simulator draws and rolls
+/// on (<see cref="AirportLayoutFactory"/>: OurAirports runways, the cached OpenStreetMap extract when there is
+/// one), so a threshold or a stand picked in the menu is exactly where the aircraft appears. The catalog never
+/// touches the network: an airport whose OSM data has not been downloaded yet gets the synthesised taxiways and
+/// apron stands until the first flight there fetches it. Heights are metres above mean sea level, as
+/// <see cref="IAirportCatalog"/> specifies; the world converts them with its geoid.
+/// </para>
+/// Thread-safe: searches scan a prebuilt, accent-folded key table (≈ 72 000 entries, a few ms); the layouts of
+/// the last few airports asked for are kept.
 /// </summary>
-public sealed class AirportCatalog
+public sealed class AirportCatalog : IAirportCatalog
 {
+    /// <summary>Airports whose runways, stands and diagram stay cached (the menu asks for them repeatedly).</summary>
+    private const int CachedLayouts = 8;
+
     private readonly AirportDatabase _db;
     private readonly OverpassClient? _osm;
     private readonly string[] _codes, _names;
+    private readonly Lock _gate = new();
+    private readonly List<(int Index, Details Details)> _recent = [];
+    private int[]? _defaults;
 
+    /// <param name="db">The compiled OurAirports database.</param>
+    /// <param name="osmCache">Reads the cached OSM extracts (never downloads); null = runways only, synthesised taxiways.</param>
     public AirportCatalog(AirportDatabase db, OverpassClient? osmCache = null)
     {
+        ArgumentNullException.ThrowIfNull(db);
         _db = db;
         _osm = osmCache;
         _codes = new string[db.Count];
@@ -43,15 +50,22 @@ public sealed class AirportCatalog
         }
     }
 
+    /// <summary>The database the catalog reads (shared with the airport streamer).</summary>
+    public AirportDatabase Database => _db;
+
     /// <summary>
     /// Airports matching <paramref name="text"/>: exact codes first, then code prefixes, then names and
-    /// cities containing every word; airfields before heliports, larger airports first.
+    /// cities containing every word; larger airports and longer runways first. Heliports, balloon ports and
+    /// closed airfields are not listed (nothing to take off from). Empty text: the largest airports.
     /// </summary>
-    public IReadOnlyList<AirportSummary> Search(string text, int limit = 50)
+    public IReadOnlyList<AirportInfo> Search(string text, int maxResults = 50)
     {
+        ArgumentNullException.ThrowIfNull(text);
+        if (maxResults <= 0)
+            return [];
         var query = text.Trim();
         if (query.Length == 0)
-            return [];
+            return [.. Defaults().Take(maxResults).Select(Info)];
         string code = " " + query.ToUpperInvariant();
         var words = Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var hits = new List<(int Rank, int Index)>();
@@ -62,63 +76,201 @@ public sealed class AirportCatalog
             else if (_codes[i].Contains(code, StringComparison.Ordinal)) rank = 1;
             else if (words.Length > 0 && words.All(w => _names[i].Contains(w, StringComparison.Ordinal))) rank = 2;
             else continue;
+            if (!Listed(i))
+                continue;
             hits.Add((rank * 10 + TypeRank(_db.TypeOf(i)), i));
         }
-        return hits.OrderBy(h => h.Rank).ThenByDescending(h => _db.LongestRunwayFt(h.Index)).Take(limit).Select(h => Summary(h.Index)).ToList();
+        return [.. hits.OrderBy(h => h.Rank).ThenByDescending(h => _db.LongestRunwayFt(h.Index)).Take(maxResults).Select(h => Info(h.Index))];
     }
 
-    /// <summary>Runway directions of an airport (both ends of every open, non-helipad runway); empty when unknown.</summary>
-    public IReadOnlyList<RunwaySummary> GetRunways(string icao)
+    /// <inheritdoc />
+    public AirportInfo? GetAirport(string ident)
     {
-        int index = _db.Find(icao);
-        if (index < 0)
-            return [];
-        var airport = _db.GetAirport(index);
-        var list = new List<RunwaySummary>();
-        foreach (var r in _db.GetRunways(index))
+        ArgumentNullException.ThrowIfNull(ident);
+        int index = _db.Find(ident);
+        return index < 0 ? null : Info(index);
+    }
+
+    /// <summary>Both directions of every usable runway, the airport's main runway first (paved, precision, longest).</summary>
+    public IReadOnlyList<RunwayEndInfo> GetRunways(string ident) => DetailsOf(ident)?.Runways ?? [];
+
+    /// <summary>OSM parking positions with a reference (else the synthesised apron's stands), gates first.</summary>
+    public IReadOnlyList<ParkingInfo> GetParking(string ident) => DetailsOf(ident)?.Parking ?? [];
+
+    /// <inheritdoc />
+    public IReadOnlyList<AirportDiagramPath> GetDiagram(string ident) => DetailsOf(ident)?.Diagram ?? [];
+
+    /// <summary>The layout the catalog describes an airport with (MSL heights, cached OSM), or null when unknown.</summary>
+    public AirportLayout? GetLayout(string ident) => DetailsOf(ident)?.Layout;
+
+    /// <summary>The catalog record of a database airport.</summary>
+    public AirportInfo Info(int index)
+    {
+        var a = _db.GetAirport(index);
+        return new AirportInfo(a.Code, a.IataCode.Length > 0 ? a.IataCode : null, a.Name, a.Municipality, a.Country, a.Reference,
+            KindOf(a.Type));
+    }
+
+    private bool Listed(int index) =>
+        _db.TypeOf(index) is not (AirportType.Heliport or AirportType.BalloonPort or AirportType.Closed) && _db.LongestRunwayFt(index) > 0;
+
+    private int[] Defaults()
+    {
+        lock (_gate)
         {
-            if (r.Closed || r.IsHelipad)
-                continue;
-            double heading = HeadingOf(r.Le, r.He, airport);
-            foreach (var (end, h) in new[] { (r.Le, heading), (r.He, double.IsNaN(heading) ? double.NaN : (heading + 180) % 360) })
+            return _defaults ??= [.. Enumerable.Range(0, _db.Count)
+                .Where(i => _db.TypeOf(i) == AirportType.LargeAirport)
+                .OrderByDescending(_db.LongestRunwayFt)
+                .Take(50)];
+        }
+    }
+
+    private sealed record Details(AirportLayout? Layout, RunwayEndInfo[] Runways, ParkingInfo[] Parking, AirportDiagramPath[] Diagram);
+
+    private Details? DetailsOf(string ident)
+    {
+        ArgumentNullException.ThrowIfNull(ident);
+        int index = _db.Find(ident);
+        if (index < 0)
+            return null;
+        lock (_gate)
+        {
+            for (int i = 0; i < _recent.Count; i++)
             {
-                if (end.Ident.Length == 0)
+                if (_recent[i].Index != index)
                     continue;
-                list.Add(new RunwaySummary(end.Ident, r.LengthM, r.WidthM, r.Surface, r.Lighted, h,
-                    end.DisplacedThresholdFt * Units.FeetToMeters, end.Ils));
+                var hit = _recent[i];
+                _recent.RemoveAt(i);
+                _recent.Add(hit);
+                return hit.Details;
             }
         }
+        var details = Describe(index);
+        lock (_gate)
+        {
+            _recent.Add((index, details));
+            if (_recent.Count > CachedLayouts)
+                _recent.RemoveAt(0);
+        }
+        return details;
+    }
+
+    private Details Describe(int index)
+    {
+        var airport = _db.GetAirport(index);
+        var runways = _db.GetRunways(index);
+        if (!runways.Any(r => !r.Closed && !r.IsHelipad && r.Surface != RunwaySurface.Water))
+            return new Details(null, [], [], []);
+        var osm = _osm?.TryLoadCached(airport.Code);
+        var layout = AirportLayoutFactory.Build(airport, runways, osm, ZeroGeoid.Instance);
+        return new Details(layout, [.. RunwayEnds(layout)], [.. Parking(layout)], [.. Diagram(layout)]);
+    }
+
+    // ---- Layout → catalog records -----------------------------------------------------------------------------
+
+    /// <summary>
+    /// Both directions of every runway of a layout, the main runway (paved, highest priority, longest) first and
+    /// its primary direction before the reciprocal. Thresholds are the landing thresholds (displaced ones
+    /// included) on the layout's surface.
+    /// </summary>
+    public static List<RunwayEndInfo> RunwayEnds(AirportLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var list = new List<RunwayEndInfo>(layout.Runways.Count * 2);
+        foreach (var r in layout.Runways.OrderByDescending(r => r.Surface.IsPaved()).ThenByDescending(r => r.Priority).ThenByDescending(r => r.Runway.Length))
+        {
+            var start = layout.ThresholdOf(r);
+            double heading = r.Runway.Heading, length = r.Runway.Length;
+            var dir = PlanPoint.FromHeading(heading);
+            list.Add(End(layout, r, r.Primary, r.Reciprocal, start, dir, heading));
+            list.Add(End(layout, r, r.Reciprocal, r.Primary, start + dir * length, dir * -1, heading + Math.PI));
+        }
+        return list;
+
+        static RunwayEndInfo End(AirportLayout layout, RunwayLayout r, RunwayEnd end, RunwayEnd other, PlanPoint from, PlanPoint dir, double heading)
+        {
+            double displaced = Math.Clamp(end.DisplacedThreshold, 0, r.Runway.Length * 0.9);
+            var threshold = layout.PlanToGeodetic(from + dir * displaced);
+            bool glidePath = end.Papi || end.Markings == RunwayMarkingClass.Precision;
+            return new RunwayEndInfo(end.Designator, threshold, MathUtil.Wrap2Pi(heading), r.Runway.Length - displaced, r.Runway.Width,
+                SurfaceCode(r.Surface), r.Lighted, glidePath ? end.GlidePathDeg : null, other.Designator);
+        }
+    }
+
+    /// <summary>
+    /// The stands of a layout: OSM parking positions with a reference (one per reference; those within 80 m of
+    /// an OSM gate are contact gates), else the stands painted on the synthesised aprons.
+    /// </summary>
+    public static List<ParkingInfo> Parking(AirportLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var stands = layout.Features.Stands;
+        var gates = stands.Where(s => s.Kind == StandKind.Gate).Select(s => s.Position).ToList();
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<ParkingInfo>();
+        foreach (var s in stands)
+        {
+            if (s.Kind != StandKind.ParkingPosition || s.Ref.Length == 0 || !taken.Add(s.Ref))
+                continue;
+            bool gate = gates.Any(g => PlanPoint.Distance(g, s.Position) < 80);
+            list.Add(new ParkingInfo(s.Ref, layout.PlanToGeodetic(s.Position), MathUtil.Wrap2Pi(s.Heading), gate ? ParkingKind.Gate : ParkingKind.Stand));
+        }
+        if (list.Count == 0)
+            return AirportWorldFactory.Stands(layout);
+        return [.. list.OrderBy(p => p.Kind).ThenBy(p => p.Name, StandNameComparer.Instance)];
+    }
+
+    /// <summary>Taxiway centre lines and apron outlines of a layout (OSM, or the synthesised ones).</summary>
+    public static List<AirportDiagramPath> Diagram(AirportLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var list = new List<AirportDiagramPath>();
+        GeodeticPosition[] Geo(IReadOnlyList<PlanPoint> points)
+        {
+            var g = new GeodeticPosition[points.Count];
+            for (int i = 0; i < g.Length; i++)
+                g[i] = Wgs84.EcefToGeodetic(layout.Frame.LocalToEcef(new Vec3d(points[i].East, points[i].North, 0)));
+            return g;
+        }
+        foreach (var apron in layout.Features.Aprons)
+            list.Add(new AirportDiagramPath(apron.Name, Geo(apron.Outer), 0, DiagramPathKind.Apron));
+        foreach (var apron in layout.Aprons)
+        {
+            var along = PlanPoint.FromHeading(apron.Heading) * apron.Length;
+            var depth = PlanPoint.RightOf(apron.Heading) * apron.Depth;
+            list.Add(new AirportDiagramPath("", Geo([apron.Origin, apron.Origin + along, apron.Origin + along + depth, apron.Origin + depth]), 0, DiagramPathKind.Apron));
+        }
+        foreach (var t in layout.Features.Taxiways)
+        {
+            if (t.Kind == TaxiwayPathKind.LeadIn || t.Points.Length < 2)
+                continue;
+            list.Add(new AirportDiagramPath(t.Name, Geo(t.Points), t.Width, t.Kind == TaxiwayPathKind.Taxiway ? DiagramPathKind.Taxiway : DiagramPathKind.Taxilane));
+        }
+        foreach (var t in layout.Taxiways)
+            list.Add(new AirportDiagramPath(t.Name, Geo([t.Start, t.End]), t.Width, DiagramPathKind.Taxiway));
         return list;
     }
 
-    /// <summary>Stands and gates of an airport from its cached OSM extract (empty when none is cached).</summary>
-    public IReadOnlyList<ParkingSummary> GetParking(string icao)
+    /// <summary>OurAirports-style surface code of a material.</summary>
+    public static string SurfaceCode(PavementMaterial material) => material switch
     {
-        int index = _db.Find(icao);
-        if (index < 0 || _osm is null)
-            return [];
-        var airport = _db.GetAirport(index);
-        var osm = _osm.TryLoadCached(airport.Code);
-        if (osm is null)
-            return [];
-        var frame = new LocalTangentFrame(airport.Reference with { Height = 0 });
-        var data = OsmAirportExtractor.Extract(osm, frame, 23, buildingRadius: 3000);
-        var list = new List<ParkingSummary>();
-        foreach (var s in data.Features.Stands)
-        {
-            if (s.Ref.Length == 0)
-                continue;
-            var geo = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Core.Mathematics.Vec3d(s.Position.East, s.Position.North, 0)));
-            list.Add(new ParkingSummary(s.Ref, s.Kind, geo.LatitudeDegrees, geo.LongitudeDegrees, s.Heading * 180 / Math.PI));
-        }
-        return list.OrderBy(p => p.Kind).ThenBy(p => p.Ref, StringComparer.OrdinalIgnoreCase).ToList();
-    }
+        PavementMaterial.Asphalt => "ASP",
+        PavementMaterial.Concrete => "CON",
+        PavementMaterial.Grass => "GRS",
+        PavementMaterial.Gravel => "GVL",
+        PavementMaterial.Water => "WATER",
+        _ => "DIRT",
+    };
 
-    private AirportSummary Summary(int index)
+    private static AirportKind KindOf(AirportType t) => t switch
     {
-        var a = _db.GetAirport(index);
-        return new AirportSummary(a.Code, a.IataCode, a.Name, a.Municipality, a.Country, a.Type, a.LatitudeDeg, a.LongitudeDeg, a.ElevationFt);
-    }
+        AirportType.LargeAirport => AirportKind.LargeAirport,
+        AirportType.MediumAirport => AirportKind.MediumAirport,
+        AirportType.SmallAirport => AirportKind.SmallAirport,
+        AirportType.Heliport => AirportKind.Heliport,
+        AirportType.SeaplaneBase => AirportKind.SeaplaneBase,
+        _ => AirportKind.Other,
+    };
 
     private static int TypeRank(AirportType t) => t switch
     {
@@ -129,31 +281,71 @@ public sealed class AirportCatalog
         _ => 4,
     };
 
-    private static double HeadingOf(RunwayEndEntry le, RunwayEndEntry he, AirportEntry airport)
+    /// <summary>
+    /// Upper case without diacritics ("São Paulo" → "SAO PAULO", "Zürich" → "ZURICH"). The runtime runs with
+    /// invariant globalization (Directory.Build.props), where <see cref="string.Normalize()"/> does not decompose,
+    /// so Latin letters are folded through a table (Latin-1 Supplement and Latin Extended-A, which cover the
+    /// airport names that carry accents); combining marks of already-decomposed text are dropped.
+    /// </summary>
+    internal static string Fold(string s)
     {
-        if (le.HasPosition && he.HasPosition)
+        var b = new StringBuilder(s.Length);
+        foreach (char c in s)
         {
-            var frame = new LocalTangentFrame(GeodeticPosition.FromDegrees(le.LatitudeDeg, le.LongitudeDeg, 0));
-            var b = PlanPoint.FromGeodetic(frame, GeodeticPosition.FromDegrees(he.LatitudeDeg, he.LongitudeDeg, 0));
-            return PlanPoint.Heading(default, b) * 180 / Math.PI;
-        }
-        if (!double.IsNaN(le.HeadingDegT))
-            return le.HeadingDegT;
-        int n = new RunwayEnd(le.Ident).Number;
-        double variation = double.IsNaN(airport.MagneticVariationDeg) ? 0 : airport.MagneticVariationDeg;
-        return n > 0 ? ((n * 10 + variation) % 360 + 360) % 360 : double.NaN;
-    }
-
-    /// <summary>Upper case without diacritics ("São Paulo" → "SAO PAULO").</summary>
-    private static string Fold(string s)
-    {
-        var d = s.Normalize(NormalizationForm.FormD);
-        var b = new StringBuilder(d.Length);
-        foreach (char c in d)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark)
+                continue;
+            int k = Accented.IndexOf(c, StringComparison.Ordinal);
+            if (k >= 0)
+                b.Append(Plain[k]);
+            else if (c == 'ß')
+                b.Append("SS");
+            else if (c is 'Æ' or 'æ')
+                b.Append("AE");
+            else if (c is 'Œ' or 'œ')
+                b.Append("OE");
+            else
                 b.Append(char.ToUpperInvariant(c));
         }
         return b.ToString();
+    }
+
+    private const string Accented =
+        "ÀÁÂÃÄÅàáâãäåĀāĂăĄąÇçĆćĈĉĊċČčĎďĐđÈÉÊËèéêëĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħÌÍÎÏìíîïĨĩĪīĬĭĮįİıĴĵĶķĹĺĻļĽľĿŀŁłÑñŃńŅņŇňÒÓÔÕÖØòóôõöøŌōŎŏŐőŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧÙÚÛÜùúûüŨũŪūŬŭŮůŰűŲųŴŵÝýÿŶŷŸŹźŻżŽžÐðÞþ";
+
+    private const string Plain =
+        "AAAAAAAAAAAAAAAAAACCCCCCCCCCDDDDEEEEEEEEEEEEEEEEEEGGGGGGGGHHHHIIIIIIIIIIIIIIIIIIJJKKLLLLLLLLLLNNNNNNNNOOOOOOOOOOOOOOOOOORRRRRRSSSSSSSSTTTTTTUUUUUUUUUUUUUUUUUUUUWWYYYYYYZZZZZZDDTT";
+
+    /// <summary>Stand references in natural order ("2" before "10", "A9" before "A10").</summary>
+    private sealed class StandNameComparer : IComparer<string>
+    {
+        public static readonly StandNameComparer Instance = new();
+
+        public int Compare(string? x, string? y)
+        {
+            if (x is null || y is null)
+                return string.CompareOrdinal(x, y);
+            int i = 0, j = 0;
+            while (i < x.Length && j < y.Length)
+            {
+                if (char.IsDigit(x[i]) && char.IsDigit(y[j]))
+                {
+                    int si = i, sj = j;
+                    while (i < x.Length && char.IsDigit(x[i])) i++;
+                    while (j < y.Length && char.IsDigit(y[j])) j++;
+                    var a = x.AsSpan(si, i - si).TrimStart('0');
+                    var b = y.AsSpan(sj, j - sj).TrimStart('0');
+                    int c = a.Length != b.Length ? a.Length.CompareTo(b.Length) : a.SequenceCompareTo(b);
+                    if (c != 0)
+                        return c;
+                    continue;
+                }
+                int d = char.ToUpperInvariant(x[i]).CompareTo(char.ToUpperInvariant(y[j]));
+                if (d != 0)
+                    return d;
+                i++;
+                j++;
+            }
+            return (x.Length - i).CompareTo(y.Length - j);
+        }
     }
 }

@@ -1,0 +1,57 @@
+{
+  "name": "Gusty crosswind",
+  "description": "25 kt gusting 38 straight across the selected runway, mechanical turbulence near the ground.",
+  "icon": "wind",
+  "order": 110,
+  "runwayRelativeWind": true,
+  "scenario": {
+    "surfaceTemperatureC": 15,
+    "dewPointC": 6,
+    "qnhHpa": 1009,
+    "surfaceWind": {
+      "fromDirectionDeg": 90,
+      "speedKt": 25,
+      "gustKt": 38
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 95,
+        "speedKt": 35
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 100,
+        "speedKt": 45
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 270,
+        "speedKt": 50
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 270,
+        "speedKt": 65
+      }
+    ],
+    "turbulence": "Moderate",
+    "clouds": [
+      {
+        "type": "Cumulus",
+        "coverageOktas": 3,
+        "baseFtAgl": 3500,
+        "topFtAgl": 6000
+      }
+    ],
+    "visibilityM": 20000,
+    "fog": null,
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}
