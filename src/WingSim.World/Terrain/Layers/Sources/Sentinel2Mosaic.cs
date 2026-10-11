@@ -255,7 +255,7 @@ public sealed class Sentinel2Scene
 }
 
 /// <summary>
-/// Cloud-free Sentinel-2 mosaic of one imagery tile (docs/WORLD_DATA.md §7.2): for every texel, the best-ranked
+/// Cloud-free Sentinel-2 mosaic of one imagery tile (docs/WORLD_DATA.md §8.2): for every texel, the best-ranked
 /// acquisition (<see cref="Sentinel2Item.Score"/>) whose scene classification says clear ground there, with a
 /// one-pixel guard band around clouds and their shadows; where none is clear, the least cloudy observation;
 /// where no granule has data, a hole (NaN) for the caller to fill from the parent tile. The overview read is

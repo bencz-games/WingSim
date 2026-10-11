@@ -1,7 +1,7 @@
 namespace WingSim.World.Terrain.Layers;
 
 /// <summary>
-/// Satellite reflectance → linear albedo, consistent with the calibrated palette (docs/WORLD_DATA.md §7.3).
+/// Satellite reflectance → linear albedo, consistent with the calibrated palette (docs/WORLD_DATA.md §8.3).
 /// <para>
 /// Sentinel-2 L2A is bottom-of-atmosphere reflectance (Sen2Cor removes Rayleigh scattering, aerosols and water
 /// vapour), i.e. already the surface's directional reflectance, which for the near-Lambertian ground seen

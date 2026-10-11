@@ -3,7 +3,7 @@ using WingSim.Physics.Contact;
 namespace WingSim.World.Terrain.Layers;
 
 /// <summary>
-/// Land-cover classes of the surface layer (docs/WORLD_DATA.md §7), the eleven classes of ESA WorldCover 2021
+/// Land-cover classes of the surface layer (docs/WORLD_DATA.md §8), the eleven classes of ESA WorldCover 2021
 /// (10 m, CC-BY 4.0) in a compact index. They drive the terrain material (roughness, specular, detail texture,
 /// snow), the water surface, the gear's surface type, and later vegetation and buildings.
 /// </summary>

@@ -9,7 +9,7 @@ using WingSim.World.Terrain.Layers.Sources;
 namespace WingSim.Tests;
 
 /// <summary>
-/// Workstream W2 (docs/WORLD_DATA.md §7): layer addressing, the surface tile format, the imagery colour
+/// Workstream W2 (docs/WORLD_DATA.md §8): layer addressing, the surface tile format, the imagery colour
 /// correction, the projection of the Sentinel-2 granules, and the water surface statistics, each against an
 /// independent reference (PROJ, brute force, published constants).
 /// </summary>

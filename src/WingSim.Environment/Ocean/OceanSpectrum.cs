@@ -1,7 +1,7 @@
 namespace WingSim.Environment.Ocean;
 
 /// <summary>
-/// Wind sea statistics for the water surface (docs/WORLD_DATA.md §7.5): the Pierson–Moskowitz spectrum of a
+/// Wind sea statistics for the water surface (docs/WORLD_DATA.md §8.5): the Pierson–Moskowitz spectrum of a
 /// fully developed sea with a cos² directional spreading, deep-water dispersion ω² = g k, and the mean square
 /// slope of Cox &amp; Munk (1954), which sets the width of the sun glint.
 /// <para>

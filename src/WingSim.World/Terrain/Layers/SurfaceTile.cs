@@ -19,7 +19,7 @@ public enum SurfaceSources
 }
 
 /// <summary>
-/// The surface layer of one quadtree tile (docs/WORLD_DATA.md §7): <see cref="Size"/>² texels of four 8-bit
+/// The surface layer of one quadtree tile (docs/WORLD_DATA.md §8): <see cref="Size"/>² texels of four 8-bit
 /// channels covering exactly the tile's footprint (texel (i, j) is centred at tile uv ((i + ½)/Size, (j + ½)/Size),
 /// north-west origin, like the terrain samples). The same bytes go to the GPU as an RGBA8 texture and to the
 /// physics (water and surface type under the wheels).

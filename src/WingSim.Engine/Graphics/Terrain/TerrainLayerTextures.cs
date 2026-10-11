@@ -10,7 +10,7 @@ using WingSim.World.Terrain.Layers;
 namespace WingSim.Engine.Graphics.Terrain;
 
 /// <summary>
-/// The W2 layers of the globe terrain on the GPU (docs/WORLD_DATA.md §7): satellite imagery (BC1, 1024² with
+/// The W2 layers of the globe terrain on the GPU (docs/WORLD_DATA.md §8): satellite imagery (BC1, 1024² with
 /// mips), the surface layer (RGBA8 512² with mips: water distance, land class, sea, night lights), the packed
 /// detail textures for close range and the animated ocean waves; and the per-frame water, light and material
 /// parameters in the palette texture.

@@ -1,7 +1,7 @@
 namespace WingSim.World.Terrain.Layers.Sources;
 
 /// <summary>
-/// Builds a <see cref="SurfaceTile"/> from the open datasets (docs/WORLD_DATA.md §7.4):
+/// Builds a <see cref="SurfaceTile"/> from the open datasets (docs/WORLD_DATA.md §8.4):
 /// <list type="bullet">
 /// <item>Land class: ESA WorldCover, the majority of four samples per texel.</item>
 /// <item>Water: WorldCover's permanent water (lakes, rivers, the near-shore sea) united with the OSM ocean

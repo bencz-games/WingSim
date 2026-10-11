@@ -1,4 +1,4 @@
-// Workstream W2: the layered globe-terrain material (docs/WORLD_DATA.md §7) — satellite imagery as albedo,
+// Workstream W2: the layered globe-terrain material (docs/WORLD_DATA.md §8) — satellite imagery as albedo,
 // land class for roughness and close-range detail, water (sea, lakes, rivers) with FFT waves, Cox–Munk glint,
 // Fresnel sky reflection, depth absorption and foam, and night lights. Used by Terrain.fx's GlobeTerrainLayered
 // technique, a pixel shader of its own (ps_3_0: 224 constants and 16 samplers per shader).

@@ -52,7 +52,7 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - Aircraft selection thumbnails (`data/aircraft/*/thumbnail.png`) are renders of each package's model in the
   simulator and carry that model's licence and attribution (see each package's `CREDITS.md`).
 
-## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6)
+## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6 and §8)
 
 - **Copernicus DEM GLO-30 and GLO-90** — © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH
   2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Free licence with
@@ -67,3 +67,24 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   (C. F. F. Karney, MIT licence; values only, no code).
 - **OurAirports** (public domain) — SBGR runway 10L threshold, heading and length for the synthetic
   aerodrome's site (`src/WingSim.World/Airports/SyntheticAirportCatalog.cs`).
+- **Sentinel-2 L2A** imagery (workstream W2, §8) — "Contains modified Copernicus Sentinel data 2019–2024",
+  processed by ESA; free and open under the Copernicus data licence (attribution). Read as Cloud-Optimized
+  GeoTIFFs from the AWS Open Data bucket `sentinel-cogs` through the Earth Search STAC API (Element 84,
+  https://earth-search.aws.element84.com/v1). Mosaic, haze removal and tiling are WingSim's own
+  (`tools/worldgen imagery`). EOX's *Sentinel-2 cloudless 2016* (CC-BY 4.0) was considered and not used: its
+  tile service is rate-limited and its terms cover neither bulk nor offline use (offline maps are a paid EOX
+  product), and the later years are CC-BY-NC-SA, incompatible with WingSim's GPL.
+- **ESA WorldCover 10 m 2021 v200** — © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel
+  data (2021) processed by the ESA WorldCover consortium, CC-BY 4.0 (https://esa-worldcover.org); AWS Open
+  Data bucket `esa-worldcover`. Land classes and inland water of the surface layer.
+- **OpenStreetMap water polygons** (osmdata.openstreetmap.de, "water-polygons-split-4326") — © OpenStreetMap
+  contributors, Open Database Licence 1.0 (https://www.openstreetmap.org/copyright). The coastline of the
+  surface layer; the tiles derived from it are built on the user's machine and not redistributed.
+- **NASA Black Marble 2016** night lights (NASA Earth Observatory, VIIRS day/night band; Román et al. 2018,
+  Remote Sensing of Environment 210), public domain: the grey-scale 15″ global composite, inverted to radiance
+  for the night-light layer.
+- Water-surface statistics after Pierson & Moskowitz (1964), Cox & Munk (1954), Monahan & O'Muircheartaigh
+  (1980) and Tessendorf (2001); Transverse Mercator after Karney (2011); distance transform after Felzenszwalb
+  & Huttenlocher (2012); dark-object haze removal after Chavez (1988) — algorithms only, no code.
+- **StbImageWriteSharp** (Roman Shapiro, MIT; C# port of Sean Barrett's public-domain stb_image_write) — JPEG
+  encoding of the imagery tiles in `tools/worldgen` (NuGet package).

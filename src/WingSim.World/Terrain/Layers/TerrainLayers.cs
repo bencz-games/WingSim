@@ -4,7 +4,7 @@ namespace WingSim.World.Terrain.Layers;
 
 /// <summary>
 /// The per-tile layers of workstream W2 that sit next to the elevation tiles in the data directory
-/// (docs/WORLD_DATA.md §7), addressed by the same <see cref="TileId"/>:
+/// (docs/WORLD_DATA.md §8), addressed by the same <see cref="TileId"/>:
 /// <code>
 /// imagery/L/X/Y.jpg   satellite imagery, 1024² texels, sRGB-encoded linear albedo (Sentinel-2 L2A mosaic)
 /// surface/L/X/Y.wsl   surface layer, 512² texels: water distance, land class, sea, night lights (SurfaceTile)
