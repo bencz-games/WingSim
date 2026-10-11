@@ -8,6 +8,7 @@ using WingSim.Physics.Contact;
 using WingSim.World;
 using WingSim.World.Airports;
 using WingSim.World.Terrain;
+using WingSim.World.Terrain.Layers;
 using WingSim.World.Terrain.Sources;
 
 namespace WingSim.Game;
@@ -43,6 +44,7 @@ public sealed class GameWorld : IDisposable
 
     private GlobeTerrainRenderer? _globe;
     private TerrainRenderer? _flat;
+    private TerrainLayerTextures? _layers;
 
     private GameWorld(bool real, Runway runway, AirportLayout layout, IGroundProvider ground, TerrainTileCache? terrain, LayoutAirportSurfaces? surfaces)
     {
@@ -55,6 +57,12 @@ public sealed class GameWorld : IDisposable
     }
 
     public bool IsReal { get; }
+
+    /// <summary>World data directory (real terrain), or null.</summary>
+    public string? DataDirectory { get; private init; }
+
+    /// <summary>The W2 layers (imagery, land cover, water, night lights) on the globe, or null.</summary>
+    public TerrainLayerTextures? Layers => _layers;
     public Runway Runway { get; }
     public AirportLayout Layout { get; }
     public double FieldElevation => Layout.FieldElevation;
@@ -119,16 +127,25 @@ public sealed class GameWorld : IDisposable
         cache.Flattening = surfaces;
         foreach (var place in preloadAt)
             cache.PreloadBlocking(place.LatitudeDegrees, place.LongitudeDegrees, settings.MaxLevel);
-        return new GameWorld(true, runway, layout, new GlobalWorld(cache, surfaces), cache, surfaces);
+        // W2: water and land class under the wheels from the surface layer, where it is baked.
+        var surfaceLayer = options.TerrainLayers ? new SurfaceTileCache(settings.DataDirectory, settings.MinLevel, settings.MaxLevel) : null;
+        return new GameWorld(true, runway, layout, new GlobalWorld(cache, surfaces) { Surface = surfaceLayer }, cache, surfaces)
+        {
+            DataDirectory = settings.DataDirectory,
+        };
     }
 
     /// <summary>Creates the terrain renderer for the mode (flat: R3's polar grid; real: the globe).</summary>
-    public void CreateRenderers(GraphicsDevice device, Func<string, Effect> loadEffect, Func<string, Texture2D> loadTexture, RenderSpace space)
+    public void CreateRenderers(GraphicsDevice device, Func<string, Effect> loadEffect, Func<string, Texture2D> loadTexture, RenderSpace space, bool layers = true)
     {
         ArgumentNullException.ThrowIfNull(loadEffect);
         ArgumentNullException.ThrowIfNull(space);
         if (Terrain is { } cache)
+        {
             _globe = new GlobeTerrainRenderer(device, loadEffect("Terrain"), loadTexture, cache, space, Layout);
+            if (layers && DataDirectory is { } data)
+                _globe.Layers = _layers = new TerrainLayerTextures(device, data, loadTexture);
+        }
         else
             _flat = new TerrainRenderer(device, loadEffect("Ground"), loadTexture, Layout, space.ToRender(Layout.Frame.OriginEcef));
     }
@@ -214,7 +231,9 @@ public sealed class GameWorld : IDisposable
     public void Dispose()
     {
         _globe?.Dispose();
+        _layers?.Dispose();
         _flat?.Dispose();
+        (Ground as GlobalWorld)?.Surface?.Dispose();
         Terrain?.Dispose();
     }
 }

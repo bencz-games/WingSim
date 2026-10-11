@@ -1,0 +1,159 @@
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Graphics.PackedVector;
+using WingSim.Environment.Ocean;
+
+namespace WingSim.Engine.Graphics.Terrain;
+
+/// <summary>
+/// The animated wave slopes of <see cref="OceanWaveField"/> as a 128² half-float texture with mips
+/// (RGBA = slope x, z of cascade A, slope x, z of cascade B): the FFT runs on a worker thread one frame ahead,
+/// the main thread only uploads (~170 KB), so the water costs no main-thread time beyond the copy.
+/// <para>
+/// Mips are box averages of the slopes: a pixel that covers many waves sees their mean slope (≈ 0), and the
+/// variance it lost is added back analytically in the shader from the spectrum (glint width).
+/// </para>
+/// </summary>
+internal sealed class OceanWaves : IDisposable
+{
+    /// <summary>Mercator metres of one period of cascade A (and an eighth of it for B): divides the 16 384 m pattern wrap.</summary>
+    public const double PatternPeriod = 512;
+
+    private const int Size = OceanWaveField.Size;
+    private readonly Texture2D _texture;
+    private readonly OceanWaveField _field = new();
+    private readonly ulong[][] _back, _front;
+    private readonly Thread _worker;
+    private readonly object _lock = new();
+    private readonly float[] _scratch = new float[Size * Size * 4];
+    private double _requestTime, _requestWind, _requestDirX = 1, _requestDirZ, _requestPatch = PatternPeriod;
+    private bool _requested, _ready, _stop;
+    private double _configuredWind = -1, _configuredDirX, _configuredDirZ, _configuredPatch;
+
+    public OceanWaves(GraphicsDevice device)
+    {
+        _texture = new Texture2D(device, Size, Size, true, SurfaceFormat.HalfVector4);
+        int levels = _texture.LevelCount;
+        _back = new ulong[levels][];
+        _front = new ulong[levels][];
+        for (int l = 0; l < levels; l++)
+        {
+            int s = Math.Max(1, Size >> l);
+            _back[l] = new ulong[s * s];
+            _front[l] = new ulong[s * s];
+        }
+        for (int l = 0; l < levels; l++)
+            _texture.SetData(l, null, _front[l], 0, _front[l].Length);
+        _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "Ocean waves", Priority = ThreadPriority.BelowNormal };
+        _worker.Start();
+    }
+
+    public Texture2D Texture => _texture;
+
+    /// <summary>Unresolved slope variance and resolved cut-off of the spectrum currently shown.</summary>
+    public double NyquistB => Math.PI * Size / (_requestPatch / OceanWaveField.CascadeRatio);
+
+    /// <summary>
+    /// Main thread, once per frame: uploads the field computed for the previous request, and asks for the next
+    /// one at <paramref name="time"/> (s). The patch is <see cref="PatternPeriod"/> Mercator metres, i.e.
+    /// <c>PatternPeriod · cos(latitude)</c> ground metres, so the waves keep their real size at any latitude.
+    /// </summary>
+    public void Update(double time, double wind10, double directionX, double directionZ, double latitudeDeg)
+    {
+        lock (_lock)
+        {
+            if (_ready)
+            {
+                for (int l = 0; l < _front.Length; l++)
+                    _texture.SetData(l, null, _front[l], 0, _front[l].Length);
+                _ready = false;
+            }
+            _requestTime = time;
+            _requestWind = wind10;
+            _requestDirX = directionX;
+            _requestDirZ = directionZ;
+            _requestPatch = PatternPeriod * Math.Max(0.05, Math.Cos(latitudeDeg * Math.PI / 180));
+            _requested = true;
+            Monitor.Pulse(_lock);
+        }
+    }
+
+    private void WorkerLoop()
+    {
+        while (true)
+        {
+            double time, wind, dx, dz, patch;
+            lock (_lock)
+            {
+                while (!_requested && !_stop)
+                    Monitor.Wait(_lock);
+                if (_stop)
+                    return;
+                _requested = false;
+                (time, wind, dx, dz, patch) = (_requestTime, _requestWind, _requestDirX, _requestDirZ, _requestPatch);
+            }
+            // Rebuild the amplitudes only when the sea state really changed (a new draw re-randomises the waves).
+            double turn = dx * _configuredDirZ - dz * _configuredDirX;
+            if (Math.Abs(wind - _configuredWind) > 0.25 || Math.Abs(turn) > 0.05 || Math.Abs(patch / _configuredPatch - 1) > 0.01)
+            {
+                _field.Configure(wind, dx, dz, patch);
+                (_configuredWind, _configuredDirX, _configuredDirZ, _configuredPatch) = (wind, dx, dz, patch);
+            }
+            _field.Update(time);
+            Pack();
+            lock (_lock)
+            {
+                for (int l = 0; l < _front.Length; l++)
+                    (_front[l], _back[l]) = (_back[l], _front[l]);
+                _ready = true;
+            }
+        }
+    }
+
+    /// <summary>Slopes → half floats, with a box-filtered mip chain (into the back buffers).</summary>
+    private void Pack()
+    {
+        var a = _field.SlopesA;
+        var b = _field.SlopesB;
+        for (int k = 0; k < Size * Size; k++)
+        {
+            _scratch[k * 4] = a[2 * k];
+            _scratch[k * 4 + 1] = a[2 * k + 1];
+            _scratch[k * 4 + 2] = b[2 * k];
+            _scratch[k * 4 + 3] = b[2 * k + 1];
+        }
+        int size = Size;
+        for (int level = 0; level < _back.Length; level++)
+        {
+            var target = _back[level];
+            for (int k = 0; k < size * size; k++)
+                target[k] = new HalfVector4(_scratch[k * 4], _scratch[k * 4 + 1], _scratch[k * 4 + 2], _scratch[k * 4 + 3]).PackedValue;
+            if (size == 1)
+                break;
+            int half = size / 2;
+            for (int j = 0; j < half; j++)
+            {
+                for (int i = 0; i < half; i++)
+                {
+                    for (int c = 0; c < 4; c++)
+                    {
+                        float sum = _scratch[((2 * j) * size + 2 * i) * 4 + c] + _scratch[((2 * j) * size + 2 * i + 1) * 4 + c]
+                                    + _scratch[((2 * j + 1) * size + 2 * i) * 4 + c] + _scratch[((2 * j + 1) * size + 2 * i + 1) * 4 + c];
+                        _scratch[(j * half + i) * 4 + c] = 0.25f * sum;
+                    }
+                }
+            }
+            size = half;
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            _stop = true;
+            Monitor.PulseAll(_lock);
+        }
+        _worker.Join(TimeSpan.FromSeconds(2));
+        _texture.Dispose();
+    }
+}

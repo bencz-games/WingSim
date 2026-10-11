@@ -1,29 +1,48 @@
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.World.Terrain;
 
 namespace WingSim.Engine.Graphics.Terrain;
 
 /// <summary>
-/// Hook for workstream W2 (imagery, land cover, water): per-tile texture layers for the globe terrain.
+/// Per-tile texture layers of the globe terrain (workstream W2: imagery, land cover, water, night lights).
 /// <para>
-/// Shader side: <c>Content/Shaders/TerrainMaterial.fxh</c> holds the one material function,
-/// <c>TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput input)</c>; its input carries the
-/// camera-relative position, the geometric normal, the water depth and <c>TileUv</c> (0..1 across the data
-/// tile, north-west origin, the same footprint as <see cref="TileId"/> bounds), so a layer stored per tile
-/// (an imagery tile, a land-class raster) is sampled with <c>TileUv</c> directly. Until W2 the function is the
-/// procedural land cover of workstream R3 plus a basic ocean.
+/// Shader side: <c>Content/Shaders/TerrainMaterial.fxh</c> holds the procedural material (tiles without
+/// layers, technique <c>GlobeTerrain</c>) and <c>TerrainLayers.fxh</c> the layered one (technique
+/// <c>GlobeTerrainLayered</c>). They are separate pixel shaders on purpose: ps_3_0 has 224 constant registers
+/// and 16 samplers per shader, and the procedural land cover's literals and five photo textures leave no
+/// room for imagery, land class, water and waves in the same shader.
 /// </para>
 /// <para>
-/// C# side: an implementation binds its textures for each drawn tile. Sampler registers are scarce in
-/// ps_3_0 (s6–s10 are taken by the lighting; see GroundCommon.fxh), so a layer set should replace the
-/// procedural detail textures rather than add to them.
+/// C# side: <see cref="BindTile"/> sets a tile's layer textures (its own, or a coarser ancestor's with a uv
+/// transform in the vertex shader) and says whether the tile has layers at all; the renderer then draws it
+/// with the layered technique. Per-frame values go into the palette texture (<see cref="BeginFrame"/>),
+/// because the pixel shaders have no constant register to spare.
 /// </para>
 /// </summary>
 public interface ITerrainMaterialLayers
 {
-    /// <summary>Once per frame and pass, before any tile: per-frame parameters.</summary>
+    /// <summary>
+    /// Once per frame on the main thread, before any pass: streaming housekeeping and the per-frame parameters,
+    /// written into <paramref name="parameters"/> (palette texels <see cref="FirstParameter"/> onwards).
+    /// </summary>
+    void BeginFrame(RenderContext context, Span<Vector4> parameters);
+
+    /// <summary>Once per pass, before any tile: textures shared by every tile (detail, waves).</summary>
     void BeginPass(Effect effect, RenderContext context);
 
-    /// <summary>Before the draw calls of one tile: bind that tile's layers (or a coarser ancestor's, with a uv transform).</summary>
-    void BindTile(Effect effect, TileId tile);
+    /// <summary>
+    /// Before the draw calls of one tile: binds that tile's layers (or a coarser ancestor's). Returns true when
+    /// the tile has layers and must be drawn with the layered technique.
+    /// </summary>
+    bool BindTile(Effect effect, TileId tile);
+
+    /// <summary>True when nothing is waiting to load or upload (capture runs wait for it).</summary>
+    bool Idle { get; }
+
+    /// <summary>First palette texel available to the layers (the land-cover palette uses 0–15).</summary>
+    public const int FirstParameter = 16;
+
+    /// <summary>Palette texels in total (see <c>PALETTE_TEXELS</c> in Terrain.fx).</summary>
+    public const int PaletteTexels = 64;
 }

@@ -60,6 +60,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private Runway _runway = null!;
     private RenderSpace _space = null!;
     private AircraftEntity _aircraft = null!;
+    private readonly WindModel _wind = new(); // shared by every aircraft load and the water (W2)
     private ModelData _model = null!;
     private ModelInstance _instance = null!;
     private PackageAnimator? _animator;
@@ -100,6 +101,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     public WingSimGame(CommandLineOptions options)
     {
         _options = options;
+        if (options.SurfaceWind is { } surfaceWind)
+            _wind.Surface = new SurfaceWind(surfaceWind.FromDeg * Math.PI / 180, surfaceWind.Knots * 0.514444);
         _graphics = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = options.Width,
@@ -183,7 +186,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         var layout = _gameWorld.Layout;
         var planOrigin = _space.ToRender(layout.Frame.OriginEcef);
         Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
-        _gameWorld.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, _space);
+        _gameWorld.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, _space, _options.TerrainLayers);
         if (_gameWorld.Globe is { } globeRenderer)
             globeRenderer.Profiler = _frame.Profiler;
         _pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
@@ -241,7 +244,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private LoadedAircraft LoadAircraft(string id, string? modelOverride = null)
     {
         var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
-        var entity = AircraftEntity.Create(package, _gameWorld.Ground, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
+        var entity = AircraftEntity.Create(package, _gameWorld.Ground, new AtmosphereModel(), _wind, msg => Console.WriteLine(msg));
         ModelData? model = null;
         try
         {
@@ -716,6 +719,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             if (_gameWorld.Globe is { } terrainStats) // W1
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Terrain: {terrainStats.DrawnTiles} tiles, {terrainStats.DrawCalls} draws, {terrainStats.Triangles / 1000} k triangles, finest L{terrainStats.FinestLevelDrawn}, CPU {terrainStats.CpuMilliseconds:0.00} ms, {terrainStats.AllocatedBytes} B allocated"));
+            if (_gameWorld.Globe is { } layeredStats && _gameWorld.Layers is { } layers) // W2
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Layers: {layeredStats.LayeredTiles} tiles layered, {layers.ImageryCount} imagery + {layers.SurfaceCount} surface textures ({layers.GpuBytes >> 20} MB, {(layers.CompressedImagery ? "BC1" : "RGBA8")})"));
             if (_frameStats is { } stats)
                 Console.WriteLine(FrameStatistics(stats));
             if (_options.ScreenshotPath is { } path)
@@ -787,6 +793,15 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     public void BeginFrame(RenderContext ctx)
     {
         _modelRenderer.BeginFrame(ctx);
+        if (_gameWorld.Layers is { } layers) // W2: the sea state follows the surface wind at the camera
+        {
+            var cp = ctx.CameraPosition;
+            var camera = Wgs84.EcefToGeodetic(_space.Anchor.LocalToEcef(new Vec3d(cp.X, -cp.Z, cp.Y)));
+            var air = _wind.VelocityNed(Math.Max(camera.Height, 10), 10);
+            layers.Wind = new Vector2((float)air.Y, (float)air.X);
+            layers.Latitude = camera.LatitudeDegrees;
+            layers.Time = ctx.Time;
+        }
         _gameWorld.Prepare(ctx); // terrain streaming + LOD selection, before the depth pre-pass
     }
 

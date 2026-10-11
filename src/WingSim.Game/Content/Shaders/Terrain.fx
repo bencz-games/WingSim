@@ -10,6 +10,9 @@
 //
 // Registers: same budget as Ground.fx (see GroundCommon.fxh) — the per-tile uniforms live in the vertex
 // shader; the material reads its extra colours from the palette texture.
+// ---- W2: the palette texture also carries the layers' per-frame parameters (texels 16+) ----
+#define PALETTE_TEXELS 64.0
+// ---- end W2 ----
 #include "GroundCommon.fxh"
 
 GROUND_SAMPLER(GrassAlbedo)
@@ -218,3 +221,212 @@ technique GlobeTerrainPrepass
         PixelShader = compile PS_SHADERMODEL PS_GlobePrepass();
     }
 }
+
+// =============================================================================================================
+// ---- W2: layered technique (imagery, land class, water, night lights; TerrainLayers.fxh) ----------------------
+// Tiles with layers (TerrainLayerTextures.BindTile) are drawn with this pixel shader instead of PS_Globe: its own
+// constant and sampler budget, without the procedural land cover. Same vertex path, plus the layer uvs.
+#include "TerrainLayers.fxh"
+
+float4 ImageryTransform;   // VS: imagery uv = tile uv · x + yz (an ancestor's texture until the tile's own streams in)
+float4 SurfaceTransform;   // VS: the same for the surface layer
+float4 LayerInfo;          // VS → PS: imagery texel (m), surface texel (m; 1e4 = no surface layer), has water, has lights
+
+struct GlobeLayeredVSOut
+{
+    float4 Position    : POSITION0;
+    float4 RelDepth    : TEXCOORD0;
+    float4 World       : TEXCOORD1;
+    float4 NormalWater : TEXCOORD2;
+    float2 Uv          : TEXCOORD3;
+    float4 LayerUv     : TEXCOORD4;  // imagery uv, surface uv
+    float4 Info        : TEXCOORD5;  // LayerInfo
+};
+
+GlobeLayeredVSOut VS_GlobeLayered(GlobeVSIn i)
+{
+    GlobeVSOut b = VS_Globe(i);
+    GlobeLayeredVSOut o;
+    o.Position = b.Position;
+    o.RelDepth = b.RelDepth;
+    o.World = b.World;
+    o.NormalWater = b.NormalWater;
+    o.Uv = b.Uv;
+    o.LayerUv = float4(i.Uv * ImageryTransform.x + ImageryTransform.yz, i.Uv * SurfaceTransform.x + SurfaceTransform.yz);
+    o.Info = LayerInfo;
+    return o;
+}
+
+PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
+{
+    float3 rel = i.RelDepth.xyz;
+    float depth = i.RelDepth.w;
+    [branch]
+    if (HiddenByPrepass(rel, depth))
+    {
+        clip(-1.0);
+        return (PSOut)0;
+    }
+    float dist = length(rel);
+    float3 v = rel / -dist;
+    float3 ng = normalize(i.NormalWater.xyz);
+    float4 map = tex2Dlod(AirportMapSampler, float4((rel.xz - AirportMapCorner) * AirportMapInvSize, 0, 0));
+    float edge = map.r * 40.0 - 8.0;
+    clip(edge + 3.0);
+
+    TerrainMaterialInput m;
+    m.Position = rel;
+    m.Distance = dist;
+    m.View = v;
+    m.Normal = ng;
+    m.WaterDepth = i.NormalWater.w;
+    m.TileUv = i.Uv;
+    m.World = i.World;
+    m.PixelSize = dist * PixelAngleGround / max(abs(dot(v, ng)), 0.05);
+    m.Height = TerrainCameraAltitude + rel.y + dot(rel.xz, rel.xz) * (0.5 / EarthRadius);
+    m.AirportMap = float3(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0);
+
+    // Every implicit-gradient read and derivative in uniform control flow, before the branches.
+    float2 uvI = i.LayerUv.xy, uvS = i.LayerUv.zw;
+    float2 fI = abs(ddx(uvI)) + abs(ddy(uvI));
+    float2 fS = abs(ddx(uvS)) + abs(ddy(uvS));
+    float3 imagery = SrgbToLinearFast(tex2D(ImagerySampler, ClampToTexture(uvI, fI, 1024.0)).rgb);
+    float4 surface = tex2D(SurfaceSampler, ClampToTexture(uvS, fS, 512.0));
+    float2 detailUv = i.World.xy / 3.2;
+    NoTile t = MakeNoTile(detailUv, Noise4(i.World.xy / 32.0).z, ddx(detailUv), ddy(detailUv));
+    float4 p0 = TerrainParam(0.0);
+    float4 p2 = TerrainParam(2.0);
+    float2 waveUv = i.World.xy * p2.x;
+    float2 waveDx = ddx(waveUv), waveDy = ddy(waveUv);
+
+    // Land class at the nearest texel centre of the surface layer (classes do not blend).
+    float hasSurface = i.Info.y < 5000.0 ? 1.0 : 0.0;
+    float2 centre = (floor(saturate(uvS) * 512.0) + 0.5) / 512.0;
+    float landClass = floor(tex2Dlod(SurfaceSampler, float4(centre, 0, 0)).g * 12.75 + 0.5);
+    float4 material = TerrainParam(8.0 + landClass);   // roughness, detail kind, detail strength, macro variation
+
+    // Water: the shore from the signed distance (sub-texel), anti-aliased over the pixel footprint; without a
+    // surface layer, the elevation tile's bathymetry.
+    float shoreMetres = (surface.r * 255.0 - 128.0) / 16.0 * i.Info.y;
+    float water = hasSurface > 0.5 ? saturate(shoreMetres / max(m.PixelSize, 0.5) + 0.5) : saturate(m.WaterDepth - 0.5);
+    float sea = hasSurface > 0.5 ? surface.b : 1.0;
+
+    // ---- Land: imagery albedo; mid-range variation breaks the 10 m texels, photo detail up close ----
+    float3 n = ng;
+    float ao = 1.0;
+    float4 nz = Noise4(i.World.xy / 24.0);
+    float3 albedo = imagery * (1.0 + material.w * (nz.x + nz.y - 1.0) * (1.0 - smoothstep(1500.0, 4000.0, dist)));
+    float near = 1.0 - smoothstep(800.0, 2200.0, dist);
+    [branch]
+    if (near > 0.0 && water < 1.0)
+    {
+        float strength = material.z * near;
+        [branch]
+        if (material.y < 0.5)
+            albedo *= DetailRatio(DetailGrassSampler, t, n, ao, ng, strength);
+        else if (material.y < 1.5)
+            albedo *= DetailRatio(DetailSoilSampler, t, n, ao, ng, strength);
+        else if (material.y < 2.5)
+        {
+            // Canopy: crowns of a few metres in light and shade.
+            albedo *= 0.7 + 0.6 * Noise4(i.World.xy / 5.0).w * near + 0.3 * (1.0 - near);
+            ao = lerp(1.0, 0.85, near);
+        }
+    }
+    float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * Noise4(i.World.xy / 2.0).y, max(edge, 0.0));
+    albedo = lerp(albedo, Palette(7.0), verge * 0.6);
+
+    TerrainSurface s;
+    s.Albedo = albedo;
+    s.Roughness = material.x;
+    s.Normal = n;
+    s.Occlusion = ao;
+    float alpha = SpecularAntiAliasedAlpha(n, max(s.Roughness * s.Roughness, 0.002));
+
+    float3 radiance = 0;
+    [branch]
+    if (water < 1.0)
+    {
+        [branch]
+        if (depth < FullShadingDistance)
+        {
+            SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
+            lighting.Occlusion = s.Occlusion;
+            float3 toLights = rel - LocalLightReach.xyz;
+            lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
+            float3 diffuse, specular, envFresnel;
+            ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
+            radiance = diffuse + specular;
+        }
+        else
+        {
+            radiance = ShadeDistantGround(s, ng, v, rel);
+        }
+    }
+
+    // ---- Water ----
+    [branch]
+    if (water > 0.0)
+    {
+        float4 wavesA = tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy);
+        float4 wavesB = tex2Dgrad(WaveSampler, waveUv * 8.0, waveDx * 8.0, waveDy * 8.0);
+        float4 foamNoise = Noise4(i.World.xy / 9.0 + p0.xy * (p0.w * 0.15));
+        WaterSurface w = EvaluateWater(m, wavesA, wavesB, sea, max(shoreMetres, 0.0), imagery, foamNoise);
+        float3 waterRadiance;
+        [branch]
+        if (depth < FullShadingDistance)
+        {
+            SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
+            float3 toLights = rel - LocalLightReach.xyz;
+            lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
+            float wa = lerp(w.Alpha, 0.8, w.Foam);
+            float3 diffuse, specular, envFresnel;
+            ShadeSurfaceWithAlpha(lerp(w.Body, float3(0.6, 0.6, 0.6), w.Foam), 0.0, sqrt(wa), wa, w.Normal, v, lighting, diffuse, specular, envFresnel);
+            waterRadiance = diffuse + specular;
+        }
+        else
+        {
+            waterRadiance = ShadeDistantWater(w, ng, v, rel);
+        }
+        radiance = lerp(radiance, waterRadiance, water);
+    }
+
+    // ---- Night lights: radiance of the VIIRS composite on the built-up texels, as luminance ----
+    float4 p3 = TerrainParam(3.0);   // cd/m² per nW cm⁻² sr⁻¹ × night × PreExposure, night
+    [branch]
+    if (p3.y > 0.0 && i.Info.w > 0.5)
+    {
+        float viirs = exp2(surface.a * 10.625) - 1.0;   // SurfaceTile.DecodeLight (255 / 24)
+        float4 lamps = Noise4(i.World.xy / 14.0);
+        float sparkle = lerp(1.0, lamps.x * lamps.x * 3.0, saturate(25.0 / max(m.PixelSize, 1.0)));
+        float3 colour = lerp(float3(1.30, 0.93, 0.48), float3(1.0, 1.0, 0.97), lamps.w);   // sodium … LED, unit luminance
+        radiance += colour * (viirs * p3.x * sparkle * (1.0 - water));
+    }
+
+    // Debug views (TerrainLayerTextures.DebugView): 1 water coverage, 2 land class, 3 shore distance, 4 imagery.
+    float3 shown = ApplyAtmosphereCurved(radiance, rel);
+    [branch]
+    if (p3.z > 0.5)
+    {
+        float3 debug = p3.z < 1.5 ? float3(water, sea, hasSurface)
+                     : p3.z < 2.5 ? float3(landClass / 11.0, frac(landClass * 0.37), material.x)
+                     : p3.z < 3.5 ? float3(saturate(shoreMetres / 200.0), saturate(-shoreMetres / 200.0), i.Info.y / 100.0)
+                     : imagery * 4.0;
+        shown = debug * SkyAmbient.g * 3.0;
+    }
+    PSOut o;
+    o.Color = float4(shown, 1.0);
+    o.LinearDepth = float4(depth, 0, 0, 1);
+    o.Depth = LogDepth(depth);
+    return o;
+}
+
+technique GlobeTerrainLayered
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_GlobeLayered();
+        PixelShader = compile PS_SHADERMODEL PS_GlobeLayered();
+    }
+}
+// ---- end W2 --------------------------------------------------------------------------------------------------

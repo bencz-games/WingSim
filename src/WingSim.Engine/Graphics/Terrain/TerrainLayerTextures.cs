@@ -1,0 +1,503 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using StbImageSharp;
+using WingSim.Core.Geodesy;
+using WingSim.Core.Mathematics;
+using WingSim.Environment.Ocean;
+using WingSim.World.Terrain;
+using WingSim.World.Terrain.Layers;
+
+namespace WingSim.Engine.Graphics.Terrain;
+
+/// <summary>
+/// The W2 layers of the globe terrain on the GPU (docs/WORLD_DATA.md §7): satellite imagery (BC1, 1024² with
+/// mips), the surface layer (RGBA8 512² with mips: water distance, land class, sea, night lights), the packed
+/// detail textures for close range and the animated ocean waves; and the per-frame water, light and material
+/// parameters in the palette texture.
+/// <para>
+/// Streaming: <see cref="BindTile"/> asks for the tile's own layers and binds the finest ancestor already on the
+/// GPU meanwhile (uv scaled in the vertex shader), so a tile is never without imagery once any ancestor has
+/// some. A worker thread decodes JPEG and compresses BC1 (≈ 30 ms a tile); the main thread uploads within a
+/// byte budget per frame and evicts the least recently used textures beyond the caps, recycling them. Files
+/// that do not exist are remembered, so the lookup walks straight to what exists. Nothing on the per-frame
+/// path allocates once the tiles in view are resident.
+/// </para>
+/// </summary>
+public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
+{
+    private enum Kind { Imagery, Surface }
+
+    private sealed class Entry
+    {
+        public Texture2D? Texture;
+        public long LastUsed;
+        public float TexelMetres;
+        public float Flags;     // surface: 1 has water, 2 has lights
+    }
+
+    private sealed class Prepared
+    {
+        public TileId Id;
+        public Kind Kind;
+        public byte[][] Levels = [];
+        public float Flags;
+    }
+
+    /// <summary>Luminance of the ground per unit of VIIRS day/night-band radiance, cd m⁻² per nW cm⁻² sr⁻¹ (see <see cref="NightLightEfficacy"/>).</summary>
+    public const double NightLightLuminance = 1e-5 * NightLightEfficacy;
+
+    /// <summary>
+    /// Luminous efficacy of city light as the day/night band sees it, lm/W: 683 ∫V·S / ∫R_DNB·S for high-pressure
+    /// sodium and 4000 K LED street lighting is 270–330 lm/W (the band spans 500–900 nm and misses the LED blue);
+    /// 300 taken. 1 nW cm⁻² sr⁻¹ = 10⁻⁵ W m⁻² sr⁻¹.
+    /// </summary>
+    public const double NightLightEfficacy = 300;
+
+    private readonly GraphicsDevice _device;
+    private readonly string _dataDirectory;
+    private readonly bool _dxt;
+    private readonly Dictionary<TileId, Entry>[] _resident = [new(), new()];
+    private readonly HashSet<TileId>[] _absent = [new(), new()];
+    private readonly HashSet<TileId>[] _queued = [new(), new()];
+    private readonly PriorityQueue<(TileId Id, Kind Kind), double> _jobs = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Prepared> _prepared = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(TileId, Kind)> _missing = new();
+    private readonly Queue<Prepared> _uploads = new();
+    private readonly Stack<Texture2D>[] _free = [new(), new()];
+    private readonly Stack<Entry> _freeEntries = new();
+    private readonly List<(TileId Id, long LastUsed)> _evictScratch = [];
+    private readonly object _jobLock = new();
+    private readonly Thread[] _workers;
+    private readonly Texture2D _dryLand, _detailGrass, _detailSoil;
+    private readonly OceanWaves _waves;
+    private readonly EffectParameter?[] _parameters = new EffectParameter?[8];
+    private Effect? _boundEffect;
+    private volatile bool _stop;
+    private long _frame;
+    private int _uploadBytes;
+
+    /// <param name="device">Graphics device.</param>
+    /// <param name="dataDirectory">World data directory (<c>imagery/</c> and <c>surface/</c>).</param>
+    /// <param name="loadGroundTexture">Loads Content/Textures/Ground/&lt;name&gt; (the R3 photo textures packed into detail maps).</param>
+    public TerrainLayerTextures(GraphicsDevice device, string dataDirectory, Func<string, Texture2D> loadGroundTexture)
+    {
+        ArgumentNullException.ThrowIfNull(loadGroundTexture);
+        _device = device;
+        _dataDirectory = dataDirectory;
+        _dxt = SupportsDxt(device);
+        _dryLand = new Texture2D(device, 1, 1, false, SurfaceFormat.Color);
+        _dryLand.SetData([new Color(0, 0, 0, 0)]);
+        (_detailGrass, _detailSoil) = DetailTextures.Create(device, loadGroundTexture);
+        _waves = new OceanWaves(device);
+        _workers = new Thread[2];
+        for (int i = 0; i < _workers.Length; i++)
+        {
+            _workers[i] = new Thread(WorkerLoop) { IsBackground = true, Name = $"Terrain layers {i}", Priority = ThreadPriority.BelowNormal };
+            _workers[i].Start();
+        }
+    }
+
+    /// <summary>True when imagery is uploaded as BC1 (S3TC available), false for RGBA8.</summary>
+    public bool CompressedImagery => _dxt;
+
+    /// <summary>Resident GPU textures (imagery, surface) and their caps.</summary>
+    public int ImageryCount => _resident[0].Count;
+    public int SurfaceCount => _resident[1].Count;
+    public int MaxImagery { get; set; } = 192;
+    public int MaxSurface { get; set; } = 160;
+
+    /// <summary>Bytes uploaded per frame at most.</summary>
+    public int UploadBudgetBytes { get; set; } = 3 << 20;
+
+    /// <summary>True when nothing is queued, decoding or waiting for upload.</summary>
+    public bool Idle
+    {
+        get
+        {
+            lock (_jobLock)
+            {
+                if (_jobs.Count > 0 || _queued[0].Count > 0 || _queued[1].Count > 0)
+                    return false;
+            }
+            return _prepared.IsEmpty && _uploads.Count == 0;
+        }
+    }
+
+    /// <summary>Debug view of the layered shader: 0 off, 1 water/sea/surface, 2 land class, 3 shore distance, 4 imagery albedo.</summary>
+    public int DebugView { get; set; } = int.TryParse(System.Environment.GetEnvironmentVariable("WINGSIM_LAYER_DEBUG"), out int v) ? v : 0;
+
+    /// <summary>Surface wind at 10 m, m/s, towards east and north (set by the game from the weather each frame).</summary>
+    public Vector2 Wind { get; set; } = new(3, 4);
+
+    /// <summary>Camera latitude, degrees (wave patch size and nothing else).</summary>
+    public double Latitude { get; set; }
+
+    /// <summary>Time for the water animation, s.</summary>
+    public double Time { get; set; }
+
+    /// <summary>GPU bytes resident (approximate).</summary>
+    public long GpuBytes => _resident[0].Count * (long)(_dxt ? 699_064 : 5_592_404) + _resident[1].Count * 1_398_100L;
+
+    public void BeginFrame(RenderContext context, Span<Vector4> parameters)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        _frame++;
+        // Arrivals from the workers.
+        while (_missing.TryDequeue(out var miss))
+        {
+            _absent[(int)miss.Item2].Add(miss.Item1);
+            lock (_jobLock)
+                _queued[(int)miss.Item2].Remove(miss.Item1);
+        }
+        while (_prepared.TryDequeue(out var p))
+            _uploads.Enqueue(p);
+        _uploadBytes = 0;
+        while (_uploads.Count > 0 && _uploadBytes < UploadBudgetBytes)
+            Upload(_uploads.Dequeue());
+        Evict(Kind.Imagery, MaxImagery);
+        Evict(Kind.Surface, MaxSurface);
+
+        WriteParameters(context, parameters);
+        var wind = Wind;
+        double speed = wind.Length();
+        // Render space: x east, z south; the wind blows towards (east, north) → (x, −z).
+        _waves.Update(Time, speed, speed > 1e-3 ? wind.X / speed : 1, speed > 1e-3 ? -wind.Y / speed : 0, Latitude);
+    }
+
+    public void BeginPass(Effect effect, RenderContext context)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        if (!ReferenceEquals(effect, _boundEffect))
+        {
+            _boundEffect = effect;
+            var p = effect.Parameters;
+            _parameters[0] = p["ImageryTexture"];
+            _parameters[1] = p["SurfaceTexture"];
+            _parameters[2] = p["ImageryTransform"];
+            _parameters[3] = p["SurfaceTransform"];
+            _parameters[4] = p["DetailGrassTexture"];
+            _parameters[5] = p["DetailSoilTexture"];
+            _parameters[6] = p["WaveTexture"];
+            _parameters[7] = p["LayerInfo"];
+        }
+        _parameters[4]?.SetValue(_detailGrass);
+        _parameters[5]?.SetValue(_detailSoil);
+        _parameters[6]?.SetValue(_waves.Texture);
+    }
+
+    public bool BindTile(Effect effect, TileId tile)
+    {
+        var imagery = Find(Kind.Imagery, tile, out var imageryId);
+        var surface = Find(Kind.Surface, tile, out var surfaceId);
+        if (imagery is null)
+            return false;
+        var (s, u, v) = TerrainLayers.UvToAncestor(tile, imageryId);
+        _parameters[0]?.SetValue(imagery.Texture);
+        _parameters[2]?.SetValue(new Vector4(s, u, v, 1));
+        float flags = 0, surfaceTexel = 1e4f;
+        if (surface is not null)
+        {
+            (s, u, v) = TerrainLayers.UvToAncestor(tile, surfaceId);
+            _parameters[1]?.SetValue(surface.Texture);
+            _parameters[3]?.SetValue(new Vector4(s, u, v, 1));
+            flags = surface.Flags;
+            surfaceTexel = surface.TexelMetres;
+        }
+        else
+        {
+            _parameters[1]?.SetValue(_dryLand);
+            _parameters[3]?.SetValue(new Vector4(1, 0, 0, 0));
+        }
+        // Texel sizes for anti-aliasing (shoreline, detail fade); flags: has water, has lights.
+        _parameters[7]?.SetValue(new Vector4(imagery.TexelMetres, surfaceTexel, (flags % 2) >= 1 ? 1 : 0, flags >= 2 ? 1 : 0));
+        return true;
+    }
+
+    /// <summary>
+    /// The finest resident layer at or above <paramref name="tile"/>, asking for the tile's own (and for the levels in
+    /// between, coarse first) when missing.
+    /// </summary>
+    private Entry? Find(Kind kind, TileId tile, out TileId found)
+    {
+        var resident = _resident[(int)kind];
+        var absent = _absent[(int)kind];
+        found = tile;
+        for (var id = tile; id.Level >= 0; id = id.Parent)
+        {
+            if (resident.TryGetValue(id, out var entry))
+            {
+                entry.LastUsed = _frame;
+                found = id;
+                // Wanted finer levels below the one found.
+                for (var want = tile; want.Level > id.Level; want = want.Parent)
+                {
+                    if (!absent.Contains(want))
+                        Request(kind, want);
+                }
+                return entry;
+            }
+            if (id.Level == 0)
+                break;
+        }
+        for (var want = tile; ; want = want.Parent)
+        {
+            if (!absent.Contains(want))
+                Request(kind, want);
+            if (want.Level == 0)
+                break;
+        }
+        return null;
+    }
+
+    private void Request(Kind kind, TileId id)
+    {
+        lock (_jobLock)
+        {
+            if (!_queued[(int)kind].Add(id))
+                return;
+            _jobs.Enqueue((id, kind), id.Level + (kind == Kind.Surface ? 0.5 : 0));
+            Monitor.Pulse(_jobLock);
+        }
+    }
+
+    private void Upload(Prepared p)
+    {
+        var resident = _resident[(int)p.Kind];
+        int size = p.Kind == Kind.Imagery ? TerrainLayers.ImagerySize : SurfaceTile.Size;
+        var format = p.Kind == Kind.Surface ? SurfaceFormat.Color : _dxt ? SurfaceFormat.Dxt1 : SurfaceFormat.Color;
+        var texture = _free[(int)p.Kind].Count > 0 ? _free[(int)p.Kind].Pop() : new Texture2D(_device, size, size, true, format);
+        int levels = Math.Min(texture.LevelCount, p.Levels.Length);
+        for (int l = 0; l < levels; l++)
+        {
+            texture.SetData(l, null, p.Levels[l], 0, p.Levels[l].Length);
+            _uploadBytes += p.Levels[l].Length;
+        }
+        if (!resident.TryGetValue(p.Id, out var entry))
+        {
+            entry = _freeEntries.Count > 0 ? _freeEntries.Pop() : new Entry();
+            resident.Add(p.Id, entry);
+        }
+        else if (entry.Texture is { } old)
+        {
+            _free[(int)p.Kind].Push(old);
+        }
+        entry.Texture = texture;
+        entry.LastUsed = _frame;
+        entry.TexelMetres = (float)(p.Id.Span / size * TileId.MetresPerDegree);
+        entry.Flags = p.Flags;
+        lock (_jobLock)
+            _queued[(int)p.Kind].Remove(p.Id);
+    }
+
+    private void Evict(Kind kind, int cap)
+    {
+        var resident = _resident[(int)kind];
+        if (resident.Count <= cap)
+            return;
+        _evictScratch.Clear();
+        foreach (var (id, entry) in resident)
+        {
+            if (entry.LastUsed < _frame - 2 && id.Level > 4)
+                _evictScratch.Add((id, entry.LastUsed));
+        }
+        _evictScratch.Sort(static (a, b) => a.LastUsed.CompareTo(b.LastUsed));
+        int excess = resident.Count - cap * 9 / 10;
+        for (int k = 0; k < _evictScratch.Count && k < excess; k++)
+        {
+            var id = _evictScratch[k].Id;
+            var entry = resident[id];
+            if (entry.Texture is { } texture)
+                _free[(int)kind].Push(texture);
+            entry.Texture = null;
+            resident.Remove(id);
+            _freeEntries.Push(entry);
+        }
+    }
+
+    private void WorkerLoop()
+    {
+        while (!_stop)
+        {
+            (TileId Id, Kind Kind) job;
+            lock (_jobLock)
+            {
+                if (!_jobs.TryDequeue(out job, out _))
+                {
+                    Monitor.Wait(_jobLock, 50);
+                    continue;
+                }
+            }
+            Prepared? prepared = null;
+            try
+            {
+                prepared = job.Kind == Kind.Imagery ? PrepareImagery(job.Id) : PrepareSurface(job.Id);
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                prepared = null;
+            }
+            if (prepared is null)
+                _missing.Enqueue(job);
+            else
+                _prepared.Enqueue(prepared);
+        }
+    }
+
+    private Prepared? PrepareImagery(TileId id)
+    {
+        string path = TerrainLayers.ImageryPath(_dataDirectory, id);
+        if (!File.Exists(path))
+            return null;
+        var image = ImageResult.FromMemory(File.ReadAllBytes(path), ColorComponents.RedGreenBlueAlpha);
+        if (image.Width != TerrainLayers.ImagerySize || image.Height != TerrainLayers.ImagerySize)
+            throw new InvalidDataException($"Imagery tile {id} is {image.Width}×{image.Height}.");
+        int levels = TextureCompression.MipCount(image.Width);
+        var output = new byte[levels][];
+        var rgba = image.Data;
+        int size = image.Width;
+        for (int l = 0; l < levels; l++)
+        {
+            output[l] = _dxt ? TextureCompression.CompressBc1(rgba, size) : rgba;
+            if (size > 1)
+            {
+                rgba = TextureCompression.Downsample(rgba, size);
+                size /= 2;
+            }
+        }
+        return new Prepared { Id = id, Kind = Kind.Imagery, Levels = output };
+    }
+
+    private Prepared? PrepareSurface(TileId id)
+    {
+        string path = TerrainLayers.SurfacePath(_dataDirectory, id);
+        if (!File.Exists(path))
+            return null;
+        var tile = SurfaceTileCodec.Decode(File.ReadAllBytes(path));
+        int levels = TextureCompression.MipCount(SurfaceTile.Size);
+        var output = new byte[levels][];
+        var rgba = tile.Rgba;
+        int size = SurfaceTile.Size;
+        for (int l = 0; l < levels; l++)
+        {
+            output[l] = rgba;
+            if (size > 1)
+            {
+                rgba = DownsampleSurface(rgba, size);
+                size /= 2;
+            }
+        }
+        return new Prepared { Id = id, Kind = Kind.Surface, Levels = output, Flags = (tile.HasWater ? 1 : 0) + (tile.HasLights ? 2 : 0) };
+    }
+
+    /// <summary>
+    /// Surface mips: distance and sea are averaged; the class is the top-left texel (it is read at texel centres of
+    /// level 0 only); the lights are averaged as radiance, not as their logarithmic code, so a distant city keeps
+    /// its mean brightness.
+    /// </summary>
+    public static byte[] DownsampleSurface(byte[] rgba, int size)
+    {
+        ArgumentNullException.ThrowIfNull(rgba);
+        int half = size / 2;
+        var output = new byte[half * half * 4];
+        for (int j = 0; j < half; j++)
+        {
+            for (int i = 0; i < half; i++)
+            {
+                int a = ((2 * j) * size + 2 * i) * 4, b = a + 4, c = a + size * 4, d = c + 4;
+                int o = (j * half + i) * 4;
+                output[o] = (byte)((rgba[a] + rgba[b] + rgba[c] + rgba[d] + 2) >> 2);
+                output[o + 1] = rgba[a + 1];
+                output[o + 2] = (byte)((rgba[a + 2] + rgba[b + 2] + rgba[c + 2] + rgba[d + 2] + 2) >> 2);
+                double light = SurfaceTile.DecodeLight(rgba[a + 3]) + SurfaceTile.DecodeLight(rgba[b + 3])
+                               + SurfaceTile.DecodeLight(rgba[c + 3]) + SurfaceTile.DecodeLight(rgba[d + 3]);
+                output[o + 3] = SurfaceTile.EncodeLight(light / 4);
+            }
+        }
+        return output;
+    }
+
+    /// <summary>
+    /// Palette texels from <see cref="ITerrainMaterialLayers.FirstParameter"/> (<paramref name="p"/> starts there; layout mirrored in TerrainLayers.fxh):
+    /// water and wind, the slope statistics, pattern scales, night lights, water optics and the land-class materials.
+    /// </summary>
+    private void WriteParameters(RenderContext context, Span<Vector4> p)
+    {
+        const int b = 0; // the span starts at ITerrainMaterialLayers.FirstParameter
+        var wind = Wind;
+        double u = wind.Length();
+        double omega0 = OceanSpectrum.Omega0(u);
+        // x = β (ω0² / (g k))²: the shader needs ω0⁴ β / g² as one number (∞ in calm air → no resolved waves).
+        double xCoefficient = double.IsInfinity(omega0) ? 1e30 : OceanSpectrum.Beta * Math.Pow(omega0, 4) / (OceanSpectrum.Gravity * OceanSpectrum.Gravity);
+        double dirX = u > 1e-3 ? wind.X / u : 1, dirZ = u > 1e-3 ? -wind.Y / u : 0;
+        p[b + 0] = new Vector4((float)dirX, (float)dirZ, (float)u, (float)(Time % 3600.0));
+        p[b + 1] = new Vector4((float)OceanSpectrum.CoxMunkSlopeVariance(u), (float)OceanSpectrum.InlandSlopeVariance(u),
+            (float)Math.Min(xCoefficient, 1e30), (float)OceanSpectrum.WhitecapCoverage(u));
+        p[b + 2] = new Vector4((float)(1 / OceanWaves.PatternPeriod), (float)(OceanWaveField.CascadeRatio / OceanWaves.PatternPeriod),
+            (float)_waves.NyquistB, (float)(OceanSpectrum.Alpha / 4));
+        // Street lights come on through civil twilight: off with the sun 3° up, full at 4° down.
+        float sunElevation = MathF.Asin(Math.Clamp(context.SunDirection.Y, -1f, 1f)) * 180 / MathF.PI;
+        float night = Math.Clamp((3f - sunElevation) / 7f, 0f, 1f);
+        p[b + 3] = new Vector4((float)NightLightLuminance * night * context.PreExposure, night, DebugView, 0);
+        // Water optics (linear): water-leaving reflectance of deep clear ocean (π·R_rs at 665/560/490 nm),
+        // diffuse attenuation K_d of Jerlov type I–II water (1/m), sand seabed albedo.
+        p[b + 4] = new Vector4(0.0012f, 0.0065f, 0.018f, 0.30f);
+        p[b + 5] = new Vector4(0.42f, 0.070f, 0.030f, 0);
+        // Land classes: roughness, detail kind (0 grass, 1 soil, 2 canopy, 3 none), detail strength, macro variation.
+        for (int c = 0; c < LandClasses.Count; c++)
+            p[b + 8 + c] = ClassMaterial((LandClass)c);
+    }
+
+    private static Vector4 ClassMaterial(LandClass c) => c switch
+    {
+        LandClass.Tree => new Vector4(0.95f, 2, 0.0f, 0.18f),
+        LandClass.Shrub => new Vector4(0.92f, 0, 0.6f, 0.12f),
+        LandClass.Grass => new Vector4(0.90f, 0, 0.9f, 0.10f),
+        LandClass.Crop => new Vector4(0.90f, 1, 0.8f, 0.12f),
+        LandClass.BuiltUp => new Vector4(0.75f, 1, 0.4f, 0.20f),
+        LandClass.Bare => new Vector4(0.88f, 1, 0.9f, 0.10f),
+        LandClass.SnowIce => new Vector4(0.45f, 3, 0.0f, 0.04f),
+        LandClass.Water => new Vector4(0.08f, 3, 0.0f, 0.0f),
+        LandClass.Wetland => new Vector4(0.35f, 0, 0.6f, 0.10f),
+        LandClass.Mangrove => new Vector4(0.80f, 2, 0.0f, 0.12f),
+        LandClass.Moss => new Vector4(0.90f, 1, 0.7f, 0.08f),
+        _ => new Vector4(0.90f, 0, 0.7f, 0.10f),
+    };
+
+    private static bool SupportsDxt(GraphicsDevice device)
+    {
+        try
+        {
+            using var probe = new Texture2D(device, 4, 4, false, SurfaceFormat.Dxt1);
+            probe.SetData(new byte[8]);
+            return true;
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _stop = true;
+        lock (_jobLock)
+            Monitor.PulseAll(_jobLock);
+        foreach (var worker in _workers)
+            worker.Join(TimeSpan.FromSeconds(2));
+        foreach (var resident in _resident)
+        {
+            foreach (var entry in resident.Values)
+                entry.Texture?.Dispose();
+            resident.Clear();
+        }
+        foreach (var stack in _free)
+        {
+            while (stack.Count > 0)
+                stack.Pop().Dispose();
+        }
+        _dryLand.Dispose();
+        _detailGrass.Dispose();
+        _detailSoil.Dispose();
+        _waves.Dispose();
+    }
+}
