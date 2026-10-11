@@ -1,0 +1,68 @@
+{
+  "id": "p3c",
+  "name": "Lockheed P-3C Orion",
+  "category": "turboprop",
+  "version": "0.1.0",
+  "credits": "CREDITS.md",
+  "model": "model/model.glb",
+  "variables": "variables.json",
+  "animations": "animations.json",
+  "flightModel": "flight_model.json",
+  "lights": "lights.json",
+  // Four power levers (flight range 0 = flight idle .. 1 = take-off; F2 = ground range to max reverse), the four
+  // flap positions of the P-3 flap lever (UP 0 %, MANEUVER 39 %, TAKEOFF/APPROACH 78 %, LAND 100 % [NATOPS]),
+  // no speedbrake, elevator trim in degrees of trimmed elevator (nose up positive, tab-trimmed).
+  "cockpit": {
+    "engines": 4,
+    "flapDetents": ["UP", "MANEUVER", "TO/APP", "LAND"],
+    "speedbrake": false,
+    "trimUnit": "°",
+    "trimRange": [-10, 10],
+    "trimRate": 0.6
+  },
+  "cameras": {
+    "cockpitEye": [-3.3, -0.55, -0.75],
+    "chaseDistance": 50, "tailDistance": 44,
+    "orbitDistance": 55
+  },
+  // Turboprop engine instruments: torque in % of the 4 600 SHP rating (the P-3 torquemeters read SHP), propeller
+  // rpm in %, TIT and fuel flow (P-3 flight engineer panel).
+  "hud": [
+    { "label": "TQ",  "var": "engines.{n}.torque_pct", "format": "0", "unit": "%" },
+    { "label": "SHP", "var": "engines.{n}.shp", "format": "0" },
+    { "label": "RPM", "var": "engines.{n}.prop_rpm_pct", "format": "0.0", "unit": "%" },
+    { "label": "TIT", "var": "engines.{n}.tit_c", "format": "0", "unit": "°C" },
+    { "label": "FF",  "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+  ],
+  // In-air starts: 10 NM final on a 3° path at 140 KCAS with land flaps (1.35 Vs + 5, minimum 130 [NATOPS]); cruise at
+  // FL250 and 224 KCAS ≈ 328 KTAS, the published economical cruise [p3orion.nl].
+  "startConditions": {
+    "approach": { "distanceNm": 10, "glidePathDeg": 3, "kcas": 140 },
+    "cruise": { "altitudeFt": 25000, "kcas": 224 }
+  },
+  // Cockpit set-up per start: take-off flaps 18° (78 %) with the trim set for take-off; land flaps 40° on approach;
+  // clean in cruise. Condition levers RUN, autofeather armed for take-off. Aileron trim for the torque of four
+  // co-rotating propellers, measured hands-off in the model (P3C: 0.25° cruise, 0.5° approach).
+  "startStates": {
+    "runway": {
+      "controls.flaps.lever": 2, "surfaces.flap.L.deg": 18, "surfaces.flap.R.deg": 18, "controls.stab_trim": 0,
+      "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.throttle.3": 0, "controls.throttle.4": 0,
+      "controls.parking_brake": 1, "controls.autofeather": 1
+    },
+    "approach": {
+      "controls.flaps.lever": 3, "surfaces.flap.L.deg": 40, "surfaces.flap.R.deg": 40, "controls.autofeather": 0,
+      "controls.aileron_trim": 0.5
+    },
+    "cruise": {
+      "controls.flaps.lever": 0, "surfaces.flap.L.deg": 0, "surfaces.flap.R.deg": 0, "controls.autofeather": 0,
+      "controls.aileron_trim": 0.25
+    }
+  },
+  "scripts": [
+    "scripts/FlightControls.cs",
+    "scripts/LandingGear.cs",
+    "scripts/ExteriorLights.cs",
+    "scripts/StallWarning.cs",
+    "scripts/TakeoffConfigWarning.cs"
+  ]
+}

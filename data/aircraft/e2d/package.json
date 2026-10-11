@@ -1,0 +1,63 @@
+{
+  "id": "e2d",
+  "name": "Northrop Grumman E-2D Advanced Hawkeye",
+  "category": "turboprop",
+  "version": "0.1.0",
+  "credits": "CREDITS.md",
+  "model": "model/model.glb",
+  "variables": "variables.json",
+  "animations": "animations.json",
+  "flightModel": "flight_model.json",
+  "lights": "lights.json",
+  // Two power levers (flight range 0 = flight idle .. 1 = take-off; F2 = ground range to max reverse), flaps UP /
+  // TAKEOFF / LAND, no speedbrake, elevator trim in degrees of trimmed elevator (nose up positive).
+  "cockpit": {
+    "engines": 2,
+    "flapDetents": ["UP", "TO", "LAND"],
+    "speedbrake": false,
+    "trimUnit": "°",
+    "trimRange": [-10, 10],
+    "trimRate": 0.8
+  },
+  "cameras": {
+    "cockpitEye": [-2.6, -0.45, -0.75],
+    "chaseDistance": 32, "tailDistance": 28,
+    "orbitDistance": 36
+  },
+  "hud": [
+    { "label": "TQ",  "var": "engines.{n}.torque_pct", "format": "0", "unit": "%" },
+    { "label": "SHP", "var": "engines.{n}.shp", "format": "0" },
+    { "label": "RPM", "var": "engines.{n}.prop_rpm_pct", "format": "0.0", "unit": "%" },
+    { "label": "TIT", "var": "engines.{n}.tit_c", "format": "0", "unit": "°C" },
+    { "label": "FF",  "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+  ],
+  // In-air starts: 10 NM final, 3° path, 110 KCAS with land flaps (FAS approach speed 103 kt at a light landing weight);
+  // cruise at FL250 and 205 KCAS ≈ 300 KTAS.
+  "startConditions": {
+    "approach": { "distanceNm": 10, "glidePathDeg": 3, "kcas": 110 },
+    "cruise": { "altitudeFt": 25000, "kcas": 205 }
+  },
+  "startStates": {
+    "runway": {
+      "controls.flaps.lever": 1, "surfaces.flap.L.deg": 20, "surfaces.flap.R.deg": 20, "controls.stab_trim": 0,
+      "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.parking_brake": 1, "controls.autofeather": 1,
+      "controls.wing_fold": 0, "surfaces.wing_fold.deg": 0, "controls.tailhook": 0
+    },
+    "approach": {
+      "controls.flaps.lever": 2, "surfaces.flap.L.deg": 30, "surfaces.flap.R.deg": 30, "controls.autofeather": 0,
+      "controls.tailhook": 1
+    },
+    "cruise": {
+      "controls.flaps.lever": 0, "surfaces.flap.L.deg": 0, "surfaces.flap.R.deg": 0, "controls.autofeather": 0,
+      "controls.tailhook": 0
+    }
+  },
+  "scripts": [
+    "scripts/FlightControls.cs",
+    "scripts/LandingGear.cs",
+    "scripts/MissionSystems.cs",
+    "scripts/ExteriorLights.cs",
+    "scripts/StallWarning.cs",
+    "scripts/TakeoffConfigWarning.cs"
+  ]
+}
