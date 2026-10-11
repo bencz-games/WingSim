@@ -93,12 +93,17 @@ public sealed class AircraftWindCoupling
             Parameters = default;
         }
 
-        Turbulence.Seed = settings.Seed;
-        Turbulence.Step(dt, airVelocity, Parameters, Wingspan, settings.RotationalGusts);
         SmoothWindNed = smooth;
+        if (dt > 0)
+        {
+            // dt = 0 is a probe (trim, derivative extraction): the stochastic and filtered states keep their values
+            // (stepping the Dryden filters with dt = 0 produced NaN).
+            Turbulence.Seed = settings.Seed;
+            Turbulence.Step(dt, airVelocity, Parameters, Wingspan, settings.RotationalGusts);
+            WindShear.Update(smooth, airVelocity, dt);
+        }
         TurbulenceNed = Turbulence.VelocityNed;
         GustRateNed = Turbulence.AngularRateNed;
         TotalWindNed = smooth + TurbulenceNed;
-        WindShear.Update(smooth, airVelocity, dt);
     }
 }

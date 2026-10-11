@@ -156,6 +156,13 @@ public sealed class AircraftFlightModel : IForceModel
     }
 
     /// <summary>
+    /// Mean wind only: the smooth wind (layers, boundary layer, deterministic features) without the stochastic
+    /// Dryden turbulence and rotational gust. Set by the trim solver, which needs repeatable loads to converge
+    /// (a trim is an equilibrium of the mean flow; with turbulence on, each evaluation saw a different gust).
+    /// </summary>
+    public bool MeanWindOnly { get; set; }
+
+    /// <summary>
     /// Samples the weather snapshot at the CG once per step: atmosphere, smooth wind (mean + features),
     /// Dryden turbulence and F-factor. The linear gust goes into <see cref="StepContext.WindNed"/>; the
     /// rotational gust is kept in body axes and subtracted from the angular rate in <see cref="ComputeLoads"/>.
@@ -166,7 +173,14 @@ public sealed class AircraftFlightModel : IForceModel
         var wx = Weather.Synchronize(time);
         _step.Air = wx.Atmosphere.Sample(geo.Height);
         var query = new WindQuery(state.PositionEcef, geo.Height, heightAboveGround, time, _step.NedToEcef);
-        _wind.Update(wx, query, _step.NedToEcef.InverseRotate(state.VelocityEcef), dt);
+        // A trim (MeanWindOnly) must not advance the turbulence: it evaluates the model many times at one instant.
+        _wind.Update(wx, query, _step.NedToEcef.InverseRotate(state.VelocityEcef), MeanWindOnly ? 0 : dt);
+        if (MeanWindOnly)
+        {
+            _step.WindNed = _wind.SmoothWindNed;
+            _gustRateBody = Vec3d.Zero;
+            return;
+        }
         _step.WindNed = _wind.TotalWindNed;
         var bodyToNed = _step.NedToEcef.Conjugate() * state.BodyToEcef;
         _gustRateBody = bodyToNed.InverseRotate(_wind.GustRateNed);
