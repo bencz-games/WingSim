@@ -53,6 +53,26 @@ public class AirportLayoutTests
         Assert.Equal(flood.Masts.Count, AirportLightingGenerator.Generate(layout).Count(l => l.Function == LightFunction.ApronFloodlight));
     }
 
+    private static readonly int[] ExpectedFloodlightOrder = [1, 3, 2, 0];
+
+    [Fact]
+    public void FloodlightsGoLastInTheLocalLightBudget()
+    {
+        // The pavement shades only the lights before the floodlights (it has them per vertex): the order of each
+        // group is kept.
+        var lights = new[]
+        {
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
+        };
+        Span<int> ordered = stackalloc int[4];
+        int lead = WingSim.Engine.Graphics.Lights.LocalLightBudget.FloodlightsLast(lights, [2, 1, 0, 3], ordered);
+        Assert.Equal(2, lead);
+        Assert.Equal(ExpectedFloodlightOrder, ordered.ToArray());
+    }
+
     [Fact]
     public void CurvatureMatchesTheEllipsoid()
     {

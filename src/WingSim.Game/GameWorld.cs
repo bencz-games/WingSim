@@ -127,6 +127,10 @@ public sealed class GameWorld : IDisposable
         }
     }
 
+    /// <summary>Loads the terrain under a position (levels ≤ 10, ≈ 100 m posts) for ground queries away from the airport.</summary>
+    public void EnsureTerrain(GeodeticPosition position) =>
+        Terrain?.PreloadBlocking(position.LatitudeDegrees, position.LongitudeDegrees, 10);
+
     /// <summary>Creates the terrain renderer for the mode (flat: the polar grid; real: the globe).</summary>
     public void CreateRenderers(GraphicsDevice device, Func<string, Effect> loadEffect, Func<string, Texture2D> loadTexture, RenderSpace space)
     {

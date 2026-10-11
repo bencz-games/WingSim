@@ -26,8 +26,9 @@ float3 PlanToRenderPoint(float3 p)
     float4 p4 = float4(p, 1.0);
     return float3(dot(p4, PlanToRenderX), dot(p4, PlanToRenderY), dot(p4, PlanToRenderZ));
 }
-float4 PavementLighting;      // rgb: floodlight radiance per lux (colour · on · PreExposure / π), a: wetness 0 dry … 1 standing water
-#define Wetness PavementLighting.a
+float4 PavementLighting;      // rgb: floodlight radiance per lux (colour · on · PreExposure / π), a: wetness (0 dry … 1 standing water) + 2 × local lights to shade
+#define PavementLocalLights floor(PavementLighting.a * 0.5)
+#define Wetness (PavementLighting.a - 2.0 * PavementLocalLights)
 
 static const float KindRunwayShoulder = 0.0;
 static const float KindTaxiwayShoulder = 1.0;
@@ -420,7 +421,14 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
 
     PavementSurface shape = PavementShape(i, concrete, dist, v);
     float3 diffuseUnit, specular;
-    ShadeGroundSplit(shape.Roughness, TangentToWorld(shape.NormalTs, 1.0), v, shape.Ao, rel, i.Depth.x, diffuseUnit, specular);
+    {
+        // ShadeGroundSplit, evaluating only the local lights before the apron floodlights (lit per vertex here).
+        SurfaceLighting lighting = MakeSurfaceLighting(rel, float3(0, 1, 0), i.Depth.x);
+        lighting.Occlusion = shape.Ao;
+        lighting.LocalLights = PavementLocalLights;
+        float3 envFresnel;
+        ShadeSurface(float3(1, 1, 1), 0.0, shape.Roughness, TangentToWorld(shape.NormalTs, 1.0), v, lighting, diffuseUnit, specular, envFresnel);
+    }
 
     float3 rel2 = i.Rel * Unity;
     float dist2 = length(rel2);

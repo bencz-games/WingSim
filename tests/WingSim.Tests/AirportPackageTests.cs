@@ -60,6 +60,9 @@ public class AirportPackageTests
         Assert.Equal("06", ends[1].Designator);
         Assert.True(ends[1].Arrivals);
         Assert.Empty(layout.Floodlighting.Masts); // unlit aerodrome
+        // The approach start flies the published path: the package's 4° and the 50 ft threshold crossing height.
+        Assert.Equal(4.0, ends[1].GlideSlopeDeg ?? 0, 1e-9);
+        Assert.Equal(15, ends[1].ThresholdCrossingHeight, 1e-9);
     }
 
     [Fact]
