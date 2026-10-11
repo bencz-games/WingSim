@@ -68,6 +68,9 @@ frente cuida de cada lacuna.
 | Albedos calibrados (asfalto, concreto, grama, pintura) | 🟡 → ▶ | LOOK |
 | PBR com texturas, CSM/PCSS, IBL, GTAO, TAA | ✅ | — |
 | Luzes do avião e do aeroporto, noite escotópica | ✅ | ajustar o halo alaranjado do ALS |
+| Estabilidade temporal (sem cintilação ao longe) | ✅ | RQ: p99,9 da diferença entre quadros numa cena estática caiu de 10 para 3 níveis em SBGR 10L (`TemporalStabilityTests`, relatório do `--dump-frames`) |
+| Presets de qualidade e 60 fps | 🟡 | RQ: Low/Medium/High/Ultra no menu; High ≈ 14 ms na pista (GTX 1050 Ti), margem pequena |
+| Verniz da pintura, bloom e ofuscamento, mar de nuvens em FL350 | 🔴 → ▶ | RQ |
 
 ## 5. Mundo
 
