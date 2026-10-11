@@ -24,8 +24,8 @@ colour = args[2] if len(args) > 2 else "texture"
 
 DEFLECTED = {
     "aileron_L_out": 20, "aileron_R_out": -15, "aileron_L_in": 20, "aileron_R_in": -15,  # + = TE down
-    "spoiler_L1": 40, "spoiler_L2": 40, "spoiler_L3": 40, "spoiler_L4": 40,              # + = TE up
-    "spoiler_R1": 40, "spoiler_R2": 40, "spoiler_R3": 40, "spoiler_R4": 40,
+    "spoiler_L1": 40, "spoiler_L2": 40, "spoiler_L3": 40,                                # + = TE up
+    "spoiler_R1": 40, "spoiler_R2": 40, "spoiler_R3": 40,
     "flap_L_in": 30, "flap_L_out": 30, "flap_R_in": 30, "flap_R_out": 30,                # + = TE down
     "elevator_L": -20, "elevator_R": -20,                                                # - = TE up
     "rudder": 25,                                                                        # + = TE right
