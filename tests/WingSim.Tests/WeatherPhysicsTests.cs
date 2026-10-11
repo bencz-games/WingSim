@@ -93,6 +93,19 @@ public class WeatherPhysicsTests
         Assert.Equal(ContrailKind.None, Contrails.Evaluate(-20 + K, 37_600, 1.0).Kind);
     }
 
+    [Fact]
+    public void ScenarioUpperHumidityDrivesContrailPersistence()
+    {
+        foreach (var (rhi, kind) in new[] { (115.0, ContrailKind.Persistent), (60.0, ContrailKind.ShortLived) })
+        {
+            var s = Scenario() with { UpperAirIceHumidityPct = rhi };
+            var air = WeatherScenarioMapper.Build(s, 0).Atmosphere.Sample(35_000 * 0.3048);
+            double iceRh = Moisture.IceRelativeHumidity(air.Temperature, air.RelativeHumidity);
+            Assert.InRange(iceRh, rhi / 100 - 0.05, rhi / 100 + 0.05);
+            Assert.Equal(kind, Contrails.Evaluate(air.Temperature, air.Pressure, iceRh).Kind);
+        }
+    }
+
     // ---- Visibility -----------------------------------------------------------------------------------------
 
     [Fact]

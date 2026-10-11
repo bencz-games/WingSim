@@ -13,7 +13,7 @@ public sealed class AtmosphereRendererSettings
     public int Steps { get; set; } = 10;
 
     /// <summary>March samples when crepuscular rays or rain shafts need the long range.</summary>
-    public int LongSteps { get; set; } = 32;
+    public int LongSteps { get; set; } = 24;
 
     /// <summary>How far the haze shadowing (god rays) is integrated, m.</summary>
     public float GodRayDistance { get; set; } = 30_000;
@@ -34,7 +34,7 @@ public sealed class AtmosphereRendererSettings
     public float PatchTile { get; set; } = 3_000f;
 
     /// <summary>Extinction of a rain shaft under a Cb core, 1/m (heavy shower ≈ 1.5 km visibility).</summary>
-    public float CumulonimbusShaftExtinction { get; set; } = 1.4e-3f;
+    public float CumulonimbusShaftExtinction { get; set; } = 1.0e-3f;
 
     /// <summary>Extinction of a shower under towering cumulus, 1/m.</summary>
     public float ToweringCumulusShaftExtinction { get; set; } = 5e-4f;
@@ -175,7 +175,14 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             shafts = true;
             shaftSigma = type == CloudType.Cumulonimbus ? Settings.CumulonimbusShaftExtinction : Settings.ToweringCumulusShaftExtinction;
         }
-        bool godRays = Clouds is { ShadowValid: true } && Settings.HazeShadowing > 0 && ctx.SunDirection.Y > 0.02f;
+        // Crepuscular rays need gaps: broken or scattered cloud (under an overcast or in clear sky there are none).
+        bool gaps = false;
+        if (Clouds?.Layers is { } layers)
+        {
+            foreach (var l in layers.Volumetric)
+                gaps |= l.Coverage is > 0.12 and < 0.9;
+        }
+        bool godRays = gaps && Clouds is { ShadowValid: true } && Settings.HazeShadowing > 0 && ctx.SunDirection.Y > 0.02f;
         if (!fog && !precip && !shafts && !godRays)
             return;
         _active = true;
@@ -195,7 +202,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         if (medium.Fog is { } f && fog)
         {
             double tile = Settings.PatchTile;
-            var cam = ctx.CameraPosition; // x east, z south
+            var cam = ctx.CameraPosition + (Clouds?.WeatherOrigin ?? default); // x east, z south; continuous across re-anchoring
             double u = (cam.X - f.DriftEast * Time) / tile, v = (-cam.Z - f.DriftNorth * Time) / tile;
             p["FogParams"]?.SetValue(new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness));
             p["FogPatch"]?.SetValue(new Vector4(Frac(u), Frac(v), (float)(1 / tile), f.Kind == FogKind.Mist ? 1 : 0));

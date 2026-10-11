@@ -316,9 +316,11 @@ MarchOut PS_March(VSOut i)
         [branch] if (ShaftLayer.w > 0.5 && h < ShaftShape.w)
         {
             float cover = ShaftCover(p);
-            shaft = smoothstep(0.35, 0.8, cover);
-            // Shafts thin towards the ground (evaporation) and fray at the base.
-            sigmaRain += ShaftShape.z * shaft * lerp(0.55, 1.0, saturate((h - PrecipParams.w) / max(ShaftShape.w - PrecipParams.w, 1.0)));
+            shaft = smoothstep(0.45, 0.9, cover);
+            // Shafts thin towards the ground (evaporation) and blend into the cell's base over ~400 m.
+            float hn = saturate((h - PrecipParams.w) / max(ShaftShape.w - PrecipParams.w, 1.0));
+            float top = 1.0 - 0.6 * smoothstep(ShaftShape.w - 400.0, ShaftShape.w, h);
+            sigmaRain += ShaftShape.z * shaft * lerp(0.55, 1.0, hn) * top;
         }
         float sigmaM = sigmaFog + sigmaRain;
         float sigmaH = FogDensity * exp(-max(h, 0.0) / FogHeight);
@@ -336,7 +338,9 @@ MarchOut PS_March(VSOut i)
             // The sun light the fog above has scattered out of the beam is not lost: in a dense layer it
             // diffuses down as a nearly isotropic radiance (≈ E·sinθ·(1 − T)·0.75/π), what makes fog glow white.
             float3 diffused = SunColor * (vCloud * sunUp * (1.0 - vSun / max(vCloud, 1e-4)) * 0.75 / PI);
-            float3 source = SunColor * (vSun * fogPhase) + diffused + ambient;
+            // Under a cell the sky above is its dark base: grey, a third of the open sky's light.
+            float3 cellAmbient = dot(ambient, float3(0.2126, 0.7152, 0.0722)) * 0.6;
+            float3 source = SunColor * (vSun * fogPhase) + diffused + lerp(ambient, cellAmbient, shaft);
             // Energy-conserving step (Hillaire 2015): ∫ T σ_s S over the step, albedo LightParams.w.
             float w = Tm * LightParams.w * (1.0 - exp(-sigmaM * ds));
             L += source * w;
@@ -457,8 +461,10 @@ float4 PS_Composite(VSOut i) : COLOR0
         float analytic = MediumOpticalDepth(rd, min(d * rayLength, 1e6));
         // A texel that saw farther than this pixel gathered more in-scattered light than this pixel's
         // shorter path can (silhouettes in fog and rain): scale it by the ratio of the two paths' opacity.
-        float scale = d > viewDepth && analytic > 1e-4 ? saturate((1.0 - exp(-odHere)) / max(1.0 - exp(-analytic), 1e-4)) : 1.0;
-        sum += float4(s.rgb * scale, s.a) * w;
+        // Without a closed form (shafts) the share of the path is the best guess.
+        float lenRatio = d > viewDepth ? saturate(viewDepth / max(d, 1e-3)) : 1.0;
+        float scale = d > viewDepth ? (analytic > 1e-4 ? saturate((1.0 - exp(-odHere)) / max(1.0 - exp(-analytic), 1e-4)) : lenRatio) : 1.0;
+        sum += float4(s.rgb * scale, s.a * lenRatio) * w;
         wsum += w;
         odRatio += w * (analytic > 1e-4 ? s.a / analytic : 1.0);
     }

@@ -100,6 +100,9 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private WeatherDirector _weather = null!;
     private AtmosphereRenderer _atmosphere = null!;
     private PrecipitationRenderer _precipitation = null!;
+    private TrailRenderer _trails = null!;
+    private WeatherEffectsDriver? _effects;
+    private AircraftEntity? _effectsAircraft;
     private bool _weatherChanged;
     private ColorCheckerScene? _colorChecker;
     private readonly Stopwatch _benchTimer = new();
@@ -243,6 +246,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             Lights = _frame.Lights,
         };
         _frame.Atmosphere = _atmosphere;
+        _trails = new TrailRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Trails"));
+        _frame.Overlays.Add(_trails);
         _precipitation = new PrecipitationRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Precipitation")) { Lights = _frame.Lights };
         _frame.Overlays.Add(_precipitation);
 
@@ -459,6 +464,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             _airportLights.PlanOrigin = planOrigin;
         if (_clouds is not null)
             _clouds.WeatherOrigin -= new Vec3d(shift.X, 0, shift.Z); // the cloud field stays on the ground
+        _trails?.Shift(shift); // contrails and smoke stay where they were left
         _frame?.InvalidateHistory();
     }
 
@@ -540,6 +546,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _clouds?.Dispose();
         _atmosphere.Dispose();
         _precipitation.Dispose();
+        _trails.Dispose();
         _colorChecker?.Dispose();
         _frame.Profiler?.Dispose();
     }
@@ -597,6 +604,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             _aircraft.Step(_clock.Step);
         _aircraft.Frame(dt);
         UpdateWeather();
+        UpdatePose();
+        UpdateTrails(dt);
 
         UpdateAnchor();
         UpdatePose();
@@ -741,6 +750,13 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                     $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms"));
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
+            if (_effects is { } fx)
+            {
+                var c = fx.Contrail;
+                var medium = _weather.Snapshot.Medium;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Weather: visibility {medium.VisibilityAt(_render.CameraAltitude):0} m at the camera, trail points {_trails.TrailPointCount} vertices {_trails.LastVertexCount}, contrail {c.Kind} (threshold {c.ThresholdTemperature - 273.15:0.0} °C, RHi {c.IceRelativeHumidity * 100:0} %)"));
+            }
             if (_frame.Profiler is { } gpu)
                 Console.WriteLine(gpu.Report());
             if (_gameWorld.Globe is { } terrainStats) // W1
@@ -817,6 +833,25 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                 reports.Append(real.Stations[i].Metar.Raw).Append(" | ");
             Console.WriteLine($"Real weather ({real.Origin}): {reports}{real.Attribution}{(real.Message is null ? "" : "  [" + real.Message + "]")}");
         }
+    }
+
+    /// <summary>Contrails and smoke: emitted from the aircraft's state in the shared weather, then drifted.</summary>
+    private void UpdateTrails(double dt)
+    {
+        if (!ReferenceEquals(_effectsAircraft, _aircraft))
+        {
+            _effects = new WeatherEffectsDriver(_aircraft);
+            _effectsAircraft = _aircraft;
+            _trails.Clear();
+        }
+        var wx = _weather.Snapshot;
+        double altitude = _aircraft.State.Geodetic.Height;
+        var w = wx.Wind.VelocityNed(altitude, Math.Max(altitude - FieldElevation, 0));
+        _trails.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
+        _trails.Time = _clock.Time;
+        _trails.Update((float)dt);
+        if (_viewerPose is null && !_paused)
+            _effects!.Update(_trails, _pose, wx, altitude, _clock.Time);
     }
 
     /// <summary>Advances weather transitions (and the scripted <c>--weather-change</c>) in simulation time.</summary>
