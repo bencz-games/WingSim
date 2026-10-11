@@ -1,0 +1,321 @@
+// Boeing E-3A Sentry (AWACS) flight model — Boeing 707-320B airframe with TF33 engines and the radar rotodome.
+// Positions: metres, body axes (X fwd, Y right, Z down) from the model datum (nose tip, fuselage centre line),
+// measured on model/model.glb (tools/blender/e3a, README table). Sources: USAF E-3 fact sheet [USAF], Boeing
+// D6-58322 "707 Airplane Characteristics for Airport Planning" [D6-58322], NASA CR-4746 (Rudolph, high-lift
+// systems) [CR-4746]. [est] = engineering estimate, [cal] = calibrated against tests/WingSim.Tests/E3aTests.cs.
+{
+  // Wing area 3,050 ft² (707-320B/E-3), span 145 ft 9 in [USAF, D6-58322]. MAC 6.34 m from the model's
+  // trapezoidal planform (root chord 8.79 m on the centre line, tip 2.91 m), LEMAC x = -20.46.
+  "reference": { "wingArea": 283.4, "span": 44.42, "chord": 6.34 },
+
+  "mass": {
+    // Empty 185,000 lb (83,915 kg, published E-3 data) less ~215 kg of unusable fuel carried in the tanks;
+    // zero-fuel weight 205,000 lb (92,986 kg) [USAF] → 9,071 kg of crew (4 flight + 13–19 mission) and equipment.
+    "emptyMass": 83700,
+    "emptyCg": [-21.98, 0, 0.0],        // 24 % MAC [est]; rotodome (≈ 7 t, 8 m aft and 6.7 m above) included
+    // Roskam Part V radii of gyration of four-engine jet transports at OEW plus the rotodome as a point mass [est].
+    "emptyInertia": [3600000, 5700000, 8800000, 300000],
+    "payload": [
+      { "name": "crew_mission", "mass": 9071, "position": [-20.0, 0, 0.3] }
+    ],
+    // 21,000 US gal (79,494 L) [USAF] × 0.80 kg/L (JP-8) = 63.6 t. Split between the 707-320B tanks [est].
+    // Burn order: centre tank first (manifold, all engines), then the mains (own engine), reserves last.
+    "crossfeedVar": "controls.fuel.crossfeed",
+    "tanks": [
+      { "name": "center",   "capacity": 19000, "initial": 0, "unusable": 40, "position": [-21.5, 0, 1.50], "priority": 0,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.ctr"] }, { "engine": 2, "pumps": ["controls.fuel.pump.ctr"] },
+                   { "engine": 3, "pumps": ["controls.fuel.pump.ctr"] }, { "engine": 4, "pumps": ["controls.fuel.pump.ctr"] } ] },
+      { "name": "main1",    "capacity": 7500,  "initial": 7500, "unusable": 25, "position": [-25.5, -13.0, 0.08], "priority": 1,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.main1"], "suction": true } ] },
+      { "name": "main2",    "capacity": 13700, "initial": 11000, "unusable": 25, "position": [-21.6, -6.5, 0.60], "priority": 1,
+        "feeds": [ { "engine": 2, "pumps": ["controls.fuel.pump.main2"], "suction": true } ] },
+      { "name": "main3",    "capacity": 13700, "initial": 11000, "unusable": 25, "position": [-21.6, 6.5, 0.60], "priority": 1,
+        "feeds": [ { "engine": 3, "pumps": ["controls.fuel.pump.main3"], "suction": true } ] },
+      { "name": "main4",    "capacity": 7500,  "initial": 7500, "unusable": 25, "position": [-25.5, 13.0, 0.08], "priority": 1,
+        "feeds": [ { "engine": 4, "pumps": ["controls.fuel.pump.main4"], "suction": true } ] },
+      { "name": "reserve1", "capacity": 1100,  "initial": 1100, "unusable": 20, "position": [-29.0, -18.5, -0.25], "priority": 2,
+        "feeds": [ { "engine": 1 } ] },
+      { "name": "reserve4", "capacity": 1100,  "initial": 1100, "unusable": 20, "position": [-29.0, 18.5, -0.25], "priority": 2,
+        "feeds": [ { "engine": 4 } ] }
+    ]
+  },
+
+  "components": [
+    {
+      "type": "aero.surface",
+      "name": "wing",
+      "mirror": true,
+      "stripLength": 0.8,
+      "oswaldEfficiency": 0.80,
+      "body": { "axisZ": 0.0, "radius": 1.91 },
+      "bodyHalfWidth": 1.91,             // fuselage 3.82 m wide on the model (3.76 m, D6-58322)
+      "airfoil": {
+        // 707 BAC sections, mean thickness ~11 % [est]; clMax [cal] with the Krueger/leading-edge flaps retracted.
+        "liftSlope": 6.0, "zeroLiftAlpha": -1.5, "clMax": 1.18, "clMin": -0.9,
+        "cd0": 0.0085, "cdLift": 0.005, "cm0": -0.06,
+        "thickness": 0.11, "kornFactor": 0.87, "stallWidth": 5.0, "cd90": 1.9,
+        "clMaxMach": [[0.25, 1.0], [0.4, 0.92], [0.55, 0.80], [0.7, 0.64], [0.78, 0.56], [0.85, 0.49], [0.95, 0.40]],
+        "machTuck": 0.35, "transonicLiftLoss": 0.45,
+        "separationLag": 8, "separationDelay": 2, "reattachmentHysteresis": 3, "stallKnee": 0.8
+      },
+      // Planform on the model: leading-edge sweep 37.2° (c/4 ≈ 35° [D6-58322/707]), inboard trailing-edge
+      // extension (707-300 wing root extension and fillet flap [CR-4746]) to the kink at |y| = 10 m.
+      "sections": [
+        { "le": [-13.45, 0.0, 1.42],   "chord": 12.3, "incidence": 2.0 },
+        { "le": [-14.97, 2.0, 1.15],   "chord": 10.71, "incidence": 2.0 },
+        { "le": [-21.04, 10.0, 0.26],  "chord": 6.15, "incidence": 0.5 },
+        { "le": [-30.30, 22.21, -0.40], "chord": 2.91, "incidence": -1.5 }
+      ],
+      "devices": [
+        // Krueger / leading-edge flaps across the span ([CR-4746]: three inboard Kruegers, five mid-span and
+        // outboard devices on the 707-320); the model has three panels per side. CLmax increment [est, cal].
+        { "kind": "slat", "from": 4.74, "to": 21.85, "var": "surfaces.krueger.{side}.pct", "clMax": 0.45 },
+        // Fixed-vane/main double-slotted flaps, 0–50° [CR-4746]; equivalent deflection per flap degree [est, cal].
+        { "kind": "flap", "from": 1.95, "to": 9.10, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.12,
+          "maxDeflection": 50, "deflectionSchedule": [[0, 0], [10, 8], [14, 11], [20, 16], [25, 19], [30, 22], [40, 27], [50, 32]] },
+        { "kind": "flap", "from": 11.06, "to": 15.05, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.30, "fowlerExtension": 0.12,
+          "maxDeflection": 50, "deflectionSchedule": [[0, 0], [10, 8], [14, 11], [20, 16], [25, 19], [30, 22], [40, 27], [50, 32]] },
+        // High-speed aileron in the thrust gate between the flaps, low-speed outboard aileron (locked out flaps up).
+        { "kind": "plain", "from": 9.10, "to": 11.06, "var": "surfaces.aileron.{side}.in.deg", "chordFraction": 0.24 },
+        { "kind": "plain", "from": 15.05, "to": 20.66, "var": "surfaces.aileron.{side}.out.deg", "chordFraction": 0.27,
+          "elasticEffectiveness": { "dynamicPressure": 10000, "ratio": 0.6 } },
+        { "kind": "spoiler", "from": 11.49, "to": 14.80, "var": "surfaces.spoiler.{side}1.deg" },
+        { "kind": "spoiler", "from": 4.23, "to": 7.56, "var": "surfaces.spoiler.{side}2.deg" }
+      ]
+    },
+    {
+      "type": "aero.surface",
+      "name": "stabilizer",
+      "mirror": true,
+      "stripLength": 0.7,
+      "oswaldEfficiency": 0.8,
+      "dynamicPressureRatio": 0.88,
+      "elasticEffectiveness": { "dynamicPressure": 10000, "ratio": 0.85 },
+      "airfoil": {
+        "liftSlope": 6.0, "zeroLiftAlpha": 0, "clMax": 1.1, "clMin": -1.1,
+        "cd0": 0.0070, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 4.0
+      },
+      // Span 13.94 m [D6-58322] (model 14.6 m); rigging incidence +4.0° [est, cal] as on the KC-135R package.
+      "sections": [
+        { "le": [-39.37, 1.0, -1.24], "chord": 5.17, "incidence": 4.0 },
+        { "le": [-44.44, 7.2, -1.84], "chord": 2.13, "incidence": 4.0 }
+      ],
+      "devices": [
+        { "kind": "incidence", "from": 0, "to": 8, "var": "surfaces.stabilizer.deg" },
+        { "kind": "plain", "from": 1.0, "to": 7.2, "var": "surfaces.elevator.{side}.deg", "chordFraction": 0.36 }
+      ],
+      "downwash": { "source": "wing", "factor": 0.85, "groundImageFactor": 0.5 }
+    },
+    {
+      "type": "aero.surface",
+      "name": "fin",
+      "orientation": "vertical",
+      "stripLength": 0.7,
+      "aspectRatio": 2.6,
+      "body": { "axisZ": -0.6, "radius": 1.2 },
+      "airfoil": {
+        "liftSlope": 6.0, "zeroLiftAlpha": 0, "clMax": 1.1, "clMin": -1.1,
+        "cd0": 0.0070, "cdLift": 0.004, "cm0": 0, "thickness": 0.10, "kornFactor": 0.87, "stallWidth": 5.0
+      },
+      "sections": [
+        { "le": [-37.78, 0, -3.0], "chord": 5.77 },
+        { "le": [-42.40, 0, -9.0], "chord": 2.43 }
+      ],
+      "devices": [
+        { "kind": "plain", "from": 3.0, "to": 8.0, "var": "surfaces.rudder.deg", "chordFraction": 0.38 }
+      ]
+    },
+    // Rotodome: 30 ft (9.14 m) disc, 6 ft (1.83 m) thick [USAF], centre 6.66 m above the datum on two struts.
+    // A thick, very low aspect ratio lifting disc (AR = 4/π ≈ 1.27); cd0 includes the two struts [est]. Set at
+    // -2° to the fuselage datum [est] so it carries little lift (and induced drag) at the on-station attitude.
+    {
+      "type": "aero.surface",
+      "name": "rotodome",
+      "mirror": true,
+      "stripLength": 0.5,
+      "oswaldEfficiency": 0.7,
+      "aspectRatio": 1.27,
+      "dynamicPressureRatio": 0.95,
+      "airfoil": {
+        "liftSlope": 5.5, "zeroLiftAlpha": 0, "clMax": 0.9, "clMin": -0.9,
+        "cd0": 0.012, "cdLift": 0.01, "cm0": 0, "thickness": 0.20, "kornFactor": 0.85, "stallWidth": 8.0
+      },
+      "sections": [
+        { "le": [-25.79, 0.0, -6.66], "chord": 9.14, "incidence": -2.0 },
+        { "le": [-26.53, 2.5, -6.66], "chord": 7.65, "incidence": -2.0 },
+        { "le": [-28.15, 4.0, -6.66], "chord": 4.42, "incidence": -2.0 },
+        { "le": [-29.57, 4.5, -6.66], "chord": 1.59, "incidence": -2.0 }
+      ],
+      "devices": []
+    },
+
+    { "type": "aero.body", "name": "fuselage", "nose": [0, 0, 0], "axis": [1, 0, 0], "length": 45.0, "diameter": 3.85,
+      "axialDrag": 0.10, "munkFactor": 0.55,   // antennas, refuelling receptacle, strut fairings [est]
+      "crossflowDrag": 0.8 },
+    // TF33 long-duct nacelles (inlet → exhaust 6.9 m on the model).
+    { "type": "aero.body", "name": "nacelles_in", "mirror": true, "nose": [-16.66, 10.0, 1.76], "axis": [1, 0, 0],
+      "length": 6.9, "diameter": 1.90, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3,
+      "normalForceSlope": 2.5, "normalForceStation": 0.0, "normalForceCarryOver": 1.0 },
+    { "type": "aero.body", "name": "nacelles_out", "mirror": true, "nose": [-21.41, 15.8, 1.25], "axis": [1, 0, 0],
+      "length": 6.7, "diameter": 1.90, "axialDrag": 0.05, "crossflowDrag": 0.8, "munkFactor": 0.3,
+      "normalForceSlope": 2.5, "normalForceStation": 0.0, "normalForceCarryOver": 1.0 },
+
+    // Pratt & Whitney TF33-PW-100A (military JT3D-3B class, bypass ratio ≈ 1.4): 21,000 lbf (93.4 kN)
+    // (USAF fact sheet: 20,500 lbf). Rotor speeds 100 % N1 6,800 rpm / N2 9,800 rpm [est, JT3D class]; SL static
+    // TSFC 0.52 and cruise ≈ 0.78 lb/lbf/h [est, JT3D-3B class]; a low-bypass thrust lapse (less Mach lapse than a
+    // high-bypass fan) [est]; hydromechanical control, idle → 95 % ≈ 8 s [est]; fan and turbine thrust
+    // reversers [est] at ~35 % reverse efficiency. EGT model and limits [est].
+    { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-28.1, -15.8, 1.25], "direction": [1, 0, 0],
+      "ratedThrust": 93400, "n1Rpm100": 6800, "n2Rpm100": 9800,
+      "idleN1": 24, "flightIdleN1": 27, "approachIdleN1": 32, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 25, "groundIdleDelay": 4,
+      "spoolAccelMax": 26, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.7, "spoolDecelMax": 12, "spoolDecelTau": 1.5,
+      "densityExponent": 0.92, "machLinear": 0.55, "machQuadratic": 0.45, "tsfcBase": 0.52, "tsfcMach": 0.40,
+      "idleFuelFlow": 450, "spoolInertia": 45, "reverserEfficiency": 0.35, "reverserMaxN1": 85,
+      "egtBase": 140, "egtPerN1": 3.9, "egtStartPeak": 200, "egtStartLimit": 535, "egtTakeoffLimit": 590, "egtContinuousLimit": 550,
+      "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1",
+      "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.fuel_control",
+      "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
+    { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-23.5, -10.0, 1.76], "direction": [1, 0, 0],
+      "ratedThrust": 93400, "n1Rpm100": 6800, "n2Rpm100": 9800,
+      "idleN1": 24, "flightIdleN1": 27, "approachIdleN1": 32, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 25, "groundIdleDelay": 4,
+      "spoolAccelMax": 26, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.7, "spoolDecelMax": 12, "spoolDecelTau": 1.5,
+      "densityExponent": 0.92, "machLinear": 0.55, "machQuadratic": 0.45, "tsfcBase": 0.52, "tsfcMach": 0.40,
+      "idleFuelFlow": 450, "spoolInertia": 45, "reverserEfficiency": 0.35, "reverserMaxN1": 85,
+      "egtBase": 140, "egtPerN1": 3.9, "egtStartPeak": 200, "egtStartLimit": 535, "egtTakeoffLimit": 590, "egtContinuousLimit": 550,
+      "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2",
+      "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.fuel_control",
+      "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
+    { "type": "propulsion.turbofan", "name": "engine3", "index": 3, "position": [-23.5, 10.0, 1.76], "direction": [1, 0, 0],
+      "ratedThrust": 93400, "n1Rpm100": 6800, "n2Rpm100": 9800,
+      "idleN1": 24, "flightIdleN1": 27, "approachIdleN1": 32, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 25, "groundIdleDelay": 4,
+      "spoolAccelMax": 26, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.7, "spoolDecelMax": 12, "spoolDecelTau": 1.5,
+      "densityExponent": 0.92, "machLinear": 0.55, "machQuadratic": 0.45, "tsfcBase": 0.52, "tsfcMach": 0.40,
+      "idleFuelFlow": 450, "spoolInertia": 45, "reverserEfficiency": 0.35, "reverserMaxN1": 85,
+      "egtBase": 140, "egtPerN1": 3.9, "egtStartPeak": 200, "egtStartLimit": 535, "egtTakeoffLimit": 590, "egtContinuousLimit": 550,
+      "throttleVar": "controls.throttle.3", "reverserVar": "controls.reverser.3",
+      "startSwitchVar": "controls.engine.3.start_switch", "fuelControlVar": "controls.engine.3.fuel_control",
+      "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
+    { "type": "propulsion.turbofan", "name": "engine4", "index": 4, "position": [-28.1, 15.8, 1.25], "direction": [1, 0, 0],
+      "ratedThrust": 93400, "n1Rpm100": 6800, "n2Rpm100": 9800,
+      "idleN1": 24, "flightIdleN1": 27, "approachIdleN1": 32, "idleN1PerTenKm": 8, "maxN1": 101,
+      "approachIdleFlapDeg": 25, "groundIdleDelay": 4,
+      "spoolAccelMax": 26, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.7, "spoolDecelMax": 12, "spoolDecelTau": 1.5,
+      "densityExponent": 0.92, "machLinear": 0.55, "machQuadratic": 0.45, "tsfcBase": 0.52, "tsfcMach": 0.40,
+      "idleFuelFlow": 450, "spoolInertia": 45, "reverserEfficiency": 0.35, "reverserMaxN1": 85,
+      "egtBase": 140, "egtPerN1": 3.9, "egtStartPeak": 200, "egtStartLimit": 535, "egtTakeoffLimit": 590, "egtContinuousLimit": 550,
+      "throttleVar": "controls.throttle.4", "reverserVar": "controls.reverser.4",
+      "startSwitchVar": "controls.engine.4.start_switch", "fuelControlVar": "controls.engine.4.fuel_control",
+      "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
+
+    // ---- Landing gear --------------------------------------------------------------------------------
+    // Model geometry: nose wheels x = -5.29 (±0.256 m), main four-wheel bogies x = -23.29 (wheels ±0.40 m),
+    // wheelbase 18.00 m (707-320B: 17.98 m [D6-58322]), track 6.53 m (707-320B: 6.73 m [D6-58322]).
+    // Tyre radius main 0.60 m, nose 0.452 m (model). Contact = model tyre bottom + 0.05 m modelCompression.
+    // Oleo sizing [est]: main static stroke ≈ 0.33 m at 132 t, ≈ 0.36 m at MTOW, ≈ 0.24 m at ZFW.
+    { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-5.292, 0, 3.443],
+      "stroke": 0.45, "gasLength": 0.55, "extendedForce": 44000, "polytropicExponent": 1.2,
+      "dampingCompression": 60000, "dampingRebound": 150000, "dampingLinear": 30000,
+      "modelCompression": 0.05, "unsprungMass": 170,
+      "wheels": [ { "y": -0.256 }, { "y": 0.256 } ],
+      "tyre": { "radius": 0.452, "rollingRadius": 0.44, "verticalStiffness": 1.3e6, "rimDeflection": 0.11,
+                "pressurePsi": 150, "inertia": 8, "relaxationLongitudinal": 0.25, "relaxationLateral": 0.4,
+                "bearingTorque": 30 },
+      "tillerVar": "controls.tiller", "pedalVar": "controls.yaw", "tillerAngle": 60, "pedalAngle": 7, "steeringRate": 20,
+      "dragArea": 0.5, "retractionTorque": 450, "limitLoad": 380000, "sideUltimateLoad": 280000 },
+    { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-23.29, -3.27, 3.44],
+      "stroke": 0.50, "gasLength": 0.58, "extendedForce": 240000, "polytropicExponent": 1.1,
+      "dampingCompression": 120000, "dampingRebound": 500000, "dampingLinear": 45000,
+      "modelCompression": 0.05, "unsprungMass": 1200,
+      "wheels": [ { "y": -0.40 }, { "y": -0.40 }, { "y": 0.40 }, { "y": 0.40 } ],
+      "tyre": { "radius": 0.60, "rollingRadius": 0.575, "verticalStiffness": 2.2e6, "rimDeflection": 0.19,
+                "pressurePsi": 180, "inertia": 40 },
+      "brake": { "maxTorque": 45000, "heatSinkMass": 65 },
+      "antiSkid": { "targetSlip": 0.12 },
+      "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake",
+      "dragArea": 1.7, "retractionTorque": 3800, "limitLoad": 1100000, "sideUltimateLoad": 880000 },
+    { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-23.29, 3.27, 3.44],
+      "stroke": 0.50, "gasLength": 0.58, "extendedForce": 240000, "polytropicExponent": 1.1,
+      "dampingCompression": 120000, "dampingRebound": 500000, "dampingLinear": 45000,
+      "modelCompression": 0.05, "unsprungMass": 1200,
+      "wheels": [ { "y": -0.40 }, { "y": -0.40 }, { "y": 0.40 }, { "y": 0.40 } ],
+      "tyre": { "radius": 0.60, "rollingRadius": 0.575, "verticalStiffness": 2.2e6, "rimDeflection": 0.19,
+                "pressurePsi": 180, "inertia": 40 },
+      "brake": { "maxTorque": 45000, "heatSinkMass": 65 },
+      "antiSkid": { "targetSlip": 0.12 },
+      "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake",
+      "dragArea": 1.7, "retractionTorque": 3800, "limitLoad": 1100000, "sideUltimateLoad": 880000 },
+
+    {
+      "type": "contact.points",
+      "name": "airframe",
+      // MTOW 325,000 lb [USAF]; design landing mass [est] 112 t (247,000 lb, 707-320B MLW [D6-58322]).
+      "touchdown": { "mainGear": ["gear.main.L", "gear.main.R"], "referencePoint": [-23.29, 0, 3.44],
+                     "designLandingMass": 112000, "designTakeoffMass": 147418, "hardLandingLoadFactor": 2.0 },
+      // Belly point at x = -31.48 limits the rotation to ≈ 8.5° with the struts extended (tail cone ≈ 10.8°).
+      "points": [
+        { "name": "belly_aft",   "position": [-31.48, 0, 2.16],    "damageSpeed": 0.2, "crashSpeed": 6 },
+        { "name": "tail",        "position": [-40.0, 0, 0.20],     "damageSpeed": 0.2, "crashSpeed": 6 },
+        { "name": "nose",        "position": [-1.0, 0, 1.25],      "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_fwd",   "position": [-8.0, 0, 2.24],      "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_ant",   "position": [-17.35, 0, 2.62],    "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "fairing",     "position": [-25.0, 0, 2.30],     "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "nacelle_1",   "position": [-23.0, -15.8, 2.09], "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "nacelle_2",   "position": [-18.5, -10.0, 2.60], "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "nacelle_3",   "position": [-18.5, 10.0, 2.60],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "nacelle_4",   "position": [-23.0, 15.8, 2.09],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "wingtip_L",   "position": [-31.0, -22.3, -0.25], "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "wingtip_R",   "position": [-31.0, 22.3, -0.25],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "stab_tip_L",  "position": [-45.5, -7.25, -1.84], "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "stab_tip_R",  "position": [-45.5, 7.25, -1.84],  "damageSpeed": 0.2, "crashSpeed": 5 }
+      ]
+    },
+
+    // Flexible wing: 10 elements = bones wing_X_01..10 of the model rig (|y| 1.95 → 21.90 m). Structural numbers
+    // [est], scaled like the KC-135R package to the larger 707-320B wing: EI = 1.4e9·t^3.5, GJ = 9.0e8·t^4,
+    // dry mass 700·t^1.6 kg/m, t = local chord / side-of-body chord. TF33 + nacelle, reverser and pylon ≈ 3.5 t.
+    {
+      "type": "structure.beam",
+      "name": "wing",
+      "surface": "wing",
+      "variables": "structure.wing",
+      "mirror": true,
+      "elasticAxisRoot": [-18.537, 1.95, 1.144],
+      "elasticAxisTip": [-31.62, 21.90, -0.40],
+      "chords": [10.74, 9.63, 8.49, 7.36, 6.19, 5.66, 5.13, 4.60, 4.07, 3.54, 3.00],
+      "bendingStiffness": [1.16e9, 7.7e8, 4.8e8, 2.8e8, 1.74e8, 1.26e8, 8.8e7, 5.8e7, 3.7e7, 2.2e7],
+      "torsionStiffness": [7.3e8, 4.5e8, 2.7e8, 1.43e8, 8.3e7, 5.7e7, 3.8e7, 2.4e7, 1.4e7, 7.7e6],
+      "massPerLength":    [643, 533, 431, 335, 270, 232, 197, 163, 133, 104],
+      "torsionGyrationRatio": 0.25,
+      "aerodynamicCentreOffset": 0.15,
+      "pitchingMoment": -0.06,
+      "pointMasses": [
+        { "name": "engine_in",  "mass": 3500, "position": [-20.5, 10.0, 1.90], "pitchInertia": 3500 },
+        { "name": "engine_out", "mass": 3500, "position": [-25.0, 15.8, 1.40], "pitchInertia": 3500 },
+        { "name": "main_gear", "mass": 1800, "position": [-23.28, 3.26, 1.50], "loadVar": "gear.main.{side}.load_n", "referenceLoad": 600000 }
+      ],
+      "fuel": [
+        { "left": "main2", "right": "main3",       "distribution": [700, 620, 540, 460, 0, 0, 0, 0, 0, 0] },
+        { "left": "main1", "right": "main4",       "distribution": [0, 0, 0, 0, 380, 330, 290, 250, 0, 0] },
+        { "left": "reserve1", "right": "reserve4", "distribution": [0, 0, 0, 0, 0, 0, 0, 0, 180, 140] }
+      ],
+      "modes": 6,
+      "structuralDamping": 0.02,
+      "aeroDampingLiftSlope": 2.0,
+      "limitLoadFactor": 2.5,
+      // Ground (2.0 g taxi, 14 CFR 25.491) negative case carried by the factor, as in the KC-135R package [est].
+      "negativeLimitLoadFactor": -4.0,
+      "ultimateFactor": 1.5,
+      "limitCases": [
+        { "name": "MTOW, wing tanks full", "mass": 147418, "wingFuel": 22300 },
+        { "name": "ZFW, wing tanks empty", "mass": 92986, "wingFuel": 0 }
+      ]
+    }
+  ]
+}

@@ -10,8 +10,12 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   https://sketchfab.com/3d-models/boeing-kc-46a-pegasus-e6520680689c47f58e1c742b3bb11150
 - Boeing KC-135R Stratotanker 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/boeing-kc-135r-stratotanker-86f1e11310e546db9bf323fa1a62f069
+  (modified: re-scaled, wing span corrected, split into animated parts incl. the refuelling boom, rigged for
+  wing flex; `data/aircraft/kc135r`).
 - Boeing E-3A Sentry AWACS 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/boeing-e-3a-sentry-awacs-ea83f2a9677d42dab9b3f53eddd3562e
+  (modified: re-oriented, re-scaled, rotodome and gear legs re-proportioned, split into animated parts incl.
+  the rotating rotodome, rigged for wing flex; `data/aircraft/e3a`).
 - Grumman E-2D Advanced Hawkeye 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/grumman-e-2d-advanced-hawkeye-0082cf8f15044cfd80ebd4e11b96789d
 - Lockheed P-3 Orion (VP-11) 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
