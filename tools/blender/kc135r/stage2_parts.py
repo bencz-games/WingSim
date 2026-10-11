@@ -16,7 +16,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config as C  # noqa: E402
-from common import cutting, hinges, scene  # noqa: E402
+from common import cutting, hinges, planform, scene  # noqa: E402
 from common.islands import Box, Capsule, Index, Slab, mirror_name  # noqa: E402
 
 V = mathutils.Vector
@@ -241,6 +241,31 @@ for e in C.ENGINES:
         parts[f"fan_{num}"]["wingsim_positive"] = "spin"
         nmn, _ = scene.object_bounds(parts[f"engine_{num}"])
         scene.set_frame(parts[f"engine_{num}"], (ax_x, nmn.y, e["axis_z"]), (0, -1, 0))
+
+# ----------------------------------------------------------------------------------------------
+# 5b. Span correction (config.SPAN_FACTOR, common/planform.py): wing structure stretched along the span
+#     from the side of body, engines + pylons and main gear moved rigidly with their attachment point.
+# ----------------------------------------------------------------------------------------------
+x0, k = C.SIDE_OF_BODY, C.SPAN_FACTOR
+rigid = []
+for e in C.ENGINES:
+    for num, sx in ((e["number"], 1), (e["mirror"], -1)):
+        group = [parts[f"engine_{num}"], parts[f"fan_{num}"]]
+        rigid.append((group, planform.rigid_displacement((e["axis_x"] * sx, 0.0, 0.0), x0, k)))
+for g in C.GEAR:
+    for gid, sx in ((g["id"], 1), (g["mirror"], -1)):
+        if gid is None or not gid.startswith("main"):
+            continue
+        group = [o for n, o in parts.items()
+                 if n in (f"gear_{gid}", f"strut_lower_{gid}", f"door_leg_{gid[-1]}") or n.startswith(f"wheel_{gid}_")]
+        pivot = V(g["pivot"]) if sx > 0 else mx(g["pivot"])
+        rigid.append((group, planform.rigid_displacement(pivot, x0, k)))
+rigid_names = {o.name for objs, _ in rigid for o in objs}
+# Wing structure only (the tailplane keeps its modelled span); the fuselage carries a few wing-root fairing
+# and leading-edge pieces outboard of the side of body, which must follow the wing.
+stretched = [o for n, o in parts.items() if n not in rigid_names and o.type == 'MESH'
+             and n.startswith(("wing_", "flap_", "aileron_", "spoiler_", "door_gear_", "fuselage"))]
+planform.stretch_span(stretched, x0, k, rigid)
 
 # ----------------------------------------------------------------------------------------------
 # 6. Hierarchy.
