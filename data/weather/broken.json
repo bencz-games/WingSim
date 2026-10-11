@@ -1,0 +1,62 @@
+{
+  "name": "Broken",
+  "description": "Broken stratocumulus deck with altostratus above.",
+  "icon": "broken",
+  "order": 40,
+  "scenario": {
+    "surfaceTemperatureC": 16,
+    "dewPointC": 10,
+    "qnhHpa": 1009,
+    "surfaceWind": {
+      "fromDirectionDeg": 210,
+      "speedKt": 11,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 220,
+        "speedKt": 18
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 240,
+        "speedKt": 30
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 250,
+        "speedKt": 50
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 260,
+        "speedKt": 70
+      }
+    ],
+    "turbulence": "Light",
+    "clouds": [
+      {
+        "type": "Stratocumulus",
+        "coverageOktas": 6,
+        "baseFtAgl": 2500,
+        "topFtAgl": 4500
+      },
+      {
+        "type": "Altostratus",
+        "coverageOktas": 4,
+        "baseFtAgl": 12000,
+        "topFtAgl": 14000
+      }
+    ],
+    "visibilityM": 15000,
+    "fog": null,
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}

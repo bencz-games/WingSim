@@ -12,6 +12,16 @@ public sealed class PackageManifest
     public string Category { get; set; } = "";
 
     public string Version { get; set; } = "0.0.0";
+
+    /// <summary>Airframe manufacturer shown in the aircraft selection (optional).</summary>
+    public string? Manufacturer { get; set; }
+
+    /// <summary>One or two sentences for the aircraft selection (optional).</summary>
+    public string? Description { get; set; }
+
+    /// <summary>Selection thumbnail (PNG/JPEG, 16:9) relative to the package (optional).</summary>
+    public string? Thumbnail { get; set; }
+
     public string Credits { get; set; } = "CREDITS.md";
     public string Model { get; set; } = "model/model.glb";
     public string Variables { get; set; } = "variables.json";

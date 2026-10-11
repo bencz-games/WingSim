@@ -17,11 +17,10 @@ namespace WingSim.Game;
 /// renderer, for <c>--terrain real</c> (the streamed globe, default) or <c>--terrain flat</c> (R3's flat
 /// airfield on the ellipsoid, as before).
 /// <para>
-/// Until workstream W3 brings real airports, the synthetic aerodrome sits on the real coordinates of
-/// São Paulo/Guarulhos runway 10L/28R (OurAirports: threshold 23.434059° S 46.482548° W, 074° true,
-/// 3 700 m), its field elevation the mean terrain height along the runway, and the terrain is flattened
-/// under it (<see cref="LayoutAirportSurfaces"/>); so the airport sits in the real Tietê basin lowlands,
-/// with the Serra da Cantareira to the west and the Serra do Mar escarpment to the south-east.
+/// The airport comes from the airport catalogue (<see cref="IAirportCatalog"/>): until workstream W3 brings the
+/// OurAirports database, that is the synthetic aerodrome on the real coordinates of São Paulo/Guarulhos runway
+/// 10L/28R (<see cref="SyntheticAirportCatalog"/>), so it sits in the real Tietê basin lowlands with the Serra da
+/// Cantareira to the west and the Serra do Mar escarpment to the south-east.
 /// </para>
 /// <para>
 /// Re-anchoring: the render frame (ENU of an anchor) stays on the airport while the aircraft is within
@@ -32,13 +31,6 @@ namespace WingSim.Game;
 /// </summary>
 public sealed class GameWorld : IDisposable
 {
-    /// <summary>SBGR runway 10L threshold, true heading and length (OurAirports, public domain).</summary>
-    public static readonly GeodeticPosition SbgrThreshold = GeodeticPosition.FromDegrees(-23.434059, -46.482548, 0);
-    public const double SbgrHeadingDeg = 74.0, SbgrLengthM = 3700, SbgrWidthM = 45;
-
-    /// <summary>Field elevation used when no terrain is available: SBGR 2 445 ft MSL + EGM2008 N (−3.15 m).</summary>
-    public const double FallbackFieldElevation = 742.1;
-
     public const double AirportAnchorRadius = 25_000, ReanchorDistance = 20_000;
 
     private GlobeTerrainRenderer? _globe;
@@ -67,20 +59,27 @@ public sealed class GameWorld : IDisposable
     public LayoutAirportSurfaces? Surfaces { get; }
     public GlobeTerrainRenderer? Globe => _globe;
 
-    /// <summary>Builds the world; <paramref name="preloadAt"/> are extra places whose tiles load before the first frame.</summary>
-    public static GameWorld Create(CommandLineOptions options, IReadOnlyList<GeodeticPosition> preloadAt, Action<string> log)
+    /// <summary>
+    /// Builds the world of <paramref name="airport"/> from its catalog runways (<see cref="IAirportCatalog"/>);
+    /// <paramref name="preloadAt"/> are extra places whose tiles load before the first frame. On real terrain the
+    /// field elevation is the mean terrain along the longest runway (cut and fill balance) and the terrain is
+    /// flattened under the layout; on flat terrain it is the catalog elevation.
+    /// </summary>
+    public static GameWorld Create(CommandLineOptions options, AirportInfo airport, IReadOnlyList<RunwayEndInfo> runwayEnds,
+        IReadOnlyList<GeodeticPosition> preloadAt, Action<string> log)
     {
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(airport);
         ArgumentNullException.ThrowIfNull(preloadAt);
-        double heading = SbgrHeadingDeg * MathUtil.DegToRad;
+        ArgumentNullException.ThrowIfNull(log);
+        var physical = AirportWorldFactory.PhysicalRunways(runwayEnds, airport.Elevation);
+        if (physical.Count == 0)
+            throw new ArgumentException($"{airport.Ident} has no runways.", nameof(runwayEnds));
+        var main = physical.MaxBy(r => r.Length)!;
         if (!options.RealTerrain)
         {
-            var reference = SbgrThreshold;
-            var flat = new FlatAirportWorld(reference, FallbackFieldElevation);
-            var flatRunway = new Runway(RunwayEnd.DesignatorFor(heading), reference with { Height = FallbackFieldElevation }, heading, SbgrLengthM, SbgrWidthM);
-            flat.AddRunway(flatRunway);
-            flat.Layout = AirportLayout.Synthesize(reference, FallbackFieldElevation, flatRunway);
-            return new GameWorld(false, flatRunway, flat.Layout, flat, null, null);
+            var (flat, flatLayout) = AirportWorldFactory.Build(airport, runwayEnds);
+            return new GameWorld(false, AirportWorldFactory.ToRunway(MainEnd(runwayEnds, main), airport.Elevation), flatLayout, flat, null, null);
         }
 
         var settings = new TerrainSettings
@@ -92,16 +91,17 @@ public sealed class GameWorld : IDisposable
         var builder = settings.Offline ? null : new TerrainTileBuilder(settings.DataDirectory);
         var cache = new TerrainTileCache(new TerrainTileStore(settings.DataDirectory, builder), settings, log: log);
 
-        // Field elevation: the mean terrain along the runway centre line (cut and fill balance).
-        cache.PreloadBlocking(SbgrThreshold.LatitudeDegrees, SbgrThreshold.LongitudeDegrees, settings.MaxLevel);
+        // Field elevation: the mean terrain along the main runway's centre line (cut and fill balance).
+        var threshold = main.Threshold;
+        cache.PreloadBlocking(threshold.LatitudeDegrees, threshold.LongitudeDegrees, settings.MaxLevel);
         var plain = new GlobalWorld(cache);
         double sum = 0;
         int count = 0;
-        var frame = new LocalTangentFrame(SbgrThreshold);
+        var frame = new LocalTangentFrame(threshold with { Height = 0 });
         for (int k = 0; k <= 20; k++)
         {
-            double along = SbgrLengthM * k / 20;
-            var p = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Vec3d(Math.Sin(heading) * along, Math.Cos(heading) * along, 0)));
+            double along = main.Length * k / 20;
+            var p = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Vec3d(Math.Sin(main.Heading) * along, Math.Cos(main.Heading) * along, 0)));
             var tile = cache.Finest(p.LatitudeDegrees, p.LongitudeDegrees);
             if (tile is { IsPlaceholder: false })
             {
@@ -109,17 +109,27 @@ public sealed class GameWorld : IDisposable
                 count++;
             }
         }
-        double field = count > 0 ? sum / count : FallbackFieldElevation;
-        log(string.Create(CultureInfo.InvariantCulture, $"Airport: SBGR 10L site, field elevation {field:0.0} m (WGS-84){(count == 0 ? " (no terrain data: fallback)" : "")}"));
+        double field = count > 0 ? sum / count : airport.Elevation;
+        log(string.Create(CultureInfo.InvariantCulture,
+            $"Airport: {airport.Ident}, field elevation {field:0.0} m (WGS-84){(count == 0 ? " (no terrain data: catalog elevation)" : "")}"));
 
-        var threshold = SbgrThreshold with { Height = field };
-        var runway = new Runway(RunwayEnd.DesignatorFor(heading), threshold, heading, SbgrLengthM, SbgrWidthM);
-        var layout = AirportLayout.Synthesize(SbgrThreshold, field, runway);
+        var located = airport with { Reference = airport.Reference with { Height = field } };
+        var (_, layout) = AirportWorldFactory.Build(located, runwayEnds);
         var surfaces = new LayoutAirportSurfaces(layout);
         cache.Flattening = surfaces;
         foreach (var place in preloadAt)
             cache.PreloadBlocking(place.LatitudeDegrees, place.LongitudeDegrees, settings.MaxLevel);
-        return new GameWorld(true, runway, layout, new GlobalWorld(cache, surfaces), cache, surfaces);
+        return new GameWorld(true, AirportWorldFactory.ToRunway(MainEnd(runwayEnds, main), field), layout, new GlobalWorld(cache, surfaces), cache, surfaces);
+    }
+
+    private static RunwayEndInfo MainEnd(IReadOnlyList<RunwayEndInfo> ends, Runway main)
+    {
+        foreach (var e in ends)
+        {
+            if (e.Designator == main.Name)
+                return e;
+        }
+        return ends[0];
     }
 
     /// <summary>Creates the terrain renderer for the mode (flat: R3's polar grid; real: the globe).</summary>

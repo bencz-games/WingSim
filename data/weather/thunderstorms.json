@@ -1,0 +1,59 @@
+{
+  "name": "Thunderstorms",
+  "description": "Towering cumulonimbus, heavy showers, strong gusts and moderate turbulence.",
+  "icon": "thunderstorm",
+  "order": 70,
+  "scenario": {
+    "surfaceTemperatureC": 28,
+    "dewPointC": 22,
+    "qnhHpa": 1006,
+    "surfaceWind": {
+      "fromDirectionDeg": 240,
+      "speedKt": 18,
+      "gustKt": 35
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 240,
+        "speedKt": 25
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 250,
+        "speedKt": 35
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 260,
+        "speedKt": 55
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 260,
+        "speedKt": 70
+      }
+    ],
+    "turbulence": "Moderate",
+    "clouds": [
+      {
+        "type": "Cumulonimbus",
+        "coverageOktas": 5,
+        "baseFtAgl": 3000,
+        "topFtAgl": 38000
+      }
+    ],
+    "visibilityM": 3000,
+    "fog": null,
+    "precipitation": {
+      "type": "Showers",
+      "intensity": "Heavy"
+    },
+    "runwayCondition": {
+      "contaminant": "StandingWater",
+      "depthMm": 4,
+      "coveragePct": 60
+    },
+    "realWeather": false
+  }
+}
