@@ -384,6 +384,9 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     float shoreMetres = (surface.r * 255.0 - 128.0) / 16.0 * i.Info.y;
     float water = hasSurface > 0.5 ? saturate(shoreMetres / max(m.PixelSize, 0.5) + 0.5) : saturate(m.WaterDepth - 0.5);
     float sea = hasSurface > 0.5 ? surface.b : 1.0;
+    // Never water on an aerodrome's grounds (a coarse surface tile can smear a nearby river over it while finer
+    // tiles stream in).
+    water *= smoothstep(-15.0, 15.0, m.AirportMap.y);
 
     // ---- Land: imagery albedo; mid-range variation breaks the 10 m texels, photo detail up close ----
     float3 n = ng;

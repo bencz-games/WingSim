@@ -44,7 +44,23 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
             bool rowAny = false;
             for (int i = 0; i < width; i++)
             {
-                int code = worldCover.Code(lat, west + (i + 0.5) * step, step, cancellation);
+                double lon = west + (i + 0.5) * step;
+                int code = worldCover.Code(lat, lon, step, cancellation);
+                // Coarse samples (> 60 m) are areas, not points: water only where most of a 3 × 3 pattern inside
+                // the sample is water, so a river a pixel wide does not flood a 300 m cell.
+                if (step * TileId.MetresPerDegree > 60)
+                {
+                    int wet = 0;
+                    for (int b = -1; b <= 1; b++)
+                    {
+                        for (int a = -1; a <= 1; a++)
+                            wet += worldCover.Code(lat + b * step / 3, lon + a * step / 3, step / 3, cancellation) == 80 ? 1 : 0;
+                    }
+                    if (code == 80 && wet < 5)
+                        code = 30; // grassland stands in for the land around a thin channel
+                    else if (code != 80 && wet >= 5)
+                        code = 80;
+                }
                 codes[j * width + i] = (byte)code;
                 rowAny |= code != 0;
             }
