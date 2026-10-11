@@ -227,7 +227,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     protected override void Update(GameTime gameTime)
     {
         _updateTimer.Restart();
-        double dt = _options.DumpFramesPath is null ? gameTime.ElapsedGameTime.TotalSeconds : CaptureStep;
+        double dt = FrameStep(gameTime);
         var keyboard = Keyboard.GetState();
         _input.Update(keyboard, _options.Automation ? -1 : _settings.Controls.Joystick);
 
@@ -469,7 +469,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     protected override void Draw(GameTime gameTime)
     {
         _frameTimer.Restart();
-        float dt = _options.DumpFramesPath is null ? (float)gameTime.ElapsedGameTime.TotalSeconds : (float)CaptureStep;
+        float dt = (float)FrameStep(gameTime);
         bool menuVisible = _menus.Visible;
 
         if (_mode != Mode.Loading)
@@ -552,6 +552,19 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             UpdateCapture();
     }
 
+    /// <summary>
+    /// Time step of this frame. Capture runs (<c>--screenshot</c>, <c>--dump-frames</c>) advance a fixed 1/60 s per
+    /// frame, and nothing at all while the terrain is still streaming in: the time of day, the cloud field, the
+    /// weather and the exposure adaptation must not depend on how long the settle took (a 388 s settle on a loaded
+    /// machine drifted the clouds and left the exposure adapted to the half-loaded view, washing the shot out).
+    /// </summary>
+    private double FrameStep(GameTime gameTime)
+    {
+        if (!_options.Capture)
+            return gameTime.ElapsedGameTime.TotalSeconds;
+        return TerrainSettling() ? 0 : CaptureStep;
+    }
+
     /// <summary>Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).</summary>
     private void UpdateCapture()
     {
@@ -564,6 +577,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         {
             if (_frames == 0)
             {
+                // The held frames metered a half-loaded scene: the counted frames start from a fresh exposure and
+                // TAA history.
+                _frame.SnapExposure();
+                _frame.InvalidateHistory();
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Terrain settled after {_terrainWait.Elapsed.TotalSeconds:0.0} s: {globe.Meshes.ResidentCount} meshes, finest level {globe.FinestLevelDrawn}"));
                 _frameStats = new double[_options.ScreenshotFrames, 4];
