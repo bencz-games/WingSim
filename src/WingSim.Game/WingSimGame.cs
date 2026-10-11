@@ -886,6 +886,8 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _atmosphere.Medium = wx.Medium;
         _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
         _atmosphere.Time = _clock.Time;
+        if (_gameWorld.Globe is { } globeTerrain)
+            globeTerrain.WeatherSnowCover = (float)wx.Medium.SnowCover;
 
         // Precipitation particles: the wind and fog at the camera, the aircraft's airspeed for the windscreen.
         var medium = wx.Medium;

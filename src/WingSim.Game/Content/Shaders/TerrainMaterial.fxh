@@ -10,6 +10,10 @@
 #ifndef TERRAIN_MATERIAL_FXH
 #define TERRAIN_MATERIAL_FXH
 
+// Lying snow from the weather (AtmosphericMedium.SnowCover, 0..1): on gentle slopes, in drifts that leave the
+// steepest and most exposed patches bare. GlobeTerrainRenderer.WeatherSnowCover.
+float WeatherSnowCover;
+
 struct TerrainMaterialInput
 {
     float3 Position;      // camera-relative render position, m
@@ -66,6 +70,7 @@ TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput m, NoTile t)
     float4 large = Noise4(q / 1024.0);
     float rocky = max(saturate((0.8 - m.Normal.y) * 5.0), saturate((m.Height - 2500.0) / 1000.0)) * (1.0 - inAirport);
     float snow = saturate((m.Height - 4800.0 + large.w * 500.0) / 400.0) * saturate((m.Normal.y - 0.6) * 5.0);
+    snow = max(snow, saturate(WeatherSnowCover * 1.6 - 0.6 + (large.z - 0.5) * 0.8) * saturate((m.Normal.y - 0.55) * 6.0) * (1.0 - wet));
     cover.Albedo = lerp(cover.Albedo, Palette(9.0) * (0.8 + 0.4 * large.y), rocky);
     cover.Canopy *= 1.0 - rocky;
     cover.Albedo = lerp(cover.Albedo, Palette(10.0), snow);

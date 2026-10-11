@@ -72,7 +72,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
 
     private Vec3d _cameraEcef, _cameraScaled, _cameraRender;
     private readonly (Vec3d Position, double Reach)[] _lightReach = new (Vec3d, double)[Lights.LocalLightBudget.MaxLights];
-    private readonly EffectParameter? _localLightCount, _lightReachParameter;
+    private readonly EffectParameter? _localLightCount, _lightReachParameter, _weatherSnow;
     private int _lightCount;
     private long _cpuTicks, _allocated;
 
@@ -123,6 +123,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _mapCorner = p["AirportMapCorner"];
         _runwayAxis = p["RunwayAxis"];
         _cameraAltitude = p["TerrainCameraAltitude"];
+        _weatherSnow = p["WeatherSnowCover"];
         _localLightCount = p["LocalLightCount"];
         _lightReachParameter = p["LocalLightReach"];
 
@@ -191,6 +192,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
 
     /// <summary>False to skip drawing the airport grounds' material (e.g. when the layout is far away).</summary>
     public bool ShowAirportGrounds { get; set; } = true;
+
+    /// <summary>Lying snow from the weather, 0 none … 1 snow-covered ground (AtmosphericMedium.SnowCover).</summary>
+    public float WeatherSnowCover { get; set; }
 
     /// <summary>
     /// Main thread, once per frame before any terrain pass: streaming housekeeping and the LOD selection for
@@ -338,6 +342,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _viewProj?.SetValue(ctx.ViewProjection);
         _pixelAngle?.SetValue(ctx.PixelAngle);
         _cameraAltitude?.SetValue((float)Wgs84.EcefToGeodetic(_cameraEcef).Height);
+        _weatherSnow?.SetValue(WeatherSnowCover);
         SetAirportMap(ctx);
         Layers?.BeginPass(_effect, ctx);
 
