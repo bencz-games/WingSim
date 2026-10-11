@@ -315,17 +315,21 @@ public sealed partial class WingSimGame
     /// viewer's glb, without animation). Touches no field, so it can run on a loader thread (MonoGame marshals the
     /// GPU uploads to the main thread) and a failure leaves the current aircraft flying.
     /// </summary>
-    private LoadedAircraft LoadAircraft(string id, string? modelOverride = null, Action<string, double>? report = null)
+    private LoadedAircraft LoadAircraft(string id, string? modelOverride = null, Action<string, double>? report = null,
+        CancellationToken cancellation = default)
     {
         report?.Invoke("Reading aircraft package", 0.04);
         var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
+        cancellation.ThrowIfCancellationRequested();
         report?.Invoke("Compiling aircraft systems", 0.10);
         var entity = AircraftEntity.Create(package, _gameWorld.Ground, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
         ModelData? model = null;
         try
         {
+            cancellation.ThrowIfCancellationRequested();
             report?.Invoke("Loading 3D model and textures", 0.35);
             model = GltfModelLoader.Load(GraphicsDevice, modelOverride ?? package.ModelPath, new GltfLoadOptions { RunOnGraphicsThread = _mainThread.Run });
+            cancellation.ThrowIfCancellationRequested();
             report?.Invoke("Rigging animations and lights", 0.70);
             var instance = new ModelInstance(model);
             var bus = entity.Instance.Variables;
@@ -336,7 +340,8 @@ public sealed partial class WingSimGame
         }
         catch
         {
-            model?.Dispose();
+            if (model is { } m)
+                _mainThread.Run(m.Dispose);
             entity.Dispose();
             throw;
         }
@@ -552,6 +557,7 @@ public sealed partial class WingSimGame
         }
         if (_previewTask is not null && _previewTaskId == id)
             return;
+        CancelPreview(); // the user picked another aircraft: stop the old preview's load and free what it made
         var entry = _aircraftList.FirstOrDefault(a => a.Id == id);
         if (entry is null || !entry.Flyable)
         {
@@ -559,10 +565,13 @@ public sealed partial class WingSimGame
             return;
         }
         var world = _gameWorld;
+        var cancellation = new CancellationTokenSource();
+        _previewCancellation = cancellation;
+        var token = cancellation.Token;
         _previewTaskId = id;
         _previewTask = Task.Run(() =>
         {
-            var loaded = LoadAircraft(id);
+            var loaded = LoadAircraft(id, null, null, token);
             try
             {
                 ApplyWeatherToEntity(loaded.Entity, world.FieldElevation);
@@ -571,10 +580,33 @@ public sealed partial class WingSimGame
             }
             catch
             {
-                loaded.Dispose();
+                _mainThread.Run(loaded.Dispose);
                 throw;
             }
         });
+    }
+
+    private CancellationTokenSource? _previewCancellation;
+
+    /// <summary>
+    /// Abandons the running preview load: it stops at its next stage, and anything it finished is disposed on the
+    /// main thread (GPU objects are only created and destroyed there).
+    /// </summary>
+    private void CancelPreview()
+    {
+        if (_previewTask is not { } task)
+            return;
+        _previewCancellation?.Cancel();
+        var cancellation = _previewCancellation;
+        _ = task.ContinueWith(t =>
+        {
+            if (t.IsCompletedSuccessfully)
+                _mainThread.Post(t.Result.Dispose);
+            cancellation?.Dispose();
+        }, TaskScheduler.Default);
+        _previewTask = null;
+        _previewTaskId = null;
+        _previewCancellation = null;
     }
 
     /// <summary>Installs finished background loads (main thread).</summary>
@@ -585,7 +617,13 @@ public sealed partial class WingSimGame
             _previewTask = null;
             string? id = _previewTaskId;
             _previewTaskId = null;
-            if (preview.IsFaulted)
+            _previewCancellation?.Dispose();
+            _previewCancellation = null;
+            if (preview.IsCanceled || preview.Exception?.GetBaseException() is OperationCanceledException)
+            {
+                // Superseded: nothing to show.
+            }
+            else if (preview.IsFaulted)
             {
                 _aircraftError = preview.Exception?.GetBaseException().Message;
                 Console.WriteLine($"Aircraft '{id}' failed to load: {preview.Exception?.GetBaseException()}");
@@ -664,11 +702,7 @@ public sealed partial class WingSimGame
         bool reuse = current is not null && current.Entity.Package.Id == id;
         var pending = _previewTaskId == id ? _previewTask : null;
         if (_previewTask is not null && pending is null)
-        {
-            // A preview of another aircraft is still loading: let it finish and drop it.
-            var stale = _previewTask;
-            _ = stale.ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.Dispose(); }, TaskScheduler.Default);
-        }
+            CancelPreview(); // a preview of another aircraft is still loading: stop it and free what it made
         _previewTask = null;
         _previewTaskId = null;
         _mode = Mode.Loading;
@@ -719,7 +753,7 @@ public sealed partial class WingSimGame
             catch
             {
                 if (isNew)
-                    aircraft.Dispose();
+                    _mainThread.Run(aircraft.Dispose);
                 throw;
             }
         });

@@ -38,11 +38,19 @@ internal sealed class MainThreadWork
         item.Error?.Throw();
     }
 
-    /// <summary>Runs queued work for up to <paramref name="budgetMs"/> (at least one item). Main thread only.</summary>
-    public void Process(double budgetMs)
+    /// <summary>Queues <paramref name="work"/> for the main thread without waiting (disposals from worker threads).</summary>
+    public void Post(Action work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        _queue.Enqueue(new Item(work));
+    }
+
+    /// <summary>Runs queued work for up to <paramref name="budgetMs"/> (at least one item); returns the items run. Main thread only.</summary>
+    public int Process(double budgetMs)
     {
         if (_queue.IsEmpty)
-            return;
+            return 0;
+        int count = 0;
         _watch.Restart();
         while (_queue.TryDequeue(out var item))
         {
@@ -56,8 +64,10 @@ internal sealed class MainThreadWork
                 item.Error = ExceptionDispatchInfo.Capture(ex);
             }
             item.Done.Set();
+            count++;
             if (_watch.Elapsed.TotalMilliseconds >= budgetMs)
                 break;
         }
+        return count;
     }
 }
