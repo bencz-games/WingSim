@@ -1,6 +1,7 @@
 using WingSim.Aircraft.FlightModel;
 using WingSim.Aircraft.Propulsion;
 using WingSim.Core.Units;
+using WingSim.Environment.Atmosphere;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests.Performance;
@@ -35,29 +36,49 @@ public sealed class ClimbCruiseDescentTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Steady climb at the CLB rating: trimmed at the speed of the schedule, CLB thrust, 15 s to settle, rate of
+    /// Steady climb at the CLB rating: trimmed level at the speed of the schedule, CLB thrust, 20 s to settle, rate of
     /// climb and fuel flow measured over 10 s. Returns (ft/min, kg/h).
     /// </summary>
     private static (double Roc, double FuelFlow) ClimbPoint(double mass, double altitudeFt, TrimSpeed speed, double kias, double mach)
     {
         using var sim = new SimHarness();
         var trim = sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = altitudeFt * Units.FeetToMeters }, Math.PI / 2, speed,
-            flightPathAngleRad: 3 * Math.PI / 180, grossMassKg: mass);
+            grossMassKg: mass);
         Assert.True(trim.Converged, trim.Message);
         double integral = 0, basePitch = sim["attitude.pitch_deg"];
-        sim.Run(15, () =>
+        sim.Run(20, () =>
         {
             SetRatingThrust(sim, 1);
             FlySpeed(sim, ref integral, kias, mach, basePitch);
         });
-        double h0 = sim["airdata.altitude_msl_m"], ff = 0;
+        double h0 = sim["airdata.altitude_msl_m"], v0 = sim["airdata.tas_mps"], ff = 0;
         sim.Run(10, () =>
         {
             SetRatingThrust(sim, 1);
             FlySpeed(sim, ref integral, kias, mach, basePitch);
             ff += (sim["engines.1.ff_kgph"] + sim["engines.2.ff_kgph"]) / 2400;
         });
-        return ((sim["airdata.altitude_msl_m"] - h0) / 10 * Units.MpsToFeetPerMinute, ff);
+        double h1 = sim["airdata.altitude_msl_m"], v1 = sim["airdata.tas_mps"];
+        // Specific excess power (energy height rate), then the rate of climb on the schedule: at constant CAS the
+        // TAS grows with height and takes part of the energy (acceleration factor 1 + (V/g)·dV/dh).
+        double ps = (h1 - h0 + (v1 * v1 - v0 * v0) / (2 * Units.StandardGravity)) / 10;
+        double h = 0.5 * (h0 + h1), v = 0.5 * (v0 + v1);
+        double dvdh = (ScheduleTas(h + 50, kias, mach) - ScheduleTas(h - 50, kias, mach)) / 100;
+        double roc = ps / (1 + v / Units.StandardGravity * dvdh);
+        return (roc * Units.MpsToFeetPerMinute, ff);
+    }
+
+    /// <summary>ISA true airspeed of the climb schedule (CAS, or Mach) at a height.</summary>
+    private static double ScheduleTas(double h, double kias, double mach)
+    {
+        double t = StandardAtmosphere.Temperature(h), p = StandardAtmosphere.Pressure(h);
+        double a = Math.Sqrt(1.4 * StandardAtmosphere.GasConstant * t);
+        if (mach > 0)
+            return mach * a;
+        const double a0 = 340.294, p0 = 101325;
+        double c = kias * Units.KnotsToMps;
+        double qc = p0 * (Math.Pow(1 + 0.2 * (c / a0) * (c / a0), 3.5) - 1);
+        return a * Math.Sqrt(5 * (Math.Pow(qc / p + 1, 2.0 / 7.0) - 1));
     }
 
     /// <summary>

@@ -172,6 +172,7 @@ public sealed class TurbofanDefinition
     // ---------------------------------------------------------------- Bus wiring
 
     public string ThrottleVar { get; set; } = "";
+    /// <summary>Reverse thrust lever (0..1). Empty or absent: the engine has no thrust reverser.</summary>
     public string ReverserVar { get; set; } = "";
 
     /// <summary>Engine start switch: 0 = GND, 1 = OFF, 2 = CONT, 3 = FLT. Empty: always OFF.</summary>
@@ -230,7 +231,7 @@ public sealed class TurbofanRatingDefinition
     public double CorrectedN1PerKft { get; set; } = 0.25;
 
     /// <summary>Corrected fan speed limit, % (aerodynamic limit of the fan at cold, high conditions).</summary>
-    public double MaxCorrectedN1 { get; set; } = 106;
+    public double MaxCorrectedN1 { get; set; } = 103;
 
     /// <summary>Largest thrust reduction an assumed temperature may give (FAA AC 25-13: 25 %).</summary>
     public double MaxAssumedTemperatureReduction { get; set; } = 0.25;

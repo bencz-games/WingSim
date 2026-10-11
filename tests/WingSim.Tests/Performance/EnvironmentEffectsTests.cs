@@ -47,10 +47,10 @@ public sealed class EnvironmentEffectsTests(ITestOutputHelper output)
 
     [Theory]
     // Reference TAS for a CAS (ICAO Doc 7488 / standard compressible air-data relations, ISA; values computed
-    // independently of the simulator): 250 KCAS at 10 000 ft = 148.51 m/s (288.7 KTAS); 150 KCAS at 8 000 ft
-    // ISA+20 = 89.98 m/s (174.9 KTAS); 280 KCAS at 25 000 ft = 208.0 m/s (M 0.672).
+    // independently of the simulator): 250 KCAS at 10 000 ft = 148.51 m/s (288.7 KTAS); 200 KCAS at 8 000 ft
+    // ISA+20 = 119.77 m/s (232.8 KTAS, 16 % above the CAS on that hot day); 280 KCAS at 25 000 ft = 208.0 m/s (M 0.672).
     [InlineData(3048.0, 0.0, 148.511, 250.0)]
-    [InlineData(2438.4, 20.0, 89.978, 150.0)]
+    [InlineData(2438.4, 20.0, 119.774, 200.0)]
     [InlineData(7620.0, 0.0, 207.995, 280.0)]
     public void IndicatedAirspeedFollowsTheAtmosphere(double altitude, double isaDeviation, double tas, double expectedCas)
     {
@@ -156,9 +156,10 @@ public sealed class EnvironmentEffectsTests(ITestOutputHelper output)
         output.WriteLine($"wet via the weather report: {Stop(reported):0} m");
         for (int i = 1; i < codes.Length; i++)
             Assert.True(stops[i] > stops[i - 1] * 1.05, $"RWYCC {codes[i]} must stop longer than {codes[i - 1]}");
-        // Wet (5): the 737 AFM wet-runway accelerate-stop adds ≈ 15–40 % to the braking part; ice (1, μ_B ≈ 0.07
-        // against ≈ 0.4 dry with drag and idle thrust helping) roughly triples it.
-        Assert.InRange(stops[1] / stops[0], 1.15, 1.6);
+        // Wet (5): the 14 CFR 25.109(c) wet-runway braking coefficient is about half the dry one at 100–130 kt, so
+        // the braking part grows ≈ 1.4–2× (drag and spoilers help); ice (1, μ_B ≈ 0.07 against ≈ 0.4 dry,
+        // RWYCC matrix) roughly triples or quadruples it.
+        Assert.InRange(stops[1] / stops[0], 1.3, 2.0);
         Assert.InRange(stops[3] / stops[0], 2.0, 4.5);
         Assert.Equal(stops[1], Stop(reported), stops[1] * 0.01);
     }

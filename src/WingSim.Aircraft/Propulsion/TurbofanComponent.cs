@@ -123,6 +123,9 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion
     public double Thrust => _thrust;
     public IdleMode IdleMode => _idleMode;
 
+    /// <summary>True when the package wires a reverse thrust lever (<c>reverserVar</c>); without one there is no reverser.</summary>
+    public bool HasReverser => _reverseLever.IsValid;
+
     /// <summary>EEC maximum N1 (full-forward thrust lever: full take-off rating) for the current conditions, %.</summary>
     public double N1Max => _n1Max;
 
@@ -156,7 +159,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion
     {
         _bus = bus;
         _throttle = bus.Register(_def.ThrottleVar, "ratio");
-        _reverseLever = bus.Register(_def.ReverserVar, "ratio");
+        // No reverser lever variable: the engine has no thrust reverser (sleeves never move).
+        _reverseLever = Optional(bus, _def.ReverserVar, "ratio", 0);
         _startSwitch = Optional(bus, _def.StartSwitchVar, "enum", (double)EngineStartSwitch.Off);
         _fuelControl = Optional(bus, _def.FuelControlVar, "enum", 1);
         _ignitionSelect = Optional(bus, _def.IgnitionSelectVar, "enum", 1);
@@ -406,7 +410,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion
         UpdateRating(air, mach, idle);
 
         // Reverser sleeves: commanded by the reverse thrust lever.
-        double reverseCmd = _bus[_reverseLever];
+        double reverseCmd = _reverseLever.IsValid ? _bus[_reverseLever] : 0;
         double sleeveTarget = reverseCmd > 0.05 ? 1 : 0;
         _reverser = HoldSteadyState ? sleeveTarget : MathUtil.MoveTowards(_reverser, sleeveTarget, dt / _def.ReverserTransitTime);
 
@@ -591,18 +595,21 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion
             default:
             {
                 double derate = _derate.IsValid ? Math.Clamp(_bus[_derate], 0, 0.5) : 0;
-                limit = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1 - derate);
                 double assumed = _assumedTemp.IsValid ? _bus[_assumedTemp] + CelsiusOffset : 0;
-                if (assumed > oat)
+                double factor = 1 - derate;
+                if (assumed > oat && r.HotDayThrustLapse > 0)
                 {
-                    // Assumed-temperature method: the N1 the engine would need at that (hotter) temperature, set at
-                    // the real one — the colder real air then gives more thrust than the assumed day (the built-in
-                    // conservatism of ATM/FLEX). The reduction is capped (AC 25-13: 25 % of the rated thrust).
-                    double maxAbove = r.MaxAssumedTemperatureReduction / Math.Max(1e-6, r.HotDayThrustLapse);
-                    assumed = Math.Min(assumed, cornerTemperature + maxAbove);
-                    double n1Assumed = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, assumed, cornerTemperature, ram, 1 - derate);
-                    limit = Math.Min(limit, n1Assumed);
+                    // Assumed-temperature method (ATM / FLEX): the thrust the engine would give on the assumed day,
+                    // set at the real one (the FMC N1 adjustment for assumed − OAT), at most 25 % below the rating
+                    // (AC 25-13). The margin of the method lies in the performance computed for the hotter day
+                    // (higher TAS), not in extra thrust.
+                    double actualHot = Math.Max(0.3, 1 - r.HotDayThrustLapse * Math.Max(0, oat - cornerTemperature));
+                    double assumedHot = Math.Max(1 - r.MaxAssumedTemperatureReduction,
+                        1 - r.HotDayThrustLapse * Math.Max(0, assumed - cornerTemperature));
+                    if (assumedHot < actualHot)
+                        factor *= assumedHot / actualHot;
                 }
+                limit = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, factor);
                 break;
             }
         }

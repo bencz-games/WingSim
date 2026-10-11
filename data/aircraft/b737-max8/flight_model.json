@@ -166,7 +166,7 @@
       "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.fuel_control",
       "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.1",
       "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
-                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 106 },
+                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 103 },
       "ratingModeVar": "fmc.thrust_rating", "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c", "derateVar": "fmc.takeoff.derate",
       "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.8, 5.03, 2.3], "direction": [1, 0, 0],
@@ -185,7 +185,7 @@
       "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.fuel_control",
       "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.2",
       "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
-                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 106 },
+                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 103 },
       "ratingModeVar": "fmc.thrust_rating", "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c", "derateVar": "fmc.takeoff.derate",
       "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
 

@@ -62,7 +62,10 @@ data/aircraft/b737-max8/
 Os componentes **leem e escrevem variáveis**. Um aileron, por exemplo, lê
 `surfaces.aileron.L.deg` (escrita pelo sistema de comandos) e publica `aero.wing.L.lift_n`.
 
-### 2.1 `propulsion.turbofan`: tração *flat-rated* (opcional)
+### 2.1 `propulsion.turbofan`: reversor e tração *flat-rated* (opcionais)
+
+**Reversor:** sem `reverserVar` (ou com o valor vazio) o motor não tem reversor; `engines.N.reverser_pct`
+fica em 0. Pacotes que usavam uma alavanca "fantasma" com `reverserEfficiency: 0` continuam funcionando.
 
 Sem o bloco `rating`, o motor usa o modelo antigo: manete toda à frente = `maxN1`, e a tração cai com a
 densidade (`σ^densityExponent`). Um dia quente custa tração imediatamente, o que **não** é o que um turbofan
@@ -96,7 +99,7 @@ descrito em **parâmetros corrigidos** e a FADEC/EEC calcula o N1 como na aerona
 | `continuousCorrectedN1` | 99 % | N1c de MCT |
 | `climbCorrectedN1` | 96 % | N1c de CLB |
 | `correctedN1PerKft` | 0,25 %/1000 ft | subida do N1c com a altitude-pressão |
-| `maxCorrectedN1` | 106 % | limite aerodinâmico do fan |
+| `maxCorrectedN1` | 103 % | limite aerodinâmico do fan (define a tração de CLB em cruzeiro: ≈ 0,20 T0 em FL350 M0,78) |
 | `maxAssumedTemperatureReduction` | 0,25 | redução máxima por temperatura assumida |
 
 Os valores do 737 MAX 8 e a validação contra a Boeing estão em `docs/research/07-desempenho.md`.

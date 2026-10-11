@@ -99,6 +99,9 @@ public sealed class TakeoffRunResult
     public double SecondSegmentGradient { get; set; } = double.NaN;
     public double MaxPitchOnGround { get; set; }
     public bool TailStrike { get; set; }
+
+    /// <summary>The continued take-off could not climb to the screen height (sank back onto the runway).</summary>
+    public bool FailedToClimb { get; set; }
     public double MaxHeadingDeviation { get; set; }
 }
 
@@ -278,11 +281,28 @@ public static class TakeoffHarness
                 SetTakeoffThrust(sim, engines, 1.0, failed ? 1 : 0);
             }
 
-            // Directional control: rudder (and nosewheel through the pedals) holds the runway heading.
-            double headingError = MathUtil.WrapPi((heading0 - sim["attitude.heading_deg"]) * MathUtil.DegToRad) * MathUtil.RadToDeg;
-            r.MaxHeadingDeviation = Math.Max(r.MaxHeadingDeviation, Math.Abs(headingError));
-            rudderIntegral = Math.Clamp(rudderIntegral + headingError * 0.05 * Dt, -0.6, 0.6);
-            sim["controls.yaw"] = Math.Clamp(0.5 * headingError - 0.6 * sim["motion.r_dps"] + rudderIntegral, -1, 1);
+            // Directional control: rudder (and nosewheel through the pedals) tracks the centre line — the runway
+            // heading, corrected by up to 3° towards the centre line while on the ground.
+            double steer = 0;
+            if (sim["gear.main.L.wow"] > 0.5 && sim.World.TryLocate(sim.Aircraft.State.PositionEcef, out var loc))
+                steer = Math.Clamp(-0.6 * loc.CrossTrack, -3, 3);
+            double headingError = MathUtil.WrapPi((heading0 + steer - sim["attitude.heading_deg"]) * MathUtil.DegToRad) * MathUtil.RadToDeg;
+            r.MaxHeadingDeviation = Math.Max(r.MaxHeadingDeviation,
+                Math.Abs(MathUtil.WrapPi((heading0 - sim["attitude.heading_deg"]) * MathUtil.DegToRad) * MathUtil.RadToDeg));
+            bool airborneOei = failed && !double.IsNaN(liftoffTime) && t > liftoffTime + 1;
+            if (airborneOei)
+            {
+                // One engine out in the air (FCTM / AC 25-7D): rudder centres the slip (β → 0) and the wings bank
+                // ≈ 2.5° towards the live engine, the minimum-drag technique the AFM climb data assume.
+                double beta = sim["airdata.beta_deg"];
+                rudderIntegral = Math.Clamp(rudderIntegral + beta * 0.08 * Dt, -1, 1);
+                sim["controls.yaw"] = Math.Clamp(0.25 * beta - 0.4 * sim["motion.r_dps"] + rudderIntegral, -1, 1);
+            }
+            else
+            {
+                rudderIntegral = Math.Clamp(rudderIntegral + headingError * 0.05 * Dt, -0.6, 0.6);
+                sim["controls.yaw"] = Math.Clamp(0.5 * headingError - 0.6 * sim["motion.r_dps"] + rudderIntegral, -1, 1);
+            }
 
             bool onGround = sim["gear.main.L.wow"] > 0.5 || sim["gear.main.R.wow"] > 0.5;
             if (!rejected && double.IsNaN(vrTime) && ias >= speeds.Vr)
@@ -293,7 +313,9 @@ public static class TakeoffHarness
             if (!double.IsNaN(vrTime))
             {
                 double target = failed ? 12.5 : 15.0;
-                if (double.IsNaN(liftoffTime) || t < liftoffTime + 3)
+                // Rotation, then the attitude is held until the 35 ft screen (FCTM: one engine out ≈ 12.5°); only
+                // then does the pitch fly the climb speed.
+                if (double.IsNaN(liftoffTime) || t < liftoffTime + 3 || double.IsNaN(r.Distance))
                 {
                     sim.Rotate(Math.Min(target, 2.5 * (t - vrTime)));
                 }
@@ -303,8 +325,15 @@ public static class TakeoffHarness
                     double targetIas = !failed ? speeds.V2 + 10 : double.IsNaN(r.ScreenKcas) ? speeds.V2 : Math.Max(speeds.V2, r.ScreenKcas);
                     if (double.IsNaN(pitchHold))
                         pitchHold = sim["attitude.pitch_deg"];
-                    pitchHold = Math.Clamp(pitchHold + 0.4 * (ias - targetIas) * Dt, 2, 18);
-                    sim.HoldPitch(pitchHold);
+                    // PI on the speed error (a pure integrator lets the phugoid trade height for speed).
+                    double speedError = Math.Clamp(ias - targetIas, -10, 10);
+                    pitchHold = Math.Clamp(pitchHold + 0.15 * speedError * Dt, 2, 18);
+                    sim.HoldPitch(Math.Clamp(pitchHold + 0.6 * speedError, 2, 18));
+                    if (airborneOei)
+                    {
+                        double bankError = 2.5 - sim["attitude.roll_deg"]; // live engine 2 is on the right
+                        sim["controls.roll"] = Math.Clamp(0.12 * bankError - 0.1 * sim["motion.p_dps"], -1, 1);
+                    }
                 }
             }
             else if (!rejected)
@@ -318,6 +347,14 @@ public static class TakeoffHarness
                 r.TailStrike |= sim["damage.tail"] > 0;
             }
 
+            if (!rejected && onGround && !double.IsNaN(liftoffTime) && t > liftoffTime + 1.5 && double.IsNaN(r.Distance))
+            {
+                // Back on the runway before the screen: no one-engine climb at this weight/flap/ambient.
+                r.FailedToClimb = true;
+                r.Distance = double.PositiveInfinity;
+                r.SecondSegmentGradient = -0.01;
+                return r;
+            }
             if (!rejected && !onGround && double.IsNaN(liftoffTime))
             {
                 liftoffTime = t;
@@ -343,15 +380,15 @@ public static class TakeoffHarness
                 }
                 if (double.IsNaN(gearUpTime) && sim["gear.position"] < 0.01)
                     gearUpTime = t;
-                if (!double.IsNaN(gearUpTime) && double.IsNaN(segStartH) && t >= gearUpTime + 2)
+                if (!double.IsNaN(gearUpTime) && double.IsNaN(segStartH) && t >= gearUpTime + 8)
                 {
                     segStartH = sim["airdata.altitude_msl_m"];
                     double tas = sim["airdata.tas_mps"];
                     segStartE = tas * tas / (2 * Units.StandardGravity);
                     segStartS = dist;
                 }
-                // Gradient over 12 s (or until a climb-limited aircraft sinks back to 5 m), energy corrected.
-                if (!double.IsNaN(segStartH) && (t >= gearUpTime + 14 || MainGearHeight(sim) < 5))
+                // Gradient over 30 s (about a phugoid period), from 8 s after the gear is up (or until a climb-limited aircraft sinks back to 5 m), energy corrected.
+                if (!double.IsNaN(segStartH) && (t >= gearUpTime + 38 || MainGearHeight(sim) < 5))
                 {
                     double tas = sim["airdata.tas_mps"];
                     double energy = sim["airdata.altitude_msl_m"] - segStartH + tas * tas / (2 * Units.StandardGravity) - segStartE;
@@ -424,14 +461,22 @@ public static class TakeoffHarness
                 () => stopHigh = Run(c, RunKind.Rejected, hi, speedsOverride: s));
             // 25.107(e): VR must give V2 by the screen with an engine out; raise it when the continued take-off
             // reaches 35 ft slower (hot and high, where the one-engine acceleration is low).
-            double deficit = s.V2 - Math.Min(goLow.ScreenKcas, goHigh.ScreenKcas);
+            double deficit = s.V2 - Math.Min(goLow.FailedToClimb ? double.PositiveInfinity : goLow.ScreenKcas,
+                goHigh.FailedToClimb ? double.PositiveInfinity : goHigh.ScreenKcas);
+            if (double.IsInfinity(deficit) || double.IsNaN(deficit))
+                break;
             if (deficit <= 0.5)
                 break;
             speeds = s with { Vr = Math.Min(s.Vr + deficit + 0.5, s.V2) };
         }
 
+        if (goHigh.FailedToClimb)
+        {
+            // Climb limited even with the latest engine failure: no field length exists at this flap setting.
+            return new FieldLength(c, speeds, double.NaN, aeo.Distance, double.PositiveInfinity, stopHigh.Distance, -0.01, aeo);
+        }
         double fLow = goLow.Distance - stopLow.Distance, fHigh = goHigh.Distance - stopHigh.Distance;
-        double vEf = fLow == fHigh ? vHigh : vLow - fLow * (vHigh - vLow) / (fHigh - fLow);
+        double vEf = goLow.FailedToClimb || fLow == fHigh ? vHigh : vLow - fLow * (vHigh - vLow) / (fHigh - fLow);
         vEf = Math.Clamp(vEf, TakeoffSpeeds.Vmcg - 3, speeds.Vr - 4);
         TakeoffRunResult go = null!, stop = null!;
         var sp = speeds;

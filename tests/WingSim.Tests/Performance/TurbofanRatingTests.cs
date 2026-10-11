@@ -82,9 +82,9 @@ public sealed class TurbofanRatingTests(ITestOutputHelper output)
                          $"assumed 45 °C {assumed.Thrust / 1000:0.0} kN N1 {assumed.N1:0.0} (limit {assumed.N1Limit:0.0}, max {assumed.N1Max:0.0}); real 45 °C {hot.Thrust / 1000:0.0} kN");
         Assert.InRange(derated.Thrust / full.Thrust, 0.89, 0.91);
         Assert.True(assumed.N1Limit < assumed.N1Max - 1);
-        // The assumed-temperature N1 set on a colder day gives more thrust than the assumed day itself (the
-        // built-in margin of the method), and never less than 75 % of the full rating (AC 25-13).
-        Assert.True(assumed.Thrust > hot.Thrust * 1.02, "ATM thrust must exceed the thrust of the assumed day");
+        // ATM: the FMC sets the N1 that gives the assumed day's thrust at the real temperature (the FCOM "%N1
+        // adjustment for assumed − OAT"); the reduction never exceeds 25 % of the full rating (AC 25-13).
+        Assert.InRange(assumed.Thrust / hot.Thrust, 0.99, 1.01);
         Assert.InRange(assumed.Thrust / full.Thrust, 0.75, 0.95);
     }
 
@@ -99,5 +99,23 @@ public sealed class TurbofanRatingTests(ITestOutputHelper output)
         // order of the humidity corrections applied to engine test-cell thrust at hot, near-saturated conditions.
         Assert.InRange(densityLoss, 0.010, 0.020);
         Assert.InRange(thrustLoss, 0.005, 0.03);
+    }
+}
+
+/// <summary>An engine package without a reverse thrust lever simply has no reverser (KC-135R, E-2D-class installations).</summary>
+public sealed class TurbofanReverserTests
+{
+    [Fact]
+    public void ReverserIsOptional()
+    {
+        var bus = new Sdk.Variables.VariableBus();
+        var engine = new TurbofanComponent(new TurbofanDefinition { Name = "e1", Index = 1, RatedThrust = 100_000, ThrottleVar = "controls.throttle.1" });
+        engine.Bind(bus);
+        Assert.False(engine.HasReverser);
+        Assert.DoesNotContain(bus.Variables, v => v.Name.StartsWith("controls.reverser", StringComparison.Ordinal) || v.Name.Length == 0);
+
+        var withLever = new TurbofanComponent(new TurbofanDefinition { Name = "e2", Index = 2, RatedThrust = 100_000, ThrottleVar = "controls.throttle.2", ReverserVar = "controls.reverser.2" });
+        withLever.Bind(bus);
+        Assert.True(withLever.HasReverser);
     }
 }
