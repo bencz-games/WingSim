@@ -1,0 +1,59 @@
+{
+  "name": "Cold winter",
+  "description": "−15 °C, light snow from a broken deck, compacted snow on the runway.",
+  "icon": "cold",
+  "order": 100,
+  "scenario": {
+    "surfaceTemperatureC": -15,
+    "dewPointC": -19,
+    "qnhHpa": 1032,
+    "surfaceWind": {
+      "fromDirectionDeg": 340,
+      "speedKt": 10,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 330,
+        "speedKt": 18
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 310,
+        "speedKt": 35
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 290,
+        "speedKt": 70
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 280,
+        "speedKt": 95
+      }
+    ],
+    "turbulence": "None",
+    "clouds": [
+      {
+        "type": "Stratocumulus",
+        "coverageOktas": 6,
+        "baseFtAgl": 2000,
+        "topFtAgl": 3500
+      }
+    ],
+    "visibilityM": 6000,
+    "fog": null,
+    "precipitation": {
+      "type": "Snow",
+      "intensity": "Light"
+    },
+    "runwayCondition": {
+      "contaminant": "CompactedSnow",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}

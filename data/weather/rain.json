@@ -1,0 +1,65 @@
+{
+  "name": "Rain",
+  "description": "Nimbostratus with moderate rain, a gusty southerly wind and a wet runway.",
+  "icon": "rain",
+  "order": 60,
+  "scenario": {
+    "surfaceTemperatureC": 12,
+    "dewPointC": 11,
+    "qnhHpa": 998,
+    "surfaceWind": {
+      "fromDirectionDeg": 180,
+      "speedKt": 14,
+      "gustKt": 22
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 190,
+        "speedKt": 25
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 210,
+        "speedKt": 38
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 230,
+        "speedKt": 60
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 240,
+        "speedKt": 80
+      }
+    ],
+    "turbulence": "Light",
+    "clouds": [
+      {
+        "type": "Nimbostratus",
+        "coverageOktas": 8,
+        "baseFtAgl": 800,
+        "topFtAgl": 9000
+      },
+      {
+        "type": "Cirrus",
+        "coverageOktas": 6,
+        "baseFtAgl": 28000,
+        "topFtAgl": 30000
+      }
+    ],
+    "visibilityM": 4000,
+    "fog": null,
+    "precipitation": {
+      "type": "Rain",
+      "intensity": "Moderate"
+    },
+    "runwayCondition": {
+      "contaminant": "Wet",
+      "depthMm": 2,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}

@@ -20,7 +20,8 @@ física, os sistemas, a animação, os instrumentos e o som. O WingSim adota o m
 
 ```
 data/aircraft/b737-max8/
-├── package.json          manifesto: id, nome, categoria, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8)
+├── package.json          manifesto: id, nome, categoria, fabricante, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8)
+├── thumbnail.png         (opcional) miniatura 16:9 da tela de seleção
 ├── model/model.glb       malha com nós nomeados, armature (asa flexível) e clips de animação
 ├── model/materials.json  (opcional) texturas soltas e ajustes de material sobre o glb (seção 6)
 ├── flight_model.json     componentes físicos: massa, superfícies aero, motores, trem, estrutura
@@ -389,11 +390,23 @@ Padrões e regras:
   (`controls.stab_trim`, mãos livres) quando os scripts o ligam ao profundor (compensadores de tab, P-3C/E-2D),
   senão pelo manche.
 
-Seleção de aeronave: `--aircraft <id>` escolhe o pacote, `--list-aircraft` lista os instalados em
-`data/aircraft/` (validando cada manifesto) e **Ctrl+A** / **Ctrl+Shift+A** trocam, durante o voo, para o
-próximo / anterior pacote instalado, na mesma partida (pista ou aproximação). A aeronave anterior
-(scripts, modelo e texturas) é descartada; um pacote que falha ao carregar é reportado no console e no
-HUD e pulado, e a aeronave atual continua voando se nenhum outro carregar.
+Seleção de aeronave: no **menu** (tela de configuração do voo → Aeronave, ou Esc → Trocar aeronave em voo).
+A lista mostra todos os pacotes em `data/aircraft/`, validados como o simulador os carrega: um pacote inválido
+aparece com o erro e não pode ser escolhido. Para cada pacote a tela mostra nome, fabricante, categoria,
+versão, a linha de créditos (autor e licença lidos do `CREDITS.md`), a miniatura, a descrição e o editor de
+carga: combustível em % da capacidade (os tanques enchem na ordem inversa de consumo, como em
+`MassModel.SetGrossMass`) e a massa de cada estação de `mass.payload`, com ZFW, combustível, peso bruto e CG.
+Campos opcionais do manifesto para essa tela:
+
+```jsonc
+"manufacturer": "Boeing",
+"description": "Uma ou duas frases para a tela de seleção.",
+"thumbnail": "thumbnail.png"     // 16:9; sem ela, o simulador captura a prévia e guarda no cache do usuário
+```
+
+A troca carrega o pacote numa thread, atrás da tela de carregamento, e descarta a aeronave anterior (scripts,
+modelo e texturas). Se o pacote falhar, o erro aparece no menu e a aeronave atual continua. As opções
+`--aircraft <id>`/`--fly` e `--list-aircraft` continuam para automação e testes.
 
 ## 9. Hélices, turboélices e motores a pistão
 

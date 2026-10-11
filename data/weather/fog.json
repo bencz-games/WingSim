@@ -1,0 +1,59 @@
+{
+  "name": "Fog",
+  "description": "Radiation fog after a clear night: 300 m visibility, calm wind, high pressure.",
+  "icon": "fog",
+  "order": 80,
+  "scenario": {
+    "surfaceTemperatureC": 8,
+    "dewPointC": 8,
+    "qnhHpa": 1024,
+    "surfaceWind": {
+      "fromDirectionDeg": 0,
+      "speedKt": 0,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 60,
+        "speedKt": 5
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 300,
+        "speedKt": 12
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 280,
+        "speedKt": 30
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 270,
+        "speedKt": 45
+      }
+    ],
+    "turbulence": "None",
+    "clouds": [
+      {
+        "type": "Stratus",
+        "coverageOktas": 6,
+        "baseFtAgl": 300,
+        "topFtAgl": 900
+      }
+    ],
+    "visibilityM": 300,
+    "fog": {
+      "visibilityM": 300,
+      "topFtAgl": 300
+    },
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}
