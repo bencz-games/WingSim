@@ -442,10 +442,18 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     if (p3.y > 0.0 && i.Info.w > 0.5)
     {
         float viirs = exp2(surface.a * 10.625) - 1.0;   // SurfaceTile.DecodeLight (255 / 24)
-        float4 lamps = Noise4(i.World.xy / 14.0);
-        float sparkle = lerp(1.0, lamps.x * lamps.x * 3.0, saturate(25.0 / max(m.PixelSize, 1.0)));
-        float3 colour = lerp(float3(1.30, 0.93, 0.48), float3(1.0, 1.0, 0.97), lamps.w);   // sodium … LED, unit luminance
-        radiance += colour * (viirs * p3.x * sparkle * (1.0 - water));
+        // The light of a lit block comes from its streets: meandering lines ~16 m wide every ~90 m on a rotated
+        // lattice (about a third of the area), lamps every ~30 m along them, normalised so the mean radiance is
+        // the measured one; a pixel wider than a street sees that mean. (No road data yet: OSM roads later.)
+        float4 meander = Noise4(i.World.xy / 300.0);
+        float2 r = float2(4.0 * i.World.x + 3.0 * i.World.y, 4.0 * i.World.y - 3.0 * i.World.x) * 0.2 + (meander.xy - 0.5) * 60.0;
+        float2 f = abs(frac(r / 90.0) - 0.5) * 90.0;   // distance to the nearest streets, m
+        float street = saturate(1.0 - min(f.x, f.y) / 5.0);
+        street *= street;
+        float lamps = Noise4(r / 9.0).z;
+        float pattern = lerp(street * lamps * lamps * 18.0, 1.0, saturate(m.PixelSize / 20.0));
+        float3 colour = lerp(float3(1.30, 0.93, 0.48), float3(1.0, 1.0, 0.97), meander.w * meander.w * 0.6);   // mostly sodium, some LED; unit luminance
+        radiance += colour * (viirs * p3.x * pattern * (1.0 - water));
     }
 
     // Debug views (TerrainLayerTextures.DebugView): 1 water, sea, surface layer; 2 land class; 3 shore distance;

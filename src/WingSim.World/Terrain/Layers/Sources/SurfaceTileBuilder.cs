@@ -24,7 +24,7 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
     private const int Margin = 20;
 
     /// <summary>Relative brightness of light from texels of each class before normalisation (built-up = 1).</summary>
-    private static readonly float[] LightWeight = [0.1f, 0.03f, 0.08f, 0.1f, 0.06f, 1f, 0.08f, 0f, 0f, 0.02f, 0f, 0f];
+    private static readonly float[] LightWeight = [0.05f, 0.01f, 0.03f, 0.03f, 0.02f, 1f, 0.05f, 0f, 0f, 0.005f, 0f, 0f];
 
     public SurfaceTile? Build(TileId id, CancellationToken cancellation)
     {
