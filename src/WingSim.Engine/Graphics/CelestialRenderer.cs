@@ -20,8 +20,8 @@ public sealed class CelestialRenderer : IDisposable
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _starsTechnique, _moonTechnique;
-    private readonly EffectParameter _viewProj, _celestial, _opticalDepth, _screen, _pixelSolidAngle, _pixelAngle, _sigma, _time, _scintillation;
-    private readonly EffectParameter _moonRight, _moonUp, _moonDisc, _earthshine;
+    private readonly EffectParameter? _viewProj, _celestial, _opticalDepth, _screen, _pixelSolidAngle, _pixelAngle, _sigma, _time, _scintillation;
+    private readonly EffectParameter? _moonRight, _moonUp, _moonDisc, _earthshine;
     private readonly VertexBuffer _stars, _moon;
     private readonly IndexBuffer _starIndices, _moonIndices;
     private readonly int _starCount;
@@ -91,17 +91,17 @@ public sealed class CelestialRenderer : IDisposable
     public void Draw(RenderContext ctx)
     {
         _uniforms.Apply(ctx);
-        _viewProj.SetValue(ctx.ViewProjection);
-        _celestial.SetValue(ctx.CelestialToRender);
-        _opticalDepth.SetValue(ctx.StarOpticalDepth);
-        _screen.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
+        _viewProj?.SetValue(ctx.ViewProjection);
+        _celestial?.SetValue(ctx.CelestialToRender);
+        _opticalDepth?.SetValue(ctx.StarOpticalDepth);
+        _screen?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
         float pixelAngle = ctx.PixelAngle;
-        _pixelSolidAngle.SetValue(pixelAngle * pixelAngle);
+        _pixelSolidAngle?.SetValue(pixelAngle * pixelAngle);
         _pixelAngle?.SetValue(pixelAngle);
-        _sigma.SetValue(StarSigmaPixels);
-        _time.SetValue(ctx.Time);
+        _sigma?.SetValue(StarSigmaPixels);
+        _time?.SetValue(ctx.Time);
         // Scintillation grows with air mass and fades with altitude (less turbulent air above).
-        _scintillation.SetValue(0.12f * MathF.Exp(-MathF.Max(ctx.CameraAltitude, 0f) / 3000f));
+        _scintillation?.SetValue(0.12f * MathF.Exp(-MathF.Max(ctx.CameraAltitude, 0f) / 3000f));
 
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;
@@ -125,12 +125,12 @@ public sealed class CelestialRenderer : IDisposable
         right = Vector3.Normalize(right);
         var up = Vector3.Normalize(Vector3.Cross(moonDir, right));
         float size = MathF.Tan(ctx.MoonAngularRadius);
-        _moonRight.SetValue(right * size);
-        _moonUp.SetValue(up * size);
-        _moonDisc.SetValue(ctx.MoonDiscRadiance);
+        _moonRight?.SetValue(right * size);
+        _moonUp?.SetValue(up * size);
+        _moonDisc?.SetValue(ctx.MoonDiscRadiance);
         // Earthshine: ~1e-4 of the full-Moon radiance, strongest when the Moon is new (the Earth is full).
         float illuminated = 0.5f * (1f - Vector3.Dot(moonDir, ctx.SunDirection));
-        _earthshine.SetValue(ctx.MoonDiscRadiance * (1.5e-4f * (1f - illuminated)));
+        _earthshine?.SetValue(ctx.MoonDiscRadiance * (1.5e-4f * (1f - illuminated)));
 
         _effect.CurrentTechnique = _moonTechnique;
         _device.SetVertexBuffer(_moon);

@@ -19,7 +19,7 @@ public sealed class AmbientOcclusion : IDisposable
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
     private readonly EffectTechnique _gtao, _blur, _depthOnly;
-    private readonly EffectParameter _depthMap, _normalMap, _input, _size, _projection, _radius, _right, _up, _forward;
+    private readonly EffectParameter? _depthMap, _normalMap, _input, _size, _projection, _radius, _right, _up, _forward;
     private readonly RenderTargetBinding[] _prepassBinding = new RenderTargetBinding[2];
     private RenderTarget2D? _depth, _normal, _raw, _blurred;
     private int _width, _height;
@@ -78,8 +78,8 @@ public sealed class AmbientOcclusion : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         scene.DrawDepthPrepass(ctx);
-        _size.SetValue(new Vector4(_width, _height, 1f / _width, 1f / _height));
-        _depthMap.SetValue(_depth);
+        _size?.SetValue(new Vector4(_width, _height, 1f / _width, 1f / _height));
+        _depthMap?.SetValue(_depth);
         if (!_settings.AmbientOcclusion)
         {
             _device.BlendState = BlendState.Opaque;
@@ -94,12 +94,12 @@ public sealed class AmbientOcclusion : IDisposable
 
         float tanY = MathF.Tan(ctx.FieldOfView * 0.5f);
         var v = ctx.View;
-        _projection.SetValue(new Vector4(tanY * ctx.AspectRatio, tanY, _height / (2f * tanY), 0f));
-        _radius.SetValue(new Vector4(_settings.AoRadius, 0.6f, _settings.AoMaxPixels, 0f));
-        _right.SetValue(new Vector3(v.M11, v.M21, v.M31));
-        _up.SetValue(new Vector3(v.M12, v.M22, v.M32));
-        _forward.SetValue(new Vector3(-v.M13, -v.M23, -v.M33));
-        _normalMap.SetValue(_normal);
+        _projection?.SetValue(new Vector4(tanY * ctx.AspectRatio, tanY, _height / (2f * tanY), 0f));
+        _radius?.SetValue(new Vector4(_settings.AoRadius, 0.6f, _settings.AoMaxPixels, 0f));
+        _right?.SetValue(new Vector3(v.M11, v.M21, v.M31));
+        _up?.SetValue(new Vector3(v.M12, v.M22, v.M32));
+        _forward?.SetValue(new Vector3(-v.M13, -v.M23, -v.M33));
+        _normalMap?.SetValue(_normal);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
@@ -109,7 +109,7 @@ public sealed class AmbientOcclusion : IDisposable
         _triangle.Draw(_effect);
 
         _device.SetRenderTarget(_blurred);
-        _input.SetValue(_raw);
+        _input?.SetValue(_raw);
         _effect.CurrentTechnique = _blur;
         _triangle.Draw(_effect);
         _device.DepthStencilState = DepthStencilState.Default;

@@ -57,17 +57,17 @@ public sealed class ModelRenderer : IDisposable
     private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned;
     private readonly EffectTechnique _casterStatic, _casterSkinned, _prepassFlat, _prepassStatic, _prepassSkinned;
     private readonly EffectTechnique _motionStatic, _motionSkinned;
-    private readonly EffectParameter _prevWorld, _prevViewProj, _motionBones, _clipJitter, _motionSceneDepth;
+    private readonly EffectParameter? _prevWorld, _prevViewProj, _motionBones, _clipJitter, _motionSceneDepth;
     private readonly Vector4[] _motionBoneColumns = new Vector4[MaxBones * 3 * 2];
-    private readonly EffectParameter _shadowViewProj;
-    private readonly EffectParameter _world, _viewProj, _bones;
+    private readonly EffectParameter? _shadowViewProj;
+    private readonly EffectParameter? _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
 
     // ---- Material inputs (Material.fxh) ----
-    private readonly EffectParameter _baseColor, _metallic, _roughness, _emissive, _normalScale, _occlusionStrength;
-    private readonly EffectParameter _alphaCutoff, _doubleSided, _occlusionInMr, _parallax;
-    private readonly EffectParameter _baseColorMap, _metallicRoughnessMap, _normalMap, _occlusionMap, _emissiveMap, _heightMap;
-    private readonly EffectParameter[] _uvRowU = new EffectParameter[MaterialSamplerSlots], _uvRowV = new EffectParameter[MaterialSamplerSlots];
+    private readonly EffectParameter? _baseColor, _metallic, _roughness, _emissive, _normalScale, _occlusionStrength;
+    private readonly EffectParameter? _alphaCutoff, _doubleSided, _occlusionInMr, _parallax;
+    private readonly EffectParameter? _baseColorMap, _metallicRoughnessMap, _normalMap, _occlusionMap, _emissiveMap, _heightMap;
+    private readonly EffectParameter?[] _uvRowU = new EffectParameter?[MaterialSamplerSlots], _uvRowV = new EffectParameter?[MaterialSamplerSlots];
     private readonly Texture2D _white, _flatNormal;
     private readonly SamplerState[] _samplers = new SamplerState[MaterialSamplerSlots];
     private ModelMaterial? _material;
@@ -147,7 +147,7 @@ public sealed class ModelRenderer : IDisposable
     /// <summary>Uploads per-frame constants (camera, lights, sky tables, exposure, shadows, IBL, AO).</summary>
     public void BeginFrame(RenderContext ctx)
     {
-        _viewProj.SetValue(ctx.ViewProjection);
+        _viewProj?.SetValue(ctx.ViewProjection);
         _uniforms.Apply(ctx);
         _material = null; // other effects may have rebound textures and samplers since the last frame
     }
@@ -181,7 +181,7 @@ public sealed class ModelRenderer : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
-        _shadowViewProj.SetValue(lightViewProjection);
+        _shadowViewProj?.SetValue(lightViewProjection);
         BeginDepthOnly();
         var data = instance.Data;
         var world = instance.World;
@@ -199,11 +199,11 @@ public sealed class ModelRenderer : IDisposable
                     UploadPalette(instance, node.Skin);
                     uploadedSkin = node.Skin;
                 }
-                _world.SetValue(modelToRender);
+                _world?.SetValue(modelToRender);
             }
             else
             {
-                _world.SetValue(world[n] * modelToRender);
+                _world?.SetValue(world[n] * modelToRender);
             }
             SetDepthOnlyMaterial(data.Materials[prim.Material]);
             _effect.CurrentTechnique = prim.Skinned && skinned ? _casterSkinned : _casterStatic;
@@ -225,9 +225,9 @@ public sealed class ModelRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(ctx);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
-        _prevViewProj.SetValue(ctx.PreviousViewProjection);
-        _clipJitter.SetValue(ctx.Jitter);
-        _motionSceneDepth.SetValue(sceneDepth);
+        _prevViewProj?.SetValue(ctx.PreviousViewProjection);
+        _clipJitter?.SetValue(ctx.Jitter);
+        _motionSceneDepth?.SetValue(sceneDepth);
         BeginDepthOnly();
         DrawMotionList(instance, instance.Data.OpaqueDraws, modelToRender, previousModelToRender, transparent: false);
         DrawMotionList(instance, instance.Data.TransparentDraws, modelToRender, previousModelToRender, transparent: true);
@@ -254,13 +254,13 @@ public sealed class ModelRenderer : IDisposable
                     UploadMotionPalettes(instance, node.Skin);
                     uploadedSkin = node.Skin;
                 }
-                _world.SetValue(modelToRender);
-                _prevWorld.SetValue(previousModelToRender);
+                _world?.SetValue(modelToRender);
+                _prevWorld?.SetValue(previousModelToRender);
             }
             else
             {
-                _world.SetValue(world[n] * modelToRender);
-                _prevWorld.SetValue(previousWorld[n] * previousModelToRender);
+                _world?.SetValue(world[n] * modelToRender);
+                _prevWorld?.SetValue(previousWorld[n] * previousModelToRender);
             }
             var material = data.Materials[prim.Material];
             SetDepthOnlyMaterial(material);
@@ -284,7 +284,7 @@ public sealed class ModelRenderer : IDisposable
     {
         PackColumns(instance.SkinPalette(skin), 0);
         PackColumns(instance.PreviousSkinPalette(skin), MaxBones * 3);
-        _motionBones.SetValue(_motionBoneColumns);
+        _motionBones?.SetValue(_motionBoneColumns);
     }
 
     private void PackColumns(ReadOnlySpan<Matrix> palette, int first)
@@ -309,7 +309,7 @@ public sealed class ModelRenderer : IDisposable
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
         _effect.CurrentTechnique = Pass == ModelPass.DepthPrepass ? _prepassFlat : _flat;
-        _world.SetValue(world);
+        _world?.SetValue(world);
         if (!ReferenceEquals(material, _material))
             SetMaterial(material);
         Draw(vertices, indices, primitiveCount);
@@ -337,11 +337,11 @@ public sealed class ModelRenderer : IDisposable
                     UploadPalette(instance, node.Skin);
                     uploadedSkin = node.Skin;
                 }
-                _world.SetValue(modelToRender);       // skinned vertices are already in model space
+                _world?.SetValue(modelToRender);       // skinned vertices are already in model space
             }
             else
             {
-                _world.SetValue(world[n] * modelToRender);
+                _world?.SetValue(world[n] * modelToRender);
             }
 
             var material = data.Materials[prim.Material];
@@ -388,12 +388,12 @@ public sealed class ModelRenderer : IDisposable
         }
         if (match && (replace || extra != Vector3.Zero))
         {
-            _emissive.SetValue(replace ? extra : material.Emissive + extra);
+            _emissive?.SetValue(replace ? extra : material.Emissive + extra);
             _emissiveAdded = true;
         }
         else if (_emissiveAdded)
         {
-            _emissive.SetValue(material.Emissive);
+            _emissive?.SetValue(material.Emissive);
             _emissiveAdded = false;
         }
     }
@@ -405,7 +405,7 @@ public sealed class ModelRenderer : IDisposable
     /// </summary>
     private void BeginDepthOnly()
     {
-        _alphaCutoff.SetValue(-1f);
+        _alphaCutoff?.SetValue(-1f);
         _material = null;
     }
 
@@ -426,7 +426,7 @@ public sealed class ModelRenderer : IDisposable
     {
         var palette = instance.SkinPalette(skin);
         palette[..Math.Min(palette.Length, MaxBones)].CopyTo(_palette);
-        _bones.SetValue(_palette);
+        _bones?.SetValue(_palette);
     }
 
     /// <summary>
@@ -451,17 +451,17 @@ public sealed class ModelRenderer : IDisposable
     {
         _material = m;
         _emissiveAdded = false;
-        _baseColor.SetValue(m.BaseColor);
-        _metallic.SetValue(m.Metallic);
-        _roughness.SetValue(m.Roughness);
-        _emissive.SetValue(m.Emissive);
-        _normalScale.SetValue(m.NormalTexture is null ? 0f : m.NormalScale);
-        _occlusionStrength.SetValue(m.OcclusionTexture is null ? 0f : m.OcclusionStrength);
-        _occlusionInMr.SetValue(m.OcclusionInMetallicRoughness ? 1f : 0f);
-        _alphaCutoff.SetValue(m.AlphaMode == MaterialAlphaMode.Mask ? m.AlphaCutoff : -1f);
-        _doubleSided.SetValue(m.DoubleSided ? 1f : 0f);
+        _baseColor?.SetValue(m.BaseColor);
+        _metallic?.SetValue(m.Metallic);
+        _roughness?.SetValue(m.Roughness);
+        _emissive?.SetValue(m.Emissive);
+        _normalScale?.SetValue(m.NormalTexture is null ? 0f : m.NormalScale);
+        _occlusionStrength?.SetValue(m.OcclusionTexture is null ? 0f : m.OcclusionStrength);
+        _occlusionInMr?.SetValue(m.OcclusionInMetallicRoughness ? 1f : 0f);
+        _alphaCutoff?.SetValue(m.AlphaMode == MaterialAlphaMode.Mask ? m.AlphaCutoff : -1f);
+        _doubleSided?.SetValue(m.DoubleSided ? 1f : 0f);
         var height = m.HeightTexture?.Texture;
-        _parallax.SetValue(height is null || m.ParallaxScale <= 0
+        _parallax?.SetValue(height is null || m.ParallaxScale <= 0
             ? Vector4.Zero
             : new Vector4(m.ParallaxScale, m.ParallaxSteps, height.Width, height.Height));
         Bind(_baseColorMap, 0, m.BaseColorTexture, _white);
@@ -473,13 +473,13 @@ public sealed class ModelRenderer : IDisposable
     }
 
     /// <summary>Binds a slot's texture, its sampler (applied after the pass) and its UV set and transform.</summary>
-    private void Bind(EffectParameter parameter, int slot, MaterialTexture? texture, Texture2D fallback)
+    private void Bind(EffectParameter? parameter, int slot, MaterialTexture? texture, Texture2D fallback)
     {
-        parameter.SetValue(texture?.Texture ?? fallback);
+        parameter?.SetValue(texture?.Texture ?? fallback);
         _samplers[slot] = texture?.Sampler ?? MaterialSamplers.Default;
         var u = texture?.TransformU ?? Vector3.UnitX;
         var v = texture?.TransformV ?? Vector3.UnitY;
-        _uvRowU[slot].SetValue(new Vector4(u, texture?.TexCoord ?? 0));
-        _uvRowV[slot].SetValue(new Vector4(v, 0f));
+        _uvRowU[slot]?.SetValue(new Vector4(u, texture?.TexCoord ?? 0));
+        _uvRowV[slot]?.SetValue(new Vector4(v, 0f));
     }
 }

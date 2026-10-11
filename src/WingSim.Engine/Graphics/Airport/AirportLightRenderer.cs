@@ -36,7 +36,7 @@ public sealed class AirportLightRenderer : IDisposable
         get => _planOrigin;
         set => _planOrigin = value;
     }
-    private readonly EffectParameter _viewProj, _anchor, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
+    private readonly EffectParameter? _viewProj, _anchor, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="lightsEffect">Compiled AirportLights.fx.</param>
@@ -134,15 +134,15 @@ public sealed class AirportLightRenderer : IDisposable
             return;
         targets.BindScene();
         _uniforms.Apply(ctx);
-        _viewProj.SetValue(ctx.ViewProjection);
-        _anchor.SetValue(ctx.Relative(_planOrigin));
-        _screen.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
+        _viewProj?.SetValue(ctx.ViewProjection);
+        _anchor?.SetValue(ctx.Relative(_planOrigin));
+        _screen?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
         float pixelAngle = ctx.PixelAngle;
-        _pixelSolidAngle.SetValue(pixelAngle * pixelAngle);
-        _pixelAngle.SetValue(pixelAngle);
-        _time.SetValue(ctx.Time);
-        _brightness.SetValue(brightness);
-        _depth.SetValue(targets.LinearDepth);
+        _pixelSolidAngle?.SetValue(pixelAngle * pixelAngle);
+        _pixelAngle?.SetValue(pixelAngle);
+        _time?.SetValue(ctx.Time);
+        _brightness?.SetValue(brightness);
+        _depth?.SetValue(targets.LinearDepth);
 
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;

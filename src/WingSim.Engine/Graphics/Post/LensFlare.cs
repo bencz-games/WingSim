@@ -36,7 +36,7 @@ public sealed class LensFlare : IDisposable
     private readonly FullScreenTriangle _triangle;
     private readonly RenderTarget2D _visibility;
     private readonly EffectTechnique _visibilityTechnique, _flareTechnique;
-    private readonly EffectParameter _scene, _visibilityTexture, _sunUv, _sunRadius, _threshold, _onScreen, _blendAlpha, _flareScale;
+    private readonly EffectParameter? _scene, _visibilityTexture, _sunUv, _sunRadius, _threshold, _onScreen, _blendAlpha, _flareScale;
     private readonly FlareVertex[] _vertices = new FlareVertex[MaxSprites * 6];
     private bool _first = true;
 
@@ -85,12 +85,12 @@ public sealed class LensFlare : IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
         _effect.CurrentTechnique = _visibilityTechnique;
-        _scene.SetValue(scene);
-        _sunUv.SetValue(sunUv);
-        _sunRadius.SetValue(new Vector2(radiusY / ctx.AspectRatio, radiusY));
-        _threshold.SetValue(0.25f * discLuminance);
-        _onScreen.SetValue(inFront && discLuminance > 0 ? 1f : 0f);
-        _blendAlpha.SetValue(_first ? 1f : 1f - MathF.Exp(-MathF.Max(dt, 0f) / 0.05f));
+        _scene?.SetValue(scene);
+        _sunUv?.SetValue(sunUv);
+        _sunRadius?.SetValue(new Vector2(radiusY / ctx.AspectRatio, radiusY));
+        _threshold?.SetValue(0.25f * discLuminance);
+        _onScreen?.SetValue(inFront && discLuminance > 0 ? 1f : 0f);
+        _blendAlpha?.SetValue(_first ? 1f : 1f - MathF.Exp(-MathF.Max(dt, 0f) / 0.05f));
         _first = false;
         _triangle.Draw(_effect);
 
@@ -107,8 +107,8 @@ public sealed class LensFlare : IDisposable
         _device.SetRenderTarget(scene);
         _device.BlendState = BlendState.Additive;
         _effect.CurrentTechnique = _flareTechnique;
-        _visibilityTexture.SetValue(_visibility);
-        _flareScale.SetValue(inFront ? ctx.SunColor * (1f / MathF.PI) : Vector3.Zero);
+        _visibilityTexture?.SetValue(_visibility);
+        _flareScale?.SetValue(inFront ? ctx.SunColor * (1f / MathF.PI) : Vector3.Zero);
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();

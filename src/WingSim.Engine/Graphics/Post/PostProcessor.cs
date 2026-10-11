@@ -33,9 +33,9 @@ public sealed class PostProcessor : IDisposable
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _bloom, _exposure, _final;
     private readonly EffectTechnique _downKaris, _down, _up, _logLuminance, _reduce, _adapt, _tonemap, _fxaa;
-    private readonly EffectParameter _bloomSource, _bloomTexel, _bloomWeight;
-    private readonly EffectParameter _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax, _expDirect, _expDiffuse, _expIncident, _expFixed, _expCloudParams;
-    private readonly EffectParameter _finScene, _finBloom, _finExposure, _finLdr, _finWb, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finLook, _finDebug, _finScreen, _finFrame, _finSharpness;
+    private readonly EffectParameter? _bloomSource, _bloomTexel, _bloomWeight;
+    private readonly EffectParameter? _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax, _expDirect, _expDiffuse, _expIncident, _expFixed, _expCloudParams;
+    private readonly EffectParameter? _finScene, _finBloom, _finExposure, _finLdr, _finWbR, _finWbG, _finWbB, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finLook, _finDebug, _finScreen, _finFrame, _finSharpness;
     private readonly Smaa _smaa;
     private readonly RenderTarget2D[] _bloomChain = new RenderTarget2D[BloomLevels];
     private readonly RenderTarget2D[] _meter = new RenderTarget2D[4];   // 64×32, 16×8, 4×2, 1×1
@@ -86,7 +86,9 @@ public sealed class PostProcessor : IDisposable
         _finBloom = f["Bloom"];
         _finExposure = f["Exposure"];
         _finLdr = f["Ldr"];
-        _finWb = f["WhiteBalance"];
+        _finWbR = f["WhiteBalanceR"];
+        _finWbG = f["WhiteBalanceG"];
+        _finWbB = f["WhiteBalanceB"];
         _finPreExposure = f["PreExposure"];
         _finBloomStrength = f["BloomStrength"];
         _finBloomNorm = f["BloomNormalization"];
@@ -139,8 +141,8 @@ public sealed class PostProcessor : IDisposable
         {
             _device.SetRenderTarget(_bloomChain[i]);
             _bloom.CurrentTechnique = i == 0 ? _downKaris : _down;
-            _bloomSource.SetValue(source);
-            _bloomTexel.SetValue(new Vector2(1f / source.Width, 1f / source.Height));
+            _bloomSource?.SetValue(source);
+            _bloomTexel?.SetValue(new Vector2(1f / source.Width, 1f / source.Height));
             _triangle.Draw(_bloom);
             source = _bloomChain[i];
         }
@@ -148,39 +150,39 @@ public sealed class PostProcessor : IDisposable
         // 2. Exposure metering and adaptation. The log pass caps night highlights relative to the last
         // adapted value, so it reads the previous adaptation too; a snap therefore iterates a few times
         // to reach the fixed point instead of adopting a value metered against a stale adaptation.
-        _expPreExposure.SetValue(ctx.PreExposure);
-        _expAspect.SetValue(ctx.AspectRatio);
-        _expDt.SetValue(dt);
-        _expTauUp.SetValue(settings.AdaptationBrighter);
-        _expTauDown.SetValue(settings.AdaptationDarker);
-        _expMin.SetValue((float)Photometry.MinEv100);
-        _expMax.SetValue((float)Photometry.MaxEv100);
-        _expSnap.SetValue(_snap ? 1f : 0f);
-        _expDirect.SetValue(ctx.DirectHorizontalIlluminance);
-        _expDiffuse.SetValue(ctx.DiffuseHorizontalIlluminance);
+        _expPreExposure?.SetValue(ctx.PreExposure);
+        _expAspect?.SetValue(ctx.AspectRatio);
+        _expDt?.SetValue(dt);
+        _expTauUp?.SetValue(settings.AdaptationBrighter);
+        _expTauDown?.SetValue(settings.AdaptationDarker);
+        _expMin?.SetValue((float)Photometry.MinEv100);
+        _expMax?.SetValue((float)Photometry.MaxEv100);
+        _expSnap?.SetValue(_snap ? 1f : 0f);
+        _expDirect?.SetValue(ctx.DirectHorizontalIlluminance);
+        _expDiffuse?.SetValue(ctx.DiffuseHorizontalIlluminance);
         // At low sun the horizontal incident reading stops describing the frame (sky glow, grazing light):
         // hand over to the reflected reading between 20° and 5° of solar elevation.
         float sunElevation = MathF.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f)) * (180f / MathF.PI);
         float lowSun = Math.Clamp((sunElevation - 5f) / 15f, 0f, 1f);
-        _expIncident.SetValue(Math.Clamp(settings.IncidentMetering, 0f, 1f) * lowSun * lowSun * (3f - 2f * lowSun));
-        _expFixed.SetValue(settings.FixedEv100 ?? -1000f);
+        _expIncident?.SetValue(Math.Clamp(settings.IncidentMetering, 0f, 1f) * lowSun * lowSun * (3f - 2f * lowSun));
+        _expFixed?.SetValue(settings.FixedEv100 ?? -1000f);
         if (ctx.Lighting?.CloudShadows is { } clouds)
             clouds.ApplyShadowParameters(_exposure);
         else
-            _expCloudParams.SetValue(Vector4.Zero);
+            _expCloudParams?.SetValue(Vector4.Zero);
         int meterPasses = _snap ? SnapIterations : 1;
         for (int pass = 0; pass < meterPasses; pass++)
         {
-            _expPrevious.SetValue(_adapted[_adaptIndex]);
+            _expPrevious?.SetValue(_adapted[_adaptIndex]);
             source = _bloomChain[MeterLevel];
             for (int i = 0; i < _meter.Length; i++)
             {
                 var target = _meter[i];
                 _device.SetRenderTarget(target);
                 _exposure.CurrentTechnique = i == 0 ? _logLuminance : _reduce;
-                _expSource.SetValue(source);
+                _expSource?.SetValue(source);
                 // Log pass: taps a quarter destination texel apart; reduce passes: one source texel.
-                _expTexel.SetValue(i == 0
+                _expTexel?.SetValue(i == 0
                     ? new Vector2(0.5f / target.Width, 0.5f / target.Height)
                     : new Vector2(1f / source.Width, 1f / source.Height));
                 _triangle.Draw(_exposure);
@@ -189,7 +191,7 @@ public sealed class PostProcessor : IDisposable
             int next = 1 - _adaptIndex;
             _device.SetRenderTarget(_adapted[next]);
             _exposure.CurrentTechnique = _adapt;
-            _expSource.SetValue(_meter[^1]);
+            _expSource?.SetValue(_meter[^1]);
             _triangle.Draw(_exposure);
             _adaptIndex = next;
         }
@@ -198,12 +200,12 @@ public sealed class PostProcessor : IDisposable
         // 3. Bloom upsample: each level blended into the next larger one (convex combination).
         _device.BlendState = BlendState.NonPremultiplied;
         _bloom.CurrentTechnique = _up;
-        _bloomWeight.SetValue(BloomSpread);
+        _bloomWeight?.SetValue(BloomSpread);
         for (int i = BloomLevels - 1; i > 0; i--)
         {
             _device.SetRenderTarget(_bloomChain[i - 1]);
-            _bloomSource.SetValue(_bloomChain[i]);
-            _bloomTexel.SetValue(new Vector2(1f / _bloomChain[i].Width, 1f / _bloomChain[i].Height));
+            _bloomSource?.SetValue(_bloomChain[i]);
+            _bloomTexel?.SetValue(new Vector2(1f / _bloomChain[i].Width, 1f / _bloomChain[i].Height));
             _triangle.Draw(_bloom);
         }
         _device.BlendState = BlendState.Opaque;
@@ -213,21 +215,24 @@ public sealed class PostProcessor : IDisposable
         bool postFilter = aa is AntiAliasingMode.Fxaa or AntiAliasingMode.Smaa;
         _device.SetRenderTarget(postFilter ? _ldr : output);
         _final.CurrentTechnique = _tonemap;
-        _finScene.SetValue(scene);
-        _finSharpness.SetValue(aa == AntiAliasingMode.Taa ? settings.TaaSharpness : 0f);
-        _finBloom.SetValue(_bloomChain[0]);
-        _finExposure.SetValue(_adapted[_adaptIndex]);
-        _finWb.SetValue(WhiteBalanceMatrix(ctx, settings.WhiteBalance));
-        _finPreExposure.SetValue(ctx.PreExposure);
-        _finBloomStrength.SetValue(settings.BloomStrength);
-        _finBloomNorm.SetValue(1f);
-        _finBias.SetValue(settings.ExposureBias);
-        _finTonemapper.SetValue((float)settings.Tonemapper);
+        _finScene?.SetValue(scene);
+        _finSharpness?.SetValue(aa == AntiAliasingMode.Taa ? settings.TaaSharpness : 0f);
+        _finBloom?.SetValue(_bloomChain[0]);
+        _finExposure?.SetValue(_adapted[_adaptIndex]);
+        var wb = WhiteBalanceMatrix(ctx, settings.WhiteBalance);
+        _finWbR?.SetValue(new Vector3(wb.M11, wb.M21, wb.M31)); // row-vector matrix: column k → channel k
+        _finWbG?.SetValue(new Vector3(wb.M12, wb.M22, wb.M32));
+        _finWbB?.SetValue(new Vector3(wb.M13, wb.M23, wb.M33));
+        _finPreExposure?.SetValue(ctx.PreExposure);
+        _finBloomStrength?.SetValue(settings.BloomStrength);
+        _finBloomNorm?.SetValue(1f);
+        _finBias?.SetValue(settings.ExposureBias);
+        _finTonemapper?.SetValue((float)settings.Tonemapper);
         var look = settings.LookParameters;
-        _finLook.SetValue(new Vector4((float)look.Contrast, (float)look.Shoulder, (float)look.PathToWhite, (float)look.Saturation));
-        _finDebug.SetValue(settings.DebugEv ? 1f : 0f);
-        _finScreen.SetValue(new Vector2(_width, _height));
-        _finFrame.SetValue((float)(_frame++ % 64));
+        _finLook?.SetValue(new Vector4((float)look.Contrast, (float)look.Shoulder, (float)look.PathToWhite, (float)look.Saturation));
+        _finDebug?.SetValue(settings.DebugEv ? 1f : 0f);
+        _finScreen?.SetValue(new Vector2(_width, _height));
+        _finFrame?.SetValue((float)(_frame++ % 64));
         _triangle.Draw(_final);
 
         // 5. FXAA or SMAA on the tonemapped image.
@@ -237,7 +242,7 @@ public sealed class PostProcessor : IDisposable
         {
             _device.SetRenderTarget(output);
             _final.CurrentTechnique = _fxaa;
-            _finLdr.SetValue(_ldr);
+            _finLdr?.SetValue(_ldr);
             _triangle.Draw(_final);
         }
         else if (aa == AntiAliasingMode.Smaa)

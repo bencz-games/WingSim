@@ -3,7 +3,7 @@
 // aerial perspective along the curved Earth. Writes HDR radiance (pre-exposed) to COLOR0 and the view depth
 // in metres to COLOR1, like the other opaque techniques; GlobeTerrainPrepass feeds GTAO.
 //
-// Vertices are floats in their tile's own frame (east, up, south about the tile centre); TileToCamera,
+// Vertices are floats in their tile's own frame (east, up, south about the tile centre); TileToCamera*,
 // composed on the CPU in double, takes them to camera-relative render space. Each vertex carries its
 // position on the parent tile's surface (Morph): the CDLOD morph factor blends towards it with distance, so
 // a node becomes its parent exactly before the selection switches level.
@@ -37,7 +37,17 @@ float4 LocalLightReach;
 #include "TerrainMaterial.fxh"
 
 // ---- Per tile (vertex shader) ---------------------------------------------------------------------
-float4x4 TileToCamera;     // tile frame → camera-relative render space (row-vector)
+// Tile frame → camera-relative render space: render axis k = dot(float4(p, 1), TileToCamera{X,Y,Z}) (the columns of
+// the row-vector matrix). Not a float4x4: the shader reads three of its registers and MonoGame uploads four, the
+// fourth onto MorphRange.
+float4 TileToCameraX;
+float4 TileToCameraY;
+float4 TileToCameraZ;
+
+float3 TileToRender(float4 p)
+{
+    return float3(dot(p, TileToCameraX), dot(p, TileToCameraY), dot(p, TileToCameraZ));
+}
 float2 MorphRange;         // morph start distance (m), 1 / morph length
 float4 PatternOrigin;      // pattern coordinates of the tile's north-west corner: detail xy, macro zw (wrapped)
 float2 PatternExtent;      // pattern metres across the tile (east, south)
@@ -71,15 +81,15 @@ struct GlobeVSOut
 GlobeVSOut VS_Globe(GlobeVSIn i)
 {
     GlobeVSOut o;
-    float3 rel0 = mul(float4(i.Position, 1.0), TileToCamera).xyz;
+    float3 rel0 = TileToRender(float4(i.Position, 1.0));
     float k = saturate((length(rel0) - MorphRange.x) * MorphRange.y);
-    float3 rel = mul(float4(i.Position + i.Morph * k, 1.0), TileToCamera).xyz;
+    float3 rel = TileToRender(float4(i.Position + i.Morph * k, 1.0));
     float2 nxz = lerp(i.Normals.xy, i.Normals.zw, k);
     float3 nLocal = float3(nxz.x, sqrt(saturate(1.0 - dot(nxz, nxz))), nxz.y);
     o.Position = mul(float4(rel, 1.0), ViewProj);
     o.RelDepth = float4(rel, o.Position.w);
     o.World = PatternOrigin + i.Uv.xyxy * PatternExtent.xyxy;
-    o.NormalWater = float4(mul(nLocal, (float3x3)TileToCamera), lerp(i.Water.x, i.Water.y, k));
+    o.NormalWater = float4(TileToRender(float4(nLocal, 0.0)), lerp(i.Water.x, i.Water.y, k));
     o.Uv = i.Uv;
     return o;
 }

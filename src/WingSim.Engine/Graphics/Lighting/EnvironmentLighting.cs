@@ -32,7 +32,7 @@ public sealed class EnvironmentLighting : IDisposable
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _environment, _prefilter;
-    private readonly EffectParameter _ground, _probeHeight, _roughness, _sourceSize, _source;
+    private readonly EffectParameter? _ground, _probeHeight, _roughness, _sourceSize, _source;
     private readonly RenderTarget2D _sourceMap, _atlas;
     private readonly Texture2D _dfg;
     private readonly SkyRadianceField _field = new();
@@ -128,9 +128,9 @@ public sealed class EnvironmentLighting : IDisposable
 
         // ---- Specular: octahedral environment, then GGX prefiltering per level.
         _uniforms.Apply(ctx);
-        _ground.SetValue(ctx.GroundAmbient);
-        _probeHeight.SetValue(height);
-        _sourceSize.SetValue((float)SourceSize);
+        _ground?.SetValue(ctx.GroundAmbient);
+        _probeHeight?.SetValue(height);
+        _sourceSize?.SetValue((float)SourceSize);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
@@ -143,13 +143,13 @@ public sealed class EnvironmentLighting : IDisposable
         _effect.CurrentTechnique = _environment;
         _device.Viewport = new Viewport(0, 0, SourceSize, SourceSize);
         _triangle.Draw(_effect);
-        _source.SetValue(_sourceMap);
+        _source?.SetValue(_sourceMap);
         _effect.CurrentTechnique = _prefilter;
         for (int level = 1; level < Levels; level++)
         {
             int size = SourceSize >> level;
             _device.Viewport = new Viewport(AtlasWidth - 2 * size, 0, size, size);
-            _roughness.SetValue(level / (float)(Levels - 1));
+            _roughness?.SetValue(level / (float)(Levels - 1));
             _triangle.Draw(_effect);
         }
         _device.SetRenderTarget(null);

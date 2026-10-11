@@ -20,7 +20,7 @@ public sealed class LightSpriteRenderer : IDisposable
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly EffectParameter _viewProj, _screenSize, _sceneDepth;
+    private readonly EffectParameter? _viewProj, _screenSize, _sceneDepth;
     private readonly DynamicVertexBuffer _vertices;
     private readonly IndexBuffer _indices;
     private readonly SpriteVertex[] _data = new SpriteVertex[MaxSprites * 4];
@@ -92,9 +92,9 @@ public sealed class LightSpriteRenderer : IDisposable
 
         _vertices.SetData(_data, 0, count * 4, SetDataOptions.Discard);
         _uniforms.Apply(ctx);
-        _viewProj.SetValue(ctx.UnjitteredViewProjection);
-        _screenSize.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
-        _sceneDepth.SetValue(sceneDepth);
+        _viewProj?.SetValue(ctx.UnjitteredViewProjection);
+        _screenSize?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
+        _sceneDepth?.SetValue(sceneDepth);
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;

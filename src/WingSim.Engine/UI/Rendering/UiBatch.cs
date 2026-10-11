@@ -50,7 +50,7 @@ public sealed class UiBatch : IDisposable
 
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
-    private readonly EffectParameter _transform, _scale, _range, _main, _backdrop, _imageTexture;
+    private readonly EffectParameter? _transform, _scale, _range, _main, _backdrop, _imageTexture;
     private readonly DynamicVertexBuffer _vb;
     private readonly IndexBuffer _ib;
     private readonly Vertex[] _vertices = new Vertex[MaxQuads * 4];
@@ -119,9 +119,9 @@ public sealed class UiBatch : IDisposable
         Scale = scale;
         Size = new Vector2(width / scale, height / scale);
         var m = Matrix.CreateOrthographicOffCenter(0, Size.X, Size.Y, 0, 0, 1);
-        _transform.SetValue(m);
-        _scale.SetValue(scale);
-        _range.SetValue(SdfFontSet.DistanceRange);
+        _transform?.SetValue(m);
+        _scale?.SetValue(scale);
+        _range?.SetValue(SdfFontSet.DistanceRange);
         _backdrop?.SetValue(backdrop ?? _white);
         _texture = Fonts.Atlas;
         _image = _white;
@@ -491,7 +491,7 @@ public sealed class UiBatch : IDisposable
         _device.BlendState = BlendState.AlphaBlend;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
-        _main.SetValue(_texture);
+        _main?.SetValue(_texture);
         _imageTexture?.SetValue(_image);
         _effect.CurrentTechnique.Passes[0].Apply();
         _device.SamplerStates[0] = SamplerState.LinearClamp;
