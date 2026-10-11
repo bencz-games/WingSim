@@ -364,7 +364,8 @@ Os testes de OSM usam uma resposta Overpass **sintética** (nenhum dado do OSM n
 
 ### Pacotes de aeroporto (`data/airports/<ICAO>/airport.json`)
 
-O que os dados abertos não dizem fica escrito uma vez, como dado (formato em `data/airports/README.md`):
+Opcionais: todo aeroporto é lido e desenhado só com os dados abertos; um pacote apenas corrige o que eles
+não dizem, escrito uma vez, como dado (formato em `data/airports/README.md`):
 comprimento, largura, superfície e iluminação de cada pista; perfil levantado; abaulamento, declividade
 transversal e rugosidade; por cabeceira, sinalização, ALS, PAPI, rampa e cabeceira deslocada; elevação
 do aeródromo; uso do OSM; margens do aplainamento. Primeiro pacote: **Lukla (VNLK)**, 527 × 30 m,
@@ -389,9 +390,12 @@ de partida (vai para `runway.rwycc` e a lâmina d'água do trem); `--osm off` n�
 
 ### Capturas (docs/screenshots/w3-*.jpg)
 
-Dia e noite de SBGR, SBSP, KJFK, EGLL, SBRJ, LOWI e da pista de grama SDRA. Conferidas com cartas e
-imagens: orientação e comprimento das pistas, rede de taxiways, posição dos terminais (SBGR: terminais
-ao norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quarteirões).
+No relevo real (W1), `docs/screenshots/w3-globe-*.jpg`: SBGR de dia e na aproximação da 10L com a Serra da
+Cantareira à esquerda, SBGR à noite, LOWI no vale do Inn, SBRJ na Baía de Guanabara e KJFK na Jamaica Bay;
+`w3-flat-sbgr.jpg` mostra o modo `--terrain flat`. As anteriores (`w3-<icao>-day/night.jpg`, terreno plano
+genérico) conferem layout e luzes de SBGR, SBSP, KJFK, EGLL, SBRJ, LOWI e da pista de grama SDRA com cartas e
+imagens: orientação e comprimento das pistas, rede de taxiways, posição dos terminais (SBGR: terminais ao
+norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quarteirões).
 
 ### Limitações conhecidas
 
