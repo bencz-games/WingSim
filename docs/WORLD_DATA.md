@@ -559,9 +559,12 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   3. `Texture.SetData` liga a textura na unidade ativa sem avisar o cache de slots do MonoGame: depois dos
      uploads por quadro (paleta), os slots do device são esquecidos para o próximo passe religar.
   4. Literais com mais de seis casas decimais são truncados pelo MojoShader (ver W1: `TerrainCurvature`).
-  5. `SetData` numa textura que quadros ainda em voo amostram bloqueia a thread principal até a GPU alcançar
-     (~7 ms na GTX 1050 Ti): paleta e ondas são anéis de três texturas. (Num quadro limitado pela GPU, o
-     primeiro upload do quadro ainda absorve a espera do driver; o contador "terrain CPU" da W1 inclui isso.)
+  5. `Texture2D.SetData` do DesktopGL termina com `glFinish`: cada chamada esvazia a fila da GPU (medido:
+     +4,4 ms por quadro com um upload por quadro, a GPU ociosa enquanto a CPU espera). Nada da W2 sobe textura
+     por quadro: os valores que mudam todo quadro (tempo da animação) vão por constante do vertex shader
+     (`LayerFrame`) e a exposição pelo `PreExposure` que o shader já tem; a paleta só sobe quando o conteúdo
+     muda (vento, latitude, noite em degraus de 1/64); as ondas são sintetizadas na GPU (§8.7). Uploads de
+     tiles de imagem/superfície ainda passam por `SetData` (um por nível de mip) enquanto o streaming chega.
 
 ### 8.7 Água
 
@@ -571,14 +574,18 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   testada contra integração numérica), e o resto vira rugosidade (Beckmann m² = σ²). Largura do brilho do sol
   (meia largura a meia altura, sol e observador no nadir) testada contra a densidade de Beckmann: ~14° a
   3,5 m/s, ~27° a 13 m/s.
-- **Ondas (Tessendorf 2001):** `OceanWaveField`, duas cascatas FFT de 128², só inclinações (x e z de uma
-  cascata são a parte real e imaginária de uma única FFT complexa). **Sem grade:** as cascatas são amostradas
+- **Ondas, sintetizadas na GPU** (`OceanWaves.fx`, `OceanWaveComponents`): por cascata, 64 componentes de seno
+  do espectro (bandas logarítmicas; a amplitude de inclinação de cada uma carrega exatamente a variância da
+  banda pela forma fechada; direções pelo espalhamento cos²; vetores de onda inteiros, então o alvo de 128²
+  repete sem costura; frequências da dispersão de água profunda arredondadas a ciclos inteiros de 120 s), num
+  render target de meia precisão com mips gerados pelo driver — uma chamada de desenho por quadro e nenhum
+  upload. `OceanWaveField` (FFT de Tessendorf 2001, duas cascatas de 128², só inclinações) fica como referência
+  do mesmo espectro (teste). **Sem grade:** as cascatas são amostradas
   em reticulados girados por rotações racionais, (4, 3)/5 e (12, 5)/13 — nem alinhados aos eixos nem um ao
   outro, períodos de 409,6 m e 78,8 m (razão 5,2, não potência de 2), e ainda exatamente periódicos no wrap
   de 16 384 m do padrão; o espectro de cada cascata é gerado com o vento no referencial dela e as inclinações
   voltam para leste/sul no shader. Metros de Mercator × cos(lat) = metros no chão (tamanho real em qualquer
-  latitude). FFT numa thread de trabalho, um quadro adiantada; upload de 170 KB em RGBA16 unorm. Variância
-  medida do campo = do espectro (± 15 %, teste). O brilho do sol é filtrado pela variância (mips das
+  latitude). Variância da soma e do campo FFT = a do espectro (testes). O brilho do sol é filtrado pela variância (mips das
   inclinações + a variância não resolvida na rugosidade), nunca por realces amostrados num ponto.
 - **Oceano procedural (W1, tiles sem camadas):** o mesmo princípio — dois reticulados de ruído girados
   (atan 3/4 e atan 4/3) no lugar do reticulado alinhado aos eixos que deixava o brilho "quadriculado", e
@@ -632,3 +639,48 @@ níveis 7–11 (imagem) e 6–11 (superfície), mais o nível 6 de imagem em vol
 de superfície para as três regiões (~180 tiles de cada); downloads em `sources/`: 2,6 GB de blocos Sentinel-2,
 20 MB de WorldCover, 8,5 MB de Black Marble, 2,1 GB do OSM (zip de 0,9 GB + shapefile de 1,2 GB, uma vez).
 São Paulo inteira (1° × 0,75°) leva ~19 min de imagem a 1,8 MB/s.
+
+### 8.11 Correções no terreno da W1 feitas pela W2
+
+- **"Lençol verde no céu" e "mar" em volta de SBGR durante o streaming:** com só o nível 4 residente, os
+  triângulos de 4,9 km sob o aeroporto ficavam ~10 m acima da pista (nenhuma amostra caía dentro da área
+  aplainada), e a câmera na pista enxergava o terreno por baixo. Agora as células de níveis com espaçamento
+  > 100 m são sondadas 4 × 4 pelo aplainamento e têm os cantos rebaixados (nunca elevados) até a altura do
+  aeroporto (`TerrainTileCache.ApplyFlattening`; teste `CoarseTilesNeverRiseAboveASmallAirport`).
+- **Linha no chão, um lado mais escuro:** a troca dura entre o sombreamento completo e o distante a 2,5 km;
+  agora as duas se misturam entre 2 e 3 km (`ShadeTerrain`, nos dois pixel shaders).
+- **Oceano "quadriculado":** ver §8.7 (reticulados girados, rugosidade de Cox–Munk).
+
+### 8.12 Desempenho medido (GTX 1050 Ti, 1600 × 900, TAA, `--gpu-timing`, mesma vista com `--layers on|off`)
+
+| Cena | Terreno (sombreado) on / off | Quadro inteiro on / off |
+|---|---|---|
+| Canberra, 3 000 ft AGL | 4,76 / 4,88 ms | 13,4 / 13,2 ms |
+| Mar a 5 000 ft (vento 12 kt) | 3,76 / 5,31 ms | — |
+| SBGR / Serra do Mar, 7 000 ft | 4,44 / 4,82 ms | — |
+
+O shader com camadas é **mais barato** que o material procedural da W1 (sem os cinco mapas de foto nem as
+parcelas procedurais); a síntese das ondas é um desenho de 128² (< 0,1 ms). O custo total da W2 no quadro é
+~0,2 ms, dentro do orçamento de 1,5 ms. (Antes de eliminar os uploads por quadro, o `glFinish` do `SetData`
+custava ~4,4 ms de GPU ociosa; ver §8.6.) Máquina compartilhada com outras frentes: números de CPU inflados.
+Memória: imagem BC1 1024² com mips = 0,7 MB, superfície 512² RGBA8 = 1,4 MB; limites de 192 + 160 texturas
+(~400 MB no pior caso, ~30–40 MB nas cenas acima).
+
+### 8.13 Lacunas conhecidas
+
+- **Cobertura:** só as regiões assadas têm camadas; fora delas o material procedural da W1. Falta uma base
+  global dos níveis grossos (≤ 5–6) e um modo de gerar sob demanda em voo (o S2 a ~1,8 MB/s é lento demais
+  para o nível 11 em tempo real; os overviews de 160 m dariam os níveis grossos).
+- **Perto do chão** a imagem de 10 m fica macia abaixo de ~500 ft apesar dos detalhes; NAIP (EUA) e imagem
+  aérea aberta de outros países ficam para depois.
+- **Exposição noturna:** a medição para em EV −3 sobre cidades (§8.9); as capturas noturnas usam
+  `--exposure -1`. Ruas reais (OSM) no lugar do padrão.
+- **Água:** reflexo de nuvens no espelho d'água (hoje só o céu pré-filtrado), swell independente do vento
+  local, altura das ondas para hidroaviões, transição da cor de água com a profundidade em lagos (sem
+  batimetria de lagos).
+- **Exposição automática sobre o mar:** o mar mais escuro (físico) faz a exposição automática subir; com EV
+  fixo a comparação fica correta. Repassado à frente de look.
+- **Luzes noturnas:** composição Black Marble 2016 invertida (~1,5×); o VNP46A4 (radiância medida) exige login
+  Earthdata e um leitor HDF5.
+- **Uploads de streaming:** cada tile de imagem/superfície ainda faz um `SetData` por nível de mip (um
+  `glFinish` cada) quando chega.
