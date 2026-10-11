@@ -219,10 +219,9 @@ consulta pede o próximo nível; até ele chegar, o nível mais grosso responde;
 ### 6.8 Aeroportos (contrato com a W3)
 
 `Terrain/TerrainContracts.cs` define `ITerrainFlattening` e `IAirportSurfaces` (idêntico ao da W3). O
-aplainamento é aplicado ao carregar cada tile, então malha e física coincidem. Até a W3, o aeródromo
-sintético fica no sítio real de Guarulhos (cabeceira 10L do OurAirports, 074° verdadeiro, 3 700 m), na
-altura média do terreno ao longo da pista, com o terreno aplainado nos *grounds* do aeroporto e uma rampa
-de 450 m até o relevo natural (`LayoutAirportSurfaces`).
+aplainamento é aplicado ao carregar cada tile, então malha e física coincidem. Os aeroportos reais da W3
+(`AirportSet`) fazem o aplainamento e fornecem as superfícies (§7); o aeródromo sintético saiu do jogo
+(`LayoutAirportSurfaces` continua para os testes de terreno).
 
 ### 6.9 Re-ancoragem do referencial de render
 
@@ -320,22 +319,57 @@ Os testes de OSM usam uma resposta Overpass **sintética** (nenhum dado do OSM n
   (luzes das pistas até 90 km para a visão noturna; layout completo com OSM até 20 km, OSM pré-buscado
   a 40 km), aplicado na thread principal sem travar o quadro.
 
-### Contrato de terreno com o W1 (`src/WingSim.World/Terrain`)
+### Integração com o relevo global do W1
 
 - `TerrainContracts.cs` (idêntico ao do W1): `ITerrainFlattening.TryFlatten` e
-  `IAirportSurfaces.TryGetSurface`, implementados por `AirportSet` para os aeroportos carregados
-  (thread-safe: o conjunto é um array imutável trocado atomicamente; sem alocação por consulta). O
-  evento `AirportSet.Changed` avisa quando um aeroporto entra/sai (os tiles em volta devem ser refeitos).
+  `IAirportSurfaces.TryGetSurface`, implementados por `AirportSet` para os aeroportos carregados em
+  detalhe completo (thread-safe: array imutável trocado atomicamente; sem alocação por consulta). Os
+  aeroportos só com luzes (longe) não aplainam nem sustentam o trem.
+- **No globo** (`--terrain real`, padrão; `GameWorld`): o `TerrainTileCache` usa o `AirportSet` como
+  aplainamento ao carregar cada tile; quando um aeroporto completo entra ou sai (`AirportSet.Changed`),
+  `TerrainTileCache.InvalidateRegion` recarrega só os tiles sob a caixa dele (os mais grossos na hora,
+  os finos voltam por streaming; as malhas são refeitas em segundo plano). A física é o `GlobalWorld`
+  do W1 com as superfícies dos aeroportos com precedência. O aeródromo sintético do W1 saiu: o início
+  padrão é a SBGR 10L do banco, no relevo real.
 - **Aplainamento**: a área pavimentada + a faixa preparada das pistas (75 m para cada lado em código
-  3/4, 60 m além das extremidades) toma a altura do aeroporto; 30 m adiante começa um anel de 300 m
-  que mistura (smoothstep) com o terreno natural. Distâncias de um campo de distância (EDT) por aeroporto.
+  3/4, 40 m nas menores, 60 m além das extremidades) toma a altura do aeroporto; depois de uma margem
+  (30 m) um anel (300 m) mistura (smoothstep) com o terreno natural. Margem e anel são por aeroporto
+  (pacotes: Lukla usa 8 m e 60 m para não transformar o penhasco num aterro).
 - **Ids de superfície**: `(int)WingSim.Physics.Contact.SurfaceType` (Asphalt 0, Concrete 1, Grass 2,
   Dirt 3, Water 4, Gravel 5 — Gravel é novo, com atrito próprio em `SurfaceFriction`).
-- **Geoide**: `IGeoid` com `ZeroGeoid` por padrão (MSL = elipsoide). As elevações do OurAirports
-  (pés MSL) passam por ele; o W1 entrega o EGM real e ele entra no `AirportStreamer`/`AirportLayoutFactory`.
-- Interino até o DEM: `AirportWorld` (`IGroundProvider`) = superfícies dos aeroportos + terreno plano
-  na elevação do aeroporto mais próximo, aplainado; o terreno renderizado recebe as mesmas alturas por
-  vértice (o MojoShader não tem leitura de textura no vertex shader).
+- **Geoide**: as elevações do OurAirports (pés MSL) viram elipsoidais pelo EGM2008 do W1
+  (`Egm2008Geoid`, adaptador do `GridGeoid`), o mesmo dos tiles do DEM; `ZeroGeoid` no modo plano.
+- **Mapa do aeroporto no terreno**: o `GlobeTerrainRenderer` (e o terreno plano) recebem o mapa do
+  aeroporto completo mais próximo (`SetAirport`): grama aparada, bordas gastas, faixas, pistas sem
+  pavimento e a máscara que descarta o terreno sob o pavimento, amostrados nos eixos do plano do
+  aeroporto (girados em relação ao referencial de render pela curvatura).
+- **Re-ancoragem do W1** (a cada 20 km): cada aeroporto desenha pela própria matriz plano → render,
+  recalculada no quadro em que a âncora muda (`AirportScenery.Replace`).
+- `--terrain flat` continua: `AirportWorld` (terreno plano na elevação do aeroporto mais próximo,
+  aplainado), com as alturas do aeroporto escritas por vértice na malha polar (sem leitura de textura no
+  vertex shader no MojoShader).
+
+### Perfis de pista e rugosidade
+
+- **Perfil longitudinal**: reta entre as elevações publicadas das cabeceiras, ou um perfil levantado
+  (`RunwayLayout.Profile`, de um pacote) interpolado por cúbica monótona (Fritsch–Carlson: passa pelos
+  pontos, não oscila entre eles, inclinação contínua). Mais abaulamento (1 % padrão) e declividade
+  transversal única por pista. O plano dos pátios/taxiways pode inclinar como as pistas (não fica preso
+  a 2 % em aeródromos íngremes).
+- **Rugosidade** (só a física sente: milímetros a centímetros): perfil aleatório determinístico com o
+  espectro ISO 8608, G(n) = G(n₀)(n/n₀)⁻², n₀ = 0,1 ciclo/m, 24 senoides de 0,4 a 100 m de comprimento de
+  onda, fases fixas por superfície; o nível vem do IRI (International Roughness Index): G(n₀) ≈
+  (IRI/0,78)² × 10⁻⁶ m³ [est]. Típico: pavimento bom 1,5 m/km (RMS ~2 mm), grama 6 (~8 mm), cascalho 8,
+  terra 10; taxiways e pátios 2. Os dois trens principais veem perfis correlacionados, não iguais.
+
+### Pacotes de aeroporto (`data/airports/<ICAO>/airport.json`)
+
+O que os dados abertos não dizem fica escrito uma vez, como dado (formato em `data/airports/README.md`):
+comprimento, largura, superfície e iluminação de cada pista; perfil levantado; abaulamento, declividade
+transversal e rugosidade; por cabeceira, sinalização, ALS, PAPI, rampa e cabeceira deslocada; elevação
+do aeródromo; uso do OSM; margens do aplainamento. Primeiro pacote: **Lukla (VNLK)**, 527 × 30 m,
+11,7 % em média (9 134 → 9 334 ft), mais suave embaixo e mais íngreme na metade de cima [est], pista
+única de pouso pela 06 e decolagem pela 24, sem luzes.
 
 ### Render (`src/WingSim.Engine/Graphics/Airport`)
 
@@ -347,7 +381,7 @@ grama/terra (canal A).
 
 ### Jogo
 
-`--airport <ICAO|IATA> [--runway 10L] [--gate 301]` (padrão **SBGR 10L**); `--start approach` usa a
+`--airport <ICAO|IATA> [--runway 10L] [--gate 301]` (padrão **SBGR 10L**, no relevo real; `--terrain flat` para o modo plano); `--start approach` usa a
 final da pista escolhida; `--runway-condition wet|water:5|slush|ice` define a condição do aeroporto
 de partida (vai para `runway.rwycc` e a lâmina d'água do trem); `--osm off` não usa a rede;
 `--view-airport` orbita o ponto de referência (capturas). Ferramenta offline:
@@ -361,8 +395,12 @@ ao norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os qu
 
 ### Limitações conhecidas
 
-- O terreno ainda é plano e genérico (sem água em KJFK/SBRJ, sem montanhas em LOWI): é o DEM/uso do
-  solo do W1; o contrato acima já entrega o aplainamento.
+- O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,
+  o aplainamento e a física já são reais.
+- Ao carregar um aeroporto completo, as malhas de terreno são todas refeitas em segundo plano (a geração
+  do cache muda); refazer só as da região exigiria uma versão por região no `TerrainMeshCache`.
+- No globo, as pistas sem pavimento recebem um só tom (grama seca): o Terrain.fx está no limite de
+  constantes do ps_3_0; o terreno plano distingue grama de cascalho/terra.
 - ILS só é conhecido onde o OurAirports lista frequências; nos demais a regra de plausibilidade pode
   errar (ex.: SBSP 35L recebe MALSR).
 - Sem marcação de pátio do OSM além das linhas de taxilane/lead-in; sem holofotes de pátio.
