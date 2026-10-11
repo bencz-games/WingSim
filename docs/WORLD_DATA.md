@@ -427,11 +427,26 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
 
 - O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,
   o aplainamento e a física já são reais.
-- Ao carregar um aeroporto completo, as malhas de terreno são todas refeitas em segundo plano (a geração
-  do cache muda); refazer só as da região exigiria uma versão por região no `TerrainMeshCache`.
+- Ao carregar um aeroporto completo só as malhas de terreno dos tiles que tocam a caixa do aeroporto são
+  refeitas (`TerrainTileCache.IsCurrent`: a geração do cache vem com a caixa invalidada; as últimas 64
+  caixas são lembradas, malhas mais antigas são refeitas por segurança). Os tiles grossos (nível mínimo)
+  da região ainda são recarregados de forma síncrona na thread principal.
 - No globo, as pistas sem pavimento recebem um só tom (grama seca): o Terrain.fx está no limite de
   constantes do ps_3_0; o terreno plano distingue grama de cascalho/terra.
 - ILS só é conhecido onde o OurAirports lista frequências; nos demais a regra de plausibilidade pode
   errar (ex.: SBSP 35L recebe MALSR).
-- Sem marcação de pátio do OSM além das linhas de taxilane/lead-in; sem holofotes de pátio.
-- O cache do OSM não expira (apague `osm/<ICAO>.json` para atualizar).
+- Pátio: além de taxilanes e lead-ins do OSM, cada `parking_position` com `ref` num pátio mapeado recebe
+  linha de parada (6 m) e o número do stand pintado (fonte de traço, caracteres de 2,4 m, traço 0,3 m, 9 m
+  antes da parada); stands mapeados só como nó ganham um lead-in de 50 m. Iluminação de pátio
+  (`ApronFloodlighting`): mastros de 25 m a ≈ 75 m, 200 klm cada, distribuição "batwing" com corte total
+  a 70°: 20–35 lux nos stands (Anexo 14: 20 lux médios, uniformidade ≤ 4), iluminância por vértice no
+  Pavement.fx, mastros como geometria e anéis de lâmpadas como luzes. Só o pavimento recebe essa luz:
+  aeronaves, prédios e grama ao lado do pátio continuam escuros, e a exposição automática mede o céu
+  noturno e estoura o pátio (`w3-sbgr-night-apron.jpg` usa `--exposure 3.6`, a de um fotômetro de
+  incidência no pátio).
+- Cache do OSM: extratos com mais de 30 dias são usados na hora e baixados de novo em segundo plano
+  (`OverpassClient.RefreshIfStale`); a próxima carga do aeroporto usa o novo.
+- Rumos de pista no menu: magnéticos pelo WMM2025 (`WorldMagneticModel`, testado contra os valores de
+  teste da NOAA) na data da sessão; o rumo verdadeiro aparece como texto secundário. Pistas de mão única
+  (pacote: `"takeoff": false`/`"landing": false`): Lukla decola pela 24 por padrão, e a largada em
+  aproximação vai para a 06.

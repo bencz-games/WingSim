@@ -83,7 +83,8 @@ public sealed class AirportLightRenderer
             var colour = new Vector4(c, (float)l.OmniFraction);
             var beam = new Vector4((float)Math.Sin(l.BeamHeading), (float)-Math.Cos(l.BeamHeading), (float)l.BeamElevation, (float)l.PapiTransition);
             var spread = new Vector4((float)(1 / (l.HalfAngleHorizontal * l.HalfAngleHorizontal)),
-                (float)(1 / (l.HalfAngleVertical * l.HalfAngleVertical)), (float)l.FlashPeriod, 0);
+                (float)(1 / (l.HalfAngleVertical * l.HalfAngleVertical)), (float)l.FlashPeriod,
+                l.Function == LightFunction.ApronFloodlight ? 1 : 0); // w: floodlight (on/off, seen from below)
             float lens = LensRadius(l.Function);
             for (int k = 0; k < 4; k++)
             {
@@ -108,6 +109,7 @@ public sealed class AirportLightRenderer
             AviationColour.Yellow => Colorimetry.ChromaticityToLinearSrgb(0.56, 0.43),
             AviationColour.Green => Colorimetry.ChromaticityToLinearSrgb(0.17, 0.60),
             AviationColour.Red => Colorimetry.ChromaticityToLinearSrgb(0.69, 0.30),
+            AviationColour.Floodlight => Colorimetry.BlackbodyColor(4000),
             _ => Colorimetry.ChromaticityToLinearSrgb(0.14, 0.08),
         };
         var v = new Vector3((float)Math.Max(rgb.R, 0), (float)Math.Max(rgb.G, 0), (float)Math.Max(rgb.B, 0));
@@ -121,6 +123,7 @@ public sealed class AirportLightRenderer
         LightFunction.Papi => 0.3f,
         LightFunction.Approach or LightFunction.ApproachSideRow or LightFunction.SequencedFlasher => 0.15f,
         LightFunction.RunwayEdge or LightFunction.TaxiwayEdge or LightFunction.RunwayGuard => 0.1f,
+        LightFunction.ApronFloodlight => 1.2f,
         _ => 0.08f,
     };
 

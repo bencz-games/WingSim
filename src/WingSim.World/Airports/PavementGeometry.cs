@@ -65,7 +65,9 @@ public readonly record struct HoldingBar(PlanPoint Position, double HeadingAwayF
 /// junctions (an arc tangent to both edges between every pair of adjacent branches, runways included);</item>
 /// <item>OSM aprons (polygons with holes, ear-clipped, refined to ≤ 50 m edges), with taxilanes and stand
 /// lead-in lines painted on them as narrow strips;</item>
-/// <item>runway-holding position markings at the OSM holding positions.</item>
+/// <item>runway-holding position markings at the OSM holding positions;</item>
+/// <item>stand markings at the OSM parking positions on mapped aprons: stop line, stand identification
+/// and, where OSM maps the stand as a node only, a lead-in line.</item>
 /// </list>
 /// A uniform grid (32 m cells) over the triangles answers "which surface is here" in O(1) for physics.
 /// </summary>
@@ -157,6 +159,7 @@ public sealed class PavementGeometry
             g.AddApron(apron, index);
         g.AddTaxiwayPaths(layout, features.Taxiways, aprons);
         g.AddHoldingPositions(layout, features);
+        g.AddStandMarkings(features, aprons);
         g.Finish();
         return g;
     }
@@ -783,6 +786,85 @@ public sealed class PavementGeometry
                 return true;
         }
         return false;
+    }
+
+    // ---- Stand markings ------------------------------------------------------------------------------------
+
+    /// <summary>Stop line length across the lead-in, m (Annex 14 5.2.13: across the lead-in, ≥ 6 m for nose-wheel stops; 3 m each side).</summary>
+    public const double StopLineHalfLength = 3;
+
+    /// <summary>Stand identification: character height and the distance of the text from the stop line, m.</summary>
+    public const double StandTextHeight = 2.4, StandTextSetback = 9;
+
+    /// <summary>Length of a lead-in line drawn for stands OSM maps as a node only, m.</summary>
+    public const double SynthesisedLeadIn = 50;
+
+    /// <summary>
+    /// Stand markings (ICAO Annex 14 Vol I 5.2.13; Aerodrome Design Manual Part 4) at every OSM parking position
+    /// with a reference on a mapped apron: a yellow stop line across the lead-in at the nose-wheel stop, the stand
+    /// identification painted on the lead-in short of it (read by the pilot taxiing in), and a lead-in line where
+    /// OSM gives the stand as a node without one. Strokes are 0.3 m wide (two painted 0.15 m lines side by side).
+    /// </summary>
+    private void AddStandMarkings(AirportFeatures features, IReadOnlyList<ApronArea> aprons)
+    {
+        if (aprons.Count == 0)
+            return;
+        var leadInEnds = features.Taxiways.Where(t => t.Kind == TaxiwayPathKind.LeadIn && t.Points.Length >= 2)
+            .SelectMany(t => new[] { t.Points[0], t.Points[^1] }).ToList();
+        int index = 0;
+        foreach (var s in features.Stands)
+        {
+            index++;
+            if (s.Kind != StandKind.ParkingPosition)
+                continue;
+            var material = MaterialUnder(aprons, s.Position);
+            if (material is not { } m || !m.IsPaved())
+                continue;
+            var fwd = PlanPoint.FromHeading(s.Heading);
+            var right = PlanPoint.RightOf(s.Heading);
+            Stroke(s.Position - right * StopLineHalfLength, s.Position + right * StopLineHalfLength, m, index);
+            if (!leadInEnds.Any(e => PlanPoint.Distance(e, s.Position) < 6))
+                AddStrip([s.Position - fwd * SynthesisedLeadIn, s.Position], 0.25, 0, 0, PavementKind.Taxiway, m, LayerLine + 1, index, 0);
+            var text = s.Ref.Trim().ToUpperInvariant();
+            if (text.Length is > 0 and <= 5)
+                AddText(text, s.Position - fwd * StandTextSetback, fwd, right, StandTextHeight, m, index);
+        }
+    }
+
+    /// <summary>Paints <paramref name="text"/> with the stroke font, centred on <paramref name="baseCentre"/> (bottom of the line), reading along <paramref name="up"/>.</summary>
+    private void AddText(string text, PlanPoint baseCentre, PlanPoint up, PlanPoint right, double height, PavementMaterial material, int owner)
+    {
+        double unit = height / 2;                 // glyph box 1 × 2 units
+        double advance = 1.5 * unit;
+        double width = text.Length * advance - 0.5 * unit;
+        double x0 = -width / 2;
+        for (int c = 0; c < text.Length; c++)
+        {
+            if (!StrokeFont.Glyphs.TryGetValue(text[c], out var strokes))
+                continue;
+            foreach (var stroke in strokes)
+            {
+                for (int i = 1; i < stroke.Length; i++)
+                {
+                    PlanPoint P((double X, double Y) g) => baseCentre + right * (x0 + c * advance + g.X * unit) + up * (g.Y * unit);
+                    Stroke(P(stroke[i - 1]), P(stroke[i]), material, owner);
+                }
+            }
+        }
+    }
+
+    /// <summary>One 0.3 m wide painted segment (two adjacent 0.15 m lines), extended by half a width at both ends so corners close.</summary>
+    private void Stroke(PlanPoint a, PlanPoint b, PavementMaterial material, int owner)
+    {
+        double len = PlanPoint.Distance(a, b);
+        if (len < 1e-3)
+            return;
+        var dir = (b - a) * (1 / len);
+        var n = new PlanPoint(dir.North, -dir.East) * 0.075;
+        a -= dir * 0.15;
+        b += dir * 0.15;
+        AddStrip([a + n, b + n], 0.25, 0, 0, PavementKind.Taxiway, material, LayerLine + 1, owner, 0);
+        AddStrip([a - n, b - n], 0.25, 0, 0, PavementKind.Taxiway, material, LayerLine + 1, owner, 0);
     }
 
     private static PavementMaterial? MaterialUnder(IReadOnlyList<ApronArea> aprons, PlanPoint p)

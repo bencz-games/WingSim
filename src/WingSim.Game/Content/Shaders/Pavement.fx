@@ -15,7 +15,8 @@ GROUND_SAMPLER(ConcreteNormal)
 GROUND_SAMPLER(ConcreteOrh)
 
 float4x4 PlanToRender;        // airport plan axes → camera-relative render space (rotation + plan origin)
-float Wetness;                // 0 dry … 1 standing water (runway condition)
+float4 PavementLighting;      // rgb: floodlight radiance per lux (colour · on · PreExposure / π), a: wetness 0 dry … 1 standing water
+#define Wetness PavementLighting.a
 
 static const float KindRunwayShoulder = 0.0;
 static const float KindTaxiwayShoulder = 1.0;
@@ -30,7 +31,7 @@ struct PavementVSIn
     float4 Position : POSITION0;   // position in the airport's plan axes (curved, on its height field, layered), m
     float4 Coords   : TEXCOORD0;   // xy: element (along, across), zw: plan render xz (texture space), m
     float4 Info     : TEXCOORD1;   // kind, element length, half width, kind parameter
-    float4 Info2    : TEXCOORD2;   // runway index, unused, element heading (rad), flags
+    float4 Info2    : TEXCOORD2;   // runway index, apron floodlight illuminance (lux), element heading (rad), flags
 };
 
 struct PavementVSOut
@@ -412,7 +413,8 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     float3 v2 = rel2 / -dist2;
     float2 fw2 = GroundFootprint(rel2, dist2, axisS, axisT);
     PavementSurface colour = PavementLayer(i, concrete, runway, Unity, fw2, dist2, v2);
-    float3 radiance = colour.Albedo * diffuseUnit + specular;
+    // Apron floodlights (ApronFloodlighting): Lambertian albedo · E / π, the illuminance interpolated per vertex.
+    float3 radiance = colour.Albedo * (diffuseUnit + i.Info2.y * PavementLighting.rgb) + specular;
     PSOut o = Finish(radiance, rel2, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
     // log-depth bias of 2e-6 per layer (≈ 2.4e-5 of the distance: 1 mm at 40 m, 0.4 m at 18 km), on top

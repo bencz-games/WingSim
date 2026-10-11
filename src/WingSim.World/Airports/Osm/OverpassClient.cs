@@ -15,6 +15,11 @@ public readonly record struct GeoBox(double South, double West, double North, do
 /// Overpass servers are busy and sometimes refuse or time out: the client walks a list of mirrors with
 /// retries and backs off, and a failed fetch is remembered for the session (the layout then falls back to
 /// synthesised taxiways). Data © OpenStreetMap contributors, ODbL: derived databases (this cache) share alike.
+/// <para>
+/// Cached extracts older than <see cref="MaxAge"/> (30 days) are still used at once — an airport never waits for
+/// the network once it has data — but are refreshed in the background (<see cref="RefreshIfStale"/>); the next
+/// load of that airport picks the new extract up.
+/// </para>
 /// </summary>
 public sealed class OverpassClient : IDisposable
 {
@@ -31,11 +36,54 @@ public sealed class OverpassClient : IDisposable
     private readonly HttpClient _http;
     private readonly string _cacheDirectory;
     private readonly SemaphoreSlim _gate = new(1, 1);   // one query at a time (fair use)
+    private readonly CancellationTokenSource _disposing = new();
+    private readonly HashSet<string> _refreshing = new(StringComparer.OrdinalIgnoreCase);
 
     public OverpassClient(string? cacheDirectory = null)
     {
         _cacheDirectory = cacheDirectory ?? AirportDataStore.OsmDirectory;
         _http = AirportDataStore.CreateHttpClient(TimeSpan.FromSeconds(150));
+    }
+
+    /// <summary>Age after which a cached extract is refreshed in the background.</summary>
+    public TimeSpan MaxAge { get; init; } = TimeSpan.FromDays(30);
+
+    /// <summary>Clock for the cache age (tests).</summary>
+    public Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
+
+    /// <summary>The cached extract exists and is older than <see cref="MaxAge"/>.</summary>
+    public bool IsStale(string code)
+    {
+        var path = CachePath(code);
+        return File.Exists(path) && UtcNow() - File.GetLastWriteTimeUtc(path) > MaxAge;
+    }
+
+    /// <summary>
+    /// Starts a background download replacing a stale cached extract (at most one per airport and session).
+    /// Returns the refresh, or null when the cache is fresh, missing or already being refreshed.
+    /// </summary>
+    public Task<OsmData?>? RefreshIfStale(string code, GeoBox box, Action<string>? log)
+    {
+        if (!IsStale(code))
+            return null;
+        lock (_refreshing)
+        {
+            if (!_refreshing.Add(code))
+                return null;
+        }
+        log?.Invoke($"OSM {code}: cached extract is older than {MaxAge.TotalDays:0} days, refreshing in the background");
+        var token = _disposing.Token;
+        return Task.Run(async () =>
+        {
+            try
+            {
+                return await FetchAsync(code, box, log, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+        }, token);
     }
 
     /// <summary>Path of the cached extract of an airport.</summary>
@@ -84,19 +132,27 @@ public sealed class OverpassClient : IDisposable
     }
 
     /// <summary>
-    /// The airport's OSM extract: from the cache, else fetched (and cached). Returns null when every
-    /// endpoint failed.
+    /// The airport's OSM extract: from the cache (refreshed in the background when stale), else fetched (and
+    /// cached). Returns null when every endpoint failed.
     /// </summary>
     public async Task<OsmData?> GetAsync(string code, GeoBox box, Action<string>? log, CancellationToken cancel)
     {
         var cached = TryLoadCached(code);
         if (cached is not null)
+        {
+            _ = RefreshIfStale(code, box, log);
             return cached;
+        }
+        return await FetchAsync(code, box, log, cancel, useCache: true).ConfigureAwait(false);
+    }
+
+    /// <summary>Downloads (and caches) an extract; <paramref name="useCache"/>: return a cached one found after waiting for the gate.</summary>
+    private async Task<OsmData?> FetchAsync(string code, GeoBox box, Action<string>? log, CancellationToken cancel, bool useCache = false)
+    {
         await _gate.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
-            cached = TryLoadCached(code);
-            if (cached is not null)
+            if (useCache && TryLoadCached(code) is { } cached)
                 return cached;
             string query = Query(box);
             for (int attempt = 0; attempt < 2; attempt++)
@@ -152,6 +208,8 @@ public sealed class OverpassClient : IDisposable
 
     public void Dispose()
     {
+        _disposing.Cancel();
+        _disposing.Dispose();
         _http.Dispose();
         _gate.Dispose();
     }

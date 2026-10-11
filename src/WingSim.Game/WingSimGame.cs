@@ -605,6 +605,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     public void DrawOpaque(RenderContext ctx)
     {
         _pavement!.Wetness = RunwayWetness();
+        float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
+        _pavement.Floodlights = brightness > 0 ? 1 : 0; // apron floodlights: switched with the aerodrome lighting
         _scenery!.DrawPavement(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
         _gameWorld.DrawTerrain(ctx);
         _scenery.DrawBuildings(ctx);
@@ -614,7 +616,6 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
         // depth; this binds the colour target alone) and before the clouds, which dim them.
-        float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
         _scenery.DrawLights(ctx, _frame.Targets, brightness);
     }
 

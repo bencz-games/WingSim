@@ -8,6 +8,9 @@ public enum AviationColour : byte
     Green,
     Red,
     Blue,
+
+    /// <summary>Apron floodlight (neutral-white LED, ≈ 4 000 K): not an aeronautical signal colour.</summary>
+    Floodlight,
 }
 
 /// <summary>What an aeronautical ground light is for (decides spacing, colour and beam).</summary>
@@ -25,6 +28,12 @@ public enum LightFunction : byte
     TaxiwayCentreline,
     TaxiwayEdge,
     RunwayGuard,
+
+    /// <summary>
+    /// Lamp ring of a high-mast apron floodlight (<see cref="ApronFloodlighting"/>): switched on at night at full
+    /// output, not dimmed with the aeronautical lights' brightness steps, and seen from below.
+    /// </summary>
+    ApronFloodlight,
 }
 
 /// <summary>
@@ -190,6 +199,13 @@ public static class AirportLightingGenerator
         {
             foreach (var bar in layout.Surface.HoldingBars)
                 AddGuardLights(lights, bar);
+        }
+        // Apron floodlights: the lamp ring of each mast, seen from the apron at 15–45° below it (the batwing
+        // distribution's bright shoulder: I₀/cos²65° ≈ 5.6 I₀), dark from above (full cut-off).
+        foreach (var mast in layout.Floodlighting.Masts)
+        {
+            lights.Add(new AirportLight(mast.Position, mast.Height, LightFunction.ApronFloodlight, AviationColour.Floodlight,
+                ApronFloodlighting.IntensityAt(65 * Math.PI / 180), 0, -25 * Math.PI / 180, 10, 20 * Math.PI / 180));
         }
         return lights;
     }

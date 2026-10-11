@@ -1,3 +1,4 @@
+using WingSim.Core.Geodesy;
 using WingSim.Core.Units;
 using WingSim.Environment.Celestial;
 using WingSim.Environment.Weather;
@@ -78,6 +79,57 @@ public sealed class FlightSetup
             }
             return Runways.Count > 0 ? Runways[0] : null;
         }
+    }
+
+    /// <summary>
+    /// The runway direction an approach start flies to: the selected one, or its reciprocal when the selected
+    /// end takes no landings (one-way runways: at Lukla the default departure is 24, approaches land on 06).
+    /// </summary>
+    public RunwayEndInfo? ApproachRunway
+    {
+        get
+        {
+            var r = Runway;
+            if (r is null || r.Arrivals)
+                return r;
+            foreach (var e in Runways)
+            {
+                if (string.Equals(e.Designator, r.ReciprocalDesignator, StringComparison.OrdinalIgnoreCase) && e.Arrivals)
+                    return e;
+            }
+            return r;
+        }
+    }
+
+    /// <summary>
+    /// Magnetic variation at the airport, degrees east (World Magnetic Model at the session date): runway headings
+    /// are shown magnetic, as charts and pilots use them.
+    /// </summary>
+    public double MagneticVariationDeg
+    {
+        get
+        {
+            int year = Utc.Year;
+            if (!ReferenceEquals(_variationAirport, Airport) || year != _variationYear)
+            {
+                _variationAirport = Airport;
+                _variationYear = year;
+                _variation = Airport is null ? 0 : WorldMagneticModel.Current.DeclinationDeg(Airport.Reference, Utc);
+            }
+            return _variation;
+        }
+    }
+
+    private AirportInfo? _variationAirport;
+    private int _variationYear;
+    private double _variation;
+
+    /// <summary>Magnetic heading of a runway direction, degrees 1–360 (north is 360, as runway headings are written).</summary>
+    public double MagneticHeadingDeg(RunwayEndInfo end)
+    {
+        ArgumentNullException.ThrowIfNull(end);
+        double m = ((end.HeadingDeg - MagneticVariationDeg) % 360 + 360) % 360;
+        return m < 0.5 ? 360 : m;
     }
 
     public ParkingInfo? Parking

@@ -28,7 +28,7 @@ public readonly struct PavementVertex(Vector4 position, Vector4 coords, Vector4 
     /// <summary>Kind, marking length, half width, kind parameter (holding position / stand spacing).</summary>
     public readonly Vector4 Info = info;
 
-    /// <summary>Runway index (marking atlas block), unused, piece axis heading (rad, for the pixel footprint), taxiway cross-line flags.</summary>
+    /// <summary>Runway index (marking atlas block), apron floodlight illuminance (lux), piece axis heading (rad, for the pixel footprint), taxiway cross-line flags.</summary>
     public readonly Vector4 Info2 = info2;
 
     VertexDeclaration IVertexType.VertexDeclaration => Declaration;
@@ -71,6 +71,7 @@ public static class PavementMesh
         for (int k = 0; k < runs.Length; k++)
             runs[k] = [];
         var remap = new Dictionary<int, int>();
+        var flood = layout.Floodlighting;
         foreach (var piece in surface.Pieces)
         {
             if (!piece.Visible || piece.IndexCount == 0)
@@ -91,7 +92,8 @@ public static class PavementMesh
                     var p = v.Position;
                     double y = layout.HeightOffset(p) - layout.Curvature.Drop(p.East, p.North) + lift;
                     var position = new Vector4((float)p.East, (float)y, (float)-p.North, piece.Layer);
-                    var info2 = new Vector4(runway ? piece.Owner : 0, 0, v.Heading, piece.Flags);
+                    float lux = runway ? 0 : (float)flood.Illuminance(p);
+                    var info2 = new Vector4(runway ? piece.Owner : 0, lux, v.Heading, piece.Flags);
                     d = vertices.Count;
                     vertices.Add(new PavementVertex(position, new Vector4(v.S, v.T, position.X, position.Z), info, info2));
                     remap[s] = d;

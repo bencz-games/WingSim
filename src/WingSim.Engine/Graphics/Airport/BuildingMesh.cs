@@ -30,11 +30,24 @@ public enum BuildingMaterial
 /// </summary>
 public static class BuildingMesh
 {
+    /// <summary>Floodlight masts as extrusions: a 0.8 m galvanised pole and a 2.6 m lamp-ring head at the top.</summary>
+    private static IEnumerable<AirportBuilding> MastGeometry(ApronFloodlighting floodlighting)
+    {
+        foreach (var m in floodlighting.Masts)
+        {
+            yield return new AirportBuilding(Square(m.Position, 0.4), 0, m.Height, BuildingKind.Mast, "");
+            yield return new AirportBuilding(Square(m.Position, 1.3), m.Height - 0.6, m.Height + 0.4, BuildingKind.Mast, "");
+        }
+
+        static PlanPoint[] Square(PlanPoint c, double h) =>
+            [new(c.East - h, c.North - h), new(c.East + h, c.North - h), new(c.East + h, c.North + h), new(c.East - h, c.North + h)];
+    }
+
     public static List<(BuildingMaterial Material, VertexPositionNormalPacked[] Vertices, int[] Indices)> Build(LoadedAirport airport)
     {
         var layout = airport.Layout;
         var groups = new Dictionary<BuildingMaterial, (List<VertexPositionNormalPacked> V, List<int> I)>();
-        foreach (var b in layout.Features.Buildings)
+        foreach (var b in layout.Features.Buildings.Concat(MastGeometry(layout.Floodlighting)))
         {
             var material = MaterialOf(b.Kind);
             if (!groups.TryGetValue(material, out var g))
@@ -67,7 +80,7 @@ public static class BuildingMesh
         BuildingKind.Hangar => BuildingMaterial.Hangar,
         BuildingKind.ControlTower or BuildingKind.Parking => BuildingMaterial.Concrete,
         BuildingKind.Residential => BuildingMaterial.Residential,
-        BuildingKind.JetBridge => BuildingMaterial.JetBridge,
+        BuildingKind.JetBridge or BuildingKind.Mast => BuildingMaterial.JetBridge,
         _ => BuildingMaterial.Industrial,
     };
 

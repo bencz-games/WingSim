@@ -376,6 +376,51 @@ public class AirportDataTests
         Assert.Equal(3000, layout.Runways[0].Runway.Length, 0.5);
     }
 
+    [Fact]
+    public void OsmStandsGetMarkingsAndFloodlights()
+    {
+        var layout = SyntheticOsmLayout();
+        var stand = layout.Features.Stands.Single();
+        var s = layout.Surface;
+        var fwd = PlanPoint.FromHeading(stand.Heading);
+        var right = PlanPoint.RightOf(stand.Heading);
+        // Stop line across the lead-in at the nose-wheel stop.
+        Assert.True(s.TryLocate(stand.Position + right * 2.5, out var piece));
+        Assert.Equal(PavementGeometry.LayerLine + 1, piece.Layer);
+        Assert.True(s.TryLocate(stand.Position + right * 4, out piece));
+        Assert.NotEqual(PavementGeometry.LayerLine + 1, piece.Layer); // 3 m each side only
+        // Stand identification "12", 2.4 m characters 9 m short of the stop: the "1" upright at 0.9 m left.
+        Assert.True(s.TryLocate(stand.Position - fwd * (PavementGeometry.StandTextSetback - 1.2) - right * 0.9, out piece));
+        Assert.Equal(PavementGeometry.LayerLine + 1, piece.Layer);
+        // A floodlight mast at the stand head lights the stand to the ICAO level.
+        Assert.Contains(layout.Floodlighting.Masts, m => PlanPoint.Distance(m.Position, stand.Position + fwd * ApronFloodlighting.StandSetback) < 1);
+        Assert.InRange(layout.Floodlighting.Illuminance(stand.Position), 15, 60);
+    }
+
+    [Fact]
+    public void OsmCacheExpiresAfterThirtyDays()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "wingsim-osm-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var now = new DateTime(2026, 10, 11, 12, 0, 0, DateTimeKind.Utc);
+            using var client = new OverpassClient(dir) { UtcNow = () => now };
+            Assert.False(client.IsStale("SBGR")); // nothing cached: fetched, not refreshed
+            File.WriteAllText(client.CachePath("SBGR"), "{\"elements\":[]}");
+            File.SetLastWriteTimeUtc(client.CachePath("SBGR"), now.AddDays(-29));
+            Assert.False(client.IsStale("SBGR"));
+            Assert.Null(client.RefreshIfStale("SBGR", default, null)); // fresh: no download
+            File.SetLastWriteTimeUtc(client.CachePath("SBGR"), now.AddDays(-31));
+            Assert.True(client.IsStale("SBGR"));
+            Assert.NotNull(client.TryLoadCached("SBGR")); // still served at once while it refreshes
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
     [Theory]
     [InlineData("23", 23)]
     [InlineData("23 m", 23)]

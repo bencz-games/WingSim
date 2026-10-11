@@ -22,7 +22,8 @@ docs/WORLD_DATA.md §7 for the pipeline.
       "roughnessIri": 3.5,       // International Roughness Index, m/km (felt by the gear)
       "endSettings": {
         "06": { "markings": "visual|nonPrecision|precision|none", "approach": "none|malsr|alsf2",
-                "papiUnits": 4, "glidePathDeg": 3.0, "displacedThresholdM": 0, "touchdownZoneLights": false }
+                "papiUnits": 4, "glidePathDeg": 3.0, "displacedThresholdM": 0, "touchdownZoneLights": false,
+                "takeoff": true, "landing": true }   // one-way runways: Lukla 06 "takeoff": false, 24 "landing": false
       }
     }
   ]

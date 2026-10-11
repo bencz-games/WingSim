@@ -116,7 +116,7 @@ public sealed class TerrainMeshCache : IDisposable
     public void Request(TileId id, double priority)
     {
         if (_gpu.TryGetValue(id, out var existing) && (existing.Ready || existing.Pending is not null || existing.Buffer is not null)
-            && existing.Generation == _tiles.Generation)
+            && _tiles.IsCurrent(id, existing.Generation))
         {
             existing.LastUsed = _frame;
             return;
