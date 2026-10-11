@@ -5,6 +5,9 @@ using WingSim.Engine.UI.Text;
 
 namespace WingSim.Engine.UI.Rendering;
 
+/// <summary>A rectangle of a texture (an image atlas slot) drawn by <see cref="UiBatch.Image(in UiImage, UiRect, Color, float)"/>.</summary>
+public readonly record struct UiImage(Texture2D Texture, Rectangle Source);
+
 public enum TextAlign
 {
     Start,
@@ -47,7 +50,7 @@ public sealed class UiBatch : IDisposable
 
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
-    private readonly EffectParameter _transform, _scale, _range, _main, _backdrop;
+    private readonly EffectParameter _transform, _scale, _range, _main, _backdrop, _imageTexture;
     private readonly DynamicVertexBuffer _vb;
     private readonly IndexBuffer _ib;
     private readonly Vertex[] _vertices = new Vertex[MaxQuads * 4];
@@ -58,6 +61,7 @@ public sealed class UiBatch : IDisposable
     private int _clipDepth, _opacityDepth, _offsetDepth;
     private int _quads;
     private Texture2D _texture = null!;
+    private Texture2D _image = null!;
     private Vector4 _clip;
     private float _opacity = 1;
     private Vector2 _offset;
@@ -73,6 +77,7 @@ public sealed class UiBatch : IDisposable
         _range = effect.Parameters["DistanceRange"];
         _main = effect.Parameters["MainTexture"];
         _backdrop = effect.Parameters["Backdrop"];
+        _imageTexture = effect.Parameters["ImageTexture"];
         _vb = new DynamicVertexBuffer(device, Vertex.Declaration, _vertices.Length, BufferUsage.WriteOnly);
         var indices = new short[MaxQuads * 6];
         for (int q = 0, v = 0; q < indices.Length; q += 6, v += 4)
@@ -99,6 +104,12 @@ public sealed class UiBatch : IDisposable
     /// <summary>Size of the screen in design units.</summary>
     public Vector2 Size { get; private set; }
 
+    /// <summary>Quads drawn since <see cref="Begin"/> (diagnostics).</summary>
+    public int Quads { get; private set; }
+
+    /// <summary>Time spent uploading vertices and issuing draws since <see cref="Begin"/>, ms (diagnostics).</summary>
+    public double SubmitMilliseconds { get; private set; }
+
     /// <summary>Draw calls issued since <see cref="Begin"/> (diagnostics).</summary>
     public int DrawCalls { get; private set; }
 
@@ -113,12 +124,15 @@ public sealed class UiBatch : IDisposable
         _range.SetValue(SdfFontSet.DistanceRange);
         _backdrop?.SetValue(backdrop ?? _white);
         _texture = Fonts.Atlas;
+        _image = _white;
         _clip = new Vector4(-1e6f, -1e6f, 1e6f, 1e6f);
         _clipDepth = _opacityDepth = _offsetDepth = 0;
         _opacity = 1;
         _offset = Vector2.Zero;
         _quads = 0;
         DrawCalls = 0;
+        Quads = 0;
+        SubmitMilliseconds = 0;
         _begun = true;
     }
 
@@ -199,14 +213,25 @@ public sealed class UiBatch : IDisposable
         Emit(r, expand, c00, c10, c01, c11, Vector4.Zero, new Vector4(radius, border, 0, 0), new Vector4(0, softness, 0, 0), null);
     }
 
-    /// <summary>A texture in a rectangle, corners rounded by <paramref name="radius"/>.</summary>
+    /// <summary>An atlas image in a rectangle, corners rounded by <paramref name="radius"/>.</summary>
+    public void Image(in UiImage image, UiRect r, Color tint, float radius = 0) => Image(image.Texture, r, tint, radius, image.Source);
+
+    /// <summary>
+    /// A texture in a rectangle, corners rounded by <paramref name="radius"/>. Images sample their own texture
+    /// slot, so they batch with text and shapes as long as consecutive images share a texture (use an atlas).
+    /// </summary>
     public void Image(Texture2D texture, UiRect r, Color tint, float radius = 0, Rectangle? source = null)
     {
         ArgumentNullException.ThrowIfNull(texture);
+        if (!ReferenceEquals(texture, _image))
+        {
+            Flush();
+            _image = texture;
+        }
         var uv = source is { } s
             ? new Vector4(s.X / (float)texture.Width, s.Y / (float)texture.Height, s.Right / (float)texture.Width, s.Bottom / (float)texture.Height)
             : new Vector4(0, 0, 1, 1);
-        Emit(r, 0, tint, tint, tint, tint, uv, new Vector4(Math.Min(radius, Math.Min(r.W, r.H) * 0.5f), 0, 0, 0), new Vector4(2, 0, 0, 0), texture);
+        Emit(r, 0, tint, tint, tint, tint, uv, new Vector4(Math.Min(radius, Math.Min(r.W, r.H) * 0.5f), 0, 0, 0), new Vector4(2, 0, 0, 0), null);
     }
 
     /// <summary>A solid convex quadrilateral (corners clockwise), e.g. a runway on the airport diagram.</summary>
@@ -458,6 +483,8 @@ public sealed class UiBatch : IDisposable
     {
         if (_quads == 0)
             return;
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        Quads += _quads;
         _vb.SetData(_vertices, 0, _quads * 4, SetDataOptions.Discard);
         _device.SetVertexBuffer(_vb);
         _device.Indices = _ib;
@@ -465,12 +492,15 @@ public sealed class UiBatch : IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
         _main.SetValue(_texture);
+        _imageTexture?.SetValue(_image);
         _effect.CurrentTechnique.Passes[0].Apply();
         _device.SamplerStates[0] = SamplerState.LinearClamp;
         _device.SamplerStates[1] = SamplerState.LinearClamp;
+        _device.SamplerStates[2] = SamplerState.LinearClamp;
         _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, _quads * 2);
         DrawCalls++;
         _quads = 0;
+        SubmitMilliseconds += System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
     public void Dispose()

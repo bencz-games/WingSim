@@ -27,7 +27,7 @@ public sealed partial class WingSimGame : ISimulatorShell
     private readonly Stopwatch _uiTimer = new();
     private double _uiMs;
     private long _uiBytes;
-    private readonly Dictionary<string, Texture2D?> _thumbnails = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Rectangle?> _thumbnails = new(StringComparer.Ordinal);
     private string? _thumbnailPending;
     private float _thumbnailDelay;
     private bool _cmdFly, _cmdResume, _cmdSetup, _cmdQuit, _cmdPreview, _cmdLocation, _cmdTime, _cmdWeather, _cmdGraphics, _cmdSave, _cmdBindings;
@@ -75,12 +75,31 @@ public sealed partial class WingSimGame : ISimulatorShell
         GraphicsDevice.SetRenderTarget(null);
         _uiBatch.Begin(pp.BackBufferWidth, pp.BackBufferHeight, UiScale(pp.BackBufferHeight), _backdrop.Blurred);
         _ui.BeginFrame(dt, _input.Keyboard, IsActive);
+        long afterInput = GC.GetAllocatedBytesForCurrentThread();
         _menus.Draw();
         _ui.EndFrame();
+        long afterBuild = GC.GetAllocatedBytesForCurrentThread();
         _uiBatch.End();
         double ms = _uiTimer.Elapsed.TotalMilliseconds;
-        _uiMs = _uiMs <= 0 ? ms : _uiMs * 0.95 + ms * 0.05;
-        _uiBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        long after = GC.GetAllocatedBytesForCurrentThread();
+        _uiBytes = after - before;
+        _uiSamples[_uiSampleIndex] = ms;
+        _uiAllocSamples[_uiSampleIndex] = (afterInput - before, afterBuild - afterInput, after - afterBuild);
+        _uiSampleIndex = (_uiSampleIndex + 1) % _uiSamples.Length;
+        _uiMs = Median(_uiSamples);
+    }
+
+    private readonly double[] _uiSamples = new double[120];
+    private readonly double[] _uiSorted = new double[120];
+    private readonly (long Input, long Build, long Submit)[] _uiAllocSamples = new (long, long, long)[120];
+    private int _uiSampleIndex;
+
+    /// <summary>Median of the last frames' UI times (robust against GC pauses and driver stalls).</summary>
+    private double Median(double[] samples)
+    {
+        Array.Copy(samples, _uiSorted, samples.Length);
+        Array.Sort(_uiSorted);
+        return _uiSorted[_uiSorted.Length / 2];
     }
 
     private void OpenPauseMenu()
@@ -331,21 +350,30 @@ public sealed partial class WingSimGame : ISimulatorShell
 
     // ---- Thumbnails ------------------------------------------------------------------------------------------------
 
+    /// <summary>Thumbnail slot size in the image atlas, pixels (16:9).</summary>
+    private const int ThumbWidth = 384, ThumbHeight = 216, ThumbColumns = 5, ThumbRows = 5;
+
+    private Texture2D? _thumbAtlas;
+    private int _thumbSlotsUsed;
+
     private static string ThumbnailCachePath(string id) => Path.Combine(CacheDirectory, "thumbnails", id + ".png");
 
-    Texture2D? ISimulatorShell.ThumbnailOf(string aircraftId)
+    UiImage? ISimulatorShell.ThumbnailOf(string aircraftId)
     {
-        if (_thumbnails.TryGetValue(aircraftId, out var t))
-            return t;
-        Texture2D? texture = null;
-        var entry = _aircraftList.FirstOrDefault(a => a.Id == aircraftId);
+        if (_thumbnails.TryGetValue(aircraftId, out var slot))
+            return slot is { } s ? new UiImage(_thumbAtlas!, s) : null;
+        Rectangle? found = null;
+        var entry = AircraftCatalog.Find(_aircraftList, aircraftId);
         foreach (var path in new[] { entry?.ThumbnailPath, ThumbnailCachePath(aircraftId) })
         {
             if (path is null || !File.Exists(path))
                 continue;
             try
             {
-                texture = Texture2D.FromFile(GraphicsDevice, path);
+                using var file = Texture2D.FromFile(GraphicsDevice, path);
+                var data = new Color[file.Width * file.Height];
+                file.GetData(data);
+                found = PutThumbnail(data, file.Width, file.Height);
                 break;
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
@@ -353,14 +381,57 @@ public sealed partial class WingSimGame : ISimulatorShell
                 Console.WriteLine($"Thumbnail '{path}' unreadable: {ex.Message}");
             }
         }
-        _thumbnails[aircraftId] = texture;
-        return texture;
+        _thumbnails[aircraftId] = found;
+        return found is { } r ? new UiImage(_thumbAtlas!, r) : null;
+    }
+
+    /// <summary>
+    /// Copies an image into the next atlas slot, scaled to cover the 16:9 slot (box filter when shrinking).
+    /// One atlas means the aircraft list draws every thumbnail without breaking the UI batch.
+    /// </summary>
+    private Rectangle? PutThumbnail(Color[] source, int sw, int sh)
+    {
+        if (_thumbSlotsUsed >= ThumbColumns * ThumbRows)
+            return null;
+        _thumbAtlas ??= new Texture2D(GraphicsDevice, ThumbWidth * ThumbColumns, ThumbHeight * ThumbRows, false, SurfaceFormat.Color);
+        int slot = _thumbSlotsUsed++;
+        var rect = new Rectangle(slot % ThumbColumns * ThumbWidth, slot / ThumbColumns * ThumbHeight, ThumbWidth, ThumbHeight);
+        // Cover: the source region with the slot's aspect ratio, centred.
+        double aspect = ThumbWidth / (double)ThumbHeight;
+        double cw = Math.Min(sw, sh * aspect);
+        double cx = (sw - cw) * 0.5, cy = (sh - cw / aspect) * 0.5;
+        double step = cw / ThumbWidth;
+        int taps = Math.Max(1, (int)Math.Ceiling(step));
+        var pixels = new Color[ThumbWidth * ThumbHeight];
+        for (int j = 0; j < ThumbHeight; j++)
+        {
+            for (int i = 0; i < ThumbWidth; i++)
+            {
+                int r = 0, g = 0, b = 0, n = 0;
+                for (int v = 0; v < taps; v++)
+                {
+                    int y = Math.Clamp((int)(cy + (j + (v + 0.5) / taps) * step), 0, sh - 1);
+                    for (int u = 0; u < taps; u++)
+                    {
+                        int x = Math.Clamp((int)(cx + (i + (u + 0.5) / taps) * step), 0, sw - 1);
+                        var c = source[y * sw + x];
+                        r += c.R;
+                        g += c.G;
+                        b += c.B;
+                        n++;
+                    }
+                }
+                pixels[j * ThumbWidth + i] = new Color(r / n, g / n, b / n);
+            }
+        }
+        _thumbAtlas.SetData(0, rect, pixels, 0, pixels.Length);
+        return rect;
     }
 
     /// <summary>Asks for a capture of the preview when the aircraft has neither a package nor a cached thumbnail.</summary>
     private void RequestThumbnail()
     {
-        if (_aircraft is null || _options.Automation)
+        if (_aircraft is null || (_options.Automation && _options.UiScreenshot is null))
             return;
         string id = _aircraft.Package.Id;
         if (((ISimulatorShell)this).ThumbnailOf(id) is not null)
@@ -380,8 +451,10 @@ public sealed partial class WingSimGame : ISimulatorShell
             return;
         }
         _thumbnailDelay -= (float)TargetElapsedTime.TotalSeconds;
-        if (_thumbnailDelay > 0 || _backdrop.SceneTarget(GraphicsDevice.PresentationParameters.BackBufferWidth, GraphicsDevice.PresentationParameters.BackBufferHeight) is not { } scene)
+        if (_thumbnailDelay > 0)
             return;
+        var pp = GraphicsDevice.PresentationParameters;
+        var scene = _backdrop.SceneTarget(pp.BackBufferWidth, pp.BackBufferHeight);
         string id = _thumbnailPending;
         _thumbnailPending = null;
 
@@ -397,43 +470,21 @@ public sealed partial class WingSimGame : ISimulatorShell
         int h = Math.Min(scene.Height, w * 9 / 16);
         int x = (int)Math.Clamp(sx - w * 0.5f, 0, scene.Width - w);
         int y = (int)Math.Clamp(sy - h * 0.5f, 0, scene.Height - h);
-        var pixelsData = new Color[w * h];
-        scene.GetData(0, new Rectangle(x, y, w, h), pixelsData, 0, pixelsData.Length);
-
-        // Box-filter down to at most 400 pixels wide (no mipmaps on the UI path).
-        int f = Math.Max(1, (int)Math.Ceiling(w / 400.0));
-        int tw = w / f, th = h / f;
-        var small = new Color[tw * th];
-        for (int j = 0; j < th; j++)
-        {
-            for (int i = 0; i < tw; i++)
-            {
-                int r = 0, g = 0, b = 0;
-                for (int v = 0; v < f; v++)
-                {
-                    for (int u = 0; u < f; u++)
-                    {
-                        var c = pixelsData[(j * f + v) * w + i * f + u];
-                        r += c.R;
-                        g += c.G;
-                        b += c.B;
-                    }
-                }
-                int n = f * f;
-                small[j * tw + i] = new Color(r / n, g / n, b / n);
-            }
-        }
-        var texture = new Texture2D(GraphicsDevice, tw, th);
-        texture.SetData(small);
-        if (_thumbnails.TryGetValue(id, out var old))
-            old?.Dispose();
-        _thumbnails[id] = texture;
+        var data = new Color[w * h];
+        scene.GetData(0, new Rectangle(x, y, w, h), data, 0, data.Length);
+        if (PutThumbnail(data, w, h) is not { } rect)
+            return;
+        _thumbnails[id] = rect;
         try
         {
+            var slot = new Color[rect.Width * rect.Height];
+            _thumbAtlas!.GetData(0, rect, slot, 0, slot.Length);
+            using var texture = new Texture2D(GraphicsDevice, rect.Width, rect.Height);
+            texture.SetData(slot);
             string path = ThumbnailCachePath(id);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var stream = File.Create(path);
-            texture.SaveAsPng(stream, tw, th);
+            texture.SaveAsPng(stream, rect.Width, rect.Height);
         }
         catch (IOException ex)
         {
@@ -461,7 +512,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         switch (_shotStage)
         {
             case 0:
-                if ((_aircraft is null || _previewTask is not null) && _aircraftError is null && _shotCounter < 1200)
+                if ((_aircraft is null || _previewTask is not null) && _aircraftError is null && _shotCounter < 12000)
                     return;
                 if (screen.StartsWith("pause", StringComparison.Ordinal))
                 {
@@ -491,9 +542,17 @@ public sealed partial class WingSimGame : ISimulatorShell
             _menus.Show(MenuScreen.Loading);
             _progress.Report("Loading 3D model and textures", 0.62);
         }
-        if (_shotCounter < 150)
+        if (_shotCounter < 240)
             return;
-        Console.WriteLine(FormattableString.Invariant($"UI: {_uiMs:0.000} ms/frame CPU, {_uiBytes} B allocated in the last frame, {_uiBatch.DrawCalls} draw calls"));
+        long input = 0, build = 0, submit = 0;
+        foreach (var (i, b, s) in _uiAllocSamples)
+        {
+            input = Math.Max(input, i);
+            build = Math.Max(build, b);
+            submit = Math.Max(submit, s);
+        }
+        Console.WriteLine(FormattableString.Invariant(
+            $"UI: median {_uiMs:0.000} ms/frame CPU over 120 frames (max {_uiSamples.Max():0.000}), {_uiBatch.DrawCalls} draw calls, {_uiBatch.Quads} quads, submit {_uiBatch.SubmitMilliseconds:0.000} ms; max allocation per frame: input {input} B, build {build} B, submit {submit} B"));
         SaveScreenshot(_options.ScreenshotPath ?? $"ui-{screen}.png");
         Exit();
     }

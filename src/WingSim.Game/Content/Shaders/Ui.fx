@@ -5,7 +5,7 @@
 // Modes (Style.x):
 //   0 shape  rounded rectangle (Inigo Quilez's box SDF): fill, border (Box.w > 0) or soft shadow (Style.y > 0)
 //   1 text   signed distance field glyph in one atlas channel (Style.y), Style.z = screen pixels per atlas texel
-//   2 image  texture × colour, masked by the rounded rectangle
+//   2 image  ImageTexture (thumbnail atlas) × colour, masked by the rounded rectangle
 //   3 glass  blurred scene backdrop tinted towards the colour by Style.y, masked by the rounded rectangle
 // Output is premultiplied alpha (BlendState.AlphaBlend).
 
@@ -33,6 +33,14 @@ texture Backdrop;
 sampler BackdropSampler = sampler_state
 {
     Texture = <Backdrop>;
+    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+
+texture ImageTexture;
+sampler ImageSampler = sampler_state
+{
+    Texture = <ImageTexture>;
     MinFilter = Linear; MagFilter = Linear; MipFilter = None;
     AddressU = Clamp; AddressV = Clamp;
 };
@@ -120,7 +128,7 @@ float4 PS(VSOut i) : COLOR0
     }
     else if (mode < 2.5)
     {
-        float4 t = tex2D(MainSampler, i.UvLocal.xy);
+        float4 t = tex2D(ImageSampler, i.UvLocal.xy);
         alpha = t.a * c.a * ShapeCoverage(i.UvLocal, i.Box, 0.0);
         rgb = t.rgb * c.rgb;
     }

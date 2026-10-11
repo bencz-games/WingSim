@@ -159,7 +159,7 @@ public sealed partial class WingSimGame
             _setup.WeatherPresetId = preset.Id;
             _setup.Weather = preset.ScenarioFor(_setup.RunwayHeadingDeg);
         }
-        else if (automation)
+        else if (_options.Fly || _options.Capture)
         {
             // Historic automation sky: ISA, calm, and the --clouds layers in metres MSL.
             _useCliClouds = true;
@@ -276,7 +276,7 @@ public sealed partial class WingSimGame
         try
         {
             report?.Invoke("Loading 3D model and textures", 0.35);
-            model = GltfModelLoader.Load(GraphicsDevice, modelOverride ?? package.ModelPath);
+            model = GltfModelLoader.Load(GraphicsDevice, modelOverride ?? package.ModelPath, new GltfLoadOptions { RunOnGraphicsThread = _mainThread.Run });
             report?.Invoke("Rigging animations and lights", 0.70);
             var instance = new ModelInstance(model);
             var bus = entity.Instance.Variables;
@@ -630,7 +630,7 @@ public sealed partial class WingSimGame
             if (airportChanged)
             {
                 _progress.Report("Building airport " + setup.Airport.Ident, 0.02);
-                BuildWorld(setup.Airport, setup.Runways);
+                _mainThread.Run(() => BuildWorld(setup.Airport, setup.Runways));
             }
             LoadedAircraft aircraft;
             bool isNew;

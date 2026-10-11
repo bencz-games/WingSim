@@ -1,4 +1,3 @@
-using Microsoft.Xna.Framework.Graphics;
 using WingSim.Engine.Input.Bindings;
 using WingSim.Engine.Settings;
 using WingSim.Environment.Weather;
@@ -71,7 +70,7 @@ public interface ISimulatorShell
     LoadProgress Progress { get; }
 
     /// <summary>Thumbnail of an aircraft (package image or a capture of its preview), or null.</summary>
-    Texture2D? ThumbnailOf(string aircraftId);
+    WingSim.Engine.UI.Rendering.UiImage? ThumbnailOf(string aircraftId);
 
     /// <summary>Frame time and UI cost, for the settings page.</summary>
     (double FrameMs, double UiMs, long UiBytes) Diagnostics { get; }

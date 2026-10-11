@@ -50,17 +50,19 @@ public sealed class AircraftEntry
     /// <summary>Package fuel load (the tanks' initial contents), kg.</summary>
     public double DefaultFuel { get; private set; }
 
-    /// <summary>Category as a title ("airliner" → "Airliner").</summary>
-    public string CategoryLabel => Category switch
+    /// <summary>Category as a title ("airliner" → "Airliner", "awacs" → "AWACS"), computed once.</summary>
+    public string CategoryLabel => _categoryLabel ??= LabelOf(Category);
+
+    private string? _categoryLabel;
+
+    private static string LabelOf(string category) => category switch
     {
         "" => "Aircraft",
         "ga" => "General aviation",
-        "airliner" => "Airliner",
-        "tanker" => "Tanker",
-        "military" => "Military",
-        "helicopter" => "Helicopter",
-        "glider" => "Glider",
-        _ => Category,
+        "awacs" => "AWACS",
+        "aew" => "Airborne early warning",
+        _ when category.Length <= 3 => category.ToUpperInvariant(),
+        _ => char.ToUpperInvariant(category[0]) + category[1..],
     };
 
     /// <summary>
@@ -154,14 +156,8 @@ public static class AircraftCatalog
                 MassDefinition? mass = null;
                 if (manifest.FlightModel is { } fm)
                     mass = AircraftFlightModel.Load(Path.Combine(package.Directory, fm)).Document.Mass;
-                string? credits = null;
                 string creditsPath = Path.Combine(package.Directory, manifest.Credits);
-                if (File.Exists(creditsPath))
-                {
-                    credits = File.ReadLines(creditsPath)
-                        .Select(l => l.Trim().TrimStart('#').Trim())
-                        .FirstOrDefault(l => l.Length > 0);
-                }
+                string? credits = File.Exists(creditsPath) ? CreditLine(File.ReadAllText(creditsPath)) : null;
                 list.Add(new AircraftEntry
                 {
                     Id = id,
@@ -182,6 +178,34 @@ public static class AircraftCatalog
             }
         }
         return list;
+    }
+
+    /// <summary>
+    /// "Model: author · licence" from a package's CREDITS.md: the first bold name (<c>**…**</c>) and the first
+    /// licence identifier (CC-BY-x.y, CC0, MIT, GPL…). Null when neither is found.
+    /// </summary>
+    public static string? CreditLine(string credits)
+    {
+        ArgumentNullException.ThrowIfNull(credits);
+        string? author = null;
+        int a = credits.IndexOf("**", StringComparison.Ordinal);
+        if (a >= 0)
+        {
+            int b = credits.IndexOf("**", a + 2, StringComparison.Ordinal);
+            if (b > a + 2)
+                author = credits[(a + 2)..b].Trim();
+        }
+        var licence = System.Text.RegularExpressions.Regex.Match(credits,
+            @"\b(CC[- ]BY(?:[- ](?:SA|NC|ND))*[- ]\d\.\d|CC0(?:[- ]1\.0)?|MIT|Apache[- ]2\.0|GPL-?\d(?:\.\d)?|public domain)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        string? id = licence.Success ? licence.Value.Replace(' ', '-') : null;
+        return (author, id) switch
+        {
+            ({ } who, { } lic) => $"Model: {who} · {lic}",
+            ({ } who, null) => $"Model: {who}",
+            (null, { } lic) => lic,
+            _ => null,
+        };
     }
 
     /// <summary>The entry with <paramref name="id"/>, or null (a loop: called every frame).</summary>

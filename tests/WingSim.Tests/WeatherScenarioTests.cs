@@ -238,8 +238,9 @@ public class WeatherScenarioTests
     public void MetarSummaryFollowsAnnex3()
     {
         var utc = new DateTime(2026, 10, 10, 15, 30, 0, DateTimeKind.Utc);
+        // 5 oktas of Cb: BKN (5–7 oktas; WMO-No. 306 code 2700).
         var storm = WeatherPresets.Load(Path.Combine(PresetDirectory, "thunderstorms.json")).Scenario;
-        Assert.Equal("XWSF 101530Z 24018G35KT 3000 +SHRA SCT030CB 28/22 Q1006", storm.ToMetar("XWSF", utc));
+        Assert.Equal("XWSF 101530Z 24018G35KT 3000 +SHRA BKN030CB 28/22 Q1006", storm.ToMetar("XWSF", utc));
         var clear = WeatherPresets.Load(Path.Combine(PresetDirectory, "clear.json")).Scenario;
         Assert.Equal("XWSF 101530Z 27005KT CAVOK 18/06 Q1018", clear.ToMetar("XWSF", utc));
         var winter = WeatherScenario.Standard with { SurfaceTemperatureC = -15.4, DewPointC = -19, VisibilityM = 350, Fog = new FogSpec(350, 200), SurfaceWind = SurfaceWindSpec.Calm };

@@ -53,6 +53,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private readonly FixedStepClock _clock = new();
     private readonly RenderContext _render = new();
     private readonly Stopwatch _frameTimer = new();
+    private readonly MainThreadWork _mainThread = new();
 
     private Mode _mode = Mode.Setup;
     private ModelRenderer _modelRenderer = null!;
@@ -198,8 +199,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _clouds?.Dispose();
         _frame.Profiler?.Dispose();
         DisposeMenus();
-        foreach (var t in _thumbnails.Values)
-            t?.Dispose();
+        _thumbAtlas?.Dispose();
     }
 
     protected override void Update(GameTime gameTime)
@@ -208,6 +208,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         var keyboard = Keyboard.GetState();
         _input.Update(keyboard, _options.Automation ? -1 : _settings.Controls.Joystick);
 
+        _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
         ProcessMenuCommands();
         PollBackgroundWork();
 

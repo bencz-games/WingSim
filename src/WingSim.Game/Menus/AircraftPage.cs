@@ -90,7 +90,7 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
         var thumb = entry.Flyable ? shell.ThumbnailOf(entry.Id) : null;
         if (thumb is not null)
         {
-            b.Image(thumb, thumbRect, Color.White, 8);
+            b.Image(thumb.Value, thumbRect, Color.White, 8);
         }
         else
         {

@@ -112,19 +112,25 @@ public sealed class FlightSetup
     {
         if (airport is null)
             return TimeSpan.Zero;
-        if (airport.TimeZone is { } id)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id).GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
-            }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-            {
-                // Fall through to the solar estimate.
-            }
-        }
+        if (airport.TimeZone is { } id && Zone(id) is { } zone)
+            return zone.GetUtcOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
         return TimeSpan.FromHours(Math.Round(airport.Reference.LongitudeDegrees / 15.0));
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, TimeZoneInfo?> Zones = new(StringComparer.Ordinal);
+
+    /// <summary>Time zone by IANA id, looked up once (the lookup reads the zone database and allocates).</summary>
+    private static TimeZoneInfo? Zone(string id) => Zones.GetOrAdd(id, static key =>
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(key);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return null; // the solar estimate is used instead
+        }
+    });
 
     public DateTime Local => Utc + UtcOffset;
 
