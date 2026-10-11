@@ -909,6 +909,46 @@ float4 MarchSegment(float3 rd, float tEnd, float jitter)
     return float4(L, T);
 }
 
+// ---- Environment (image-based lighting) ----------------------------------------------------------------
+// The clouds around the camera in every direction, into an octahedral map with the IBL's parameterisation
+// (Lighting.fxh OctEncode; render-space y is the pole). EnvironmentLighting composites it over the clear sky
+// before GGX prefiltering, so glossy paint, glass and water reflect the clouds instead of a cloudless sky.
+// Coarse on purpose (NearParams.x steps per layer, sun visibility from the cloud shadow map): every texel is
+// a degree or more and the prefilter blurs it further.
+float4 EnvParams;   // x: longest ray, m
+
+float3 EnvOctDecode(float2 uv)
+{
+    float2 p = uv * 2.0 - 1.0;
+    float y = 1.0 - abs(p.x) - abs(p.y);
+    if (y < 0.0)
+        p = (1.0 - abs(p.yx)) * float2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(float3(p.x, y, p.y));
+}
+
+float4 PS_CloudEnvironment(VSOut i) : COLOR0
+{
+    float3 d = EnvOctDecode(i.Uv);
+    float tEnd = EnvParams.x;
+    if (CameraAltitude > GroundAltitude)
+    {
+        float2 g = SphereRoots(d.y * (EarthRadius + CameraAltitude), CameraAltitude, GroundAltitude);
+        if (g.x <= g.y && g.x > 0.0)
+            tEnd = min(tEnd, g.x);
+    }
+    float4 s = MarchSegment(d, tEnd, 0.5);
+    return float4(s.rgb * LightParams.w, s.a);
+}
+
+technique CloudEnvironment
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_CloudEnvironment();
+    }
+}
+
 // Half resolution (reconstruction grid): the near segment of this texel as a medium (S, σ̄).
 float4 PS_NearMedium(VSOut i) : COLOR0
 {

@@ -65,7 +65,7 @@ public sealed class ModelRenderer : IDisposable
 
     // ---- Material inputs (Material.fxh) ----
     private readonly EffectParameter? _baseColor, _metallic, _roughness, _emissive, _normalScale, _occlusionStrength;
-    private readonly EffectParameter? _alphaCutoff, _doubleSided, _occlusionInMr, _parallax;
+    private readonly EffectParameter? _alphaCutoff, _doubleSided, _occlusionInMr, _parallax, _clearCoat;
     private readonly EffectParameter? _baseColorMap, _metallicRoughnessMap, _normalMap, _occlusionMap, _emissiveMap, _heightMap;
     private readonly EffectParameter?[] _uvRowU = new EffectParameter?[MaterialSamplerSlots], _uvRowV = new EffectParameter?[MaterialSamplerSlots];
     private readonly Texture2D _white, _flatNormal;
@@ -110,6 +110,7 @@ public sealed class ModelRenderer : IDisposable
         _doubleSided = p["DoubleSided"];
         _occlusionInMr = p["OcclusionInMr"];
         _parallax = p["Parallax"];
+        _clearCoat = p["ClearCoat"];
         _heightMap = p["HeightMap"];
         for (int slot = 0; slot < MaterialSamplerSlots; slot++)
         {
@@ -485,6 +486,7 @@ public sealed class ModelRenderer : IDisposable
         _occlusionInMr?.SetValue(m.OcclusionInMetallicRoughness ? 1f : 0f);
         _alphaCutoff?.SetValue(m.AlphaMode == MaterialAlphaMode.Mask ? m.AlphaCutoff : -1f);
         _doubleSided?.SetValue(m.DoubleSided ? 1f : 0f);
+        _clearCoat?.SetValue(new Vector2(m.ClearCoat, m.ClearCoatRoughness));
         var height = m.HeightTexture?.Texture;
         _parallax?.SetValue(height is null || m.ParallaxScale <= 0
             ? Vector4.Zero

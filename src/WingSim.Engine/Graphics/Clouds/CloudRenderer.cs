@@ -225,6 +225,19 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly RenderTargetBinding[] _marchBindings = new RenderTargetBinding[2];
     private readonly RenderTargetBinding[][] _historyBindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
     private RenderTarget2D? _march, _marchDepth, _nearMedium;
+    private RenderTarget2D? _environment;
+
+    /// <summary>Texels across the cloud environment map (the IBL source's resolution).</summary>
+    private const int EnvironmentSize = 128;
+
+    /// <summary>Frames between cloud environment updates (clouds drift slowly; each update rebuilds the IBL).</summary>
+    private const int EnvironmentInterval = 30;
+
+    /// <summary>Steps per layer of the environment march.</summary>
+    private const float EnvironmentSteps = 64;
+
+    /// <summary>Longest environment ray, m (beyond it the clouds are a few pixels of the prefiltered map).</summary>
+    private const float EnvironmentDistance = 60_000;
     private readonly RenderTarget2D?[] _history = new RenderTarget2D?[2];
     private readonly RenderTarget2D?[] _historyDepth = new RenderTarget2D?[2];
     private int _historyIndex;
@@ -479,6 +492,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         RenderNearMedium(ctx);
         RenderMarch(ctx);
         RenderTemporal(ctx);
+        if (_frame % EnvironmentInterval == 0)
+            RenderEnvironment(ctx);
 
         _device.SetRenderTarget(null);
         _device.RasterizerState = rasterizer;
@@ -653,6 +668,39 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _device.BlendState = BlendState.Opaque;
         Draw("NearMedium");
         p["NearMediumTexture"]?.SetValue(_nearMedium);
+    }
+
+    /// <summary>
+    /// The clouds seen from the camera in every direction (octahedral, rgb = in-scattered radiance pre-exposed with
+    /// <see cref="EnvironmentPreExposure"/>, a = transmittance), for the image-based lighting; null without layers.
+    /// </summary>
+    public Texture2D? EnvironmentClouds { get; private set; }
+
+    /// <summary>Incremented whenever <see cref="EnvironmentClouds"/> is redrawn.</summary>
+    public int EnvironmentVersion { get; private set; }
+
+    /// <summary>Pre-exposure the environment map was rendered with.</summary>
+    public float EnvironmentPreExposure { get; private set; } = 1f;
+
+    private void RenderEnvironment(RenderContext ctx)
+    {
+        if (_layers!.Volumetric.Length == 0)
+        {
+            EnvironmentClouds = null;
+            return;
+        }
+        _environment ??= new RenderTarget2D(_device, EnvironmentSize, EnvironmentSize, false, SurfaceFormat.HalfVector4,
+            DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        var p = _effect.Parameters;
+        ApplyShadowParameters(_effect);
+        p["NearParams"]?.SetValue(new Vector4(EnvironmentSteps, _settings.EdgeMaxDistance, 1f, 1f));
+        p["EnvParams"]?.SetValue(new Vector4(EnvironmentDistance, 0f, 0f, 0f));
+        _device.SetRenderTarget(_environment);
+        _device.BlendState = BlendState.Opaque;
+        Draw("CloudEnvironment");
+        EnvironmentClouds = _environment;
+        EnvironmentPreExposure = ctx.PreExposure;
+        EnvironmentVersion++;
     }
 
     private int Stride => Math.Clamp(_settings.MarchStride, 1, 2);
@@ -896,6 +944,9 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _march?.Dispose();
         _marchDepth?.Dispose();
         _nearMedium?.Dispose();
+        _environment?.Dispose();
+        _environment = null;
+        EnvironmentClouds = null;
         for (int i = 0; i < 2; i++)
         {
             _history[i]?.Dispose();

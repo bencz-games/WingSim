@@ -114,6 +114,32 @@ float ViewerFace(float3 position, float3 vertexNormal)
     return dot(vertexNormal, faceNormal) < 0 ? -1.0 : 1.0;
 }
 
+// Clear coat (glTF KHR_materials_clearcoat; Burley 2012 / Filament): a thin dielectric layer (IOR 1.5,
+// F0 = 0.04) with its own smooth GGX lobe over the base, on the interpolated normal (the coat levels the
+// base's normal-map relief). What the coat reflects (Fresnel, view direction) no longer reaches the base, so
+// the base is scaled by 1 − Fc: energy is conserved and a coated livery keeps its colour at normal incidence
+// (1 − 0.04) while it turns into a mirror of the sky and clouds towards grazing angles. That is what makes
+// gloss paint read glossy rather than chalky: the base paint's own roughness stays as authored.
+void AddClearCoat(float3 n, float3 v, float3 geometric, float a, inout float3 diffuse, inout float3 specular)
+{
+    float nv = max(dot(n, v), 1e-3);
+    float roughness = ClearCoat.y;
+    float2 dfg = EnvDfg(nv, roughness);
+    float coatAlbedo = 0.04 * dfg.x + dfg.y;               // directional albedo of the coat (split sum)
+    float fc = ClearCoat.x * (0.04 + 0.96 * pow(1.0 - nv, 5.0));
+    // Sun and Moon through the coat (same visibility as the base).
+    float3 coatDiffuse = 0, coatSpecular = 0;
+    AddDirectLight(SunDirection, SunColor * SurfaceSunVisibility, n, v, 0, 0.04, 0.0, a, coatDiffuse, coatSpecular);
+    AddDirectLight(MoonDirection, MoonColor * SurfaceSunVisibility, n, v, 0, 0.04, 0.0, a, coatDiffuse, coatSpecular);
+    // Environment: sky, clouds and ground through the prefiltered IBL, with the base's horizon occlusion.
+    float3 r = reflect(-v, n);
+    float horizon = saturate(1.0 + dot(r, geometric));
+    float3 env = IblSpecular(r, roughness) * (coatAlbedo * horizon * horizon);
+    float base = 1.0 - fc;
+    diffuse *= base;
+    specular = specular * base + (coatSpecular + env) * ClearCoat.x;
+}
+
 PSOut PS_Lit(VSOut i)
 {
     float face = ViewerFace(i.WorldPos, i.Normal);
@@ -126,7 +152,13 @@ PSOut PS_Lit(VSOut i)
     geometric = dot(geometric, s.Normal) < 0 ? -geometric : geometric;
     SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, geometric, i.Depth);
     lighting.Occlusion = s.Occlusion;
+    // Coat normal and its specular AA (screen derivatives must be taken in uniform control flow).
+    float3 coatNormal = normalize(i.Normal) * (DoubleSided > 0.5 ? face : 1.0);
+    float coatAlpha = SpecularAntiAliasedAlpha(coatNormal, max(ClearCoat.y * ClearCoat.y, 0.002));
     ShadeSurface(s.Albedo, s.Metallic, s.Roughness, s.Normal, v, lighting, diffuse, specular, envFresnel);
+    [branch]
+    if (ClearCoat.x > 0.0 && LightingDebug < 0.5)
+        AddClearCoat(coatNormal, v, geometric, coatAlpha, diffuse, specular);
     float3 hdr = ApplyAtmosphere(DebugAerialPerspectiveInput(diffuse + specular + s.Emissive * PreExposure), i.WorldPos);
 
     PSOut o;
