@@ -168,9 +168,7 @@
     // lb/lbf/h at M0.8/35,000 ft (CFM56-2 published class values) [est]; thrust lapse of a BPR 6 turbofan [est]
     // (JSBSim engine/CFM56.xml is a generic Aero-Matic deck and was only used as a sanity check).
     // Hydromechanical fuel control (no FADEC): idle levels, acceleration (idle → 95 % ≈ 7 s), EGT limits [est].
-    // No reverser: propulsion.turbofan still requires a reverser lever variable, so each engine gets an
-    // "engines.N.reverser_not_fitted" lever that no input drives (the input layer only drives controls.reverser.N),
-    // with zero reverse efficiency.
+    // No reverser: the engines simply have no reverserVar.
     { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-21.9, -14.42, 0.86], "direction": [1, 0, 0],
       "ratedThrust": 96200, "n1Rpm100": 5179, "n2Rpm100": 14460,
       "idleN1": 22, "flightIdleN1": 25, "approachIdleN1": 30, "idleN1PerTenKm": 8, "maxN1": 102,
@@ -180,7 +178,7 @@
       "densityExponent": 1.10, "machLinear": 0.95, "machQuadratic": 0.85, "tsfcBase": 0.36, "tsfcMach": 0.48,
       "idleFuelFlow": 350, "spoolInertia": 60,
       "egtBase": 260, "egtPerN1": 5.5, "egtStartPeak": 250, "egtStartLimit": 725, "egtTakeoffLimit": 905, "egtContinuousLimit": 875,
-      "throttleVar": "controls.throttle.1", "reverserVar": "engines.1.reverser_not_fitted", "reverserEfficiency": 0,
+      "throttleVar": "controls.throttle.1",
       "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.fuel_control",
       "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.6, -9.175, 1.48], "direction": [1, 0, 0],
@@ -192,7 +190,7 @@
       "densityExponent": 1.10, "machLinear": 0.95, "machQuadratic": 0.85, "tsfcBase": 0.36, "tsfcMach": 0.48,
       "idleFuelFlow": 350, "spoolInertia": 60,
       "egtBase": 260, "egtPerN1": 5.5, "egtStartPeak": 250, "egtStartLimit": 725, "egtTakeoffLimit": 905, "egtContinuousLimit": 875,
-      "throttleVar": "controls.throttle.2", "reverserVar": "engines.2.reverser_not_fitted", "reverserEfficiency": 0,
+      "throttleVar": "controls.throttle.2",
       "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.fuel_control",
       "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine3", "index": 3, "position": [-17.6, 9.175, 1.48], "direction": [1, 0, 0],
@@ -204,7 +202,7 @@
       "densityExponent": 1.10, "machLinear": 0.95, "machQuadratic": 0.85, "tsfcBase": 0.36, "tsfcMach": 0.48,
       "idleFuelFlow": 350, "spoolInertia": 60,
       "egtBase": 260, "egtPerN1": 5.5, "egtStartPeak": 250, "egtStartLimit": 725, "egtTakeoffLimit": 905, "egtContinuousLimit": 875,
-      "throttleVar": "controls.throttle.3", "reverserVar": "engines.3.reverser_not_fitted", "reverserEfficiency": 0,
+      "throttleVar": "controls.throttle.3",
       "startSwitchVar": "controls.engine.3.start_switch", "fuelControlVar": "controls.engine.3.fuel_control",
       "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine4", "index": 4, "position": [-21.9, 14.42, 0.86], "direction": [1, 0, 0],
@@ -216,7 +214,7 @@
       "densityExponent": 1.10, "machLinear": 0.95, "machQuadratic": 0.85, "tsfcBase": 0.36, "tsfcMach": 0.48,
       "idleFuelFlow": 350, "spoolInertia": 60,
       "egtBase": 260, "egtPerN1": 5.5, "egtStartPeak": 250, "egtStartLimit": 725, "egtTakeoffLimit": 905, "egtContinuousLimit": 875,
-      "throttleVar": "controls.throttle.4", "reverserVar": "engines.4.reverser_not_fitted", "reverserEfficiency": 0,
+      "throttleVar": "controls.throttle.4",
       "startSwitchVar": "controls.engine.4.start_switch", "fuelControlVar": "controls.engine.4.fuel_control",
       "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
 

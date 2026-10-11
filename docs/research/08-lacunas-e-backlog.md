@@ -32,10 +32,10 @@ frente cuida de cada lacuna.
 |---|---|---|
 | 6-DOF, aero por faixas, Mach, flaps/slats/spoilers, efeito solo | ✅ | B737FlightTests, AeroCharacteristics |
 | Estol: quebra gradual, histerese, stick shaker (FAR 25.207), feel da coluna com EFS | ✅ | ColumnFeelTests, StallSpeed |
-| Densidade (temperatura, QNH, umidade) → TAS, empuxo, distância de decolagem | 🟡 → ▶ | PERF: validar contra Boeing D6-38A004 (ISA+15/+27, 0–8000 ft) |
-| Motor *flat-rated* (LEAP-1B: ISA+15), limite de N1 por TAT/altitude | 🔴 → ▶ | PERF |
-| Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🔴 → ▶ | PERF |
-| Subida, cruzeiro, teto, descida contra dados publicados | 🟡 → ▶ | PERF |
+| Densidade (temperatura, QNH, umidade) → TAS, empuxo, distância de decolagem | ✅ | PERF: `EnvironmentEffectsTests`, matriz Boeing D6-38A004 (docs/research/07) |
+| Motor *flat-rated* (LEAP-1B: ISA+15), limite de N1 por TAT/altitude | ✅ | PERF: `TurbofanRatingTests` (docs/research/07 §2) |
+| Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🟡 | PERF: mediana +3 %, 25/32 pontos dentro de ±8 % da Boeing; gradiente de 2º segmento com um motor ≈ 1 ponto baixo (compensamento lateral exige ~20 % de volante → spoilers), docs/research/07 §3.3 |
+| Subida, cruzeiro, teto, descida contra dados publicados | 🟡 | PERF: `ClimbCruiseDescentTests`; falta margem de *buffet* 1,3 g para o teto |
 | Asa flexível acoplada às cargas | ✅ | B737WingFlexTests |
 | Realimentação aeroelástica (torção → α local) | 🔴 | futura (F↔A) |
 | MCAS, Mach trim, speed trim, auto-slat | 🔴 | futura (sistemas 737) |

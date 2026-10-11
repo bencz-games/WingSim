@@ -15,17 +15,29 @@ public sealed class SimHarness : IDisposable
     public static readonly GeodeticPosition Airport = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
     private static readonly string PackageDir = Path.Combine(AppContext.BaseDirectory, "data", "aircraft", "b737-max8");
 
-    public SimHarness()
+    public SimHarness() : this(0, new AtmosphereModel(), new WindModel(), 3000)
     {
-        World = new FlatAirportWorld(Airport, fieldElevation: 0);
-        World.AddRunway(new Runway("09", Airport, Math.PI / 2, 3000, 45));
-        Aircraft = AircraftEntity.Create(AircraftPackage.Load(PackageDir), World, new AtmosphereModel(), new WindModel());
+    }
+
+    /// <summary>
+    /// A 737 MAX 8 at an airport whose field is <paramref name="fieldElevation"/> m above MSL (the runway is
+    /// paved for <paramref name="runwayLength"/> m from the airport origin), in the given atmosphere and wind.
+    /// </summary>
+    public SimHarness(double fieldElevation, AtmosphereModel atmosphere, WindModel wind, double runwayLength = 6000)
+    {
+        World = new FlatAirportWorld(Airport with { Height = fieldElevation }, fieldElevation);
+        World.AddRunway(new Runway("09", Airport with { Height = fieldElevation }, Math.PI / 2, runwayLength, 45));
+        Atmosphere = atmosphere;
+        Wind = wind;
+        Aircraft = AircraftEntity.Create(AircraftPackage.Load(PackageDir), World, atmosphere, wind);
         // The harness autopilot drives the column like an autopilot servo (position), not through the
         // pilot's force feel; tests of the feel system switch it back on.
         this["controls.column_feel"] = 0;
     }
 
     public FlatAirportWorld World { get; }
+    public AtmosphereModel Atmosphere { get; }
+    public WindModel Wind { get; }
     public AircraftEntity Aircraft { get; }
     public double this[string variable] { get => Aircraft.Instance.Variables[variable]; set => Aircraft.Instance.Variables[variable] = value; }
 
