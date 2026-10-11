@@ -11,11 +11,11 @@ namespace WingSim.Tests.Performance;
 public sealed class TakeoffFieldLengthTests(ITestOutputHelper output)
 {
     /// <summary>
-    /// Allowed deviation from the chart. The matrix (docs/research/07 §3) has a mean |error| of ≈ 7 % and a +6.5 %
-    /// bias, concentrated where the one-engine second-segment gradient forces a lower flap setting than Boeing's;
-    /// the hot/high <i>ratios</i> are checked more tightly.
+    /// Allowed deviation from the chart (task target 5–8 %). The points below are runway limited at the flap
+    /// setting the matrix found optimal; the matrix's larger errors sit where WingSim's one-engine second-segment
+    /// gradient forces a lower flap than Boeing's (docs/research/07 §3.3).
     /// </summary>
-    public const double Tolerance = 0.10;
+    public const double Tolerance = 0.08;
 
     private FieldLength Fly(TakeoffConditions c, double chartM)
     {
@@ -31,8 +31,8 @@ public sealed class TakeoffFieldLengthTests(ITestOutputHelper output)
         // Sea level, MTOW: ISA (6 660 ft) and ISA+15 = 30 °C, the corner point (7 000 ft).
         FieldLength isa = null!, hot = null!;
         Parallel.Invoke(
-            () => isa = Fly(TakeoffConditions.Isa(0, 0, 82600, 15), 6660 * 0.3048),
-            () => hot = Fly(TakeoffConditions.Isa(0, 15, 82600, 15), 7000 * 0.3048));
+            () => isa = Fly(TakeoffConditions.Isa(0, 0, 82600, 25), 6660 * 0.3048),
+            () => hot = Fly(TakeoffConditions.Isa(0, 15, 82600, 25), 7000 * 0.3048));
         Assert.InRange(isa.Required / (6660 * 0.3048) - 1, -Tolerance, Tolerance);
         Assert.InRange(hot.Required / (7000 * 0.3048) - 1, -Tolerance, Tolerance);
         // Flat rated: thrust is the same at 15 and 30 °C, so the field grows only with the TAS (√(T/T0) → +2.6 %
@@ -50,9 +50,9 @@ public sealed class TakeoffFieldLengthTests(ITestOutputHelper output)
         // Above the corner (ISA+35, 50 °C, 65 t: 5 780 ft) and high (8 000 ft ISA, 75 t: 9 420 ft).
         FieldLength hot = null!, high = null!, reference = null!;
         Parallel.Invoke(
-            () => hot = Fly(TakeoffConditions.Isa(0, 35, 65000, 15), 5780 * 0.3048),
+            () => hot = Fly(TakeoffConditions.Isa(0, 35, 65000, 25), 5780 * 0.3048),
             () => high = Fly(TakeoffConditions.Isa(8000, 0, 75000, 15), 9420 * 0.3048),
-            () => reference = Fly(TakeoffConditions.Isa(0, 0, 70000, 5), 4900 * 0.3048));
+            () => reference = Fly(TakeoffConditions.Isa(0, 0, 70000, 25), 4900 * 0.3048));
         Assert.InRange(hot.Required / (5780 * 0.3048) - 1, -Tolerance, Tolerance);
         Assert.InRange(high.Required / (9420 * 0.3048) - 1, -Tolerance, Tolerance);
         // Same KCAS, higher TAS: VLOF(TAS)/VLOF(CAS) ≈ 1/√σ at 8 000 ft (σ = 0.786 → ×1.128).

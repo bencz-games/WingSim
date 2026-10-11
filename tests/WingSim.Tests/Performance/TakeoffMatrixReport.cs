@@ -49,5 +49,17 @@ public sealed class TakeoffMatrixReport(ITestOutputHelper output)
         string text = md.ToString();
         output.WriteLine(text);
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "takeoff-matrix.md"), text);
+
+        // Acceptance (docs/research/07 §3.2): median error within 5 %, three quarters of the points within 8 %.
+        var errors = new double[points.Length];
+        int within = 0;
+        for (int i = 0; i < points.Length; i++)
+        {
+            errors[i] = results[i].Required / points[i].FieldLengthM - 1;
+            within += Math.Abs(errors[i]) <= 0.08 ? 1 : 0;
+        }
+        Array.Sort(errors);
+        Assert.InRange(errors[errors.Length / 2], -0.05, 0.05);
+        Assert.True(within >= 0.75 * points.Length, $"{within} of {points.Length} points within 8 %");
     }
 }
