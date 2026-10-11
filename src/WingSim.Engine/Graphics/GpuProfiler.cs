@@ -15,6 +15,9 @@ public enum GpuSection
     Resample,
     Post,
     PostAntiAliasing,
+    Clouds,
+    Atmosphere,
+    WeatherOverlays,
 }
 
 /// <summary>

@@ -159,6 +159,20 @@ public sealed record AtmosphericMedium
     }
 
     /// <summary>
+    /// Optical depth of the fog and precipitation alone (no haze, which the renderer's aerial perspective
+    /// already applies) along a straight path: what the weather adds to a light's extinction.
+    /// </summary>
+    public double WeatherOpticalDepth(double fromMsl, double toMsl, double length)
+    {
+        double fog = Fog?.OpticalDepth(fromMsl, toMsl, length) ?? 0;
+        if (Precipitation is not { } p || p.Showers)
+            return fog;
+        double lo = Math.Min(fromMsl, toMsl), hi = Math.Max(fromMsl, toMsl);
+        double fraction = hi - lo < 1e-6 ? (lo <= p.BaseMsl ? 1 : 0) : Math.Clamp((p.BaseMsl - lo) / (hi - lo), 0, 1);
+        return fog + p.Extinction * length * fraction;
+    }
+
+    /// <summary>
     /// Runway visual range (m) at the touchdown zone for a background luminance (cd/m²): Allard's law for the
     /// runway lights and the MOR, from the extinction 2.5 m above the ground (ICAO observer height).
     /// </summary>

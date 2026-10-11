@@ -56,6 +56,23 @@ public sealed class CommandLineOptions
     /// <summary>Seed of the procedural cloud weather map.</summary>
     public int CloudSeed { get; private set; } = 1;
 
+    /// <summary>
+    /// <c>--metar "…"</c>: the session weather decoded from a METAR (wind, visibility, RVR, weather, clouds,
+    /// T/Td, QNH, runway state). Overrides <see cref="Clouds"/>.
+    /// </summary>
+    public string? Metar { get; private set; }
+
+    /// <summary><c>--real-weather</c>: live METAR/TAF and winds aloft around the airport (cached, offline fallback).</summary>
+    public bool RealWeather { get; private set; }
+
+    /// <summary><c>--upper-rh pct</c>: relative humidity over ice at cruise levels (contrail persistence above 100).</summary>
+    public double? UpperAirIceHumidity { get; private set; }
+
+    /// <summary><c>--weather-change "metar" --weather-change-at s --weather-change-time s</c>: scripted in-flight weather change.</summary>
+    public string? WeatherChange { get; private set; }
+    public double WeatherChangeAt { get; private set; }
+    public double WeatherChangeDuration { get; private set; } = 60;
+
     /// <summary>Aerodrome lighting panel: automatic (dusk to dawn), or forced on/off (<c>--airport-lights on</c>).</summary>
     public WingSim.World.Airports.AirportLightingMode AirportLighting { get; private set; }
 
@@ -148,6 +165,12 @@ public sealed class CommandLineOptions
                     o.Clouds = clouds.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : clouds;
                     break;
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--metar": o.Metar = Next(); break;
+                case "--real-weather": o.RealWeather = true; break;
+                case "--upper-rh": o.UpperAirIceHumidity = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--weather-change": o.WeatherChange = Next(); break;
+                case "--weather-change-at": o.WeatherChangeAt = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--weather-change-time": o.WeatherChangeDuration = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
                 case "--vsync":
                     string vsync = Next();

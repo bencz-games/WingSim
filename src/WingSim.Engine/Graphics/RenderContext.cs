@@ -137,6 +137,12 @@ public sealed class RenderContext
     /// <summary>Scale height of the haze layer, m.</summary>
     public float FogHeight { get; set; } = 1_400f;
 
+    /// <summary>
+    /// The weather's fog and precipitation (null = none): CPU consumers such as the light sprites add its
+    /// extinction to the haze's (<see cref="WingSim.Environment.Weather.AtmosphericMedium.WeatherOpticalDepth"/>).
+    /// </summary>
+    public WingSim.Environment.Weather.AtmosphericMedium? Medium { get; set; }
+
     // ---- Temporal anti-aliasing (set by FrameRenderer) -------------------------------------------------
 
     /// <summary>

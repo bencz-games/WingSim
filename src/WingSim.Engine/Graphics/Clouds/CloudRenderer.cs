@@ -290,14 +290,20 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
                 DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
     }
 
-    /// <summary>Cloud state to draw; null draws nothing. Setting a new instance re-uploads the weather map.</summary>
+    /// <summary>Cloud state to draw; null draws nothing. A new weather field re-uploads the weather map.</summary>
     public CloudLayers? Layers
     {
         get => _layers;
         set
         {
             if (ReferenceEquals(value, _layers)) return;
+            // A weather transition rebuilds the layers a few times a second over the same field: keep the
+            // texture and the temporal history (only a new field or a different layer stack restarts them).
+            bool sameField = value is not null && _layers is not null && ReferenceEquals(value.WeatherMap, _layers.WeatherMap)
+                             && value.Volumetric.Length == _layers.Volumetric.Length && _weatherTexture is not null;
             _layers = value;
+            if (sameField)
+                return;
             _historyValid = false;
             _weatherTexture?.Dispose();
             _weatherTexture = null;
@@ -341,6 +347,38 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     /// <summary>Whether the shadow map holds valid data (sun above the horizon, volumetric layers present).</summary>
     public bool ShadowValid => _shadowFrontValid && _sunUp && _layers is { Volumetric.Length: > 0 };
+
+    /// <summary>The weather-map texture of the current layers (rain shafts, fog), or null.</summary>
+    public Texture2D? WeatherTexture => _weatherTexture;
+
+    /// <summary>
+    /// The convective layer that rains in shafts (Cb before TCu), with its weather-map uniforms of this frame
+    /// (valid after <see cref="Render(in VolumetricFrameInputs)"/>): weather (1/tile, median, gain), weather uv at
+    /// the camera, shape (erosion, cellularity, anvil, coverage) and the base altitude. False when there is none.
+    /// </summary>
+    public bool TryGetShaftLayer(out CloudType type, out Vector4 weather, out Vector4 weatherUv, out Vector4 shape, out float baseMsl)
+    {
+        type = default;
+        weather = weatherUv = shape = default;
+        baseMsl = 0;
+        if (_layers is null)
+            return false;
+        var layers = _layers.Volumetric;
+        int best = -1;
+        for (int i = 0; i < layers.Length; i++)
+        {
+            if (layers[i].Type == CloudType.Cumulonimbus || (layers[i].Type == CloudType.ToweringCumulus && best < 0))
+                best = i;
+        }
+        if (best < 0)
+            return false;
+        type = layers[best].Type;
+        weather = _weather[best];
+        weatherUv = _weatherUv[best];
+        shape = _shapeParams[best];
+        baseMsl = (float)layers[best].BaseMsl;
+        return true;
+    }
 
     /// <inheritdoc />
     public void Render(in VolumetricFrameInputs inputs)

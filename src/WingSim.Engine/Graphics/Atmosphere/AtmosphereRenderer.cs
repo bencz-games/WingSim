@@ -1,0 +1,338 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using WingSim.Engine.Graphics.Clouds;
+using WingSim.Engine.Graphics.Lights;
+using WingSim.Environment.Weather;
+
+namespace WingSim.Engine.Graphics.Atmosphere;
+
+/// <summary>Quality settings of <see cref="AtmosphereRenderer"/>.</summary>
+public sealed class AtmosphereRendererSettings
+{
+    /// <summary>March samples per pixel (half resolution) with fog or precipitation only.</summary>
+    public int Steps { get; set; } = 8;
+
+    /// <summary>March samples when crepuscular rays or rain shafts need the long range.</summary>
+    public int LongSteps { get; set; } = 16;
+
+    /// <summary>How far the haze shadowing (god rays) is integrated, m.</summary>
+    public float GodRayDistance { get; set; } = 30_000;
+
+    /// <summary>How far rain shafts are marched, m (a Cb at 20 NM must show its shaft).</summary>
+    public float ShaftDistance { get; set; } = 60_000;
+
+    /// <summary>Strength of the haze shadowing behind clouds (1 = physical single scattering).</summary>
+    public float HazeShadowing { get; set; } = 1f;
+
+    /// <summary>Single-scattering albedo of fog and rain.</summary>
+    public float MediumAlbedo { get; set; } = 0.97f;
+
+    /// <summary>Forward-scattering asymmetry of fog droplets for the phase function.</summary>
+    public float FogAsymmetry { get; set; } = 0.75f;
+
+    /// <summary>Size of the fog-patch noise tile, m.</summary>
+    public float PatchTile { get; set; } = 3_000f;
+
+    /// <summary>Extinction of a rain shaft under a Cb core, 1/m (heavy shower ≈ 1.5 km visibility).</summary>
+    public float CumulonimbusShaftExtinction { get; set; } = 1.4e-3f;
+
+    /// <summary>Extinction of a shower under towering cumulus, 1/m.</summary>
+    public float ToweringCumulusShaftExtinction { get; set; } = 5e-4f;
+}
+
+/// <summary>
+/// Weather medium of the HDR frame (docs/research/05 §3.4, §4.10, §6.4): fog and mist with height falloff
+/// and patches, precipitation below the cloud base and in shafts under Cb/TCu, crepuscular rays (the haze's
+/// sun light removed in the clouds' shadows) and the beams of the aircraft's lights. Runs after the clouds
+/// have been composited (it sees their depth) as a half-resolution ray march plus a full-resolution
+/// composite whose transmittance is recomputed per pixel, so silhouettes in fog stay sharp. It draws the
+/// <see cref="AtmosphericMedium"/> of the weather snapshot: the extinctions are the physics' own, so the
+/// runway lights fade out at the reported RVR. Allocation free per frame.
+/// </summary>
+public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
+{
+    private const int NoiseSize = 128;
+    private const int BlueNoiseSize = 64;
+    private const int MaxBeams = 4;
+
+    private static readonly BlendState CompositeBlend = new()
+    {
+        Name = "AtmosphereComposite",
+        ColorSourceBlend = Blend.One,
+        ColorDestinationBlend = Blend.SourceAlpha,
+        AlphaSourceBlend = Blend.Zero,
+        AlphaDestinationBlend = Blend.One,
+    };
+
+    private readonly GraphicsDevice _device;
+    private readonly Effect _effect;
+    private readonly SceneUniforms _uniforms;
+    private readonly Post.FullScreenTriangle _triangle;
+    private readonly Texture2D _noise;
+    private readonly Texture2D _blueNoise;
+    private readonly RenderTargetBinding[] _bindings = new RenderTargetBinding[2];
+    private readonly EffectParameter[][] _lightParams = new EffectParameter[MaxBeams][];
+    private readonly int[] _selected = new int[16];
+    private RenderTarget2D? _march, _marchDepth;
+    private bool _active, _skipComposite;
+    private double _jitterPhase;
+
+    public AtmosphereRenderer(GraphicsDevice device, Effect effect, AtmosphereRendererSettings? settings = null)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(effect);
+        _device = device;
+        _effect = effect;
+        _uniforms = new SceneUniforms(effect);
+        _triangle = new Post.FullScreenTriangle(device);
+        Settings = settings ?? new AtmosphereRendererSettings();
+
+        // Tileable two-octave patch noise (R, G: independent fields).
+        var texels = new Color[NoiseSize * NoiseSize];
+        for (int y = 0; y < NoiseSize; y++)
+        for (int x = 0; x < NoiseSize; x++)
+        {
+            float u = (x + 0.5f) / NoiseSize * 4, v = (y + 0.5f) / NoiseSize * 4;
+            float r = 0.5f + 0.5f * (CloudNoise.Perlin(u, v, 0.3f, 4, 11u) * 0.7f + CloudNoise.Perlin(u * 2, v * 2, 0.7f, 8, 12u) * 0.3f);
+            float g = 0.5f + 0.5f * (CloudNoise.Perlin(u, v, 0.5f, 4, 13u) * 0.6f + CloudNoise.Perlin(u * 4, v * 4, 0.1f, 16, 14u) * 0.4f);
+            texels[y * NoiseSize + x] = new Color(Math.Clamp(r, 0f, 1f), Math.Clamp(g, 0f, 1f), 0f, 1f);
+        }
+        _noise = new Texture2D(device, NoiseSize, NoiseSize, false, SurfaceFormat.Color);
+        _noise.SetData(texels);
+        var blue = BlueNoise.Generate(BlueNoiseSize, 7);
+        var blueRgba = new Color[blue.Length];
+        for (int i = 0; i < blue.Length; i++)
+            blueRgba[i] = new Color(blue[i], blue[i], blue[i], blue[i]);
+        _blueNoise = new Texture2D(device, BlueNoiseSize, BlueNoiseSize, false, SurfaceFormat.Color);
+        _blueNoise.SetData(blueRgba);
+
+        var p = effect.Parameters;
+        for (int i = 0; i < MaxBeams; i++)
+        {
+            string n = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _lightParams[i] = [p["Light" + n + "Pos"], p["Light" + n + "Axis"], p["Light" + n + "Color"], p["Light" + n + "Lobe"]];
+        }
+    }
+
+    public AtmosphereRendererSettings Settings { get; }
+
+    /// <summary>The medium to draw (from the weather snapshot); null or clear air draws nothing.</summary>
+    public AtmosphericMedium? Medium { get; set; }
+
+    /// <summary>Cloud renderer for the shadow map and the shaft layer (null: no clouds).</summary>
+    public CloudRenderer? Clouds { get; set; }
+
+    /// <summary>The frame's local lights (landing-light beams); null: none.</summary>
+    public FrameLights? Lights { get; set; }
+
+    /// <summary>
+    /// Fraction of the clear-sky ambient that reaches under the cloud layers (overcast is darker), set from the
+    /// weather (<see cref="AmbientUnderClouds"/>).
+    /// </summary>
+    public float AmbientScale { get; set; } = 1f;
+
+    /// <summary>
+    /// Direct sun above the weather (lux · PreExposure), as returned by <see cref="WeatherVisuals.Apply"/>; the
+    /// march attenuates it through the fog per sample. Zero: use the context's sun.
+    /// </summary>
+    public Vector3 SunAboveWeather { get; set; }
+
+    /// <summary>Simulation time, s (drift of the fog patches).</summary>
+    public double Time { get; set; }
+
+    /// <summary>Whether the last frame drew anything (diagnostics).</summary>
+    public bool Active => _active;
+
+    /// <summary>
+    /// Share of the sky's diffuse light left under the cloud layers: each layer removes up to 60 % of what
+    /// reaches it, by cover and depth (an estimate; a thick overcast leaves ~15–25 % of the clear-sky ambient).
+    /// </summary>
+    public static float AmbientUnderClouds(CloudLayers? clouds)
+    {
+        if (clouds is null)
+            return 1f;
+        double a = 1;
+        foreach (var l in clouds.Volumetric)
+            a *= 1 - 0.6 * l.Coverage * Math.Min(1, l.Thickness / 1500);
+        return (float)Math.Max(a, 0.15);
+    }
+
+    /// <inheritdoc />
+    public void Render(in VolumetricFrameInputs inputs)
+    {
+        var ctx = inputs.Context;
+        _active = false;
+        if (Medium is not { } medium)
+            return;
+
+        bool fog = medium.Fog is { Extinction: > 1e-6 };
+        bool precip = medium.Precipitation is { Extinction: > 1e-7 };
+        bool shafts = false;
+        Vector4 shaftWeather = default, shaftUv = default, shaftShape = default;
+        float shaftBase = 0, shaftSigma = 0;
+        if (Clouds is { } clouds && clouds.TryGetShaftLayer(out var type, out shaftWeather, out shaftUv, out shaftShape, out shaftBase))
+        {
+            shafts = true;
+            shaftSigma = type == CloudType.Cumulonimbus ? Settings.CumulonimbusShaftExtinction : Settings.ToweringCumulusShaftExtinction;
+        }
+        bool godRays = Clouds is { ShadowValid: true } && Settings.HazeShadowing > 0 && ctx.SunDirection.Y > 0.02f;
+        if (!fog && !precip && !shafts && !godRays)
+            return;
+        _active = true;
+
+        EnsureTargets(inputs.Width, inputs.Height);
+        var p = _effect.Parameters;
+        _uniforms.Apply(ctx);
+        if (SunAboveWeather != Vector3.Zero)
+            p["SunColor"]?.SetValue(SunAboveWeather);
+        SetCorners(ctx);
+        if (Clouds is { } c)
+            c.ApplyShadowParameters(_effect);
+        else
+            p["CloudShadowParams"]?.SetValue(Vector4.Zero);
+
+        // Fog layer.
+        if (medium.Fog is { } f && fog)
+        {
+            double tile = Settings.PatchTile;
+            var cam = ctx.CameraPosition; // x east, z south
+            double u = (cam.X - f.DriftEast * Time) / tile, v = (-cam.Z - f.DriftNorth * Time) / tile;
+            p["FogParams"]?.SetValue(new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness));
+            p["FogPatch"]?.SetValue(new Vector4(Frac(u), Frac(v), (float)(1 / tile), f.Kind == FogKind.Mist ? 1 : 0));
+        }
+        else
+        {
+            p["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
+        }
+        var pr = medium.Precipitation;
+        bool showersOnly = pr is { Showers: true } && shafts;
+        p["PrecipParams"]?.SetValue(new Vector4(precip ? (float)pr!.Value.Extinction : 0, precip ? (float)pr!.Value.BaseMsl : -1e6f,
+            showersOnly ? 1 : 0, (float)medium.StationElevation));
+        p["ShaftLayer"]?.SetValue(shafts ? new Vector4(shaftWeather.X, shaftWeather.Y, shaftWeather.Z, 1) : Vector4.Zero);
+        p["ShaftUv"]?.SetValue(shaftUv);
+        // Showers at the station make the shafts denser (they are what falls on it).
+        float shaftScale = showersOnly ? MathF.Max(1f, (float)(pr!.Value.Extinction / Math.Max(shaftSigma, 1e-6f))) : 1f;
+        p["ShaftShape"]?.SetValue(new Vector4(shaftShape.Y, shaftShape.W, shaftSigma * shaftScale, shaftBase));
+        p["WeatherTexture"]?.SetValue(Clouds?.WeatherTexture ?? _noise);
+        p["NoiseTexture"]?.SetValue(_noise);
+        p["BlueNoiseTexture"]?.SetValue(_blueNoise);
+        p["SceneDepthTexture"]?.SetValue(inputs.LinearDepth);
+
+        bool longRange = godRays || shafts;
+        float maxDistance = shafts ? Settings.ShaftDistance : godRays ? Settings.GodRayDistance : 20_000f;
+        float temporal = ctx.JitterPixels != Vector2.Zero ? (float)_jitterPhase : 0f;
+        p["MarchParams"]?.SetValue(new Vector4(longRange ? Settings.LongSteps : Settings.Steps, maxDistance, temporal,
+            godRays ? Settings.HazeShadowing : 0f));
+        int beams = SetLights(ctx);
+        if (System.Environment.GetEnvironmentVariable("WX_DEBUG") is { } dbg) // TEMP profiling
+        {
+            if (dbg.Contains('L', StringComparison.Ordinal)) beams = 0;
+            if (dbg.Contains('S', StringComparison.Ordinal)) p["MarchParams"]?.SetValue(new Vector4(1, maxDistance, temporal, 0));
+            if (dbg.Contains('C', StringComparison.Ordinal)) _skipComposite = true;
+            if (dbg.Contains('P', StringComparison.Ordinal) && medium.Fog is { } f2) p["FogParams"]?.SetValue(new Vector4((float)f2.Extinction, (float)f2.KneeMsl, (float)(1 / f2.ScaleHeight), 0));
+            if (dbg.Contains('F', StringComparison.Ordinal)) p["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
+            if (dbg.Contains('T', StringComparison.Ordinal)) p["MarchParams"]?.SetValue(new Vector4(10, maxDistance, temporal, 0));
+        }
+        p["LightParams"]?.SetValue(new Vector4(AmbientScale, Settings.FogAsymmetry, beams, Settings.MediumAlbedo));
+        var march = _march!;
+        p["BlueNoiseScale"]?.SetValue(new Vector2(march.Width / (float)BlueNoiseSize, march.Height / (float)BlueNoiseSize));
+        p["TargetSize"]?.SetValue(new Vector4(march.Width, march.Height, 1f / march.Width, 1f / march.Height));
+
+        var rasterizer = _device.RasterizerState;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.BlendState = BlendState.Opaque;
+        _device.SetRenderTargets(_bindings);
+        p["MarchVariant"]?.SetValue(float.Parse(System.Environment.GetEnvironmentVariable("WX_TECH") ?? "0", System.Globalization.CultureInfo.InvariantCulture)); // TEMP
+        _effect.CurrentTechnique = _effect.Techniques["March"];
+        _triangle.Draw(_effect);
+        _device.RasterizerState = rasterizer;
+        _jitterPhase = (_jitterPhase + 0.6180339887498949) % 1.0;
+    }
+
+    /// <inheritdoc />
+    public void Composite(in VolumetricFrameInputs inputs)
+    {
+        if (!_active || _skipComposite)
+            return;
+        var p = _effect.Parameters;
+        p["MarchTexture"]?.SetValue(_march);
+        p["MarchDepthTexture"]?.SetValue(_marchDepth);
+        p["SceneDepthTexture"]?.SetValue(inputs.LinearDepth);
+        var rasterizer = _device.RasterizerState;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.BlendState = CompositeBlend;
+        _effect.CurrentTechnique = _effect.Techniques["Composite"];
+        _triangle.Draw(_effect);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = rasterizer;
+    }
+
+    /// <inheritdoc />
+    public void ApplyShadowParameters(Effect effect)
+    {
+        // The medium casts no shadow map of its own; fog dims the sun on surfaces through the sky tables.
+    }
+
+    // The brightest directional lights (landing, taxi, turnoff) as beams; pre-exposed intensities.
+    private int SetLights(RenderContext ctx)
+    {
+        if (Lights is not { } frameLights || frameLights.Lights.Length == 0)
+            return 0;
+        var lights = frameLights.Lights;
+        int count = LocalLightBudget.Select(lights, _selected);
+        int beams = 0;
+        for (int k = 0; k < count && beams < MaxBeams; k++)
+        {
+            ref readonly var l = ref lights[_selected[k]];
+            if (l.CosCutoff < 0.3f || l.Flux <= 0)
+                continue; // omnidirectional lamps (nav, beacon) light the fog around them, not a beam
+            var ps = _lightParams[beams];
+            var color = l.Color * ctx.PreExposure;
+            ps[0]?.SetValue(new Vector4(l.Position.X, l.Position.Y, l.Position.Z, MathF.Max(l.SourceRadius, 0.3f)));
+            ps[1]?.SetValue(new Vector4(l.Axis.X, l.Axis.Y, l.Axis.Z, l.CosCutoff));
+            ps[2]?.SetValue(new Vector4(color.X, color.Y, color.Z, l.CutoffFade));
+            ps[3]?.SetValue(new Vector4(l.CoreSharpness, l.CoreWeight, l.SpillSharpness, l.SpillWeight));
+            beams++;
+        }
+        return beams;
+    }
+
+    private void SetCorners(RenderContext ctx)
+    {
+        float ty = MathF.Tan(ctx.FieldOfView * 0.5f);
+        float tx = ty * ctx.AspectRatio;
+        var cameraToWorld = Matrix.Transpose(ctx.View);
+        var p = _effect.Parameters;
+        p["CornerTopLeft"]?.SetValue(Vector3.TransformNormal(new Vector3(-tx, ty, -1f), cameraToWorld));
+        p["CornerTopRight"]?.SetValue(Vector3.TransformNormal(new Vector3(tx, ty, -1f), cameraToWorld));
+        p["CornerBottomLeft"]?.SetValue(Vector3.TransformNormal(new Vector3(-tx, -ty, -1f), cameraToWorld));
+        p["CornerBottomRight"]?.SetValue(Vector3.TransformNormal(new Vector3(tx, -ty, -1f), cameraToWorld));
+    }
+
+    private void EnsureTargets(int width, int height)
+    {
+        int w = Math.Max(1, (width + 1) / 2), h = Math.Max(1, (height + 1) / 2);
+        if (_march is not null && _march.Width == w && _march.Height == h)
+            return;
+        _march?.Dispose();
+        _marchDepth?.Dispose();
+        _march = new RenderTarget2D(_device, w, h, false, SurfaceFormat.HalfVector4, DepthFormat.None);
+        _marchDepth = new RenderTarget2D(_device, w, h, false, SurfaceFormat.Single, DepthFormat.None);
+        _bindings[0] = new RenderTargetBinding(_march);
+        _bindings[1] = new RenderTargetBinding(_marchDepth);
+    }
+
+    private static float Frac(double v) => (float)(v - Math.Floor(v));
+
+    public void Dispose()
+    {
+        _march?.Dispose();
+        _marchDepth?.Dispose();
+        _noise.Dispose();
+        _blueNoise.Dispose();
+        _triangle.Dispose();
+    }
+}

@@ -12,6 +12,7 @@ using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Airport;
+using WingSim.Engine.Graphics.Atmosphere;
 using WingSim.Engine.Graphics.Clouds;
 using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Graphics.Lighting;
@@ -25,6 +26,7 @@ using WingSim.Environment.Celestial;
 using WingSim.Environment.Surface;
 using WingSim.Environment.Weather;
 using WingSim.Simulation;
+using WingSim.Simulation.Weather;
 using WingSim.World;
 using WingSim.World.Airports;
 
@@ -88,6 +90,10 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private int _frames;
     private double _fps, _frameMs;
     private CloudRenderer? _clouds;
+    // Weather (one state for physics and visuals): director, medium renderer, scripted change.
+    private WeatherDirector _weather = null!;
+    private AtmosphereRenderer _atmosphere = null!;
+    private bool _weatherChanged;
     private readonly Stopwatch _benchTimer = new();
     private int _benchFrames;
 
@@ -120,6 +126,14 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _world.AddRunway(_runway);
         _world.Layout = AirportLayout.Synthesize(AirportReference, FieldElevation, _runway);
         _space = new RenderSpace(_world.Frame);
+
+        // Weather before the aircraft: the aircraft flies in the director's weather system.
+        double utcStart = _options.TimeOfDay - AirportReference.LongitudeDegrees / 15.0;
+        var startUtc = (_options.Date ?? DateTime.UtcNow.Date).AddHours(utcStart);
+        _weather = new WeatherDirector(FieldElevation, _world.Frame,
+            WeatherSetup.Initial(_options, FieldElevation, AirportReference.LatitudeDegrees, startUtc));
+        if (_options.RealWeather)
+            StartRealWeather();
 
         _installedAircraft = AircraftPackage.FindInstalled(AircraftRoot);
         _start = _options.Start;
@@ -163,13 +177,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _showHud = !_options.NoHud;
 
-        // Volumetric clouds (workstream E) through the frame's volumetrics hook.
-        if (_options.Clouds is { } cloudSpec)
+        // Volumetric clouds (workstream E) through the frame's volumetrics hook, drawn from the weather snapshot.
         {
             var atmosphere = _skyLighting.Atmosphere;
             _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"))
             {
-                Layers = CloudLayers.Parse(cloudSpec, _options.CloudSeed),
+                Layers = _weather.Snapshot.Clouds,
                 GroundAltitude = (float)FieldElevation,
                 ShadowScene = false, // the lit shaders apply the cloud shadow to the direct sun (Lighting.fxh)
                 // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
@@ -182,6 +195,14 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             };
             _frame.Volumetrics = _clouds;
         }
+
+        // Weather medium: fog, precipitation, crepuscular rays, light beams.
+        _atmosphere = new AtmosphereRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Atmosphere"))
+        {
+            Clouds = _clouds,
+            Lights = _frame.Lights,
+        };
+        _frame.Atmosphere = _atmosphere;
 
         CreateCameras(_options.Orbit is not null || _viewerPose is not null ? "orbit" : _options.Camera);
         UpdatePose();
@@ -204,6 +225,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     {
         var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
         var entity = AircraftEntity.Create(package, _world, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
+        entity.FlightModel.Weather = _weather.System;
         ModelData? model = null;
         try
         {
@@ -400,6 +422,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _frame.Dispose();
         _modelRenderer.Dispose();
         _clouds?.Dispose();
+        _atmosphere.Dispose();
         _frame.Profiler?.Dispose();
     }
 
@@ -455,6 +478,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         for (int i = 0; i < steps; i++)
             _aircraft.Step(_clock.Step);
         _aircraft.Frame(dt);
+        UpdateWeather();
 
         UpdatePose();
         _cameras[_camera].Update(_pose, dt);
@@ -514,6 +538,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         cam.Apply(_render);
         _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
         _skyLighting.Update(_render, _utc, _space);
+        ApplyWeatherVisuals();
 
         // Aircraft: model (glTF) → body (datum) → about the CG → render orientation → camera-relative.
         var cg = _pose.CgDatum;
@@ -621,7 +646,53 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             wet = Math.Max(wet, (float)Math.Clamp(0.5 + bus[depth] / 6.0, 0, 1)); // 3 mm = standing water
         if (bus.TryResolve("runway.rwycc", out var rwycc) && bus[rwycc] < 6)
             wet = Math.Max(wet, 0.5f);
-        return wet;
+        return Math.Max(wet, (float)_weather.Snapshot.Medium.SurfaceWetness);
+    }
+
+    // ---- Weather -------------------------------------------------------------------------------------
+
+    /// <summary>Live weather around the airport: fetched in the background, applied at once the first time.</summary>
+    private void StartRealWeather()
+    {
+        _weather.RealWeatherSource = new AviationWeatherSource(AviationWeatherSource.DefaultCacheDirectory);
+        _weather.RealWeatherPosition = AirportReference with { Height = FieldElevation };
+        _weather.SetScenario(_weather.Current with { RealWeather = true });
+        _weather.RequestRealWeather();
+        if (!_weather.WaitForRealWeather(TimeSpan.FromSeconds(25)))
+            Console.WriteLine("Real weather: still loading, starting with the fallback weather.");
+        if (_weather.LastRealWeather is { } real)
+        {
+            var reports = new System.Text.StringBuilder();
+            for (int i = 0; i < Math.Min(3, real.Stations.Count); i++)
+                reports.Append(real.Stations[i].Metar.Raw).Append(" | ");
+            Console.WriteLine($"Real weather ({real.Origin}): {reports}{real.Attribution}{(real.Message is null ? "" : "  [" + real.Message + "]")}");
+        }
+    }
+
+    /// <summary>Advances weather transitions (and the scripted <c>--weather-change</c>) in simulation time.</summary>
+    private void UpdateWeather()
+    {
+        if (!_weatherChanged && _options.WeatherChange is { } change && _clock.Time >= _options.WeatherChangeAt)
+        {
+            _weatherChanged = true;
+            _weather.SetScenario(WeatherSetup.FromMetar(change, AirportReference.LatitudeDegrees, _utc), _options.WeatherChangeDuration);
+        }
+        _weather.Update(_clock.Time);
+    }
+
+    /// <summary>
+    /// The renderer draws the same snapshot the aircraft flies in: haze extinction into the aerial perspective,
+    /// fog and precipitation into the medium pass and the light sprites, the cloud layers into the clouds.
+    /// </summary>
+    private void ApplyWeatherVisuals()
+    {
+        var wx = _weather.Snapshot;
+        _atmosphere.SunAboveWeather = WeatherVisuals.Apply(_render, wx.Medium);
+        if (_clouds is { } clouds)
+            clouds.Layers = wx.Clouds;
+        _atmosphere.Medium = wx.Medium;
+        _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
+        _atmosphere.Time = _clock.Time;
     }
 
     // ---- Lighting passes (workstream R2) -------------------------------------------------------------
