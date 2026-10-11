@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.Core.Mathematics;
+using WingSim.Environment.Celestial;
 
 namespace WingSim.Engine.Graphics;
 
@@ -125,17 +126,30 @@ public sealed class RenderContext
     /// <summary>Fraction of the lit-ground radiance left in shadow (direct sun removed), per channel.</summary>
     public Vector3 ShadowFactor { get; set; } = Vector3.One;
 
-    /// <summary>Partial chromatic adaptation applied by the final pass (row-vector convention).</summary>
-    public Matrix WhiteBalance { get; set; } = Matrix.Identity;
+    /// <summary>CIE xy of the light falling on a horizontal surface at the camera (sun + sky + Moon): the white balance's source.</summary>
+    public (double X, double Y) SceneIlluminant { get; set; } = Colorimetry.D65;
+
+    /// <summary>CIE xy of the clear-noon daylight the "daylight" white balance maps to D65 (fixed per atmosphere model).</summary>
+    public (double X, double Y) DaylightIlluminant { get; set; } = Colorimetry.D65;
+
+    /// <summary>Direct (sun + Moon) illuminance on a horizontal surface at the camera, before cloud shadow, lux (not pre-exposed).</summary>
+    public float DirectHorizontalIlluminance { get; set; }
+
+    /// <summary>Diffuse sky illuminance on a horizontal surface at the camera, lux (not pre-exposed).</summary>
+    public float DiffuseHorizontalIlluminance { get; set; }
 
     /// <summary>Camera height above mean sea level, m (aerial perspective).</summary>
     public float CameraAltitude { get; set; }
 
-    /// <summary>Sea-level haze extinction, 1/m (Koschmieder: 3.912 / visibility).</summary>
-    public float FogDensity { get; set; } = 3.912f / 40_000f;
+    /// <summary>
+    /// Sea-level aerosol (haze) extinction, grey, 1/m: the Mie part of the atmosphere model, set by
+    /// <see cref="SkyLighting"/> from the visibility (Koschmieder: 3.912 / V = this + Rayleigh at 550 nm).
+    /// </summary>
+    public float FogDensity { get; set; } = 6.5e-5f;
 
     /// <summary>Scale height of the haze layer, m.</summary>
-    public float FogHeight { get; set; } = 1_400f;
+    public float FogHeight { get; set; } = 1_200f;
+
 
     // ---- Temporal anti-aliasing (set by FrameRenderer) -------------------------------------------------
 

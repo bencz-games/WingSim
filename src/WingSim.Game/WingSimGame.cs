@@ -93,6 +93,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     private int _frames;
     private double _fps, _frameMs;
     private CloudRenderer? _clouds;
+    private ColorCheckerScene? _colorChecker;
     private readonly Stopwatch _benchTimer = new();
     private int _benchFrames;
 
@@ -157,12 +158,27 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _frame.Settings.RenderScale = _options.RenderScale;
         if (_options.Sharpen is { } sharpen)
             _frame.Settings.TaaSharpness = sharpen;
+        if (_options.Tonemap is { } tonemap)
+            _frame.Settings.Tonemapper = tonemap;
+        if (_options.Look is { } look)
+            _frame.Settings.Look = look;
+        if (_options.WhiteBalance is { } whiteBalance)
+            _frame.Settings.WhiteBalance = whiteBalance;
+        _frame.Settings.FixedEv100 = _options.FixedEv100;
         if (_options.GpuTiming)
             _frame.Profiler = GpuProfiler.TryCreate() ?? throw new InvalidOperationException("GPU timer queries are unavailable.");
         _skyLighting = new SkyLighting(GraphicsDevice);
+        if (_options.VisibilityKm is { } visibilityKm)
+            _skyLighting.VisibilityM = visibilityKm * 1000;
         // Local mean solar time → UTC (longitude / 15° per hour), on today's date (or --date).
         double utcHours = _options.TimeOfDay - _timeLongitudeDeg / 15.0;
         _utc = (_options.Date ?? DateTime.UtcNow.Date).AddHours(utcHours);
+        if (_options.Scene == "colorchecker")
+        {
+            // Colour validation: the chart lies on the runway 300 m past the aircraft, sun at 60°.
+            _utc = ColorCheckerScene.MorningUtcForElevation(_options.Date ?? DateTime.UtcNow.Date, AirportReference.Latitude, AirportReference.Longitude);
+            _colorChecker = new ColorCheckerScene(GraphicsDevice);
+        }
         // Ground and airport (workstream R3): terrain, pavements and aeronautical lights from the layout.
         var layout = _gameWorld.Layout;
         var planOrigin = _space.ToRender(layout.Frame.OriginEcef);
@@ -174,13 +190,21 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _airportLights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
             AirportLightingGenerator.Generate(layout), planOrigin);
         _airportLighting = _options.AirportLighting;
+        if (_colorChecker is not null)
+        {
+            // Ground height from the physics ground provider: valid for the flat airfield and the globe alike.
+            var chartEcef = Wgs84.GeodeticToEcef(Offset(_runway.Threshold, 420, FieldElevation));
+            var chart = _space.ToRender(chartEcef);
+            double aboveGround = _gameWorld.Ground.Query(chartEcef).HeightAboveGround;
+            _colorChecker.Centre = new Vec3d(chart.X, chart.Y - aboveGround, chart.Z);
+        }
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _showHud = !_options.NoHud;
 
         // Volumetric clouds (workstream E) through the frame's volumetrics hook.
         if (_options.Clouds is { } cloudSpec)
         {
-            var atmosphere = _skyLighting.Atmosphere;
+            var sky = _skyLighting;
             _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"))
             {
                 Layers = CloudLayers.Parse(cloudSpec, _options.CloudSeed),
@@ -189,7 +213,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                 // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
                 SunIlluminance = (altitude, elevation) =>
                 {
-                    var t = atmosphere.SunTransmittance(altitude, new Vec3d(Math.Cos(elevation), 0, Math.Sin(elevation)))
+                    var t = sky.Atmosphere.SunTransmittance(altitude, new Vec3d(Math.Cos(elevation), 0, Math.Sin(elevation)))
                             * Photometry.SolarIlluminance;
                     return new Vector3((float)t.R, (float)t.G, (float)t.B);
                 },
@@ -488,6 +512,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _frame.Dispose();
         _modelRenderer.Dispose();
         _clouds?.Dispose();
+        _colorChecker?.Dispose();
         _frame.Profiler?.Dispose();
     }
 
@@ -527,7 +552,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             }
             if (_input.Pressed(keyboard, Keys.F9)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
             if (_input.Pressed(keyboard, Keys.F10))
-                _frame.Settings.Tonemapper = _frame.Settings.Tonemapper == Tonemapper.AgX ? Tonemapper.PbrNeutral : Tonemapper.AgX;
+                _frame.Settings.Tonemapper = (Tonemapper)(((int)_frame.Settings.Tonemapper + 1) % Enum.GetValues<Tonemapper>().Length);
             // Ctrl+A / Ctrl+Shift+A: next / previous installed aircraft (last, so the new aircraft's input takes over).
             if (ctrlDown && _input.Pressed(keyboard, Keys.A))
                 CycleAircraft(keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift) ? -1 : 1, keyboard);
@@ -602,8 +627,11 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         double cameraHeight = Wgs84.EcefToGeodetic(_aircraft.State.PositionEcef).Height;
         _render.SetProjection(MathHelper.ToRadians(55) * fovScale, pp.BackBufferWidth / (float)pp.BackBufferHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
         cam.Apply(_render);
+        _colorChecker?.ApplyCamera(_render);
         _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
         _skyLighting.Update(_render, _utc, _space);
+        if (_colorChecker is not null)
+            _frame.Settings.FixedEv100 = ColorCheckerScene.IncidentEv(_render);
 
         // Aircraft: model (glTF) → body (datum) → about the CG → render orientation → camera-relative.
         var cg = _pose.CgDatum;
@@ -691,7 +719,11 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             if (_frameStats is { } stats)
                 Console.WriteLine(FrameStatistics(stats));
             if (_options.ScreenshotPath is { } path)
+            {
                 SaveScreenshot(path);
+                if (_colorChecker is not null)
+                    ColorCheckerAnalysis(path, dt);
+            }
             Exit();
         }
     }
@@ -703,6 +735,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _pavement.Draw(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
         _gameWorld.DrawTerrain(ctx);
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        _colorChecker?.Draw(_modelRenderer, ctx);
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
         // depth; this binds the colour target alone) and before the clouds, which dim them.
@@ -774,6 +807,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _pavement.DrawPrepass(ctx);
         _modelRenderer.Pass = ModelPass.DepthPrepass;
         _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        _colorChecker?.Draw(_modelRenderer, ctx);
         _modelRenderer.Pass = ModelPass.Shaded;
     }
     // ---- End of lighting passes ------------------------------------------------------------------------
@@ -816,6 +850,79 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             return;
         double aa = gpu.Last(GpuSection.MotionVectors) + gpu.Last(GpuSection.TaaResolve) + gpu.Last(GpuSection.PostAntiAliasing);
         t.Append(CultureInfo.InvariantCulture, $"  gpu {gpu.Last(GpuSection.Frame):0.0} ms (AA {aa:0.00})");
+    }
+
+    /// <summary>
+    /// <c>--scene colorchecker</c> capture: renders the frame once per display transform into an off-screen
+    /// target and writes the measurements (<c>path</c> with the extension .md) and the measurement / before
+    /// images next to the screenshot. The measurement view (linear, white-balanced to the illuminant) gives
+    /// each patch's scene value, from which the CPU reference predicts every other transform.
+    /// </summary>
+    private void ColorCheckerAnalysis(string path, float dt)
+    {
+        var scene = _colorChecker!;
+        var settings = _frame.Settings;
+        var saved = (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias);
+        int w = GraphicsDevice.PresentationParameters.BackBufferWidth, h = GraphicsDevice.PresentationParameters.BackBufferHeight;
+        using var target = new RenderTarget2D(GraphicsDevice, w, h, false, SurfaceFormat.Color, DepthFormat.None);
+        var pixels = new Color[w * h];
+        string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path));
+
+        (Rgb[] Patches, Rgb[] Panels) Capture(Tonemapper tonemapper, DisplayLook look, WhiteBalanceMode wb, float bias, string? image)
+        {
+            settings.Tonemapper = tonemapper;
+            settings.Look = look;
+            settings.WhiteBalance = wb;
+            settings.ExposureBias = bias;
+            // A few frames per variant so TAA converges on the new image.
+            for (int i = 0; i < 8; i++)
+                _frame.Render(_render, this, dt, target);
+            target.GetData(pixels);
+            if (image is not null)
+            {
+                using var stream = File.Create(image);
+                target.SaveAsPng(stream, w, h);
+            }
+            return scene.Measure(pixels, w, h);
+        }
+
+        var text = new System.Text.StringBuilder();
+        var inv = CultureInfo.InvariantCulture;
+        text.Append(inv, $"# ColorChecker capture\n\nSun elevation {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°, visibility {_skyLighting.VisibilityM / 1000:0} km, ");
+        text.Append(inv, $"illuminance on the chart {_render.DirectHorizontalIlluminance:0} lux direct + {_render.DiffuseHorizontalIlluminance:0} lux sky, ");
+        text.Append(inv, $"fixed exposure EV100 {settings.FixedEv100:0.00} (incident meter, C = 250). Illuminant xy ({_render.SceneIlluminant.X:0.0000}, {_render.SceneIlluminant.Y:0.0000}), daylight white xy ({_render.DaylightIlluminant.X:0.0000}, {_render.DaylightIlluminant.Y:0.0000}).\n");
+
+        var measurement = Capture(Tonemapper.Measurement, DisplayLook.Natural, WhiteBalanceMode.Illuminant, 0, stem + "-measurement.png");
+        ColorCheckerScene.Report(text, "Measurement view (linear, white balance on the illuminant)", measurement.Patches, null);
+        ColorCheckerScene.ReportPanels(text, measurement.Panels);
+
+        // Scene values under the illuminant balance → the daylight balance, for the CPU predictions.
+        var x = ColorCheckerScene.SceneValues(measurement.Patches);
+        var toDaylight = Colorimetry.WhiteBalance(_render.DaylightIlluminant, 1) * Colorimetry.WhiteBalance(_render.SceneIlluminant, 1).Inverted();
+        Rgb[] Predict(Tonemapper tonemapper, PhotographicLook look, double bias) => x.Select(c =>
+        {
+            var v = toDaylight * new Vec3d(c.R, c.G, c.B) * Math.Pow(2, bias);
+            return DisplayTransform.Apply(new Rgb(v.X, v.Y, v.Z), tonemapper, look);
+        }).ToArray();
+
+        var natural = Capture(Tonemapper.Photographic, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, stem + "-after.png");
+        ColorCheckerScene.Report(text, "Default: photographic, natural look, daylight balance", natural.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Natural, 0));
+        var filmic = Capture(Tonemapper.Photographic, DisplayLook.Filmic, WhiteBalanceMode.Daylight, 0, null);
+        ColorCheckerScene.Report(text, "Photographic, filmic look, daylight balance", filmic.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Filmic, 0));
+        var pbr = Capture(Tonemapper.PbrNeutral, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
+        ColorCheckerScene.Report(text, "Khronos PBR Neutral, daylight balance", pbr.Patches, Predict(Tonemapper.PbrNeutral, PhotographicLook.Natural, 0));
+        var agx = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
+        ColorCheckerScene.Report(text, "AgX base, daylight balance", agx.Patches, Predict(Tonemapper.AgX, PhotographicLook.Natural, 0));
+        // The previous pipeline: AgX base, partial (eye) adaptation, exposure normalised to sensor saturation
+        // (1 / (1.2·2^EV) instead of π·100 / (C·2^EV): −0.59 EV at the same EV100).
+        float before = (float)Math.Log2(1 / 1.2 / Photometry.DisplayKey);
+        var old = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Adaptive, before, stem + "-before.png");
+        ColorCheckerScene.Report(text, "Before: AgX base, adaptive balance, saturation-normalised exposure", old.Patches, null);
+
+        (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias) = saved;
+        GraphicsDevice.SetRenderTarget(null);
+        File.WriteAllText(stem + ".md", text.ToString());
+        Console.WriteLine(text.ToString());
     }
 
     private void SaveScreenshot(string path)

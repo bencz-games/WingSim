@@ -119,6 +119,34 @@ public sealed class CommandLineOptions
     /// <summary><c>--terrain-wait seconds</c>: capture runs wait (up to this long) for the terrain to finish streaming.</summary>
     public double TerrainWait { get; private set; } = 180;
 
+    // ---- Colour and exposure (colour-science workstream) ------------------------------------------------
+    /// <summary><c>--scene colorchecker</c>: the colour-validation scene (clear sky, sun at 60°, chart on the runway; see <c>ColorCheckerScene</c>).</summary>
+    public string? Scene { get; private set; }
+
+    /// <summary><c>--tonemap photographic|pbr|agx|measurement</c> (null = default; F10 cycles).</summary>
+    public Tonemapper? Tonemap { get; private set; }
+
+    /// <summary><c>--look natural|filmic</c>.</summary>
+    public DisplayLook? Look { get; private set; }
+
+    /// <summary><c>--white-balance daylight|adaptive|illuminant</c>.</summary>
+    public WhiteBalanceMode? WhiteBalance { get; private set; }
+
+    /// <summary><c>--exposure EV100</c>: fixed (manual) exposure; null = automatic.</summary>
+    public float? FixedEv100 { get; private set; }
+
+    /// <summary><c>--visibility km</c>: meteorological visibility of the aerosol haze (default 50 km).</summary>
+    public double? VisibilityKm { get; private set; }
+
+    private static T ParseEnum<T>(string option, string value) where T : struct, Enum
+    {
+        if (Enum.TryParse<T>(value.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out var result))
+            return result;
+        if (typeof(T) == typeof(Tonemapper) && value.Equals("pbr", StringComparison.OrdinalIgnoreCase))
+            return (T)(object)Tonemapper.PbrNeutral;
+        throw new ArgumentException($"{option}: unknown value '{value}' (expected {string.Join('|', Enum.GetNames<T>()).ToLowerInvariant()}).");
+    }
+
     public static CommandLineOptions Parse(string[] args)
     {
         var o = new CommandLineOptions();
@@ -217,6 +245,17 @@ public sealed class CommandLineOptions
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
                 case "--sharpen": o.Sharpen = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 1f); break;
+                case "--scene":
+                    o.Scene = Next().ToLowerInvariant();
+                    if (o.Scene != "colorchecker")
+                        throw new ArgumentException($"--scene: unknown scene '{o.Scene}' (expected colorchecker).");
+                    o.Clouds = null; // clear sky
+                    break;
+                case "--tonemap": o.Tonemap = ParseEnum<Tonemapper>("--tonemap", Next()); break;
+                case "--look": o.Look = ParseEnum<DisplayLook>("--look", Next()); break;
+                case "--white-balance": o.WhiteBalance = ParseEnum<WhiteBalanceMode>("--white-balance", Next()); break;
+                case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }
