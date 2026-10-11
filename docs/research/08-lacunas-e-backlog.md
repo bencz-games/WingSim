@@ -49,14 +49,14 @@ frente cuida de cada lacuna.
 | Item | Estado | Frente / critério |
 |---|---|---|
 | Atmosfera com umidade, QNH, ISA±ΔT; vento por camadas; Dryden; rajadas; microburst | ✅ (física) | editor de clima no menu (superfície, vento, turbulência, nuvens, visibilidade, pista); microburst ainda sem controle no menu |
-| Estado único de clima (`WeatherScenario`) usado por física e visual | ✅ física, nuvens, visibilidade do céu; 🔴 névoa/precipitação visuais | UI criou o tipo e `Apply` (testes `WeatherScenarioTests`); WX estende e implementa `IRealWeatherSource` (METAR) |
-| METAR/TAF real, ventos em altitude reais | 🔴 → ▶ | WX |
-| Todos os tipos de nuvem (Cu, TCU, Cb com bigorna, Sc, St, As, Ns, Ac, Ci/Cs/Cc) | 🟡 → ▶ | WX: hoje só alguns tipos são convincentes |
-| Luz volumétrica (raios crepusculares), feixe dos faróis na névoa | 🔴 → ▶ | WX |
-| Névoa e nevoeiro coerentes com visibilidade e RVR (Koschmieder) | 🔴 → ▶ | WX + LOOK |
-| Umidade → base das nuvens (LCL), névoa seca, nevoeiro | 🔴 → ▶ | WX |
-| Chuva e neve (partículas, para-brisa, pista molhada), virga | 🔴 → ▶ | WX |
-| Fumaça de pneu, exaustão, trilhas de condensação (Schmidt–Appleman) | 🔴 → ▶ | WX |
+| Estado único de clima (`WeatherScenario`) usado por física e visual | ✅ | `WeatherScenarioMapper` gera um único `WeatherSnapshot` (coluna, vento, turbulência, nuvens, meio, pista), usado pela aeronave e pelo render. `WeatherDirector` faz as transições suaves (`WeatherPhysicsTests.TransitionsAreContinuous`) |
+| METAR/TAF real, ventos em altitude reais | ✅ / 🟡 | Fonte aviationweather.gov (JSON `ids=`, CSV *bulk*, TAF). O decodificador é próprio e tem testes com 60 METARs reais e *fixtures* gravadas. Ventos em altitude vêm do Open-Meteo (CC BY 4.0; a API gratuita é só para uso não comercial) ou da climatologia. Falta: TAF como linha do tempo, GRIB |
+| Todos os tipos de nuvem (Cu, TCU, Cb com bigorna, Sc, St, As, Ns, Ac, Ci/Cs/Cc) | 🟡 | Todos os gêneros existem e são distinguíveis: TCu volumétrico, Cs como véu com halo de 22°, Cc em células, colunas de chuva sob Cb/TCu. Faltam: uma bigorna de Cb mais marcada; o nevoeiro visto de cima é o meio analítico, não um St volumétrico |
+| Luz volumétrica (raios crepusculares), feixe dos faróis na névoa | 🟡 | `AtmosphereRenderer`: feixes dos faróis na chuva e no nevoeiro ✅. Os raios crepusculares vêm da sombra das nuvens na névoa seca e saem fracos com ar limpo, como na física. Falta a sombra do CSM (a do próprio avião) no meio |
+| Névoa e nevoeiro coerentes com visibilidade e RVR (Koschmieder) | ✅ | MOR = 3,0/σ e RVR por Allard (`RunwayLightsDisappearAtTheRvr`). Um METAR com R09/0300 dá RVR de 297 m no meio físico. A visibilidade do céu vem da névoa seca do clima |
+| Umidade → base das nuvens (LCL), névoa seca, nevoeiro | ✅ | Base pelo LCL de Bolton (≈ 125 m/°C) e névoa seca pelo crescimento higroscópico de Hänel. Nevoeiro automático com *spread* ≤ 2 °C e vento fraco. A coluna fica saturada nas nuvens |
+| Chuva e neve (partículas, para-brisa, pista molhada), virga | 🟡 | Feito: partículas com rastro pela velocidade relativa, chuva no para-brisa (cockpit), pista molhada, neve no terreno do globo e RWYCC do RCAM no atrito. Falta: virga sob As/Ac em ar seco |
+| Fumaça de pneu, exaustão, trilhas de condensação (Schmidt–Appleman) | 🟡 | Feito: trilhas (Schmidt–Appleman validado contra Schumann 1996; persistem com RH_gelo ≥ 100 %), fumaça de pneu e fumaça de partida. Falta: a distorção térmica da exaustão e os raios em Cb |
 
 ## 4. Visual e cor
 

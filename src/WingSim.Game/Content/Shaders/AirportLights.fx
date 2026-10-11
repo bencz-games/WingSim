@@ -7,7 +7,24 @@
 #include "Common.fxh"
 
 float4x4 ViewProj;
-float3 AnchorOffset;        // camera-relative position of the airport plan origin
+// Airport plan axes → camera-relative render space (rotation + plan origin): render axis k =
+// dot(float4(p, 1), PlanToRender{X,Y,Z}), the columns of the row-vector matrix. Not a float4x4: the shader
+// reads three of its registers and MonoGame uploads four, the fourth onto the next uniform.
+float4 PlanToRenderX;
+float4 PlanToRenderY;
+float4 PlanToRenderZ;
+
+float3 PlanToRenderPoint(float3 p)
+{
+    float4 p4 = float4(p, 1.0);
+    return float3(dot(p4, PlanToRenderX), dot(p4, PlanToRenderY), dot(p4, PlanToRenderZ));
+}
+
+// Render-space direction → plan axes (the transposed rotation).
+float3 RenderToPlanDirection(float3 v)
+{
+    return PlanToRenderX.xyz * v.x + PlanToRenderY.xyz * v.y + PlanToRenderZ.xyz * v.z;
+}
 float2 ScreenSize;          // pixels
 float PixelSolidAngle;      // sr per pixel at the screen centre
 float PixelAngle;           // rad per pixel
@@ -27,7 +44,7 @@ static const float3 PapiRed = float3(1.0, 0.035, 0.012);   // aviation red throu
 
 struct LightIn
 {
-    float3 Position : POSITION0;   // plan-anchored render position of the lens, m
+    float3 Position : POSITION0;   // position of the lens in the airport's plan axes, m
     float4 Corner   : TEXCOORD0;   // xy: quad corner ±1, z: lens radius (m), w: flash offset (s)
     float4 Colour   : TEXCOORD1;   // rgb: colour (luminance 1) × peak intensity (cd), a: omnidirectional fraction
     float4 Beam     : TEXCOORD2;   // xy: beam heading as render xz unit vector, z: beam elevation (rad), w: PAPI setting (rad, 0 = none)
@@ -62,9 +79,10 @@ float3 PathTransmittance(float3 rel)
 LightOut VS_Light(LightIn i)
 {
     LightOut o;
-    float3 rel = i.Position + AnchorOffset;
+    float3 rel = PlanToRenderPoint(i.Position);
     float dist = length(rel);
-    float3 toEye = -rel / max(dist, 1e-3);
+    // Direction to the eye in the airport's plan axes (beams, the PAPI and the horizon are defined there).
+    float3 toEye = RenderToPlanDirection(-rel / max(dist, 1e-3));
 
     // Beam pattern: elliptical Gaussian about the axis + omnidirectional floor (AirportLight.IntensityToward).
     float2 flat = toEye.xz;

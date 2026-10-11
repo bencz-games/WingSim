@@ -10,6 +10,10 @@
 #ifndef TERRAIN_MATERIAL_FXH
 #define TERRAIN_MATERIAL_FXH
 
+// Lying snow from the weather (AtmosphericMedium.SnowCover, 0..1): on gentle slopes, in drifts that leave the
+// steepest and most exposed patches bare. GlobeTerrainRenderer.WeatherSnowCover, packed in Terrain.fx's
+// TerrainParams.z (the includer must define WeatherSnowCover).
+
 struct TerrainMaterialInput
 {
     float3 Position;      // camera-relative render position, m
@@ -21,7 +25,7 @@ struct TerrainMaterialInput
     float4 World;         // world-anchored pattern coordinates (Mercator m, x east, y south): detail xy, macro zw
     float PixelSize;      // pixel footprint on the ground, m
     float Height;         // approximate height of the point above the ellipsoid, m
-    float3 AirportMap;    // signed distances (m): pavement edge, airport grounds, runway strip
+    float4 AirportMap;    // signed distances (m): pavement edge, airport grounds, runway strip, unpaved runway
 };
 
 struct TerrainSurface
@@ -66,6 +70,7 @@ TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput m, NoTile t)
     float4 large = Noise4(q / 1024.0);
     float rocky = max(saturate((0.8 - m.Normal.y) * 5.0), saturate((m.Height - 2500.0) / 1000.0)) * (1.0 - inAirport);
     float snow = saturate((m.Height - 4800.0 + large.w * 500.0) / 400.0) * saturate((m.Normal.y - 0.6) * 5.0);
+    snow = max(snow, saturate(WeatherSnowCover * 1.6 - 0.6 + (large.z - 0.5) * 0.8) * saturate((m.Normal.y - 0.55) * 6.0) * (1.0 - wet));
     cover.Albedo = lerp(cover.Albedo, Palette(9.0) * (0.8 + 0.4 * large.y), rocky);
     cover.Canopy *= 1.0 - rocky;
     cover.Albedo = lerp(cover.Albedo, Palette(10.0), snow);
@@ -74,6 +79,11 @@ TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput m, NoTile t)
     float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * Noise4(p / 2.0).y, max(edge, 0.0));
     cover.Weights = lerp(cover.Weights, float2(0.2, 1.0), verge);
     cover.Albedo = lerp(cover.Albedo, Palette(7.0), verge * 0.6);
+
+    // Unpaved runways (W3): the paler tone of dry, closely mown grass (gravel and dirt strips too: Terrain.fx
+    // is at the ps_3_0 constant limit, so this uses only existing literals; Ground.fx tells them apart).
+    float onUnpaved = saturate(-m.AirportMap.w);
+    cover.Albedo = lerp(cover.Albedo, Palette(6.0), onUnpaved * 0.6);
 
     // Photoscan detail near the camera (stochastic tiling), as ratios to the textures' mean colour.
     float near = (1.0 - smoothstep(100.0, 250.0, m.Distance)) * (1.0 - cover.Canopy) * (1.0 - max(rocky, snow)) * (1.0 - wet);

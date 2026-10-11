@@ -14,7 +14,18 @@ GROUND_SAMPLER(ConcreteAlbedo)
 GROUND_SAMPLER(ConcreteNormal)
 GROUND_SAMPLER(ConcreteOrh)
 
-float3 AnchorOffset;          // camera-relative position of the airport plan origin
+// Airport plan axes → camera-relative render space (rotation + plan origin): render axis k =
+// dot(float4(p, 1), PlanToRender{X,Y,Z}), the columns of the row-vector matrix. Not a float4x4: the shader
+// reads three of its registers and MonoGame uploads four, the fourth onto the next uniform.
+float4 PlanToRenderX;
+float4 PlanToRenderY;
+float4 PlanToRenderZ;
+
+float3 PlanToRenderPoint(float3 p)
+{
+    float4 p4 = float4(p, 1.0);
+    return float3(dot(p4, PlanToRenderX), dot(p4, PlanToRenderY), dot(p4, PlanToRenderZ));
+}
 float Wetness;                // 0 dry … 1 standing water (runway condition)
 
 static const float KindRunwayShoulder = 0.0;
@@ -23,10 +34,11 @@ static const float KindBlastPad = 2.0;
 static const float KindApron = 3.0;
 static const float KindTaxiway = 4.0;
 static const float KindRunway = 5.0;
+static const float KindPlain = 6.0;      // OSM aprons and fillets: no markings (no marking test matches it)
 
 struct PavementVSIn
 {
-    float4 Position : POSITION0;   // plan-anchored render position (curved, layered), m
+    float4 Position : POSITION0;   // position in the airport's plan axes (curved, on its height field, layered), m
     float4 Coords   : TEXCOORD0;   // xy: element (along, across), zw: plan render xz (texture space), m
     float4 Info     : TEXCOORD1;   // kind, element length, half width, kind parameter
     float4 Info2    : TEXCOORD2;   // runway index, unused, element heading (rad), flags
@@ -45,7 +57,7 @@ struct PavementVSOut
 PavementVSOut VS_Pavement(PavementVSIn i)
 {
     PavementVSOut o;
-    float3 rel = i.Position.xyz + AnchorOffset;
+    float3 rel = PlanToRenderPoint(i.Position.xyz);
     o.Position = mul(float4(rel, 1.0), ViewProj);
     o.Rel = rel;
     o.Coords = i.Coords;

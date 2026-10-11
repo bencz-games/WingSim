@@ -250,6 +250,30 @@ public sealed class TerrainTileCache : IDisposable
         Interlocked.Increment(ref _generation);
     }
 
+    /// <summary>
+    /// Reloads the resident tiles overlapping a box (degrees) after the flattening changed there (an airport
+    /// was loaded or unloaded, workstream W3): finer tiles are dropped and stream back in, the coarsest are
+    /// reloaded at once so there is never a hole. Main thread.
+    /// </summary>
+    public void InvalidateRegion(double southDeg, double westDeg, double northDeg, double eastDeg)
+    {
+        bool any = false;
+        foreach (var id in _tiles.Keys)
+        {
+            if (id.South > northDeg || id.North < southDeg || id.West > eastDeg || id.East < westDeg)
+                continue;
+            any = true;
+            if (id.Level > MinLevel)
+                Evict(id);
+            else
+                Replace(id, LoadAndPrepare(id, CancellationToken.None));
+        }
+        if (!any)
+            return;
+        _absent.Clear();
+        Interlocked.Increment(ref _generation);
+    }
+
     private void Evict(TileId id)
     {
         if (_tiles.TryRemove(id, out var entry))

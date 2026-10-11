@@ -23,7 +23,7 @@ public sealed class CommandLineOptions
     /// <summary><c>--fly</c>: skip the flight-setup screen and start flying with the command-line set-up.</summary>
     public bool Fly { get; private set; }
 
-    /// <summary><c>--airport</c>: airport ident for the flight (default: the synthetic test field).</summary>
+    /// <summary><c>--airport</c>: airport for the flight, ICAO, IATA or OurAirports ident (default: SBGR, São Paulo/Guarulhos).</summary>
     public string? Airport { get; private set; }
 
     /// <summary><c>--weather</c>: weather preset id from <c>data/weather</c> (default with --fly: the historic --clouds sky).</summary>
@@ -35,12 +35,19 @@ public sealed class CommandLineOptions
     /// </summary>
     public string? UiScreenshot { get; private set; }
 
+    /// <summary>
+    /// <c>--ui-search TEXT</c>: what <c>--ui-screenshot setup-location-search</c> types in the airport search (default
+    /// "guarulhos"); for <c>reposition-airport</c>, the airport the pause menu repositions to (default LOWI).
+    /// </summary>
+    public string? UiSearch { get; private set; }
+
     /// <summary>Screens <c>--ui-screenshot</c> accepts.</summary>
     public static readonly string[] UiScreens =
     [
         "setup-aircraft", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
         "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "settings-graphics",
         "settings-controls", "settings-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
+        "fly-during-preview", "rapid-select-fly", "change-sequence", "reposition-airport",
     ];
 
     /// <summary>
@@ -92,6 +99,39 @@ public sealed class CommandLineOptions
 
     /// <summary>Seed of the procedural cloud weather map.</summary>
     public int CloudSeed { get; private set; } = 1;
+
+    // ---- Airports (workstream W3) -----------------------------------------------------------------------
+    /// <summary><c>--runway 10L</c>: start runway direction (default: SBGR 10L, else the airport's main runway).</summary>
+    public string? Runway { get; private set; }
+
+    /// <summary><c>--gate 301</c>: start at this OSM parking position or gate (implies <c>--start parking</c>).</summary>
+    public string? Gate { get; private set; }
+
+    /// <summary><c>--view-airport</c>: the orbit camera circles the start airport's reference point instead of the aircraft.</summary>
+    public bool ViewAirport { get; private set; }
+
+    /// <summary><c>--osm off</c>: no network for OpenStreetMap or OurAirports (cached data and synthesised taxiways only).</summary>
+    public bool Osm { get; private set; } = true;
+
+    /// <summary><c>--runway-condition dry|wet|water[:mm]|slush[:mm]|ice</c>: condition reported at the start airport.</summary>
+    public WingSim.World.Airports.AirportRunwayCondition? RunwayCondition { get; private set; }
+
+    /// <summary>
+    /// <c>--metar "…"</c>: the session weather decoded from a METAR (wind, visibility, RVR, weather, clouds,
+    /// T/Td, QNH, runway state). Overrides <see cref="Clouds"/>.
+    /// </summary>
+    public string? Metar { get; private set; }
+
+    /// <summary><c>--real-weather</c>: live METAR/TAF and winds aloft around the airport (cached, offline fallback).</summary>
+    public bool RealWeather { get; private set; }
+
+    /// <summary><c>--upper-rh pct</c>: relative humidity over ice at cruise levels (contrail persistence above 100).</summary>
+    public double? UpperAirIceHumidity { get; private set; }
+
+    /// <summary><c>--weather-change "metar" --weather-change-at s --weather-change-time s</c>: scripted in-flight weather change.</summary>
+    public string? WeatherChange { get; private set; }
+    public double WeatherChangeAt { get; private set; }
+    public double WeatherChangeDuration { get; private set; } = 60;
 
     /// <summary>Aerodrome lighting panel: automatic (dusk to dawn), or forced on/off (<c>--airport-lights on</c>).</summary>
     public WingSim.World.Airports.AirportLightingMode AirportLighting { get; private set; }
@@ -249,6 +289,12 @@ public sealed class CommandLineOptions
                     o.Clouds = clouds.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : clouds;
                     break;
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--metar": o.Metar = Next(); break;
+                case "--real-weather": o.RealWeather = true; break;
+                case "--upper-rh": o.UpperAirIceHumidity = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--weather-change": o.WeatherChange = Next(); break;
+                case "--weather-change-at": o.WeatherChangeAt = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--weather-change-time": o.WeatherChangeDuration = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
                 case "--vsync":
                     string vsync = Next();
@@ -267,6 +313,20 @@ public sealed class CommandLineOptions
                         _ => WingSim.World.Airports.AirportLightingMode.Automatic,
                     };
                     break;
+                case "--runway": o.Runway = Next(); break;
+                case "--ui-search": o.UiSearch = Next(); break;
+                case "--gate": o.Gate = Next(); break;
+                case "--view-airport": o.ViewAirport = true; break;
+                case "--osm":
+                    string osm = Next();
+                    o.Osm = osm.ToUpperInvariant() switch
+                    {
+                        "ON" or "1" or "TRUE" => true,
+                        "OFF" or "0" or "FALSE" => false,
+                        _ => throw new ArgumentException($"--osm expects on|off, got '{osm}'."),
+                    };
+                    break;
+                case "--runway-condition": o.RunwayCondition = ParseRunwayCondition(Next()); break;
                 case "--lighting": o.Lighting = Next(); break;
                 case "--model": o.ModelPath = Next(); break;
                 case "--terrain":
@@ -316,5 +376,24 @@ public sealed class CommandLineOptions
             }
         }
         return o;
+    }
+
+    /// <summary>
+    /// Runway condition from a contaminant name and an optional depth in mm (RWYCC per the ICAO RCAM: wet 5,
+    /// water or slush deeper than 3 mm 2, ice 1).
+    /// </summary>
+    private static WingSim.World.Airports.AirportRunwayCondition ParseRunwayCondition(string spec)
+    {
+        var parts = spec.Split(':');
+        double depth = parts.Length > 1 ? double.Parse(parts[1], CultureInfo.InvariantCulture) : 0;
+        return parts[0].ToUpperInvariant() switch
+        {
+            "DRY" => WingSim.World.Airports.AirportRunwayCondition.Dry,
+            "WET" => new(5, depth, 0.5),
+            "WATER" => new(depth > 3 ? 2 : 5, Math.Max(depth, 3), 1.0),
+            "SLUSH" => new(depth > 3 ? 2 : 5, Math.Max(depth, 3), 0.8),
+            "ICE" => new(1, 0, 0.3),
+            _ => throw new ArgumentException($"--runway-condition expects dry|wet|water|slush|ice[:mm], got '{spec}'."),
+        };
     }
 }

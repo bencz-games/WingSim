@@ -37,6 +37,12 @@ public enum GpuSection
     Pavement,
     /// <summary>The aircraft's opaque primitives (inside Opaque).</summary>
     Aircraft,
+    /// <summary>Weather medium (fog, rain, shafts): march and composite (inside Scene).</summary>
+    Atmosphere,
+    /// <summary>Weather overlays (precipitation particles, contrails; inside Overlays).</summary>
+    WeatherOverlays,
+    /// <summary>Weather medium ray march and blur (inside Atmosphere).</summary>
+    AtmosphereMarch,
 }
 
 /// <summary>

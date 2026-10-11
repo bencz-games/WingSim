@@ -9,4 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/WingSim.World/WingSim.World.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- airports/ holds the airport tool, a project of its own (workstream W3). -->
+    <Compile Remove="airports/**" />
+    <None Remove="airports/**" />
+  </ItemGroup>
 </Project>

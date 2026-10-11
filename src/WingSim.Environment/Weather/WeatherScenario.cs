@@ -23,6 +23,11 @@ public enum PrecipitationType
     Snow,
     IcePellets,
     Hail,
+    FreezingRain,
+    FreezingDrizzle,
+    SnowGrains,
+    /// <summary>Mixed rain and snow (RASN, SNRA).</summary>
+    RainAndSnow,
 }
 
 /// <summary>METAR intensity qualifier: light (−), moderate (none), heavy (+).</summary>
@@ -37,7 +42,7 @@ public enum PrecipitationIntensity
 /// METAR-style surface wind: direction it blows FROM (true, degrees), mean speed and the 3-s gust (knots;
 /// a gust at or below the mean speed means no gust group).
 /// </summary>
-public sealed record SurfaceWindSpec(double FromDirectionDeg, double SpeedKt, double GustKt = 0)
+public sealed partial record SurfaceWindSpec(double FromDirectionDeg, double SpeedKt, double GustKt = 0)
 {
     public static SurfaceWindSpec Calm { get; } = new(0, 0);
 }
@@ -49,21 +54,21 @@ public sealed record WindLayerSpec(double AltitudeFt, double FromDirectionDeg, d
 /// One cloud layer: genus, coverage in oktas (FEW 1–2, SCT 3–4, BKN 5–7, OVC 8) and base/top in feet above the
 /// aerodrome, as a METAR reports bases. Heights above ground keep a preset meaningful at any airport.
 /// </summary>
-public sealed record CloudLayerSpec(
+public sealed partial record CloudLayerSpec(
     CloudType Type,
     int CoverageOktas, double BaseFtAgl, double TopFtAgl);
 
 /// <summary>Ground fog: visibility inside it (m) and the height of its top above the aerodrome (ft).</summary>
-public sealed record FogSpec(double VisibilityM, double TopFtAgl);
+public sealed partial record FogSpec(double VisibilityM, double TopFtAgl);
 
 /// <summary>Precipitation falling at the aerodrome (the weather workstream extends this with rates and shafts).</summary>
-public sealed record PrecipitationSpec(PrecipitationType Type, PrecipitationIntensity Intensity);
+public sealed partial record PrecipitationSpec(PrecipitationType Type, PrecipitationIntensity Intensity);
 
 /// <summary>
 /// Reported runway surface: contaminant, depth (mm) and the covered fraction of each third (%). The RWYCC is
 /// assessed from these with the ICAO RCAM (<see cref="RunwayCondition.Assess"/>) and the surface temperature.
 /// </summary>
-public sealed record RunwayConditionSpec(
+public sealed partial record RunwayConditionSpec(
     RunwayContaminant Contaminant,
     double DepthMm = 0, double CoveragePct = 100)
 {
@@ -94,7 +99,7 @@ public sealed record RunwayConditionSpec(
 /// <param name="Precipitation">Precipitation, or null.</param>
 /// <param name="RunwayCondition">Runway surface for every runway of the aerodrome.</param>
 /// <param name="RealWeather">Fetch live weather (METAR) instead; this scenario is then the fallback.</param>
-public sealed record WeatherScenario(
+public sealed partial record WeatherScenario(
     double SurfaceTemperatureC, double DewPointC, double QnhHpa,
     SurfaceWindSpec SurfaceWind, IReadOnlyList<WindLayerSpec> WindsAloft,
     TurbulenceLevel Turbulence, IReadOnlyList<CloudLayerSpec> Clouds,
@@ -199,13 +204,13 @@ public sealed record WeatherScenario(
         {
             double baseMsl = fieldElevation + Math.Max(0, c.BaseFtAgl) * Units.FeetToMeters;
             double topMsl = fieldElevation + c.TopFtAgl * Units.FeetToMeters;
-            if (c.Type != CloudType.Cirrus)
+            if (!CloudLayers.IsSheet(c.Type))
                 baseMsl = Math.Max(baseMsl, floor + MinimumLayerGap);
             topMsl = Math.Max(topMsl, baseMsl + MinimumLayerThickness);
             double mid = 0.5 * (baseMsl + topMsl);
             var v = wind.VelocityNed(mid, mid - fieldElevation);
             var layer = new CloudLayer(c.Type, Math.Clamp(c.CoverageOktas, 0, 8), baseMsl, topMsl, v.Y, v.X);
-            if (c.Type == CloudType.Cirrus)
+            if (CloudLayers.IsSheet(c.Type))
             {
                 cirrus ??= layer;
             }

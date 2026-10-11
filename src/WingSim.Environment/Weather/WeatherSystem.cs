@@ -136,7 +136,8 @@ public sealed class WeatherSystem
             _atmosphereVersion = _atmosphere.Version;
             _windVersion = _wind.Version;
             _builtLocalVersion = _localVersion;
-            Snapshot = new WeatherSnapshot
+            // Clouds, medium and scenario are not edited through the front ends: keep them.
+            Snapshot = Snapshot with
             {
                 Version = _nextVersion++,
                 ValidFrom = simTime,

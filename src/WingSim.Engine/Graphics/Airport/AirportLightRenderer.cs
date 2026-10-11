@@ -1,71 +1,85 @@
 using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Environment.Celestial;
 using WingSim.World.Airports;
 
 namespace WingSim.Engine.Graphics.Airport;
 
+/// <summary>Vertex of an airport light sprite (one quad per emitter, AirportLights.fx).</summary>
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public readonly struct AirportLightVertex(Vector3 position, Vector4 corner, Vector4 colour, Vector4 beam, Vector4 spread) : IVertexType
+{
+    public static readonly VertexDeclaration Declaration = new(
+        new VertexElement(0, VertexElementFormat.Vector3, VertexElementUsage.Position, 0),
+        new VertexElement(12, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 0),
+        new VertexElement(28, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 1),
+        new VertexElement(44, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 2),
+        new VertexElement(60, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 3));
+
+    public readonly Vector3 Position = position;
+    public readonly Vector4 Corner = corner;
+    public readonly Vector4 Colour = colour;
+    public readonly Vector4 Beam = beam;
+    public readonly Vector4 Spread = spread;
+
+    VertexDeclaration IVertexType.VertexDeclaration => Declaration;
+}
+
 /// <summary>
 /// Aeronautical ground lights (<see cref="AirportLightingGenerator"/>) as photometric point sprites
-/// (<c>AirportLights.fx</c>): one static vertex buffer, one draw call. Each sprite carries its colour,
-/// peak intensity (cd) and beam; the vertex shader evaluates the beam towards the eye, the inverse-square
-/// law and the atmospheric transmittance, and spreads the resulting illuminance over a normalised
-/// Gaussian footprint, so the lights bloom through the post chain by their physical brightness.
+/// (<c>AirportLights.fx</c>): one static vertex buffer and one draw call per airport. Each sprite carries
+/// its colour, peak intensity (cd) and beam; the vertex shader evaluates the beam towards the eye (in the
+/// airport's plan axes), the inverse-square law and the atmospheric transmittance, and spreads the resulting
+/// illuminance over a normalised Gaussian footprint, so the lights bloom through the post chain by their
+/// physical brightness, and distant airports show as the patterns of their lights.
 /// <para>
 /// Drawn additively into the HDR colour target after the opaque pass (and its planar shadows), before
 /// the volumetric clouds, which therefore dim them. Occlusion is tested in the pixel shader against the
 /// linear-depth target at the light's centre pixel, so only the colour target is bound while drawing.
 /// </para>
 /// </summary>
-public sealed class AirportLightRenderer : IDisposable
+public sealed class AirportLightRenderer
 {
+    /// <summary>
+    /// Lift of the fittings above the height field: above the highest pavement layer (runways sit up to
+    /// ~8 cm above the flattened terrain, see PavementMesh), so inset lights are not buried in the runway.
+    /// </summary>
+    public const double InsetLift = 0.09;
+
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly VertexBuffer _vertices;
-    private readonly IndexBuffer _indices;
-    private readonly int _count;
-    private Vec3d _planOrigin;
+    private readonly EffectParameter? _viewProj, _planToRenderX, _planToRenderY, _planToRenderZ, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
 
-    /// <summary>Render position of the layout's plan origin; reset it when the render anchor moves (re-anchoring).</summary>
-    public Vec3d PlanOrigin
-    {
-        get => _planOrigin;
-        set => _planOrigin = value;
-    }
-    private readonly EffectParameter? _viewProj, _anchor, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
-
-    /// <param name="device">Graphics device.</param>
-    /// <param name="lightsEffect">Compiled AirportLights.fx.</param>
-    /// <param name="layout">Airport layout (curvature).</param>
-    /// <param name="lights">Generated lights.</param>
-    /// <param name="planOrigin">Render position of the layout's plan origin.</param>
-    public AirportLightRenderer(GraphicsDevice device, Effect lightsEffect, AirportLayout layout, IReadOnlyList<AirportLight> lights, Vec3d planOrigin)
+    public AirportLightRenderer(GraphicsDevice device, Effect lightsEffect)
     {
         _device = device;
         _effect = lightsEffect;
         _uniforms = new SceneUniforms(lightsEffect);
-        _planOrigin = planOrigin;
         var p = lightsEffect.Parameters;
         _viewProj = p["ViewProj"];
-        _anchor = p["AnchorOffset"];
+        _planToRenderX = p["PlanToRenderX"];
+        _planToRenderY = p["PlanToRenderY"];
+        _planToRenderZ = p["PlanToRenderZ"];
         _screen = p["ScreenSize"];
         _pixelSolidAngle = p["PixelSolidAngle"];
         _pixelAngle = p["PixelAngle"];
         _time = p["Time"];
         _brightness = p["Brightness"];
         _depth = p["SceneDepthTexture"];
+    }
 
-        _count = lights.Count;
-        var vertices = new LightVertex[_count * 4];
-        var indices = new int[_count * 6];
-        for (int i = 0; i < _count; i++)
+    /// <summary>Sprite vertices of an airport's lights (4 per light), positioned on its height field (worker thread).</summary>
+    public static (AirportLightVertex[] Vertices, int Count) BuildVertices(AirportLayout layout, IReadOnlyList<AirportLight> lights)
+    {
+        int count = lights.Count;
+        var vertices = new AirportLightVertex[count * 4];
+        for (int i = 0; i < count; i++)
         {
             var l = lights[i];
-            double y = -layout.Curvature.Drop(l.Position.East, l.Position.North) + l.Height;
+            double y = layout.HeightOffset(l.Position) - layout.Curvature.Drop(l.Position.East, l.Position.North) + InsetLift + l.Height;
             var position = new Vector3((float)l.Position.East, (float)y, (float)-l.Position.North);
             var c = ColourOf(l.Colour) * (float)l.Intensity;
             var colour = new Vector4(c, (float)l.OmniFraction);
@@ -76,22 +90,10 @@ public sealed class AirportLightRenderer : IDisposable
             for (int k = 0; k < 4; k++)
             {
                 var corner = new Vector2(k is 1 or 2 ? 1 : -1, k >= 2 ? 1 : -1);
-                vertices[i * 4 + k] = new LightVertex(position, new Vector4(corner, lens, (float)l.FlashOffset), colour, beam, spread);
+                vertices[i * 4 + k] = new AirportLightVertex(position, new Vector4(corner, lens, (float)l.FlashOffset), colour, beam, spread);
             }
-            int b = i * 4;
-            indices[i * 6] = b;
-            indices[i * 6 + 1] = b + 1;
-            indices[i * 6 + 2] = b + 2;
-            indices[i * 6 + 3] = b;
-            indices[i * 6 + 4] = b + 2;
-            indices[i * 6 + 5] = b + 3;
         }
-        _vertices = new VertexBuffer(device, LightVertex.Declaration, Math.Max(vertices.Length, 4), BufferUsage.WriteOnly);
-        if (vertices.Length > 0)
-            _vertices.SetData(vertices);
-        _indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, Math.Max(indices.Length, 6), BufferUsage.WriteOnly);
-        if (indices.Length > 0)
-            _indices.SetData(indices);
+        return (vertices, count);
     }
 
     /// <summary>
@@ -125,17 +127,16 @@ public sealed class AirportLightRenderer : IDisposable
     };
 
     /// <summary>
-    /// Draws the lights additively into the scene colour (binds it; the caller rebinds what it needs).
-    /// <paramref name="brightness"/> is the lighting panel step (0 = off).
+    /// Draws the lights of <paramref name="airports"/> additively into the scene colour (binds it; the caller
+    /// rebinds what it needs). <paramref name="brightness"/> is the lighting panel step (0 = off).
     /// </summary>
-    public void Draw(RenderContext ctx, HdrTargets targets, float brightness)
+    public void Draw(RenderContext ctx, HdrTargets targets, float brightness, IReadOnlyList<AirportGpu> airports)
     {
-        if (brightness <= 0 || _count == 0)
+        if (brightness <= 0 || airports.Count == 0)
             return;
         targets.BindScene();
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
-        _anchor?.SetValue(ctx.Relative(_planOrigin));
         _screen?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
         float pixelAngle = ctx.PixelAngle;
         _pixelSolidAngle?.SetValue(pixelAngle * pixelAngle);
@@ -147,42 +148,27 @@ public sealed class AirportLightRenderer : IDisposable
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
-        _device.SetVertexBuffer(_vertices);
-        _device.Indices = _indices;
-        foreach (var pass in _effect.CurrentTechnique.Passes)
+        for (int a = 0; a < airports.Count; a++)
         {
-            pass.Apply();
-            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, _count * 2);
+            var airport = airports[a];
+            if (airport.LightVertices is null || airport.LightIndices is null)
+                continue;
+            var plan = airport.PlanToRender(ctx); // columns of the row-vector matrix: PlanToRender{X,Y,Z}
+            _planToRenderX?.SetValue(new Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
+            _planToRenderY?.SetValue(new Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
+            _planToRenderZ?.SetValue(new Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
+            _device.SetVertexBuffer(airport.LightVertices);
+            _device.Indices = airport.LightIndices;
+            foreach (var pass in _effect.CurrentTechnique.Passes)
+            {
+                pass.Apply();
+                _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
+            }
         }
         // Unbind the depth texture: it is a render target again in the next passes.
         for (int i = 0; i < 4; i++)
             _device.Textures[i] = null;
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
-    }
-
-    public void Dispose()
-    {
-        _vertices.Dispose();
-        _indices.Dispose();
-    }
-
-    [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    private readonly struct LightVertex(Vector3 position, Vector4 corner, Vector4 colour, Vector4 beam, Vector4 spread) : IVertexType
-    {
-        public static readonly VertexDeclaration Declaration = new(
-            new VertexElement(0, VertexElementFormat.Vector3, VertexElementUsage.Position, 0),
-            new VertexElement(12, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 0),
-            new VertexElement(28, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 1),
-            new VertexElement(44, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 2),
-            new VertexElement(60, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 3));
-
-        public readonly Vector3 Position = position;
-        public readonly Vector4 Corner = corner;
-        public readonly Vector4 Colour = colour;
-        public readonly Vector4 Beam = beam;
-        public readonly Vector4 Spread = spread;
-
-        VertexDeclaration IVertexType.VertexDeclaration => Declaration;
     }
 }

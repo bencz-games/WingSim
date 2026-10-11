@@ -138,6 +138,14 @@ public sealed class RenderContext
     /// <summary>Diffuse sky illuminance on a horizontal surface at the camera, lux (not pre-exposed).</summary>
     public float DiffuseHorizontalIlluminance { get; set; }
 
+    /// <summary>
+    /// The sky's response to cloud cover above the camera (weather): rgb = zenith radiance of the overcast part
+    /// of the sky (CIE overcast distribution L(θ) = L_z (1 + 2 cos θ)/3, cd/m² · PreExposure), w = how much of
+    /// the sky dome it replaces (0 clear … 1 overcast). The IBL blends the clear-sky tables towards it, so
+    /// surfaces under an overcast are lit by a grey, dimmer, more zenithal sky instead of the clear blue one.
+    /// </summary>
+    public Vector4 Overcast { get; set; }
+
     /// <summary>Camera height above mean sea level, m (aerial perspective).</summary>
     public float CameraAltitude { get; set; }
 
@@ -150,6 +158,12 @@ public sealed class RenderContext
     /// <summary>Scale height of the haze layer, m.</summary>
     public float FogHeight { get; set; } = 1_200f;
 
+
+    /// <summary>
+    /// The weather's fog and precipitation (null = none): CPU consumers such as the light sprites add its
+    /// extinction to the haze's (<see cref="WingSim.Environment.Weather.AtmosphericMedium.WeatherOpticalDepth"/>).
+    /// </summary>
+    public WingSim.Environment.Weather.AtmosphericMedium? Medium { get; set; }
 
     // ---- Temporal anti-aliasing (set by FrameRenderer) -------------------------------------------------
 

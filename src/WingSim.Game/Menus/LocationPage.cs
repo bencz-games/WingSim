@@ -32,6 +32,7 @@ internal sealed class LocationPage
     private (Vector2 A, Vector2 B, float Width)[] _runways = [];
     private (string Designator, Vector2 Threshold, Vector2 Direction)[] _ends = [];
     private (string Name, Vector2 Position)[] _stands = [];
+    private (Vector2[] Points, float Width, DiagramPathKind Kind)[] _paths = [];
     private Vector2 _min, _max;
 
     public LocationPage(ISimulatorShell shell, UiContext ui)
@@ -102,7 +103,7 @@ internal sealed class LocationPage
         {
             _ui.Label(new UiRect(r.X, y, r.W, 40), _searchTask is null ? "No airport matches." : "Searching…", UiTheme.Body, UiTheme.TextSecondary);
             _ui.Paragraph(new UiRect(r.X, y + 40, r.W, 0),
-                "The global airport database (OurAirports) installs with the world data; until then the synthetic test field XWSF is available.",
+                "Search by ICAO or IATA code, airport name or city. Without the airport database (offline on the first run) only the synthetic test field XWSF is available.",
                 UiTheme.Small, UiTheme.TextMuted);
             return y + 110;
         }
@@ -298,6 +299,7 @@ internal sealed class LocationPage
         _runways = [.. runways];
         _ends = [.. ends];
         _stands = setup.ParkingSpots.Select(p => (p.Name, Plan(p.Position))).ToArray();
+        _paths = setup.Diagram.Select(d => (d.Points.Select(Plan).ToArray(), (float)d.Width, d.Kind)).ToArray();
         _min = new Vector2(float.MaxValue);
         _max = new Vector2(float.MinValue);
         foreach (var (a, b, _) in _runways)
@@ -311,6 +313,16 @@ internal sealed class LocationPage
         {
             _min = Vector2.Min(_min, p);
             _max = Vector2.Max(_max, p);
+        }
+        foreach (var (points, _, kind) in _paths)
+        {
+            if (kind == DiagramPathKind.Apron)
+                continue; // aprons lie inside the taxiway network; large OSM apron areas would shrink the runways
+            foreach (var p in points)
+            {
+                _min = Vector2.Min(_min, p);
+                _max = Vector2.Max(_max, p);
+            }
         }
         if (_runways.Length == 0)
         {
@@ -338,6 +350,21 @@ internal sealed class LocationPage
         for (int k = 1; k <= 4; k++)
             b.StrokeRect(new UiRect(origin.X - k * 500 * scale, origin.Y - k * 500 * scale, k * 1000 * scale, k * 1000 * scale), new Color(255, 255, 255, 10), k * 500 * scale, 1);
 
+        // Aprons and taxiways under the runways (OSM layout, else the synthesised one).
+        foreach (var (points, width, kind) in _paths)
+        {
+            var color = kind switch
+            {
+                DiagramPathKind.Apron => new Color(120, 136, 160, 70),
+                DiagramPathKind.Taxilane => new Color(196, 170, 70, 70),
+                _ => new Color(196, 170, 70, 150),
+            };
+            float w = kind == DiagramPathKind.Apron ? 1 : Math.Max(1.5f, width * scale);
+            for (int i = 1; i < points.Length; i++)
+                b.Line(Screen(points[i - 1]), Screen(points[i]), w, color);
+            if (kind == DiagramPathKind.Apron && points.Length > 2)
+                b.Line(Screen(points[^1]), Screen(points[0]), w, color);
+        }
         foreach (var (a, c, width) in _runways)
         {
             var sa = Screen(a);

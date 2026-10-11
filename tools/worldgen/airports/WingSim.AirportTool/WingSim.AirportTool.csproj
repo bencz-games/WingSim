@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <Description>Offline airport data tool: downloads OurAirports, compiles the airport index, fetches and inspects OSM airport extracts.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/WingSim.World/WingSim.World.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,204 @@
+using System.Globalization;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using WingSim.Core.Geodesy;
+using WingSim.Engine.Graphics.Atmosphere;
+using WingSim.Engine.Cameras;
+using WingSim.Engine.Graphics.Particles;
+using WingSim.Environment.Weather;
+using WingSim.Simulation;
+using WingSim.Simulation.Weather;
+
+namespace WingSim.Game;
+
+// Weather workstream: one weather state (WeatherDirector → WeatherSnapshot) for the aircraft and the renderer.
+// The menus edit a WeatherScenario (FlightSetup.Weather); this file applies it — at once in the set-up, as a smooth
+// transition in flight — fetches live weather when "Real weather (METAR)" is on, and hands the snapshot to the
+// clouds, the atmosphere pass (fog, rain, god rays, beams), the precipitation, contrails and smoke.
+public sealed partial class WingSimGame
+{
+    /// <summary>Seconds over which a weather change made in flight (menu, new METAR) blends in.</summary>
+    private const double InFlightWeatherTransition = 30;
+
+    private WeatherDirector? _weather;
+    private AtmosphereRenderer? _atmosphere;
+    private PrecipitationRenderer? _precipitation;
+    private TrailRenderer? _trails;
+    private WeatherEffectsDriver? _effects;
+    private AircraftEntity? _effectsAircraft;
+    private AviationWeatherSource? _realWeather;
+    private bool _weatherChanged;
+
+    /// <summary>The live METAR/TAF source (NOAA aviationweather.gov), created on first use.</summary>
+    private AviationWeatherSource RealWeatherSource => _realWeather ??= new AviationWeatherSource(AviationWeatherSource.DefaultCacheDirectory);
+
+    /// <summary>The METAR the weather in force was decoded from (real weather), for the menus.</summary>
+    private string? AppliedMetar => _weather?.Current.RealWeather == true ? _weather.Current.ReportedMetar : null;
+
+    private void CreateWeatherRenderers()
+    {
+        _atmosphere = new AtmosphereRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Atmosphere"))
+        {
+            Clouds = _clouds,
+            Lights = _frame.Lights,
+        };
+        _frame.Atmosphere = _atmosphere;
+        _trails = new TrailRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Trails"));
+        _frame.Overlays.Add(_trails);
+        _precipitation = new PrecipitationRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Precipitation")) { Lights = _frame.Lights };
+        _frame.Overlays.Add(_precipitation);
+    }
+
+    private void DisposeWeather()
+    {
+        _atmosphere?.Dispose();
+        _precipitation?.Dispose();
+        _trails?.Dispose();
+        _realWeather?.Dispose();
+    }
+
+    /// <summary>The scenario of the session: the menus' weather, or the command line's (--metar, --clouds) in automation.</summary>
+    private WeatherScenario SessionScenario(GameWorld world)
+    {
+        if (_options.Metar is not null || _useCliClouds)
+            return WeatherSetup.Initial(_options, world.FieldElevation, world.AirportReference.LatitudeDegrees, _utc);
+        return _setup.Weather;
+    }
+
+    /// <summary>A new world (airport): a new weather state laid out over it, shared by the aircraft.</summary>
+    private void ResetWeather(GameWorld world)
+    {
+        var scenario = SessionScenario(world);
+        _weather = new WeatherDirector(world.FieldElevation, world.Layout.Frame, scenario);
+        ConfigureRealWeather(scenario);
+        if (_options.RealWeather)
+            _weather.WaitForRealWeather(TimeSpan.FromSeconds(25));
+        if (_aircraft is not null)
+            _aircraft.FlightModel.Weather = _weather.System;
+        _trails?.Clear();
+    }
+
+    /// <summary>Applies <paramref name="scenario"/>: immediately (<paramref name="transitionSeconds"/> 0) or blended in.</summary>
+    private void ApplyWeatherScenario(WeatherScenario scenario, double transitionSeconds)
+    {
+        if (_weather is null)
+            return;
+        // Real weather keeps the current state until the first report arrives (then applies it at once).
+        if (!scenario.RealWeather || !_weather.Current.RealWeather)
+            _weather.SetScenario(scenario, transitionSeconds);
+        ConfigureRealWeather(scenario);
+    }
+
+    private void ConfigureRealWeather(WeatherScenario scenario)
+    {
+        if (_weather is null)
+            return;
+        bool real = scenario.RealWeather || _options.RealWeather;
+        if (!real)
+        {
+            _weather.RealWeatherSource = null;
+            return;
+        }
+        if (!scenario.RealWeather)
+            _weather.SetScenario(scenario with { RealWeather = true });
+        _weather.RealWeatherSource = RealWeatherSource;
+        _weather.RealWeatherInterval = TimeSpan.FromMinutes(2); // stations re-interpolated as the aircraft flies; requests are cached
+        _weather.RealWeatherTransition = InFlightWeatherTransition;
+        _weather.RealWeatherPosition = RealWeatherPosition();
+        _weather.RequestRealWeather();
+    }
+
+    /// <summary>Where live weather is interpolated: the aircraft in flight, the aerodrome otherwise.</summary>
+    private GeodeticPosition RealWeatherPosition() =>
+        _aircraft is not null && _mode == Mode.Flying ? _aircraft.State.Geodetic : _gameWorld.AirportReference with { Height = _gameWorld.FieldElevation };
+
+    /// <summary>Advances weather transitions (and the scripted <c>--weather-change</c>) in simulation time.</summary>
+    private void UpdateWeather()
+    {
+        if (_weather is null)
+            return;
+        if (!_weatherChanged && _options.WeatherChange is { } change && _clock.Time >= _options.WeatherChangeAt)
+        {
+            _weatherChanged = true;
+            _weather.SetScenario(WeatherSetup.FromMetar(change, _gameWorld.AirportReference.LatitudeDegrees, _utc), _options.WeatherChangeDuration);
+        }
+        if (_weather.RealWeatherSource is not null)
+            _weather.RealWeatherPosition = RealWeatherPosition();
+        _weather.Update(_clock.Time);
+    }
+
+    /// <summary>
+    /// The renderer draws the same snapshot the aircraft flies in: the haze visibility for the sky model, fog and
+    /// precipitation for the medium pass and the light sprites, the sky's response to cloud cover, the cloud layers.
+    /// Called after the sky lighting of the frame.
+    /// </summary>
+    private void ApplyWeatherVisuals()
+    {
+        if (_weather is null || _atmosphere is null || _precipitation is null)
+            return;
+        var wx = _weather.Snapshot;
+        _atmosphere.SunAboveWeather = WeatherVisuals.Apply(_render, wx);
+        if (_options.VisibilityKm is null)
+        {
+            double visibility = WeatherVisuals.SkyVisibility(wx.Medium);
+            if (Math.Abs(visibility / _skyLighting.VisibilityM - 1) > 0.03)
+                _skyLighting.VisibilityM = visibility; // the tables rebuild off-thread; not every frame of a transition
+        }
+        if (_clouds is not null)
+            _clouds.Layers = wx.Clouds;
+        _atmosphere.Medium = wx.Medium;
+        _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
+        _atmosphere.Time = _clock.Time;
+        _atmosphere.Profiler = _frame.Profiler;
+        _atmosphere.MediumStartDistance = ActiveCamera is CockpitCamera ? 2.5f : 0f;
+        if (_gameWorld.Globe is { } globeTerrain)
+            globeTerrain.WeatherSnowCover = (float)wx.Medium.SnowCover;
+
+        // Precipitation particles: the wind and fog at the camera, the aircraft's airspeed for the windscreen.
+        var medium = wx.Medium;
+        float alt = _render.CameraAltitude;
+        _precipitation.Precipitation = medium.Precipitation;
+        _precipitation.FogExtinction = (float)(medium.Fog?.ExtinctionAt(alt) ?? 0);
+        var w = wx.Wind.VelocityNed(alt, Math.Max(alt - _gameWorld.FieldElevation, 0));
+        _precipitation.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
+        _precipitation.Time = _clock.Time;
+        _precipitation.Cockpit = ActiveCamera is CockpitCamera;
+        double tas = 0;
+        if (_aircraft is not null && _aircraft.Instance.Variables.TryResolve("airdata.tas_mps", out var tasHandle))
+            tas = _aircraft.Instance.Variables[tasHandle];
+        _precipitation.Airspeed = (float)tas;
+        _precipitation.SunVisibility = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
+    }
+
+    /// <summary>Contrails and smoke: emitted from the aircraft's state in the shared weather, then drifted.</summary>
+    private void UpdateTrails(double dt)
+    {
+        if (_trails is null || _weather is null || _aircraft is null)
+            return;
+        if (!ReferenceEquals(_effectsAircraft, _aircraft))
+        {
+            _effects = new WeatherEffectsDriver(_aircraft);
+            _effectsAircraft = _aircraft;
+            _trails.Clear();
+        }
+        var wx = _weather.Snapshot;
+        double altitude = _aircraft.State.Geodetic.Height;
+        var w = wx.Wind.VelocityNed(altitude, Math.Max(altitude - _gameWorld.FieldElevation, 0));
+        _trails.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
+        _trails.Time = _clock.Time;
+        _trails.Update((float)dt);
+        if (_viewerPose is null && _mode == Mode.Flying && !_paused)
+            _effects!.Update(_trails, _pose, wx, altitude, _clock.Time);
+    }
+
+    /// <summary>One line for capture runs: what the weather is doing where the camera is.</summary>
+    private string WeatherReport()
+    {
+        if (_weather is null)
+            return "Weather: none";
+        var medium = _weather.Snapshot.Medium;
+        var c = _effects?.Contrail ?? default;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Weather: visibility {medium.VisibilityAt(_render.CameraAltitude):0} m at the camera, RVR {medium.RunwayVisualRange(5_000):0} m (day), trail points {_trails?.TrailPointCount ?? 0}, contrail {c.Kind}{(AppliedMetar is { } m ? ", METAR " + m : "")}");
+    }
+}

@@ -76,6 +76,29 @@ public sealed record RunwayEndInfo(string Designator, GeodeticPosition Threshold
 /// <param name="MaxWingspan">Largest wingspan the stand accepts, m (null = unknown).</param>
 public sealed record ParkingInfo(string Name, GeodeticPosition Position, double Heading, ParkingKind Kind, double? MaxWingspan = null);
 
+/// <summary>What a line of the airport diagram is.</summary>
+public enum DiagramPathKind
+{
+    /// <summary>Taxiway centre line (a paved strip of its own).</summary>
+    Taxiway,
+
+    /// <summary>Apron taxi lane or stand lead-in (painted line on an apron).</summary>
+    Taxilane,
+
+    /// <summary>Apron outline (closed ring).</summary>
+    Apron,
+}
+
+/// <summary>
+/// One line of the airport diagram beyond runways and stands: a taxiway centre line, or an apron outline
+/// (closed: the last point joins the first). Heights are ignored.
+/// </summary>
+/// <param name="Name">Taxiway designation ("A", "B2"), or empty.</param>
+/// <param name="Points">Polyline vertices.</param>
+/// <param name="Width">Paved width, m (0 for apron outlines).</param>
+/// <param name="Kind">Taxiway, taxi lane or apron.</param>
+public sealed record AirportDiagramPath(string Name, IReadOnlyList<GeodeticPosition> Points, double Width, DiagramPathKind Kind);
+
 /// <summary>
 /// The airports the simulator knows about: what the flight-setup screen searches and what the world is
 /// built from. Implementations must be thread-safe for concurrent reads; <see cref="Search"/> is called as
@@ -97,4 +120,10 @@ public interface IAirportCatalog
 
     /// <summary>Parking positions of the airport (empty if none are known).</summary>
     IReadOnlyList<ParkingInfo> GetParking(string ident);
+
+    /// <summary>
+    /// Taxiways and aprons for the airport diagram (empty when the catalog knows only runways). Same layout as
+    /// <see cref="GetRunways"/> and <see cref="GetParking"/>, so the lines meet the runways they serve.
+    /// </summary>
+    IReadOnlyList<AirportDiagramPath> GetDiagram(string ident) => [];
 }

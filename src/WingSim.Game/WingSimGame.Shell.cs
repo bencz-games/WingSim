@@ -52,6 +52,11 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_resolutions.Length == 0)
             _resolutions = [new DisplayResolution(1600, 900), new DisplayResolution(1920, 1080)];
         _menus = new MenuSystem(this, _ui);
+        foreach (var entry in _aircraftList)
+        {
+            if (entry.Flyable)
+                LoadThumbnail(entry.Id);
+        }
     }
 
     private void DisposeMenus()
@@ -138,9 +143,11 @@ public sealed partial class WingSimGame : ISimulatorShell
             _cmdLocation = false;
             if (_mode == Mode.Setup)
             {
+                // Another airport: its world builds in the background (layout, OSM, terrain) and is installed
+                // when ready; meanwhile the preview stays where it is.
                 if (!WorldMatches(_setup.Airport))
-                    BuildWorld(_setup.Airport, _setup.Runways);
-                if (_aircraft is not null)
+                    BuildWorldInBackground(_setup.Airport, _setup.Runways);
+                else if (_aircraft is not null)
                     PlaceForPreview(_aircraft, _gameWorld);
                 _frame.InvalidateHistory();
             }
@@ -178,7 +185,6 @@ public sealed partial class WingSimGame : ISimulatorShell
             {
                 _mode = Mode.Setup;
                 _setup.Utc = _utc;
-                _weatherT = 1;
                 _menus.Show(MenuScreen.Setup);
                 if (_aircraft is not null && _aircraft.Package.Id == _setup.AircraftId)
                     PlaceForPreview(_aircraft, _gameWorld);
@@ -324,7 +330,9 @@ public sealed partial class WingSimGame : ISimulatorShell
     IReadOnlyList<AircraftEntry> ISimulatorShell.Aircraft => _aircraftList;
     IReadOnlyList<WeatherPreset> ISimulatorShell.WeatherPresets => _weatherPresets;
     IAirportCatalog ISimulatorShell.Airports => _airports;
-    IRealWeatherSource? ISimulatorShell.RealWeather => null; // the weather workstream provides the METAR source
+    IRealWeatherSource? ISimulatorShell.RealWeather => RealWeatherSource;
+
+    string? ISimulatorShell.AppliedMetar => AppliedMetar;
     InputFrame ISimulatorShell.Input => _input;
     InputBindings ISimulatorShell.Bindings => _bindings;
     IReadOnlyList<DisplayResolution> ISimulatorShell.Resolutions => _resolutions;
@@ -377,10 +385,24 @@ public sealed partial class WingSimGame : ISimulatorShell
 
     private static string ThumbnailCachePath(string id) => Path.Combine(CacheDirectory, "thumbnails", id + ".png");
 
+    /// <summary>
+    /// The thumbnail of an aircraft, or null while it is not in the atlas yet. Called while the UI draws, so it
+    /// never touches the GPU: a miss is queued and loaded at the frame's GPU work point (<see cref="ProcessThumbnailReadback"/>).
+    /// </summary>
     UiImage? ISimulatorShell.ThumbnailOf(string aircraftId)
     {
         if (_thumbnails.TryGetValue(aircraftId, out var slot))
             return slot is { } s ? new UiImage(_thumbAtlas!, s) : null;
+        _thumbnailLoads.Add(aircraftId);
+        return null;
+    }
+
+    private readonly HashSet<string> _thumbnailLoads = new(StringComparer.Ordinal);
+    private (string Id, Rectangle Crop)? _thumbnailReadback;
+
+    /// <summary>Loads a thumbnail file into the atlas (main thread, outside any pass).</summary>
+    private void LoadThumbnail(string aircraftId)
+    {
         Rectangle? found = null;
         var entry = AircraftCatalog.Find(_aircraftList, aircraftId);
         foreach (var path in new[] { entry?.ThumbnailPath, ThumbnailCachePath(aircraftId) })
@@ -401,7 +423,45 @@ public sealed partial class WingSimGame : ISimulatorShell
             }
         }
         _thumbnails[aircraftId] = found;
-        return found is { } r ? new UiImage(_thumbAtlas!, r) : null;
+    }
+
+    /// <summary>
+    /// Thumbnail GPU work at the frame's work point (Update, before any drawing): queued loads and the read-back of
+    /// a preview capture requested by the last frame.
+    /// </summary>
+    private void ProcessThumbnailReadback()
+    {
+        if (_thumbnailLoads.Count > 0)
+        {
+            foreach (string pending in _thumbnailLoads)
+                LoadThumbnail(pending);
+            _thumbnailLoads.Clear();
+        }
+        if (_thumbnailReadback is not { } request)
+            return;
+        _thumbnailReadback = null;
+        var scene = _backdrop.SceneTarget(OutputWidth, OutputHeight);
+        var (id, crop) = request;
+        var data = new Color[crop.Width * crop.Height];
+        scene.GetData(0, crop, data, 0, data.Length);
+        if (PutThumbnail(data, crop.Width, crop.Height) is not { } rect)
+            return;
+        _thumbnails[id] = rect;
+        try
+        {
+            var slot = new Color[rect.Width * rect.Height];
+            _thumbAtlas!.GetData(0, rect, slot, 0, slot.Length);
+            using var texture = new Texture2D(GraphicsDevice, rect.Width, rect.Height);
+            texture.SetData(slot);
+            string path = ThumbnailCachePath(id);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var stream = File.Create(path);
+            texture.SaveAsPng(stream, rect.Width, rect.Height);
+        }
+        catch (IOException ex)
+        {
+            Console.WriteLine($"Thumbnail not cached: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -453,13 +513,15 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_aircraft is null || (_options.Automation && _options.UiScreenshot is null))
             return;
         string id = _aircraft.Package.Id;
-        if (((ISimulatorShell)this).ThumbnailOf(id) is not null)
+        if (!_thumbnails.ContainsKey(id))
+            LoadThumbnail(id);
+        if (_thumbnails[id] is not null)
             return;
         _thumbnailPending = id;
         _thumbnailDelay = 3f; // let the exposure, TAA and cloud history settle
     }
 
-    /// <summary>Crops the preview aircraft out of the scene image (before the UI is drawn) and caches it.</summary>
+    /// <summary>Chooses the crop of the preview aircraft in this frame's scene image; the read-back runs at the next work point.</summary>
     private void CaptureThumbnailIfDue()
     {
         if (_thumbnailPending is null || _mode != Mode.Setup || _aircraft is null || _model is null)
@@ -488,36 +550,145 @@ public sealed partial class WingSimGame : ISimulatorShell
         int h = Math.Min(scene.Height, w * 9 / 16);
         int x = (int)Math.Clamp(sx - w * 0.5f, 0, scene.Width - w);
         int y = (int)Math.Clamp(sy - h * 0.5f, 0, scene.Height - h);
-        var data = new Color[w * h];
-        scene.GetData(0, new Rectangle(x, y, w, h), data, 0, data.Length);
-        if (PutThumbnail(data, w, h) is not { } rect)
-            return;
-        _thumbnails[id] = rect;
-        try
-        {
-            var slot = new Color[rect.Width * rect.Height];
-            _thumbAtlas!.GetData(0, rect, slot, 0, slot.Length);
-            using var texture = new Texture2D(GraphicsDevice, rect.Width, rect.Height);
-            texture.SetData(slot);
-            string path = ThumbnailCachePath(id);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            using var stream = File.Create(path);
-            texture.SaveAsPng(stream, rect.Width, rect.Height);
-        }
-        catch (IOException ex)
-        {
-            Console.WriteLine($"Thumbnail not cached: {ex.Message}");
-        }
+        _thumbnailReadback = (id, new Rectangle(x, y, w, h)); // read back before the next frame draws
     }
 
     // ---- --ui-screenshot ---------------------------------------------------------------------------------------------
+
+    private int _raceSaved, _raceUploadFrames;
+
+    /// <summary>
+    /// Regression run for loads racing each other (the user picks aircraft and presses Fly while previews are
+    /// still streaming): selects other aircraft in quick succession, flies before the last preview finished,
+    /// saves frames of the loading screen (<c>&lt;screenshot&gt;-loadN.png</c>) and the first flying frame, and
+    /// reports the longest frame while loading.
+    /// </summary>
+    private void UpdateLoadRace(string screen)
+    {
+        var others = _aircraftList.Where(a => a.Flyable && a.Id != _options.Aircraft).Select(a => a.Id).ToArray();
+        int[] picks = screen == "rapid-select-fly" ? [10, 14, 18, 22, 26] : [10];
+        int flyAt = screen == "rapid-select-fly" ? 30 : 40;
+        for (int i = 0; i < picks.Length; i++)
+        {
+            if (_shotCounter == picks[i] && others.Length > 0)
+            {
+                _setup.AircraftId = others[i % others.Length];
+                ((ISimulatorShell)this).AircraftSelectionChanged();
+                Console.WriteLine($"Selected {_setup.AircraftId} (preview loading: {_previewTask is not null})");
+            }
+        }
+        if (_shotCounter == flyAt)
+        {
+            Console.WriteLine($"Fly with {_setup.AircraftId} while its preview is {(_previewTask is null ? "done" : "still loading")}");
+            ((ISimulatorShell)this).Fly();
+            _loadWatch.Restart();
+            _shotWatch.Restart();
+            _longestLoadingFrame = 0;
+            return;
+        }
+        if (_shotCounter < flyAt)
+            return;
+        double frameMs = _shotWatch.Elapsed.TotalMilliseconds;
+        _shotWatch.Restart();
+        string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_options.ScreenshotPath ?? "ui.png"))!,
+            Path.GetFileNameWithoutExtension(_options.ScreenshotPath ?? "ui"));
+        if (_mode == Mode.Loading)
+        {
+            _longestLoadingFrame = Math.Max(_longestLoadingFrame, frameMs);
+            // The frames right after a batch of GPU uploads are the ones a stale binding would corrupt.
+            if (_uploadsThisFrame > 0 && ++_raceUploadFrames % 4 == 1 && _raceSaved < 8)
+                SaveScreenshot(FormattableString.Invariant($"{stem}-load{_raceSaved++}.png"));
+            if (_shotCounter < 20_000)
+                return;
+        }
+        if (_mode == Mode.Setup && _shotCounter > flyAt + 5)
+        {
+            Console.WriteLine($"Load failed, back on the setup screen: {_progress.Error}");
+            Exit();
+            return;
+        }
+        if (_mode != Mode.Flying)
+            return;
+        if (_shotStage == 0)
+        {
+            Console.WriteLine(FormattableString.Invariant(
+                $"Flying {_aircraft?.Package.Id} after {_loadWatch.Elapsed.TotalSeconds:0.0} s; longest frame while loading {_longestLoadingFrame:0} ms; {_raceSaved} loading frames saved"));
+            _shotStage = 1;
+            _shotCounter = 1_000_000;
+        }
+        if (_shotCounter < 1_000_060)
+            return;
+        SaveScreenshot(_options.ScreenshotPath ?? $"ui-{screen}.png");
+        Exit();
+    }
+
+    private static readonly string[] ChangeSequence = ["p3c", "e3a", "kc135r", "e2d"];
+    private int _sequenceIndex = -1, _sequenceLoadFrames;
+
+    /// <summary>
+    /// Regression run: in flight, changes aircraft through the pause menu in sequence (737 → P-3C → E-3A → KC-135R →
+    /// E-2D), saving three loading-screen frames of each change (the first, and right after upload batches) and a
+    /// flying frame of each aircraft, with the load time and the longest frame of each change.
+    /// </summary>
+    private void UpdateChangeSequence()
+    {
+        string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_options.ScreenshotPath ?? "ui.png"))!,
+            Path.GetFileNameWithoutExtension(_options.ScreenshotPath ?? "ui"));
+        double frameMs = _shotWatch.Elapsed.TotalMilliseconds;
+        _shotWatch.Restart();
+        if (_sequenceIndex < 0)
+        {
+            // Wait for the preview, then fly the first aircraft.
+            if (_aircraft is null || _previewTask is not null)
+                return;
+            BeginFly();
+            _sequenceIndex = 0;
+            _shotCounter = 0;
+            return;
+        }
+        if (_mode != Mode.Flying)
+            _shotCounter = 0; // count the flying frames only
+        if (_mode == Mode.Loading)
+        {
+            _longestLoadingFrame = Math.Max(_longestLoadingFrame, frameMs);
+            if ((++_sequenceLoadFrames == 2 || (_uploadsThisFrame > 0 && _sequenceLoadFrames % 5 == 0)) && _raceSaved < 3)
+                SaveScreenshot(FormattableString.Invariant($"{stem}-{_setup.AircraftId}-load{_raceSaved++}.png"));
+            return;
+        }
+        if (_mode == Mode.Setup)
+        {
+            Console.WriteLine($"Load of {_setup.AircraftId} failed: {_progress.Error}");
+            Exit();
+            return;
+        }
+        if (_mode != Mode.Flying || _shotCounter < 90)
+            return;
+        if (_sequenceLoadFrames > 0)
+            Console.WriteLine(FormattableString.Invariant(
+                $"{_aircraft?.Package.Id}: loaded in {_loadWatch.Elapsed.TotalSeconds:0.0} s, longest frame while loading {_longestLoadingFrame:0} ms"));
+        SaveScreenshot(FormattableString.Invariant($"{stem}-{_aircraft?.Package.Id}-flying.png"));
+        if (_sequenceIndex >= ChangeSequence.Length)
+        {
+            Exit();
+            return;
+        }
+        // Pause, pick the next aircraft, load it in flight.
+        OpenPauseMenu();
+        _setup.AircraftId = ChangeSequence[_sequenceIndex++];
+        BeginFly();
+        _loadWatch.Restart();
+        _longestLoadingFrame = 0;
+        _sequenceLoadFrames = 0;
+        _raceSaved = 0;
+        _shotCounter = 0;
+    }
 
     private readonly Stopwatch _shotWatch = new(), _loadWatch = new();
     private double _longestLoadingFrame;
 
     private void PrepareUiScreenshot(string screen)
     {
-        _menus.PrepareScreenshot(screen);
+        _menus.PrepareScreenshot(screen, _options.UiSearch);
         _shotStage = 0;
         _shotCounter = 0;
     }
@@ -530,12 +701,22 @@ public sealed partial class WingSimGame : ISimulatorShell
     {
         string screen = _options.UiScreenshot!;
         _shotCounter++;
+        if (screen == "change-sequence")
+        {
+            UpdateChangeSequence();
+            return;
+        }
+        if (screen is "fly-during-preview" or "rapid-select-fly")
+        {
+            UpdateLoadRace(screen);
+            return;
+        }
         switch (_shotStage)
         {
             case 0:
                 if ((_aircraft is null || _previewTask is not null) && _aircraftError is null && _shotCounter < 12000)
                     return;
-                if (screen.StartsWith("pause", StringComparison.Ordinal) || screen == "change-aircraft")
+                if (screen.StartsWith("pause", StringComparison.Ordinal) || screen is "change-aircraft" or "reposition-airport")
                 {
                     BeginFly();
                     _shotStage = 1;
@@ -550,9 +731,23 @@ public sealed partial class WingSimGame : ISimulatorShell
                 if (_mode != Mode.Flying)
                     return;
                 OpenPauseMenu();
-                _menus.PrepareScreenshot(screen);
+                _menus.PrepareScreenshot(screen, _options.UiSearch);
                 _shotStage = 2;
                 _shotCounter = 0;
+                if (screen == "reposition-airport")
+                {
+                    // In flight: pause, pick another airport in the reposition page and fly there (a new world).
+                    var target = _airports.GetAirport(_options.UiSearch ?? "LOWI")
+                                 ?? throw new ArgumentException($"--ui-search: unknown airport '{_options.UiSearch}'.");
+                    _setup.SetAirport(_airports, target);
+                    ((ISimulatorShell)this).LocationChanged(); // as the reposition page does
+                    BeginFly();
+                    _shotStage = 3;
+                    _shotWatch.Restart();
+                    _loadWatch.Restart();
+                    _longestLoadingFrame = 0;
+                    return;
+                }
                 if (screen == "change-aircraft")
                 {
                     // In flight: pause, pick the next installed aircraft, load it behind the loading screen.
@@ -572,10 +767,19 @@ public sealed partial class WingSimGame : ISimulatorShell
                 if (_mode == Mode.Loading)
                 {
                     _longestLoadingFrame = Math.Max(_longestLoadingFrame, frameMs);
+                    // Loading frames (the first ones, then right after upload batches) for inspection.
+                    if ((++_raceUploadFrames <= 3 || (_uploadsThisFrame > 0 && _raceUploadFrames % 4 == 1)) && _raceSaved < 8)
+                    {
+                        string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_options.ScreenshotPath ?? "ui.png"))!,
+                            Path.GetFileNameWithoutExtension(_options.ScreenshotPath ?? "ui"));
+                        SaveScreenshot(FormattableString.Invariant($"{stem}-load{_raceSaved++}.png"));
+                    }
                     return;
                 }
+                if (screen == "reposition-airport")
+                    _menus.Show(MenuScreen.None);
                 Console.WriteLine(FormattableString.Invariant(
-                    $"Aircraft change to {_setup.AircraftId}: loaded in {_loadWatch.Elapsed.TotalSeconds:0.0} s, longest frame while loading {_longestLoadingFrame:0} ms"));
+                    $"{(screen == "reposition-airport" ? "Reposition to " + _setup.Airport.Ident : "Aircraft change to " + _setup.AircraftId)}: loaded in {_loadWatch.Elapsed.TotalSeconds:0.0} s, longest frame while loading {_longestLoadingFrame:0} ms"));
                 _shotStage = 2;
                 _shotCounter = 0;
                 return;
