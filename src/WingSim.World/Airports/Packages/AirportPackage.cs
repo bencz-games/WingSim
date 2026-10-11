@@ -115,6 +115,12 @@ public sealed record RunwayEndPackage
     public double? GlidePathDeg { get; init; }
     public double? DisplacedThresholdM { get; init; }
     public bool? TouchdownZoneLights { get; init; }
+
+    /// <summary>Take-offs are made in this direction (false on one-way runways: Lukla 06 is landing only).</summary>
+    public bool? Takeoff { get; init; }
+
+    /// <summary>Landings are made in this direction (false: Lukla 24 is take-off only).</summary>
+    public bool? Landing { get; init; }
 }
 
 /// <summary>

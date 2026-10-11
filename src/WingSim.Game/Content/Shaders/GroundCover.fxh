@@ -118,12 +118,18 @@ LandCover AirportGrass(float2 rel, float RelHeight, float2 p, float strip)
     float3 green = Palette(5.0);
     float3 dry = Palette(6.0);
     c.Albedo = lerp(green, dry, smoothstep(0.45, 0.85, patches) * 0.7);
+    // Mowing stripes in the runway strip: 5 m mower passes laid alternately up and down the strip. The cut blades
+    // lean with the mower, so a pass looks lighter seen along its lean (blade sides catch the light) and darker
+    // against it: a sheen of a few per cent that swaps sign with the view direction along the runway, vanishes
+    // looking across it, and is clearest looking down-sun (the sun behind the viewer).
     float2 perp = float2(-RunwayAxis.w, RunwayAxis.z);
     float across = dot(rel - RunwayAxis.xy, perp);
-    float fw = max(GroundFootprint(float3(rel.x, RelHeight, rel.y), length(float3(rel.x, RelHeight, rel.y)), perp, perp).x, 1e-3) / 12.0;
-    float stripe = Stripes(across / 12.0, fw, 0.5);
+    float fw = max(GroundFootprint(float3(rel.x, RelHeight, rel.y), length(float3(rel.x, RelHeight, rel.y)), perp, perp).x, 1e-3) / 10.0;
+    float stripe = Stripes(across / 10.0, fw, 0.5);
     float inStrip = 1.0 - smoothstep(-10.0, 0.0, strip);
-    c.Albedo *= 1.0 + inStrip * (stripe - 0.5) * 0.10;
+    float2 view = rel / max(length(rel), 1e-3);
+    float sheen = dot(view, RunwayAxis.zw) * saturate(-dot(view, SunDirection.xz));
+    c.Albedo *= 1.0 + inStrip * (stripe - 0.5) * 0.06 * sheen;
     c.Weights = float2(1.0, smoothstep(0.5, 0.9, patches));
     c.Canopy = 0.0;
     return c;

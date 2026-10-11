@@ -48,7 +48,7 @@ struct LightIn
     float4 Corner   : TEXCOORD0;   // xy: quad corner ±1, z: lens radius (m), w: flash offset (s)
     float4 Colour   : TEXCOORD1;   // rgb: colour (luminance 1) × peak intensity (cd), a: omnidirectional fraction
     float4 Beam     : TEXCOORD2;   // xy: beam heading as render xz unit vector, z: beam elevation (rad), w: PAPI setting (rad, 0 = none)
-    float4 Spread   : TEXCOORD3;   // x: 1/half-angle horizontal², y: 1/half-angle vertical² (rad⁻²), z: flash period (s), w: unused
+    float4 Spread   : TEXCOORD3;   // x: 1/half-angle horizontal², y: 1/half-angle vertical² (rad⁻²), z: flash period (s), w: 1 = apron floodlight
 };
 
 struct LightOut
@@ -116,9 +116,12 @@ LightOut VS_Light(LightIn i)
     }
 
     // Hidden below the local horizon of the fitting (seen from underneath, e.g. through the ground).
-    intensity *= smoothstep(-0.03, 0.0, toEye.y);
+    // Floodlight lamp rings sit on 25 m masts and are seen from below.
+    intensity *= max(smoothstep(-0.03, 0.0, toEye.y), i.Spread.w);
 
-    float3 illuminance = intensity * Brightness * PathTransmittance(rel) / max(dist * dist, 1.0);
+    // Floodlights are switched, not dimmed: full output whenever the aerodrome lighting is on.
+    float level = lerp(Brightness, ceil(Brightness), i.Spread.w);
+    float3 illuminance = intensity * level * PathTransmittance(rel) / max(dist * dist, 1.0);
 
     // Footprint: the diffraction/seeing kernel (~1.5 px FWHM) or the lens disc when it is resolved.
     float lensPixels = i.Corner.z / max(dist, 1e-3) / PixelAngle;

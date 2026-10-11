@@ -1,5 +1,7 @@
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.Engine.Graphics.Terrain;
+using WingSim.World.Airports;
 
 namespace WingSim.Engine.Graphics.Airport;
 
@@ -32,7 +34,7 @@ public sealed class PavementRenderer : IDisposable
     private readonly Texture2D _noise;
     private readonly EffectTechnique[] _techniques;
     private readonly EffectTechnique _prepass;
-    private readonly EffectParameter? _viewProj, _pixelAngle, _planToRenderX, _planToRenderY, _planToRenderZ, _wetness, _atlas, _atlasBlocks;
+    private readonly EffectParameter? _viewProj, _pixelAngle, _planToRenderX, _planToRenderY, _planToRenderZ, _lighting, _atlas, _atlasBlocks;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="pavementEffect">Compiled Pavement.fx.</param>
@@ -48,7 +50,7 @@ public sealed class PavementRenderer : IDisposable
         _planToRenderX = p["PlanToRenderX"];
         _planToRenderY = p["PlanToRenderY"];
         _planToRenderZ = p["PlanToRenderZ"];
-        _wetness = p["Wetness"];
+        _lighting = p["PavementLighting"];
         _atlas = p["MarkingAtlasTexture"];
         _atlasBlocks = p["MarkingAtlasBlocks"];
         foreach (var (parameter, texture) in new[]
@@ -70,6 +72,12 @@ public sealed class PavementRenderer : IDisposable
 
     /// <summary>Wetness of every pavement from the weather (0 dry … 1 standing water); an airport's own condition can only add to it.</summary>
     public float Wetness { get; set; }
+
+    /// <summary>Apron floodlights: 0 off, 1 on (they are switched with the aerodrome lighting, not dimmed).</summary>
+    public float Floodlights { get; set; }
+
+    /// <summary>Colour of the floodlights (≈ 4 000 K LED), linear Rec.709 at luminance 1.</summary>
+    private static readonly Vector3 FloodColour = AirportLightRenderer.ColourOf(AviationColour.Floodlight);
 
     /// <summary>Draws the pavements (MRT colour + linear depth must be bound), marking them in the stencil: draw before the terrain.</summary>
     public void Draw(RenderContext ctx, IReadOnlyList<AirportGpu> airports)
@@ -136,7 +144,9 @@ public sealed class PavementRenderer : IDisposable
         _planToRenderX?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
         _planToRenderY?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
         _planToRenderZ?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
-        _wetness?.SetValue(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness));
+        // rgb: Lambertian radiance per lux of floodlight illuminance (colour · on · PreExposure / π); a: wetness.
+        var flood = FloodColour * (Floodlights * ctx.PreExposure / MathF.PI);
+        _lighting?.SetValue(new Vector4(flood, Math.Max(Wetness, (float)airport.Airport.Condition.Wetness)));
         _atlas?.SetValue(airport.MarkingAtlas);
         _atlasBlocks?.SetValue((float)Math.Max(2, airport.Airport.Layout.Runways.Count * 2));
         _device.SetVertexBuffer(airport.PavementVertices);

@@ -63,6 +63,12 @@ public sealed record RunwayEndInfo(string Designator, GeodeticPosition Threshold
 {
     /// <summary>Heading in degrees true, 0–360.</summary>
     public double HeadingDeg => (Heading * 180 / Math.PI % 360 + 360) % 360;
+
+    /// <summary>Take-offs are made in this direction (false on the landing-only end of a one-way runway, e.g. Lukla 06).</summary>
+    public bool Departures { get; init; } = true;
+
+    /// <summary>Landings are made in this direction (false on the take-off-only end, e.g. Lukla 24).</summary>
+    public bool Arrivals { get; init; } = true;
 }
 
 /// <summary>

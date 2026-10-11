@@ -46,6 +46,14 @@ public sealed class TerrainTileCache : IDisposable
     private long _frame;
     private int _version;
     private int _generation;
+    private int _fullGeneration;
+    private InvalidatedRegion[] _regions = [];
+
+    /// <summary>A box whose tiles were reloaded at <see cref="Generation"/> (degrees).</summary>
+    private readonly record struct InvalidatedRegion(int Generation, double South, double West, double North, double East);
+
+    /// <summary>Region invalidations remembered for <see cref="IsCurrent"/> (older meshes are simply rebuilt).</summary>
+    private const int RegionHistory = 64;
     private long _bytes;
     private ITerrainFlattening? _flattening;
 
@@ -80,8 +88,34 @@ public sealed class TerrainTileCache : IDisposable
     /// <summary>Changes whenever a tile is added or evicted (consumers re-check what they cached).</summary>
     public int Version => Volatile.Read(ref _version);
 
-    /// <summary>Changes when every tile was reloaded (<see cref="Invalidate"/>): meshes built from older data must be rebuilt.</summary>
+    /// <summary>
+    /// Changes whenever tile data was reloaded (<see cref="Invalidate"/>, <see cref="InvalidateRegion"/>); stamp
+    /// derived data (meshes) with it and check it with <see cref="IsCurrent"/>.
+    /// </summary>
     public int Generation => Volatile.Read(ref _generation);
+
+    /// <summary>
+    /// True when data derived from tile <paramref name="id"/> at generation <paramref name="builtGeneration"/> is
+    /// still valid: no reload since then touched the tile (a region invalidation elsewhere — an airport loaded
+    /// 50 km away — leaves it current). Allocation-free; called per tile and frame.
+    /// </summary>
+    public bool IsCurrent(TileId id, int builtGeneration)
+    {
+        int now = Volatile.Read(ref _generation);
+        if (builtGeneration == now)
+            return true;
+        if (builtGeneration < Volatile.Read(ref _fullGeneration))
+            return false;
+        var regions = Volatile.Read(ref _regions);
+        if (regions.Length == 0 || builtGeneration < regions[0].Generation - 1)
+            return false; // older than the remembered history
+        foreach (var r in regions)
+        {
+            if (r.Generation > builtGeneration && !(id.South > r.North || id.North < r.South || id.West > r.East || id.East < r.West))
+                return false;
+        }
+        return true;
+    }
 
     /// <summary>Number of resident tiles and their memory, bytes.</summary>
     public int Count => _tiles.Count;
@@ -247,7 +281,7 @@ public sealed class TerrainTileCache : IDisposable
             Replace(id, tile);
         }
         _absent.Clear();
-        Interlocked.Increment(ref _generation);
+        Volatile.Write(ref _fullGeneration, Interlocked.Increment(ref _generation));
     }
 
     /// <summary>
@@ -271,7 +305,16 @@ public sealed class TerrainTileCache : IDisposable
         if (!any)
             return;
         _absent.Clear();
-        Interlocked.Increment(ref _generation);
+        // Only the meshes of tiles overlapping the box are rebuilt (IsCurrent): the generation and the box are
+        // published together, the box first, so a reader never sees the new generation without it.
+        int next = Volatile.Read(ref _generation) + 1;
+        var old = Volatile.Read(ref _regions);
+        int keep = Math.Min(old.Length, RegionHistory - 1);
+        var regions = new InvalidatedRegion[keep + 1];
+        Array.Copy(old, old.Length - keep, regions, 0, keep);
+        regions[keep] = new InvalidatedRegion(next, southDeg, westDeg, northDeg, eastDeg);
+        Volatile.Write(ref _regions, regions);
+        Volatile.Write(ref _generation, next);
     }
 
     private void Evict(TileId id)

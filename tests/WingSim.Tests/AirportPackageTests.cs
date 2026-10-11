@@ -43,6 +43,26 @@ public class AirportPackageTests
     }
 
     [Fact]
+    public void LuklaDepartsOn24AndLandsOn06()
+    {
+        // One-way operation (CAAN): landings uphill on 06, take-offs downhill on 24. The catalog lists the
+        // default departure first, and an approach start flies to the end that takes landings.
+        var (airport, runway) = LuklaData();
+        var layout = AirportLayoutFactory.Build(airport, [runway], null, null, Lukla());
+        var r = Assert.Single(layout.Runways);
+        Assert.False(r.Primary.Departures);
+        Assert.True(r.Primary.Arrivals);
+        Assert.True(r.Reciprocal.Departures);
+        Assert.False(r.Reciprocal.Arrivals);
+        var ends = AirportCatalog.RunwayEnds(layout);
+        Assert.Equal("24", ends[0].Designator);
+        Assert.False(ends[0].Arrivals);
+        Assert.Equal("06", ends[1].Designator);
+        Assert.True(ends[1].Arrivals);
+        Assert.Empty(layout.Floodlighting.Masts); // unlit aerodrome
+    }
+
+    [Fact]
     public void LuklaRunwayFollowsItsProfile()
     {
         var (airport, runway) = LuklaData();

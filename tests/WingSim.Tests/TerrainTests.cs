@@ -543,6 +543,27 @@ public class GlobalWorldTests
     }
 
     [Fact]
+    public void RegionInvalidationOnlyStalesTheTilesItTouches()
+    {
+        using var cache = Cache(new TerrainFixtures.Source(TerrainFixtures.Hills));
+        var near = TileId.FromDegrees(9, -23.43, -46.47);   // an airport's tile
+        var far = TileId.FromDegrees(9, 47.26, 11.34);      // 9 000 km away
+        cache.LoadBlocking(near);
+        cache.LoadBlocking(far);
+        int built = cache.Generation;
+        Assert.True(cache.IsCurrent(near, built));
+
+        cache.InvalidateRegion(-23.46, -46.50, -23.40, -46.44); // the airport loads: its flattening changes
+        Assert.NotEqual(built, cache.Generation);
+        Assert.False(cache.IsCurrent(near, built));            // rebuilt
+        Assert.True(cache.IsCurrent(far, built));              // untouched: its mesh stays
+        Assert.True(cache.IsCurrent(near, cache.Generation));
+
+        cache.Invalidate();                                     // everything reloaded
+        Assert.False(cache.IsCurrent(far, built));
+    }
+
+    [Fact]
     public void OceanIsWaterAtSeaLevel()
     {
         var id = new TileId(11, 1530, 1300);
