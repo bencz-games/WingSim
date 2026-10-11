@@ -265,7 +265,9 @@ public sealed class AirportStreamer : IDisposable
                 if (tier == AirportDetail.Full && osmClient is not null)
                 {
                     osm = osmClient.TryLoadCached(airport.Code);
-                    if (osm is null && fetch is not null)
+                    if (osm is not null)
+                        _ = osmClient.RefreshIfStale(airport.Code, AirportStreaming.OsmBox(airport, runways), _log); // used next time
+                    else if (fetch is not null)
                         osm = await fetch.ConfigureAwait(false);
                 }
                 _completed.Enqueue(Build(index, airport, runways, osm, tier));

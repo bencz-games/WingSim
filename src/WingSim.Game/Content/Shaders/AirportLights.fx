@@ -7,7 +7,24 @@
 #include "Common.fxh"
 
 float4x4 ViewProj;
-float4x4 PlanToRender;      // airport plan axes → camera-relative render space (rotation + plan origin)
+// Airport plan axes → camera-relative render space (rotation + plan origin): render axis k =
+// dot(float4(p, 1), PlanToRender{X,Y,Z}), the columns of the row-vector matrix. Not a float4x4: the shader
+// reads three of its registers and MonoGame uploads four, the fourth onto the next uniform.
+float4 PlanToRenderX;
+float4 PlanToRenderY;
+float4 PlanToRenderZ;
+
+float3 PlanToRenderPoint(float3 p)
+{
+    float4 p4 = float4(p, 1.0);
+    return float3(dot(p4, PlanToRenderX), dot(p4, PlanToRenderY), dot(p4, PlanToRenderZ));
+}
+
+// Render-space direction → plan axes (the transposed rotation).
+float3 RenderToPlanDirection(float3 v)
+{
+    return PlanToRenderX.xyz * v.x + PlanToRenderY.xyz * v.y + PlanToRenderZ.xyz * v.z;
+}
 float2 ScreenSize;          // pixels
 float PixelSolidAngle;      // sr per pixel at the screen centre
 float PixelAngle;           // rad per pixel
@@ -31,7 +48,7 @@ struct LightIn
     float4 Corner   : TEXCOORD0;   // xy: quad corner ±1, z: lens radius (m), w: flash offset (s)
     float4 Colour   : TEXCOORD1;   // rgb: colour (luminance 1) × peak intensity (cd), a: omnidirectional fraction
     float4 Beam     : TEXCOORD2;   // xy: beam heading as render xz unit vector, z: beam elevation (rad), w: PAPI setting (rad, 0 = none)
-    float4 Spread   : TEXCOORD3;   // x: 1/half-angle horizontal², y: 1/half-angle vertical² (rad⁻²), z: flash period (s), w: unused
+    float4 Spread   : TEXCOORD3;   // x: 1/half-angle horizontal², y: 1/half-angle vertical² (rad⁻²), z: flash period (s), w: 1 = apron floodlight
 };
 
 struct LightOut
@@ -62,10 +79,10 @@ float3 PathTransmittance(float3 rel)
 LightOut VS_Light(LightIn i)
 {
     LightOut o;
-    float3 rel = mul(float4(i.Position, 1.0), PlanToRender).xyz;
+    float3 rel = PlanToRenderPoint(i.Position);
     float dist = length(rel);
     // Direction to the eye in the airport's plan axes (beams, the PAPI and the horizon are defined there).
-    float3 toEye = mul((float3x3)PlanToRender, -rel / max(dist, 1e-3));
+    float3 toEye = RenderToPlanDirection(-rel / max(dist, 1e-3));
 
     // Beam pattern: elliptical Gaussian about the axis + omnidirectional floor (AirportLight.IntensityToward).
     float2 flat = toEye.xz;
@@ -99,9 +116,12 @@ LightOut VS_Light(LightIn i)
     }
 
     // Hidden below the local horizon of the fitting (seen from underneath, e.g. through the ground).
-    intensity *= smoothstep(-0.03, 0.0, toEye.y);
+    // Floodlight lamp rings sit on 25 m masts and are seen from below.
+    intensity *= max(smoothstep(-0.03, 0.0, toEye.y), i.Spread.w);
 
-    float3 illuminance = intensity * Brightness * PathTransmittance(rel) / max(dist * dist, 1.0);
+    // Floodlights are switched, not dimmed: full output whenever the aerodrome lighting is on.
+    float level = lerp(Brightness, ceil(Brightness), i.Spread.w);
+    float3 illuminance = intensity * level * PathTransmittance(rel) / max(dist * dist, 1.0);
 
     // Footprint: the diffraction/seeing kernel (~1.5 px FWHM) or the lens disc when it is resolved.
     float lensPixels = i.Corner.z / max(dist, 1e-3) / PixelAngle;

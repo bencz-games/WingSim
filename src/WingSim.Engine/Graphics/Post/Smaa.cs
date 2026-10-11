@@ -19,7 +19,7 @@ public sealed class Smaa : IDisposable
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
     private readonly EffectTechnique _edgesTechnique, _weightsTechnique, _blendTechnique;
-    private readonly EffectParameter _metrics, _color, _edgesTexture, _blendTexture;
+    private readonly EffectParameter? _metrics, _color, _edgesTexture, _blendTexture;
     private readonly Texture2D _area, _search;
     private RenderTarget2D? _edges, _weights;
 
@@ -41,8 +41,8 @@ public sealed class Smaa : IDisposable
         // MonoGame backend accepts.
         _area = LoadTable(device, "AreaTex.r8g8.gz", AreaWidth, AreaHeight, 2);
         _search = LoadTable(device, "SearchTex.r8.gz", SearchWidth, SearchHeight, 1);
-        p["AreaTex"].SetValue(_area);
-        p["SearchTex"].SetValue(_search);
+        p["AreaTex"]?.SetValue(_area);
+        p["SearchTex"]?.SetValue(_search);
     }
 
     /// <summary>Anti-aliases <paramref name="input"/> (sRGB-encoded) into <paramref name="output"/> (null = back buffer).</summary>
@@ -53,8 +53,8 @@ public sealed class Smaa : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
-        _metrics.SetValue(new Vector4(1f / input.Width, 1f / input.Height, input.Width, input.Height));
-        _color.SetValue(input);
+        _metrics?.SetValue(new Vector4(1f / input.Width, 1f / input.Height, input.Width, input.Height));
+        _color?.SetValue(input);
 
         // 1. Edges (pixels without an edge are discarded: clear first).
         _device.SetRenderTarget(_edges);
@@ -65,13 +65,13 @@ public sealed class Smaa : IDisposable
         // 2. Blending weights (every pixel written).
         _device.SetRenderTarget(_weights);
         _effect.CurrentTechnique = _weightsTechnique;
-        _edgesTexture.SetValue(_edges);
+        _edgesTexture?.SetValue(_edges);
         _triangle.Draw(_effect);
 
         // 3. Neighbourhood blending.
         _device.SetRenderTarget(output);
         _effect.CurrentTechnique = _blendTechnique;
-        _blendTexture.SetValue(_weights);
+        _blendTexture?.SetValue(_weights);
         _triangle.Draw(_effect);
     }
 

@@ -19,6 +19,17 @@ float3 SkyUnderClouds(float3 d)
     return lerp(SkySample(d), overcast, Overcast.w);
 }
 
+// Clouds around the probe (CloudRenderer environment map: rgb in-scattered radiance, a transmittance), same
+// octahedral parameterisation as the source. EnvCloudParams: x = 1 when bound, y = pre-exposure ratio (now / map).
+texture EnvClouds;
+sampler EnvCloudsSampler = sampler_state
+{
+    Texture = <EnvClouds>;
+    MinFilter = Linear; MagFilter = Linear; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+float2 EnvCloudParams;
+
 texture EnvSource;
 sampler EnvSourceSampler = sampler_state
 {
@@ -63,7 +74,13 @@ float3 EnvRadiance(float3 d)
 
 float4 PS_Environment(VSOut i) : COLOR0
 {
-    return float4(min(EnvRadiance(OctDecode(i.Uv)), 60000.0), 1.0);
+    float3 radiance = EnvRadiance(OctDecode(i.Uv));
+    if (EnvCloudParams.x > 0.5)
+    {
+        float4 clouds = tex2Dlod(EnvCloudsSampler, float4(i.Uv, 0, 0));
+        radiance = radiance * clouds.a + clouds.rgb * EnvCloudParams.y;
+    }
+    return float4(min(radiance, 60000.0), 1.0);
 }
 
 static const int PrefilterSamples = 64;

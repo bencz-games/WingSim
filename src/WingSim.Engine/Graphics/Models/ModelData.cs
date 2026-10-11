@@ -112,6 +112,12 @@ public sealed class ModelMaterial
     public float NormalScale { get; init; } = 1f;
     public float OcclusionStrength { get; init; } = 1f;
 
+    /// <summary>Clear-coat layer strength, 0–1 (KHR_materials_clearcoat clearcoatFactor; 0 = no coat).</summary>
+    public float ClearCoat { get; init; }
+
+    /// <summary>Perceptual roughness of the clear coat (KHR_materials_clearcoat clearcoatRoughnessFactor).</summary>
+    public float ClearCoatRoughness { get; init; } = 0.03f;
+
     public MaterialTexture? BaseColorTexture { get; init; }
 
     /// <summary>G = roughness, B = metallic.</summary>

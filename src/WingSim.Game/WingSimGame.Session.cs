@@ -370,7 +370,10 @@ public sealed partial class WingSimGame
         Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
         world.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, space, _options.TerrainLayers);
         if (world.Globe is { } globe)
+        {
             globe.Profiler = _frame.Profiler;
+            globe.Lod.PixelsPerCell = _terrainPixelsPerCell;
+        }
         _pavement ??= new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture);
         _airportLights ??= new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"));
         var scenery = new AirportScenery(GraphicsDevice, space, _pavement, _airportLights, _modelRenderer);
@@ -574,7 +577,9 @@ public sealed partial class WingSimGame
     {
         aircraft.FlightModel.Ground = _gameWorld.Ground;
         var v = aircraft.Instance.Variables;
-        var runway = setup.Runway ?? throw new InvalidOperationException($"{setup.Airport.Ident} has no runway to start from.");
+        // Approaches fly to a runway end that takes landings (one-way runways: Lukla departs on 24, lands on 06).
+        var runway = (setup.Start == StartKind.Approach ? setup.ApproachRunway : setup.Runway)
+                     ?? throw new InvalidOperationException($"{setup.Airport.Ident} has no runway to start from.");
         // The runway direction on the loaded layout (W3): its threshold, heading and surface profile.
         var airports = _gameWorld.Airports;
         airports.SelectRunway(runway.Designator, runway.Heading);

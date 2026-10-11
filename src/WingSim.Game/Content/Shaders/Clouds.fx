@@ -41,6 +41,8 @@ float FootprintAngle;    // angle covered by one march pixel, rad (noise LOD)
 float4 PhaseParams;      // HG+Draine: x g_HG, y g_D, z alpha, w w_D
 float4 LightParams;      // x: ambient scale, y: powder strength, z: multiple-scattering scale, w: output scale
 float4 OctaveParams;     // multiple-scattering octaves (Wrenninge 2017): x: a (weight), y: b (extinction), z: c (anisotropy)
+// Density contrast: the remapped noise density is scaled by it before saturating (Contrast()).
+float DensityContrast;
 float4 SunLutParams;     // x: 1/max altitude (m), y: scale to lux · PreExposure, z/w: texel scale/offset of the table
 
 // ---- Layer drawn by the current march pass (one draw per layer, see CloudRenderer) -------------------
@@ -420,6 +422,17 @@ float Erode(float density, float3 q, float hn, Layer l, float fade)
     return saturate(Remap(density, hf * strength, 1.0, 0.0, 1.0));
 }
 
+// Density contrast (DensityContrast, ≈ 4). A cumulus has a sharp edge: σ ≈ 0.05/m reaches optical depth 1
+// within ~20 m of it, and the cloud is optically thick everywhere inside. The coverage remap ramps the density
+// up over hundreds of metres instead, which made clouds read as uniformly lit cotton wool: soft edges, and a
+// light march that saw too little optical depth to shade the flanks away from the sun. Scaling the remapped
+// density before saturating keeps where clouds are (the coverage calibration only depends on density > 0) and
+// fixes how they look; the view march, the light march, the near pass and the shadow map all apply it.
+float Contrast(float density)
+{
+    return saturate(density * DensityContrast);
+}
+
 // ---- Phase functions ---------------------------------------------------------------------------------
 float HenyeyGreenstein(float mu, float g)
 {
@@ -468,7 +481,7 @@ float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t)
             if (i > 1.5)
                 wq = Coverage(pq, hnq, l);
             // The warped position moves with the sample (no new curl lookup: optical depth is smooth).
-            od += ShapeDensity(float3(q.x + offset.x, hq, q.z + offset.z), hnq, wq, l, 3.0) * (dist - previous);
+            od += Contrast(ShapeDensity(float3(q.x + offset.x, hq, q.z + offset.z), hnq, wq, l, 3.0)) * (dist - previous);
         }
         previous = dist;
         dist *= growth;
@@ -478,7 +491,7 @@ float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t)
     float hf = AltitudeAt(pf);
     float hnf = (hf - l.Geom.x) * l.Geom.z;
     if (hnf >= 0.0 && hnf <= 1.0)
-        od += ShapeDensity(float3(q.x + off.x, hf, q.z + off.z), hnf, Coverage(pf, hnf, l), l, 3.0) * 1500.0;
+        od += Contrast(ShapeDensity(float3(q.x + off.x, hf, q.z + off.z), hnf, Coverage(pf, hnf, l), l, 3.0)) * 1500.0;
     return od * l.Geom.w;
 }
 
@@ -609,6 +622,7 @@ MarchOut PS_MarchLayer(VSOut i)
                 stepScale = 1.0;
                 if (detailFade > 0.0)
                     base = Erode(base, q, hn, l, detailFade);
+                base = Contrast(base);
                 float sigma = base * l.Geom.w;
                 if (sigma > 1e-6)
                 {
@@ -877,7 +891,7 @@ float4 MarchSegment(float3 rd, float tEnd, float jitter)
                     float base = ShapeDensity(q, hn, w, l, 0.0);
                     if (base > 0.0)
                     {
-                        float sigma = Erode(base, q, hn, l, 1.0) * l.Geom.w;
+                        float sigma = Contrast(Erode(base, q, hn, l, 1.0)) * l.Geom.w;
                         float tauL = -log(max(CloudShadow(p), 1e-4));
                         float ms = phase.x * exp(-tauL) + phase.y * exp(-OctaveParams.y * tauL)
                                  + phase.z * exp(-OctaveParams.y * OctaveParams.y * tauL);
@@ -893,6 +907,46 @@ float4 MarchSegment(float3 rd, float tEnd, float jitter)
         }
     }
     return float4(L, T);
+}
+
+// ---- Environment (image-based lighting) ----------------------------------------------------------------
+// The clouds around the camera in every direction, into an octahedral map with the IBL's parameterisation
+// (Lighting.fxh OctEncode; render-space y is the pole). EnvironmentLighting composites it over the clear sky
+// before GGX prefiltering, so glossy paint, glass and water reflect the clouds instead of a cloudless sky.
+// Coarse on purpose (NearParams.x steps per layer, sun visibility from the cloud shadow map): every texel is
+// a degree or more and the prefilter blurs it further.
+float4 EnvParams;   // x: longest ray, m
+
+float3 EnvOctDecode(float2 uv)
+{
+    float2 p = uv * 2.0 - 1.0;
+    float y = 1.0 - abs(p.x) - abs(p.y);
+    if (y < 0.0)
+        p = (1.0 - abs(p.yx)) * float2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(float3(p.x, y, p.y));
+}
+
+float4 PS_CloudEnvironment(VSOut i) : COLOR0
+{
+    float3 d = EnvOctDecode(i.Uv);
+    float tEnd = EnvParams.x;
+    if (CameraAltitude > GroundAltitude)
+    {
+        float2 g = SphereRoots(d.y * (EarthRadius + CameraAltitude), CameraAltitude, GroundAltitude);
+        if (g.x <= g.y && g.x > 0.0)
+            tEnd = min(tEnd, g.x);
+    }
+    float4 s = MarchSegment(d, tEnd, 0.5);
+    return float4(s.rgb * LightParams.w, s.a);
+}
+
+technique CloudEnvironment
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_CloudEnvironment();
+    }
 }
 
 // Half resolution (reconstruction grid): the near segment of this texel as a medium (S, σ̄).
@@ -1078,7 +1132,7 @@ float4 PS_Shadow(VSOut i) : COLOR0
             float hn = (h - l.Geom.x) * l.Geom.z;
             if (hn >= 0.0 && hn <= 1.0)
             {
-                float sigma = ShapeDensity(CloudPosition(p, h, hn, l), hn, Coverage(p, hn, l), l, 2.5) * l.Geom.w;
+                float sigma = Contrast(ShapeDensity(CloudPosition(p, h, hn, l), hn, Coverage(p, hn, l), l, 2.5)) * l.Geom.w;
                 if (sigma > 1e-6)
                 {
                     front = min(front, t - 0.5 * ds);

@@ -113,6 +113,9 @@ public enum BuildingKind : byte
     Parking,
     Roof,
     JetBridge,
+
+    /// <summary>Floodlight mast or its lamp head (generated, not from OSM).</summary>
+    Mast,
 }
 
 /// <summary>An extruded building footprint (OSM <c>building=*</c>): outer ring on the plan, base and top heights above the ground.</summary>

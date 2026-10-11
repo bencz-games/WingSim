@@ -139,6 +139,12 @@ public sealed record MaterialDescription
     public Vector3 EmissiveFactor { get; init; }
     public float NormalScale { get; init; } = 1f;
     public float OcclusionStrength { get; init; } = 1f;
+
+    /// <summary>Clear-coat strength (KHR_materials_clearcoat, or the paint family default, see GltfMaterialReader).</summary>
+    public float ClearCoatFactor { get; init; }
+
+    /// <summary>Clear-coat perceptual roughness.</summary>
+    public float ClearCoatRoughness { get; init; } = 0.03f;
     public MaterialAlphaMode AlphaMode { get; init; }
     public float AlphaCutoff { get; init; } = 0.5f;
     public bool DoubleSided { get; init; }
@@ -194,6 +200,9 @@ public static class GltfMaterialReader
         var normal = m.FindChannel("Normal");
         var occlusion = m.FindChannel("Occlusion");
         var emissive = m.FindChannel("Emissive");
+        var coat = m.FindChannel("ClearCoat");
+        var coatRoughness = m.FindChannel("ClearCoatRoughness");
+        var (familyCoat, familyCoatRoughness) = PaintCoat(m);
 
         // SharpGLTF folds KHR_materials_emissive_strength into the "EmissiveStrength" factor (1 when absent).
         var emissiveColor = emissive?.Color ?? Vector4.Zero;
@@ -208,6 +217,8 @@ public static class GltfMaterialReader
             EmissiveFactor = new Vector3(emissiveColor.X, emissiveColor.Y, emissiveColor.Z) * emissiveStrength,
             NormalScale = Factor(normal, "NormalScale", 1f),
             OcclusionStrength = Factor(occlusion, "OcclusionStrength", 1f),
+            ClearCoatFactor = coat is not null ? Factor(coat, "ClearCoatFactor", 0f) : familyCoat,
+            ClearCoatRoughness = coatRoughness is not null ? Factor(coatRoughness, "RoughnessFactor", 0f) : familyCoatRoughness,
             AlphaMode = m.Alpha switch
             {
                 AlphaMode.MASK => MaterialAlphaMode.Mask,
@@ -222,6 +233,29 @@ public static class GltfMaterialReader
             OcclusionTexture = Slot(occlusion, TextureKind.Linear),
             EmissiveTexture = Slot(emissive, TextureKind.SrgbColor),
             LightKey = LightKeyOf(m),
+        };
+    }
+
+    /// <summary>
+    /// Clear coat of WingSim's paint families (glTF extras <c>wingsim_family</c>) when the asset has no
+    /// KHR_materials_clearcoat: aircraft paint is a pigmented base under a polyurethane clear coat (or a
+    /// glossy topcoat that behaves like one). Gloss liveries get a full, smooth coat; satin a half-strength,
+    /// rougher one, which is also the default for unclassified exterior "paint" (often semi-gloss military
+    /// finishes). Other families have none.
+    /// </summary>
+    public static (float Factor, float Roughness) PaintCoat(Material m)
+    {
+        string? family = m.Extras is System.Text.Json.Nodes.JsonObject extras
+                         && extras.TryGetPropertyValue("wingsim_family", out var node)
+                         && node is System.Text.Json.Nodes.JsonValue value
+                         && value.TryGetValue(out string? f)
+            ? f
+            : null;
+        return family switch
+        {
+            "paint_gloss" => (1f, 0.03f),
+            "paint_satin" or "paint" => (0.5f, 0.15f),
+            _ => (0f, 0.03f),
         };
     }
 

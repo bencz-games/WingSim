@@ -81,6 +81,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private bool _paused, _showHud = true;
     private int _frames;
     private double _fps, _frameMs;
+    private readonly Stopwatch _updateTimer = new();
+    private TemporalStability? _stability; // --dump-frames: frame-to-frame change of the output
+    private double _terrainPixelsPerCell = 6; // GraphicsPresets.TerrainPixelsPerCell of the current preset
+    private double _updateMs, _benchUpdateMs, _benchDrawMs; // capture runs: CPU time of Update and of the frame render
     private readonly Stopwatch _benchTimer = new();
     private int _benchFrames;
 
@@ -222,7 +226,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
     protected override void Update(GameTime gameTime)
     {
-        double dt = _options.DumpFramesPath is null ? gameTime.ElapsedGameTime.TotalSeconds : CaptureStep;
+        _updateTimer.Restart();
+        double dt = FrameStep(gameTime);
         var keyboard = Keyboard.GetState();
         _input.Update(keyboard, _options.Automation ? -1 : _settings.Controls.Joystick);
 
@@ -288,6 +293,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         }
         ResetDeviceBindings(); // after every GPU-touching step of the update (uploads, installs, cloud maps)
         base.Update(gameTime);
+        _updateMs = _updateTimer.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>Simulator hot keys and the flight controls, through the user's bindings.</summary>
@@ -463,7 +469,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     protected override void Draw(GameTime gameTime)
     {
         _frameTimer.Restart();
-        float dt = _options.DumpFramesPath is null ? (float)gameTime.ElapsedGameTime.TotalSeconds : (float)CaptureStep;
+        float dt = (float)FrameStep(gameTime);
         bool menuVisible = _menus.Visible;
 
         if (_mode != Mode.Loading)
@@ -536,12 +542,27 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
         base.Draw(gameTime);
 
-        if (_options.DumpFramesPath is { } dumpDir)
+        // No frames while the terrain streams in: saving a PNG per frame slowed the loop to ~1 fps, which starved
+        // the per-frame mesh uploads, so dump runs never got past the coarsest tiles (and recorded no real scene).
+        if (_options.DumpFramesPath is { } dumpDir && !TerrainSettling())
             SaveScreenshot(Path.Combine(dumpDir, string.Create(CultureInfo.InvariantCulture, $"frame_{_frames:000}.png")));
         if (_options.UiScreenshot is not null)
             UpdateUiScreenshot();
         else
             UpdateCapture();
+    }
+
+    /// <summary>
+    /// Time step of this frame. Capture runs (<c>--screenshot</c>, <c>--dump-frames</c>) advance a fixed 1/60 s per
+    /// frame, and nothing at all while the terrain is still streaming in: the time of day, the cloud field, the
+    /// weather and the exposure adaptation must not depend on how long the settle took (a 388 s settle on a loaded
+    /// machine drifted the clouds and left the exposure adapted to the half-loaded view, washing the shot out).
+    /// </summary>
+    private double FrameStep(GameTime gameTime)
+    {
+        if (!_options.Capture)
+            return gameTime.ElapsedGameTime.TotalSeconds;
+        return TerrainSettling() ? 0 : CaptureStep;
     }
 
     /// <summary>Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).</summary>
@@ -556,6 +577,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         {
             if (_frames == 0)
             {
+                // The held frames metered a half-loaded scene: the counted frames start from a fresh exposure and
+                // TAA history.
+                _frame.SnapExposure();
+                _frame.InvalidateHistory();
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Terrain settled after {_terrainWait.Elapsed.TotalSeconds:0.0} s: {globe.Meshes.ResidentCount} meshes, finest level {globe.FinestLevelDrawn}"));
                 _frameStats = new double[_options.ScreenshotFrames, 4];
@@ -574,17 +599,21 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         else if (_frames > _options.ScreenshotFrames / 2)
         {
             _benchFrames++;
+            _benchUpdateMs += _updateMs;
+            _benchDrawMs += _frameMs;
         }
 
         if (++_frames >= _options.ScreenshotFrames)
         {
             if (_benchFrames > 0)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms"));
+                    $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms (CPU: update {_benchUpdateMs / _benchFrames:0.00} ms, scene render {_benchDrawMs / _benchFrames:0.00} ms)"));
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
             if (_frame.Profiler is { } gpu)
                 Console.WriteLine(gpu.Report());
+            if (_stability is { } stability)
+                Console.WriteLine(stability.ToString());
             Console.WriteLine(WeatherReport());
             if (_gameWorld.Globe is { } terrainStats) // W1
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
@@ -599,6 +628,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 SaveScreenshot(path);
                 if (_colorChecker is not null)
                     ColorCheckerAnalysis(path, (float)CaptureStep);
+                if (_options.CheckHaze)
+                    CheckHazeVeil();
             }
             Exit();
         }
@@ -607,17 +638,23 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     /// <inheritdoc />
     public void DrawOpaque(RenderContext ctx)
     {
+        var profiler = _frame.Profiler;
         _pavement!.Wetness = RunwayWetness();
+        float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
+        _pavement.Floodlights = brightness > 0 ? 1 : 0; // apron floodlights: switched with the aerodrome lighting
+        profiler?.Begin(GpuSection.Pavement);
         _scenery!.DrawPavement(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
+        profiler?.End(GpuSection.Pavement);
         _gameWorld.DrawTerrain(ctx);
         _scenery.DrawBuildings(ctx);
+        profiler?.Begin(GpuSection.Aircraft);
         if (_instance is not null)
             _modelRenderer.DrawOpaque(_instance, _modelToRender);
         _colorChecker?.Draw(_modelRenderer, ctx);
+        profiler?.End(GpuSection.Aircraft);
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
         // depth; this binds the colour target alone) and before the clouds, which dim them.
-        float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
         _scenery.DrawLights(ctx, _frame.Targets, brightness);
     }
 
@@ -724,7 +761,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         var t = _hud.Text;
         t.Append(CultureInfo.InvariantCulture,
-            $"WingSim - {_aircraft!.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms");
+            $"WingSim - {_aircraft!.Package.Manifest.Name}   {_fps:0} fps{(_graphics.SynchronizeWithVerticalRetrace ? " (VSync cap)" : "")}  cpu {_frameMs:0.0} ms");
         AppendGpuTiming(t);
         t.Append(CultureInfo.InvariantCulture, $"  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         var local = _utc + FlightSetup.UtcOffsetAt(_setup.Airport, _utc);
@@ -752,6 +789,26 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         t.Append(CultureInfo.InvariantCulture, $"  gpu {gpu.Last(GpuSection.Frame):0.0} ms (AA {aa:0.00})");
     }
 
+    /// <summary><c>--check-haze</c>: compares the near surfaces above and below eye level (see <see cref="HazeVeilCheck"/>).</summary>
+    private void CheckHazeVeil()
+    {
+        int w = OutputWidth, h = OutputHeight;
+        var depthTarget = _frame.Targets.LinearDepth;
+        if (depthTarget.Width != w || depthTarget.Height != h)
+            throw new InvalidOperationException("--check-haze needs render scale 1.");
+        var pixels = new Color[w * h];
+        if (_offscreen is { } target)
+            target.GetData(pixels);
+        else
+            GraphicsDevice.GetBackBufferData(pixels);
+        var depth = new float[w * h];
+        depthTarget.GetData(depth);
+        var result = HazeVeilCheck.Analyze(pixels, depth, w, h, HazeVeilCheck.HorizonRow(_render, h));
+        Console.WriteLine($"Haze check {(result.Passed ? "PASSED" : "FAILED")}: {result.Message}");
+        if (!result.Passed)
+            System.Environment.ExitCode = 3;
+    }
+
     private void SaveScreenshot(string path)
     {
         int w = OutputWidth, h = OutputHeight;
@@ -763,6 +820,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         // The back buffer's alpha carries post-processing data (anti-aliasing luma), not coverage: save opaque.
         for (int i = 0; i < pixels.Length; i++)
             pixels[i].A = 255;
+        // --dump-frames: flicker metric over the last two thirds of the run (TAA has converged by then).
+        if (_options.DumpFramesPath is not null && _frames >= _options.ScreenshotFrames / 3)
+            (_stability ??= new TemporalStability()).Add(pixels);
         using var texture = new Texture2D(GraphicsDevice, w, h);
         texture.SetData(pixels);
         var full = Path.GetFullPath(path);

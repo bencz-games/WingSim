@@ -30,8 +30,8 @@
       "crownSlopePct": 1.0,
       "roughnessIri": 3.5,
       "endSettings": {
-        "06": { "markings": "visual", "approach": "none", "papiUnits": 0, "glidePathDeg": 4.0 },
-        "24": { "markings": "visual", "approach": "none", "papiUnits": 0 }
+        "06": { "markings": "visual", "approach": "none", "papiUnits": 0, "glidePathDeg": 4.0, "takeoff": false },
+        "24": { "markings": "visual", "approach": "none", "papiUnits": 0, "landing": false }
       }
     }
   ]

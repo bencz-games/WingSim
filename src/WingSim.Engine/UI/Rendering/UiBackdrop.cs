@@ -14,7 +14,7 @@ public sealed class UiBackdrop : IDisposable
     private readonly GraphicsDevice _device;
     private readonly Effect _blur;
     private readonly FullScreenTriangle _triangle;
-    private readonly EffectParameter _source, _texel, _offset;
+    private readonly EffectParameter? _source, _texel, _offset;
     private readonly EffectTechnique _down, _up, _copy;
     private RenderTarget2D? _scene, _half, _quarter, _eighth, _result;
 
@@ -73,9 +73,9 @@ public sealed class UiBackdrop : IDisposable
     {
         _device.SetRenderTarget(target);
         _blur.CurrentTechnique = technique;
-        _source.SetValue(source);
-        _texel.SetValue(new Vector2(1f / source.Width, 1f / source.Height));
-        _offset.SetValue(offset);
+        _source?.SetValue(source);
+        _texel?.SetValue(new Vector2(1f / source.Width, 1f / source.Height));
+        _offset?.SetValue(offset);
         _device.SamplerStates[0] = SamplerState.LinearClamp;
         _triangle.Draw(_blur);
     }

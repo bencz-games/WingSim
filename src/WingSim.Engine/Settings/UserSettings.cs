@@ -69,6 +69,9 @@ public enum DistanceUnit
 
 public sealed class GraphicsSettings
 {
+    /// <summary>The preset the quality fields below came from (<see cref="GraphicsPresets"/>); Custom after a manual change.</summary>
+    public QualityPreset Preset { get; set; } = QualityPreset.High;
+
     public AntiAliasingMode AntiAliasing { get; set; } = AntiAliasingMode.Taa;
 
     /// <summary>Scene resolution relative to the window, 0.5–2.</summary>
@@ -76,6 +79,11 @@ public sealed class GraphicsSettings
 
     public CloudQuality CloudQuality { get; set; } = CloudQuality.High;
     public ShadowQuality ShadowQuality { get; set; } = ShadowQuality.High;
+
+    /// <summary>Screen-space ambient occlusion (GTAO).</summary>
+    public bool AmbientOcclusion { get; set; } = true;
+
+    public TerrainDetail TerrainDetail { get; set; } = TerrainDetail.High;
     public bool VSync { get; set; } = true;
     public WindowMode WindowMode { get; set; } = WindowMode.Windowed;
 

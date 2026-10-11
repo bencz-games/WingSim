@@ -328,7 +328,7 @@ sampler AoSampler : register(s10) = sampler_state
     AddressU = Clamp; AddressV = Clamp;
 };
 float4 AoParams;   // xy: AO map size, zw: 1 / size
-float AoEnabled;
+float AoEnabled;   // 1: GTAO in x and pre-pass depth in y; 0.25: depth only (AO off); 0: no map
 
 // Joint-bilateral upsampling: the four nearest half-res texels, bilinear weights damped by how far
 // their depth is from this pixel's, so AO does not bleed across silhouettes.
@@ -416,6 +416,9 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
 }
 
 // ---- Surface shading -------------------------------------------------------------------------------
+// Sun visibility (shadow maps × cloud shadow) of the last ShadeSurface call, for layers shaded on top of it
+// (Model.fx clear coat) without evaluating the soft shadow filter twice.
+static float SurfaceSunVisibility = 1.0;
 float LightingDebug;   // 0 off, 1 ambient occlusion, 2 direct-light visibility, 3 environment only, 4 aerial perspective
 
 struct SurfaceLighting
@@ -469,6 +472,7 @@ void ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughness, float
     if (nlLight > 0.0)
         visibility = LightVisibility(s.Position, s.GeometricNormal, nlLight, s.ViewDepth, uv * LightScreenSize);
     float cloud = CloudShadow(s.Position);
+    SurfaceSunVisibility = visibility * cloud;
     diffuse = 0;
     specular = 0;
     AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, diffuse, specular);

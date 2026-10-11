@@ -14,7 +14,8 @@ public sealed class HdrResampler : IDisposable
     private readonly GraphicsDevice _device;
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
-    private readonly EffectParameter _source, _sourceSize, _axis, _kernel;
+    private readonly EffectParameter? _source, _sourceSize, _axis, _kernel;
+    private readonly EffectTechnique _down, _up;
     private RenderTarget2D? _horizontal, _output;
 
     public HdrResampler(GraphicsDevice device, FullScreenTriangle triangle, Effect resampleEffect)
@@ -27,6 +28,8 @@ public sealed class HdrResampler : IDisposable
         _sourceSize = p["SourceSize"];
         _axis = p["Axis"];
         _kernel = p["KernelParams"];
+        _down = resampleEffect.Techniques["Resample"];
+        _up = resampleEffect.Techniques["Upsample"];
     }
 
     /// <summary>Resamples <paramref name="source"/> to <paramref name="width"/>×<paramref name="height"/> and returns the result.</summary>
@@ -50,10 +53,11 @@ public sealed class HdrResampler : IDisposable
         // interpolates with the sharper Catmull-Rom.
         bool down = scale > 1.0001f;
         _device.SetRenderTarget(target);
-        _source.SetValue(source);
-        _sourceSize.SetValue(new Vector4(1f / source.Width, 1f / source.Height, source.Width, source.Height));
-        _axis.SetValue(axis);
-        _kernel.SetValue(down ? new Vector4(MathF.Min(scale, 2f), 1f / 3f, 1f / 3f, 0f) : new Vector4(1f, 0f, 0.5f, 0f));
+        _source?.SetValue(source);
+        _sourceSize?.SetValue(new Vector4(1f / source.Width, 1f / source.Height, source.Width, source.Height));
+        _axis?.SetValue(axis);
+        _kernel?.SetValue(down ? new Vector4(MathF.Min(scale, 2f), 1f / 3f, 1f / 3f, 0f) : new Vector4(1f, 0f, 0.5f, 0f));
+        _effect.CurrentTechnique = down ? _down : _up;
         _triangle.Draw(_effect);
     }
 

@@ -423,18 +423,62 @@ genérico) conferem layout e luzes de SBGR, SBSP, KJFK, EGLL, SBRJ, LOWI e da pi
 imagens: orientação e comprimento das pistas, rede de taxiways, posição dos terminais (SBGR: terminais ao
 norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quarteirões).
 
+### Chão do aeroporto: correções de outubro de 2026 (`w3-ground-before/after-*.jpg`)
+
+- **Estilhaços cinza nas bordas** tinham duas causas. (1) Faixas de taxiway com extensão quadrada (meia
+  largura) nas pontas de junção e esquadria até 2× nas curvas fechadas saíam pela borda da outra taxiway
+  quando o ângulo era oblíquo: agora as pontas de junção têm calota redonda e as curvas > 30° junta redonda,
+  então cada faixa é exatamente o buffer da sua linha central (teste: todo triângulo de faixa dentro do
+  buffer e todo triângulo de pátio dentro do polígono; o SBGR real com o OSM em cache dá 0 triângulos fora).
+  (2) O relevo furava o pavimento: a malha do terreno (mais grossa) liga o pavimento aplainado ao anel de
+  transição e passa por cima dos acostamentos, e o Terrain.fx só descartava o terreno 3 m para dentro da
+  borda. Também as costuras internas entre peças (pista/acostamento, faixa sobre pátio) contavam como borda
+  no mapa de distância, deixando o terreno vivo (cor de "verge" cinza) ao longo delas. Agora o contorno usa só
+  arestas sem pavimento do lado de fora (`AirportGroundMap.OutlineEdges`), e dentro do contorno o terreno é
+  empurrado até 1 % da distância para trás na profundidade, de modo que o pavimento ganha o teste. Os 3 m de
+  tolerância do descarte continuam porque ilhas de grama mais finas que o texel (5 m) abriam buracos.
+- **Listras de corte**: eram ±5 % de albedo em faixas de 6 m, iguais de qualquer ângulo. Agora são passadas
+  de 5 m de cortador, ±3 % no máximo, com o sinal trocando com a direção de visada ao longo da pista, sumindo
+  olhando de través e mais fortes olhando a favor do sol (o efeito real de brilho das folhas deitadas).
+- **Retângulos escuros na pista**: eram intencionais (remendos de asfalto novo em 8 % das células de
+  40 × 9 m, 28 % mais escuros, e tons de faixa de pavimentação de ±5 %). Ficaram 4 % das células, 14 % mais
+  escuros, e ±2,5 % nas faixas, que também apareciam como retângulos onde uma peça (marca de espera,
+  conector) tem coordenadas (s, t) próprias.
+- **Prédios**: fachadas com textura procedural e PBR por classe (`BuildingMaterials`): terminais com
+  faixas de vidro escuro e liso entre painéis claros, montantes a cada 1,5 m e janelas acesas à noite
+  (≈ 40 cd/m²); hangares com chapa trapezoidal (mapa de normais a cada 0,25 m); galpões com faixa de
+  janelas altas; residências com janelas por pavimento; concreto com juntas. Os telhados usam o
+  `roof:colour` do OSM (paleta mais próxima) ou o telhado típico da classe (membrana branca nos terminais,
+  metal nos hangares, cerâmica nas casas). A malha leva coordenadas em metros (u ao longo do perímetro,
+  v = −altura), então os pavimentos ficam nivelados em volta do prédio.
+
 ### Limitações conhecidas
 
 - O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,
   o aplainamento e a física já são reais.
-- Ao carregar um aeroporto completo, as malhas de terreno são todas refeitas em segundo plano (a geração
-  do cache muda); refazer só as da região exigiria uma versão por região no `TerrainMeshCache`.
+- Ao carregar um aeroporto completo só as malhas de terreno dos tiles que tocam a caixa do aeroporto são
+  refeitas (`TerrainTileCache.IsCurrent`: a geração do cache vem com a caixa invalidada; as últimas 64
+  caixas são lembradas, malhas mais antigas são refeitas por segurança). Os tiles grossos (nível mínimo)
+  da região ainda são recarregados de forma síncrona na thread principal.
 - No globo, as pistas sem pavimento recebem um só tom (grama seca): o Terrain.fx está no limite de
   constantes do ps_3_0; o terreno plano distingue grama de cascalho/terra.
 - ILS só é conhecido onde o OurAirports lista frequências; nos demais a regra de plausibilidade pode
   errar (ex.: SBSP 35L recebe MALSR).
-- Sem marcação de pátio do OSM além das linhas de taxilane/lead-in; sem holofotes de pátio.
-- O cache do OSM não expira (apague `osm/<ICAO>.json` para atualizar).
+- Pátio: além de taxilanes e lead-ins do OSM, cada `parking_position` com `ref` num pátio mapeado recebe
+  linha de parada (6 m) e o número do stand pintado (fonte de traço, caracteres de 2,4 m, traço 0,3 m, 9 m
+  antes da parada); stands mapeados só como nó ganham um lead-in de 50 m. Iluminação de pátio
+  (`ApronFloodlighting`): mastros de 25 m a ≈ 75 m, 200 klm cada, distribuição "batwing" com corte total
+  a 70°: 20–35 lux nos stands (Anexo 14: 20 lux médios, uniformidade ≤ 4), iluminância por vértice no
+  Pavement.fx, mastros como geometria e anéis de lâmpadas como luzes. Só o pavimento recebe essa luz:
+  aeronaves, prédios e grama ao lado do pátio continuam escuros, e a exposição automática mede o céu
+  noturno e estoura o pátio (`w3-sbgr-night-apron.jpg` usa `--exposure 3.6`, a de um fotômetro de
+  incidência no pátio).
+- Cache do OSM: extratos com mais de 30 dias são usados na hora e baixados de novo em segundo plano
+  (`OverpassClient.RefreshIfStale`); a próxima carga do aeroporto usa o novo.
+- Rumos de pista no menu: magnéticos pelo WMM2025 (`WorldMagneticModel`, testado contra os valores de
+  teste da NOAA) na data da sessão; o rumo verdadeiro aparece como texto secundário. Pistas de mão única
+  (pacote: `"takeoff": false`/`"landing": false`): Lukla decola pela 24 por padrão, e a largada em
+  aproximação vai para a 06.
 
 ## 8. Imagem de satélite, uso do solo, água e luzes noturnas (workstream W2)
 

@@ -40,6 +40,12 @@ public sealed class SurfacePiece
     /// <summary>Taxiway cross-line flags (bit 0 at s = 0, bit 1 at s = Length).</summary>
     public int Flags { get; init; }
 
+    /// <summary>
+    /// For strips: the centre line they buffer (densified); the strip with its round caps and joins is exactly
+    /// the set of points within <see cref="HalfWidth"/> of it. Null for other pieces.
+    /// </summary>
+    public PlanPoint[]? Centreline { get; init; }
+
     /// <summary>First index of this piece's triangles in <see cref="PavementGeometry.Indices"/>.</summary>
     public int FirstIndex { get; internal set; }
 
@@ -65,7 +71,9 @@ public readonly record struct HoldingBar(PlanPoint Position, double HeadingAwayF
 /// junctions (an arc tangent to both edges between every pair of adjacent branches, runways included);</item>
 /// <item>OSM aprons (polygons with holes, ear-clipped, refined to ≤ 50 m edges), with taxilanes and stand
 /// lead-in lines painted on them as narrow strips;</item>
-/// <item>runway-holding position markings at the OSM holding positions.</item>
+/// <item>runway-holding position markings at the OSM holding positions;</item>
+/// <item>stand markings at the OSM parking positions on mapped aprons: stop line, stand identification
+/// and, where OSM maps the stand as a node only, a lead-in line.</item>
 /// </list>
 /// A uniform grid (32 m cells) over the triangles answers "which surface is here" in O(1) for physics.
 /// </summary>
@@ -157,6 +165,7 @@ public sealed class PavementGeometry
             g.AddApron(apron, index);
         g.AddTaxiwayPaths(layout, features.Taxiways, aprons);
         g.AddHoldingPositions(layout, features);
+        g.AddStandMarkings(features, aprons);
         g.Finish();
         return g;
     }
@@ -584,8 +593,12 @@ public sealed class PavementGeometry
     }
 
     /// <summary>
-    /// Strip along a polyline: s = distance along it from the first point, t = ±<paramref name="hw"/>; the
-    /// ends may be extended (junction ends, so the strips of meeting taxiways overlap without notches).
+    /// Strip along a polyline: s = distance along it from the first point, t = ±<paramref name="hw"/>. Junction
+    /// ends (<paramref name="extendStart"/>, <paramref name="extendEnd"/> &gt; 0) get a round cap of radius
+    /// <paramref name="hw"/> and sharp bends (&gt; 30°, at junction nodes RoundCorners leaves alone) a round join, so
+    /// the strip is exactly the buffer of its centre line. A square extension or a long miter stuck out of the
+    /// other taxiway's edge as a grey shard into the grass wherever branches met at an angle; a disc of radius
+    /// hw centred on another taxiway's centre line stays inside it whenever that taxiway is at least as wide.
     /// </summary>
     private void AddStrip(PlanPoint[] pts, double hw, double extendStart, double extendEnd, PavementKind kind, PavementMaterial material,
         int layer, int owner, double cross)
@@ -603,10 +616,11 @@ public sealed class PavementGeometry
         int piece = BeginPiece(new SurfacePiece
         {
             Kind = kind, Material = material, Layer = layer, Owner = owner, Length = (float)length, HalfWidth = (float)hw, Param = -1,
-            Flags = cross > 0 ? 2 : 0,
+            Flags = cross > 0 ? 2 : 0, Centreline = dense,
         });
         int baseIndex = _vertices.Count;
         int rows = 0;
+        var discs = new List<(PlanPoint Centre, PlanPoint Dir, double S, bool HalfBack, bool HalfForward)>();
         void Row(PlanPoint p, PlanPoint dir, double sv, double miter)
         {
             var right = new PlanPoint(dir.North, -dir.East);
@@ -617,27 +631,69 @@ public sealed class PavementGeometry
         }
         var first = Unit(dense[1] - dense[0]);
         if (extendStart > 0)
-            Row(dense[0] - first * extendStart, first, -extendStart, 1);
+            discs.Add((dense[0], first, 0, true, false));
+        var breaks = new List<int>(); // rows after which the quad strip is interrupted (sharp bends)
         for (int i = 0; i < n; i++)
         {
             var din = i > 0 ? Unit(dense[i] - dense[i - 1]) : Unit(dense[1] - dense[0]);
             var dout = i < n - 1 ? Unit(dense[i + 1] - dense[i]) : din;
+            if (PlanPoint.Dot(din, dout) < SharpBendCos)
+            {
+                // Sharp bend: end the incoming run square, start the outgoing one square, round join between.
+                Row(dense[i], din, s[i], 1);
+                breaks.Add(rows - 1);
+                Row(dense[i], dout, s[i], 1);
+                discs.Add((dense[i], dout, s[i], false, false));
+                continue;
+            }
             var tangent = Unit(din + dout);
             if (tangent.Length < 0.5)
                 tangent = dout;
-            double miter = Math.Min(2, 1 / Math.Max(0.5, PlanPoint.Dot(tangent, dout)));
+            double miter = 1 / Math.Max(SharpBendCos, PlanPoint.Dot(tangent, dout));
             Row(dense[i], tangent, s[i], miter);
         }
         var last = Unit(dense[^1] - dense[^2]);
         if (extendEnd > 0)
-            Row(dense[^1] + last * extendEnd, last, length + extendEnd, 1);
+            discs.Add((dense[^1], last, length, false, true));
         for (int r = 0; r < rows - 1; r++)
         {
+            if (breaks.Contains(r))
+                continue;
             int a = baseIndex + 2 * r;
             AddTriangle(a, a + 2, a + 3, piece);
             AddTriangle(a, a + 3, a + 1, piece);
         }
+        foreach (var (centre, dir, sv, halfBack, halfForward) in discs)
+            AddDisc(centre, dir, sv, hw, halfBack, halfForward, piece);
         EndPiece(piece);
+    }
+
+    /// <summary>Cosine of the bend above which a strip gets a round join instead of a miter (30°).</summary>
+    private static readonly double SharpBendCos = Math.Cos(30 * Math.PI / 180);
+
+    /// <summary>
+    /// A disc (or the half behind/ahead of <paramref name="dir"/>) of radius <paramref name="r"/> as a triangle fan,
+    /// with the strip's (s, t) coordinates so markings continue across it.
+    /// </summary>
+    private void AddDisc(PlanPoint centre, PlanPoint dir, double s0, double r, bool halfBack, bool halfForward, int piece)
+    {
+        const int Segments = 16;
+        var right = new PlanPoint(dir.North, -dir.East);
+        float heading = (float)Math.Atan2(dir.East, dir.North);
+        int c = _vertices.Count;
+        _vertices.Add(new SurfaceVertex(centre, (float)s0, 0, heading));
+        // φ measured from +dir towards +right: a full disc, the half behind (cos φ ≤ 0) or the half ahead.
+        double from = halfBack ? Math.PI / 2 : halfForward ? -Math.PI / 2 : 0;
+        double sweep = halfBack || halfForward ? Math.PI : 2 * Math.PI;
+        int count = halfBack || halfForward ? Segments / 2 : Segments;
+        for (int k = 0; k <= count; k++)
+        {
+            double phi = from + sweep * k / count;
+            double along = Math.Cos(phi) * r, across = Math.Sin(phi) * r;
+            _vertices.Add(new SurfaceVertex(centre + dir * along + right * across, (float)(s0 + along), (float)across, heading));
+        }
+        for (int k = 0; k < count; k++)
+            AddTriangle(c, c + 1 + k, c + 2 + k, piece);
     }
 
     private static PlanPoint Unit(PlanPoint d)
@@ -783,6 +839,85 @@ public sealed class PavementGeometry
                 return true;
         }
         return false;
+    }
+
+    // ---- Stand markings ------------------------------------------------------------------------------------
+
+    /// <summary>Stop line length across the lead-in, m (Annex 14 5.2.13: across the lead-in, ≥ 6 m for nose-wheel stops; 3 m each side).</summary>
+    public const double StopLineHalfLength = 3;
+
+    /// <summary>Stand identification: character height and the distance of the text from the stop line, m.</summary>
+    public const double StandTextHeight = 2.4, StandTextSetback = 9;
+
+    /// <summary>Length of a lead-in line drawn for stands OSM maps as a node only, m.</summary>
+    public const double SynthesisedLeadIn = 50;
+
+    /// <summary>
+    /// Stand markings (ICAO Annex 14 Vol I 5.2.13; Aerodrome Design Manual Part 4) at every OSM parking position
+    /// with a reference on a mapped apron: a yellow stop line across the lead-in at the nose-wheel stop, the stand
+    /// identification painted on the lead-in short of it (read by the pilot taxiing in), and a lead-in line where
+    /// OSM gives the stand as a node without one. Strokes are 0.3 m wide (two painted 0.15 m lines side by side).
+    /// </summary>
+    private void AddStandMarkings(AirportFeatures features, IReadOnlyList<ApronArea> aprons)
+    {
+        if (aprons.Count == 0)
+            return;
+        var leadInEnds = features.Taxiways.Where(t => t.Kind == TaxiwayPathKind.LeadIn && t.Points.Length >= 2)
+            .SelectMany(t => new[] { t.Points[0], t.Points[^1] }).ToList();
+        int index = 0;
+        foreach (var s in features.Stands)
+        {
+            index++;
+            if (s.Kind != StandKind.ParkingPosition)
+                continue;
+            var material = MaterialUnder(aprons, s.Position);
+            if (material is not { } m || !m.IsPaved())
+                continue;
+            var fwd = PlanPoint.FromHeading(s.Heading);
+            var right = PlanPoint.RightOf(s.Heading);
+            Stroke(s.Position - right * StopLineHalfLength, s.Position + right * StopLineHalfLength, m, index);
+            if (!leadInEnds.Any(e => PlanPoint.Distance(e, s.Position) < 6))
+                AddStrip([s.Position - fwd * SynthesisedLeadIn, s.Position], 0.25, 0, 0, PavementKind.Taxiway, m, LayerLine + 1, index, 0);
+            var text = s.Ref.Trim().ToUpperInvariant();
+            if (text.Length is > 0 and <= 5)
+                AddText(text, s.Position - fwd * StandTextSetback, fwd, right, StandTextHeight, m, index);
+        }
+    }
+
+    /// <summary>Paints <paramref name="text"/> with the stroke font, centred on <paramref name="baseCentre"/> (bottom of the line), reading along <paramref name="up"/>.</summary>
+    private void AddText(string text, PlanPoint baseCentre, PlanPoint up, PlanPoint right, double height, PavementMaterial material, int owner)
+    {
+        double unit = height / 2;                 // glyph box 1 × 2 units
+        double advance = 1.5 * unit;
+        double width = text.Length * advance - 0.5 * unit;
+        double x0 = -width / 2;
+        for (int c = 0; c < text.Length; c++)
+        {
+            if (!StrokeFont.Glyphs.TryGetValue(text[c], out var strokes))
+                continue;
+            foreach (var stroke in strokes)
+            {
+                for (int i = 1; i < stroke.Length; i++)
+                {
+                    PlanPoint P((double X, double Y) g) => baseCentre + right * (x0 + c * advance + g.X * unit) + up * (g.Y * unit);
+                    Stroke(P(stroke[i - 1]), P(stroke[i]), material, owner);
+                }
+            }
+        }
+    }
+
+    /// <summary>One 0.3 m wide painted segment (two adjacent 0.15 m lines), extended by half a width at both ends so corners close.</summary>
+    private void Stroke(PlanPoint a, PlanPoint b, PavementMaterial material, int owner)
+    {
+        double len = PlanPoint.Distance(a, b);
+        if (len < 1e-3)
+            return;
+        var dir = (b - a) * (1 / len);
+        var n = new PlanPoint(dir.North, -dir.East) * 0.075;
+        a -= dir * 0.15;
+        b += dir * 0.15;
+        AddStrip([a + n, b + n], 0.25, 0, 0, PavementKind.Taxiway, material, LayerLine + 1, owner, 0);
+        AddStrip([a - n, b - n], 0.25, 0, 0, PavementKind.Taxiway, material, LayerLine + 1, owner, 0);
     }
 
     private static PavementMaterial? MaterialUnder(IReadOnlyList<ApronArea> aprons, PlanPoint p)

@@ -174,8 +174,9 @@ public sealed class AirportCatalog : IAirportCatalog
 
     /// <summary>
     /// Both directions of every runway of a layout, the main runway (paved, highest priority, longest) first and
-    /// its primary direction before the reciprocal. Thresholds are the landing thresholds (displaced ones
-    /// included) on the layout's surface.
+    /// its primary direction before the reciprocal — unless only the reciprocal is used for take-off (one-way
+    /// runways: Lukla departs on 24), so the first entry is always the default departure. Thresholds are the
+    /// landing thresholds (displaced ones included) on the layout's surface.
     /// </summary>
     public static List<RunwayEndInfo> RunwayEnds(AirportLayout layout)
     {
@@ -186,8 +187,11 @@ public sealed class AirportCatalog : IAirportCatalog
             var start = layout.ThresholdOf(r);
             double heading = r.Runway.Heading, length = r.Runway.Length;
             var dir = PlanPoint.FromHeading(heading);
-            list.Add(End(layout, r, r.Primary, r.Reciprocal, start, dir, heading));
-            list.Add(End(layout, r, r.Reciprocal, r.Primary, start + dir * length, dir * -1, heading + Math.PI));
+            var primary = End(layout, r, r.Primary, r.Reciprocal, start, dir, heading);
+            var reciprocal = End(layout, r, r.Reciprocal, r.Primary, start + dir * length, dir * -1, heading + Math.PI);
+            bool reciprocalFirst = !r.Primary.Departures && r.Reciprocal.Departures;
+            list.Add(reciprocalFirst ? reciprocal : primary);
+            list.Add(reciprocalFirst ? primary : reciprocal);
         }
         return list;
 
@@ -197,7 +201,11 @@ public sealed class AirportCatalog : IAirportCatalog
             var threshold = layout.PlanToGeodetic(from + dir * displaced);
             bool glidePath = end.Papi || end.Markings == RunwayMarkingClass.Precision;
             return new RunwayEndInfo(end.Designator, threshold, MathUtil.Wrap2Pi(heading), r.Runway.Length - displaced, r.Runway.Width,
-                SurfaceCode(r.Surface), r.Lighted, glidePath ? end.GlidePathDeg : null, other.Designator);
+                SurfaceCode(r.Surface), r.Lighted, glidePath ? end.GlidePathDeg : null, other.Designator)
+            {
+                Departures = end.Departures,
+                Arrivals = end.Arrivals,
+            };
         }
     }
 

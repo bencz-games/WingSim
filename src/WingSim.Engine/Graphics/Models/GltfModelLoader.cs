@@ -227,6 +227,8 @@ public static class GltfModelLoader
             DoubleSided = d.DoubleSided,
             NormalScale = d.NormalScale,
             OcclusionStrength = d.OcclusionStrength,
+            ClearCoat = Math.Clamp(d.ClearCoatFactor, 0f, 1f),
+            ClearCoatRoughness = Math.Clamp(d.ClearCoatRoughness, 0f, 1f),
             BaseColorTexture = Bind(d.BaseColorTexture),
             MetallicRoughnessTexture = Bind(d.MetallicRoughnessTexture),
             NormalTexture = Bind(d.NormalTexture),

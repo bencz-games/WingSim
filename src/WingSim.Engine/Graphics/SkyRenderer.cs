@@ -14,7 +14,7 @@ public sealed class SkyRenderer
     private readonly Effect _effect;
     private readonly FullScreenTriangle _triangle;
     private readonly SceneUniforms _uniforms;
-    private readonly EffectParameter _topLeft, _topRight, _bottomLeft, _bottomRight, _disc, _radius, _pixelAngle;
+    private readonly EffectParameter? _topLeft, _topRight, _bottomLeft, _bottomRight, _disc, _radius, _pixelAngle;
 
     public SkyRenderer(GraphicsDevice device, Effect skyEffect, FullScreenTriangle triangle)
     {
@@ -40,13 +40,13 @@ public sealed class SkyRenderer
         // TAA jitter: screen NDC s shows the unjittered direction at s − jitter (the solar disc edge and the
         // horizon get anti-aliased like the geometry).
         var j = ctx.Jitter;
-        _topLeft.SetValue(Vector3.TransformNormal(new Vector3((-1f - j.X) * tx, (1f - j.Y) * ty, -1f), cameraToWorld));
-        _topRight.SetValue(Vector3.TransformNormal(new Vector3((1f - j.X) * tx, (1f - j.Y) * ty, -1f), cameraToWorld));
-        _bottomLeft.SetValue(Vector3.TransformNormal(new Vector3((-1f - j.X) * tx, (-1f - j.Y) * ty, -1f), cameraToWorld));
-        _bottomRight.SetValue(Vector3.TransformNormal(new Vector3((1f - j.X) * tx, (-1f - j.Y) * ty, -1f), cameraToWorld));
-        _disc.SetValue(ctx.SunDiscRadiance);
-        _radius.SetValue(ctx.SunAngularRadius);
-        _pixelAngle.SetValue(ctx.PixelAngle);
+        _topLeft?.SetValue(Vector3.TransformNormal(new Vector3((-1f - j.X) * tx, (1f - j.Y) * ty, -1f), cameraToWorld));
+        _topRight?.SetValue(Vector3.TransformNormal(new Vector3((1f - j.X) * tx, (1f - j.Y) * ty, -1f), cameraToWorld));
+        _bottomLeft?.SetValue(Vector3.TransformNormal(new Vector3((-1f - j.X) * tx, (-1f - j.Y) * ty, -1f), cameraToWorld));
+        _bottomRight?.SetValue(Vector3.TransformNormal(new Vector3((1f - j.X) * tx, (-1f - j.Y) * ty, -1f), cameraToWorld));
+        _disc?.SetValue(ctx.SunDiscRadiance);
+        _radius?.SetValue(ctx.SunAngularRadius);
+        _pixelAngle?.SetValue(ctx.PixelAngle);
         _uniforms.Apply(ctx);
 
         _device.BlendState = BlendState.Opaque;

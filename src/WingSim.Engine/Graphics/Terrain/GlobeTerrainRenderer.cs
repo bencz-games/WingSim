@@ -66,7 +66,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly EffectTechnique? _layered;
     private readonly Vector4[] _paletteData = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
-    private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCamera, _morphRange, _patternOrigin, _patternExtent,
+    private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCameraX, _tileToCameraY, _tileToCameraZ, _morphRange, _patternOrigin, _patternExtent,
         _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _terrainParams;
     private readonly TerrainLod _lod = new();
     private readonly TerrainFrustum _frustum = new();
@@ -126,7 +126,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
         var p = terrainEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
-        _tileToCamera = p["TileToCamera"];
+        _tileToCameraX = p["TileToCameraX"];
+        _tileToCameraY = p["TileToCameraY"];
+        _tileToCameraZ = p["TileToCameraZ"];
         _morphRange = p["MorphRange"];
         _patternOrigin = p["PatternOrigin"];
         _patternExtent = p["PatternExtent"];
@@ -501,7 +503,10 @@ public sealed class GlobeTerrainRenderer : IDisposable
         var y = _space.DirectionToRender(m.Row2);
         var z = _space.DirectionToRender(m.Row3);
         var t = ToCamera(tile.CentreEcef);
-        _tileToCamera?.SetValue(new Matrix(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, (float)t.X, (float)t.Y, (float)t.Z, 1));
+        // Columns of the row-vector matrix (rows x, y, z, t): Terrain.fx TileToCamera{X,Y,Z}.
+        _tileToCameraX?.SetValue(new Vector4(x.X, y.X, z.X, (float)t.X));
+        _tileToCameraY?.SetValue(new Vector4(x.Y, y.Y, z.Y, (float)t.Y));
+        _tileToCameraZ?.SetValue(new Vector4(x.Z, y.Z, z.Z, (float)t.Z));
         var (start, inv) = _lod.MorphParameters(tile.Id.Level);
         _morphRange?.SetValue(new Vector2(start, inv));
 

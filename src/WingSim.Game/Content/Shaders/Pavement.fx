@@ -14,8 +14,20 @@ GROUND_SAMPLER(ConcreteAlbedo)
 GROUND_SAMPLER(ConcreteNormal)
 GROUND_SAMPLER(ConcreteOrh)
 
-float4x4 PlanToRender;        // airport plan axes → camera-relative render space (rotation + plan origin)
-float Wetness;                // 0 dry … 1 standing water (runway condition)
+// Airport plan axes → camera-relative render space (rotation + plan origin): render axis k =
+// dot(float4(p, 1), PlanToRender{X,Y,Z}), the columns of the row-vector matrix. Not a float4x4: the shader
+// reads three of its registers and MonoGame uploads four, the fourth onto the next uniform.
+float4 PlanToRenderX;
+float4 PlanToRenderY;
+float4 PlanToRenderZ;
+
+float3 PlanToRenderPoint(float3 p)
+{
+    float4 p4 = float4(p, 1.0);
+    return float3(dot(p4, PlanToRenderX), dot(p4, PlanToRenderY), dot(p4, PlanToRenderZ));
+}
+float4 PavementLighting;      // rgb: floodlight radiance per lux (colour · on · PreExposure / π), a: wetness 0 dry … 1 standing water
+#define Wetness PavementLighting.a
 
 static const float KindRunwayShoulder = 0.0;
 static const float KindTaxiwayShoulder = 1.0;
@@ -30,7 +42,7 @@ struct PavementVSIn
     float4 Position : POSITION0;   // position in the airport's plan axes (curved, on its height field, layered), m
     float4 Coords   : TEXCOORD0;   // xy: element (along, across), zw: plan render xz (texture space), m
     float4 Info     : TEXCOORD1;   // kind, element length, half width, kind parameter
-    float4 Info2    : TEXCOORD2;   // runway index, unused, element heading (rad), flags
+    float4 Info2    : TEXCOORD2;   // runway index, apron floodlight illuminance (lux), element heading (rad), flags
 };
 
 struct PavementVSOut
@@ -46,7 +58,7 @@ struct PavementVSOut
 PavementVSOut VS_Pavement(PavementVSIn i)
 {
     PavementVSOut o;
-    float3 rel = mul(float4(i.Position.xyz, 1.0), PlanToRender).xyz;
+    float3 rel = PlanToRenderPoint(i.Position.xyz);
     o.Position = mul(float4(rel, 1.0), ViewProj);
     o.Rel = rel;
     o.Coords = i.Coords;
@@ -202,10 +214,12 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
     float macro = n4.y * 0.4 + m4.x * 0.35 + Noise4(plan / 600.0).x * 0.25;
     albedo *= lerp(0.86, 1.14, macro);
 
-    // Paving lanes (~6 m wide, laid along the axis), slightly different ages, sealed longitudinal joints.
+    // Paving lanes (~6 m wide, laid along the axis), slightly different ages, sealed longitudinal joints. ±2.5 %:
+    // every piece has its own (s, t), so a holding-position patch or a connector shows its lanes against the
+    // taxiway's, and at ±5 % they read as dark rectangles.
     float lane = floor((t + hw) / 6.0);
     float laneTone = Hash12(float2(lane, floor(s / 400.0) + isShoulder * 13.0));
-    albedo *= lerp(0.95, 1.05, laneTone);
+    albedo *= lerp(0.975, 1.025, laneTone);
     float joint = Stripes((t + hw) / 6.0 + 0.004, fwst.y / 6.0, 0.008);
     albedo *= 1.0 - 0.45 * joint * smoothstep(0.25, 0.55, n4.z);
 
@@ -218,16 +232,17 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
     albedo *= 1.0 - 0.45 * crack;
     roughness = lerp(roughness, 0.4, crack);
 
-    // Patches: rectangles of newer, darker asphalt (cells 40 m × 9 m).
+    // Repair patches: rectangles of newer asphalt in 4 % of the 40 m × 9 m cells, 14 % darker (fresh binder
+    // weathers to the surrounding grey within a few years; 28 % read as holes in the runway from the air).
     float2 cellP = float2(s / 40.0, t / 9.0);
     float2 cell = floor(cellP);
     [flatten]
-    if (Hash12(cell + 9.7) < 0.08)
+    if (Hash12(cell + 9.7) < 0.04)
     {
         float2 lo = Hash22(cell + 3.1) * 0.4;
         float2 hi = lo + 0.25 + 0.3 * Hash22(cell + 5.3);
         float inside = Box(cellP - cell, lo, hi, fwst / float2(40.0, 9.0));
-        albedo *= lerp(1.0, 0.72, inside);
+        albedo *= lerp(1.0, 0.86, inside);
         roughness = lerp(roughness, 0.75, inside);
     }
 
@@ -412,7 +427,8 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     float3 v2 = rel2 / -dist2;
     float2 fw2 = GroundFootprint(rel2, dist2, axisS, axisT);
     PavementSurface colour = PavementLayer(i, concrete, runway, Unity, fw2, dist2, v2);
-    float3 radiance = colour.Albedo * diffuseUnit + specular;
+    // Apron floodlights (ApronFloodlighting): Lambertian albedo · E / π, the illuminance interpolated per vertex.
+    float3 radiance = colour.Albedo * (diffuseUnit + i.Info2.y * PavementLighting.rgb) + specular;
     PSOut o = Finish(radiance, rel2, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
     // log-depth bias of 2e-6 per layer (≈ 2.4e-5 of the distance: 1 mm at 40 m, 0.4 m at 18 km), on top

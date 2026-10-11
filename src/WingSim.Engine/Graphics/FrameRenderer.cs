@@ -87,6 +87,18 @@ public interface IVolumetricRenderer
     /// shaders multiply the direct sun by the cloud transmittance (the map of the previous frame).
     /// </summary>
     void ApplyShadowParameters(Effect effect);
+
+    /// <summary>
+    /// Clouds around the camera as an octahedral map for the image-based lighting (rgb: pre-exposed radiance,
+    /// a: transmittance), or null; <see cref="EnvironmentVersion"/> changes whenever it is redrawn.
+    /// </summary>
+    Texture2D? EnvironmentClouds => null;
+
+    /// <summary>Version of <see cref="EnvironmentClouds"/>.</summary>
+    int EnvironmentVersion => 0;
+
+    /// <summary>Pre-exposure <see cref="EnvironmentClouds"/> was rendered with.</summary>
+    float EnvironmentPreExposure => 1f;
 }
 
 /// <summary>
@@ -229,12 +241,19 @@ public sealed class FrameRenderer : IDisposable
         profiler?.Begin(GpuSection.Scene);
 
         // 0. Lighting: environment, shadow maps, ambient occlusion (before any lit pass).
+        profiler?.Begin(GpuSection.LightingSetup);
         _lighting.Prepare(ctx, scene, Volumetrics, width, height, Lights);
+        profiler?.End(GpuSection.LightingSetup);
+        profiler?.Begin(GpuSection.Shadows);
         _lighting.RenderShadows(ctx, scene);
+        profiler?.End(GpuSection.Shadows);
         scene.BeginFrame(ctx);
+        profiler?.Begin(GpuSection.AmbientOcclusion);
         _lighting.RenderAmbientOcclusion(ctx, scene);
+        profiler?.End(GpuSection.AmbientOcclusion);
 
         // 1. Sky (also initialises the linear depth to "sky").
+        profiler?.Begin(GpuSection.Sky);
         _targets.BindSceneAndDepth();
         _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil, Vector4.Zero, 1f, 0);
         _sky.Draw(ctx);
@@ -242,10 +261,13 @@ public sealed class FrameRenderer : IDisposable
         // 2. Stars and Moon (behind everything; geometry drawn later covers them).
         _targets.BindScene();
         _celestial.Draw(ctx);
+        profiler?.End(GpuSection.Sky);
 
         // 3. Opaque geometry.
+        profiler?.Begin(GpuSection.Opaque);
         _targets.BindSceneAndDepth();
         scene.DrawOpaque(ctx);
+        profiler?.End(GpuSection.Opaque);
 
         // 3b. Motion vectors of moving objects (static geometry is reprojected from depth in the resolve).
         if (taa)
@@ -287,8 +309,10 @@ public sealed class FrameRenderer : IDisposable
         }
 
         // 5. Transparents (depth-tested; their blend states leave the linear depth untouched).
+        profiler?.Begin(GpuSection.Transparent);
         _targets.BindSceneAndDepth();
         scene.DrawTransparent(ctx);
+        profiler?.End(GpuSection.Transparent);
 
         // 6. TAA resolve (HDR, before bloom and exposure, which then see the stable image).
         profiler?.End(GpuSection.Scene);

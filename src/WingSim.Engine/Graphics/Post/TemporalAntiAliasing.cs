@@ -31,6 +31,12 @@ public sealed class TemporalAntiAliasing : IDisposable
     public const float VarianceGamma = 1.5f;
 
     /// <summary>
+    /// Variance box widening for still pixels (reprojection under ¼ pixel): sub-pixel features keep their
+    /// accumulated coverage instead of being clipped away in the jitter frames that miss them (flicker).
+    /// </summary>
+    public const float StillGammaScale = 3f;
+
+    /// <summary>
     /// Gaussian reconstruction of the current frame, exp(−k d²) with σ = 0.4 px: narrower than the
     /// Blackman-Harris fit of Karis 2014 (k = 2.29), which looked soft at 1600×900.
     /// </summary>
@@ -42,8 +48,8 @@ public sealed class TemporalAntiAliasing : IDisposable
     private readonly GraphicsDevice _device;
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
-    private readonly EffectParameter _scene, _depth, _motion, _history, _texel, _weights, _weightDown, _right, _up, _forward, _tan;
-    private readonly EffectParameter _prevX, _prevY, _prevW, _blend, _clip;
+    private readonly EffectParameter? _scene, _depth, _motion, _history, _texel, _weights, _weightDown, _right, _up, _forward, _tan;
+    private readonly EffectParameter? _prevX, _prevY, _prevW, _blend, _clip;
     private readonly RenderTarget2D?[] _histories = new RenderTarget2D?[2];
     private readonly RenderTargetBinding[][] _bindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
     private RenderTarget2D? _resolved;
@@ -97,21 +103,21 @@ public sealed class TemporalAntiAliasing : IDisposable
         var view = ctx.View;
         float tanY = MathF.Tan(ctx.FieldOfView * 0.5f);
         var m = currentToPreviousClip;
-        _scene.SetValue(targets.SceneColor);
-        _depth.SetValue(targets.LinearDepth);
-        _motion.SetValue(targets.Motion);
-        _history.SetValue(_histories[previous]);
-        _texel.SetValue(new Vector4(1f / targets.Width, 1f / targets.Height, targets.Width, targets.Height));
+        _scene?.SetValue(targets.SceneColor);
+        _depth?.SetValue(targets.LinearDepth);
+        _motion?.SetValue(targets.Motion);
+        _history?.SetValue(_histories[previous]);
+        _texel?.SetValue(new Vector4(1f / targets.Width, 1f / targets.Height, targets.Width, targets.Height));
         SetFilterWeights(ctx.JitterPixels);
-        _right.SetValue(new Vector3(view.M11, view.M21, view.M31));
-        _up.SetValue(new Vector3(view.M12, view.M22, view.M32));
-        _forward.SetValue(new Vector3(-view.M13, -view.M23, -view.M33));
-        _tan.SetValue(new Vector2(tanY * ctx.AspectRatio, tanY));
-        _prevX.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
-        _prevY.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
-        _prevW.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
-        _blend.SetValue(new Vector4(RestWeight, MovingWeight, MovingSpeed, _historyValid ? 1f : 0f));
-        _clip.SetValue(new Vector4(VarianceGamma, float.IsFinite(preExposureRatio) ? preExposureRatio : 1f, DepthTolerance, 0f));
+        _right?.SetValue(new Vector3(view.M11, view.M21, view.M31));
+        _up?.SetValue(new Vector3(view.M12, view.M22, view.M32));
+        _forward?.SetValue(new Vector3(-view.M13, -view.M23, -view.M33));
+        _tan?.SetValue(new Vector2(tanY * ctx.AspectRatio, tanY));
+        _prevX?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
+        _prevY?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
+        _prevW?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
+        _blend?.SetValue(new Vector4(RestWeight, MovingWeight, MovingSpeed, _historyValid ? 1f : 0f));
+        _clip?.SetValue(new Vector4(VarianceGamma, float.IsFinite(preExposureRatio) ? preExposureRatio : 1f, DepthTolerance, StillGammaScale));
 
         _device.SetRenderTargets(_bindings[_index]);
         _device.BlendState = BlendState.Opaque;
@@ -136,8 +142,8 @@ public sealed class TemporalAntiAliasing : IDisposable
         }
         float centre = W(0, 0), left = W(-1, 0), right = W(1, 0), up = W(0, -1), down = W(0, 1);
         float sum = centre + left + right + up + down;
-        _weights.SetValue(new Vector4(centre, left, right, up) / sum);
-        _weightDown.SetValue(down / sum);
+        _weights?.SetValue(new Vector4(centre, left, right, up) / sum);
+        _weightDown?.SetValue(down / sum);
     }
 
     private void EnsureSize(int width, int height)

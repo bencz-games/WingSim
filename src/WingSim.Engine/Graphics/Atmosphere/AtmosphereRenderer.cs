@@ -71,7 +71,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     private readonly Texture2D _noise;
     private readonly Texture2D _blueNoise;
     private readonly RenderTargetBinding[] _bindings = new RenderTargetBinding[2];
-    private readonly EffectParameter[][] _lightParams = new EffectParameter[MaxBeams][];
+    private readonly EffectParameter?[][] _lightParams = new EffectParameter?[MaxBeams][];
     private readonly int[] _selected = new int[16];
     private RenderTarget2D? _march, _marchDepth, _blurred;
     private bool _active;
