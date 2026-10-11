@@ -361,5 +361,5 @@ public sealed class PropellerComponent : FlightComponent, ISlipstreamSource, ISt
     }
 
     /// <inheritdoc/>
-    public Vec3d SlipstreamVelocity(Vec3d datumPoint, double halfWidth) => _wake.VelocityAt(datumPoint, halfWidth);
+    public Vec3d SlipstreamVelocity(Vec3d datumPoint, double halfWidth) => _wake.VelocityAt(datumPoint, halfWidth) * _def.SlipstreamEfficiency;
 }

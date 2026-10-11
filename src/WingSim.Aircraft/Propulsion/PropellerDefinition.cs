@@ -49,6 +49,13 @@ public sealed class PropellerDefinition
     public double SlipstreamCore { get; set; } = 5;
 
     /// <summary>
+    /// Fraction of the slipstream velocity a lifting surface feels. A strip model applies the jet's full dynamic
+    /// pressure to the chord, but a jet about as tall as the chord turns less flow than an infinite one (finite-jet
+    /// wing theory, Koning 1935; Ting, Liu &amp; Kleinstein, AIAA J. 10, 1972): 1 = momentum theory as is.
+    /// </summary>
+    public double SlipstreamEfficiency { get; set; } = 1.0;
+
+    /// <summary>
     /// Multiplier on the in-plane (normal) force and the thrust-offset (P-factor) moment of the
     /// quasi-steady azimuthal blade-element analysis; 1 = theory as computed.
     /// </summary>

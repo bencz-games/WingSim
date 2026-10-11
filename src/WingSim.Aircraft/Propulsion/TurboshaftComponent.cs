@@ -69,8 +69,8 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
     private double _titIndicated = double.NaN;
     private double _governorIntegral;
     private double _shaftPower, _fuelFlow, _jetThrust, _shaftTorque;
-    private double _lightOffTimer, _groundTimer;
-    private bool _starter, _ignition, _nts, _decoupled, _autofeathered, _starved, _feathering;
+    private double _lightOffTimer, _groundTimer = 10, _airTimer; // placed on the ground: ground idle at once
+    private bool _starter, _ignition, _nts, _decoupled, _autofeathered, _autofeatherArmed, _starved, _feathering;
     private double _timeAboveContinuous, _timeAboveMilitary;
     private double _pla;
     private double _startTit, _lastRpmPct = double.NaN;
@@ -230,7 +230,9 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
         _bus[_shaft.HoldSteady] = hold ? 1 : 0;
 
         bool onGround = _ground.IsValid && _bus[_ground] >= 0.5;
-        _groundTimer = onGround ? _groundTimer + dt : 0;
+        // Weight-on-wheels debounce: a touchdown arms the ground range after 0.5 s; a bounce shorter than 1 s does not disarm it.
+        _airTimer = onGround ? 0 : _airTimer + dt;
+        _groundTimer = onGround ? _groundTimer + dt : _airTimer > 1.0 ? 0 : _groundTimer;
         int condition = _condition.IsValid ? (int)Math.Round(Math.Clamp(_bus[_condition], 0, 3)) : 2;
         bool fuelLever = condition >= 2;                      // RUN or AIR START
         bool fed = env.FuelAvailable && _bus[_feed] >= 0.5;
@@ -239,7 +241,7 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
         // Power lever → coordinator angle (flight idle gate in the air).
         double thr = Math.Clamp(_bus[_throttle], 0, 1);
         double rev = _reverser.IsValid ? Math.Clamp(_bus[_reverser], 0, 1) : 0;
-        if (onGround && thr < 0.01 && _groundTimer > 0.5)
+        if (thr < 0.01 && _groundTimer > 0.5)
             _pla = _def.GroundIdleCoordinator * (1 - rev);
         else
             _pla = _def.FlightIdleCoordinator + (_def.TakeoffCoordinator - _def.FlightIdleCoordinator) * thr;
@@ -410,8 +412,14 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
         if (_decoupleTimer > DecouplePersistence)
             _decoupled = true;
 
-        bool armed = _autofeather.IsValid && _bus[_autofeather] >= 0.5 && _pla >= _def.AutofeatherCoordinator;
-        if (armed && _state == TurboshaftState.Running && hp < _def.AutofeatherHp && rpmPct > 50)
+        // Autofeather: the switch and a power lever above the arming angle prime it; it arms once the engine has
+        // delivered power above the trigger, so advancing the levers from idle never fires it.
+        bool primed = _autofeather.IsValid && _bus[_autofeather] >= 0.5 && _pla >= _def.AutofeatherCoordinator;
+        if (!primed)
+            _autofeatherArmed = false;
+        else if (hp > 2 * _def.AutofeatherHp)
+            _autofeatherArmed = true;
+        if (_autofeatherArmed && _state == TurboshaftState.Running && hp < _def.AutofeatherHp && rpmPct > 50)
             _autofeathered = true;
         if (_autofeathered && _condition.IsValid && _bus[_condition] < 0.5)
             _autofeathered = false; // the crew has taken it over with the condition lever (FEATHER)
