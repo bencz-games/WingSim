@@ -458,7 +458,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         float sunElevation = MathF.Asin(Math.Clamp(context.SunDirection.Y, -1f, 1f)) * 180 / MathF.PI;
         float night = MathF.Round(Math.Clamp((3f - sunElevation) / 7f, 0f, 1f) * 64) / 64; // steps: the palette re-uploads only on change
         p[b + 3] = new Vector4((float)NightLightLuminance * night, night, DebugView,
-            (float)(1 / Math.Max(0.05, Math.Cos(Latitude * Math.PI / 180)))); // pattern (Mercator) metres per ground metre
+            (float)(1 / Math.Max(0.05, Math.Cos(Math.Round(Latitude, 1) * Math.PI / 180)))); // Mercator m per ground m; latitude in 0.1° steps (the palette re-uploads only on change)
         // Water optics (linear): water-leaving reflectance of deep clear ocean (π·R_rs at 665/560/490 nm),
         // diffuse attenuation K_d of Jerlov type I–II water (1/m), sand seabed albedo.
         p[b + 4] = new Vector4(0.0012f, 0.0065f, 0.018f, 0.30f);
