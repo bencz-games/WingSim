@@ -25,6 +25,38 @@ public sealed class ZeroGeoid : IGeoid
     public double Undulation(double latitudeRad, double longitudeRad) => 0;
 }
 
+/// <summary>
+/// The EGM2008 geoid of the terrain pipeline (W1's <see cref="Sources.GridGeoid"/>: ETOPO 2022's 60″ grid,
+/// bilinear, &lt; 3 cm from GeographicLib), so airport elevations (MSL) and DEM heights (orthometric) land on
+/// the same ellipsoidal heights. Grid blocks are fetched on demand and cached under <c>sources/</c>; if one
+/// cannot be read (offline, never downloaded) the undulation falls back to 0 and <see cref="Failures"/> counts it.
+/// </summary>
+public sealed class Egm2008Geoid(Sources.IGeoidModel model) : IGeoid
+{
+    private int _failures;
+
+    /// <summary>The geoid of a terrain data directory (<c>&lt;data&gt;/sources</c>), with its own block cache.</summary>
+    public static Egm2008Geoid Open(string dataDirectory, bool offline) =>
+        new(new Sources.GridGeoid(new Sources.EtopoGrid(Sources.EtopoGrid.Product.Geoid60, Path.Combine(dataDirectory, "sources"),
+            new Sources.RasterBlockCache(16L << 20), offline)));
+
+    /// <summary>Lookups that failed (no grid data) and returned 0.</summary>
+    public int Failures => Volatile.Read(ref _failures);
+
+    public double Undulation(double latitudeRad, double longitudeRad)
+    {
+        try
+        {
+            return model.Undulation(latitudeRad * 180 / Math.PI, longitudeRad * 180 / Math.PI, CancellationToken.None);
+        }
+        catch (Exception e) when (e is IOException or HttpRequestException or InvalidDataException or TimeoutException or UnauthorizedAccessException)
+        {
+            Interlocked.Increment(ref _failures);
+            return 0;
+        }
+    }
+}
+
 /// <summary>Conversions between MSL and ellipsoidal heights through an <see cref="IGeoid"/>.</summary>
 public static class GeoidExtensions
 {

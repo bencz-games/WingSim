@@ -143,6 +143,31 @@ public sealed class AirportGpu : IDisposable
         PlanRotation = new Matrix(east.X, east.Y, east.Z, 0, up.X, up.Y, up.Z, 0, south.X, south.Y, south.Z, 0, 0, 0, 0, 1);
     }
 
+    /// <summary>
+    /// Uniforms of the terrain shaders' airport map (Ground.fx, Terrain.fx) for this frame: placement
+    /// (camera-relative xz of the map centre, 1 / size, unpaved surface), the map's axes in render xz, and
+    /// the main runway's centre line (point, axis) for the mowing stripes. False without a ground map.
+    /// </summary>
+    public bool TryMapUniforms(RenderContext ctx, out Vector4 placement, out Vector4 axes, out Vector4 runwayAxis)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        if (Data.GroundMap is not { } m)
+        {
+            placement = new Vector4(0, 0, 1e-9f, 0);
+            axes = new Vector4(1, 0, 0, 1);
+            runwayAxis = new Vector4(1e9f, 1e9f, 1, 0);
+            return false;
+        }
+        var centre = ctx.Relative(PlanToRenderPosition(m.Centre, 0));
+        var rot = PlanRotation;
+        placement = new Vector4(centre.X, centre.Z, (float)(1 / m.Extent), m.UnpavedKind);
+        axes = new Vector4(rot.M11, rot.M13, rot.M31, rot.M33); // plan east, plan south in render xz
+        var runway = ctx.Relative(PlanToRenderPosition(m.RunwayPoint, 0));
+        var axis = Vector3.TransformNormal(new Vector3((float)Math.Sin(m.RunwayHeading), 0, (float)-Math.Cos(m.RunwayHeading)), rot);
+        runwayAxis = new Vector4(runway.X, runway.Z, axis.X, axis.Z);
+        return true;
+    }
+
     /// <summary>Render-space (double) position of a plan point at a height above the field elevation.</summary>
     public Vec3d PlanToRenderPosition(PlanPoint p, double height)
     {

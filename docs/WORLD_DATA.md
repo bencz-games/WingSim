@@ -89,7 +89,181 @@ pavimentos com fotos CC0 de asfalto e concreto (tiling estocástico, POM, rachad
 juntas, depósitos de borracha nas TDZ, pista molhada); luzes como sprites fotométricos (I·T/d², feixe,
 extinção atmosférica) avaliados na GPU a partir de um buffer estático.
 
-## 6. Aeroportos do mundo inteiro (workstream W3)
+O terreno plano do R3 continua disponível com `--terrain flat`.
+
+## 6. Relevo global (workstream W1)
+
+O planeta inteiro com relevo real, renderizado e usado pela física. `--terrain real` é o padrão.
+
+### 6.1 Fontes e conversão de altura
+
+| Níveis | Espaçamento | Fonte | Observação |
+|---|---|---|---|
+| 0–5 | 2531″ … 79″ (≥ 2,4 km) | ETOPO 2022 60″ (NOAA, domínio público) | relevo + batimetria, um GeoTIFF global |
+| 6–7 | 39,6″, 19,8″ | ETOPO 2022 15″ (tiles de 15°) | |
+| 8–9 | 9,9″, 4,9″ (150 m) | Copernicus GLO-90 (overview 6″, depois 3″) | `copernicus-dem-90m` (AWS Open Data) |
+| 10–11 | 2,5″, 1,24″ (38 m) | Copernicus GLO-30 (overview 2″, depois 1″) | `copernicus-dem-30m`; GLO-90 onde falta tile |
+
+- Tudo é lido por **requisições HTTP de intervalo** em Cloud-Optimized GeoTIFFs (só o cabeçalho e os
+  blocos necessários), com leitor próprio (`Terrain/Sources/TiffFile.cs`: TIFF e BigTIFF, tiles ou strips,
+  deflate e LZW, preditores 2 e 3, inteiros de 8–32 bits e float32/64). Cada bloco baixado fica em
+  `<data>/sources/` e nunca é baixado de novo.
+- **Meio pixel:** o Copernicus é *PixelIsPoint* (o pixel (0, 0) está exatamente no canto noroeste do tile
+  de 1°; a borda sul pertence ao tile seguinte); o ETOPO é *PixelIsArea* (o tiepoint é o canto do pixel, o
+  centro fica meio pixel para dentro). Os overviews cobrem a mesma extensão com pixels maiores. A
+  interpolação bilinear atravessa as bordas de arquivo linha a linha (as zonas de latitude do Copernicus
+  mudam o espaçamento das colunas entre linhas).
+- **Filtro:** cada amostra é a média de n × n leituras bilineares dentro da própria célula
+  (n = espaçamento / espaçamento da fonte, até 4): um nível grosso é uma versão filtrada, não serrilhada.
+- **Mar:** no Copernicus o mar é exatamente 0; no ETOPO, valores negativos. Onde a célula é mais mar que
+  terra, a superfície é o nível do mar e a camada de água guarda a profundidade (batimetria do ETOPO 15″).
+- **Geoide:** Copernicus e ETOPO dão altura ortométrica sobre o EGM2008; a física usa altura elipsoidal
+  WGS-84. Cada amostra vira h = H + N, com N do grid EGM2008 de 60″ do ETOPO 2022 (derivado pela NOAA do
+  grid de 2,5′ da NGA), bilinear. Validação (`GeoidTests`): contra o GeoidEval do GeographicLib
+  (egm2008-1, cúbico) em 10 pontos de −107 m (Índico) a +75 m (Nova Guiné): erro < 3 cm. Em Guarulhos,
+  N = −3,15 m: a pista a 745 m MSL fica a 741,9 m sobre o elipsoide.
+
+### 6.2 Quadtree geográfico (por que não cube-sphere)
+
+Nível 0 = dois tiles de 180° × 180°; cada nível divide por 2; um tile tem 256 × 256 células (257² amostras,
+bordas compartilhadas com os vizinhos) mais uma amostra de borda em volta (normais e alvos de morph iguais
+dos dois lados de uma costura). O nível 11 tem amostras de 1,24″ ≈ 38 m, a resolução do GLO-30.
+
+- **Por quê:** todas as fontes (DEM, ETOPO, geoide e, na W2, imagem e uso do solo) são lat/lon, então o
+  tile é reamostragem pura, sem reprojeção; a física acha a amostra com duas multiplicações; vizinho e pai
+  são aritmética inteira. Um cube-sphere daria células mais uniformes, mas exigiria reprojetar (e
+  reamostrar duas vezes) cada fonte, e o endereçamento de vizinhos atravessaria faces do cubo.
+- **Polos:** os tiles estreitam em longitude por cos(lat) (2× de amostras a 60°, 6× a 80°) e a primeira
+  linha do tile polar converge num ponto (todas as amostras do polo têm a mesma altura; normal = vertical).
+  A métrica de LOD usa o espaçamento norte–sul, o maior: os polos gastam vértices, nunca detalhe.
+- **Precisão:** vértices em `float` relativos ao centro do próprio tile (≤ 10 km no nível 11: < 1 mm); a
+  transformação tile → câmera é montada em `double` a cada quadro.
+
+### 6.3 Formato `.wst` e cache em disco
+
+`<data>/tiles/<nível>/<x>/<y>.wst`: cabeçalho de 64 bytes (magic, versão 1, nível, x, y, passo e base da
+quantização, mín/máx, fontes) e um fluxo Brotli de amostras de 16 bits (delta com o vizinho, planos de byte
+baixo/alto separados). A quantização é num reticulado **fixo por nível** (0,125 m a partir do nível 9,
+0,25 m acima), não por tile: uma amostra de borda decodifica igual nos dois vizinhos. Camada de água
+opcional (0,25 m). Medido: 55–85 KB por tile; São Paulo (2° × 2°, níveis 4–11, 769 tiles) = 41 MB de tiles
+e ~230 MB de blocos de fonte baixados; Andes em volta do Aconcágua (1° × 1°, 238 tiles) = 17 MB.
+
+Diretório padrão: `$XDG_DATA_HOME/WingSim/world` ou `~/.local/share/WingSim/world` (Linux),
+`%LOCALAPPDATA%\WingSim\world` (Windows), `~/Library/Application Support/WingSim/world` (macOS);
+`--world-data dir` ou `WINGSIM_WORLD_DATA` mudam. Nada disso vai para o repositório.
+
+### 6.4 Ferramenta `tools/worldgen`
+
+```bash
+dotnet run --project tools/worldgen -- bake --region -24.5,-47.5,-22.5,-45.5 --levels 4-11 --threads 8
+dotnet run --project tools/worldgen -- sample -23.4356 -46.4731     # altura por nível, fontes, geoide
+dotnet run --project tools/worldgen -- geoid 16.7758 -3.0094
+dotnet run --project tools/worldgen -- preview --region S,W,N,E --level 9 --out relevo.png
+dotnet run --project tools/worldgen -- tile L11/1519/1290           # também: info, geoid-patch LAT LON
+```
+
+O jogo constrói sob demanda exatamente o mesmo tile quando ele falta (`--offline` desliga isso); `bake` só
+adianta os downloads.
+
+### 6.5 Streaming
+
+- `TerrainTileCache` (WingSim.World): tiles decodificados em memória (orçamento de 384 MB, LRU) e três
+  threads de carga em prioridade baixa. Quem quer um tile o pede a cada quadro com uma prioridade; pedido
+  não renovado por 30 quadros caduca (um avião rápido não espera por tiles que já deixou para trás).
+  Leituras sem lock e sem alocação; arrays de altura em pool com contagem de referência (um tile despejado
+  só volta ao pool quando ninguém mais o lê). O nível mínimo (4, tiles de 11,25°) nunca é despejado; sem
+  dado para ele, vira um tile plano no elipsoide: **nunca há buraco**.
+- `TerrainMeshCache` (Engine): a malha de um tile é montada numa thread própria (o tile e o pai precisam
+  estar no cache), enviada à GPU com orçamento de 1 MB por quadro (um tile tem ~3 MB) em vertex buffers
+  reciclados, e despejada por LRU além de 160 malhas.
+
+### 6.6 Renderização (CDLOD)
+
+`GlobeTerrainRenderer` + `Terrain.fx`. Cada tile tem 8 × 8 nós de 32 × 32 células, cada nó em 4 quadrantes.
+A seleção (Strugar 2010) desce dos tiles do nível 4 (culling por horizonte, com o ponto de culling do
+Cesium contra o elipsoide reduzido em 1 km, e por frustum) até os nós cuja célula projeta ~6 px no centro
+da tela: `range = espaçamento / (6 px · ângulo do pixel)`. A mesma regra dá 38 m ao lado da pista e
+células de 5 km no horizonte de 400 km do FL400, e se adapta à resolução e ao FOV. Cada vértice guarda
+também sua posição sobre a **superfície do tile pai** (vértices pares nas amostras do pai, ímpares no meio
+da aresta ou da diagonal NO–SE do pai): com morph 1 o nó é idêntico ao pai, então a troca de nível não
+"pula" e a aresta encontra exatamente o vizinho grosso. Condição sem trincas (testada):
+`range[D] + diagonal do nó ≤ 0,7 · range[D−1]`, válida até 7,7 px por célula; saias de um espaçamento
+(≥ 20 m) cobrem o caso de níveis que diferem por dois enquanto tiles chegam. Os quadrantes selecionados de
+um tile, em ordem de Morton, viram corridas contíguas: um nó, ou um tile inteiro, é uma chamada de desenho.
+
+- Sombreamento pelo `ShadeSurface` (sombras, IBL, GTAO, luzes locais) com o material do R3 (agora em
+  `GroundCover.fxh`), mais rocha em encostas íngremes e acima de ~2,5 km, neve acima de ~4,8 km e um
+  oceano básico (reflexo de Fresnel do céu, cor pela profundidade da batimetria, ondulação). Normais por
+  vértice, com morph.
+- Perspectiva aérea pela altura verdadeira do ponto (y de render + queda d²/2R), não pela Terra plana.
+- Plano distante dinâmico: √(2Rh) + √(2R·9 km), 730 km no FL400.
+- Pré-passe de profundidade/normal para o GTAO; o passe sombreado descarta fragmentos que o pré-passe
+  mostra escondidos (relevo atrás de relevo: a escrita de profundidade por pixel desliga o early-z do
+  hardware) e, além de 2,5 km, usa um sombreamento distante mais barato (sem sombra do avião nem AO de
+  tela, especular ambiente pelo SH). As luzes do avião só entram nos pixels que alcançam de modo perceptível.
+- Sob o pavimento o terreno é descartado pelo mapa do aeroporto, não mais pelo stencil: um morro na
+  frente da pista continua na frente.
+- **Gancho para a W2:** `TerrainMaterial.fxh` (`EvaluateTerrainMaterial`, que recebe `TileUv` 0..1 do tile
+  de dados) e `ITerrainMaterialLayers` no C# (`BindTile` por tile). Atenção: o pixel shader está no limite
+  de registradores de constante do ps_3_0 (c223 de 224); cores novas vão para a textura de paleta (slots
+  9–14 já usados), e camadas por tile devem substituir as texturas de detalhe, não se somar a elas.
+
+### 6.7 Física
+
+`GlobalWorld : IGroundProvider`: superfícies de aeroporto (`IAirportSurfaces`) têm precedência; fora delas,
+vale o tile mais fino residente. A altura é a interseção da vertical com o **triângulo plano** da malha
+(mesma diagonal NO–SE, curvatura incluída), igual ao que é desenhado (teste: < 1 cm em 400 pontos); a
+normal é a do triângulo; profundidade de água > 0,25 m vira `SurfaceType.Water`. Perto do chão (< 3 km) a
+consulta pede o próximo nível; até ele chegar, o nível mais grosso responde; sem tile nenhum, o elipsoide.
+
+### 6.8 Aeroportos (contrato com a W3)
+
+`Terrain/TerrainContracts.cs` define `ITerrainFlattening` e `IAirportSurfaces` (idêntico ao da W3). O
+aplainamento é aplicado ao carregar cada tile, então malha e física coincidem. Até a W3, o aeródromo
+sintético fica no sítio real de Guarulhos (cabeceira 10L do OurAirports, 074° verdadeiro, 3 700 m), na
+altura média do terreno ao longo da pista, com o terreno aplainado nos *grounds* do aeroporto e uma rampa
+de 450 m até o relevo natural (`LayoutAirportSurfaces`).
+
+### 6.9 Re-ancoragem do referencial de render
+
+A âncora (ENU) fica no aeroporto até 25 km dele; fora disso segue o avião, mudando a cada 20 km, para que o
+"para cima" de render nunca se afaste mais de ~0,2° da vertical local que o céu, a névoa e as nuvens
+assumem. Pavimento e luzes de pista recebem a nova origem; o campo de nuvens recebe o deslocamento
+(`CloudRenderer.WeatherOrigin`) e não pula; o histórico do TAA é descartado nesse quadro.
+
+### 6.10 Opções do jogo
+
+`--terrain real|flat`, `--world-data dir`, `--offline`, `--position lat,lon[,pés[,proa]]` (começa no ar em
+qualquer lugar do planeta), `--terrain-wait s` (capturas esperam o streaming terminar antes de contar
+quadros, com a simulação parada).
+
+### 6.11 Desempenho medido (GTX 1050 Ti, 1600 × 900, TAA, `--gpu-timing`)
+
+| Cena | Terreno: sombreado + pré-passe | Triângulos | CPU, thread principal |
+|---|---|---|---|
+| Pista de SBGR, chase | 6,3 + 0,8 ms | 370 k | 0,3–0,8 ms |
+| Aproximação a 10 NM | 4,5 + 0,8 ms | 380 k | 0,9–1,2 ms |
+| FL350 sobre a Serra do Mar | 3,7 + 0,3 ms | 283 k | ~1 ms |
+| Andes no FL240 | 4,1 + 0,8 ms | 355 k | 0,7–1,7 ms |
+
+Medido com a máquina compartilhada por outras frentes (carga ~80 em 16 núcleos, outra instância do
+simulador na mesma GPU), então os números de CPU (e os picos de intervalo de quadro) estão inflados. A
+thread principal não aloca nada no terreno (0 B por quadro, `GC.GetAllocatedBytesForCurrentThread`). O
+orçamento de 3 ms de GPU **não** foi atingido: ~2,6 ms são do `ShadeSurface` compartilhado (o mesmo custo
+do chão plano do R3, que já passava de 3 ms) e ~1 ms do material procedural.
+
+### 6.12 Lacunas conhecidas
+
+- GPU do terreno acima de 3 ms perto do chão (6.11). Próximos passos: um caminho de sombreamento mais barato
+  do R2 para superfícies foscas; o material da W2 (imagem) no lugar do procedural.
+- O terreno não projeta sombra (as cascatas de vista seguem desligadas): sem sombra de montanha ao pôr do sol.
+- Depressões abaixo do nível do mar (Mar Morto, Cáspio) aparecem como mar nos níveis ≤ 7 (só ETOPO); lagos
+  não são água (W2).
+- Aeroportos: só o aeródromo sintético; a W3 troca por OurAirports + OSM. Longe do aeroporto o pavimento
+  fica levemente girado em relação à âncora (sub-pixel).
+- Polos: excesso de vértices em longitude (custo, não erro).
+
+## 7. Aeroportos do mundo inteiro (workstream W3)
 
 Todo aeroporto do OurAirports (72 594 sem os fechados, 44 034 pistas) é voável; o layout vem do OSM
 quando há dados, senão é sintetizado. Nada disso é commitado: tudo é baixado e guardado no diretório

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>worldgen</AssemblyName>
+    <RootNamespace>WingSim.WorldGen</RootNamespace>
+    <Description>Builds the global terrain tile pyramid (Copernicus DEM, ETOPO 2022, EGM2008) for WingSim.</Description>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/WingSim.World/WingSim.World.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- airports/ holds the airport tool, a project of its own (workstream W3). -->
+    <Compile Remove="airports/**" />
+    <None Remove="airports/**" />
+  </ItemGroup>
+</Project>

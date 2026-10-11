@@ -81,6 +81,10 @@ public sealed class LoadedAirport
 
     public string Code => Layout.Code;
 
+    /// <summary>Geographic box of everything the airport affects (surfaces, footprint, blend ring), degrees.</summary>
+    public (double South, double West, double North, double East) BoundsDegrees =>
+        (_minLat * 180 / Math.PI, _minLon * 180 / Math.PI, _maxLat * 180 / Math.PI, _maxLon * 180 / Math.PI);
+
     /// <summary>True when the geographic point may be affected by this airport (cheap box test).</summary>
     public bool Covers(double latitudeRad, double longitudeRad) =>
         latitudeRad >= _minLat && latitudeRad <= _maxLat && longitudeRad >= _minLon && longitudeRad <= _maxLon;

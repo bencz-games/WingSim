@@ -57,7 +57,7 @@ public sealed class AirportGroundMap
 
     public double RunwayHeading { get; }
 
-    /// <summary>Surface of the unpaved runways: 0 grass, 1 gravel/dirt.</summary>
+    /// <summary>Terrain palette index painted on the unpaved runways: 6 (dry, closely mown grass) or 8 (gravel, dirt).</summary>
     public float UnpavedKind { get; }
 
     public PlanPoint Centre => MinCorner + new PlanPoint(Extent * 0.5, Extent * 0.5);
@@ -124,7 +124,7 @@ public sealed class AirportGroundMap
 
         var strips = new List<PavementElement>();
         var unpaved = new List<PavementElement>();
-        float unpavedKind = 0;
+        float unpavedKind = 6; // terrain palette index: 6 dry grass, 8 dirt track
         for (int i = 0; i < layout.Runways.Count; i++)
         {
             var r = layout.Runways[i];
@@ -134,7 +134,7 @@ public sealed class AirportGroundMap
             {
                 unpaved.Add(new PavementElement(PavementKind.Runway, t, r.Runway.Heading, 0, r.Runway.Length, r.Runway.Width * 0.5, i));
                 if (r.Surface != PavementMaterial.Grass)
-                    unpavedKind = 1;
+                    unpavedKind = 8;
             }
         }
 

@@ -17,8 +17,11 @@ public sealed class AirportSet : IAirportSurfaces, ITerrainFlattening
 {
     private volatile LoadedAirport[] _airports = [];
 
-    /// <summary>Raised (on the thread that changed the set) after airports were added or removed; terrain built
-    /// with <see cref="TryFlatten"/> around them must be rebuilt.</summary>
+    /// <summary>
+    /// Raised (on the thread that changed the set) after a fully loaded airport was added or removed: terrain
+    /// built with <see cref="TryFlatten"/> inside its <see cref="LoadedAirport.BoundsDegrees"/> must be rebuilt.
+    /// Lights-only airports (far away) neither flatten the terrain nor carry the gear, so they raise nothing.
+    /// </summary>
     public event Action<LoadedAirport>? Changed;
 
     /// <summary>Snapshot of the loaded airports.</summary>
@@ -28,13 +31,15 @@ public sealed class AirportSet : IAirportSurfaces, ITerrainFlattening
     {
         // A newer load of the same database airport (lights → full detail) replaces the older one.
         _airports = [.. _airports.Where(a => airport.DatabaseIndex < 0 ? !ReferenceEquals(a, airport) : a.DatabaseIndex != airport.DatabaseIndex), airport];
-        Changed?.Invoke(airport);
+        if (airport.Detail == AirportDetail.Full)
+            Changed?.Invoke(airport);
     }
 
     public void Remove(LoadedAirport airport)
     {
         _airports = [.. _airports.Where(a => !ReferenceEquals(a, airport))];
-        Changed?.Invoke(airport);
+        if (airport.Detail == AirportDetail.Full)
+            Changed?.Invoke(airport);
     }
 
     /// <summary>The loaded airport with a database index, or null.</summary>
@@ -62,7 +67,7 @@ public sealed class AirportSet : IAirportSurfaces, ITerrainFlattening
         var list = _airports;
         foreach (var a in list)
         {
-            if (!a.Covers(latitudeRad, longitudeRad))
+            if (a.Detail != AirportDetail.Full || !a.Covers(latitudeRad, longitudeRad))
                 continue;
             if (a.TryGetSurface(a.ToPlan(latitudeRad, longitudeRad), out height, out surface, out _))
             {
@@ -85,7 +90,7 @@ public sealed class AirportSet : IAirportSurfaces, ITerrainFlattening
         double best = double.MaxValue;
         foreach (var a in list)
         {
-            if (!a.Covers(latitudeRad, longitudeRad))
+            if (a.Detail != AirportDetail.Full || !a.Covers(latitudeRad, longitudeRad))
                 continue;
             var p = a.ToPlan(latitudeRad, longitudeRad);
             if (!a.TryFlatten(p, terrainHeight, out double h))

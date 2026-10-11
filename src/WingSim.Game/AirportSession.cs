@@ -3,12 +3,12 @@ using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Airport;
-using WingSim.Engine.Graphics.Terrain;
 using WingSim.Sdk.Variables;
 using WingSim.World;
 using WingSim.World.Airports;
 using WingSim.World.Airports.Database;
 using WingSim.World.Airports.Osm;
+using WingSim.World.Terrain;
 
 namespace WingSim.Game;
 
@@ -18,14 +18,14 @@ namespace WingSim.Game;
 /// <c>--runway</c>, <c>--gate</c>; SBGR runway 10L by default). Without the database (offline on the very
 /// first run) it falls back to a synthesised aerodrome. The game only wires this into its loop.
 /// </summary>
-internal sealed class AirportSession : IDisposable
+public sealed class AirportSession : IDisposable
 {
     public const string DefaultAirport = "SBGR", DefaultRunway = "10L";
 
     private readonly OverpassClient? _osm;
     private readonly Action<string> _log;
     private AirportScenery? _scenery;
-    private TerrainRenderer? _terrain;
+    private Action<AirportGpu?>? _setTerrainAirport;
     private LoadedAirport? _terrainAirport;
 
     private AirportSession(AirportWorld world, AirportStreamer? streamer, OverpassClient? osm, LoadedAirport start, Action<string> log)
@@ -61,7 +61,10 @@ internal sealed class AirportSession : IDisposable
     /// <summary>True heading of the start direction, rad.</summary>
     public double StartHeading => Wrap(StartRunway.Runway.Heading + (StartReciprocal ? Math.PI : 0));
 
-    public static AirportSession Create(CommandLineOptions options, Action<string> log)
+    /// <param name="options">Command line (start airport, runway, gate, OSM use, runway condition).</param>
+    /// <param name="geoid">MSL → ellipsoid (W1's EGM2008 on real terrain, zero on the flat ground).</param>
+    /// <param name="log">Console log.</param>
+    public static AirportSession Create(CommandLineOptions options, IGeoid geoid, Action<string> log)
     {
         var db = AirportDataStore.Open(log, allowDownload: options.Osm);
         string code = options.Airport ?? DefaultAirport;
@@ -73,7 +76,7 @@ internal sealed class AirportSession : IDisposable
         }
         var osm = options.Osm ? new OverpassClient() : null;
         var settings = new AirportStreamingSettings { UseOsm = options.Osm };
-        var streamer = new AirportStreamer(db, osm, settings: settings, log: log);
+        var streamer = new AirportStreamer(db, osm, geoid, settings, log);
         var start = streamer.LoadNow(index, TimeSpan.FromSeconds(90));
         var world = new AirportWorld(streamer.Airports, start.Layout.FieldElevation);
         var session = new AirportSession(world, streamer, osm, start, log);
@@ -185,10 +188,10 @@ internal sealed class AirportSession : IDisposable
     }
 
     /// <summary>Wires the renderers: GPU data follows the streamer; the start airport is uploaded now.</summary>
-    public void Attach(AirportScenery scenery, TerrainRenderer terrain)
+    public void Attach(AirportScenery scenery, Action<AirportGpu?> setTerrainAirport)
     {
         _scenery = scenery;
-        _terrain = terrain;
+        _setTerrainAirport = setTerrainAirport;
         foreach (var a in World.Airports.Airports)
             scenery.Add(a, immediately: ReferenceEquals(a, StartAirport));
         if (Streamer is not null)
@@ -197,12 +200,12 @@ internal sealed class AirportSession : IDisposable
             Streamer.Unloaded += scenery.Remove;
         }
         _terrainAirport = StartAirport;
-        terrain.SetAirport(scenery.Find(StartAirport));
+        setTerrainAirport(scenery.Find(StartAirport));
         World.BaseTerrain = BaseTerrain;
     }
 
     /// <summary>
-    /// Interim terrain (until W1's DEM): level at the field elevation of the airport the terrain renderer is
+    /// Flat terrain (<c>--terrain flat</c>): level at the field elevation of the airport the terrain renderer is
     /// shaped around, so the rendered grass and the ground the gear finds agree everywhere.
     /// </summary>
     private double BaseTerrain(double latitude, double longitude) => _terrainAirport?.Layout.FieldElevation ?? World.DefaultElevation;
@@ -216,7 +219,7 @@ internal sealed class AirportSession : IDisposable
         var geo = Wgs84.EcefToGeodetic(aircraftEcef);
         Streamer?.Update(geo.LatitudeDegrees, geo.LongitudeDegrees);
         _scenery?.Update();
-        if (_scenery is null || _terrain is null)
+        if (_scenery is null || _setTerrainAirport is null)
             return;
         AirportGpu? best = null;
         double bestD = double.MaxValue;
@@ -235,11 +238,11 @@ internal sealed class AirportSession : IDisposable
         if (best is not null && !ReferenceEquals(best.Airport, _terrainAirport))
         {
             _terrainAirport = best.Airport;
-            _terrain.SetAirport(best);
+            _setTerrainAirport(best);
         }
         else if (best is null && _terrainAirport is not null && _scenery.Find(_terrainAirport) is null)
         {
-            _terrain.SetAirport(null);
+            _setTerrainAirport(null);
         }
     }
 

@@ -1,0 +1,207 @@
+using System.Globalization;
+using Microsoft.Xna.Framework.Graphics;
+using WingSim.Core.Geodesy;
+using WingSim.Core.Mathematics;
+using WingSim.Engine.Graphics;
+using WingSim.Engine.Graphics.Airport;
+using WingSim.Engine.Graphics.Terrain;
+using WingSim.Physics.Contact;
+using WingSim.World;
+using WingSim.World.Airports;
+using WingSim.World.Terrain;
+using WingSim.World.Terrain.Sources;
+
+namespace WingSim.Game;
+
+/// <summary>
+/// The world of a session: the terrain (workstream W1) and the airports (workstream W3), for
+/// <c>--terrain real</c> (the streamed globe, default) or <c>--terrain flat</c> (the ellipsoid raised to
+/// the airports' elevations, for tests and offline use).
+/// <list type="bullet">
+/// <item>Airports come from the airport session (<see cref="AirportSession"/>: OurAirports + OSM, streamed
+/// around the aircraft; default start SBGR 10L).</item>
+/// <item>Real terrain: the tile cache flattens itself with the loaded airports (<see cref="AirportSet"/> is
+/// its <see cref="ITerrainFlattening"/>), and reloads the tiles under an airport whenever one is loaded or
+/// unloaded (<see cref="AirportSet.Changed"/>); the physics rolls on <see cref="GlobalWorld"/> with the
+/// airports' surfaces taking precedence. MSL elevations become ellipsoidal through W1's EGM2008 geoid, the
+/// same one the DEM tiles use.</item>
+/// <item>Flat: <see cref="AirportWorld"/> (level ground at the nearest airport's elevation, flattened).</item>
+/// </list>
+/// <para>
+/// Re-anchoring: the render frame (ENU of an anchor) stays on the start airport while the aircraft is within
+/// <see cref="AirportAnchorRadius"/> of it; elsewhere it follows the aircraft, moving whenever it drifts
+/// <see cref="ReanchorDistance"/> away, so render "up" never leans more than ~0.2° from the local vertical
+/// that the sky, haze and cloud layers assume. Every airport draws through its own plan → render matrix,
+/// recomputed after a move (<see cref="AirportScenery.Replace"/>).
+/// </para>
+/// </summary>
+public sealed class GameWorld : IDisposable
+{
+    public const double AirportAnchorRadius = 25_000, ReanchorDistance = 20_000;
+
+    private GlobeTerrainRenderer? _globe;
+    private TerrainRenderer? _flat;
+
+    private GameWorld(bool real, AirportSession airports, IGroundProvider ground, TerrainTileCache? terrain)
+    {
+        IsReal = real;
+        Airports = airports;
+        Ground = ground;
+        Terrain = terrain;
+    }
+
+    public bool IsReal { get; }
+
+    /// <summary>The airports of the session (database, streaming, start position).</summary>
+    public AirportSession Airports { get; }
+
+    public AirportLayout Layout => Airports.StartAirport.Layout;
+    public double FieldElevation => Layout.FieldElevation;
+    public GeodeticPosition AirportReference => Layout.Reference;
+
+    /// <summary>What the physics stands on: <see cref="GlobalWorld"/> (real) or <see cref="AirportWorld"/> (flat).</summary>
+    public IGroundProvider Ground { get; }
+
+    public TerrainTileCache? Terrain { get; }
+    public GlobeTerrainRenderer? Globe => _globe;
+
+    /// <summary>Builds the world; <paramref name="preloadAt"/> are extra places whose tiles load before the first frame.</summary>
+    public static GameWorld Create(CommandLineOptions options, IReadOnlyList<GeodeticPosition> preloadAt, Action<string> log)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(preloadAt);
+        if (!options.RealTerrain)
+        {
+            var flatAirports = AirportSession.Create(options, ZeroGeoid.Instance, log);
+            return new GameWorld(false, flatAirports, flatAirports.World, null);
+        }
+
+        var settings = new TerrainSettings
+        {
+            DataDirectory = options.WorldData ?? TerrainSettings.DefaultDataDirectory(),
+            Offline = options.Offline,
+        };
+        log($"Terrain data: {settings.DataDirectory}{(settings.Offline ? " (offline)" : "")}");
+        var builder = settings.Offline ? null : new TerrainTileBuilder(settings.DataDirectory);
+        var cache = new TerrainTileCache(new TerrainTileStore(settings.DataDirectory, builder), settings, log: log);
+        var geoid = Egm2008Geoid.Open(settings.DataDirectory, settings.Offline);
+
+        var airports = AirportSession.Create(options, geoid, log);
+        var set = airports.World.Airports;
+        cache.Flattening = set; // the cache is still empty: nothing to reload yet
+        set.Changed += airport =>
+        {
+            var (s, w, n, e) = airport.BoundsDegrees;
+            cache.InvalidateRegion(s, w, n, e);
+        };
+        var start = airports.StartAirport;
+        log(string.Create(CultureInfo.InvariantCulture,
+            $"Airport: {start.Code}, field elevation {start.Layout.FieldElevation:0.0} m (WGS-84, EGM2008 N = {geoid.Undulation(start.Layout.Reference.Latitude, start.Layout.Reference.Longitude):0.00} m)"));
+        cache.PreloadBlocking(start.Layout.Reference.LatitudeDegrees, start.Layout.Reference.LongitudeDegrees, settings.MaxLevel);
+        foreach (var place in preloadAt)
+            cache.PreloadBlocking(place.LatitudeDegrees, place.LongitudeDegrees, settings.MaxLevel);
+        return new GameWorld(true, airports, new GlobalWorld(cache, set), cache);
+    }
+
+    /// <summary>Creates the terrain renderer for the mode (flat: the polar grid; real: the globe).</summary>
+    public void CreateRenderers(GraphicsDevice device, Func<string, Effect> loadEffect, Func<string, Texture2D> loadTexture, RenderSpace space)
+    {
+        ArgumentNullException.ThrowIfNull(loadEffect);
+        ArgumentNullException.ThrowIfNull(space);
+        if (Terrain is { } cache)
+            _globe = new GlobeTerrainRenderer(device, loadEffect("Terrain"), loadTexture, cache, space);
+        else
+            _flat = new TerrainRenderer(device, loadEffect("Ground"), loadTexture, space.ToRender(Layout.Frame.OriginEcef), Layout.Curvature);
+    }
+
+    /// <summary>The airport whose ground map shapes the terrain (the nearest fully loaded one).</summary>
+    public void SetTerrainAirport(AirportGpu? airport)
+    {
+        _globe?.SetAirport(airport);
+        _flat?.SetAirport(airport);
+    }
+
+    public void DrawTerrain(RenderContext ctx)
+    {
+        if (_globe is { } globe)
+            globe.Draw(ctx);
+        else
+            _flat?.Draw(ctx);
+    }
+
+    public void DrawTerrainPrepass(RenderContext ctx)
+    {
+        if (_globe is { } globe)
+            globe.DrawPrepass(ctx);
+        else
+            _flat?.DrawPrepass(ctx);
+    }
+
+    /// <summary>Main thread, once per frame before the passes: streaming and LOD selection.</summary>
+    public void Prepare(RenderContext ctx) => _globe?.Prepare(ctx);
+
+    /// <summary>Render-space height of the ground below a render position (what the physics stands on).</summary>
+    public double GroundRenderY(RenderSpace space, Vec3d renderPosition)
+    {
+        ArgumentNullException.ThrowIfNull(space);
+        var ecef = space.Anchor.LocalToEcef(new Vec3d(renderPosition.X, -renderPosition.Z, renderPosition.Y));
+        var geo = Wgs84.EcefToGeodetic(ecef);
+        double h = Ground.Query(ecef).GroundElevation;
+        return space.ToRender(Wgs84.GeodeticToEcef(geo with { Height = h })).Y;
+    }
+
+    /// <summary>
+    /// Camera far plane for the altitude: beyond the geometric horizon plus mountains behind it
+    /// (√(2Rh) + √(2R·9 km)), at least 200 km. Logarithmic depth keeps the precision.
+    /// </summary>
+    public float FarPlane(double cameraHeight)
+    {
+        if (!IsReal)
+            return 200_000f;
+        const double r = 6_371_000;
+        double horizon = Math.Sqrt(2 * r * Math.Max(cameraHeight, 0)) + Math.Sqrt(2 * r * 9000);
+        return (float)Math.Clamp(horizon * 1.05, 200_000, 3_000_000);
+    }
+
+    /// <summary>
+    /// Moves the render anchor when the aircraft has gone far enough (see the class remarks). Returns the
+    /// render-space shift of a fixed point (new − old), or null when the anchor stayed.
+    /// </summary>
+    public Vec3d? UpdateAnchor(RenderSpace space, Vec3d aircraftEcef)
+    {
+        ArgumentNullException.ThrowIfNull(space);
+        if (!IsReal)
+            return null;
+        var airport = Layout.Frame;
+        LocalTangentFrame? next = null;
+        if (HorizontalDistance(airport, aircraftEcef) < AirportAnchorRadius)
+        {
+            if (!ReferenceEquals(space.Anchor, airport))
+                next = airport;
+        }
+        else if (ReferenceEquals(space.Anchor, airport) || HorizontalDistance(space.Anchor, aircraftEcef) > ReanchorDistance)
+        {
+            var geo = Wgs84.EcefToGeodetic(aircraftEcef);
+            next = new LocalTangentFrame(geo with { Height = 0 });
+        }
+        if (next is null)
+            return null;
+        var before = space.ToRender(aircraftEcef);
+        space.Reanchor(next);
+        return space.ToRender(aircraftEcef) - before;
+    }
+
+    private static double HorizontalDistance(LocalTangentFrame frame, Vec3d ecef)
+    {
+        var enu = frame.EcefToLocal(ecef);
+        return Math.Sqrt(enu.X * enu.X + enu.Y * enu.Y);
+    }
+
+    public void Dispose()
+    {
+        _globe?.Dispose();
+        _flat?.Dispose();
+        Airports.Dispose();
+        Terrain?.Dispose();
+    }
+}
