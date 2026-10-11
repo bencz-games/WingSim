@@ -295,14 +295,20 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     float2 fS = abs(ddx(uvS)) + abs(ddy(uvS));
     float3 imagery = SrgbToLinearFast(tex2D(ImagerySampler, ClampToTexture(uvI, fI, 1024.0)).rgb);
     float4 surface = tex2D(SurfaceSampler, ClampToTexture(uvS, fS, 512.0));
-    float2 detailUv = i.World.xy / 3.2;
-    NoTile t = MakeNoTile(detailUv, Noise4(i.World.xy / 32.0).z, ddx(detailUv), ddy(detailUv));
-    float2 midUv = i.World.xy / 41.0;   // the same photos at ~13× scale: texture between 100 m and 3 km
-    NoTile tm = MakeNoTile(midUv, Noise4(i.World.xy / 512.0).w, ddx(midUv), ddy(midUv));
+    // Pattern gradients from the view geometry, not ddx/ddy: in this long shader the compiler rematerialises
+    // derivative instructions inside the branches, where they come back garbage (see GroundCommon.fxh) and the
+    // explicit-gradient reads fell to their coarsest mip. Footprint along east and south, in pattern units
+    // (Mercator metres: ground metres × sec(latitude), TerrainParam(3).w).
     float4 p0 = TerrainParam(0.0);
     float4 p2 = TerrainParam(2.0);
+    float4 p3 = TerrainParam(3.0);   // cd/m² per nW cm⁻² sr⁻¹ × night × PreExposure, night, debug view, sec(latitude)
+    float2 footprint = GroundFootprint(rel, dist, float2(1.0, 0.0), float2(0.0, 1.0)) * p3.w;
+    float2 detailUv = i.World.xy / 3.2;
+    NoTile t = MakeNoTile(detailUv, Noise4(i.World.xy / 32.0).z, float2(footprint.x / 3.2, 0.0), float2(0.0, footprint.y / 3.2));
+    float2 midUv = i.World.xy / 41.0;   // the same photos at ~13× scale: texture between 100 m and 3 km
+    NoTile tm = MakeNoTile(midUv, Noise4(i.World.xy / 512.0).w, float2(footprint.x / 41.0, 0.0), float2(0.0, footprint.y / 41.0));
     float2 waveUv = i.World.xy * p2.x;
-    float2 waveDx = ddx(waveUv), waveDy = ddy(waveUv);
+    float2 waveDx = float2(footprint.x * p2.x, 0.0), waveDy = float2(0.0, footprint.y * p2.x);
 
     // Land class of the four nearest texels of the surface layer; their materials blend bilinearly (a class
     // read at one texel would step the roughness and detail at every 19 m class boundary).
@@ -398,31 +404,23 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     [branch]
     if (water > 0.0)
     {
-        float4 wavesA = tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy);
-        float4 wavesB = tex2Dgrad(WaveSampler, waveUv * 8.0, waveDx * 8.0, waveDy * 8.0);
+        // Slopes stored as unorm16: (t − ½) · 4 (OceanWaves.SlopeRange).
+        float4 wavesA = tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy) * 4.0 - 2.0;
+        float4 wavesB = tex2Dgrad(WaveSampler, waveUv * 8.0, waveDx * 8.0, waveDy * 8.0) * 4.0 - 2.0;
         float4 foamNoise = Noise4(i.World.xy / 9.0 + p0.xy * (p0.w * 0.15));
         WaterSurface w = EvaluateWater(m, wavesA, wavesB, sea, max(shoreMetres, 0.0), imagery, foamNoise);
-        float3 waterRadiance;
+        // The aircraft's shadow on the water: shadow cascades within the focus range only.
+        float visibility = 1.0;
         [branch]
-        if (depth < FullShadingDistance)
+        if (depth < 600.0)
         {
-            SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
-            float3 toLights = rel - LocalLightReach.xyz;
-            lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
-            float wa = lerp(w.Alpha, 0.8, w.Foam);
-            float3 diffuse, specular, envFresnel;
-            ShadeSurfaceWithAlpha(lerp(w.Body, float3(0.6, 0.6, 0.6), w.Foam), 0.0, sqrt(wa), wa, w.Normal, v, lighting, diffuse, specular, envFresnel);
-            waterRadiance = diffuse + specular;
+            float nl = dot(ng, ShadowLightDirection);
+            visibility = nl > 0.0 ? LightVisibility(rel, ng, nl, depth, ScreenUv(rel) * LightScreenSize) : 0.0;
         }
-        else
-        {
-            waterRadiance = ShadeDistantWater(w, ng, v, rel);
-        }
-        radiance = lerp(radiance, waterRadiance, water);
+        radiance = lerp(radiance, ShadeWater(w, ng, v, rel, visibility), water);
     }
 
     // ---- Night lights: radiance of the VIIRS composite on the built-up texels, as luminance ----
-    float4 p3 = TerrainParam(3.0);   // cd/m² per nW cm⁻² sr⁻¹ × night × PreExposure, night
     [branch]
     if (p3.y > 0.0 && i.Info.w > 0.5)
     {
@@ -433,7 +431,8 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
         radiance += colour * (viirs * p3.x * sparkle * (1.0 - water));
     }
 
-    // Debug views (TerrainLayerTextures.DebugView): 1 water coverage, 2 land class, 3 shore distance, 4 imagery.
+    // Debug views (TerrainLayerTextures.DebugView): 1 water, sea, surface layer; 2 land class; 3 shore distance;
+    // 4 imagery albedo; 5 wave slopes; 6 wave pattern uv and footprint.
     float3 shown = ApplyAtmosphereCurved(DebugAerialPerspectiveInput(radiance), rel);
     [branch]
     if (p3.z > 0.5)
@@ -441,7 +440,9 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
         float3 debug = p3.z < 1.5 ? float3(water, sea, hasSurface)
                      : p3.z < 2.5 ? float3(landClass / 11.0, frac(landClass * 0.37), material.x)
                      : p3.z < 3.5 ? float3(saturate(shoreMetres / 200.0), saturate(-shoreMetres / 200.0), i.Info.y / 100.0)
-                     : imagery * 4.0;
+                     : p3.z < 4.5 ? imagery * 4.0
+                     : p3.z < 5.5 ? saturate((tex2Dgrad(WaveSampler, waveUv, waveDx, waveDy).xyx - 0.5) * 16.0 + 0.5)
+                     : float3(frac(waveUv), saturate(footprint.x * p2.x * 128.0));
         shown = debug * SkyAmbient.g * 3.0;
     }
     PSOut o;

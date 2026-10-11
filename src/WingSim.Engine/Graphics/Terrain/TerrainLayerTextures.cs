@@ -100,13 +100,14 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     /// <summary>Diagnostics (failed tiles).</summary>
     public Action<string>? Log { get; set; }
 
-    /// <summary>Resident imagery tiles per level (diagnostics).</summary>
+    /// <summary>Resident imagery tiles per level and the wave field state (diagnostics).</summary>
     public string ResidentLevels()
     {
+        string waves = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"; waves: {_waves.Uploads} uploads, wind {_waves.ConfiguredWind:0.0} m/s, rms slope {_waves.RmsSlope:0.000}");
         var counts = new int[TileId.MaxLevel + 1];
         foreach (var id in _resident[0].Keys)
             counts[id.Level]++;
-        return string.Join(' ', counts.Select((c, l) => c > 0 ? $"L{l}:{c}" : "").Where(x => x.Length > 0));
+        return string.Join(' ', counts.Select((c, l) => c > 0 ? $"L{l}:{c}" : "").Where(x => x.Length > 0)) + waves;
     }
 
     /// <summary>True when imagery is uploaded as BC1 (S3TC available), false for RGBA8.</summary>
@@ -135,7 +136,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         }
     }
 
-    /// <summary>Debug view of the layered shader: 0 off, 1 water/sea/surface, 2 land class, 3 shore distance, 4 imagery albedo.</summary>
+    /// <summary>Debug view of the layered shader: 0 off, 1 water/sea/surface, 2 land class, 3 shore distance, 4 imagery albedo, 5 wave slopes, 6 wave uv.</summary>
     public int DebugView { get; set; } = int.TryParse(System.Environment.GetEnvironmentVariable("WINGSIM_LAYER_DEBUG"), out int v) ? v : 0;
 
     /// <summary>Surface wind at 10 m, m/s, towards east and north (set by the game from the weather each frame).</summary>
@@ -450,7 +451,8 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         // Street lights come on through civil twilight: off with the sun 3° up, full at 4° down.
         float sunElevation = MathF.Asin(Math.Clamp(context.SunDirection.Y, -1f, 1f)) * 180 / MathF.PI;
         float night = Math.Clamp((3f - sunElevation) / 7f, 0f, 1f);
-        p[b + 3] = new Vector4((float)NightLightLuminance * night * context.PreExposure, night, DebugView, 0);
+        p[b + 3] = new Vector4((float)NightLightLuminance * night * context.PreExposure, night, DebugView,
+            (float)(1 / Math.Max(0.05, Math.Cos(Latitude * Math.PI / 180)))); // pattern (Mercator) metres per ground metre
         // Water optics (linear): water-leaving reflectance of deep clear ocean (π·R_rs at 665/560/490 nm),
         // diffuse attenuation K_d of Jerlov type I–II water (1/m), sand seabed albedo.
         p[b + 4] = new Vector4(0.0012f, 0.0065f, 0.018f, 0.30f);

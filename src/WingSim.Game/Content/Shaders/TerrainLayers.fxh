@@ -5,18 +5,23 @@
 //
 // Budget: no new pixel-shader uniforms. Per-tile values come from the vertex shader (LayerUv, LayerInfo);
 // per-frame values from palette texels 16+ (TerrainParam, written by TerrainLayerTextures.WriteParameters).
-// Samplers declare no sampler_state (anisotropic wrap from the device, GroundTextures.Begin); the per-tile
-// textures are kept off their edges in the shader instead (ClampToTexture).
+// Samplers declare anisotropic wrap states (LAYER_SAMPLER); the per-tile textures are kept off their edges in the
+// shader instead of clamping (ClampToTexture).
 //
 // Requires before inclusion: GroundCommon.fxh, GroundCover.fxh (palette sampler), TerrainMaterial.fxh (input struct).
 #ifndef TERRAIN_LAYERS_FXH
 #define TERRAIN_LAYERS_FXH
 
-GROUND_SAMPLER(Imagery)       // 1024², BC1, sRGB-encoded linear albedo (Sentinel-2 L2A)
-GROUND_SAMPLER(Surface)       // 512² RGBA8: water distance, class × 20, sea, night lights (SurfaceTile.cs)
-GROUND_SAMPLER(DetailGrass)   // packed photo detail (DetailTextures.cs): normal xy, AO, luminance ratio / 2
-GROUND_SAMPLER(DetailSoil)
-GROUND_SAMPLER(Wave)          // 128² half: slopes x, z of cascade A (512 Mercator m) and B (64 m)
+// Declared sampler states (anisotropic, wrap): these slots also serve other shaders of the effect, and MonoGame
+// leaves a slot with the state of the last pass that declared one there — the procedural pixel shader's palette
+// sampler (point, clamp) on the wave slot clamped every wave read to one texel.
+#define LAYER_SAMPLER(name) texture name##Texture; sampler name##Sampler = sampler_state { Texture = <name##Texture>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 4; AddressU = Wrap; AddressV = Wrap; };
+
+LAYER_SAMPLER(Imagery)       // 1024², BC1, sRGB-encoded linear albedo (Sentinel-2 L2A)
+LAYER_SAMPLER(Surface)       // 512² RGBA8: water distance, class × 20, sea, night lights (SurfaceTile.cs)
+LAYER_SAMPLER(DetailGrass)   // packed photo detail (DetailTextures.cs): normal xy, AO, luminance ratio / 2
+LAYER_SAMPLER(DetailSoil)
+LAYER_SAMPLER(Wave)          // 128² unorm16: slopes x, z of cascade A (512 Mercator m) and B (64 m)
 
 // Palette texels after the 16 land-cover colours (layout: TerrainLayerTextures.WriteParameters).
 float4 TerrainParam(float i)
@@ -100,10 +105,10 @@ WaterSurface EvaluateWater(TerrainMaterialInput m, float4 wavesA, float4 wavesB,
     return w;
 }
 
-// Water lit without the aircraft-scale terms (shadow cascades, screen AO, lamps): distant water and the
-// whole sea from altitude. Sun glint with the Cox–Munk lobe, Fresnel reflection of the prefiltered sky,
-// and the light coming out of the water.
-float3 ShadeDistantWater(WaterSurface w, float3 ng, float3 v, float3 rel)
+// All water, near and far, through one function (two paths left a seam where they met): sun glint with the
+// Cox–Munk lobe, Fresnel reflection of the prefiltered sky, the light coming out of the water and foam.
+// sunVisibility: the shadow cascades near the aircraft (its shadow on the water), 1 beyond.
+float3 ShadeWater(WaterSurface w, float3 ng, float3 v, float3 rel, float sunVisibility)
 {
     float3 n = w.Normal;
     float roughness = sqrt(w.Alpha);
@@ -113,7 +118,7 @@ float3 ShadeDistantWater(WaterSurface w, float3 ng, float3 v, float3 rel)
     float f0 = lerp(0.02, 0.04, w.Foam);
     float3 diffuse = 0, specular = 0;
     float sun = step(0.0, dot(ng, SunDirection));
-    AddDirectLight(SunDirection, SunColor * (sun * CloudShadow(rel)), n, v, albedo, float3(f0, f0, f0), 0.0, w.Alpha, diffuse, specular);
+    AddDirectLight(SunDirection, SunColor * (sun * sunVisibility * CloudShadow(rel)), n, v, albedo, float3(f0, f0, f0), 0.0, w.Alpha, diffuse, specular);
     AddDirectLight(MoonDirection, MoonColor, n, v, albedo, float3(f0, f0, f0), 0.0, w.Alpha, diffuse, specular);
     float3 r = reflect(-v, n);
     float3 env = IblSpecular(r, roughness);

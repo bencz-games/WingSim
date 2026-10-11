@@ -221,6 +221,11 @@ public sealed class GlobeTerrainRenderer : IDisposable
         {
             layers.BeginFrame(ctx, _paletteData.AsSpan(ITerrainMaterialLayers.FirstParameter));
             _palette.SetData(_paletteData);
+            // Texture.SetData binds the texture on whichever unit is active without telling MonoGame's slot cache
+            // (DesktopGL): forget every binding so the next pass rebinds what its samplers expect. Without this the
+            // wave sampler read the palette every frame.
+            for (int i = 0; i < 16; i++)
+                _device.Textures[i] = null;
         }
 
         foreach (var tile in _selected)

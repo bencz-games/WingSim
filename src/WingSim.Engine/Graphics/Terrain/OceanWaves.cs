@@ -5,9 +5,12 @@ using WingSim.Environment.Ocean;
 namespace WingSim.Engine.Graphics.Terrain;
 
 /// <summary>
-/// The animated wave slopes of <see cref="OceanWaveField"/> as a 128² half-float texture with mips
+/// The animated wave slopes of <see cref="OceanWaveField"/> as a 128² 16-bit texture with mips
 /// (RGBA = slope x, z of cascade A, slope x, z of cascade B): the FFT runs on a worker thread one frame ahead,
-/// the main thread only uploads (~170 KB), so the water costs no main-thread time beyond the copy.
+/// the main thread only uploads (~170 KB), so the water costs no main-thread time beyond the copy. Slopes are stored
+/// as 16-bit unsigned normalised values, slope / <see cref="SlopeRange"/> / 2 + ½ (step 6·10⁻⁵): float textures
+/// (HalfVector4, Vector4) uploaded through MonoGame 3.8.4 DesktopGL read back correctly but sampled as zero in the
+/// terrain shader on the GTX 1050 Ti, while normalised formats sample fine.
 /// <para>
 /// Mips are box averages of the slopes: a pixel that covers many waves sees their mean slope (≈ 0), and the
 /// variance it lost is added back analytically in the shader from the spectrum (glint width).
@@ -31,7 +34,7 @@ internal sealed class OceanWaves : IDisposable
 
     public OceanWaves(GraphicsDevice device)
     {
-        _texture = new Texture2D(device, Size, Size, true, SurfaceFormat.HalfVector4);
+        _texture = new Texture2D(device, Size, Size, true, SurfaceFormat.Rgba64);
         int levels = _texture.LevelCount;
         _back = new ulong[levels][];
         _front = new ulong[levels][];
@@ -40,6 +43,7 @@ internal sealed class OceanWaves : IDisposable
             int s = Math.Max(1, Size >> l);
             _back[l] = new ulong[s * s];
             _front[l] = new ulong[s * s];
+            Array.Fill(_front[l], Encode(0, 0, 0, 0));
         }
         for (int l = 0; l < levels; l++)
             _texture.SetData(l, null, _front[l], 0, _front[l].Length);
@@ -48,6 +52,18 @@ internal sealed class OceanWaves : IDisposable
     }
 
     public Texture2D Texture => _texture;
+
+    /// <summary>Largest slope magnitude stored (the shader decodes (t − ½) · 2 · range).</summary>
+    public const float SlopeRange = 2f;
+
+    private static ulong Encode(float a, float b, float c, float d) =>
+        new Rgba64(Math.Clamp(a / (2 * SlopeRange) + 0.5f, 0f, 1f), Math.Clamp(b / (2 * SlopeRange) + 0.5f, 0f, 1f),
+            Math.Clamp(c / (2 * SlopeRange) + 0.5f, 0f, 1f), Math.Clamp(d / (2 * SlopeRange) + 0.5f, 0f, 1f)).PackedValue;
+
+    /// <summary>Diagnostics: uploads so far, RMS slope of the last field, wind it was built for.</summary>
+    public int Uploads { get; private set; }
+    public double RmsSlope { get; private set; }
+    public double ConfiguredWind => _configuredWind;
 
     /// <summary>Unresolved slope variance and resolved cut-off of the spectrum currently shown.</summary>
     public double NyquistB => Math.PI * Size / (_requestPatch / OceanWaveField.CascadeRatio);
@@ -66,6 +82,7 @@ internal sealed class OceanWaves : IDisposable
                 for (int l = 0; l < _front.Length; l++)
                     _texture.SetData(l, null, _front[l], 0, _front[l].Length);
                 _ready = false;
+                Uploads++;
             }
             _requestTime = time;
             _requestWind = wind10;
@@ -109,7 +126,7 @@ internal sealed class OceanWaves : IDisposable
         }
     }
 
-    /// <summary>Slopes → half floats, with a box-filtered mip chain (into the back buffers).</summary>
+    /// <summary>Slopes with a box-filtered mip chain (into the back buffers).</summary>
     private void Pack()
     {
         var a = _field.SlopesA;
@@ -121,12 +138,16 @@ internal sealed class OceanWaves : IDisposable
             _scratch[k * 4 + 2] = b[2 * k];
             _scratch[k * 4 + 3] = b[2 * k + 1];
         }
+        double squares = 0;
+        for (int k = 0; k < Size * Size * 4; k++)
+            squares += _scratch[k] * (double)_scratch[k];
+        RmsSlope = Math.Sqrt(squares / (Size * Size));
         int size = Size;
         for (int level = 0; level < _back.Length; level++)
         {
             var target = _back[level];
             for (int k = 0; k < size * size; k++)
-                target[k] = new HalfVector4(_scratch[k * 4], _scratch[k * 4 + 1], _scratch[k * 4 + 2], _scratch[k * 4 + 3]).PackedValue;
+                target[k] = Encode(_scratch[k * 4], _scratch[k * 4 + 1], _scratch[k * 4 + 2], _scratch[k * 4 + 3]);
             if (size == 1)
                 break;
             int half = size / 2;
