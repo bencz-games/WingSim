@@ -1,5 +1,9 @@
 # Credits
 
+WingSim's own code, tools, shaders and data are licensed under the **GNU General Public License, version 2 or
+(at your option) any later version** (`GPL-2.0-or-later`, see `LICENSE`). Third-party assets and data keep
+their own licences, listed below; they are distributed alongside WingSim, not relicensed.
+
 Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md` next to the source files.
 
 - Boeing 737 MAX 8 3D model by **SAIMON584Models**, licensed under CC-BY-4.0 —
