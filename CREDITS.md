@@ -34,3 +34,19 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   Subpixel Morphological Antialiasing", 2012), MIT licence — https://github.com/iryoku/smaa; tables in
   `src/WingSim.Engine/Graphics/Post/Smaa/` (see its `CREDITS.md`), shader adapted in
   `src/WingSim.Game/Content/Shaders/PostSmaa.fx`.
+
+## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6)
+
+- **Copernicus DEM GLO-30 and GLO-90** — © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH
+  2014–2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. Free licence with
+  attribution (https://spacedata.copernicus.eu/documents/20123/122407/GEO1988-CopernicusDEM-SPE-002_ProductHandbook_I5.0+%281%29.pdf),
+  read from the AWS Open Data buckets `copernicus-dem-30m` / `copernicus-dem-90m`. Terrain heights from
+  levels 8 upwards.
+- **ETOPO 2022 Global Relief Model** (NOAA National Centers for Environmental Information, 2022,
+  doi:10.25921/fd45-gt74), public domain — 60″ and 15″ surface elevation (coarse levels, bathymetry) and the
+  60″ EGM2008 geoid grid.
+- **EGM2008** geoid (U.S. National Geospatial-Intelligence Agency), public domain, through the ETOPO 2022
+  geoid grid. Reference undulations of the geoid tests computed with GeographicLib's GeoidEval
+  (C. F. F. Karney, MIT licence; values only, no code).
+- **OurAirports** (public domain) — SBGR runway 10L threshold, heading and length for the synthetic
+  aerodrome's site (`src/WingSim.Game/GameWorld.cs`).

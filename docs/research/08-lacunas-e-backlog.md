@@ -73,7 +73,7 @@ frente cuida de cada lacuna.
 
 | Item | Estado | Frente / critério |
 |---|---|---|
-| Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🔴 → ▶ | W1 |
+| Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🟡 | W1: relevo global (Copernicus + ETOPO + EGM2008), CDLOD, física = render (teste < 1 cm), horizonte de 400 km com curvatura; falta: GPU ≤ 3 ms (hoje 4–6 ms), sombra do relevo |
 | Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3 |
 | Imagem de satélite (Sentinel-2) e uso do solo (ESA WorldCover) | 🔴 | W2 (depois da W1) |
 | Oceano com ondas e reflexo, rios e lagos | 🔴 | W2 |

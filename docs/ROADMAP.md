@@ -28,7 +28,9 @@
 3. **Clima:** METAR real (NOAA), turbulência Dryden, rajadas, wind shear, chuva, neve e gelo.
 4. **Estrutura flexível real** (`structure.beam`): viga modal alimentada pelas cargas das faixas,
    substituindo o `WingFlexPlaceholder`.
-5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md).
+5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md). Relevo global feito (W1, §6): Copernicus
+   GLO-30/90 + ETOPO 2022 + EGM2008, `tools/worldgen`, streaming, CDLOD, física = render. Faltam
+   aeroportos reais (W3), imagem/uso do solo/água (W2), sombra do relevo e o orçamento de GPU.
 6. **Cockpit:** PFD/ND/EICAS como texturas renderizadas (render targets), MCP/autopiloto, FMC básico,
    sistemas (hidráulico A/B, elétrico, pneumático, combustível com crossfeed).
 7. **Input:** bindings em JSON, curvas de resposta, perfis de joystick e yoke/pedais; force feedback.
