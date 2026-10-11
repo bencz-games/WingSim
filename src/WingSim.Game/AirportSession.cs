@@ -8,6 +8,7 @@ using WingSim.World;
 using WingSim.World.Airports;
 using WingSim.World.Airports.Database;
 using WingSim.World.Airports.Osm;
+using WingSim.World.Airports.Packages;
 using WingSim.World.Terrain;
 
 namespace WingSim.Game;
@@ -76,7 +77,10 @@ public sealed class AirportSession : IDisposable
         }
         var osm = options.Osm ? new OverpassClient() : null;
         var settings = new AirportStreamingSettings { UseOsm = options.Osm };
-        var streamer = new AirportStreamer(db, osm, geoid, settings, log);
+        var packages = AirportPackageLibrary.Load(Path.Combine(AppContext.BaseDirectory, "data", "airports"), log);
+        if (packages.Packages.Count > 0)
+            log($"Airport packages: {string.Join(", ", packages.Packages.Select(p => p.Icao).Order())}");
+        var streamer = new AirportStreamer(db, osm, geoid, settings, log, packages);
         var start = streamer.LoadNow(index, TimeSpan.FromSeconds(90));
         var world = new AirportWorld(streamer.Airports, start.Layout.FieldElevation);
         var session = new AirportSession(world, streamer, osm, start, log);

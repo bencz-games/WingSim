@@ -2,6 +2,7 @@ using WingSim.Core.Geodesy;
 using WingSim.Core.Units;
 using WingSim.World.Airports.Database;
 using WingSim.World.Airports.Osm;
+using WingSim.World.Airports.Packages;
 using WingSim.World.Terrain;
 
 namespace WingSim.World.Airports;
@@ -26,15 +27,25 @@ namespace WingSim.World.Airports;
 /// </summary>
 public static class AirportLayoutFactory
 {
-    /// <summary>Builds the layout of a database airport, with its OSM extract when available.</summary>
-    public static AirportLayout Build(AirportInfo airport, IReadOnlyList<RunwayInfo> runways, OsmData? osm, IGeoid? geoid = null)
+    /// <summary>
+    /// Builds the layout of a database airport, with its OSM extract when available and its hand-made
+    /// <paramref name="package"/> (data/airports/&lt;ICAO&gt;) applied on top.
+    /// </summary>
+    public static AirportLayout Build(AirportInfo airport, IReadOnlyList<RunwayInfo> runways, OsmData? osm, IGeoid? geoid = null,
+        AirportPackage? package = null)
     {
         geoid ??= ZeroGeoid.Instance;
-        var usable = runways.Where(r => !r.Closed && !r.IsHelipad && r.Surface != RunwaySurface.Water && (r.LengthFt > 0 || r.Le.HasPosition && r.He.HasPosition)).ToList();
+        if (package is { UseOsm: false })
+            osm = null;
+        if (package?.FieldElevationFt is { } packageField)
+            airport = airport with { ElevationFt = packageField };
+        var usable = runways.Where(r => !r.Closed && !r.IsHelipad && r.Surface != RunwaySurface.Water && (r.LengthFt > 0 || r.Le.HasPosition && r.He.HasPosition))
+            .Select(r => ApplyPackage(r, package?.FindRunway(r.Le.Ident, r.He.Ident))).ToList();
 
         // Reference point and field elevation (mean of the known runway end elevations, else the airport's).
         var ends = usable.SelectMany(r => new[] { r.Le, r.He }).Where(e => !double.IsNaN(e.ElevationFt)).ToList();
-        double fieldMsl = ends.Count > 0 ? ends.Average(e => e.ElevationFt) * Units.FeetToMeters
+        double fieldMsl = package?.FieldElevationFt is { } f ? f * Units.FeetToMeters
+            : ends.Count > 0 ? ends.Average(e => e.ElevationFt) * Units.FeetToMeters
             : double.IsNaN(airport.ElevationFt) ? 0 : airport.ElevationFt * Units.FeetToMeters;
         var arp = GeodeticPosition.FromDegrees(airport.LatitudeDeg, airport.LongitudeDeg, 0);
         double field = geoid.MslToEllipsoid(arp.Latitude, arp.Longitude, fieldMsl);
@@ -51,10 +62,13 @@ public static class AirportLayoutFactory
         for (int i = 0; i < usable.Count; i++)
         {
             var r = usable[i];
-            var g = Geometry(r, frame, airport, osmData?.Runways, i, usable);
+            var g = Geometry(r, frame, airport, osmData?.Runways, i, usable, package?.FindRunway(r.Le.Ident, r.He.Ident)?.LengthM);
             if (g is null)
                 continue;
-            layouts.Add(MakeRunway(r, g.Value, frame, geoid, large, airline, anyIls));
+            var layout = MakeRunway(r, g.Value, frame, geoid, large, airline, anyIls);
+            if (package?.FindRunway(r.Le.Ident, r.He.Ident) is { } runwayPackage)
+                layout = ApplyPackage(layout, runwayPackage, frame, geoid);
+            layouts.Add(layout);
         }
 
         // Taxiways and aprons: OSM, else synthesised around the main runway.
@@ -85,7 +99,88 @@ public static class AirportLayoutFactory
                 Synthesize(frame, main, lighted, airline, synthTaxiways, synthAprons);
             features = new AirportFeatures { Buildings = features.Buildings, Boundary = features.Boundary };
         }
-        return new AirportLayout(arp, field, layouts, synthTaxiways, synthAprons, features, airport.Code, airport.Name);
+        return new AirportLayout(arp, field, layouts, synthTaxiways, synthAprons, features, airport.Code, airport.Name)
+        {
+            TerrainFlatMargin = package?.TerrainFlatMarginM ?? LoadedAirport.FlatMargin,
+            TerrainBlendRing = package?.TerrainBlendRingM ?? LoadedAirport.BlendRing,
+        };
+    }
+
+    /// <summary>A package's dimensions, surface and lighting replace the database's before the geometry is built.</summary>
+    private static RunwayInfo ApplyPackage(RunwayInfo r, RunwayPackage? p)
+    {
+        if (p is null)
+            return r;
+        var surface = p.Surface switch
+        {
+            null => r.Surface,
+            PavementMaterial.Asphalt => RunwaySurface.Asphalt,
+            PavementMaterial.Concrete => RunwaySurface.Concrete,
+            PavementMaterial.Grass => RunwaySurface.Grass,
+            PavementMaterial.Gravel => RunwaySurface.Gravel,
+            PavementMaterial.Water => RunwaySurface.Water,
+            _ => RunwaySurface.Dirt,
+        };
+        return r with
+        {
+            LengthFt = p.LengthM is { } l ? l * Units.MetersToFeet : r.LengthFt,
+            WidthFt = p.WidthM is { } w ? w * Units.MetersToFeet : r.WidthFt,
+            Surface = surface,
+            Lighted = p.Lighted ?? r.Lighted,
+        };
+    }
+
+    /// <summary>A package's profile, slopes, roughness and per-end aids on a built runway.</summary>
+    private static RunwayLayout ApplyPackage(RunwayLayout r, RunwayPackage p, LocalTangentFrame frame, IGeoid geoid)
+    {
+        // Profile distances start at the package's first end: flip when that is the layout's reciprocal.
+        bool flipped = p.Ends.Count > 0 && AirportDatabaseBuilder.NormaliseIdent(p.Ends[0]) == AirportDatabaseBuilder.NormaliseIdent(r.Reciprocal.Designator);
+        double length = r.Runway.Length;
+        var start = PlanPoint.FromGeodetic(frame, r.Runway.Threshold);
+        var dir = PlanPoint.FromHeading(r.Runway.Heading);
+        var profile = new List<ProfilePoint>();
+        foreach (var sample in p.Profile.OrderBy(x => flipped ? -x.DistanceM : x.DistanceM))
+        {
+            double along = Math.Clamp(flipped ? length - sample.DistanceM : sample.DistanceM, 0, length);
+            var point = start + dir * along;
+            var geo = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Core.Mathematics.Vec3d(point.East, point.North, 0)));
+            profile.Add(new ProfilePoint(along, geoid.MslToEllipsoid(geo.Latitude, geo.Longitude, sample.ElevationFt * Units.FeetToMeters)));
+        }
+        RunwayEnd End(RunwayEnd end)
+        {
+            var key = p.EndSettings.Keys.FirstOrDefault(k => AirportDatabaseBuilder.NormaliseIdent(k) == AirportDatabaseBuilder.NormaliseIdent(end.Designator));
+            if (key is null)
+                return end;
+            var e = p.EndSettings[key];
+            return end with
+            {
+                Markings = e.Markings ?? end.Markings,
+                Approach = e.Approach ?? end.Approach,
+                PapiUnits = e.PapiUnits ?? end.PapiUnits,
+                Papi = e.PapiUnits is { } units ? units > 0 : end.Papi,
+                GlidePathDeg = e.GlidePathDeg ?? end.GlidePathDeg,
+                DisplacedThreshold = e.DisplacedThresholdM ?? end.DisplacedThreshold,
+                TouchdownZoneLights = e.TouchdownZoneLights ?? end.TouchdownZoneLights,
+            };
+        }
+        var result = r with
+        {
+            Primary = End(r.Primary),
+            Reciprocal = End(r.Reciprocal),
+            CrownSlope = p.CrownSlopePct is { } crown ? crown / 100 : r.CrownSlope,
+            CrossSlope = p.CrossSlopePct is { } cross ? (flipped ? -cross : cross) / 100 : r.CrossSlope,
+            Roughness = p.RoughnessIri ?? r.Roughness,
+        };
+        if (profile.Count >= 2)
+        {
+            result = result with
+            {
+                Profile = profile,
+                PrimaryEndHeight = new MonotoneCubic([.. profile.Select(x => x.Along)], [.. profile.Select(x => x.Height)]).Evaluate(0),
+                ReciprocalEndHeight = new MonotoneCubic([.. profile.Select(x => x.Along)], [.. profile.Select(x => x.Height)]).Evaluate(length),
+            };
+        }
+        return result;
     }
 
     /// <summary>Default runway width from its length (Annex 14 Table 3-2 ballpark), m.</summary>
@@ -94,7 +189,8 @@ public static class AirportLayoutFactory
     /// <summary>Runway ends on the plan: primary physical end, heading, length, and the OSM displaced thresholds if any.</summary>
     private readonly record struct RunwayGeometry(PlanPoint Start, double Heading, double Length, double Width, double OsmDisplacedLe, double OsmDisplacedHe, PavementMaterial? OsmSurface);
 
-    private static RunwayGeometry? Geometry(RunwayInfo r, LocalTangentFrame frame, AirportInfo airport, IReadOnlyList<OsmRunway>? osm, int index, List<RunwayInfo> all)
+    private static RunwayGeometry? Geometry(RunwayInfo r, LocalTangentFrame frame, AirportInfo airport, IReadOnlyList<OsmRunway>? osm, int index, List<RunwayInfo> all,
+        double? packageLength)
     {
         double published = r.LengthFt > 0 ? r.LengthM : double.NaN;
         double width = r.WidthFt > 0 ? r.WidthM : double.NaN;
@@ -202,6 +298,13 @@ public static class AirportLayoutFactory
             width = DefaultWidth(length);
         // Widths are published in metres and rounded to whole feet in OurAirports (45 m → 148 ft = 45.11 m).
         width = Math.Round(width * 2) / 2;
+        if (packageLength is { } forced && forced > 10)
+        {
+            // An airport package's length is authoritative: resize symmetrically about the centre.
+            var axis = PlanPoint.FromHeading(heading);
+            start += axis * ((length - forced) * 0.5);
+            length = forced;
+        }
         return new RunwayGeometry(start, heading, length, width, dispLe, dispHe, osmSurface);
     }
 

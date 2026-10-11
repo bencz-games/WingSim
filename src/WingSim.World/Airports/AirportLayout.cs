@@ -228,6 +228,15 @@ public sealed class AirportLayout
     /// <summary>Triangulated surfaces (pavement and unpaved runways) with the physics lookup grid.</summary>
     public PavementGeometry Surface { get; }
 
+    /// <summary>Distance beyond the paved footprint over which the terrain keeps the airport's height, m.</summary>
+    public double TerrainFlatMargin { get; init; } = LoadedAirport.FlatMargin;
+
+    /// <summary>
+    /// Width of the ring over which the flattened terrain blends back into the natural relief, m (smaller
+    /// where an airfield ends at a cliff, like Lukla: an airport package's <c>terrainBlendRingM</c>).
+    /// </summary>
+    public double TerrainBlendRing { get; init; } = LoadedAirport.BlendRing;
+
     /// <summary>Surface height at a plan point relative to <see cref="FieldElevation"/>, m.</summary>
     public double HeightOffset(PlanPoint p) => Elevation.Height(p) - FieldElevation;
 

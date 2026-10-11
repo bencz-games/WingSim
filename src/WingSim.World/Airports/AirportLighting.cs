@@ -600,7 +600,7 @@ public static class AirportLightingGenerator
             }
         }
 
-        if (t.HoldingPosition is { } holding)
+        if (t.HoldingPosition is { } holding && (t.EdgeLights || t.CentrelineLights)) // unlit aerodromes have no guard lights
         {
             // Runway guard lights (wig-wag): a yellow pair either side, alternating at 1 Hz, facing traffic
             // that approaches the runway (Annex 14 5.3.23, configuration A).

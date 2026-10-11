@@ -80,7 +80,11 @@ switch (args[0])
             osm = client.TryLoadCached(airport.Code);
         }
         var sw = Stopwatch.StartNew();
-        var layout = AirportLayoutFactory.Build(airport, runways, osm);
+        var packages = WingSim.World.Airports.Packages.AirportPackageLibrary.Load(Path.Combine(Directory.GetCurrentDirectory(), "data", "airports"), Log);
+        var package = packages.Find(airport.Code);
+        if (package is not null)
+            Console.WriteLine($"Package: data/airports/{package.Icao}");
+        var layout = AirportLayoutFactory.Build(airport, runways, osm, null, package);
         long buildMs = sw.ElapsedMilliseconds;
         sw.Restart();
         var lights = AirportLightingGenerator.Generate(layout);

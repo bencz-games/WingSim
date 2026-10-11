@@ -1,0 +1,38 @@
+{
+  // Tenzing-Hillary Airport, Lukla (Nepal). One-way runway on a mountain shelf at 2 800 m: aircraft land
+  // on 06 (uphill) and take off on 24 (downhill). The lower end stops at a ~600 m drop to the Dudh Koshi
+  // gorge, the upper end at the hillside and a level apron.
+  "icao": "VNLK",
+  "name": "Tenzing-Hillary Airport (Lukla)",
+  "notes": "Runway profile: the 11.7 % average gradient is not uniform; the runway is flatter at the bottom and steepest in its upper half. End elevations from OurAirports/AIP Nepal (9 134 / 9 334 ft); the intermediate points are estimates [est] shaped to that description. Small terrain margins keep the cliff below 06 and the slope above 24 instead of smoothing them into embankments.",
+  "sources": [
+    "OurAirports VNLK (public domain): runway 06/24, 1 729 x 98 ft, asphalt, unlit, ends 9 134 / 9 334 ft",
+    "CAAN Nepal: one-way operation (landing 06, take-off 24), VFR only, daylight",
+    "Profile between the ends: estimate [est] from published descriptions (average 11.7 %, steeper upper half)"
+  ],
+  "useOsm": true,
+  "terrainFlatMarginM": 8,
+  "terrainBlendRingM": 60,
+  "runways": [
+    {
+      "ends": [ "06", "24" ],
+      "lengthM": 527,
+      "widthM": 30,
+      "surface": "asphalt",
+      "lighted": false,
+      "profile": [
+        { "distanceM": 0, "elevationFt": 9134 },
+        { "distanceM": 100, "elevationFt": 9150 },
+        { "distanceM": 230, "elevationFt": 9192 },
+        { "distanceM": 380, "elevationFt": 9262 },
+        { "distanceM": 527, "elevationFt": 9334 }
+      ],
+      "crownSlopePct": 1.0,
+      "roughnessIri": 3.5,
+      "endSettings": {
+        "06": { "markings": "visual", "approach": "none", "papiUnits": 0, "glidePathDeg": 4.0 },
+        "24": { "markings": "visual", "approach": "none", "papiUnits": 0 }
+      }
+    }
+  ]
+}
