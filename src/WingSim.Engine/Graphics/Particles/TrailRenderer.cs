@@ -8,9 +8,9 @@ namespace WingSim.Engine.Graphics.Particles;
 /// Contrails and smoke as a post-resolve overlay (<c>Trails.fx</c>). The caller emits in render space
 /// (double, world-anchored): trail points behind the engines when the Schmidt–Appleman criterion holds
 /// (<see cref="WingSim.Environment.Atmosphere.Contrails"/>), smoke puffs from tyres spinning up at touchdown and
-/// from engines lighting up. Trails drift with the wind and spread (width ∝ age^¾, optical depth ∝ 1/width,
+/// from engines lighting up. Trails drift with the wind and spread (optical depth ∝ 1/width,
 /// so the ice is conserved), short-lived ones sublimate over their lifetime, persistent ones (ice-supersaturated
-/// air) last minutes. Fixed pools, preallocated vertex arrays: no allocation per frame.
+/// air) last minutes (width ≈ 100 m at the end of the vortex phase, Schumann 2012). Fixed pools, preallocated vertex arrays: no allocation per frame.
 /// </summary>
 public sealed class TrailRenderer : ISceneOverlay, IDisposable
 {
@@ -241,7 +241,8 @@ public sealed class TrailRenderer : ISceneOverlay, IDisposable
     private void PointShape(in TrailPoint p, out float width, out float tau)
     {
         float age = (float)(Time - p.Born);
-        width = p.Width0 + 1.6f * MathF.Pow(MathF.Max(age, 0f), 0.75f);
+        // Vortex phase (≈ 2 min): the wake spreads the plume to ~100 m; then turbulent diffusion (√t).
+        width = p.Width0 + 0.8f * MathF.Min(age, 120f) + 3f * MathF.Sqrt(MathF.Max(age - 120f, 0f));
         float fadeIn = MathHelper.Clamp((age - 0.08f) / 0.5f, 0f, 1f);
         float life = 1f - MathHelper.Clamp(age / p.Lifetime, 0f, 1f);
         tau = p.Tau0 * (p.Width0 / width) * fadeIn * life * MathF.Sqrt(life);

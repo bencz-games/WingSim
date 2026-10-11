@@ -84,10 +84,11 @@ internal sealed class WeatherEffectsDriver
                 if (time >= _nextTrailPoint[i])
                 {
                     _nextTrailPoint[i] = time + 0.2;
-                    // A young contrail behind a large turbofan: ~3 m wide, optical depth ~1 at its core
-                    // (Schumann 2012, CoCiP initial values: τ ≈ 0.3–1 for widths of tens of metres after the vortex phase).
+                    // Ice per metre of trail: τ·w ≈ 50 m (Schumann 2012, CoCiP: after the vortex phase a contrail is
+                    // ~100 m wide with τ ≈ 0.3–1). The 4 m wide young plume is therefore optically thick (bright white),
+                    // and the trail thins as it spreads.
                     float lifetime = Contrail.Kind == ContrailKind.Persistent ? float.PositiveInfinity : (float)Contrail.Lifetime;
-                    trails.AddTrailPoint(i, ToRender(pose, e.Exhaust), 1.2f, 3f, lifetime);
+                    trails.AddTrailPoint(i, ToRender(pose, e.Exhaust), 12f, 4f, lifetime);
                 }
             }
             else

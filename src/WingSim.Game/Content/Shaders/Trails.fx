@@ -67,7 +67,10 @@ float4 PS_Trail(VSOut i) : COLOR0
     float selfShadow = exp(-0.5 * i.Shape.z);
     // Ice crystals and smoke: a forward lobe plus the near-isotropic share that side scattering by facets and
     // multiple scattering in the dense core leave (a contrail stays white seen away from the sun).
-    float phase = lerp(1.0 / (4.0 * PI), HG(mu, i.Albedo.a), 0.6);
+    // In an optically thick core most light is scattered many times: it leaves as a diffuse radiance of about
+    // E·R/π with R → ~0.5, which is what keeps a young contrail brilliant white from any angle.
+    float multiple = 0.5 / PI * saturate(i.Shape.z * 0.15);
+    float phase = lerp(1.0 / (4.0 * PI), HG(mu, i.Albedo.a), 0.6) + multiple;
     float3 source = SunColor * phase * lerp(1.0, selfShadow, i.Shape.w) + SkyAmbient * 0.8 + GroundAmbient * 0.4;
     float3 radiance = source * i.Albedo.rgb;
     return min(float4(radiance * alpha, alpha), 60000.0);
