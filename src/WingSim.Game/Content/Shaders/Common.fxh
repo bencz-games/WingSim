@@ -167,9 +167,9 @@ float3 SkySample(float3 dir)
 //  - other rays: the horizon sky radiance is the asymptote of a long horizontal path, L·(1 − T(d)).
 // Under cloud shadow the air loses its direct-sun share of the in-scatter and keeps the sky-lit share
 // (AerialHaze.w): an overcast keeps the clear day's haze-to-ground ratio instead of a bright sunlit veil
-// over a shadowed landscape. One lookup, half-way along the path but within 3 km: the local cloud cover
-// (an overcast, the cumulus overhead), never the edge of the shadow map at the horizon. Shafts through
-// broken cloud (path-resolved shadowing) belong to the volumetric-light work.
+// over a shadowed landscape. The lookup is at the camera (an overcast, the cumulus overhead), like the
+// incident exposure: a lookup along the ray stretched the shadows of single clouds into curtains over the
+// distance. Shafts through broken cloud (path-resolved shadowing) belong to the volumetric-light work.
 float3 AerialOpticalDepth(float3 dir, float dist, float h0)
 {
     float dyM = dir.y * dist / FogHeight;
@@ -202,6 +202,6 @@ float3 ApplyAtmosphere(float3 color, float3 cameraRelativePos)
     {
         haze = SkySample(normalize(float3(dir.x, max(dir.y, -0.02), dir.z))) * (1.0 - transmittance);
     }
-    haze *= lerp(AerialHaze.w, 1.0, CloudShadow(dir * min(0.5 * dist, 3000.0)));
+    haze *= lerp(AerialHaze.w, 1.0, CloudShadow(float3(0.0, 0.0, 0.0)));
     return color * transmittance + haze;
 }
