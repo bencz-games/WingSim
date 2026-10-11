@@ -71,13 +71,19 @@ public sealed class TurbofanDefinition
 
     // ---------------------------------------------------------------- Thrust and fuel
 
-    /// <summary>Thrust fraction f(n) = n^ThrustExponent + IdleThrustTerm·n·(1−n), n = N1/100.</summary>
+    /// <summary>
+    /// Thrust fraction f(n) = n^ThrustExponent + IdleThrustTerm·n·(1−n). Without a <see cref="Rating"/> n = N1/100;
+    /// with one, n is the corrected fan speed N1/√θ_t2 / 100.
+    /// </summary>
     public double ThrustExponent { get; set; } = 3.0;
 
     /// <summary>Keeps idle thrust realistic (≈3 % of rated at ground idle) without inflating mid-range thrust.</summary>
     public double IdleThrustTerm { get; set; } = 0.11;
 
-    /// <summary>Thrust lapse: T/T0 = σ^DensityExponent · (1 − MachLinear·M + MachQuadratic·M²).</summary>
+    /// <summary>
+    /// Without a <see cref="Rating"/> (legacy): T/T0 = σ^DensityExponent · (1 − MachLinear·M + MachQuadratic·M²).
+    /// With one: T = RatedThrust · δ · f(N1c) · (1 − MachLinear·M + MachQuadratic·M²) and DensityExponent is unused.
+    /// </summary>
     public double DensityExponent { get; set; } = 1.0;
     public double MachLinear { get; set; } = 0.75;
     public double MachQuadratic { get; set; } = 0.55;
@@ -145,9 +151,28 @@ public sealed class TurbofanDefinition
     public double EgtTakeoffLimit { get; set; } = 1038;
     public double EgtContinuousLimit { get; set; } = 1013;
 
+    // ---------------------------------------------------------------- Thrust rating (FADEC/EEC)
+
+    /// <summary>
+    /// Flat-rated thrust management. Null (the default) keeps the legacy model: full throttle is
+    /// <see cref="MaxN1"/> and thrust lapses with density, so a hot day costs thrust at once. With a rating the
+    /// engine is modelled in corrected parameters and full throttle is the rated thrust for the conditions.
+    /// </summary>
+    public TurbofanRatingDefinition? Rating { get; set; }
+
+    /// <summary>Thrust rating reference for the N1 limit: 0 = TO, 1 = CLB, 2 = CON (MCT), 3 = GA. Empty: TO on the ground, CLB in the air.</summary>
+    public string RatingModeVar { get; set; } = "";
+
+    /// <summary>Assumed temperature (°C) for a reduced take-off (ATM / FLEX); values at or below OAT are ignored. Empty: none.</summary>
+    public string AssumedTemperatureVar { get; set; } = "";
+
+    /// <summary>Fixed take-off derate as a thrust fraction (0.1 = TO-1 "−10 %"). Empty: none.</summary>
+    public string DerateVar { get; set; } = "";
+
     // ---------------------------------------------------------------- Bus wiring
 
     public string ThrottleVar { get; set; } = "";
+    /// <summary>Reverse thrust lever (0..1). Empty or absent: the engine has no thrust reverser.</summary>
     public string ReverserVar { get; set; } = "";
 
     /// <summary>Engine start switch: 0 = GND, 1 = OFF, 2 = CONT, 3 = FLT. Empty: always OFF.</summary>
@@ -169,4 +194,45 @@ public sealed class TurbofanDefinition
     public string FlapVar { get; set; } = "";
     public string GearVar { get; set; } = "";
     public string AntiIceVar { get; set; } = "";
+}
+
+/// <summary>
+/// Thrust ratings of a flat-rated turbofan, as the EEC/FADEC schedules them: a corrected fan speed
+/// N1c = N1/√θ_t2 per rating that rises with pressure altitude, held constant (thrust "flat") up to the corner
+/// point temperature ISA + <see cref="FlatRatedIsaDeviation"/>, above which the hot-section temperature limit
+/// makes the thrust fall by <see cref="HotDayThrustLapse"/> per kelvin. Every value has a default so a package
+/// can enable the model with <c>"rating": {}</c> and refine it from its engine's data.
+/// </summary>
+/// <remarks>
+/// Corrected parameters (F/δ, N/√θ at the fan face) are the standard similarity of gas-turbine performance
+/// (Walsh &amp; Fletcher, <i>Gas Turbine Performance</i>, ch. 4; Saravanamuttoo et al., <i>Gas Turbine Theory</i>,
+/// §8.1); the flat-rating / corner-point structure is that of every modern turbofan TCDS (e.g. EASA E.115 note 2
+/// "sea level corner point conditions") and of BADA 3's maximum-thrust model (C_Tc4 = flat-rating ΔT,
+/// C_Tc5 = thrust slope above it, EUROCONTROL BADA 3.x User Manual §3.7).
+/// </remarks>
+public sealed class TurbofanRatingDefinition
+{
+    /// <summary>Corner point: thrust is flat up to ISA + this deviation (K) at every pressure altitude.</summary>
+    public double FlatRatedIsaDeviation { get; set; } = 15;
+
+    /// <summary>Thrust lost per kelvin above the corner point (fraction of the flat-rated thrust).</summary>
+    public double HotDayThrustLapse { get; set; } = 0.01;
+
+    /// <summary>Corrected N1 (%) of the take-off rating at sea level, static. 100 makes <c>ratedThrust</c> the SL static rating.</summary>
+    public double TakeoffCorrectedN1 { get; set; } = 100;
+
+    /// <summary>Corrected N1 (%) of the maximum continuous rating at sea level.</summary>
+    public double ContinuousCorrectedN1 { get; set; } = 99;
+
+    /// <summary>Corrected N1 (%) of the maximum climb rating at sea level.</summary>
+    public double ClimbCorrectedN1 { get; set; } = 96;
+
+    /// <summary>Rise of every rated corrected N1 with pressure altitude, % per 1 000 ft (sets the take-off thrust lapse with δ).</summary>
+    public double CorrectedN1PerKft { get; set; } = 0.25;
+
+    /// <summary>Corrected fan speed limit, % (aerodynamic limit of the fan at cold, high conditions).</summary>
+    public double MaxCorrectedN1 { get; set; } = 103;
+
+    /// <summary>Largest thrust reduction an assumed temperature may give (FAA AC 25-13: 25 %).</summary>
+    public double MaxAssumedTemperatureReduction { get; set; } = 0.25;
 }

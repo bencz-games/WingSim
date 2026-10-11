@@ -1,0 +1,68 @@
+{
+  "name": "Scattered",
+  "description": "Scattered cumulus around 3000 ft, altocumulus and cirrus above. Some convective bumps.",
+  "icon": "scattered",
+  "order": 30,
+  "scenario": {
+    "surfaceTemperatureC": 24,
+    "dewPointC": 13,
+    "qnhHpa": 1013,
+    "surfaceWind": {
+      "fromDirectionDeg": 230,
+      "speedKt": 9,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 280,
+        "speedKt": 12
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 290,
+        "speedKt": 25
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 280,
+        "speedKt": 45
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 270,
+        "speedKt": 60
+      }
+    ],
+    "turbulence": "Light",
+    "clouds": [
+      {
+        "type": "Cumulus",
+        "coverageOktas": 4,
+        "baseFtAgl": 3000,
+        "topFtAgl": 6500
+      },
+      {
+        "type": "Altocumulus",
+        "coverageOktas": 2,
+        "baseFtAgl": 13000,
+        "topFtAgl": 14500
+      },
+      {
+        "type": "Cirrus",
+        "coverageOktas": 3,
+        "baseFtAgl": 29000,
+        "topFtAgl": 30500
+      }
+    ],
+    "visibilityM": 25000,
+    "fog": null,
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}

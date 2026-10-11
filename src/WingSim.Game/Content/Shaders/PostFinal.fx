@@ -76,7 +76,7 @@ float3 AgxContrast(float3 x)
 // end with the exact sRGB curve).
 float3 Agx(float3 c)
 {
-    float3 v = mul(max(c, 1e-10), AgxIn);
+    float3 v = mul(max(c, 1e-6), AgxIn);
     v = (clamp(log2(v), -12.47393, 4.026069) + 12.47393) / 16.499999;
     v = AgxContrast(v);
     v = saturate(mul(v, AgxOut));
@@ -109,10 +109,10 @@ float3 Photographic(float3 c)
     c = max(c, 0.0);
     float y = dot(c, float3(0.2126, 0.7152, 0.0722));
     float lo = min(c.r, min(c.g, c.b));
-    float s = lo < y ? min(LookParams.w, y / max(y - lo, 1e-12)) : LookParams.w;
+    float s = lo < y ? min(LookParams.w, y / max(y - lo, 1e-6)) : LookParams.w;
     c = y + s * (c - y);
     float n = min(max(c.r, max(c.g, c.b)), 1.0e6);
-    if (n <= 1.0e-12)
+    if (n <= 1.0e-6)
         return float3(0.0, 0.0, 0.0);
     float a = LookParams.x;
     float p = LookParams.y;
@@ -217,7 +217,7 @@ float3 SharpenedScene(float2 uv, float exposure)
     // Peak lobe −0.2 at full sharpness (CAS spans −1/8 … −1/5 with no "off"; here 0 really is off).
     float3 w = amplitude * (-0.2 * saturate(Sharpness));
     float3 r = clamp((centre + (up + left + right + down) * w) / (1.0 + 4.0 * w), 0.0, 0.999);
-    return r / (1.0 - r) / max(exposure, 1.0e-20);
+    return r / (1.0 - r) / max(exposure, 1.0e-6);
 }
 
 float4 PS_Tonemap(PostVSOut i) : COLOR0
@@ -232,7 +232,7 @@ float4 PS_Tonemap(PostVSOut i) : COLOR0
     float3 display;
     if (DebugEv > 0.5)
     {
-        display = FalseColour(log2(max(Luminance(hdr) / PreExposure, 1e-9) * 8.0));
+        display = FalseColour(log2(max(Luminance(hdr) / PreExposure, 1e-6) * 8.0));
     }
     else
     {

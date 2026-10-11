@@ -5,6 +5,9 @@
 - Núcleo double/WGS-84, corpo rígido 6-DOF em ECEF rotativo (RK4, J2, Coriolis), atmosfera US-1976 + QNH/ISA±ΔT, vento em camadas.
 - Pipeline Blender reproduzível (737 MAX 8: 67 peças animáveis, rig de asa com 23 bones, PBR, glTF).
 - Pacotes de aeronave: barramento de variáveis, scripts C# compilados (Roslyn), animações declarativas.
+- Menus: configuração do voo (aeronave e carga, aeroporto e partida, data/hora/estação, clima completo em
+  `WeatherScenario`), carregamento sem travar, menu de pausa, configurações persistentes (gráficos, controles
+  com editor de bindings e eixos, unidades, interface); UI própria em SDF, sem alocação por quadro.
 - Modelo de voo por componentes: aerodinâmica por faixas (Mach, flaps Fowler, slats, spoilers, downwash,
   efeito solo, Schrenk), corpos com Munk, turbofan (N1/N2, lapse, TSFC, reversor), trem óleo-pneumático com
   atrito de pneu, freios e direção, colisões de airframe (tail strike, nacele, ponta de asa, crash).
@@ -36,5 +39,5 @@
    aeroportos reais (W3), imagem/uso do solo/água (W2), sombra do relevo e o orçamento de GPU.
 6. **Cockpit:** PFD/ND/EICAS como texturas renderizadas (render targets), MCP/autopiloto, FMC básico,
    sistemas (hidráulico A/B, elétrico, pneumático, combustível com crossfeed).
-7. **Input:** bindings em JSON, curvas de resposta, perfis de joystick e yoke/pedais; force feedback.
+7. **Input:** perfis por joystick/yoke/pedais e force feedback (bindings, curvas e o editor já existem: menu Configurações → Controles).
 8. **Áudio:** motores por N1/N2 com Doppler, vento, trem de pouso, toque no solo e avisos (GPWS, stall).

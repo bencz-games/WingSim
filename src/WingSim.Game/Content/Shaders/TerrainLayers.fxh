@@ -54,8 +54,9 @@ struct WaterSurface
 // E1(x) ≈ e^-x ln(1 + e^-γ / x) (exact as x → 0, where it matters; OceanSpectrum.ResolvedSlopeVariance).
 float ResolvedSlopes(float k, float4 p1, float4 p2)
 {
-    float x = p1.z / max(k * k, 1e-8);
-    return p2.w * exp(-x) * log(1.0 + 0.5615 / max(x, 1e-8));
+    // (Literals keep ≥ 1e-6: MojoShader writes six decimals.)
+    float x = p1.z / max(k * k, 1e-6);
+    return p2.w * exp(-x) * log(1.0 + 0.5615 / max(x, 1e-6));
 }
 
 WaterSurface EvaluateWater(TerrainMaterialInput m, float4 wavesA, float4 wavesB, float sea, float shoreMetres,

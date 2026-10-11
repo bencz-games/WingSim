@@ -399,7 +399,7 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
         float4 lobe = LocalLightLobe[i];
         float3 toLight = position.xyz - p;
         float d2 = dot(toLight, toLight);
-        float3 l = toLight * rsqrt(max(d2, 1e-8));
+        float3 l = toLight * rsqrt(max(d2, 1e-6));
         float c = -dot(l, axis.xyz);
         float shape = lobe.x * exp(axis.w * (c - 1.0)) + lobe.z * exp(lobe.y * (c - 1.0));
         shape *= saturate((c - colour.w) * lobe.w);
@@ -416,7 +416,7 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
 }
 
 // ---- Surface shading -------------------------------------------------------------------------------
-float LightingDebug;   // 0 off, 1 ambient occlusion, 2 direct-light visibility, 3 environment only
+float LightingDebug;   // 0 off, 1 ambient occlusion, 2 direct-light visibility, 3 environment only, 4 aerial perspective
 
 struct SurfaceLighting
 {
@@ -501,7 +501,7 @@ void ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughness, float
     specular += (fssEss * env + fmsEms * meanRadiance) * (specularOcclusion * horizon);
 
     // Debug views (LightingSettings.Debug): grey surfaces showing one term at sky-lit brightness.
-    if (LightingDebug > 0.5)
+    if (LightingDebug > 0.5 && LightingDebug < 3.5)
     {
         float3 grey = SkyAmbient * 2.0;
         float term = LightingDebug < 1.5 ? ao : LightingDebug < 2.5 ? visibility * cloud : 1.0;
@@ -515,6 +515,14 @@ void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, floa
 {
     float a = SpecularAntiAliasedAlpha(n, max(roughness * roughness, 0.002));
     ShadeSurfaceWithAlpha(albedo, metallic, roughness, a, n, v, s, diffuse, specular, envFresnel);
+}
+
+// Debug view 4 (debug-haze): every lit surface becomes the same grey (sky-lit brightness) before the aerial
+// perspective, so the image shows only what the atmosphere adds and removes. A near object must read as the
+// plain grey above and below the horizon alike; distant ground fades into the horizon colour.
+float3 DebugAerialPerspectiveInput(float3 radiance)
+{
+    return LightingDebug > 3.5 ? SkyAmbient * 2.0 : radiance;
 }
 
 // ---- Pass helpers for scene renderers ---------------------------------------------------------------

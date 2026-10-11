@@ -57,7 +57,7 @@ public sealed class LightingSettings
     /// <summary>
     /// Applies a comma-separated switch list (command line <c>--lighting</c>): <c>noshadows</c>,
     /// <c>noibl</c>, <c>noao</c>, <c>nolocal</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
-    /// <c>debug-ao</c>, <c>debug-visibility</c>, <c>debug-environment</c> select a debug view.
+    /// <c>debug-ao</c>, <c>debug-visibility</c>, <c>debug-environment</c>, <c>debug-haze</c> select a debug view.
     /// </summary>
     public void Apply(string switches)
     {
@@ -73,6 +73,7 @@ public sealed class LightingSettings
                 case "DEBUG-AO": Debug = LightingDebugView.AmbientOcclusion; break;
                 case "DEBUG-VISIBILITY": Debug = LightingDebugView.DirectVisibility; break;
                 case "DEBUG-ENVIRONMENT": Debug = LightingDebugView.EnvironmentOnly; break;
+                case "DEBUG-HAZE": Debug = LightingDebugView.AerialPerspective; break;
                 default: throw new ArgumentException($"Unknown lighting switch '{item}'.", nameof(switches));
             }
         }
@@ -86,4 +87,10 @@ public enum LightingDebugView
     AmbientOcclusion = 1,
     DirectVisibility = 2,
     EnvironmentOnly = 3,
+
+    /// <summary>
+    /// <c>debug-haze</c>: lit surfaces replaced by one grey before the aerial perspective, so only the haze
+    /// (in-scatter and extinction) shows; a near object must look the same above and below the horizon.
+    /// </summary>
+    AerialPerspective = 4,
 }

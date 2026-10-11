@@ -3,27 +3,26 @@ using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Packages;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
-using WingSim.Core.Units;
 using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Airport;
 using WingSim.Engine.Graphics.Clouds;
-using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Graphics.Lighting;
 using WingSim.Engine.Graphics.Lights;
+using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Graphics.Terrain;
 using WingSim.Engine.Input;
+using WingSim.Engine.Input.Bindings;
+using WingSim.Engine.Settings;
 using WingSim.Engine.UI;
-using WingSim.Environment.Atmosphere;
+using WingSim.Engine.UI.Rendering;
 using WingSim.Environment.Celestial;
 using WingSim.Environment.Surface;
-using WingSim.Environment.Weather;
+using WingSim.Game.Menus;
 using WingSim.Simulation;
 using WingSim.World;
 using WingSim.World.Airports;
@@ -31,86 +30,78 @@ using WingSim.World.Airports;
 namespace WingSim.Game;
 
 /// <summary>
-/// Application: owns the MonoGame lifecycle and wires world, simulation, input and rendering.
-/// Physics runs at a fixed 240 Hz; rendering interpolates between the last two simulated states.
-/// Rendering goes through <see cref="FrameRenderer"/> (HDR, photometric units, one display transform);
-/// this class supplies the world content as an <see cref="IFrameScene"/>.
+/// Application: owns the MonoGame lifecycle and the session state machine — flight setup (menu over a live
+/// preview of the selected aircraft at the selected airport), loading, flying, paused (menu over the frozen
+/// flight). Physics runs at a fixed 240 Hz; rendering interpolates between the last two simulated states and goes
+/// through <see cref="FrameRenderer"/>; this class supplies the world as an <see cref="IFrameScene"/> and is the
+/// <see cref="ISimulatorShell"/> the menus talk to.
 /// </summary>
-public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
+public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
 {
+    private enum Mode
+    {
+        Setup,
+        Loading,
+        Flying,
+        Paused,
+    }
+
     /// <summary>Fixed frame step of <c>--dump-frames</c> runs, s (reproducible instants across settings).</summary>
     private const double CaptureStep = 1.0 / 60.0;
-
-    // ---- World (workstream W1): real geography, see GameWorld ------------------------------------------
-    private GameWorld _gameWorld = null!;
-    private GeodeticPosition AirportReference => _gameWorld.AirportReference;
-    private double FieldElevation => _gameWorld.FieldElevation;
-    private double _timeLongitudeDeg; // where --time is local solar time
-    private readonly Stopwatch _terrainWait = new();
-    private bool _terrainSettling; // capture runs: simulation held until the terrain has streamed in
-    private double[,]? _frameStats; // capture runs: per-frame interval, terrain CPU time, upload bytes
-    // ---- End of world ---------------------------------------------------------------------------------
 
     private readonly GraphicsDeviceManager _graphics;
     private readonly CommandLineOptions _options;
     private readonly FixedStepClock _clock = new();
     private readonly RenderContext _render = new();
     private readonly Stopwatch _frameTimer = new();
+    private readonly MainThreadWork _mainThread = new();
+    private int _uploadsThisFrame;
 
-    private Runway _runway = null!;
-    private RenderSpace _space = null!;
-    private AircraftEntity _aircraft = null!;
-    private readonly WindModel _wind = new(); // shared by every aircraft load and the water (W2)
-    private ModelData _model = null!;
-    private ModelInstance _instance = null!;
-    private PackageAnimator? _animator;
-    private ExteriorLights? _exteriorLights;
-    private double _lightsClock; // s, flash patterns of the exterior lights
-    private AircraftPose? _viewerPose; // --model: fixed pose, no physics
+    private Mode _mode = Mode.Setup;
     private ModelRenderer _modelRenderer = null!;
     private FrameRenderer _frame = null!;
     private SkyLighting _skyLighting = null!;
+    private CloudRenderer? _clouds;
+    private CloudRendererSettings _cloudSettings = new();
+    private DebugHud _hud = null!;
     private DateTime _utc;
     private Matrix _modelToRender;
     private Matrix _previousModelToRender; // last frame's, relative to last frame's camera (TAA motion vectors)
     private bool _hasPreviousModelToRender;
-    private PavementRenderer _pavement = null!;
-    private AirportLightRenderer _airportLights = null!;
     private AirportLightingMode _airportLighting;
-    private DebugHud _hud = null!;
-    private FlightDataHud _flightHud = null!;
-    private FlightInput _input = null!;
     private IAircraftCamera[] _cameras = [];
     private int _camera;
-
-    // Aircraft selection (workstream G2): installed packages, the current start, the last load failure.
-    private IReadOnlyList<string> _installedAircraft = [];
-    private string _start = "runway";
-    private string? _aircraftMessage;
+    private AircraftOrbitCamera _menuCamera = null!;
+    private float _menuIdle;
+    private double _lightsClock; // s, flash patterns of the exterior lights
+    private AircraftPose? _viewerPose; // --model: fixed pose, no physics
 
     private AircraftPose _pose;
     private MouseState _previousMouse;
     private bool _paused, _showHud = true;
     private int _frames;
     private double _fps, _frameMs;
-    private CloudRenderer? _clouds;
-    private ColorCheckerScene? _colorChecker;
     private readonly Stopwatch _benchTimer = new();
     private int _benchFrames;
 
     public WingSimGame(CommandLineOptions options)
     {
         _options = options;
-        if (options.SurfaceWind is { } surfaceWind)
-            _wind.Surface = new SurfaceWind(surfaceWind.FromDeg * Math.PI / 180, surfaceWind.Knots * 0.514444);
+        if (!options.Automation)
+        {
+            _settingsPath = UserSettings.DefaultPath;
+            _settings = UserSettings.Load(_settingsPath, Console.WriteLine);
+        }
+        var g = _settings.Graphics;
+        bool explicitSize = options.Given("--size") || options.Automation;
         _graphics = new GraphicsDeviceManager(this)
         {
-            PreferredBackBufferWidth = options.Width,
-            PreferredBackBufferHeight = options.Height,
-            SynchronizeWithVerticalRetrace = options.VSync && !options.Capture,
+            PreferredBackBufferWidth = explicitSize || g.Width <= 0 ? options.Width : g.Width,
+            PreferredBackBufferHeight = explicitSize || g.Height <= 0 ? options.Height : g.Height,
+            SynchronizeWithVerticalRetrace = (options.Given("--vsync") ? options.VSync : g.VSync) && !options.Capture && options.UiScreenshot is null,
             GraphicsProfile = GraphicsProfile.HiDef,
             // The scene renders into an RGBA16F target with its own depth buffer; the back buffer only
-            // receives the tonemapped, FXAA-filtered image and the HUD (MSAA there would be wasted).
+            // receives the tonemapped, anti-aliased image and the UI (MSAA there would be wasted).
             PreferMultiSampling = false,
             PreferredDepthStencilFormat = DepthFormat.None,
         };
@@ -119,466 +110,256 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         IsFixedTimeStep = false;
         Window.Title = "WingSim";
         Window.AllowUserResizing = true;
+        Window.TextInput += (_, e) => _ui?.OnTextInput(e.Character);
     }
+
+    private static string DataRoot => Path.Combine(AppContext.BaseDirectory, "data");
+
+    private static string AircraftRoot => Path.Combine(DataRoot, "aircraft");
+
+    private static string CacheDirectory => Path.Combine(
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "WingSim", "cache");
 
     protected override void LoadContent()
     {
-        // ---- World (workstream W1): the synthetic airport on SBGR's site, on real terrain (or flat) ----
-        var preload = new List<GeodeticPosition>();
-        if (_options.Position is { } at)
-            preload.Add(GeodeticPosition.FromDegrees(at.LatDeg, at.LonDeg, 0));
-        _gameWorld = GameWorld.Create(_options, preload, msg => Console.WriteLine(msg));
-        _runway = _gameWorld.Runway;
-        _space = new RenderSpace(_gameWorld.Layout.Frame);
-        _timeLongitudeDeg = _options.Position?.LonDeg ?? AirportReference.LongitudeDegrees;
-        _terrainSettling = _options.Capture && _gameWorld.IsReal;
-        // ---- End of world --------------------------------------------------------------------------
-
-        _installedAircraft = AircraftPackage.FindInstalled(AircraftRoot);
-        _start = _options.Start;
-        var loaded = LoadAircraft(_options.Aircraft, _options.ModelPath);
-        StartAt(loaded.Entity, _start);
-        if (_options.Position is { } position)
-            StartAtPosition(loaded.Entity, position);
-        Install(loaded);
-        UpdateAnchor();
-        foreach (var (name, value) in _options.Sets)
-            _aircraft.Instance.Variables[name] = value;
-        int steps = (int)(_options.SimSeconds / _clock.Step);
-        for (int i = 0; i < steps; i++)
-            _aircraft.Step(_clock.Step);
-
-        if (_options.ModelPath is null)
-            _lightsClock = _options.LightsClock ?? 0.5; // start between flashes: the exposure snaps to the first frame
-        else
-            _viewerPose = ViewerPose();
-
+        // Rendering.
+        var bb = GraphicsDevice.PresentationParameters;
+        if (_options.UiScreenshot is not null && (bb.BackBufferWidth != _options.Width || bb.BackBufferHeight != _options.Height))
+            _offscreen = new RenderTarget2D(GraphicsDevice, _options.Width, _options.Height, false, SurfaceFormat.Color, DepthFormat.None);
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
-        _frame.Lighting.ViewCascades = false; // the aircraft (focus cascade) is the only caster; terrain does not cast yet
+        _frame.Lighting.ViewCascades = false; // flat airfield: the aircraft (focus cascade) is the only caster
         _frame.Lighting.Apply(_options.Lighting);
-        _frame.Settings.AntiAliasing = _options.AntiAliasing;
-        _frame.Settings.RenderScale = _options.RenderScale;
-        if (_options.Sharpen is { } sharpen)
-            _frame.Settings.TaaSharpness = sharpen;
-        if (_options.Tonemap is { } tonemap)
-            _frame.Settings.Tonemapper = tonemap;
-        if (_options.Look is { } look)
-            _frame.Settings.Look = look;
-        if (_options.WhiteBalance is { } whiteBalance)
-            _frame.Settings.WhiteBalance = whiteBalance;
-        _frame.Settings.FixedEv100 = _options.FixedEv100;
         if (_options.GpuTiming)
             _frame.Profiler = GpuProfiler.TryCreate() ?? throw new InvalidOperationException("GPU timer queries are unavailable.");
         _skyLighting = new SkyLighting(GraphicsDevice);
-        if (_options.VisibilityKm is { } visibilityKm)
-            _skyLighting.VisibilityM = visibilityKm * 1000;
-        // Local mean solar time → UTC (longitude / 15° per hour), on today's date (or --date).
-        double utcHours = _options.TimeOfDay - _timeLongitudeDeg / 15.0;
-        _utc = (_options.Date ?? DateTime.UtcNow.Date).AddHours(utcHours);
-        if (_options.Scene == "colorchecker")
-        {
-            // Colour validation: the chart lies on the runway 300 m past the aircraft, sun at 60°.
-            _utc = ColorCheckerScene.MorningUtcForElevation(_options.Date ?? DateTime.UtcNow.Date, AirportReference.Latitude, AirportReference.Longitude);
-            _colorChecker = new ColorCheckerScene(GraphicsDevice);
-        }
-        // Ground and airport (workstream R3): terrain, pavements and aeronautical lights from the layout.
-        var layout = _gameWorld.Layout;
-        var planOrigin = _space.ToRender(layout.Frame.OriginEcef);
-        Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
-        _gameWorld.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, _space, _options.TerrainLayers);
-        if (_gameWorld.Globe is { } globeRenderer)
-            globeRenderer.Profiler = _frame.Profiler;
-        _pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
-        _airportLights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
-            AirportLightingGenerator.Generate(layout), planOrigin);
-        _airportLighting = _options.AirportLighting;
-        if (_colorChecker is not null)
-        {
-            // Ground height from the physics ground provider: valid for the flat airfield and the globe alike.
-            var chartEcef = Wgs84.GeodeticToEcef(Offset(_runway.Threshold, 420, FieldElevation));
-            var chart = _space.ToRender(chartEcef);
-            double aboveGround = _gameWorld.Ground.Query(chartEcef).HeightAboveGround;
-            _colorChecker.Centre = new Vec3d(chart.X, chart.Y - aboveGround, chart.Z);
-        }
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
-        _showHud = !_options.NoHud;
+        _airportLighting = _options.AirportLighting;
+        CreateCloudRenderer();
+        ApplyGraphicsSettings(initial: true);
 
-        // Volumetric clouds (workstream E) through the frame's volumetrics hook.
-        if (_options.Clouds is { } cloudSpec)
+        // Input.
+        _bindings = InputBindings.Compile(_settings.Controls.Bindings, Console.WriteLine);
+        _input = new InputFrame(_bindings);
+        _inputHelp = InputHelp.Compose(_bindings);
+        _units = new UnitSystem(_settings.Units);
+        _showHud = _options.Automation ? !_options.NoHud : _settings.Interface.ShowDebugOverlay;
+
+        // Catalogues: airports, aircraft, weather presets.
+        _airports = OpenAirportCatalog();
+        _aircraftList = AircraftCatalog.Scan(AircraftRoot);
+        _weatherPresets = Environment.Weather.WeatherPresets.LoadAll(Path.Combine(DataRoot, "weather"), Console.WriteLine);
+
+        InitialiseSetup();
+        BuildWorld(_setup.Airport, _setup.Runways);
+        _menuCamera = new AircraftOrbitCamera(DefaultViewGeometry) { };
+        _menuCamera.Orbit.Pitch = 0.10f;
+        _menuCamera.Orbit.Yaw = 2.35f;
+
+        CreateMenus();
+
+        bool flyNow = _options.Fly || _options.Capture;
+        if (flyNow)
         {
-            var sky = _skyLighting;
-            _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"))
-            {
-                Layers = CloudLayers.Parse(cloudSpec, _options.CloudSeed),
-                GroundAltitude = (float)FieldElevation,
-                ShadowScene = false, // the lit shaders apply the cloud shadow to the direct sun (Lighting.fxh)
-                // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
-                SunIlluminance = (altitude, elevation) =>
-                {
-                    var t = sky.Atmosphere.SunTransmittance(altitude, new Vec3d(Math.Cos(elevation), 0, Math.Sin(elevation)))
-                            * Photometry.SolarIlluminance;
-                    return new Vector3((float)t.R, (float)t.G, (float)t.B);
-                },
-            };
-            _frame.Volumetrics = _clouds;
-        }
-
-        CreateCameras(_options.Orbit is not null || _viewerPose is not null ? "orbit" : _options.Camera);
-        UpdatePose();
-    }
-
-    // ---- Aircraft selection (workstream G2) ------------------------------------------------------------
-
-    private static string AircraftRoot => Path.Combine(AppContext.BaseDirectory, "data", "aircraft");
-
-    /// <summary>Everything that belongs to one loaded aircraft; swapped as a unit when the aircraft changes.</summary>
-    private sealed record LoadedAircraft(AircraftEntity Entity, ModelData Model, ModelInstance Instance,
-        PackageAnimator? Animator, ExteriorLights? Lights, FlightDataHud FlightHud, FlightInput Input);
-
-    /// <summary>
-    /// Loads a package with its runtime, model and cockpit (<paramref name="modelOverride"/>: the <c>--model</c>
-    /// viewer's glb, without animation). Touches no field, so a failure leaves the current aircraft flying;
-    /// whatever was created before the failure is disposed.
-    /// </summary>
-    private LoadedAircraft LoadAircraft(string id, string? modelOverride = null)
-    {
-        var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
-        var entity = AircraftEntity.Create(package, _gameWorld.Ground, new AtmosphereModel(), _wind, msg => Console.WriteLine(msg));
-        ModelData? model = null;
-        try
-        {
-            model = GltfModelLoader.Load(GraphicsDevice, modelOverride ?? package.ModelPath);
-            var instance = new ModelInstance(model);
-            var bus = entity.Instance.Variables;
-            var animator = modelOverride is null ? new PackageAnimator(instance, package.Animations, bus) : null;
-            var lights = modelOverride is null ? new ExteriorLights(package.Lights, instance, bus, msg => Console.WriteLine(msg)) : null;
-            var cockpit = CockpitLayout.Create(package.Manifest, bus);
-            return new LoadedAircraft(entity, model, instance, animator, lights, new FlightDataHud(bus, cockpit), new FlightInput(bus, cockpit));
-        }
-        catch
-        {
-            model?.Dispose();
-            entity.Dispose();
-            throw;
-        }
-    }
-
-    /// <summary>Makes <paramref name="next"/> the current aircraft and disposes the previous one (runtime, model, textures).</summary>
-    private void Install(LoadedAircraft next)
-    {
-        AircraftEntity? previousAircraft = _aircraft; // null on the first load
-        ModelData? previousModel = _model;
-        _aircraft = next.Entity;
-        _model = next.Model;
-        _instance = next.Instance;
-        _animator = next.Animator;
-        _exteriorLights = next.Lights;
-        _flightHud = next.FlightHud;
-        _input = next.Input;
-        _hasPreviousModelToRender = false;
-        previousAircraft?.Dispose();
-        previousModel?.Dispose();
-    }
-
-    /// <summary>
-    /// Ctrl+A / Ctrl+Shift+A: the next (previous) installed package, placed at the current start. A package that
-    /// fails to load is reported and skipped; the current aircraft keeps flying if none other loads.
-    /// </summary>
-    private void CycleAircraft(int direction, KeyboardState keyboard)
-    {
-        int count = _installedAircraft.Count;
-        if (_viewerPose is not null || count == 0)
-            return;
-        string currentId = _aircraft.Package.Id;
-        int current = IndexOf(_installedAircraft, currentId);
-        for (int step = 1; step <= count; step++)
-        {
-            int index = current < 0 ? step - 1 : ((current + direction * step) % count + count) % count;
-            string id = _installedAircraft[index];
-            if (id == currentId)
-                break; // full circle: nothing else loads
-            LoadedAircraft? loaded = null;
-            try
-            {
-                loaded = LoadAircraft(id);
-                StartAt(loaded.Entity, _start);
-            }
-            // A broken package (bad JSON, script errors, missing model, an aircraft that cannot be placed) must not
-            // take the session down: any failure of this one package is reported and the next one is tried.
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                loaded?.Entity.Dispose();
-                loaded?.Model.Dispose();
-                _aircraftMessage = $"{id}: {ex.Message}";
-                Console.WriteLine($"Aircraft '{id}' failed to load: {ex}");
-                continue;
-            }
-            int camera = _camera;
+            // Automation: load synchronously and fly at once, exactly as the command line describes.
+            var loaded = LoadAircraft(_options.Aircraft, _options.ModelPath);
+            ApplyWeatherToEntity(loaded.Entity);
+            if (_options.ModelPath is null)
+                PlaceForFlight(loaded.Entity, _setup);
+            if (_options.Position is { } position)
+                StartAtPosition(loaded.Entity, position);
             Install(loaded);
-            CreateCameras(_cameras[camera].Name);
-            loaded.Input.EndFrame(keyboard); // the held Ctrl+A must not count as a new press for the new input
-            _aircraftMessage = null;
-            _frame.InvalidateHistory();
-            Console.WriteLine($"Aircraft: {_aircraft.Package.Manifest.Name} ({id})");
-            return;
+            UpdateAnchor();
+            foreach (var (name, value) in _options.Sets)
+                _aircraft!.Instance.Variables[name] = value;
+            int steps = (int)(_options.SimSeconds / _clock.Step);
+            for (int i = 0; i < steps; i++)
+                _aircraft!.Step(_clock.Step);
+            if (_options.ModelPath is null)
+                _lightsClock = _options.LightsClock ?? 0.5; // start between flashes: the exposure snaps to the first frame
+            else
+                _viewerPose = ViewerPose();
+            CreateCameras(_options.Orbit is not null || _viewerPose is not null ? "orbit" : _options.Camera);
+            _terrainSettling = _options.Capture && _gameWorld.IsReal;
+            if (_options.Scene == "colorchecker")
+                CreateColorChecker();
+            _mode = Mode.Flying;
+            _menus.Show(MenuScreen.None);
         }
-    }
-
-    private static int IndexOf(IReadOnlyList<string> list, string value)
-    {
-        for (int i = 0; i < list.Count; i++)
+        else
         {
-            if (string.Equals(list[i], value, StringComparison.Ordinal))
-                return i;
+            _mode = Mode.Setup;
+            _menus.Show(MenuScreen.Setup);
+            StartPreview();
+            if (_options.UiScreenshot is { } screen)
+                PrepareUiScreenshot(screen);
         }
-        return -1;
-    }
-
-    /// <summary>
-    /// The views for the current aircraft: distances and eye point from the package (<c>cameras</c>), scaled
-    /// from the model bounds where it gives none. <paramref name="selected"/> names the active view.
-    /// </summary>
-    private void CreateCameras(string selected)
-    {
-        var geometry = AircraftViewGeometry.From(_aircraft.Package.Manifest.Cameras, _model.Bounds);
-        var orbit = new AircraftOrbitCamera(geometry);
-        if (_options.Orbit is { } o)
-        {
-            orbit.Orbit.Yaw = MathHelper.ToRadians(o.YawDeg);
-            orbit.Orbit.Pitch = MathHelper.ToRadians(o.PitchDeg);
-            orbit.Orbit.Distance = o.Distance;
-        }
-        if (_options.Target is { } target)
-            orbit.TargetOffset = new Vec3d(target.X, target.Y, target.Z);
-        _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), new CockpitCamera(geometry.CockpitEye), orbit];
-        _camera = Math.Max(0, Array.FindIndex(_cameras, c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)));
-    }
-
-    // ---- End of aircraft selection ---------------------------------------------------------------------
-
-    private void StartAt(string start) => StartAt(_aircraft, start);
-
-    /// <summary>
-    /// Places <paramref name="aircraft"/> at a start situation. Where and how it flies there is the package's:
-    /// its <c>startStates</c> (cockpit set-up), <c>startConditions</c> (approach and cruise speeds, altitude)
-    /// and its own gear geometry for the ground start.
-    /// </summary>
-    private void StartAt(AircraftEntity aircraft, string start)
-    {
-        var v = aircraft.Instance.Variables;
-        var threshold = _runway.Threshold;
-        var conditions = aircraft.Package.Manifest.StartConditions;
-        ApplyStartState(aircraft, start);
-        switch (start)
-        {
-            case "approach":
-            {
-                // On the final approach (10 NM, 3° by default) with the package's approach set-up (flaps, gear
-                // down) at its approach speed — trimmed hands-off.
-                var a = conditions?.Approach ?? new ApproachStart();
-                double distance = a.DistanceNm * Units.NauticalMilesToMeters;
-                double gamma = a.GlidePathDeg * Math.PI / 180;
-                var p = Offset(threshold, -distance, gamma * distance + FieldElevation);
-                Report(aircraft.PlaceInAir(p, _runway.Heading, TrimSpeed.Kcas(a.Kcas), -gamma, gearDown: true));
-                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
-                break;
-            }
-            case "cruise":
-            {
-                var c = conditions?.Cruise ?? new CruiseStart();
-                var speed = c.Mach is { } mach ? TrimSpeed.FromMach(mach) : c.Kcas is { } kcas ? TrimSpeed.Kcas(kcas) : TrimSpeed.FromMach(0.78);
-                Report(aircraft.PlaceInAir(threshold with { Height = c.AltitudeFt * Units.FeetToMeters }, _runway.Heading, speed));
-                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Cruise);
-                break;
-            }
-            default:
-                aircraft.PlaceOnGround(Offset(threshold, 120, 0), _runway.Heading);
-                if (v.TryResolve("controls.parking_brake", out var parking))
-                    v[parking] = 1;
-                ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
-                break;
-        }
-        ApplyStartState(aircraft, start);
-    }
-
-    // ---- World (workstream W1) -----------------------------------------------------------------------
-
-    /// <summary>
-    /// <c>--position</c>: in the air anywhere on Earth (altitude above mean sea level, at least 1 000 ft above
-    /// the terrain there), wings level on the given heading: cruise speed high up, 250 KCAS below FL150.
-    /// </summary>
-    private void StartAtPosition(AircraftEntity aircraft, (double LatDeg, double LonDeg, double AltitudeFt, double HeadingDeg) at)
-    {
-        double latRad = at.LatDeg * MathUtil.DegToRad, lonRad = at.LonDeg * MathUtil.DegToRad;
-        double terrain = (_gameWorld.Ground as GlobalWorld)?.HeightAt(latRad, lonRad) ?? FieldElevation;
-        double height = Math.Max(at.AltitudeFt * Units.FeetToMeters, terrain + 300);
-        var start = new GeodeticPosition(latRad, lonRad, height);
-        var c = aircraft.Package.Manifest.StartConditions?.Cruise ?? new CruiseStart();
-        var speed = at.AltitudeFt >= 15_000
-            ? c.Mach is { } mach ? TrimSpeed.FromMach(mach) : TrimSpeed.FromMach(0.78)
-            : TrimSpeed.Kcas(250);
-        ApplyStartState(aircraft, "cruise");
-        Report(aircraft.PlaceInAir(start, at.HeadingDeg * MathUtil.DegToRad, speed));
-        ExteriorLightSwitches.ApplyDefaults(aircraft.Instance.Variables, LightingPhase.Cruise);
-        ApplyStartState(aircraft, "cruise");
-    }
-
-    /// <summary>Re-anchors the render frame near the aircraft (GameWorld) and moves what is placed in render space.</summary>
-    private void UpdateAnchor()
-    {
-        if (_gameWorld.UpdateAnchor(_space, _aircraft.State.PositionEcef) is not { } shift)
-            return;
-        var planOrigin = _space.ToRender(_gameWorld.Layout.Frame.OriginEcef);
-        if (_pavement is not null)
-            _pavement.PlanOrigin = planOrigin;
-        if (_airportLights is not null)
-            _airportLights.PlanOrigin = planOrigin;
-        if (_clouds is not null)
-            _clouds.WeatherOrigin -= new Vec3d(shift.X, 0, shift.Z); // the cloud field stays on the ground
-        _frame?.InvalidateHistory();
-    }
-
-    /// <summary>Capture runs: wait (up to <c>--terrain-wait</c> s) until the terrain has finished streaming in.</summary>
-    private bool TerrainSettling()
-    {
-        if (!_options.Capture || _gameWorld.Globe is not { } globe)
-            return false;
-        if (!_terrainWait.IsRunning)
-            _terrainWait.Start();
-        return !globe.IsSettled && _terrainWait.Elapsed.TotalSeconds < _options.TerrainWait;
-    }
-    /// <summary>Frame interval and terrain main-thread time of a capture run: mean, 99th percentile, worst (skipping the first 10 frames).</summary>
-    private static string FrameStatistics(double[,] stats)
-    {
-        int n = stats.GetLength(0) - 10;
-        if (n <= 0)
-            return "";
-        var frame = new double[n];
-        var cpu = new double[n];
-        double uploaded = 0, allocatedMax = 0;
-        int allocating = 0;
-        for (int i = 0; i < n; i++)
-        {
-            frame[i] = stats[i + 10, 0];
-            cpu[i] = stats[i + 10, 1];
-            uploaded += stats[i + 10, 2];
-            allocatedMax = Math.Max(allocatedMax, stats[i + 10, 3]);
-            allocating += stats[i + 10, 3] > 0 ? 1 : 0;
-        }
-        string Line(double[] v)
-        {
-            Array.Sort(v);
-            return string.Create(CultureInfo.InvariantCulture, $"mean {v.Average():0.00} p99 {v[(int)(0.99 * (v.Length - 1))]:0.00} max {v[^1]:0.00} ms");
-        }
-        return string.Create(CultureInfo.InvariantCulture,
-            $"Frames ({n}): interval {Line(frame)}; terrain CPU {Line(cpu)}; {uploaded / 1048576:0.0} MB of meshes uploaded; terrain allocations in {allocating} frames (max {allocatedMax:0} B)");
-    }
-    // ---- End of world ---------------------------------------------------------------------------------
-
-    /// <summary>The package's cockpit set-up for this start (package.json <c>startStates</c>).</summary>
-    private static void ApplyStartState(AircraftEntity aircraft, string start)
-    {
-        if (!aircraft.Package.Manifest.StartStates.TryGetValue(start == "approach" || start == "cruise" ? start : "runway", out var state))
-            return;
-        var v = aircraft.Instance.Variables;
-        foreach (var (name, value) in state)
-        {
-            if (v.TryResolve(name, out var h))
-                v[h] = value;
-        }
-    }
-
-    private static void Report(TrimResult result)
-    {
-        if (!result.Converged)
-            Console.WriteLine($"Trim did not converge: {result}");
-    }
-
-    /// <summary>Point <paramref name="along"/> metres down the runway centre line from the threshold.</summary>
-    private GeodeticPosition Offset(GeodeticPosition threshold, double along, double height)
-    {
-        var frame = new LocalTangentFrame(threshold);
-        var enu = new Vec3d(Math.Sin(_runway.Heading) * along, Math.Cos(_runway.Heading) * along, 0);
-        return Wgs84.EcefToGeodetic(frame.LocalToEcef(enu)) with { Height = height };
+        UpdatePose();
     }
 
     protected override void UnloadContent()
     {
-        _aircraft.Dispose();
-        _model.Dispose();
-        _gameWorld.Dispose();
-        _pavement.Dispose();
-        _airportLights.Dispose();
+        SaveSettings();
+        _loaded?.Dispose();
+        _previewTask = null;
+        DisposeWorld();
         _hud.Dispose();
         _skyLighting.Dispose();
         _frame.Dispose();
         _modelRenderer.Dispose();
         _clouds?.Dispose();
         _colorChecker?.Dispose();
+        _offscreen?.Dispose();
         _frame.Profiler?.Dispose();
+        DisposeMenus();
+        _thumbAtlas?.Dispose();
     }
 
     protected override void Update(GameTime gameTime)
     {
         double dt = _options.DumpFramesPath is null ? gameTime.ElapsedGameTime.TotalSeconds : CaptureStep;
         var keyboard = Keyboard.GetState();
-        if (keyboard.IsKeyDown(Keys.Escape))
-            Exit();
+        _input.Update(keyboard, _options.Automation ? -1 : _settings.Controls.Joystick);
 
-        if (!_options.Capture)
+        // The frame's GPU work point, before anything is drawn: background-load uploads and disposals, installs
+        // and world builds, thumbnail loads and read-backs. The device cache is reset at the end of Update so the
+        // draw passes rebind what they use (these steps bind GL objects behind MonoGame's state tracking).
+        _uploadsThisFrame = _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
+        ProcessMenuCommands();
+        PollBackgroundWork();
+        ProcessThumbnailReadback();
+
+        switch (_mode)
         {
-            _input.Update(keyboard, dt);
-            if (_input.Pressed(keyboard, Keys.P)) _paused = !_paused;
-            if (_input.Pressed(keyboard, Keys.H)) _showHud = !_showHud;
-            if (_input.Pressed(keyboard, Keys.C))
-            {
-                _camera = (_camera + 1) % _cameras.Length;
-                _frame.InvalidateHistory(); // camera cut: nothing to reproject
-            }
-            if (_input.Pressed(keyboard, Keys.R))
-            {
-                _start = keyboard.IsKeyDown(Keys.LeftShift) ? "approach" : "runway";
-                StartAt(_start);
-                _frame.InvalidateHistory();
-            }
-            if (_input.Pressed(keyboard, Keys.T)) _utc = _utc.AddMinutes(keyboard.IsKeyDown(Keys.LeftShift) ? -30 : 30);
-            if (_input.Pressed(keyboard, Keys.F12)) SaveScreenshot(Path.Combine("screenshots", $"wingsim-{DateTime.Now:yyyyMMdd-HHmmss}.png"));
-            // Ctrl+L: L alone (and Shift+L) are the aircraft's exterior light switches.
-            bool ctrlDown = keyboard.IsKeyDown(Keys.LeftControl) || keyboard.IsKeyDown(Keys.RightControl);
-            if (ctrlDown && _input.Pressed(keyboard, Keys.L)) _airportLighting = (AirportLightingMode)(((int)_airportLighting + 1) % 3);
-            if (_input.Pressed(keyboard, Keys.F3)) _frame.Settings.AntiAliasing = AntiAliasingModes.Next(_frame.Settings.AntiAliasing);
-            if (_input.Pressed(keyboard, Keys.F11))
-            {
-                _graphics.SynchronizeWithVerticalRetrace = !_graphics.SynchronizeWithVerticalRetrace;
-                _graphics.ApplyChanges();
-            }
-            if (_input.Pressed(keyboard, Keys.F9)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
-            if (_input.Pressed(keyboard, Keys.F10))
-                _frame.Settings.Tonemapper = (Tonemapper)(((int)_frame.Settings.Tonemapper + 1) % Enum.GetValues<Tonemapper>().Length);
-            // Ctrl+A / Ctrl+Shift+A: next / previous installed aircraft (last, so the new aircraft's input takes over).
-            if (ctrlDown && _input.Pressed(keyboard, Keys.A))
-                CycleAircraft(keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift) ? -1 : 1, keyboard);
-            _input.EndFrame(keyboard);
-            UpdateMouse();
+            case Mode.Flying when !_options.Capture:
+                UpdateFlightKeys(keyboard, dt);
+                UpdateMouseCamera();
+                break;
+            case Mode.Setup:
+                UpdateMenuCamera((float)dt);
+                break;
         }
 
-        if (!_paused)
+        bool running = _mode == Mode.Flying && !_paused;
+        if (running)
             _utc = _utc.AddSeconds(dt);
-        // After a crash the airframe is gone: freeze the simulation (R resets with a repaired aircraft).
-        bool crashed = _aircraft.Instance.Variables.TryResolve("damage.crashed", out var crash) && _aircraft.Instance.Variables[crash] >= 0.5;
-        int steps = _clock.Accumulate(dt, _paused || crashed || _viewerPose is not null || _terrainSettling ? 0 : 1);
-        for (int i = 0; i < steps; i++)
-            _aircraft.Step(_clock.Step);
-        _aircraft.Frame(dt);
+        UpdateTimeTransition(dt);
+        UpdateWeatherTransition(dt);
 
-        UpdateAnchor();
-        UpdatePose();
-        _cameras[_camera].Update(_pose, dt);
-        _animator?.Apply(_paused ? 0 : dt);
-        _instance.UpdateTransforms();
+        if (_mode != Mode.Loading && _aircraft is not null)
+        {
+            // After a crash the airframe is gone: freeze the simulation (R resets with a repaired aircraft).
+            bool crashed = _aircraft.Instance.Variables.TryResolve("damage.crashed", out var crash) && _aircraft.Instance.Variables[crash] >= 0.5;
+            int steps = _clock.Accumulate(dt, !running || crashed || _viewerPose is not null || _terrainSettling ? 0 : 1);
+            for (int i = 0; i < steps; i++)
+                _aircraft.Step(_clock.Step);
+            _aircraft.Frame(_mode == Mode.Flying ? dt : 0);
+            UpdateAnchor();
+            UpdatePose();
+            _animator?.Apply(running ? dt : 0);
+            _instance!.UpdateTransforms();
+        }
+        else if (_mode != Mode.Loading)
+        {
+            UpdatePose();
+        }
+        if (_mode != Mode.Loading)
+        {
+            var camera = ActiveCamera;
+            camera.Update(_pose, dt);
+            if (_mode == Mode.Setup)
+                FrameMenuCamera();
+        }
+        ResetDeviceBindings(); // after every GPU-touching step of the update (uploads, installs, cloud maps)
         base.Update(gameTime);
     }
+
+    /// <summary>Simulator hot keys and the flight controls, through the user's bindings.</summary>
+    private void UpdateFlightKeys(KeyboardState keyboard, double dt)
+    {
+        var f = _input;
+        if (f.Pressed(InputAction.Menu))
+        {
+            OpenPauseMenu();
+            f.Suppress();
+            return;
+        }
+        if (_aircraft is null)
+            return;
+        _flightInput!.Update(f, _paused ? 0 : dt);
+        if (f.Pressed(InputAction.Pause)) _paused = !_paused;
+        if (f.Pressed(InputAction.DebugOverlay)) _showHud = !_showHud;
+        if (f.Pressed(InputAction.NextCamera))
+        {
+            _camera = (_camera + 1) % _cameras.Length;
+            _frame.InvalidateHistory(); // camera cut: nothing to reproject
+        }
+        if (f.Pressed(InputAction.ResetRunway) || f.Pressed(InputAction.ResetApproach))
+        {
+            var reset = f.Pressed(InputAction.ResetApproach) ? StartKind.Approach : StartKind.Runway;
+            var start = _setup.Start;
+            _setup.Start = reset;
+            PlaceForFlight(_aircraft, _setup);
+            _setup.Start = start;
+            _frame.InvalidateHistory();
+        }
+        if (f.Pressed(InputAction.TimeForward)) _utc = _utc.AddMinutes(30);
+        if (f.Pressed(InputAction.TimeBack)) _utc = _utc.AddMinutes(-30);
+        if (f.Pressed(InputAction.Screenshot)) SaveScreenshot(Path.Combine("screenshots", $"wingsim-{DateTime.Now:yyyyMMdd-HHmmss}.png"));
+        if (f.Pressed(InputAction.AirportLights)) _airportLighting = (AirportLightingMode)(((int)_airportLighting + 1) % 3);
+        if (f.Pressed(InputAction.CycleAntiAliasing)) _frame.Settings.AntiAliasing = AntiAliasingModes.Next(_frame.Settings.AntiAliasing);
+        if (f.Pressed(InputAction.ToggleVSync))
+        {
+            _graphics.SynchronizeWithVerticalRetrace = !_graphics.SynchronizeWithVerticalRetrace;
+            _graphics.ApplyChanges();
+        }
+        if (f.Pressed(InputAction.ExposureDebug)) _frame.Settings.DebugEv = !_frame.Settings.DebugEv;
+        if (f.Pressed(InputAction.CycleTonemapper))
+            _frame.Settings.Tonemapper = (Tonemapper)(((int)_frame.Settings.Tonemapper + 1) % TonemapperCount);
+        _ = keyboard;
+    }
+
+    private static readonly int TonemapperCount = Enum.GetValues<Tonemapper>().Length;
+
+    /// <summary>Forgets the device's cached buffer, texture and target bindings (see Update).</summary>
+    private void ResetDeviceBindings()
+    {
+        var device = GraphicsDevice;
+        device.SetRenderTarget(null);
+        device.SetVertexBuffer(null);
+        device.Indices = null;
+        for (int i = 0; i < 16; i++)
+        {
+            device.Textures[i] = null;
+            device.SamplerStates[i] = SamplerState.LinearClamp;
+        }
+    }
+
+    /// <summary>
+    /// <c>--ui-screenshot</c> runs whose window was clamped by the window manager (a 2560×1440 capture on a
+    /// 1080p desktop) draw into an off-screen target of exactly <c>--size</c>; otherwise they use the back buffer,
+    /// like a normal session.
+    /// </summary>
+    private RenderTarget2D? _offscreen;
+
+    private int OutputWidth => _offscreen?.Width ?? GraphicsDevice.PresentationParameters.BackBufferWidth;
+
+    private int OutputHeight => _offscreen?.Height ?? GraphicsDevice.PresentationParameters.BackBufferHeight;
+
+    /// <summary><c>--scene colorchecker</c> (colour science): the chart 420 m down the runway, sun at 60°.</summary>
+    private void CreateColorChecker()
+    {
+        _utc = ColorCheckerScene.MorningUtcForElevation(_options.Date ?? DateTime.UtcNow.Date, _gameWorld.AirportReference.Latitude, _gameWorld.AirportReference.Longitude);
+        _colorChecker = new ColorCheckerScene(GraphicsDevice);
+        // Ground height from the physics ground provider: valid for the flat airfield and the globe alike.
+        var runway = _gameWorld.Runway;
+        var chartEcef = Wgs84.GeodeticToEcef(Offset(runway.Threshold, runway.Heading, 420, _gameWorld.FieldElevation));
+        var chart = _space.ToRender(chartEcef);
+        double aboveGround = _gameWorld.Ground.Query(chartEcef).HeightAboveGround;
+        _colorChecker.Centre = new Vec3d(chart.X, chart.Y - aboveGround, chart.Z);
+    }
+
+    private IAircraftCamera ActiveCamera => _mode == Mode.Setup || _cameras.Length == 0 ? _menuCamera : _cameras[_camera];
 
     /// <summary>
     /// <c>--model</c>: the glb stands level on the runway heading, its bounding-box centre as the pivot
@@ -586,11 +367,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// </summary>
     private AircraftPose ViewerPose()
     {
-        var b = _model.Bounds;
+        var b = _model!.Bounds;
         var centre = (b.Min + b.Max) * 0.5f;
         var centreBody = Vector3.Transform(centre, Frames.ModelToBody);
-        var position = Offset(_runway.Threshold, 120, FieldElevation + centre.Y - b.Min.Y);
-        var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(position, 0, 0, _runway.Heading, Vec3d.Zero);
+        var runway = _setup.Runway!;
+        var position = Offset(runway.Threshold, runway.Heading, 120, _gameWorld.FieldElevation + centre.Y - b.Min.Y);
+        var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(position, 0, 0, runway.Heading, Vec3d.Zero);
         return new AircraftPose(_space.ToRender(state.PositionEcef), _space.BodyToRender(state.BodyToEcef), new Vec3d(centreBody.X, centreBody.Y, centreBody.Z));
     }
 
@@ -599,6 +381,14 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         if (_viewerPose is { } viewer)
         {
             _pose = viewer;
+            return;
+        }
+        if (_aircraft is null)
+        {
+            // No aircraft yet (preview loading): look at the start position.
+            var p = PreviewPosition();
+            var state = WingSim.Physics.RigidBody.RigidBodyState.FromGeodetic(p.Position with { Height = _gameWorld.FieldElevation + 4 }, 0, 0, p.Heading, Vec3d.Zero);
+            _pose = new AircraftPose(_space.ToRender(state.PositionEcef), _space.BodyToRender(state.BodyToEcef), Vec3d.Zero);
             return;
         }
         // Interpolate between the last two physics states for smooth motion at any frame rate.
@@ -610,7 +400,7 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _pose = new AircraftPose(_space.ToRender(position), _space.BodyToRender(attitude), _aircraft.FlightModel.Mass.Cg);
     }
 
-    private void UpdateMouse()
+    private void UpdateMouseCamera()
     {
         var mouse = Mouse.GetState();
         if (IsActive && (mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed))
@@ -621,79 +411,132 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         _previousMouse = mouse;
     }
 
+    /// <summary>Flight setup: a slow cinematic orbit; drag on the scene (not on a panel) turns it, the wheel zooms.</summary>
+    private void UpdateMenuCamera(float dt)
+    {
+        var mouse = Mouse.GetState();
+        bool overUi = _ui is not null && _ui.MouseCaptured;
+        bool dragging = IsActive && !overUi && (mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed)
+                        && (_previousMouse.LeftButton == ButtonState.Pressed || _previousMouse.RightButton == ButtonState.Pressed);
+        if (dragging)
+        {
+            _menuCamera.Look((mouse.X - _previousMouse.X) * 0.005f, (mouse.Y - _previousMouse.Y) * 0.005f);
+            _menuCamera.Orbit.Pitch = Math.Clamp(_menuCamera.Orbit.Pitch, 0.02f, 0.9f);
+            _menuIdle = 0;
+        }
+        int wheel = mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue;
+        if (wheel != 0 && !overUi)
+        {
+            _menuCamera.Zoom(MathF.Pow(0.9f, wheel / 120f));
+            _menuIdle = 0;
+        }
+        _previousMouse = mouse;
+        _menuIdle += dt;
+        if (_menuIdle > 2.5f && _options.UiScreenshot is null)
+            _menuCamera.Look(0.035f * dt * Math.Min(1, (_menuIdle - 2.5f) * 0.5f), 0);
+    }
+
+    /// <summary>Shifts the orbit centre to the camera's left so the aircraft sits in the open right part of the screen.</summary>
+    private void FrameMenuCamera()
+    {
+        float yaw = _menuCamera.Orbit.Yaw;
+        var right = new Vec3d(MathF.Cos(yaw), 0, MathF.Sin(yaw));
+        _menuCamera.TargetOffset = right * (-0.30 * _menuCamera.Orbit.Distance) + new Vec3d(0, -0.02 * _menuCamera.Orbit.Distance, 0);
+        _menuCamera.Update(_pose, 0);
+    }
+
     protected override void Draw(GameTime gameTime)
     {
         _frameTimer.Restart();
-        var pp = GraphicsDevice.PresentationParameters;
-        var cam = _cameras[_camera];
-        float fovScale = cam is CockpitCamera cockpit ? cockpit.FieldOfViewScale : 1f;
-        double cameraHeight = Wgs84.EcefToGeodetic(_aircraft.State.PositionEcef).Height;
-        _render.SetProjection(MathHelper.ToRadians(55) * fovScale, pp.BackBufferWidth / (float)pp.BackBufferHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
-        cam.Apply(_render);
-        _colorChecker?.ApplyCamera(_render);
-        _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
-        _skyLighting.Update(_render, _utc, _space);
-        if (_colorChecker is not null)
-            _frame.Settings.FixedEv100 = ColorCheckerScene.IncidentEv(_render);
-
-        // Aircraft: model (glTF) → body (datum) → about the CG → render orientation → camera-relative.
-        var cg = _pose.CgDatum;
-        _modelToRender = Frames.ModelToBody
-                         * Matrix.CreateTranslation(new Vector3((float)-cg.X, (float)-cg.Y, (float)-cg.Z))
-                         * _pose.BodyToRender
-                         * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
-
-        if (!_hasPreviousModelToRender)
-            _previousModelToRender = _modelToRender;
-
-        // Lens ghosts belong to cameras, not to the pilot's eye.
-        _frame.Settings.LensGhosts = cam is not CockpitCamera;
         float dt = _options.DumpFramesPath is null ? (float)gameTime.ElapsedGameTime.TotalSeconds : (float)CaptureStep;
+        bool menuVisible = _menus.Visible;
 
-        // Exterior lights (sprites + surface lighting) for this frame's pose.
-        _frame.Lights.Clear();
-        _lightsClock += dt;
-        double lightsWindow = dt;
-        if (_options is { Capture: true, LightsClock: { } shotClock })
+        if (_mode != Mode.Loading)
         {
-            // Screenshot of a given flash instant: the last frame lands exactly on --lights-clock; earlier
-            // frames (the exposure snap among them) step back 0.35 s at a time, between flashes.
-            _lightsClock = shotClock - (_options.ScreenshotFrames - 1 - _frames) * 0.35;
-            lightsWindow = 1.0 / 60;
+            var cam = ActiveCamera;
+            float fovScale = cam is CockpitCamera cockpit ? cockpit.FieldOfViewScale : 1f;
+            double cameraHeight = _aircraft is not null ? Wgs84.EcefToGeodetic(_aircraft.State.PositionEcef).Height : _gameWorld.FieldElevation;
+            _render.SetProjection(MathHelper.ToRadians(55) * fovScale, OutputWidth / (float)OutputHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
+            cam.Apply(_render);
+            _colorChecker?.ApplyCamera(_render);
+            _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
+            _skyLighting.Update(_render, _utc, _space);
+            if (_colorChecker is not null)
+                _frame.Settings.FixedEv100 = ColorCheckerScene.IncidentEv(_render);
+
+            if (_aircraft is not null || _viewerPose is not null)
+            {
+                // Aircraft: model (glTF) → body (datum) → about the CG → render orientation → camera-relative.
+                var cg = _pose.CgDatum;
+                _modelToRender = Frames.ModelToBody
+                                 * Matrix.CreateTranslation(new Vector3((float)-cg.X, (float)-cg.Y, (float)-cg.Z))
+                                 * _pose.BodyToRender
+                                 * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
+                if (!_hasPreviousModelToRender)
+                    _previousModelToRender = _modelToRender;
+            }
+
+            // Lens ghosts belong to cameras, not to the pilot's eye.
+            _frame.Settings.LensGhosts = cam is not CockpitCamera;
+
+            // Exterior lights (sprites + surface lighting) for this frame's pose.
+            _frame.Lights.Clear();
+            _lightsClock += dt;
+            double lightsWindow = dt;
+            if (_options is { Capture: true, LightsClock: { } shotClock })
+            {
+                // Screenshot of a given flash instant: the last frame lands exactly on --lights-clock; earlier
+                // frames (the exposure snap among them) step back 0.35 s at a time, between flashes.
+                _lightsClock = shotClock - (_options.ScreenshotFrames - 1 - _frames) * 0.35;
+                lightsWindow = 1.0 / 60;
+            }
+            _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
+            if (_clouds is not null)
+                _clouds.Time += _mode == Mode.Flying && !_paused ? dt : 0;
+            var output = menuVisible ? _backdrop.SceneTarget(OutputWidth, OutputHeight) : _offscreen;
+            _frame.Render(_render, this, dt, output);
+            if (menuVisible)
+                _backdrop.Process(_offscreen);
+            // This frame's pose becomes "previous" for the next frame's motion vectors.
+            _previousModelToRender = _modelToRender;
+            _hasPreviousModelToRender = true;
+            _instance?.CapturePreviousPose();
+            CaptureThumbnailIfDue();
         }
-        _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
-        _frame.Render(_render, this, dt);
-        // This frame's pose becomes "previous" for the next frame's motion vectors.
-        _previousModelToRender = _modelToRender;
-        _hasPreviousModelToRender = true;
-        _instance.CapturePreviousPose();
+        else
+        {
+            GraphicsDevice.SetRenderTarget(_offscreen);
+            GraphicsDevice.Clear(Color.Black);
+        }
 
         _frameMs = _frameTimer.Elapsed.TotalMilliseconds;
         if (dt > 0)
             _fps = _fps * 0.95 + 0.05 / dt;
-        if (_showHud)
+        if (_showHud && _mode == Mode.Flying && _aircraft is not null)
             DrawHud();
+        DrawMenus(dt);
+        if (_offscreen is not null)
+            GraphicsDevice.SetRenderTarget(null); // Present needs the back buffer bound; the capture reads the target
 
         base.Draw(gameTime);
 
         if (_options.DumpFramesPath is { } dumpDir)
             SaveScreenshot(Path.Combine(dumpDir, string.Create(CultureInfo.InvariantCulture, $"frame_{_frames:000}.png")));
+        if (_options.UiScreenshot is not null)
+            UpdateUiScreenshot();
+        else
+            UpdateCapture();
+    }
 
-        // Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).
-        if (_options.Capture)
-        {
-            if (_frames == _options.ScreenshotFrames / 2)
-            {
-                _benchTimer.Restart();
-                _frame.Profiler?.ResetAverages();
-            }
-            else if (_frames > _options.ScreenshotFrames / 2) _benchFrames++;
-        }
-
+    /// <summary>Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).</summary>
+    private void UpdateCapture()
+    {
+        if (!_options.Capture)
+            return;
         _terrainSettling = TerrainSettling();
         if (_terrainSettling)
             return; // the frame does not count until the terrain has streamed in
-        if (_options.Capture && _gameWorld.Globe is { } globe)
+        if (_gameWorld.Globe is { } globe)
         {
             if (_frames == 0)
             {
@@ -702,12 +545,22 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
                 _frameStats = new double[_options.ScreenshotFrames, 4];
             }
             // Hitch measurement (W1): wall-clock frame interval, terrain main-thread time, uploaded bytes.
-            _frameStats![_frames, 0] = gameTime.ElapsedGameTime.TotalMilliseconds;
+            _frameStats![_frames, 0] = TargetElapsedTime.TotalMilliseconds;
             _frameStats[_frames, 1] = globe.CpuMilliseconds;
             _frameStats[_frames, 2] = globe.Meshes.LastUploadBytes;
             _frameStats[_frames, 3] = globe.AllocatedBytes;
         }
-        if (_options.Capture && ++_frames >= _options.ScreenshotFrames)
+        if (_frames == _options.ScreenshotFrames / 2)
+        {
+            _benchTimer.Restart();
+            _frame.Profiler?.ResetAverages();
+        }
+        else if (_frames > _options.ScreenshotFrames / 2)
+        {
+            _benchFrames++;
+        }
+
+        if (++_frames >= _options.ScreenshotFrames)
         {
             if (_benchFrames > 0)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
@@ -719,16 +572,16 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
             if (_gameWorld.Globe is { } terrainStats) // W1
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Terrain: {terrainStats.DrawnTiles} tiles, {terrainStats.DrawCalls} draws, {terrainStats.Triangles / 1000} k triangles, finest L{terrainStats.FinestLevelDrawn}, CPU {terrainStats.CpuMilliseconds:0.00} ms, {terrainStats.AllocatedBytes} B allocated"));
-            if (_gameWorld.Globe is { } layeredStats && _gameWorld.Layers is { } layers) // W2
-                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"Layers: {layeredStats.LayeredTiles} tiles layered, {layers.ImageryCount} imagery + {layers.SurfaceCount} surface textures ({layers.GpuBytes >> 20} MB, {(layers.CompressedImagery ? "BC1" : "RGBA8")}), imagery {layers.ResidentLevels()}"));
             if (_frameStats is { } stats)
                 Console.WriteLine(FrameStatistics(stats));
+            if (_gameWorld.Globe is { } layeredStats && _gameWorld.Layers is { } layerStats) // W2
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Layers: {layeredStats.LayeredTiles} tiles layered, {layerStats.ImageryCount} imagery + {layerStats.SurfaceCount} surface textures ({layerStats.GpuBytes >> 20} MB, {(layerStats.CompressedImagery ? "BC1" : "RGBA8")}), imagery {layerStats.ResidentLevels()}"));
             if (_options.ScreenshotPath is { } path)
             {
                 SaveScreenshot(path);
                 if (_colorChecker is not null)
-                    ColorCheckerAnalysis(path, dt);
+                    ColorCheckerAnalysis(path, (float)CaptureStep);
             }
             Exit();
         }
@@ -737,16 +590,17 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// <inheritdoc />
     public void DrawOpaque(RenderContext ctx)
     {
-        _pavement.Wetness = RunwayWetness();
+        _pavement!.Wetness = RunwayWetness();
         _pavement.Draw(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
         _gameWorld.DrawTerrain(ctx);
-        _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        if (_instance is not null)
+            _modelRenderer.DrawOpaque(_instance, _modelToRender);
         _colorChecker?.Draw(_modelRenderer, ctx);
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
         // depth; this binds the colour target alone) and before the clouds, which dim them.
         float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
-        _airportLights.Draw(ctx, _frame.Targets, brightness);
+        _airportLights!.Draw(ctx, _frame.Targets, brightness);
     }
 
     /// <summary>
@@ -756,18 +610,12 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     /// </summary>
     private float RunwayWetness()
     {
+        if (_aircraft is null)
+            return WetnessOf(_weatherApplied.RunwayCondition.Contaminant);
         var bus = _aircraft.Instance.Variables;
         float wet = 0f;
         if (bus.TryResolve("weather.runway_contaminant", out var contaminant))
-        {
-            wet = (RunwayContaminant)(int)bus[contaminant] switch
-            {
-                RunwayContaminant.Wet or RunwayContaminant.SlipperyWet => 0.5f,
-                RunwayContaminant.StandingWater => 1f,
-                RunwayContaminant.Slush => 0.8f,
-                _ => 0f,
-            };
-        }
+            wet = WetnessOf((RunwayContaminant)(int)bus[contaminant]);
         if (bus.TryResolve("runway.contaminant_depth_mm", out var depth) && bus[depth] > 0)
             wet = Math.Max(wet, (float)Math.Clamp(0.5 + bus[depth] / 6.0, 0, 1)); // 3 mm = standing water
         if (bus.TryResolve("runway.rwycc", out var rwycc) && bus[rwycc] < 6)
@@ -775,11 +623,21 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         return wet;
     }
 
+    private static float WetnessOf(RunwayContaminant contaminant) => contaminant switch
+    {
+        RunwayContaminant.Wet or RunwayContaminant.SlipperyWet => 0.5f,
+        RunwayContaminant.StandingWater => 1f,
+        RunwayContaminant.Slush => 0.8f,
+        _ => 0f,
+    };
+
     // ---- Lighting passes (workstream R2) -------------------------------------------------------------
 
     /// <inheritdoc />
     public LightingFocus? GetLightingFocus(RenderContext ctx)
     {
+        if (_model is null)
+            return null;
         // Bounding sphere of the rest-pose model, with 10 % margin for wing flex, gear and surfaces.
         var bounds = _model.Bounds;
         var center = Vector3.Transform((bounds.Min + bounds.Max) * 0.5f, _modelToRender);
@@ -793,23 +651,24 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     public void BeginFrame(RenderContext ctx)
     {
         _modelRenderer.BeginFrame(ctx);
-        if (_gameWorld.Layers is { } layers) // W2: the sea state follows the surface wind at the camera
+        if (_gameWorld.Layers is { } layers) // W2: the sea state follows the weather's surface wind
         {
             var cp = ctx.CameraPosition;
             var camera = Wgs84.EcefToGeodetic(_space.Anchor.LocalToEcef(new Vec3d(cp.X, -cp.Z, cp.Y)));
-            var air = _wind.VelocityNed(Math.Max(camera.Height, 10), 10);
-            layers.Wind = new Vector2((float)air.Y, (float)air.X);
+            var surfaceWind = _weatherApplied.SurfaceWind;
+            double towards = (surfaceWind.FromDirectionDeg + 180) * Math.PI / 180, speed = surfaceWind.SpeedKt * WingSim.Core.Units.Units.KnotsToMps;
+            layers.Wind = new Vector2((float)(Math.Sin(towards) * speed), (float)(Math.Cos(towards) * speed));
             layers.Latitude = camera.LatitudeDegrees;
             layers.Time = ctx.Time;
         }
-        _gameWorld.Prepare(ctx); // terrain streaming + LOD selection, before the depth pre-pass
+        _gameWorld.Prepare(ctx); // terrain streaming + LOD selection (W1), before the depth pre-pass
     }
 
     /// <inheritdoc />
     public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
     {
         // The flat ground casts nothing; the aircraft only needs the focus map.
-        if (pass.Kind != ShadowCascadeKind.Focus)
+        if (pass.Kind != ShadowCascadeKind.Focus || _instance is null)
             return false;
         _modelRenderer.DrawShadowCaster(_instance, _modelToRender, pass.ViewProjection);
         return true;
@@ -819,42 +678,48 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
     public void DrawDepthPrepass(RenderContext ctx)
     {
         _gameWorld.DrawTerrainPrepass(ctx);
-        _pavement.DrawPrepass(ctx);
+        _pavement!.DrawPrepass(ctx);
         _modelRenderer.Pass = ModelPass.DepthPrepass;
-        _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        if (_instance is not null)
+            _modelRenderer.DrawOpaque(_instance, _modelToRender);
         _colorChecker?.Draw(_modelRenderer, ctx);
         _modelRenderer.Pass = ModelPass.Shaded;
     }
     // ---- End of lighting passes ------------------------------------------------------------------------
 
     /// <inheritdoc />
-    public void DrawTransparent(RenderContext ctx) => _modelRenderer.DrawTransparent(_instance, _modelToRender);
+    public void DrawTransparent(RenderContext ctx)
+    {
+        if (_instance is not null)
+            _modelRenderer.DrawTransparent(_instance, _modelToRender);
+    }
 
     /// <inheritdoc />
-    public void DrawMotionVectors(RenderContext ctx, Texture2D sceneDepth) =>
-        _modelRenderer.DrawMotionVectors(_instance, _modelToRender, _previousModelToRender, ctx, sceneDepth);
+    public void DrawMotionVectors(RenderContext ctx, Texture2D sceneDepth)
+    {
+        if (_instance is not null)
+            _modelRenderer.DrawMotionVectors(_instance, _modelToRender, _previousModelToRender, ctx, sceneDepth);
+    }
 
     private void DrawHud()
     {
         var t = _hud.Text;
         t.Append(CultureInfo.InvariantCulture,
-            $"WingSim - {_aircraft.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms");
-        if (_aircraftMessage is { } failure)
-            t.Append("  [aircraft load failed: ").Append(failure).Append(']');
+            $"WingSim - {_aircraft!.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms");
         AppendGpuTiming(t);
         t.Append(CultureInfo.InvariantCulture, $"  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
-        double localHours = (_utc.TimeOfDay.TotalHours + _timeLongitudeDeg / 15.0 + 24) % 24;
-        t.Append(CultureInfo.InvariantCulture, $"Local time {(int)localHours:00}:{(int)(localHours % 1 * 60):00} (T/Shift+T +/-30 min)   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
+        var local = _utc + FlightSetup.UtcOffsetAt(_setup.Airport, _utc);
+        t.Append(CultureInfo.InvariantCulture, $"{_setup.Airport.Ident} local {local:HH:mm}   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
         var post = _frame.Settings;
-        t.Append(CultureInfo.InvariantCulture, $"F3 AA {AntiAliasingModes.Label(post.AntiAliasing)}");
+        t.Append(CultureInfo.InvariantCulture, $"AA {AntiAliasingModes.Label(post.AntiAliasing)}");
         if (post.RenderScale != 1f)
             t.Append(CultureInfo.InvariantCulture, $" x{post.RenderScale:0.##}");
-        t.Append(CultureInfo.InvariantCulture, $"  F9 EV view  F10 {_frame.Settings.Tonemapper}  F11 VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}  Ctrl+L airport lights {_airportLighting}\n");
+        t.Append(CultureInfo.InvariantCulture, $"  {_frame.Settings.Tonemapper}  VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}  airport lights {_airportLighting}\n");
         if (_gameWorld.Globe is { } globe && _gameWorld.Terrain is { } terrain) // W1: terrain streaming
             t.Append(CultureInfo.InvariantCulture,
                 $"Terrain: finest L{globe.FinestLevelDrawn}, {globe.DrawnTiles} tiles / {globe.DrawCalls} draws, {globe.Meshes.ResidentCount} meshes, {terrain.Count} tiles ({terrain.Bytes >> 20} MB), {terrain.PendingCount + globe.Meshes.QueuedJobs} loading\n");
-        t.Append(FlightInput.Help).Append("\n\n");
-        _flightHud.Compose(t);
+        t.Append(_inputHelp).Append("\n\n");
+        _flightHud!.Compose(t);
         _hud.Draw(new Vector2(16, 12));
     }
 
@@ -867,85 +732,14 @@ public sealed class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
         t.Append(CultureInfo.InvariantCulture, $"  gpu {gpu.Last(GpuSection.Frame):0.0} ms (AA {aa:0.00})");
     }
 
-    /// <summary>
-    /// <c>--scene colorchecker</c> capture: renders the frame once per display transform into an off-screen
-    /// target and writes the measurements (<c>path</c> with the extension .md) and the measurement / before
-    /// images next to the screenshot. The measurement view (linear, white-balanced to the illuminant) gives
-    /// each patch's scene value, from which the CPU reference predicts every other transform.
-    /// </summary>
-    private void ColorCheckerAnalysis(string path, float dt)
-    {
-        var scene = _colorChecker!;
-        var settings = _frame.Settings;
-        var saved = (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias);
-        int w = GraphicsDevice.PresentationParameters.BackBufferWidth, h = GraphicsDevice.PresentationParameters.BackBufferHeight;
-        using var target = new RenderTarget2D(GraphicsDevice, w, h, false, SurfaceFormat.Color, DepthFormat.None);
-        var pixels = new Color[w * h];
-        string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path));
-
-        (Rgb[] Patches, Rgb[] Panels) Capture(Tonemapper tonemapper, DisplayLook look, WhiteBalanceMode wb, float bias, string? image)
-        {
-            settings.Tonemapper = tonemapper;
-            settings.Look = look;
-            settings.WhiteBalance = wb;
-            settings.ExposureBias = bias;
-            // A few frames per variant so TAA converges on the new image.
-            for (int i = 0; i < 8; i++)
-                _frame.Render(_render, this, dt, target);
-            target.GetData(pixels);
-            if (image is not null)
-            {
-                using var stream = File.Create(image);
-                target.SaveAsPng(stream, w, h);
-            }
-            return scene.Measure(pixels, w, h);
-        }
-
-        var text = new System.Text.StringBuilder();
-        var inv = CultureInfo.InvariantCulture;
-        text.Append(inv, $"# ColorChecker capture\n\nSun elevation {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°, visibility {_skyLighting.VisibilityM / 1000:0} km, ");
-        text.Append(inv, $"illuminance on the chart {_render.DirectHorizontalIlluminance:0} lux direct + {_render.DiffuseHorizontalIlluminance:0} lux sky, ");
-        text.Append(inv, $"fixed exposure EV100 {settings.FixedEv100:0.00} (incident meter, C = 250). Illuminant xy ({_render.SceneIlluminant.X:0.0000}, {_render.SceneIlluminant.Y:0.0000}), daylight white xy ({_render.DaylightIlluminant.X:0.0000}, {_render.DaylightIlluminant.Y:0.0000}).\n");
-
-        var measurement = Capture(Tonemapper.Measurement, DisplayLook.Natural, WhiteBalanceMode.Illuminant, 0, stem + "-measurement.png");
-        ColorCheckerScene.Report(text, "Measurement view (linear, white balance on the illuminant)", measurement.Patches, null);
-        ColorCheckerScene.ReportPanels(text, measurement.Panels);
-
-        // Scene values under the illuminant balance → the daylight balance, for the CPU predictions.
-        var x = ColorCheckerScene.SceneValues(measurement.Patches);
-        var toDaylight = Colorimetry.WhiteBalance(_render.DaylightIlluminant, 1) * Colorimetry.WhiteBalance(_render.SceneIlluminant, 1).Inverted();
-        Rgb[] Predict(Tonemapper tonemapper, PhotographicLook look, double bias) => x.Select(c =>
-        {
-            var v = toDaylight * new Vec3d(c.R, c.G, c.B) * Math.Pow(2, bias);
-            return DisplayTransform.Apply(new Rgb(v.X, v.Y, v.Z), tonemapper, look);
-        }).ToArray();
-
-        var natural = Capture(Tonemapper.Photographic, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, stem + "-after.png");
-        ColorCheckerScene.Report(text, "Default: photographic, natural look, daylight balance", natural.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Natural, 0));
-        var filmic = Capture(Tonemapper.Photographic, DisplayLook.Filmic, WhiteBalanceMode.Daylight, 0, null);
-        ColorCheckerScene.Report(text, "Photographic, filmic look, daylight balance", filmic.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Filmic, 0));
-        var pbr = Capture(Tonemapper.PbrNeutral, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
-        ColorCheckerScene.Report(text, "Khronos PBR Neutral, daylight balance", pbr.Patches, Predict(Tonemapper.PbrNeutral, PhotographicLook.Natural, 0));
-        var agx = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
-        ColorCheckerScene.Report(text, "AgX base, daylight balance", agx.Patches, Predict(Tonemapper.AgX, PhotographicLook.Natural, 0));
-        // The previous pipeline: AgX base, partial (eye) adaptation, exposure normalised to sensor saturation
-        // (1 / (1.2·2^EV) instead of π·100 / (C·2^EV): −0.59 EV at the same EV100).
-        float before = (float)Math.Log2(1 / 1.2 / Photometry.DisplayKey);
-        var old = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Adaptive, before, stem + "-before.png");
-        ColorCheckerScene.Report(text, "Before: AgX base, adaptive balance, saturation-normalised exposure", old.Patches, null);
-
-        (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias) = saved;
-        GraphicsDevice.SetRenderTarget(null);
-        File.WriteAllText(stem + ".md", text.ToString());
-        Console.WriteLine(text.ToString());
-    }
-
     private void SaveScreenshot(string path)
     {
-        int w = GraphicsDevice.PresentationParameters.BackBufferWidth;
-        int h = GraphicsDevice.PresentationParameters.BackBufferHeight;
+        int w = OutputWidth, h = OutputHeight;
         var pixels = new Color[w * h];
-        GraphicsDevice.GetBackBufferData(pixels);
+        if (_offscreen is { } target)
+            target.GetData(pixels);
+        else
+            GraphicsDevice.GetBackBufferData(pixels);
         // The back buffer's alpha carries post-processing data (anti-aliasing luma), not coverage: save opaque.
         for (int i = 0; i < pixels.Length; i++)
             pixels[i].A = 255;
