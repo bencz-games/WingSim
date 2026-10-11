@@ -243,7 +243,10 @@ public sealed partial class WingSimGame
         Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
         world.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, space);
         if (world.Globe is { } globe)
+        {
             globe.Profiler = _frame.Profiler;
+            globe.Lod.PixelsPerCell = _terrainPixelsPerCell;
+        }
         var pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
         var lights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
             AirportLightingGenerator.Generate(layout), planOrigin);

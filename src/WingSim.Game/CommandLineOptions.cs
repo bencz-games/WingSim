@@ -1,5 +1,6 @@
 using System.Globalization;
 using WingSim.Engine.Graphics.Post;
+using WingSim.Engine.Settings;
 
 namespace WingSim.Game;
 
@@ -120,6 +121,9 @@ public sealed class CommandLineOptions
 
     /// <summary><c>--gpu-timing</c>: GPU time per frame section (timestamp queries); printed at the end of capture runs, shown in the HUD.</summary>
     public bool GpuTiming { get; private set; }
+
+    /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
+    public QualityPreset? Quality { get; private set; }
 
     /// <summary><c>--sharpen 0..1</c>: contrast-adaptive sharpening after the TAA resolve (null = default).</summary>
     public float? Sharpen { get; private set; }
@@ -294,6 +298,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
+                case "--quality": o.Quality = ParseEnum<QualityPreset>("--quality", Next()); break;
                 case "--sharpen": o.Sharpen = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 1f); break;
                 case "--scene":
                     o.Scene = Next().ToLowerInvariant();

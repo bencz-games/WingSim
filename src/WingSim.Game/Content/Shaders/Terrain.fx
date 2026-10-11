@@ -112,15 +112,17 @@ bool HiddenByPrepass(float3 rel, float depth)
     float d10 = tex2Dlod(AoSampler, float4(base + float2(AoParams.z, 0), 0, 0)).y;
     float d01 = tex2Dlod(AoSampler, float4(base + float2(0, AoParams.w), 0, 0)).y;
     float d11 = tex2Dlod(AoSampler, float4(base + AoParams.zw, 0, 0)).y;
-    return AoEnabled > 0.5 && depth > max(max(d00, d10), max(d01, d11)) * 1.03 + 3.0;
+    return AoEnabled > 0.1 && depth > max(max(d00, d10), max(d01, d11)) * 1.03 + 3.0;
 }
 
-// Beyond this view depth rough land is lit by ShadeDistantGround instead of ShadeSurface (m).
-static const float FullShadingDistance = 2500.0;
+// Beyond this view depth rough land away from the aircraft is lit by ShadeDistantGround instead of
+// ShadeSurface (m): about where GTAO's half-resolution texels stop resolving ground detail. Full lighting
+// over the 2.5 km used before cost ~1.5 ms on a GTX 1050 Ti (runway view, 1600×900) for no visible change.
+static const float FullShadingDistance = 600.0;
 
-// Rough ground far from the camera: the terms of ShadeSurface that still matter there, without what
-// cannot reach it — the aircraft's shadow (focus cascade), the aircraft's lamps (out of reach, see
-// GlobeTerrainRenderer), screen-space AO (a few pixels wide at kilometres) — and with the environment
+// Rough ground away from the camera and the aircraft: the terms of ShadeSurface that still matter there,
+// without what cannot reach it — the aircraft's shadow (outside the focus cascade), the aircraft's lamps
+// (out of reach, see GlobeTerrainRenderer), screen-space AO (sub-pixel detail there) — and with the environment
 // specular of a roughness ≥ 0.5 lobe taken from the irradiance SH, which is as blurry as that lobe.
 // Sun and Moon diffuse with the cloud shadow, sky + lit-ground irradiance, split-sum specular energy.
 float3 ShadeDistantGround(TerrainSurface s, float3 ng, float3 v, float3 rel)
@@ -176,13 +178,20 @@ PSOut PS_Globe(GlobeVSOut i)
 
     float3 radiance;
     float alpha = SpecularAntiAliasedAlpha(s.Normal, max(s.Roughness * s.Roughness, 0.002)); // gradients before the branch
+    // Full lighting only where its extra terms can matter: near the camera (screen-space AO, prefiltered
+    // specular), on water, inside the aircraft's focus shadow cascade (its shadow on the ground, at any
+    // distance) and within reach of its lamps. Everywhere else the distant model is visually identical.
+    float3 toLights = rel - LocalLightReach.xyz;
+    bool inLampReach = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w;
+    float4 rel4 = float4(rel, 1.0);
+    float2 focusUv = float2(dot(rel4, CsmFocusU), dot(rel4, CsmFocusV));
+    bool inFocusShadow = CsmFocusParams.w > 0.5 && all(abs(focusUv - 0.5) < 0.5);
     [branch]
-    if (depth < FullShadingDistance || s.Roughness < 0.5)
+    if (depth < FullShadingDistance || s.Roughness < 0.5 || inFocusShadow || inLampReach)
     {
         SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
         lighting.Occlusion = s.Occlusion;
-        float3 toLights = rel - LocalLightReach.xyz;
-        lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
+        lighting.LocalLights = inLampReach ? LocalLightCount : 0.0;
         float3 diffuse, specular, envFresnel;
         ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
         radiance = diffuse + specular;

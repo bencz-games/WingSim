@@ -80,6 +80,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private bool _paused, _showHud = true;
     private int _frames;
     private double _fps, _frameMs;
+    private readonly Stopwatch _updateTimer = new();
+    private double _terrainPixelsPerCell = 6; // GraphicsPresets.TerrainPixelsPerCell of the current preset
+    private double _updateMs, _benchUpdateMs, _benchDrawMs; // capture runs: CPU time of Update and of the frame render
     private readonly Stopwatch _benchTimer = new();
     private int _benchFrames;
 
@@ -215,6 +218,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
     protected override void Update(GameTime gameTime)
     {
+        _updateTimer.Restart();
         double dt = _options.DumpFramesPath is null ? gameTime.ElapsedGameTime.TotalSeconds : CaptureStep;
         var keyboard = Keyboard.GetState();
         _input.Update(keyboard, _options.Automation ? -1 : _settings.Controls.Joystick);
@@ -265,6 +269,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 FrameMenuCamera();
         }
         base.Update(gameTime);
+        _updateMs = _updateTimer.Elapsed.TotalMilliseconds;
     }
 
     /// <summary>Simulator hot keys and the flight controls, through the user's bindings.</summary>
@@ -536,13 +541,15 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         else if (_frames > _options.ScreenshotFrames / 2)
         {
             _benchFrames++;
+            _benchUpdateMs += _updateMs;
+            _benchDrawMs += _frameMs;
         }
 
         if (++_frames >= _options.ScreenshotFrames)
         {
             if (_benchFrames > 0)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms"));
+                    $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms (CPU: update {_benchUpdateMs / _benchFrames:0.00} ms, scene render {_benchDrawMs / _benchFrames:0.00} ms)"));
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
             if (_frame.Profiler is { } gpu)
@@ -565,12 +572,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     /// <inheritdoc />
     public void DrawOpaque(RenderContext ctx)
     {
+        var profiler = _frame.Profiler;
         _pavement!.Wetness = RunwayWetness();
+        profiler?.Begin(GpuSection.Pavement);
         _pavement.Draw(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
+        profiler?.End(GpuSection.Pavement);
         _gameWorld.DrawTerrain(ctx);
+        profiler?.Begin(GpuSection.Aircraft);
         if (_instance is not null)
             _modelRenderer.DrawOpaque(_instance, _modelToRender);
         _colorChecker?.Draw(_modelRenderer, ctx);
+        profiler?.End(GpuSection.Aircraft);
 
         // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
         // depth; this binds the colour target alone) and before the clouds, which dim them.
@@ -670,7 +682,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         var t = _hud.Text;
         t.Append(CultureInfo.InvariantCulture,
-            $"WingSim - {_aircraft!.Package.Manifest.Name}   {_fps:0} fps  draw {_frameMs:0.0} ms");
+            $"WingSim - {_aircraft!.Package.Manifest.Name}   {_fps:0} fps{(_graphics.SynchronizeWithVerticalRetrace ? " (VSync cap)" : "")}  cpu {_frameMs:0.0} ms");
         AppendGpuTiming(t);
         t.Append(CultureInfo.InvariantCulture, $"  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         var local = _utc + FlightSetup.UtcOffsetAt(_setup.Airport, _utc);

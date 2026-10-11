@@ -61,6 +61,9 @@ public sealed class LightingState
     public Vector4 AoParams { get; internal set; }
     public bool AoEnabled { get; internal set; }
 
+    /// <summary>The AO map's y channel holds the half-resolution pre-pass depth (also with AO off).</summary>
+    public bool PrepassDepth { get; internal set; }
+
     /// <summary>Debug view selector (<see cref="LightingDebugView"/>).</summary>
     public float Debug { get; internal set; }
 

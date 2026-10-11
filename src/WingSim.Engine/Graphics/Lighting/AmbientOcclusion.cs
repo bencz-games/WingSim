@@ -18,7 +18,7 @@ public sealed class AmbientOcclusion : IDisposable
     private readonly LightingSettings _settings;
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
-    private readonly EffectTechnique _gtao, _blur;
+    private readonly EffectTechnique _gtao, _blur, _depthOnly;
     private readonly EffectParameter _depthMap, _normalMap, _input, _size, _projection, _radius, _right, _up, _forward;
     private readonly RenderTargetBinding[] _prepassBinding = new RenderTargetBinding[2];
     private RenderTarget2D? _depth, _normal, _raw, _blurred;
@@ -32,6 +32,7 @@ public sealed class AmbientOcclusion : IDisposable
         _effect = aoEffect;
         _gtao = aoEffect.Techniques["Gtao"];
         _blur = aoEffect.Techniques["Blur"];
+        _depthOnly = aoEffect.Techniques["DepthOnly"];
         var p = aoEffect.Parameters;
         _depthMap = p["AoDepthMap"];
         _normalMap = p["AoNormalMap"];
@@ -63,28 +64,41 @@ public sealed class AmbientOcclusion : IDisposable
         state.AoMap = _blurred;
         state.AoParams = new Vector4(w, h, 1f / w, 1f / h);
         state.AoEnabled = _settings.AmbientOcclusion;
+        state.PrepassDepth = true;
     }
 
-    /// <summary>Depth/normal pre-pass of the opaque scene, then GTAO and the blur.</summary>
+    /// <summary>
+    /// Depth/normal pre-pass of the opaque scene, then GTAO and the blur. With AO off the pre-pass still runs
+    /// and only its depth is copied (no occlusion): the terrain's hidden-fragment test needs it.
+    /// </summary>
     public void Render(RenderContext ctx, IFrameScene scene)
     {
-        if (!_settings.AmbientOcclusion)
-            return;
         _device.SetRenderTargets(_prepassBinding);
         _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, new Vector4(1e9f, 0.5f, 1f, 1f), 1f, 0);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         scene.DrawDepthPrepass(ctx);
+        _size.SetValue(new Vector4(_width, _height, 1f / _width, 1f / _height));
+        _depthMap.SetValue(_depth);
+        if (!_settings.AmbientOcclusion)
+        {
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.None;
+            _device.RasterizerState = RasterizerState.CullNone;
+            _device.SetRenderTarget(_blurred);
+            _effect.CurrentTechnique = _depthOnly;
+            _triangle.Draw(_effect);
+            _device.DepthStencilState = DepthStencilState.Default;
+            return;
+        }
 
         float tanY = MathF.Tan(ctx.FieldOfView * 0.5f);
         var v = ctx.View;
-        _size.SetValue(new Vector4(_width, _height, 1f / _width, 1f / _height));
         _projection.SetValue(new Vector4(tanY * ctx.AspectRatio, tanY, _height / (2f * tanY), 0f));
         _radius.SetValue(new Vector4(_settings.AoRadius, 0.6f, _settings.AoMaxPixels, 0f));
         _right.SetValue(new Vector3(v.M11, v.M21, v.M31));
         _up.SetValue(new Vector3(v.M12, v.M22, v.M32));
         _forward.SetValue(new Vector3(-v.M13, -v.M23, -v.M33));
-        _depthMap.SetValue(_depth);
         _normalMap.SetValue(_normal);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;

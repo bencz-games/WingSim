@@ -21,6 +21,7 @@ internal sealed class SettingsScreen
     private static readonly string[] AaNames = ["TAA", "SMAA", "FXAA", "Off"];
     private static readonly AntiAliasingMode[] AaModes = [AntiAliasingMode.Taa, AntiAliasingMode.Smaa, AntiAliasingMode.Fxaa, AntiAliasingMode.Off];
     private static readonly string[] QualityNames = ["Low", "Medium", "High", "Ultra"];
+    private static readonly string[] PresetNames = ["Low", "Medium", "High", "Ultra", "Custom"];
     private static readonly string[] ShadowNames = ["Off", "Low", "Medium", "High"];
     private static readonly string[] WindowNames = ["Windowed", "Borderless", "Fullscreen"];
     private static readonly string[] ControlTabs = ["Keys & buttons", "Joystick axes"];
@@ -156,6 +157,15 @@ internal sealed class SettingsScreen
 
         _ui.SectionHeader(new UiRect(x, y, w, 26), "Image quality", Icons.Tune);
         y += 36;
+        int preset = (int)g.Preset;
+        if (_ui.Segmented(UiContext.Id("gfx.preset"), Row(x, y, w, "Quality preset", "High holds 60 fps at 1600×900 on a GTX 1050 Ti; lower presets render fewer pixels and cloud steps"), PresetNames, ref preset)
+            && (QualityPreset)preset != QualityPreset.Custom)
+        {
+            GraphicsPresets.Apply(g, (QualityPreset)preset);
+            changed = true;
+        }
+        y += 60;
+        bool tuned = false; // a preset-controlled value changed by hand: the preset becomes Custom
         int aa = Math.Max(0, Array.IndexOf(AaModes, g.AntiAliasing));
         if (_ui.Segmented(UiContext.Id("gfx.aa"), Row(x, y, w, "Anti-aliasing", "TAA: temporal, sharpest in motion; SMAA/FXAA: post-process"), AaNames, ref aa))
         {
@@ -168,7 +178,7 @@ internal sealed class SettingsScreen
         if (_ui.Slider(UiContext.Id("gfx.scale"), new UiRect(scaleRow.X, scaleRow.Y, scaleRow.W - 70, scaleRow.H), ref scale, PostSettings.MinRenderScale, PostSettings.MaxRenderScale, 0.05))
         {
             g.RenderScale = (float)scale;
-            changed = true;
+            tuned = true;
         }
         _ui.Label(new UiRect(scaleRow.Right - 60, scaleRow.Y, 60, scaleRow.H), _ui.Text.Number(scale * 100, "0", "%"), UiTheme.Body, UiTheme.Text, UiTheme.Medium, TextAlign.End);
         y += 60;
@@ -176,16 +186,36 @@ internal sealed class SettingsScreen
         if (_ui.Segmented(UiContext.Id("gfx.clouds"), Row(x, y, w, "Cloud quality", "Ray-march steps through each volumetric layer"), QualityNames, ref clouds))
         {
             g.CloudQuality = (CloudQuality)clouds;
-            changed = true;
+            tuned = true;
         }
         y += 60;
         int shadows = (int)g.ShadowQuality;
         if (_ui.Segmented(UiContext.Id("gfx.shadows"), Row(x, y, w, "Shadow quality", "Resolution of the aircraft's sun shadow map"), ShadowNames, ref shadows))
         {
             g.ShadowQuality = (ShadowQuality)shadows;
-            changed = true;
+            tuned = true;
+        }
+        y += 60;
+        int terrain = (int)g.TerrainDetail;
+        if (_ui.Segmented(UiContext.Id("gfx.terrain"), Row(x, y, w, "Terrain detail", "Mesh density of the terrain (triangles per pixel)"), QualityNames, ref terrain))
+        {
+            g.TerrainDetail = (TerrainDetail)terrain;
+            tuned = true;
+        }
+        y += 60;
+        bool ao = g.AmbientOcclusion;
+        var aoRow = Row(x, y, w, "Ambient occlusion", "Contact shadows in creases, wheel wells and under the wings (GTAO)", 60);
+        if (_ui.Switch(UiContext.Id("gfx.ao"), new UiRect(aoRow.X - 300, aoRow.Y, aoRow.W + 300, aoRow.H), ref ao))
+        {
+            g.AmbientOcclusion = ao;
+            tuned = true;
         }
         y += 70;
+        if (tuned)
+        {
+            g.Preset = GraphicsPresets.Detect(g);
+            changed = true;
+        }
 
         _ui.SectionHeader(new UiRect(x, y, w, 26), "Display", Icons.Monitor);
         y += 36;
@@ -217,7 +247,7 @@ internal sealed class SettingsScreen
         }
         y += 60;
         bool vsync = g.VSync;
-        var vrow = Row(x, y, w, "VSync", "Synchronise with the display: no tearing, frame rate capped at its refresh rate", 60);
+        var vrow = Row(x, y, w, "VSync", "On: no tearing, but the frame rate is capped at the display refresh (60 fps on a 60 Hz screen). Off: uncapped", 60);
         if (_ui.Switch(UiContext.Id("gfx.vsync"), new UiRect(vrow.X - 300, vrow.Y, vrow.W + 300, vrow.H), ref vsync))
         {
             g.VSync = vsync;

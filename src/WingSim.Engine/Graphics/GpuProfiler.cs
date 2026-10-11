@@ -19,6 +19,24 @@ public enum GpuSection
     Terrain,
     /// <summary>Globe terrain, depth/normal pre-pass for GTAO (inside Scene).</summary>
     TerrainPrepass,
+    /// <summary>Lighting set-up: IBL refresh and cloud shadow map (inside Scene).</summary>
+    LightingSetup,
+    /// <summary>Sun shadow maps (inside Scene).</summary>
+    Shadows,
+    /// <summary>Depth/normal pre-pass and GTAO (inside Scene; includes TerrainPrepass).</summary>
+    AmbientOcclusion,
+    /// <summary>Sky, stars and Moon (inside Scene).</summary>
+    Sky,
+    /// <summary>Opaque geometry: pavement, terrain, aircraft, airport lights (inside Scene; includes Terrain).</summary>
+    Opaque,
+    /// <summary>Volumetric clouds: march, reprojection and composite (inside Scene).</summary>
+    Clouds,
+    /// <summary>Glass and other transparents (inside Scene).</summary>
+    Transparent,
+    /// <summary>Airport pavements (inside Opaque).</summary>
+    Pavement,
+    /// <summary>The aircraft's opaque primitives (inside Opaque).</summary>
+    Aircraft,
 }
 
 /// <summary>
@@ -44,6 +62,10 @@ public sealed unsafe class GpuProfiler : IDisposable
     private readonly double[] _sum;            // ms per section
     private readonly double[] _last;
     private readonly int[] _count;
+    // CPU time between Begin and End of each section (draw submission, driver work, CPU-side passes), ms.
+    private readonly long[] _cpuBegin;
+    private readonly double[] _cpuSum;
+    private readonly int[] _cpuCount;
     private int _slot;
     private long _frame;
 
@@ -58,6 +80,9 @@ public sealed unsafe class GpuProfiler : IDisposable
         _sum = new double[SectionCount];
         _last = new double[SectionCount];
         _count = new int[SectionCount];
+        _cpuBegin = new long[SectionCount];
+        _cpuSum = new double[SectionCount];
+        _cpuCount = new int[SectionCount];
         fixed (uint* q = _queries)
             _genQueries(_queries.Length, q);
     }
@@ -112,13 +137,19 @@ public sealed unsafe class GpuProfiler : IDisposable
         _frame++;
     }
 
-    public void Begin(GpuSection section) => _queryCounter(_queries[(_slot * SectionCount + (int)section) * 2], GlTimestamp);
+    public void Begin(GpuSection section)
+    {
+        _queryCounter(_queries[(_slot * SectionCount + (int)section) * 2], GlTimestamp);
+        _cpuBegin[(int)section] = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
 
     public void End(GpuSection section)
     {
         int i = _slot * SectionCount + (int)section;
         _queryCounter(_queries[i * 2 + 1], GlTimestamp);
         _issued[i] = true;
+        _cpuSum[(int)section] += System.Diagnostics.Stopwatch.GetElapsedTime(_cpuBegin[(int)section]).TotalMilliseconds;
+        _cpuCount[(int)section]++;
     }
 
     /// <summary>Last measured GPU time of a section, ms (0 if it did not run).</summary>
@@ -129,9 +160,11 @@ public sealed unsafe class GpuProfiler : IDisposable
     {
         Array.Clear(_sum);
         Array.Clear(_count);
+        Array.Clear(_cpuSum);
+        Array.Clear(_cpuCount);
     }
 
-    /// <summary>Mean GPU time per section since start or <see cref="ResetAverages"/>, one line.</summary>
+    /// <summary>Mean GPU and CPU (submission) time per section since start or <see cref="ResetAverages"/>, two lines.</summary>
     public string Report()
     {
         var sb = new StringBuilder("GPU ms (mean):");
@@ -139,6 +172,12 @@ public sealed unsafe class GpuProfiler : IDisposable
         {
             if (_count[s] > 0)
                 sb.Append(CultureInfo.InvariantCulture, $" {(GpuSection)s} {_sum[s] / _count[s]:0.000}");
+        }
+        sb.Append("\nCPU ms (mean):");
+        for (int s = 0; s < SectionCount; s++)
+        {
+            if (_cpuCount[s] > 0)
+                sb.Append(CultureInfo.InvariantCulture, $" {(GpuSection)s} {_cpuSum[s] / _cpuCount[s]:0.000}");
         }
         return sb.ToString();
     }
