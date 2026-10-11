@@ -82,6 +82,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private int _frames;
     private double _fps, _frameMs;
     private readonly Stopwatch _updateTimer = new();
+    private TemporalStability? _stability; // --dump-frames: frame-to-frame change of the output
     private double _terrainPixelsPerCell = 6; // GraphicsPresets.TerrainPixelsPerCell of the current preset
     private double _updateMs, _benchUpdateMs, _benchDrawMs; // capture runs: CPU time of Update and of the frame render
     private readonly Stopwatch _benchTimer = new();
@@ -541,7 +542,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
         base.Draw(gameTime);
 
-        if (_options.DumpFramesPath is { } dumpDir)
+        // No frames while the terrain streams in: saving a PNG per frame slowed the loop to ~1 fps, which starved
+        // the per-frame mesh uploads, so dump runs never got past the coarsest tiles (and recorded no real scene).
+        if (_options.DumpFramesPath is { } dumpDir && !TerrainSettling())
             SaveScreenshot(Path.Combine(dumpDir, string.Create(CultureInfo.InvariantCulture, $"frame_{_frames:000}.png")));
         if (_options.UiScreenshot is not null)
             UpdateUiScreenshot();
@@ -592,6 +595,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
             if (_frame.Profiler is { } gpu)
                 Console.WriteLine(gpu.Report());
+            if (_stability is { } stability)
+                Console.WriteLine(stability.ToString());
             Console.WriteLine(WeatherReport());
             if (_gameWorld.Globe is { } terrainStats) // W1
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
@@ -784,6 +789,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         // The back buffer's alpha carries post-processing data (anti-aliasing luma), not coverage: save opaque.
         for (int i = 0; i < pixels.Length; i++)
             pixels[i].A = 255;
+        // --dump-frames: flicker metric over the last two thirds of the run (TAA has converged by then).
+        if (_options.DumpFramesPath is not null && _frames >= _options.ScreenshotFrames / 3)
+            (_stability ??= new TemporalStability()).Add(pixels);
         using var texture = new Texture2D(GraphicsDevice, w, h);
         texture.SetData(pixels);
         var full = Path.GetFullPath(path);
