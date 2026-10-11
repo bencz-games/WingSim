@@ -39,14 +39,15 @@ public sealed record RealWeatherResult(WeatherScenario Scenario, IReadOnlyList<S
     string Attribution, string? Message = null);
 
 /// <summary>
-/// A source of live weather. Implementations do their own I/O (the environment layer never touches the
-/// network) and must be asynchronous, cached and safe offline: when nothing can be fetched they return the
-/// <paramref name="fallback"/> scenario with <see cref="RealWeatherOrigin.Fallback"/> rather than throw.
+/// Live weather around a position (the area form of <see cref="Weather.IRealWeatherSource"/>, which the menus use for
+/// one aerodrome): every station nearby, interpolated to the point. Implementations do their own I/O (the
+/// environment layer never touches the network), are asynchronous and cached, and safe offline: when nothing can be
+/// fetched they return <paramref name="fallback"/> with <see cref="RealWeatherOrigin.Fallback"/> rather than throw.
 /// </summary>
-public interface IRealWeatherSource
+public interface IAreaWeatherSource
 {
-    /// <summary>The weather at <paramref name="position"/> (field elevation in its height) for <paramref name="utc"/>.</summary>
-    Task<RealWeatherResult> FetchAsync(GeodeticPosition position, DateTime utc, WeatherScenario fallback, CancellationToken cancellationToken = default);
+    /// <summary>The weather at <paramref name="position"/> for <paramref name="utc"/>.</summary>
+    Task<RealWeatherResult> FetchAreaAsync(GeodeticPosition position, DateTime utc, WeatherScenario fallback, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

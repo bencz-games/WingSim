@@ -22,6 +22,9 @@ public sealed partial record WeatherScenario
     /// <summary>Thunderstorm activity: lightning in Cb, convective turbulence.</summary>
     public bool Thunderstorm { get; init; }
 
+    /// <summary>The METAR this scenario was decoded from, as received (real weather; shown by the menus), or null.</summary>
+    public string? ReportedMetar { get; init; }
+
     /// <summary>Runway visual range of the runway in use, m (null = not reported).</summary>
     public double? RunwayVisualRangeM { get; init; }
 

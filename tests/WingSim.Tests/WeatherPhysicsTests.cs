@@ -396,7 +396,8 @@ public class WeatherPhysicsTests
         string dir = Path.Combine(Path.GetTempPath(), "wingsim-wx-test-" + Guid.NewGuid().ToString("N"));
         using var client = new HttpClient(new FailingHandler());
         using var source = new AviationWeatherSource(dir, client);
-        var result = await source.FetchAsync(GeodeticPosition.FromDegrees(-23, -47, 600), DateTime.UtcNow, WeatherScenario.Standard);
+        var result = await source.FetchAreaAsync(GeodeticPosition.FromDegrees(-23, -47, 600), DateTime.UtcNow, WeatherScenario.Standard);
+        Assert.Null(await source.FetchAsync("SBGR", DateTime.UtcNow));
         Assert.Equal(RealWeatherOrigin.Fallback, result.Origin);
         Assert.Same(WeatherScenario.Standard, result.Scenario);
         Assert.NotNull(result.Message);

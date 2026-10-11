@@ -151,7 +151,9 @@ public sealed class LandingGearComponent : FlightComponent
     private readonly double _tyreDamping, _hydroplaningSpeed;
 
     private VariableBus _bus = null!;
-    private VarHandle _position, _brake, _parking, _autobrake, _antiSkidOn, _tiller, _pedals, _rwycc, _depth, _wxRwycc, _wxDepth;
+    private VarHandle _position, _brake, _parking, _autobrake, _antiSkidOn, _tiller, _pedals, _rwycc, _depth;
+    private VarHandle _weatherRwycc, _weatherDepth;
+    private bool _weatherResolved;
     private VarHandle _outCompression, _outLoad, _outWow, _outWheelRpm, _outSteer, _outDamage;
     private VarHandle _outStrut, _outTyre, _outStrutForce, _outWheelSpeed, _outDrag, _outSide, _outBrakePsi;
     private VarHandle _outBrakeTemp, _outWheelTemp, _outAntiSkid, _outTouchdownSink, _outTyreDamage;
@@ -264,10 +266,6 @@ public sealed class LandingGearComponent : FlightComponent
         _pedals = _def.PedalVar is null ? VarHandle.Invalid : bus.Register(_def.PedalVar, "ratio");
         _rwycc = bus.Register("runway.rwycc", "code", SurfaceFriction.Dry, "", "Runway condition code (ICAO GRF / FAA TALPA): 6 dry … 0 nil");
         _depth = bus.Register("runway.contaminant_depth_mm", "mm", 0, "", "Standing water / slush depth");
-        // The weather's runway report (rain, snow, METAR runway state) published by the flight model; the
-        // worse of it and the host's runway inputs applies.
-        _wxRwycc = bus.Register("weather.runway_rwycc", "", 6, "airdata", "Default runway condition code, worst third (0-6)");
-        _wxDepth = bus.Register("weather.runway_contaminant_depth_mm", "mm", 0, "airdata");
 
         string p = _def.Variables + ".";
         _outCompression = bus.Register(p + "compression_m", "m", 0, Name, "Strut compression relative to the 3D model pose");
@@ -388,7 +386,20 @@ public sealed class LandingGearComponent : FlightComponent
         // ---- Brakes, anti-skid, then tangential tyre forces and wheel spin ----
         bool wow = tyreLoad > ContactLoadThreshold;
         UpdateAirGround(wow, dt);
-        double rwycc = Math.Min(_bus[_rwycc], _bus[_wxRwycc]), depth = Math.Max(_bus[_depth], _bus[_wxDepth]);
+        double rwycc = _bus[_rwycc], depth = _bus[_depth];
+        // The reported runway condition of the weather (weather.runway_rwycc / _contaminant_depth_mm, published by
+        // the flight model after the components bind, hence resolved here) applies too: the worse of the two wins,
+        // so a scenario's wet or contaminated runway reaches the tyres without a script copying it over.
+        if (!_weatherResolved)
+        {
+            _bus.TryResolve("weather.runway_rwycc", out _weatherRwycc);
+            _bus.TryResolve("weather.runway_contaminant_depth_mm", out _weatherDepth);
+            _weatherResolved = true;
+        }
+        if (_weatherRwycc.IsValid)
+            rwycc = Math.Min(rwycc, _bus[_weatherRwycc]);
+        if (_weatherDepth.IsValid)
+            depth = Math.Max(depth, _bus[_weatherDepth]);
         double sideTotal = 0, longTotal = 0;
         for (int i = 0; i < _wheels.Length; i++)
         {

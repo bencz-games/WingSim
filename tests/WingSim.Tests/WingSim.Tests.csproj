@@ -7,10 +7,14 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <!-- Input bindings and settings use MonoGame's key enums (no device or window is created in tests). -->
+    <PackageReference Include="MonoGame.Framework.DesktopGL" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
     <None Include="../../data/**/*" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Recorded responses of public services (aviationweather.gov: US Government work, public domain). -->
+    <None Include="Fixtures/**/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/WingSim.Core/WingSim.Core.csproj" />

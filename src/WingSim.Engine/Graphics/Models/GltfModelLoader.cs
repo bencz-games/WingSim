@@ -21,6 +21,14 @@ public sealed record GltfLoadOptions
     /// </summary>
     public float EmissiveLuminance { get; init; } = 500f;
 
+    /// <summary>
+    /// Runs a block of GPU work (one texture with its mips, one primitive's buffers) on the graphics thread and
+    /// waits for it. Null runs it inline. A loader thread passes a budgeted main-thread queue here, so the CPU
+    /// work stays on the worker while the uploads go through in batches instead of one marshalled GL call per
+    /// frame (MonoGame's fallback when GL is touched from another thread).
+    /// </summary>
+    public Action<Action>? RunOnGraphicsThread { get; init; }
+
     public static GltfLoadOptions Default { get; } = new();
 }
 
@@ -45,7 +53,7 @@ public static class GltfModelLoader
         var descriptions = root.LogicalMaterials.Select(GltfMaterialReader.Read).ToList();
         ApplyOverrides(path, descriptions);
 
-        var textures = LoadTextures(device, root, descriptions);
+        var textures = LoadTextures(device, root, descriptions, options.RunOnGraphicsThread);
         var materials = descriptions.Select(d => ToMaterial(d, textures, options)).ToList();
         int defaultMaterial = -1;
 
@@ -106,7 +114,7 @@ public static class GltfModelLoader
                 }
                 int normalTexCoord = descriptions[material].NormalTexture?.TexCoord ?? -1;
                 var geometry = GltfGeometryReader.Read(p, normalTexCoord);
-                prims.Add(BuildPrimitive(device, geometry, material, placement, bounds));
+                prims.Add(BuildPrimitive(device, geometry, material, placement, bounds, options.RunOnGraphicsThread));
             }
             meshes.Add(new ModelMesh { Name = mesh.Name ?? $"mesh{mesh.LogicalIndex}", Primitives = prims });
         }
@@ -152,7 +160,8 @@ public static class GltfModelLoader
     /// only — then uploads them on the calling (GL) thread. A source used both as colour and as data is
     /// built twice, because its mips are filtered differently.
     /// </summary>
-    private static Dictionary<(TextureSource Source, TextureKind Kind), Texture2D> LoadTextures(GraphicsDevice device, ModelRoot root, List<MaterialDescription> materials)
+    private static Dictionary<(TextureSource Source, TextureKind Kind), Texture2D> LoadTextures(GraphicsDevice device, ModelRoot root, List<MaterialDescription> materials,
+        Action<Action>? gpu)
     {
         var wanted = materials.SelectMany(m => m.Textures()).Select(t => (t.Source, t.Kind)).Distinct().ToList();
         var chains = new ConcurrentDictionary<(TextureSource, TextureKind), MipLevel[]>();
@@ -174,12 +183,17 @@ public static class GltfModelLoader
         {
             if (!chains.TryGetValue(key, out var levels))
                 continue;
-            var texture = new Texture2D(device, levels[0].Width, levels[0].Height, mipmap: true, SurfaceFormat.Color)
+            Texture2D texture = null!;
+            void Upload()
             {
-                Name = $"{key.Source} ({key.Kind})",
-            };
-            for (int level = 0; level < levels.Length && level < texture.LevelCount; level++)
-                texture.SetData(level, null, levels[level].Rgba, 0, levels[level].Rgba.Length);
+                texture = new Texture2D(device, levels[0].Width, levels[0].Height, mipmap: true, SurfaceFormat.Color)
+                {
+                    Name = $"{key.Source} ({key.Kind})",
+                };
+                for (int level = 0; level < levels.Length && level < texture.LevelCount; level++)
+                    texture.SetData(level, null, levels[level].Rgba, 0, levels[level].Rgba.Length);
+            }
+            if (gpu is null) Upload(); else gpu(Upload);
             textures[key] = texture;
         }
         return textures;
@@ -225,7 +239,8 @@ public static class GltfModelLoader
         };
     }
 
-    private static ModelPrimitive BuildPrimitive(GraphicsDevice device, PrimitiveGeometry g, int material, VertexPlacement placement, BoundsAccumulator bounds)
+    private static ModelPrimitive BuildPrimitive(GraphicsDevice device, PrimitiveGeometry g, int material, VertexPlacement placement, BoundsAccumulator bounds,
+        Action<Action>? gpu)
     {
         int count = g.VertexCount;
         VertexBuffer vb;
@@ -240,8 +255,12 @@ public static class GltfModelLoader
                 bounds.Add(placement.Skinned(pos, j, w));
                 data[i] = new VertexModelSkinned(pos, ToXna(g.Normals[i]), ToXna(g.Tangents[i]), ToXna(g.TexCoords0[i]), ToXna(g.TexCoords1[i]), j, w);
             }
-            vb = new VertexBuffer(device, VertexModelSkinned.Declaration, count, BufferUsage.WriteOnly);
-            vb.SetData(data);
+            vb = Gpu(gpu, () =>
+            {
+                var b = new VertexBuffer(device, VertexModelSkinned.Declaration, count, BufferUsage.WriteOnly);
+                b.SetData(data);
+                return b;
+            });
         }
         else
         {
@@ -252,8 +271,12 @@ public static class GltfModelLoader
                 bounds.Add(XnaVector3.Transform(pos, placement.World));
                 data[i] = new VertexModel(pos, ToXna(g.Normals[i]), ToXna(g.Tangents[i]), ToXna(g.TexCoords0[i]), ToXna(g.TexCoords1[i]));
             }
-            vb = new VertexBuffer(device, VertexModel.Declaration, count, BufferUsage.WriteOnly);
-            vb.SetData(data);
+            vb = Gpu(gpu, () =>
+            {
+                var b = new VertexBuffer(device, VertexModel.Declaration, count, BufferUsage.WriteOnly);
+                b.SetData(data);
+                return b;
+            });
         }
 
         var indices = g.Indices;
@@ -263,13 +286,21 @@ public static class GltfModelLoader
             var idx = new ushort[indices.Length];
             for (int i = 0; i < idx.Length; i++)
                 idx[i] = (ushort)indices[i];
-            ib = new IndexBuffer(device, IndexElementSize.SixteenBits, idx.Length, BufferUsage.WriteOnly);
-            ib.SetData(idx);
+            ib = Gpu(gpu, () =>
+            {
+                var b = new IndexBuffer(device, IndexElementSize.SixteenBits, idx.Length, BufferUsage.WriteOnly);
+                b.SetData(idx);
+                return b;
+            });
         }
         else
         {
-            ib = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
-            ib.SetData(indices);
+            ib = Gpu(gpu, () =>
+            {
+                var b = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, indices.Length, BufferUsage.WriteOnly);
+                b.SetData(indices);
+                return b;
+            });
         }
 
         return new ModelPrimitive
@@ -280,6 +311,16 @@ public static class GltfModelLoader
             Material = material,
             Skinned = g.Skinned,
         };
+    }
+
+    /// <summary>Creates a GPU resource on the graphics thread (inline without a hook).</summary>
+    private static T Gpu<T>(Action<Action>? gpu, Func<T> create)
+    {
+        if (gpu is null)
+            return create();
+        T result = default!;
+        gpu(() => result = create());
+        return result;
     }
 
     /// <summary>Every (node, primitive) pair, split into opaque and blended lists and sorted by material.</summary>

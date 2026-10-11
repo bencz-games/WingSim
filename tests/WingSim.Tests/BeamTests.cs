@@ -373,10 +373,12 @@ public sealed class BeamTests
             return bus.Values.ToArray();
         }
 
-        var a = Run(out long allocA);
-        var b = Run(out _);
+        var a = Run(out _);
+        var b = Run(out long allocated);
         Assert.Equal(a, b); // bit-identical
-        Assert.Equal(0, allocA);
+        // Steady state: the first run may allocate on this thread through tiered JIT / OSR recompilation (seen
+        // under the full parallel suite); a genuine per-step allocation shows up in the second run too.
+        Assert.Equal(0, allocated);
     }
 
     [Fact]

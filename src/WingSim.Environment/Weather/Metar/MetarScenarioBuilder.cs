@@ -63,6 +63,7 @@ public static class MetarScenarioBuilder
             precipitation, runway, RealWeather: true)
         {
             Station = report.Station,
+            ReportedMetar = report.Raw.Trim(),
             Thunderstorm = thunder,
             RunwayVisualRangeM = rvr,
             UpperAirIceHumidityPct = basis.UpperAirIceHumidityPct,

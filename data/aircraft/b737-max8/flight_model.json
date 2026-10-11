@@ -150,9 +150,15 @@
     // (tuned to ground idle → 95 % thrust ≈ 6 s, flight idle → 95 % ≈ 4.7 s), start sequence (starter 28 % N2
     // max motoring, light-off ≥ 20 % N2 within 2.5 s, cut-out 56 % N2 as on the 737NG, ~30 s light-off → idle),
     // windmill N2 per Mach, relight envelope (≤ 30 000 ft, windmill N2 ≥ 11 % — 737NG QRH-like), EGT start peak.
+    // Thrust rating (docs/research/07-desempenho.md §2): flat rated to ISA+15 (30 °C at SL, the sea-level corner
+    // point of TCDS E.115 note 2), −1 %/K above it; 100 % corrected N1 = the 130.4 kN rating, so N1 rises to
+    // ≈102.6 % at the corner (red line 104.3 % = 4 586 rpm, TCDS); MCT 127.6 kN → 99.3 % corrected; CLB 96 %;
+    // +0.25 %/1 000 ft (take-off thrust ≈ 0.79 of SL at 8 000 ft), corrected N1 ≤ 103 % (CLB thrust ≈ 0.20 T0 at
+    // FL350 M0.78, Mattingly). Mach lapse 1 − 1.08 M + 1.06 M² (Mattingly fit, doc 02 §3.5). Validated against the
+    // Boeing D6-38A004 take-off charts (tests/WingSim.Tests/Performance).
     { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-17.8, -5.03, 2.3], "direction": [1, 0, 0],
       "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
-      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 104.3,
       "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
       "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
       "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
@@ -165,10 +171,13 @@
       "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1",
       "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.fuel_control",
       "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.1",
+      "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
+                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 103 },
+      "ratingModeVar": "fmc.thrust_rating", "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c", "derateVar": "fmc.takeoff.derate",
       "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.position" },
     { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-17.8, 5.03, 2.3], "direction": [1, 0, 0],
       "ratedThrust": 130400, "n1Rpm100": 4397, "n2Rpm100": 17167,
-      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 101,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 104.3,
       "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
       "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
       "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
@@ -181,6 +190,9 @@
       "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2",
       "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.fuel_control",
       "ignitionSelectVar": "controls.ignition.select", "antiIceVar": "controls.anti_ice.engine.2",
+      "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
+                  "continuousCorrectedN1": 99.3, "climbCorrectedN1": 96, "correctedN1PerKft": 0.25, "maxCorrectedN1": 103 },
+      "ratingModeVar": "fmc.thrust_rating", "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c", "derateVar": "fmc.takeoff.derate",
       "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.position" },
 
     // ---- Landing gear --------------------------------------------------------------------------------

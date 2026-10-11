@@ -271,6 +271,78 @@ public sealed partial record WeatherScenario(
         };
     }
 
+    /// <summary>
+    /// The scenario written as a METAR body (WMO FM 15 / ICAO Annex 3 App. 3), e.g.
+    /// <c>XWSF 101530Z 24018G35KT 3000 +SHRA SCT030CB 28/22 Q1006</c>: a compact summary for the UI and the reverse
+    /// of what a METAR decoder produces. CAVOK when visibility ≥ 10 km, no cloud below 5000 ft and no weather.
+    /// </summary>
+    public string ToMetar(string station, DateTime utc)
+    {
+        var sb = new System.Text.StringBuilder();
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        sb.Append(station).Append(' ').Append(c, $"{utc:ddHHmm}Z ");
+        int speed = (int)Math.Round(SurfaceWind.SpeedKt);
+        if (speed == 0)
+        {
+            sb.Append("00000KT");
+        }
+        else
+        {
+            int dir = (int)(Math.Round(SurfaceWind.FromDirectionDeg / 10) * 10) % 360;
+            sb.Append(c, $"{(dir == 0 ? 360 : dir):000}{speed:00}");
+            if (SurfaceWind.GustKt >= SurfaceWind.SpeedKt + 10)
+                sb.Append(c, $"G{(int)Math.Round(SurfaceWind.GustKt):00}");
+            sb.Append("KT");
+        }
+        double visibility = Fog is { } fog ? Math.Min(VisibilityM, fog.VisibilityM) : VisibilityM;
+        bool lowCloud = Clouds.Any(l => l.CoverageOktas > 0 && l.BaseFtAgl < 5000) || Clouds.Any(l => l.Type == CloudType.Cumulonimbus && l.CoverageOktas > 0);
+        bool weather = Precipitation is not null || (Fog is not null && visibility < 5000);
+        if (visibility >= 10_000 && !lowCloud && !weather)
+        {
+            sb.Append(" CAVOK");
+        }
+        else
+        {
+            // Reported in steps of 50 m below 800 m, 100 m up to 5 km (Annex 3 App. 3 §4.2.4.4), 9999 from 10 km.
+            double step = visibility < 800 ? 50 : 100;
+            double reported = Math.Min(9999, Math.Round(visibility / step) * step);
+            sb.Append(' ').Append(visibility >= 10_000 ? "9999" : reported.ToString("0000", c));
+            if (Precipitation is { } p)
+            {
+                sb.Append(' ').Append(p.Intensity switch { PrecipitationIntensity.Light => "-", PrecipitationIntensity.Heavy => "+", _ => "" });
+                sb.Append(p.Type switch
+                {
+                    PrecipitationType.Drizzle => "DZ",
+                    PrecipitationType.Showers => "SHRA",
+                    PrecipitationType.Snow => "SN",
+                    PrecipitationType.IcePellets => "PL",
+                    PrecipitationType.Hail => "GR",
+                    _ => "RA",
+                });
+            }
+            if (Fog is not null)
+                sb.Append(visibility < 1000 ? " FG" : " BR");
+            var layers = Clouds.Where(l => l.CoverageOktas > 0).OrderBy(l => l.BaseFtAgl).ToList();
+            if (layers.Count == 0)
+                sb.Append(" NSC");
+            foreach (var l in layers)
+            {
+                string cover = l.CoverageOktas switch { <= 2 => "FEW", <= 4 => "SCT", <= 7 => "BKN", _ => "OVC" };
+                sb.Append(' ').Append(cover).Append(c, $"{Math.Clamp((int)Math.Round(l.BaseFtAgl / 100), 0, 999):000}");
+                if (l.Type == CloudType.Cumulonimbus)
+                    sb.Append("CB");
+            }
+        }
+        static string Temp(double t)
+        {
+            int r = (int)Math.Round(t, MidpointRounding.AwayFromZero);
+            return r < 0 ? "M" + (-r).ToString("00", System.Globalization.CultureInfo.InvariantCulture) : r.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        sb.Append(' ').Append(Temp(SurfaceTemperatureC)).Append('/').Append(Temp(Math.Min(DewPointC, SurfaceTemperatureC)));
+        sb.Append(c, $" Q{(int)Math.Floor(QnhHpa):0000}");
+        return sb.ToString();
+    }
+
     /// <summary>Thinnest volumetric layer accepted by <see cref="BuildClouds"/>, m.</summary>
     private const double MinimumLayerThickness = 50;
 

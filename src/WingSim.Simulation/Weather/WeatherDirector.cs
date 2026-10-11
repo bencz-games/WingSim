@@ -52,7 +52,7 @@ public sealed class WeatherDirector
     public double TransitionRate { get; set; } = 4;
 
     /// <summary>Source of live weather (null: real weather unavailable).</summary>
-    public IRealWeatherSource? RealWeatherSource { get; set; }
+    public IAreaWeatherSource? RealWeatherSource { get; set; }
 
     /// <summary>Where real weather is requested for (the aerodrome or the aircraft).</summary>
     public GeodeticPosition RealWeatherPosition { get; set; }
@@ -120,7 +120,7 @@ public sealed class WeatherDirector
         var fallback = Target;
         _realTask = Task.Run(async () =>
         {
-            var result = await source.FetchAsync(position, DateTime.UtcNow, fallback).ConfigureAwait(false);
+            var result = await source.FetchAreaAsync(position, DateTime.UtcNow, fallback).ConfigureAwait(false);
             Volatile.Write(ref _pendingReal, result);
         });
     }

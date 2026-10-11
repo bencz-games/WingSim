@@ -1,0 +1,62 @@
+{
+  "name": "Few clouds",
+  "description": "Fair-weather cumulus and a few cirrus streaks.",
+  "icon": "few",
+  "order": 20,
+  "scenario": {
+    "surfaceTemperatureC": 22,
+    "dewPointC": 10,
+    "qnhHpa": 1016,
+    "surfaceWind": {
+      "fromDirectionDeg": 250,
+      "speedKt": 7,
+      "gustKt": 0
+    },
+    "windsAloft": [
+      {
+        "altitudeFt": 3000,
+        "fromDirectionDeg": 280,
+        "speedKt": 12
+      },
+      {
+        "altitudeFt": 10000,
+        "fromDirectionDeg": 290,
+        "speedKt": 25
+      },
+      {
+        "altitudeFt": 24000,
+        "fromDirectionDeg": 280,
+        "speedKt": 45
+      },
+      {
+        "altitudeFt": 35000,
+        "fromDirectionDeg": 270,
+        "speedKt": 60
+      }
+    ],
+    "turbulence": "None",
+    "clouds": [
+      {
+        "type": "Cumulus",
+        "coverageOktas": 2,
+        "baseFtAgl": 3500,
+        "topFtAgl": 5500
+      },
+      {
+        "type": "Cirrus",
+        "coverageOktas": 2,
+        "baseFtAgl": 30000,
+        "topFtAgl": 31500
+      }
+    ],
+    "visibilityM": 30000,
+    "fog": null,
+    "precipitation": null,
+    "runwayCondition": {
+      "contaminant": "Dry",
+      "depthMm": 0,
+      "coveragePct": 100
+    },
+    "realWeather": false
+  }
+}

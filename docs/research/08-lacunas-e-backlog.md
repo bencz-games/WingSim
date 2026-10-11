@@ -18,10 +18,10 @@ frente cuida de cada lacuna.
 
 | Item | Estado | Frente / critério |
 |---|---|---|
-| Menu de configuração do voo: aeronave, aeroporto/pista/gate, data/hora/estação, clima, peso/combustível | 🔴 → ▶ | UI. Hoje a configuração é só por linha de comando e atalhos. |
-| Menu de pausa (reposicionar, trocar clima/hora/avião, sair) | 🔴 → ▶ | UI |
-| Configurações persistentes: gráficos, controles com editor de bindings e curvas, unidades | 🔴 → ▶ | UI. Bindings hoje no código. |
-| Tela de carregamento sem travar a janela | 🔴 → ▶ | UI |
+| Menu de configuração do voo: aeronave, aeroporto/pista/gate, data/hora/estação, clima, peso/combustível | ✅ | UI: tela inicial com cena 3D ao vivo; `docs/screenshots/ui-setup-*.png`. Libré: nenhum pacote tem ainda (🔴, formato de pacote a definir). Aeroportos: só o campo sintético até a W3 implementar `IAirportCatalog`. |
+| Menu de pausa (reposicionar, trocar clima/hora/avião, sair) | ✅ | UI: hora animada e clima misturado em 6 s; troca de avião em voo verificada por `--ui-screenshot change-aircraft` (E-2D carregado em 17,7 s, maior quadro durante a carga 121 ms). |
+| Configurações persistentes: gráficos, controles com editor de bindings e curvas, unidades | ✅ | UI: `settings.json` na pasta do usuário; bindings padrão = teclas antigas (teste `InputBindingsTests`). Sem perfis por joystick/modelo de manche ainda (🟡). |
+| Tela de carregamento sem travar a janela | ✅ | UI: carga em thread com uploads de GPU em lote no thread principal (orçamento de 12 ms/quadro). A compilação Roslyn dos scripts domina o tempo (≈ 10–15 s). |
 | Cockpit 3D com instrumentos (PFD, ND, EICAS, standby), MCP | 🔴 | futura; hoje há só o HUD de texto de depuração |
 | Áudio: motores, vento, trem, toque, avisos (GPWS, stall, config) | 🔴 | futura; não existe nenhum som |
 | Replay, câmeras externas livres, câmera de torre | 🔴 | futura |
@@ -32,10 +32,10 @@ frente cuida de cada lacuna.
 |---|---|---|
 | 6-DOF, aero por faixas, Mach, flaps/slats/spoilers, efeito solo | ✅ | B737FlightTests, AeroCharacteristics |
 | Estol: quebra gradual, histerese, stick shaker (FAR 25.207), feel da coluna com EFS | ✅ | ColumnFeelTests, StallSpeed |
-| Densidade (temperatura, QNH, umidade) → TAS, empuxo, distância de decolagem | 🟡 → ▶ | PERF: validar contra Boeing D6-38A004 (ISA+15/+27, 0–8000 ft) |
-| Motor *flat-rated* (LEAP-1B: ISA+15), limite de N1 por TAT/altitude | 🔴 → ▶ | PERF |
-| Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🔴 → ▶ | PERF |
-| Subida, cruzeiro, teto, descida contra dados publicados | 🟡 → ▶ | PERF |
+| Densidade (temperatura, QNH, umidade) → TAS, empuxo, distância de decolagem | ✅ | PERF: `EnvironmentEffectsTests`, matriz Boeing D6-38A004 (docs/research/07) |
+| Motor *flat-rated* (LEAP-1B: ISA+15), limite de N1 por TAT/altitude | ✅ | PERF: `TurbofanRatingTests` (docs/research/07 §2) |
+| Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🟡 | PERF: mediana +3 %, 25/32 pontos dentro de ±8 % da Boeing; gradiente de 2º segmento com um motor ≈ 1 ponto baixo (compensamento lateral exige ~20 % de volante → spoilers), docs/research/07 §3.3 |
+| Subida, cruzeiro, teto, descida contra dados publicados | 🟡 | PERF: `ClimbCruiseDescentTests`; falta margem de *buffet* 1,3 g para o teto |
 | Asa flexível acoplada às cargas | ✅ | B737WingFlexTests |
 | Realimentação aeroelástica (torção → α local) | 🔴 | futura (F↔A) |
 | MCAS, Mach trim, speed trim, auto-slat | 🔴 | futura (sistemas 737) |
@@ -48,8 +48,8 @@ frente cuida de cada lacuna.
 
 | Item | Estado | Frente / critério |
 |---|---|---|
-| Atmosfera com umidade, QNH, ISA±ΔT; vento por camadas; Dryden; rajadas; microburst | ✅ (física) | sem interface ao usuário até agora |
-| Estado único de clima (`WeatherScenario`) usado por física e visual | 🔴 → ▶ | UI cria o tipo, WX aplica |
+| Atmosfera com umidade, QNH, ISA±ΔT; vento por camadas; Dryden; rajadas; microburst | ✅ (física) | editor de clima no menu (superfície, vento, turbulência, nuvens, visibilidade, pista); microburst ainda sem controle no menu |
+| Estado único de clima (`WeatherScenario`) usado por física e visual | ✅ física, nuvens, visibilidade do céu; 🔴 névoa/precipitação visuais | UI criou o tipo e `Apply` (testes `WeatherScenarioTests`); WX estende e implementa `IRealWeatherSource` (METAR) |
 | METAR/TAF real, ventos em altitude reais | 🔴 → ▶ | WX |
 | Todos os tipos de nuvem (Cu, TCU, Cb com bigorna, Sc, St, As, Ns, Ac, Ci/Cs/Cc) | 🟡 → ▶ | WX: hoje só alguns tipos são convincentes |
 | Luz volumétrica (raios crepusculares), feixe dos faróis na névoa | 🔴 → ▶ | WX |

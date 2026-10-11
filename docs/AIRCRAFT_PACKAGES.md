@@ -20,7 +20,8 @@ física, os sistemas, a animação, os instrumentos e o som. O WingSim adota o m
 
 ```
 data/aircraft/b737-max8/
-├── package.json          manifesto: id, nome, categoria, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8)
+├── package.json          manifesto: id, nome, categoria, fabricante, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8)
+├── thumbnail.png         (opcional) miniatura 16:9 da tela de seleção
 ├── model/model.glb       malha com nós nomeados, armature (asa flexível) e clips de animação
 ├── model/materials.json  (opcional) texturas soltas e ajustes de material sobre o glb (seção 6)
 ├── flight_model.json     componentes físicos: massa, superfícies aero, motores, trem, estrutura
@@ -63,6 +64,48 @@ data/aircraft/b737-max8/
 
 Os componentes **leem e escrevem variáveis**. Um aileron, por exemplo, lê
 `surfaces.aileron.L.deg` (escrita pelo sistema de comandos) e publica `aero.wing.L.lift_n`.
+
+### 2.1 `propulsion.turbofan`: reversor e tração *flat-rated* (opcionais)
+
+**Reversor:** sem `reverserVar` (ou com o valor vazio) o motor não tem reversor; `engines.N.reverser_pct`
+fica em 0. Pacotes que usavam uma alavanca "fantasma" com `reverserEfficiency: 0` continuam funcionando.
+
+Sem o bloco `rating`, o motor usa o modelo antigo: manete toda à frente = `maxN1`, e a tração cai com a
+densidade (`σ^densityExponent`). Um dia quente custa tração imediatamente, o que **não** é o que um turbofan
+moderno faz. Os pacotes antigos continuam funcionando sem mudança.
+
+Com `"rating": { … }` (todos os campos são opcionais; `"rating": {}` já liga o modelo), o motor passa a ser
+descrito em **parâmetros corrigidos** e a FADEC/EEC calcula o N1 como na aeronave real:
+
+- tração = `ratedThrust` · δ · f(N1c) · (1 − `machLinear`·M + `machQuadratic`·M²), com N1c = N1/√θ_t2 e
+  θ_t2 calculado com a temperatura virtual (a umidade reduz um pouco o N1 corrigido e a tração);
+- manete toda à frente = tração de decolagem plena para as condições. O N1 corrigido de cada *rating* é
+  constante até o *corner point* ISA + `flatRatedIsaDeviation` (tração "plana"); acima dele a tração cai
+  `hotDayThrustLapse` por kelvin (limite de EGT). O N1 corrigido sobe `correctedN1PerKft` % por 1 000 ft de
+  altitude-pressão (isso define o lapso de decolagem com δ) e é limitado a `maxCorrectedN1`; o N1 físico é
+  limitado a `maxN1` (a *red line* do TCDS);
+- `takeoffCorrectedN1`, `continuousCorrectedN1` e `climbCorrectedN1` são os N1 corrigidos dos *ratings* TO,
+  CON (MCT) e CLB ao nível do mar; com 100 em TO, `ratedThrust` é a tração estática certificada;
+- entradas opcionais no barramento: `ratingModeVar` (0 TO, 1 CLB, 2 CON, 3 GA; vazio = TO no solo, CLB no
+  ar), `assumedTemperatureVar` (°C, método da temperatura assumida, redução limitada a
+  `maxAssumedTemperatureReduction`, 25 % pela AC 25-13) e `derateVar` (fração de *derate* fixo);
+- saídas: `engines.N.n1_limit_pct` (N1 de referência do *rating* selecionado, o que o FMC mostra),
+  `engines.N.n1_max_pct` (N1 da manete toda à frente), `engines.N.n1_corrected_pct` e
+  `engines.N.rating_mode`. Um *autothrottle* usa `TurbofanComponent.ThrottleForN1(n1)` para pôr a manete no
+  N1 de referência.
+
+| campo | padrão | significado |
+|---|---|---|
+| `flatRatedIsaDeviation` | 15 K | *corner point* (LEAP-1B, CFM56-7B: ISA+15 = 30 °C ao nível do mar) |
+| `hotDayThrustLapse` | 0,01 /K | perda de tração acima do *corner* |
+| `takeoffCorrectedN1` | 100 % | N1c de decolagem ao nível do mar |
+| `continuousCorrectedN1` | 99 % | N1c de MCT |
+| `climbCorrectedN1` | 96 % | N1c de CLB |
+| `correctedN1PerKft` | 0,25 %/1000 ft | subida do N1c com a altitude-pressão |
+| `maxCorrectedN1` | 103 % | limite aerodinâmico do fan (define a tração de CLB em cruzeiro: ≈ 0,20 T0 em FL350 M0,78) |
+| `maxAssumedTemperatureReduction` | 0,25 | redução máxima por temperatura assumida |
+
+Os valores do 737 MAX 8 e a validação contra a Boeing estão em `docs/research/07-desempenho.md`.
 
 ## 3. Scripts (C# por pacote)
 
@@ -347,11 +390,23 @@ Padrões e regras:
   (`controls.stab_trim`, mãos livres) quando os scripts o ligam ao profundor (compensadores de tab, P-3C/E-2D),
   senão pelo manche.
 
-Seleção de aeronave: `--aircraft <id>` escolhe o pacote, `--list-aircraft` lista os instalados em
-`data/aircraft/` (validando cada manifesto) e **Ctrl+A** / **Ctrl+Shift+A** trocam, durante o voo, para o
-próximo / anterior pacote instalado, na mesma partida (pista ou aproximação). A aeronave anterior
-(scripts, modelo e texturas) é descartada; um pacote que falha ao carregar é reportado no console e no
-HUD e pulado, e a aeronave atual continua voando se nenhum outro carregar.
+Seleção de aeronave: no **menu** (tela de configuração do voo → Aeronave, ou Esc → Trocar aeronave em voo).
+A lista mostra todos os pacotes em `data/aircraft/`, validados como o simulador os carrega: um pacote inválido
+aparece com o erro e não pode ser escolhido. Para cada pacote a tela mostra nome, fabricante, categoria,
+versão, a linha de créditos (autor e licença lidos do `CREDITS.md`), a miniatura, a descrição e o editor de
+carga: combustível em % da capacidade (os tanques enchem na ordem inversa de consumo, como em
+`MassModel.SetGrossMass`) e a massa de cada estação de `mass.payload`, com ZFW, combustível, peso bruto e CG.
+Campos opcionais do manifesto para essa tela:
+
+```jsonc
+"manufacturer": "Boeing",
+"description": "Uma ou duas frases para a tela de seleção.",
+"thumbnail": "thumbnail.png"     // 16:9; sem ela, o simulador captura a prévia e guarda no cache do usuário
+```
+
+A troca carrega o pacote numa thread, atrás da tela de carregamento, e descarta a aeronave anterior (scripts,
+modelo e texturas). Se o pacote falhar, o erro aparece no menu e a aeronave atual continua. As opções
+`--aircraft <id>`/`--fly` e `--list-aircraft` continuam para automação e testes.
 
 ## 9. Hélices, turboélices e motores a pistão
 
