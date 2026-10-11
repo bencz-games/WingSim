@@ -802,8 +802,15 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
         if (layers.Cirrus is { } ci)
         {
-            var cp = CloudLayers.Profile(CloudType.Cirrus);
+            var cp = CloudLayers.Profile(ci.Type);
             double scale = cp.ShapeScale;
+            // Genus of the sheet: fibrous cirrus, a smooth cirrostratus veil with its halo, cirrocumulus cells.
+            p["CirrusStyle"]?.SetValue(ci.Type switch
+            {
+                CloudType.Cirrostratus => new Vector4(3f, 0.25f, 0f, 1f),
+                CloudType.Cirrocumulus => new Vector4(1f, 1f, 1f, 0f),
+                _ => new Vector4(1f, 1f, 0f, 0f),
+            });
             // Streaks along the wind (default: west-east when calm).
             double windLength = Math.Sqrt(ci.WindEast * ci.WindEast + ci.WindNorth * ci.WindNorth);
             double dirE = windLength > 0.1 ? ci.WindEast / windLength : 0.94, dirN = windLength > 0.1 ? ci.WindNorth / windLength : 0.34;
