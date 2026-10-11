@@ -22,7 +22,10 @@ internal sealed class OceanWaves : IDisposable
     public const double PatternPeriod = 512;
 
     private const int Size = OceanWaveField.Size;
-    private readonly Texture2D _texture;
+    // A ring of textures: each upload goes to one the GPU is not sampling in the frames still in flight
+    // (updating the texture of the previous frame stalled the main thread ~7 ms on the GTX 1050 Ti).
+    private readonly Texture2D[] _ring = new Texture2D[3];
+    private int _current;
     private readonly OceanWaveField _field = new();
     private readonly ulong[][] _back, _front;
     private readonly Thread _worker;
@@ -34,8 +37,9 @@ internal sealed class OceanWaves : IDisposable
 
     public OceanWaves(GraphicsDevice device)
     {
-        _texture = new Texture2D(device, Size, Size, true, SurfaceFormat.Rgba64);
-        int levels = _texture.LevelCount;
+        for (int r = 0; r < _ring.Length; r++)
+            _ring[r] = new Texture2D(device, Size, Size, true, SurfaceFormat.Rgba64);
+        int levels = _ring[0].LevelCount;
         _back = new ulong[levels][];
         _front = new ulong[levels][];
         for (int l = 0; l < levels; l++)
@@ -46,12 +50,15 @@ internal sealed class OceanWaves : IDisposable
             Array.Fill(_front[l], Encode(0, 0, 0, 0));
         }
         for (int l = 0; l < levels; l++)
-            _texture.SetData(l, null, _front[l], 0, _front[l].Length);
+        {
+            foreach (var texture in _ring)
+                texture.SetData(l, null, _front[l], 0, _front[l].Length);
+        }
         _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "Ocean waves", Priority = ThreadPriority.BelowNormal };
         _worker.Start();
     }
 
-    public Texture2D Texture => _texture;
+    public Texture2D Texture => _ring[_current];
 
     /// <summary>Largest slope magnitude stored (the shader decodes (t − ½) · 2 · range).</summary>
     public const float SlopeRange = 2f;
@@ -80,7 +87,8 @@ internal sealed class OceanWaves : IDisposable
             if (_ready)
             {
                 for (int l = 0; l < _front.Length; l++)
-                    _texture.SetData(l, null, _front[l], 0, _front[l].Length);
+                    _ring[(_current + 1) % _ring.Length].SetData(l, null, _front[l], 0, _front[l].Length);
+                _current = (_current + 1) % _ring.Length;
                 _ready = false;
                 Uploads++;
             }
@@ -175,6 +183,7 @@ internal sealed class OceanWaves : IDisposable
             Monitor.PulseAll(_lock);
         }
         _worker.Join(TimeSpan.FromSeconds(2));
-        _texture.Dispose();
+        foreach (var texture in _ring)
+            texture.Dispose();
     }
 }

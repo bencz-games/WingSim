@@ -55,7 +55,12 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly TerrainMeshCache _meshes;
     private readonly RenderSpace _space;
     private readonly IndexBuffer _indices;
-    private readonly Texture2D _noise, _palette;
+    private readonly Texture2D _noise;
+    // The palette carries per-frame parameters, so it is a ring: SetData on a texture that frames still in flight
+    // sample stalls the main thread until the GPU catches up (~7 ms on the GTX 1050 Ti).
+    private readonly Texture2D[] _palettes = new Texture2D[3];
+    private int _paletteIndex;
+    private EffectParameter? _paletteParameter;
     private readonly Texture2D? _airportMap;
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectTechnique? _layered;
@@ -137,13 +142,16 @@ public sealed class GlobeTerrainRenderer : IDisposable
                  })
             GroundTextures.Bind(terrainEffect, loadTexture, parameter, texture);
         // 16 land-cover colours, then the W2 layers' per-frame parameters (PALETTE_TEXELS in Terrain.fx).
-        _palette = new Texture2D(device, ITerrainMaterialLayers.PaletteTexels, 1, false, SurfaceFormat.Vector4);
+        for (int k = 0; k < _palettes.Length; k++)
+            _palettes[k] = new Texture2D(device, ITerrainMaterialLayers.PaletteTexels, 1, false, SurfaceFormat.Vector4);
         for (int k = 0; k < TerrainRenderer.Palette.Length; k++)
             _paletteData[k] = new Vector4(TerrainRenderer.Palette[k], 1);
         for (int k = 0; k < ExtraPalette.Length; k++)
             _paletteData[TerrainRenderer.Palette.Length + k] = new Vector4(ExtraPalette[k], 1);
-        _palette.SetData(_paletteData);
-        p["PaletteTexture"]?.SetValue(_palette);
+        foreach (var palette in _palettes)
+            palette.SetData(_paletteData);
+        _paletteParameter = p["PaletteTexture"];
+        _paletteParameter?.SetValue(_palettes[0]);
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 
@@ -220,7 +228,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
         if (Layers is { } layers)
         {
             layers.BeginFrame(ctx, _paletteData.AsSpan(ITerrainMaterialLayers.FirstParameter));
-            _palette.SetData(_paletteData);
+            _paletteIndex = (_paletteIndex + 1) % _palettes.Length;
+            _palettes[_paletteIndex].SetData(_paletteData);
             // Texture.SetData binds the texture on whichever unit is active without telling MonoGame's slot cache
             // (DesktopGL): forget every binding so the next pass rebinds what its samplers expect. Without this the
             // wave sampler read the palette every frame.
@@ -356,6 +365,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _pixelAngle?.SetValue(ctx.PixelAngle);
         _cameraAltitude?.SetValue((float)Wgs84.EcefToGeodetic(_cameraEcef).Height);
         SetAirportMap(ctx);
+        _paletteParameter?.SetValue(_palettes[_paletteIndex]);
         bool shaded = technique == _shaded;
         if (shaded)
             Layers?.BeginPass(_effect, ctx);
@@ -570,7 +580,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _meshes.Dispose();
         _indices.Dispose();
         _noise.Dispose();
-        _palette.Dispose();
+        foreach (var palette in _palettes)
+            palette.Dispose();
         _airportMap?.Dispose();
     }
 }
