@@ -50,6 +50,40 @@ public class WorldLayerTests
         Assert.InRange(childTexel * TileId.MetresPerDegree, 9.4, 9.6);
     }
 
+    private sealed class DiscFlattening(double latDeg, double lonDeg, double radiusM, double height) : ITerrainFlattening
+    {
+        public bool TryFlatten(double latitudeRad, double longitudeRad, double terrainHeight, out double h)
+        {
+            double dn = (latitudeRad * MathUtil.RadToDeg - latDeg) * TileId.MetresPerDegree;
+            double de = (longitudeRad * MathUtil.RadToDeg - lonDeg) * TileId.MetresPerDegree * Math.Cos(latDeg * MathUtil.DegToRad);
+            h = height;
+            return dn * dn + de * de < radiusM * radiusM;
+        }
+    }
+
+    [Fact]
+    public void CoarseTilesNeverRiseAboveASmallAirport()
+    {
+        // A 1.5 km airport inside one 4.9 km cell of a level-4 tile at 755 m: no sample falls inside it, yet
+        // the four corners of its cell must come down to the field (742 m), or a camera on the runway would sit
+        // under the coarse terrain until finer tiles stream in (the "green sheet in the sky").
+        var id = TileId.FromDegrees(4, -23.4341, -46.4825);
+        var heights = TerrainTile.RentArray();
+        Array.Fill(heights, 755f, 0, TerrainGrid.SampleCount);
+        var tile = new TerrainTile(id, heights, null, TerrainSources.Etopo60);
+        TerrainTileCache.ApplyFlattening(tile, new DiscFlattening(-23.4341, -46.4825, 1500, 742));
+        var (col, row) = id.SampleCoordinates(-23.4341, -46.4825);
+        int i0 = (int)Math.Floor(col), j0 = (int)Math.Floor(row);
+        for (int dj = 0; dj <= 1; dj++)
+        {
+            for (int di = 0; di <= 1; di++)
+                Assert.True(tile.Height(i0 + di, j0 + dj) <= 742.01f);
+        }
+        // Far from the airport nothing changes.
+        Assert.Equal(755f, tile.Height(i0 + 10, j0 + 10));
+        tile.Release();
+    }
+
     // ---- Surface tiles -----------------------------------------------------------------------------------
 
     [Fact]
