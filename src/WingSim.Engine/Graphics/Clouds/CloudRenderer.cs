@@ -42,7 +42,7 @@ public sealed class CloudRendererSettings
     public double DropletDiameter { get; set; } = 15;
 
     /// <summary>Scale of the isotropic sky/ground ambient term.</summary>
-    public float AmbientScale { get; set; } = 1.0f;
+    public float AmbientScale { get; set; } = 0.8f;
 
     /// <summary>Strength of the Beer-Powder darkening of sunlit edges seen away from the sun (0–1).</summary>
     public float PowderStrength { get; set; } = 0.35f;
@@ -52,6 +52,13 @@ public sealed class CloudRendererSettings
     /// the energy a thick cloud diffuses back (albedo ≈ 0.8 for τ ≫ 10), so they are boosted.
     /// </summary>
     public float ScatteringScale { get; set; } = 2.0f;
+
+    /// <summary>
+    /// Density contrast: the remapped noise density is multiplied by this before saturating (Clouds.fx
+    /// Contrast), which gives cumulus their sharp edges and the optical depth that shades their flanks (1 = the
+    /// soft raw remap, which read as uniformly lit cotton wool).
+    /// </summary>
+    public float DensityContrast { get; set; } = 4f;
 
     /// <summary>Octave weight a (Wrenninge 2017 multiple-scattering approximation).</summary>
     public float OctaveWeight { get; set; } = 0.75f;
@@ -703,6 +710,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["PhaseParams"]?.SetValue(PhaseParameters(_settings.DropletDiameter));
         p["LightParams"]?.SetValue(new Vector4(_settings.AmbientScale, _settings.PowderStrength, _settings.ScatteringScale, 1f));
         p["OctaveParams"]?.SetValue(new Vector4(_settings.OctaveWeight, _settings.OctaveExtinction, _settings.OctaveAnisotropy, 0));
+        p["DensityContrast"]?.SetValue(_settings.DensityContrast);
         // The sun table holds lux; the shader applies this frame's pre-exposure.
         p["SunLutTexture"]?.SetValue(_sunLut);
         p["SunLutParams"]?.SetValue(new Vector4(1f / SunLutMaxAltitude, ctx.PreExposure * 1000f, (SunLutSize - 1f) / SunLutSize, 0.5f / SunLutSize));
