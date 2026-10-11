@@ -83,6 +83,20 @@ public sealed class TerrainMeshCache : IDisposable
         }
     }
 
+    /// <summary>True when no mesh is being built, waiting for upload or uploading.</summary>
+    public bool Idle
+    {
+        get
+        {
+            lock (_jobLock)
+            {
+                if (_queued.Count > 0)
+                    return false;
+            }
+            return _built.IsEmpty && _uploads.Count == 0;
+        }
+    }
+
     /// <summary>Bytes uploaded during the last <see cref="BeginFrame"/>.</summary>
     public int LastUploadBytes { get; private set; }
 

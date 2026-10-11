@@ -4,8 +4,9 @@
 // land cover (GroundCover.fxh) plus bare rock on steep slopes, alpine ground and snow up high, and a basic
 // physically plausible ocean (Fresnel sky reflection through ShadeSurface, colour from the bathymetric depth).
 //
-// Requires before inclusion: GroundCommon.fxh, GroundCover.fxh, the grass detail samplers and GrassMean /
-// GrassDirtMean (see Terrain.fx). Palette slots 9–12 are this file's (GlobeTerrainRenderer.ExtraPalette).
+// Requires before inclusion: GroundCommon.fxh, GroundCover.fxh and the grass detail samplers (see Terrain.fx).
+// Palette slots 9–12 are this file's colours, 13–14 the detail textures' mean colours (GlobeTerrainRenderer.ExtraPalette).
+
 #ifndef TERRAIN_MATERIAL_FXH
 #define TERRAIN_MATERIAL_FXH
 
@@ -85,8 +86,8 @@ TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput m, NoTile t)
         float3 gA = SrgbToLinearFast(SampleA(GrassAlbedoSampler, t).rgb);
         float3 gB = SrgbToLinearFast(SampleB(GrassAlbedoSampler, t).rgb);
         float wg = NoTileWeight(t, gA, gB);
-        float3 grass = lerp(gA, gB, wg) / GrassMean;
-        float3 mixed = SrgbToLinearFast(lerp(SampleA(GrassDirtAlbedoSampler, t).rgb, SampleB(GrassDirtAlbedoSampler, t).rgb, wg)) / GrassDirtMean;
+        float3 grass = lerp(gA, gB, wg) / Palette(13.0);
+        float3 mixed = SrgbToLinearFast(lerp(SampleA(GrassDirtAlbedoSampler, t).rgb, SampleB(GrassDirtAlbedoSampler, t).rgb, wg)) / Palette(14.0);
         bool useB = wg > 0.5;
         float3 orhGrass = useB ? SampleB(GrassOrhSampler, t).rgb : SampleA(GrassOrhSampler, t).rgb;
         float hMix = useB ? SampleB(GrassDirtOrhSampler, t).b : SampleA(GrassDirtOrhSampler, t).b;

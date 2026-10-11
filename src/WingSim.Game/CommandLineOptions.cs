@@ -100,6 +100,25 @@ public sealed class CommandLineOptions
     /// </summary>
     public string? ModelPath { get; private set; }
 
+    // ---- World (workstream W1) -----------------------------------------------------------------------
+    /// <summary><c>--terrain real|flat</c>: the streamed globe (default) or R3's flat airfield.</summary>
+    public bool RealTerrain { get; private set; } = true;
+
+    /// <summary><c>--world-data dir</c>: terrain data directory (default: the platform data directory).</summary>
+    public string? WorldData { get; private set; }
+
+    /// <summary><c>--offline</c>: never download terrain; use only tiles already on disk.</summary>
+    public bool Offline { get; private set; }
+
+    /// <summary>
+    /// <c>--position lat,lon[,altitudeFt[,headingDeg]]</c>: start anywhere on Earth, in the air at that altitude
+    /// above mean sea level (default 10 000 ft), instead of at the airport.
+    /// </summary>
+    public (double LatDeg, double LonDeg, double AltitudeFt, double HeadingDeg)? Position { get; private set; }
+
+    /// <summary><c>--terrain-wait seconds</c>: capture runs wait (up to this long) for the terrain to finish streaming.</summary>
+    public double TerrainWait { get; private set; } = 180;
+
     public static CommandLineOptions Parse(string[] args)
     {
         var o = new CommandLineOptions();
@@ -168,6 +187,26 @@ public sealed class CommandLineOptions
                     break;
                 case "--lighting": o.Lighting = Next(); break;
                 case "--model": o.ModelPath = Next(); break;
+                case "--terrain":
+                    string terrain = Next();
+                    o.RealTerrain = terrain.ToUpperInvariant() switch
+                    {
+                        "REAL" => true,
+                        "FLAT" => false,
+                        _ => throw new ArgumentException($"--terrain expects real|flat, got '{terrain}'."),
+                    };
+                    break;
+                case "--world-data": o.WorldData = Next(); break;
+                case "--offline": o.Offline = true; break;
+                case "--terrain-wait": o.TerrainWait = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--position":
+                {
+                    var v = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    if (v.Length < 2)
+                        throw new ArgumentException("--position expects lat,lon[,altitudeFt[,headingDeg]].");
+                    o.Position = (v[0], v[1], v.Length > 2 ? v[2] : 10_000, v.Length > 3 ? v[3] : 0);
+                    break;
+                }
                 case "--aa": o.AntiAliasing = AntiAliasingModes.Parse(Next()); break;
                 case "--render-scale":
                     float scale = float.Parse(Next(), CultureInfo.InvariantCulture);

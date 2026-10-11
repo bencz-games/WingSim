@@ -35,6 +35,7 @@ public static class Program
                 "bake" => Bake(options),
                 "sample" => Sample(options),
                 "geoid" => Geoid(options),
+                "geoid-patch" => GeoidPatch(options),
                 "tile" => Tile(options),
                 "preview" => Preview(options),
                 "info" => Info(options),
@@ -153,6 +154,26 @@ public static class Program
         var (lat, lon) = o.Point ?? throw new ArgumentException("geoid needs LAT LON.");
         var builder = new TerrainTileBuilder(o.DataDirectory, o.Offline);
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"EGM2008 N({lat}, {lon}) = {builder.Geoid.Undulation(lat, lon, CancellationToken.None):0.0000} m"));
+        return 0;
+    }
+
+    /// <summary>
+    /// Prints the four EGM2008 grid nodes (ETOPO 2022 60″ geoid) around a point, as a C# initialiser: the test
+    /// fixture of the geoid conversion tests (tests/WingSim.Tests/GeoidTests.cs).
+    /// </summary>
+    private static int GeoidPatch(Options o)
+    {
+        var (lat, lon) = o.Point ?? throw new ArgumentException("geoid-patch needs LAT LON.");
+        const string name = "ETOPO_2022_v1_60s_N90W180_geoid.tif";
+        var reader = new CachingRangeReader(
+            o.Offline ? new OfflineRangeReader(name) : new HttpRangeReader(new Uri("https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_geoid_gtif/" + name)),
+            Path.Combine(o.DataDirectory, "sources", "etopo2022"), name);
+        var raster = new GeoRaster(TiffFile.Open(reader, CancellationToken.None), 0, new RasterBlockCache(64L << 20));
+        int col = (int)Math.Floor((lon - raster.FirstCentreLon) / raster.PixelWidth);
+        int row = (int)Math.Floor((raster.FirstCentreLat - lat) / raster.PixelHeight);
+        float P(int c, int r) => raster.GetPixel(c, r, CancellationToken.None);
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"new({row}, {col}, {P(col, row)}f, {P(col + 1, row)}f, {P(col, row + 1)}f, {P(col + 1, row + 1)}f), // ({lat}, {lon})"));
         return 0;
     }
 

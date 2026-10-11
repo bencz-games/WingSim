@@ -31,13 +31,12 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private const double DetailWrap = 16_384, MacroWrap = 262_144;
     private const double MercatorRadius = Wgs84.SemiMajorAxis;
 
-    private static readonly Vector3 GrassMean = new(0.0748f, 0.0945f, 0.0204f);
-    private static readonly Vector3 GrassDirtMean = new(0.1216f, 0.1134f, 0.0423f);
-
     /// <summary>
-    /// Palette slots 9–12 of TerrainMaterial.fxh (linear albedo): weathered rock (granite/gneiss and andesite
+    /// Palette slots 9–14 of TerrainMaterial.fxh (linear albedo): weathered rock (granite/gneiss and andesite
     /// screes, ~0.1), old snow (~0.8), the diffuse body of deep sea water (~0.01, blue-green) and of
-    /// shallow water over sand (seabed attenuated by a few metres of water).
+    /// shallow water over sand (seabed attenuated by a few metres of water); 13–14 are the mean colours of the
+    /// grass detail textures (the material divides by them so near and far agree; texture, not uniforms, to
+    /// spare ps_3_0 constant registers).
     /// </summary>
     public static readonly Vector3[] ExtraPalette =
     [
@@ -45,6 +44,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
         new(0.780f, 0.800f, 0.830f), // 10 snow
         new(0.004f, 0.011f, 0.016f), // 11 deep water body
         new(0.060f, 0.085f, 0.070f), // 12 shallow water over sand
+        new(0.0748f, 0.0945f, 0.0204f), // 13 mean of grass_albedo (tools/textures/prepare_ground_textures.py)
+        new(0.1216f, 0.1134f, 0.0423f), // 14 mean of grassdirt_albedo
     ];
 
     private readonly GraphicsDevice _device;
@@ -70,8 +71,27 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly AirportGroundMap? _map;
 
     private Vec3d _cameraEcef, _cameraScaled, _cameraRender;
-    private int _maxLevel;
+    private readonly (Vec3d Position, double Reach)[] _lightReach = new (Vec3d, double)[Lights.LocalLightBudget.MaxLights];
+    private readonly EffectParameter? _localLightCount, _lightReachParameter;
+    private int _lightCount;
+    private long _cpuTicks, _allocated;
+
+    /// <summary>Managed bytes the last frame's terrain work allocated on the main thread (0 when nothing streamed in).</summary>
+    public long AllocatedBytes { get; private set; }
+
+    /// <summary>Main-thread time of the last frame's terrain work (streaming housekeeping, selection, both passes' submission), ms.</summary>
+    public double CpuMilliseconds { get; private set; }
+    private int _maxLevel, _wanted;
     private bool _prepared;
+
+    /// <summary>
+    /// True when the last selection wanted no tile it did not have and nothing is loading, building or
+    /// uploading (capture runs wait for it).
+    /// </summary>
+    public bool IsSettled => _wanted == 0 && _meshes.Idle && _tiles.PendingCount == 0;
+
+    /// <summary>Tiles the last selection wanted but did not have yet.</summary>
+    public int Wanted => _wanted;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="terrainEffect">Compiled Terrain.fx.</param>
@@ -103,9 +123,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _mapCorner = p["AirportMapCorner"];
         _runwayAxis = p["RunwayAxis"];
         _cameraAltitude = p["TerrainCameraAltitude"];
+        _localLightCount = p["LocalLightCount"];
+        _lightReachParameter = p["LocalLightReach"];
 
-        p["GrassMean"]?.SetValue(GrassMean);
-        p["GrassDirtMean"]?.SetValue(GrassDirtMean);
         foreach (var (parameter, texture) in new[]
                  {
                      ("GrassAlbedoTexture", "grass_albedo"), ("GrassNormalTexture", "grass_n"), ("GrassOrhTexture", "grass_orh"),
@@ -166,6 +186,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
     /// <summary>Tiles drawn and draw calls issued in the last shaded pass, and the finest level drawn.</summary>
     public int DrawnTiles { get; private set; }
     public int DrawCalls { get; private set; }
+    public int Triangles { get; private set; }
     public int FinestLevelDrawn { get; private set; }
 
     /// <summary>False to skip drawing the airport grounds' material (e.g. when the layout is far away).</summary>
@@ -178,6 +199,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
     public void Prepare(RenderContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         _tiles.BeginFrame();
         _meshes.BeginFrame();
         var cp = ctx.CameraPosition;
@@ -195,6 +218,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         }
         _selected.Clear();
         FinestLevelDrawn = 0;
+        _wanted = 0;
 
         for (int r = 0; r < _roots.Length; r++)
         {
@@ -206,12 +230,15 @@ public sealed class GlobeTerrainRenderer : IDisposable
             if (tile is null)
             {
                 _meshes.Request(id, -10 + Vec3d.Distance(_cameraEcef, centre) / 1e7);
+                _wanted++;
                 continue;
             }
             for (int node = 0; node < TerrainPatchLayout.NodeCount; node++)
                 SelectNode(tile, node, root: true);
         }
         _prepared = true;
+        _cpuTicks += System.Diagnostics.Stopwatch.GetTimestamp() - start;
+        _allocated += GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
     }
 
     /// <summary>
@@ -241,7 +268,10 @@ public sealed class GlobeTerrainRenderer : IDisposable
         if (child is null)
         {
             if (!_tiles.IsAbsent(childId))
+            {
                 _meshes.Request(childId, level + 1 + distance / _lod.Range(level + 1));
+                _wanted++;
+            }
             Add(tile, node, 0b1111);
             return true;
         }
@@ -278,7 +308,29 @@ public sealed class GlobeTerrainRenderer : IDisposable
     /// <summary>Depth/normal pre-pass for GTAO.</summary>
     public void DrawPrepass(RenderContext ctx) => Draw(ctx, _prepass);
 
+    /// <summary>GPU timestamps (<c>--gpu-timing</c>): <see cref="GpuSection.Terrain"/> and <see cref="GpuSection.TerrainPrepass"/>.</summary>
+    public GpuProfiler? Profiler { get; set; }
+
     private void Draw(RenderContext ctx, EffectTechnique technique)
+    {
+        var section = technique == _shaded ? GpuSection.Terrain : GpuSection.TerrainPrepass;
+        Profiler?.Begin(section);
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        DrawPass(ctx, technique);
+        _cpuTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        _allocated += GC.GetAllocatedBytesForCurrentThread() - a0;
+        if (technique == _shaded)
+        {
+            CpuMilliseconds = _cpuTicks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            _cpuTicks = 0;
+            AllocatedBytes = _allocated;
+            _allocated = 0;
+        }
+        Profiler?.End(section);
+    }
+
+    private void DrawPass(RenderContext ctx, EffectTechnique technique)
     {
         if (!_prepared)
             Prepare(ctx);
@@ -296,14 +348,21 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _device.Indices = _indices;
         _effect.CurrentTechnique = technique;
         var pass = technique.Passes[0];
-        int calls = 0;
+        int calls = 0, triangles = 0;
+        int lights = technique == _shaded ? PrepareLightReach(ctx) : 0;
+        Span<bool> lit = stackalloc bool[TerrainPatchLayout.NodeCount];
         foreach (var tile in _selected)
         {
             SetTileParameters(tile);
             Layers?.BindTile(_effect, tile.Id);
+            for (int node = 0; node < TerrainPatchLayout.NodeCount; node++)
+                lit[node] = lights > 0 && InLightReach(tile.Nodes[node]);
+            bool currentLit = lights > 0;
+            _localLightCount?.SetValue((float)lights);
             pass.Apply();
             _device.SetVertexBuffer(tile.Buffer);
-            // Runs of consecutive selected quadrants → one draw call each.
+            // Runs of consecutive selected quadrants → one draw call each; a run also ends where the aircraft's
+            // lights stop reaching (the local-light loop is ~2 ms of a full-screen ground at 1600×900).
             int bit = 0;
             const int bits = TerrainPatchLayout.NodeCount * 4;
             while (bit < bits)
@@ -314,11 +373,19 @@ public sealed class GlobeTerrainRenderer : IDisposable
                     continue;
                 }
                 int start = bit;
-                while (bit < bits && (tile.Mask[bit >> 6] & (1UL << (bit & 63))) != 0)
+                bool runLit = lit[bit >> 2];
+                while (bit < bits && (tile.Mask[bit >> 6] & (1UL << (bit & 63))) != 0 && lit[bit >> 2] == runLit)
                     bit++;
+                if (lights > 0 && runLit != currentLit)
+                {
+                    currentLit = runLit;
+                    _localLightCount?.SetValue(runLit ? (float)lights : 0f);
+                    pass.Apply();
+                }
                 _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, start * TerrainPatchLayout.QuadrantIndices,
                     (bit - start) * TerrainPatchLayout.QuadrantTriangles);
                 calls++;
+                triangles += (bit - start) * TerrainPatchLayout.QuadrantTriangles;
             }
         }
         GroundTextures.End(_device);
@@ -326,9 +393,61 @@ public sealed class GlobeTerrainRenderer : IDisposable
         if (technique == _shaded)
         {
             DrawCalls = calls;
+            Triangles = triangles;
             DrawnTiles = _selected.Count;
             _prepared = false; // the next frame selects again
         }
+    }
+
+    /// <summary>
+    /// Reach of each local light this frame: beyond √(luminance / 10⁻⁴) its pre-exposed illuminance is under
+    /// the shader's cut-off (Lighting.fxh, AddLocalLights), so nodes farther away skip the light loop.
+    /// </summary>
+    private int PrepareLightReach(RenderContext ctx)
+    {
+        if (ctx.Lighting is not { } lighting)
+            return 0;
+        int count = Math.Min(lighting.LocalLightCount, _lightReach.Length);
+        // A lamp is imperceptible where it adds less than 0.3 % of the ambient illuminance (sun and sky,
+        // pre-exposed like the lamps), and the shader drops it below 1e-4 of display white anyway: by day the
+        // aircraft's lamps reach tens of metres, at night the full beam.
+        var sun = ctx.SunColor;
+        var sky = ctx.SkyAmbient;
+        double ambient = Math.Max(0, 0.2126 * sun.X + 0.7152 * sun.Y + 0.0722 * sun.Z) * Math.Max(0, ctx.SunDirection.Y)
+                         + Math.PI * (0.2126 * sky.X + 0.7152 * sky.Y + 0.0722 * sky.Z);
+        double threshold = Math.Max(1e-4, 0.003 * ambient);
+        var centroid = Vec3d.Zero;
+        for (int i = 0; i < count; i++)
+        {
+            var p = lighting.LocalLightPosition[i];
+            var c = lighting.LocalLightColor[i];
+            double luminance = 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
+            _lightReach[i] = (new Vec3d(p.X, p.Y, p.Z), Math.Sqrt(Math.Max(luminance, 0) / threshold));
+            centroid += _lightReach[i].Position;
+        }
+        double radius = 0;
+        if (count > 0)
+        {
+            centroid /= count;
+            for (int i = 0; i < count; i++)
+                radius = Math.Max(radius, Vec3d.Distance(_lightReach[i].Position, centroid) + _lightReach[i].Reach);
+        }
+        _lightReachParameter?.SetValue(new Vector4((float)centroid.X, (float)centroid.Y, (float)centroid.Z, (float)radius));
+        _lightCount = count;
+        return count;
+    }
+
+    private bool InLightReach(in TerrainNodeBounds node)
+    {
+        var centre = ToCamera(node.CentreEcef);
+        for (int i = 0; i < _lightCount; i++)
+        {
+            var (position, reach) = _lightReach[i];
+            double limit = reach + node.Radius;
+            if ((centre - position).LengthSquared < limit * limit)
+                return true;
+        }
+        return false;
     }
 
     private void SetTileParameters(TerrainGpuTile tile)

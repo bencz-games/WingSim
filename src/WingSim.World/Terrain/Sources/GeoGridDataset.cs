@@ -62,9 +62,17 @@ public abstract class GeoGridDataset
         double dy = RowSpacing(overview);
         double top = TopRowLatitude(overview);
         double r = (top - latitude) / dy;
+        double nearest = Math.Round(r);
+        if (Math.Abs(r - nearest) < 1e-7)
+            r = nearest;
         long r0 = (long)Math.Floor(r);
         double t = r - r0;
         double v0 = RowValue(top - r0 * dy, longitude, overview, out double z0, cancellation);
+        if (t == 0)
+        {
+            zeroWeight = z0;
+            return v0;
+        }
         double v1 = RowValue(top - (r0 + 1) * dy, longitude, overview, out double z1, cancellation);
         zeroWeight = z0 * (1 - t) + z1 * t;
         return v0 * (1 - t) + v1 * t;
@@ -82,10 +90,18 @@ public abstract class GeoGridDataset
             return missing;
         }
         double c = (longitude - raster.FirstCentreLon) / raster.PixelWidth;
+        double nearest = Math.Round(c);
+        if (Math.Abs(c - nearest) < 1e-7)
+            c = nearest; // on a pixel centre: no neighbour needed (and none read across a file edge)
         int c0 = (int)Math.Floor(c);
         double f = c - c0;
         int row = Math.Clamp((int)Math.Round((raster.FirstCentreLat - rowLat) / raster.PixelHeight), 0, raster.Height - 1);
         float a = Pixel(raster, c0, row, rowLat, overview, cancellation);
+        if (f == 0)
+        {
+            zeroWeight = a == 0 ? 1 : 0;
+            return a;
+        }
         float b = Pixel(raster, c0 + 1, row, rowLat, overview, cancellation);
         zeroWeight = (a == 0 ? 1 - f : 0) + (b == 0 ? f : 0);
         return a * (1 - f) + b * f;

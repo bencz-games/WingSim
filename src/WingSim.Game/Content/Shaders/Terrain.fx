@@ -29,8 +29,9 @@ sampler AirportMapSampler = sampler_state
 float2 AirportMapCorner;
 float AirportMapInvSize;
 float4 RunwayAxis;
-float3 GrassMean;
-float3 GrassDirtMean;
+// Sphere (camera-relative centre, radius) outside which no local light (aircraft lamps) is perceptible:
+// pixels beyond it skip the light loop (GlobeTerrainRenderer.PrepareLightReach).
+float4 LocalLightReach;
 
 #include "GroundCover.fxh"
 #include "TerrainMaterial.fxh"
@@ -96,10 +97,53 @@ float3 ApplyAtmosphereCurved(float3 color, float3 rel)
     return color * transmittance + haze * (1.0 - transmittance);
 }
 
+// True when the depth pre-pass (half resolution, in the AO map's y) shows something nearer at every one
+// of the four half-resolution texels around this pixel: the fragment is hidden behind a hill or the
+// aircraft. Writing depth per pixel (logarithmic) defeats the hardware's early depth test, so without this
+// every layer of overlapping relief would be shaded in full. Max of four keeps silhouettes intact.
+bool HiddenByPrepass(float3 rel, float depth)
+{
+    float2 t = ScreenUv(rel) * AoParams.xy - 0.5;
+    float2 base = (floor(t) + 0.5) * AoParams.zw;
+    float d00 = tex2Dlod(AoSampler, float4(base, 0, 0)).y;
+    float d10 = tex2Dlod(AoSampler, float4(base + float2(AoParams.z, 0), 0, 0)).y;
+    float d01 = tex2Dlod(AoSampler, float4(base + float2(0, AoParams.w), 0, 0)).y;
+    float d11 = tex2Dlod(AoSampler, float4(base + AoParams.zw, 0, 0)).y;
+    return AoEnabled > 0.5 && depth > max(max(d00, d10), max(d01, d11)) * 1.03 + 3.0;
+}
+
+// Beyond this view depth rough land is lit by ShadeDistantGround instead of ShadeSurface (m).
+static const float FullShadingDistance = 2500.0;
+
+// Rough ground far from the camera: the terms of ShadeSurface that still matter there, without what
+// cannot reach it — the aircraft's shadow (focus cascade), the aircraft's lamps (out of reach, see
+// GlobeTerrainRenderer), screen-space AO (a few pixels wide at kilometres) — and with the environment
+// specular of a roughness ≥ 0.5 lobe taken from the irradiance SH, which is as blurry as that lobe.
+// Sun and Moon diffuse with the cloud shadow, sky + lit-ground irradiance, split-sum specular energy.
+float3 ShadeDistantGround(TerrainSurface s, float3 ng, float3 v, float3 rel)
+{
+    float3 n = s.Normal;
+    float nv = max(dot(n, v), 1e-3);
+    float2 dfg = EnvDfg(nv, s.Roughness);
+    float3 fss = 0.04 * dfg.x + dfg.y;
+    float3 kD = s.Albedo * (1.0 - fss);
+    float sun = saturate(dot(n, SunDirection)) * step(0.0, dot(ng, SunDirection));
+    float3 direct = SunColor * (sun * CloudShadow(rel)) + MoonColor * saturate(dot(n, MoonDirection));
+    float3 irradiance = max(SkyIrradiance(n) + GroundIrradiance(n), 0.0);
+    float3 reflected = max(SkyIrradiance(reflect(-v, n)) + GroundIrradiance(reflect(-v, n)), 0.0);
+    return kD / PI * (direct + irradiance * s.Occlusion) + fss * reflected / PI;
+}
+
 PSOut PS_Globe(GlobeVSOut i)
 {
     float3 rel = i.RelDepth.xyz;
     float depth = i.RelDepth.w;
+    [branch]
+    if (HiddenByPrepass(rel, depth))
+    {
+        clip(-1.0);
+        return (PSOut)0;
+    }
     float dist = length(rel);
     float3 v = rel / -dist;
     float3 ng = normalize(i.NormalWater.xyz);
@@ -127,13 +171,26 @@ PSOut PS_Globe(GlobeVSOut i)
     NoTile t = MakeNoTile(uv, Noise4(i.World.xy / 32.0).z, ddx(uv), ddy(uv));
     TerrainSurface s = EvaluateTerrainMaterial(m, t);
 
-    SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
-    lighting.Occlusion = s.Occlusion;
-    float3 diffuse, specular, envFresnel;
-    ShadeSurface(s.Albedo, 0.0, s.Roughness, s.Normal, v, lighting, diffuse, specular, envFresnel);
+    float3 radiance;
+    float alpha = SpecularAntiAliasedAlpha(s.Normal, max(s.Roughness * s.Roughness, 0.002)); // gradients before the branch
+    [branch]
+    if (depth < FullShadingDistance || s.Roughness < 0.5)
+    {
+        SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
+        lighting.Occlusion = s.Occlusion;
+        float3 toLights = rel - LocalLightReach.xyz;
+        lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
+        float3 diffuse, specular, envFresnel;
+        ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
+        radiance = diffuse + specular;
+    }
+    else
+    {
+        radiance = ShadeDistantGround(s, ng, v, rel);
+    }
 
     PSOut o;
-    o.Color = float4(ApplyAtmosphereCurved(diffuse + specular, rel), 1.0);
+    o.Color = float4(ApplyAtmosphereCurved(radiance, rel), 1.0);
     o.LinearDepth = float4(depth, 0, 0, 1);
     o.Depth = LogDepth(depth);
     return o;
