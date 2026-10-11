@@ -14,7 +14,18 @@ GROUND_SAMPLER(ConcreteAlbedo)
 GROUND_SAMPLER(ConcreteNormal)
 GROUND_SAMPLER(ConcreteOrh)
 
-float4x4 PlanToRender;        // airport plan axes → camera-relative render space (rotation + plan origin)
+// Airport plan axes → camera-relative render space (rotation + plan origin): render axis k =
+// dot(float4(p, 1), PlanToRender{X,Y,Z}), the columns of the row-vector matrix. Not a float4x4: the shader
+// reads three of its registers and MonoGame uploads four, the fourth onto the next uniform.
+float4 PlanToRenderX;
+float4 PlanToRenderY;
+float4 PlanToRenderZ;
+
+float3 PlanToRenderPoint(float3 p)
+{
+    float4 p4 = float4(p, 1.0);
+    return float3(dot(p4, PlanToRenderX), dot(p4, PlanToRenderY), dot(p4, PlanToRenderZ));
+}
 float Wetness;                // 0 dry … 1 standing water (runway condition)
 
 static const float KindRunwayShoulder = 0.0;
@@ -46,7 +57,7 @@ struct PavementVSOut
 PavementVSOut VS_Pavement(PavementVSIn i)
 {
     PavementVSOut o;
-    float3 rel = mul(float4(i.Position.xyz, 1.0), PlanToRender).xyz;
+    float3 rel = PlanToRenderPoint(i.Position.xyz);
     o.Position = mul(float4(rel, 1.0), ViewProj);
     o.Rel = rel;
     o.Coords = i.Coords;

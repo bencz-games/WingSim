@@ -165,8 +165,6 @@ ResolveOut PS_Resolve(PostVSOut i)
     }
     float3 mean = m1 / 5.0;
     float3 sigma = sqrt(max(m2 / 5.0 - mean * mean, 0.0));
-    float3 boxMin = max(lo, mean - ClipParams.x * sigma);
-    float3 boxMax = min(hi, mean + ClipParams.x * sigma);
 
     // 2. Motion of the closest surface in an X pattern (moving silhouettes keep their own motion).
     float depth = tex2Dlod(DepthSampler, float4(uv, 0, 0)).r;
@@ -229,11 +227,24 @@ ResolveOut PS_Resolve(PostVSOut i)
     history = Compress(Expand(history) * ClipParams.y); // pre-exposure changed since last frame
     float currentWeight = lerp(BlendParams.x, BlendParams.y, saturate(speed / BlendParams.z));
 
+    // Variance box. A pixel whose history reprojects to (almost) the same place is static geometry under a
+    // still camera: its reprojection is exact and the depth test below guards disocclusion, so the box is
+    // widened (ClipParams.w) and not cut to the neighbourhood's min/max. A sub-pixel feature (a runway seen
+    // edge-on kilometres away, a roof sliver) is missing from the 5-tap neighbourhood in some jitter frames;
+    // the tight box then clipped its accumulated coverage away and it blinked at the jitter rate.
+    float still = 1.0 - saturate(speed * 4.0);
+    float gamma = ClipParams.x * lerp(1.0, ClipParams.w, still);
+    float3 boxMin = lerp(max(lo, mean - gamma * sigma), mean - gamma * sigma, still);
+    float3 boxMax = lerp(min(hi, mean + gamma * sigma), mean + gamma * sigma, still);
+
     bool offScreen = any(previousUv != saturate(previousUv));
-    // Disocclusion: the history saw another surface at that spot. Tolerance: relative, plus the local
-    // spread of 1/depth (sub-pixel jitter on steep depth gradients, e.g. the ground near the horizon).
-    float tolerance = ClipParams.z * expectedInverse + 0.75 * (inverseHi - inverseLo) + 1.0e-4;
-    bool disoccluded = checkDepth && abs(historyInverse - expectedInverse) > tolerance;
+    // Disocclusion: the history saw a surface that is not in this pixel's neighbourhood now. The test is a
+    // range test, the history's 1/depth against the span of 1/depth around the pixel (plus a relative
+    // tolerance): at a silhouette the jittered centre sample alternates between the near and the far surface
+    // (hill crest against the sky, roof edge against the terrain), and comparing with the closest surface
+    // alone rejected the history every other frame, so static edges shimmered at full aliasing amplitude.
+    float tolerance = ClipParams.z * expectedInverse + 1.0e-4;
+    bool disoccluded = checkDepth && (historyInverse > inverseHi + tolerance || historyInverse < inverseLo - tolerance);
     float3 clipped = YCoCgToRgb(ClipToBox(RgbToYCoCg(history), boxMin, boxMax));
     // Select rather than lerp to 1: a reset must not let NaN/Inf from stale memory through.
     float3 result = BlendParams.w < 0.5 || offScreen || disoccluded ? filtered : lerp(clipped, filtered, currentWeight);

@@ -229,8 +229,15 @@ public sealed partial class WingSimGame : ISimulatorShell
     {
         var g = _settings.Graphics;
         bool cli = _options.Automation;
+        // Automation runs ignore the user's settings: they use the --quality preset (High by default).
+        var quality = g;
+        if (cli || _options.Quality is not null)
+        {
+            quality = new GraphicsSettings();
+            GraphicsPresets.Apply(quality, _options.Quality ?? QualityPreset.High);
+        }
         _frame.Settings.AntiAliasing = cli || _options.Given("--aa") ? _options.AntiAliasing : g.AntiAliasing;
-        _frame.Settings.RenderScale = cli || _options.Given("--render-scale") ? _options.RenderScale : g.RenderScale;
+        _frame.Settings.RenderScale = _options.Given("--render-scale") ? _options.RenderScale : quality.RenderScale;
         if (_options.Sharpen is { } sharpen)
             _frame.Settings.TaaSharpness = sharpen;
         // Display transform overrides (colour science): command line only.
@@ -242,7 +249,7 @@ public sealed partial class WingSimGame : ISimulatorShell
             _frame.Settings.WhiteBalance = whiteBalance;
         _frame.Settings.FixedEv100 = _options.FixedEv100;
 
-        var cloudQuality = cli ? CloudQuality.High : g.CloudQuality;
+        var cloudQuality = quality.CloudQuality;
         (_cloudSettings.StepsPerLayer, _cloudSettings.NearSteps) = cloudQuality switch
         {
             CloudQuality.Low => (32f, 4f),
@@ -252,10 +259,15 @@ public sealed partial class WingSimGame : ISimulatorShell
         };
         if (!_options.Lighting.Contains("noshadows", StringComparison.OrdinalIgnoreCase))
         {
-            var shadows = cli ? ShadowQuality.High : g.ShadowQuality;
+            var shadows = quality.ShadowQuality;
             _frame.Lighting.Shadows = shadows != ShadowQuality.Off;
             _frame.Lighting.FocusMapSize = shadows switch { ShadowQuality.Low => 1024, ShadowQuality.Medium => 1536, _ => 2048 };
         }
+        if (!_options.Lighting.Contains("noao", StringComparison.OrdinalIgnoreCase))
+            _frame.Lighting.AmbientOcclusion = quality.AmbientOcclusion;
+        _terrainPixelsPerCell = GraphicsPresets.TerrainPixelsPerCell(quality.TerrainDetail);
+        if (_gameWorld?.Globe is { } globe)
+            globe.Lod.PixelsPerCell = _terrainPixelsPerCell;
 
         if (cli)
             return;

@@ -109,7 +109,7 @@ internal sealed class LightingUniforms
         _iblParams?.SetValue(s.IblParams);
         _aoMap?.SetValue(s.AoMap);
         _aoParams?.SetValue(s.AoParams);
-        _aoEnabled?.SetValue(s.AoEnabled ? 1f : 0f);
+        _aoEnabled?.SetValue(s.AoEnabled ? 1f : s.PrepassDepth ? 0.25f : 0f); // Lighting.fxh, AoEnabled
         _debug?.SetValue(s.Debug);
         // The shader indexes the arrays in a loop, so the compiler keeps them whole (no trimmed tail).
         _localPosition?.SetValue(s.LocalLightPosition);

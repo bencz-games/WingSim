@@ -20,6 +20,12 @@ public enum BuildingMaterial
     Industrial,
     /// <summary>Jet bridges: painted metal.</summary>
     JetBridge,
+    /// <summary>
+    /// Flat roofs of every class: gravel, membrane or concrete decks, rough and light grey. Separate from the
+    /// walls because a roof is seen edge-on from the ground: with the walls' smoother finishes its Fresnel
+    /// reflection of the bright horizon sky drew a 1–2 px white line on top of every building.
+    /// </summary>
+    Roof,
 }
 
 /// <summary>
@@ -56,9 +62,11 @@ public static class BuildingMesh
             double baseY = ground - layout.Curvature.Drop(centroid.East, centroid.North);
             float y0 = (float)(baseY + b.MinHeight - (b.MinHeight <= 0 ? 0.5 : 0)); // sink a little into sloping ground
             float y1 = (float)(baseY + b.Height);
-            Extrude(g.V, g.I, ring, y0, y1, b.MinHeight > 0);
+            if (!groups.TryGetValue(BuildingMaterial.Roof, out var roof))
+                groups[BuildingMaterial.Roof] = roof = ([], []);
+            Extrude(g.V, g.I, roof.V, roof.I, ring, y0, y1, b.MinHeight > 0);
         }
-        return groups.Select(kv => (kv.Key, kv.Value.V.ToArray(), kv.Value.I.ToArray())).ToList();
+        return groups.Where(kv => kv.Value.I.Count > 0).Select(kv => (kv.Key, kv.Value.V.ToArray(), kv.Value.I.ToArray())).ToList();
     }
 
     public static BuildingMaterial MaterialOf(BuildingKind kind) => kind switch
@@ -71,7 +79,9 @@ public static class BuildingMesh
         _ => BuildingMaterial.Industrial,
     };
 
-    private static void Extrude(List<VertexPositionNormalPacked> v, List<int> idx, PlanPoint[] ring, float y0, float y1, bool floor)
+    /// <summary>Walls (and the floor of raised parts) into <paramref name="v"/>/<paramref name="idx"/>, the roof into <paramref name="rv"/>/<paramref name="ridx"/>.</summary>
+    private static void Extrude(List<VertexPositionNormalPacked> v, List<int> idx, List<VertexPositionNormalPacked> rv, List<int> ridx,
+                                PlanPoint[] ring, float y0, float y1, bool floor)
     {
         // Walls: one quad per edge with its own outward normal (flat shading). Render axes: x east, z south.
         for (int i = 0; i < ring.Length; i++)
@@ -95,11 +105,11 @@ public static class BuildingMesh
         var (pv, tri) = Polygons.Triangulate(ring);
         if (tri.Length == 0)
             return;
-        int r = v.Count;
+        int r = rv.Count;
         foreach (var p in pv)
-            v.Add(new VertexPositionNormalPacked(new Vector3((float)p.East, y1, (float)-p.North), Vector3.UnitY));
+            rv.Add(new VertexPositionNormalPacked(new Vector3((float)p.East, y1, (float)-p.North), Vector3.UnitY));
         for (int i = 0; i < tri.Length; i += 3)
-            idx.AddRange([r + tri[i], r + tri[i + 1], r + tri[i + 2]]);
+            ridx.AddRange([r + tri[i], r + tri[i + 1], r + tri[i + 2]]);
         if (!floor)
             return;
         int f = v.Count;

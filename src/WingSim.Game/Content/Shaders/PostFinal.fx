@@ -41,7 +41,16 @@ sampler LdrSampler = sampler_state
     AddressU = Clamp; AddressV = Clamp;
 };
 
-float4x4 WhiteBalance;      // linear sRGB → linear sRGB (row-vector convention)
+// White balance, linear sRGB → linear sRGB: output channel k = dot(colour, WhiteBalance{R,G,B}). Three vectors, not
+// a float4x4: the shader reads three of its registers, MonoGame uploads four, and the fourth landed on PreExposure.
+float3 WhiteBalanceR;
+float3 WhiteBalanceG;
+float3 WhiteBalanceB;
+
+float3 ApplyWhiteBalance(float3 c)
+{
+    return float3(dot(c, WhiteBalanceR), dot(c, WhiteBalanceG), dot(c, WhiteBalanceB));
+}
 float PreExposure;
 float BloomStrength;        // fraction of the image replaced by its PSF-blurred copy
 float BloomNormalization;   // scale of the bloom pyramid (1 for a normalised pyramid)
@@ -238,8 +247,8 @@ float4 PS_Tonemap(PostVSOut i) : COLOR0
     {
         // The Purkinje shift applies to the image formed on the retina, not to the veiling glare the
         // eye scatters around bright lights: a red beacon keeps a red halo.
-        float3 sharp = mul(float4(scene * ((1.0 - BloomStrength) * exposure), 0.0), WhiteBalance).xyz;
-        float3 glare = mul(float4(bloom * (BloomStrength * exposure), 0.0), WhiteBalance).xyz;
+        float3 sharp = ApplyWhiteBalance(scene * ((1.0 - BloomStrength) * exposure));
+        float3 glare = ApplyWhiteBalance(bloom * (BloomStrength * exposure));
         float3 c = Mesopic(max(sharp, 0.0), exp2(ev) / 8.0, Luminance(scene) / PreExposure) + max(glare, 0.0);
         display = LinearToSrgb(DisplayTransform(c));
     }

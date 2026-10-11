@@ -166,6 +166,23 @@ float4 PS_Blur(VSOut i) : COLOR0
     return float4(sum / weight, center.y, 0, 1);
 }
 
+// AO switched off: the pre-pass still runs (the terrain uses its depth to skip hidden fragments, see
+// Terrain.fx HiddenByPrepass, which saves more than the pre-pass costs); copy its depth with no occlusion.
+float4 PS_DepthOnly(VSOut i) : COLOR0
+{
+    float2 pixel = floor(i.Uv * AoSize.xy);
+    return float4(1.0, tex2Dlod(AoDepthSampler, float4((pixel + 0.5) * AoSize.zw, 0, 0)).r, 0, 1);
+}
+
+technique DepthOnly
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_DepthOnly();
+    }
+}
+
 technique Gtao
 {
     pass P0

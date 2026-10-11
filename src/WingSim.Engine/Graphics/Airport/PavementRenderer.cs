@@ -32,7 +32,7 @@ public sealed class PavementRenderer : IDisposable
     private readonly Texture2D _noise;
     private readonly EffectTechnique[] _techniques;
     private readonly EffectTechnique _prepass;
-    private readonly EffectParameter? _viewProj, _pixelAngle, _planToRender, _wetness, _atlas, _atlasBlocks;
+    private readonly EffectParameter? _viewProj, _pixelAngle, _planToRenderX, _planToRenderY, _planToRenderZ, _wetness, _atlas, _atlasBlocks;
 
     /// <param name="device">Graphics device.</param>
     /// <param name="pavementEffect">Compiled Pavement.fx.</param>
@@ -45,7 +45,9 @@ public sealed class PavementRenderer : IDisposable
         var p = pavementEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
-        _planToRender = p["PlanToRender"];
+        _planToRenderX = p["PlanToRenderX"];
+        _planToRenderY = p["PlanToRenderY"];
+        _planToRenderZ = p["PlanToRenderZ"];
         _wetness = p["Wetness"];
         _atlas = p["MarkingAtlasTexture"];
         _atlasBlocks = p["MarkingAtlasBlocks"];
@@ -130,7 +132,10 @@ public sealed class PavementRenderer : IDisposable
 
     private void Bind(RenderContext ctx, AirportGpu airport)
     {
-        _planToRender?.SetValue(airport.PlanToRender(ctx));
+        var plan = airport.PlanToRender(ctx); // columns of the row-vector matrix: PlanToRender{X,Y,Z}
+        _planToRenderX?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
+        _planToRenderY?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
+        _planToRenderZ?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
         _wetness?.SetValue(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness));
         _atlas?.SetValue(airport.MarkingAtlas);
         _atlasBlocks?.SetValue((float)Math.Max(2, airport.Airport.Layout.Runways.Count * 2));

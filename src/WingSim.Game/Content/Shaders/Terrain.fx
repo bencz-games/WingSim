@@ -3,7 +3,7 @@
 // aerial perspective along the curved Earth. Writes HDR radiance (pre-exposed) to COLOR0 and the view depth
 // in metres to COLOR1, like the other opaque techniques; GlobeTerrainPrepass feeds GTAO.
 //
-// Vertices are floats in their tile's own frame (east, up, south about the tile centre); TileToCamera,
+// Vertices are floats in their tile's own frame (east, up, south about the tile centre); TileToCamera*,
 // composed on the CPU in double, takes them to camera-relative render space. Each vertex carries its
 // position on the parent tile's surface (Morph): the CDLOD morph factor blends towards it with distance, so
 // a node becomes its parent exactly before the selection switches level.
@@ -58,7 +58,17 @@ float4 TerrainParams;
 #include "TerrainMaterial.fxh"
 
 // ---- Per tile (vertex shader) ---------------------------------------------------------------------
-float4x4 TileToCamera;     // tile frame → camera-relative render space (row-vector)
+// Tile frame → camera-relative render space: render axis k = dot(float4(p, 1), TileToCamera{X,Y,Z}) (the columns of
+// the row-vector matrix). Not a float4x4: the shader reads three of its registers and MonoGame uploads four, the
+// fourth onto MorphRange.
+float4 TileToCameraX;
+float4 TileToCameraY;
+float4 TileToCameraZ;
+
+float3 TileToRender(float4 p)
+{
+    return float3(dot(p, TileToCameraX), dot(p, TileToCameraY), dot(p, TileToCameraZ));
+}
 float2 MorphRange;         // morph start distance (m), 1 / morph length
 float4 PatternOrigin;      // pattern coordinates of the tile's north-west corner: detail xy, macro zw (wrapped)
 float2 PatternExtent;      // pattern metres across the tile (east, south)
@@ -85,15 +95,15 @@ struct GlobeVSOut
 GlobeVSOut VS_Globe(GlobeVSIn i)
 {
     GlobeVSOut o;
-    float3 rel0 = mul(float4(i.Position, 1.0), TileToCamera).xyz;
+    float3 rel0 = TileToRender(float4(i.Position, 1.0));
     float k = saturate((length(rel0) - MorphRange.x) * MorphRange.y);
-    float3 rel = mul(float4(i.Position + i.Morph * k, 1.0), TileToCamera).xyz;
+    float3 rel = TileToRender(float4(i.Position + i.Morph * k, 1.0));
     float2 nxz = lerp(i.Normals.xy, i.Normals.zw, k);
     float3 nLocal = float3(nxz.x, sqrt(saturate(1.0 - dot(nxz, nxz))), nxz.y);
     o.Position = mul(float4(rel, 1.0), ViewProj);
     o.RelDepth = float4(rel, o.Position.w);
     o.World = PatternOrigin + i.Uv.xyxy * PatternExtent.xyxy;
-    o.NormalWater = float4(mul(nLocal, (float3x3)TileToCamera), lerp(i.Water.x, i.Water.y, k));
+    o.NormalWater = float4(TileToRender(float4(nLocal, 0.0)), lerp(i.Water.x, i.Water.y, k));
     o.Uv = i.Uv;
     return o;
 }
@@ -126,15 +136,17 @@ bool HiddenByPrepass(float3 rel, float depth)
     float d10 = tex2Dlod(AoSampler, float4(base + float2(AoParams.z, 0), 0, 0)).y;
     float d01 = tex2Dlod(AoSampler, float4(base + float2(0, AoParams.w), 0, 0)).y;
     float d11 = tex2Dlod(AoSampler, float4(base + AoParams.zw, 0, 0)).y;
-    return AoEnabled > 0.5 && depth > max(max(d00, d10), max(d01, d11)) * 1.03 + 3.0;
+    return AoEnabled > 0.1 && depth > max(max(d00, d10), max(d01, d11)) * 1.03 + 3.0;
 }
 
-// Beyond this view depth rough land is lit by ShadeDistantGround instead of ShadeSurface (m).
-static const float FullShadingDistance = 2500.0;
+// Beyond this view depth rough land away from the aircraft is lit by ShadeDistantGround instead of
+// ShadeSurface (m): about where GTAO's half-resolution texels stop resolving ground detail. Full lighting
+// over the 2.5 km used before cost ~1.5 ms on a GTX 1050 Ti (runway view, 1600×900) for no visible change.
+static const float FullShadingDistance = 600.0;
 
-// Rough ground far from the camera: the terms of ShadeSurface that still matter there, without what
-// cannot reach it — the aircraft's shadow (focus cascade), the aircraft's lamps (out of reach, see
-// GlobeTerrainRenderer), screen-space AO (a few pixels wide at kilometres) — and with the environment
+// Rough ground away from the camera and the aircraft: the terms of ShadeSurface that still matter there,
+// without what cannot reach it — the aircraft's shadow (outside the focus cascade), the aircraft's lamps
+// (out of reach, see GlobeTerrainRenderer), screen-space AO (sub-pixel detail there) — and with the environment
 // specular of a roughness ≥ 0.5 lobe taken from the irradiance SH, which is as blurry as that lobe.
 // Sun and Moon diffuse with the cloud shadow, sky + lit-ground irradiance, split-sum specular energy.
 float3 ShadeDistantGround(TerrainSurface s, float3 ng, float3 v, float3 rel)
@@ -190,13 +202,20 @@ PSOut PS_Globe(GlobeVSOut i)
 
     float3 radiance;
     float alpha = SpecularAntiAliasedAlpha(s.Normal, max(s.Roughness * s.Roughness, 0.002)); // gradients before the branch
+    // Full lighting only where its extra terms can matter: near the camera (screen-space AO, prefiltered
+    // specular), on water, inside the aircraft's focus shadow cascade (its shadow on the ground, at any
+    // distance) and within reach of its lamps. Everywhere else the distant model is visually identical.
+    float3 toLights = rel - LocalLightReach.xyz;
+    bool inLampReach = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w;
+    float4 rel4 = float4(rel, 1.0);
+    float2 focusUv = float2(dot(rel4, CsmFocusU), dot(rel4, CsmFocusV));
+    bool inFocusShadow = CsmFocusParams.w > 0.5 && all(abs(focusUv - 0.5) < 0.5);
     [branch]
-    if (depth < FullShadingDistance || s.Roughness < 0.5)
+    if (depth < FullShadingDistance || s.Roughness < 0.5 || inFocusShadow || inLampReach)
     {
         SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
         lighting.Occlusion = s.Occlusion;
-        float3 toLights = rel - LocalLightReach.xyz;
-        lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
+        lighting.LocalLights = inLampReach ? LocalLightCount : 0.0;
         float3 diffuse, specular, envFresnel;
         ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
         radiance = diffuse + specular;

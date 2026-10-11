@@ -33,7 +33,7 @@ public sealed class PrecipitationRenderer : ISceneOverlay, IDisposable
     private readonly VertexBuffer _vertices;
     private readonly IndexBuffer _indices;
     private readonly Post.FullScreenTriangle _triangle;
-    private readonly EffectParameter[][] _lightParams = new EffectParameter[2][];
+    private readonly EffectParameter?[][] _lightParams = new EffectParameter?[2][];
     private readonly int[] _selected = new int[8];
     private RenderTarget2D? _copy;
 

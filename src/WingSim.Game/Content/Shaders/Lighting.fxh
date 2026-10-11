@@ -328,7 +328,7 @@ sampler AoSampler : register(s10) = sampler_state
     AddressU = Clamp; AddressV = Clamp;
 };
 float4 AoParams;   // xy: AO map size, zw: 1 / size
-float AoEnabled;
+float AoEnabled;   // 1: GTAO in x and pre-pass depth in y; 0.25: depth only (AO off); 0: no map
 
 // Joint-bilateral upsampling: the four nearest half-res texels, bilinear weights damped by how far
 // their depth is from this pixel's, so AO does not bleed across silhouettes.
