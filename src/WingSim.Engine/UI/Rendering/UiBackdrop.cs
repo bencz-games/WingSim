@@ -51,8 +51,11 @@ public sealed class UiBackdrop : IDisposable
 
     private RenderTarget2D Create(int w, int h) => new(_device, Math.Max(1, w), Math.Max(1, h), false, SurfaceFormat.Color, DepthFormat.None);
 
-    /// <summary>Blurs the scene target and copies the sharp frame to the back buffer (left bound as the target).</summary>
-    public void Process()
+    /// <summary>
+    /// Blurs the scene target and copies the sharp frame to <paramref name="final"/> (null = the back buffer), which
+    /// is left bound as the render target.
+    /// </summary>
+    public void Process(RenderTarget2D? final = null)
     {
         if (_scene is null)
             return;
@@ -63,7 +66,7 @@ public sealed class UiBackdrop : IDisposable
         Pass(_down, _half!, _quarter!, 1f);
         Pass(_down, _quarter!, _eighth!, 1f);
         Pass(_up, _eighth!, _result!, 1f);
-        Pass(_copy, _scene, null, 0f);
+        Pass(_copy, _scene, final, 0f);
     }
 
     private void Pass(EffectTechnique technique, Texture2D source, RenderTarget2D? target, float offset)

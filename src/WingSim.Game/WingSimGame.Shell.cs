@@ -71,9 +71,8 @@ public sealed partial class WingSimGame : ISimulatorShell
             return;
         long before = GC.GetAllocatedBytesForCurrentThread();
         _uiTimer.Restart();
-        var pp = GraphicsDevice.PresentationParameters;
-        GraphicsDevice.SetRenderTarget(null);
-        _uiBatch.Begin(pp.BackBufferWidth, pp.BackBufferHeight, UiScale(pp.BackBufferHeight), _backdrop.Blurred);
+        GraphicsDevice.SetRenderTarget(_offscreen);
+        _uiBatch.Begin(OutputWidth, OutputHeight, UiScale(OutputHeight), _backdrop.Blurred);
         _ui.BeginFrame(dt, _input.Keyboard, IsActive);
         long afterInput = GC.GetAllocatedBytesForCurrentThread();
         _menus.Draw();
@@ -461,8 +460,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         _thumbnailDelay -= (float)TargetElapsedTime.TotalSeconds;
         if (_thumbnailDelay > 0)
             return;
-        var pp = GraphicsDevice.PresentationParameters;
-        var scene = _backdrop.SceneTarget(pp.BackBufferWidth, pp.BackBufferHeight);
+        var scene = _backdrop.SceneTarget(OutputWidth, OutputHeight);
         string id = _thumbnailPending;
         _thumbnailPending = null;
 

@@ -122,6 +122,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     protected override void LoadContent()
     {
         // Rendering.
+        if (_options.UiScreenshot is not null)
+            _offscreen = new RenderTarget2D(GraphicsDevice, _options.Width, _options.Height, false, SurfaceFormat.Color, DepthFormat.None);
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
         _frame.Lighting.ViewCascades = false; // flat airfield: the aircraft (focus cascade) is the only caster
@@ -205,6 +207,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _modelRenderer.Dispose();
         _clouds?.Dispose();
         _colorChecker?.Dispose();
+        _offscreen?.Dispose();
         _frame.Profiler?.Dispose();
         DisposeMenus();
         _thumbAtlas?.Dispose();
@@ -311,6 +314,16 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
     private static readonly int TonemapperCount = Enum.GetValues<Tonemapper>().Length;
 
+    /// <summary>
+    /// <c>--ui-screenshot</c> runs draw into an off-screen target of exactly <c>--size</c>: the window manager may
+    /// clamp the window to the desktop, and a 2560×1440 capture must not depend on the monitor.
+    /// </summary>
+    private RenderTarget2D? _offscreen;
+
+    private int OutputWidth => _offscreen?.Width ?? GraphicsDevice.PresentationParameters.BackBufferWidth;
+
+    private int OutputHeight => _offscreen?.Height ?? GraphicsDevice.PresentationParameters.BackBufferHeight;
+
     /// <summary><c>--scene colorchecker</c> (colour science): the chart 420 m down the runway, sun at 60°.</summary>
     private void CreateColorChecker()
     {
@@ -413,7 +426,6 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     protected override void Draw(GameTime gameTime)
     {
         _frameTimer.Restart();
-        var pp = GraphicsDevice.PresentationParameters;
         float dt = _options.DumpFramesPath is null ? (float)gameTime.ElapsedGameTime.TotalSeconds : (float)CaptureStep;
         bool menuVisible = _menus.Visible;
 
@@ -422,7 +434,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             var cam = ActiveCamera;
             float fovScale = cam is CockpitCamera cockpit ? cockpit.FieldOfViewScale : 1f;
             double cameraHeight = _aircraft is not null ? Wgs84.EcefToGeodetic(_aircraft.State.PositionEcef).Height : _gameWorld.FieldElevation;
-            _render.SetProjection(MathHelper.ToRadians(55) * fovScale, pp.BackBufferWidth / (float)pp.BackBufferHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
+            _render.SetProjection(MathHelper.ToRadians(55) * fovScale, OutputWidth / (float)OutputHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
             cam.Apply(_render);
             _colorChecker?.ApplyCamera(_render);
             _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
@@ -459,10 +471,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
             if (_clouds is not null)
                 _clouds.Time += _mode == Mode.Flying && !_paused ? dt : 0;
-            var output = menuVisible ? _backdrop.SceneTarget(pp.BackBufferWidth, pp.BackBufferHeight) : null;
+            var output = menuVisible ? _backdrop.SceneTarget(OutputWidth, OutputHeight) : _offscreen;
             _frame.Render(_render, this, dt, output);
             if (menuVisible)
-                _backdrop.Process();
+                _backdrop.Process(_offscreen);
             // This frame's pose becomes "previous" for the next frame's motion vectors.
             _previousModelToRender = _modelToRender;
             _hasPreviousModelToRender = true;
@@ -471,7 +483,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         }
         else
         {
-            GraphicsDevice.SetRenderTarget(null);
+            GraphicsDevice.SetRenderTarget(_offscreen);
             GraphicsDevice.Clear(Color.Black);
         }
 
@@ -481,6 +493,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         if (_showHud && _mode == Mode.Flying && _aircraft is not null)
             DrawHud();
         DrawMenus(dt);
+        if (_offscreen is not null)
+            GraphicsDevice.SetRenderTarget(null); // Present needs the back buffer bound; the capture reads the target
 
         base.Draw(gameTime);
 
@@ -685,10 +699,12 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
     private void SaveScreenshot(string path)
     {
-        int w = GraphicsDevice.PresentationParameters.BackBufferWidth;
-        int h = GraphicsDevice.PresentationParameters.BackBufferHeight;
+        int w = OutputWidth, h = OutputHeight;
         var pixels = new Color[w * h];
-        GraphicsDevice.GetBackBufferData(pixels);
+        if (_offscreen is { } target)
+            target.GetData(pixels);
+        else
+            GraphicsDevice.GetBackBufferData(pixels);
         // The back buffer's alpha carries post-processing data (anti-aliasing luma), not coverage: save opaque.
         for (int i = 0; i < pixels.Length; i++)
             pixels[i].A = 255;
