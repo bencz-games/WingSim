@@ -321,7 +321,8 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
     // Paint: retro-reflective (glass beads: smoother), worn in patches and in the wheel paths; the
     // aggregate's cavities (AO) still show through the film near the camera.
     float paint = max(white, yellow) * saturate(1.25 - 0.3 * Noise(plan / 40.0 + 3.0) - 2.5 * wheelPaths);
-    float3 paintColour = white >= yellow ? float3(0.72, 0.72, 0.69) : float3(0.62, 0.42, 0.05);
+    // Glass-bead marking paint: white ρ ≈ 0.65 (measured 0.6–0.7; was 0.72), yellow keeps its hue.
+    float3 paintColour = white >= yellow ? float3(0.66, 0.66, 0.635) : float3(0.62, 0.42, 0.05);
     surf.Albedo = lerp(surf.Albedo, paintColour * lerp(1.0, surf.Ao, 0.2 * detailFade), paint);
     surf.Roughness = lerp(surf.Roughness, 0.5, paint);
     surf.NormalTs = lerp(surf.NormalTs, float3(0, 0, 1), paint);

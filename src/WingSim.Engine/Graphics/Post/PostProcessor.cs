@@ -9,10 +9,10 @@ namespace WingSim.Engine.Graphics.Post;
 /// <list type="number">
 /// <item>bloom pyramid (dual filter, 6 levels, Karis average on the first);</item>
 /// <item>auto exposure: centre-weighted log luminance of bloom level 3 → 64×32 → … → 1×1, then a 1×1
-/// EV100 adaptation step (ping-pong);</item>
+/// EV100 adaptation step (ping-pong) whose target blends in the incident-light reading by day;</item>
 /// <item>bloom upsample (each level alpha-blended into the next larger one);</item>
 /// <item>tonemap pass: [CAS sharpening after TAA] exposure/PreExposure, white balance, mesopic shift,
-/// AgX/PBR Neutral, sRGB, dither → RGBA8 (or straight to the output with TAA or no AA);</item>
+/// display transform (<see cref="DisplayTransform"/>), sRGB, dither → RGBA8 (or straight to the output with TAA or no AA);</item>
 /// <item>FXAA or SMAA → back buffer (or the given target).</item>
 /// </list>
 /// The input is the HDR scene at the output resolution: after the TAA resolve and the render-scale
@@ -34,8 +34,8 @@ public sealed class PostProcessor : IDisposable
     private readonly Effect _bloom, _exposure, _final;
     private readonly EffectTechnique _downKaris, _down, _up, _logLuminance, _reduce, _adapt, _tonemap, _fxaa;
     private readonly EffectParameter _bloomSource, _bloomTexel, _bloomWeight;
-    private readonly EffectParameter _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax;
-    private readonly EffectParameter _finScene, _finBloom, _finExposure, _finLdr, _finWb, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finDebug, _finScreen, _finFrame, _finSharpness;
+    private readonly EffectParameter _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax, _expDirect, _expDiffuse, _expIncident, _expFixed, _expCloudParams;
+    private readonly EffectParameter _finScene, _finBloom, _finExposure, _finLdr, _finWb, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finLook, _finDebug, _finScreen, _finFrame, _finSharpness;
     private readonly Smaa _smaa;
     private readonly RenderTarget2D[] _bloomChain = new RenderTarget2D[BloomLevels];
     private readonly RenderTarget2D[] _meter = new RenderTarget2D[4];   // 64×32, 16×8, 4×2, 1×1
@@ -76,6 +76,11 @@ public sealed class PostProcessor : IDisposable
         _expTauDown = e["TauDarker"];
         _expMin = e["MinEv"];
         _expMax = e["MaxEv"];
+        _expDirect = e["DirectIlluminance"];
+        _expDiffuse = e["DiffuseIlluminance"];
+        _expIncident = e["IncidentWeight"];
+        _expFixed = e["FixedEv"];
+        _expCloudParams = e["CloudShadowParams"];
         var f = final.Parameters;
         _finScene = f["Scene"];
         _finBloom = f["Bloom"];
@@ -87,6 +92,7 @@ public sealed class PostProcessor : IDisposable
         _finBloomNorm = f["BloomNormalization"];
         _finBias = f["ExposureBias"];
         _finTonemapper = f["Tonemapper"];
+        _finLook = f["LookParams"];
         _finDebug = f["DebugEv"];
         _finScreen = f["ScreenSize"];
         _finFrame = f["FrameIndex"];
@@ -150,6 +156,18 @@ public sealed class PostProcessor : IDisposable
         _expMin.SetValue((float)Photometry.MinEv100);
         _expMax.SetValue((float)Photometry.MaxEv100);
         _expSnap.SetValue(_snap ? 1f : 0f);
+        _expDirect.SetValue(ctx.DirectHorizontalIlluminance);
+        _expDiffuse.SetValue(ctx.DiffuseHorizontalIlluminance);
+        // At low sun the horizontal incident reading stops describing the frame (sky glow, grazing light):
+        // hand over to the reflected reading between 20° and 5° of solar elevation.
+        float sunElevation = MathF.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f)) * (180f / MathF.PI);
+        float lowSun = Math.Clamp((sunElevation - 5f) / 15f, 0f, 1f);
+        _expIncident.SetValue(Math.Clamp(settings.IncidentMetering, 0f, 1f) * lowSun * lowSun * (3f - 2f * lowSun));
+        _expFixed.SetValue(settings.FixedEv100 ?? -1000f);
+        if (ctx.Lighting?.CloudShadows is { } clouds)
+            clouds.ApplyShadowParameters(_exposure);
+        else
+            _expCloudParams.SetValue(Vector4.Zero);
         int meterPasses = _snap ? SnapIterations : 1;
         for (int pass = 0; pass < meterPasses; pass++)
         {
@@ -199,12 +217,14 @@ public sealed class PostProcessor : IDisposable
         _finSharpness.SetValue(aa == AntiAliasingMode.Taa ? settings.TaaSharpness : 0f);
         _finBloom.SetValue(_bloomChain[0]);
         _finExposure.SetValue(_adapted[_adaptIndex]);
-        _finWb.SetValue(ctx.WhiteBalance);
+        _finWb.SetValue(WhiteBalanceMatrix(ctx, settings.WhiteBalance));
         _finPreExposure.SetValue(ctx.PreExposure);
         _finBloomStrength.SetValue(settings.BloomStrength);
         _finBloomNorm.SetValue(1f);
         _finBias.SetValue(settings.ExposureBias);
-        _finTonemapper.SetValue(settings.Tonemapper == Tonemapper.AgX ? 0f : 1f);
+        _finTonemapper.SetValue((float)settings.Tonemapper);
+        var look = settings.LookParameters;
+        _finLook.SetValue(new Vector4((float)look.Contrast, (float)look.Shoulder, (float)look.PathToWhite, (float)look.Saturation));
         _finDebug.SetValue(settings.DebugEv ? 1f : 0f);
         _finScreen.SetValue(new Vector2(_width, _height));
         _finFrame.SetValue((float)(_frame++ % 64));
@@ -227,6 +247,27 @@ public sealed class PostProcessor : IDisposable
         if (postFilter)
             Profiler?.End(GpuSection.PostAntiAliasing);
         _device.DepthStencilState = DepthStencilState.Default;
+    }
+
+    /// <summary>
+    /// White-balance matrix of the final pass (linear sRGB → linear sRGB, row-vector convention) for the
+    /// policy <paramref name="mode"/>: see <see cref="WhiteBalanceMode"/>.
+    /// </summary>
+    public static Matrix WhiteBalanceMatrix(RenderContext ctx, WhiteBalanceMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var wb = mode switch
+        {
+            WhiteBalanceMode.Adaptive => Colorimetry.WhiteBalance(ctx.SceneIlluminant,
+                0.3 + 0.3 * WingSim.Core.Mathematics.MathUtil.SmoothStep(0, 20 * WingSim.Core.Mathematics.MathUtil.DegToRad, Math.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f)))),
+            WhiteBalanceMode.Illuminant => Colorimetry.WhiteBalance(ctx.SceneIlluminant, 1),
+            _ => Colorimetry.WhiteBalance(ctx.DaylightIlluminant, 1),
+        };
+        return new Matrix(
+            (float)wb.M11, (float)wb.M21, (float)wb.M31, 0,
+            (float)wb.M12, (float)wb.M22, (float)wb.M32, 0,
+            (float)wb.M13, (float)wb.M23, (float)wb.M33, 0,
+            0, 0, 0, 1);
     }
 
     private void EnsureSize(int width, int height)

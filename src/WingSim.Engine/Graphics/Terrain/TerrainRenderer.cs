@@ -42,18 +42,26 @@ public sealed class TerrainRenderer : IDisposable
     };
 
     /// <summary>
-    /// Land-cover albedos, linear Rec.709 (Ground.fx <c>Palette(i)</c>): broadband values of south-east
+    /// Land-cover albedos, linear Rec.709 (Ground.fx <c>Palette(i)</c>): visible-band values of south-east
     /// Brazilian land cover seen from the air (pasture, sugar cane, harvested straw, red latosol, eucalyptus),
     /// then the airport grass (green, dry), worn verge soil and dirt tracks.
+    /// <para>
+    /// Green vegetation is calibrated to the visible reflectance of leaves (chlorophyll: ~0.04 blue, a
+    /// 0.10–0.15 peak at 550 nm, ~0.05 red; the 0.20–0.25 often quoted for grass is the broadband shortwave
+    /// albedo, raised by the near infrared the renderer does not see) and checked against the ColorChecker
+    /// "foliage" patch (linear 0.095, 0.150, 0.056; Y = 0.13): in the <c>--tonemap measurement</c> view from
+    /// above, mown grass reads Y ≈ 0.11 with G/R ≈ 1.6 and G/B ≈ 2.5 (it read 0.095 and an olive-grey
+    /// 1.3 / 1.7 before; colour-science calibration).
+    /// </para>
     /// </summary>
     public static readonly Vector3[] Palette =
     [
-        new(0.074f, 0.083f, 0.040f), // 0 pasture
-        new(0.052f, 0.080f, 0.031f), // 1 sugar cane
+        new(0.072f, 0.108f, 0.032f), // 0 pasture
+        new(0.050f, 0.104f, 0.026f), // 1 sugar cane
         new(0.128f, 0.112f, 0.070f), // 2 harvested straw
         new(0.098f, 0.066f, 0.043f), // 3 bare red soil
-        new(0.024f, 0.038f, 0.019f), // 4 forest canopy
-        new(0.064f, 0.086f, 0.036f), // 5 mown airport grass
+        new(0.024f, 0.046f, 0.016f), // 4 forest canopy
+        new(0.072f, 0.119f, 0.027f), // 5 mown airport grass
         new(0.105f, 0.096f, 0.054f), // 6 dry grass
         new(0.100f, 0.088f, 0.055f), // 7 worn verge
         new(0.140f, 0.105f, 0.070f), // 8 dirt track
