@@ -18,6 +18,9 @@ public sealed class ComponentRegistry
         r.Register("aero.surface", e => new Aerodynamics.AeroSurfaceComponent(Read(e, ctx.AeroSurfaceDefinition)));
         r.Register("aero.body", e => new Aerodynamics.AeroBodyComponent(Read(e, ctx.AeroBodyDefinition)));
         r.Register("propulsion.turbofan", e => new Propulsion.TurbofanComponent(Read(e, ctx.TurbofanDefinition)));
+        r.Register("propulsion.propeller", e => new Propulsion.PropellerComponent(Read(e, ctx.PropellerDefinition)));
+        r.Register("propulsion.turboshaft", e => new Propulsion.TurboshaftComponent(Read(e, ctx.TurboshaftDefinition)));
+        r.Register("propulsion.piston", e => new Propulsion.PistonComponent(Read(e, ctx.PistonDefinition)));
         r.Register("gear.strut", e => new Gear.LandingGearComponent(Read(e, ctx.LandingGearDefinition)));
         r.Register("contact.points", e => new Gear.ContactPointsComponent(Read(e, ctx.ContactPointsDefinition)));
         r.Register("structure.beam", e => new Structures.StructureBeamComponent(Read(e, ctx.StructureBeamDefinition)));

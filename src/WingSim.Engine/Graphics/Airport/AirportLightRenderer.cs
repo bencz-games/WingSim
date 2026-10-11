@@ -28,7 +28,14 @@ public sealed class AirportLightRenderer : IDisposable
     private readonly VertexBuffer _vertices;
     private readonly IndexBuffer _indices;
     private readonly int _count;
-    private readonly Vec3d _planOrigin;
+    private Vec3d _planOrigin;
+
+    /// <summary>Render position of the layout's plan origin; reset it when the render anchor moves (re-anchoring).</summary>
+    public Vec3d PlanOrigin
+    {
+        get => _planOrigin;
+        set => _planOrigin = value;
+    }
     private readonly EffectParameter _viewProj, _anchor, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
 
     /// <param name="device">Graphics device.</param>

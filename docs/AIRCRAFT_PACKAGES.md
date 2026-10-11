@@ -52,7 +52,9 @@ data/aircraft/b737-max8/
 | `aero.surface`        | asa, empenagem ou winglet por faixas, com superfícies de controle |
 | `aero.body`           | fuselagem e naceles (arrasto cruzado, momento de Munk)     |
 | `propulsion.turbofan` | N1/N2, tração vs Mach/altitude, EGT, consumo, reversor     |
-| `propulsion.piston` + `propulsion.propeller` | aviação geral                       |
+| `propulsion.propeller` | hélice: mapas BEMT, governador, beta/reverso, embandeiramento, P-factor, esteira (seção 9) |
+| `propulsion.turboshaft` | turboélice de eixo único (T56): ciclo Brayton calibrado, TIT, partida, NTS, autofeather |
+| `propulsion.piston`   | motor a pistão sobrealimentado (R-4360): MAP, compressor de 2 velocidades, turbo, mistura, aquecimento do carburador |
 | `propulsion.turbojet` | caças (pós-combustor)                                      |
 | `rotor`               | helicóptero (BEMT, cíclico/coletivo, rotor de cauda)       |
 | `buoyancy.envelope`   | balões e dirigíveis (volume, temperatura do gás, válvula, queimador) |
@@ -383,10 +385,45 @@ Padrões e regras:
   baixo (E-2D, P-3) **devem** declará-las, senão o trim de cruzeiro não converge. A partida no solo usa a
   geometria do próprio trem (`gear.strut` → `contact`; sem trem, os `contact.points`) e `startStates`
   continua definindo a configuração da cabine em cada partida. O trim usa o estabilizador se o pacote
-  publicar `surfaces.stabilizer.deg`, senão o profundor.
+  publicar `surfaces.stabilizer.deg`, senão o profundor — segurado pelo compensador do pacote
+  (`controls.stab_trim`, mãos livres) quando os scripts o ligam ao profundor (compensadores de tab, P-3C/E-2D),
+  senão pelo manche.
 
 Seleção de aeronave: `--aircraft <id>` escolhe o pacote, `--list-aircraft` lista os instalados em
 `data/aircraft/` (validando cada manifesto) e **Ctrl+A** / **Ctrl+Shift+A** trocam, durante o voo, para o
 próximo / anterior pacote instalado, na mesma partida (pista ou aproximação). A aeronave anterior
 (scripts, modelo e texturas) é descartada; um pacote que falha ao carregar é reportado no console e no
 HUD e pulado, e a aeronave atual continua voando se nenhum outro carregar.
+
+## 9. Hélices, turboélices e motores a pistão
+
+Um motor de hélice são **dois componentes**: o motor (`propulsion.turboshaft` ou `propulsion.piston`) e a hélice
+(`propulsion.propeller`), ligados só pelo barramento (`PropellerShaft`, para o motor N):
+
+| Variável | Quem escreve | Significado |
+|---|---|---|
+| `engines.N.shaft_torque_nm` | motor | torque entregue ao eixo da hélice (após a redução) |
+| `engines.N.drive_inertia` | motor | inércia do rotor do motor refletida no eixo da hélice |
+| `engines.N.prop_mode` | motor | 0 governando, 1 beta (ângulo comandado), 2 embandeirar |
+| `engines.N.prop_rpm_cmd`, `prop_beta_cmd` | motor | rpm governada; ângulo de pá no beta |
+| `engines.N.hold_steady` | motor | trim: ponto de operação permanente |
+| `engines.N.prop_rpm`, `prop_torque_nm`, `prop_thrust_n` | hélice | rotação do eixo, torque aerodinâmico, tração |
+
+O motor vem **antes** da sua hélice em `flight_model.json`. A hélice integra a rotação do eixo, move as pás
+(governador PI com amortecimento, batente de passo mínimo em voo, beta/reverso no solo, bomba de
+embandeiramento) e aplica tração, força normal e deslocamento do centro de tração (P-factor), a reação de torque
+e o momento giroscópico. Os mapas C_T*/C_Q* (ângulo de avanço × ângulo de pá × Mach de ponta) são gerados na carga
+por elementos de pá/momento a partir da geometria (`blade`: corda ou fator de atividade, torção, espessura,
+perfil); validação contra a NACA TR-640 em `tests/WingSim.Tests/PropellerTests.cs`.
+
+A esteira (disco atuador: desenvolvimento, contração, rotação e mistura) é a única ligação com a aerodinâmica:
+cada faixa de `aero.surface` soma `ISlipstreamSource.SlipstreamVelocity` à sua velocidade, então asa e cauda atrás
+do disco veem mais pressão dinâmica e o giro da esteira. `slipstreamEfficiency` corrige o jato finito (≈0,7).
+
+Turboélice (manetes): `throttleVar` 0..1 = faixa de voo (marcha lenta de voo → decolagem); `reverserVar` 0..1 =
+faixa de solo (marcha lenta de solo → reverso máximo, só no solo com a manete na marcha lenta; marcha lenta no
+solo é a de solo). `conditionVar` 0 EMBANDEIRAR, 1 CORTE, 2 RUN, 3 PARTIDA EM VOO. Saídas por motor: `shp`,
+`eshp`, `torque_pct`, `tit_c`, `rpm_pct`, `ff_kgph`, `pla_deg`, `nts`, `decoupled`, `state` (mesma numeração do
+turbofan). Pistão: `throttleVar`, `mixtureVar`, `propLeverVar`, `blowerVar`, `carbHeatVar`, `magnetoVar`,
+`starterVar`; saídas `bhp`, `map_inhg`, `bsfc`, `cht_c`, `equivalence_ratio`. Os motores implementam
+`IStartableEngine` (partida com motores ligados / cold and dark) e `ITrimmablePropulsion`.

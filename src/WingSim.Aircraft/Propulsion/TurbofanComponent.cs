@@ -66,7 +66,7 @@ public enum IdleMode
 /// Sources and estimates are documented next to each value in the aircraft package and in
 /// <c>docs/research/02-dados-737-max8.md</c> §3.5 / <c>06-jsbsim-referencia.md</c> §2.
 /// </summary>
-public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion
+public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, IStartableEngine
 {
     private const double LbPerLbfHourToKgPerNs = 0.45359237 / (4.4482216 * 3600);
     private const double CelsiusOffset = 273.15;

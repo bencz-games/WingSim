@@ -386,12 +386,12 @@ float4 LocalLightLobe[MAX_LOCAL_LIGHTS];       // x core weight, y spill sharpne
 float4 LocalLightClip[MAX_LOCAL_LIGHTS];       // shadow plane: xyz normal to the lit side, w offset; (0,0,0,1) = none
 float LocalLightCount;
 
-void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, float3 f0, float metallic, float a,
+void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, float3 f0, float metallic, float a, float count,
                     inout float3 diffuse, inout float3 specular)
 {
     [unroll] for (int i = 0; i < MAX_LOCAL_LIGHTS; i++)
     {
-        [branch] if (i >= LocalLightCount)
+        [branch] if (i >= count)
             return;
         float4 position = LocalLightPosition[i];
         float4 colour = LocalLightColor[i];
@@ -425,6 +425,7 @@ struct SurfaceLighting
     float  ViewDepth;         // m (the linear-depth value)
     float  Occlusion;         // material ambient occlusion (1 = none)
     float  ScreenSpace;       // 1: apply GTAO (opaque pass), 0: not available (transparents)
+    float  LocalLights;       // local lights to evaluate (LocalLightCount; fewer where a renderer knows they cannot reach)
 };
 
 SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, float viewDepth)
@@ -435,15 +436,17 @@ SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, flo
     s.ViewDepth = viewDepth;
     s.Occlusion = 1.0;
     s.ScreenSpace = 1.0;
+    s.LocalLights = LocalLightCount;
     return s;
 }
 
 // Returns diffuse and specular radiance separately (glass needs them apart) and the environment
 // specular albedo (for glass coverage). n is the shading normal, v the unit vector to the camera.
-void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, float3 v, SurfaceLighting s,
-                  out float3 diffuse, out float3 specular, out float3 envFresnel)
+// ShadeSurface (below) with the GGX alpha already widened by SpecularAntiAliasedAlpha: for callers that shade inside
+// a dynamic branch, where screen-space derivatives are not allowed (compute the alpha before the branch).
+void ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughness, float a, float3 n, float3 v, SurfaceLighting s,
+                           out float3 diffuse, out float3 specular, out float3 envFresnel)
 {
-    float a = SpecularAntiAliasedAlpha(n, max(roughness * roughness, 0.002));
     float3 f0 = lerp(float3(0.04, 0.04, 0.04), albedo, metallic);
     float3 diffuseColor = albedo * (1.0 - metallic);
     float nv = max(dot(n, v), 1e-3);
@@ -470,7 +473,7 @@ void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, floa
     specular = 0;
     AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, diffuse, specular);
     AddDirectLight(MoonDirection, MoonColor * visibility, n, v, albedo, f0, metallic, a, diffuse, specular);
-    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, diffuse, specular);
+    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, s.LocalLights, diffuse, specular);
     specular *= energy;
 
     // Ambient occlusion: material AO combined with GTAO, multi-bounce for the diffuse term.
@@ -505,6 +508,13 @@ void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, floa
         diffuse = LightingDebug < 2.5 ? grey * term : meanRadiance + IblSpecular(r, roughness) * envFresnel;
         specular = 0;
     }
+}
+
+void ShadeSurface(float3 albedo, float metallic, float roughness, float3 n, float3 v, SurfaceLighting s,
+                  out float3 diffuse, out float3 specular, out float3 envFresnel)
+{
+    float a = SpecularAntiAliasedAlpha(n, max(roughness * roughness, 0.002));
+    ShadeSurfaceWithAlpha(albedo, metallic, roughness, a, n, v, s, diffuse, specular, envFresnel);
 }
 
 // ---- Pass helpers for scene renderers ---------------------------------------------------------------

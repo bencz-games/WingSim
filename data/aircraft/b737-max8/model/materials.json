@@ -1,0 +1,13 @@
+{
+  // Colour calibration (colour-science workstream): the glb's white paint is factor 1 × a ~0.96 dirt/AO
+  // texture, an albedo of ~0.95 that no paint reaches. Gloss white polyurethane topcoat reflects ~0.80-0.85
+  // diffusely (plus ~4 % specular from the clear coat): 0.86 × 0.96 ≈ 0.83.
+  "materials": {
+    "paint_gloss_ffffff@fuselage": {
+      "baseColorFactor": [0.86, 0.86, 0.86, 1]
+    },
+    "paint_gloss_ffffff@wing": {
+      "baseColorFactor": [0.86, 0.86, 0.86, 1]
+    }
+  }
+}
