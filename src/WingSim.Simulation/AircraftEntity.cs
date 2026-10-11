@@ -91,11 +91,24 @@ public sealed class AircraftEntity : IDisposable
         double parking = v.TryResolve("controls.parking_brake", out var pb) ? v[pb] : 0;
         if (pb.IsValid) v[pb] = 1;
 
-        // Start with the CG at the height that puts this package's extended gear just on the ground.
+        // Start with the CG at the height that puts this package's extended gear just on the ground, pitched and
+        // banked to the ground's slope there: on a sloped runway (Lukla: 12 %) a level aircraft would drop its
+        // nose (uphill) or tail onto the surface with a step load that breaks the gear.
         double gearDepth = LowestGearBelowCg();
         var ground = FlightModel.Ground.Query(Wgs84.GeodeticToEcef(position with { Height = 0 }));
-        var start = position with { Height = ground.GroundElevation + gearDepth + 0.05 };
-        SetState(RigidBodyState.FromGeodetic(start, 0, 0, headingRad, Vec3d.Zero));
+        var frame = new LocalTangentFrame(position with { Height = 0 });
+        double Slope(double bearing)
+        {
+            const double half = 10; // m either side of the CG
+            var d = new Vec3d(Math.Sin(bearing) * half, Math.Cos(bearing) * half, 0);
+            double ahead = FlightModel.Ground.Query(frame.LocalToEcef(d)).GroundElevation;
+            double behind = FlightModel.Ground.Query(frame.LocalToEcef(-d)).GroundElevation;
+            return Math.Atan2(ahead - behind, 2 * half);
+        }
+        double pitch = Slope(headingRad);
+        double roll = -Slope(headingRad + Math.PI / 2); // ground rising to the right: right wing up (negative roll)
+        var start = position with { Height = ground.GroundElevation + gearDepth / (Math.Cos(pitch) * Math.Cos(roll)) + 0.05 };
+        SetState(RigidBodyState.FromGeodetic(start, roll, pitch, headingRad, Vec3d.Zero));
 
         // Quasi-static settle: the struts start fully extended, so releasing the full weight at once is a step
         // load whose dynamic overshoot (≈2× static) collapsed the main gear above ~75 t. During the first two

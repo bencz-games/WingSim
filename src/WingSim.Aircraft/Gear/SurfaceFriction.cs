@@ -49,6 +49,9 @@ public static class SurfaceFriction
                 return new SurfaceGrip(0.55, 0.5, 4);
             case SurfaceType.Dirt:
                 return new SurfaceGrip(0.65, 0.6, 3);
+            case SurfaceType.Gravel:
+                // Compacted gravel: grip between dirt and pavement, loose stones roll and slide [est].
+                return new SurfaceGrip(0.7, 0.6, 2.5);
             case SurfaceType.Water:
                 return new SurfaceGrip(0.08, 0.08, 20);
         }

@@ -143,9 +143,11 @@ public sealed partial class WingSimGame : ISimulatorShell
             _cmdLocation = false;
             if (_mode == Mode.Setup)
             {
+                // Another airport: its world builds in the background (layout, OSM, terrain) and is installed
+                // when ready; meanwhile the preview stays where it is.
                 if (!WorldMatches(_setup.Airport))
-                    BuildWorld(_setup.Airport, _setup.Runways);
-                if (_aircraft is not null)
+                    BuildWorldInBackground(_setup.Airport, _setup.Runways);
+                else if (_aircraft is not null)
                     PlaceForPreview(_aircraft, _gameWorld);
                 _frame.InvalidateHistory();
             }
@@ -673,7 +675,7 @@ public sealed partial class WingSimGame : ISimulatorShell
 
     private void PrepareUiScreenshot(string screen)
     {
-        _menus.PrepareScreenshot(screen);
+        _menus.PrepareScreenshot(screen, _options.UiSearch);
         _shotStage = 0;
         _shotCounter = 0;
     }
@@ -701,7 +703,7 @@ public sealed partial class WingSimGame : ISimulatorShell
             case 0:
                 if ((_aircraft is null || _previewTask is not null) && _aircraftError is null && _shotCounter < 12000)
                     return;
-                if (screen.StartsWith("pause", StringComparison.Ordinal) || screen == "change-aircraft")
+                if (screen.StartsWith("pause", StringComparison.Ordinal) || screen is "change-aircraft" or "reposition-airport")
                 {
                     BeginFly();
                     _shotStage = 1;
@@ -716,9 +718,23 @@ public sealed partial class WingSimGame : ISimulatorShell
                 if (_mode != Mode.Flying)
                     return;
                 OpenPauseMenu();
-                _menus.PrepareScreenshot(screen);
+                _menus.PrepareScreenshot(screen, _options.UiSearch);
                 _shotStage = 2;
                 _shotCounter = 0;
+                if (screen == "reposition-airport")
+                {
+                    // In flight: pause, pick another airport in the reposition page and fly there (a new world).
+                    var target = _airports.GetAirport(_options.UiSearch ?? "LOWI")
+                                 ?? throw new ArgumentException($"--ui-search: unknown airport '{_options.UiSearch}'.");
+                    _setup.SetAirport(_airports, target);
+                    ((ISimulatorShell)this).LocationChanged(); // as the reposition page does
+                    BeginFly();
+                    _shotStage = 3;
+                    _shotWatch.Restart();
+                    _loadWatch.Restart();
+                    _longestLoadingFrame = 0;
+                    return;
+                }
                 if (screen == "change-aircraft")
                 {
                     // In flight: pause, pick the next installed aircraft, load it behind the loading screen.
@@ -747,8 +763,10 @@ public sealed partial class WingSimGame : ISimulatorShell
                     }
                     return;
                 }
+                if (screen == "reposition-airport")
+                    _menus.Show(MenuScreen.None);
                 Console.WriteLine(FormattableString.Invariant(
-                    $"Aircraft change to {_setup.AircraftId}: loaded in {_loadWatch.Elapsed.TotalSeconds:0.0} s, longest frame while loading {_longestLoadingFrame:0} ms"));
+                    $"{(screen == "reposition-airport" ? "Reposition to " + _setup.Airport.Ident : "Aircraft change to " + _setup.AircraftId)}: loaded in {_loadWatch.Elapsed.TotalSeconds:0.0} s, longest frame while loading {_longestLoadingFrame:0} ms"));
                 _shotStage = 2;
                 _shotCounter = 0;
                 return;

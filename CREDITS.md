@@ -42,6 +42,15 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   Subpixel Morphological Antialiasing", 2012), MIT licence — https://github.com/iryoku/smaa; tables in
   `src/WingSim.Engine/Graphics/Post/Smaa/` (see its `CREDITS.md`), shader adapted in
   `src/WingSim.Game/Content/Shaders/PostSmaa.fx`.
+- Airports, runways, navaids and frequencies from **OurAirports** (https://ourairports.com,
+  https://davidmegginson.github.io/ourairports-data/), released into the public domain. Downloaded at run
+  time into the user data directory and compiled into `airports.wsad`; a small extract is the test fixture
+  `tests/WingSim.Tests/Data/OurAirports` (see its `CREDITS.md`).
+- Airport layouts (taxiways, aprons, stands, holding positions, buildings) from **OpenStreetMap**,
+  © OpenStreetMap contributors, available under the Open Database License (ODbL 1.0,
+  https://www.openstreetmap.org/copyright). Fetched per airport through the Overpass API at run time and
+  cached in the user data directory (the cache is a derived database and stays under the ODbL); no OSM
+  data is distributed in this repository.
 - **Inter** typeface (Regular, SemiBold, Bold) by Rasmus Andersson and the Inter Project Authors, SIL Open
   Font License 1.1 — https://github.com/rsms/inter (v4.1); `src/WingSim.Game/Content/Fonts/Inter/` with its
   `LICENSE.txt` and `CREDITS.md`. Rasterised at run time into the UI's signed-distance-field atlas.
@@ -65,5 +74,6 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **EGM2008** geoid (U.S. National Geospatial-Intelligence Agency), public domain, through the ETOPO 2022
   geoid grid. Reference undulations of the geoid tests computed with GeographicLib's GeoidEval
   (C. F. F. Karney, MIT licence; values only, no code).
-- **OurAirports** (public domain) — SBGR runway 10L threshold, heading and length for the synthetic
-  aerodrome's site (`src/WingSim.World/Airports/SyntheticAirportCatalog.cs`).
+- **OurAirports** (public domain) and **OpenStreetMap** (ODbL) airports: see above.
+  The offline/test stub `src/WingSim.World/Airports/SyntheticAirportCatalog.cs` uses SBGR runway
+  10L's OurAirports threshold, heading and length.

@@ -18,7 +18,7 @@ GROUND_SAMPLER(GrassOrh)
 GROUND_SAMPLER(GrassDirtAlbedo)
 GROUND_SAMPLER(GrassDirtOrh)
 
-// Airport map of the synthetic aerodrome (AirportGroundMap.cs): see Ground.fx.
+// Airport map of the nearest fully loaded airport (AirportGroundMap.cs, workstream W3): see Ground.fx.
 texture AirportMapTexture;
 sampler AirportMapSampler = sampler_state
 {
@@ -26,9 +26,18 @@ sampler AirportMapSampler = sampler_state
     MinFilter = Linear; MagFilter = Linear; MipFilter = None;
     AddressU = Clamp; AddressV = Clamp;
 };
-float2 AirportMapCorner;
-float AirportMapInvSize;
+// Placement in the airport's plan axes (rotated against the render frame by the curvature between them):
+// xy = camera-relative xz of the map centre, z = 1 / map size (m), w = unpaved runway surface (0 grass,
+// 1 gravel/dirt); axes = render xz of the map's +u (plan east) and +v (plan south) axes.
+float4 AirportMapPlacement;
+float4 AirportMapAxes;
 float4 RunwayAxis;
+
+float2 AirportMapUv(float2 relXz)
+{
+    float2 d = relXz - AirportMapPlacement.xy;
+    return float2(dot(d, AirportMapAxes.xy), dot(d, AirportMapAxes.zw)) * AirportMapPlacement.z + 0.5;
+}
 // Sphere (camera-relative centre, radius) outside which no local light (aircraft lamps) is perceptible:
 // pixels beyond it skip the light loop (GlobeTerrainRenderer.PrepareLightReach).
 float4 LocalLightReach;
@@ -153,7 +162,7 @@ PSOut PS_Globe(GlobeVSOut i)
 
     // Under the pavement (drawn before, it keeps those pixels): drop the terrain fragment. Terrain in front
     // of the pavement (a hill between the camera and the runway) lies elsewhere on the map and still draws.
-    float4 map = tex2Dlod(AirportMapSampler, float4((rel.xz - AirportMapCorner) * AirportMapInvSize, 0, 0));
+    float4 map = tex2Dlod(AirportMapSampler, float4(AirportMapUv(rel.xz), 0, 0));
     float edge = map.r * 40.0 - 8.0;
     clip(edge + 3.0);
 
@@ -167,7 +176,7 @@ PSOut PS_Globe(GlobeVSOut i)
     m.World = i.World;
     m.PixelSize = dist * PixelAngleGround / max(abs(dot(v, ng)), 0.05);
     m.Height = TerrainCameraAltitude + rel.y + dot(rel.xz, rel.xz) * TerrainCurvature;
-    m.AirportMap = float3(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0);
+    m.AirportMap = float4(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0, map.a * 128.0 - 64.0);
 
     // Gradients in uniform control flow, before the material's branches.
     float2 uv = i.World.xy / 3.2;

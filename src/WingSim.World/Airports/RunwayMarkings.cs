@@ -73,53 +73,99 @@ public static class RunwayMarkings
     /// <summary>Distance of touchdown-zone pair <paramref name="pair"/> from the threshold: every 150 m, skipping the one within 50 m of the aiming point.</summary>
     public static double TouchdownStart(int pair) => pair < 2 ? TdzSpacing * (pair + 1) : TdzSpacing * (pair + 2);
 
-    /// <summary>All shapes of <paramref name="end"/> on a runway of the given length and width, up to the midpoint.</summary>
+    /// <summary>
+    /// Aiming point marking for a landing distance available (Annex 14 Table 5-1): distance of its start
+    /// from the threshold, stripe length, stripe width and the lateral spacing of the inner edges' half.
+    /// </summary>
+    public static (double Start, double Length, double Width, double Inner) AimingPoint(double landingDistance) => landingDistance switch
+    {
+        < 800 => (150, 30, 4, 3),
+        < 1200 => (250, 30, 6, 4.5),
+        < 2400 => (300, 45, 6, 9),
+        _ => (AimingStart, AimingLength, AimingWidth, AimingInner),
+    };
+
+    /// <summary>
+    /// All shapes of <paramref name="end"/> on a runway of the given length and width, up to the midpoint, in s
+    /// from the runway end (a displaced threshold shifts the threshold markings and puts arrows before it).
+    /// The set depends on the end's <see cref="RunwayEnd.Markings"/> class (Annex 14 5.2): a precision runway
+    /// gets everything; a non-precision runway no touchdown zone; a visual runway its designation and centre
+    /// line, plus threshold and aiming point when it is code 3/4 (≥ 1 200 m); an unpaved one nothing.
+    /// </summary>
     public static List<MarkingShape> Build(RunwayEnd end, double length, double width)
     {
         var shapes = new List<MarkingShape>();
+        if (end.Markings == RunwayMarkingClass.None)
+            return shapes;
         double half = width * 0.5, mid = length * 0.5;
+        double d = Math.Clamp(end.DisplacedThreshold, 0, Math.Max(0, mid - 150));
+        double lda = length - d;
+        bool instrument = end.Markings >= RunwayMarkingClass.NonPrecision;
+        bool code34 = length >= 1200;
+        bool threshold = instrument || code34;
+
+        if (d > 0)
+            AddDisplacedThreshold(shapes, d, width, threshold);
 
         // Threshold stripes, symmetric about the centre line with a doubled central gap.
-        int count = ThresholdStripes(width);
-        double w = ThresholdStripeWidth(width);
-        for (int k = 0; k < count / 2; k++)
+        double s0 = d + 6;
+        if (threshold)
         {
-            double t0 = w + 2 * w * k;
-            shapes.Add(new MarkingShape(ThresholdStart, t0, ThresholdStart + ThresholdLength, t0 + w));
-            shapes.Add(new MarkingShape(ThresholdStart, -t0 - w, ThresholdStart + ThresholdLength, -t0));
+            int count = ThresholdStripes(width);
+            double w = ThresholdStripeWidth(width);
+            for (int k = 0; k < count / 2; k++)
+            {
+                double t0 = w + 2 * w * k;
+                shapes.Add(new MarkingShape(d + ThresholdStart, t0, d + ThresholdStart + ThresholdLength, t0 + w));
+                shapes.Add(new MarkingShape(d + ThresholdStart, -t0 - w, d + ThresholdStart + ThresholdLength, -t0));
+            }
+            s0 = d + ThresholdStart + ThresholdLength + DesignationGap;
         }
 
         // Designation: the letter (if any) nearest the threshold, then the two digits side by side,
         // reading upright for the pilot on approach.
-        double s0 = ThresholdStart + ThresholdLength + DesignationGap;
-        if (end.Letter != '\0')
+        if (end.Number > 0)
         {
-            AddGlyph(shapes, end.Letter, s0, -GlyphWidth * 0.5);
-            s0 += GlyphHeight + DesignationGap;
-        }
-        string digits = end.Number.ToString("00", CultureInfo.InvariantCulture);
-        AddGlyph(shapes, digits[0], s0, -GlyphWidth - GlyphSpacing * 0.5);
-        AddGlyph(shapes, digits[1], s0, GlyphSpacing * 0.5);
-        double designationEnd = s0 + GlyphHeight;
-
-        // Aiming point (runways ≥ 2 400 m: 400 m from the threshold).
-        if (length >= 2400)
-        {
-            shapes.Add(new MarkingShape(AimingStart, AimingInner, AimingStart + AimingLength, AimingInner + AimingWidth));
-            shapes.Add(new MarkingShape(AimingStart, -AimingInner - AimingWidth, AimingStart + AimingLength, -AimingInner));
-        }
-
-        // Touchdown zone: inner edges in line with the aiming point's.
-        for (int p = 0; p < TouchdownPairs(length); p++)
-        {
-            double s = TouchdownStart(p);
-            if (s + TdzLength > mid)
-                break;
-            for (int b = 0; b < TouchdownBars(p); b++)
+            if (end.Letter != '\0')
             {
-                double t0 = AimingInner + b * (TdzStripe + TdzGap);
-                shapes.Add(new MarkingShape(s, t0, s + TdzLength, t0 + TdzStripe));
-                shapes.Add(new MarkingShape(s, -t0 - TdzStripe, s + TdzLength, -t0));
+                AddGlyph(shapes, end.Letter, s0, -GlyphWidth * 0.5);
+                s0 += GlyphHeight + DesignationGap;
+            }
+            string digits = end.Number.ToString("00", CultureInfo.InvariantCulture);
+            AddGlyph(shapes, digits[0], s0, -GlyphWidth - GlyphSpacing * 0.5);
+            AddGlyph(shapes, digits[1], s0, GlyphSpacing * 0.5);
+            s0 += GlyphHeight;
+        }
+        double designationEnd = s0;
+
+        // Aiming point: instrument runways, and code 3/4 visual runways (5.2.5.1).
+        var (aimStart, aimLength, aimWidth, aimInner) = AimingPoint(lda);
+        bool aiming = (instrument || code34) && d + aimStart + aimLength < mid;
+        if (aiming)
+        {
+            shapes.Add(new MarkingShape(d + aimStart, aimInner, d + aimStart + aimLength, aimInner + aimWidth));
+            shapes.Add(new MarkingShape(d + aimStart, -aimInner - aimWidth, d + aimStart + aimLength, -aimInner));
+        }
+
+        // Touchdown zone (precision runways): pairs every 150 m, skipping those within 50 m of the aiming
+        // point, inner edges in line with the aiming point's.
+        if (end.Markings == RunwayMarkingClass.Precision)
+        {
+            int pairs = TouchdownPairs(lda), placed = 0;
+            for (int k = 1; placed < pairs && k < 20; k++)
+            {
+                double s = k * TdzSpacing;
+                if (aiming && s + TdzLength > aimStart - 50 && s < aimStart + aimLength + 50)
+                    continue;
+                if (d + s + TdzLength > mid)
+                    break;
+                for (int b = 0; b < TouchdownBars(placed); b++)
+                {
+                    double t0 = aimInner + b * (TdzStripe + TdzGap);
+                    shapes.Add(new MarkingShape(d + s, t0, d + s + TdzLength, t0 + TdzStripe));
+                    shapes.Add(new MarkingShape(d + s, -t0 - TdzStripe, d + s + TdzLength, -t0));
+                }
+                placed++;
             }
         }
 
@@ -127,21 +173,59 @@ public static class RunwayMarkings
         // from this end to the midpoint (the pattern is symmetric, so both halves join).
         double c0 = designationEnd + DesignationGap;
         double span = length - 2 * c0 + CentrelineGap;
-        int n = Math.Max(1, (int)Math.Floor(span / (CentrelineStripe + CentrelineGap)));
-        double period = span / n;
-        double gap = period - CentrelineStripe;
-        for (int k = 0; k < n; k++)
+        if (span > CentrelineStripe)
         {
-            double a = c0 + k * period, b = a + CentrelineStripe;
-            if (a >= mid)
-                break;
-            shapes.Add(new MarkingShape(a, -CentrelineWidth * 0.5, Math.Min(b, mid + gap), CentrelineWidth * 0.5));
+            int n = Math.Max(1, (int)Math.Floor(span / (CentrelineStripe + CentrelineGap)));
+            double period = span / n;
+            double gap = period - CentrelineStripe;
+            for (int k = 0; k < n; k++)
+            {
+                double a = c0 + k * period, b = a + CentrelineStripe;
+                if (a >= mid)
+                    break;
+                shapes.Add(new MarkingShape(a, -CentrelineWidth * 0.5, Math.Min(b, mid + gap), CentrelineWidth * 0.5));
+            }
         }
 
-        // Side stripes along both edges.
-        shapes.Add(new MarkingShape(0, half - SideStripeWidth, mid + 1, half));
-        shapes.Add(new MarkingShape(0, -half, mid + 1, -half + SideStripeWidth));
+        // Side stripes along both edges, threshold to threshold (instrument runways).
+        if (instrument)
+        {
+            shapes.Add(new MarkingShape(d, half - SideStripeWidth, mid + 1, half));
+            shapes.Add(new MarkingShape(d, -half, mid + 1, -half + SideStripeWidth));
+        }
         return shapes;
+    }
+
+    /// <summary>
+    /// Displaced threshold (Annex 14 5.2.4.9 and Figure 5-4; FAA AC 150/5340-1): a 1.8 m transverse bar
+    /// across the runway at the threshold, arrowheads across the width just before it, and arrows along the
+    /// centre line of the displaced portion pointing towards the threshold.
+    /// </summary>
+    private static void AddDisplacedThreshold(List<MarkingShape> shapes, double d, double width, bool bar)
+    {
+        double half = width * 0.5;
+        if (bar)
+            shapes.Add(new MarkingShape(d, -half + 0.5, d + 1.8, half - 0.5));
+        const double r = 0.45;
+        // Arrowheads across the width, 3 m before the bar.
+        int heads = Math.Max(2, (int)Math.Floor(width / 9));
+        for (int k = 0; k < heads; k++)
+        {
+            double t = -half + width * (k + 0.5) / heads;
+            AddArrowHead(shapes, d - 3, t, r);
+        }
+        // Centre-line arrows every 60 m (shaft 20 m), stopping short of the arrowheads.
+        for (double s = 15; s + 30 < d - 10; s += 60)
+        {
+            shapes.Add(new MarkingShape(s, -r, s + 22, r));
+            AddArrowHead(shapes, s + 30, 0, r);
+        }
+    }
+
+    private static void AddArrowHead(List<MarkingShape> shapes, double tip, double t, double r)
+    {
+        shapes.Add(new MarkingShape(tip, t, tip - 8, t - 2.5, r));
+        shapes.Add(new MarkingShape(tip, t, tip - 8, t + 2.5, r));
     }
 
     // Glyphs (Annex 14 Figure 5-3 proportions, 9 m × 3 m) as strokes in a 3 × 9 m box; the box origin is

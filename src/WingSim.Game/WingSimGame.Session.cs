@@ -50,6 +50,7 @@ public sealed partial class WingSimGame
     private string _inputHelp = "";
     private UnitSystem _units = null!;
     private IAirportCatalog _airports = null!;
+    private AirportServices? _airportServices;
     private IReadOnlyList<AircraftEntry> _aircraftList = [];
     private IReadOnlyList<WeatherPreset> _weatherPresets = [];
 
@@ -57,8 +58,15 @@ public sealed partial class WingSimGame
     private AirportInfo? _worldAirport;
     private GameWorld _gameWorld = null!;
     private RenderSpace _space = null!;
+    private AirportScenery? _scenery;
+
+    // Shared by every world: the airports' pavement and light renderers (W3).
     private PavementRenderer? _pavement;
     private AirportLightRenderer? _airportLights;
+
+    // A world being built on a worker thread (the user picked another airport in the setup menu).
+    private Task<GameWorld>? _worldTask;
+    private AirportInfo? _worldTaskAirport;
 
     // The aircraft in the scene (null until the first one is loaded).
     private LoadedAircraft? _loaded;
@@ -111,7 +119,11 @@ public sealed partial class WingSimGame
         }
 
         string? ident = _options.Airport ?? (automation ? null : last.Airport);
-        var airport = (ident is null ? null : _airports.GetAirport(ident))
+        var known = ident is null ? null : _airports.GetAirport(ident);
+        if (ident is not null && known is null)
+            Console.WriteLine($"Unknown airport '{ident}': starting at the default airport.");
+        var airport = known
+                      ?? _airports.GetAirport(AirportSession.DefaultAirport)
                       ?? _airports.GetAirport(SyntheticAirportCatalog.Ident)
                       ?? _airports.Search("", 1)[0];
         _setup.SetAirport(_airports, airport);
@@ -124,7 +136,32 @@ public sealed partial class WingSimGame
             _setup.ApproachDistanceNm = last.ApproachDistanceNm;
             _setup.CruiseAltitudeFt = last.CruiseAltitudeFt;
         }
-        string? start = _options.Given("--start") || automation ? _options.Start : last.Start;
+        // W3: --runway (SBGR starts on 10L unless the last flight chose otherwise) and --gate.
+        bool defaultField = _options.Airport is null && airport.Ident == AirportSession.DefaultAirport && (automation || last.Runway is null);
+        if ((_options.Runway ?? (defaultField ? AirportSession.DefaultRunway : null)) is { } runwayWanted)
+        {
+            var match = _setup.Runways.FirstOrDefault(e => SameDesignator(e.Designator, runwayWanted));
+            if (match is not null)
+                _setup.RunwayDesignator = match.Designator;
+            else
+                Console.WriteLine($"Runway {runwayWanted} not found at {airport.Ident}; runways: {string.Join(", ", _setup.Runways.Select(e => e.Designator))}");
+        }
+        bool gateGiven = false;
+        if (_options.Gate is { } gate)
+        {
+            var stand = _setup.ParkingSpots.FirstOrDefault(p => SameDesignator(p.Name, gate));
+            if (stand is not null)
+            {
+                _setup.ParkingName = stand.Name;
+                gateGiven = true;
+            }
+            else
+            {
+                Console.WriteLine($"Stand/gate '{gate}' not found at {airport.Ident} ({_setup.ParkingSpots.Count} known): " +
+                    string.Join(" ", _setup.ParkingSpots.Take(40).Select(p => p.Name)));
+            }
+        }
+        string? start = gateGiven && !_options.Given("--start") ? "parking" : _options.Given("--start") || automation ? _options.Start : last.Start;
         _setup.Start = start switch
         {
             "approach" => StartKind.Approach,
@@ -192,6 +229,10 @@ public sealed partial class WingSimGame
         _weatherFrom = _setup.Weather;
     }
 
+    /// <summary>Runway designators and stand names compared as pilots say them: case and leading zeros ignored ("9" = "09").</summary>
+    private static bool SameDesignator(string a, string b) =>
+        string.Equals(a.Trim().TrimStart('0'), b.Trim().TrimStart('0'), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Remembers the set-up for the next launch.</summary>
     private void StoreLastFlight()
     {
@@ -214,45 +255,135 @@ public sealed partial class WingSimGame
     // ---- World -------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The airport catalogue the menus search. Workstream W3's OurAirports database (<c>Airports/Database</c>)
-    /// plugs in here; until it lands the synthetic test field is the only airport.
+    /// The airport catalogue the menus search: W3's OurAirports database (every airport in the world, runways and
+    /// stands from the same layouts the world is built from). Without it (offline on the very first run, before the
+    /// database could be downloaded) the synthetic test field is the only airport.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859",
-        Justification = "The catalogue is an extension point: W3's database implementation replaces the stub here.")]
-    private static IAirportCatalog OpenAirportCatalog() => new SyntheticAirportCatalog();
+    private IAirportCatalog OpenAirportCatalog()
+    {
+        _airportServices = AirportServices.Open(_options, msg => Console.WriteLine(msg));
+        if (_airportServices is { } services)
+            return services.Catalog;
+        Console.WriteLine("No airport database: the synthetic test field is the only airport.");
+        return new SyntheticAirportCatalog();
+    }
 
     /// <summary>
-    /// Builds the world of an airport (W1's <see cref="GameWorld"/>: streamed real terrain or the flat airfield)
-    /// and its renderers, replacing the previous one. The terrain preload runs on the calling thread; the GPU part
-    /// on the main thread (inline when called from it).
+    /// Builds the world of an airport (<see cref="GameWorld"/>: W3's airports on W1's streamed real terrain or the
+    /// flat airfield) and its renderers, replacing the previous one. The airport and terrain load on the calling
+    /// thread; the GPU part on the main thread (inline when called from it).
     /// </summary>
     private void BuildWorld(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runways)
+    {
+        var world = CreateWorld(airport, runways);
+        _mainThread.Run(() => InstallWorld(world, airport));
+    }
+
+    private GameWorld CreateWorld(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runways)
     {
         var preload = new List<GeodeticPosition>();
         if (_options.Position is { } at)
             preload.Add(GeodeticPosition.FromDegrees(at.LatDeg, at.LonDeg, 0));
-        var world = GameWorld.Create(_options, airport, runways, preload, msg => Console.WriteLine(msg));
-        _mainThread.Run(() => InstallWorld(world, airport));
+        return GameWorld.Create(_options, _airportServices, airport, runways, preload, msg => Console.WriteLine(msg));
+    }
+
+    /// <summary>
+    /// Setup menu: builds the world of a newly picked airport on a worker thread, so the menu stays live while
+    /// its layout (OSM download on a first visit) and terrain load; installed by <see cref="PollWorldTask"/>.
+    /// </summary>
+    private void BuildWorldInBackground(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runways)
+    {
+        if (_worldTask is not null && _worldTaskAirport is { } pending && string.Equals(pending.Ident, airport.Ident, StringComparison.OrdinalIgnoreCase))
+            return;
+        var previous = _worldTask;
+        _worldTaskAirport = airport;
+        _worldTask = Task.Run(() =>
+        {
+            // One build at a time: a superseded one finishes first and is dropped by PollWorldTask.
+            if (previous is not null)
+            {
+                try
+                {
+                    previous.Wait();
+                }
+                catch (AggregateException)
+                {
+                    // reported by PollWorldTask
+                }
+                if (previous.IsCompletedSuccessfully)
+                    previous.Result.Dispose();
+            }
+            return CreateWorld(airport, runways);
+        });
+    }
+
+    /// <summary>
+    /// Installs a world built in the background (main thread); a stale one (the airport changed again) is dropped.
+    /// <paramref name="starting"/>: a flight is starting (loading screen) and takes the world if it is its airport.
+    /// </summary>
+    private void PollWorldTask(bool starting = false)
+    {
+        if (_worldTask is not { IsCompleted: true } done)
+            return;
+        var airport = _worldTaskAirport!;
+        _worldTask = null;
+        _worldTaskAirport = null;
+        if (done.IsFaulted)
+        {
+            Console.WriteLine($"Airport {airport.Ident} could not be built: {done.Exception?.GetBaseException()}");
+            _aircraftError = done.Exception?.GetBaseException().Message;
+            return;
+        }
+        var world = done.Result;
+        if (!(starting || _mode == Mode.Setup) || !string.Equals(_setup.Airport.Ident, airport.Ident, StringComparison.OrdinalIgnoreCase))
+        {
+            world.Dispose();
+            return;
+        }
+        InstallWorld(world, airport);
+        if (_mode == Mode.Setup && _aircraft is not null)
+            PlaceForPreview(_aircraft, _gameWorld);
+        _frame.InvalidateHistory();
+    }
+
+    /// <summary>
+    /// A flight is starting (worker thread): waits for a world still being built in the background and installs it
+    /// when it is the flight's airport (else it is dropped and the flight builds its own).
+    /// </summary>
+    private void DrainWorldTask()
+    {
+        var task = _worldTask;
+        if (task is null)
+            return;
+        try
+        {
+            task.Wait();
+        }
+        catch (AggregateException)
+        {
+            // PollWorldTask reports it
+        }
+        _mainThread.Run(() => PollWorldTask(starting: true));
     }
 
     private void InstallWorld(GameWorld world, AirportInfo airport)
     {
         var space = new RenderSpace(world.Layout.Frame);
-        var layout = world.Layout;
-        var planOrigin = space.ToRender(layout.Frame.OriginEcef);
         Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
         world.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, space);
         if (world.Globe is { } globe)
             globe.Profiler = _frame.Profiler;
-        var pavement = new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture, layout, planOrigin);
-        var lights = new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"), layout,
-            AirportLightingGenerator.Generate(layout), planOrigin);
+        _pavement ??= new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture);
+        _airportLights ??= new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"));
+        var scenery = new AirportScenery(GraphicsDevice, space, _pavement, _airportLights, _modelRenderer);
+        world.Airports.Attach(scenery, world.SetTerrainAirport);
         DisposeWorld();
         _gameWorld = world;
         _space = space;
-        _pavement = pavement;
-        _airportLights = lights;
+        _scenery = scenery;
         _worldAirport = airport;
+        if (_aircraft is not null)
+            _aircraft.FlightModel.Ground = world.Ground; // never left on the disposed world's ground
         if (_clouds is not null)
             _clouds.GroundAltitude = (float)world.FieldElevation;
         _cloudKey = "";
@@ -263,11 +394,9 @@ public sealed partial class WingSimGame
 
     private void DisposeWorld()
     {
+        _scenery?.Dispose();
+        _scenery = null;
         _gameWorld?.Dispose();
-        _pavement?.Dispose();
-        _airportLights?.Dispose();
-        _pavement = null;
-        _airportLights = null;
     }
 
     /// <summary>Re-anchors the render frame near the aircraft (W1, GameWorld) and moves what is placed in render space.</summary>
@@ -275,11 +404,7 @@ public sealed partial class WingSimGame
     {
         if (_aircraft is null || _gameWorld.UpdateAnchor(_space, _aircraft.State.PositionEcef) is not { } shift)
             return;
-        var planOrigin = _space.ToRender(_gameWorld.Layout.Frame.OriginEcef);
-        if (_pavement is not null)
-            _pavement.PlanOrigin = planOrigin;
-        if (_airportLights is not null)
-            _airportLights.PlanOrigin = planOrigin;
+        _scenery?.Replace(); // every airport's plan → render matrix
         if (_clouds is not null)
             _clouds.WeatherOrigin -= new Vec3d(shift.X, 0, shift.Z); // the cloud field stays on the ground
         _frame.InvalidateHistory();
@@ -390,22 +515,39 @@ public sealed partial class WingSimGame
             orbit.Orbit.Pitch = MathHelper.ToRadians(o.PitchDeg);
             orbit.Orbit.Distance = o.Distance;
         }
+        var targetOffset = Vec3d.Zero;
+        if (_options.ViewAirport && _aircraft is not null) // W3: orbit the airport's reference point (overview screenshots)
+            targetOffset = _space.ToRender(_gameWorld.Layout.Frame.OriginEcef) - _space.ToRender(_aircraft.State.PositionEcef);
         if (_options.Target is { } target)
-            orbit.TargetOffset = new Vec3d(target.X, target.Y, target.Z);
+            targetOffset += new Vec3d(target.X, target.Y, target.Z);
+        orbit.TargetOffset = targetOffset;
         _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), new CockpitCamera(geometry.CockpitEye), orbit];
         _camera = Math.Max(0, Array.FindIndex(_cameras, c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)));
     }
 
     // ---- Starts ----------------------------------------------------------------------------------------------------
 
-    /// <summary>Where the aircraft stands in the flight-setup preview: the stand, or 120 m down the runway.</summary>
+    /// <summary>
+    /// Where the aircraft stands in the flight-setup preview: the stand, or lined up on the runway. Resolved on the
+    /// loaded layout when the world is the set-up's airport (else on the catalog's data while it builds).
+    /// </summary>
     private (GeodeticPosition Position, double Heading) PreviewPosition()
     {
+        bool loaded = WorldMatches(_setup.Airport);
         if (_setup.Start == StartKind.Parking && _setup.Parking is { } stand)
-            return (stand.Position, stand.Heading);
-        var r = _setup.Runway!;
-        return (Offset(r.Threshold, r.Heading, 120, 0), r.Heading);
+            return loaded ? StandPosition(stand) : (stand.Position, stand.Heading);
+        if (_setup.Runway is not { } r)
+            return (_setup.Airport.Reference, 0);
+        if (!loaded)
+            return (Offset(r.Threshold, r.Heading, 60, r.Threshold.Height), r.Heading);
+        var airports = _gameWorld.Airports;
+        airports.SelectRunway(r.Designator, r.Heading);
+        return (airports.TakeoffPosition(), airports.StartHeading);
     }
+
+    /// <summary>A catalog stand on the loaded layout (by name, else the nearest OSM stand; synthesised stands as listed).</summary>
+    private (GeodeticPosition Position, double Heading) StandPosition(ParkingInfo stand) =>
+        _gameWorld.Airports.FindStand(stand.Name, stand.Position) ?? (stand.Position, stand.Heading);
 
     /// <summary>Puts an aircraft on the ground for the flight-setup preview (short settle, parking brake set).</summary>
     private void PlaceForPreview(AircraftEntity aircraft, GameWorld world)
@@ -433,8 +575,11 @@ public sealed partial class WingSimGame
     {
         aircraft.FlightModel.Ground = _gameWorld.Ground;
         var v = aircraft.Instance.Variables;
-        var runway = setup.Runway!;
-        var threshold = runway.Threshold with { Height = _gameWorld.FieldElevation };
+        var runway = setup.Runway ?? throw new InvalidOperationException($"{setup.Airport.Ident} has no runway to start from.");
+        // The runway direction on the loaded layout (W3): its threshold, heading and surface profile.
+        var airports = _gameWorld.Airports;
+        airports.SelectRunway(runway.Designator, runway.Heading);
+        double heading = airports.StartHeading;
         var conditions = aircraft.Package.Manifest.StartConditions;
         ApplyStartState(aircraft, setup.Start);
         ApplyLoad(aircraft);
@@ -442,13 +587,13 @@ public sealed partial class WingSimGame
         {
             case StartKind.Approach:
             {
-                // On the final approach (10 NM, 3° by default) with the package's approach set-up (flaps, gear
-                // down) at its approach speed — trimmed hands-off.
+                // On the final approach (10 NM, 3° by default, crossing the threshold at 50 ft) with the package's
+                // approach set-up (flaps, gear down) at its approach speed — trimmed hands-off.
                 var a = conditions?.Approach ?? new ApproachStart();
                 double distance = (_options.Automation ? a.DistanceNm : setup.ApproachDistanceNm) * Units.NauticalMilesToMeters;
                 double gamma = (setup.GlidePathDeg ?? runway.GlideSlopeDeg ?? a.GlidePathDeg) * Math.PI / 180;
-                var p = Offset(threshold, runway.Heading, -distance, gamma * distance + _gameWorld.FieldElevation);
-                Report(aircraft.PlaceInAir(p, runway.Heading, TrimSpeed.Kcas(a.Kcas), -gamma, gearDown: true));
+                var p = airports.OnCentreline(-distance, ThresholdCrossingHeight + Math.Tan(gamma) * distance);
+                Report(aircraft.PlaceInAir(p, heading, TrimSpeed.Kcas(a.Kcas), -gamma, gearDown: true));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Approach);
                 break;
             }
@@ -457,20 +602,22 @@ public sealed partial class WingSimGame
                 var c = conditions?.Cruise ?? new CruiseStart();
                 var speed = c.Mach is { } mach ? TrimSpeed.FromMach(mach) : c.Kcas is { } kcas ? TrimSpeed.Kcas(kcas) : TrimSpeed.FromMach(0.78);
                 double altitudeFt = setup.CruiseAltitudeFt ?? c.AltitudeFt;
-                Report(aircraft.PlaceInAir(threshold with { Height = altitudeFt * Units.FeetToMeters }, runway.Heading, speed));
+                Report(aircraft.PlaceInAir(airports.ThresholdPosition() with { Height = altitudeFt * Units.FeetToMeters }, heading, speed));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Cruise);
                 break;
             }
             case StartKind.Parking when setup.Parking is { } stand:
             {
-                aircraft.PlaceOnGround(NoseAt(aircraft, stand.Position, stand.Heading), stand.Heading);
+                var (position, standHeading) = StandPosition(stand);
+                aircraft.PlaceOnGround(NoseAt(aircraft, position, standHeading), standHeading);
                 if (v.TryResolve("controls.parking_brake", out var parking))
                     v[parking] = 1;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Parked);
                 break;
             }
             default:
-                aircraft.PlaceOnGround(Offset(threshold, runway.Heading, 120, 0), runway.Heading);
+                // Lined up 60 m from the runway end (a displaced threshold's pavement is available for take-off).
+                aircraft.PlaceOnGround(airports.TakeoffPosition(), heading);
                 if (v.TryResolve("controls.parking_brake", out var brake))
                     v[brake] = 1;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
@@ -478,6 +625,9 @@ public sealed partial class WingSimGame
         }
         ApplyStartState(aircraft, setup.Start);
     }
+
+    /// <summary>Threshold crossing height of the approach start, m (ICAO: 50 ft).</summary>
+    private const double ThresholdCrossingHeight = 15;
 
     /// <summary>CG position that puts this aircraft's nose 2 m short of a stand's stop point.</summary>
     private static GeodeticPosition NoseAt(AircraftEntity aircraft, GeodeticPosition stop, double heading)
@@ -696,7 +846,6 @@ public sealed partial class WingSimGame
         _modeBeforeLoading = _mode;
         _progress.Error = null;
         _progress.Report("Preparing flight", 0);
-        bool airportChanged = !WorldMatches(_setup.Airport);
         string id = _setup.AircraftId;
         var current = _loaded;
         bool reuse = current is not null && current.Entity.Package.Id == id;
@@ -710,7 +859,12 @@ public sealed partial class WingSimGame
         var setup = _setup;
         _flyTask = Task.Run(() =>
         {
-            if (airportChanged)
+            if (_worldTask is not null)
+            {
+                _progress.Report("Building airport " + setup.Airport.Ident, 0.02);
+                DrainWorldTask();
+            }
+            if (!WorldMatches(setup.Airport))
             {
                 _progress.Report("Building airport " + setup.Airport.Ident, 0.02);
                 BuildWorld(setup.Airport, setup.Runways);

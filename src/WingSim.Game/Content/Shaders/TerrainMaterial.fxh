@@ -21,7 +21,7 @@ struct TerrainMaterialInput
     float4 World;         // world-anchored pattern coordinates (Mercator m, x east, y south): detail xy, macro zw
     float PixelSize;      // pixel footprint on the ground, m
     float Height;         // approximate height of the point above the ellipsoid, m
-    float3 AirportMap;    // signed distances (m): pavement edge, airport grounds, runway strip
+    float4 AirportMap;    // signed distances (m): pavement edge, airport grounds, runway strip, unpaved runway
 };
 
 struct TerrainSurface
@@ -74,6 +74,11 @@ TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput m, NoTile t)
     float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * Noise4(p / 2.0).y, max(edge, 0.0));
     cover.Weights = lerp(cover.Weights, float2(0.2, 1.0), verge);
     cover.Albedo = lerp(cover.Albedo, Palette(7.0), verge * 0.6);
+
+    // Unpaved runways (W3): the paler tone of dry, closely mown grass (gravel and dirt strips too: Terrain.fx
+    // is at the ps_3_0 constant limit, so this uses only existing literals; Ground.fx tells them apart).
+    float onUnpaved = saturate(-m.AirportMap.w);
+    cover.Albedo = lerp(cover.Albedo, Palette(6.0), onUnpaved * 0.6);
 
     // Photoscan detail near the camera (stochastic tiling), as ratios to the textures' mean colour.
     float near = (1.0 - smoothstep(100.0, 250.0, m.Distance)) * (1.0 - cover.Canopy) * (1.0 - max(rocky, snow)) * (1.0 - wet);

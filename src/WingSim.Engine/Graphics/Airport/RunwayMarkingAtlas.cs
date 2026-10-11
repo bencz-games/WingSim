@@ -78,15 +78,13 @@ public static class RunwayMarkingAtlas
     }
 
     /// <summary>
-    /// The atlas with a box-filtered mip chain: averaging the encoded (clamped, linear) distance keeps the
-    /// far-field coverage right where single samples of mip 0 would alias.
+    /// The atlas and its box-filtered mip chain, on the CPU (worker thread): averaging the encoded (clamped,
+    /// linear) distance keeps the far-field coverage right where single samples of mip 0 would alias.
     /// </summary>
-    public static Texture2D Create(GraphicsDevice device, AirportLayout layout)
+    public static List<(int Width, int Height, byte[] Data)> BuildMips(AirportLayout layout)
     {
         var data = Build(layout, out int width, out int height);
-        var texture = new Texture2D(device, width, height, true, SurfaceFormat.Color);
-        texture.SetData(0, null, data, 0, data.Length);
-        int level = 0;
+        var levels = new List<(int, int, byte[])> { (width, height, data) };
         while (width > 1 || height > 1)
         {
             int w2 = Math.Max(1, width / 2), h2 = Math.Max(1, height / 2);
@@ -108,8 +106,17 @@ public static class RunwayMarkingAtlas
             data = next;
             width = w2;
             height = h2;
-            texture.SetData(++level, null, data, 0, data.Length);
+            levels.Add((width, height, data));
         }
+        return levels;
+    }
+
+    /// <summary>Uploads a mip chain built by <see cref="BuildMips"/> (main thread).</summary>
+    public static Texture2D Upload(GraphicsDevice device, List<(int Width, int Height, byte[] Data)> levels)
+    {
+        var texture = new Texture2D(device, levels[0].Width, levels[0].Height, true, SurfaceFormat.Color);
+        for (int level = 0; level < levels.Count && level < texture.LevelCount; level++)
+            texture.SetData(level, null, levels[level].Data, 0, levels[level].Data.Length);
         return texture;
     }
 }

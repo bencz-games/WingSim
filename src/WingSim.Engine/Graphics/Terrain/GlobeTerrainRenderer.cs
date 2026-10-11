@@ -56,19 +56,19 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly RenderSpace _space;
     private readonly IndexBuffer _indices;
     private readonly Texture2D _noise, _palette;
-    private readonly Texture2D? _airportMap;
+    private readonly Texture2D _noAirportMap;
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCamera, _morphRange, _patternOrigin, _patternExtent,
-        _mapCorner, _runwayAxis, _cameraAltitude;
+        _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _cameraAltitude;
     private readonly TerrainLod _lod = new();
     private readonly TerrainFrustum _frustum = new();
     private readonly List<TerrainGpuTile> _selected = [];
     private readonly (Vec3d Centre, double Radius, Vec3d Horizon)[] _roots;
     private readonly int _rootColumns;
 
-    // Airport ground map (synthetic layout until W3): plan placement, refreshed each frame from ECEF.
-    private readonly AirportLayout? _layout;
-    private readonly AirportGroundMap? _map;
+    // Ground map of the nearest fully loaded airport (W3): grounds, verges, strips, unpaved runways, and
+    // the pavement mask under which the terrain is dropped.
+    private AirportGpu? _airport;
 
     private Vec3d _cameraEcef, _cameraScaled, _cameraRender;
     private readonly (Vec3d Position, double Reach)[] _lightReach = new (Vec3d, double)[Lights.LocalLightBudget.MaxLights];
@@ -98,9 +98,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
     /// <param name="loadTexture">Loads a texture by name relative to Content/Textures/Ground.</param>
     /// <param name="tiles">The shared tile cache (also used by the physics).</param>
     /// <param name="space">Render space (its anchor may move).</param>
-    /// <param name="layout">The aerodrome whose grounds the material mows (null = none).</param>
     public GlobeTerrainRenderer(GraphicsDevice device, Effect terrainEffect, Func<string, Texture2D> loadTexture,
-        TerrainTileCache tiles, RenderSpace space, AirportLayout? layout)
+        TerrainTileCache tiles, RenderSpace space)
     {
         ArgumentNullException.ThrowIfNull(terrainEffect);
         ArgumentNullException.ThrowIfNull(tiles);
@@ -108,7 +107,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _effect = terrainEffect;
         _tiles = tiles;
         _space = space;
-        _layout = layout;
         _meshes = new TerrainMeshCache(device, tiles);
         _uniforms = new SceneUniforms(terrainEffect);
         _shaded = terrainEffect.Techniques["GlobeTerrain"];
@@ -120,7 +118,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _morphRange = p["MorphRange"];
         _patternOrigin = p["PatternOrigin"];
         _patternExtent = p["PatternExtent"];
-        _mapCorner = p["AirportMapCorner"];
+        _mapPlacement = p["AirportMapPlacement"];
+        _mapAxes = p["AirportMapAxes"];
+        _mapTexture = p["AirportMapTexture"];
         _runwayAxis = p["RunwayAxis"];
         _cameraAltitude = p["TerrainCameraAltitude"];
         _localLightCount = p["LocalLightCount"];
@@ -144,22 +144,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 
-        if (layout is not null)
-        {
-            _map = AirportGroundMap.Build(layout);
-            _airportMap = new Texture2D(device, AirportGroundMap.Size, AirportGroundMap.Size, false, SurfaceFormat.Color);
-            _airportMap.SetData(_map.Rgba);
-            p["AirportMapTexture"]?.SetValue(_airportMap);
-            p["AirportMapInvSize"]?.SetValue((float)(1 / _map.Extent));
-        }
-        else
-        {
-            // No airport: an all-"far away" map (1×1, distance fields at their maximum).
-            _airportMap = new Texture2D(device, 1, 1, false, SurfaceFormat.Color);
-            _airportMap.SetData([Color.White]);
-            p["AirportMapTexture"]?.SetValue(_airportMap);
-            p["AirportMapInvSize"]?.SetValue(1e-9f);
-        }
+        // No airport: an all-"far away" map (1×1, distance fields at their maximum).
+        _noAirportMap = new Texture2D(device, 1, 1, false, SurfaceFormat.Color);
+        _noAirportMap.SetData([Color.White]);
 
         _indices = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, TerrainPatchLayout.IndexCount, BufferUsage.WriteOnly);
         _indices.SetData(TerrainPatchLayout.BuildIndices());
@@ -192,6 +179,12 @@ public sealed class GlobeTerrainRenderer : IDisposable
 
     /// <summary>False to skip drawing the airport grounds' material (e.g. when the layout is far away).</summary>
     public bool ShowAirportGrounds { get; set; } = true;
+
+    /// <summary>The airport whose ground map shapes the terrain material and masks the terrain under its pavement (null = none).</summary>
+    public AirportGpu? Airport => _airport;
+
+    /// <summary>Sets the airport of the ground map (the nearest fully loaded one; only its map is sampled).</summary>
+    public void SetAirport(AirportGpu? airport) => _airport = airport is { GroundMap: not null } ? airport : null;
 
     /// <summary>
     /// Main thread, once per frame before any terrain pass: streaming housekeeping and the LOD selection for
@@ -481,21 +474,18 @@ public sealed class GlobeTerrainRenderer : IDisposable
 
     private void SetAirportMap(RenderContext ctx)
     {
-        if (_layout is null || _map is null || !ShowAirportGrounds)
+        if (_airport is { GroundMap: { } map } a && ShowAirportGrounds && a.TryMapUniforms(ctx, out var placement, out var axes, out var runway))
         {
-            _mapCorner?.SetValue(new Vector2(-1e9f, -1e9f));
-            _runwayAxis?.SetValue(new Vector4(1e9f, 1e9f, 1, 0));
+            _mapPlacement?.SetValue(placement);
+            _mapAxes?.SetValue(axes);
+            _runwayAxis?.SetValue(runway);
+            _mapTexture?.SetValue(map);
             return;
         }
-        // Plan axes ≈ render axes near the airport; the corner moves with the anchor.
-        var planOrigin = _space.ToRender(_layout.Frame.OriginEcef);
-        var corner = planOrigin + new Vec3d(_map.MinCorner.East, 0, -(_map.MinCorner.North + _map.Extent));
-        var c = ctx.Relative(corner);
-        _mapCorner?.SetValue(new Vector2(c.X, c.Z));
-        var runway = _layout.Runways[0];
-        var threshold = _layout.ThresholdOf(runway);
-        var r = ctx.Relative(planOrigin + new Vec3d(threshold.East, 0, -threshold.North));
-        _runwayAxis?.SetValue(new Vector4(r.X, r.Z, (float)Math.Sin(runway.Runway.Heading), (float)-Math.Cos(runway.Runway.Heading)));
+        _mapPlacement?.SetValue(new Vector4(0, 0, 1e-9f, 0));
+        _mapAxes?.SetValue(new Vector4(1, 0, 0, 1));
+        _runwayAxis?.SetValue(new Vector4(1e9f, 1e9f, 1, 0));
+        _mapTexture?.SetValue(_noAirportMap);
     }
 
     /// <summary>Bounds of a root tile from a 5 × 5 grid of its surface at −500 m and +9 000 m.</summary>
@@ -545,6 +535,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _indices.Dispose();
         _noise.Dispose();
         _palette.Dispose();
-        _airportMap?.Dispose();
+        _noAirportMap.Dispose();
     }
 }
