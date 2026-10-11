@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Surface;
@@ -62,6 +63,86 @@ public sealed record WeatherSnapshot : IWindField
 
     /// <summary>Condition used for any runway without an explicit report.</summary>
     public RunwayConditionReport DefaultRunway { get; init; } = RunwayConditionReport.Dry;
+
+    /// <summary>
+    /// Cloud layers shared with the renderer (null = clear sky). Horizontal positions are east/north metres
+    /// in <see cref="CloudFrame"/>; the time argument of its queries is the simulation time.
+    /// </summary>
+    public CloudLayers? Clouds { get; init; }
+
+    /// <summary>Local tangent plane the cloud field (and the fog patches) are laid out in; null = no clouds.</summary>
+    public LocalTangentFrame? CloudFrame { get; init; }
+
+    /// <summary>Haze, fog, precipitation and surface state (visibility, RVR, wet runway, snow cover).</summary>
+    public AtmosphericMedium Medium { get; init; } = AtmosphericMedium.Clear;
+
+    /// <summary>The scenario this snapshot was built from (null when built directly from models).</summary>
+    public WeatherScenario? Scenario { get; init; }
+
+    /// <summary>
+    /// Standard deviation of the convective vertical gusts at a point, m/s: inside cumuliform cloud σ_w grows
+    /// with the genus (Cu ≈ 1.5, TCu ≈ 3, Cb ≈ 6 m/s; doc 03 §4.7) and the local cloud fraction; below a
+    /// convective base the thermals of the mixed layer give σ_w ≈ 0.6·w* down to a tenth of the base height.
+    /// Zero without clouds or away from convection. Allocation free.
+    /// </summary>
+    public double ConvectiveSigma(in WindQuery query, double time)
+    {
+        if (Clouds is not { } clouds || CloudFrame is not { } frame)
+            return 0;
+        var local = frame.EcefToLocal(query.PositionEcef);
+        double sigma = 0;
+        var layers = clouds.Volumetric;
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var l = layers[i];
+            double peak = l.Type switch
+            {
+                CloudType.Cumulus => 1.5,
+                CloudType.ToweringCumulus => 3.0,
+                CloudType.Cumulonimbus => 6.0,
+                CloudType.Stratocumulus => 0.6,
+                CloudType.Nimbostratus => 0.8,
+                _ => 0,
+            };
+            if (peak <= 0)
+                continue;
+            double alt = query.AltitudeMsl;
+            if (alt > l.TopMsl)
+                continue;
+            double w = clouds.LocalCoverage(i, local.X, local.Y, time);
+            if (alt >= l.BaseMsl)
+            {
+                double hn = (alt - l.BaseMsl) / l.Thickness;
+                sigma = Math.Max(sigma, peak * Math.Sqrt(w) * CloudLayers.Profile(l.Type).Height(hn));
+            }
+            else if (CloudLayers.IsConvective(l.Type))
+            {
+                // Mixed-layer thermals below the base: w* ≈ 2 m/s (Cu) … 3 m/s (Cb), σ_w ≈ 0.6·w*.
+                double groundMsl = alt - query.HeightAboveGround;
+                double zi = Math.Max(l.BaseMsl - groundMsl, 1);
+                double z = query.HeightAboveGround / zi;
+                double wStar = l.Type == CloudType.Cumulus ? 2.0 : 3.0;
+                double shape = MathUtil.SmoothStep(0.0, 0.1, z) * (1 - 0.3 * MathUtil.Clamp01(z));
+                sigma = Math.Max(sigma, 0.6 * wStar * shape * Math.Sqrt(Math.Max(w, l.Coverage)));
+            }
+        }
+        return sigma;
+    }
+
+    /// <summary>
+    /// Meteorological visibility at a point, m: haze, fog and precipitation of <see cref="Medium"/> plus the
+    /// area-mean cloud extinction (inside a cloud layer, Koschmieder on its liquid water).
+    /// </summary>
+    public double VisibilityAt(Vec3d positionEcef, double altitudeMsl, double time = 0)
+    {
+        double sigma = Medium.ExtinctionAt(altitudeMsl);
+        if (Clouds is { } clouds && CloudFrame is { } frame)
+        {
+            var local = frame.EcefToLocal(positionEcef);
+            sigma += clouds.Extinction(local.X, local.Y, altitudeMsl, time);
+        }
+        return WingSim.Environment.Atmosphere.Visibility.VisibilityFromExtinction(sigma);
+    }
 
     /// <summary>Report for a runway, or <see cref="DefaultRunway"/>.</summary>
     public RunwayConditionReport RunwayReport(string runway) =>

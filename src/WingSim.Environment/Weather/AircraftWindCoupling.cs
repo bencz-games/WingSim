@@ -68,24 +68,42 @@ public sealed class AircraftWindCoupling
         var surface = weather.Wind.Surface;
         double gustSigma = surface?.GustSigmaU ?? 0;
         double gustHeight = surface?.ReferenceHeight ?? 10;
-        if (settings.ProbabilityOfExceedanceIndex > 0 || settings.EddyDissipationRate > 0 || gustSigma > 0)
+        double convective = weather.ConvectiveSigma(query, query.Time) * settings.IntensityScale;
+        if (settings.ProbabilityOfExceedanceIndex > 0 || settings.EddyDissipationRate > 0 || gustSigma > 0 || convective > 0)
         {
             double groundMsl = query.AltitudeMsl - query.HeightAboveGround;
             var w20 = weather.Wind.VelocityNed(groundMsl + TwentyFeet, TwentyFeet);
-            Parameters = TurbulenceIntensity.Compute(settings, query.HeightAboveGround, query.AltitudeMsl,
+            var p = TurbulenceIntensity.Compute(settings, query.HeightAboveGround, query.AltitudeMsl,
                 Math.Sqrt(w20.X * w20.X + w20.Y * w20.Y), gustSigma, gustHeight);
+            if (convective > 0)
+            {
+                // Convection adds independent energy: σ in quadrature, vertical strongest (σ_u,v ≈ 0.8 σ_w in cumulus).
+                double cu = 0.8 * convective;
+                p = p with
+                {
+                    SigmaU = Math.Sqrt(p.SigmaU * p.SigmaU + cu * cu),
+                    SigmaV = Math.Sqrt(p.SigmaV * p.SigmaV + cu * cu),
+                    SigmaW = Math.Sqrt(p.SigmaW * p.SigmaW + convective * convective),
+                };
+            }
+            Parameters = p;
         }
         else
         {
             Parameters = default;
         }
 
-        Turbulence.Seed = settings.Seed;
-        Turbulence.Step(dt, airVelocity, Parameters, Wingspan, settings.RotationalGusts);
         SmoothWindNed = smooth;
+        if (dt > 0)
+        {
+            // dt = 0 is a probe (trim, derivative extraction): the stochastic and filtered states keep their values
+            // (stepping the Dryden filters with dt = 0 produced NaN).
+            Turbulence.Seed = settings.Seed;
+            Turbulence.Step(dt, airVelocity, Parameters, Wingspan, settings.RotationalGusts);
+            WindShear.Update(smooth, airVelocity, dt);
+        }
         TurbulenceNed = Turbulence.VelocityNed;
         GustRateNed = Turbulence.AngularRateNed;
         TotalWindNed = smooth + TurbulenceNed;
-        WindShear.Update(smooth, airVelocity, dt);
     }
 }

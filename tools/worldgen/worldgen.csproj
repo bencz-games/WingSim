@@ -13,5 +13,8 @@
     <!-- Imagery tiles are JPEG (public-domain stb_image / stb_image_write ports, MIT/PD). -->
     <PackageReference Include="StbImageSharp" />
     <PackageReference Include="StbImageWriteSharp" />
+    <!-- airports/ holds the airport tool, a project of its own (workstream W3). -->
+    <Compile Remove="airports/**" />
+    <None Remove="airports/**" />
   </ItemGroup>
 </Project>

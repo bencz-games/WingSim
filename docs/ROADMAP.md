@@ -23,6 +23,14 @@
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).
+- Clima: um único estado para física e render (`WeatherScenario` → `WeatherSnapshot`), com transições suaves.
+  - METAR real do aviationweather.gov, com decodificador próprio, interpolação entre estações e ventos em
+    altitude.
+  - Umidade como causa de base de Cu (LCL), névoa seca e nevoeiro; visibilidade e RVR coerentes com a física
+    (Koschmieder/Allard).
+  - Meio volumétrico: nevoeiro, chuva, colunas sob Cb, raios crepusculares e feixe dos faróis.
+  - Chuva e neve com rastros, chuva no para-brisa, neve no solo e céu encoberto no IBL.
+  - Todos os gêneros de nuvem; trilhas de Schmidt–Appleman; fumaça de pneu e de partida.
 
 ## Próximas fases
 
@@ -31,7 +39,7 @@
 2. **Nuvens volumétricas:** raymarching com ruído Perlin-Worley 3D e mapa de clima 2D. Perfis por tipo
    (Cu, Sc, St, As, Ns, Cb), cirrus como camada 2D. Iluminação com a tabela do céu, reprojeção temporal
    e ¼ da resolução. O mesmo mapa alimenta a física (turbulência, correntes, visibilidade).
-3. **Clima:** METAR real (NOAA), turbulência Dryden, rajadas, wind shear, chuva, neve e gelo.
+3. **Clima:** TAF como linha do tempo, GRIB, gelo na estrutura, virga, raios em Cb, distorção térmica da exaustão, sombra do CSM no meio volumétrico.
 4. **Estrutura flexível real** (`structure.beam`): viga modal alimentada pelas cargas das faixas,
    substituindo o `WingFlexPlaceholder`.
 5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md). Relevo global feito (W1, §6): Copernicus

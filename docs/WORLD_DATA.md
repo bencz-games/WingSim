@@ -17,7 +17,7 @@ transmitido em **tiles** durante o voo. Nada é feito à mão, salvo refinamento
 | Polígonos de água/costa | osmdata.openstreetmap.de | — | ODbL | máscaras de água prontas |
 | Prédios (complemento) | Microsoft Global ML Building Footprints / Google Open Buildings | — | ODbL / CC-BY 4.0 | áreas sem cobertura no OSM |
 | Aeroportos (lista, pistas) | **OurAirports** | — | domínio público | ICAO, cabeceiras, dimensões, superfície, ILS |
-| Layout de aeroporto (taxiways, pátios, sinalização) | OSM `aeroway=*` + **X-Plane Scenery Gateway** (`apt.dat`) | — | ODbL / GPL | o Gateway tem a sinalização mais detalhada; checar a compatibilidade da licença antes de distribuir |
+| Layout de aeroporto (taxiways, pátios, posições, prédios) | **OSM `aeroway=*`, `building=*`** (Overpass API, por aeroporto) | — | ODbL | **em uso** (W3). O `apt.dat` do X-Plane Scenery Gateway (GPL) **não** é usado: a GPL não combina com a distribuição de dados derivados num simulador de licença própria sem uma análise que ainda não foi feita |
 | Navegação (VOR, NDB, ILS, fixos, aerovias) | FAA NASR/CIFP (EUA), OurAirports navaids | — | domínio público | o resto do mundo com cobertura parcial |
 | Clima real | NOAA aviationweather.gov (METAR/TAF), GFS / ECMWF open data | — | domínio público / CC-BY | vento e temperatura em altitude |
 
@@ -29,7 +29,7 @@ tools/worldgen/          (C#, linha de comando, roda offline)
   ├── imagery/    mosaico Sentinel-2 → tiles de textura (BC7/DXT), por nível de detalhe
   ├── landclass/  WorldCover → mapa de materiais + densidade de vegetação
   ├── vector/     OSM → estradas, rios, costas, prédios (extrusão), luzes urbanas noturnas
-  └── airports/   OurAirports + OSM + apt.dat → aeroportos procedurais (ver item 3)
+  └── airports/   OurAirports + OSM → índice de aeroportos e inspeção de layouts (ver item 6)
 
 data/world/<nível>/<x>/<y>.tile   formato próprio: altura (16 bits) + materiais + vetores + objetos
 ```
@@ -44,7 +44,7 @@ data/world/<nível>/<x>/<y>.tile   formato próprio: altura (16 bits) + materiai
 ## 3. Aeroportos procedurais
 
 1. **Geometria de pista** a partir das cabeceiras do OurAirports (posição exata, elevação, largura e superfície).
-2. **Taxiways e pátios** a partir dos polígonos e linhas `aeroway` do OSM (ou `apt.dat`): triangulação
+2. **Taxiways e pátios** a partir dos polígonos e linhas `aeroway` do OSM: triangulação
    com bordas suavizadas.
 3. **Sinalização** gerada segundo o ICAO Annex 14, a partir do comprimento e largura da pista:
    cabeceira, designador, zona de toque, ponto de visada, eixo. Iluminação: ALS, PAPI, eixo, borda,
@@ -219,10 +219,9 @@ consulta pede o próximo nível; até ele chegar, o nível mais grosso responde;
 ### 6.8 Aeroportos (contrato com a W3)
 
 `Terrain/TerrainContracts.cs` define `ITerrainFlattening` e `IAirportSurfaces` (idêntico ao da W3). O
-aplainamento é aplicado ao carregar cada tile, então malha e física coincidem. Até a W3, o aeródromo
-sintético fica no sítio real de Guarulhos (cabeceira 10L do OurAirports, 074° verdadeiro, 3 700 m), na
-altura média do terreno ao longo da pista, com o terreno aplainado nos *grounds* do aeroporto e uma rampa
-de 450 m até o relevo natural (`LayoutAirportSurfaces`).
+aplainamento é aplicado ao carregar cada tile, então malha e física coincidem. Os aeroportos reais da W3
+(`AirportSet`) fazem o aplainamento e fornecem as superfícies (§7); o aeródromo sintético saiu do jogo
+(`LayoutAirportSurfaces` continua para os testes de terreno).
 
 ### 6.9 Re-ancoragem do referencial de render
 
@@ -262,6 +261,180 @@ do chão plano do R3, que já passava de 3 ms) e ~1 ms do material procedural.
 - Aeroportos: só o aeródromo sintético; a W3 troca por OurAirports + OSM. Longe do aeroporto o pavimento
   fica levemente girado em relação à âncora (sub-pixel).
 - Polos: excesso de vértices em longitude (custo, não erro).
+
+## 7. Aeroportos do mundo inteiro (workstream W3)
+
+Todo aeroporto do OurAirports (72 594 sem os fechados, 44 034 pistas) é voável; o layout vem do OSM
+quando há dados, senão é sintetizado. Nada disso é commitado: tudo é baixado e guardado no diretório
+de dados do usuário (`$WINGSIM_DATA`, senão `~/.local/share/WingSim`, `%LOCALAPPDATA%\WingSim`).
+
+### Dados e licenças
+
+| Dado | Origem | Licença | Onde fica |
+|---|---|---|---|
+| Aeroportos, pistas, navaids, frequências | OurAirports (CSV, ~19 MB, uma vez) | domínio público | `airports/*.csv` → índice `airports/airports.wsad` (**4 MB**, carrega em 90 ms) |
+| Taxiways, pátios, posições, prédios | OSM via Overpass API, sob demanda | ODbL, "© OpenStreetMap contributors"; o cache é base derivada e segue a ODbL | `osm/<ICAO>.json` (0,5–6 MB por aeroporto: SBGR 0,55, KJFK 1,3, EGLL 1,9, SBSP 5,9) |
+| Fixture de teste | extrato de 7 aeroportos do OurAirports | domínio público | `tests/WingSim.Tests/Data/OurAirports` |
+
+Os testes de OSM usam uma resposta Overpass **sintética** (nenhum dado do OSM no repositório).
+
+### Código (`src/WingSim.World/Airports`)
+
+- `Database/`: `CsvReader` (RFC 4180), `AirportDatabaseBuilder` (CSV → índice; ILS a partir das
+  frequências "ILS RWY 10L"; variação magnética dos navaids), `AirportDatabase` (binário GZip: grade
+  espacial 1°×1°, tabelas ICAO/ident/GPS e IATA), `AirportDataStore` (download + cache),
+  `AirportCatalog` (`Search(text)`, `GetRunways(icao)`, `GetParking(icao)`: o formato do
+  `IAirportCatalog` do menu de voo; o adaptador do UI é direto).
+- `Osm/`: `OverpassClient` (consulta por aeroporto: todo `aeroway=*` na caixa + prédios dentro do
+  perímetro do aeródromo ou a até 800 m de uma pista; vários espelhos com repetição, porque os
+  servidores públicos vivem ocupados), `OsmData` (JSON, multipolígonos), `OsmAirportExtractor`.
+- `AirportLayoutFactory`: OurAirports + OSM → `AirportLayout`.
+  - **Pistas**: cabeceiras, rumo verdadeiro, largura, superfície, iluminação, cabeceiras deslocadas
+    (OurAirports, senão os trechos `runway=displaced_threshold` do OSM). As coordenadas do OurAirports
+    às vezes são as cabeceiras e não as extremidades (SBGR 10L: 3 547 m entre elas para 3 700 m
+    publicados); as extremidades vêm da fonte (coordenadas ou eixo do OSM) cujo comprimento bate com
+    o publicado. Resultado: SBGR 10L/28R 3 700 × 45 m, 074°V; EGLL 09L 3 905 m; KJFK 13R 4 423 m.
+  - **Sinalização e luzes** (o OurAirports não tem dados de aproximação): cabeceira com ILS publicado,
+    ou pista iluminada pavimentada ≥ 1 800 × 30 m de aeroporto com voos regulares → precisão (ALSF-2
+    em aeroporto grande ≥ 2 400 m, senão MALSR; TDZ e eixo em aeroporto grande); demais pavimentadas
+    de aeroportos médios/grandes → não-precisão; o resto → visual (Anexo 14, 5.2); PAPI (APAPI abaixo
+    de 1 200 m) nas iluminadas ≥ 800 m; sem luzes nas não iluminadas; sem pintura nas de grama/terra.
+  - **Taxiways do OSM**: faixas ao longo do eixo com curvas arredondadas (raio ≥ 2,5 semi-larguras),
+    filetes em todas as junções (arco tangente às duas bordas entre ramos vizinhos, pista incluída),
+    camadas de profundidade por coloração do grafo de sobreposição (sem z-fighting). Taxiways sobre
+    pátios e `taxilane` viram linhas pintadas; posições de espera do OSM ganham a marcação padrão A e
+    luzes de guarda; luzes de eixo (verde, código verde/amarelo na faixa da pista) e de borda (azul)
+    ficam fora de qualquer pavimento. Sem taxiways no OSM: paralela + conectores + pátio pelo código
+    da pista (separações da Tabela 3-1).
+  - **Pistas que se cruzam**: a mais importante (precisão, depois a mais longa) fica por cima, então
+    a sinalização dela prevalece na interseção (5.2.1.6); luzes elevadas de uma pista sobre outro
+    pavimento viram embutidas.
+  - **Prédios**: `building=*` extrudados (altura de `height`, `building:levels`, ou padrão por tipo:
+    terminal, hangar, torre, residencial…), pontes de embarque; materiais PBR simples por tipo.
+- `PavementGeometry`: a malha triangulada de todas as superfícies (o que é desenhado e o que o trem
+  de pouso toca), com grade espacial para a física.
+- `AirportElevationModel`: perfil longitudinal de cada pista entre as elevações das cabeceiras, abaulamento
+  de 1 %, plano ajustado pelas cabeceiras para o resto, mistura suave (sem degraus).
+- `LoadedAirport`, `AirportSet`, `AirportStreamer`: carregamento por distância em tarefas de fundo
+  (luzes das pistas até 90 km para a visão noturna; layout completo com OSM até 20 km, OSM pré-buscado
+  a 40 km), aplicado na thread principal sem travar o quadro.
+
+### Integração com o relevo global do W1
+
+- `TerrainContracts.cs` (idêntico ao do W1): `ITerrainFlattening.TryFlatten` e
+  `IAirportSurfaces.TryGetSurface`, implementados por `AirportSet` para os aeroportos carregados em
+  detalhe completo (thread-safe: array imutável trocado atomicamente; sem alocação por consulta). Os
+  aeroportos só com luzes (longe) não aplainam nem sustentam o trem.
+- **No globo** (`--terrain real`, padrão; `GameWorld`): o `TerrainTileCache` usa o `AirportSet` como
+  aplainamento ao carregar cada tile; quando um aeroporto completo entra ou sai (`AirportSet.Changed`),
+  `TerrainTileCache.InvalidateRegion` recarrega só os tiles sob a caixa dele (os mais grossos na hora,
+  os finos voltam por streaming; as malhas são refeitas em segundo plano). A física é o `GlobalWorld`
+  do W1 com as superfícies dos aeroportos com precedência. O aeródromo sintético do W1 saiu: o início
+  padrão é a SBGR 10L do banco, no relevo real.
+- **Aplainamento**: a área pavimentada + a faixa preparada das pistas (75 m para cada lado em código
+  3/4, 40 m nas menores, 60 m além das extremidades) toma a altura do aeroporto; depois de uma margem
+  (30 m) um anel (300 m) mistura (smoothstep) com o terreno natural. Margem e anel são por aeroporto
+  (pacotes: Lukla usa 8 m e 60 m para não transformar o penhasco num aterro).
+- **Ids de superfície**: `(int)WingSim.Physics.Contact.SurfaceType` (Asphalt 0, Concrete 1, Grass 2,
+  Dirt 3, Water 4, Gravel 5 — Gravel é novo, com atrito próprio em `SurfaceFriction`).
+- **Geoide**: as elevações do OurAirports (pés MSL) viram elipsoidais pelo EGM2008 do W1
+  (`Egm2008Geoid`, adaptador do `GridGeoid`), o mesmo dos tiles do DEM; `ZeroGeoid` no modo plano.
+- **Mapa do aeroporto no terreno**: o `GlobeTerrainRenderer` (e o terreno plano) recebem o mapa do
+  aeroporto completo mais próximo (`SetAirport`): grama aparada, bordas gastas, faixas, pistas sem
+  pavimento e a máscara que descarta o terreno sob o pavimento, amostrados nos eixos do plano do
+  aeroporto (girados em relação ao referencial de render pela curvatura).
+- **Re-ancoragem do W1** (a cada 20 km): cada aeroporto desenha pela própria matriz plano → render,
+  recalculada no quadro em que a âncora muda (`AirportScenery.Replace`).
+- `--terrain flat` continua: `AirportWorld` (terreno plano na elevação do aeroporto mais próximo,
+  aplainado), com as alturas do aeroporto escritas por vértice na malha polar (sem leitura de textura no
+  vertex shader no MojoShader).
+
+### Perfis de pista e rugosidade
+
+- **Perfil longitudinal**: reta entre as elevações publicadas das cabeceiras, ou um perfil levantado
+  (`RunwayLayout.Profile`, de um pacote) interpolado por cúbica monótona (Fritsch–Carlson: passa pelos
+  pontos, não oscila entre eles, inclinação contínua). Mais abaulamento (1 % padrão) e declividade
+  transversal única por pista. O plano dos pátios/taxiways pode inclinar como as pistas (não fica preso
+  a 2 % em aeródromos íngremes).
+- **Rugosidade** (só a física sente: milímetros a centímetros): perfil aleatório determinístico com o
+  espectro ISO 8608, G(n) = G(n₀)(n/n₀)⁻², n₀ = 0,1 ciclo/m, 24 senoides de 0,4 a 100 m de comprimento de
+  onda, fases fixas por superfície; o nível vem do IRI (International Roughness Index): G(n₀) ≈
+  (IRI/0,78)² × 10⁻⁶ m³ [est]. Típico: pavimento bom 1,5 m/km (RMS ~2 mm), grama 6 (~8 mm), cascalho 8,
+  terra 10; taxiways e pátios 2. Os dois trens principais veem perfis correlacionados, não iguais.
+
+### Pacotes de aeroporto (`data/airports/<ICAO>/airport.json`)
+
+Opcionais: todo aeroporto é lido e desenhado só com os dados abertos; um pacote apenas corrige o que eles
+não dizem, escrito uma vez, como dado (formato em `data/airports/README.md`):
+comprimento, largura, superfície e iluminação de cada pista; perfil levantado; abaulamento, declividade
+transversal e rugosidade; por cabeceira, sinalização, ALS, PAPI, rampa e cabeceira deslocada; elevação
+do aeródromo; uso do OSM; margens do aplainamento. Primeiro pacote: **Lukla (VNLK)**, 527 × 30 m,
+11,7 % em média (9 134 → 9 334 ft), mais suave embaixo e mais íngreme na metade de cima [est], pista
+única de pouso pela 06 e decolagem pela 24, sem luzes. Os pacotes também valem no menu (o catálogo monta o
+layout com eles). `AircraftEntity.PlaceOnGround` inclina a aeronave conforme o declive do chão sob ela
+(arfagem e rolagem medidas ±10 m em volta do CG): nivelada sobre os 12 % de Lukla o trem do nariz batia na
+rampa e quebrava. Capturas `w3-vnlk-runway-06.jpg` (de baixo da cabeceira 06, olhando a rampa até o pátio) e
+`w3-vnlk-runway-side.jpg`.
+
+### Render (`src/WingSim.Engine/Graphics/Airport`)
+
+`AirportScenery` prepara os dados de GPU de cada aeroporto numa tarefa (`AirportCpuData`) e sobe no
+máximo um por quadro; cada aeroporto desenha pela própria matriz plano → render (o plano do aeroporto
+gira em relação à âncora do render pela curvatura: 0,2° a 20 km). `Pavement.fx` e `AirportLights.fx`
+recebem `PlanToRender`; `Ground.fx` amostra o mapa do aeroporto nos eixos do plano e pinta pistas de
+grama/terra (canal A).
+
+### Menus (workstream UI): catálogo e reposicionamento
+
+`AirportCatalog` (`Airports/Database`) implementa o `IAirportCatalog` da UI sobre o banco OurAirports: a busca
+da página Location acha qualquer aeroporto do mundo por ICAO, IATA, nome ou cidade (sem acento: "sao paulo";
+a tabela de dobra é própria porque o runtime usa globalização invariante, em que `string.Normalize` não
+decompõe). Pistas, posições de estacionamento e o diagrama (taxiways e pátios, `GetDiagram`) vêm do **mesmo
+`AirportLayout`** que é desenhado e rodado (OurAirports + OSM em cache, alturas MSL), então a cabeceira ou o
+stand escolhido no menu é onde a aeronave aparece; o jogo ainda resolve a escolha no layout carregado
+(`AirportSession.SelectRunway`/`FindStand`, por designador/nome e, na falta, pelo rumo/posição mais
+próximos). O catálogo nunca acessa a rede: aeroporto sem OSM em cache mostra as taxiways e stands
+sintetizados até o primeiro voo lá baixar o OSM. Pistas: a principal primeiro (pavimentada, precisão, mais
+longa), o que dá a 10L como padrão em SBGR.
+
+O mundo (`GameWorld`) é construído para o aeroporto do setup: ao trocar de aeroporto no menu de setup ele é
+montado numa thread de fundo (layout, OSM, relevo, malhas do aeroporto inicial) e instalado quando pronto; no
+menu de pausa, "Reposition aircraft" para outro aeroporto monta o mundo novo atrás da tela de carregamento
+(LOWI a partir de SBGR: 5,2 s, quadro mais longo 362 ms). Os renderizadores de pavimento e luzes são
+compartilhados entre mundos; cada mundo tem seu `AirportScenery`. Sem o banco (primeira execução offline) o
+catálogo sintético XWSF continua como reserva, e os testes usam-no. Capturas: `w3-ui-*.jpg`
+(`--ui-screenshot setup-location-search --ui-search LOWI`, `setup-location`, `pause-reposition`,
+`reposition-airport --ui-search LOWI`).
+
+### Jogo
+
+`--airport <ICAO|IATA> [--runway 10L] [--gate 301]` (padrão **SBGR 10L**, no relevo real; `--gate` implica `--start parking`; `--terrain flat` para o modo plano); `--start approach` usa a
+final da pista escolhida; `--runway-condition wet|water:5|slush|ice` define a condição do aeroporto
+de partida (vai para `runway.rwycc` e a lâmina d'água do trem); `--osm off` não usa a rede;
+`--view-airport` orbita o ponto de referência (capturas). Ferramenta offline:
+`dotnet run --project tools/worldgen/airports/WingSim.AirportTool -- info|osm|near|build|download`.
+
+### Capturas (docs/screenshots/w3-*.jpg)
+
+No relevo real (W1), `docs/screenshots/w3-globe-*.jpg`: SBGR de dia e na aproximação da 10L com a Serra da
+Cantareira à esquerda, SBGR à noite, LOWI no vale do Inn, SBRJ na Baía de Guanabara e KJFK na Jamaica Bay;
+`w3-flat-sbgr.jpg` mostra o modo `--terrain flat`. As anteriores (`w3-<icao>-day/night.jpg`, terreno plano
+genérico) conferem layout e luzes de SBGR, SBSP, KJFK, EGLL, SBRJ, LOWI e da pista de grama SDRA com cartas e
+imagens: orientação e comprimento das pistas, rede de taxiways, posição dos terminais (SBGR: terminais ao
+norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quarteirões).
+
+### Limitações conhecidas
+
+- O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,
+  o aplainamento e a física já são reais.
+- Ao carregar um aeroporto completo, as malhas de terreno são todas refeitas em segundo plano (a geração
+  do cache muda); refazer só as da região exigiria uma versão por região no `TerrainMeshCache`.
+- No globo, as pistas sem pavimento recebem um só tom (grama seca): o Terrain.fx está no limite de
+  constantes do ps_3_0; o terreno plano distingue grama de cascalho/terra.
+- ILS só é conhecido onde o OurAirports lista frequências; nos demais a regra de plausibilidade pode
+  errar (ex.: SBSP 35L recebe MALSR).
+- Sem marcação de pátio do OSM além das linhas de taxilane/lead-in; sem holofotes de pátio.
+- O cache do OSM não expira (apague `osm/<ICAO>.json` para atualizar).
 
 ## 8. Imagem de satélite, uso do solo, água e luzes noturnas (workstream W2)
 

@@ -42,6 +42,15 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   Subpixel Morphological Antialiasing", 2012), MIT licence — https://github.com/iryoku/smaa; tables in
   `src/WingSim.Engine/Graphics/Post/Smaa/` (see its `CREDITS.md`), shader adapted in
   `src/WingSim.Game/Content/Shaders/PostSmaa.fx`.
+- Airports, runways, navaids and frequencies from **OurAirports** (https://ourairports.com,
+  https://davidmegginson.github.io/ourairports-data/), released into the public domain. Downloaded at run
+  time into the user data directory and compiled into `airports.wsad`; a small extract is the test fixture
+  `tests/WingSim.Tests/Data/OurAirports` (see its `CREDITS.md`).
+- Airport layouts (taxiways, aprons, stands, holding positions, buildings) from **OpenStreetMap**,
+  © OpenStreetMap contributors, available under the Open Database License (ODbL 1.0,
+  https://www.openstreetmap.org/copyright). Fetched per airport through the Overpass API at run time and
+  cached in the user data directory (the cache is a derived database and stays under the ODbL); no OSM
+  data is distributed in this repository.
 - **Inter** typeface (Regular, SemiBold, Bold) by Rasmus Andersson and the Inter Project Authors, SIL Open
   Font License 1.1 — https://github.com/rsms/inter (v4.1); `src/WingSim.Game/Content/Fonts/Inter/` with its
   `LICENSE.txt` and `CREDITS.md`. Rasterised at run time into the UI's signed-distance-field atlas.
@@ -65,6 +74,9 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **EGM2008** geoid (U.S. National Geospatial-Intelligence Agency), public domain, through the ETOPO 2022
   geoid grid. Reference undulations of the geoid tests computed with GeographicLib's GeoidEval
   (C. F. F. Karney, MIT licence; values only, no code).
+- **OurAirports** (public domain) and **OpenStreetMap** (ODbL) airports: see above.
+  The offline/test stub `src/WingSim.World/Airports/SyntheticAirportCatalog.cs` uses SBGR runway
+  10L's OurAirports threshold, heading and length.
 - **OurAirports** (public domain) — SBGR runway 10L threshold, heading and length for the synthetic
   aerodrome's site (`src/WingSim.World/Airports/SyntheticAirportCatalog.cs`).
 - **Sentinel-2 L2A** imagery (workstream W2, §8) — "Contains modified Copernicus Sentinel data 2019–2024",
@@ -88,3 +100,10 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   & Huttenlocher (2012); dark-object haze removal after Chavez (1988) — algorithms only, no code.
 - **StbImageWriteSharp** (Roman Shapiro, MIT; C# port of Sean Barrett's public-domain stb_image_write) — JPEG
   encoding of the imagery tiles in `tools/worldgen` (NuGet package).
+- Live weather (optional, "Real weather (METAR)"): METAR/TAF from the **NOAA Aviation Weather Center**
+  (https://aviationweather.gov/data/api/, US Government work, public domain), fetched at run time and cached
+  locally; recorded sample responses under `tests/WingSim.Tests/Fixtures/Weather` for tests.
+- Winds and temperatures aloft for live weather: **Open-Meteo** pressure-level forecast (https://open-meteo.com,
+  data under CC BY 4.0, attribution shown with the weather; the free API is for non-commercial use — a
+  commercial distribution must use the self-hosted Open-Meteo server or another source). Fetched at run time
+  only, nothing is redistributed; without it a climatological estimate is used.

@@ -105,7 +105,9 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
         ui.Batch.FillRect(metar, UiTheme.Field, 8);
         ui.Batch.StrokeRect(metar, UiTheme.FieldBorder, 8, 1);
         ui.Label(new UiRect(metar.X + 12, metar.Y, 60, metar.H), "METAR", UiTheme.Caption, UiTheme.AccentBright, UiTheme.Strong);
-        ui.LabelFit(new UiRect(metar.X + 70, metar.Y, metar.W - 82, metar.H), _metar, UiTheme.Small + 0.5f, UiTheme.Text, UiTheme.Medium);
+        // Real weather: the report that was decoded and applied, as received; otherwise the scenario written as a METAR.
+        string metarText = setup.Weather.RealWeather && shell.AppliedMetar is { } applied ? applied : _metar;
+        ui.LabelFit(new UiRect(metar.X + 70, metar.Y, metar.W - 82, metar.H), metarText, UiTheme.Small + 0.5f, UiTheme.Text, UiTheme.Medium);
         y = metar.Bottom + 18;
 
         // Editor.

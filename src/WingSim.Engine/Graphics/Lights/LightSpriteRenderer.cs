@@ -69,6 +69,8 @@ public sealed class LightSpriteRenderer : IDisposable
             if (distance < 1e-3f || Vector3.Dot(p, forward) < ctx.NearPlane)
                 continue;
             var t = LightSpriteMath.Transmittance(s.Position, ctx.CameraAltitude, ctx.FogDensity, ctx.FogHeight);
+            if (ctx.Medium is { } medium)
+                t *= MathF.Exp(-(float)medium.WeatherOpticalDepth(ctx.CameraAltitude, ctx.CameraAltitude + s.Position.Y, distance));
             // Pre-exposed illuminance at the eye, lux · PreExposure.
             var e = s.Intensity * t * (exposure / (distance * distance));
             float luminance = 0.2126f * e.X + 0.7152f * e.Y + 0.0722f * e.Z;

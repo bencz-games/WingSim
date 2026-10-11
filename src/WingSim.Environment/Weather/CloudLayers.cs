@@ -31,8 +31,17 @@ public enum CloudType
     /// <summary>Cumulonimbus / towering cumulus: very deep convective cells with an anvil.</summary>
     Cumulonimbus,
 
-    /// <summary>Cirrus / cirrostratus / cirrocumulus: thin ice layer, rendered as a 2D sheet.</summary>
+    /// <summary>Cirrus (fibrous streaks, "mares' tails"): thin ice layer, rendered as a 2D sheet.</summary>
     Cirrus,
+
+    /// <summary>Towering cumulus (TCU, cumulus congestus): deep convective towers without an anvil.</summary>
+    ToweringCumulus,
+
+    /// <summary>Cirrostratus: transparent, nearly uniform ice veil (halo phenomena); a 2D sheet.</summary>
+    Cirrostratus,
+
+    /// <summary>Cirrocumulus: small rippled ice cells (mackerel sky); a 2D sheet.</summary>
+    Cirrocumulus,
 }
 
 /// <summary>
@@ -76,8 +85,19 @@ public readonly record struct CloudTypeProfile(
 public readonly record struct CloudLayer(CloudType Type, int CoverageOktas, double BaseMsl, double TopMsl,
     double WindEast = 0, double WindNorth = 0)
 {
-    /// <summary>Fraction of the sky covered, <c>oktas / 8</c>.</summary>
-    public double Coverage => Math.Clamp(CoverageOktas, 0, 8) / 8.0;
+    /// <summary>Fraction of the sky covered: <see cref="CoverageFraction"/> when set, otherwise <c>oktas / 8</c>.</summary>
+    public double Coverage => CoverageFraction is { } f ? Math.Clamp(f, 0, 1) : Math.Clamp(CoverageOktas, 0, 8) / 8.0;
+
+    /// <summary>
+    /// Continuous cover 0–1 overriding the oktas (weather transitions fade layers in and out smoothly).
+    /// </summary>
+    public double? CoverageFraction { get; init; }
+
+    /// <summary>
+    /// Which offset of the shared weather field this layer samples (<see cref="CloudWeatherMap.LayerOffset"/>);
+    /// null = its index. A stable slot keeps a layer's clouds in place when layers are added below it.
+    /// </summary>
+    public int? FieldSlot { get; init; }
 
     /// <summary>Layer thickness, m.</summary>
     public double Thickness => TopMsl - BaseMsl;
@@ -110,18 +130,29 @@ public sealed class CloudLayers
     /// <exception cref="ArgumentException">More than four volumetric layers, more than one cirrus layer,
     /// a top below its base, or overlapping volumetric layers.</exception>
     public CloudLayers(IEnumerable<CloudLayer> layers, int seed = 1)
+        : this(layers, CloudWeatherMap.ForSeed(seed))
+    {
+    }
+
+    /// <summary>
+    /// Creates the cloud state from <paramref name="layers"/> over an existing weather map. Scenario
+    /// transitions rebuild the layers many times with the same field: sharing the map keeps them cheap and
+    /// lets the renderer keep its weather texture and temporal history.
+    /// </summary>
+    public CloudLayers(IEnumerable<CloudLayer> layers, CloudWeatherMap map)
     {
         ArgumentNullException.ThrowIfNull(layers);
-        Seed = seed;
-        WeatherMap = new CloudWeatherMap(seed);
+        ArgumentNullException.ThrowIfNull(map);
+        Seed = map.Seed;
+        WeatherMap = map;
         var volumetric = new List<CloudLayer>();
         foreach (var layer in layers)
         {
             if (!(layer.TopMsl > layer.BaseMsl))
                 throw new ArgumentException($"Cloud layer top ({layer.TopMsl} m) must be above its base ({layer.BaseMsl} m).", nameof(layers));
-            if (layer.CoverageOktas <= 0)
+            if (layer.Coverage <= 0)
                 continue;
-            if (layer.Type == CloudType.Cirrus)
+            if (IsSheet(layer.Type))
             {
                 if (Cirrus is not null)
                     throw new ArgumentException("Only one cirrus layer is supported.", nameof(layers));
@@ -173,7 +204,7 @@ public sealed class CloudLayers
 
     /// <summary>
     /// Parses <c>type:coverage:base:top[,...]</c> with altitudes in metres MSL, e.g.
-    /// <c>cu:4:1500:2500,ac:sct:4500:5000,ci:2:9000:9500</c>. Types: cu, sc, st, ac, as, ns, cb (tcu), ci (cs, cc).
+    /// <c>cu:4:1500:2500,ac:sct:4500:5000,ci:2:9000:9500</c>. Types: cu, tcu, sc, st, ac, as, ns, cb, ci, cs, cc.
     /// Coverage: oktas 0–8 or FEW/SCT/BKN/OVC (2/4/6/8 oktas).
     /// </summary>
     public static CloudLayers Parse(string spec, int seed = 1)
@@ -193,8 +224,11 @@ public sealed class CloudLayers
                 "AC" => CloudType.Altocumulus,
                 "AS" => CloudType.Altostratus,
                 "NS" => CloudType.Nimbostratus,
-                "CB" or "TCU" => CloudType.Cumulonimbus,
-                "CI" or "CS" or "CC" => CloudType.Cirrus,
+                "CB" => CloudType.Cumulonimbus,
+                "TCU" => CloudType.ToweringCumulus,
+                "CI" => CloudType.Cirrus,
+                "CS" => CloudType.Cirrostratus,
+                "CC" => CloudType.Cirrocumulus,
                 _ => throw new FormatException($"Unknown cloud type '{f[0]}'."),
             };
             int oktas = f[1].ToUpperInvariant() switch
@@ -228,10 +262,22 @@ public sealed class CloudLayers
         CloudType.Altostratus => new CloudTypeProfile(0.00, 0.15, 0.75, 1.00, 0.020, 6e-6, 12_000, 0.0, 0.30, 0.20, 0.0, 16_000),
         CloudType.Nimbostratus => new CloudTypeProfile(0.00, 0.10, 0.85, 1.00, 0.060, 9e-6, 15_000, 0.0, 0.20, 0.15, 0.0, 16_000),
         CloudType.Cumulonimbus => new CloudTypeProfile(0.00, 0.05, 0.70, 1.00, 0.100, 10e-6, 12_000, 1.0, 1.00, 0.35, 1.0, 22_000),
+        // TCu: Cu congestus, deep towers that bulge and lean; no anvil, harder edges than Cb.
+        CloudType.ToweringCumulus => new CloudTypeProfile(0.00, 0.06, 0.55, 1.00, 0.085, 9e-6, 7_000, 1.0, 0.95, 0.45, 0.0, 9_000),
         // Cirrus: σmax is the layer-mean extinction for a mid optical depth (τ ≈ 0.5 over ~1 km).
         CloudType.Cirrus => new CloudTypeProfile(0.00, 0.20, 0.80, 1.00, 0.0005, 30e-6, 8_000, 0.0, 0.60, 0.0, 0.0, 20_000),
+        // Cirrostratus: thin uniform veil (τ ≈ 0.1–0.3), the sun stays sharp behind it.
+        CloudType.Cirrostratus => new CloudTypeProfile(0.00, 0.20, 0.80, 1.00, 0.0003, 30e-6, 20_000, 0.0, 0.25, 0.0, 0.0, 30_000),
+        // Cirrocumulus: small ice cells (≈ 100–300 m), a little denser than a cirrus veil.
+        CloudType.Cirrocumulus => new CloudTypeProfile(0.00, 0.20, 0.80, 1.00, 0.0006, 20e-6, 4_000, 0.8, 0.60, 0.0, 0.0, 2_500),
         _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
+
+    /// <summary>True for the ice genera drawn as a 2D sheet (Ci, Cs, Cc).</summary>
+    public static bool IsSheet(CloudType type) => type is CloudType.Cirrus or CloudType.Cirrostratus or CloudType.Cirrocumulus;
+
+    /// <summary>True for the convective genera (cells, towers; turbulence and showers below them).</summary>
+    public static bool IsConvective(CloudType type) => type is CloudType.Cumulus or CloudType.ToweringCumulus or CloudType.Cumulonimbus;
 
     /// <summary>Median of the weather field of volumetric layer <paramref name="layer"/> (renderer input).</summary>
     public double FieldMedian(int layer) => _median[layer];
@@ -249,7 +295,7 @@ public sealed class CloudLayers
         var l = _volumetric[layer];
         var p = Profile(l.Type);
         double field = WeatherMap.Field(p.Cellularity, (east - l.WindEast * time) / WeatherTileSize(p),
-            (north - l.WindNorth * time) / WeatherTileSize(p), layer);
+            (north - l.WindNorth * time) / WeatherTileSize(p), l.FieldSlot ?? layer);
         return MathUtil.Clamp01(l.Coverage + (field - _median[layer]) * _gain[layer]);
     }
 
@@ -278,7 +324,7 @@ public sealed class CloudLayers
         }
         if (Cirrus is { } ci && altitudeMsl >= ci.BaseMsl && altitudeMsl <= ci.TopMsl)
         {
-            var p = Profile(CloudType.Cirrus);
+            var p = Profile(ci.Type);
             return p.SigmaMax * ci.Coverage * p.Height((altitudeMsl - ci.BaseMsl) / ci.Thickness);
         }
         return 0;
@@ -312,7 +358,7 @@ public sealed class CloudLayers
         foreach (var l in _volumetric)
             if (altitudeMsl >= l.BaseMsl && altitudeMsl <= l.TopMsl)
                 return Profile(l.Type).SigmaMax;
-        return Profile(CloudType.Cirrus).SigmaMax;
+        return Profile(Cirrus?.Type ?? CloudType.Cirrus).SigmaMax;
     }
 
     private double EffectiveRadiusAt(double altitudeMsl)
@@ -320,7 +366,7 @@ public sealed class CloudLayers
         foreach (var l in _volumetric)
             if (altitudeMsl >= l.BaseMsl && altitudeMsl <= l.TopMsl)
                 return Profile(l.Type).EffectiveRadius;
-        return Profile(CloudType.Cirrus).EffectiveRadius;
+        return Profile(Cirrus?.Type ?? CloudType.Cirrus).EffectiveRadius;
     }
 }
 
@@ -349,6 +395,33 @@ public sealed class CloudWeatherMap
     private readonly byte[] _rgba = new byte[Size * Size * 4];
     private readonly double[][] _sortedByCellularity;
     private static readonly double[] CellularityKeys = [0.0, 0.55, 0.85, 1.0];
+
+    private static readonly Lock CacheGate = new();
+    private static readonly List<CloudWeatherMap> Cache = [];
+
+    /// <summary>
+    /// The field for <paramref name="seed"/>, generated once and shared (a small cache of the most recent
+    /// seeds): maps are immutable, and generating one takes tens of milliseconds.
+    /// </summary>
+    public static CloudWeatherMap ForSeed(int seed)
+    {
+        lock (CacheGate)
+        {
+            foreach (var map in Cache)
+            {
+                if (map.Seed == seed)
+                    return map;
+            }
+        }
+        var created = new CloudWeatherMap(seed);
+        lock (CacheGate)
+        {
+            Cache.Add(created);
+            if (Cache.Count > 4)
+                Cache.RemoveAt(0);
+        }
+        return created;
+    }
 
     /// <summary>Generates the field for <paramref name="seed"/>.</summary>
     public CloudWeatherMap(int seed)

@@ -42,6 +42,7 @@ public sealed class EnvironmentLighting : IDisposable
     private Vector3 _builtSun;
     private float _builtHeight = float.NaN;
     private Vector3 _builtGround;
+    private Vector4 _builtOvercast;
 
     public EnvironmentLighting(GraphicsDevice device, Effect iblEffect, FullScreenTriangle triangle, LightingSettings settings)
     {
@@ -81,7 +82,8 @@ public sealed class EnvironmentLighting : IDisposable
         bool dirty = ctx.SkyTableVersion != _tableVersion
                      || Vector3.Dot(ctx.SunDirection, _builtSun) < Math.Cos(_settings.IblSunThreshold)
                      || !(MathF.Abs(height - _builtHeight) <= MathF.Max(1f, 0.1f * _builtHeight))
-                     || Vector3.Distance(ground, _builtGround) > 0.02f * _builtGround.Length() + 1e-9f;
+                     || Vector3.Distance(ground, _builtGround) > 0.02f * _builtGround.Length() + 1e-9f
+                     || MathF.Abs(ctx.Overcast.W - _builtOvercast.W) > 0.02f;
         if (dirty && _settings.ImageBasedLighting && ctx.SkyLutRayleigh is not null && !ctx.SkyTableRayleighData.IsEmpty)
         {
             Rebuild(ctx, height, ctx.SkyTableVersion != _tableVersion);
@@ -89,6 +91,7 @@ public sealed class EnvironmentLighting : IDisposable
             _builtSun = ctx.SunDirection;
             _builtHeight = height;
             _builtGround = ground;
+            _builtOvercast = ctx.Overcast;
         }
 
         float scale = _settings.ImageBasedLighting ? ctx.PreExposure / _buildExposure : 0f;
@@ -119,6 +122,8 @@ public sealed class EnvironmentLighting : IDisposable
         _field.CameraAltitude = ctx.CameraAltitude;
         _field.FogDensity = ctx.FogDensity;
         _field.FogHeight = ctx.FogHeight;
+        _field.Overcast = ctx.Overcast.W;
+        _field.OvercastZenith = new Rgb(ctx.Overcast.X, ctx.Overcast.Y, ctx.Overcast.Z);
         _field.Select = SkyRadianceField.Part.SkyAndHaze;
         _shSky.Project(_field, ShBands);
         _shSky.ConvolveWithClampedCosine();

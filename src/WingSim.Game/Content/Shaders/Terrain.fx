@@ -21,7 +21,7 @@ GROUND_SAMPLER(GrassOrh)
 GROUND_SAMPLER(GrassDirtAlbedo)
 GROUND_SAMPLER(GrassDirtOrh)
 
-// Airport map of the synthetic aerodrome (AirportGroundMap.cs): see Ground.fx.
+// Airport map of the nearest fully loaded airport (AirportGroundMap.cs, workstream W3): see Ground.fx.
 texture AirportMapTexture;
 sampler AirportMapSampler = sampler_state
 {
@@ -29,12 +29,33 @@ sampler AirportMapSampler = sampler_state
     MinFilter = Linear; MagFilter = Linear; MipFilter = None;
     AddressU = Clamp; AddressV = Clamp;
 };
-float2 AirportMapCorner;
-float AirportMapInvSize;
+// Placement in the airport's plan axes (rotated against the render frame by the curvature between them):
+// xy = camera-relative xz of the map centre, z = 1 / map size (m), w = unpaved runway surface (0 grass,
+// 1 gravel/dirt); axes = render xz of the map's +u (plan east) and +v (plan south) axes.
+float4 AirportMapPlacement;
+float4 AirportMapAxes;
 float4 RunwayAxis;
+
+float2 AirportMapUv(float2 relXz)
+{
+    float2 d = relXz - AirportMapPlacement.xy;
+    return float2(dot(d, AirportMapAxes.xy), dot(d, AirportMapAxes.zw)) * AirportMapPlacement.z + 0.5;
+}
 // Sphere (camera-relative centre, radius) outside which no local light (aircraft lamps) is perceptible:
 // pixels beyond it skip the light loop (GlobeTerrainRenderer.PrepareLightReach).
 float4 LocalLightReach;
+
+// ---- Per-frame scalars, packed: ps_3_0 has 224 float4 constant registers and a lone float takes a whole one
+// (this shader sits at the limit). Declared before the material include, which reads WeatherSnowCover.
+//  x  TerrainCameraAltitude: camera height above the ellipsoid, m.
+//  y  TerrainCurvature: curvature drop per squared horizontal distance, 1 / (2 R) with R = 6 371 km, 1/m. A
+//     uniform, not a literal: 0.5 / R = 7.8e-8 reached the GLSL as 0.0 (MojoShader writes six decimals),
+//     which flattened the Earth for the haze and the material height.
+//  z  WeatherSnowCover: lying snow from the weather, 0..1 (AtmosphericMedium.SnowCover).
+float4 TerrainParams;
+#define TerrainCameraAltitude TerrainParams.x
+#define TerrainCurvature TerrainParams.y
+#define WeatherSnowCover TerrainParams.z
 
 #include "GroundCover.fxh"
 #include "TerrainMaterial.fxh"
@@ -45,13 +66,6 @@ float2 MorphRange;         // morph start distance (m), 1 / morph length
 float4 PatternOrigin;      // pattern coordinates of the tile's north-west corner: detail xy, macro zw (wrapped)
 float2 PatternExtent;      // pattern metres across the tile (east, south)
 
-// ---- Per frame (pixel shader) ---------------------------------------------------------------------
-float TerrainCameraAltitude;   // camera height above the ellipsoid, m
-
-// Curvature drop per squared horizontal distance, 1 / (2 R) with R = 6 371 km, 1/m; set once by
-// GlobeTerrainRenderer. A uniform, not a literal: 0.5 / R = 7.8e-8 reached the GLSL as 0.0 (MojoShader writes
-// six decimals), which flattened the Earth for the haze and the material height.
-float TerrainCurvature;
 
 struct GlobeVSIn
 {
@@ -156,7 +170,7 @@ PSOut PS_Globe(GlobeVSOut i)
 
     // Under the pavement (drawn before, it keeps those pixels): drop the terrain fragment. Terrain in front
     // of the pavement (a hill between the camera and the runway) lies elsewhere on the map and still draws.
-    float4 map = tex2Dlod(AirportMapSampler, float4((rel.xz - AirportMapCorner) * AirportMapInvSize, 0, 0));
+    float4 map = tex2Dlod(AirportMapSampler, float4(AirportMapUv(rel.xz), 0, 0));
     float edge = map.r * 40.0 - 8.0;
     clip(edge + 3.0);
 
@@ -170,7 +184,7 @@ PSOut PS_Globe(GlobeVSOut i)
     m.World = i.World;
     m.PixelSize = dist * PixelAngleGround / max(abs(dot(v, ng)), 0.05);
     m.Height = TerrainCameraAltitude + rel.y + dot(rel.xz, rel.xz) * TerrainCurvature;
-    m.AirportMap = float3(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0);
+    m.AirportMap = float4(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0, map.a * 128.0 - 64.0);
 
     // Gradients in uniform control flow, before the material's branches.
     float2 uv = i.World.xy / 3.2;
@@ -273,7 +287,7 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     float dist = length(rel);
     float3 v = rel / -dist;
     float3 ng = normalize(i.NormalWater.xyz);
-    float4 map = tex2Dlod(AirportMapSampler, float4((rel.xz - AirportMapCorner) * AirportMapInvSize, 0, 0));
+    float4 map = tex2Dlod(AirportMapSampler, float4(AirportMapUv(rel.xz), 0, 0));
     float edge = map.r * 40.0 - 8.0;
     clip(edge + 3.0);
 
@@ -287,7 +301,7 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     m.World = i.World;
     m.PixelSize = dist * PixelAngleGround / max(abs(dot(v, ng)), 0.05);
     m.Height = TerrainCameraAltitude + rel.y + dot(rel.xz, rel.xz) * TerrainCurvature;
-    m.AirportMap = float3(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0);
+    m.AirportMap = float4(edge, map.g * 128.0 - 64.0, map.b * 128.0 - 64.0, map.a * 128.0 - 64.0);
 
     // Every implicit-gradient read and derivative in uniform control flow, before the branches.
     float2 uvI = i.LayerUv.xy, uvS = i.LayerUv.zw;
@@ -371,6 +385,9 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     }
     float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * Noise4(i.World.xy / 2.0).y, max(edge, 0.0));
     albedo = lerp(albedo, Palette(7.0), verge * 0.6);
+    // Lying snow from the weather (WeatherSnowCover) on the less steep ground.
+    float snowCover = WeatherSnowCover * saturate((ng.y - 0.6) * 5.0);
+    albedo = lerp(albedo, Palette(10.0), snowCover);
 
     TerrainSurface s;
     s.Albedo = albedo;

@@ -40,6 +40,9 @@ public sealed class FlightSetup
     public IReadOnlyList<RunwayEndInfo> Runways { get; set; } = [];
     public IReadOnlyList<ParkingInfo> ParkingSpots { get; set; } = [];
 
+    /// <summary>Taxiways and aprons of the airport for the diagram (empty when the catalog has none).</summary>
+    public IReadOnlyList<AirportDiagramPath> Diagram { get; set; } = [];
+
     /// <summary>Runway end for runway, approach and cruise starts (approach and cruise fly its heading).</summary>
     public string RunwayDesignator { get; set; } = "";
 
@@ -97,6 +100,7 @@ public sealed class FlightSetup
         Airport = airport ?? throw new ArgumentNullException(nameof(airport));
         Runways = catalog.GetRunways(airport.Ident);
         ParkingSpots = catalog.GetParking(airport.Ident);
+        Diagram = catalog.GetDiagram(airport.Ident);
         if (Runway is not { } r || !string.Equals(r.Designator, RunwayDesignator, StringComparison.OrdinalIgnoreCase))
             RunwayDesignator = Runways.Count > 0 ? Runways[0].Designator : "";
         if (Parking is not { } p || p.Name != ParkingName)

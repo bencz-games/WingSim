@@ -71,6 +71,7 @@ float4 CoverageLutParams;  // xy: texel scale/offset of the coverage threshold t
 // ---- Cirrus sheet ------------------------------------------------------------------------------------
 float4 CirrusGeom;         // x: altitude (m MSL), y: vertical optical depth at full cover, z: 1/scale (m), w: coverage
 float4 CirrusUv;           // xy: uv at the camera, zw: streak direction (cos, sin)
+float4 CirrusStyle;        // genus of the sheet: x along-wind frequency (Ci 1, Cs 3), y contrast (Ci 1, Cs 0.25 veil), z cells (Cc 1), w 22° halo (Cs 1)
 
 // ---- Temporal / composite ----------------------------------------------------------------------------
 // Previous frame view * projection (rotation only) as the three clip columns needed (x, y, w). A
@@ -510,9 +511,8 @@ struct MarchOut
     float4 Depth : COLOR1;   // r: sum of distance x weight (km), g: sum of weights, a: transmittance
 };
 
-float RayLimit(float3 rd, float b, float rayLength, float2 uv)
+float RayLimitFrom(float tLimit, float3 rd, float b, float rayLength, float2 uv)
 {
-    float tLimit = MaxDistance;
     if (CameraAltitude > GroundAltitude)
     {
         float2 g = SphereRoots(b, CameraAltitude, GroundAltitude);
@@ -522,6 +522,11 @@ float RayLimit(float3 rd, float b, float rayLength, float2 uv)
     if (UseSceneDepth > 0.5)
         tLimit = min(tLimit, tex2Dlod(SceneDepthSampler, float4(uv, 0, 0)).r * rayLength);
     return tLimit;
+}
+
+float RayLimit(float3 rd, float b, float rayLength, float2 uv)
+{
+    return RayLimitFrom(MaxDistance, rd, b, rayLength, uv);
 }
 
 // Aerial perspective at the layer's mean depth: haze in front of the cloud replaces part of it.
@@ -644,26 +649,39 @@ MarchOut PS_MarchCirrus(VSOut i)
     float b = rd.y * (EarthRadius + CameraAltitude);
     float2 r = SphereRoots(b, CameraAltitude, CirrusGeom.x);
     float t = CameraAltitude < CirrusGeom.x ? r.y : r.x;
-    if (r.x > r.y || t <= 0.0 || t > RayLimit(rd, b, rayLength, i.Uv))
+    // The sheet is not limited by the march range: a veil reaches the horizon, where the aerial perspective
+    // of FinishLayer fades it, instead of ending in an edge.
+    if (r.x > r.y || t <= 0.0 || t > RayLimitFrom(1e7, rd, b, rayLength, i.Uv))
         return Identity();
 
     float3 p = rd * t;
     float2 xy = float2(p.x, -p.z) * CirrusGeom.z + CirrusUv.xy;
     float2 s = float2(dot(xy, CirrusUv.zw), dot(xy, float2(-CirrusUv.w, CirrusUv.z)));
     // Fibrous streaks: Worley octaves of the shape volume, stretched along the wind.
-    float4 n = tex3Dlod(ShapeSampler, float4(s.x * 0.25, 0.37, s.y * 2.5, 0));
-    float4 n2 = tex3Dlod(ShapeSampler, float4(s.x * 0.9 + 0.3, 0.71, s.y * 7.0, 1));
+    float4 n = tex3Dlod(ShapeSampler, float4(s.x * 0.25 * CirrusStyle.x, 0.37, s.y * 2.5, 0));
+    float4 n2 = tex3Dlod(ShapeSampler, float4(s.x * 0.9 * CirrusStyle.x + 0.3, 0.71, s.y * 7.0, 1));
     float large = tex2Dlod(WeatherSampler, float4(xy * 0.11, 0, 0)).b;
     float fib = n.r * 0.6 + n2.g * 0.4 + (large - 0.5) * 0.6;
+    [branch] if (CirrusStyle.z > 0.0)
+    {
+        // Cirrocumulus: rows of small rounded ice cells (mackerel sky) instead of fibres.
+        float cells = tex3Dlod(ShapeSampler, float4(xy * float2(5.0, 7.0), 0.53, 0)).g;
+        fib = lerp(fib, cells * 0.9 + (large - 0.5) * 0.5 + 0.08, CirrusStyle.z);
+    }
     float cover = CirrusGeom.w;
     float density = saturate(Remap(fib, 1.0 - cover, 1.0, 0.0, 1.0)) * cover;
+    // Cirrostratus: a nearly uniform veil with faint fibres.
+    density = lerp(cover * (0.75 + 0.25 * fib), density, CirrusStyle.y);
     // Slant path through the sheet.
     float3 up = normalize(float3(p.x, EarthRadius + CameraAltitude + p.y, p.z));
     float tau = CirrusGeom.y * density / max(abs(dot(rd, up)), 0.08);
     float tc = exp(-tau);
     float mu = dot(rd, SunDirection);
     // Ice crystals: strongly forward-scattering HG (the 22° halo is left for later).
-    float3 source = SunAt(CirrusGeom.x) * (HenyeyGreenstein(mu, 0.75) * 0.7 + 0.3 / (4.0 * PI)) + SkyAmbient * LightParams.x;
+    // Hexagonal columns and plates refract at 22° (minimum deviation): a veil of Cs shows the halo ring.
+    float ring = acos(clamp(mu, -1.0, 1.0)) - 0.3840;
+    float halo = CirrusStyle.w * 0.35 * exp(-ring * ring / (2.0 * 0.012 * 0.012));
+    float3 source = SunAt(CirrusGeom.x) * (HenyeyGreenstein(mu, 0.75) * 0.7 + 0.3 / (4.0 * PI) + halo) + SkyAmbient * LightParams.x;
     return FinishLayer(rd, source * (1.0 - tc), tc, t * (1.0 - tc), 1.0 - tc);
 }
 

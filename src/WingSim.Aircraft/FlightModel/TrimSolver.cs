@@ -185,12 +185,15 @@ public sealed class TrimSolver
     {
         foreach (var e in _engines)
             e.HoldSteadyState = true;
+        bool meanWind = _model.MeanWindOnly;
+        _model.MeanWindOnly = true;
         try
         {
             return SolveCore(condition, alphaGuessRad, throttleGuess, time);
         }
         finally
         {
+            _model.MeanWindOnly = meanWind;
             foreach (var e in _engines)
                 e.HoldSteadyState = false;
         }

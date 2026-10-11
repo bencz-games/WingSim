@@ -51,6 +51,26 @@ public sealed class TrimSolverTests(ITestOutputHelper output) : IDisposable
             Assert.InRange(ff, 2000, 2300); // 737 MAX 8 cruise FL350–370, 60–70 t (Aircraft Commerce nº 137)
     }
 
+    /// <summary>
+    /// The trim is an equilibrium of the mean flow: with turbulence on (the default few-clouds weather adds
+    /// convective turbulence below cumulus), every evaluation used to see a different gust and the solver stopped
+    /// after one iteration ("no further progress"). It now trims on the mean wind and restores the full coupling.
+    /// </summary>
+    [Fact]
+    public void TrimsInTurbulenceOnTheMeanWind()
+    {
+        var fm = _sim.Aircraft.FlightModel;
+        fm.Weather.Turbulence = WingSim.Environment.Weather.Turbulence.TurbulenceSettings.Moderate with { Seed = 7 };
+        var trim = _sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = 600 }, Math.PI / 2, TrimSpeed.Kcas(160));
+        output.WriteLine(trim.ToString());
+        Assert.True(trim.Converged, trim.ToString());
+        Assert.False(fm.MeanWindOnly);
+        // The trim must not leave the turbulence filters in a bad state (dt = 0 probes produced NaN).
+        _sim.Run(2);
+        Assert.True(double.IsFinite(_sim["airdata.qbar_pa"]) && _sim["airdata.qbar_pa"] > 0);
+        Assert.True(double.IsFinite(fm.WindCoupling.TurbulenceNed.X));
+    }
+
     [Fact]
     public void TrimDoesNotAdvanceTimeOrBurnFuel()
     {

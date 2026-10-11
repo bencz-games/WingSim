@@ -1,0 +1,8 @@
+id,ident,type,name,latitude_deg,longitude_deg,elevation_ft,continent,iso_country,iso_region,municipality,scheduled_service,icao_code,iata_code,gps_code,local_code,home_link,wikipedia_link,keywords
+6523,00A,heliport,Total RF Heliport,40.070985,-74.933689,11,NA,US,US-PA,Bensalem,no,,,K00A,00A,https://www.penndot.pa.gov/TravelInPA/airports-pa/Pages/Total-RF-Heliport.aspx,,
+6541,00IS,closed,Hayenga's Cant Find Farms Airport,40.0256,-89.122902,820,NA,US,US-IL,Kings,no,,,,,,,00IS
+3622,KJFK,large_airport,John F. Kennedy International Airport,40.639447,-73.779317,13,NA,US,US-NY,New York,yes,KJFK,JFK,KJFK,JFK,https://www.jfkairport.com/,https://en.wikipedia.org/wiki/John_F._Kennedy_International_Airport,"Manhattan, New York City, NYC, Idlewild, IDL, KIDL"
+4431,LOWI,large_airport,Innsbruck Airport,47.260201,11.344,1907,EU,AT,AT-7,Innsbruck,yes,LOWI,INN,LOWI,,http://www.innsbruck-airport.com/,https://en.wikipedia.org/wiki/Innsbruck_Airport,Kranebitten Airport
+5910,SBGR,large_airport,São Paulo/Guarulhos–Governor André Franco Montoro International Airport,-23.431274,-46.469954,2461,SA,BR,BR-SP,São Paulo,yes,SBGR,GRU,SBGR,SP0002,http://www.gru.com.br/,https://en.wikipedia.org/wiki/S%C3%A3o_Paulo-Guarulhos_International_Airport,Cumbica
+5974,SBSP,large_airport,Congonhas–Deputado Freitas Nobre Airport,-23.627657,-46.654601,2631,SA,BR,BR-SP,São Paulo,yes,SBSP,CGH,SBSP,SP0001,https://www.aenabrasil.com.br/en/airports/congonhas-airport/index.html,https://en.wikipedia.org/wiki/Congonhas-S%C3%A3o_Paulo_International_Airport,
+32276,SDRA,small_airport,Fazenda das Represas Airport,-23.875601,-48.0518,2271,SA,BR,BR-SP,São Miguel Arcanjo,no,,,SDRA,SP0137,,,

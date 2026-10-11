@@ -175,13 +175,13 @@ public sealed class MenuSystem
     }
 
     /// <summary>Opens the screen state a <c>--ui-screenshot</c> asks for.</summary>
-    public void PrepareScreenshot(string screen)
+    public void PrepareScreenshot(string screen, string? search = null)
     {
         switch (screen)
         {
             case "setup-aircraft": _setup.SelectTab(0); break;
             case "setup-location": _setup.SelectTab(1); break;
-            case "setup-location-search": _setup.SelectTab(1); _setup.Location.SetSearch("wingsim"); break;
+            case "setup-location-search": _setup.SelectTab(1); _setup.Location.SetSearch(search ?? "guarulhos"); break;
             case "setup-time": _setup.SelectTab(2); break;
             case "setup-weather": _setup.SelectTab(3); break;
             case "setup-weather-clouds": _setup.SelectTab(3); _setup.Weather.ShowEditor(2); break;

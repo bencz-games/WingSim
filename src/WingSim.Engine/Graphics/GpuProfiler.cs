@@ -19,6 +19,11 @@ public enum GpuSection
     Terrain,
     /// <summary>Globe terrain, depth/normal pre-pass for GTAO (inside Scene).</summary>
     TerrainPrepass,
+    Clouds,
+    Atmosphere,
+    WeatherOverlays,
+    /// <summary>Weather medium ray march and blur (inside Atmosphere).</summary>
+    AtmosphereMarch,
 }
 
 /// <summary>

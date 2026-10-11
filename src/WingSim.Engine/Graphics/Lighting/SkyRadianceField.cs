@@ -70,6 +70,10 @@ public sealed class SkyRadianceField : IRadianceField
 
     public Part Select { get; set; }
 
+    /// <summary>Overcast zenith radiance (pre-exposed) and the share of the sky it covers (<see cref="RenderContext.Overcast"/>).</summary>
+    public Rgb OvercastZenith { get; set; }
+    public double Overcast { get; set; }
+
     public Rgb Radiance(Vec3d direction)
     {
         if (direction.Y >= 0)
@@ -110,7 +114,11 @@ public sealed class SkyRadianceField : IRadianceField
         var r = Bilinear(_rayleigh, u, v);
         var m = Bilinear(_mie, u, v);
         double phase = AtmosphericScattering.MiePhase(Vec3d.Dot(dir, sun));
-        return r * RayleighScale + m * (MieScale * phase) + night;
+        var clear = r * RayleighScale + m * (MieScale * phase) + night;
+        if (Overcast <= 0)
+            return clear;
+        var overcast = OvercastZenith * ((1 + 2 * Math.Clamp(dir.Y, 0, 1)) / 3);
+        return clear * (1 - Overcast) + overcast * Overcast;
     }
 
     private Rgb Bilinear(float[] table, double u, double v)
