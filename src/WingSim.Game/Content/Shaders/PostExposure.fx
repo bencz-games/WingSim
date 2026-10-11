@@ -58,7 +58,7 @@ float4 PS_LogLuminance(PostVSOut i) : COLOR0
     float w = exp(-dot(d, d) / (2.0 * 0.35 * 0.35));
     float adapted = tex2Dlod(PreviousSampler, float4(0.5, 0.5, 0, 0)).r;   // EV100 of the last frame
     float knee = adapted - 3.0 + lerp(NightHighlightStops, 64.0, saturate(adapted / 4.0));
-    float logL = log2(max(L, 1e-7));
+    float logL = log2(max(L, 1e-6)); // not 1e-7: MojoShader would write it as 0.0 (log2(0) = −inf)
     logL = logL > knee ? knee + (logL - knee) * NightHighlightSlope : logL;
     return float4(w * logL, w, 0.0, 1.0);
 }
@@ -83,7 +83,7 @@ float4 PS_Adapt(PostVSOut i) : COLOR0
     // Incident reading (ISO 2720 flat receptor, C = 250): EV100 = log2(E · 100 / C). Night (EV < 4) keeps
     // the reflected reading: lamps and the Purkinje regime are handled there.
     float illuminance = DirectIlluminance * CloudShadow(float3(0.0, 0.0, 0.0)) + DiffuseIlluminance;
-    float incident = log2(max(illuminance, 1e-9) * 0.4);
+    float incident = log2(max(illuminance, 1e-6) * 0.4);
     float target = lerp(reflected, incident, IncidentWeight * smoothstep(4.0, 8.0, incident));
     target = clamp(target, MinEv, MaxEv);
     float previous = tex2Dlod(PreviousSampler, float4(0.5, 0.5, 0, 0)).r;

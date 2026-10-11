@@ -14,8 +14,14 @@ internal sealed class SceneUniforms
     private readonly EffectParameter? _preExposure, _logDepth;
     private readonly EffectParameter? _sunDir, _sunColor, _moonDir, _moonColor, _skyAmbient, _groundAmbient;
     private readonly EffectParameter? _lutR, _lutM, _lutSize, _scaleR, _scaleM, _horizon, _night;
-    private readonly EffectParameter? _aerialHaze;
+    private readonly EffectParameter? _aerialHaze, _rayleighExtinction;
     private readonly Lighting.LightingUniforms _lighting;
+
+    /// <summary>Sea-level Rayleigh extinction, 1/m (a uniform: MojoShader would round the literal to one digit).</summary>
+    private static readonly Vector3 RayleighExtinction = new(
+        (float)WingSim.Environment.Celestial.AtmosphericScattering.RayleighScattering.R,
+        (float)WingSim.Environment.Celestial.AtmosphericScattering.RayleighScattering.G,
+        (float)WingSim.Environment.Celestial.AtmosphericScattering.RayleighScattering.B);
 
     public SceneUniforms(Effect effect)
     {
@@ -36,6 +42,7 @@ internal sealed class SceneUniforms
         _horizon = p["SkyHorizonZenith"];
         _night = p["NightSkyRadiance"];
         _aerialHaze = p["AerialHaze"];
+        _rayleighExtinction = p["RayleighExtinction"];
         _lighting = new Lighting.LightingUniforms(effect);
     }
 
@@ -60,6 +67,7 @@ internal sealed class SceneUniforms
         float global = ctx.DirectHorizontalIlluminance + ctx.DiffuseHorizontalIlluminance;
         float diffuseShare = global > 1e-6f ? ctx.DiffuseHorizontalIlluminance / global : 1f;
         _aerialHaze?.SetValue(new Vector4(ctx.FogDensity, ctx.FogHeight, ctx.CameraAltitude, diffuseShare));
+        _rayleighExtinction?.SetValue(RayleighExtinction);
         if (ctx.Lighting is { } lighting)
             _lighting.Apply(lighting);
     }

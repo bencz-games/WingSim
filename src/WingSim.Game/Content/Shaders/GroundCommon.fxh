@@ -202,7 +202,7 @@ struct PSOut
 PSOut Finish(float3 radiance, float3 rel, float viewDepth)
 {
     PSOut o;
-    o.Color = float4(ApplyAtmosphere(radiance, rel), 1.0);
+    o.Color = float4(ApplyAtmosphere(DebugAerialPerspectiveInput(radiance), rel), 1.0);
     o.LinearDepth = float4(viewDepth, 0, 0, 1);
     o.Depth = LogDepth(viewDepth);
     return o;

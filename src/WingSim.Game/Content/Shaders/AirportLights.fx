@@ -53,10 +53,9 @@ float3 PathTransmittance(float3 rel)
     float dyH = dir.y * dist / FogHeight;
     float haze = abs(dyH) > 1e-4 ? hazeK * dist * (1.0 - exp(-dyH)) / dyH : hazeK * dist;
     const float RayleighHeight = 8000.0;
-    const float3 RayleighSea = float3(5.8e-6, 13.5e-6, 33.1e-6);
     float dyR = dir.y * dist / RayleighHeight;
     float rayleighPath = abs(dyR) > 1e-4 ? dist * (1.0 - exp(-dyR)) / dyR : dist;
-    float3 rayleigh = RayleighSea * exp(-max(CameraAltitude, 0.0) / RayleighHeight) * rayleighPath;
+    float3 rayleigh = RayleighExtinction * exp(-max(CameraAltitude, 0.0) / RayleighHeight) * rayleighPath;
     return exp(-haze - rayleigh);
 }
 
@@ -117,7 +116,7 @@ LightOut VS_Light(LightIn i)
     float halfSize = min(sigma * sqrt(2.0 * log(max(peak * 500.0, 90.0))), 48.0);
 
     float4 clip = mul(float4(rel, 1.0), ViewProj);
-    float visible = (dist > 2.0 && clip.w > 0.5 && dot(illuminance, float3(1, 1, 1)) * PreExposure > 1e-7) ? 1.0 : 0.0;
+    float visible = (dist > 2.0 && clip.w > 0.5 && dot(illuminance, float3(1, 1, 1)) * PreExposure > 0.0) ? 1.0 : 0.0;
     float2 centreNdc = clip.xy / clip.w;
     clip.xy += i.Corner.xy * halfSize * 2.0 / ScreenSize * clip.w;
     o.Position = clip * visible;

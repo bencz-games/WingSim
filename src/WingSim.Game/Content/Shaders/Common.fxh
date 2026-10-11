@@ -115,7 +115,11 @@ float4 AerialHaze;        // x: aerosol extinction at sea level, 1/m (grey); y: 
 #define FogHeight AerialHaze.y
 #define CameraAltitude AerialHaze.z
 // Rayleigh extinction at sea level, 1/m (AtmosphericScattering.RayleighScattering; scale height 8 km).
-static const float3 RayleighExtinction = float3(5.802e-6, 13.558e-6, 33.1e-6);
+// A uniform set by SceneUniforms, not a literal: MojoShader writes GLSL literals with six decimals, so a
+// literal 5.802e-6 arrives as 0.000006 and anything below 5e-7 as 0 (MonoGame also drops HLSL initialisers
+// of uniforms, so the C# side must set it). Never write, or let the compiler fold, a shader constant below
+// ~1e-3 whose digits matter (ShaderLiteralTests checks the sources); pass it as a uniform or rescale.
+float3 RayleighExtinction;
 
 float MiePhase(float c)
 {
@@ -132,7 +136,7 @@ float2 SkyLutUv(float3 dir)
         : 0.5 + 0.5 * sqrt(saturate((theta - SkyHorizonZenith) / (PI - SkyHorizonZenith)));
     float2 flatDir = dir.xz;
     float2 flatSun = SunDirection.xz;
-    float cosPhi = dot(flatDir, flatSun) * rsqrt(max(dot(flatDir, flatDir) * dot(flatSun, flatSun), 1e-12));
+    float cosPhi = dot(flatDir, flatSun) * rsqrt(max(dot(flatDir, flatDir) * dot(flatSun, flatSun), 1e-6));
     float u = acos(clamp(cosPhi, -1.0, 1.0)) / PI;
     return float2((u * (SkyLutSize.x - 1.0) + 0.5) / SkyLutSize.x, (v * (SkyLutSize.y - 1.0) + 0.5) / SkyLutSize.y);
 }
@@ -185,16 +189,21 @@ float3 ApplyAtmosphere(float3 color, float3 cameraRelativePos)
     float3 dir = cameraRelativePos / max(dist, 1e-3);
     float h0 = max(CameraAltitude, 0.0);
     float3 transmittance = exp(-AerialOpticalDepth(dir, dist, h0));
-    // Distance to the sea-level sphere along dir (the sky table's ground), m; the dip of the horizon is
-    // where the discriminant vanishes.
+    // Distance to the sea-level sphere (the sky table's ground, radius R) along dir, exact: from radius
+    // r = R + h0, a ray with s = −dir.y meets it at r·(s − √(s² − c²)), where c = −cos(SkyHorizonZenith) =
+    // √(1 − (R/r)²) is the sine of the horizon dip; rays above the dip (disc < 0) miss it.
+    // Written with the horizon uniform on purpose: the former 2·h0/R folded into the literal 2/R = 3.1e-7,
+    // which MojoShader emits as 0.0, so every ray below eye level "hit the ground" at distance 0 and got
+    // the full ground in-scatter: a flat veil under a hard line at eye level over every near object.
     const float R = 6360000.0;
     float s = -dir.y;
-    float disc = s * s - 2.0 * h0 / R;
+    float c = cos(SkyHorizonZenith);
+    float disc = s * s - c * c;
     float3 haze;
     [branch]
     if (s > 0.0 && disc > 0.0)
     {
-        float groundDist = R * (s - sqrt(disc));
+        float groundDist = (R + h0) * (s - sqrt(disc));
         float3 groundT = exp(-AerialOpticalDepth(dir, groundDist, h0));
         haze = SkySample(dir) * saturate((1.0 - transmittance) / max(1.0 - groundT, 1e-4));
     }
