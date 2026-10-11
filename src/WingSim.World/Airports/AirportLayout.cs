@@ -110,7 +110,33 @@ public sealed record RunwayLayout(Runway Runway, RunwayEnd Primary, RunwayEnd Re
 
     /// <summary>Elevation of the reciprocal end (m, ellipsoidal); NaN = unknown.</summary>
     public double ReciprocalEndHeight { get; init; } = double.NaN;
+
+    /// <summary>
+    /// Surveyed longitudinal profile (m along from the primary end, m ellipsoidal), at least two points in
+    /// increasing distance, or empty for a straight line between the end heights. Interpolated with a
+    /// monotone cubic (no overshoot between survey points, continuous slope), e.g. Lukla's 11.7 % runway
+    /// that steepens towards its upper end (an airport package's <c>profile</c>).
+    /// </summary>
+    public IReadOnlyList<ProfilePoint> Profile { get; init; } = [];
+
+    /// <summary>Transverse slope either side of the centre line (crown), rise per run (Annex 14 3.1.18: 1–1.5 %).</summary>
+    public double CrownSlope { get; init; } = 0.01;
+
+    /// <summary>One-way transverse slope, positive when the right side (seen along the heading) is lower; added to the crown.</summary>
+    public double CrossSlope { get; init; }
+
+    /// <summary>
+    /// Surface roughness as an International Roughness Index, m/km (NaN = typical for the surface: well
+    /// kept pavement ~1.5, grass ~6, gravel ~8, dirt ~10). Felt by the gear only (<see cref="SurfaceRoughness"/>).
+    /// </summary>
+    public double Roughness { get; init; } = double.NaN;
+
+    /// <summary>The roughness index in use (explicit, else the surface's typical value), m/km.</summary>
+    public double RoughnessIri => !double.IsNaN(Roughness) ? Roughness : SurfaceRoughness.TypicalIri(Surface);
 }
+
+/// <summary>A point of a runway's longitudinal profile: distance from the primary end (m) and height (m, ellipsoidal).</summary>
+public readonly record struct ProfilePoint(double Along, double Height);
 
 /// <summary>What a taxiway segment is for.</summary>
 public enum TaxiwayRole

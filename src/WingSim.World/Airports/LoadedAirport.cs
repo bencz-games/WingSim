@@ -42,6 +42,7 @@ public sealed class LoadedAirport
     public const double BaseLift = 0.01, LayerLift = 0.004;
 
     private readonly double _minLat, _maxLat, _minLon, _maxLon;
+    private readonly int _seed; // roughness phases: fixed per airport
 
     public LoadedAirport(int databaseIndex, AirportInfo? info, AirportLayout layout, IReadOnlyList<AirportLight> lights, AirportDetail detail)
     {
@@ -51,6 +52,8 @@ public sealed class LoadedAirport
         Lights = lights;
         Detail = detail;
         Footprint = BuildFootprint(layout);
+        foreach (char c in layout.Code)
+            _seed = _seed * 31 + c;
         // Geographic box of everything this airport affects (footprint plus the blend ring).
         double reach = FlatMargin + BlendRing + 10;
         var min = Footprint.MinCorner;
@@ -104,9 +107,27 @@ public sealed class LoadedAirport
             return false;
         }
         piece = found;
-        height = Layout.Elevation.Height(p) + (found.Visible ? BaseLift + LayerLift * found.Layer : 0);
+        height = Layout.Elevation.Height(p) + (found.Visible ? BaseLift + LayerLift * found.Layer : 0) + Roughness(p, found);
         surface = found.Material.ToSurfaceType();
         return true;
+    }
+
+    /// <summary>
+    /// Bumps of the surface under a point (<see cref="SurfaceRoughness"/>): runways in their own axes with their
+    /// roughness index, other pavement in plan axes (IRI 2, taxiways and aprons are rougher than runways).
+    /// </summary>
+    private double Roughness(PlanPoint p, SurfacePiece piece)
+    {
+        if (piece.Kind is PavementKind.Runway or PavementKind.RunwayShoulder or PavementKind.BlastPad && piece.Owner < Layout.Runways.Count)
+        {
+            var r = Layout.Runways[piece.Owner];
+            var d = p - Layout.ThresholdOf(r);
+            var dir = PlanPoint.FromHeading(r.Runway.Heading);
+            double along = PlanPoint.Dot(d, dir), across = d.East * dir.North - d.North * dir.East;
+            return SurfaceRoughness.Height(along, across, r.RoughnessIri, _seed + piece.Owner);
+        }
+        double iri = piece.Material.IsPaved() ? 2.0 : SurfaceRoughness.TypicalIri(piece.Material);
+        return SurfaceRoughness.Height(p.North, p.East, iri, _seed - 1);
     }
 
     /// <summary>Flattened terrain height at a plan point, blended with <paramref name="terrainHeight"/>; false outside the ring.</summary>
