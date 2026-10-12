@@ -211,12 +211,16 @@ float ExposureCompensation(float ev)
 // Purkinje shift: below ~5 cd/m² rods take over (mesopic 0.005–5 cd/m²) and colour fades to a
 // slightly bluish grey (Jensen et al. 2000; Kirk & O'Brien 2011). Scotopic luminance after Larson et
 // al. 1997, V = Y (1.33 (1 + (Y + Z) / X) − 1.68), normalised so a white surface keeps its brightness.
-// The rods' share follows the brighter of the adaptation and the pixel's own luminance (local
-// adaptation): a dark-adapted eye still sees a red navigation light or a lit runway in colour, because
-// those stimulate the cones, while the starlit ground around them is colourless.
-float3 Mesopic(float3 c, float adaptedLuminance, float pixelLuminance)
+// The rods' share follows the pixel's own luminance only (local adaptation): colour fades below 0.1 cd/m² and is
+// gone at 0.001 cd/m². That is where chromatic discrimination fails (Walkey, Barbur & Harlow 2005, mesopic colour
+// thresholds: cone colour signals hold down to ~0.1 cd/m², then degrade over two decades), not where the rods start
+// contributing to brightness (CIE 191's mesopic range 0.005–5 cd/m²). A sodium-lit street or a city seen from the air
+// (0.03–3 cd/m²) keeps its orange; the starlit ground around it is colourless. (It used to follow the brighter of
+// the pixel and the global adaptation, over 5 → 0.005 cd/m²: every city-lit surface lost half its colour and
+// São Paulo at night read as a grey, moonlit desert.)
+float3 Mesopic(float3 c, float pixelLuminance)
 {
-    float s = saturate((log10(max(adaptedLuminance, pixelLuminance)) - log10(5.0)) / (log10(0.005) - log10(5.0)));
+    float s = saturate((log10(max(pixelLuminance, 1e-6)) + 1.0) / -2.0);   // 0 at 0.1 cd/m², 1 at 0.001
     float X = dot(c, float3(0.4124564, 0.3575761, 0.1804375));
     float Y = dot(c, float3(0.2126729, 0.7151522, 0.0721750));
     float Z = dot(c, float3(0.0193339, 0.1191920, 0.9503041));
@@ -289,7 +293,7 @@ float4 PS_Tonemap(PostVSOut i) : COLOR0
         // eye scatters around bright lights: a red beacon keeps a red halo.
         float3 sharp = ApplyWhiteBalance(scene * ((1.0 - BloomStrength) * exposure));
         float3 glare = ApplyWhiteBalance(bloom * (BloomStrength * exposure));
-        float3 c = Mesopic(max(sharp, 0.0), exp2(ev) / 8.0, Luminance(scene) / PreExposure) + max(glare, 0.0);
+        float3 c = Mesopic(max(sharp, 0.0), Luminance(scene) / PreExposure) + max(glare, 0.0);
         display = LinearToSrgb(DisplayTransform(c));
     }
     display = Dither8(display, i.Uv * ScreenSize);

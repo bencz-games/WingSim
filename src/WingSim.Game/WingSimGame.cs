@@ -713,6 +713,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                     ColorCheckerAnalysis(path, (float)CaptureStep);
                 if (_options.CheckHaze)
                     CheckHazeVeil();
+                if (_options.CheckNightColour is { } maxKelvin)
+                    CheckNightColour(maxKelvin);
             }
             Exit();
         }
@@ -929,6 +931,25 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             return;
         double aa = gpu.Last(GpuSection.MotionVectors) + gpu.Last(GpuSection.TaaResolve) + gpu.Last(GpuSection.PostAntiAliasing);
         t.Append(CultureInfo.InvariantCulture, $"  gpu {gpu.Last(GpuSection.Frame):0.0} ms (AA {aa:0.00})");
+    }
+
+    /// <summary><c>--check-night-colour</c>: colour temperature of the lit ground (see <see cref="NightColourCheck"/>).</summary>
+    private void CheckNightColour(double maxKelvin)
+    {
+        int w = OutputWidth, h = OutputHeight;
+        var pixels = new Color[w * h];
+        if (_offscreen is { } target)
+            target.GetData(pixels);
+        else
+            GraphicsDevice.GetBackBufferData(pixels);
+        float horizon = HazeVeilCheck.HorizonRow(_render, h);
+        int first = float.IsFinite(horizon) ? Math.Clamp((int)horizon + h / 50, 0, h) : h / 2;
+        var r = NightColourCheck.Analyze(pixels, w, first, h);
+        bool passed = r.LitPixels > 0 && r.Cct <= maxKelvin;
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Night colour check {(passed ? "PASSED" : "FAILED")}: lit ground {r.LitPixels} px at {r.Cct:0} K (xy {r.X:0.000}, {r.Y:0.000}), median code {r.MedianCode:0}, limit {maxKelvin:0} K"));
+        if (!passed)
+            System.Environment.ExitCode = 6;
     }
 
     /// <summary><c>--check-ghosts</c>: ghost pixels over the sky in this frame (see <see cref="GhostTrailCheck"/>).</summary>

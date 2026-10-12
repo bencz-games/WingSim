@@ -214,6 +214,12 @@ public sealed class CommandLineOptions
     /// </summary>
     public int? CheckGhosts { get; private set; }
 
+    /// <summary>
+    /// <c>--check-night-colour maxKelvin</c>: after the capture, the colour temperature of the lit pixels below the
+    /// horizon (<see cref="WingSim.Engine.Graphics.NightColourCheck"/>); exits with code 6 above <c>maxKelvin</c>.
+    /// </summary>
+    public double? CheckNightColour { get; private set; }
+
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
 
@@ -463,6 +469,7 @@ public sealed class CommandLineOptions
                 case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-haze": o.CheckHaze = true; break;
+                case "--check-night-colour": o.CheckNightColour = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-ghosts": o.CheckGhosts = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-exposure":
                     {
