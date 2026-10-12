@@ -19,11 +19,30 @@ public static class LocalLightBudget
     /// <summary>Ranking score of a light (lm / m²).</summary>
     public static float Score(in LocalLight light) => light.Flux / (light.Position.LengthSquared() + NearField * NearField);
 
+    /// <summary>Distance at which a lamp's pool of light is judged against the daylight, m (a lamp to the ground under it).</summary>
+    public const float VisibilityDistance = 5f;
+
+    /// <summary>Share of the ambient illuminance a lamp must add at <see cref="VisibilityDistance"/> to be shaded.</summary>
+    public const float VisibleShare = 0.01f;
+
+    /// <summary>Peak intensity of a light along its axis, cd (luminance-weighted colour × both lobes).</summary>
+    public static float PeakIntensity(in LocalLight light) =>
+        (0.2126f * light.Color.X + 0.7152f * light.Color.Y + 0.0722f * light.Color.Z) * (light.CoreWeight + light.SpillWeight);
+
+    /// <summary>
+    /// Smallest peak intensity (cd) worth shading under <paramref name="ambientLux"/> of daylight: below it the
+    /// lamp adds less than <see cref="VisibleShare"/> of the ambient light even <see cref="VisibilityDistance"/>
+    /// away. By day this drops nav, strobe and logo lights from the per-pixel loop (≈ 2 ms of a GTX 1050 Ti frame
+    /// on the runway) where they could not be seen; at night every lamp passes.
+    /// </summary>
+    public static float MinimumVisibleIntensity(float ambientLux) => VisibleShare * Math.Max(ambientLux, 0f) * VisibilityDistance * VisibilityDistance;
+
     /// <summary>
     /// Writes the indices of the best lights into <paramref name="selected"/> (best first) and returns
-    /// how many were chosen (at most the span's length). Dark lights (no flux) are never chosen.
+    /// how many were chosen (at most the span's length). Dark lights (no flux) are never chosen, nor lights
+    /// dimmer than <paramref name="minimumIntensity"/> (cd, see <see cref="MinimumVisibleIntensity"/>).
     /// </summary>
-    public static int Select(ReadOnlySpan<LocalLight> lights, Span<int> selected)
+    public static int Select(ReadOnlySpan<LocalLight> lights, Span<int> selected, float minimumIntensity = 0f)
     {
         int capacity = selected.Length;
         Span<float> scores = stackalloc float[Math.Min(capacity, 64)];
@@ -32,7 +51,7 @@ public static class LocalLightBudget
         for (int i = 0; i < lights.Length; i++)
         {
             float score = Score(lights[i]);
-            if (!(score > 0))
+            if (!(score > 0) || (minimumIntensity > 0f && PeakIntensity(lights[i]) < minimumIntensity))
                 continue;
             if (count == capacity && score <= scores[count - 1])
                 continue;

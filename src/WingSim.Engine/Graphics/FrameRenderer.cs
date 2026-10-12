@@ -99,6 +99,9 @@ public interface IVolumetricRenderer
 
     /// <summary>Pre-exposure <see cref="EnvironmentClouds"/> was rendered with.</summary>
     float EnvironmentPreExposure => 1f;
+
+    /// <summary>The cloud layers drawn (the diffuse image-based lighting models them analytically), or null.</summary>
+    WingSim.Environment.Weather.CloudLayers? Layers => null;
 }
 
 /// <summary>
@@ -321,7 +324,11 @@ public sealed class FrameRenderer : IDisposable
         {
             profiler?.Begin(GpuSection.TaaResolve);
             var toPrevious = TemporalMath.CurrentToPreviousClip(ctx.PreviousViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreviousCameraPosition);
-            hdr = _taa.Resolve(ctx, _targets, toPrevious, _history.PreExposureRatio(ctx.PreExposure));
+            // Below render scale 1 the resolve upsamples to the output itself (TAAU); above 1 it resolves at the
+            // render size and the resampler filters down.
+            hdr = width < outputWidth
+                ? _taa.Resolve(ctx, _targets, toPrevious, _history.PreExposureRatio(ctx.PreExposure), outputWidth, outputHeight)
+                : _taa.Resolve(ctx, _targets, toPrevious, _history.PreExposureRatio(ctx.PreExposure));
             profiler?.End(GpuSection.TaaResolve);
         }
 
@@ -349,7 +356,7 @@ public sealed class FrameRenderer : IDisposable
 
         // 8. Render scale → output resolution.
         Texture2D display = hdr;
-        if (width != outputWidth || height != outputHeight)
+        if (hdr.Width != outputWidth || hdr.Height != outputHeight)
         {
             profiler?.Begin(GpuSection.Resample);
             display = _resampler.Resample(hdr, outputWidth, outputHeight);

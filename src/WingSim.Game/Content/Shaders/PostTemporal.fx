@@ -48,11 +48,11 @@ sampler HistorySampler = sampler_state
     AddressU = Clamp; AddressV = Clamp;
 };
 
-float4 TexelSize;      // xy = 1 / size, zw = size (render resolution)
-// Reconstruction weights of the cross (centre, left, right, up, down; normalised; TemporalAntiAliasing.cs):
-// the sample of pixel p + o lies at p + o − jitter, so they depend only on this frame's jitter.
-float4 FilterWeights;
-float FilterWeightDown;
+float4 TexelSize;      // xy = 1 / size, zw = size (render resolution: scene, depth, motion)
+float4 OutputSize;     // xy = 1 / size, zw = size of the resolve (history, output): the render size, or larger (upsampling)
+// x, y: this frame's jitter in render pixels (the sample of render pixel p lies at p − jitter); z: Gaussian
+// sharpness of the reconstruction (per output pixel²); w: 1 when upsampling (render size < output size).
+float4 JitterParams;
 float3 CameraRight;    // render-space camera basis of this frame (camera at the origin)
 float3 CameraUp;
 float3 CameraForward;
@@ -102,7 +102,7 @@ float3 SceneAt(float2 uv)
 // Jimenez 2016). Returns the filtered colour; centre.a is the bilinear 1000/depth near uv.
 float3 SampleHistory(float2 uv, out float centreInverseDepth)
 {
-    float2 samplePos = uv * TexelSize.zw;
+    float2 samplePos = uv * OutputSize.zw;
     float2 texPos1 = floor(samplePos - 0.5) + 0.5;
     float2 f = samplePos - texPos1;
     float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
@@ -110,9 +110,9 @@ float3 SampleHistory(float2 uv, out float centreInverseDepth)
     float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
     float2 w3 = f * f * (-0.5 + 0.5 * f);
     float2 w12 = w1 + w2;
-    float2 texPos0 = (texPos1 - 1.0) * TexelSize.xy;
-    float2 texPos3 = (texPos1 + 2.0) * TexelSize.xy;
-    float2 texPos12 = (texPos1 + w2 / w12) * TexelSize.xy;
+    float2 texPos0 = (texPos1 - 1.0) * OutputSize.xy;
+    float2 texPos3 = (texPos1 + 2.0) * OutputSize.xy;
+    float2 texPos12 = (texPos1 + w2 / w12) * OutputSize.xy;
 
     float4 centre = tex2Dlod(HistorySampler, float4(texPos12, 0, 0));
     float3 result = centre.rgb * (w12.x * w12.y);
@@ -147,22 +147,35 @@ ResolveOut PS_Resolve(PostVSOut i)
     float2 uv = i.Uv;
     float2 texel = TexelSize.xy;
 
-    // 1. Neighbourhood: reconstruction of the unjittered pixel and the variance box (YCoCg).
+    // 1. Neighbourhood: reconstruction of this output pixel's centre and the variance box (YCoCg). The output
+    // pixel lies at renderPos in render pixels; the render texel containing it and its 4 neighbours carry the
+    // jittered samples (render pixel p's sample sits at p + ½ − jitter). Gaussian weights by the distance to them in
+    // output pixels: at render scale 1 this is the plain jitter-aware TAA reconstruction; below 1 it is temporal
+    // upsampling (TAAU), and how close the nearest sample came sets how much of this frame to trust.
+    float2 renderPos = uv * TexelSize.zw;
+    float2 centreTexel = floor(renderPos);
+    float2 centreUv = (centreTexel + 0.5) * texel;
+    float outputPerRender = OutputSize.z * TexelSize.x;
     float3 filtered = 0.0;
+    float weightSum = 0.0, weightMax = 0.0;
     float3 m1 = 0.0, m2 = 0.0;
     float3 lo = 1.0e9, hi = -1.0e9;
-    float weights[5] = { FilterWeights.x, FilterWeights.y, FilterWeights.z, FilterWeights.w, FilterWeightDown };
     [unroll]
     for (int k = 0; k < 5; k++)
     {
-        float3 c = SceneAt(uv + Cross[k] * texel);
+        float3 c = SceneAt(centreUv + Cross[k] * texel);
         float3 ycc = RgbToYCoCg(c);
         m1 += ycc;
         m2 += ycc * ycc;
         lo = min(lo, ycc);
         hi = max(hi, ycc);
-        filtered += c * weights[k];
+        float2 d = (centreTexel + 0.5 + Cross[k] - JitterParams.xy - renderPos) * outputPerRender;
+        float w = exp(-JitterParams.z * dot(d, d));
+        filtered += c * w;
+        weightSum += w;
+        weightMax = max(weightMax, w);
     }
+    filtered /= weightSum;
     float3 mean = m1 / 5.0;
     float3 sigma = sqrt(max(m2 / 5.0 - mean * mean, 0.0));
 
@@ -210,7 +223,7 @@ ResolveOut PS_Resolve(PostVSOut i)
     }
 
     // 3. History (a still pixel needs no bicubic resampling: one tap, half the fetch cost).
-    float speed = length((uv - previousUv) * TexelSize.zw);
+    float speed = length((uv - previousUv) * OutputSize.zw);
     float historyInverse;
     float3 history;
     [branch]
@@ -226,6 +239,9 @@ ResolveOut PS_Resolve(PostVSOut i)
     }
     history = Compress(Expand(history) * ClipParams.y); // pre-exposure changed since last frame
     float currentWeight = lerp(BlendParams.x, BlendParams.y, saturate(speed / BlendParams.z));
+    // Upsampling: an output pixel far from every jittered sample this frame takes less of it (it is mostly
+    // interpolation); one a sample landed on takes the full weight.
+    currentWeight *= lerp(1.0, saturate(weightMax), JitterParams.w);
 
     // Variance box. A pixel whose history reprojects to (almost) the same place is static geometry under a
     // still camera: its reprojection is exact and the depth test below guards disocclusion, so the box is

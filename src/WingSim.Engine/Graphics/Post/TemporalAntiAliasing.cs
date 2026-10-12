@@ -34,7 +34,7 @@ public sealed class TemporalAntiAliasing : IDisposable
     /// Variance box widening for still pixels (reprojection under ¼ pixel): sub-pixel features keep their
     /// accumulated coverage instead of being clipped away in the jitter frames that miss them (flicker).
     /// </summary>
-    public const float StillGammaScale = 3f;
+    public const float StillGammaScale = 4.5f;
 
     /// <summary>
     /// Gaussian reconstruction of the current frame, exp(−k d²) with σ = 0.4 px: narrower than the
@@ -48,7 +48,7 @@ public sealed class TemporalAntiAliasing : IDisposable
     private readonly GraphicsDevice _device;
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
-    private readonly EffectParameter? _scene, _depth, _motion, _history, _texel, _weights, _weightDown, _right, _up, _forward, _tan;
+    private readonly EffectParameter? _scene, _depth, _motion, _history, _texel, _outputSize, _jitterParams, _right, _up, _forward, _tan;
     private readonly EffectParameter? _prevX, _prevY, _prevW, _blend, _clip;
     private readonly RenderTarget2D?[] _histories = new RenderTarget2D?[2];
     private readonly RenderTargetBinding[][] _bindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
@@ -67,8 +67,8 @@ public sealed class TemporalAntiAliasing : IDisposable
         _motion = p["Motion"];
         _history = p["History"];
         _texel = p["TexelSize"];
-        _weights = p["FilterWeights"];
-        _weightDown = p["FilterWeightDown"];
+        _outputSize = p["OutputSize"];
+        _jitterParams = p["JitterParams"];
         _right = p["CameraRight"];
         _up = p["CameraUp"];
         _forward = p["CameraForward"];
@@ -80,7 +80,7 @@ public sealed class TemporalAntiAliasing : IDisposable
         _clip = p["ClipParams"];
     }
 
-    /// <summary>The resolved linear HDR image of the last <see cref="Resolve"/> (render resolution).</summary>
+    /// <summary>The resolved linear HDR image of the last <see cref="Resolve"/> (output resolution when upsampling).</summary>
     public RenderTarget2D? Resolved => _resolved;
 
     /// <summary>Drops the history: the next frame starts from its own (filtered) samples.</summary>
@@ -92,11 +92,19 @@ public sealed class TemporalAntiAliasing : IDisposable
     /// camera-relative positions to the previous frame's clip space (unjittered);
     /// <paramref name="preExposureRatio"/> rescales the stored history to this frame's pre-exposure.
     /// </summary>
-    public RenderTarget2D Resolve(RenderContext ctx, HdrTargets targets, Matrix currentToPreviousClip, float preExposureRatio)
+    /// <remarks>
+    /// With <paramref name="outputWidth"/> × <paramref name="outputHeight"/> larger than the render size the resolve
+    /// upsamples (TAAU): history and result are at the output size and the jittered render samples are gathered
+    /// per output pixel, so a render scale below 1 needs no separate resampling and keeps sub-pixel detail stable.
+    /// </remarks>
+    public RenderTarget2D Resolve(RenderContext ctx, HdrTargets targets, Matrix currentToPreviousClip, float preExposureRatio,
+                                  int outputWidth = 0, int outputHeight = 0)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(targets);
-        EnsureSize(targets.Width, targets.Height);
+        bool upsample = outputWidth > targets.Width && outputHeight > targets.Height;
+        int width = upsample ? outputWidth : targets.Width, height = upsample ? outputHeight : targets.Height;
+        EnsureSize(width, height);
         int previous = _index;
         _index ^= 1;
 
@@ -108,7 +116,8 @@ public sealed class TemporalAntiAliasing : IDisposable
         _motion?.SetValue(targets.Motion);
         _history?.SetValue(_histories[previous]);
         _texel?.SetValue(new Vector4(1f / targets.Width, 1f / targets.Height, targets.Width, targets.Height));
-        SetFilterWeights(ctx.JitterPixels);
+        _outputSize?.SetValue(new Vector4(1f / width, 1f / height, width, height));
+        _jitterParams?.SetValue(new Vector4(ctx.JitterPixels.X, ctx.JitterPixels.Y, FilterSharpness, upsample ? 1f : 0f));
         _right?.SetValue(new Vector3(view.M11, view.M21, view.M31));
         _up?.SetValue(new Vector3(view.M12, view.M22, view.M32));
         _forward?.SetValue(new Vector3(-view.M13, -view.M23, -view.M33));
@@ -127,23 +136,6 @@ public sealed class TemporalAntiAliasing : IDisposable
         _device.DepthStencilState = DepthStencilState.Default;
         _historyValid = true;
         return _resolved!;
-    }
-
-    /// <summary>
-    /// Normalised reconstruction weights of the cross (centre, left, right, up, down) for this frame's
-    /// jitter: the same for every pixel, so computed here rather than per pixel.
-    /// </summary>
-    private void SetFilterWeights(Vector2 jitter)
-    {
-        float W(float x, float y)
-        {
-            float dx = x - jitter.X, dy = y - jitter.Y;
-            return MathF.Exp(-FilterSharpness * (dx * dx + dy * dy));
-        }
-        float centre = W(0, 0), left = W(-1, 0), right = W(1, 0), up = W(0, -1), down = W(0, 1);
-        float sum = centre + left + right + up + down;
-        _weights?.SetValue(new Vector4(centre, left, right, up) / sum);
-        _weightDown?.SetValue(down / sum);
     }
 
     private void EnsureSize(int width, int height)

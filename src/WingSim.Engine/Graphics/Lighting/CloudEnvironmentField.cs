@@ -4,54 +4,90 @@ using WingSim.Environment.Celestial;
 namespace WingSim.Engine.Graphics.Lighting;
 
 /// <summary>
-/// What the clouds change in the probe's environment, for the diffuse spherical harmonics: the cloud map
-/// (octahedral, rgb = in-scattered radiance, a = transmittance; CloudRenderer.EnvironmentClouds) replaces part
-/// of the clear environment of <see cref="SkyRadianceField"/>, so the change along a direction is
-/// <c>L_cloud + E·(T − 1)</c>. Projected separately for the sky part (cloud light plus the occluded sky) and
-/// the ground part (the ground the clouds hide), and added to the clear-sky SH: a white deck below brightens
-/// an aircraft's belly, an overcast above darkens and greys its top, as the specular map already shows.
+/// What the cloud layers change in the probe's environment, for the diffuse spherical harmonics. The
+/// specular map gets the clouds from the GPU (CloudRenderer.EnvironmentClouds); reading that map back for
+/// the SH stalled the GL pipeline for ~10 ms every update, so the diffuse part uses the layers analytically
+/// instead: a direction that meets the nearest layer below the probe sees its sunlit top, one that meets
+/// the nearest layer above sees its base, each with the layer's coverage. A thick cumulus deck reflects about
+/// 80 % of the light falling on it and transmits about 20 % (albedo of optically thick water cloud), spread
+/// diffusely; the change along a direction is <c>c·(L_cloud − E)</c> over the clear environment E, projected
+/// separately for the sky part and the ground part the clouds hide. A white deck below brightens an
+/// aircraft's belly, an overcast above greys its top.
 /// </summary>
 public sealed class CloudEnvironmentField : IRadianceField
 {
-    private float[] _texels = [];
-    private int _size;
+    private const int MaxLayers = 8;
+    private readonly double[] _base = new double[MaxLayers], _top = new double[MaxLayers], _coverage = new double[MaxLayers];
+    private int _count;
+
+    /// <summary>Reflectance of a thick cloud top (diffuse), and transmittance of its base.</summary>
+    public const double TopAlbedo = 0.8, BaseTransmittance = 0.2;
 
     /// <summary>The clear environment the clouds sit in (its <see cref="SkyRadianceField.Select"/> is changed while projecting).</summary>
     public SkyRadianceField? Clear { get; set; }
 
-    /// <summary>Scale from the map's pre-exposed radiance to the clear field's units.</summary>
-    public double Scale { get; set; } = 1;
+    /// <summary>Probe altitude, m MSL.</summary>
+    public double Altitude { get; set; }
+
+    /// <summary>Direct sun illuminance on a horizontal surface above the clouds (same units as the clear field).</summary>
+    public Rgb SunOnHorizontal { get; set; }
+
+    /// <summary>Sky irradiance on a horizontal surface divided by π (the mean sky radiance, same units).</summary>
+    public Rgb SkyMeanRadiance { get; set; }
 
     /// <summary>Which part of the change to return (same meaning as for the clear field).</summary>
     public SkyRadianceField.Part Select { get; set; }
 
-    /// <summary>Copies the map: <paramref name="rgba"/> holds <paramref name="size"/>² texels, 4 floats each, top row first.</summary>
-    public void SetMap(ReadOnlySpan<float> rgba, int size)
-    {
-        if (_texels.Length != rgba.Length)
-            _texels = new float[rgba.Length];
-        rgba.CopyTo(_texels);
-        _size = size;
-    }
+    public bool HasLayers => _count > 0;
 
-    public bool HasMap => _size > 0;
+    public void ClearLayers() => _count = 0;
+
+    /// <summary>Adds a volumetric layer (m MSL, coverage 0–1); at most eight are kept.</summary>
+    public void AddLayer(double baseMsl, double topMsl, double coverage)
+    {
+        if (_count >= MaxLayers || coverage <= 0)
+            return;
+        _base[_count] = baseMsl;
+        _top[_count] = topMsl;
+        _coverage[_count] = Math.Clamp(coverage, 0, 1);
+        _count++;
+    }
 
     public Rgb Radiance(Vec3d direction)
     {
-        if (_size == 0 || Clear is null)
+        if (_count == 0 || Clear is null)
             return default;
-        var (u, v) = Octahedral.Encode(direction);
-        int x = Math.Clamp((int)(u * _size), 0, _size - 1);
-        int y = Math.Clamp((int)(v * _size), 0, _size - 1);
-        int i = (y * _size + x) * 4;
-        double t = _texels[i + 3];
+        // The nearest layer the direction meets: below the probe for downward rays, above it for upward ones.
+        double coverage = 0;
+        bool top = false;
+        double best = double.MaxValue;
+        for (int i = 0; i < _count; i++)
+        {
+            if (direction.Y < 0 && _top[i] < Altitude && Altitude - _top[i] < best)
+            {
+                best = Altitude - _top[i];
+                coverage = _coverage[i];
+                top = true;
+            }
+            else if (direction.Y > 0 && _base[i] > Altitude && _base[i] - Altitude < best)
+            {
+                best = _base[i] - Altitude;
+                coverage = _coverage[i];
+                top = false;
+            }
+        }
+        if (coverage <= 0)
+            return default;
         var previous = Clear.Select;
         Clear.Select = Select;
         var clear = Clear.Radiance(direction);
         Clear.Select = previous;
-        var change = clear * (t - 1);
+        var change = clear * -coverage;
         if (Select == SkyRadianceField.Part.SkyAndHaze)
-            change += new Rgb(_texels[i], _texels[i + 1], _texels[i + 2]) * Scale;
+        {
+            var incident = SunOnHorizontal * (1 / Math.PI) + SkyMeanRadiance;
+            change += incident * ((top ? TopAlbedo : BaseTransmittance) * coverage);
+        }
         return change;
     }
 }

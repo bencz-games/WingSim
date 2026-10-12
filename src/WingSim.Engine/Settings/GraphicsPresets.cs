@@ -42,7 +42,9 @@ public static class GraphicsPresets
                 Set(g, 0.85f, CloudQuality.Medium, ShadowQuality.Medium, true, TerrainDetail.Medium);
                 break;
             case QualityPreset.High:
-                Set(g, 1f, CloudQuality.High, ShadowQuality.High, true, TerrainDetail.High);
+                // 0.9 render scale (TAA reconstructs the output): the runway view at 1600×900 on the reference GPU
+                // measured 19.4 ms at 1.0 with every workstream's passes on, over the 16.6 ms of 60 fps.
+                Set(g, 0.9f, CloudQuality.High, ShadowQuality.High, true, TerrainDetail.High);
                 break;
             case QualityPreset.Ultra:
                 Set(g, 1f, CloudQuality.Ultra, ShadowQuality.High, true, TerrainDetail.Ultra);

@@ -45,11 +45,8 @@ public sealed class EnvironmentLighting : IDisposable
     private Vector3 _builtGround;
     private Vector4 _builtOvercast;
     private int _builtCloudVersion = -1;
-    private int _pendingCloudVersion = -1, _pendingFrames;
     private readonly CloudEnvironmentField _cloudField = new();
     private readonly ShL2 _shCloudSky = new(), _shCloudGround = new();
-    private HalfVector4[] _cloudReadback = [];
-    private float[] _cloudTexels = [];
     private readonly EffectParameter? _clouds, _cloudParams;
 
     public EnvironmentLighting(GraphicsDevice device, Effect iblEffect, FullScreenTriangle triangle, LightingSettings settings)
@@ -94,19 +91,10 @@ public sealed class EnvironmentLighting : IDisposable
                      || !(MathF.Abs(height - _builtHeight) <= MathF.Max(1f, 0.1f * _builtHeight))
                      || Vector3.Distance(ground, _builtGround) > 0.02f * _builtGround.Length() + 1e-9f
                      || MathF.Abs(ctx.Overcast.W - _builtOvercast.W) > 0.02f;
-        // A new cloud map is taken two frames after it was drawn, so reading it back for the diffuse SH does not
-        // stall on the GPU (MonoGame's GetData is synchronous).
+        // A new cloud map (every 30 frames): the specular environment is rebuilt with it, the diffuse cloud SH
+        // re-projected from the layers (cheap, CPU, no read-back).
         int cloudVersion = state.CloudShadows?.EnvironmentClouds is null ? -1 : state.CloudShadows.EnvironmentVersion;
-        bool cloudsChanged = false;
-        if (cloudVersion != _builtCloudVersion)
-        {
-            if (cloudVersion != _pendingCloudVersion)
-            {
-                _pendingCloudVersion = cloudVersion;
-                _pendingFrames = 0;
-            }
-            cloudsChanged = cloudVersion < 0 || ++_pendingFrames >= 2;
-        }
+        bool cloudsChanged = cloudVersion != _builtCloudVersion;
         if ((dirty || cloudsChanged) && _settings.ImageBasedLighting && ctx.SkyLutRayleigh is not null && !ctx.SkyTableRayleighData.IsEmpty)
         {
             if (cloudsChanged)
@@ -136,10 +124,8 @@ public sealed class EnvironmentLighting : IDisposable
         // The SH stay valid for their own exposure: rebuilding only the specular part keeps their scale.
         if (diffuse)
             RebuildDiffuse(ctx, height, newTables);
-        if (cloudsChanged)
-            ReadClouds(clouds);
         if (diffuse || cloudsChanged)
-            ProjectClouds(clouds);
+            ProjectClouds(ctx, clouds);
         float specularExposure = MathF.Max(ctx.PreExposure, 1e-30f);
 
         // ---- Specular: octahedral environment (sky, ground, clouds), then GGX prefiltering per level.
@@ -151,43 +137,27 @@ public sealed class EnvironmentLighting : IDisposable
         _specularExposure = specularExposure;
     }
 
-    /// <summary>Reads the cloud map back (two frames after it was drawn: no stall).</summary>
-    private void ReadClouds(IVolumetricRenderer? clouds)
-    {
-        if (clouds?.EnvironmentClouds is not { } map)
-        {
-            _cloudField.SetMap([], 0);
-            return;
-        }
-        int n = map.Width * map.Height;
-        if (_cloudReadback.Length != n)
-        {
-            _cloudReadback = new HalfVector4[n];
-            _cloudTexels = new float[n * 4];
-        }
-        map.GetData(_cloudReadback);
-        for (int i = 0; i < n; i++)
-        {
-            var v = _cloudReadback[i].ToVector4();
-            _cloudTexels[4 * i] = v.X;
-            _cloudTexels[4 * i + 1] = v.Y;
-            _cloudTexels[4 * i + 2] = v.Z;
-            _cloudTexels[4 * i + 3] = v.W;
-        }
-        _cloudField.SetMap(_cloudTexels, map.Width);
-    }
-
     /// <summary>The clouds' change of the diffuse SH, in the units (pre-exposure) of the clear-sky SH.</summary>
-    private void ProjectClouds(IVolumetricRenderer? clouds)
+    private void ProjectClouds(RenderContext ctx, IVolumetricRenderer? clouds)
     {
-        if (!_cloudField.HasMap || clouds is null)
+        _cloudField.ClearLayers();
+        if (clouds?.Layers is { } layers)
+        {
+            foreach (var layer in layers.Volumetric)
+                _cloudField.AddLayer(layer.BaseMsl, layer.TopMsl, layer.Coverage);
+        }
+        if (!_cloudField.HasLayers)
         {
             _shCloudSky.Clear();
             _shCloudGround.Clear();
             return;
         }
+        // Light on the layers, in the clear SH's units (pre-exposed with _buildExposure).
+        double toBuild = _buildExposure / Math.Max(ctx.PreExposure, 1e-30f);
         _cloudField.Clear = _field;
-        _cloudField.Scale = _buildExposure / MathF.Max(clouds.EnvironmentPreExposure, 1e-30f);
+        _cloudField.Altitude = ctx.CameraAltitude;
+        _cloudField.SunOnHorizontal = ToRgb(ctx.SunColor) * (Math.Max(ctx.SunDirection.Y, 0f) * toBuild);
+        _cloudField.SkyMeanRadiance = ToRgb(ctx.SkyAmbient) * toBuild;
         _cloudField.Select = SkyRadianceField.Part.SkyAndHaze;
         _shCloudSky.Project(_cloudField, ShBands);
         _shCloudSky.ConvolveWithClampedCosine();
