@@ -5,6 +5,7 @@ using WingSim.Physics.Contact;
 using WingSim.World.Terrain;
 using WingSim.World.Terrain.Layers;
 using WingSim.World.Terrain.Layers.Sources;
+using WingSim.World.Terrain.Sources;
 
 namespace WingSim.Tests;
 
@@ -540,5 +541,39 @@ public class WorldLayerTests
         {
             Directory.Delete(dir, true);
         }
+    }
+
+    // ---- Summit corrections (radar DEM tops cut short) ----------------------------------------------------
+
+    [Fact]
+    public void SummitCorrectionRaisesTheDomeToTheSurveyedTopAndLeavesTheFoot()
+    {
+        // A Gaussian dome like the GLO-30 Sugarloaf: 330 m top, σ 150 m, on sea-level ground.
+        const double lat0 = -22.9495, lon0 = -43.1555, metres = 111_195;
+        double cos = Math.Cos(lat0 * Math.PI / 180);
+        double Dome(double lat, double lon)
+        {
+            double y = (lat - lat0) * metres, x = (lon - lon0) * metres * cos;
+            return 330 * Math.Exp(-(x * x + y * y) / (2 * 150.0 * 150.0));
+        }
+        var summits = new SummitCorrections(
+            [new Summit(lat0 + 30 / metres, lon0, 396, "Pão de Açúcar"),   // node placed 30 m off the DEM top
+             new Summit(lat0 + 0.05, lon0, 500, "too far below the DEM: nothing there"),
+             new Summit(lat0, lon0 + 0.05, 1000, "deficit beyond the plausible")],
+            Dome);
+        var c = summits.CorrectionOf(0);
+        Assert.NotNull(c);
+        Assert.Equal(330, c.Value.Maximum, 0);
+        Assert.Equal(66, c.Value.Deficit, 0);
+        Assert.Null(summits.CorrectionOf(1));   // no relief there (flat ground)
+        Assert.Null(summits.CorrectionOf(2));
+
+        Assert.Equal(396, summits.Correct(lat0, lon0, Dome(lat0, lon0)), 0);      // top: surveyed height
+        double midLat = lat0 + 150 / metres;                                       // one σ out: 200 m in the DEM
+        double raised = summits.Correct(midLat, lon0, Dome(midLat, lon0));
+        Assert.InRange(raised - Dome(midLat, lon0), 15, 30);                       // the upper slope steepens a little
+        double footLat = lat0 + 450 / metres;
+        Assert.Equal(Dome(footLat, lon0), summits.Correct(footLat, lon0, Dome(footLat, lon0)), 1);   // the foot stays
+        Assert.Equal(12.0, summits.Correct(lat0 + 0.02, lon0, 12.0));              // outside the radius: untouched
     }
 }
