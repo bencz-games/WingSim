@@ -5,6 +5,7 @@ using WingSim.Physics.Contact;
 using WingSim.World.Terrain;
 using WingSim.World.Terrain.Layers;
 using WingSim.World.Terrain.Layers.Sources;
+using WingSim.World.Terrain.Sources;
 
 namespace WingSim.Tests;
 
@@ -459,4 +460,120 @@ public class WorldLayerTests
     [InlineData(-30.0, 1.0)]
     public void StreetLightsComeOnThroughCivilTwilight(double sunElevation, double expected) =>
         Assert.Equal(expected, NightLightField.LightsOn(sunElevation), 9);
+
+    // ---- Blue Marble base map colour -------------------------------------------------------------------
+
+    [Fact]
+    public void BlueMarbleColourMeetsTheSentinelAlbedoOfBothCalibrationSites()
+    {
+        // Medians (p50) of the quantile calibration, Blue Marble value → Sentinel-2 albedo, per channel:
+        // (São Paulo, Canberra).
+        ((float V, float Albedo) SaoPaulo, (float V, float Albedo) Canberra)[] medians =
+        [
+            ((0.0374f, 0.0473f), (0.0396f, 0.0830f)),
+            ((0.0386f, 0.0545f), (0.0382f, 0.0690f)),
+            ((0.0102f, 0.0275f), (0.0111f, 0.0417f)),
+        ];
+        for (int c = 0; c < 3; c++)
+        {
+            var (sp, cb) = medians[c];
+            // The pooled curve lies between the two sites (they differ by season, ±26 % in red), within 40 % of each.
+            Assert.InRange(BlueMarbleColour.Channel(sp.V, c) / sp.Albedo, 1.0, 1.4);
+            Assert.InRange(BlueMarbleColour.Channel(cb.V, c) / cb.Albedo, 0.7, 1.0);
+            // Monotonic over the whole range.
+            float previous = 0;
+            for (int v = 1; v <= 100; v++)
+            {
+                float a = BlueMarbleColour.Channel(v / 100f, c);
+                Assert.True(a > previous);
+                previous = a;
+            }
+        }
+        // Saturated white (snow, ice) goes to fresh-snow albedo; vegetation is untouched by that blend.
+        var snow = BlueMarbleColour.ToAlbedo(1, 1, 1);
+        Assert.Equal(BlueMarbleColour.SnowAlbedo, snow.G, 4);
+        var forest = BlueMarbleColour.ToAlbedo(0.02f, 0.03f, 0.008f);
+        Assert.Equal(BlueMarbleColour.Channel(0.03f, 1), forest.G, 6);
+    }
+
+    // ---- Imagery albedo reads (roof tints) -------------------------------------------------------------
+
+    [Fact]
+    public void ImageryAlbedoReaderTakesTheMedianInsideTheFootprint()
+    {
+        string dir = Directory.CreateTempSubdirectory("wingsim-imagery").FullName;
+        try
+        {
+            // A level-11 tile: terracotta west half (sRGB 180, 90, 60), concrete east half (150, 150, 150).
+            var id = TileId.FromDegrees(11, -22.97, -43.18);
+            const int n = TerrainLayers.ImagerySize;
+            var pixels = new byte[n * n * 3];
+            for (int j = 0; j < n; j++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    int k = (j * n + i) * 3;
+                    (pixels[k], pixels[k + 1], pixels[k + 2]) = i < n / 2 ? ((byte)180, (byte)90, (byte)60) : ((byte)150, (byte)150, (byte)150);
+                }
+            }
+            using (var stream = new MemoryStream())
+            {
+                new StbImageWriteSharp.ImageWriter().WriteJpg(pixels, n, n, StbImageWriteSharp.ColorComponents.RedGreenBlue, stream, 95);
+                TerrainLayers.WriteAtomic(TerrainLayers.ImageryPath(dir, id), stream.ToArray());
+            }
+            var reader = new ImageryAlbedoReader(dir);
+            double texel = id.Span / n, midLon = id.West + id.Span / 2, lat = id.North - id.Span / 2;
+
+            // A 10 × 10 texel box mostly in the west half (7 columns west, 3 east): the median is terracotta.
+            var roof = reader.MedianAlbedo(lat - 5 * texel, midLon - 7 * texel, lat + 5 * texel, midLon + 3 * texel);
+            Assert.NotNull(roof);
+            Assert.Equal(ImageryColour.Srgb8ToLinear(180), roof.Value.R, 2);
+            Assert.Equal(ImageryColour.Srgb8ToLinear(90), roof.Value.G, 2);
+            // The same box with a ring that keeps only its east part: concrete.
+            double[] ringLat = [lat - 5 * texel, lat - 5 * texel, lat + 5 * texel, lat + 5 * texel];
+            double[] ringLon = [midLon + 0.5 * texel, midLon + 3 * texel, midLon + 3 * texel, midLon + 0.5 * texel];
+            var east = reader.MedianAlbedo(lat - 5 * texel, midLon - 7 * texel, lat + 5 * texel, midLon + 3 * texel, ringLat, ringLon);
+            Assert.Equal(ImageryColour.Srgb8ToLinear(150), east!.Value.G, 2);
+            // No imagery there: null.
+            Assert.Null(reader.MedianAlbedo(10, 10, 10.001, 10.001));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    // ---- Summit corrections (radar DEM tops cut short) ----------------------------------------------------
+
+    [Fact]
+    public void SummitCorrectionRaisesTheDomeToTheSurveyedTopAndLeavesTheFoot()
+    {
+        // A Gaussian dome like the GLO-30 Sugarloaf: 330 m top, σ 150 m, on sea-level ground.
+        const double lat0 = -22.9495, lon0 = -43.1555, metres = 111_195;
+        double cos = Math.Cos(lat0 * Math.PI / 180);
+        double Dome(double lat, double lon)
+        {
+            double y = (lat - lat0) * metres, x = (lon - lon0) * metres * cos;
+            return 330 * Math.Exp(-(x * x + y * y) / (2 * 150.0 * 150.0));
+        }
+        var summits = new SummitCorrections(
+            [new Summit(lat0 + 30 / metres, lon0, 396, "Pão de Açúcar"),   // node placed 30 m off the DEM top
+             new Summit(lat0 + 0.05, lon0, 500, "too far below the DEM: nothing there"),
+             new Summit(lat0, lon0 + 0.05, 1000, "deficit beyond the plausible")],
+            Dome);
+        var c = summits.CorrectionOf(0);
+        Assert.NotNull(c);
+        Assert.Equal(330, c.Value.Maximum, 0);
+        Assert.Equal(66, c.Value.Deficit, 0);
+        Assert.Null(summits.CorrectionOf(1));   // no relief there (flat ground)
+        Assert.Null(summits.CorrectionOf(2));
+
+        Assert.Equal(396, summits.Correct(lat0, lon0, Dome(lat0, lon0)), 0);      // top: surveyed height
+        double midLat = lat0 + 150 / metres;                                       // one σ out: 200 m in the DEM
+        double raised = summits.Correct(midLat, lon0, Dome(midLat, lon0));
+        Assert.InRange(raised - Dome(midLat, lon0), 15, 30);                       // the upper slope steepens a little
+        double footLat = lat0 + 450 / metres;
+        Assert.Equal(Dome(footLat, lon0), summits.Correct(footLat, lon0, Dome(footLat, lon0)), 1);   // the foot stays
+        Assert.Equal(12.0, summits.Correct(lat0 + 0.02, lon0, 12.0));              // outside the radius: untouched
+    }
 }

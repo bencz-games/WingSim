@@ -6,4 +6,8 @@
     <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
     <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Imagery tiles are JPEG: ImageryAlbedoReader decodes them on the CPU (public-domain stb_image port). -->
+    <PackageReference Include="StbImageSharp" />
+  </ItemGroup>
 </Project>
