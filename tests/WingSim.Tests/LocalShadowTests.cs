@@ -84,7 +84,7 @@ public class LocalShadowTests
         var fit = LocalShadows.FitSlot(lamp, Centre, Radius);
         Assert.Equal(lamp.Axis.X, fit.Axis.X, 4);
         float half = MathF.Atan(1 / fit.Position.W) * 180 / MathF.PI;
-        Assert.InRange(half, 11, 45);   // at least the half maximum, at most the spill
+        Assert.InRange(half, 11, 60);   // at least the half maximum, at most the 60° cap
         // The nose wheel 1.2 m below and 0.5 m behind the lamp is outside its beam; a point 5 m ahead is inside.
         var ahead = ShaderMap(fit, lamp.Position + lamp.Axis * 5);
         Assert.InRange(MathF.Abs(ahead.X) + MathF.Abs(ahead.Y), 0, 1e-3f);

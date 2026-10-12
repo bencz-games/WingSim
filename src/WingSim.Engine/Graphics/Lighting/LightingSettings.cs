@@ -57,6 +57,13 @@ public sealed class LightingSettings
     /// </summary>
     public bool EnvironmentLightLayer { get; set; } = true;
 
+    /// <summary>
+    /// The aircraft's own spot lamps (landing, turnoff, taxi) may get shadow maps too, not only the apron floodlights.
+    /// Their shadows (nose gear at the edge of the landing beams) are rarely seen and cost ≈ 0.25 ms each on the runway
+    /// (GTX 1050 Ti): Ultra only.
+    /// </summary>
+    public bool LampShadows { get; set; }
+
     /// <summary>Local lights with a shadow map of the aircraft each frame (0–2; <see cref="LocalShadows"/>).</summary>
     public int LocalShadowSlots { get; set; } = LocalShadows.MaxSlots;
 
@@ -81,6 +88,7 @@ public sealed class LightingSettings
                 case "NOLOCAL": LocalLights = false; break;
                 case "NOLOCALSHADOWS": LocalShadowSlots = 0; break;
                 case "NOLIGHTLAYER": EnvironmentLightLayer = false; break;
+                case "LAMPSHADOWS": LampShadows = true; break;
                 case "DEBUG-AO": Debug = LightingDebugView.AmbientOcclusion; break;
                 case "DEBUG-VISIBILITY": Debug = LightingDebugView.DirectVisibility; break;
                 case "DEBUG-ENVIRONMENT": Debug = LightingDebugView.EnvironmentOnly; break;

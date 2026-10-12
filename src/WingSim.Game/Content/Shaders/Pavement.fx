@@ -439,7 +439,7 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     PavementSurface colour = PavementLayer(i, concrete, runway, Unity, fw2, dist2, v2);
     // Apron floodlights (ApronFloodlighting): Lambertian albedo · E / π, the illuminance interpolated per vertex, less
     // what the aircraft shadows of the masts that have a shadow map (computed after ShadeSurface, see Unity).
-    float flood = max(i.Info2.y - FloodlightShadowLoss(rel2, ScreenUv(rel2) * LightScreenSize), 0.0);
+    float flood = max(i.Info2.y - FloodlightShadowLoss(rel2), 0.0);
     float3 radiance = colour.Albedo * (diffuseUnit + flood * PavementLighting.rgb) + specular;
     PSOut o = Finish(radiance, rel2, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
