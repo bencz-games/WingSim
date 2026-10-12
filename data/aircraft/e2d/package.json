@@ -22,10 +22,12 @@
     "trimRange": [-10, 10],
     "trimRate": 0.8
   },
+  // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
+  // measures the rendered model against them (±1 %).
+  "dimensions": { "span": 24.56, "length": 17.60, "height": 5.58,
+    "source": "FAS DOD-101 / Northrop Grumman E-2D: 80 ft 7 in, 57 ft 9 in, 18 ft 3.75 in" },
   "cameras": {
-    "cockpitEye": [-2.6, -0.45, -0.75],
-    "chaseDistance": 32, "tailDistance": 28,
-    "orbitDistance": 36
+    "cockpitEye": [-2.6, -0.45, -0.75]
   },
   "hud": [
     { "label": "TQ",  "var": "engines.{n}.torque_pct", "format": "0", "unit": "%" },

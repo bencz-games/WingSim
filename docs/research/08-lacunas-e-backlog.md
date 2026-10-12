@@ -78,6 +78,7 @@ frente cuida de cada lacuna.
 |---|---|---|
 | Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🟡 | W1: relevo global (Copernicus + ETOPO + EGM2008), CDLOD, física = render (teste < 1 cm), horizonte de 400 km com curvatura; falta: GPU ≤ 3 ms (hoje 4–6 ms), sombra do relevo |
 | Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3 |
+| Escala dos aeroportos: largura/comprimento da pista, acostamentos, sinalização ICAO Anexo 14 | ✅ | SCALE: `AirportScaleTests` (SBGR 10L pelo mesmo caminho do simulador; sinalização lida do atlas com o mapeamento do shader); medido na tela de cima: pista 44,9 m (45,1), acostamentos 7,5 m, faixas de cabeceira 30,0 × 1,65 m, ponto de visada 60,0 × 9,0 m |
 | Imagem de satélite (Sentinel-2 L2A, mosaico próprio) e uso do solo (ESA WorldCover) | 🟡 | W2 (WORLD_DATA §8): regiões assadas pelo worldgen; albedo sem ganho, névoa por objeto escuro (teste); falta: cobertura global dos níveis grossos (≤ 5), NAIP, imagem mais fina que 10 m perto do chão, comparação medida com albedos de referência (MODIS) |
 | Oceano com ondas e reflexo, rios e lagos | 🟡 | W2: FFT de Tessendorf, Cox–Munk (teste), brilho do sol, Fresnel, cor pela profundidade, espuma (Monahan, teste), lagos calmos; falta: reflexo de nuvens no espelho d'água, altura das ondas para hidroaviões, swell independente do vento local |
 | Luzes urbanas à noite | 🟡 | W2: Black Marble 2016 invertido para radiância (~1,5× de incerteza) → cd/m²; falta: VNP46A4 (radiância medida, login Earthdata), postes como pontos de luz |
@@ -89,6 +90,9 @@ frente cuida de cada lacuna.
 | Item | Estado | Frente |
 |---|---|---|
 | Motor genérico para qualquer avião (HUD, manetes, câmeras, partida) | ✅ | G2 |
+| Escala: envergadura, comprimento e altura no solo desenhados = publicados (±1 %), física = desenho, câmeras que não normalizam o tamanho | ✅ | SCALE: `AircraftScaleTests` (bloco `dimensions` obrigatório em todo pacote); 737 MAX: feather inferior do winglet AT inclinada para baixo no pipeline (36,58 → 35,92 m) |
+| E-2D: altura no solo 5,77 m contra 5,58 m publicados (+3,4 %) | 🔴 | SCALE/ACP: proporções verticais da fonte nunca corrigidas (só comprimento, envergadura, rotodome e hélices); falta um três-vistas com a altura do pilone ou do trem para decidir o que encurtar. Dispensa em `AircraftScaleTests.KnownDeviations` |
+| Pacote `ga-trainer` | 🔴 | a pasta existe vazia no checkout principal; quando chegar, o teste de escala exige o bloco `dimensions` |
 | KC-135R, E-3A (escala corrigida) | ▶ | AC707 |
 | KC-46A, KC-10A | ▶ | ACW |
 | P-3C, E-2D + componentes de hélice, turboélice e pistão (validação: NACA TR-640, NATOPS P-3, guia do R-4360, desempenho publicado; ver os README dos pacotes) | ✅ | ACP |

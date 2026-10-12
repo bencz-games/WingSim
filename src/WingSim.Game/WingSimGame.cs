@@ -182,6 +182,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             int steps = (int)(_options.SimSeconds / _clock.Step);
             for (int i = 0; i < steps; i++)
                 _aircraft!.Step(_clock.Step);
+            LoadCompanions();
             if (_options.ModelPath is null)
                 _lightsClock = _options.LightsClock ?? 0.5; // start between flashes: the exposure snaps to the first frame
             else
@@ -208,6 +209,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         SaveSettings();
         _loaded?.Dispose();
+        DisposeCompanions();
         _previewTask = null;
         _worldTask = null;
         DisposeWorld();
@@ -479,7 +481,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             var cam = ActiveCamera;
             float fovScale = cam is CockpitCamera cockpit ? cockpit.FieldOfViewScale : 1f;
             double cameraHeight = _aircraft is not null ? Wgs84.EcefToGeodetic(_aircraft.State.PositionEcef).Height : _gameWorld.FieldElevation;
-            _render.SetProjection(MathHelper.ToRadians(55) * fovScale, OutputWidth / (float)OutputHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
+            _render.SetProjection(MathHelper.ToRadians(_options.FieldOfViewDeg) * fovScale, OutputWidth / (float)OutputHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
             cam.Apply(_render);
             _colorChecker?.ApplyCamera(_render);
             _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
@@ -498,6 +500,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                                  * Matrix.CreateTranslation(_render.Relative(_pose.CgRender));
                 if (!_hasPreviousModelToRender)
                     _previousModelToRender = _modelToRender;
+                UpdateCompanionTransforms();
             }
 
             // Lens ghosts belong to cameras, not to the pilot's eye.
@@ -677,6 +680,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         profiler?.Begin(GpuSection.Aircraft);
         if (_instance is not null)
             _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        DrawCompanionsOpaque();
         _colorChecker?.Draw(_modelRenderer, ctx);
         profiler?.End(GpuSection.Aircraft);
 
@@ -750,6 +754,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         var bounds = _model.Bounds;
         var center = Vector3.Transform((bounds.Min + bounds.Max) * 0.5f, _modelToRender);
         float radius = (bounds.Max - bounds.Min).Length() * 0.55f;
+        (center, radius) = IncludeCompanions(center, radius);
         var cg = _pose.CgRender;
         float groundY = ctx.Relative(new Vec3d(cg.X, _gameWorld.GroundRenderY(_space, cg), cg.Z)).Y; // ground below the aircraft
         return new LightingFocus(center, radius, groundY);
@@ -782,6 +787,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         if (pass.Kind != ShadowCascadeKind.Focus || _instance is null)
             return false;
         _modelRenderer.DrawShadowCaster(_instance, _modelToRender, pass.ViewProjection);
+        DrawCompanionShadows(pass.ViewProjection);
         return true;
     }
 
@@ -795,6 +801,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _scenery.DrawBuildings(ctx);
         if (_instance is not null)
             _modelRenderer.DrawOpaque(_instance, _modelToRender);
+        DrawCompanionsOpaque();
         _colorChecker?.Draw(_modelRenderer, ctx);
         _modelRenderer.Pass = ModelPass.Shaded;
     }
@@ -805,6 +812,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         if (_instance is not null)
             _modelRenderer.DrawTransparent(_instance, _modelToRender);
+        DrawCompanionsTransparent();
     }
 
     /// <inheritdoc />
@@ -812,6 +820,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         if (_instance is not null)
             _modelRenderer.DrawMotionVectors(_instance, _modelToRender, _previousModelToRender, ctx, sceneDepth);
+        DrawCompanionMotionVectors(ctx, sceneDepth);
     }
 
     private void DrawHud()

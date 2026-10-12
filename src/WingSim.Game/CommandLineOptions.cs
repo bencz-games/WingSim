@@ -82,6 +82,27 @@ public sealed class CommandLineOptions
     public List<(string Name, double Value)> Sets { get; } = [];
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
+    /// <summary>
+    /// <c>--fov DEG</c>: vertical field of view of the external cameras, degrees (default 55). A narrow field from far
+    /// away with <c>--orbit 0,89.9,D</c> gives a near-orthographic plan view with a known scale, for measuring sizes.
+    /// </summary>
+    public float FieldOfViewDeg { get; private set; } = DefaultFieldOfViewDeg;
+
+    public const float DefaultFieldOfViewDeg = 55f;
+
+    /// <summary>
+    /// <c>--parked kc135r,e3a</c>: other packages parked next to the flown aircraft, each settled on its own gear, to
+    /// compare sizes on the same apron or runway (scale checks). See <see cref="ParkedLayout"/>.
+    /// </summary>
+    public List<string> Parked { get; } = [];
+
+    /// <summary>
+    /// <c>--parked-layout abeam|trail</c>: <c>abeam</c> (default) parks them to the right of the flown aircraft, noses on
+    /// one line, 7.5 m between wingtips (ICAO code D–F stand clearance); <c>trail</c> lines them up ahead of it on its
+    /// heading (on a runway centre line), 15 m from tail to nose.
+    /// </summary>
+    public string ParkedLayout { get; private set; } = "abeam";
+
     /// <summary>Orbit target offset from the aircraft reference point, render axes (east, up, south), metres.</summary>
     public (double X, double Y, double Z)? Target { get; private set; }
     public int Width { get; private set; } = 1600;
@@ -293,6 +314,20 @@ public sealed class CommandLineOptions
                 case "--target":
                     var xyz = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     o.Target = (xyz[0], xyz[1], xyz[2]);
+                    break;
+                case "--parked":
+                    o.Parked.AddRange(Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--parked-layout":
+                    o.ParkedLayout = Next();
+                    if (o.ParkedLayout is not ("abeam" or "trail"))
+                        throw new ArgumentException($"--parked-layout expects abeam|trail, got '{o.ParkedLayout}'.");
+                    break;
+                case "--fov":
+                    float fov = float.Parse(Next(), CultureInfo.InvariantCulture);
+                    if (!(fov is >= 0.5f and <= 120f))
+                        throw new ArgumentException($"--fov must be within 0.5–120 degrees, got {fov}.");
+                    o.FieldOfViewDeg = fov;
                     break;
                 case "--size":
                     var wh = Next().Split('x');
