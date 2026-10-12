@@ -26,7 +26,7 @@ public static partial class Program
         var areas = new List<OsmAreaFeature>();
         var aeroways = new List<OsmLineFeature>();
         var railways = new List<OsmLineFeature>();
-        var models = LandmarkModels.Load(o.Landmarks ?? Path.Combine(AppContext.BaseDirectory, "data", "world", "landmarks.json"));
+        var models = LandmarkModels.Load(o.Landmarks ?? Path.Combine(WingSim.Core.IO.DataPaths.Root, "world", "landmarks.json"));
         if (models.Count > 0)
             Console.WriteLine($"Landmark models: {models.Count}");
         foreach (var pbf in o.Pbf)

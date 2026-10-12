@@ -148,9 +148,11 @@ baixo/alto separados). A quantização é num reticulado **fixo por nível** (0,
 opcional (0,25 m). Medido: 55–85 KB por tile; São Paulo (2° × 2°, níveis 4–11, 769 tiles) = 41 MB de tiles
 e ~230 MB de blocos de fonte baixados; Andes em volta do Aconcágua (1° × 1°, 238 tiles) = 17 MB.
 
-Diretório padrão: `$XDG_DATA_HOME/WingSim/world` ou `~/.local/share/WingSim/world` (Linux),
-`%LOCALAPPDATA%\WingSim\world` (Windows), `~/Library/Application Support/WingSim/world` (macOS);
-`--world-data dir` ou `WINGSIM_WORLD_DATA` mudam. Nada disso vai para o repositório.
+Diretório padrão: `data/world/` do próprio checkout ou da instalação (`WingSim.Core.IO.DataPaths.Scenery`; numa
+worktree do git, o `data/world` do checkout principal). `--world-data dir` ou `WINGSIM_WORLD_DATA` mudam.
+As pastas geradas (`tiles/`, `imagery/`, `surface/`, `city/`, `sources/`, `airports/`, `osm/`) estão no
+`.gitignore` (tamanho, licenças ODbL/Copernicus) e são lidas no lugar, sem cópia para `bin/`; arquivos curados
+como `data/world/landmarks.json` são versionados.
 
 ### 6.4 Ferramenta `tools/worldgen`
 
@@ -266,7 +268,7 @@ do chão plano do R3, que já passava de 3 ms) e ~1 ms do material procedural.
 
 Todo aeroporto do OurAirports (72 594 sem os fechados, 44 034 pistas) é voável; o layout vem do OSM
 quando há dados, senão é sintetizado. Nada disso é commitado: tudo é baixado e guardado no diretório
-de dados do usuário (`$WINGSIM_DATA`, senão `~/.local/share/WingSim`, `%LOCALAPPDATA%\WingSim`).
+de cenário gerado, `data/world/airports/` e `data/world/osm/` (`$WINGSIM_DATA` muda), ignorado pelo git.
 
 ### Dados e licenças
 

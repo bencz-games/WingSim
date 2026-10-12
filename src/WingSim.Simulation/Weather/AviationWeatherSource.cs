@@ -58,9 +58,8 @@ public sealed class AviationWeatherSource : IRealWeatherSource, IAreaWeatherSour
             _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", UserAgent);
     }
 
-    /// <summary>Default cache location (per user).</summary>
-    public static string DefaultCacheDirectory =>
-        Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "WingSim", "weather-cache");
+    /// <summary>Default cache location: <c>data/cache/weather</c>.</summary>
+    public static string DefaultCacheDirectory => Path.Combine(WingSim.Core.IO.DataPaths.Cache, "weather");
 
     /// <inheritdoc />
     public string Name => "NOAA aviationweather.gov";

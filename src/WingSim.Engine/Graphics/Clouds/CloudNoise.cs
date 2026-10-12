@@ -477,10 +477,8 @@ public static class CloudNoiseCache
 {
     private const uint Magic = 0x4e435357; // "WSCN"
 
-    /// <summary>Default cache directory: <c>&lt;LocalApplicationData&gt;/WingSim/cache/clouds</c>.</summary>
-    public static string DefaultDirectory =>
-        Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData, System.Environment.SpecialFolderOption.Create),
-            "WingSim", "cache", "clouds");
+    /// <summary>Default cache directory: <c>data/cache/clouds</c>.</summary>
+    public static string DefaultDirectory => Path.Combine(WingSim.Core.IO.DataPaths.Cache, "clouds");
 
     /// <summary>Loads <paramref name="name"/> from the cache, or generates and stores it.</summary>
     public static byte[] LoadOrGenerate(string directory, string name, int size, int seed, Func<int, int, byte[]> generate)

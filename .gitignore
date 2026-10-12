@@ -22,6 +22,17 @@ __pycache__/
 # Source art with unknown licence (kept locally, not redistributed): see assets/aircraft/b737/source/CREDITS.md
 assets/aircraft/b737/source/boeing_737.blend
 
+# Generated scenery (gigabytes; ODbL/Copernicus/NASA data with credits in CREDITS.md): rebuilt by tools/worldgen,
+# read in place from data/world (WingSim.Core.IO.DataPaths). Curated files such as data/world/landmarks.json stay versioned.
+data/world/tiles/
+data/world/imagery/
+data/world/surface/
+data/world/city/
+data/world/sources/
+data/world/airports/
+data/world/osm/
+data/cache/
+
 # Claude Code agent worktrees (parallel workstreams; merged through branches)
 .claude/worktrees/
 

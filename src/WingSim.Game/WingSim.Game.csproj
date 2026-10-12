@@ -19,7 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Simulation data (aircraft, world) is plain JSON copied next to the executable. -->
-    <None Include="../../data/**/*" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../data/**/*" Exclude="$(WingSimGeneratedData)" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
     <!-- UI fonts are read at run time and turned into a signed-distance-field atlas (Engine/UI/Text). -->
     <None Update="Content/Fonts/Inter/*;Content/Fonts/MaterialIcons/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
