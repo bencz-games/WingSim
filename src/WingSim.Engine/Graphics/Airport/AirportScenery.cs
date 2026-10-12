@@ -181,6 +181,35 @@ public sealed class AirportScenery : IDisposable
         }
     }
 
+    /// <summary>Mean albedo of the floodlit apron (concrete and asphalt), for its bounce light.</summary>
+    private const double ApronAlbedo = 0.25;
+
+    /// <summary>
+    /// Radiance (cd/m², linear, not pre-exposed) of the floodlit pavement below the camera, ρ·E/π, fading out by
+    /// 500 m above it: the lower hemisphere of the environment light at night, so walls facing away from the
+    /// masts, aircraft undersides and the masts themselves catch the light the apron throws back.
+    /// </summary>
+    public Vector3 FloodlitGroundRadiance(RenderContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        double best = 0;
+        for (int a = 0; a < _airports.Count; a++)
+        {
+            var airport = _airports[a];
+            if (airport.Data.FloodlightLamps.Length == 0)
+                continue;
+            var m = airport.PlanToRender(ctx);
+            Matrix.Invert(ref m, out var inverse);
+            var camera = Vector3.Transform(Vector3.Zero, inverse); // plan axes: east, up, −north
+            double fade = Math.Clamp(1 - camera.Y / 500.0, 0, 1);
+            if (fade <= 0)
+                continue;
+            double e = airport.Airport.Layout.Floodlighting.Illuminance(new PlanPoint(camera.X, -camera.Z));
+            best = Math.Max(best, e * fade);
+        }
+        return FloodColour * (float)(ApronAlbedo * best / Math.PI);
+    }
+
     /// <summary>Aeronautical ground lights of every airport (binds the colour target alone).</summary>
     public void DrawLights(RenderContext ctx, HdrTargets targets, float brightness) => _lights.Draw(ctx, targets, brightness, _airports);
 

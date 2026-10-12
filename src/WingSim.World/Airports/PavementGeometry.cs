@@ -311,7 +311,7 @@ public sealed class PavementGeometry
         var (v, t) = Polygons.Triangulate(apron.Outer, apron.Holes);
         if (t.Length == 0)
             return;
-        (v, t) = Polygons.Refine(v, t, 50);
+        (v, t) = Polygons.Refine(v, t, 25); // ≤ 25 m: the apron carries the floodlight pools per vertex
         // Slab axes along the apron's longest edge (concrete joints follow the apron, not the compass).
         double heading = DominantHeading(apron.Outer);
         var origin = apron.Outer[0];
@@ -419,6 +419,24 @@ public sealed class PavementGeometry
             }
             return true;
         }
+        // A taxiway branch crossing a runway starts where its own centre line meets the runway's, not at the
+        // perpendicular foot of its vertex: otherwise the fillet's side runs parallel to the taxiway edge but offset
+        // from it, and a sliver of fillet lies in the grass on an oblique crossing.
+        Branch AlongCentreline(Branch b, bool onRunway, int rwy, PlanPoint vertex)
+        {
+            if (!onRunway)
+                return b;
+            var r = layout.Runways[rwy];
+            var t0 = layout.ThresholdOf(r);
+            var n = PlanPoint.RightOf(r.Runway.Heading);
+            double den = PlanPoint.Dot(b.Direction, n);
+            if (Math.Abs(den) < 0.2)
+                return b; // nearly parallel to the runway: keep the perpendicular foot
+            double t = -PlanPoint.Dot(vertex - t0, n) / den;
+            b.Origin = vertex + b.Direction * t;
+            b.Available = Math.Max(0, b.Available - t);
+            return b;
+        }
         // Bends rounded first (junction vertices stay put), so the branches below see the centre lines the strips
         // are drawn along: a fillet's straight sides then lie on the strip edges instead of on a chord the curved
         // edge leaves, which left slivers of fillet in the grass.
@@ -471,9 +489,9 @@ public sealed class PavementGeometry
                     }
                 }
                 if (i > 0)
-                    branches.Add(PathBranch(pts, i, -1, origin, hw, path.Material));
+                    branches.Add(AlongCentreline(PathBranch(pts, i, -1, origin, hw, path.Material), runway, rwy, pts[i]));
                 if (i < pts.Length - 1)
-                    branches.Add(PathBranch(pts, i, +1, origin, hw, path.Material));
+                    branches.Add(AlongCentreline(PathBranch(pts, i, +1, origin, hw, path.Material), runway, rwy, pts[i]));
             }
         }
 

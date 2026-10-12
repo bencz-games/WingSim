@@ -50,7 +50,12 @@ public class AirportLayoutTests
             flux += ApronFloodlighting.IntensityAt(g) * 2 * Math.PI * Math.Sin(g) * 0.001;
         Assert.Equal(ApronFloodlighting.LuminousFlux, flux, ApronFloodlighting.LuminousFlux * 0.01);
         // The lamp rings are light points, switched with the aerodrome lighting.
-        Assert.Equal(flood.Masts.Count, AirportLightingGenerator.Generate(layout).Count(l => l.Function == LightFunction.ApronFloodlight));
+        Assert.Equal(flood.Masts.Count * ApronFloodlighting.ProjectorsPerMast,
+            AirportLightingGenerator.Generate(layout).Count(l => l.Function == LightFunction.ApronFloodlight));
+        // Each projector: its share of the flux in its beam; from afar (outside the beam) only the glass scatter.
+        var projector = AirportLightingGenerator.Generate(layout).First(l => l.Function == LightFunction.ApronFloodlight);
+        Assert.InRange(projector.Intensity, 30_000, 60_000);
+        Assert.True(projector.IntensityToward(projector.BeamHeading, -2 * Deg) < 0.02 * projector.Intensity);
     }
 
     private static readonly int[] ExpectedFloodlightOrder = [1, 3, 2, 0];

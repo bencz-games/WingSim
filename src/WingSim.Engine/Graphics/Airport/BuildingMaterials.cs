@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.Engine.Graphics.Models;
+using WingSim.World.Airports;
 
 namespace WingSim.Engine.Graphics.Airport;
 
@@ -39,7 +40,7 @@ public sealed class BuildingMaterials : IDisposable
         _materials[BuildingMaterial.Terminal] = new ModelMaterial
         {
             Name = "airport-terminal", Roughness = 1, Metallic = 1, DoubleSided = true,
-            Emissive = new Vector3(40),
+            Emissive = new Vector3((float)(ApronFloodlighting.WindowLuminance / 0.70)), // texture luminance ≈ 0.70
             BaseColorTexture = Tex(Create(device, 512, 128, true, (x, f) => TerminalGlass(x, f) ? Srgb(22, 30, 38)
                 : f is >= 0.22 and < 0.92 ? Srgb(150, 155, 160) : Srgb(200, 203, 205)), tw, th),
             MetallicRoughnessTexture = Tex(Create(device, 512, 128, false, (x, f) => TerminalGlass(x, f) ? new Vector3(1, 0.06f, 0)
@@ -67,7 +68,7 @@ public sealed class BuildingMaterials : IDisposable
         _materials[BuildingMaterial.Industrial] = new ModelMaterial
         {
             Name = "airport-industrial", Roughness = 1, Metallic = 1, DoubleSided = true,
-            Emissive = new Vector3(15),
+            Emissive = new Vector3(80),
             BaseColorTexture = Tex(Create(device, 256, 128, true, (x, f) => IndustrialWindow(x, f) ? Srgb(40, 48, 55)
                 : Frac(x * 16 / 1.0) < 0.04 ? Srgb(150, 148, 142) : Srgb(178, 176, 170)), 16, 8),
             MetallicRoughnessTexture = Tex(Create(device, 256, 128, false, (x, f) => IndustrialWindow(x, f) ? new Vector3(1, 0.08f, 0)
@@ -86,7 +87,7 @@ public sealed class BuildingMaterials : IDisposable
         _materials[BuildingMaterial.Residential] = new ModelMaterial
         {
             Name = "airport-residential", Roughness = 1, Metallic = 1, DoubleSided = true,
-            Emissive = new Vector3(8),
+            Emissive = new Vector3(80),
             BaseColorTexture = Tex(Create(device, 256, 128, true, (x, f) => ResidentialWindow(x, f) ? Srgb(35, 40, 45) : Srgb(205, 190, 170)), 12, 6),
             MetallicRoughnessTexture = Tex(Create(device, 256, 128, false, (x, f) => ResidentialWindow(x, f) ? new Vector3(1, 0.08f, 0)
                 : new Vector3(1, 0.9f, 0)), 12, 6),
