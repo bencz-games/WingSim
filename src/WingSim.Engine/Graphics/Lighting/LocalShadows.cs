@@ -28,11 +28,18 @@ public sealed class LocalShadows : IDisposable
     /// <summary>Smallest distance from a lamp on the aircraft to its map's near plane, m (clears its own housing).</summary>
     private const float LampNear = 0.25f;
 
+    /// <summary>
+    /// Horizontal daylight illuminance (lux) above which no local light gets a shadow map: by day (and until the end of
+    /// civil twilight) a floodlight's or lamp's shadow is lost in the sky's light, and the maps and their filtering in
+    /// the aircraft and pavement shaders would cost ≈ 1.5 ms for nothing.
+    /// </summary>
+    public const float DaylightLimit = 200f;
+
     /// <summary>Height of the aircraft above the ground (m) up to which its own lamps get shadow maps.</summary>
     public const float LampShadowHeight = 60f;
 
     /// <summary>Relative intensity at the edge of a lamp's map (the beam beyond carries too little to show a shadow).</summary>
-    private const float BeamEdge = 0.02f;
+    private const float BeamEdge = 0.005f;
 
     private readonly GraphicsDevice _device;
     private readonly LightingSettings _settings;
@@ -61,7 +68,8 @@ public sealed class LocalShadows : IDisposable
         _count = 0;
         state.LocalShadowLights = new Vector4(-1);
         int slots = Math.Min(_settings.LocalShadowSlots, MaxSlots);
-        if (slots <= 0 || focus is not { } f || !_settings.LocalLights)
+        float daylight = ctx.DirectHorizontalIlluminance + ctx.DiffuseHorizontalIlluminance;
+        if (slots <= 0 || focus is not { } f || !_settings.LocalLights || daylight > DaylightLimit)
         {
             state.LocalShadowMap = null;
             return;
@@ -76,7 +84,7 @@ public sealed class LocalShadows : IDisposable
         float radius = f.Radius;
         int n = 0;
         // High above the ground the lamps' shadows (gear and engines in their pools) are too far below to be seen.
-        bool lampShadows = f.Center.Y - f.GroundHeight < LampShadowHeight;
+        bool lampShadows = _settings.LampShadows && f.Center.Y - f.GroundHeight < LampShadowHeight;
         for (int k = 0; k < order.Length; k++)
         {
             ref readonly var l = ref lights[order[k]];

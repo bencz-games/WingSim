@@ -436,8 +436,10 @@ float LocalShadowSlot(int s, float3 p, float3 ng, float rotation)
 // Visibility of the slots' lights at p, for the local lights below `count` (the others are not shaded here); zw = 1.
 float4 LocalShadowVisibility(float3 p, float3 ng, float count, float2 pixel)
 {
-    float rotation = InterleavedGradientNoise(pixel) * 6.2831853;
     float4 vis = 1.0;
+    [branch] if (max(LocalShadowLights.x, LocalShadowLights.y) < 0.0)
+        return vis;   // no map this frame (by day, or no floodlight near)
+    float rotation = InterleavedGradientNoise(pixel) * 6.2831853;
     [branch] if (LocalShadowLights.x >= 0.0 && LocalShadowLights.x < count) vis.x = LocalShadowSlot(0, p, ng, rotation);
     [branch] if (LocalShadowLights.y >= 0.0 && LocalShadowLights.y < count) vis.y = LocalShadowSlot(1, p, ng, rotation);
     return vis;
@@ -449,11 +451,13 @@ float4 LocalShadowFlood;
 
 // Illuminance (lux) the shadowed apron floodlights do not deliver at ground point p: the pavement carries every mast's
 // light per vertex and takes this back out. Evaluate after ShadeSurface (see Pavement.fx, Unity).
-float FloodlightShadowLoss(float3 p, float2 pixel)
+float FloodlightShadowLoss(float3 p)
 {
-    float rotation = InterleavedGradientNoise(pixel) * 6.2831853;
-    float3 ng = float3(0.0, 1.0, 0.0);
     float loss = 0.0;
+    [branch] if (LocalShadowFlood.x + LocalShadowFlood.y <= 0.0)
+        return loss;   // no floodlight has a map
+    float rotation = InterleavedGradientNoise(ScreenUv(p) * LightScreenSize) * 6.2831853;
+    float3 ng = float3(0.0, 1.0, 0.0);
     [unroll] for (int s = 0; s < 2; s++)
     {
         [branch] if (LocalShadowLights[s] >= 0.0 && LocalShadowFlood[s] > 0.0)
@@ -495,8 +499,8 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
         facing *= saturate((dot(plane.xyz, p) + plane.w) * 20.0);   // 5 cm soft edge
 #ifdef LOCAL_LIGHT_SHADOWS
         // Its shadow map, when it has one (LocalShadowVisibility).
-        float4 slot = abs(LocalShadowLights - i) < 0.5 ? 1.0 : 0.0;
-        facing *= 1.0 + dot(slot, shadow - 1.0);
+        float2 slot = abs(LocalShadowLights.xy - i) < 0.5 ? 1.0 : 0.0;
+        facing *= 1.0 + dot(slot, shadow.xy - 1.0);
 #endif
         float3 illuminance = colour.rgb * (shape * facing / max(d2, position.w));
         // Most pixels lie outside most beams: skip the BRDF where the lamp adds less than ~1e-4 of
