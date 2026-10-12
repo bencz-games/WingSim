@@ -252,8 +252,10 @@ ResolveOut PS_Resolve(PostVSOut i)
     // ¼ pixel: during a take-off roll the distant airport moves a fraction of a pixel per frame while the near
     // runway (and the aircraft's shadow on it: shading the reprojection cannot verify) moves several, so the
     // far field keeps its history and the near field keeps the tight box. 1 / (1 + (v / 1.5 px)²): ½ at
-    // 1.5 px/frame, a tenth at 4.5.
-    float still = 1.0 / (1.0 + speed * speed * 0.444);
+    // 1.5 px/frame, a tenth at 4.5. Only for the static world (checkDepth): a pixel reprojected with a moving
+    // object's motion (the aircraft, or sky next to it through the X dilation) keeps the strict ramp, gone at
+    // ¼ pixel, or the aircraft's colour survives in the wide box and trails behind a rolling wing.
+    float still = checkDepth ? 1.0 / (1.0 + speed * speed * 0.444) : 1.0 - saturate(speed * 4.0);
     float gamma = ClipParams.x * lerp(1.0, ClipParams.w, still);
     // Far static geometry seen at rest: a sub-pixel feature at the same depth as its surroundings (a taxiway
     // strip on the grass two kilometres away, its edge lines) is absent from the whole neighbourhood in the
@@ -261,7 +263,8 @@ ResolveOut PS_Resolve(PostVSOut i)
     // coverage the history accumulated. Beyond a few hundred metres nothing the reprojection cannot verify
     // changes from one frame to the next (the aircraft's shadow and lights are near it), so there the box
     // gets a floor of a quarter of the luminance, scaled by stillness.
-    float far = checkDepth ? saturate((depth - 150.0) / 350.0) : 0.0;
+    // Not the sky: it has no sub-pixel features to keep, and a floor there kept stray aircraft samples.
+    float far = checkDepth && depth < SkyDepth ? saturate((depth - 150.0) / 350.0) : 0.0;
     sigma = max(sigma, (0.1 * still * still * far) * abs(mean.x));
     float3 boxMin = lerp(max(lo, mean - gamma * sigma), mean - gamma * sigma, still);
     float3 boxMax = lerp(min(hi, mean + gamma * sigma), mean + gamma * sigma, still);
@@ -273,10 +276,12 @@ ResolveOut PS_Resolve(PostVSOut i)
     // (hill crest against the sky, roof edge against the terrain), and comparing with the closest surface
     // alone rejected the history every other frame, so static edges shimmered at full aliasing amplitude.
     float tolerance = ClipParams.z * expectedInverse + 1.0e-4;
-    // The history stores −1000/depth on pixels of moving objects (the aircraft), so their trail is told apart.
-    bool historyMoving = historyInverse < 0.0;
-    historyInverse = abs(historyInverse);
-    bool disoccluded = checkDepth && (historyInverse > inverseHi + tolerance || historyInverse < inverseLo - tolerance);
+    // The history stores −(1 + 1000/depth) on pixels of moving objects (the aircraft), so their trail is told
+    // apart even where the depth is the sky's (1000/depth ≈ 0: a plain sign would be lost there). A static-world
+    // pixel never inherits a moving object's history: that is always a disocclusion, sky or not.
+    bool historyMoving = historyInverse < -0.5;
+    historyInverse = historyMoving ? max(-historyInverse - 1.0, 0.0) : max(historyInverse, 0.0);
+    bool disoccluded = checkDepth && (historyMoving || historyInverse > inverseHi + tolerance || historyInverse < inverseLo - tolerance);
     // A thin static feature (a floodlight mast, a roof edge) nearer than everything sampled around the pixel
     // this frame was simply missed by this frame's jitter: at under a pixel per frame the static world cannot
     // uncover anything, and only a moving object leaves a trail to reject. Its history is kept unclipped and
@@ -290,8 +295,9 @@ ResolveOut PS_Resolve(PostVSOut i)
 
     ResolveOut o;
     bool moving = motion.x < NoMotionThreshold;
-    // Tonemapped space: colour in [0, 1); alpha ±1000/depth.
-    float4 written = Finite(float4(result, (moving ? -InverseDepthScale : InverseDepthScale) / max(depth, 0.1)),
+    // Tonemapped space: colour in [0, 1); alpha 1000/depth, or −(1 + 1000/depth) on moving objects.
+    float inverseDepth = InverseDepthScale / max(depth, 0.1);
+    float4 written = Finite(float4(result, moving ? -1.0 - inverseDepth : inverseDepth),
                             float4(0.0, 0.0, 0.0, -1.0e4), float4(0.999, 0.999, 0.999, 1.0e4));
     o.History = written;
     o.Resolved = float4(Expand(written.rgb), 1.0);

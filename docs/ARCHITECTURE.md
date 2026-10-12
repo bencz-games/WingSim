@@ -208,8 +208,11 @@ para capturas de referência 4×4 com `--aa off`); ver `FrameRenderer`.
   luminância (faixas de taxiway a 2 km na mesma profundidade da grama somem da vizinhança nos quadros em
   que o jitter não as acerta). Um elemento fino mais próximo que tudo em volta (mastro, beirada de telhado)
   num pixel que anda < 1 px/quadro foi só perdido pelo jitter, não desocluído: o histórico fica, sem clip,
-  atualizado devagar; só objetos em movimento (alfa negativo no histórico, −1000/profundidade) deixam rastro
-  a rejeitar. Todo histórico (TAA, nuvens, meio próximo) passa por `Finite()` (`Finite.fxh`): NaN/Inf
+  atualizado devagar; só objetos em movimento (alfa −(1 + 1000/profundidade) no histórico, que sobrevive
+  também no céu) deixam rastro a rejeitar: um pixel do mundo estático nunca herda o histórico de um objeto
+  em movimento, e pixels reprojetados com o movimento do avião (inclusive o céu ao lado, pela dilatação em
+  X) mantêm a rampa estrita de ¼ px. O céu não tem piso de caixa. Sem isso, o E-3A rolando contra o céu
+  deixava rastros pontilhados (504 px/quadro → 0, `rq-taa-ghost-roll.png`). Todo histórico (TAA, nuvens, meio próximo) passa por `Finite()` (`Finite.fxh`): NaN/Inf
   viram 0 em vez de se espalharem. Medido na corrida da 10L de SBGR (`--camera tail`, 6 s de potência,
   `--dump-frames`): na faixa do horizonte, p99,9 da variação entre quadros 21 → 6 níveis e pixels com
   > 40 níveis 0,028 % → 0,007 %; na faixa de nuvens logo acima, 24 → 9 e 0,038 % → 0,0025 %
