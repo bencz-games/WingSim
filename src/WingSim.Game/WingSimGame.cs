@@ -120,12 +120,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         Window.TextInput += (_, e) => _ui?.OnTextInput(e.Character);
     }
 
-    private static string DataRoot => Path.Combine(AppContext.BaseDirectory, "data");
+    private static string DataRoot => WingSim.Core.IO.DataPaths.Root;
 
     private static string AircraftRoot => Path.Combine(DataRoot, "aircraft");
 
-    private static string CacheDirectory => Path.Combine(
-        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "WingSim", "cache");
+    private static string CacheDirectory => WingSim.Core.IO.DataPaths.Cache;
 
     protected override void LoadContent()
     {

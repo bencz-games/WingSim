@@ -41,7 +41,7 @@ public sealed class AirportServices : IDisposable
         var db = AirportDataStore.Open(log, allowDownload: options.Osm && !options.Offline);
         if (db is null)
             return null;
-        var packages = AirportPackageLibrary.Load(Path.Combine(AppContext.BaseDirectory, "data", "airports"), log);
+        var packages = AirportPackageLibrary.Load(Path.Combine(WingSim.Core.IO.DataPaths.Root, "airports"), log);
         if (packages.Packages.Count > 0)
             log($"Airport packages: {string.Join(", ", packages.Packages.Select(p => p.Icao).Order())}");
         return new AirportServices(db, options.Osm ? new OverpassClient() : null, packages);
