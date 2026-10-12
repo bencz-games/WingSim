@@ -626,7 +626,21 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   pesos de classe (construído = 1, lavoura/grama 0,06–0,1, floresta 0,03, água 0) normalizados pela média
   local na área do pixel: a média de radiância se conserva, mas a luz sai das ruas e prédios, não de lagos e
   campos. A inversão do cinza: log entre 0,5 e 250 nW cm⁻² sr⁻¹ (escuro → saturação de centros urbanos no
-  VNP46A4); cinza médio ≈ 11, um subúrbio iluminado. Incerteza ~1,5× nos níveis médios.
+  VNP46A4); cinza médio ≈ 11, um subúrbio iluminado. Incerteza ~1,5× nos níveis médios. A caixa de
+  redistribuição tem três pixels de luz (~1,4 km): o composto VIIRS "vaza" ~1 km além da borda da cidade, e uma
+  caixa de um pixel deixava esse brilho nos morros florestados vizinhos (Tijuca e Urca tão claros quanto a
+  planície); a caixa larga devolve essa luz aos texels construídos de onde ela veio.
+- **Ruas (formato v2, níveis 10–11, `--pbf EXTRATO.osm.pbf`):** as vias `highway=*` do OSM (motorway … service,
+  largura de `width`/`lanes` ou da classe, `lit=no` excluídas; leitor PBF da frente CITY) viram, no canal B, a
+  distância com sinal do centro de cada texel à superfície de rua iluminada mais próxima (16 por texel em volta de
+  128; ≤ 128 na rua; 255 a mais de 7,5 texels de qualquer rua ou sem dados). A luz do pixel VIIRS é
+  redistribuída com peso = classe × cobertura de rua do texel, e o canal A guarda a radiância da **superfície da
+  rua** (média ÷ cobertura, dilatada um texel para o filtro bilinear não escurecer ruas perto das bordas dos
+  texels); o primeiro mip volta a ser a média de área. A cobertura sai da própria distância (rampa de um texel:
+  `SurfaceTile.RoadCoverage`). Leitores de média de área: `SurfaceTile.MeanRadiance` / `TexelMeanRadiance`
+  (a `NightLightField` já aplica a cobertura). Rio: 110 128 vias do extrato estadual, 53 tiles em 22 s.
+- **Formato v2:** o sinalizador de mar foi para o G (classe × 20, + 10 no mar; a classe é G / 20 arredondado para
+  baixo) para liberar o B para as ruas; arquivos v1 são convertidos na leitura.
 
 ### 8.6 Renderização (`TerrainLayerTextures`, `TerrainLayers.fxh`, técnica `GlobeTerrainLayered`)
 
@@ -691,8 +705,12 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   variância não resolvida (o lobo se alarga com o vento e com a distância), reflexo de Fresnel do céu
   pré-filtrado (IBL), sombra do avião pelas cascatas até 600 m, sombra de nuvem.
 - **Corpo d'água:** modelo de dois fluxos sobre fundo de areia pela profundidade da batimetria
-  (R = R∞(1 − e^{−2K_dH}) + ρ_b e^{−2K_dH}; R∞ do oceano claro e K_d de Jerlov I–II); lagos e costas rasas
-  (< 15 m) pela cor do próprio Sentinel-2 menos o reflexo de céu (~0,004).
+  (R = R∞(1 − e^{−2K_dH}) + ρ_b e^{−2K_dH}; R∞ do oceano claro e K_d de Jerlov I–II) **só onde não há imagem
+  Sentinel-2** (base Blue Marble: oceano azul-marinho chapado, não é cor d'água). Onde há Sentinel-2 (texels
+  ≤ 40 m, transição até 160 m), lagos, costas e mar inteiro tomam a cor da própria imagem — a média de 8 texels
+  (navios, esteiras e brilho somem), limitada a 0,04, menos o reflexo de céu (~0,004). O satélite vê a
+  turbidez: a Baía de Guanabara mede (0,009, 0,013, 0,008), verde-acinzentada, que o modelo de água clara sobre
+  areia rasa (ETOPO 5–15 m) pintava de turquesa; o mar ao largo de Copacabana mede (0,014, 0,020, 0,016).
 - **Espuma:** faixa de arrebentação ao longo da costa (pela distância com sinal, animada, cresce com o vento) e
   carneiros pela cobertura de Monahan & O'Muircheartaigh (W = 3,84·10⁻⁶ U^3,41: 0,3 % a 7 m/s, 1 % a 10 m/s,
   4 % a 15 m/s, testada); de longe a espuma vira a cobertura média (o mar visto do alto clareia com o vento).
@@ -712,9 +730,10 @@ Hidroaviões ficam para depois; o tipo de superfície já chega ao trem.
 Luminância = radiância × 10⁻⁵ W m⁻² sr⁻¹ × 300 lm/W (eficácia luminosa da luz urbana vista pela banda DNB:
 683 ∫V·S / ∫R_DNB·S dá 270–330 lm/W para sódio e LED 4000 K), acesa ao longo do crepúsculo civil (sol de +3° a
 −4°). Um centro urbano a 100 nW cm⁻² sr⁻¹ vira ~0,3 cd/m² de média (coerente com ruas iluminadas a
-0,5–2 cd/m², EN 13201, em ~20 % da área). Essa média sai das **ruas**: linhas sinuosas de ~8 m a cada 90 m num
-reticulado girado, com postes, normalizadas para conservar a radiância medida; um pixel mais largo que uma
-rua vê a média. Cor majoritariamente sódio, parte LED. (Sem dados de ruas ainda: o OSM vem depois.)
+0,5–2 cd/m², EN 13201, em ~20 % da área). Essa média sai das **ruas reais do OSM** (§8.5): o shader acende a
+superfície da rua com anti-aliasing sobre o pixel, em poças de luz sob postes a cada ~30 m, e passa à média
+quando o pixel cobre meio texel. Sem dados de ruas (fora dos extratos, níveis ≤ 9) fica a média, sem padrão; o
+reticulado sintético de 90 m saiu. Cor majoritariamente sódio, parte LED.
 **Exposição:** a medição noturna atual para em EV −3 sobre a cidade (meio peso ao que passa 4 EV acima da
 adaptação), o que deixa uma cidade inteira ~20× acima do cinza médio; as capturas noturnas usam
 `--exposure -1` (olho adaptado à cidade) — ajuste da medição repassado à frente de look. Depois da medição
@@ -737,7 +756,7 @@ muda. Medido: centro de São Paulo 0,74 cd/m² num raio de 4 km, 0,48 cd/m² em 
 ```bash
 dotnet run --project tools/worldgen -- imagery --region S,W,N,E [--levels 6-11] [--dates 2019-01-01/2024-12-31] [--max-cloud 20] [--scenes 3]
 dotnet run --project tools/worldgen -- surface --region S,W,N,E [--levels 6-11]
-dotnet run --project tools/worldgen -- layers-preview --region S,W,N,E --level 11 --layer imagery|class|water|lights --out x.png
+dotnet run --project tools/worldgen -- layers-preview --region S,W,N,E --level 11 --layer imagery|class|water|lights|streets --out x.png
 dotnet run --project tools/worldgen -- imagery-probe LAT LON      # cenas, SCL, refletância e névoa num ponto
 dotnet run --project src/WingSim.Game -- --layers on|off --wind 090/12
 WINGSIM_LAYER_DEBUG=1..5   # água/mar/superfície, classe, distância à margem, albedo da imagem, inclinação das ondas
@@ -758,13 +777,15 @@ Marble: Next Generation**, julho de 2004, mapa base sem sombreamento de relevo n
 verão do hemisfério norte tem o mínimo de neve sazonal sobre terra; a neve do tempo vem por cima. As
 variantes `world.topo.*` não servem: o relevo já é iluminado pelo renderizador.
 
-- **Cor:** o BMNG é refletância MODIS esticada para 8 bits, não albedo. `BlueMarbleColour` aplica
-  albedo = a · v^γ por canal (v = valor sRGB decodificado), ajustado por `worldgen basemap-calibrate` com
-  **casamento de quantis** contra o albedo Sentinel-2 dos tiles de nível 7 já assados (média sobre cada pixel
-  de 15″, só terra): São Paulo (1,0 M pixels) e Canberra (0,44 M) dão curvas que diferem pela estação (o BMNG é
-  de julho; as datas Sentinel de Canberra são mais secas), então as retas log–log são promediadas. Quantis e não
-  regressão: com cenas de anos diferentes, o espalhamento achataria uma regressão (erro nas variáveis). O BMNG
-  satura perto de albedo 0,5; pixels brancos saturados vão para o albedo de neve fresca (0,85).
+- **Cor:** o BMNG é refletância MODIS esticada para 8 bits, não albedo. `BlueMarbleColour` leva a
+  **luminância** por Y_albedo = 0,646 · Y^0,710 e mantém a cromaticidade do próprio BMNG (curvas por canal,
+  ajustadas em vegetação, extrapolavam para neve lilás e deserto rosado). O ajuste vem de
+  `worldgen basemap-calibrate`, por **casamento de quantis** contra o albedo Sentinel-2 dos tiles de nível 7
+  (média sobre cada pixel de 15″, só terra) em quatro regiões: São Paulo 0,522·Y^0,687, Canberra 0,478·Y^0,563,
+  Rio 0,920·Y^0,801, Andes 0,761·Y^0,789; diferem por estação e névoa (o BMNG é de julho), e a média log–log fica
+  a ±20 % de cada uma em Y = 0,04. Quantis e não regressão: com cenas de anos diferentes, o espalhamento
+  achataria uma regressão (erro nas variáveis). Pixels brancos saturados vão para o albedo de neve fresca
+  (0,85). `basemap --force` reescreve só os tiles listados em `imagery/basemap.list` (nunca um Sentinel-2).
 - **Amostragem:** cada texel é a média de até 4 × 4 leituras bilineares sobre a sua área (filtro de caixa).
   Cada tile de saída cabe dentro de um único tile BMNG de 90°, que é decodificado uma vez (1,4 GB) por vez.
 - **Oceano:** o nível 4 é escrito em todo lugar (é o que o oceano aberto usa como ancestral, e um tile só de
@@ -776,6 +797,17 @@ variantes `world.topo.*` não servem: o relevo já é iluminado pelo renderizado
   detalhe que um texel de 600 m não mostra; medido no cabeçalho do tile S24W048: overviews de 3,1 / 0,9 /
   0,25 / 0,07 MB em 80 / 160 / 320 / 640 m), e as luzes noturnas são a média dos pixels Black Marble sob o
   texel (até 8 × 8), para que um tile grosso carregue a mesma luz total que os finos.
+
+**Gerado (12/10/2026):** superfície 477 / 1 879 / 7 432 tiles nos níveis 4 / 5 / 6 (54 min, 200 MB; buracos só
+na Antártida, onde não há WorldCover nem polígono de mar: lá a imagem vale sozinha), imagem 512 / 1 886 / 7 597
+tiles (634 MB, 65 KB/tile, 7,7 min; os tiles 5–6 só de mar aberto ficam de fora e usam o nível 4). Disco total
+em `imagery/` 820 MB e `surface/` 356 MB, mais as fontes: Blue Marble 335 MB, overviews do WorldCover 353 MB,
+Black Marble 671 MB (os 8 tiles inteiros). Capturas a FL350 (Alpes, Saara, Amazônia, Himalaia, Rochosas,
+Austrália, Atlântico) em `docs/screenshots/w2-global-fl350.jpg`; EGLL e SBGR baixos em `w2-global-airports.jpg`.
+GPU do terreno (GTX 1050 Ti, 1600 × 900, máquina compartilhada, `--gpu-timing`), com / sem camadas: Alpes 3,2 /
+3,6 ms, Saara 4,5 / 4,6, Amazônia 2,6 / 3,3, Rochosas 2,3 / 3,0, Austrália 1,9 / 2,7, Atlântico 4,6 / 4,5, SBGR
+4,5 / 4,6: a base global custa o mesmo ou menos que o material procedural. A primeira calibração por canal
+deixava a neve lilás e o Saara rosado; a atual (luminância, cromaticidade do próprio BMNG) não.
 
 ```bash
 dotnet run -c Release --project tools/worldgen -- surface --region -90,-180,90,180 --levels 4-6

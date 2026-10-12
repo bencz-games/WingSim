@@ -237,7 +237,13 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
                 radiance[j * n + i] = (float)(sum / (taps * taps));
                 int k = (j * n + i) * 4;
                 int landClass = Math.Min(LandClasses.Count - 1, rgba[k + 1] / SurfaceTile.ClassScale);
-                weight[j * n + i] = rgba[k] >= 128 ? 0 : LightWeight[landClass] * (float)SurfaceTile.RoadCoverage(rgba[k + 2]);
+                // With streets, texels far from every mapped road keep light only where they are built up (unmapped
+                // streets): elsewhere — forest, grass — the shader would draw a uniform glow that steps against
+                // the dark ground beside the roads, and the VIIRS light there is its bloom anyway.
+                float coverage = streets && rgba[k + 2] == SurfaceTile.NoRoads
+                    ? (landClass == (int)LandClass.BuiltUp ? 1f : 0f)
+                    : (float)SurfaceTile.RoadCoverage(rgba[k + 2]);
+                weight[j * n + i] = rgba[k] >= 128 ? 0 : LightWeight[landClass] * coverage;
             }
         });
         // Redistribution box: three 15″ light pixels wide (~1.4 km). The VIIRS composite blooms ~1 km past a city's
