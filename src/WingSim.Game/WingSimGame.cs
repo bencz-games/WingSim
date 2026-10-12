@@ -179,8 +179,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             foreach (var (name, value) in _options.Sets)
                 _aircraft!.Instance.Variables[name] = value;
             int steps = (int)(_options.SimSeconds / _clock.Step);
+            var trace = _options.TraceInterval > 0 ? new FlightTrace(_aircraft!) : null;
+            int traceEvery = Math.Max(1, (int)Math.Round(_options.TraceInterval / _clock.Step));
             for (int i = 0; i < steps; i++)
+            {
+                if (trace is not null && i % traceEvery == 0)
+                {
+                    Console.WriteLine(trace.Line(i * _clock.Step));
+                    Console.WriteLine(trace.Breakdown());
+                }
                 _aircraft!.Step(_clock.Step);
+            }
             if (_options.ModelPath is null)
                 _lightsClock = _options.LightsClock ?? 0.5; // start between flashes: the exposure snaps to the first frame
             else

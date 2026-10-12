@@ -79,6 +79,12 @@ public sealed class CommandLineOptions
     public string? ScreenshotPath { get; private set; }
     public int ScreenshotFrames { get; private set; } = 8;
     public double SimSeconds { get; private set; }
+
+    /// <summary>
+    /// <c>--trace S</c>: during <c>--sim-seconds</c>, print the flight state (position along/across the start heading,
+    /// heading, speeds, controls) every S seconds of simulated time, for automated flight checks in the real world.
+    /// </summary>
+    public double TraceInterval { get; private set; }
     public List<(string Name, double Value)> Sets { get; } = [];
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
@@ -276,6 +282,7 @@ public sealed class CommandLineOptions
                 case "--screenshot": o.ScreenshotPath = Next(); break;
                 case "--frames": o.ScreenshotFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--sim-seconds": o.SimSeconds = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--trace": o.TraceInterval = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--set":
                     foreach (var pair in Next().Split(',', StringSplitOptions.RemoveEmptyEntries))
                     {

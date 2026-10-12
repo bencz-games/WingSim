@@ -151,13 +151,16 @@ public sealed partial record WeatherScenario(
             QnhHpa * Units.HectopascalToPascal, fieldElevation);
     }
 
-    /// <summary>The mean wind field: METAR surface wind, winds aloft and the default airport boundary layer.</summary>
+    /// <summary>
+    /// The mean wind field: METAR surface wind, winds aloft and the default airport boundary layer. A calm surface
+    /// wind (00000KT) is a reported calm, not a missing report: the wind at 10 m is zero and the boundary layer
+    /// blends from calm at the surface to the winds aloft. (Treating it as "no report" derived a 2–6 kt surface
+    /// wind from the winds aloft, which weathervaned a calm-day take-off off the runway.)
+    /// </summary>
     public WindProfile BuildWind()
     {
-        SurfaceWind? surface = SurfaceWind.SpeedKt > 0
-            ? new SurfaceWind(SurfaceWind.FromDirectionDeg * DegToRad, SurfaceWind.SpeedKt * Units.KnotsToMps,
-                SurfaceWind.GustKt > SurfaceWind.SpeedKt ? SurfaceWind.GustKt * Units.KnotsToMps : 0)
-            : null;
+        var surface = new SurfaceWind(SurfaceWind.FromDirectionDeg * DegToRad, Math.Max(0, SurfaceWind.SpeedKt) * Units.KnotsToMps,
+            SurfaceWind.GustKt > SurfaceWind.SpeedKt ? SurfaceWind.GustKt * Units.KnotsToMps : 0);
         var layers = new WindLayer[WindsAloft.Count];
         for (int i = 0; i < layers.Length; i++)
         {
