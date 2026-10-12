@@ -11,8 +11,8 @@
 float4 Finite(float4 c, float4 lo, float4 hi)
 {
     // A select, not a multiply: NaN · 0 is still NaN.
-    float4 r = float4(abs(c.x) <= 1.0e30 ? c.x : 0.0, abs(c.y) <= 1.0e30 ? c.y : 0.0,
-                      abs(c.z) <= 1.0e30 ? c.z : 0.0, abs(c.w) <= 1.0e30 ? c.w : 0.0);
+    float4 r = float4(abs(c.x) <= 65504.0 ? c.x : 0.0, abs(c.y) <= 65504.0 ? c.y : 0.0,
+                      abs(c.z) <= 65504.0 ? c.z : 0.0, abs(c.w) <= 65504.0 ? c.w : 0.0);
     return clamp(r, lo, hi);
 }
 

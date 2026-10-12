@@ -291,10 +291,10 @@ ResolveOut PS_Resolve(PostVSOut i)
     ResolveOut o;
     bool moving = motion.x < NoMotionThreshold;
     // Tonemapped space: colour in [0, 1); alpha ±1000/depth.
-    float4 history = Finite(float4(result, (moving ? -InverseDepthScale : InverseDepthScale) / max(depth, 0.1)),
+    float4 written = Finite(float4(result, (moving ? -InverseDepthScale : InverseDepthScale) / max(depth, 0.1)),
                             float4(0.0, 0.0, 0.0, -1.0e4), float4(0.999, 0.999, 0.999, 1.0e4));
-    o.History = history;
-    o.Resolved = float4(Expand(history.rgb), 1.0);
+    o.History = written;
+    o.Resolved = float4(Expand(written.rgb), 1.0);
     return o;
 }
 

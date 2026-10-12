@@ -17,6 +17,12 @@ public sealed partial class ShaderLiteralTests
     /// <summary>Largest relative error a literal may take from six-decimal rounding.</summary>
     private const double MaxRelativeError = 0.005;
 
+    /// <summary>
+    /// Largest literal magnitude: a 1.0e30 bound in a NaN guard made the effect fail to compile at run time
+    /// ("Shader Compilation Failed", no log) while the HLSL compiler accepted it; 1e10 is known to work.
+    /// </summary>
+    private const double MaxMagnitude = 1e10;
+
     [GeneratedRegex(@"//[^\n]*|/\*.*?\*/", RegexOptions.Singleline)]
     private static partial Regex Comments();
 
@@ -53,6 +59,8 @@ public sealed partial class ShaderLiteralTests
                     double value = double.Parse(m.Groups[1].Value + m.Groups[2].Value, CultureInfo.InvariantCulture);
                     if (value == 0)
                         continue;
+                    if (value > MaxMagnitude)
+                        problems.Add($"{Path.GetFileName(file)}:{line + 1}: {m.Value} is above {MaxMagnitude:0e0}, which the GLSL path does not survive");
                     double glsl = GlslLiteral(value);
                     double error = Math.Abs(glsl - value) / value;
                     if (error > MaxRelativeError)

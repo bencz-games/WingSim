@@ -34,7 +34,7 @@ public sealed partial class HistorySanitisingTests
     [InlineData("PostTemporal.fx", "PS_Resolve")]
     [InlineData("Clouds.fx", "PS_Temporal")]
     [InlineData("Clouds.fx", "PS_NearTemporal")]
-    public void History_writes_are_sanitised(string file, string function)
+    public void HistoryWritesAreSanitised(string file, string function)
     {
         string body = Body(file, function);
         Assert.Contains("Finite(", body, StringComparison.Ordinal);
@@ -45,7 +45,7 @@ public sealed partial class HistorySanitisingTests
     }
 
     [Fact]
-    public void Finite_selects_instead_of_multiplying()
+    public void FiniteSelectsInsteadOfMultiplying()
     {
         // NaN · 0 = NaN: the guard must select, and the clamp must follow the select.
         string body = Body("Finite.fxh", "Finite");
