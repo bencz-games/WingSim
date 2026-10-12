@@ -395,7 +395,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
             output[l] = rgba;
             if (size > 1)
             {
-                rgba = DownsampleSurface(rgba, size);
+                rgba = DownsampleSurface(rgba, size, l == 0);
                 size /= 2;
             }
         }
@@ -403,11 +403,13 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     }
 
     /// <summary>
-    /// Surface mips: distance and sea are averaged; the class is the top-left texel (it is read at texel centres of
-    /// level 0 only); the lights are averaged as radiance, not as their logarithmic code, so a distant city keeps
-    /// its mean brightness.
+    /// Surface mips: the shore and street distances are averaged; the class (with its sea flag) is the top-left
+    /// texel (it is read at texel centres of level 0 only); the lights are averaged as radiance, not as their
+    /// logarithmic code, so a distant city keeps its mean brightness. Level 0 of a tile with streets stores the
+    /// radiance of the road surface (<see cref="SurfaceTile.RoadCoverage"/>): the first mip turns it into the area
+    /// mean (<paramref name="fromStreetSurface"/>), the ones after average means.
     /// </summary>
-    public static byte[] DownsampleSurface(byte[] rgba, int size)
+    public static byte[] DownsampleSurface(byte[] rgba, int size, bool fromStreetSurface)
     {
         ArgumentNullException.ThrowIfNull(rgba);
         int half = size / 2;
@@ -421,8 +423,9 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
                 output[o] = (byte)((rgba[a] + rgba[b] + rgba[c] + rgba[d] + 2) >> 2);
                 output[o + 1] = rgba[a + 1];
                 output[o + 2] = (byte)((rgba[a + 2] + rgba[b + 2] + rgba[c + 2] + rgba[d + 2] + 2) >> 2);
-                double light = SurfaceTile.DecodeLight(rgba[a + 3]) + SurfaceTile.DecodeLight(rgba[b + 3])
-                               + SurfaceTile.DecodeLight(rgba[c + 3]) + SurfaceTile.DecodeLight(rgba[d + 3]);
+                double light = 0;
+                foreach (int t in (ReadOnlySpan<int>)[a, b, c, d])
+                    light += SurfaceTile.DecodeLight(rgba[t + 3]) * (fromStreetSurface ? SurfaceTile.RoadCoverage(rgba[t + 2]) : 1.0);
                 output[o + 3] = SurfaceTile.EncodeLight(light / 4);
             }
         }

@@ -67,8 +67,10 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     float2 st = saturate(uvS) * 512.0 - 0.5;
     float2 sf = frac(st);
     float2 s0 = (floor(st) + 0.5) / 512.0;
-    float4 classes = floor(float4(tex2Dlod(SurfaceSampler, float4(s0, 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + float2(1.0 / 512.0, 0), 0, 0)).g,
-                                  tex2Dlod(SurfaceSampler, float4(s0 + float2(0, 1.0 / 512.0), 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + 1.0 / 512.0, 0, 0)).g) * 12.75 + 0.5);
+    // G = class · 20, + 10 on sea texels (SurfaceTile.EncodeClass): the class is G / 20 rounded down, the sea its half step.
+    float4 classCodes = float4(tex2Dlod(SurfaceSampler, float4(s0, 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + float2(1.0 / 512.0, 0), 0, 0)).g,
+                               tex2Dlod(SurfaceSampler, float4(s0 + float2(0, 1.0 / 512.0), 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + 1.0 / 512.0, 0, 0)).g) * 12.75;
+    float4 classes = floor(classCodes + 0.02);
     float4 bw = float4((1.0 - sf.x) * (1.0 - sf.y), sf.x * (1.0 - sf.y), (1.0 - sf.x) * sf.y, sf.x * sf.y);
     float4 m00 = TerrainParam(8.0 + classes.x), m10 = TerrainParam(8.0 + classes.y), m01 = TerrainParam(8.0 + classes.z), m11 = TerrainParam(8.0 + classes.w);
     float4 material = m00 * bw.x + m10 * bw.y + m01 * bw.z + m11 * bw.w;   // roughness, (kind), detail strength, macro variation
@@ -93,7 +95,7 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     // surface layer, the elevation tile's bathymetry.
     float shoreMetres = (surface.r * 255.0 - 128.0) / 16.0 * i.Info.y;
     float water = hasSurface > 0.5 ? saturate(shoreMetres / max(m.PixelSize, 0.5) + 0.5) : saturate(m.WaterDepth - 0.5);
-    float sea = hasSurface > 0.5 ? surface.b : 1.0;
+    float sea = hasSurface > 0.5 ? dot(bw, step(0.25, classCodes - classes)) : 1.0;
     // Never water on an aerodrome's grounds (a coarse surface tile can smear a nearby river over it while finer
     // tiles stream in).
     water *= smoothstep(-15.0, 15.0, m.AirportMap.y);
@@ -198,17 +200,18 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     [branch]
     if (p3.y > 0.0 && i.Info.w > 0.5)
     {
-        float viirs = exp2(surface.a * 10.625) - 1.0;   // SurfaceTile.DecodeLight (255 / 24)
-        // The light of a lit block comes from its streets: meandering lines ~16 m wide every ~90 m on a rotated
-        // lattice (about a third of the area), lamps every ~30 m along them, normalised so the mean radiance is
-        // the measured one; a pixel wider than a street sees that mean. (No road data yet: OSM roads later.)
+        // Radiance (SurfaceTile.DecodeLight, 255 / 24): of the lit road surface where the tile has streets, the
+        // texel's mean elsewhere and in every mip. The light comes from the OSM streets (B: signed distance to the
+        // nearest road surface, 16 per texel around 128; 255 = none): the road is lit, anti-aliased over the pixel,
+        // in pools under lamps ~30 m apart; a pixel wider than about half a texel sees the mip's area mean.
+        float viirs = exp2(surface.a * 10.625) - 1.0;
+        float streetCode = surface.b * 255.0;
+        float roadMetres = (streetCode - 128.0) / 16.0 * i.Info.y;
+        float lamps = lerp(0.55 + 0.9 * Noise4(i.World.xy / 9.0).z, 1.0, saturate(m.PixelSize / 10.0));
+        float pattern = streetCode < 254.5
+            ? lerp(saturate(0.5 - roadMetres / max(m.PixelSize, 1.0)) * lamps, 1.0, saturate(m.PixelSize / i.Info.y - 0.5))
+            : 1.0;
         float4 meander = Noise4(i.World.xy / 300.0);
-        float2 r = float2(4.0 * i.World.x + 3.0 * i.World.y, 4.0 * i.World.y - 3.0 * i.World.x) * 0.2 + (meander.xy - 0.5) * 60.0;
-        float2 f = abs(frac(r / 90.0) - 0.5) * 90.0;   // distance to the nearest streets, m
-        float street = saturate(1.0 - min(f.x, f.y) / 5.0);
-        street *= street;
-        float lamps = Noise4(r / 9.0).z;
-        float pattern = lerp(street * lamps * lamps * 18.0, 1.0, saturate(m.PixelSize / 20.0));
         float3 colour = lerp(float3(1.30, 0.93, 0.48), float3(1.0, 1.0, 0.97), meander.w * meander.w * 0.6);   // mostly sodium, some LED; unit luminance
         radiance += colour * (viirs * p3.x * PreExposure * pattern * (1.0 - water));
     }

@@ -237,7 +237,7 @@ public static partial class Program
         var tile = SurfaceTileCodec.Decode(File.ReadAllBytes(path));
         for (int k = 0; k < tile.Rgba.Length; k += 4)
         {
-            if (tile.Rgba[k] < 255 || tile.Rgba[k + 2] < 128)
+            if (tile.Rgba[k] < 255 || tile.Rgba[k + 1] % SurfaceTile.ClassScale < SurfaceTile.SeaFlag / 2)
                 return false;
         }
         return true;

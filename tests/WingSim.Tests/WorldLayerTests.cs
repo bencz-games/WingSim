@@ -100,8 +100,9 @@ public class WorldLayerTests
                 int k = (j * n + i) * 4;
                 // Water east of column 300: signed distance from the boundary at x = 299.5.
                 rgba[k] = SurfaceTile.EncodeWater(i - 299.5);
-                rgba[k + 1] = (byte)((i < 300 ? (int)LandClass.BuiltUp : (int)LandClass.Water) * SurfaceTile.ClassScale);
-                rgba[k + 2] = (byte)(i >= 300 && j > 400 ? 255 : 0);
+                rgba[k + 1] = SurfaceTile.EncodeClass(i < 300 ? LandClass.BuiltUp : LandClass.Water, i >= 300 && j > 400);
+                // A street one texel wide along row 100 (road surface where |j − 100| ≤ 0.5), no street data beyond 8 texels.
+                rgba[k + 2] = Math.Abs(j - 100) > 8 ? SurfaceTile.NoRoads : SurfaceTile.EncodeRoad(Math.Abs(j - 100) - 0.5);
                 rgba[k + 3] = SurfaceTile.EncodeLight(i < 300 ? 40 : 0);
             }
         }
@@ -121,6 +122,36 @@ public class WorldLayerTests
         Assert.True(decoded.IsSea(Lat(450), Lon(400)));
         Assert.False(decoded.IsSea(Lat(100), Lon(400)));
         Assert.InRange(SurfaceTile.DecodeLight(decoded.Rgba[3]), 38, 42);
+        // Streets: on the road, beside it, and no data far away.
+        Assert.InRange(decoded.RoadDistance(Lat(100), Lon(10))!.Value, -0.6, -0.4);
+        Assert.InRange(decoded.RoadDistance(Lat(103), Lon(10))!.Value, 2.4, 2.6);
+        Assert.Null(decoded.RoadDistance(Lat(200), Lon(10)));
+        Assert.Equal(1.0, SurfaceTile.RoadCoverage(decoded.Rgba[(100 * n + 10) * 4 + 2]), 3);
+        Assert.Equal(0.0, SurfaceTile.RoadCoverage(decoded.Rgba[(103 * n + 10) * 4 + 2]), 3);
+        Assert.Equal(1.0, SurfaceTile.RoadCoverage(SurfaceTile.NoRoads));
+    }
+
+    [Fact]
+    public void VersionOneSurfaceTilesMoveTheSeaIntoTheClassChannel()
+    {
+        // A v1 file: B = 255 on sea texels. Read back as v2: G carries the sea flag, B has no streets.
+        var id = TileId.FromDegrees(11, -22.95, -43.17);
+        const int n = SurfaceTile.Size;
+        var rgba = new byte[n * n * 4];
+        for (int k = 0; k < n * n; k++)
+        {
+            rgba[k * 4] = SurfaceTile.EncodeWater(4);
+            rgba[k * 4 + 1] = (byte)((int)LandClass.Water * SurfaceTile.ClassScale);
+            rgba[k * 4 + 2] = (byte)(k % n < n / 2 ? 255 : 0);
+        }
+        var file = SurfaceTileCodec.Encode(new SurfaceTile(id, rgba, SurfaceSources.OsmWater));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(4), 1);
+        var tile = SurfaceTileCodec.Decode(file);
+        double lat = id.North - id.Span / 2;
+        Assert.True(tile.IsSea(lat, id.West + id.Span * 0.25));
+        Assert.False(tile.IsSea(lat, id.West + id.Span * 0.75));
+        Assert.Equal(LandClass.Water, tile.ClassAt(lat, id.West + id.Span * 0.25));
+        Assert.Null(tile.RoadDistance(lat, id.West + id.Span * 0.25));
     }
 
     [Fact]
