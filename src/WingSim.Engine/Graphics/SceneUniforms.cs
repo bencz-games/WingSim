@@ -23,7 +23,9 @@ internal sealed class SceneUniforms
         (float)WingSim.Environment.Celestial.AtmosphericScattering.RayleighScattering.G,
         (float)WingSim.Environment.Celestial.AtmosphericScattering.RayleighScattering.B);
 
-    public SceneUniforms(Effect effect)
+    /// <param name="effect">The effect whose scene uniforms are uploaded.</param>
+    /// <param name="localEnvironment">The aircraft's shader: bind the IBL atlas with the night's local light layer (LightingUniforms).</param>
+    public SceneUniforms(Effect effect, bool localEnvironment = false)
     {
         var p = effect.Parameters;
         _preExposure = p["PreExposure"];
@@ -44,7 +46,7 @@ internal sealed class SceneUniforms
         _aerialHaze = p["AerialHaze"];
         _rayleighExtinction = p["RayleighExtinction"];
         _overcast = p["Overcast"];
-        _lighting = new Lighting.LightingUniforms(effect);
+        _lighting = new Lighting.LightingUniforms(effect, localEnvironment);
     }
 
     public void Apply(RenderContext ctx)

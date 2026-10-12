@@ -248,6 +248,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_options.WhiteBalance is { } whiteBalance)
             _frame.Settings.WhiteBalance = whiteBalance;
         _frame.Settings.FixedEv100 = _options.FixedEv100;
+        _frame.LightGlare = _options.Glare ?? (cli ? WingSim.Engine.Graphics.Lights.LightGlare.Camera : g.LightGlare);
 
         var cloudQuality = quality.CloudQuality;
         (_cloudSettings.StepsPerLayer, _cloudSettings.NearSteps) = cloudQuality switch
@@ -271,6 +272,16 @@ public sealed partial class WingSimGame : ISimulatorShell
             var shadows = quality.ShadowQuality;
             _frame.Lighting.Shadows = shadows != ShadowQuality.Off;
             _frame.Lighting.FocusMapSize = shadows switch { ShadowQuality.Low => 1024, ShadowQuality.Medium => 1536, _ => 2048 };
+        }
+        if (!_options.Lighting.Contains("nolocalshadows", StringComparison.OrdinalIgnoreCase))
+        {
+            // Shadow maps of the local lights on the aircraft (floodlights, its own landing/taxi lamps): one from Medium.
+            _frame.Lighting.LocalShadowSlots = quality.ShadowQuality switch
+            {
+                ShadowQuality.Off or ShadowQuality.Low => 0,
+                ShadowQuality.Medium => 1,
+                _ => WingSim.Engine.Graphics.Lighting.LocalShadows.MaxSlots,
+            };
         }
         if (!_options.Lighting.Contains("noao", StringComparison.OrdinalIgnoreCase))
             _frame.Lighting.AmbientOcclusion = quality.AmbientOcclusion;

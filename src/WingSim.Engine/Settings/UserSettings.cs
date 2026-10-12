@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Input.Bindings;
 
@@ -87,6 +88,8 @@ public sealed class GraphicsSettings
 
     /// <summary>3D city buildings: reach of the levels of detail and their shadows (Off hides them).</summary>
     public CityDetail CityDetail { get; set; } = CityDetail.High;
+    /// <summary>Halos of lamps at night: a camera lens's (photographs, videos) or the eye's dazzle. Not part of the presets.</summary>
+    public LightGlare LightGlare { get; set; } = LightGlare.Camera;
     public bool VSync { get; set; } = true;
     public WindowMode WindowMode { get; set; } = WindowMode.Windowed;
 

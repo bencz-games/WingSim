@@ -3,6 +3,7 @@
 // (linear-depth target, read by clouds and post effects). Glass is premultiplied. Shadows, IBL and AO
 // come from Lighting.fxh; the shadow-caster and pre-pass techniques feed it.
 // Material inputs (glTF metallic-roughness textures, normal mapping, alpha modes) come from Material.fxh.
+#define LOCAL_LIGHT_SHADOWS      // the aircraft in its own lamps' and the floodlights' shadow maps (Lighting.fxh)
 #include "Lighting.fxh"
 #include "Material.fxh"
 

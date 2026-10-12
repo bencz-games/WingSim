@@ -77,7 +77,7 @@ public sealed class ModelRenderer : IDisposable
     {
         _device = device;
         _effect = modelEffect;
-        _uniforms = new SceneUniforms(modelEffect);
+        _uniforms = new SceneUniforms(modelEffect, localEnvironment: true); // the aircraft reflects the lights around it
         _flat = modelEffect.Techniques["Flat"];
         _static = modelEffect.Techniques["Static"];
         _skinned = modelEffect.Techniques["Skinned"];

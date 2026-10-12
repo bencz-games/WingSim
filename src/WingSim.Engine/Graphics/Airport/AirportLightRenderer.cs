@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Environment.Celestial;
 using WingSim.World.Airports;
@@ -48,10 +49,24 @@ public sealed class AirportLightRenderer
     /// </summary>
     public const double InsetLift = 0.09;
 
+    /// <summary>Height of a lens over the pavement's surface beyond its own <c>Height</c>, m (InsetLift less the ~8 cm runway step).</summary>
+    private const double MirrorPlaneOffset = 0.01;
+
+    /// <summary>Whose optics make the lights' halos (as the aircraft's lamps, <see cref="LightSpriteRenderer.Glare"/>).</summary>
+    public LightGlare Glare { get; set; }
+
+    /// <summary>User exposure compensation, stops (sizes the halos with the display exposure).</summary>
+    public float ExposureBias { get; set; }
+
+    /// <summary>Wetness of the pavements from the weather (0 dry … 1 standing water); an airport's condition can add to it.</summary>
+    public float Wetness { get; set; }
+
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectParameter? _viewProj, _planToRenderX, _planToRenderY, _planToRenderZ, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
+    private readonly EffectParameter? _envProbe, _envMapSize, _mirror, _glareScale, _glareCore, _glareDisplay;
+    private readonly EffectTechnique _sprites, _environment, _mirrorTechnique;
 
     public AirportLightRenderer(GraphicsDevice device, Effect lightsEffect)
     {
@@ -69,6 +84,15 @@ public sealed class AirportLightRenderer
         _time = p["Time"];
         _brightness = p["Brightness"];
         _depth = p["SceneDepthTexture"];
+        _envProbe = p["EnvProbe"];
+        _envMapSize = p["EnvMapSize"];
+        _sprites = lightsEffect.Techniques["Lights"];
+        _environment = lightsEffect.Techniques["Environment"];
+        _mirrorTechnique = lightsEffect.Techniques["Mirror"];
+        _mirror = p["Mirror"];
+        _glareScale = p["GlareScale"];
+        _glareCore = p["GlareCoreShare"];
+        _glareDisplay = p["GlareDisplay"];
     }
 
     /// <summary>Sprite vertices of an airport's lights (4 per light), positioned on its height field (worker thread).</summary>
@@ -86,7 +110,8 @@ public sealed class AirportLightRenderer
             var beam = new Vector4((float)Math.Sin(l.BeamHeading), (float)-Math.Cos(l.BeamHeading), (float)l.BeamElevation, (float)l.PapiTransition);
             var spread = new Vector4((float)(1 / (l.HalfAngleHorizontal * l.HalfAngleHorizontal)),
                 (float)(1 / (l.HalfAngleVertical * l.HalfAngleVertical)), (float)l.FlashPeriod,
-                l.Function == LightFunction.ApronFloodlight ? 1 : 0); // w: floodlight (on/off, seen from below)
+                // w: 1 = floodlight (on/off, seen from below); else −(lens height above the pavement's water film), for the wet mirror
+                l.Function == LightFunction.ApronFloodlight ? 1 : -(float)(l.Height + MirrorPlaneOffset));
             float lens = LensRadius(l.Function);
             for (int k = 0; k < 4; k++)
             {
@@ -130,6 +155,46 @@ public sealed class AirportLightRenderer
     };
 
     /// <summary>
+    /// Splats the lights of <paramref name="airports"/> into the bound octahedral environment map (additive) as seen from
+    /// <paramref name="probe"/> (camera-relative): each light's illuminance there over the solid angle of a texel, so
+    /// the IBL prefilter turns them into reflections on the aircraft (EnvironmentLighting). Keeps target and viewport.
+    /// </summary>
+    public void DrawEnvironment(RenderContext ctx, Vector3 probe, int mapSize, float brightness, IReadOnlyList<AirportGpu> airports)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(airports);
+        if (brightness <= 0 || airports.Count == 0)
+            return;
+        _effect.CurrentTechnique = _environment;
+        _uniforms.Apply(ctx);
+        _time?.SetValue(ctx.Time);
+        _brightness?.SetValue(brightness);
+        _envProbe?.SetValue(probe);
+        _envMapSize?.SetValue((float)mapSize);
+        _device.BlendState = BlendState.Additive;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+        for (int a = 0; a < airports.Count; a++)
+        {
+            var airport = airports[a];
+            if (airport.LightVertices is null || airport.LightIndices is null)
+                continue;
+            var plan = airport.PlanToRender(ctx);
+            _planToRenderX?.SetValue(new Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
+            _planToRenderY?.SetValue(new Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
+            _planToRenderZ?.SetValue(new Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
+            _device.SetVertexBuffer(airport.LightVertices);
+            _device.Indices = airport.LightIndices;
+            foreach (var pass in _effect.CurrentTechnique.Passes)
+            {
+                pass.Apply();
+                _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
+            }
+        }
+        _effect.CurrentTechnique = _sprites;
+    }
+
+    /// <summary>
     /// Draws the lights of <paramref name="airports"/> additively into the scene colour (binds it; the caller
     /// rebinds what it needs). <paramref name="brightness"/> is the lighting panel step (0 = off).
     /// </summary>
@@ -138,6 +203,7 @@ public sealed class AirportLightRenderer
         if (brightness <= 0 || airports.Count == 0)
             return;
         targets.BindScene();
+        _effect.CurrentTechnique = _sprites;
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
         _screen?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
@@ -147,6 +213,10 @@ public sealed class AirportLightRenderer
         _time?.SetValue(ctx.Time);
         _brightness?.SetValue(brightness);
         _depth?.SetValue(targets.LinearDepth);
+        float glareScale = (float)LightSpriteMath.GlareScale(Glare);
+        _glareScale?.SetValue(glareScale);
+        _glareCore?.SetValue((float)(1 - glareScale * LightSpriteMath.GlareShare));
+        _glareDisplay?.SetValue((float)LightSpriteMath.DisplayScale(Math.Max(ctx.EstimatedEv100, LightSpriteMath.GlareBoundEv100), ctx.PreExposure, ExposureBias));
 
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;
@@ -166,6 +236,19 @@ public sealed class AirportLightRenderer
             {
                 pass.Apply();
                 _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
+            }
+            // On a wet airport every light is seen again in the water film.
+            float wet = Math.Min(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness), 1f);
+            if (wet > 0.02f)
+            {
+                _effect.CurrentTechnique = _mirrorTechnique;
+                _mirror?.SetValue(wet);
+                foreach (var pass in _effect.CurrentTechnique.Passes)
+                {
+                    pass.Apply();
+                    _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
+                }
+                _effect.CurrentTechnique = _sprites;
             }
         }
         // Unbind the depth texture: it is a render target again in the next passes.

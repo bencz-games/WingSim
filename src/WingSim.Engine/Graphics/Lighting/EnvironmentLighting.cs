@@ -20,11 +20,41 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// The sun disc is not in the environment: it is the shadowed direct light. Rebuilt only when the sky
 /// tables change, the sun moves by <see cref="LightingSettings.IblSunThreshold"/> or the probe height or
 /// ground radiance change noticeably; in between only the pre-exposure ratio is updated.
+/// <para>
+/// At night (horizontal illuminance under <see cref="NightIlluminance"/>) the specular environment also carries the
+/// local light the probe (the aircraft) sees around it: the pools of the brightest ground-lighting local lights (apron
+/// floodlights, its own landing and taxi lamps; <see cref="GroundLights"/> of them, evaluated per texel on a ground of
+/// albedo <see cref="GroundAlbedo"/>) and the airport's runway, taxiway and approach lights splatted by
+/// <see cref="Lights"/>, into a second specular atlas that only the aircraft's shader reads (the probe is at the
+/// aircraft: terrain and pavement far from it would reflect lights from the wrong place, so they keep the sky-only
+/// atlas). That layer moves with the aircraft: the local atlas alone is rebuilt when the probe moved
+/// more than <see cref="LayerMove"/> or the lights changed, at most every <see cref="LayerInterval"/> frames
+/// (≈ 0.3–0.5 ms per rebuild on a GTX 1050 Ti). The diffuse SH keep the sky and ground only: the pools already light
+/// the airframe as bounce lights (LocalLight.GroundBounce).
+/// </para>
 /// </summary>
 public sealed class EnvironmentLighting : IDisposable
 {
     private const int SourceSize = 128, AtlasWidth = 256, AtlasHeight = 128, Levels = 5;
     private const int ShBands = 32;   // equal-area grid 32 × 64 = 2048 samples per projection
+
+    /// <summary>Most local lights whose pools are drawn on the environment's ground (Ibl.fx: ENV_GROUND_LIGHTS).</summary>
+    public const int GroundLights = 8;
+
+    /// <summary>Albedo of the ground the pools are drawn on (apron and runway paving).</summary>
+    public const float GroundAlbedo = (float)WingSim.Engine.Graphics.Lights.FloodlightLobe.ApronAlbedo;
+
+    /// <summary>Horizontal illuminance (lux) below which the local light layer is drawn: dusk and night.</summary>
+    public const float NightIlluminance = 50f;
+
+    /// <summary>Probe movement (m) that rebuilds the local light layer.</summary>
+    public const double LayerMove = 1.0;
+
+    /// <summary>Fewest frames between two rebuilds of the local light layer.</summary>
+    public const int LayerInterval = 3;
+
+    /// <summary>Highest probe above the ground whose pools are drawn, m (higher, the lamps' pools are far and faint).</summary>
+    public const float PoolHeight = 300f;
 
     private readonly GraphicsDevice _device;
     private readonly LightingSettings _settings;
@@ -33,7 +63,8 @@ public sealed class EnvironmentLighting : IDisposable
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _environment, _prefilter;
     private readonly EffectParameter? _ground, _probeHeight, _roughness, _sourceSize, _source;
-    private readonly RenderTarget2D _sourceMap, _atlas;
+    private readonly RenderTarget2D _sourceMap, _atlas, _localSource, _localAtlas;
+    private float _localExposure = 1;     // pre-exposure of the local light atlas
     private readonly Texture2D _dfg;
     private readonly SkyRadianceField _field = new();
     private readonly ShL2 _shSky = new(), _shGround = new();
@@ -48,6 +79,18 @@ public sealed class EnvironmentLighting : IDisposable
     private readonly CloudEnvironmentField _cloudField = new();
     private readonly ShL2 _shCloudSky = new(), _shCloudGround = new();
     private readonly EffectParameter? _clouds, _cloudParams;
+    private readonly EffectParameter? _groundPosition, _groundColor, _groundAxis, _groundLobe, _groundCount;
+    private readonly Vector4[] _groundPositions = new Vector4[GroundLights], _groundColors = new Vector4[GroundLights];
+    private readonly Vector4[] _groundAxes = new Vector4[GroundLights], _groundLobes = new Vector4[GroundLights];
+    private int _groundLightCount, _framesSinceLayer;
+    private bool _layerActive, _layerBuilt;
+    private Vec3d _layerProbe;
+    private Vector3 _layerCentroid, _builtCentroid;
+    private float _layerFlux, _builtFlux;
+    private Vector3 _probe;
+
+    /// <summary>The airport's lights for the environment's local light layer (null = none).</summary>
+    public IEnvironmentLights? Lights { get; set; }
 
     public EnvironmentLighting(GraphicsDevice device, Effect iblEffect, FullScreenTriangle triangle, LightingSettings settings)
     {
@@ -66,8 +109,15 @@ public sealed class EnvironmentLighting : IDisposable
         _source = p["EnvSource"];
         _clouds = p["EnvClouds"];
         _cloudParams = p["EnvCloudParams"];
+        _groundPosition = p["EnvGroundLightPosition"];
+        _groundColor = p["EnvGroundLightColor"];
+        _groundAxis = p["EnvGroundLightAxis"];
+        _groundLobe = p["EnvGroundLightLobe"];
+        _groundCount = p["EnvGroundLightCount"];
         _sourceMap = new RenderTarget2D(device, SourceSize, SourceSize, true, SurfaceFormat.HalfVector4, DepthFormat.None);
         _atlas = new RenderTarget2D(device, AtlasWidth, AtlasHeight, false, SurfaceFormat.HalfVector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        _localSource = new RenderTarget2D(device, SourceSize, SourceSize, true, SurfaceFormat.HalfVector4, DepthFormat.None);
+        _localAtlas = new RenderTarget2D(device, AtlasWidth, AtlasHeight, false, SurfaceFormat.HalfVector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
 
         // Split-sum table, once (≈1 M GGX samples on the CPU).
         int n = EnvironmentBrdf.Size;
@@ -81,10 +131,15 @@ public sealed class EnvironmentLighting : IDisposable
         _dfg.SetData(texels);
     }
 
-    /// <summary>Updates the environment if needed and writes the IBL part of <paramref name="state"/>.</summary>
-    public void Prepare(RenderContext ctx, LightingFocus? focus, LightingState state)
+    /// <summary>
+    /// Updates the environment if needed and writes the IBL part of <paramref name="state"/>. <paramref name="lights"/>
+    /// are this frame's local lights (the pools of the brightest are drawn on the environment's ground at night).
+    /// </summary>
+    public void Prepare(RenderContext ctx, LightingFocus? focus, LightingState state, ReadOnlySpan<WingSim.Engine.Graphics.Lights.LocalLight> lights = default)
     {
         float height = focus is { } f ? MathF.Max(f.Center.Y - f.GroundHeight, 0.5f) : MathF.Max(ctx.CameraAltitude, 2f);
+        _probe = focus is { } fc ? fc.Center : Vector3.Zero;
+        SelectGroundLights(ctx, lights, height);
         var ground = ctx.GroundAmbient / MathF.Max(ctx.PreExposure, 1e-30f);
         bool dirty = ctx.SkyTableVersion != _tableVersion
                      || Vector3.Dot(ctx.SunDirection, _builtSun) < Math.Cos(_settings.IblSunThreshold)
@@ -100,12 +155,29 @@ public sealed class EnvironmentLighting : IDisposable
             if (cloudsChanged)
                 _builtCloudVersion = cloudVersion;
             Rebuild(ctx, height, ctx.SkyTableVersion != _tableVersion, dirty, cloudsChanged, state.CloudShadows);
+            MarkLayerBuilt(ctx);
             _tableVersion = ctx.SkyTableVersion;
             _builtSun = ctx.SunDirection;
             _builtHeight = height;
             _builtGround = ground;
             _builtOvercast = ctx.Overcast;
         }
+        else if (_settings.ImageBasedLighting && _specularExposure > 0 && LayerNeedsRebuild(ctx))
+        {
+            // The local light layer moved with the aircraft: its atlas alone.
+            _uniforms.Apply(ctx);
+            float specularExposure = MathF.Max(ctx.PreExposure, 1e-30f);
+            var cloudMap = state.CloudShadows?.EnvironmentClouds;
+            _clouds?.SetValue(cloudMap);
+            _cloudParams?.SetValue(new Vector2(cloudMap is null ? 0f : 1f, cloudMap is null ? 1f : specularExposure / MathF.Max(state.CloudShadows!.EnvironmentPreExposure, 1e-30f)));
+            if (_layerActive)
+            {
+                RenderSpecular(ctx, _builtHeight, local: true);
+                _localExposure = specularExposure;
+            }
+            MarkLayerBuilt(ctx);
+        }
+        _framesSinceLayer++;
 
         float scale = _settings.ImageBasedLighting ? ctx.PreExposure / _buildExposure : 0f;
         for (int i = 0; i < ShL2.CoefficientCount; i++)
@@ -116,6 +188,9 @@ public sealed class EnvironmentLighting : IDisposable
         float specularScale = _settings.ImageBasedLighting ? ctx.PreExposure / _specularExposure : 0f;
         state.IblParams = new Vector4(specularScale, 1f, 0f, 0f);
         state.IblSpecular = _atlas;
+        float localScale = _settings.ImageBasedLighting ? ctx.PreExposure / (_layerBuilt ? _localExposure : _specularExposure) : 0f;
+        state.IblParamsLocal = new Vector4(localScale, 1f, 0f, 0f);
+        state.IblSpecularLocal = _layerBuilt ? _localAtlas : _atlas;
         state.DfgLut = _dfg;
     }
 
@@ -133,8 +208,13 @@ public sealed class EnvironmentLighting : IDisposable
         var cloudMap = clouds?.EnvironmentClouds;
         _clouds?.SetValue(cloudMap);
         _cloudParams?.SetValue(new Vector2(cloudMap is null ? 0f : 1f, cloudMap is null ? 1f : specularExposure / MathF.Max(clouds!.EnvironmentPreExposure, 1e-30f)));
-        RenderSpecular(ctx, height);
+        RenderSpecular(ctx, height, local: false);
         _specularExposure = specularExposure;
+        if (_layerActive)
+        {
+            RenderSpecular(ctx, height, local: true);
+            _localExposure = specularExposure;
+        }
     }
 
     /// <summary>The clouds' change of the diffuse SH, in the units (pre-exposure) of the clear-sky SH.</summary>
@@ -193,8 +273,106 @@ public sealed class EnvironmentLighting : IDisposable
         _shGround.ConvolveWithClampedCosine();
     }
 
-    private void RenderSpecular(RenderContext ctx, float height)
+    /// <summary>
+    /// The <see cref="GroundLights"/> local lights whose pools the probe sees best (flux over distance² + 40², those that
+    /// light the ground: masts and spot lamps), in Ibl.fx's form relative to the probe; none by day.
+    /// </summary>
+    private void SelectGroundLights(RenderContext ctx, ReadOnlySpan<WingSim.Engine.Graphics.Lights.LocalLight> lights, float height)
     {
+        _groundLightCount = 0;
+        _layerCentroid = Vector3.Zero;
+        _layerFlux = 0;
+        float ambient = ctx.DirectHorizontalIlluminance + ctx.DiffuseHorizontalIlluminance;
+        bool night = ambient < NightIlluminance && _settings.EnvironmentLightLayer;
+        _layerActive = night && Lights?.HasEnvironmentLights(ctx) == true;
+        if (!night || height > PoolHeight)
+            return;
+        Span<int> chosen = stackalloc int[GroundLights];
+        Span<float> scores = stackalloc float[GroundLights];
+        var probe = new System.Numerics.Vector3(_probe.X, _probe.Y, _probe.Z);
+        int n = 0;
+        for (int i = 0; i < lights.Length; i++)
+        {
+            ref readonly var l = ref lights[i];
+            if (!l.CastsShadows || l.GroundBounce || !(l.Flux > 0))
+                continue;
+            float score = l.Flux / ((l.Position - probe).LengthSquared() + 1600f);
+            if (n == GroundLights && score <= scores[n - 1])
+                continue;
+            int j = n < GroundLights ? n++ : n - 1;
+            while (j > 0 && scores[j - 1] < score)
+            {
+                scores[j] = scores[j - 1];
+                chosen[j] = chosen[j - 1];
+                j--;
+            }
+            scores[j] = score;
+            chosen[j] = i;
+        }
+        float exposure = ctx.PreExposure * GroundAlbedo / MathF.PI;
+        for (int k = 0; k < n; k++)
+        {
+            ref readonly var l = ref lights[chosen[k]];
+            var rel = l.Position - probe;
+            _groundPositions[k] = new Vector4(rel.X, rel.Y, rel.Z, l.SourceRadius * l.SourceRadius);
+            _groundColors[k] = new Vector4(l.Color.X * exposure, l.Color.Y * exposure, l.Color.Z * exposure, l.CosCutoff);
+            _groundAxes[k] = new Vector4(l.Axis.X, l.Axis.Y, l.Axis.Z, l.CoreSharpness);
+            _groundLobes[k] = new Vector4(l.CoreWeight, l.SpillSharpness, l.SpillWeight, l.CutoffFade);
+            _layerCentroid += new Vector3(rel.X, rel.Y, rel.Z) * l.Flux;
+            _layerFlux += l.Flux;
+        }
+        if (_layerFlux > 0)
+            _layerCentroid /= _layerFlux;
+        _groundLightCount = n;
+        _layerActive |= n > 0;
+    }
+
+    /// <summary>Whether the local light layer must be redrawn: it appeared, vanished, moved or changed, and is due.</summary>
+    private bool LayerNeedsRebuild(RenderContext ctx)
+    {
+        if (!_layerActive && !_layerBuilt)
+            return false;
+        if (_framesSinceLayer < LayerInterval)
+            return false;
+        if (_layerActive != _layerBuilt)
+            return true;
+        var probe = ctx.CameraPosition + new Vec3d(_probe.X, _probe.Y, _probe.Z);
+        return (probe - _layerProbe).Length > LayerMove
+               || Vector3.Distance(_layerCentroid, _builtCentroid) > LayerMove
+               || MathF.Abs(_layerFlux - _builtFlux) > 0.05f * MathF.Max(_builtFlux, 1f);
+    }
+
+    private void MarkLayerBuilt(RenderContext ctx)
+    {
+        _layerBuilt = _layerActive;
+        _layerProbe = ctx.CameraPosition + new Vec3d(_probe.X, _probe.Y, _probe.Z);
+        _builtCentroid = _layerCentroid;
+        _builtFlux = _layerFlux;
+        _framesSinceLayer = 0;
+    }
+
+    /// <summary>The airport's lights splatted into the bound octahedral map (additive), when there are any.</summary>
+    private void DrawLightLayer(RenderContext ctx)
+    {
+        if (!_layerActive || Lights is null || !Lights.HasEnvironmentLights(ctx))
+            return;
+        Lights.DrawEnvironmentLights(ctx, _probe, SourceSize);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+    }
+
+    /// <summary>Renders the octahedral environment and prefilters it: the sky-only atlas, or (<paramref name="local"/>) the aircraft's with the local light layer.</summary>
+    private void RenderSpecular(RenderContext ctx, float height, bool local)
+    {
+        var source = local ? _localSource : _sourceMap;
+        var atlas = local ? _localAtlas : _atlas;
+        int ground = local ? _groundLightCount : 0;
+        _groundPosition?.SetValue(_groundPositions);
+        _groundColor?.SetValue(_groundColors);
+        _groundAxis?.SetValue(_groundAxes);
+        _groundLobe?.SetValue(_groundLobes);
+        _groundCount?.SetValue((float)ground);
         _ground?.SetValue(ctx.GroundAmbient);
         _probeHeight?.SetValue(height);
         _sourceSize?.SetValue((float)SourceSize);
@@ -202,15 +380,19 @@ public sealed class EnvironmentLighting : IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
 
-        _device.SetRenderTarget(_sourceMap);
+        _device.SetRenderTarget(source);
         _effect.CurrentTechnique = _environment;
         _triangle.Draw(_effect);
+        if (local)
+            DrawLightLayer(ctx);
 
-        _device.SetRenderTarget(_atlas);   // resolving the source generates its mip chain
+        _device.SetRenderTarget(atlas);   // resolving the source generates its mip chain
         _effect.CurrentTechnique = _environment;
         _device.Viewport = new Viewport(0, 0, SourceSize, SourceSize);
         _triangle.Draw(_effect);
-        _source?.SetValue(_sourceMap);
+        if (local)
+            DrawLightLayer(ctx);
+        _source?.SetValue(source);
         _effect.CurrentTechnique = _prefilter;
         for (int level = 1; level < Levels; level++)
         {
@@ -231,6 +413,8 @@ public sealed class EnvironmentLighting : IDisposable
     {
         _sourceMap.Dispose();
         _atlas.Dispose();
+        _localSource.Dispose();
+        _localAtlas.Dispose();
         _dfg.Dispose();
     }
 }

@@ -7,9 +7,9 @@ namespace WingSim.Engine.Graphics.Lights;
 /// <summary>
 /// Draws the light sources themselves (<see cref="FrameLights.Sprites"/>) into the HDR scene: one
 /// camera-facing quad per light with the energy-conserving kernel of <see cref="LightSpriteMath"/>,
-/// brightness I·T/d² (directivity, inverse square, haze and Rayleigh extinction), depth-tested per pixel
-/// against the scene's linear depth so the airframe hides lights behind it. Bloom turns the brightest into
-/// glare. Runs after the AA resolve, additively into the resolved HDR image (bound by the caller), with the
+/// brightness I·T/d² (directivity, inverse square, haze and Rayleigh extinction): the sharp lens image,
+/// depth-tested per pixel against the scene's linear depth so the airframe hides lights behind it, plus the
+/// eye's disability glare (CIE 146), sized on the GPU from the adapted exposure. Runs after the AA resolve, additively into the resolved HDR image (bound by the caller), with the
 /// unjittered projection: the kernel is already band-limited, and a strobe flash must not linger in the
 /// TAA history.
 /// </summary>
@@ -20,7 +20,8 @@ public sealed class LightSpriteRenderer : IDisposable
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly EffectParameter? _viewProj, _screenSize, _sceneDepth;
+    private readonly EffectParameter? _viewProj, _screenSize, _sceneDepth, _adaptedEv, _pixelAngle, _pixelSolidAngle, _exposureBias;
+    private readonly EffectParameter? _glareScale;
     private readonly DynamicVertexBuffer _vertices;
     private readonly IndexBuffer _indices;
     private readonly SpriteVertex[] _data = new SpriteVertex[MaxSprites * 4];
@@ -33,6 +34,11 @@ public sealed class LightSpriteRenderer : IDisposable
         _viewProj = lightsEffect.Parameters["ViewProj"];
         _screenSize = lightsEffect.Parameters["ScreenSize"];
         _sceneDepth = lightsEffect.Parameters["SceneDepth"];
+        _adaptedEv = lightsEffect.Parameters["AdaptedEv"];
+        _pixelAngle = lightsEffect.Parameters["PixelAngle"];
+        _pixelSolidAngle = lightsEffect.Parameters["PixelSolidAngle"];
+        _exposureBias = lightsEffect.Parameters["ExposureBias"];
+        _glareScale = lightsEffect.Parameters["GlareScale"];
         _vertices = new DynamicVertexBuffer(device, SpriteVertex.Declaration, MaxSprites * 4, BufferUsage.WriteOnly);
         var indices = new ushort[MaxSprites * 6];
         for (int i = 0; i < MaxSprites; i++)
@@ -49,17 +55,29 @@ public sealed class LightSpriteRenderer : IDisposable
         _indices.SetData(indices);
     }
 
+    /// <summary>Whose optics make the lamps' halos (camera lens or eye).</summary>
+    public LightGlare Glare { get; set; }
+
     /// <summary>
     /// Draws <paramref name="sprites"/> additively into the bound HDR target, hidden where
     /// <paramref name="sceneDepth"/> (linear view depth, same size as the target) is nearer.
+    /// <paramref name="adaptedEv"/> (1×1, the auto exposure's EV100) and <paramref name="exposureBias"/> (stops) give the
+    /// display exposure, which decides how far each lamp's glare halo is visible.
     /// </summary>
-    public void Draw(RenderContext ctx, ReadOnlySpan<LightSprite> sprites, Texture2D sceneDepth)
+    public void Draw(RenderContext ctx, ReadOnlySpan<LightSprite> sprites, Texture2D sceneDepth, Texture2D adaptedEv, float exposureBias)
     {
+        ArgumentNullException.ThrowIfNull(ctx);
         float pixelAngle = ctx.PixelAngle;
         float exposure = ctx.PreExposure;
         float pixelSolidAngle = pixelAngle * pixelAngle;
         var view = ctx.View;
         var forward = new Vector3(-view.M13, -view.M23, -view.M33); // camera looks along −Z of the view
+        // Display scale for sizing the glare quads: the adaptation is bounded (the meter is on the GPU).
+        double boundEv = Math.Max(ctx.EstimatedEv100, LightSpriteMath.GlareBoundEv100);
+        float display = (float)LightSpriteMath.DisplayScale(boundEv, exposure, exposureBias);
+        float degreesPerPixel = pixelAngle * (180f / MathF.PI);
+        float glareScale = (float)LightSpriteMath.GlareScale(Glare);
+        float coreShare = (float)(1 - glareScale * LightSpriteMath.GlareShare);
         int count = 0;
         for (int i = 0; i < sprites.Length && count < MaxSprites; i++)
         {
@@ -81,7 +99,9 @@ public sealed class LightSpriteRenderer : IDisposable
             float pull = MathF.Min(3f * s.Radius + 0.05f, 0.5f * distance);
             var centre = p * (1f - pull / distance);
             var colour = new Vector4(e.X / pixelSolidAngle, e.Y / pixelSolidAngle, e.Z / pixelSolidAngle, 0f);
-            var shape = new Vector4(footprint.DiscRadius, footprint.Sigma, footprint.HalfSize, footprint.InverseArea);
+            float glare = (float)LightSpriteMath.GlareRadius(luminance * display * glareScale, LightSpriteMath.GlareThreshold) / degreesPerPixel;
+            float half = glare > 1.5f ? MathF.Max(footprint.HalfSize, MathF.Min(glare, LightSpriteMath.MaxHalfSize)) : footprint.HalfSize;
+            var shape = new Vector4(footprint.DiscRadius, footprint.Sigma, half, footprint.InverseArea * coreShare);
             int v = count * 4;
             _data[v] = new SpriteVertex(centre, new Vector2(-1, -1), shape, colour);
             _data[v + 1] = new SpriteVertex(centre, new Vector2(1, -1), shape, colour);
@@ -97,6 +117,11 @@ public sealed class LightSpriteRenderer : IDisposable
         _viewProj?.SetValue(ctx.UnjitteredViewProjection);
         _screenSize?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
         _sceneDepth?.SetValue(sceneDepth);
+        _adaptedEv?.SetValue(adaptedEv);
+        _pixelAngle?.SetValue(pixelAngle);
+        _pixelSolidAngle?.SetValue(pixelSolidAngle);
+        _exposureBias?.SetValue(exposureBias);
+        _glareScale?.SetValue(glareScale);
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
@@ -109,6 +134,9 @@ public sealed class LightSpriteRenderer : IDisposable
         }
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
+        // The depth and exposure textures are render targets again later in the frame.
+        for (int i = 0; i < 4; i++)
+            _device.Textures[i] = null;
     }
 
     public void Dispose()

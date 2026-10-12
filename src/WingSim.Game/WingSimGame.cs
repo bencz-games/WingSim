@@ -526,10 +526,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 _lightsClock = shotClock - (_options.ScreenshotFrames - 1 - _frames) * 0.35;
                 lightsWindow = 1.0 / 60;
             }
-            _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
+            if (_exteriorLights is not null)
+            {
+                _exteriorLights.GroundHeight = GetLightingFocus(_render)?.GroundHeight; // the lamps' pools light the airframe back
+                _exteriorLights.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
+            }
             // Apron floodlights light the aircraft, buildings and grass too (W3), whenever the aerodrome lighting is on.
             bool floodlit = AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation) > 0;
             _scenery?.AddFloodlights(_render, _frame.Lights, floodlit);
+            if (_scenery is not null) // their reflections on the aircraft (the IBL's night layer)
+                _scenery.LightBrightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
+            _frame.EnvironmentLights = _scenery;
             ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
             if (_clouds is not null)
                 _clouds.Time += _mode == Mode.Flying && !_paused ? dt : 0;
@@ -687,6 +694,12 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         var profiler = _frame.Profiler;
         _pavement!.Wetness = RunwayWetness();
+        if (_airportLights is not null)
+        {
+            _airportLights.Wetness = _pavement.Wetness; // the lights' reflections in the water film
+            _airportLights.Glare = _frame.LightGlare;   // and their halos, as the aircraft's lamps'
+            _airportLights.ExposureBias = _frame.Settings.ExposureBias;
+        }
         float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
         _pavement.Floodlights = brightness > 0 ? 1 : 0; // apron floodlights: switched with the aerodrome lighting
         profiler?.Begin(GpuSection.Pavement);
@@ -808,10 +821,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     /// <inheritdoc />
     public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
     {
-        // The city's buildings cast into the view cascades; the flat ground casts nothing; the aircraft only needs the focus map.
+        // The city's buildings cast into the view cascades; the flat ground casts nothing; the aircraft casts into
+        // the focus map and the local lights' maps.
         if (pass.Kind == ShadowCascadeKind.View)
             return _gameWorld.City?.DrawShadowCasters(ctx, pass, _frame.Lighting.ShadowDistance) ?? false;
-        if (pass.Kind != ShadowCascadeKind.Focus || _instance is null)
+        if (_instance is null)
             return false;
         _modelRenderer.DrawShadowCaster(_instance, _modelToRender, pass.ViewProjection);
         DrawCompanionShadows(pass.ViewProjection);

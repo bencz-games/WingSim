@@ -24,6 +24,7 @@ internal sealed class SettingsScreen
     private static readonly string[] PresetNames = ["Low", "Medium", "High", "Ultra", "Custom"];
     private static readonly string[] ShadowNames = ["Off", "Low", "Medium", "High"];
     private static readonly string[] CityNames = ["Off", "Low", "Medium", "High", "Ultra"];
+    private static readonly string[] GlareNames = ["Camera", "Eye"];
     private static readonly string[] WindowNames = ["Windowed", "Borderless", "Fullscreen"];
     private static readonly string[] ControlTabs = ["Keys & buttons", "Joystick axes"];
     private static readonly string[] SpeedNames = ["kt", "km/h", "mph"];
@@ -224,6 +225,13 @@ internal sealed class SettingsScreen
             g.Preset = GraphicsPresets.Detect(g);
             changed = true;
         }
+        int glare = (int)g.LightGlare;
+        if (_ui.Segmented(UiContext.Id("gfx.glare"), Row(x, y, w, "Light glare", "Halos of lamps at night: a camera lens (small bright points, as in photos) or the eye's dazzle"), GlareNames, ref glare))
+        {
+            g.LightGlare = (WingSim.Engine.Graphics.Lights.LightGlare)glare;
+            changed = true;
+        }
+        y += 70;
 
         _ui.SectionHeader(new UiRect(x, y, w, 26), "Display", Icons.Monitor);
         y += 36;
