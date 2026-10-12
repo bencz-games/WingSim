@@ -23,10 +23,12 @@
     "trimRange": [-10, 10],
     "trimRate": 0.6
   },
+  // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
+  // measures the rendered model against them (±1 %).
+  "dimensions": { "span": 30.37, "length": 35.61, "height": 10.27,
+    "source": "U.S. Navy fact file P-3C Orion: 99 ft 8 in, 116 ft 10 in, 33 ft 8.5 in" },
   "cameras": {
-    "cockpitEye": [-3.3, -0.55, -0.75],
-    "chaseDistance": 50, "tailDistance": 44,
-    "orbitDistance": 55
+    "cockpitEye": [-3.3, -0.55, -0.75]
   },
   // Turboprop engine instruments: torque in % of the 4 600 SHP rating (the P-3 torquemeters read SHP), propeller
   // rpm in %, TIT and fuel flow (P-3 flight engineer panel).
