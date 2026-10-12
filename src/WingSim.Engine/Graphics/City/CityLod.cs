@@ -16,17 +16,17 @@ public readonly record struct CityLodRanges(double Near, double Mid, double Far,
     public static readonly double ReferencePixelAngle = Math.Atan(2 * Math.Tan(27.5 * Math.PI / 180) / 900);
 
     /// <summary>
-    /// The ranges of a detail setting. A house (10 m) is ≈ 9 px at 1.5 km and ≈ 3 px at 5 km on the reference view: the
+    /// The ranges of a detail setting. A house (10 m) is ≈ 11 px at 1.2 km and ≈ 3 px at 4 km on the reference view: the
     /// full model (roof shapes, holes) is kept while it is several pixels wide, the simplified prism while it is a few,
     /// and the merged blocks while blocks of 50 m are.
     /// </summary>
     public static CityLodRanges For(CityDetail detail) => detail switch
     {
         CityDetail.Off => new CityLodRanges(0, 0, 0, false),
-        CityDetail.Low => new CityLodRanges(700, 2_500, 8_000, false),
-        CityDetail.Medium => new CityLodRanges(1_000, 3_500, 12_000, false),
-        CityDetail.Ultra => new CityLodRanges(2_500, 7_000, 25_000, true),
-        _ => new CityLodRanges(1_500, 5_000, 16_000, true),
+        CityDetail.Low => new CityLodRanges(600, 2_000, 7_000, false),
+        CityDetail.Medium => new CityLodRanges(900, 3_000, 11_000, false),
+        CityDetail.Ultra => new CityLodRanges(2_000, 6_000, 22_000, true),
+        _ => new CityLodRanges(1_200, 4_000, 15_000, true),
     };
 
     /// <summary>The ranges for a view whose pixels subtend <paramref name="pixelAngle"/> (narrower pixels see detail farther).</summary>

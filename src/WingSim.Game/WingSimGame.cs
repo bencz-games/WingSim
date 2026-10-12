@@ -666,7 +666,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                     $"Layers: {layeredStats.LayeredTiles} tiles layered, {layerStats.ImageryCount} imagery + {layerStats.SurfaceCount} surface textures ({layerStats.GpuBytes >> 20} MB, {(layerStats.CompressedImagery ? "BC1" : "RGBA8")}), imagery {layerStats.ResidentLevels()}"));
             if (_gameWorld.City is { } cityStats) // CITY
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"City: {cityStats.Detail}, {cityStats.TilesSelected} tiles selected, {cityStats.DrawCalls} draws, {cityStats.Triangles / 1000} k triangles, {cityStats.ResidentMeshes} meshes ({cityStats.GpuBytes >> 20} MB), {cityStats.AllocatedBytes} B allocated"));
+                    $"City: {cityStats.Detail}, {cityStats.TilesSelected} tiles selected, {cityStats.DrawCalls} draws, {cityStats.Triangles / 1000} k triangles, {cityStats.ResidentMeshes} meshes ({cityStats.GpuBytes >> 20} MB: near {cityStats.LevelBytes(0).Bytes >> 20} MB/{cityStats.LevelBytes(0).Tiles}, mid {cityStats.LevelBytes(1).Bytes >> 20} MB/{cityStats.LevelBytes(1).Tiles}, far {cityStats.LevelBytes(2).Bytes >> 20} MB/{cityStats.LevelBytes(2).Tiles}), {cityStats.AllocatedBytes} B allocated"));
             if (_gameWorld.NightLights is { } night) // W2: skyglow sources
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Night lights: L{night.Level} field v{night.Version}, {night.ValidCells} cells with data, mean {night.MeanWithin(4_000):0.000} cd/m² within 4 km, {night.MeanWithin(30_000):0.000} within 30 km (lights on)"));

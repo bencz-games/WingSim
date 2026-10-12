@@ -89,7 +89,8 @@ frente cuida de cada lacuna.
 | Imagem de satélite (Sentinel-2 L2A, mosaico próprio) e uso do solo (ESA WorldCover) | 🟡 | W2 (WORLD_DATA §8): regiões assadas pelo worldgen; albedo sem ganho, névoa por objeto escuro (teste); falta: cobertura global dos níveis grossos (≤ 5), NAIP, imagem mais fina que 10 m perto do chão, comparação medida com albedos de referência (MODIS) |
 | Oceano com ondas e reflexo, rios e lagos | 🟡 | W2: FFT de Tessendorf, Cox–Munk (teste), brilho do sol, Fresnel, cor pela profundidade, espuma (Monahan, teste), lagos calmos; falta: reflexo de nuvens no espelho d'água, altura das ondas para hidroaviões, swell independente do vento local |
 | Luzes urbanas à noite | 🟡 | W2: Black Marble 2016 invertido para radiância (~1,5× de incerteza) → cd/m²; falta: VNP46A4 (radiância medida, login Earthdata), postes como pontos de luz |
-| Vegetação, cidades, estradas, prédios | 🔴 | futura (a classe por texel da W2 já está exposta: `SurfaceTile`) |
+| Cidades: prédios e pontes 3D do OSM | 🟡 | CITY (WORLD_DATA §9): Rio e São Paulo assados (2,3 M prédios), alturas por regra regional (teste), 3 LODs, fachadas filtradas, janelas por ocupação horária, sombras; +0,9 ms na vista de referência; falta: exposição noturna (RQ), pior caso da Paulista acima do orçamento em High (~5 ms), telhados em plantas não convexas, cobertura além das regiões assadas |
+| Vegetação, estradas 3D | 🔴 | futura (a classe por texel da W2 já está exposta: `SurfaceTile`) |
 
 ## 6. Frota
 

@@ -78,7 +78,7 @@ public static partial class Program
               basemap-calibrate [--region S,W,N,E]          fit the Blue Marble colour to the baked Sentinel-2 level-7 tiles
               summits [--region S,W,N,E]                    surveyed summits (sources/summits/*.csv) and their DEM corrections
               layers-preview --region S,W,N,E --level L --out FILE.png [--layer imagery|class|water|lights|streets]
-              city    --region S,W,N,E --pbf EXTRACT.osm.pbf [--pbf ...] [--no-infill]   3D buildings and bridges (OSM, ODbL)
+              city    --region S,W,N,E --pbf EXTRACT.osm.pbf [--pbf ...] [--no-infill] [--landmarks FILE]   3D buildings and bridges (OSM, ODbL)
               city-info --region S,W,N,E                    counts and sizes of the baked city tiles
               osm-points --region S,W,N,E --pbf EXTRACT.osm.pbf --out FILE.csv   peaks, statues, towers (CSV)
               osm-find --pbf EXTRACT.osm.pbf --name TEXT     nodes, ways and relations whose name contains TEXT, with tags
@@ -348,6 +348,7 @@ public static partial class Program
         public List<string> Pbf { get; } = [];
         public bool Infill { get; private set; } = true;
         public string? Name { get; private set; }
+        public string? Landmarks { get; private set; }
 
         public TerrainTileStore CreateStore() =>
             new(DataDirectory, new TerrainTileBuilder(DataDirectory, Offline));
@@ -373,6 +374,7 @@ public static partial class Program
                     case "--pbf": o.Pbf.Add(Next(args)); break;
                     case "--no-infill": o.Infill = false; break;
                     case "--name": o.Name = Next(args); break;
+                    case "--landmarks": o.Landmarks = Next(args); break;
                     case "--dates":
                     {
                         var parts = Next(args).Split('/');

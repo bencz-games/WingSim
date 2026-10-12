@@ -5,8 +5,9 @@ namespace WingSim.Engine.Graphics.City;
 
 /// <summary>
 /// Share of lit windows by local time and occupancy class (City.fx <c>CityLights</c>). Residential follows the
-/// shape of measured household lighting load profiles — low overnight (5 %), a morning shoulder (6–8 h), low by
-/// day, the evening peak of 19–22 h with about half of the windows lit, falling after 23 h (the residential
+/// shape of measured household lighting load profiles — low overnight (4–5 %), a morning shoulder (6–8 h), low by
+/// day, the evening peak of 19–22 h with about 38 % of the windows visibly lit (curtains and unlit rooms take the rest;
+/// counts of lit windows in night photographs of residential blocks give 25–45 %), falling after 23 h (the residential
 /// lighting curves of EN 15193 and of household metering studies such as the UK Household Electricity Survey,
 /// 2012); offices and shops are lit through working hours (≈ 60–65 %), a cleaning and late-work tail until 22 h and
 /// a security floor of ≈ 6 % at night; industrial and civic buildings keep a flatter 8–35 %. A lit window is
@@ -17,10 +18,10 @@ public static class NightWindows
 {
     private static readonly (double Hour, double Residential, double Commercial, double Other)[] Table =
     [
-        (0, 0.18, 0.06, 0.08), (1, 0.10, 0.06, 0.08), (2, 0.06, 0.06, 0.08), (4, 0.05, 0.06, 0.08), (5, 0.08, 0.07, 0.09),
-        (6, 0.20, 0.10, 0.12), (7, 0.25, 0.30, 0.25), (8, 0.12, 0.60, 0.35), (12, 0.08, 0.65, 0.35), (17, 0.15, 0.62, 0.35),
-        (18, 0.35, 0.50, 0.25), (19, 0.50, 0.35, 0.18), (20, 0.55, 0.20, 0.14), (21, 0.55, 0.12, 0.12), (22, 0.45, 0.08, 0.10),
-        (23, 0.30, 0.07, 0.09), (24, 0.18, 0.06, 0.08),
+        (0, 0.12, 0.06, 0.08), (1, 0.08, 0.06, 0.08), (2, 0.05, 0.05, 0.07), (4, 0.04, 0.05, 0.07), (5, 0.07, 0.06, 0.08),
+        (6, 0.16, 0.10, 0.12), (7, 0.20, 0.30, 0.25), (8, 0.10, 0.60, 0.35), (12, 0.06, 0.65, 0.35), (17, 0.12, 0.62, 0.35),
+        (18, 0.26, 0.45, 0.25), (19, 0.34, 0.28, 0.16), (20, 0.38, 0.18, 0.12), (21, 0.38, 0.12, 0.10), (22, 0.30, 0.08, 0.09),
+        (23, 0.20, 0.07, 0.08), (24, 0.12, 0.06, 0.08),
     ];
 
     /// <summary>Lit share of the windows of an occupancy class (0 residential, 1 commercial, 2 other) at a local hour.</summary>

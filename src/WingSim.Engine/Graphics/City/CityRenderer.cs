@@ -11,12 +11,12 @@ using WingSim.World.Terrain;
 
 namespace WingSim.Engine.Graphics.City;
 
-/// <summary>One part of a tile's mesh on the GPU (or arriving in chunks).</summary>
+/// <summary>One level of a tile's mesh on the GPU.</summary>
 internal sealed class CityGpuPart
 {
-    public VertexBuffer? Vertices;
-    public IndexBuffer? Indices;
-    public long Bytes;
+    public VertexBuffer? Vertices { get; set; }
+    public IndexBuffer? Indices { get; set; }
+    public long Bytes { get; set; }
 
     public void Dispose()
     {
@@ -24,7 +24,6 @@ internal sealed class CityGpuPart
         Indices?.Dispose();
         Vertices = null;
         Indices = null;
-        Bytes = 0;
     }
 }
 
@@ -34,33 +33,33 @@ public sealed class CityGpuTile
     internal CityGpuTile(TileId id) => Id = id;
 
     public TileId Id { get; }
-    internal CityGpuPart Far { get; } = new();
-    internal CityGpuPart Detail { get; } = new();
+
+    /// <summary>The levels on the GPU (bit 0 near, 1 mid, 2 far).</summary>
+    public int Resident { get; internal set; }
+    public bool Ready => Resident != 0;
+    internal readonly CityGpuPart?[] Parts = new CityGpuPart?[CityMeshBuilder.LevelCount];
     internal CityMeshData? Pending { get; set; }
-    internal CityGpuPart? Uploading { get; set; }
-    internal CityGpuPart? StashedFar { get; set; }
-    internal int UploadPart { get; set; }
+    internal readonly CityGpuPart?[] Staged = new CityGpuPart?[CityMeshBuilder.LevelCount];
+    internal int UploadLevel { get; set; }
     internal int UploadedVertices { get; set; }
     internal int UploadedIndices { get; set; }
     internal (int Start, int Triangles)[] Ranges { get; set; } = [];
     internal CityCellBounds[] Cells { get; set; } = [];
     internal Vec3d OriginEcef { get; set; }
     internal Mat3d EnuToEcef { get; set; }
+    internal float BaseHeight { get; set; }
     internal int TerrainGeneration { get; set; }
     internal long LastUsed { get; set; }
-    internal long LastWantedDetail { get; set; }
-    public bool Ready { get; internal set; }
-
-    /// <summary>The near and mid levels are on the GPU.</summary>
-    public bool HasDetail { get; internal set; }
+    internal readonly long[] LastWanted = new long[CityMeshBuilder.LevelCount];
     internal bool Building { get; set; }
-    internal bool JobDetail { get; set; }
+    internal int JobLevels { get; set; }
 
-    // Per frame: rows of the tile → camera transform, the selected levels per cell (bit masks), and whether the far
-    // level stands in for missing detail.
-    internal Vector4 RowX, RowY, RowZ;
+    // Per frame: the tile-frame → camera rows (for culling), the translation for drawing (origin lifted by the base
+    // height), the drawn levels per cell (low nibble: shaded passes, high nibble: shadow casters), and each drawn level's
+    // fade bands.
+    internal Vector4 RowX, RowY, RowZ, DrawW;
     internal readonly byte[] CellLevels = new byte[CityMeshBuilder.CellCount];
-    internal bool FarFallback;
+    internal readonly Vector4[] Bands = new Vector4[CityMeshBuilder.LevelCount];
     internal float Distance;
 }
 
@@ -70,17 +69,22 @@ public sealed class CityGpuTile
 /// buildings sit on the same surface the terrain draws and the physics rolls on), uploads them within a byte budget
 /// per frame, selects a level of detail per 4 × 4 cell of each tile by distance (dithered cross-fade, see
 /// <see cref="CityLodRanges"/>), culls by frustum and distance, and draws with <c>City.fx</c> in the depth pre-pass,
-/// the view shadow cascades and the shaded pass. Only tiles within reach of the mid level carry the near and mid
-/// meshes (the large part); the rest have the far level alone, and stand-in far blocks cover a near tile until its
-/// detail arrives. Nothing on the per-frame path allocates.
+/// the view shadow cascades and the shaded pass.
+/// <para>
+/// Residency follows the levels' reach: every tile in range has its far level; the mid level is built for tiles within
+/// its range, the near level only around the camera (the large parts: a dense São Paulo tile's near level is ~6 MB).
+/// While a level is missing the next coarser one stands in, fading in where the missing one would have. Beyond the GPU
+/// budget the near, then mid levels of tiles that no longer want them are released, then whole unused tiles. Nothing on
+/// the per-frame path allocates.
+/// </para>
 /// </summary>
 public sealed class CityRenderer : IDisposable
 {
     /// <summary>Upload budget per frame, bytes (vertex + index data; a dense tile is a few MB, so it arrives over a few frames).</summary>
     public const int UploadBudgetBytes = 2 << 20;
 
-    /// <summary>Tiles carry their near and mid meshes within the mid range plus this margin, m.</summary>
-    public const double DetailMargin = 1_500;
+    /// <summary>A level is resident within its fade-out end plus this margin, m (arrives before it is needed).</summary>
+    public const double ResidencyMargin = 700;
 
     private readonly GraphicsDevice? _device;
     private readonly Effect? _effect;
@@ -112,7 +116,7 @@ public sealed class CityRenderer : IDisposable
     {
     }
 
-    /// <summary>Tests: streaming and selection without a device (meshes are built and marked ready, nothing is drawn).</summary>
+    /// <summary>Tests: streaming and selection without a device (meshes are built and marked resident, nothing is drawn).</summary>
     internal CityRenderer(CityTileCache cities, TerrainTileCache terrain, RenderSpace space)
         : this(cities, terrain, space, null, null)
     {
@@ -154,23 +158,23 @@ public sealed class CityRenderer : IDisposable
     /// <summary>Detail setting (reach of the levels, shadows); Off draws nothing.</summary>
     public CityDetail Detail { get; set; } = CityDetail.High;
 
-    /// <summary>GPU memory budget of the meshes, bytes (least recently used detail, then whole tiles, are released beyond it).</summary>
-    public long GpuBudgetBytes { get; set; } = 256L << 20;
+    /// <summary>GPU memory budget of the meshes, bytes.</summary>
+    public long GpuBudgetBytes { get; set; } = 320L << 20;
 
     /// <summary>Distance beyond which buildings use the cheaper distant shading (no shadow maps or GTAO), m.</summary>
-    public float FullShadingDistance { get; set; } = 1_500;
+    public float FullShadingDistance { get; set; } = 500;
 
     /// <summary>Reach of the view shadow cascades, m (LightingSettings.ShadowDistance): buildings within it cast.</summary>
     public double ShadowDistance { get; set; } = 1_500;
-
-    /// <summary>Local clock time at the camera, hours (night window occupancy).</summary>
-    public double LocalHour { get; set; } = 12;
 
     /// <summary>
     /// Mean luminance of the lit ground around the camera at night, cd/m² (W2's night-light field, lights-on fade
     /// included): it lights the facades from below, more strongly near the street lamps (City.fx).
     /// </summary>
     public double GroundLuminance { get; set; }
+
+    /// <summary>Local clock time at the camera, hours (night window occupancy).</summary>
+    public double LocalHour { get; set; } = 12;
 
     /// <summary>Sun elevation, rad.</summary>
     public double SunElevation { get; set; } = 1;
@@ -184,13 +188,29 @@ public sealed class CityRenderer : IDisposable
     public long GpuBytes => _gpuBytes;
     public int TilesSelected => _selected.Count;
 
+    /// <summary>GPU bytes and tile count of one level (diagnostics; walks the resident tiles).</summary>
+    public (long Bytes, int Tiles) LevelBytes(int level)
+    {
+        long bytes = 0;
+        int tiles = 0;
+        foreach (var t in _gpu.Values)
+        {
+            if (t.Parts[level] is { } part)
+            {
+                bytes += part.Bytes;
+                tiles++;
+            }
+        }
+        return (bytes, tiles);
+    }
+
     /// <summary>Managed bytes the last frame's city work allocated on the main thread (selection and every pass).</summary>
     public long AllocatedBytes { get; private set; }
 
     /// <summary>Buildings near enough to cast into the view shadow cascades this frame (after <see cref="Prepare"/>).</summary>
     public bool CastsShadows => _ranges.Shadows && _selected.Count > 0;
 
-    /// <summary>True when every wanted tile is resident and meshed (capture runs wait for it).</summary>
+    /// <summary>True when every wanted level of every tile in range is on the GPU (capture runs wait for it).</summary>
     public bool IsSettled { get; private set; } = true;
 
     /// <summary>
@@ -220,9 +240,9 @@ public sealed class CityRenderer : IDisposable
         double lat = camera.Latitude * MathUtil.RadToDeg, lon = camera.Longitude * MathUtil.RadToDeg;
         _frustum.Set(ctx.UnjitteredViewProjection.ToNumerics());
 
-        // The tiles within reach (horizontal distance; the height above the city counts half, as an oblique view does).
         double reach = _ranges.Far;
-        double detailReach = _ranges.Mid * (1 + CityLodRanges.FadeBand) + DetailMargin;
+        double nearReach = _ranges.Near * (1 + CityLodRanges.FadeBand) + ResidencyMargin;
+        double midReach = _ranges.Mid * (1 + CityLodRanges.FadeBand) + ResidencyMargin;
         double height = Math.Max(0, camera.Height);
         double dLat = reach / TileId.MetresPerDegree;
         double dLon = dLat / Math.Max(0.05, Math.Cos(camera.Latitude));
@@ -236,17 +256,17 @@ public sealed class CityRenderer : IDisposable
                 var id = new TileId(CityTiles.Level, x, y);
                 if (!id.IsValid || _cities.IsAbsent(id))
                     continue;
-                // Distance from the camera to the tile's nearest point, m.
+                // Distance from the camera to the tile's nearest point (the height above it counts half, as a slant view does), m.
                 double cLat = Math.Clamp(lat, id.South, id.North), cLon = Math.Clamp(lon, id.West, id.East);
                 double dy = (cLat - lat) * TileId.MetresPerDegree, dx = (cLon - lon) * TileId.MetresPerDegree * Math.Cos(camera.Latitude);
                 double distance = Math.Sqrt(dx * dx + dy * dy + 0.25 * height * height);
                 if (distance > reach)
                     continue;
-                bool wantDetail = distance < detailReach;
+                int want = 4 | (distance < midReach ? 2 : 0) | (distance < nearReach ? 1 : 0);
                 _gpu.TryGetValue(id, out var gpu);
                 if (gpu is null || (!gpu.Ready && !gpu.Building))
                 {
-                    if (WantMesh(id, distance, wantDetail, ref gpu))
+                    if (WantMesh(id, distance, want, ref gpu))
                         settled = false;
                     continue;
                 }
@@ -256,16 +276,19 @@ public sealed class CityRenderer : IDisposable
                     continue;
                 }
                 gpu.LastUsed = _frame;
-                if (wantDetail)
-                    gpu.LastWantedDetail = _frame;
+                for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
+                {
+                    if ((want & (1 << level)) != 0)
+                        gpu.LastWanted[level] = _frame;
+                }
                 if (!gpu.Building)
                 {
                     bool stale = gpu.TerrainGeneration != _terrain.Generation
                                  && !_terrain.IsCurrent(TileId.FromDegrees(_terrain.MaxLevel, id.CentreLatitude, id.CentreLongitude), gpu.TerrainGeneration);
-                    if (stale || (wantDetail && !gpu.HasDetail))
-                        Schedule(gpu, distance, wantDetail || gpu.HasDetail); // keep drawing what it has meanwhile
+                    if (stale || (want & ~gpu.Resident) != 0)
+                        Schedule(gpu, distance, want | gpu.Resident); // keeps drawing what it has meanwhile
                 }
-                if (wantDetail && !gpu.HasDetail)
+                if ((want & ~gpu.Resident) != 0)
                     settled = false;
                 gpu.Distance = (float)distance;
                 Select(gpu);
@@ -277,7 +300,7 @@ public sealed class CityRenderer : IDisposable
     }
 
     /// <summary>Asks for a tile's data and mesh; true while something is still missing.</summary>
-    private bool WantMesh(TileId id, double distance, bool detail, ref CityGpuTile? gpu)
+    private bool WantMesh(TileId id, double distance, int levels, ref CityGpuTile? gpu)
     {
         var tile = _cities.TryGet(id);
         if (tile is null)
@@ -297,21 +320,32 @@ public sealed class CityRenderer : IDisposable
             _terrain.Request(terrainId, 1 + distance / 1e5);
             return true;
         }
-        Schedule(gpu, distance, detail);
+        Schedule(gpu, distance, levels);
         return true;
     }
 
-    private void Schedule(CityGpuTile gpu, double priority, bool detail)
+    private void Schedule(CityGpuTile gpu, double priority, int levels)
     {
         lock (_jobLock)
         {
             if (gpu.Building)
                 return;
             gpu.Building = true;
-            gpu.JobDetail = detail;
+            gpu.JobLevels = levels;
             _jobs.Enqueue(gpu, priority);
         }
         _wake.Set();
+    }
+
+    /// <summary>The resident level standing in for <paramref name="level"/> (itself, or the next coarser one on the GPU), or −1.</summary>
+    private static int Substitute(int resident, int level)
+    {
+        for (int l = level; l < CityMeshBuilder.LevelCount; l++)
+        {
+            if ((resident & (1 << l)) != 0)
+                return l;
+        }
+        return -1;
     }
 
     private void Select(CityGpuTile gpu)
@@ -325,7 +359,27 @@ public sealed class CityRenderer : IDisposable
         gpu.RowX = new Vector4(east.X, up.X, -north.X, (float)t.X);
         gpu.RowY = new Vector4(east.Y, up.Y, -north.Y, (float)t.Y);
         gpu.RowZ = new Vector4(east.Z, up.Z, -north.Z, (float)t.Z);
-        gpu.FarFallback = !gpu.HasDetail;
+        // Drawing: packed positions are relative to the origin lifted by the base height (added in double).
+        var lifted = t + new Vec3d(up.X, up.Y, up.Z) * gpu.BaseHeight;
+        gpu.DrawW = new Vector4((float)lifted.X, (float)lifted.Y, (float)lifted.Z, 0);
+
+        // Fade bands of the drawn levels: a level standing in for missing finer ones fades in where the finest of them would.
+        for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
+        {
+            var (inStart, inEnd, outStart, outEnd) = _ranges.Band(level);
+            gpu.Bands[level] = new Vector4(inStart, inEnd, outStart, outEnd);
+        }
+        for (int level = CityMeshBuilder.LevelCount - 1; level >= 0; level--)
+        {
+            int drawn = Substitute(gpu.Resident, level);
+            if (drawn > level)
+            {
+                var (inStart, inEnd, _, _) = _ranges.Band(level);
+                gpu.Bands[drawn].X = inStart;
+                gpu.Bands[drawn].Y = inEnd;
+            }
+        }
+
         bool any = false;
         for (int c = 0; c < CityMeshBuilder.CellCount; c++)
         {
@@ -337,16 +391,28 @@ public sealed class CityRenderer : IDisposable
                 gpu.RowY.X * cell.Centre.X + gpu.RowY.Y * cell.Centre.Y + gpu.RowY.Z * cell.Centre.Z + gpu.RowY.W,
                 gpu.RowZ.X * cell.Centre.X + gpu.RowZ.Y * cell.Centre.Y + gpu.RowZ.Z * cell.Centre.Z + gpu.RowZ.W);
             double d = centre.Length;
-            int levels = _ranges.Levels(Math.Max(0, d - cell.Radius), d + cell.Radius);
-            if (!gpu.HasDetail && levels != 0)
-                levels = 4; // the far blocks stand in until the detail arrives
-            if (levels == 0)
+            int desired = _ranges.Levels(Math.Max(0, d - cell.Radius), d + cell.Radius);
+            if (desired == 0)
                 continue;
+            int levels = 0;
+            for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
+            {
+                if ((desired & (1 << level)) != 0 && Substitute(gpu.Resident, level) is >= 0 and var drawn)
+                    levels |= 1 << drawn;
+            }
             // High nibble: what casts into the view shadow cascades — the near and mid levels within the shadow distance,
             // also outside the view (a building behind the camera shades the street in front of it).
-            int casters = d - cell.Radius < ShadowDistance ? (gpu.HasDetail ? levels & 3 : 4) : 0;
+            int casters = 0;
+            if (d - cell.Radius < ShadowDistance)
+            {
+                for (int level = 0; level < 2; level++)
+                {
+                    if ((desired & (1 << level)) != 0 && Substitute(gpu.Resident, level) is >= 0 and var drawn)
+                        casters |= 1 << drawn;
+                }
+            }
             bool visible = !_frustum.Outside(centre, cell.Radius);
-            if (!visible && casters == 0)
+            if ((!visible || levels == 0) && casters == 0)
                 continue;
             gpu.CellLevels[c] = (byte)((visible ? levels : 0) | (casters << 4));
             any = true;
@@ -364,23 +430,24 @@ public sealed class CityRenderer : IDisposable
         while (budget > 0 && _uploads.TryPeek(out var gpu))
         {
             var data = gpu.Pending!;
-            // Parts in order: far (0), then detail (1) when it was built.
-            var part = gpu.UploadPart == 0 ? data.Far : data.Detail;
-            if (part is not null && _device is not null)
+            if (gpu.UploadLevel < CityMeshBuilder.LevelCount)
             {
-                if (gpu.Uploading is null)
+                var part = data.Parts[gpu.UploadLevel];
+                if (part is null)
                 {
-                    gpu.Uploading = new CityGpuPart
-                    {
-                        Vertices = part.Vertices.Length > 0 ? new VertexBuffer(_device, CityVertex.Declaration, part.Vertices.Length, BufferUsage.WriteOnly) : null,
-                        Indices = part.Indices.Length > 0 ? new IndexBuffer(_device, IndexElementSize.ThirtyTwoBits, part.Indices.Length, BufferUsage.WriteOnly) : null,
-                        Bytes = part.Bytes,
-                    };
+                    gpu.UploadLevel++;
+                    continue;
                 }
+                var staged = gpu.Staged[gpu.UploadLevel] ??= new CityGpuPart
+                {
+                    Vertices = _device is not null && part.Vertices.Length > 0 ? new VertexBuffer(_device, CityVertex.Declaration, part.Vertices.Length, BufferUsage.WriteOnly) : null,
+                    Indices = _device is not null && part.Indices.Length > 0 ? new IndexBuffer(_device, IndexElementSize.ThirtyTwoBits, part.Indices.Length, BufferUsage.WriteOnly) : null,
+                    Bytes = part.Bytes,
+                };
                 int vertices = Math.Min(part.Vertices.Length - gpu.UploadedVertices, Math.Max(1, budget / CityVertex.SizeInBytes));
                 if (vertices > 0)
                 {
-                    gpu.Uploading.Vertices!.SetData(gpu.UploadedVertices * CityVertex.SizeInBytes, part.Vertices, gpu.UploadedVertices, vertices, CityVertex.SizeInBytes);
+                    staged.Vertices?.SetData(gpu.UploadedVertices * CityVertex.SizeInBytes, part.Vertices, gpu.UploadedVertices, vertices, CityVertex.SizeInBytes);
                     gpu.UploadedVertices += vertices;
                     budget -= vertices * CityVertex.SizeInBytes;
                     continue;
@@ -388,84 +455,80 @@ public sealed class CityRenderer : IDisposable
                 int indices = Math.Min(part.Indices.Length - gpu.UploadedIndices, Math.Max(1, budget / 4));
                 if (indices > 0)
                 {
-                    gpu.Uploading.Indices!.SetData(gpu.UploadedIndices * 4, part.Indices, gpu.UploadedIndices, indices);
+                    staged.Indices?.SetData(gpu.UploadedIndices * 4, part.Indices, gpu.UploadedIndices, indices);
                     gpu.UploadedIndices += indices;
                     budget -= indices * 4;
                     continue;
                 }
+                gpu.UploadedVertices = gpu.UploadedIndices = 0;
+                gpu.UploadLevel++;
+                continue;
             }
-            gpu.UploadedVertices = gpu.UploadedIndices = 0;
-            if (gpu.UploadPart == 0)
+            // Complete: swap every level at once (ranges and base height belong to this build).
+            _uploads.Dequeue();
+            int resident = 0;
+            for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
             {
-                gpu.UploadPart = 1;
-                if (data.Detail is not null)
+                if (gpu.Parts[level] is { } old)
                 {
-                    gpu.StashedFar = gpu.Uploading;
-                    gpu.Uploading = null;
-                    continue;
+                    _gpuBytes -= old.Bytes;
+                    old.Dispose();
+                }
+                gpu.Parts[level] = gpu.Staged[level];
+                gpu.Staged[level] = null;
+                if (gpu.Parts[level] is { } part)
+                {
+                    _gpuBytes += part.Bytes;
+                    resident |= 1 << level;
                 }
             }
-            // Complete: swap in both parts at once (a near tile never shows a half-updated mix).
-            _uploads.Dequeue();
-            var farUploaded = data.Detail is null ? gpu.Uploading : gpu.StashedFar;
-            var detailUploaded = data.Detail is null ? null : gpu.Uploading;
-            ReplacePart(gpu.Far, farUploaded, data.Far);
-            if (detailUploaded is not null || data.Detail is not null)
-                ReplacePart(gpu.Detail, detailUploaded, data.Detail!);
-            else
-            {
-                _gpuBytes -= gpu.Detail.Bytes;
-                gpu.Detail.Dispose();
-            }
-            gpu.HasDetail = data.Detail is not null;
-            gpu.Uploading = null;
-            gpu.StashedFar = null;
-            gpu.UploadPart = 0;
+            gpu.Resident = resident;
+            gpu.UploadLevel = 0;
             gpu.Ranges = data.Ranges;
             gpu.Cells = data.Cells;
             gpu.OriginEcef = data.Frame.OriginEcef;
             gpu.EnuToEcef = data.Frame.EnuToEcef;
+            gpu.BaseHeight = data.BaseHeight;
             gpu.TerrainGeneration = data.TerrainGeneration;
             gpu.Pending = null;
-            gpu.Ready = true;
             lock (_jobLock)
                 gpu.Building = false;
         }
     }
 
-    private void ReplacePart(CityGpuPart target, CityGpuPart? uploaded, CityMeshPart data)
-    {
-        _gpuBytes -= target.Bytes;
-        target.Dispose();
-        if (uploaded is not null)
-        {
-            target.Vertices = uploaded.Vertices;
-            target.Indices = uploaded.Indices;
-        }
-        target.Bytes = data.Bytes;
-        _gpuBytes += target.Bytes;
-    }
-
-    /// <summary>Over budget: drops the detail of tiles that no longer want it, then whole tiles, least recently used first.</summary>
+    /// <summary>
+    /// Over budget: releases the near, then the mid levels of tiles that stopped wanting them, then whole tiles out of range,
+    /// least recently wanted first.
+    /// </summary>
     private void Evict()
     {
+        for (int level = 0; level < 2 && _gpuBytes > GpuBudgetBytes; level++)
+        {
+            _evictScratch.Clear();
+            foreach (var t in _gpu.Values)
+            {
+                if ((t.Resident & (1 << level)) != 0 && !t.Building && t.LastWanted[level] < _frame - 1)
+                    _evictScratch.Add(t);
+            }
+            if (level == 0)
+                _evictScratch.Sort(static (a, b) => a.LastWanted[0].CompareTo(b.LastWanted[0]));
+            else
+                _evictScratch.Sort(static (a, b) => a.LastWanted[1].CompareTo(b.LastWanted[1]));
+            foreach (var t in _evictScratch)
+            {
+                if (_gpuBytes <= GpuBudgetBytes * 9 / 10)
+                    return;
+                if (t.Parts[level] is { } part)
+                {
+                    _gpuBytes -= part.Bytes;
+                    part.Dispose();
+                    t.Parts[level] = null;
+                }
+                t.Resident &= ~(1 << level);
+            }
+        }
         if (_gpuBytes <= GpuBudgetBytes)
             return;
-        _evictScratch.Clear();
-        foreach (var t in _gpu.Values)
-        {
-            if (t.HasDetail && !t.Building && t.LastWantedDetail < _frame - 1)
-                _evictScratch.Add(t);
-        }
-        _evictScratch.Sort(static (a, b) => a.LastWantedDetail.CompareTo(b.LastWantedDetail));
-        foreach (var t in _evictScratch)
-        {
-            if (_gpuBytes <= GpuBudgetBytes * 9 / 10)
-                return;
-            _gpuBytes -= t.Detail.Bytes;
-            t.Detail.Dispose();
-            t.HasDetail = false;
-        }
         _evictScratch.Clear();
         foreach (var t in _gpu.Values)
         {
@@ -477,9 +540,14 @@ public sealed class CityRenderer : IDisposable
         {
             if (_gpuBytes <= GpuBudgetBytes * 9 / 10)
                 break;
-            _gpuBytes -= t.Far.Bytes + t.Detail.Bytes;
-            t.Far.Dispose();
-            t.Detail.Dispose();
+            for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
+            {
+                if (t.Parts[level] is { } part)
+                {
+                    _gpuBytes -= part.Bytes;
+                    part.Dispose();
+                }
+            }
             _gpu.Remove(t.Id);
         }
     }
@@ -490,12 +558,12 @@ public sealed class CityRenderer : IDisposable
         while (!_stop)
         {
             CityGpuTile? job;
-            bool detail;
+            int levels;
             lock (_jobLock)
             {
                 if (!_jobs.TryDequeue(out job, out _))
                     job = null;
-                detail = job?.JobDetail ?? false;
+                levels = job?.JobLevels ?? 0;
             }
             if (job is null)
             {
@@ -512,7 +580,7 @@ public sealed class CityRenderer : IDisposable
             try
             {
                 int generation = _terrain.Generation;
-                job.Pending = CityMeshBuilder.Build(tile, ground, generation, Exclusion, detail);
+                job.Pending = CityMeshBuilder.Build(tile, ground, generation, Exclusion, levels);
                 _built.Enqueue(job);
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or IndexOutOfRangeException)
@@ -557,7 +625,7 @@ public sealed class CityRenderer : IDisposable
     public void Draw(RenderContext ctx)
     {
         Profiler?.Begin(GpuSection.City);
-        DrawPass(ctx, _shaded, ctx.ViewProjection, 7, double.MaxValue);
+        DrawPass(ctx, _shaded, ctx.ViewProjection, double.MaxValue, casters: false);
         Profiler?.End(GpuSection.City);
     }
 
@@ -565,7 +633,7 @@ public sealed class CityRenderer : IDisposable
     public void DrawPrepass(RenderContext ctx)
     {
         Profiler?.Begin(GpuSection.CityPrepass);
-        DrawPass(ctx, _prepass, ctx.ViewProjection, 7, double.MaxValue);
+        DrawPass(ctx, _prepass, ctx.ViewProjection, double.MaxValue, casters: false);
         Profiler?.End(GpuSection.CityPrepass);
     }
 
@@ -580,19 +648,19 @@ public sealed class CityRenderer : IDisposable
             return false;
         Profiler?.Begin(GpuSection.CityShadows);
         _shadowViewProj?.SetValue(pass.ViewProjection);
-        DrawPass(ctx, _caster, pass.ViewProjection, 7, shadowDistance, casters: true);
+        DrawPass(ctx, _caster, pass.ViewProjection, shadowDistance + 2_500, casters: true);
         Profiler?.End(GpuSection.CityShadows);
         return DrawCalls > 0;
     }
 
-    private void DrawPass(RenderContext ctx, EffectTechnique? technique, Matrix viewProjection, int levelMask, double maxDistance, bool casters = false)
+    private void DrawPass(RenderContext ctx, EffectTechnique? technique, Matrix viewProjection, double maxDistance, bool casters)
     {
-        int shift = casters ? 4 : 0;
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         DrawCalls = 0;
         Triangles = 0;
         if (_selected.Count == 0 || _device is null || _effect is null || _uniforms is null || technique is null)
             return;
+        int shift = casters ? 4 : 0;
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(viewProjection);
         _cityParams?.SetValue(new Vector4(ctx.Time * 60 % 64, FullShadingDistance, (float)GroundLuminance, 0));
@@ -604,40 +672,23 @@ public sealed class CityRenderer : IDisposable
         var pass = technique.Passes[0];
         for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
         {
-            var (inStart, inEnd, outStart, outEnd) = _ranges.Band(level);
-            var band = new Vector4(inStart, inEnd, outStart, outEnd);
-            // Stand-in far blocks of a near tile without its detail yet: no fade-in.
-            var fallbackBand = new Vector4(-2, -1, outStart, outEnd);
-            bool bandIsFallback = false;
-            _lodBand?.SetValue(band);
-            // Far blocks stand in for missing detail even in passes that skip the far level (shadows).
+            int bit = 1 << (level + shift);
             foreach (var gpu in _selected)
             {
-                var part = level < 2 ? gpu.Detail : gpu.Far;
-                if (part.Vertices is null || part.Indices is null)
+                if (gpu.Parts[level] is not { Vertices: { } vb, Indices: { } ib } || gpu.Distance > maxDistance)
                     continue;
-                bool fallback = level == 2 && gpu.FarFallback;
-                if ((levelMask & (1 << level)) == 0 && !fallback)
-                    continue;
-                if (maxDistance < double.MaxValue && gpu.Distance > maxDistance)
-                    continue;
-                if (level == 2 && fallback != bandIsFallback)
-                {
-                    _lodBand?.SetValue(fallback ? fallbackBand : band);
-                    bandIsFallback = fallback;
-                }
                 bool bound = false;
                 int c = 0;
                 while (c < CityMeshBuilder.CellCount)
                 {
-                    if ((gpu.CellLevels[c] & (1 << (level + shift))) == 0 || gpu.Ranges[level * CityMeshBuilder.CellCount + c].Triangles == 0)
+                    if ((gpu.CellLevels[c] & bit) == 0 || gpu.Ranges[level * CityMeshBuilder.CellCount + c].Triangles == 0)
                     {
                         c++;
                         continue;
                     }
                     int start = gpu.Ranges[level * CityMeshBuilder.CellCount + c].Start;
                     int triangles = 0;
-                    while (c < CityMeshBuilder.CellCount && (gpu.CellLevels[c] & (1 << (level + shift))) != 0)
+                    while (c < CityMeshBuilder.CellCount && (gpu.CellLevels[c] & bit) != 0)
                     {
                         triangles += gpu.Ranges[level * CityMeshBuilder.CellCount + c].Triangles;
                         c++;
@@ -646,12 +697,13 @@ public sealed class CityRenderer : IDisposable
                         continue;
                     if (!bound)
                     {
-                        _rowX?.SetValue(gpu.RowX);
-                        _rowY?.SetValue(gpu.RowY);
-                        _rowZ?.SetValue(gpu.RowZ);
+                        _rowX?.SetValue(new Vector4(gpu.RowX.X, gpu.RowX.Y, gpu.RowX.Z, gpu.DrawW.X));
+                        _rowY?.SetValue(new Vector4(gpu.RowY.X, gpu.RowY.Y, gpu.RowY.Z, gpu.DrawW.Y));
+                        _rowZ?.SetValue(new Vector4(gpu.RowZ.X, gpu.RowZ.Y, gpu.RowZ.Z, gpu.DrawW.Z));
+                        _lodBand?.SetValue(gpu.Bands[level]);
                         pass.Apply();
-                        _device.SetVertexBuffer(part.Vertices);
-                        _device.Indices = part.Indices;
+                        _device.SetVertexBuffer(vb);
+                        _device.Indices = ib;
                         bound = true;
                     }
                     _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, start, triangles);
@@ -672,10 +724,11 @@ public sealed class CityRenderer : IDisposable
         _wake.Dispose();
         foreach (var t in _gpu.Values)
         {
-            t.Far.Dispose();
-            t.Detail.Dispose();
-            t.Uploading?.Dispose();
-            t.StashedFar?.Dispose();
+            for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
+            {
+                t.Parts[level]?.Dispose();
+                t.Staged[level]?.Dispose();
+            }
         }
         _gpu.Clear();
         _cullBack.Dispose();

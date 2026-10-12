@@ -40,7 +40,7 @@ public static class CityBaker
     /// <summary>Smallest footprint kept, m² (sheds, kiosks smaller than this are noise at flight distances).</summary>
     public const double MinArea = 6;
 
-    public static List<BakedBuilding> Buildings(OsmCityExtract extract, CityBakeReport report, Action<string>? log = null)
+    public static List<BakedBuilding> Buildings(OsmCityExtract extract, CityBakeReport report, Action<string>? log = null, IReadOnlyList<LandmarkModel>? models = null)
     {
         ArgumentNullException.ThrowIfNull(extract);
         ArgumentNullException.ThrowIfNull(report);
@@ -169,9 +169,16 @@ public static class CityBaker
             Count(report, flags);
         }
 
-        // Landmark nodes (statues, towers, monuments with a height) not already inside a building.
+        // Landmark nodes: a model from data/world/landmarks.json, else statues, towers, monuments with a height.
         foreach (var p in extract.Points)
         {
+            if (models?.FirstOrDefault(m => m.NodeId == p.Id) is { } model)
+            {
+                result.AddRange(LandmarkModels.Place(model, p));
+                report.Landmarks++;
+                log?.Invoke($"  landmark model: {model.Name} (node {p.Id})");
+                continue;
+            }
             var landmark = Landmark(p);
             if (landmark is null)
                 continue;
