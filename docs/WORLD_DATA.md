@@ -750,6 +750,58 @@ de superfície para as três regiões (~180 tiles de cada); downloads em `source
 20 MB de WorldCover, 8,5 MB de Black Marble, 2,1 GB do OSM (zip de 0,9 GB + shapefile de 1,2 GB, uma vez).
 São Paulo inteira (1° × 0,75°) leva ~19 min de imagem a 1,8 MB/s.
 
+### 8.10a Base global dos níveis 4–6 (`worldgen basemap`, Blue Marble NG)
+
+Fora das regiões assadas com Sentinel-2, os níveis 4–6 (~1,2 km a ~300 m por texel) vêm do **NASA Blue
+Marble: Next Generation**, julho de 2004, mapa base sem sombreamento de relevo nem batimetria (8 JPEGs de
+21 600², 15″ ≈ 460 m, domínio público; 335 MB baixados uma vez para `sources/bluemarble/`). Julho porque o
+verão do hemisfério norte tem o mínimo de neve sazonal sobre terra; a neve do tempo vem por cima. As
+variantes `world.topo.*` não servem: o relevo já é iluminado pelo renderizador.
+
+- **Cor:** o BMNG é refletância MODIS esticada para 8 bits, não albedo. `BlueMarbleColour` aplica
+  albedo = a · v^γ por canal (v = valor sRGB decodificado), ajustado por `worldgen basemap-calibrate` com
+  **casamento de quantis** contra o albedo Sentinel-2 dos tiles de nível 7 já assados (média sobre cada pixel
+  de 15″, só terra): São Paulo (1,0 M pixels) e Canberra (0,44 M) dão curvas que diferem pela estação (o BMNG é
+  de julho; as datas Sentinel de Canberra são mais secas), então as retas log–log são promediadas. Quantis e não
+  regressão: com cenas de anos diferentes, o espalhamento achataria uma regressão (erro nas variáveis). O BMNG
+  satura perto de albedo 0,5; pixels brancos saturados vão para o albedo de neve fresca (0,85).
+- **Amostragem:** cada texel é a média de até 4 × 4 leituras bilineares sobre a sua área (filtro de caixa).
+  Cada tile de saída cabe dentro de um único tile BMNG de 90°, que é decodificado uma vez (1,4 GB) por vez.
+- **Oceano:** o nível 4 é escrito em todo lugar (é o que o oceano aberto usa como ancestral, e um tile só de
+  mar vira um JPEG pequeno); os níveis 5–6 só onde a camada de superfície tem terra.
+- **Idempotente e retomável:** tiles existentes (Sentinel-2 ou de uma rodada anterior) nunca são
+  sobrescritos sem `--force`; o download vai para `.part` e é renomeado ao terminar.
+- **Superfície global:** `worldgen surface --region -90,-180,90,180 --levels 4-6`. Nesses níveis o padrão 3 × 3
+  de água lê o mesmo overview do WorldCover que a amostra (o 80 m custaria ~4 GB no mundo todo para um
+  detalhe que um texel de 600 m não mostra; medido no cabeçalho do tile S24W048: overviews de 3,1 / 0,9 /
+  0,25 / 0,07 MB em 80 / 160 / 320 / 640 m), e as luzes noturnas são a média dos pixels Black Marble sob o
+  texel (até 8 × 8), para que um tile grosso carregue a mesma luz total que os finos.
+
+```bash
+dotnet run -c Release --project tools/worldgen -- surface --region -90,-180,90,180 --levels 4-6
+dotnet run -c Release --project tools/worldgen -- basemap                 # global, níveis 4–6
+dotnet run -c Release --project tools/worldgen -- basemap-calibrate --region S,W,N,E
+```
+
+### 8.10b Primeiro plano e grama de aeródromo
+
+Um texel de imagem ampliado na tela é borrão, nunca primeiro plano:
+
+- **Perto da câmera** (6–20 texels da imagem: 60–190 m com 10 m) a imagem dá lugar à sua média de 8 texels
+  (mip 3), que tinge os materiais de detalhe da classe (fotos de 3,2 m e 41 m).
+- **Grama de aeródromo** (mapa do aeroporto da W3, canal de grama) onde um texel cobre mais que ~1–3 pixels: a
+  cor base é o material de grama aparada (`AirportGrass`, paleta 5/6), e a imagem só entra como tinta de
+  baixa frequência — secura (R/G, no máximo metade do caminho até a grama seca) e brilho (±10 %), nenhum dos
+  dois a menos de ~30 m do pavimento, cujo cinza vazaria. Detalhe e rugosidade de grama forçados ali.
+  Medido em SBGR 10L (`--orbit 160,3,45`, `--tonemap measurement`, faixa de grama a ~20 m):
+  antes Y 0,148, G/R 0,94, G/B 1,15 (marrom-acinzentado); depois Y 0,126, G/R 1,41, G/B 2,73; a grama
+  calibrada da W1 na mesma vista dá Y 0,117, G/R 1,50, G/B 3,23. (O "0,15–0,2" citado para grama é o albedo de
+  onda curta, puxado pelo infravermelho; no visível a folhagem tem Y ≈ 0,11–0,13, ColorChecker "foliage".)
+  Capturas: `docs/screenshots/w2-sbgr-grass-before.png`, `w2-sbgr-grass-after.png`.
+- O shader com camadas passou para `TerrainLayeredPS.fxh`, compilado duas vezes: as vistas de depuração têm
+  uma técnica própria (`GlobeTerrainLayeredDebug`), porque não cabem mais nos registradores do ps_3_0 ao lado
+  do material completo.
+
 ### 8.11 Correções no terreno da W1 feitas pela W2
 
 - **"Lençol verde no céu" e "mar" em volta de SBGR durante o streaming:** com só o nível 4 residente, os
