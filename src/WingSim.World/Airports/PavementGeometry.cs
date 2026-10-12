@@ -912,19 +912,50 @@ public sealed class PavementGeometry
         int index = 0;
         foreach (var road in features.ServiceRoads)
         {
-            var dense = Densify(road.Points, 5);
+            // Probed every 5 m for the stretches to leave out; each stretch keeps only the road's own vertices and its
+            // two ends (a 5 m polyline made 22 000 triangles of round joins at SBGR, all shaded as pavement).
             var run = new List<PlanPoint>();
-            foreach (var p in dense.Append(new PlanPoint(double.NaN, double.NaN)))
+            void Flush()
             {
-                if (!double.IsNaN(p.East) && !Covered(p))
-                {
-                    run.Add(p);
-                    continue;
-                }
-                if (run.Count >= 2)
+                if (run.Count >= 2 && Length(run) >= 2 * road.Width)
                     AddStrip([.. run], road.Width * 0.5, 0, 0, PavementKind.Plain, PavementMaterial.Asphalt, LayerApron, index++, 0);
                 run.Clear();
             }
+            for (int i = 0; i < road.Points.Length; i++)
+            {
+                if (i > 0)
+                {
+                    var a = road.Points[i - 1];
+                    var b = road.Points[i];
+                    int steps = Math.Max(1, (int)Math.Ceiling(PlanPoint.Distance(a, b) / 5));
+                    for (int k = 1; k < steps; k++)
+                    {
+                        var p = a + (b - a) * ((double)k / steps);
+                        bool covered = Covered(p);
+                        if (covered && run.Count > 0)
+                        {
+                            run.Add(p);
+                            Flush();
+                        }
+                        else if (!covered && run.Count == 0)
+                            run.Add(p);
+                    }
+                }
+                var v = road.Points[i];
+                if (!Covered(v))
+                    run.Add(v);
+                else if (run.Count > 0)
+                    Flush();
+            }
+            Flush();
+        }
+
+        static double Length(List<PlanPoint> line)
+        {
+            double sum = 0;
+            for (int i = 1; i < line.Count; i++)
+                sum += PlanPoint.Distance(line[i - 1], line[i]);
+            return sum;
         }
     }
 

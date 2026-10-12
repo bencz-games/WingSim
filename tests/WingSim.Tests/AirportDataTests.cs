@@ -277,6 +277,7 @@ public class AirportDataTests
             [40] = (800, 300), [41] = (1200, 300), [42] = (1200, 450), [43] = (800, 450),
             [50] = (1000, 420),
             [60] = (850, 460), [61] = (1150, 460), [62] = (1150, 520), [63] = (850, 520),
+            [70] = (-300, 650), [71] = (700, 650), [72] = (700, 380), [73] = (900, 380),
         };
         var sb = new StringBuilder("{\"version\":0.6,\"elements\":[");
         double lat0 = OsmReference.LatitudeDegrees, lon0 = OsmReference.LongitudeDegrees;
@@ -301,12 +302,16 @@ public class AirportDataTests
         Way(103, "\"aeroway\":\"taxiway\",\"ref\":\"B\"", 12, 30);
         Way(104, "\"aeroway\":\"apron\",\"surface\":\"concrete\"", 40, 41, 42, 43, 40);
         Way(105, "\"building\":\"terminal\",\"building:levels\":\"3\",\"name\":\"T\"", 60, 61, 62, 63, 60);
+        Way(106, "\"highway\":\"service\",\"width\":\"6\"", 70, 71, 72, 73); // ends 100 m into the apron
         sb.Length--; // trailing comma
         sb.Append("]}");
         return sb.ToString();
     }
 
-    /// <summary>A 3 km runway 09/27 with taxiways A, A1 (holding position at 90 m), B, an apron, a stand and a terminal, from OSM JSON.</summary>
+    /// <summary>
+    /// A 3 km runway 09/27 with taxiways A, A1 (holding position at 90 m), B, an apron, a stand, a terminal and a 6 m
+    /// service road (west along north 650, south at east 700, then east into the apron), from OSM JSON.
+    /// </summary>
     internal static AirportLayout SyntheticOsmLayout()
     {
         var airport = new AirportEntry(0, "TEST", AirportType.LargeAirport, "Test", OsmReference.LatitudeDegrees, OsmReference.LongitudeDegrees,
@@ -451,7 +456,8 @@ public class AirportDataTests
     {
         // Pieces are stacked in 4 mm layers (a runway ≈ 6 cm above its shoulder) and the terrain is not drawn under
         // the pavement, so an open step showed the far background as a dark-blue line along the runway edges. Every
-        // boundary edge of every drawn piece now has a skirt reaching SkirtDepth below the flattened terrain.
+        // boundary edge with nothing under it (PavementMesh.NeedsSkirt) has a skirt reaching SkirtDepth below the
+        // flattened terrain.
         var layout = SyntheticOsmLayout();
         var (vertices, _) = WingSim.Engine.Graphics.Airport.PavementMesh.Build(layout, out _);
         var points = new HashSet<(long, long, long)>(vertices.Select(v => Key(v.Position.X, v.Position.Y, v.Position.Z)));
@@ -472,6 +478,8 @@ public class AirportDataTests
             double lift = WingSim.Engine.Graphics.Airport.PavementMesh.BaseLift + WingSim.Engine.Graphics.Airport.PavementMesh.LayerLift * piece.Layer;
             foreach (var ((a, b), n) in use.Where(u => u.Value == 1))
             {
+                if (!WingSim.Engine.Graphics.Airport.PavementMesh.NeedsSkirt(s, piece, s.Vertices[a].Position, s.Vertices[b].Position, Third(piece, a, b)))
+                    continue;
                 foreach (int vi in new[] { a, b })
                 {
                     var p = s.Vertices[vi].Position;
@@ -482,6 +490,20 @@ public class AirportDataTests
             }
         }
         Assert.True(checkedEdges > 10);
+
+        PlanPoint Third(SurfacePiece piece, int a, int b)
+        {
+            for (int i = piece.FirstIndex; i < piece.FirstIndex + piece.IndexCount; i += 3)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    int x = s.Indices[i + k], y = s.Indices[i + (k + 1) % 3];
+                    if ((x == a && y == b) || (x == b && y == a))
+                        return s.Vertices[s.Indices[i + (k + 2) % 3]].Position;
+                }
+            }
+            throw new InvalidOperationException("edge not in piece");
+        }
 
         static (long, long, long) Key(float x, double y, float z) => ((long)Math.Round(x * 100), (long)Math.Round(y * 100), (long)Math.Round(z * 100));
     }

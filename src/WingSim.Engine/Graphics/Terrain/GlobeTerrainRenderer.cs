@@ -198,6 +198,12 @@ public sealed class GlobeTerrainRenderer : IDisposable
     public int Triangles { get; private set; }
     public int FinestLevelDrawn { get; private set; }
 
+    /// <summary>
+    /// Camera-relative sphere (xyz centre, w radius) outside which no local light is perceptible, from the last shaded
+    /// pass (Terrain.fx LocalLightReach); other renderers drawn after the terrain (the city) skip the light loop outside it.
+    /// </summary>
+    public Vector4 LocalLightReach { get; private set; }
+
     /// <summary>Tiles drawn with the W2 layered technique in the last shaded pass.</summary>
     public int LayeredTiles { get; private set; }
 
@@ -484,7 +490,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
             for (int i = 0; i < count; i++)
                 radius = Math.Max(radius, Vec3d.Distance(_lightReach[i].Position, centroid) + _lightReach[i].Reach);
         }
-        _lightReachParameter?.SetValue(new Vector4((float)centroid.X, (float)centroid.Y, (float)centroid.Z, (float)radius));
+        LocalLightReach = new Vector4((float)centroid.X, (float)centroid.Y, (float)centroid.Z, (float)radius);
+        _lightReachParameter?.SetValue(LocalLightReach);
         _lightCount = count;
         return count;
     }

@@ -30,7 +30,7 @@ public sealed class TerrainRenderer : IDisposable
     private static readonly Vector3 GrassMean = new(0.0748f, 0.0945f, 0.0204f);
     private static readonly Vector3 GrassDirtMean = new(0.1216f, 0.1134f, 0.0423f);
 
-    /// <summary>Skips pixels the pavement already covers (<see cref="PavementRenderer.MarkStencil"/>).</summary>
+    /// <summary>Skips pixels the pavement already covers (its layer pre-pass leaves a non-zero stencil, see <see cref="PavementRenderer.StencilOf"/>).</summary>
     private static readonly DepthStencilState SkipPavement = new()
     {
         Name = "TerrainSkipPavement",

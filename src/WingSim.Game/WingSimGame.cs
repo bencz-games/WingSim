@@ -660,7 +660,27 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                     System.Environment.ExitCode = 4;
             }
             if (_frame.Profiler is { } gpu)
+            {
                 Console.WriteLine(gpu.Report());
+                if (_pavement is { } pavement) // W3: pavement budget, and its shading work with --pavement-pixels
+                {
+                    double ms = gpu.Mean(GpuSection.Pavement);
+                    static (double Surfaces, double Skirts) Sum(PavementRenderer.PixelCounter c)
+                    {
+                        double surfaces = 0;
+                        for (int k = 0; k < 4; k++)
+                            surfaces += c.PerFrame((PavementMesh.Variant)k);
+                        return (surfaces, c.PerFrame(PavementMesh.Variant.SkirtAsphalt) + c.PerFrame(PavementMesh.Variant.SkirtConcrete));
+                    }
+                    var (visible, visibleSkirts) = Sum(pavement.Visible);
+                    var (raster, rasterSkirts) = Sum(pavement.Rasterized);
+                    string pixels = pavement.CountPixels
+                        ? string.Create(CultureInfo.InvariantCulture, $"; pixels per frame, visible / rasterized (all shaded): surfaces {visible / 1000:0.0} / {raster / 1000:0.0} k, skirts {visibleSkirts / 1000:0.0} / {rasterSkirts / 1000:0.0} k")
+                        : "";
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Pavement: {ms:0.000} ms, budget {PavementRenderer.BudgetMs:0.00} ms (GTX 1050 Ti, High, 1600x900 runway view): {(ms <= PavementRenderer.BudgetMs ? "within" : "OVER")}{pixels}"));
+                }
+            }
             if (_stability is { } stability)
                 Console.WriteLine(stability.ToString());
             if (_ghosts is { } ghosts && _options.CheckGhosts is { } ghostLimit)
@@ -681,7 +701,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                     $"Layers: {layeredStats.LayeredTiles} tiles layered, {layerStats.ImageryCount} imagery + {layerStats.SurfaceCount} surface textures ({layerStats.GpuBytes >> 20} MB, {(layerStats.CompressedImagery ? "BC1" : "RGBA8")}), imagery {layerStats.ResidentLevels()}"));
             if (_gameWorld.City is { } cityStats) // CITY
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                    $"City: {cityStats.Detail}, {cityStats.TilesSelected} tiles selected, {cityStats.DrawCalls} draws, {cityStats.Triangles / 1000} k triangles, {cityStats.ResidentMeshes} meshes ({cityStats.GpuBytes >> 20} MB: near {cityStats.LevelBytes(0).Bytes >> 20} MB/{cityStats.LevelBytes(0).Tiles}, mid {cityStats.LevelBytes(1).Bytes >> 20} MB/{cityStats.LevelBytes(1).Tiles}, far {cityStats.LevelBytes(2).Bytes >> 20} MB/{cityStats.LevelBytes(2).Tiles}), {cityStats.AllocatedBytes} B allocated"));
+                    $"City: {cityStats.Detail}, {cityStats.TilesSelected} tiles selected, {cityStats.DrawCalls} draws, {cityStats.Triangles / 1000} k triangles (near/mid/blocks/skyline {cityStats.LevelTriangles[0] / 1000}/{cityStats.LevelTriangles[1] / 1000}/{cityStats.LevelTriangles[2] / 1000}/{cityStats.LevelTriangles[3] / 1000} k, range factor {cityStats.RangeFactor:0.00}, view cascades {(cityStats.CastsShadows ? "on" : "off")}, {cityStats.NearCasterTriangles / 1000} k near triangles within the gate), {cityStats.ResidentMeshes} meshes ({cityStats.GpuBytes >> 20} MB: near {cityStats.LevelBytes(0).Bytes >> 20} MB/{cityStats.LevelBytes(0).Tiles}, mid {cityStats.LevelBytes(1).Bytes >> 20} MB/{cityStats.LevelBytes(1).Tiles}, far {(cityStats.LevelBytes(2).Bytes + cityStats.LevelBytes(3).Bytes) >> 20} MB/{cityStats.LevelBytes(2).Tiles}), {cityStats.AllocatedBytes} B allocated"));
             if (_gameWorld.NightLights is { } night) // W2: skyglow sources
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Night lights: L{night.Level} field v{night.Version}, {night.ValidCells} cells with data, mean {night.MeanWithin(4_000):0.000} cd/m² within 4 km, {night.MeanWithin(30_000):0.000} within 30 km (lights on)"));
@@ -713,8 +733,13 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         profiler?.Begin(GpuSection.Pavement);
         _scenery!.DrawPavement(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
         profiler?.End(GpuSection.Pavement);
+        _pavement.CountFragments(ctx, _scenery.Airports); // --pavement-pixels only, outside the timed section
         _gameWorld.DrawTerrain(ctx);
-        _gameWorld.City?.Draw(ctx);
+        if (_gameWorld.City is { } city)
+        {
+            city.LocalLightReach = _gameWorld.Globe?.LocalLightReach ?? default;
+            city.Draw(ctx);
+        }
         _scenery.DrawBuildings(ctx);
         _scenery.Furniture.Lit = brightness > 0;
         profiler?.Begin(GpuSection.Furniture);

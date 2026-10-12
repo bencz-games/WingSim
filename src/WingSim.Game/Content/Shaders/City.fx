@@ -22,6 +22,9 @@ float4 CityLights;
 // x: frame index for the dither, y: distance (m) beyond which the cheap distant shading takes over, z: mean luminance of
 // the lit ground around the camera at night (cd/m², W2's night-light field).
 float4 CityParams;
+// Camera-relative sphere (xyz, radius w) outside which no local light is perceptible (the terrain's, see
+// GlobeTerrainRenderer.PrepareLightReach): facades outside it skip the lamp loop.
+float4 LocalLightReach;
 
 float3 TileToRender(float4 p)
 {
@@ -252,6 +255,8 @@ CityPSOut PS_City(CityVSOut i)
     if (dist < CityParams.y)
     {
         SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
+        float3 toLights = rel - LocalLightReach.xyz;
+        lighting.LocalLights = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w ? LocalLightCount : 0.0;
         float3 diffuse, specular, envFresnel;
         ShadeSurfaceWithAlpha(albedo, 0.0, roughness, alpha, ng, v, lighting, diffuse, specular, envFresnel);
         radiance = diffuse + specular;
