@@ -521,6 +521,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             // Apron floodlights light the aircraft, buildings and grass too (W3), whenever the aerodrome lighting is on.
             bool floodlit = AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation) > 0;
             _scenery?.AddFloodlights(_render, _frame.Lights, floodlit);
+            if (_scenery is not null) // their reflections on the aircraft (the IBL's night layer)
+                _scenery.LightBrightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
+            _frame.EnvironmentLights = _scenery;
             ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
             if (_clouds is not null)
                 _clouds.Time += _mode == Mode.Flying && !_paused ? dt : 0;
@@ -652,6 +655,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         var profiler = _frame.Profiler;
         _pavement!.Wetness = RunwayWetness();
+        if (_airportLights is not null)
+            _airportLights.Wetness = _pavement.Wetness; // the lights' reflections in the water film
         float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
         _pavement.Floodlights = brightness > 0 ? 1 : 0; // apron floodlights: switched with the aerodrome lighting
         profiler?.Begin(GpuSection.Pavement);

@@ -1,6 +1,8 @@
 // Image-based lighting from the live sky (Graphics/Lighting/EnvironmentLighting.cs).
 //  Environment: the sky-view tables (without the solar disc: the sun is a shadowed direct light) and,
-//               below the horizon, the lit ground through the haze, into an octahedral map.
+//               below the horizon, the lit ground through the haze, into an octahedral map. At night the ground
+//               also carries the pools of the brightest local lights (apron floodlights, the aircraft's landing
+//               and taxi lamps), and the airport's lights are splatted on top (AirportLights.fx, Environment).
 //  Prefilter:   GGX-prefiltered radiance for one roughness level, by filtered importance sampling of
 //               the mip-mapped octahedral source (Křivánek & Colbert 2008; Karis 2013, split sum with
 //               n = v = r). Golden-ratio (Fibonacci) sample sets: SM3 has no integer ops for Hammersley.
@@ -58,6 +60,36 @@ VSOut VS_FullScreen(VSIn i)
     return o;
 }
 
+// Pools of light on the ground around the probe (EnvironmentLighting.SelectGroundLights): the local lights that
+// shine on the ground, in the LocalLight form of Lighting.fxh, positions relative to the probe. A Lambertian ground
+// of albedo EnvGroundLightAlbedo turns their illuminance into radiance (shadows of the aircraft ignored).
+#define ENV_GROUND_LIGHTS 8
+float4 EnvGroundLightPosition[ENV_GROUND_LIGHTS];   // xyz relative to the probe (m), w source radius² (m²)
+float4 EnvGroundLightColor[ENV_GROUND_LIGHTS];      // rgb peak intensity × albedo/π × PreExposure, w cos(cutoff)
+float4 EnvGroundLightAxis[ENV_GROUND_LIGHTS];       // xyz unit lobe axis, w core sharpness
+float4 EnvGroundLightLobe[ENV_GROUND_LIGHTS];       // x core weight, y spill sharpness, z spill weight, w cutoff fade
+float EnvGroundLightCount;
+
+float3 GroundPools(float3 q)
+{
+    float3 radiance = 0;
+    [unroll] for (int i = 0; i < ENV_GROUND_LIGHTS; i++)
+    {
+        [branch] if (i >= EnvGroundLightCount)
+            return radiance;
+        float3 toLight = EnvGroundLightPosition[i].xyz - q;
+        float d2 = dot(toLight, toLight);
+        float3 l = toLight * rsqrt(max(d2, 1e-6));
+        float4 axis = EnvGroundLightAxis[i];
+        float4 lobe = EnvGroundLightLobe[i];
+        float c = -dot(l, axis.xyz);
+        float shape = lobe.x * exp(axis.w * (c - 1.0)) + lobe.z * exp(lobe.y * (c - 1.0));
+        shape *= saturate((c - EnvGroundLightColor[i].w) * lobe.w);
+        radiance += EnvGroundLightColor[i].rgb * (shape * saturate(l.y) / max(d2, EnvGroundLightPosition[i].w));
+    }
+    return radiance;
+}
+
 // Ground below the horizon, attenuated by the same exponential haze as ApplyAtmosphere.
 float3 EnvRadiance(float3 d)
 {
@@ -69,7 +101,8 @@ float3 EnvRadiance(float3 d)
     float opticalDepth = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
     float t = exp(-opticalDepth);
     float3 haze = SkyUnderClouds(normalize(float3(d.x, max(d.y, -0.02), d.z)));
-    return EnvGround * t + haze * (1.0 - t);
+    float3 ground = EnvGround + GroundPools(d * min(dist, 3000.0));
+    return ground * t + haze * (1.0 - t);
 }
 
 float4 PS_Environment(VSOut i) : COLOR0

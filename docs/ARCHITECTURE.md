@@ -121,7 +121,20 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   mapas, +0,3 ms no pavimento, +0,15 ms no avião. **Retorno das poças dos faróis:** a luz que os faróis
   (pouso, curva, táxi) põem no chão é integrada por feixe (64 direções pesadas pela distribuição) e vira uma luz
   `GroundBounce` no centro de fluxo das poças, ρ = 0,25, com o lobo e o raio de fonte das poças do pátio: o
-  ventre, o nariz e os motores deixam de ser silhueta preta sobre a própria poça. O céu
+  ventre, o nariz e os motores deixam de ser silhueta preta sobre a própria poça.
+  **Reflexos das luzes do aeroporto** (`EnvironmentLighting`, camada noturna, só no shader do avião): abaixo de
+  50 lux horizontais, um segundo atlas especular vê, do avião, (1) as poças das 8 luzes que mais iluminam o chão
+  em volta (mastros e faróis do avião, avaliadas por texel no chão do Ibl.fx, ρ = 0,25) e (2) as luzes
+  aeronáuticas do aeroporto (até 8 km) espalhadas no mapa octaédrico pela técnica `Environment` do
+  AirportLights.fx: E = I(rumo à sonda)·T/d² como radiância E/Ω num tent de 1 texel, Ω = 4·L1(d)³/N² exato
+  (`Octahedral.TexelSolidAngle`, soma 4π). O pré-filtro GGX dá os reflexos para cada rugosidade. Os projetores
+  do pátio ficam fora (já são luzes locais com sombra). Terreno, pavimento e prédios continuam com o atlas só de
+  céu (a sonda está no avião; longe dele os reflexos viriam do lugar errado). Reconstruído só o atlas local,
+  quando a sonda anda > 1 m ou as luzes mudam, no máximo a cada 3 quadros: 0,09 ms em média na aproximação.
+  `--lighting nolightlayer`. **Pista molhada:** cada luz aeronáutica ganha um sprite no reflexo (imagem
+  espelhada no filme d'água, técnica `Mirror`): o feixe rumo ao ponto de reflexo × Fresnel da água (Schlick,
+  F0 = 0,02, ~0,8 rasante) × molhamento, esticado ao longo da visada por 2α (rugosidade 0,12 molhado, 0,02 em
+  poça), só onde o chão no ponto de reflexo é o que se vê e nunca acima da própria luz. O céu
   noturno sem lua tem 2,5e-4 cd/m² no zênite (21,6 mag/arcsec²), mais claro no horizonte (van Rhijn +
   extinção, Krisciunas & Schaefer 1991), ≈1,1e-3 lux no chão. A exposição automática mede até EV100
   −7,5 (olho adaptado ao escuro; com a compensação noturna de −2,5 EV a exposição aplicada fica em −5);

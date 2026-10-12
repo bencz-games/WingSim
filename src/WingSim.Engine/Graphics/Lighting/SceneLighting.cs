@@ -30,6 +30,13 @@ public sealed class SceneLighting : IDisposable
 
     public LightingState State { get; } = new();
 
+    /// <summary>The airport's lights for the IBL's night layer (reflections on the aircraft), or null.</summary>
+    public IEnvironmentLights? EnvironmentLights
+    {
+        get => _environment.Lights;
+        set => _environment.Lights = value;
+    }
+
     /// <summary>
     /// Fits the shadow cascades, refreshes the environment if the sky changed and publishes the frame's
     /// <see cref="LightingState"/> in <c>ctx.Lighting</c>. Must run before any scene effect uploads its
@@ -48,7 +55,7 @@ public sealed class SceneLighting : IDisposable
 
         var focus = scene.GetLightingFocus(ctx);
         _shadows.Prepare(ctx, focus, state);
-        _environment.Prepare(ctx, focus, state);
+        _environment.Prepare(ctx, focus, state, lights is null ? default : lights.Lights);
         _ao.Prepare(width, height, state);
         SelectLocalLights(ctx, lights, state);
         _localShadows.Prepare(ctx, focus, lights is null ? default : lights.Lights, _localOrder.AsSpan(0, _localOrderCount), state);

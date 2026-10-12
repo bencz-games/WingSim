@@ -54,6 +54,15 @@ public sealed class LightingState
     /// <summary>x: specular map scale (pre-exposure now / at build), y: enabled.</summary>
     public Vector4 IblParams { get; internal set; }
 
+    /// <summary>
+    /// The aircraft's specular atlas: <see cref="IblSpecular"/> plus the night's local light layer (pools, airport
+    /// lights) seen from the aircraft; the same atlas when there is no layer.
+    /// </summary>
+    public Texture2D? IblSpecularLocal { get; internal set; }
+
+    /// <summary>Scale of <see cref="IblSpecularLocal"/>, as <see cref="IblParams"/>.</summary>
+    public Vector4 IblParamsLocal { get; internal set; }
+
     // ---- Ambient occlusion ----
     public Texture2D? AoMap { get; internal set; }
 

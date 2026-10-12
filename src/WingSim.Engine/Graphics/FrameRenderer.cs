@@ -197,6 +197,13 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>This frame's local lights and light sprites; the scene fills it before <see cref="Render"/>.</summary>
     public FrameLights Lights { get; } = new();
 
+    /// <summary>The airport's lights reflected by the aircraft at night (the IBL's local light layer), or null.</summary>
+    public IEnvironmentLights? EnvironmentLights
+    {
+        get => _lighting.EnvironmentLights;
+        set => _lighting.EnvironmentLights = value;
+    }
+
     /// <summary>Whose optics make the lamps' halos: a camera lens (default) or the eye (<see cref="Lights.LightGlare"/>).</summary>
     public LightGlare LightGlare
     {

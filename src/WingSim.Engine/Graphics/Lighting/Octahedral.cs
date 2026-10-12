@@ -42,5 +42,17 @@ public static class Octahedral
         return new Vec3d(px, y, pz).Normalized();
     }
 
+    /// <summary>
+    /// Solid angle (sr) of the texel of a <paramref name="size"/>² map holding unit direction <paramref name="dir"/>:
+    /// 4·L1(dir)³ / size² (the octahedron face's area element du·dv / |s|³ with |s| = 1 / L1); exact, sums to 4π. The
+    /// environment layer (AirportLights.fx, Environment) turns a light's illuminance into texel radiance with it.
+    /// </summary>
+    public static double TexelSolidAngle(Vec3d dir, int size)
+    {
+        var d = dir.Normalized();
+        double l1 = Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z);
+        return 4 * l1 * l1 * l1 / ((double)size * size);
+    }
+
     private static double SignNotZero(double x) => x >= 0 ? 1 : -1;
 }

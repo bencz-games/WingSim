@@ -28,6 +28,9 @@ public sealed class LocalShadows : IDisposable
     /// <summary>Smallest distance from a lamp on the aircraft to its map's near plane, m (clears its own housing).</summary>
     private const float LampNear = 0.25f;
 
+    /// <summary>Height of the aircraft above the ground (m) up to which its own lamps get shadow maps.</summary>
+    public const float LampShadowHeight = 60f;
+
     /// <summary>Relative intensity at the edge of a lamp's map (the beam beyond carries too little to show a shadow).</summary>
     private const float BeamEdge = 0.02f;
 
@@ -72,10 +75,12 @@ public sealed class LocalShadows : IDisposable
         var centre = new NumVector3(f.Center.X, f.Center.Y, f.Center.Z);
         float radius = f.Radius;
         int n = 0;
+        // High above the ground the lamps' shadows (gear and engines in their pools) are too far below to be seen.
+        bool lampShadows = f.Center.Y - f.GroundHeight < LampShadowHeight;
         for (int k = 0; k < order.Length; k++)
         {
             ref readonly var l = ref lights[order[k]];
-            if (!l.CastsShadows || l.GroundBounce || !(l.Flux > 0))
+            if (!l.CastsShadows || l.GroundBounce || !(l.Flux > 0) || (!l.Floodlight && !lampShadows))
                 continue;
             if (!FloodlightLobe.MayReach(l.Position, l.Axis, l.CosCutoff, centre, radius))
                 continue;

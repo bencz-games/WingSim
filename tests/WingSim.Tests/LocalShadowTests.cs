@@ -105,4 +105,28 @@ public class LocalShadowTests
         foreach (var d in directions)
             Assert.Equal(1f, d.Length(), 4);
     }
+
+    [Fact]
+    public void OctahedralTexelsCoverTheSphere()
+    {
+        // The environment layer's radiance = E / Ω_texel: the texels' solid angles must sum to 4π, and match a
+        // texel's area measured from its decoded corners.
+        const int size = 128;
+        double sum = 0;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+                sum += Octahedral.TexelSolidAngle(Octahedral.Decode((x + 0.5) / size, (y + 0.5) / size), size);
+        }
+        Assert.Equal(4 * Math.PI, sum, 3);
+        foreach (var (u, v) in new[] { (0.3, 0.6), (0.62, 0.71), (0.9, 0.95) }) // away from the faces' edges
+        {
+            double h = 0.5 / size;
+            var a = Octahedral.Decode(u - h, v - h);
+            var b = Octahedral.Decode(u + h, v - h);
+            var c = Octahedral.Decode(u - h, v + h);
+            double measured = WingSim.Core.Mathematics.Vec3d.Cross(b - a, c - a).Length;
+            Assert.Equal(measured, Octahedral.TexelSolidAngle(Octahedral.Decode(u, v), size), measured * 0.02);
+        }
+    }
 }

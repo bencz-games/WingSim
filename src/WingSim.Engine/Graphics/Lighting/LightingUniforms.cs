@@ -24,9 +24,17 @@ internal sealed class LightingUniforms
     private readonly EffectParameter? _localShadowMap, _localShadowLights, _localShadowSlots, _localShadowFlood;
     private readonly Vector4[]? _localScratch;   // an effect with fewer local lights than the budget (Pavement.fx)
 
-    public LightingUniforms(Effect effect)
+    private readonly bool _localEnvironment;
+
+    /// <param name="effect">An effect that includes Lighting.fxh.</param>
+    /// <param name="localEnvironment">
+    /// Binds the aircraft's specular atlas (<see cref="LightingState.IblSpecularLocal"/>, with the night's local light
+    /// layer seen from the aircraft) instead of the sky-only one: for the shader of the aircraft (models).
+    /// </param>
+    public LightingUniforms(Effect effect, bool localEnvironment = false)
     {
         _effect = effect;
+        _localEnvironment = localEnvironment;
         var p = effect.Parameters;
         _rowX = p["ScreenRowX"];
         _rowY = p["ScreenRowY"];
@@ -122,14 +130,14 @@ internal sealed class LightingUniforms
         _shadowLight?.SetValue(s.ShadowLightDirection);
         _groundBounce?.SetValue(s.GroundBounce);
         _groundShadow?.SetValue(s.GroundShadowFactor);
-        _iblMap?.SetValue(s.IblSpecular);
+        _iblMap?.SetValue(_localEnvironment && s.IblSpecularLocal is not null ? s.IblSpecularLocal : s.IblSpecular);
         _dfg?.SetValue(s.DfgLut);
         for (int i = 0; i < ShL2.CoefficientCount; i++)
         {
             _shSky[i]?.SetValue(s.ShSky[i]);
             _shGround[i]?.SetValue(s.ShGround[i]);
         }
-        _iblParams?.SetValue(s.IblParams);
+        _iblParams?.SetValue(_localEnvironment && s.IblSpecularLocal is not null ? s.IblParamsLocal : s.IblParams);
         _aoMap?.SetValue(s.AoMap);
         _aoParams?.SetValue(s.AoParams);
         _aoEnabled?.SetValue(s.AoEnabled ? 1f : s.PrepassDepth ? 0.25f : 0f); // Lighting.fxh, AoEnabled

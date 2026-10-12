@@ -48,7 +48,7 @@ struct LightIn
     float4 Corner   : TEXCOORD0;   // xy: quad corner ±1, z: lens radius (m), w: flash offset (s)
     float4 Colour   : TEXCOORD1;   // rgb: colour (luminance 1) × peak intensity (cd), a: omnidirectional fraction
     float4 Beam     : TEXCOORD2;   // xy: beam heading as render xz unit vector, z: beam elevation (rad), w: PAPI setting (rad, 0 = none)
-    float4 Spread   : TEXCOORD3;   // x: 1/half-angle horizontal², y: 1/half-angle vertical² (rad⁻²), z: flash period (s), w: 1 = apron floodlight
+    float4 Spread   : TEXCOORD3;   // x: 1/half-angle horizontal², y: 1/half-angle vertical² (rad⁻²), z: flash period (s), w: 1 = apron floodlight, else −(lens height above the pavement, m)
 };
 
 struct LightOut
@@ -76,14 +76,16 @@ float3 PathTransmittance(float3 rel)
     return exp(-haze - rayleigh);
 }
 
-LightOut VS_Light(LightIn i)
+// 1 for an apron floodlight (switched, seen from below), 0 for the aeronautical lights.
+float IsFloodlight(LightIn i)
 {
-    LightOut o;
-    float3 rel = PlanToRenderPoint(i.Position);
-    float dist = length(rel);
-    // Direction to the eye in the airport's plan axes (beams, the PAPI and the horizon are defined there).
-    float3 toEye = RenderToPlanDirection(-rel / max(dist, 1e-3));
+    return i.Spread.w > 0.5 ? 1.0 : 0.0;
+}
 
+// Intensity (cd, colour × candela) of a fitting towards a unit direction given in the airport's plan axes: beam
+// pattern, PAPI colour and flash state. Shared by the sprites, the environment layer and the wet-pavement mirror.
+float3 BeamIntensity(LightIn i, float3 toEye)
+{
     // Beam pattern: elliptical Gaussian about the axis + omnidirectional floor (AirportLight.IntensityToward).
     float2 flat = toEye.xz;
     float flatLen = max(length(flat), 1e-5);
@@ -115,12 +117,27 @@ LightOut VS_Light(LightIn i)
         intensity *= phase < duty ? 1.0 : 0.0;
     }
 
-    // Hidden below the local horizon of the fitting (seen from underneath, e.g. through the ground).
-    // Floodlight lamp rings sit on 25 m masts and are seen from below.
-    intensity *= max(smoothstep(-0.03, 0.0, toEye.y), i.Spread.w);
+    return intensity;
+}
+
+// BeamIntensity, hidden below the local horizon of the fitting (seen from underneath, e.g. through the ground).
+// Floodlight lamp rings sit on 25 m masts and are seen from below.
+float3 IntensityToward(LightIn i, float3 toEye)
+{
+    return BeamIntensity(i, toEye) * max(smoothstep(-0.03, 0.0, toEye.y), IsFloodlight(i));
+}
+
+LightOut VS_Light(LightIn i)
+{
+    LightOut o;
+    float3 rel = PlanToRenderPoint(i.Position);
+    float dist = length(rel);
+    // Direction to the eye in the airport's plan axes (beams, the PAPI and the horizon are defined there).
+    float3 toEye = RenderToPlanDirection(-rel / max(dist, 1e-3));
+    float3 intensity = IntensityToward(i, toEye);
 
     // Floodlights are switched, not dimmed: full output whenever the aerodrome lighting is on.
-    float level = lerp(Brightness, ceil(Brightness), i.Spread.w);
+    float level = lerp(Brightness, ceil(Brightness), IsFloodlight(i));
     float3 illuminance = intensity * level * PathTransmittance(rel) / max(dist * dist, 1.0);
 
     // Footprint: the diffraction/seeing kernel (~1.5 px FWHM) or the lens disc when it is resolved.
@@ -178,5 +195,152 @@ technique Lights
     {
         VertexShader = compile VS_SHADERMODEL VS_Light();
         PixelShader = compile PS_SHADERMODEL PS_Light();
+    }
+}
+
+// ---- Environment layer (Graphics/Lighting/EnvironmentLighting.cs, workstream NL) ---------------------
+// The same lights splatted into the octahedral environment source around the IBL probe (the aircraft), so its
+// clear coat and metal reflect the runway, taxiway and approach lights. Each light delivers its illuminance at the
+// probe, E = I(towards the probe)·T/d², as radiance E/Ω over a bilinear (tent) footprint of one texel, Ω the exact
+// solid angle of an octahedral texel there (4·L1(d)³/N², L1 the 1-norm of the unit direction). Additive.
+float3 EnvProbe;            // camera-relative probe position, m
+float EnvMapSize;           // texels across the octahedral map (N)
+
+float2 EnvOctEncode(float3 d)   // Lighting.fxh OctEncode (render-space y is the pole)
+{
+    float2 p = d.xz / (abs(d.x) + abs(d.y) + abs(d.z));
+    if (d.y < 0.0)
+        p = (1.0 - abs(p.yx)) * float2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+    return p * 0.5 + 0.5;
+}
+
+struct EnvLightOut
+{
+    float4 Position : POSITION0;
+    float2 Offset   : TEXCOORD0;   // texels from the light's direction
+    float3 Radiance : TEXCOORD1;   // pre-exposed radiance of a texel holding the whole light
+};
+
+EnvLightOut VS_EnvironmentLight(LightIn i)
+{
+    EnvLightOut o;
+    float3 rel = PlanToRenderPoint(i.Position) - EnvProbe;
+    float dist = length(rel);
+    float3 dir = rel / max(dist, 1e-3);
+    float3 intensity = IntensityToward(i, RenderToPlanDirection(-dir));
+    float level = lerp(Brightness, ceil(Brightness), IsFloodlight(i));
+    float3 illuminance = intensity * level * PathTransmittance(rel) / max(dist * dist, 1.0);
+    float l1 = abs(dir.x) + abs(dir.y) + abs(dir.z);
+    float texelSolidAngle = 4.0 * l1 * l1 * l1 / (EnvMapSize * EnvMapSize);
+    float2 oct = EnvOctEncode(dir);
+    float2 ndc = float2(oct.x * 2.0 - 1.0, 1.0 - oct.y * 2.0) + i.Corner.xy * (3.0 / EnvMapSize);
+    // Apron floodlights are local lights of the shading (with their shadow maps): not again here.
+    float visible = (dist > 2.0 && i.Spread.w < 0.5 && dot(illuminance, float3(1, 1, 1)) > 0.0) ? 1.0 : 0.0;
+    o.Position = float4(ndc, 0.0, 1.0) * visible;
+    o.Offset = i.Corner.xy * 1.5;
+    o.Radiance = illuminance * PreExposure / texelSolidAngle;
+    return o;
+}
+
+float4 PS_EnvironmentLight(EnvLightOut i) : COLOR0
+{
+    float2 tent = saturate(1.0 - abs(i.Offset));
+    return float4(min(i.Radiance * tent.x * tent.y, 60000.0), 1.0);
+}
+
+technique Environment
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_EnvironmentLight();
+        PixelShader = compile PS_SHADERMODEL PS_EnvironmentLight();
+    }
+}
+
+// ---- Wet pavement mirror (workstream NL) ------------------------------------------------------------------
+// On a wet runway each light is seen a second time, reflected by the water film: a sprite at its mirror image
+// below the pavement, carrying the light the fitting sends down to the reflection point R (its beam towards the
+// mirrored eye, no horizon cut) times the Fresnel reflectance of water there (Schlick, F0 = 0.02: ~0.8 at the
+// grazing angles of a runway) and the wetness. The water film is not a mirror: wet asphalt (roughness 0.12, as
+// Pavement.fx) spreads the image by ~2α along the line of sight, a vertical streak on screen, shrinking to a sharp
+// image over standing water (0.02). It shows only where the ground at R is what the eye sees (scene depth there).
+float Mirror;               // wetness of the pavement (0 dry … 1 standing water) for the mirror pass
+
+struct MirrorOut
+{
+    float4 Position : POSITION0;
+    float2 Offset   : TEXCOORD0;   // pixels from the centre
+    float3 Flux     : TEXCOORD1;   // reflected illuminance at the eye × PreExposure (lux)
+    float4 Centre   : TEXCOORD2;   // xy centre uv, z view depth of the reflection point (m), w: the light itself, px above the centre
+    float2 Sigma    : TEXCOORD3;   // Gaussian σ across and along the streak, px
+    float3 Screen   : TEXCOORD4;   // clip x, y, w (this pixel, for the occlusion test)
+};
+
+MirrorOut VS_Mirror(LightIn i)
+{
+    MirrorOut o;
+    float h = max(-i.Spread.w, 0.01);                       // lens height above the water film, m
+    float3 planM = i.Position - float3(0.0, 2.0 * h, 0.0);   // the mirror image
+    float3 rel = PlanToRenderPoint(planM);
+    float dist = length(rel);
+    float3 toEye = RenderToPlanDirection(-rel / max(dist, 1e-3));   // from the image towards the eye, plan axes
+    float sinElevation = toEye.y;                                   // grazing angle of the line of sight at R
+    // Leaving the fitting towards R: the image's direction mirrored back up.
+    float3 intensity = BeamIntensity(i, float3(toEye.x, -toEye.y, toEye.z));
+    float cosIncidence = saturate(sinElevation);
+    float fresnel = 0.02 + 0.98 * pow(1.0 - cosIncidence, 5.0);
+    float3 illuminance = intensity * (Brightness * fresnel * Mirror) * PathTransmittance(rel) / max(dist * dist, 1.0);
+
+    // The streak: reflected directions spread by ~2α (GGX α = roughness²) along the line of sight.
+    float puddle = saturate((Mirror - 0.6) * 2.5);
+    float roughness = lerp(0.12, 0.02, puddle);
+    float spread = 2.0 * roughness * roughness / PixelAngle;        // px
+    float sigmaY = max(0.65, spread);
+    float sigmaX = max(0.65, spread * max(sinElevation, 0.05) * 2.0);
+    float fluxLum = dot(illuminance, float3(0.2126, 0.7152, 0.0722)) * PreExposure;
+    float peak = fluxLum / (2.0 * PI * sigmaX * sigmaY * PixelSolidAngle);
+    float reach = sqrt(2.0 * log(max(peak * 500.0, 90.0)));
+    float2 halfSize = min(float2(sigmaX, sigmaY) * reach, 96.0);
+
+    float4 clip = mul(float4(rel, 1.0), ViewProj);
+    // The eye's height above the film decides where R lies on the line to the image: depth(R) = depth(image)·t.
+    float3 eyePlan = RenderToPlanDirection(-float3(PlanToRenderX.w, PlanToRenderY.w, PlanToRenderZ.w));
+    float eyeHeight = eyePlan.y - (i.Position.y - h);
+    float t = eyeHeight / max(eyeHeight + h, 1e-3);
+    float visible = (Mirror > 0.0 && IsFloodlight(i) < 0.5 && eyeHeight > 0.0 && dist > 2.0 && clip.w > 0.5 && fluxLum > 0.0) ? 1.0 : 0.0;
+    float2 centreNdc = clip.xy / clip.w;
+    // The streak ends at the light: a reflection never shows above its source.
+    float4 lightClip = mul(float4(PlanToRenderPoint(i.Position), 1.0), ViewProj);
+    float above = (lightClip.y / max(lightClip.w, 1e-3) - centreNdc.y) * 0.5 * ScreenSize.y;
+    clip.xy += i.Corner.xy * halfSize * 2.0 / ScreenSize * clip.w;
+    o.Position = clip * visible;
+    o.Offset = i.Corner.xy * halfSize;
+    o.Flux = illuminance * PreExposure;
+    o.Centre = float4(centreNdc * float2(0.5, -0.5) + 0.5, clip.w * t, above);
+    o.Sigma = float2(sigmaX, sigmaY);
+    o.Screen = clip.xyw;
+    return o;
+}
+
+float4 PS_Mirror(MirrorOut i) : COLOR0
+{
+    // Visible where the ground at the reflection point is what the scene shows there.
+    float sceneDepth = tex2Dlod(SceneDepthSampler, float4(i.Centre.xy, 0, 0)).r;
+    float seen = abs(sceneDepth - i.Centre.z) < 0.05 * i.Centre.z + 0.3 ? 1.0 : 0.0;
+    // Nothing above the light, nor where something nearer than the water stands in front (the aircraft).
+    seen *= saturate((i.Centre.w - i.Offset.y) / (0.5 * i.Sigma.y) + 0.5);
+    float2 uv = i.Screen.xy / i.Screen.z * float2(0.5, -0.5) + 0.5;
+    seen *= tex2Dlod(SceneDepthSampler, float4(uv, 0, 0)).r < 0.8 * i.Centre.z ? 0.0 : 1.0;
+    float2 q = i.Offset / i.Sigma;
+    float kernel = exp(-0.5 * dot(q, q)) / (2.0 * PI * i.Sigma.x * i.Sigma.y);
+    return float4(min(i.Flux * kernel / PixelSolidAngle * seen, 60000.0), 1.0);
+}
+
+technique Mirror
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Mirror();
+        PixelShader = compile PS_SHADERMODEL PS_Mirror();
     }
 }

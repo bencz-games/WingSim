@@ -16,7 +16,7 @@ namespace WingSim.Engine.Graphics.Airport;
 /// frame in <see cref="Update"/>, so loading never stalls the frame; then draws pavements, buildings and
 /// lights of every airport with one shared renderer each.
 /// </summary>
-public sealed class AirportScenery : IDisposable
+public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighting.IEnvironmentLights
 {
     private readonly GraphicsDevice _device;
     private readonly RenderSpace _space;
@@ -212,6 +212,31 @@ public sealed class AirportScenery : IDisposable
         }
         return best;
     }
+
+    /// <summary>Brightness step of the aerodrome lighting this frame (0 = off), for the environment layer; set by the game.</summary>
+    public float LightBrightness { get; set; }
+
+    /// <summary>Distance from an airport's reference point within which its lights are reflected by the aircraft, m.</summary>
+    public const float EnvironmentLightRange = 8_000;
+
+    /// <inheritdoc />
+    public bool HasEnvironmentLights(RenderContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        if (LightBrightness <= 0)
+            return false;
+        foreach (var a in _airports)
+        {
+            if (a.LightVertices is not null && a.Data.LightCount > 0
+                && a.PlanToRender(ctx).Translation.LengthSquared() < EnvironmentLightRange * EnvironmentLightRange)
+                return true;
+        }
+        return false;
+    }
+
+    /// <inheritdoc />
+    public void DrawEnvironmentLights(RenderContext ctx, Vector3 probe, int mapSize) =>
+        _lights.DrawEnvironment(ctx, probe, mapSize, LightBrightness, _airports);
 
     /// <summary>Aeronautical ground lights of every airport (binds the colour target alone).</summary>
     public void DrawLights(RenderContext ctx, HdrTargets targets, float brightness) => _lights.Draw(ctx, targets, brightness, _airports);
