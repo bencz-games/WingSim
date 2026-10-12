@@ -62,6 +62,12 @@ public sealed class GameWorld : IDisposable
     /// <summary>The W2 layers (imagery, land cover, water, night lights) on the globe, or null.</summary>
     public TerrainLayerTextures? Layers => _layers;
 
+    /// <summary>
+    /// W2: upward artificial luminance of the ground around the camera (cd/m², lights on) for the night skyglow,
+    /// re-centred every frame by the game; null in the flat world or with the layers off.
+    /// </summary>
+    public NightLightField? NightLights { get; private init; }
+
     /// <summary>The airports of the session (database, streaming, start position).</summary>
     public AirportSession Airports { get; }
 
@@ -123,6 +129,7 @@ public sealed class GameWorld : IDisposable
         return new GameWorld(true, airports, new GlobalWorld(cache, set) { Surface = surfaceLayer }, cache)
         {
             DataDirectory = settings.DataDirectory,
+            NightLights = surfaceLayer is null ? null : new NightLightField(surfaceLayer),
         };
     }
 

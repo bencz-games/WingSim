@@ -43,15 +43,8 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         public float Flags;
     }
 
-    /// <summary>Luminance of the ground per unit of VIIRS day/night-band radiance, cd m⁻² per nW cm⁻² sr⁻¹ (see <see cref="NightLightEfficacy"/>).</summary>
-    public const double NightLightLuminance = 1e-5 * NightLightEfficacy;
-
-    /// <summary>
-    /// Luminous efficacy of city light as the day/night band sees it, lm/W: 683 ∫V·S / ∫R_DNB·S for high-pressure
-    /// sodium and 4000 K LED street lighting is 270–330 lm/W (the band spans 500–900 nm and misses the LED blue);
-    /// 300 taken. 1 nW cm⁻² sr⁻¹ = 10⁻⁵ W m⁻² sr⁻¹.
-    /// </summary>
-    public const double NightLightEfficacy = 300;
+    /// <summary>Luminance of the ground per unit of VIIRS day/night-band radiance, cd m⁻² per nW cm⁻² sr⁻¹ (<see cref="NightLightField.LuminancePerRadiance"/>).</summary>
+    public const double NightLightLuminance = NightLightField.LuminancePerRadiance;
 
     private readonly GraphicsDevice _device;
     private readonly string _dataDirectory;
@@ -454,9 +447,9 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
             (float)Math.Min(xCoefficient, 1e30), (float)OceanSpectrum.WhitecapCoverage(u));
         p[b + 2] = new Vector4(1f / 2048, 1f / 1024,
             (float)_waves.NyquistB, (float)(OceanSpectrum.Alpha / 4));
-        // Street lights come on through civil twilight: off with the sun 3° up, full at 4° down.
+        // Street lights come on through civil twilight (the same curve as the skyglow sources of NightLightField).
         float sunElevation = MathF.Asin(Math.Clamp(context.SunDirection.Y, -1f, 1f)) * 180 / MathF.PI;
-        float night = MathF.Round(Math.Clamp((3f - sunElevation) / 7f, 0f, 1f) * 64) / 64; // steps: the palette re-uploads only on change
+        float night = MathF.Round((float)NightLightField.LightsOn(sunElevation) * 64) / 64; // steps: the palette re-uploads only on change
         p[b + 3] = new Vector4((float)NightLightLuminance * night, night, DebugView,
             (float)(1 / Math.Max(0.05, Math.Cos(Math.Round(Latitude, 1) * Math.PI / 180)))); // Mercator m per ground m; latitude in 0.1° steps (the palette re-uploads only on change)
         // Water optics (linear): water-leaving reflectance of deep clear ocean (π·R_rs at 665/560/490 nm),

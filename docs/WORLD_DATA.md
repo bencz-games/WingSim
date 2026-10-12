@@ -704,7 +704,20 @@ reticulado girado, com postes, normalizadas para conservar a radiância medida; 
 rua vê a média. Cor majoritariamente sódio, parte LED. (Sem dados de ruas ainda: o OSM vem depois.)
 **Exposição:** a medição noturna atual para em EV −3 sobre a cidade (meio peso ao que passa 4 EV acima da
 adaptação), o que deixa uma cidade inteira ~20× acima do cinza médio; as capturas noturnas usam
-`--exposure -1` (olho adaptado à cidade) — ajuste da medição repassado à frente de look.
+`--exposure -1` (olho adaptado à cidade) — ajuste da medição repassado à frente de look. Depois da medição
+noturna da W3 (ba27b33) a mesma vista mede EV −0,97 em automático; a frente de look vai unificar cidade, mar
+e pátio num esquema só.
+
+**Fontes do brilho do céu (`NightLightField`, World).** O céu sobre a cidade (lei de Walker, brilho ∝ fluxo ·
+d^−2,5; modelo de Garstang) precisa da distribuição das fontes em escala de quilômetros, não das ruas. A
+`NightLightField` mantém uma grade de 16 × 16 células de 4 km (64 km) centrada na câmera, presa a células
+inteiras, com a luminância média do chão em cd/m² **com as luzes acesas** (sem o fade do crepúsculo: quem
+usa aplica `NightLightField.LightsOn(elevação do sol)`, a mesma curva do terreno). A média é linear em
+radiância, sobre 8 × 8 amostras por célula nos tiles de superfície do nível 6 (~600 m), então o total bate com
+o que o terreno emite. Reconstruída só quando o centro muda de célula ou chegam tiles novos (`Version`);
+`ValidCells` separa "sem dados" de "escuro". Exposta como `GameWorld.NightLights`, atualizada em
+`BeginFrame` antes do `Prepare`; a frente de look envia a grade como constantes de shader quando `Version`
+muda. Medido: centro de São Paulo 0,74 cd/m² num raio de 4 km, 0,48 cd/m² em 30 km.
 
 ### 8.10 Comandos
 

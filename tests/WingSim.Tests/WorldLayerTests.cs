@@ -396,4 +396,67 @@ public class WorldLayerTests
         }
         Assert.True(along > 2 * across);
     }
+
+    // ---- Night-light field (skyglow sources) --------------------------------------------------------------
+
+    [Fact]
+    public void NightLightFieldAveragesRadianceIntoLuminanceCells()
+    {
+        // A level-6 surface tile: no light in its western half, code 120 (≈ 31 nW cm⁻² sr⁻¹) in the eastern half.
+        string dir = Directory.CreateTempSubdirectory("wingsim-nightlights").FullName;
+        try
+        {
+            var id = TileId.FromDegrees(6, -23.5, -46.5);
+            var rgba = new byte[SurfaceTile.Size * SurfaceTile.Size * 4];
+            for (int j = 0; j < SurfaceTile.Size; j++)
+                for (int i = SurfaceTile.Size / 2; i < SurfaceTile.Size; i++)
+                    rgba[(j * SurfaceTile.Size + i) * 4 + 3] = 120;
+            string path = TerrainLayers.SurfacePath(dir, id);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, SurfaceTileCodec.Encode(new SurfaceTile(id, rgba, SurfaceSources.BlackMarble)));
+
+            using var cache = new SurfaceTileCache(dir, 4, 11);
+            double lat = id.North - id.Span / 2, lon = id.West + id.Span / 2; // on the boundary
+            cache.PreloadBlocking(lat, lon);
+            var field = new NightLightField(cache);
+            Assert.Equal(6, field.Level); // 610 m texels for 500 m samples
+
+            Assert.True(field.Update(lat, lon));
+            Assert.False(field.Update(lat, lon)); // nothing moved, no new tiles
+            Assert.Equal(1, field.Version);
+            Assert.Equal(NightLightField.GridSize * NightLightField.GridSize, field.ValidCells); // the tile covers the whole grid
+
+            double lit = SurfaceTile.DecodeLight(120) * 1e-5 * 300; // cd/m²
+            Assert.Equal(0.093, lit, 9); // 2^(120/24) − 1 = 31 nW cm⁻² sr⁻¹ at 300 lm/W
+            var cells = field.Luminance;
+            for (int row = 0; row < NightLightField.GridSize; row++)
+            {
+                Assert.Equal(0, cells[row * NightLightField.GridSize], 6);                    // western column: dark
+                Assert.Equal(lit, cells[row * NightLightField.GridSize + NightLightField.GridSize - 1], 4); // eastern column: lit
+            }
+            // The boundary lies within half a cell of the centre: the mean over the field is half the lit value.
+            Assert.InRange(field.MeanWithin(100_000), 0.4 * lit, 0.6 * lit);
+
+            var (east, north) = field.CellOffset(0, NightLightField.GridSize - 1);
+            Assert.Equal(7.5 * field.CellMetres, east, 9);
+            Assert.Equal(7.5 * field.CellMetres, north, 9);
+
+            // Far from any baked tile: no data, which is not the same as dark.
+            Assert.True(field.Update(10.0, 10.0));
+            Assert.Equal(0, field.ValidCells);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Theory]
+    [InlineData(10.0, 0.0)]
+    [InlineData(3.0, 0.0)]
+    [InlineData(-0.5, 0.5)]
+    [InlineData(-4.0, 1.0)]
+    [InlineData(-30.0, 1.0)]
+    public void StreetLightsComeOnThroughCivilTwilight(double sunElevation, double expected) =>
+        Assert.Equal(expected, NightLightField.LightsOn(sunElevation), 9);
 }

@@ -24,6 +24,7 @@ public sealed class SurfaceTileCache : IDisposable
     private readonly CancellationTokenSource _shutdown = new();
     private readonly List<TileId> _evictScratch = [];
     private long _uses;
+    private int _generation;
 
     /// <param name="dataDirectory">World data directory (the <c>surface/</c> folder is read from it).</param>
     /// <param name="minLevel">Coarsest level searched.</param>
@@ -40,8 +41,11 @@ public sealed class SurfaceTileCache : IDisposable
     public int MinLevel { get; }
     public int MaxLevel { get; }
 
-    /// <summary>Tiles kept in memory (1 MB each).</summary>
-    public int Capacity { get; set; } = 24;
+    /// <summary>Tiles kept in memory (1 MB each): the few under the aircraft plus the coarse ones of <see cref="NightLightField"/>.</summary>
+    public int Capacity { get; set; } = 32;
+
+    /// <summary>Incremented whenever a tile arrives, so data derived from the tiles (<see cref="NightLightField"/>) is rebuilt only on new data.</summary>
+    public int Generation => Volatile.Read(ref _generation);
 
     public int Count => _tiles.Count;
 
@@ -67,6 +71,29 @@ public sealed class SurfaceTileCache : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// The resident tile at <paramref name="level"/> containing a point, else its finest resident ancestor, else
+    /// null; a missing tile at or above <paramref name="level"/> is requested. For coarse aggregates (the night-light
+    /// field) that want a fixed texel size rather than the finest data. Lock-free, allocation-free.
+    /// </summary>
+    public SurfaceTile? AtLevel(int level, double latitudeDeg, double longitudeDeg)
+    {
+        level = Math.Clamp(level, MinLevel, MaxLevel);
+        for (int l = level; l >= MinLevel; l--)
+        {
+            var id = TileId.FromDegrees(l, latitudeDeg, longitudeDeg);
+            if (_tiles.TryGetValue(id, out var tile))
+            {
+                _lastUsed[id] = Interlocked.Increment(ref _uses);
+                if (l < level)
+                    RequestFirstMissing(latitudeDeg, longitudeDeg, l + 1, level);
+                return tile;
+            }
+        }
+        RequestFirstMissing(latitudeDeg, longitudeDeg, MinLevel, level);
+        return null;
+    }
+
     /// <summary>Loads the tiles over a point synchronously (start-up and tests).</summary>
     public void PreloadBlocking(double latitudeDeg, double longitudeDeg)
     {
@@ -78,9 +105,9 @@ public sealed class SurfaceTileCache : IDisposable
     /// Asks for the coarsest tile at or below <paramref name="fromLevel"/> that is neither resident nor known absent:
     /// absent levels are skipped, because a region may be baked only from some level on.
     /// </summary>
-    private void RequestFirstMissing(double latitudeDeg, double longitudeDeg, int fromLevel)
+    private void RequestFirstMissing(double latitudeDeg, double longitudeDeg, int fromLevel, int toLevel = int.MaxValue)
     {
-        for (int level = fromLevel; level <= MaxLevel; level++)
+        for (int level = fromLevel; level <= Math.Min(toLevel, MaxLevel); level++)
         {
             var id = TileId.FromDegrees(level, latitudeDeg, longitudeDeg);
             if (_absent.ContainsKey(id) || _tiles.ContainsKey(id))
@@ -129,6 +156,7 @@ public sealed class SurfaceTileCache : IDisposable
         }
         _tiles[id] = tile;
         _lastUsed[id] = Interlocked.Increment(ref _uses);
+        Interlocked.Increment(ref _generation);
         if (_tiles.Count > Capacity)
             EvictOldest();
     }

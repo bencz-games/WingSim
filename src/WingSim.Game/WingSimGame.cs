@@ -629,6 +629,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             if (_gameWorld.Globe is { } layeredStats && _gameWorld.Layers is { } layerStats) // W2
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Layers: {layeredStats.LayeredTiles} tiles layered, {layerStats.ImageryCount} imagery + {layerStats.SurfaceCount} surface textures ({layerStats.GpuBytes >> 20} MB, {(layerStats.CompressedImagery ? "BC1" : "RGBA8")}), imagery {layerStats.ResidentLevels()}"));
+            if (_gameWorld.NightLights is { } night) // W2: skyglow sources
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Night lights: L{night.Level} field v{night.Version}, {night.ValidCells} cells with data, mean {night.MeanWithin(4_000):0.000} cd/m² within 4 km, {night.MeanWithin(30_000):0.000} within 30 km (lights on)"));
             if (_options.ScreenshotPath is { } path)
             {
                 SaveScreenshot(path);
@@ -721,6 +724,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             layers.Wind = new Vector2((float)(Math.Sin(towards) * speed), (float)(Math.Cos(towards) * speed));
             layers.Latitude = camera.LatitudeDegrees;
             layers.Time = ctx.Time;
+            _gameWorld.NightLights?.Update(camera.LatitudeDegrees, camera.LongitudeDegrees); // skyglow sources around the camera
         }
         _gameWorld.Prepare(ctx); // terrain streaming + LOD selection (W1), before the depth pre-pass
     }
