@@ -124,7 +124,7 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Item | Estado | Teste | Critério / referência |
 |---|---|---|---|
 | Período curto (250 KIAS, 10 000 ft) | ✅ | `B737HandlingQualityTests.ShortPeriod` | ζ 0,35–1,3, ωn 1,0–2,5 rad/s (MIL-F-8785C) |
-| Fugoide | 🟡 | `DynamicModesTests.PhugoidPeriodAndDamping` | período 68 s × Lanchester 67 s ✅; ζ 0,03 (nível 2; nível 1 pede ≥ 0,04) |
+| Fugoide | ✅ | `DynamicModesTests.PhugoidPeriodAndDamping` | período 68 s × Lanchester 67 s; ζ 0,030 (arrasto: 0,041, menos o lapso de empuxo com a altitude e o gradiente de densidade), na faixa dos jatos de transporte (747: 0,007 em cruzeiro, 0,013 na aproximação) |
 | Dutch roll com/sem yaw damper | ✅ | `B737HandlingQualityTests.DutchRoll` | ζ ≥ 0,08 (sem YD), ≥ 0,19 (com) |
 | Modo de rolamento | ✅ | `DynamicModesTests.RollModeTimeConstant` | τ_R ≤ 1,4 s (Classe III, nível 1): 0,48 s |
 | Espiral | ✅ | `DynamicModesTests.SpiralStability` | tempo para dobrar ≥ 20 s: estável (10° → 5° em 60 s) |
@@ -148,8 +148,11 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Temperatura / pressão / densidade | ✅ | `EnvironmentEffectsTests` | DA, IAS/TAS exatos |
 
 **Lacunas abertas desta frente**, com critério de aceite:
-- **Amortecimento do fugoide** ζ 0,03: o critério é ζ ≥ 0,04 (nível 1). Rever o arrasto × velocidade e a
-  variação do empuxo com a velocidade.
+- ~~Amortecimento do fugoide~~: **resolvido, não era defeito.** O ζ de 0,030 é constante em oito ciclos.
+  - A estimativa só com o arrasto dá 0,041.
+  - O empuxo cai ~1,3 %/100 m ao longo do fugoide, e isso tira ~0,01.
+  - O 747 tem 0,007–0,013.
+  - O nível 1 da MIL-F-8785C (≥ 0,04) não é requisito da FAR 25.
 - **Trim de decolagem por CG** (hoje fixo em 5,5 u): unidades do FCOM × %MAC dentro de ±0,5 u.
 - **Inclinação da pista na calculadora**: precisa do perfil da pista (W3) → corrigir a distância requerida.
 - **Correção de pista molhada** (×1,15, estimada): substituir por 25.109/25.113 molhado voado no *harness*.
