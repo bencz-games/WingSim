@@ -84,6 +84,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private double _fps, _frameMs;
     private readonly Stopwatch _updateTimer = new();
     private TemporalStability? _stability; // --dump-frames: frame-to-frame change of the output
+    private GhostTrailCheck? _ghosts;      // --check-ghosts: TAA trails over the sky
     private double _terrainPixelsPerCell = 6; // GraphicsPresets.TerrainPixelsPerCell of the current preset
     private CityDetail _cityDetail = CityDetail.High; // the preset's city detail, or --city
     private double _updateMs, _benchUpdateMs, _benchDrawMs; // capture runs: CPU time of Update and of the frame render
@@ -662,6 +663,13 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 Console.WriteLine(gpu.Report());
             if (_stability is { } stability)
                 Console.WriteLine(stability.ToString());
+            if (_ghosts is { } ghosts && _options.CheckGhosts is { } ghostLimit)
+            {
+                bool passed = ghosts.Max <= ghostLimit;
+                Console.WriteLine($"{ghosts} -> {(passed ? "PASSED" : "FAILED")} (limit {ghostLimit})");
+                if (!passed)
+                    System.Environment.ExitCode = 5;
+            }
             Console.WriteLine(WeatherReport());
             if (_gameWorld.Globe is { } terrainStats) // W1
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
@@ -897,6 +905,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         t.Append(CultureInfo.InvariantCulture, $"  gpu {gpu.Last(GpuSection.Frame):0.0} ms (AA {aa:0.00})");
     }
 
+    /// <summary><c>--check-ghosts</c>: ghost pixels over the sky in this frame (see <see cref="GhostTrailCheck"/>).</summary>
+    private void CountGhosts(Color[] pixels, int w, int h)
+    {
+        var depthTarget = _frame.Targets.LinearDepth;
+        if (depthTarget.Width != w || depthTarget.Height != h)
+            throw new InvalidOperationException("--check-ghosts needs render scale 1.");
+        var depth = new float[w * h];
+        depthTarget.GetData(depth);
+        (_ghosts ??= new GhostTrailCheck()).Add(pixels, depth, w, h);
+    }
+
     /// <summary><c>--check-haze</c>: compares the near surfaces above and below eye level (see <see cref="HazeVeilCheck"/>).</summary>
     private void CheckHazeVeil()
     {
@@ -930,7 +949,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             pixels[i].A = 255;
         // --dump-frames: flicker metric over the last two thirds of the run (TAA has converged by then).
         if (_options.DumpFramesPath is not null && _frames >= _options.ScreenshotFrames / 3)
+        {
             (_stability ??= new TemporalStability()).Add(pixels);
+            if (_options.CheckGhosts is not null)
+                CountGhosts(pixels, w, h);
+        }
         using var texture = new Texture2D(GraphicsDevice, w, h);
         texture.SetData(pixels);
         var full = Path.GetFullPath(path);

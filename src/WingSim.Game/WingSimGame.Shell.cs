@@ -237,7 +237,9 @@ public sealed partial class WingSimGame : ISimulatorShell
             GraphicsPresets.Apply(quality, _options.Quality ?? QualityPreset.High);
         }
         _frame.Settings.AntiAliasing = cli || _options.Given("--aa") ? _options.AntiAliasing : g.AntiAliasing;
-        _frame.Settings.RenderScale = _options.Given("--render-scale") ? _options.RenderScale : quality.RenderScale;
+        // The pixel checks compare colour with the linear depth, so they force scale 1 over the preset.
+        _frame.Settings.RenderScale = _options.Given("--render-scale") || _options.CheckHaze || _options.CheckGhosts is not null
+            ? _options.RenderScale : quality.RenderScale;
         if (_options.Sharpen is { } sharpen)
             _frame.Settings.TaaSharpness = sharpen;
         // Display transform overrides (colour science): command line only.

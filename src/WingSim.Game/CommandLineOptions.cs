@@ -201,6 +201,13 @@ public sealed class CommandLineOptions
     /// </summary>
     public (float Min, float Max)? CheckExposure { get; private set; }
 
+    /// <summary>
+    /// <c>--check-ghosts max</c>: with <c>--dump-frames</c>, counts the sky pixels that stand out of a smooth sky
+    /// away from every surface (TAA ghost trails, <see cref="WingSim.Engine.Graphics.GhostTrailCheck"/>) over the
+    /// measured frames and exits with code 5 if a frame has more than <c>max</c>. Forces render scale 1.
+    /// </summary>
+    public int? CheckGhosts { get; private set; }
+
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
 
@@ -449,6 +456,7 @@ public sealed class CommandLineOptions
                 case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-haze": o.CheckHaze = true; break;
+                case "--check-ghosts": o.CheckGhosts = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-exposure":
                     {
                         var r = Next().Split(':');
@@ -460,6 +468,12 @@ public sealed class CommandLineOptions
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }
+        }
+        if (o.CheckGhosts is not null)
+        {
+            if (o.DumpFramesPath is null)
+                throw new ArgumentException("--check-ghosts needs --dump-frames.");
+            o.RenderScale = 1f; // colour and linear depth at the same size
         }
         if (o.CheckHaze)
         {
