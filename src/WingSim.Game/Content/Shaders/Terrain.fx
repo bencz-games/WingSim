@@ -309,16 +309,28 @@ GlobeLayeredVSOut VS_GlobeLayered(GlobeVSIn i)
     return o;
 }
 
+// Three variants of one pixel shader: by day (no street lights), at night (with them), and the debug views.
 #define LAYERED_PS PS_GlobeLayered
 #define LAYERED_DEBUG 0
+#define LAYERED_NIGHT 0
 #include "TerrainLayeredPS.fxh"
 #undef LAYERED_PS
 #undef LAYERED_DEBUG
+#undef LAYERED_NIGHT
+#define LAYERED_PS PS_GlobeLayeredNight
+#define LAYERED_DEBUG 0
+#define LAYERED_NIGHT 1
+#include "TerrainLayeredPS.fxh"
+#undef LAYERED_PS
+#undef LAYERED_DEBUG
+#undef LAYERED_NIGHT
 #define LAYERED_PS PS_GlobeLayeredDebug
 #define LAYERED_DEBUG 1
+#define LAYERED_NIGHT 0
 #include "TerrainLayeredPS.fxh"
 #undef LAYERED_PS
 #undef LAYERED_DEBUG
+#undef LAYERED_NIGHT
 
 technique GlobeTerrainLayered
 {
@@ -326,6 +338,15 @@ technique GlobeTerrainLayered
     {
         VertexShader = compile VS_SHADERMODEL VS_GlobeLayered();
         PixelShader = compile PS_SHADERMODEL PS_GlobeLayered();
+    }
+}
+
+technique GlobeTerrainLayeredNight
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_GlobeLayered();
+        PixelShader = compile PS_SHADERMODEL PS_GlobeLayeredNight();
     }
 }
 

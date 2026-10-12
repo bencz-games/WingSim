@@ -208,7 +208,9 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     }
 
     // ---- Night lights: radiance of the VIIRS composite on the built-up texels, as luminance ----
-#if !LAYERED_DEBUG
+    // Only in the night variant (LAYERED_NIGHT, technique GlobeTerrainLayeredNight): the lamp-point code, even behind a
+    // branch that daylight never takes, raised the register count of the whole shader and cost ~0.9 ms of terrain by day.
+#if LAYERED_NIGHT
     [branch]
     if (p3.y > 0.0 && i.Info.w > 0.5)
     {

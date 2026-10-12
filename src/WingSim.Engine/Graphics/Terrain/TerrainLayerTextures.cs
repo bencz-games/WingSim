@@ -138,6 +138,12 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     }
 
     /// <summary>Debug view of the layered shader: 0 off, 1 water/sea/surface, 2 land class, 3 shore distance, 4 imagery albedo, 5 wave slopes, 6 wave uv.</summary>
+    /// <summary>
+    /// The street lights are on (civil twilight and night): the terrain draws with its night shader variant, which
+    /// carries the lamp code; the day variant leaves it out to keep the register count (and the cost) down.
+    /// </summary>
+    public bool StreetLightsOn { get; private set; }
+
     public int DebugView { get; set; } = int.TryParse(System.Environment.GetEnvironmentVariable("WINGSIM_LAYER_DEBUG"), out int v) ? v : 0;
 
     /// <summary>Surface wind at 10 m, m/s, towards east and north (set by the game from the weather each frame).</summary>
@@ -472,6 +478,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         // Street lights come on through civil twilight (the same curve as the skyglow sources of NightLightField).
         float sunElevation = MathF.Asin(Math.Clamp(context.SunDirection.Y, -1f, 1f)) * 180 / MathF.PI;
         float night = MathF.Round((float)NightLightField.LightsOn(sunElevation) * 64) / 64; // steps: the palette re-uploads only on change
+        StreetLightsOn = night > 0;
         p[b + 3] = new Vector4((float)NightLightLuminance * night, night, DebugView,
             (float)(1 / Math.Max(0.05, Math.Cos(Math.Round(Latitude, 1) * Math.PI / 180)))); // Mercator m per ground m; latitude in 0.1° steps (the palette re-uploads only on change)
         // Water optics (linear): water-leaving reflectance of deep clear ocean (π·R_rs at 665/560/490 nm),

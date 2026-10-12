@@ -65,6 +65,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectTechnique? _layered;
     private readonly EffectTechnique? _layeredDebug;
+    private readonly EffectTechnique? _layeredNight;
     private readonly Vector4[] _paletteData = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCameraX, _tileToCameraY, _tileToCameraZ, _morphRange, _patternOrigin, _patternExtent,
@@ -126,6 +127,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _prepass = terrainEffect.Techniques["GlobeTerrainPrepass"];
         _layered = terrainEffect.Techniques["GlobeTerrainLayered"];
         _layeredDebug = terrainEffect.Techniques["GlobeTerrainLayeredDebug"]; // the same shader with the layer debug views
+        _layeredNight = terrainEffect.Techniques["GlobeTerrainLayeredNight"]; // with the street lights (the day shader has none)
         var p = terrainEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
@@ -394,7 +396,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _device.Indices = _indices;
         _effect.CurrentTechnique = technique;
         var basePass = technique.Passes[0];
-        var layeredPass = (Layers is TerrainLayerTextures { DebugView: > 0 } ? _layeredDebug : _layered)?.Passes[0];
+        var layeredPass = (Layers is TerrainLayerTextures { DebugView: > 0 } ? _layeredDebug
+                           : Layers is TerrainLayerTextures { StreetLightsOn: true } ? _layeredNight ?? _layered
+                           : _layered)?.Passes[0];
         LayeredTiles = 0;
         int calls = 0, triangles = 0;
         int lights = technique == _shaded ? PrepareLightReach(ctx) : 0;
