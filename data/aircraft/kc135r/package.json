@@ -22,10 +22,12 @@
     "trimRange": [0, 17],
     "trimRate": 0.5
   },
+  // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
+  // measures the rendered model against them (±1 %).
+  "dimensions": { "span": 39.88, "length": 41.53, "height": 12.70,
+    "source": "USAF fact sheet KC-135 Stratotanker: 130 ft 10 in, 136 ft 3 in, 41 ft 8 in" },
   "cameras": {
-    "cockpitEye": [-2.65, -0.53, -0.85],
-    "chaseDistance": 60, "tailDistance": 50,
-    "orbitDistance": 66
+    "cockpitEye": [-2.65, -0.53, -0.85]
   },
   "hud": [
     { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },

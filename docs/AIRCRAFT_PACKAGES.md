@@ -20,7 +20,7 @@ física, os sistemas, a animação, os instrumentos e o som. O WingSim adota o m
 
 ```
 data/aircraft/b737-max8/
-├── package.json          manifesto: id, nome, categoria, fabricante, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8)
+├── package.json          manifesto: id, nome, categoria, fabricante, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8), dimensões publicadas (seção 10)
 ├── thumbnail.png         (opcional) miniatura 16:9 da tela de seleção
 ├── model/model.glb       malha com nós nomeados, armature (asa flexível) e clips de animação
 ├── model/materials.json  (opcional) texturas soltas e ajustes de material sobre o glb (seção 6)
@@ -343,9 +343,13 @@ manifesto), assim como valores inválidos (`AircraftPackage.ValidateManifest`).
   "trimRange": [0, 17],            // (extra, opcional) batentes do compensador nas teclas Home/End
   "trimRate": 0.3                  // (extra, opcional) velocidade do compensador, unidades/s
 },
+"dimensions": {                    // dimensões publicadas, m (obrigatório para os testes de escala, seção 10)
+  "span": 35.92, "length": 39.52, "height": 12.29,
+  "source": "Boeing D6-38A004"
+},
 "cameras": {
   "cockpitEye": [-3.3, -0.55, -0.6],  // olho do piloto, eixos do corpo (X frente, Y direita, Z baixo) a partir do nariz, m
-  "chaseDistance": 60, "tailDistance": 45,
+  "chaseDistance": 60, "tailDistance": 45,   // (opcionais) os pacotes incluídos deixam as distâncias para a lei de enquadramento
   "orbitDistance": 70
 },
 "hud": [                           // instrumentos de motor do HUD, um valor por motor ({n} = 1..engines)
@@ -371,10 +375,19 @@ Padrões e regras:
   DOWN → FLIGHT DETENT (1.0) → UP (1.2).
 - **`trimRange`** ausente: sem batente na entrada (os scripts do pacote limitam a superfície);
   `trimRate` padrão 0,3 unidade/s.
-- **Câmeras:** distâncias ausentes escalam com o raio da esfera envolvente do modelo (`R`): perseguição
-  2,0 R, cauda 1,75 R, órbita 2,2 R (o 737, R ≈ 27 m, declara 55/48/60 m explicitamente). O zoom mínimo
-  também escala. Sem `cockpitEye`, o olho fica a 8,4 % do comprimento atrás do nariz — só um
-  paliativo: todo pacote deve declarar o seu.
+- **Câmeras:** distâncias ausentes seguem um *raio de enquadramento* F calculado a partir do raio da esfera
+  envolvente do modelo (`R`): perseguição 2,0 F, cauda 1,75 F, órbita 2,2 F (a prévia do menu usa 1,2 × a
+  órbita). Do avião de referência para cima (R ≥ 27 m, um 737) F é fixo em 27 m, ou seja, a distância não
+  muda e um avião maior **ocupa mais a tela**; só um avião muito grande (R > 36 m) afasta a câmera, com
+  F = 0,75 R, para caber no quadro. Abaixo da referência F = √(R · 27 m): um monomotor fica mais perto, mas
+  continua visivelmente menor que um jato. Distâncias proporcionais ao tamanho (a regra antiga, e os valores
+  que os pacotes declaravam) mostravam todos os aviões do mesmo tamanho: o KC-135 (39,9 m de envergadura)
+  saía 3 % *menor* que o 737 na prévia do menu. O teste `ExternalViewsDoNotNormaliseAircraftSize` garante
+  que um avião maior nunca aparece menor. Um pacote ainda pode declarar distâncias próprias. O zoom mínimo
+  escala com `R`. Sem `cockpitEye`, o olho fica a 8,4 % do comprimento atrás do nariz — só um paliativo:
+  todo pacote deve declarar o seu.
+- **`dimensions`**: envergadura (ponto mais largo, com winglets), comprimento e altura no solo publicados, em
+  metros, e a fonte. Ver a seção 10.
 - **`hud`** ausente: N1 por motor, empuxo total e fluxo de combustível total (o que um
   `propulsion.turbofan` publica). Itens cujas variáveis não existem são omitidos; um turbo-hélice
   declara p. ex. `{ "label": "TQ", "var": "engines.{n}.torque_pct", "format": "0", "unit": "%" }` e
@@ -440,3 +453,32 @@ solo é a de solo). `conditionVar` 0 EMBANDEIRAR, 1 CORTE, 2 RUN, 3 PARTIDA EM V
 turbofan). Pistão: `throttleVar`, `mixtureVar`, `propLeverVar`, `blowerVar`, `carbHeatVar`, `magnetoVar`,
 `starterVar`; saídas `bhp`, `map_inhg`, `bsfc`, `cht_c`, `equivalence_ratio`. Os motores implementam
 `IStartableEngine` (partida com motores ligados / cold and dark) e `ITrimmablePropulsion`.
+
+## 10. Escala: dimensões publicadas (`dimensions`)
+
+Todo pacote declara as dimensões publicadas do tipo, em metros, com a fonte:
+
+```jsonc
+"dimensions": { "span": 39.88, "length": 41.53, "height": 12.70,
+  "source": "USAF fact sheet KC-135 Stratotanker: 130 ft 10 in, 136 ft 3 in, 41 ft 8 in" }
+```
+
+- `span`: envergadura no ponto mais largo, com winglets e tanques de ponta; `length`: do nariz ao ponto mais à
+  ré (cone de cauda, boom, leme); `height`: altura **no solo**, com amortecedores e pneus na compressão estática,
+  como os fabricantes publicam. Valores fora de 0–200 m (0–50 m na altura) são erro de carga: pegam um modelo ou
+  um bloco escrito em centímetros.
+- `tests/WingSim.Tests/AircraftScaleTests.cs` mede o modelo **como ele é desenhado**: a pose de repouso do glb
+  pela mesma classe que o carregador usa (`GltfRestPose`: transformações dos nós, *skinning* de bind e todas as
+  instâncias de cada malha), levada aos eixos do corpo por `Frames.ModelToBody`, sem nenhuma escala no caminho.
+  Envergadura e comprimento têm de ficar a ±1 % dos publicados. A altura é medida com o avião apoiado no próprio
+  trem depois do assentamento da física, da carga padrão (mais baixo) ao peso vazio operacional (mais alto); a
+  altura publicada tem de cair nessa faixa, ±1 % (a ficha raramente diz o peso e o CG dela, e o trem cede
+  0,2–0,4 m entre os dois).
+- O mesmo arquivo confere a física contra o desenho: o contato do trem mais baixo (`contact` z − `modelCompression`)
+  a 3 cm das rodas desenhadas, a envergadura de referência aerodinâmica (`reference.span`) a ±1 % da publicada, o
+  CG e o olho do piloto dentro da fuselagem; e que as câmeras externas não normalizam o tamanho (seção 8).
+- Desvios conhecidos e explicados ficam numa lista no teste (`KnownDeviations`) e em
+  `docs/research/08-lacunas-e-backlog.md`; a dispensa expira sozinha: quando o modelo é corrigido, o teste falha
+  até a entrada ser removida.
+- Para ver: `--orbit -16,89.9,1500 --fov 4` dá uma vista de cima quase ortográfica com escala conhecida,
+  `px/m = altura da imagem / (2 · d · tan(fov/2))` no chão (`d` = distância da câmera ao chão).
