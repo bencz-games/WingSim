@@ -23,6 +23,7 @@ internal sealed class SettingsScreen
     private static readonly string[] QualityNames = ["Low", "Medium", "High", "Ultra"];
     private static readonly string[] PresetNames = ["Low", "Medium", "High", "Ultra", "Custom"];
     private static readonly string[] ShadowNames = ["Off", "Low", "Medium", "High"];
+    private static readonly string[] CityNames = ["Off", "Low", "Medium", "High", "Ultra"];
     private static readonly string[] WindowNames = ["Windowed", "Borderless", "Fullscreen"];
     private static readonly string[] ControlTabs = ["Keys & buttons", "Joystick axes"];
     private static readonly string[] SpeedNames = ["kt", "km/h", "mph"];
@@ -200,6 +201,13 @@ internal sealed class SettingsScreen
         if (_ui.Segmented(UiContext.Id("gfx.terrain"), Row(x, y, w, "Terrain detail", "Mesh density of the terrain (triangles per pixel)"), QualityNames, ref terrain))
         {
             g.TerrainDetail = (TerrainDetail)terrain;
+            tuned = true;
+        }
+        y += 60;
+        int city = (int)g.CityDetail;
+        if (_ui.Segmented(UiContext.Id("gfx.city"), Row(x, y, w, "City detail", "Reach of the 3D buildings' levels of detail, and their shadows"), CityNames, ref city))
+        {
+            g.CityDetail = (CityDetail)city;
             tuned = true;
         }
         y += 60;
