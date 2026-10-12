@@ -377,7 +377,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _utc = ColorCheckerScene.MorningUtcForElevation(_options.Date ?? DateTime.UtcNow.Date, _gameWorld.AirportReference.Latitude, _gameWorld.AirportReference.Longitude);
         _colorChecker = new ColorCheckerScene(GraphicsDevice);
         // Ground height from the physics ground provider: valid for the flat airfield and the globe alike.
-        var chartEcef = Wgs84.GeodeticToEcef(_gameWorld.Airports.TakeoffPosition(360)); // 300 m ahead of the aircraft
+        var chartEcef = Wgs84.GeodeticToEcef(_gameWorld.Airports.TakeoffPosition(AirportSession.LinedUpCg + 300)); // 300 m ahead of the lined-up aircraft
         var chart = _space.ToRender(chartEcef);
         double aboveGround = _gameWorld.Ground.Query(chartEcef).HeightAboveGround;
         _colorChecker.Centre = new Vec3d(chart.X, chart.Y - aboveGround, chart.Z);

@@ -200,14 +200,24 @@ public sealed class AirportSession : IDisposable
     public GeodeticPosition PlanToGeodetic(PlanPoint p, double height = 0) => StartAirport.Layout.PlanToGeodetic(p, height);
 
     /// <summary>
-    /// Lined up for take-off: <paramref name="along"/> metres down the runway from its end (a displaced
-    /// threshold's runway is available for the take-off run, so the aircraft lines up at the end).
+    /// A point <paramref name="along"/> metres down the start direction from the start of its take-off run (the runway
+    /// end: a displaced threshold's pavement is available for take-off). The default is a 737's CG lined up there.
     /// </summary>
-    public GeodeticPosition TakeoffPosition(double along = 60)
+    public GeodeticPosition TakeoffPosition(double along = LinedUpCg)
     {
         var (threshold, dir, displaced) = StartGeometry();
         return PlanToGeodetic(threshold + dir * (along - displaced));
     }
+
+    /// <summary>A 737 MAX 8's CG lined up (<see cref="RunwayLineUp"/>), metres from the start of the take-off run.</summary>
+    public const double LinedUpCg = 17.5;
+
+    /// <summary>
+    /// The CG of an aircraft lined up for a full-length take-off on the start direction (<see cref="RunwayLineUp"/>:
+    /// entered from the runway end with a 90° turn), from its wheelbase and its nose gear's distance ahead of the CG.
+    /// </summary>
+    public GeodeticPosition LineUpPosition(double wheelbase, double noseGearAheadOfCg) =>
+        PlanToGeodetic(RunwayLineUp.Position(StartAirport.Layout, StartRunway, StartReciprocal, wheelbase, noseGearAheadOfCg));
 
     /// <summary>Landing threshold (on the surface) of the start direction.</summary>
     public GeodeticPosition ThresholdPosition() => PlanToGeodetic(StartGeometry().Threshold);
