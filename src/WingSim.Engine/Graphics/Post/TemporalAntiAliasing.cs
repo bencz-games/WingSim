@@ -31,8 +31,9 @@ public sealed class TemporalAntiAliasing : IDisposable
     public const float VarianceGamma = 1.5f;
 
     /// <summary>
-    /// Variance box widening for still pixels (reprojection under ¼ pixel): sub-pixel features keep their
-    /// accumulated coverage instead of being clipped away in the jitter frames that miss them (flicker).
+    /// Variance box widening for still and slowly moving pixels (half of it at 1.5 px/frame, PostTemporal.fx):
+    /// sub-pixel features keep their accumulated coverage instead of being clipped away in the jitter frames that
+    /// miss them (flicker).
     /// </summary>
     public const float StillGammaScale = 4.5f;
 

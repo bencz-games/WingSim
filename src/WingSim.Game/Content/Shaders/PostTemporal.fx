@@ -15,6 +15,7 @@
 //    lamp lenses) from dominating; the feedback grows with the motion speed to limit resampling blur.
 // Outputs: COLOR0 = new history (tonemapped space, alpha = 1000 / depth), COLOR1 = resolved linear HDR.
 #include "Post.fxh"
+#include "Finite.fxh"
 
 texture Scene;
 sampler SceneSampler = sampler_state
@@ -243,13 +244,25 @@ ResolveOut PS_Resolve(PostVSOut i)
     // interpolation); one a sample landed on takes the full weight.
     currentWeight *= lerp(1.0, saturate(weightMax), JitterParams.w);
 
-    // Variance box. A pixel whose history reprojects to (almost) the same place is static geometry under a
-    // still camera: its reprojection is exact and the depth test below guards disocclusion, so the box is
-    // widened (ClipParams.w) and not cut to the neighbourhood's min/max. A sub-pixel feature (a runway seen
-    // edge-on kilometres away, a roof sliver) is missing from the 5-tap neighbourhood in some jitter frames;
-    // the tight box then clipped its accumulated coverage away and it blinked at the jitter rate.
-    float still = 1.0 - saturate(speed * 4.0);
+    // Variance box. A sub-pixel feature (a taxiway seen edge-on kilometres away, a roof line, a mast) is
+    // missing from the 5-tap neighbourhood in some jitter frames; a box cut to the neighbourhood clips its
+    // accumulated coverage away and it blinks at the jitter rate. Where the reprojection is exact (static
+    // geometry, verified by the depth test below) the box is therefore widened (ClipParams.w) and not cut to
+    // the neighbourhood's min/max, and the widening fades with the screen speed instead of switching off at
+    // ¼ pixel: during a take-off roll the distant airport moves a fraction of a pixel per frame while the near
+    // runway (and the aircraft's shadow on it: shading the reprojection cannot verify) moves several, so the
+    // far field keeps its history and the near field keeps the tight box. 1 / (1 + (v / 1.5 px)²): ½ at
+    // 1.5 px/frame, a tenth at 4.5.
+    float still = 1.0 / (1.0 + speed * speed * 0.444);
     float gamma = ClipParams.x * lerp(1.0, ClipParams.w, still);
+    // Far static geometry seen at rest: a sub-pixel feature at the same depth as its surroundings (a taxiway
+    // strip on the grass two kilometres away, its edge lines) is absent from the whole neighbourhood in the
+    // jitter frames that miss it, so the neighbourhood's spread is ~0 and any box around it erases the
+    // coverage the history accumulated. Beyond a few hundred metres nothing the reprojection cannot verify
+    // changes from one frame to the next (the aircraft's shadow and lights are near it), so there the box
+    // gets a floor of a quarter of the luminance, scaled by stillness.
+    float far = checkDepth ? saturate((depth - 150.0) / 350.0) : 0.0;
+    sigma = max(sigma, (0.1 * still * still * far) * abs(mean.x));
     float3 boxMin = lerp(max(lo, mean - gamma * sigma), mean - gamma * sigma, still);
     float3 boxMax = lerp(min(hi, mean + gamma * sigma), mean + gamma * sigma, still);
 
@@ -260,14 +273,28 @@ ResolveOut PS_Resolve(PostVSOut i)
     // (hill crest against the sky, roof edge against the terrain), and comparing with the closest surface
     // alone rejected the history every other frame, so static edges shimmered at full aliasing amplitude.
     float tolerance = ClipParams.z * expectedInverse + 1.0e-4;
+    // The history stores −1000/depth on pixels of moving objects (the aircraft), so their trail is told apart.
+    bool historyMoving = historyInverse < 0.0;
+    historyInverse = abs(historyInverse);
     bool disoccluded = checkDepth && (historyInverse > inverseHi + tolerance || historyInverse < inverseLo - tolerance);
+    // A thin static feature (a floodlight mast, a roof edge) nearer than everything sampled around the pixel
+    // this frame was simply missed by this frame's jitter: at under a pixel per frame the static world cannot
+    // uncover anything, and only a moving object leaves a trail to reject. Its history is kept unclipped and
+    // refreshed slowly; dropping it made masts blink at the jitter rate along their whole length.
+    bool missedThin = disoccluded && !historyMoving && speed < 1.0 && historyInverse > inverseHi;
     float3 clipped = YCoCgToRgb(ClipToBox(RgbToYCoCg(history), boxMin, boxMax));
     // Select rather than lerp to 1: a reset must not let NaN/Inf from stale memory through.
-    float3 result = BlendParams.w < 0.5 || offScreen || disoccluded ? filtered : lerp(clipped, filtered, currentWeight);
+    float3 result = BlendParams.w < 0.5 || offScreen ? filtered
+                  : missedThin ? lerp(history, filtered, currentWeight * 0.5)
+                  : disoccluded ? filtered : lerp(clipped, filtered, currentWeight);
 
     ResolveOut o;
-    o.History = float4(result, InverseDepthScale / max(depth, 0.1));
-    o.Resolved = float4(Expand(result), 1.0);
+    bool moving = motion.x < NoMotionThreshold;
+    // Tonemapped space: colour in [0, 1); alpha ±1000/depth.
+    float4 history = Finite(float4(result, (moving ? -InverseDepthScale : InverseDepthScale) / max(depth, 0.1)),
+                            float4(0.0, 0.0, 0.0, -1.0e4), float4(0.999, 0.999, 0.999, 1.0e4));
+    o.History = history;
+    o.Resolved = float4(Expand(history.rgb), 1.0);
     return o;
 }
 

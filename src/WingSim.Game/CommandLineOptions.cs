@@ -149,7 +149,7 @@ public sealed class CommandLineOptions
     /// <summary><c>--aa taa|smaa|fxaa|off</c> (F3 cycles at run time).</summary>
     public AntiAliasingMode AntiAliasing { get; private set; } = AntiAliasingMode.Taa;
 
-    /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–2 (above 1 = supersampling).</summary>
+    /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–4 (above 1 = supersampling; 4 for reference captures).</summary>
     public float RenderScale { get; private set; } = 1f;
 
     /// <summary>
@@ -379,8 +379,8 @@ public sealed class CommandLineOptions
                 case "--aa": o.AntiAliasing = AntiAliasingModes.Parse(Next()); break;
                 case "--render-scale":
                     float scale = float.Parse(Next(), CultureInfo.InvariantCulture);
-                    if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxRenderScale))
-                        throw new ArgumentException($"--render-scale must be within {PostSettings.MinRenderScale}–{PostSettings.MaxRenderScale}, got {scale}.");
+                    if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxReferenceRenderScale))
+                        throw new ArgumentException($"--render-scale must be within {PostSettings.MinRenderScale}–{PostSettings.MaxReferenceRenderScale}, got {scale}.");
                     o.RenderScale = scale;
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
