@@ -919,6 +919,15 @@ Um texel de imagem ampliado na tela é borrão, nunca primeiro plano:
   calibrada da W1 na mesma vista dá Y 0,117, G/R 1,50, G/B 3,23. (O "0,15–0,2" citado para grama é o albedo de
   onda curta, puxado pelo infravermelho; no visível a folhagem tem Y ≈ 0,11–0,13, ColorChecker "foliage".)
   Capturas: `docs/screenshots/w2-sbgr-grass-before.png`, `w2-sbgr-grass-after.png`.
+- **De longe o aeródromo é o próprio satélite** (outubro de 2026, depois do "adesivo colado": de longe a grama
+  aparada saía um tapete verde liso e saturado, cortado seco na borda): o material de grama aparada só vale para
+  pixels < 1 m (some até 2 m); além disso fica a imagem Sentinel-2, com os padrões de corte, manchas secas e
+  verdes e drenagens reais. A menos de ~30 m do pavimento, onde os pixels de 10 m misturam concreto, a imagem
+  mantém só o brilho (0,7–1,4 × o da grama aparada) sobre a cromaticidade da grama. A borda do terreno do
+  aeródromo é esfumada em ~80 m. Medido em SBGR a 2500 ft, 1–3 km (`--tonemap measurement`): dentro antes
+  Y 0,080, G/R 1,37, desvio de Y 0,005 (liso e saturado); dentro depois Y 0,085–0,094, G/R 1,10–1,12, desvio
+  0,020–0,032; fora Y 0,073–0,080, G/R 0,99–1,15, desvio 0,012–0,028 — dentro da variação natural. Captura:
+  `docs/screenshots/w2-sbgr-airfield-after.jpg`.
 - O shader com camadas passou para `TerrainLayeredPS.fxh`, compilado duas vezes: as vistas de depuração têm
   uma técnica própria (`GlobeTerrainLayeredDebug`), porque não cabem mais nos registradores do ps_3_0 ao lado
   do material completo.
