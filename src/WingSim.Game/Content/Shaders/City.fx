@@ -101,9 +101,11 @@ float3 SrgbToLinearCity(float3 c)
     return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
-// Street lighting is mostly high-pressure sodium with some LED: the mean of W2's ground lamp mix (TerrainLayeredPS:
-// lerp of (1.30, 0.93, 0.48) and (1, 1, 0.97) by ~0.2), unit luminance, so the lit lower facades read warm.
-static const float3 StreetLamp = float3(1.24, 0.944, 0.578);
+// Street lighting: the mean of W2's ground lamp mix (TerrainLayeredPS: high-pressure sodium (2.40, 0.68, 0.02) and
+// 4000 K LED (1.414, 0.924, 0.533), about a third LED), unit luminance, xy (0.47, 0.40) on the Planckian locus; the
+// same colour as the skyglow and the city light under the clouds (WingSimGame.Skyglow). The older mean of W2's
+// first palette, (1.24, 0.944, 0.578), was a 4400 K white and kept the Paulista facades khaki (4800 K over the frame).
+static const float3 StreetLamp = float3(2.071, 0.761, 0.191);
 
 float Hash12(float2 p)
 {
@@ -170,11 +172,14 @@ FacadeSample EvaluateFacade(float2 uv, float2 footprint, float3 wall, float styl
     // (2 700–3 000 K), 13 % neutral (4 000 K), 12 % cool-white LED; seen through curtains and blinds at half the luminance
     // of an office window. Offices, shops and the rest: 3 500–4 000 K, 20 % at 5 000 K.
     bool home = occupancy < 0.5 && ground < 0.5;
-    float3 warm = home ? lerp(float3(1.508, 0.905, 0.452), float3(1.406, 0.928, 0.520), saturate(h2 / 0.75))
-                       : lerp(float3(1.285, 0.951, 0.643), float3(1.183, 0.970, 0.757), saturate(h2 / 0.8));
-    warm = home && h2 > 0.75 ? float3(1.183, 0.970, 0.757) : warm;
+    // (Blackbody at unit luminance, CIE 1931 2°: 2700 K (1.914, 0.810, 0.191), 3000 K (1.755, 0.849, 0.271), 3500 K
+    // (1.553, 0.896, 0.405), 4000 K (1.406, 0.926, 0.533), 5000 K (1.209, 0.962, 0.762). The earlier triples sat about
+    // 1000 K cooler than their labels: the Paulista towers read 4900 K and the night city khaki.)
+    float3 warm = home ? lerp(float3(1.914, 0.810, 0.191), float3(1.755, 0.849, 0.271), saturate(h2 / 0.75))
+                       : lerp(float3(1.553, 0.896, 0.405), float3(1.406, 0.926, 0.533), saturate(h2 / 0.8));
+    warm = home && h2 > 0.75 ? float3(1.406, 0.926, 0.533) : warm;
     warm = home && h2 > 0.88 ? float3(0.981, 1.002, 1.033) : warm;
-    warm = !home && h2 > 0.8 ? float3(1.103, 0.981, 0.882) : warm;
+    warm = !home && h2 > 0.8 ? float3(1.209, 0.962, 0.762) : warm;
     warm *= home ? 0.5 : 1.0;
     float blinds = lerp(0.03, 0.12, lerp(0.35, h2, resolved));                     // dark interior … pale blinds
 
