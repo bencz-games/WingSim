@@ -61,7 +61,7 @@ public sealed class CityFootprintTests
     {
         var points = new List<Vector3d>();
         var triangles = new List<(int, int, int)>();
-        var part = level < 2 ? mesh.Detail! : mesh.Far;
+        var part = mesh.Parts[level]!;
         for (int cell = 0; cell < CityMeshBuilder.CellCount; cell++)
         {
             var (start, count) = mesh.Ranges[level * CityMeshBuilder.CellCount + cell];
@@ -73,7 +73,7 @@ public sealed class CityFootprintTests
                 int s = points.Count;
                 foreach (int i in (ReadOnlySpan<int>)[a, b, c])
                 {
-                    var p = part.Vertices[i].Position;
+                    var p = mesh.Position(part.Vertices[i]);
                     points.Add(new Vector3d(p.X, p.Y, p.Z));
                 }
                 triangles.Add((s, s + 1, s + 2));
@@ -149,24 +149,24 @@ public sealed class CityFootprintTests
         var mesh = CityMeshBuilder.Build(tile, new CityFixtures.FlatGround(30));
         var (start, count) = Enumerable.Range(0, CityMeshBuilder.CellCount).Select(c => mesh.Ranges[c]).First(r => r.Triangles > 0);
         var centroid = FootprintGeometry.Centroid(outer);
-        var part = mesh.Detail!;
+        var part = mesh.Parts[0]!;
         int walls = 0;
         float lowest = float.MaxValue;
         for (int t = 0; t < count; t++)
         {
             var v = part.Vertices[part.Indices[start + 3 * t]];
-            lowest = Math.Min(lowest, v.Position.Y);
+            lowest = Math.Min(lowest, mesh.Position(v).Y);
             if (v.Normal.A != (byte)CitySurface.Wall)
                 continue;
             walls++;
             var n = new Vector3d((v.Normal.R - 127.5) / 127.5, (v.Normal.G - 127.5) / 127.5, (v.Normal.B - 127.5) / 127.5);
             // From the footprint's centroid towards the wall's first vertex, in plan (east, north = −z): the normal points away.
-            var p = new PlanPoint(v.Position.X, -v.Position.Z);
+            var p = new PlanPoint(mesh.Position(v).X, -mesh.Position(v).Z);
             var outward = p - centroid;
             // An L is not convex: test the wall's own winding against the normal instead where the centroid misleads.
-            var a = part.Vertices[part.Indices[start + 3 * t]].Position;
-            var b = part.Vertices[part.Indices[start + 3 * t + 1]].Position;
-            var c = part.Vertices[part.Indices[start + 3 * t + 2]].Position;
+            var a = mesh.Position(part.Vertices[part.Indices[start + 3 * t]]);
+            var b = mesh.Position(part.Vertices[part.Indices[start + 3 * t + 1]]);
+            var c = mesh.Position(part.Vertices[part.Indices[start + 3 * t + 2]]);
             var face = Microsoft.Xna.Framework.Vector3.Cross(b - a, c - a);
             Assert.True(face.X * n.X + face.Y * n.Y + face.Z * n.Z > 0, "wall triangle wound against its normal");
             _ = outward;
@@ -458,6 +458,26 @@ public sealed class CityTileFormatTests
     }
 
     [Fact]
+    public void LandmarkModelsReplaceTheirNode()
+    {
+        var models = LandmarkModels.Load(Path.Combine(AppContext.BaseDirectory, "data", "world", "landmarks.json"));
+        var cristo = Assert.Single(models, m => m.NodeId == 4919986733);
+        Assert.Equal(38, cristo.Boxes.Max(b => b.Top), 3);
+        Assert.Equal(28, cristo.Boxes.Max(b => b.Width), 3);
+        var extract = new OsmCityExtract();
+        extract.Points.Add(new OsmPointFeature(4919986733, -22.951917, -43.210459, new() { ["man_made"] = "monument" }));
+        var report = new CityBakeReport();
+        var buildings = CityBaker.Buildings(extract, report, models: models);
+        Assert.Equal(cristo.Boxes.Count, buildings.Count);
+        Assert.All(buildings, b => Assert.Equal(BuildingTraits.HeightTagged | BuildingTraits.Landmark | BuildingTraits.Part | BuildingTraits.WallColourTagged
+            | BuildingTraits.RoofColourTagged, b.Record.Flags));
+        // The arms span east–west of a statue facing east: 28 m along the meridian.
+        var arms = buildings.Single(b => b.Record.MinHeight == 29);
+        double span = (arms.Rings[0].Max(p => p.Lat) - arms.Rings[0].Min(p => p.Lat)) * TileId.MetresPerDegree;
+        Assert.InRange(span, 27.5, 28.5);
+    }
+
+    [Fact]
     public void PbfRingAssemblyChainsSplitWays()
     {
         long[][] ways = [[1, 2, 3], [5, 4, 3], [5, 6, 1]];
@@ -477,9 +497,9 @@ public sealed class CityLodTests
     {
         var r = CityLodRanges.For(CityDetail.High);
         Assert.Equal(1, r.Levels(0, 100));
-        Assert.Equal(3, r.Levels(1_550, 1_600));   // inside the near → mid fade band
-        Assert.Equal(2, r.Levels(3_000, 3_100));
-        Assert.Equal(6, r.Levels(5_200, 5_300));   // mid → far
+        Assert.Equal(3, r.Levels(1_250, 1_300));   // inside the near → mid fade band
+        Assert.Equal(2, r.Levels(2_500, 2_600));
+        Assert.Equal(6, r.Levels(4_200, 4_300));   // mid → far
         Assert.Equal(4, r.Levels(10_000, 10_100));
         Assert.Equal(0, r.Levels(20_000, 20_100));
         Assert.Equal(0, CityLodRanges.For(CityDetail.Off).Levels(0, 10));
@@ -528,12 +548,13 @@ public sealed class CityLodTests
         Assert.True(near >= mid && mid > far, $"{near} / {mid} / {far}");
         // Far: the six houses become one or two merged boxes, the tower stays (≤ 3 boxes of 10 triangles).
         Assert.InRange(far, 10, 30);
-        float top = mesh.Detail!.Vertices.Max(v => v.Position.Y);
+        float top = mesh.Parts[0]!.Vertices.Max(v => mesh.Position(v).Y);
         Assert.InRange(top, 119, 121);
-        Assert.InRange(mesh.Far.Vertices.Max(v => v.Position.Y), 119, 121);
-        // Without the detail part only the far level is built.
-        var farOnly = CityMeshBuilder.Build(CityBaker.Build(CityFixtures.Tile, list, []), new CityFixtures.FlatGround(0), detail: false);
-        Assert.Null(farOnly.Detail);
+        Assert.InRange(mesh.Parts[2]!.Vertices.Max(v => mesh.Position(v).Y), 119, 121);
+        // Only the levels asked for are built (the far level always).
+        var farOnly = CityMeshBuilder.Build(CityBaker.Build(CityFixtures.Tile, list, []), new CityFixtures.FlatGround(0), levels: 0);
+        Assert.Null(farOnly.Parts[0]);
+        Assert.Null(farOnly.Parts[1]);
         Assert.Equal(far, farOnly.Triangles(2));
     }
 
@@ -610,7 +631,7 @@ public sealed class CityStreamingTests
     [Fact]
     public void NightWindowOccupancyFollowsTheDay()
     {
-        Assert.True(NightWindows.LitShare(0, 20.5) > 0.5);
+        Assert.InRange(NightWindows.LitShare(0, 20.5), 0.3, 0.45);
         Assert.True(NightWindows.LitShare(0, 3) < 0.08);
         Assert.True(NightWindows.LitShare(1, 10) > 0.6);
         Assert.True(NightWindows.LitShare(1, 2) < 0.1);

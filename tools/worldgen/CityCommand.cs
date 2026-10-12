@@ -23,10 +23,13 @@ public static partial class Program
         var buildings = new List<BakedBuilding>();
         var bridges = new List<(CityBridge, (double, double)[])>();
         var roads = new List<OsmLineFeature>();
+        var models = LandmarkModels.Load(o.Landmarks ?? Path.Combine(AppContext.BaseDirectory, "data", "world", "landmarks.json"));
+        if (models.Count > 0)
+            Console.WriteLine($"Landmark models: {models.Count}");
         foreach (var pbf in o.Pbf)
         {
             var extract = CityExtractor.Extract(pbf, region.S, region.W, region.N, region.E, o.Threads, Console.WriteLine);
-            buildings.AddRange(CityBaker.Buildings(extract, report, Console.WriteLine));
+            buildings.AddRange(CityBaker.Buildings(extract, report, Console.WriteLine, models));
             bridges.AddRange(CityBaker.Bridges(extract, report));
             roads.AddRange(extract.Roads);
         }

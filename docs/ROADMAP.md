@@ -45,7 +45,8 @@
 5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md). Relevo global feito (W1, §6): Copernicus
    GLO-30/90 + ETOPO 2022 + EGM2008, `tools/worldgen`, streaming, CDLOD, física = render. Faltam
    aeroportos reais (W3), sombra do relevo e o orçamento de GPU. Imagem Sentinel-2, uso do solo WorldCover, água
-   com ondas e luzes noturnas (W2, §8) por regiões assadas; falta a cobertura global dos níveis grossos.
+   com ondas e luzes noturnas (W2, §8) por regiões assadas; falta a cobertura global dos níveis grossos. Cidades
+   em 3D do OSM (CITY, §9): Rio e São Paulo assados; falta assar sob demanda e baixar o custo do pior caso.
 6. **Cockpit:** PFD/ND/EICAS como texturas renderizadas (render targets), MCP/autopiloto, FMC básico,
    sistemas (hidráulico A/B, elétrico, pneumático, combustível com crossfeed).
 7. **Input:** perfis por joystick/yoke/pedais e force feedback (bindings, curvas e o editor já existem: menu Configurações → Controles).

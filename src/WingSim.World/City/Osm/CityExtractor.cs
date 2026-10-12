@@ -228,7 +228,7 @@ public static class CityExtractor
             string value = block.Strings[block.NodeTags[t + 1]];
             if (key == "natural" && value is "peak" or "volcano" or "saddle")
                 return true;
-            if (key == "man_made" && value is "statue" or "tower" or "mast" or "chimney" or "communications_tower" or "lighthouse" or "obelisk")
+            if (key == "man_made" && value is "statue" or "monument" or "tower" or "mast" or "chimney" or "communications_tower" or "lighthouse" or "obelisk")
                 return true;
             if (key == "historic" && value is "monument" or "memorial")
                 return true;

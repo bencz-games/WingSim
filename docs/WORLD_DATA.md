@@ -876,3 +876,174 @@ Memória: imagem BC1 1024² com mips = 0,7 MB, superfície 512² RGBA8 = 1,4 MB;
   Earthdata e um leitor HDF5.
 - **Uploads de streaming:** cada tile de imagem/superfície ainda faz um `SetData` por nível de mip (um
   `glFinish` cada) quando chega.
+
+## 9. Cidades em 3D (workstream CITY)
+
+Prédios e pontes do OpenStreetMap no mundo inteiro, assados offline em tiles do mesmo quadtree e transmitidos em
+streaming; validado no Rio de Janeiro e em São Paulo. Nada disso vai para o repositório: os tiles ficam em
+`<data>/city/13/X/Y.wsc`, ao lado do relevo e das camadas.
+
+### 9.1 Dados e licenças
+
+| Dado | Origem | Licença | Tamanho medido |
+|---|---|---|---|
+| Prédios, `building:part`, ruas, ferrovias, pontes, nós de monumentos | extratos `.osm.pbf` regionais: Geofabrik ou **openstreetmap.fr** (mesmos dados; o Geofabrik baixava a ~40 KB/s daqui, o openstreetmap.fr a ~0,5 MB/s) | ODbL, "© OpenStreetMap contributors" (os tiles são base derivada, ficam com a ODbL e não são redistribuídos) | estado do RJ 92 MB, estado de SP 382 MB (`sources/osm-extracts/`) |
+| Uso do solo para o preenchimento procedural | camada de superfície da W2 (ESA WorldCover, CC-BY 4.0) | — | já em disco |
+| Modelos de marcos mapeados só como nó | `data/world/landmarks.json` (caixas com dimensões publicadas, cada entrada com fonte) | dados do projeto | 1 entrada (Cristo Redentor) |
+
+O Overpass não é usado para cidades (a W3 continua usando por aeroporto): um extrato regional é um download só e
+não sobrecarrega servidores públicos. Leitor PBF próprio (`World/City/Osm/OsmPbfReader.cs`: blobs zlib, nós densos,
+ways, relações; ~400 linhas, sem dependência), em três passadas paralelas (relações → nós da caixa → ways).
+
+### 9.2 Bake (`worldgen city`)
+
+```bash
+dotnet run --project tools/worldgen -c Release -- city --region -23.08,-43.52,-22.74,-43.02 --pbf rio-de-janeiro-latest.osm.pbf
+dotnet run --project tools/worldgen -c Release -- city --region -23.75,-46.85,-23.40,-46.35 --pbf sao-paulo-latest.osm.pbf
+dotnet run --project tools/worldgen -- city-info --region S,W,N,E          # contagens e tamanhos
+dotnet run --project tools/worldgen -- osm-find --pbf X.osm.pbf --name "Cristo"   # marcação de marcos
+dotnet run --project tools/worldgen -- osm-points --region S,W,N,E --pbf X.osm.pbf --out picos.csv  # picos (W2: correção do DEM)
+```
+
+- **Geometria:** ways fechados e multipolígonos (`type=multipolygon`, anéis encadeados pelos nós de ponta, buracos
+  atribuídos ao anel externo que os contém). Um `building:part` substitui o contorno que o contém (Simple 3D
+  Buildings). Footprints < 6 m² ou com nó fora da caixa (+0,01°) caem. Cada prédio vai para o tile do seu centroide
+  (não é recortado).
+- **Classe** (`BuildingTags.Classify`): casa, apartamentos, comercial, industrial, religioso, cívico, garagem,
+  estádio, torre; `building=yes` olha `amenity`/`shop`/`office`.
+- **Alturas** (`BuildingHeights`, testadas): `height` (com `m`, `ft`, vírgula decimal) é o topo com o telhado;
+  senão `building:levels` × altura de pavimento da classe (3,0 m residencial, 3,8 comercial, 4,0 cívico, 6,0
+  industrial/religioso; CTBUH) + 0,6 m de platibanda ou o telhado; `min_height`/`building:min_level` levantam a base.
+  Sem nada marcado: **estatística regional** dos prédios marcados do mesmo grupo de classe e faixa de área (< 60,
+  60–150, 150–400, 400–1 000, 1 000–3 000, > 3 000 m²) nos 3 × 3 tiles em volta (~7 km), com ≥ 12 amostras, senão a
+  célula de nível 11 (~10 km), senão a região inteira; cada prédio sorteia, de forma determinística pelo id, um
+  quantil entre 25 % e 75 % (uma rua de prédios sem tag varia como as marcadas vizinhas). Sem estatística: padrões
+  por classe e área (casa 1–2 pavimentos; `yes` de 1 a 4 pela área).
+- **Telhados:** `roof:shape` (duas águas, quatro águas, piramidal, uma água, cúpula; os demais no mais próximo). Sem
+  tag: casas e prédios baixos quase retangulares (≥ 85 % da caixa orientada) ganham telhado cerâmico (quatro águas
+  60 %, duas águas 40 %; metade dos `yes` pequenos fica com laje); altura do telhado a 25° sobre meia largura da caixa
+  orientada mínima, salvo `roof:height`/`roof:levels`.
+- **Cores e material:** `building:colour`, `roof:colour`, `building:material`; senão por classe e sorteio (fachada
+  de vidro em ~55 % das torres comerciais > 40 m, metal em galpões).
+- **Marcos:** nós `man_made=statue|tower|mast|…` com `height` viram prismas finos; nós listados em
+  `data/world/landmarks.json` viram o modelo de caixas do arquivo. O Cristo Redentor é só um nó (`man_made=monument`,
+  sem altura) no OSM: o arquivo dá estátua de 30 m sobre pedestal de 8 m, envergadura de 28 m, revestimento claro de
+  pedra-sabão, de frente para o leste (braço direito para a Zona Sul [est]). O Maracanã é um multipolígono
+  `building=stadium` sem altura: 5 pavimentos de 6 m pela regra de estádio grande (30 m; real ≈ 32 m).
+- **Pontes:** highways e ferrovias com `bridge=*` (≠ `no`): linha central, largura (`width`, senão faixas × 3,5 m +
+  1,5, senão o padrão da classe), `layer`, e se cada ponta continua em outro way de ponte (a Rio–Niterói tem dezenas
+  de ways).
+- **Preenchimento procedural** (`CityInfill`, marcado `Synthetic`, id 0): onde o WorldCover diz construído, o OSM tem
+  as ruas e a cobertura mapeada em 120 m é < 4 %, lotes ao longo de cada rua local (testada 8–14 m, recuo 1–4 m,
+  profundidade 10–22 m) que só ficam se cantos, meios das arestas e centro estiverem em terra construída, seca, fora
+  das ruas (largura da classe + 1 m) e de prédios mapeados (+2 m); 1–4 pavimentos (45/40/12/3 %), metade com laje.
+  Sem ruas no OSM, nada é inventado.
+- **Formato `.wsc`:** cabeçalho de 40 bytes + Brotli de varints; pontos em ponto fixo 1e-7° com delta zigzag, alturas
+  em decímetros, cores sRGB (`CityTileCodec`, ida e volta testada).
+
+Medido (máquina compartilhada, carga ~70 em 16 núcleos):
+
+| Região | Prédios OSM | dos quais com `height` / `levels` / estimados | Partes | Preenchimento | Pontes | Tiles | Disco | Bake |
+|---|---|---|---|---|---|---|---|---|
+| Rio (W2: −23,08…−22,74; −43,52…−43,02) | 181 068 | 94 376 / 4 685 / 82 007 | 10 000 (7 130 contornos substituídos) | 236 389 | 2 463 | 275 | 6,9 MB | 2,5 min |
+| São Paulo (−23,75…−23,40; −46,85…−46,35) | 2 112 559 | 2 001 953 / 11 824 / 98 782 | 2 238 | 330 354 | 2 864 | 397 | 59 MB | 15 min |
+
+São Paulo tem a importação de edificações da prefeitura (alturas em quase tudo); no Rio, metade das alturas vem da
+regra regional. A Zona Norte e a Baixada têm ruas mapeadas e poucos prédios: é onde está quase todo o preenchimento.
+
+### 9.3 Runtime
+
+- **World** (`World/City`): `CityTileCache` (decodificação numa thread, LRU de 192 MB, pedidos por prioridade que
+  caducam, leitura sem lock) e `CityObstacles.Tallest(lat, lon, raio)`: o prédio de topo mais alto (elipsoidal, pelo
+  tile de relevo mais fino residente) numa área, para rádio-altímetro e alerta de terreno — sem colisão nesta rodada
+  (teste: sem alocação).
+- **Malhas** (`Engine/Graphics/City/CityMeshBuilder`, numa thread, só depois que o tile de relevo de nível 11 sob o
+  tile da cidade está residente): três níveis, cada um em 4 × 4 células do tile.
+  - *Perto:* prisma do footprint (contorno simplificado a 0,25 m, buracos inclusive), paredes com normal para fora;
+    a base desce até 0,5 m abaixo do ponto mais baixo do relevo sob o contorno (nunca flutua numa encosta) e o topo
+    fica `height` acima da média do chão; telhados inclinados na caixa orientada (beiral de 0,3 m nas casas) ou,
+    em footprints convexos, piramidal/cúpula; senão laje triangulada (teste: nenhum triângulo fora do footprint ou
+    dentro de um buraco, área igual); pontes com tabuleiro, guarda-corpo e pilares a cada 45 m onde o tabuleiro
+    fica > 2 m acima do chão.
+  - *Médio:* um prisma por prédio (caixa orientada abaixo de 600 m², contorno a 3 m acima), laje no meio do telhado.
+  - *Longe:* prédios baixos fundidos por célula de 50 m (quadrado da área construída na altura média ponderada); os
+    mais altos que 60 m, os maiores que 4 000 m² e os marcos ficam como caixas próprias; só pontes > 400 m.
+  - Tabuleiro: chão + vão livre (20 m sobre água para rodovias principais, 8 m para as demais, 6 m sobre terra),
+    máximo móvel de ±60 m (nível sobre vales estreitos), média de ±60 m; pontas que não continuam em outra ponte
+    descem até a rua em até 300 m (≤ ~5 % de rampa; teste).
+  - Vértice de 24 bytes (posição e uv de fachada em 1/8 m, 16 bits; normal, albedo + estilo, dados do prédio em
+    bytes).
+- **Streaming** (`CityRenderer`): todo tile no alcance tem o nível longe; o médio só até o alcance dele (+700 m), o
+  perto só em volta da câmera. Enquanto um nível falta, o seguinte o substitui com a faixa de fade do que falta.
+  Upload de 2 MB/quadro em blocos; acima do orçamento de GPU (320 MB) saem o perto, depois o médio dos tiles que já
+  não os querem, depois tiles inteiros. Reconstrução quando o relevo sob o tile muda (aplainamento de aeroporto).
+- **Níveis de detalhe** (`CityLodRanges`, na vista de referência 1600 × 900, 55°; escala com o ângulo do pixel):
+
+| `CityDetail` (preset) | Perto até | Médio até | Longe até | Sombras |
+|---|---|---|---|---|
+| Low | 600 m | 2 km | 7 km | não |
+| Medium | 900 m | 3 km | 11 km | não |
+| High (padrão) | 1,2 km | 4 km | 15 km | sim |
+| Ultra | 2 km | 6 km | 22 km | sim |
+
+  Transição de 15 % por dither com o ruído de gradiente intercalado (o TAA resolve; teste: a soma dos níveis é 1 em
+  toda profundidade). `--city off|low|medium|high|ultra` e o menu Configurações → Gráficos ("City detail").
+- **Prédios de aeroporto:** os da W3 (terminais, hangares, com materiais próprios) ganham — um prédio da cidade cujo
+  centroide cai dentro de um prédio de aeroporto carregado é pulado (`CityAirportExclusion`).
+
+### 9.4 Sombreamento (`City.fx`)
+
+- `ShadeSurface` até 500 m (sombras do foco e das cascatas de vista, IBL, GTAO, luzes locais); além, um caminho
+  distante com a sombra das cascatas de vista e a de nuvem, irradiância SH e especular pré-filtrado só no vidro.
+  O pré-passe de profundidade rejeita fragmentos escondidos como no terreno (sem early-z com log-depth).
+- **Fachadas procedurais:** grade de janelas por estilo (pontuada, apartamento, faixa contínua de escritório,
+  pele de vidro, galpão, casa, alta/estreita, cega) e vitrines no térreo dos comerciais; a grade é filtrada pela
+  pegada do pixel (integral exata do trem de pulsos) e converge para a média de albedo à distância, sem cintilar.
+  Vidro = dielétrico liso escuro que reflete o céu; paredes e telhados ásperos (0,85–0,92: um telhado visto de lado
+  não espelha o horizonte), albedos dentro das faixas medidas (`CityPalette`: reboco 0,4–0,75, concreto 0,25–0,4,
+  cerâmica 0,2–0,35, membrana branca 0,6–0,75, asfalto ~0,1), com manchas de ±12–16 % nos telhados.
+- **Noite:** janela acesa a 25 cd/m² (o valor das fachadas de aeroporto da W3), 2 700–4 000 K e algumas LED frias;
+  fração acesa pela hora local e classe (`NightWindows`, teste): residencial ~38 % às 20–21 h, 4–5 % de madrugada;
+  escritórios 60–65 % em expediente, 12–18 % à noite, piso de ~6 %. Fachadas recebem a luz das ruas: ρL/2 da
+  luminância média do chão da W2 (`NightLightField`), 30 % dela num quarteirão, até 3× perto do poste.
+- **Sombras:** as células perto e médio dentro da distância de sombra (1,5 km) desenham nas cascatas de vista,
+  inclusive fora da vista; o jogo liga as cascatas de vista só quando há prédios para projetar.
+
+### 9.5 Custo medido (GTX 1050 Ti, 1600 × 900, High, TAA, `--gpu-timing`; GPU compartilhada com outras frentes)
+
+| Cena | City (sombreado) | Pré-passe | Sombras (casters) | Quadro |
+|---|---|---|---|---|
+| SBGR 10L, câmera de perseguição (vista de referência) | 0,29 ms | 0,17 ms | 0,03 ms | 17,3–18,1 ms (cidade off: 16,3–16,7; 2 execuções cada) |
+| SBRJ 20L para o Pão de Açúcar | 0,26 ms | 0,14 ms | 0,06 ms | 15,5 ms |
+| Copacabana a 350 ft, órbita | 1,8 ms | 0,47 ms | 0,11 ms | — |
+| Paulista a 1 300 ft (pior caso: 1,15 M triângulos) | 3,75 ms | 1,0 ms | 0,58 ms | 18,6 ms |
+
+O acréscimo no quadro da vista de referência é +0,9 ± 0,4 ms: os passes da cidade (~0,5 ms) mais as cascatas de
+vista agora ligadas (cada pixel iluminado as consulta). Low (sem sombras): +0,4–0,6 ms. Memória de GPU: SBGR 107 MB,
+Rio 64–120 MB, Paulista 348 MB (perto 94 MB em 6 tiles, médio 133 MB em 20, longe 120 MB em 128). Thread principal:
+seleção e passes sem alocação (0 B por quadro, medido no jogo e em teste).
+
+### 9.6 Capturas (`docs/screenshots/city-*.jpg`)
+
+Rio: decolagem da SBRJ 20L para o Pão de Açúcar (`city-rio-sbrj-20l-sugarloaf`), Copacabana do mar e de perto, com a
+visibilidade do sol mostrando as sombras dos prédios, Centro com a SBRJ, a Ponte Rio–Niterói com pilares, o Cristo
+no Corcovado; noite em Copacabana (`--exposure 1.5`). São Paulo: Paulista de dia e à noite (`--exposure 2`).
+
+### 9.7 Lacunas conhecidas
+
+- **Exposição noturna:** a medição automática fica em EV100 ≈ −4 sobre a cidade (céu e telhados escuros dominam a
+  média); a exposição fotográfica de referência é ≈ +2. Repassado ao RQ com as cenas de teste (Paulista, Copacabana).
+- **Luzes de rua da W2** formavam um reticulado sobre os morros florestados (pixel Black Marble atravessando a
+  borda da cidade); a W2 corrigiu e vai trocar pelas ruas do OSM (este leitor PBF) — os tiles de superfície do Rio
+  precisam ser refeitos.
+- **Imagem sob os prédios:** o telhado borrado do Sentinel-2 ainda aparece em volta das paredes; a W2 oferece uma
+  máscara de footprints no shader do terreno, a ligar se as capturas mostrarem o halo.
+- **Paulista e o orçamento:** o pior caso (horizonte de torres a 400 m de altura) custa ~5,3 ms de cidade em High.
+  Próximos passos: vértices compartilhados com normal por derivada no nível médio (−60 % de memória), índices de
+  16 bits por célula, impostores de fachada no nível longe.
+- **Telhados:** só formas sobre a caixa orientada ou footprints convexos; sem esqueleto reto para telhados
+  inclinados em plantas em L. Sem caixas d'água, antenas, equipamentos de cobertura.
+- **Pontes:** perfil genérico (sem o vão de navegação de 72 m da Rio–Niterói); sem estais nem arcos. Ruas e
+  calçadas em 3D não existem (o chão é a imagem).
+- **Marcos:** só o que tem geometria ou um modelo em `landmarks.json`; a frente do Cristo é estimada.
+- **Cobertura:** só as regiões assadas; um modo sob demanda (baixar o extrato do país e assar perto do avião) falta.

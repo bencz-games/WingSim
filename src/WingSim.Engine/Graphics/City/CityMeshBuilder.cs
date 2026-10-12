@@ -17,36 +17,40 @@ public interface ICityGround
 /// <summary>Bounding sphere of one cell of a tile's mesh (tile frame), and its tallest top above the tile frame origin.</summary>
 public readonly record struct CityCellBounds(Vector3 Centre, float Radius, bool Empty);
 
-/// <summary>Vertices and indices of some levels of a tile's mesh (one vertex and index buffer on the GPU).</summary>
+/// <summary>Vertices and indices of one level of a tile's mesh (one vertex and index buffer on the GPU).</summary>
 public sealed record CityMeshPart(CityVertex[] Vertices, int[] Indices)
 {
     public long Bytes => (long)Vertices.Length * CityVertex.SizeInBytes + 4L * Indices.Length;
 }
 
 /// <summary>
-/// A city tile's mesh, ready for upload: the three levels of detail, each split
-/// into <see cref="CityMeshBuilder.CellCount"/> cells (4 × 4 across the tile) so the renderer culls and picks the
-/// level per cell with one draw call per contiguous run. Near and mid levels form the <see cref="Detail"/> part, built and
-/// uploaded only for tiles near the camera; the far level is a small part of its own.
+/// A city tile's mesh, ready for upload: the levels of detail that were asked for, one part each, split into
+/// <see cref="CityMeshBuilder.CellCount"/> cells (4 × 4 across the tile) so the renderer culls and picks the level per
+/// cell with one draw call per contiguous run. The renderer asks for the near level only close to the camera and the
+/// mid level within its reach: they are the large parts.
 /// </summary>
 public sealed class CityMeshData
 {
     public required TileId Id { get; init; }
     public required LocalTangentFrame Frame { get; init; }
-    /// <summary>Levels 0 and 1 (near and mid), or null when only the far level was built.</summary>
-    public required CityMeshPart? Detail { get; init; }
 
-    /// <summary>Level 2 (far).</summary>
-    public required CityMeshPart Far { get; init; }
+    /// <summary>Parts by level (near, mid, far); null where that level was not built.</summary>
+    public required CityMeshPart?[] Parts { get; init; }
+
+    /// <summary>Height of the packed positions' origin above the tile frame origin, m (CityVertex positions are relative to it).</summary>
+    public required float BaseHeight { get; init; }
 
     /// <summary>Index range of (level, cell) at [level · CellCount + cell] inside its part: first index, triangle count.</summary>
     public required (int Start, int Triangles)[] Ranges { get; init; }
 
-    /// <summary>Bounds of each cell over every level.</summary>
+    /// <summary>Bounds of each cell over the levels built (tile frame).</summary>
     public required CityCellBounds[] Cells { get; init; }
 
     /// <summary>Terrain cache generation the base heights were sampled at.</summary>
     public int TerrainGeneration { get; init; }
+
+    /// <summary>Tile-frame position of a packed vertex.</summary>
+    public Vector3 Position(in CityVertex v) => v.Local + new Vector3(0, BaseHeight, 0);
 
     public int Triangles(int level)
     {
@@ -64,8 +68,8 @@ public sealed class CityMeshData
 /// facade normals, sunk 0.5 m below the lowest terrain point under its outline (so it never floats on a slope), its top
 /// <c>height</c> metres above the mean ground; pitched roofs (gabled, hipped, pyramidal, skillion, dome) on nearly
 /// rectangular or convex footprints, flat roofs triangulated otherwise; bridges as decks with parapets and piers.</item>
-/// <item><b>Mid</b> (level 1): one simplified prism per building (oriented box below 300 m², else the outline
-/// simplified to 2 m), flat roof at mid-roof height, no holes or piers.</item>
+/// <item><b>Mid</b> (level 1): one simplified prism per building (oriented box below 600 m², else the outline
+/// simplified to 3 m), flat roof at mid-roof height, no holes or piers.</item>
 /// <item><b>Far</b> (level 2): the low-rise fabric merged into one box per 50 m cell (area-weighted height, the cell's
 /// built area), tall or large buildings as oriented boxes, long bridge decks only.</item>
 /// </list>
@@ -78,6 +82,12 @@ public static class CityMeshBuilder
     public const int CellCount = CellsPerSide * CellsPerSide;
     public const int LevelCount = 3;
 
+    /// <summary>Outline simplification of the near level, m.</summary>
+    public const double NearTolerance = 0.25;
+
+    /// <summary>Outline simplification of the mid level (footprints of 600 m² and more; smaller ones are oriented boxes), m.</summary>
+    public const double MidTolerance = 3;
+
     /// <summary>Wall depth below the lowest ground point of the footprint, m.</summary>
     public const double Sink = 0.5;
 
@@ -85,14 +95,14 @@ public static class CityMeshBuilder
     public const double FarCell = 50;
 
     /// <summary>Buildings kept individually at the far level: taller than this, m (the skyline)…</summary>
-    public const float FarTallHeight = 35;
+    public const float FarTallHeight = 60;
 
     /// <summary>…or larger than this, m².</summary>
     public const double FarLargeArea = 4000;
 
     private sealed class Batch
     {
-        public readonly List<CityVertex> Vertices = [];
+        public readonly List<CityBuildVertex> Vertices = [];
         public readonly List<int> Indices = [];
     }
 
@@ -110,8 +120,10 @@ public static class CityMeshBuilder
         public int Cell;
     }
 
-    public static CityMeshData Build(CityTile tile, ICityGround ground, int terrainGeneration = 0, ICityExclusion? exclusion = null, bool detail = true)
+    /// <summary>Builds the levels in <paramref name="levels"/> (bit 0 near, 1 mid, 2 far; the far level is always built).</summary>
+    public static CityMeshData Build(CityTile tile, ICityGround ground, int terrainGeneration = 0, ICityExclusion? exclusion = null, int levels = 7)
     {
+        levels |= 4;
         ArgumentNullException.ThrowIfNull(tile);
         ArgumentNullException.ThrowIfNull(ground);
         var id = tile.Id;
@@ -137,11 +149,10 @@ public static class CityMeshBuilder
             }
             if (!Place(tile, building, ground, ctx, out var p))
                 continue;
-            if (detail)
-            {
+            if ((levels & 1) != 0)
                 Near(batches[p.Cell], building, p, ctx);
+            if ((levels & 2) != 0)
                 Mid(batches[CellCount + p.Cell], building, p, ctx);
-            }
             if (building.Height > FarTallHeight || p.Area > FarLargeArea || (building.Flags & BuildingTraits.Landmark) != 0)
                 Box(batches[2 * CellCount + p.Cell], p, p.Bottom, building.Height > FarTallHeight ? p.Top - 0.5 * (p.Top - p.Eave) : p.Eave + 0.5 * (p.Top - p.Eave), ctx, simplifyArea: double.MaxValue);
             else
@@ -157,9 +168,9 @@ public static class CityMeshBuilder
             sum.Emit(batches, cx, cy, ctx, tile);
 
         for (int r = 0; r < tile.Bridges.Length; r++)
-            Bridge(tile, tile.Bridges[r], ground, ctx, batches, detail);
+            Bridge(tile, tile.Bridges[r], ground, ctx, batches, levels);
 
-        // Concatenate per part, level-major, then cell, so a level's cells are contiguous runs.
+        // Concatenate per level, then cell, so a level's cells are contiguous runs; positions relative to the base height.
         var ranges = new (int, int)[batches.Length];
         var min = new Vector3[CellCount];
         var max = new Vector3[CellCount];
@@ -168,10 +179,17 @@ public static class CityMeshBuilder
             min[c] = new Vector3(float.MaxValue);
             max[c] = new Vector3(float.MinValue);
         }
-        CityMeshPart Part(int firstBatch, int lastBatch)
+        float low = float.MaxValue;
+        foreach (var batch in batches)
+        {
+            foreach (var v in batch.Vertices)
+                low = Math.Min(low, v.Position.Y);
+        }
+        float baseHeight = low == float.MaxValue ? 0 : MathF.Floor(low);
+        CityMeshPart Part(int level)
         {
             int vertexCount = 0, indexCount = 0;
-            for (int k = firstBatch; k < lastBatch; k++)
+            for (int k = level * CellCount; k < (level + 1) * CellCount; k++)
             {
                 vertexCount += batches[k].Vertices.Count;
                 indexCount += batches[k].Indices.Count;
@@ -179,14 +197,14 @@ public static class CityMeshBuilder
             var vertices = new CityVertex[vertexCount];
             var indices = new int[indexCount];
             int v0 = 0, i0 = 0;
-            for (int k = firstBatch; k < lastBatch; k++)
+            for (int k = level * CellCount; k < (level + 1) * CellCount; k++)
             {
                 var batch = batches[k];
                 int cell = k % CellCount;
                 for (int v = 0; v < batch.Vertices.Count; v++)
                 {
                     var vertex = batch.Vertices[v];
-                    vertices[v0 + v] = vertex;
+                    vertices[v0 + v] = CityVertex.Pack(vertex, baseHeight);
                     min[cell] = Vector3.Min(min[cell], vertex.Position);
                     max[cell] = Vector3.Max(max[cell], vertex.Position);
                 }
@@ -198,15 +216,19 @@ public static class CityMeshBuilder
             }
             return new CityMeshPart(vertices, indices);
         }
-        var detailPart = detail ? Part(0, 2 * CellCount) : null;
-        var farPart = Part(2 * CellCount, 3 * CellCount);
+        var parts = new CityMeshPart?[LevelCount];
+        for (int level = 0; level < LevelCount; level++)
+        {
+            if ((levels & (1 << level)) != 0)
+                parts[level] = Part(level);
+        }
         var cells = new CityCellBounds[CellCount];
         for (int c = 0; c < CellCount; c++)
         {
             bool empty = min[c].X > max[c].X;
             cells[c] = empty ? new CityCellBounds(Vector3.Zero, 0, true) : new CityCellBounds((min[c] + max[c]) * 0.5f, (max[c] - min[c]).Length() * 0.5f, false);
         }
-        return new CityMeshData { Id = id, Frame = frame, Detail = detailPart, Far = farPart, Ranges = ranges, Cells = cells, TerrainGeneration = terrainGeneration };
+        return new CityMeshData { Id = id, Frame = frame, Parts = parts, BaseHeight = baseHeight, Ranges = ranges, Cells = cells, TerrainGeneration = terrainGeneration };
     }
 
     /// <summary>Plan coordinates and curvature of a tile frame.</summary>
@@ -272,7 +294,9 @@ public static class CityMeshBuilder
         }
         if (samples == 0)
             return false;
-        outer = Polygons.Clean(outer);
+        // Survey-grade outlines (cadastre imports) carry vertices every few decimetres along straight walls: dropping
+        // those within 0.25 m of the outline is invisible and halves the near level of a dense centre.
+        outer = FootprintGeometry.Simplify(Polygons.Clean(outer), NearTolerance);
         if (outer.Length < 3)
             return false;
         if (Polygons.SignedArea(outer) < 0)
@@ -284,7 +308,7 @@ public static class CityMeshBuilder
             var hole = new PlanPoint[he - hs];
             for (int k = hs; k < he; k++)
                 hole[k - hs] = ctx.Plan(tile.Latitudes[k], tile.Longitudes[k]);
-            hole = Polygons.Clean(hole);
+            hole = FootprintGeometry.Simplify(Polygons.Clean(hole), NearTolerance);
             if (hole.Length < 3)
                 continue;
             if (Polygons.SignedArea(hole) > 0)
@@ -292,6 +316,11 @@ public static class CityMeshBuilder
             holes.Add(hole);
         }
         double mean = gSum / samples;
+        // Landmark models (several boxes centred on one node): every box stands on the ground at the node, so the
+        // statue's arms line up with its body on a summit.
+        if ((b.Flags & (BuildingTraits.Landmark | BuildingTraits.Part)) == (BuildingTraits.Landmark | BuildingTraits.Part)
+            && ground.TrySample(cLat, cLon, out double atNode, out _))
+            mean = atNode;
         ulong seed = CityBaker.Hash((ulong)b.OsmId ^ ((ulong)(uint)CityTileCodec.ToFixed(cLat) << 32) ^ (uint)CityTileCodec.ToFixed(cLon));
         double area = FootprintGeometry.Area(outer, holes);
         var (style, shops) = CityPalette.Style(b, seed);
@@ -352,8 +381,10 @@ public static class CityMeshBuilder
             if (len < 0.05)
                 continue;
             var normal = CityVertex.PackNormal(new Vector3((float)(d.North / len), 0, (float)(d.East / len)), CitySurface.Wall);
+            // u restarts below the wrap at a corner (16-bit facade coordinates; see CityVertex.FacadeWrap).
+            double u0 = u % CityVertex.FacadeWrap;
             Quad(batch, ctx.At(a, bottom), ctx.At(c, bottom), ctx.At(c, top), ctx.At(a, top), normal,
-                new Vector2((float)u, (float)(bottom - p.GroundMean)), new Vector2((float)(u + len), (float)(top - p.GroundMean)), p.Wall, p.Building);
+                new Vector2((float)u0, (float)(bottom - p.GroundMean)), new Vector2((float)(u0 + len), (float)(top - p.GroundMean)), p.Wall, p.Building);
             u += len;
         }
     }
@@ -362,10 +393,10 @@ public static class CityMeshBuilder
     private static void Quad(Batch batch, Vector3 a0, Vector3 b0, Vector3 b1, Vector3 a1, Color normal, Vector2 uv0, Vector2 uv1, Color albedo, Color building)
     {
         int s = batch.Vertices.Count;
-        batch.Vertices.Add(new CityVertex(a0, normal, uv0, albedo, building));
-        batch.Vertices.Add(new CityVertex(b0, normal, new Vector2(uv1.X, uv0.Y), albedo, building));
-        batch.Vertices.Add(new CityVertex(b1, normal, uv1, albedo, building));
-        batch.Vertices.Add(new CityVertex(a1, normal, new Vector2(uv0.X, uv1.Y), albedo, building));
+        batch.Vertices.Add(new CityBuildVertex(a0, normal, uv0, albedo, building));
+        batch.Vertices.Add(new CityBuildVertex(b0, normal, new Vector2(uv1.X, uv0.Y), albedo, building));
+        batch.Vertices.Add(new CityBuildVertex(b1, normal, uv1, albedo, building));
+        batch.Vertices.Add(new CityBuildVertex(a1, normal, new Vector2(uv0.X, uv1.Y), albedo, building));
         batch.Indices.Add(s);
         batch.Indices.Add(s + 1);
         batch.Indices.Add(s + 2);
@@ -384,7 +415,7 @@ public static class CityMeshBuilder
         var albedo = down ? p.Wall : p.Roof;
         int s = batch.Vertices.Count;
         foreach (var v in vertices)
-            batch.Vertices.Add(new CityVertex(ctx.At(v, height), normal, new Vector2((float)v.East, (float)-v.North), albedo, p.Building));
+            batch.Vertices.Add(new CityBuildVertex(ctx.At(v, height), normal, new Vector2((float)v.East, (float)-v.North), albedo, p.Building));
         for (int i = 0; i < triangles.Length; i += 3)
         {
             batch.Indices.Add(s + triangles[i]);
@@ -411,7 +442,7 @@ public static class CityMeshBuilder
         var packed = CityVertex.PackNormal(n, surface);
         int s = batch.Vertices.Count;
         foreach (var v in (ReadOnlySpan<Vector3>)[a, b, c])
-            batch.Vertices.Add(new CityVertex(v, packed, new Vector2(v.X, v.Z), albedo, building));
+            batch.Vertices.Add(new CityBuildVertex(v, packed, new Vector2(v.X, v.Z), albedo, building));
         batch.Indices.Add(s);
         batch.Indices.Add(s + 1);
         batch.Indices.Add(s + 2);
@@ -508,7 +539,7 @@ public static class CityMeshBuilder
         var packed = CityVertex.PackNormal(n, CitySurface.Roof);
         int s = batch.Vertices.Count;
         foreach (var v in (ReadOnlySpan<Vector3>)[a, b, c, d])
-            batch.Vertices.Add(new CityVertex(v, packed, new Vector2(v.X, v.Z), p.Roof, p.Building));
+            batch.Vertices.Add(new CityBuildVertex(v, packed, new Vector2(v.X, v.Z), p.Roof, p.Building));
         batch.Indices.Add(s);
         batch.Indices.Add(s + 1);
         batch.Indices.Add(s + 2);
@@ -557,7 +588,7 @@ public static class CityMeshBuilder
     // ---- Mid and far levels -------------------------------------------------------------------------------
 
     private static void Mid(Batch batch, in CityBuilding b, in Placed p, Context ctx) =>
-        Box(batch, p, p.Bottom, p.Eave + 0.5 * (p.Top - p.Eave), ctx, simplifyArea: 300);
+        Box(batch, p, p.Bottom, p.Eave + 0.5 * (p.Top - p.Eave), ctx, simplifyArea: 600);
 
     /// <summary>
     /// One prism: the oriented box of the footprint below <paramref name="simplifyArea"/> m² (and for
@@ -576,7 +607,7 @@ public static class CityMeshBuilder
                 Array.Reverse(ring);
         }
         else
-            ring = FootprintGeometry.Simplify(p.Outer, 2.0);
+            ring = FootprintGeometry.Simplify(p.Outer, MidTolerance);
         Walls(batch, ring, bottom, top, p, ctx);
         Flat(batch, ring, [], top, p, ctx, down: false);
     }
@@ -688,7 +719,7 @@ public static class CityMeshBuilder
         static double Smooth(double t) => t * t * (3 - 2 * t);
     }
 
-    private static void Bridge(CityTile tile, in CityBridge bridge, ICityGround ground, Context ctx, Batch[] batches, bool detail)
+    private static void Bridge(CityTile tile, in CityBridge bridge, ICityGround ground, Context ctx, Batch[] batches, int levels)
     {
         if (bridge.PointCount < 2)
             return;
@@ -738,7 +769,7 @@ public static class CityMeshBuilder
         double half = 0.5 * bridge.Width;
         for (int level = 0; level < LevelCount; level++)
         {
-            if ((level == 2 && distance[n - 1] < 400) || (level < 2 && !detail))
+            if ((level == 2 && distance[n - 1] < 400) || (levels & (1 << level)) == 0)
                 continue;
             var batch = batches[level * CellCount + cell];
             for (int i = 0; i + 1 < n; i++)
@@ -761,7 +792,7 @@ public static class CityMeshBuilder
                 var up = CityVertex.PackNormal(Vector3.UnitY, CitySurface.Deck);
                 int s = batch.Vertices.Count;
                 foreach (var v in (ReadOnlySpan<Vector3>)[aL, aR, bR, bL])
-                    batch.Vertices.Add(new CityVertex(v, up, new Vector2(v.X, v.Z), asphalt, building));
+                    batch.Vertices.Add(new CityBuildVertex(v, up, new Vector2(v.X, v.Z), asphalt, building));
                 AddQuadIndices(batch, s, aL, aR, bR, Vector3.UnitY);
                 // Sides and underside.
                 double bottomA = ha - DeckThickness, bottomB = hb - DeckThickness;
@@ -776,7 +807,7 @@ public static class CityMeshBuilder
                 s = batch.Vertices.Count;
                 Vector3 uL = ctx.At(a2 - right * half, bottomA), uR = ctx.At(a2 + right * half, bottomA), vR = ctx.At(b2 + right * half, bottomB), vL = ctx.At(b2 - right * half, bottomB);
                 foreach (var v in (ReadOnlySpan<Vector3>)[uL, uR, vR, vL])
-                    batch.Vertices.Add(new CityVertex(v, downN, new Vector2(v.X, v.Z), concrete, building));
+                    batch.Vertices.Add(new CityBuildVertex(v, downN, new Vector2(v.X, v.Z), concrete, building));
                 AddQuadIndices(batch, s, uL, uR, vR, -Vector3.UnitY);
             }
             if (level == 2)

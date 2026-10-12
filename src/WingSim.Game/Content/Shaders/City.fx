@@ -28,11 +28,15 @@ float3 TileToRender(float4 p)
     return float3(dot(p, TileToCameraX), dot(p, TileToCameraY), dot(p, TileToCameraZ));
 }
 
+// Packed 16-bit positions and facade coordinates in 1/8 m (CityVertex.UnitsPerMetre), positions relative to the tile
+// centre lifted by the mesh's base height (in TileToCamera's translation).
+static const float CityUnit = 0.125;
+
 struct CityVSIn
 {
-    float3 Position : POSITION0;
+    float4 Position : POSITION0;   // Short4, 1/8 m
     float4 Normal   : NORMAL0;     // xyz * 0.5 + 0.5, w = surface (0 wall, 1 roof, 2 deck) / 255
-    float2 Facade   : TEXCOORD0;   // u along the wall, v above the ground (m); plan metres on roofs
+    float2 Facade   : TEXCOORD0;   // Short2, 1/8 m: u along the wall, v above the ground; plan metres on roofs
     float4 Albedo   : COLOR0;      // sRGB, a = facade style (+8 shop fronts) / 255
     float4 Building : COLOR1;      // x seed, y storey height (dm), z occupancy class, all / 255
 };
@@ -57,11 +61,11 @@ struct CityPSOut
 CityVSOut VS_City(CityVSIn i)
 {
     CityVSOut o;
-    float3 rel = TileToRender(float4(i.Position, 1.0));
+    float3 rel = TileToRender(float4(i.Position.xyz * CityUnit, 1.0));
     o.Position = mul(float4(rel, 1.0), ViewProj);
     o.RelDepth = float4(rel, o.Position.w);
     o.Normal = float4(TileToRender(float4(i.Normal.xyz * 2.0 - 1.0, 0.0)), i.Normal.w * 255.0);
-    o.Facade = i.Facade;
+    o.Facade = i.Facade * CityUnit;
     o.Albedo = i.Albedo;
     o.Building = i.Building * 255.0;
     return o;
@@ -181,19 +185,22 @@ float RoofStain(float2 p, float footprint)
     return 1.0 + 0.16 * n1 * fade1 + 0.12 * n2 * fade2;
 }
 
-// Distant shading (beyond CityParams.y): sun and Moon diffuse with the cloud shadow (no shadow maps or AO there),
-// sky + ground irradiance, a split-sum environment specular from the irradiance (as blurry as these lobes are far).
-float3 ShadeDistant(float3 albedo, float roughness, float3 n, float3 v, float3 rel)
+// Distant shading (beyond CityParams.y): sun and Moon diffuse with the view cascades' shadow and the cloud shadow (no
+// focus cascade, GTAO or lamps out there), sky + ground irradiance, a split-sum environment specular from the irradiance
+// (as blurry as these lobes are far) or the prefiltered map for glass.
+float3 ShadeDistant(float3 albedo, float roughness, float3 n, float3 v, float3 rel, float depth, float2 pixel)
 {
     float nv = max(dot(n, v), 1e-3);
     float2 dfg = EnvDfg(nv, roughness);
     float3 fss = 0.04 * dfg.x + dfg.y;
     float3 kD = albedo * (1.0 - fss);
-    float3 direct = SunColor * (saturate(dot(n, SunDirection)) * CloudShadow(rel)) + MoonColor * saturate(dot(n, MoonDirection));
+    float nl = dot(n, ShadowLightDirection);
+    float visibility = nl > 0.0 ? ViewShadow(rel, n, nl, depth, InterleavedGradientNoise(pixel) * 6.2831853) : 0.0;
+    float3 direct = SunColor * (saturate(dot(n, SunDirection)) * visibility * CloudShadow(rel)) + MoonColor * (saturate(dot(n, MoonDirection)) * visibility);
     float3 irradiance = max(SkyIrradiance(n) + GroundIrradiance(n), 0.0);
     float3 r = reflect(-v, n);
     float3 env = roughness < 0.5 ? IblSpecular(r, roughness) : max(SkyIrradiance(r) + GroundIrradiance(r), 0.0) / PI;
-    return kD / PI * (direct + irradiance) + fss * env;
+    return kD / PI * (direct + irradiance) + fss * env * saturate(1.0 + dot(r, n));
 }
 
 CityPSOut PS_City(CityVSOut i)
@@ -250,11 +257,12 @@ CityPSOut PS_City(CityVSOut i)
         radiance = diffuse + specular;
     }
     else
-        radiance = ShadeDistant(albedo, roughness, ng, v, rel);
+        radiance = ShadeDistant(albedo, roughness, ng, v, rel, depth, pixel);
     // Night: the lit streets below light the facades. A wall over a uniform ground of luminance L receives E = πL/2
-    // (half its hemisphere is ground) and returns ρL/2; within ~10 m of the street the lamps themselves add up to
-    // three times that (EN 13201 façade spill). Roofs see the sky, not the ground.
-    float street = surface < 0.5 ? 0.5 * saturate(-ng.y + 1.0) * (1.0 + 3.0 * exp(-max(i.Facade.y, 0.0) / 8.0)) : 0.0;
+    // (half its hemisphere is ground) and returns ρL/2; in a built-up block most of that hemisphere is other dark walls
+    // and roofs, so only ~30 % of it is lit street, while within ~10 m of the street the lamps themselves add up to three
+    // times the open-ground value (EN 13201 façade spill). Roofs see the sky, not the ground.
+    float street = surface < 0.5 ? 0.5 * saturate(-ng.y + 1.0) * (0.3 + 3.0 * exp(-max(i.Facade.y, 0.0) / 8.0)) : 0.0;
     radiance += (emissive + albedo * (CityParams.z * street)) * PreExposure;
 
     CityPSOut o;
@@ -282,7 +290,7 @@ struct CasterVSOut
 CasterVSOut VS_CityCaster(CityVSIn i)
 {
     CasterVSOut o;
-    o.Position = mul(float4(TileToRender(float4(i.Position, 1.0)), 1.0), ShadowViewProj);
+    o.Position = mul(float4(TileToRender(float4(i.Position.xyz * CityUnit, 1.0)), 1.0), ShadowViewProj);
     o.Depth = o.Position.z;
     return o;
 }
