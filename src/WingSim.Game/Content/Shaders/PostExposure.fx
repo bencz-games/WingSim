@@ -1,8 +1,8 @@
 // Automatic exposure on the GPU, without CPU read-back: centre-weighted log-average luminance of a
 // small bloom level, reduced to 1×1, then a 1×1 adaptation step in EV100 with asymmetric time
 // constants (light adaptation fast, dark adaptation slow). Lagarde & de Rousiers 2014 §4.
-// By day the target blends in an incident-light reading (the illuminance falling on a horizontal surface at
-// the camera, with the cloud shadow there): surfaces then display by their albedo whatever the framing.
+// By day the target blends in an incident-light reading (the illuminance falling on a horizontal surface
+// around the camera, through the clouds there): surfaces then display by their albedo whatever the framing.
 #include "Post.fxh"
 #include "CloudsShadow.fxh"
 
@@ -35,6 +35,7 @@ float DirectIlluminance;   // sun + Moon on a horizontal surface at the camera, 
 float DiffuseIlluminance;  // sky on a horizontal surface, lux
 float IncidentWeight;      // share of the incident reading by day (PostSettings.IncidentMetering)
 float FixedEv;             // > -100: manual exposure, EV100 (meter bypassed)
+float MeterRadius;         // m, radius of the disc the incident reading averages the clouds over
 
 // Night metering: at scotopic/mesopic adaptation the rods set the eye's sensitivity, and lamps or a
 // floodlit patch (cone-range stimuli) produce glare more than adaptation. Each texel's log luminance
@@ -77,16 +78,41 @@ float4 PS_Reduce(PostVSOut i) : COLOR0
     return s * 0.25;
 }
 
-// Output: adapted EV100 (metered, before exposure compensation).
+// Incident light that reaches the scene through the clouds, as a share of the clear-sky value: the mean over
+// a disc at the camera's height (12 points, Vogel spiral) whose radius grows with the height above the
+// ground (PostProcessor: five times it, 200 m to 8 km), roughly the ground the centre-weighted meter sees.
+// Not the camera's point alone: one cloud's shadow on the camera says nothing about the sunlit sea or deck
+// it looks at (that metered such views 2–3 EV too bright), and a cloud's interior is lit by the cloud
+// around it. A cloud scatters what it blocks rather than absorbing it: of the light it stops, a thick deck
+// passes about 0.2 down as diffuse light (CloudEnvironmentField.BaseTransmittance, which is what the IBL
+// puts under a cloud base), so the reading matches the light the surfaces are actually shaded with.
+static const float CloudScatteredShare = 0.2;
+
+float SceneCloudTransmission()
+{
+    float sum = 0.0;
+    [unroll] for (int k = 0; k < 12; k++)
+    {
+        float r = MeterRadius * sqrt((k + 0.5) / 12.0);
+        float a = k * 2.39996; // golden angle
+        float t = CloudShadow(float3(r * cos(a), 0.0, r * sin(a)));
+        sum += t + (1.0 - t) * CloudScatteredShare;
+    }
+    return sum / 12.0;
+}
+
+// Output: x = adapted EV100 (metered, before exposure compensation); y, z = this frame's reflected and
+// incident readings, w = their blend (diagnostics: FrameRenderer.ReadMeter).
 float4 PS_Adapt(PostVSOut i) : COLOR0
 {
     float4 s = tex2Dlod(SourceSampler, float4(0.5, 0.5, 0, 0));
     float meanLog2 = s.r / max(s.g, 1e-6);
-    // Reflected reading: EV100 = log2(L_avg · S / K) = log2(L_avg) + log2(100 / 12.5).
+    // Reflected reading: EV100 = log2(L_avg · S / K) = log2(L_avg) + log2(100 / 12.5). (Dim scenes are kept
+    // dim afterwards, by PostFinal's ExposureCompensation.)
     float reflected = meanLog2 + 3.0;
     // Incident reading (ISO 2720 flat receptor, C = 250): EV100 = log2(E · 100 / C). Night (EV < 4) keeps
     // the reflected reading: lamps and the Purkinje regime are handled there.
-    float illuminance = DirectIlluminance * CloudShadow(float3(0.0, 0.0, 0.0)) + DiffuseIlluminance;
+    float illuminance = (DirectIlluminance + DiffuseIlluminance) * SceneCloudTransmission();
     float incident = log2(max(illuminance, 1e-6) * 0.4);
     float target = lerp(reflected, incident, IncidentWeight * smoothstep(4.0, 8.0, incident));
     target = clamp(target, MinEv, MaxEv);
@@ -94,7 +120,7 @@ float4 PS_Adapt(PostVSOut i) : COLOR0
     float tau = target > previous ? TauBrighter : TauDarker;
     float k = Snap > 0.5 ? 1.0 : 1.0 - exp(-DeltaTime / tau);
     float ev = FixedEv > -100.0 ? FixedEv : previous + (target - previous) * k;
-    return float4(ev, ev, ev, 1.0);
+    return float4(ev, reflected, incident, target);
 }
 
 technique LogLuminance

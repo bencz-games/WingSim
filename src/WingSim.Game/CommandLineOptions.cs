@@ -168,6 +168,12 @@ public sealed class CommandLineOptions
     /// </summary>
     public bool CheckHaze { get; private set; }
 
+    /// <summary>
+    /// <c>--check-exposure min:max</c>: after the capture, exits with code 4 if the automatic exposure's adapted
+    /// EV100 lies outside [min, max] (the exposure test scenes in ARCHITECTURE.md, "Cor, exposição").
+    /// </summary>
+    public (float Min, float Max)? CheckExposure { get; private set; }
+
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
 
@@ -393,6 +399,14 @@ public sealed class CommandLineOptions
                 case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-haze": o.CheckHaze = true; break;
+                case "--check-exposure":
+                    {
+                        var r = Next().Split(':');
+                        if (r.Length != 2)
+                            throw new ArgumentException("--check-exposure expects min:max (EV100).");
+                        o.CheckExposure = (float.Parse(r[0], CultureInfo.InvariantCulture), float.Parse(r[1], CultureInfo.InvariantCulture));
+                        break;
+                    }
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

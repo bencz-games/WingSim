@@ -34,7 +34,7 @@ public sealed class PostProcessor : IDisposable
     private readonly Effect _bloom, _exposure, _final;
     private readonly EffectTechnique _downKaris, _down, _up, _logLuminance, _reduce, _adapt, _tonemap, _fxaa;
     private readonly EffectParameter? _bloomSource, _bloomTexel, _bloomWeight;
-    private readonly EffectParameter? _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax, _expDirect, _expDiffuse, _expIncident, _expFixed, _expCloudParams;
+    private readonly EffectParameter? _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax, _expDirect, _expDiffuse, _expIncident, _expFixed, _expCloudParams, _expMeterRadius;
     private readonly EffectParameter? _finScene, _finBloom, _finExposure, _finLdr, _finWbR, _finWbG, _finWbB, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finLook, _finDebug, _finScreen, _finFrame, _finSharpness;
     private readonly Smaa _smaa;
     private readonly RenderTarget2D[] _bloomChain = new RenderTarget2D[BloomLevels];
@@ -81,6 +81,7 @@ public sealed class PostProcessor : IDisposable
         _expIncident = e["IncidentWeight"];
         _expFixed = e["FixedEv"];
         _expCloudParams = e["CloudShadowParams"];
+        _expMeterRadius = e["MeterRadius"];
         var f = final.Parameters;
         _finScene = f["Scene"];
         _finBloom = f["Bloom"];
@@ -109,7 +110,7 @@ public sealed class PostProcessor : IDisposable
             h = Math.Max(1, h / 4);
         }
         for (int i = 0; i < 2; i++)
-            _adapted[i] = new RenderTarget2D(device, 1, 1, false, SurfaceFormat.Single, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+            _adapted[i] = new RenderTarget2D(device, 1, 1, false, SurfaceFormat.Vector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
     }
 
     /// <summary>Times the FXAA/SMAA step when set (see <see cref="GpuProfiler"/>).</summary>
@@ -166,6 +167,10 @@ public sealed class PostProcessor : IDisposable
         float lowSun = Math.Clamp((sunElevation - 5f) / 15f, 0f, 1f);
         _expIncident?.SetValue(Math.Clamp(settings.IncidentMetering, 0f, 1f) * lowSun * lowSun * (3f - 2f * lowSun));
         _expFixed?.SetValue(settings.FixedEv100 ?? -1000f);
+        // The incident reading averages the cloud shadows over about the ground the meter sees: five times
+        // the camera's height above it (the ground under the lighting focus; MSL height without one).
+        float aboveGround = ctx.Lighting is { } lit && lit.GroundBounce != Vector4.Zero ? -lit.GroundBounce.X : ctx.CameraAltitude;
+        _expMeterRadius?.SetValue(Math.Clamp(5f * aboveGround, 200f, 8000f));
         if (ctx.Lighting?.CloudShadows is { } clouds)
             clouds.ApplyShadowParameters(_exposure);
         else
