@@ -210,8 +210,12 @@
     // nose; spin inertia ≈30 kg·m² main (tyre ≈20 + wheel ≈5 + rotors), ≈4 nose [est]. Brakes and anti-skid: 737-class estimates, see BrakeDefinition / AntiSkidDefinition and
     // docs/research/04 §4.4–4.6.
     // Steering: tiller ±78°, pedals ±7° (APD/FCOM); mechanical linkage, no speed schedule on the 737.
+    // Nose strut [est] after Currey's ratios (extended:static ≈ 1:4, compressed:static ≈ 3:1, n ≈ 1.1): pre-load
+    // 12.3 kN, static stroke ≈ 0.19 m at 49 kN; at take-off thrust the thrust line and the acceleration unload the
+    // nose to ≈ 15–20 kN and the strut keeps working (with the old 20 kN pre-load it topped out and the nose bounced
+    // on its tyres; tests/WingSim.Tests/FlightValidation/NoseGearRollTests.cs).
     { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-4.05, 0, 3.91],
-      "stroke": 0.30, "gasLength": 0.36, "extendedForce": 20000, "polytropicExponent": 1.2,
+      "stroke": 0.25, "gasLength": 0.265, "extendedForce": 12300, "polytropicExponent": 1.1,
       "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
       "modelCompression": 0.18, "unsprungMass": 90,
       "wheels": [ { "y": -0.25 }, { "y": 0.25 } ],

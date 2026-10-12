@@ -222,6 +222,7 @@ public sealed class AircraftFlightModel : IForceModel
         SampleWeather(state, geo, groundBelow.HeightAboveGround, time, dt);
         _step.Cg = Mass.Cg;
         _step.Mass = Mass.Properties.Mass;
+        _step.InverseInertia = Mass.Properties.InverseInertia;
         _step.TrueAirspeed = (state.VelocityEcef - _step.NedToEcef.Rotate(_step.WindNed)).Length;
         _step.Ground = Ground;
         foreach (var c in _components)

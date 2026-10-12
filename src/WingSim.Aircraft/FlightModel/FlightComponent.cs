@@ -26,6 +26,10 @@ public sealed class StepContext
     public Vec3d Cg { get; internal set; }
 
     public double Mass { get; internal set; }
+
+    /// <summary>Inverse inertia tensor about the CG, body axes (contact models: effective mass at a point).</summary>
+    public Mat3d InverseInertia { get; internal set; } = Mat3d.Identity;
+
     public IGroundProvider Ground { get; internal set; } = null!;
 
     /// <summary>True airspeed of the CG (velocity relative to the air mass), m/s.</summary>

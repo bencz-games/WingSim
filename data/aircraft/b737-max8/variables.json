@@ -19,6 +19,7 @@
   { "name": "fmc.takeoff.v1_kt",         "unit": "kt",     "description": "Take-off decision speed from the performance calculation (0 = not set)" },
   { "name": "fmc.takeoff.vr_kt",         "unit": "kt",     "description": "Rotation speed" },
   { "name": "fmc.takeoff.v2_kt",         "unit": "kt",     "description": "Take-off safety speed" },
+  { "name": "fmc.takeoff.stab_trim",     "unit": "units",  "initial": -1, "description": "Take-off trim from the performance calculation (−1 = not entered): centre of the green band" },
   { "name": "controls.stab_trim",        "unit": "units",  "initial": 5, "description": "Stabilizer trim, 0..17 units" },
 
   // Engine start panel and start levers (defaults = engines running; AircraftEntity.SetColdAndDark sets CUTOFF/OFF).

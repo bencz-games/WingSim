@@ -38,6 +38,33 @@ internal sealed class FlightTrace
             $"rudder {Read("surfaces.rudder.deg"),5:0.0}°  mass {Read("mass.total_kg"),6:0} kg  flap {Read("surfaces.flap.L.deg"),4:0.0}");
     }
 
+    /// <summary>
+    /// Gear and ground: vertical load and strut stroke of every <c>gear.strut</c>, the ground elevation under each
+    /// contact (relative to the one under the CG) and the pitch rate — for runway-profile and gear-dynamics checks.
+    /// </summary>
+    public string Gear()
+    {
+        var fm = _aircraft.FlightModel;
+        var s = _aircraft.State;
+        var bus = _aircraft.Instance.Variables;
+        double groundAtCg = fm.Ground.Query(s.PositionEcef).GroundElevation;
+        var sb = new System.Text.StringBuilder("   gear");
+        sb.Append(CultureInfo.InvariantCulture, $"  q {Read("motion.q_dps"),6:0.00}°/s");
+        foreach (var e in fm.Document.Components)
+        {
+            if (!e.TryGetProperty("type", out var t) || t.GetString() != "gear.strut" || !e.TryGetProperty("contact", out var c)
+                || !e.TryGetProperty("variables", out var v))
+                continue;
+            var contact = new Core.Mathematics.Vec3d(c[0].GetDouble(), c[1].GetDouble(), c[2].GetDouble()) - fm.Mass.Cg;
+            double ground = fm.Ground.Query(s.PositionEcef + s.BodyToEcef.Rotate(contact)).GroundElevation - groundAtCg;
+            string prefix = v.GetString()!;
+            double load = bus.TryResolve(prefix + ".load_n", out var h) ? bus[h] : double.NaN;
+            double strut = bus.TryResolve(prefix + ".strut_m", out var hs) ? bus[hs] : double.NaN;
+            sb.Append(CultureInfo.InvariantCulture, $"  {prefix} {load / 1000,6:0.0} kN s {strut,5:0.000} dz {ground * 100,6:0.0} cm");
+        }
+        return sb.ToString();
+    }
+
     /// <summary>Side force (N) and yaw moment (N·m) of every component at the last step, body axes about the CG.</summary>
     public string Breakdown()
     {

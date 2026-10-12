@@ -37,7 +37,7 @@ frente cuida de cada lacuna.
 | Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🟡 | PERF: mediana +3 %, 25/32 pontos dentro de ±8 % da Boeing; gradiente de 2º segmento com um motor ≈ 1 ponto baixo (compensamento lateral exige ~20 % de volante → spoilers), docs/research/07 §3.3 |
 | Subida, cruzeiro, teto, descida contra dados publicados | 🟡 | PERF: `ClimbCruiseDescentTests`; falta margem de *buffet* 1,3 g para o teto |
 | Asa flexível acoplada às cargas | ✅ | B737WingFlexTests |
-| Calculadora de decolagem na configuração do voo (flap, V1/VR/V2, peso-limite, temperatura assumida, aviso) | ✅ | FLT: `TakeoffPerformanceCalculatorTests`, docs/research/07 §9; falta trim de decolagem por CG e inclinação da pista |
+| Calculadora de decolagem na configuração do voo (flap, V1/VR/V2, peso-limite, temperatura assumida, aviso) | ✅ | FLT: `TakeoffPerformanceCalculatorTests`, docs/research/07 §9; trim de decolagem pelo CG (`TakeoffTrimMatchesTheTrimSolver`); falta inclinação da pista |
 | Rolagem de decolagem no eixo com vento calmo | ✅ | FLT: `TakeoffRollTrackingTests` (< 1 m, < 0,5° em 8 proas/latitudes; o "puxa para a direita" era o vento dos presets e o calmo que não era calmo) |
 | Curvas e puxada (n, taxa de curva, buffet sem proteção de envelope) | ✅ | FLT: `ManeuverTests` (curvas de 30/45/60° a ±4 % da teoria; 2,2 g a 250 KIAS e 2,9 g a 300 KIAS no *shaker*) |
 | Speedbrake em voo, ARMED, ground spoilers automáticos e RTO | ✅ | FLT: `B737SpeedbrakeTests` (desaceleração nivelada 0,87 → 1,62 kt/s) |
@@ -133,7 +133,8 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Puxada máxima / buffet | ✅ | `ManeuverTests.TwoHandPullReachesTheBuffet` | n ≈ (V/V_S1g)²·C_Lmax(M): ≥ 2,2 g a 250 KIAS, ≥ 2,6 g a 300 KIAS, *shaker* |
 | Estol por flap | ✅ | `B737FlightTests.StallSpeed` | VSR doc 02 §3.7 ±4 kt; *shaker* 25.207 |
 | Atitudes FCTM (decolagem, aproximação) | ✅ | `B737FlightTests`, `ApproachAttitudeMatchesFctm` | ±1° |
-| Trim de estabilizador × velocidade/CG | 🟡 | `CruiseFL350Mach078` (imprime) | falta tabela publicada de unidades × CG; trim de decolagem fixo em 5,5 u |
+| Trim de decolagem × CG | ✅ | `TakeoffTrimMatchesTheTrimSolver`, `TakeoffTrimFollowsTheCg` | subida em V2+15 kt com empuxo de decolagem: 3,6 u a 24 % MAC (flap 5), 2,9 u por 10 % MAC (tabelas FCOM do 737: ≈ 2,4 u/10 %) |
+| Trim de cruzeiro × velocidade | 🟡 | `CruiseFL350Mach078` (imprime 6,6 u) | falta valor publicado |
 | Decolagem FAR 25 | ✅ | `TakeoffFieldLengthTests`, matriz | Boeing D6-38A004: mediana +3 % |
 | Subida/cruzeiro/descida | ✅ | `ClimbCruiseDescentTests` | QRH/FCTM |
 | Aceleração dos motores | ✅ | `B737EngineTests` | idle → 95 % ≈ 6–7 s (solo), ≤ 5 s em voo (14 CFR 33.73) |
@@ -153,15 +154,25 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
   - O empuxo cai ~1,3 %/100 m ao longo do fugoide, e isso tira ~0,01.
   - O 747 tem 0,007–0,013.
   - O nível 1 da MIL-F-8785C (≥ 0,04) não é requisito da FAR 25.
-- **Trim de decolagem por CG** (hoje fixo em 5,5 u): unidades do FCOM × %MAC dentro de ±0,5 u.
+- ~~Trim de decolagem por CG~~: **resolvido.** O `performance.json` ganhou um trim por flap e por CG, tirado do
+  TrimSolver: subida em V2+15 kt com empuxo de decolagem, ±0,3 u.
+  - O trim calculado entra na partida; a *green band* do aviso de configuração fica ±1 u em volta dele.
+  - Falta uma tabela publicada de unidades × %MAC para validar o nível absoluto. A inclinação já bate com a do FCOM.
 - **Inclinação da pista na calculadora**: precisa do perfil da pista (W3) → corrigir a distância requerida.
 - **Correção de pista molhada** (×1,15, estimada): substituir por 25.109/25.113 molhado voado no *harness*.
 - **Turbulência e a forma das nuvens**: a física vê o campo de cobertura (aglomerados de km) e o perfil
   vertical; as nuvens individuais do *shader* (ruído 3D) não. Critério: EDR alto dentro de cada nuvem
   desenhada, com o ruído compartilhado entre CPU e GPU.
 - **Ondas de montanha / rotor**: a física do vento ainda não conhece o relevo.
-- **Rodinha de nariz**: carga de 0 a 21 kN oscilando a 128 kt numa pista real (SBRJ). No *harness* plano a
-  carga é estável (7 kN). Verificar o perfil da pista e o amortecimento da perna estendida.
+- ~~Rodinha de nariz~~: **resolvido.** Antes, a carga oscilava de 0 a 22 kN a partir de 60 kt numa pista
+  real e a roda saía do chão. Havia três causas:
+  - Com empuxo de decolagem, a carga cai para ≈ 15–20 kN. Isso é física.
+  - A pré-carga de 20 kN fazia o amortecedor ficar totalmente estendido; agora segue Currey, 12,3 kN.
+  - O pneu, com o amortecedor estendido, só tinha o amortecimento da roda. Agora o amortecimento cresce com a
+    deflexão (Hunt–Crossley) e vale para a massa efetiva do avião no ponto de contato.
+  - O trim fixo de 5,5 u era cabrado demais para o CG.
+  - Medido em pista com ±5 mm de rugosidade, 60–130 kt: antes 11,5 ± 9,0 kN e 2,8 s no ar; agora 17,6 ± 2,8 kN,
+    mínimo de 10 kN. Em SBRJ real a carga sai de 23,5 para 13,6 kN sem oscilar.
 - **Pedal pelo teclado**: o leme não fica parado em ~15 % com Z/X, que voltam ao centro. Faltam um trim de leme
   (o 737 tem) ou a opção de "segurar" o pedal.
 

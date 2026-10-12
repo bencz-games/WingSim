@@ -259,6 +259,14 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
         MenuChrome.Stat(ui, tile.Offset(3 * (tw + 8), 0), "Assumed temp",
             plan.AssumedTemperatureC is { } assumed ? text.Number(assumed, "0", "°C") : "full thrust");
         y += 72;
+        if (!double.IsNaN(sel.StabTrim))
+        {
+            ui.LabelFit(new UiRect(r.X + 4, y, r.W - 8, 20), text.Concat(
+                text.Concat("Stabilizer trim ", text.Number(Math.Round(sel.StabTrim * 4) / 4, "0.00", "units")),
+                double.IsNaN(plan.CgPercentMac) ? default : text.Concat("  for CG ", text.Number(plan.CgPercentMac, "0.0", "% MAC")),
+                "  (set at the start)"), UiTheme.Small, UiTheme.TextSecondary);
+            y += 26;
+        }
 
         if (plan.Contaminated)
         {

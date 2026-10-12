@@ -55,6 +55,14 @@ public sealed class TakeoffPerformanceDefinition
     /// <summary>Largest thrust reduction of the assumed-temperature method (AC 25-13: 25 %).</summary>
     public double MaxThrustReduction { get; set; } = 0.25;
 
+    /// <summary>Body x of the leading edge of the mean aerodynamic chord and its length, m (CG in % MAC).</summary>
+    public double Lemac { get; set; }
+
+    public double Mac { get; set; }
+
+    /// <summary>Body x of the CG the flaps' take-off trim (<see cref="TakeoffFlapDefinition.Trim"/>) is given for, m.</summary>
+    public double TrimReferenceCg { get; set; }
+
     /// <summary>Take-off flap settings, in increasing deflection.</summary>
     public List<TakeoffFlapDefinition> Flaps { get; set; } = [];
 }
@@ -80,6 +88,14 @@ public sealed class TakeoffFlapDefinition
 
     /// <summary>Balanced V1 below VR, kt.</summary>
     public double V1BelowVr { get; set; }
+
+    /// <summary>
+    /// Take-off stabilizer trim (cockpit units) at <see cref="TakeoffPerformanceDefinition.TrimReferenceCg"/>, and its
+    /// change per metre of CG travel forward (+x). Null = the package has no take-off trim data.
+    /// </summary>
+    public double? Trim { get; set; }
+
+    public double TrimPerMetre { get; set; }
 
     /// <summary>Cockpit and surface state that sets this take-off configuration (flap lever, flaps, slats), bus variables.</summary>
     public Dictionary<string, double> State { get; set; } = [];
