@@ -168,7 +168,18 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
   vertical; as nuvens individuais do *shader* (ruído 3D) não. Critério: EDR alto dentro de cada nuvem
   desenhada, com o ruído compartilhado entre CPU e GPU.
 - **Ondas de montanha / rotor**: a física do vento ainda não conhece o relevo.
-- **Nariz batendo sob freio com o nariz alto**: com o freio máximo aplicado de uma vez 1 s após o toque, ainda com 4–5° de arfagem, o momento do arrasto dos freios (≈ 0,9 MN·m) vence o profundor todo cabrado; o nariz desce a 8–10°/s e o amortecedor do nariz (curso 0,25 m, já a ~93 % sob frenagem máxima) bate no fim e colapsa. Com o pedal em 1 s, ou com autobrake MAX e reverso, não colapsa (`AutobrakeMaxWithReverseKeepsTheGearIntact`). Falta dado do amortecedor real (curso, orifício) e do caso de projeto de *slap-down* para dizer se o limite está certo. Critério: pedal de uma vez a 1 s do toque, sem colapso, se o dado real permitir.
+- ~~Nariz batendo sob freio com o nariz alto~~: **resolvido.** Com o freio máximo de uma vez 1 s após o toque, ainda
+  com 4–5° de arfagem, o arrasto dos freios abaixo do CG vence o profundor todo cabrado e o nariz desce a 8–10°/s.
+  Isso é física (25.493(b)(2) prevê essa aceleração de arfagem). Antes o trem do nariz colapsava; havia duas causas:
+  - O limite de 200 kN era estimado. Agora é a reação de frenagem súbita da 25.493(e) (f = 2,0, μ 0,8, MTOW 82,2 t,
+    geometria do APD §7.3): 258 kN, ruptura a 1,5× (`NoseGearLimitIsTheSuddenBrakingReactionOf25493`).
+  - O orifício era constante e o amortecedor corria até o batente. Um pino dosador [est] fecha o orifício na metade
+    final do curso: o impacto fica em 180–215 kN (`BrakingWithTheNoseStillHighDoesNotBreakTheNoseGear`).
+  - Pouso nivelado a 10 ft/s com a parcela do nariz (25.479/25.723): 168 kN sem bater no fim; 12 ft/s sem falha;
+    20 ft/s colapsa (`NoseGearDropTest`). Frenagem súbita no solo (25.493(d)) a 59–82 t: ≤ 154 kN
+    (`SuddenMaximumBrakingStaysWithinTheNoseGearLimit`).
+  - A tecla de freio agora empurra o pedal em ≈ 1 s e solta em ≈ 0,5 s (`BrakeKeyTests`); eixos de pedal continuam diretos.
+  - Ainda falta o curso real do amortecedor do nariz do 737 NG/MAX (não é público).
 - ~~Rodinha de nariz~~: **resolvido.** Antes, a carga oscilava de 0 a 22 kN a partir de 60 kt numa pista
   real e a roda saía do chão. Havia três causas:
   - Com empuxo de decolagem, a carga cai para ≈ 15–20 kN. Isso é física.
