@@ -47,17 +47,18 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
                 double lon = west + (i + 0.5) * step;
                 int code = worldCover.Code(lat, lon, step, cancellation);
                 // Coarse samples (> 60 m) are areas, not points: water only where most of a 3 × 3 pattern inside
-                // the sample is water, so a river a pixel wide does not flood a 300 m cell.
-                // Above 200 m (levels ≤ 6, the global base) the pattern reads the same overview as the sample: the
-                // finer overviews would cost ~4 GB of downloads worldwide for a detail those texels cannot show.
-                if (step * TileId.MetresPerDegree > 60)
+                // the sample is water, so a river a pixel wide does not flood a 300 m cell. Above 200 m (levels
+                // ≤ 6, the global base) the sample already reads an overview as coarse as itself, which is that
+                // area's verdict: the pattern would read the same pixels nine times (and the finer overviews
+                // would cost ~4 GB of downloads worldwide for a detail those texels cannot show).
+                double sampleMetres = step * TileId.MetresPerDegree;
+                if (sampleMetres > 60 && sampleMetres <= 200)
                 {
                     int wet = 0;
-                    double pattern = step * TileId.MetresPerDegree > 200 ? step : step / 3;
                     for (int b = -1; b <= 1; b++)
                     {
                         for (int a = -1; a <= 1; a++)
-                            wet += worldCover.Code(lat + b * step / 3, lon + a * step / 3, pattern, cancellation) == 80 ? 1 : 0;
+                            wet += worldCover.Code(lat + b * step / 3, lon + a * step / 3, step / 3, cancellation) == 80 ? 1 : 0;
                     }
                     if (code == 80 && wet < 5)
                         code = 30; // grassland stands in for the land around a thin channel
