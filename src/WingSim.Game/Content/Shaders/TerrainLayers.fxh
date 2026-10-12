@@ -123,7 +123,10 @@ float3 LampPoints(float2 world, float2 uvSurface, float texelMetres, float secLa
     float2 cell = floor(world / cellMerc);
     float4 h = Cell4(cell + cellGround);   // a different lamp layout per cell size
     float2 lamp = (cell + 0.25 + 0.5 * h.xy) * cellMerc;
-    float4 at = tex2Dgrad(SurfaceSampler, uvSurface + (lamp - world) / (secLat * 512.0 * texelMetres), float2(0.0, 0.0), float2(0.0, 0.0));
+    // Clamped to the texture: the samplers wrap (LAYER_SAMPLER), and a lamp past the edge of a tile's own texture
+    // read the opposite edge; the edge texel is the nearest data there is (an ancestor texture covers it anyway).
+    float2 lampUv = ClampToTexture(uvSurface + (lamp - world) / (secLat * 512.0 * texelMetres), float2(0.0, 0.0), 512.0);
+    float4 at = tex2Dgrad(SurfaceSampler, lampUv, float2(0.0, 0.0), float2(0.0, 0.0));
     float code = at.b * 255.0;
     float lampMean = (exp2(at.a * 10.625) - 1.0) * (code > 254.5 ? 1.0 : saturate(0.5 - (code - 128.0) / 16.0));
     float offset = length(lamp - world) / secLat;
