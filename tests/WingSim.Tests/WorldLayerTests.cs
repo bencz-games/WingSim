@@ -459,4 +459,39 @@ public class WorldLayerTests
     [InlineData(-30.0, 1.0)]
     public void StreetLightsComeOnThroughCivilTwilight(double sunElevation, double expected) =>
         Assert.Equal(expected, NightLightField.LightsOn(sunElevation), 9);
+
+    // ---- Blue Marble base map colour -------------------------------------------------------------------
+
+    [Fact]
+    public void BlueMarbleColourMeetsTheSentinelAlbedoOfBothCalibrationSites()
+    {
+        // Medians (p50) of the quantile calibration, Blue Marble value → Sentinel-2 albedo, per channel:
+        // (São Paulo, Canberra).
+        ((float V, float Albedo) SaoPaulo, (float V, float Albedo) Canberra)[] medians =
+        [
+            ((0.0374f, 0.0473f), (0.0396f, 0.0830f)),
+            ((0.0386f, 0.0545f), (0.0382f, 0.0690f)),
+            ((0.0102f, 0.0275f), (0.0111f, 0.0417f)),
+        ];
+        for (int c = 0; c < 3; c++)
+        {
+            var (sp, cb) = medians[c];
+            // The pooled curve lies between the two sites (they differ by season, ±26 % in red), within 40 % of each.
+            Assert.InRange(BlueMarbleColour.Channel(sp.V, c) / sp.Albedo, 1.0, 1.4);
+            Assert.InRange(BlueMarbleColour.Channel(cb.V, c) / cb.Albedo, 0.7, 1.0);
+            // Monotonic over the whole range.
+            float previous = 0;
+            for (int v = 1; v <= 100; v++)
+            {
+                float a = BlueMarbleColour.Channel(v / 100f, c);
+                Assert.True(a > previous);
+                previous = a;
+            }
+        }
+        // Saturated white (snow, ice) goes to fresh-snow albedo; vegetation is untouched by that blend.
+        var snow = BlueMarbleColour.ToAlbedo(1, 1, 1);
+        Assert.Equal(BlueMarbleColour.SnowAlbedo, snow.G, 4);
+        var forest = BlueMarbleColour.ToAlbedo(0.02f, 0.03f, 0.008f);
+        Assert.Equal(BlueMarbleColour.Channel(0.03f, 1), forest.G, 6);
+    }
 }

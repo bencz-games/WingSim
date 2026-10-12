@@ -42,6 +42,8 @@ public static partial class Program
                 "imagery" => Imagery(options),
                 "imagery-probe" => ImageryProbe(options),
                 "surface" => Surface(options),
+                "basemap" => BaseMap(options),
+                "basemap-calibrate" => BaseMapCalibrate(options),
                 "layers-preview" => LayersPreview(options),
                 _ => throw new ArgumentException($"Unknown command '{args[0]}'."),
             };
@@ -67,6 +69,8 @@ public static partial class Program
               info
               imagery --region S,W,N,E [--levels 6-11] [--dates 2019-01-01/2024-12-31] [--max-cloud 20] [--scenes 4]
               surface --region S,W,N,E [--levels 6-11]      land cover, water and night lights
+              basemap [--region S,W,N,E] [--levels 4-6]    Blue Marble NG imagery where no tile exists (global by default)
+              basemap-calibrate [--region S,W,N,E]          fit the Blue Marble colour to the baked Sentinel-2 level-7 tiles
               layers-preview --region S,W,N,E --level L --out FILE.png [--layer imagery|class|water|lights]
 
             Common: --data DIR (default: the platform data directory, or $WINGSIM_WORLD_DATA), --offline.
