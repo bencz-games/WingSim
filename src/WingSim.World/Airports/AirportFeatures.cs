@@ -96,6 +96,12 @@ public enum StandKind : byte
 /// <param name="Kind">Parking position or gate.</param>
 public readonly record struct Stand(string Ref, PlanPoint Position, double Heading, StandKind Kind);
 
+/// <summary>A taxiway guidance sign mapped in OSM: position, facing (true heading of the face's normal, NaN when untagged) and inscription.</summary>
+public readonly record struct OsmSign(PlanPoint Position, double Facing, string Text);
+
+/// <summary>A service road centre line and its width, m.</summary>
+public sealed record ServiceRoad(PlanPoint[] Points, double Width);
+
 /// <summary>A runway-holding position from OSM (<c>aeroway=holding_position</c>).</summary>
 /// <param name="Position">Plan position (on the taxiway centre line).</param>
 /// <param name="Type">OSM <c>holding_position:type</c>: "runway", "ILS", "intermediate" or "".</param>
@@ -141,6 +147,34 @@ public sealed class AirportFeatures
 
     /// <summary>Aerodrome boundary outer rings (OSM <c>aeroway=aerodrome</c>), empty when unmapped.</summary>
     public IReadOnlyList<PlanPoint[]> Boundary { get; init; } = [];
+
+    /// <summary>Taxiway guidance signs mapped in OSM (<c>aeroway=sign</c> with their inscription).</summary>
+    public IReadOnlyList<OsmSign> Signs { get; init; } = [];
+
+    /// <summary>Wind direction indicators mapped in OSM (<c>aeroway=windsock</c>).</summary>
+    public IReadOnlyList<PlanPoint> Windsocks { get; init; } = [];
+
+    /// <summary>Passenger boarding bridges (<c>aeroway=jet_bridge</c> centre lines, terminal end first when known).</summary>
+    public IReadOnlyList<PlanPoint[]> JetBridges { get; init; } = [];
+
+    /// <summary>Service roads inside the aerodrome (<c>highway=service</c>).</summary>
+    public IReadOnlyList<ServiceRoad> ServiceRoads { get; init; } = [];
+
+    /// <summary>Fences inside the aerodrome (<c>barrier=fence</c>).</summary>
+    public IReadOnlyList<PlanPoint[]> Fences { get; init; } = [];
+
+    /// <summary>A copy with other taxiways (the factory adjusts their lights), everything else kept.</summary>
+    public AirportFeatures WithTaxiways(IReadOnlyList<TaxiwayPath> taxiways) => new()
+    {
+        Taxiways = taxiways, Aprons = Aprons, Stands = Stands, HoldingPoints = HoldingPoints, Buildings = Buildings, Boundary = Boundary,
+        Signs = Signs, Windsocks = Windsocks, JetBridges = JetBridges, ServiceRoads = ServiceRoads, Fences = Fences,
+    };
+
+    /// <summary>The features that stay when the taxiway network is synthesised (no OSM taxiways, aprons or stands).</summary>
+    public AirportFeatures WithoutMovementArea() => new()
+    {
+        Buildings = Buildings, Boundary = Boundary, Windsocks = Windsocks, ServiceRoads = ServiceRoads, Fences = Fences,
+    };
 
     /// <summary>True when OSM had a usable taxiway network (otherwise the layout synthesises one).</summary>
     public bool HasTaxiways => Taxiways.Any(t => t.Kind == TaxiwayPathKind.Taxiway);

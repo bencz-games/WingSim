@@ -31,6 +31,9 @@ public sealed class PackageManifest
     /// <summary>Exterior lights (<c>lights.json</c>, optional; see <see cref="Lighting.LightsDocument"/>).</summary>
     public string? Lights { get; set; }
 
+    /// <summary>Operational performance data (<c>performance.json</c>, optional; see <see cref="Performance.PerformanceDocument"/>).</summary>
+    public string? Performance { get; set; }
+
     /// <summary>C# script files, compiled together, executed in this order.</summary>
     public List<string> Scripts { get; set; } = [];
 
@@ -56,6 +59,14 @@ public sealed class PackageManifest
     public CameraSection? Cameras { get; set; }
 
     /// <summary>
+    /// Published overall dimensions of the type, with their source (optional for loading, required by the scale
+    /// tests): the rendered model is measured against them, so a wrong unit, a source scaled to the wrong length
+    /// or a winglet modelled too flat shows up as a failing test instead of an aircraft that looks too small next
+    /// to the airport.
+    /// </summary>
+    public DimensionsSection? Dimensions { get; set; }
+
+    /// <summary>
     /// Engine instruments of the text HUD (optional): each item is shown for every engine (or summed), its
     /// <c>var</c> templated with <c>{n}</c> = 1..engines. Absent: N1, total thrust and total fuel flow.
     /// </summary>
@@ -76,6 +87,12 @@ public sealed class CockpitSection
 
     /// <summary>Has a speedbrake lever (<c>controls.speedbrake.lever</c>). Null = whether the variable exists.</summary>
     public bool? Speedbrake { get; set; }
+
+    /// <summary>
+    /// The speedbrake lever has an ARMED detent (<c>controls.speedbrake.lever</c> = −1) for the automatic ground
+    /// spoilers; the package's systems move the lever to UP on touchdown or in a rejected take-off.
+    /// </summary>
+    public bool SpeedbrakeArm { get; set; }
 
     /// <summary>Unit label shown next to <c>controls.stab_trim</c> (e.g. "u" for stabilizer units).</summary>
     public string TrimUnit { get; set; } = "";
@@ -99,6 +116,25 @@ public sealed class CameraSection
     public double? ChaseDistance { get; set; }
     public double? TailDistance { get; set; }
     public double? OrbitDistance { get; set; }
+}
+
+/// <summary>
+/// <c>package.json</c> <c>dimensions</c>: published overall dimensions, metres. <see cref="Height"/> is the
+/// height on the ground at rest (struts and tyres at their static compression), as manufacturers publish it.
+/// </summary>
+public sealed class DimensionsSection
+{
+    /// <summary>Wing span (widest point, wing-tip devices included), m.</summary>
+    public double Span { get; set; }
+
+    /// <summary>Overall length (nose to the aftmost point: tail cone, boom or fin), m.</summary>
+    public double Length { get; set; }
+
+    /// <summary>Height on the ground at rest, m.</summary>
+    public double Height { get; set; }
+
+    /// <summary>Where the numbers come from (fact sheet, airport planning document).</summary>
+    public string Source { get; set; } = "";
 }
 
 /// <summary>One engine instrument row of the text HUD.</summary>
@@ -251,4 +287,5 @@ public sealed class BeamBehaviour
 [JsonSerializable(typeof(List<VariableDefinition>))]
 [JsonSerializable(typeof(AnimationDocument))]
 [JsonSerializable(typeof(Lighting.LightsDocument))]
+[JsonSerializable(typeof(Performance.PerformanceDocument))]
 internal sealed partial class PackageJsonContext : JsonSerializerContext;

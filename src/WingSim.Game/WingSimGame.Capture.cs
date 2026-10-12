@@ -26,7 +26,7 @@ public sealed partial class WingSimGame
             return false;
         if (!_terrainWait.IsRunning)
             _terrainWait.Start();
-        return !globe.IsSettled && _terrainWait.Elapsed.TotalSeconds < _options.TerrainWait;
+        return !(globe.IsSettled && (_gameWorld.City?.IsSettled ?? true)) && _terrainWait.Elapsed.TotalSeconds < _options.TerrainWait;
     }
     /// <summary>Frame interval and terrain main-thread time of a capture run: mean, 99th percentile, worst (skipping the first 10 frames).</summary>
     private static string FrameStatistics(double[,] stats)

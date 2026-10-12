@@ -13,9 +13,15 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import parts_b737max as P  # noqa: E402
-from common import cutting, hinges, meshes, scene as lib  # noqa: E402
+from common import cutting, hinges, meshes, planform, scene as lib  # noqa: E402
 
 out_path = sys.argv[sys.argv.index("--") + 1]
+
+# Dimensional fix before anything is indexed: the winglet's lower feather sets the span (parts_b737max).
+planform.cant_lower_tip_device([o for o in lib.mesh_objects() if o.get("src_group") == "group_1"],
+                               *P.TIP_LOWER_FEATHER_ROOT, P.PUBLISHED_HALF_SPAN)
+_mn, _mx = lib.world_bounds(lib.mesh_objects())
+print(f"STAGE2 span after the tip fix: {_mx.x - _mn.x:.3f} m (published 35.92)")
 MIRROR_TOL = 0.03
 ABSORB_DIST = 0.04
 

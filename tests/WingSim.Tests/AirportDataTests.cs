@@ -306,7 +306,8 @@ public class AirportDataTests
         return sb.ToString();
     }
 
-    private static AirportLayout SyntheticOsmLayout()
+    /// <summary>A 3 km runway 09/27 with taxiways A, A1 (holding position at 90 m), B, an apron, a stand and a terminal, from OSM JSON.</summary>
+    internal static AirportLayout SyntheticOsmLayout()
     {
         var airport = new AirportEntry(0, "TEST", AirportType.LargeAirport, "Test", OsmReference.LatitudeDegrees, OsmReference.LongitudeDegrees,
             2000, "BR", "BR-SP", "", true, "TEST", "", "TEST", "", -20);
@@ -578,6 +579,9 @@ public class AirportDataTests
             Assert.False(client.IsStale("SBGR")); // nothing cached: fetched, not refreshed
             File.WriteAllText(client.CachePath("SBGR"), "{\"elements\":[]}");
             File.SetLastWriteTimeUtc(client.CachePath("SBGR"), now.AddDays(-29));
+            Assert.Equal(1, client.CachedVersion("SBGR"));
+            Assert.True(client.IsStale("SBGR")); // fetched by an older query (no signs, windsocks, roads, fences)
+            File.WriteAllText(client.CachePath("SBGR") + ".v", OverpassClient.QueryVersion.ToString(CultureInfo.InvariantCulture));
             Assert.False(client.IsStale("SBGR"));
             Assert.Null(client.RefreshIfStale("SBGR", default, null)); // fresh: no download
             File.SetLastWriteTimeUtc(client.CachePath("SBGR"), now.AddDays(-31));

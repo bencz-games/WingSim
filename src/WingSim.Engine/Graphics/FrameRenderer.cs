@@ -228,9 +228,15 @@ public sealed class FrameRenderer : IDisposable
     /// The auto exposure's adapted EV100 (GPU meter) of the last frame. Reads a 1×1 texture back, which
     /// stalls the pipeline: diagnostics only (screenshot runs), never per frame.
     /// </summary>
-    public float ReadAdaptedEv()
+    public float ReadAdaptedEv() => ReadMeter().X;
+
+    /// <summary>
+    /// The meter's last frame: X = adapted EV100, Y = reflected reading, Z = incident reading, W = their
+    /// blend (the adaptation target). Reads back like <see cref="ReadAdaptedEv"/>: diagnostics only.
+    /// </summary>
+    public Vector4 ReadMeter()
     {
-        var value = new float[1];
+        var value = new Vector4[1];
         _post.AdaptedEv.GetData(value);
         return value[0];
     }

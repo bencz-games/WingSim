@@ -104,7 +104,8 @@ public sealed class PostSettings
     public AntiAliasingMode AntiAliasing { get; set; } = AntiAliasingMode.Taa;
 
     /// <summary>
-    /// Scene resolution relative to the output, 0.5–2 (<c>--render-scale</c>). Above 1 the HDR scene is
+    /// Scene resolution relative to the output, 0.5–2 in the settings, up to 4 from the command line for
+    /// reference captures (<c>--render-scale</c>). Above 1 the HDR scene is
     /// supersampled and filtered down (Mitchell-Netravali) before bloom and tonemapping; below 1 it is
     /// upsampled (Catmull-Rom). The post chain, AA filters on the tonemapped image and the HUD run at the
     /// output resolution.
@@ -112,11 +113,17 @@ public sealed class PostSettings
     public float RenderScale
     {
         get => _renderScale;
-        set => _renderScale = float.IsFinite(value) ? Math.Clamp(value, MinRenderScale, MaxRenderScale) : 1f;
+        set => _renderScale = float.IsFinite(value) ? Math.Clamp(value, MinRenderScale, MaxReferenceRenderScale) : 1f;
     }
 
     public const float MinRenderScale = 0.5f;
     public const float MaxRenderScale = 2f;
+
+    /// <summary>
+    /// Largest render scale of a capture: 4 × 4 supersampling, the ground truth the temporal error of
+    /// TAA is measured against (<c>--render-scale 4 --aa off</c>). Too slow to play.
+    /// </summary>
+    public const float MaxReferenceRenderScale = 4f;
     private float _renderScale = 1f;
 
     /// <summary>

@@ -77,6 +77,7 @@ public sealed class InputBindings
         K(InputAction.GearToggle, Key(Keys.G));
         // B on every layout (MonoGame does not expose the ABNT2 "/" key), "/" on US layouts.
         K(InputAction.Speedbrake, Key(Keys.B), Key(Keys.OemQuestion));
+        K(InputAction.SpeedbrakeArm, Key(Keys.B, shift), Key(Keys.OemQuestion, shift));
         K(InputAction.Brakes, Key(Keys.OemPeriod));
         K(InputAction.ParkingBrake, Key(Keys.OemPeriod, ctrl));
         K(InputAction.TrimNoseDown, Key(Keys.Home));

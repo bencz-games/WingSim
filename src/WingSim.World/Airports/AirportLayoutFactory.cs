@@ -78,26 +78,18 @@ public static class AirportLayoutFactory
         var synthAprons = new List<ApronLayout>();
         if (features.HasTaxiways)
         {
-            features = new AirportFeatures
+            features = features.WithTaxiways(features.Taxiways.Select(t => t with
             {
-                Taxiways = features.Taxiways.Select(t => t with
-                {
-                    EdgeLights = lighted && t.Kind == TaxiwayPathKind.Taxiway && t.Material.IsPaved(),
-                    CentrelineLights = lighted && large && t.Kind != TaxiwayPathKind.LeadIn && t.Material.IsPaved(),
-                }).ToList(),
-                Aprons = features.Aprons,
-                Stands = features.Stands,
-                HoldingPoints = features.HoldingPoints,
-                Buildings = features.Buildings,
-                Boundary = features.Boundary,
-            };
+                EdgeLights = lighted && t.Kind == TaxiwayPathKind.Taxiway && t.Material.IsPaved(),
+                CentrelineLights = lighted && large && t.Kind != TaxiwayPathKind.LeadIn && t.Material.IsPaved(),
+            }).ToList());
         }
         else
         {
             var main = layouts.Where(r => r.Surface.IsPaved()).OrderByDescending(r => r.Runway.Length).FirstOrDefault();
             if (main is not null)
                 Synthesize(frame, main, lighted, airline, synthTaxiways, synthAprons);
-            features = new AirportFeatures { Buildings = features.Buildings, Boundary = features.Boundary };
+            features = features.WithoutMovementArea();
         }
         return new AirportLayout(arp, field, layouts, synthTaxiways, synthAprons, features, airport.Code, airport.Name)
         {

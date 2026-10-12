@@ -52,6 +52,7 @@ public sealed partial class WingSimGame
     private IAirportCatalog _airports = null!;
     private AirportServices? _airportServices;
     private IReadOnlyList<AircraftEntry> _aircraftList = [];
+    private readonly TakeoffPlanner _takeoffPlanner = new();
     private IReadOnlyList<WeatherPreset> _weatherPresets = [];
 
     // World of the current airport.
@@ -94,7 +95,9 @@ public sealed partial class WingSimGame
 
     private sealed record FlyResult(LoadedAircraft Aircraft, bool IsNew, CloudLayers? Clouds);
 
-    private static AircraftViewGeometry DefaultViewGeometry => new(27, 55, 48, 60, new Vec3d(-3.3, -0.55, -0.6));
+    private static AircraftViewGeometry DefaultViewGeometry => new(AircraftViewGeometry.ReferenceRadius,
+        AircraftViewGeometry.ChaseRadii * AircraftViewGeometry.ReferenceRadius, AircraftViewGeometry.TailRadii * AircraftViewGeometry.ReferenceRadius,
+        AircraftViewGeometry.OrbitRadii * AircraftViewGeometry.ReferenceRadius, new Vec3d(-3.3, -0.55, -0.6));
 
     // ---- Initial set-up ------------------------------------------------------------------------------------
 
@@ -377,6 +380,8 @@ public sealed partial class WingSimGame
         _pavement ??= new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture);
         _airportLights ??= new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"));
         var scenery = new AirportScenery(GraphicsDevice, space, _pavement, _airportLights, _modelRenderer);
+        if (world.Ground is GlobalWorld globalWorld)
+            scenery.TerrainHeight = (lat, lon) => globalWorld.Terrain.Finest(lat, lon)?.SampleSurface(lat, lon, out _, out _);
         world.Airports.Attach(scenery, world.SetTerrainAirport);
         DisposeWorld();
         _gameWorld = world;
@@ -566,6 +571,8 @@ public sealed partial class WingSimGame
             aircraft.Instance.Variables[parking] = 1;
         ExteriorLightSwitches.ApplyDefaults(aircraft.Instance.Variables, start == StartKind.Parking ? LightingPhase.Parked : LightingPhase.Runway);
         ApplyStartState(aircraft, start);
+        if (start == StartKind.Runway)
+            ApplyTakeoffPlan(aircraft, _setup);
     }
 
     /// <summary>
@@ -587,6 +594,8 @@ public sealed partial class WingSimGame
         var conditions = aircraft.Package.Manifest.StartConditions;
         ApplyStartState(aircraft, setup.Start);
         ApplyLoad(aircraft);
+        if (setup.Start == StartKind.Runway)
+            ApplyTakeoffPlan(aircraft, setup);
         switch (setup.Start)
         {
             case StartKind.Approach:
@@ -624,14 +633,38 @@ public sealed partial class WingSimGame
                 break;
             }
             default:
-                // Lined up 60 m from the runway end (a displaced threshold's pavement is available for take-off).
-                aircraft.PlaceOnGround(airports.TakeoffPosition(), heading);
+                // Lined up at the start of the take-off run (the runway end, displaced threshold or not), after a 90°
+                // turn onto the centre line from the end (RunwayLineUp); without struts, a 737's CG point.
+                aircraft.PlaceOnGround(aircraft.GearBase() is { } gear
+                    ? airports.LineUpPosition(gear.Wheelbase, gear.NoseGearAheadOfCg) : airports.TakeoffPosition(), heading);
                 if (v.TryResolve("controls.parking_brake", out var brake))
                     v[brake] = 1;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);
                 break;
         }
         ApplyStartState(aircraft, setup.Start);
+        if (setup.Start == StartKind.Runway)
+            ApplyTakeoffPlan(aircraft, setup);
+    }
+
+    /// <summary>
+    /// Runway start: the take-off configuration of the flight setup's performance calculation (the flap setting it
+    /// chose or the user picked, flaps and slats already in place) and its V1/VR/V2 speed bugs.
+    /// </summary>
+    private void ApplyTakeoffPlan(AircraftEntity aircraft, FlightSetup setup)
+    {
+        var plan = _takeoffPlanner.Plan(setup, AircraftCatalog.Find(_aircraftList, aircraft.Package.Id));
+        if (plan is null)
+            return;
+        var v = aircraft.Instance.Variables;
+        foreach (var (name, value) in plan.Selected.Flap.State)
+        {
+            if (v.TryResolve(name, out var h))
+                v[h] = value;
+        }
+        if (v.TryResolve("fmc.takeoff.v1_kt", out var v1)) v[v1] = Math.Round(plan.Selected.V1);
+        if (v.TryResolve("fmc.takeoff.vr_kt", out var vr)) v[vr] = Math.Round(plan.Selected.Vr);
+        if (v.TryResolve("fmc.takeoff.v2_kt", out var v2)) v[v2] = Math.Round(plan.Selected.V2);
     }
 
     /// <summary>

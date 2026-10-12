@@ -73,6 +73,9 @@ public sealed class AirportGpu : IDisposable
     public List<(ModelMaterial Material, VertexBuffer Vertices, IndexBuffer Indices, int Triangles)> Buildings { get; } = [];
     public Texture2D? GroundMap { get; private set; }
 
+    /// <summary>Signs, windsocks, ILS, approach structures, fences, jet bridges: built after the airport (on a worker), null until then.</summary>
+    public FurnitureGpu? Furniture { get; internal set; }
+
     /// <summary>Render-space position of the plan origin (double).</summary>
     public Vec3d PlanOrigin { get; private set; }
 
@@ -194,5 +197,7 @@ public sealed class AirportGpu : IDisposable
             b.Indices.Dispose();
         }
         GroundMap?.Dispose();
+        Furniture?.Dispose();
+        Furniture = null;
     }
 }

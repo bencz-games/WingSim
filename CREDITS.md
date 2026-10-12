@@ -95,6 +95,13 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **OpenStreetMap water polygons** (osmdata.openstreetmap.de, "water-polygons-split-4326") — © OpenStreetMap
   contributors, Open Database Licence 1.0 (https://www.openstreetmap.org/copyright). The coastline of the
   surface layer; the tiles derived from it are built on the user's machine and not redistributed.
+- **OpenStreetMap** buildings, building parts, roads, railways, bridges and landmark nodes for the 3D city
+  layer (workstream CITY, docs/WORLD_DATA.md §9) — © OpenStreetMap contributors, Open Database Licence 1.0
+  (https://www.openstreetmap.org/copyright). Read offline by `tools/worldgen city` from regional `.osm.pbf`
+  extracts (Geofabrik, https://download.geofabrik.de, or OpenStreetMap France, https://download.openstreetmap.fr;
+  same data, same licence) with WingSim's own PBF reader; the city tiles are a derived database, built on the
+  user's machine, kept under the ODbL and never redistributed with WingSim. Procedural infill buildings are marked
+  synthetic and are not OSM data.
 - **NASA Black Marble 2016** night lights (NASA Earth Observatory, VIIRS day/night band; Román et al. 2018,
   Remote Sensing of Environment 210), public domain: the grey-scale 15″ global composite, inverted to radiance
   for the night-light layer.

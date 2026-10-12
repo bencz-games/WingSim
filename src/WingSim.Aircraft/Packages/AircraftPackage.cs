@@ -40,6 +40,9 @@ public sealed class AircraftPackage
     /// <summary>Exterior lights from <c>lights.json</c> (empty when the package has none).</summary>
     public ExteriorLightSet Lights { get; }
 
+    /// <summary>Operational performance data (take-off), or null when the package has none.</summary>
+    public Performance.PerformanceDocument? Performance { get; private set; }
+
     public string Id => Manifest.Id;
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
     public IEnumerable<string> ScriptPaths => Manifest.Scripts.Select(s => Path.Combine(Directory, s));
@@ -94,7 +97,10 @@ public sealed class AircraftPackage
                 throw new PackageException($"{path}: {ex.Message}", ex);
             }
         }
-        return new AircraftPackage(directory, manifest, variables, animations, lights);
+        var package = new AircraftPackage(directory, manifest, variables, animations, lights);
+        if (manifest.Performance is { } performanceFile)
+            package.Performance = Read(Path.Combine(directory, performanceFile), PackageJsonContext.Default.PerformanceDocument);
+        return package;
     }
 
     private static T Read<T>(string path, JsonTypeInfo<T> type)
@@ -137,6 +143,8 @@ public sealed class AircraftPackage
             if (cam.ChaseDistance is <= 0 || cam.TailDistance is <= 0 || cam.OrbitDistance is <= 0)
                 throw new PackageException($"{path}: cameras distances must be positive.");
         }
+        if (manifest.Dimensions is { } dim && !(dim.Span > 0 && dim.Length > 0 && dim.Height > 0 && dim.Span < 200 && dim.Length < 200 && dim.Height < 50))
+            throw new PackageException($"{path}: dimensions needs span, length and height in metres (positive, below 200/200/50 m).");
         if (manifest.Hud is { } hud)
         {
             for (int i = 0; i < hud.Count; i++)

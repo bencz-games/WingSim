@@ -1,3 +1,4 @@
+using WingSim.Aircraft.FlightModel;
 using WingSim.Core.Mathematics;
 using Xunit.Abstractions;
 
@@ -103,5 +104,103 @@ public sealed class B737SpeedbrakeTests(ITestOutputHelper output)
         Assert.True(load1 - load0 > 0.25 * weight, "lift dump should transfer at least a quarter of the weight onto the main gear");
         Assert.True(lift1 < 0.4 * lift0, "most of the wing lift should be dumped");
         Assert.True(decel1 > decel0 + 0.3, "spoiler drag should add clearly to the deceleration");
+    }
+
+    /// <summary>
+    /// Owner report: "the speedbrake does not reduce speed". Level flight at 10 000 ft, idle, from 300 KIAS: the
+    /// time from 290 to 250 KIAS. Clean, the 737 bleeds ≈ 0.8–1 kt/s (the line pilots' "10 kt per NM" at
+    /// ≈ 280 kt over the ground); the flight detent (ΔCD ≈ 0.02, JSBSim 737 CDsb = 0.02) adds ≈ 30 kN at 290 kt
+    /// and nearly doubles it; UP (38°/33°, with the buffet the FCOM warns of) more.
+    /// </summary>
+    [Fact]
+    public void SpeedbrakeDecelaratesInLevelFlight()
+    {
+        double Decel(double lever)
+        {
+            using var sim = new SimHarness();
+            var trim = sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = 3048 }, Math.PI / 2, TrimSpeed.Kcas(300));
+            Assert.True(trim.Converged);
+            sim["controls.throttle.1"] = sim["controls.throttle.2"] = 0;
+            sim["controls.speedbrake.lever"] = lever;
+            double t = 0, t290 = -1, t250 = -1;
+            while (t < 120 && t250 < 0)
+            {
+                sim.Run(0.1, () => sim.HoldAltitudeAndSpeed(3048, 0, autoThrottle: false));
+                t += 0.1;
+                if (t290 < 0 && sim["airdata.ias_kt"] <= 290) t290 = t;
+                if (t250 < 0 && sim["airdata.ias_kt"] <= 250) t250 = t;
+            }
+            Assert.InRange(sim["airdata.altitude_msl_m"], 3048 - 60, 3048 + 60);
+            return 40 / (t250 - t290);
+        }
+        double clean = Decel(0), detent = Decel(1), up = Decel(1.2);
+        output.WriteLine($"level idle deceleration 290→250 KIAS at 10 000 ft: clean {clean:0.00} kt/s, flight detent {detent:0.00} kt/s, UP {up:0.00} kt/s");
+        Assert.InRange(clean, 0.6, 1.2);
+        Assert.InRange(detent / clean, 1.6, 2.4);
+        Assert.True(up > detent * 1.2, "UP raises the flight spoilers further");
+    }
+
+    /// <summary>
+    /// Automatic speedbrake (FCOM 9.10): with the lever ARMED, touchdown with the thrust levers at idle drives
+    /// the lever to UP (ground spoilers 60°/52°, lift dumped); advancing a thrust lever stows it. With the lever
+    /// DOWN, a rejected take-off above 60 kt (idle + reverse levers) deploys it too.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AutoSpeedbrakeDeploysOnLandingAndInARejectedTakeoff(bool landing)
+    {
+        using var sim = new SimHarness();
+        sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        sim["controls.flaps.lever"] = landing ? 7 : 3;
+        sim["controls.parking_brake"] = 1;
+        sim.Run(landing ? 40 : 20);
+        sim["controls.parking_brake"] = 0;
+        sim["controls.speedbrake.lever"] = landing ? -1 : 0;
+        if (landing)
+        {
+            sim["controls.throttle.1"] = sim["controls.throttle.2"] = 0;
+            var s = sim.Aircraft.State;
+            sim.Aircraft.SetState(s with { VelocityEcef = s.BodyToEcef.Rotate(new Vec3d(67, 0, 0)) });
+        }
+        else
+        {
+            sim["controls.throttle.1"] = sim["controls.throttle.2"] = 1;
+            for (int i = 0; i < 600 && sim["airdata.ias_kt"] < 100; i++)
+                sim.Run(0.1);
+            Assert.Equal(0, sim["controls.speedbrake.lever"]); // nothing happens during the take-off roll
+            sim["controls.throttle.1"] = sim["controls.throttle.2"] = 0;
+            sim["controls.reverser.1"] = sim["controls.reverser.2"] = 1;
+        }
+        sim.Run(2);
+        output.WriteLine($"{(landing ? "landing, ARMED" : "RTO, DOWN")}: lever {sim["controls.speedbrake.lever"]:0.0}, ground spoiler L1 {sim["surfaces.spoiler.L1.deg"]:0}°, " +
+                         $"flight spoiler L2 {sim["surfaces.spoiler.L2.deg"]:0}°, wing lift {sim["aero.wing.lift_n"] / 1000:0} kN");
+        Assert.Equal(1.2, sim["controls.speedbrake.lever"], 6);
+        Assert.Equal(60, sim["surfaces.spoiler.L1.deg"], 1);
+        if (landing)
+        {
+            // Go-around / thrust lever advanced: the lever stows.
+            sim["controls.throttle.1"] = 0.5;
+            sim.Run(0.5);
+            Assert.Equal(0, sim["controls.speedbrake.lever"], 6);
+        }
+    }
+
+    /// <summary>ARMED is not DOWN: the take-off configuration warning sounds (FCOM 15.20).</summary>
+    [Fact]
+    public void ArmedSpeedbrakeTriggersTheTakeoffConfigurationWarning()
+    {
+        using var sim = new SimHarness();
+        sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        sim["controls.flaps.lever"] = 3;
+        sim["controls.stab_trim"] = 5.5;
+        sim["controls.parking_brake"] = 1;
+        sim.Run(20);
+        sim["controls.parking_brake"] = 0;
+        sim["controls.speedbrake.lever"] = -1;
+        sim["controls.throttle.1"] = sim["controls.throttle.2"] = 0.7;
+        sim.Run(0.2);
+        Assert.Equal(3, sim["warnings.takeoff_config_reason"]);
+        Assert.Equal(0, sim["surfaces.spoiler.L2.deg"]); // armed = stowed
     }
 }

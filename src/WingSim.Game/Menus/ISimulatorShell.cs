@@ -54,6 +54,9 @@ public interface ISimulatorShell
 
     /// <summary>The METAR the weather in force was decoded from when real weather is on, else null.</summary>
     string? AppliedMetar { get; }
+
+    /// <summary>Take-off performance of the runway start for the current setup (null for other starts or without data).</summary>
+    Aircraft.Performance.TakeoffResult? TakeoffPlan { get; }
     InputFrame Input { get; }
     InputBindings Bindings { get; }
     IReadOnlyList<DisplayResolution> Resolutions { get; }

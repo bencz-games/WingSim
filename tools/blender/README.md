@@ -198,6 +198,13 @@ blender -b --python tools/blender/e3a/compare_scale.py -- /tmp/scale \
   "E-3A=data/aircraft/e3a/model/model.glb"
 ```
 
-Current result (gear extended): 737 MAX 8 39.52 × 36.58 m (published 39.52 × 35.92 m incl. winglets),
-KC-135R 41.53 × 39.88 m (41.53 × 39.88), E-3A 46.61 × 44.67 m (46.61 × 44.42); see
-`docs/screenshots/scale-737-kc135r-e3a-{plan,front}.png`.
+Current result (gear extended): 737 MAX 8 39.52 × 35.92 m (published 39.52 × 35.92 m incl. winglets),
+KC-135R 41.53 × 39.88 m (41.53 × 39.88), E-3A 46.61 × 44.67 m (46.61 × 44.42). Every package states its
+published dimensions in `package.json` (`dimensions`) and `tests/WingSim.Tests/AircraftScaleTests.cs` measures the
+exported glb against them (±1 %; the height on the ground after the physics settle), so this script is now for
+looking, not for checking.
+
+The 737 source modelled the AT winglet's lower feather almost flat (24° below its root, tip at |x| 18.29 m: span
+36.58 m, +1.8 %) while the wing and the upper feather are right. Stage 2 cants it down about its root
+(`common/planform.cant_lower_tip_device`, ~27° more, ~51° below the horizontal as on the airplane) until the tip
+is on the published half-span; `glb_compare.py` shows only the `wing_L/R` bounds moving (0.33 m).

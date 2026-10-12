@@ -320,7 +320,14 @@ public sealed class ModelRenderer : IDisposable
     /// Draws an opaque, textured primitive set built at run time (<see cref="VertexModel"/>: airport buildings) with
     /// an explicit material, through the Static technique (or its depth pre-pass).
     /// </summary>
-    public void DrawPrimitiveTextured(VertexBuffer vertices, IndexBuffer indices, int primitiveCount, Matrix world, ModelMaterial material)
+    public void DrawPrimitiveTextured(VertexBuffer vertices, IndexBuffer indices, int primitiveCount, Matrix world, ModelMaterial material) =>
+        DrawPrimitiveTextured(vertices, indices, 0, primitiveCount, world, material);
+
+    /// <summary>
+    /// <see cref="DrawPrimitiveTextured(VertexBuffer, IndexBuffer, int, Matrix, ModelMaterial)"/> of a range of the
+    /// index buffer (batched airport furniture draws only the cells in view).
+    /// </summary>
+    public void DrawPrimitiveTextured(VertexBuffer vertices, IndexBuffer indices, int startIndex, int primitiveCount, Matrix world, ModelMaterial material)
     {
         ArgumentNullException.ThrowIfNull(material);
         _device.BlendState = BlendState.Opaque;
@@ -338,7 +345,7 @@ public sealed class ModelRenderer : IDisposable
             if (!ReferenceEquals(material, _material))
                 SetMaterial(material);
         }
-        Draw(vertices, indices, primitiveCount);
+        Draw(vertices, indices, primitiveCount, startIndex);
     }
 
     private void DrawList(ModelInstance instance, ModelDrawItem[] draws, Matrix modelToRender, bool transparent)
@@ -459,7 +466,7 @@ public sealed class ModelRenderer : IDisposable
     /// Applies the current technique and draws. The material samplers are set after <c>Apply</c>, which
     /// would otherwise restore the effect's own sampler states for those registers.
     /// </summary>
-    private void Draw(VertexBuffer vertices, IndexBuffer indices, int primitiveCount)
+    private void Draw(VertexBuffer vertices, IndexBuffer indices, int primitiveCount, int startIndex = 0)
     {
         _device.SetVertexBuffer(vertices);
         _device.Indices = indices;
@@ -469,7 +476,7 @@ public sealed class ModelRenderer : IDisposable
             passes[p].Apply();
             for (int slot = 0; slot < MaterialSamplerSlots; slot++)
                 _device.SamplerStates[slot] = _samplers[slot];
-            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, primitiveCount);
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, startIndex, primitiveCount);
         }
     }
 

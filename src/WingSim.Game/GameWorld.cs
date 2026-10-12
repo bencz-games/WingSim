@@ -4,10 +4,12 @@ using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Airport;
+using WingSim.Engine.Graphics.City;
 using WingSim.Engine.Graphics.Terrain;
 using WingSim.Physics.Contact;
 using WingSim.World;
 using WingSim.World.Airports;
+using WingSim.World.City;
 using WingSim.World.Terrain;
 using WingSim.World.Terrain.Layers;
 using WingSim.World.Terrain.Sources;
@@ -45,6 +47,7 @@ public sealed class GameWorld : IDisposable
     private GlobeTerrainRenderer? _globe;
     private TerrainRenderer? _flat;
     private TerrainLayerTextures? _layers;
+    private CityRenderer? _city;
 
     private GameWorld(bool real, AirportSession airports, IGroundProvider ground, TerrainTileCache? terrain)
     {
@@ -67,6 +70,15 @@ public sealed class GameWorld : IDisposable
     /// re-centred every frame by the game; null in the flat world or with the layers off.
     /// </summary>
     public NightLightField? NightLights { get; private init; }
+
+    /// <summary>City tiles (OSM buildings and bridges baked by <c>worldgen city</c>) around the camera; null in the flat world.</summary>
+    public CityTileCache? CityTiles { get; private init; }
+
+    /// <summary>Buildings as obstacles (tallest top in an area) for the radio altimeter and terrain awareness; null in the flat world.</summary>
+    public CityObstacles? Obstacles { get; private init; }
+
+    /// <summary>The 3D city renderer, or null (flat world, or before <see cref="CreateRenderers"/>).</summary>
+    public CityRenderer? City => _city;
 
     /// <summary>The airports of the session (database, streaming, start position).</summary>
     public AirportSession Airports { get; }
@@ -126,10 +138,13 @@ public sealed class GameWorld : IDisposable
         _ = airports.StartAirportData; // meshes on this (loader) thread; the main thread only uploads them
         // W2: water and land class under the wheels from the surface layer, where it is baked.
         var surfaceLayer = options.TerrainLayers ? new SurfaceTileCache(settings.DataDirectory, settings.MinLevel, settings.MaxLevel) : null;
+        var cities = new CityTileCache(new CityTileStore(settings.DataDirectory), log: log);
         return new GameWorld(true, airports, new GlobalWorld(cache, set) { Surface = surfaceLayer }, cache)
         {
             DataDirectory = settings.DataDirectory,
             NightLights = surfaceLayer is null ? null : new NightLightField(surfaceLayer),
+            CityTiles = cities,
+            Obstacles = new CityObstacles(cities, cache),
         };
     }
 
@@ -161,6 +176,8 @@ public sealed class GameWorld : IDisposable
             _globe = new GlobeTerrainRenderer(device, loadEffect("Terrain"), loadTexture, cache, space);
             if (layers && DataDirectory is { } data)
                 _globe.Layers = _layers = new TerrainLayerTextures(device, data, loadTexture, loadEffect("OceanWaves")) { Log = Console.WriteLine };
+            if (CityTiles is { } cities)
+                _city = new CityRenderer(device, loadEffect("City"), cities, cache, space) { Exclusion = new CityAirportExclusion(Airports.World.Airports) };
         }
         else
             _flat = new TerrainRenderer(device, loadEffect("Ground"), loadTexture, space.ToRender(Layout.Frame.OriginEcef), Layout.Curvature);
@@ -251,6 +268,8 @@ public sealed class GameWorld : IDisposable
 
     public void Dispose()
     {
+        _city?.Dispose();
+        CityTiles?.Dispose();
         _globe?.Dispose();
         _layers?.Dispose();
         _flat?.Dispose();

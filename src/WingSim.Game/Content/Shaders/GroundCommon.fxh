@@ -157,6 +157,18 @@ float4 SampleB(sampler s, NoTile t) { return tex2Dgrad(s, t.UvB, t.Dx, t.Dy); }
 // Pixel footprint on the ground along two horizontal axes (render xz unit vectors), m: the screen-space
 // derivative widths, computed from the view geometry instead of fwidth. The derivative instructions of
 // this long shader were rematerialised inside branches by the compiler and came back garbage there.
+// Pixel footprint (m) along two ground axes from the screen derivatives of the plan position: the exact
+// anisotropic footprint, the extent of the pixel's parallelogram on each axis. At grazing incidence a pixel
+// covers a metre across the view and hundreds of metres along it (a taxiway 2 km away seen from 5 m up),
+// beyond GroundFootprint's 50:1 limit; a line filtered with too small a footprint aliases into dashes that
+// change with every jitter offset. The plan coordinates are continuous across pavement elements, so the
+// derivatives hold at element seams too.
+float2 PlanFootprint(float2 dPlanX, float2 dPlanY, float2 axisA, float2 axisB)
+{
+    return max(float2(abs(dot(dPlanX, axisA)) + abs(dot(dPlanY, axisA)),
+                      abs(dot(dPlanX, axisB)) + abs(dot(dPlanY, axisB))), 1e-3);
+}
+
 float2 GroundFootprint(float3 rel, float dist, float2 axisA, float2 axisB)
 {
     float2 h = -rel.xz / max(length(rel.xz), 1e-3);         // horizontal direction to the camera

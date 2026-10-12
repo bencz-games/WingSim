@@ -351,6 +351,26 @@ public sealed class AircraftEntity : IDisposable
     }
 
     /// <summary>
+    /// Wheelbase (nose gear to main gear, m) and how far the nose gear's contact lies ahead of the CG (m), from this
+    /// package's <c>gear.strut</c> components (the foremost strut is the nose gear, the aftmost the main gear); null
+    /// for an aircraft without struts. The line-up position on a runway is computed from these.
+    /// </summary>
+    public (double Wheelbase, double NoseGearAheadOfCg)? GearBase()
+    {
+        double nose = double.MinValue, main = double.MaxValue;
+        foreach (var e in FlightModel.Document.Components)
+        {
+            if (e.TryGetProperty("type", out var t) && t.GetString() == "gear.strut" && e.TryGetProperty("contact", out var c))
+            {
+                double x = c[0].GetDouble();
+                nose = Math.Max(nose, x);
+                main = Math.Min(main, x);
+            }
+        }
+        return nose > main ? (nose - main, nose - FlightModel.Mass.Cg.X) : null;
+    }
+
+    /// <summary>
     /// Depth of the lowest wheel contact (extended gear) below the CG, from this package's <c>gear.strut</c>
     /// components; an aircraft without struts (skids) rests on its <c>contact.points</c>.
     /// </summary>

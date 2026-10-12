@@ -542,6 +542,36 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         return _def.RatedThrust * delta * ram * ThrustFraction(_n1Corrected / 100);
     }
 
+    /// <summary>
+    /// Static (brake-release) thrust of the full take-off rating, N, in dry air at a pressure altitude and outside
+    /// air temperature: the EEC's full-forward N1 (flat rated to the corner point, lapsed above it, limited by the
+    /// red line) through the corrected-parameter thrust law the engine flies with. With an assumed temperature
+    /// above the OAT the reduced-thrust N1 of the assumed-temperature method is used (at most the rating's
+    /// <see cref="TurbofanRatingDefinition.MaxAssumedTemperatureReduction"/> below full thrust, AC 25-13).
+    /// Pure: the performance calculator's thrust, consistent with the simulation by construction.
+    /// </summary>
+    public double StaticTakeoffThrust(double pressureAltitudeFt, double oatK, double assumedTemperatureK = double.NaN)
+    {
+        double delta = StandardAtmosphere.Pressure(pressureAltitudeFt * Core.Units.Units.FeetToMeters) / StandardAtmosphere.SeaLevelPressure;
+        if (_def.Rating is not { } r)
+        {
+            double sigma = delta * StandardAtmosphere.Temperature(0) / oatK;
+            return _def.RatedThrust * Math.Pow(sigma, _def.DensityExponent) * ThrustFraction(_def.MaxN1 / 100);
+        }
+        double corner = StandardAtmosphere.Temperature(pressureAltitudeFt * Core.Units.Units.FeetToMeters) + r.FlatRatedIsaDeviation;
+        double factor = 1;
+        if (assumedTemperatureK > oatK && r.HotDayThrustLapse > 0)
+        {
+            double actualHot = Math.Max(0.3, 1 - r.HotDayThrustLapse * Math.Max(0, oatK - corner));
+            double assumedHot = Math.Max(1 - r.MaxAssumedTemperatureReduction, 1 - r.HotDayThrustLapse * Math.Max(0, assumedTemperatureK - corner));
+            if (assumedHot < actualHot)
+                factor = assumedHot / actualHot;
+        }
+        double n1 = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oatK, corner, 1.0, factor);
+        double n1c = n1 / Math.Sqrt(oatK / StandardAtmosphere.SeaLevelTemperature);
+        return _def.RatedThrust * delta * ThrustFraction(n1c / 100);
+    }
+
     /// <summary>f(n) = n^k + c·n·(1 − n): thrust (or corrected thrust) fraction of fan speed n = N1/100.</summary>
     private double ThrustFraction(double n) => Math.Pow(n, _def.ThrustExponent) + _def.IdleThrustTerm * n * (1 - n);
 

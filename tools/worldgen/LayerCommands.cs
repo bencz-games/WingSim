@@ -276,18 +276,26 @@ public static partial class Program
             case "water":
             {
                 byte w = s.Rgba[k];
-                byte sea = s.Rgba[k + 2];
-                return w >= 128 ? ((byte)0, (byte)(sea > 127 ? 60 : 140), (byte)(155 + (w - 128) * 100 / 127)) : ((byte)(w * 2), (byte)(w * 2), (byte)(w * 2));
+                bool sea = s.Rgba[k + 1] % SurfaceTile.ClassScale >= SurfaceTile.SeaFlag / 2;
+                return w >= 128 ? ((byte)0, (byte)(sea ? 60 : 140), (byte)(155 + (w - 128) * 100 / 127)) : ((byte)(w * 2), (byte)(w * 2), (byte)(w * 2));
+            }
+            case "streets":
+            {
+                byte b = s.Rgba[k + 2];
+                if (b == SurfaceTile.NoRoads)
+                    return (20, 20, 40);
+                byte v = (byte)(255 * SurfaceTile.RoadCoverage(b));
+                return (v, v, (byte)(v / 2));
             }
             case "lights":
             {
-                double radiance = SurfaceTile.DecodeLight(s.Rgba[k + 3]);
+                double radiance = s.TexelMeanRadiance(i, j);
                 byte v = (byte)Math.Clamp(255 * Math.Log10(1 + radiance) / 3, 0, 255);
                 return (v, (byte)(v * 0.8), (byte)(v * 0.5));
             }
             default:
             {
-                var c = ClassColours[Math.Min(ClassColours.Length - 1, (s.Rgba[k + 1] + SurfaceTile.ClassScale / 2) / SurfaceTile.ClassScale)];
+                var c = ClassColours[Math.Min(ClassColours.Length - 1, s.Rgba[k + 1] / SurfaceTile.ClassScale)];
                 return (c.R, c.G, c.B);
             }
         }

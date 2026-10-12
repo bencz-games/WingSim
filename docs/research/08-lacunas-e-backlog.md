@@ -37,6 +37,12 @@ frente cuida de cada lacuna.
 | Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🟡 | PERF: mediana +3 %, 25/32 pontos dentro de ±8 % da Boeing; gradiente de 2º segmento com um motor ≈ 1 ponto baixo (compensamento lateral exige ~20 % de volante → spoilers), docs/research/07 §3.3 |
 | Subida, cruzeiro, teto, descida contra dados publicados | 🟡 | PERF: `ClimbCruiseDescentTests`; falta margem de *buffet* 1,3 g para o teto |
 | Asa flexível acoplada às cargas | ✅ | B737WingFlexTests |
+| Calculadora de decolagem na configuração do voo (flap, V1/VR/V2, peso-limite, temperatura assumida, aviso) | ✅ | FLT: `TakeoffPerformanceCalculatorTests`, docs/research/07 §9; falta trim de decolagem por CG e inclinação da pista |
+| Rolagem de decolagem no eixo com vento calmo | ✅ | FLT: `TakeoffRollTrackingTests` (< 1 m, < 0,5° em 8 proas/latitudes; o "puxa para a direita" era o vento dos presets e o calmo que não era calmo) |
+| Curvas e puxada (n, taxa de curva, buffet sem proteção de envelope) | ✅ | FLT: `ManeuverTests` (curvas de 30/45/60° a ±4 % da teoria; 2,2 g a 250 KIAS e 2,9 g a 300 KIAS no *shaker*) |
+| Speedbrake em voo, ARMED, ground spoilers automáticos e RTO | ✅ | FLT: `B737SpeedbrakeTests` (desaceleração nivelada 0,87 → 1,62 kt/s) |
+| Turbulência das nuvens (EDR por gênero), correntes convectivas, CAT por Richardson, turbulência mecânica | ✅ | FLT: `CloudTurbulenceTests` (σ_nz do 737: 0,165 g em TCu, 0,071 g em Cu, 0,016 g em St) |
+| Ondas de montanha / rotor a sotavento | 🔴 | futura: precisa do relevo (W1) na física do vento |
 | Realimentação aeroelástica (torção → α local) | 🔴 | futura (F↔A) |
 | MCAS, Mach trim, speed trim, auto-slat | 🔴 | futura (sistemas 737) |
 | Sistemas: hidráulico A/B, elétrico, pneumático/pressurização, combustível | 🟡 | só o combustível existe |
@@ -68,7 +74,8 @@ frente cuida de cada lacuna.
 | Albedos calibrados (asfalto, concreto, grama, pintura) | 🟡 → ▶ | LOOK |
 | PBR com texturas, CSM/PCSS, IBL, GTAO, TAA | ✅ | — |
 | Luzes do avião e do aeroporto, noite escotópica | ✅ | ajustar o halo alaranjado do ALS |
-| Estabilidade temporal (sem cintilação ao longe) | ✅ | RQ: p99,9 da diferença entre quadros numa cena estática caiu de 10 para 3 níveis em SBGR 10L (`TemporalStabilityTests`, relatório do `--dump-frames`) |
+| Estabilidade temporal (sem cintilação ao longe) | 🟡 | RQ: cena estática p99,9 10 → 3 níveis em SBGR 10L; corrida de decolagem: faixa do horizonte p99,9 21 → 6, nuvens no horizonte 24 → 9 (`rq-shimmer-roll.png`); dentro de Cu, ruído temporal de alta frequência −28 % (`rq-cloud-dust.png`). Falta: o pontilhado espacial das nuvens da própria camada além de 600 m quando se voa dentro dela (variância do march em ¼ de resolução), largura mínima projetada para mastros e postes (geometria da W3), erro de suavização ao longe (6,0 → 8,2 níveis contra a referência 4×4) |
+| Exposição: incidente pela região vista, não pelo ponto da câmera | ✅ | RQ: dentro de Cu 12,9 → 15,1 EV, mar sob Cu 13,2 → 14,9, nublado 13,1 → 13,6, pista ao sol igual (`--check-exposure`). Falta: adaptação local/brilho de emissores à noite (placas da W3, janelas) |
 | Presets de qualidade e 60 fps | 🟡 | RQ: Low/Medium/High/Ultra no menu; High ≈ 14 ms na pista (GTX 1050 Ti), margem pequena |
 | Verniz da pintura, bloom e ofuscamento, mar de nuvens em FL350 | 🔴 → ▶ | RQ |
 
@@ -77,17 +84,22 @@ frente cuida de cada lacuna.
 | Item | Estado | Frente / critério |
 |---|---|---|
 | Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🟡 | W1: relevo global (Copernicus + ETOPO + EGM2008), CDLOD, física = render (teste < 1 cm), horizonte de 400 km com curvatura; falta: GPU ≤ 3 ms (hoje 4–6 ms), sombra do relevo |
-| Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3 |
+| Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3; mobiliário 3D feito (placas, birutas, ILS, estruturas de ALS, cercas, vias de serviço, pontes: WORLD_DATA "Mobiliário 3D"); falta: placas onde o OSM não nomeia taxiways, placas de saída/pista livre/distância remanescente, adaptação local para a placa mandatória à noite (RQ), sombra do sol no mobiliário, biruta com rajadas |
+| Escala dos aeroportos: largura/comprimento da pista, acostamentos, sinalização ICAO Anexo 14 | ✅ | SCALE: `AirportScaleTests` (SBGR 10L pelo mesmo caminho do simulador; sinalização lida do atlas com o mapeamento do shader); medido na tela de cima: pista 44,9 m (45,1), acostamentos 7,5 m, faixas de cabeceira 30,0 × 1,65 m, ponto de visada 60,0 × 9,0 m |
 | Imagem de satélite (Sentinel-2 L2A, mosaico próprio) e uso do solo (ESA WorldCover) | 🟡 | W2 (WORLD_DATA §8): regiões assadas pelo worldgen; albedo sem ganho, névoa por objeto escuro (teste); falta: cobertura global dos níveis grossos (≤ 5), NAIP, imagem mais fina que 10 m perto do chão, comparação medida com albedos de referência (MODIS) |
 | Oceano com ondas e reflexo, rios e lagos | 🟡 | W2: FFT de Tessendorf, Cox–Munk (teste), brilho do sol, Fresnel, cor pela profundidade, espuma (Monahan, teste), lagos calmos; falta: reflexo de nuvens no espelho d'água, altura das ondas para hidroaviões, swell independente do vento local |
 | Luzes urbanas à noite | 🟡 | W2: Black Marble 2016 invertido para radiância (~1,5× de incerteza) → cd/m²; falta: VNP46A4 (radiância medida, login Earthdata), postes como pontos de luz |
-| Vegetação, cidades, estradas, prédios | 🔴 | futura (a classe por texel da W2 já está exposta: `SurfaceTile`) |
+| Cidades: prédios e pontes 3D do OSM | 🟡 | CITY (WORLD_DATA §9): Rio e São Paulo assados (2,3 M prédios), alturas por regra regional (teste), 3 LODs, fachadas filtradas, janelas por ocupação horária, sombras; +0,9 ms na vista de referência; falta: exposição noturna (RQ), pior caso da Paulista acima do orçamento em High (~5 ms), telhados em plantas não convexas, cobertura além das regiões assadas |
+| Vegetação, estradas 3D | 🔴 | futura (a classe por texel da W2 já está exposta: `SurfaceTile`) |
 
 ## 6. Frota
 
 | Item | Estado | Frente |
 |---|---|---|
 | Motor genérico para qualquer avião (HUD, manetes, câmeras, partida) | ✅ | G2 |
+| Escala: envergadura, comprimento e altura no solo desenhados = publicados (±1 %), física = desenho, câmeras que não normalizam o tamanho | ✅ | SCALE: `AircraftScaleTests` (bloco `dimensions` obrigatório em todo pacote); 737 MAX: feather inferior do winglet AT inclinada para baixo no pipeline (36,58 → 35,92 m) |
+| E-2D: altura no solo 5,77 m contra 5,58 m publicados (+3,4 %) | 🔴 | SCALE/ACP: proporções verticais da fonte nunca corrigidas (só comprimento, envergadura, rotodome e hélices); falta um três-vistas com a altura do pilone ou do trem para decidir o que encurtar. Dispensa em `AircraftScaleTests.KnownDeviations` |
+| Pacote `ga-trainer` | 🔴 | a pasta existe vazia no checkout principal; quando chegar, o teste de escala exige o bloco `dimensions` |
 | KC-135R, E-3A (escala corrigida) | ▶ | AC707 |
 | KC-46A, KC-10A | ▶ | ACW |
 | P-3C, E-2D + componentes de hélice, turboélice e pistão (validação: NACA TR-640, NATOPS P-3, guia do R-4360, desempenho publicado; ver os README dos pacotes) | ✅ | ACP |
@@ -102,3 +114,50 @@ frente cuida de cada lacuna.
   pelos menus.
 - Cada frente entrega screenshots inspecionados, custo medido em GPU e testes; a integração só acontece
   com o build sem warnings e a suíte verde.
+
+## 7. Matriz de validação da dinâmica de voo (frente FLT, 2026-10-12)
+
+Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teoria quando não há dado público).
+✅ dentro do critério; 🟡 coberto sem referência firme; 🔴 falta.
+
+| Item | Estado | Teste | Critério / referência |
+|---|---|---|---|
+| Período curto (250 KIAS, 10 000 ft) | ✅ | `B737HandlingQualityTests.ShortPeriod` | ζ 0,35–1,3, ωn 1,0–2,5 rad/s (MIL-F-8785C) |
+| Fugoide | 🟡 | `DynamicModesTests.PhugoidPeriodAndDamping` | período 68 s × Lanchester 67 s ✅; ζ 0,03 (nível 2; nível 1 pede ≥ 0,04) |
+| Dutch roll com/sem yaw damper | ✅ | `B737HandlingQualityTests.DutchRoll` | ζ ≥ 0,08 (sem YD), ≥ 0,19 (com) |
+| Modo de rolamento | ✅ | `DynamicModesTests.RollModeTimeConstant` | τ_R ≤ 1,4 s (Classe III, nível 1): 0,48 s |
+| Espiral | ✅ | `DynamicModesTests.SpiralStability` | tempo para dobrar ≥ 20 s: estável (10° → 5° em 60 s) |
+| Desempenho de rolamento | ✅ | `RollPerformance` | 30° em ≤ 2,0 s (250 KIAS), 15–30°/s |
+| Curvas niveladas 30/45/60° | ✅ | `ManeuverTests` | n e ω a ±4 % de 1/cos φ e g·tan φ/V |
+| Puxada máxima / buffet | ✅ | `ManeuverTests.TwoHandPullReachesTheBuffet` | n ≈ (V/V_S1g)²·C_Lmax(M): ≥ 2,2 g a 250 KIAS, ≥ 2,6 g a 300 KIAS, *shaker* |
+| Estol por flap | ✅ | `B737FlightTests.StallSpeed` | VSR doc 02 §3.7 ±4 kt; *shaker* 25.207 |
+| Atitudes FCTM (decolagem, aproximação) | ✅ | `B737FlightTests`, `ApproachAttitudeMatchesFctm` | ±1° |
+| Trim de estabilizador × velocidade/CG | 🟡 | `CruiseFL350Mach078` (imprime) | falta tabela publicada de unidades × CG; trim de decolagem fixo em 5,5 u |
+| Decolagem FAR 25 | ✅ | `TakeoffFieldLengthTests`, matriz | Boeing D6-38A004: mediana +3 % |
+| Subida/cruzeiro/descida | ✅ | `ClimbCruiseDescentTests` | QRH/FCTM |
+| Aceleração dos motores | ✅ | `B737EngineTests` | idle → 95 % ≈ 6–7 s (solo), ≤ 5 s em voo (14 CFR 33.73) |
+| Frenagem, autobrake, RTO, anti-skid | ✅ | `B737GearTests` | níveis do autobrake 737 (doc 04 §4.7) |
+| Reverso: desaceleração | 🟡 | coberto em `B737GearTests` sem valor publicado próprio | falta: crédito de reverso FCOM |
+| Direção no solo (rodinha × leme), raio de curva | 🔴 | — | Boeing APD: raio de curva mínimo do 737-8 |
+| Vento cruzado: *weathervaning*, controle com leme | ✅ | `TakeoffRollTrackingTests` | 10 kt: 15 % de pedal mantém ±1,1 m |
+| *Decrab* / pouso com vento cruzado | 🔴 | — | FCTM: limites e técnica de *decrab* |
+| Efeito solo | ✅ | `GroundEffectPitchesNoseDown`, *flare* | doc 01 P1-4 |
+| Speedbrake / spoilers | ✅ | `B737SpeedbrakeTests` | ΔCD 0,02 (JSBSim CDsb), desaceleração ×1,9 |
+| Turbulência: nuvens, CAT, mecânica | ✅ | `CloudTurbulenceTests`, `DrydenTurbulenceTests` | faixas de EDR ICAO; σ_nz ≈ estimativa de resposta a rajada |
+| Temperatura / pressão / densidade | ✅ | `EnvironmentEffectsTests` | DA, IAS/TAS exatos |
+
+**Lacunas abertas desta frente**, com critério de aceite:
+- **Amortecimento do fugoide** ζ 0,03: o critério é ζ ≥ 0,04 (nível 1). Rever o arrasto × velocidade e a
+  variação do empuxo com a velocidade.
+- **Trim de decolagem por CG** (hoje fixo em 5,5 u): unidades do FCOM × %MAC dentro de ±0,5 u.
+- **Inclinação da pista na calculadora**: precisa do perfil da pista (W3) → corrigir a distância requerida.
+- **Correção de pista molhada** (×1,15, estimada): substituir por 25.109/25.113 molhado voado no *harness*.
+- **Turbulência e a forma das nuvens**: a física vê o campo de cobertura (aglomerados de km) e o perfil
+  vertical; as nuvens individuais do *shader* (ruído 3D) não. Critério: EDR alto dentro de cada nuvem
+  desenhada, com o ruído compartilhado entre CPU e GPU.
+- **Ondas de montanha / rotor**: a física do vento ainda não conhece o relevo.
+- **Rodinha de nariz**: carga de 0 a 21 kN oscilando a 128 kt numa pista real (SBRJ). No *harness* plano a
+  carga é estável (7 kN). Verificar o perfil da pista e o amortecimento da perna estendida.
+- **Pedal pelo teclado**: o leme não fica parado em ~15 % com Z/X, que voltam ao centro. Faltam um trim de leme
+  (o 737 tem) ou a opção de "segurar" o pedal.
+

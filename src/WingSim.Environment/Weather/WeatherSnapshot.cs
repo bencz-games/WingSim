@@ -23,7 +23,8 @@ namespace WingSim.Environment.Weather;
 /// <item><see cref="Wind"/>: winds aloft + METAR surface wind + boundary layer (mean wind).</item>
 /// <item><see cref="Features"/>: deterministic localised wind (microbursts, discrete gusts…), pure
 /// functions of position and time.</item>
-/// <item><see cref="Turbulence"/>: continuous-turbulence settings (each aircraft runs its own filters).</item>
+/// <item><see cref="Turbulence"/>: continuous-turbulence settings (each aircraft runs its own filters); the
+/// clouds and the wind shear add their own (<see cref="CloudTurbulence"/>).</item>
 /// <item><see cref="Runways"/> / <see cref="DefaultRunway"/>: runway condition reports (RWYCC per third).</item>
 /// </list>
 /// <para><b>Reading it from the renderer (clouds, workstream E).</b> The Engine can hold the snapshot published
@@ -80,54 +81,23 @@ public sealed record WeatherSnapshot : IWindField
     public WeatherScenario? Scenario { get; init; }
 
     /// <summary>
-    /// Standard deviation of the convective vertical gusts at a point, m/s: inside cumuliform cloud σ_w grows
-    /// with the genus (Cu ≈ 1.5, TCu ≈ 3, Cb ≈ 6 m/s; doc 03 §4.7) and the local cloud fraction; below a
-    /// convective base the thermals of the mixed layer give σ_w ≈ 0.6·w* down to a tenth of the base height.
-    /// Zero without clouds or away from convection. Allocation free.
+    /// Turbulence (EDR) and mean vertical draft at a point from the cloud field and the winds aloft
+    /// (<see cref="Weather.Turbulence.CloudTurbulence"/>): in-cloud turbulence by genus, convective updrafts and
+    /// sink, mixed-layer thermals under convective bases, Cb outflow, and clear-air turbulence in shear zones
+    /// (Richardson number). Allocation free.
     /// </summary>
-    public double ConvectiveSigma(in WindQuery query, double time)
+    public CloudTurbulenceSample CloudTurbulence(in WindQuery query)
     {
+        double cat = Weather.Turbulence.CloudTurbulence.ClearAirEdr(Wind, Atmosphere, query.AltitudeMsl, query.HeightAboveGround);
         if (Clouds is not { } clouds || CloudFrame is not { } frame)
-            return 0;
+            return new CloudTurbulenceSample(cat, 0);
         var local = frame.EcefToLocal(query.PositionEcef);
-        double sigma = 0;
-        var layers = clouds.Volumetric;
-        for (int i = 0; i < layers.Length; i++)
-        {
-            var l = layers[i];
-            double peak = l.Type switch
-            {
-                CloudType.Cumulus => 1.5,
-                CloudType.ToweringCumulus => 3.0,
-                CloudType.Cumulonimbus => 6.0,
-                CloudType.Stratocumulus => 0.6,
-                CloudType.Nimbostratus => 0.8,
-                _ => 0,
-            };
-            if (peak <= 0)
-                continue;
-            double alt = query.AltitudeMsl;
-            if (alt > l.TopMsl)
-                continue;
-            double w = clouds.LocalCoverage(i, local.X, local.Y, time);
-            if (alt >= l.BaseMsl)
-            {
-                double hn = (alt - l.BaseMsl) / l.Thickness;
-                sigma = Math.Max(sigma, peak * Math.Sqrt(w) * CloudLayers.Profile(l.Type).Height(hn));
-            }
-            else if (CloudLayers.IsConvective(l.Type))
-            {
-                // Mixed-layer thermals below the base: w* ≈ 2 m/s (Cu) … 3 m/s (Cb), σ_w ≈ 0.6·w*.
-                double groundMsl = alt - query.HeightAboveGround;
-                double zi = Math.Max(l.BaseMsl - groundMsl, 1);
-                double z = query.HeightAboveGround / zi;
-                double wStar = l.Type == CloudType.Cumulus ? 2.0 : 3.0;
-                double shape = MathUtil.SmoothStep(0.0, 0.1, z) * (1 - 0.3 * MathUtil.Clamp01(z));
-                sigma = Math.Max(sigma, 0.6 * wStar * shape * Math.Sqrt(Math.Max(w, l.Coverage)));
-            }
-        }
-        return sigma;
+        var c = Weather.Turbulence.CloudTurbulence.Evaluate(clouds, local.X, local.Y, query.AltitudeMsl, query.HeightAboveGround, query.Time);
+        return c with { Edr = Math.Sqrt(c.Edr * c.Edr + cat * cat) };
     }
+
+    /// <summary>σ (m/s) of the cloud and clear-air turbulence at a point (<see cref="CloudTurbulence"/>).</summary>
+    public double ConvectiveSigma(in WindQuery query, double time) => CloudTurbulence(query with { Time = time }).Sigma;
 
     /// <summary>
     /// Meteorological visibility at a point, m: haze, fog and precipitation of <see cref="Medium"/> plus the
@@ -157,6 +127,12 @@ public sealed record WeatherSnapshot : IWindField
         var w = Wind.VelocityNed(query.AltitudeMsl, query.HeightAboveGround);
         foreach (var f in Features)
             w += f.VelocityNed(query);
+        // Convective updrafts and sink of the cloud field (NED: + down).
+        if (Clouds is { } clouds && CloudFrame is { } frame)
+        {
+            var local = frame.EcefToLocal(query.PositionEcef);
+            w += new Vec3d(0, 0, -Weather.Turbulence.CloudTurbulence.Evaluate(clouds, local.X, local.Y, query.AltitudeMsl, query.HeightAboveGround, query.Time).Updraft);
+        }
         return w;
     }
 

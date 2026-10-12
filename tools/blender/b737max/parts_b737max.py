@@ -48,3 +48,11 @@ RUDDER_Z_RANGE = (1.75, 8.35)   # model-space z of the rudder's lower and upper 
 # Landing gear zones (model space, metres).
 NOSE_GEAR_Y = (1.5, 6.0)
 MAIN_GEAR_Y = (17.5, 22.5)
+
+# AT winglet lower feather (model space, m). The source models it almost flat (24 deg below its root,
+# tip at |x| 18.29 m), which made the span 36.58 m against the published 35.92 m (117 ft 10 in, Boeing
+# D6-38A004 737 MAX airport planning) while the wing and the upper feather (top at |x| 17.88 m) are right.
+# Stage 2 cants it down about its root on the wing tip chord until its tip is at the published half-span
+# (common.planform.cant_lower_tip_device): ~27 deg more, i.e. ~51 deg below the horizontal, as on the airplane.
+TIP_LOWER_FEATHER_ROOT = (17.25, 0.30)   # |x|, z of the chordwise rotation axis
+PUBLISHED_HALF_SPAN = 35.92 / 2

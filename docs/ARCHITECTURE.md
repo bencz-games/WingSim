@@ -153,8 +153,14 @@ Validado contra referências medidas (ColorChecker, CIE, IES), não por gosto; n
 - **Exposição:** cena → display por `π·100/(C·2^EV)` com a constante de fotômetro incidente da ISO 2720
   (C = 250, `Photometry.DisplayExposure`): uma superfície lambertiana de albedo ρ sob a luz lida por um
   fotômetro incidente vira exatamente ρ (cinza 18 % → 0,18; "Sunny 16": EV100 ≈ 15 ao sol). A automática
-  mistura, de dia, a leitura incidente (sol × sombra de nuvem na câmera + céu, 75 %) com a refletida
-  ponderada ao centro; com o sol abaixo de 20° e à noite volta à refletida. `--exposure EV` fixa.
+  mistura, de dia, a leitura incidente (75 %) com a refletida ponderada ao centro; com o sol abaixo de 20°
+  e à noite volta à refletida. A incidente é (sol + céu) × a transmissão média das nuvens num disco de raio
+  5× a altura sobre o chão (200 m–8 km) na altura da câmera, contando que a nuvem passa adiante 0,2 do que
+  bloqueia como luz difusa (o mesmo valor que o IBL põe sob a base): a sombra de uma nuvem na câmera não diz
+  nada do mar ensolarado que ela olha, e dentro da nuvem a luz é a espalhada. Cenas de teste
+  (`--check-exposure min:max` sai com código 4 fora da faixa; a linha `Exposure:` mostra as duas leituras):
+  dentro de Cu a 7200 ft 12,9 → 15,1; mar a 6000 ft sob Cu esparso 13,2 → 14,9; Cu sobre o mar a 5000 ft
+  13,4 → 14,5; nublado (St 8/8) na pista 13,1 → 13,6; pista ensolarada 15,7 (igual). `--exposure EV` fixa.
 - **Transformação** (`PostSettings.Tonemapper`, F10, `--tonemap`; referência de CPU em
   `Post/DisplayTransform.cs`, conferida contra a GPU a ±2 códigos): padrão **photographic** — curva no
   maior canal preservando razões RGB (matiz), cinza médio 0,18 → 0,18, gama de sistema 1,15 (Hunt,
@@ -179,7 +185,8 @@ Validado contra referências medidas (ColorChecker, CIE, IES), não por gosto; n
 
 MSAA não existe aqui: no MonoGame 3.8.4 DesktopGL um render target multisample é sempre RGBA8, e a cena
 é HDR (RGBA16F). `--aa taa|smaa|fxaa|off` escolhe o filtro (F3 alterna; padrão TAA) e
-`--render-scale 0.5–2` muda a resolução da cena (acima de 1 = supersampling); ver `FrameRenderer`.
+`--render-scale 0.5–2` muda a resolução da cena (acima de 1 = supersampling; até 4 pela linha de comando,
+para capturas de referência 4×4 com `--aa off`); ver `FrameRenderer`.
 
 - **TAA** (`Post/TemporalAntiAliasing`, `PostTemporal.fx`; Karis 2014, Pedersen/INSIDE 2016, Salvi 2016):
   toda a cena rasteriza com um jitter subpixel Halton(2,3) de 8 amostras (média zero) embutido em
@@ -192,7 +199,20 @@ MSAA não existe aqui: no MonoGame 3.8.4 DesktopGL um render target multisample 
   tonemapeado reversível c/(1+Y): reconstrução gaussiana σ = 0,4 px na cruz de 5 amostras, profundidade
   mais próxima num X (dilata silhuetas), histórico Catmull-Rom (5 taps; 1 tap se parado), clipping na
   caixa de variância YCoCg (γ = 1,5), rejeição por desoclusão com 1000/profundidade guardado no alfa do
-  histórico, peso do quadro atual 0,04 parado → 0,2 a 6 px/quadro. Depois, nitidez adaptativa (estilo
+  histórico, peso do quadro atual 0,04 parado → 0,2 a 6 px/quadro. O alargamento da caixa para geometria
+  estática cai com a velocidade na tela, 1/(1 + (v/1,5 px)²), em vez de desligar a ¼ px: na corrida de
+  decolagem o aeroporto distante anda frações de pixel por quadro e guarda o histórico, a pista perto (e a
+  sombra do avião nela) anda vários e fica com a caixa justa. Além de 150–500 m a caixa tem um piso de ¼ da
+  luminância (faixas de taxiway a 2 km na mesma profundidade da grama somem da vizinhança nos quadros em
+  que o jitter não as acerta). Um elemento fino mais próximo que tudo em volta (mastro, beirada de telhado)
+  num pixel que anda < 1 px/quadro foi só perdido pelo jitter, não desocluído: o histórico fica, sem clip,
+  atualizado devagar; só objetos em movimento (alfa negativo no histórico, −1000/profundidade) deixam rastro
+  a rejeitar. Todo histórico (TAA, nuvens, meio próximo) passa por `Finite()` (`Finite.fxh`): NaN/Inf
+  viram 0 em vez de se espalharem. Medido na corrida da 10L de SBGR (`--camera tail`, 6 s de potência,
+  `--dump-frames`): na faixa do horizonte, p99,9 da variação entre quadros 21 → 6 níveis e pixels com
+  > 40 níveis 0,028 % → 0,007 %; na faixa de nuvens logo acima, 24 → 9 e 0,038 % → 0,0025 %
+  (`rq-shimmer-roll.png`). Contra a referência 4×4 (terreno plano), o erro médio na faixa do horizonte
+  sobe de 6,0 para 8,2 níveis: o preço é um pouco de suavização ao longe. Depois, nitidez adaptativa (estilo
   CAS, `--sharpen`, padrão 0,5) no passe de tonemap, fora do histórico. Sprites das luzes e lens flare
   são desenhados depois do resolve, sem jitter, com teste de profundidade manual (não entram no
   histórico: um strobe não deixa rastro). O vidro escreve vetor de movimento junto com o avião. As nuvens

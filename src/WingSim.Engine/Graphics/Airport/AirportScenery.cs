@@ -27,6 +27,8 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
     private readonly HashSet<LoadedAirport> _wanted = [];
     private readonly List<AirportGpu> _airports = [];
     private readonly BuildingMaterials _materials;
+    private readonly FurnitureRenderer _furniture;
+    private readonly ConcurrentQueue<FurnitureMeshData> _readyFurniture = new();
 
     public AirportScenery(GraphicsDevice device, RenderSpace space, PavementRenderer pavement, AirportLightRenderer lights, ModelRenderer models)
     {
@@ -36,7 +38,17 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
         _lights = lights;
         _models = models;
         _materials = new BuildingMaterials(device);
+        _furniture = new FurnitureRenderer(device, models);
     }
+
+    /// <summary>
+    /// Natural terrain height (ellipsoidal, m) at a latitude/longitude in degrees, null where none is loaded: the
+    /// ground the furniture beyond the flattened airport stands on. Set before airports are added; called on workers.
+    /// </summary>
+    public Func<double, double, double?>? TerrainHeight { get; set; }
+
+    /// <summary>The furniture renderer (lit signs, wind, draw statistics).</summary>
+    public FurnitureRenderer Furniture => _furniture;
 
     /// <summary>Airports with GPU resources, in load order.</summary>
     public IReadOnlyList<AirportGpu> Airports => _airports;
@@ -89,6 +101,11 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
             if (watch.Elapsed.TotalMilliseconds > 4)
                 break;
         }
+        while (watch.Elapsed.TotalMilliseconds < 4 && _readyFurniture.TryDequeue(out var furniture))
+        {
+            if (Find(furniture.Airport) is { } gpu && gpu.Furniture is null)
+                gpu.Furniture = FurnitureGpu.Create(_device, furniture);
+        }
     }
 
     private void Upload(AirportCpuData data)
@@ -96,6 +113,12 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
         if (_airports.Any(a => ReferenceEquals(a.Airport, data.Airport)))
             return;
         _airports.Add(AirportGpu.Create(_device, data, _space, m => _materials[m]));
+        if (data.Airport.Detail != AirportDetail.Full)
+            return;
+        // The furniture follows on a worker, once the airport (and the terrain around it) is in.
+        var airport = data.Airport;
+        var terrain = TerrainHeight;
+        _ = Task.Run(() => _readyFurniture.Enqueue(FurnitureMesh.Build(airport, terrain)));
     }
 
     /// <summary>The GPU resources of a loaded airport, or null while they are being prepared.</summary>
@@ -127,6 +150,17 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
             foreach (var (material, vertices, indices, triangles) in airport.Buildings)
                 _models.DrawPrimitiveTextured(vertices, indices, triangles, world, material);
         }
+    }
+
+    /// <summary>
+    /// Airport furniture of every airport (opaque pass or GTAO pre-pass, like <see cref="DrawBuildings"/>): cells
+    /// culled by distance per part class and by the frustum.
+    /// </summary>
+    public void DrawFurniture(RenderContext ctx)
+    {
+        _furniture.BeginPass(ctx);
+        for (int a = 0; a < _airports.Count; a++)
+            _furniture.Draw(ctx, _airports[a]);
     }
 
     /// <summary>Range within which apron floodlights shade surfaces, m (beyond it they are pavement light and sprites only).</summary>
@@ -255,5 +289,6 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
             a.Dispose();
         _airports.Clear();
         _materials.Dispose();
+        _furniture.Dispose();
     }
 }

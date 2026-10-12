@@ -66,7 +66,7 @@ float ResolvedSlopes(float k, float4 p1, float4 p2)
 
 // waves: the resolved slope of both cascades (east, south), already filtered to the pixel by the mips.
 WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float time, float sea, float shoreMetres,
-                           float3 imageryAlbedo, float4 noise)
+                           float3 imageryAlbedo, float imageryTrust, float4 noise)
 {
     WaterSurface w;
     float4 p0 = TerrainParam(0.0);   // wind dir x, z, speed, time
@@ -86,12 +86,15 @@ WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float time, flo
     w.Normal = normalize(m.Normal + float3(-slope.x, 0.0, -slope.y));
 
     // Water body: semi-infinite water over a sand seabed through the bathymetric depth (two-flow,
-    // R = R∞ (1 − e^{−2 K_d H}) + ρ_b e^{−2 K_d H}); inland water and shallow coasts from the imagery
-    // (Sentinel-2 sees the real water colour; ~0.004 of it is skylight reflected at the surface).
+    // R = R∞ (1 − e^{−2 K_d H}) + ρ_b e^{−2 K_d H}) for clear ocean; inland water, shallow coasts and every sea
+    // the 10 m imagery covers from the imagery itself (imageryTrust: Sentinel-2 sees the real water colour —
+    // the green-grey of a turbid bay, plankton, sediment plumes — which the clear-water model turns turquoise
+    // over a shallow seabed; ~0.004 of it is skylight reflected at the surface). The coarse base map's flat
+    // navy ocean is no water colour, so there the model stays.
     float3 attenuation = exp(-2.0 * p5.rgb * max(m.WaterDepth, 0.0));
     float3 sea3 = p4.rgb * (1.0 - attenuation) + p4.w * float3(1.0, 0.9, 0.72) * attenuation;
     float3 image = max(imageryAlbedo - 0.004, 0.0015);
-    w.Body = lerp(image, sea3, sea * saturate(m.WaterDepth / 15.0));
+    w.Body = lerp(image, sea3, sea * saturate(m.WaterDepth / 15.0) * (1.0 - imageryTrust));
 
     // Foam: the swash band along the coast and whitecaps above ~7 m/s (Monahan's coverage), animated.
     float wind = p0.z;

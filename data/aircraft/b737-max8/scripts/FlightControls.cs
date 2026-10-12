@@ -22,6 +22,15 @@ public sealed class FlightControls : AircraftScript
     private static readonly double[] FlightMaxDeg = [0, 38, 38, 33, 33, 0];            // in flight, lever UP / full roll
     private static readonly double[] GroundMaxDeg = [60, 38, 38, 33, 33, 52];          // on the ground, lever UP
     private const double SpoilerRate = 60;
+
+    // Automatic speedbrake (737NG/MAX FCOM 9.10, "Speed brake lever ARMED"/RTO): the lever has an ARMED detent
+    // (−1). Armed: on landing with both thrust levers at idle and the main gear on the ground (or the main wheels
+    // spun up past 60 kt), the actuator drives the lever to UP. Down (take-off): a rejected take-off above 60 kt
+    // wheel speed with both thrust levers at idle and a reverse thrust lever raised deploys it too. Advancing a
+    // thrust lever after an automatic deployment stows the lever.
+    private const double LeverArmed = -1, LeverUp = 1.2;
+    private const double AutoSpeedbrakeWheelSpeed = 60 * 1852.0 / 3600.0; // m/s
+    private const double IdleThrottle = 0.05, AdvancedThrottle = 0.2;
     private const double RollSpoilerDeadband = 0.1;  // fraction of wheel travel before roll spoilers rise
 
     // Stabilizer: 0 units = +4.2° leading edge up (nose down), 17 units = −12.9° (nose up), ≈1°/unit.
@@ -55,6 +64,8 @@ public sealed class FlightControls : AircraftScript
     private VarRef _qbar, _columnFeel, _shaker, _column;
     private double _efs = 1;
     private VarRef _flapL, _flapR, _slatL, _slatR, _kruegerL, _kruegerR;
+    private VarRef _throttle1, _throttle2, _reverser1, _reverser2, _wowR, _wheelL, _wheelR;
+    private bool _autoDeployed;
     private readonly VarRef[] _spoilerL = new VarRef[6];
     private readonly VarRef[] _spoilerR = new VarRef[6];
     private double _yawRateWashout;
@@ -70,6 +81,13 @@ public sealed class FlightControls : AircraftScript
         _ias = Context.GetVar("airdata.ias_kt");
         _yawRate = Context.GetVar("motion.r_dps");
         _onGround = Context.GetVar("gear.main.L.wow");
+        _wowR = Context.GetVar("gear.main.R.wow");
+        _wheelL = Context.GetVar("gear.main.L.wheel_speed_mps");
+        _wheelR = Context.GetVar("gear.main.R.wheel_speed_mps");
+        _throttle1 = Context.GetVar("controls.throttle.1");
+        _throttle2 = Context.GetVar("controls.throttle.2");
+        _reverser1 = Context.GetVar("controls.reverser.1");
+        _reverser2 = Context.GetVar("controls.reverser.2");
         _yawDamperOn = Context.DefineVar("controls.yaw_damper", "bool", 1, "Yaw damper engaged");
         _qbar = Context.GetVar("airdata.qbar_pa");
         _columnFeel = Context.GetVar("controls.column_feel");
@@ -137,7 +155,9 @@ public sealed class FlightControls : AircraftScript
         double stabTarget = StabAtZeroUnits - Math.Clamp(_trim.Value, 0, 17) * StabDegPerUnit;
         Drive(_stab, stabTarget, flapsUp ? StabRateFlapsUp : StabRateFlapsDown, dt);
 
-        // Spoilers: speedbrake lever 0 = down, 1 = FLIGHT DETENT, >1 = UP.
+        AutoSpeedbrake();
+
+        // Spoilers: speedbrake lever −1 = ARMED (stowed), 0 = down, 1 = FLIGHT DETENT, >1 = UP.
         double lever = Math.Max(0, _speedbrake.Value);
         double rollSpoiler = Math.Max(0, (Math.Abs(roll) - RollSpoilerDeadband) / (1 - RollSpoilerDeadband));
         for (int i = 0; i < 6; i++)
@@ -168,6 +188,32 @@ public sealed class FlightControls : AircraftScript
         Drive(_slatR, slat, SlatRate, dt);
         Drive(_kruegerL, detent == 0 ? 0 : 100, SlatRate * 2, dt);
         Drive(_kruegerR, detent == 0 ? 0 : 100, SlatRate * 2, dt);
+    }
+
+    /// <summary>The automatic speedbrake moves the lever itself (landing with ARMED, rejected take-off with DOWN).</summary>
+    private void AutoSpeedbrake()
+    {
+        bool idle = _throttle1.Value <= IdleThrottle && _throttle2.Value <= IdleThrottle;
+        bool mainGround = _onGround.AsBool || _wowR.AsBool;
+        bool spunUp = Math.Max(_wheelL.Value, _wheelR.Value) > AutoSpeedbrakeWheelSpeed;
+        double lever = _speedbrake.Value;
+        if (lever < -0.5 && idle && (mainGround || spunUp))
+        {
+            _speedbrake.Value = LeverUp;
+            _autoDeployed = true;
+        }
+        else if (Math.Abs(lever) < 0.05 && idle && mainGround && spunUp && (_reverser1.Value > 0.5 || _reverser2.Value > 0.5))
+        {
+            _speedbrake.Value = LeverUp; // RTO
+            _autoDeployed = true;
+        }
+        else if (_autoDeployed && Math.Max(_throttle1.Value, _throttle2.Value) > AdvancedThrottle)
+        {
+            _speedbrake.Value = 0;
+            _autoDeployed = false;
+        }
+        if (_speedbrake.Value < 1.0)
+            _autoDeployed = false;
     }
 
     /// <summary>Angular rate (deg/s) of the flap segment the flaps are currently travelling through.</summary>

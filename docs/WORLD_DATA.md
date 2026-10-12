@@ -505,6 +505,66 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   artificial no zênite e 5–10 × isso perto do horizonte na direção da cidade, laranja-acinzentado (2 700–3 500 K):
   isso fica com o céu (RQ) usando a radiância VIIRS do W2.
 
+### Mobiliário 3D do aeródromo (`AirportFurniture`, `FurnitureMesh`, `FurnitureRenderer`)
+
+Capturas: `docs/screenshots/w3-furniture-*.jpg` (SBGR, EGLL, VNLK). O que o OSM mapeia vale; onde não mapeia,
+as regras do Anexo 14 (sinalização, biruta, estruturas de ALS) e do Anexo 10 (ILS) põem o objeto.
+
+- **Dados**: a consulta Overpass passou à versão 2 (`OverpassClient.QueryVersion`): além de `aeroway=*` e
+  prédios, nós `aeroway=sign|windsock` e, dentro da área do aeródromo, `highway=service` e `barrier=fence`. O
+  arquivo `<código>.json.v` guarda a versão; extratos antigos contam como vencidos e são baixados de novo em
+  segundo plano (a primeira carga ainda usa o antigo). `aeroway=jet_bridge` deixou de ser prédio extrudado:
+  vira eixo (contorno fechado → linha pelos pontos médios das duas arestas curtas), com a ponta do terminal
+  primeiro.
+- **Placas** (Anexo 14 Vol I 5.4, Apêndice 4, código 3/4): face de 0,8 m a 0,35 m do chão, células de 0,4 m
+  com inscrição de 0,4 m, caixa de 0,3 m, pernas frangíveis. Mandatória (branco no vermelho), posição (amarelo
+  no preto com borda amarela), direção (preto no amarelo com seta). Em cada posição de espera: à esquerda da
+  taxiway, 12 m além da borda (Tabela 5-5: 11–21 m), voltada para quem chega; a placa de posição fica por fora
+  da mandatória, e as cabeceiras são lidas da esquerda para a direita de quem lê (SBGR, taxiway G: "G | 10L-28R").
+  Em cada junção de taxiways com designadores diferentes: 45 m antes (60 % do trecho em conectores curtos, no
+  mínimo 12 m), à esquerda, a placa de posição e as de direção, com as que viram à esquerda (ou seguem em frente)
+  à esquerda dela, em ordem de giro. Só designadores ICAO recebem placa (`A`, `BB`, `Y2E`; não `113L`, linhas de
+  stand). Trechos do mesmo nome são encadeados (o OSM divide uma taxiway em cada junção), e uma ponta que termina
+  sobre o eixo de outra taxiway (até 3 m) também conta como junção. Placas geradas ficam a ≥ 20 m umas das outras,
+  a ≥ 30 m das mapeadas e fora de qualquer pavimento. À noite (balizamento ligado) a face emite pelo Anexo 14
+  5.4.1.7 b), operação noturna: branco 100 cd/m², amarelo ≈ 57, vermelho ≈ 11.
+- **Birutas** (Anexo 14 5.1.1): as do OSM ou, em cada cabeceira de pouso, 300 m para dentro da pista
+  (30 % em pistas curtas) e 75 m além da borda, à esquerda de quem pousa (à direita se houver pavimento; nenhuma
+  se ambos os lados forem pavimento). Mastro de 6,2 m; cone de 3,6 m com boca de 0,9 m e cinco faixas
+  laranja/branco (a primeira e a última laranja). Desenhado por quadro: aponta a favor do vento da
+  `WeatherSnapshot` e sobe com a raiz quadrada da velocidade, de 82° abaixo do horizonte (calmo) a 2° em 15 kt
+  (estendido por completo, FAA AC 150/5345-27), com leve tremulação.
+- **ILS** (Anexo 10; cabeceiras com marcação de precisão): localizador no prolongamento do eixo, 300 m além do
+  fim da pista, 16 elementos log-periódicos numa viga a 1,8 m ao longo de 30 m, com abrigo; mastro do glide
+  path treliçado de 15 m, 300 m pista adentro e 150 m ao lado (Anexo 10: 250–450 m e 120–180 m), no lado sem
+  pavimento, com três antenas voltadas para a aproximação.
+- **Estruturas de ALS**: lâmpadas de aproximação a ≤ 4 m umas das outras formam uma barra (barreta ou
+  barra transversal) apoiada em postes a cada ≤ 8 m até o terreno; lâmpadas isoladas ganham um poste; lâmpadas
+  embutidas (altura < 0,25 m) ficam sem estrutura.
+- **Cercas e vias de serviço**: as cercas do OSM mais o limite do aeródromo como cerca perimetral, a menos que
+  as mapeadas somem metade do perímetro. Tela de 2,4 m em postes a cada 3 m com travessa superior; a tela é
+  alfa-testada (losangos de 60 mm, arame de 3 mm) com mipmaps que preservam a cobertura (Castaño 2010), então
+  ela rareia com a distância em vez de sumir. `highway=service` vira asfalto na camada de pátio (largura do
+  OSM ou 6 m), menos os trechos sobre pátios e pistas.
+- **Pontes de embarque**: rotunda de raio 2 m sobre coluna, piso a 4,6 m; três túneis telescópicos (2,6 m,
+  crescendo 0,12 m por seção em direção à cabine) descendo até a soleira de 3,3 m; cabine de 3,4 × 3,5 × 3 m
+  com sanfona; truque de acionamento a 72 % do comprimento, com duas colunas de elevação e uma roda de cada
+  lado. Painéis com nervuras e faixa de janelas de 1,0–1,8 m acima do piso.
+- **Render**: malhas estáticas por material e célula (400 m para itens pequenos, 1,5 km para os grandes);
+  cada parte tem sua distância de desenho (`FurnitureRange`: detalhes 600 m / 1,5 km, pequenos 2 km, grandes
+  6 km), o que funciona como LOD discreto (pernas, postes, dipolos e rodas somem primeiro). Cada célula é
+  descartada por distância e pelos quatro planos laterais do frustum, e células visíveis consecutivas no buffer
+  viram uma só chamada de desenho. O mobiliário é montado num worker depois do aeroporto, com a altura do
+  terreno natural (`AirportScenery.TerrainHeight`) misturada pelo aplainamento. Entra no passe opaco e no
+  pré-passe de GTAO; não projeta sombra do sol.
+- **Custo medido** (GTX 1050 Ti, preset High, 1920 × 1080, `--gpu-timing`, mesma vista com e sem mobiliário,
+  500 quadros): SBGR na cabeceira 10L: seção Furniture 0,13 ms, quadro +0,3 ms (21,8 → 22,1 ms); pátio de SBGR
+  com 52 pontes no quadro: 0,27 ms, quadro +0,3–0,4 ms. SBGR tem 288 mil triângulos de mobiliário, quase todos
+  das cercas, mas só as células próximas são desenhadas.
+- **Contagens** (extratos de outubro de 2026): SBGR 38 placas, 2 birutas (OSM), 4 localizadores, 4 glide
+  paths, 168 barras de ALS, 52 pontes; EGLL 71 placas, 1 biruta (OSM), 4 + 4 antenas ILS, 16 pontes; VNLK
+  biruta e cerca perimetral.
+
 ### Limitações conhecidas
 
 - O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,
@@ -526,6 +586,12 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   aeronaves, prédios e grama ao lado do pátio continuam escuros, e a exposição automática mede o céu
   noturno e estoura o pátio (`w3-sbgr-night-apron.jpg` usa `--exposure 3.6`, a de um fotômetro de
   incidência no pátio).
+- Mobiliário: as placas só existem onde o OSM dá nome às taxiways que se cruzam (SBGR tem 200 taxiways sem
+  nome, então a maioria das junções fica sem placa de direção); placas de pista vazia, de saída de pista
+  (Anexo 14 5.4.3.x) e de distância remanescente ainda não são geradas. À noite a placa mandatória (100 cd/m²
+  no branco) satura em rosa-esbranquiçado: a exposição noturna e o caminho para o branco do tonemapper
+  fotográfico não têm adaptação local (o olho do piloto lê a placa); fica com o RQ. O mobiliário não projeta
+  sombra do sol, e a biruta segue o vento médio, sem rajadas.
 - Cache do OSM: extratos com mais de 30 dias são usados na hora e baixados de novo em segundo plano
   (`OverpassClient.RefreshIfStale`); a próxima carga do aeroporto usa o novo.
 - Rumos de pista no menu: magnéticos pelo WMM2025 (`WorldMagneticModel`, testado contra os valores de
@@ -626,7 +692,21 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   pesos de classe (construído = 1, lavoura/grama 0,06–0,1, floresta 0,03, água 0) normalizados pela média
   local na área do pixel: a média de radiância se conserva, mas a luz sai das ruas e prédios, não de lagos e
   campos. A inversão do cinza: log entre 0,5 e 250 nW cm⁻² sr⁻¹ (escuro → saturação de centros urbanos no
-  VNP46A4); cinza médio ≈ 11, um subúrbio iluminado. Incerteza ~1,5× nos níveis médios.
+  VNP46A4); cinza médio ≈ 11, um subúrbio iluminado. Incerteza ~1,5× nos níveis médios. A caixa de
+  redistribuição tem três pixels de luz (~1,4 km): o composto VIIRS "vaza" ~1 km além da borda da cidade, e uma
+  caixa de um pixel deixava esse brilho nos morros florestados vizinhos (Tijuca e Urca tão claros quanto a
+  planície); a caixa larga devolve essa luz aos texels construídos de onde ela veio.
+- **Ruas (formato v2, níveis 10–11, `--pbf EXTRATO.osm.pbf`):** as vias `highway=*` do OSM (motorway … service,
+  largura de `width`/`lanes` ou da classe, `lit=no` excluídas; leitor PBF da frente CITY) viram, no canal B, a
+  distância com sinal do centro de cada texel à superfície de rua iluminada mais próxima (16 por texel em volta de
+  128; ≤ 128 na rua; 255 a mais de 7,5 texels de qualquer rua ou sem dados). A luz do pixel VIIRS é
+  redistribuída com peso = classe × cobertura de rua do texel, e o canal A guarda a radiância da **superfície da
+  rua** (média ÷ cobertura, dilatada um texel para o filtro bilinear não escurecer ruas perto das bordas dos
+  texels); o primeiro mip volta a ser a média de área. A cobertura sai da própria distância (rampa de um texel:
+  `SurfaceTile.RoadCoverage`). Leitores de média de área: `SurfaceTile.MeanRadiance` / `TexelMeanRadiance`
+  (a `NightLightField` já aplica a cobertura). Rio: 110 128 vias do extrato estadual, 53 tiles em 22 s.
+- **Formato v2:** o sinalizador de mar foi para o G (classe × 20, + 10 no mar; a classe é G / 20 arredondado para
+  baixo) para liberar o B para as ruas; arquivos v1 são convertidos na leitura.
 
 ### 8.6 Renderização (`TerrainLayerTextures`, `TerrainLayers.fxh`, técnica `GlobeTerrainLayered`)
 
@@ -691,8 +771,12 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   variância não resolvida (o lobo se alarga com o vento e com a distância), reflexo de Fresnel do céu
   pré-filtrado (IBL), sombra do avião pelas cascatas até 600 m, sombra de nuvem.
 - **Corpo d'água:** modelo de dois fluxos sobre fundo de areia pela profundidade da batimetria
-  (R = R∞(1 − e^{−2K_dH}) + ρ_b e^{−2K_dH}; R∞ do oceano claro e K_d de Jerlov I–II); lagos e costas rasas
-  (< 15 m) pela cor do próprio Sentinel-2 menos o reflexo de céu (~0,004).
+  (R = R∞(1 − e^{−2K_dH}) + ρ_b e^{−2K_dH}; R∞ do oceano claro e K_d de Jerlov I–II) **só onde não há imagem
+  Sentinel-2** (base Blue Marble: oceano azul-marinho chapado, não é cor d'água). Onde há Sentinel-2 (texels
+  ≤ 40 m, transição até 160 m), lagos, costas e mar inteiro tomam a cor da própria imagem — a média de 8 texels
+  (navios, esteiras e brilho somem), limitada a 0,04, menos o reflexo de céu (~0,004). O satélite vê a
+  turbidez: a Baía de Guanabara mede (0,009, 0,013, 0,008), verde-acinzentada, que o modelo de água clara sobre
+  areia rasa (ETOPO 5–15 m) pintava de turquesa; o mar ao largo de Copacabana mede (0,014, 0,020, 0,016).
 - **Espuma:** faixa de arrebentação ao longo da costa (pela distância com sinal, animada, cresce com o vento) e
   carneiros pela cobertura de Monahan & O'Muircheartaigh (W = 3,84·10⁻⁶ U^3,41: 0,3 % a 7 m/s, 1 % a 10 m/s,
   4 % a 15 m/s, testada); de longe a espuma vira a cobertura média (o mar visto do alto clareia com o vento).
@@ -712,9 +796,10 @@ Hidroaviões ficam para depois; o tipo de superfície já chega ao trem.
 Luminância = radiância × 10⁻⁵ W m⁻² sr⁻¹ × 300 lm/W (eficácia luminosa da luz urbana vista pela banda DNB:
 683 ∫V·S / ∫R_DNB·S dá 270–330 lm/W para sódio e LED 4000 K), acesa ao longo do crepúsculo civil (sol de +3° a
 −4°). Um centro urbano a 100 nW cm⁻² sr⁻¹ vira ~0,3 cd/m² de média (coerente com ruas iluminadas a
-0,5–2 cd/m², EN 13201, em ~20 % da área). Essa média sai das **ruas**: linhas sinuosas de ~8 m a cada 90 m num
-reticulado girado, com postes, normalizadas para conservar a radiância medida; um pixel mais largo que uma
-rua vê a média. Cor majoritariamente sódio, parte LED. (Sem dados de ruas ainda: o OSM vem depois.)
+0,5–2 cd/m², EN 13201, em ~20 % da área). Essa média sai das **ruas reais do OSM** (§8.5): o shader acende a
+superfície da rua com anti-aliasing sobre o pixel, em poças de luz sob postes a cada ~30 m, e passa à média
+quando o pixel cobre meio texel. Sem dados de ruas (fora dos extratos, níveis ≤ 9) fica a média, sem padrão; o
+reticulado sintético de 90 m saiu. Cor majoritariamente sódio, parte LED.
 **Exposição:** a medição noturna atual para em EV −3 sobre a cidade (meio peso ao que passa 4 EV acima da
 adaptação), o que deixa uma cidade inteira ~20× acima do cinza médio; as capturas noturnas usam
 `--exposure -1` (olho adaptado à cidade) — ajuste da medição repassado à frente de look. Depois da medição
@@ -737,7 +822,7 @@ muda. Medido: centro de São Paulo 0,74 cd/m² num raio de 4 km, 0,48 cd/m² em 
 ```bash
 dotnet run --project tools/worldgen -- imagery --region S,W,N,E [--levels 6-11] [--dates 2019-01-01/2024-12-31] [--max-cloud 20] [--scenes 3]
 dotnet run --project tools/worldgen -- surface --region S,W,N,E [--levels 6-11]
-dotnet run --project tools/worldgen -- layers-preview --region S,W,N,E --level 11 --layer imagery|class|water|lights --out x.png
+dotnet run --project tools/worldgen -- layers-preview --region S,W,N,E --level 11 --layer imagery|class|water|lights|streets --out x.png
 dotnet run --project tools/worldgen -- imagery-probe LAT LON      # cenas, SCL, refletância e névoa num ponto
 dotnet run --project src/WingSim.Game -- --layers on|off --wind 090/12
 WINGSIM_LAYER_DEBUG=1..5   # água/mar/superfície, classe, distância à margem, albedo da imagem, inclinação das ondas
@@ -758,13 +843,15 @@ Marble: Next Generation**, julho de 2004, mapa base sem sombreamento de relevo n
 verão do hemisfério norte tem o mínimo de neve sazonal sobre terra; a neve do tempo vem por cima. As
 variantes `world.topo.*` não servem: o relevo já é iluminado pelo renderizador.
 
-- **Cor:** o BMNG é refletância MODIS esticada para 8 bits, não albedo. `BlueMarbleColour` aplica
-  albedo = a · v^γ por canal (v = valor sRGB decodificado), ajustado por `worldgen basemap-calibrate` com
-  **casamento de quantis** contra o albedo Sentinel-2 dos tiles de nível 7 já assados (média sobre cada pixel
-  de 15″, só terra): São Paulo (1,0 M pixels) e Canberra (0,44 M) dão curvas que diferem pela estação (o BMNG é
-  de julho; as datas Sentinel de Canberra são mais secas), então as retas log–log são promediadas. Quantis e não
-  regressão: com cenas de anos diferentes, o espalhamento achataria uma regressão (erro nas variáveis). O BMNG
-  satura perto de albedo 0,5; pixels brancos saturados vão para o albedo de neve fresca (0,85).
+- **Cor:** o BMNG é refletância MODIS esticada para 8 bits, não albedo. `BlueMarbleColour` leva a
+  **luminância** por Y_albedo = 0,646 · Y^0,710 e mantém a cromaticidade do próprio BMNG (curvas por canal,
+  ajustadas em vegetação, extrapolavam para neve lilás e deserto rosado). O ajuste vem de
+  `worldgen basemap-calibrate`, por **casamento de quantis** contra o albedo Sentinel-2 dos tiles de nível 7
+  (média sobre cada pixel de 15″, só terra) em quatro regiões: São Paulo 0,522·Y^0,687, Canberra 0,478·Y^0,563,
+  Rio 0,920·Y^0,801, Andes 0,761·Y^0,789; diferem por estação e névoa (o BMNG é de julho), e a média log–log fica
+  a ±20 % de cada uma em Y = 0,04. Quantis e não regressão: com cenas de anos diferentes, o espalhamento
+  achataria uma regressão (erro nas variáveis). Pixels brancos saturados vão para o albedo de neve fresca
+  (0,85). `basemap --force` reescreve só os tiles listados em `imagery/basemap.list` (nunca um Sentinel-2).
 - **Amostragem:** cada texel é a média de até 4 × 4 leituras bilineares sobre a sua área (filtro de caixa).
   Cada tile de saída cabe dentro de um único tile BMNG de 90°, que é decodificado uma vez (1,4 GB) por vez.
 - **Oceano:** o nível 4 é escrito em todo lugar (é o que o oceano aberto usa como ancestral, e um tile só de
@@ -776,6 +863,17 @@ variantes `world.topo.*` não servem: o relevo já é iluminado pelo renderizado
   detalhe que um texel de 600 m não mostra; medido no cabeçalho do tile S24W048: overviews de 3,1 / 0,9 /
   0,25 / 0,07 MB em 80 / 160 / 320 / 640 m), e as luzes noturnas são a média dos pixels Black Marble sob o
   texel (até 8 × 8), para que um tile grosso carregue a mesma luz total que os finos.
+
+**Gerado (12/10/2026):** superfície 477 / 1 879 / 7 432 tiles nos níveis 4 / 5 / 6 (54 min, 200 MB; buracos só
+na Antártida, onde não há WorldCover nem polígono de mar: lá a imagem vale sozinha), imagem 512 / 1 886 / 7 597
+tiles (634 MB, 65 KB/tile, 7,7 min; os tiles 5–6 só de mar aberto ficam de fora e usam o nível 4). Disco total
+em `imagery/` 820 MB e `surface/` 356 MB, mais as fontes: Blue Marble 335 MB, overviews do WorldCover 353 MB,
+Black Marble 671 MB (os 8 tiles inteiros). Capturas a FL350 (Alpes, Saara, Amazônia, Himalaia, Rochosas,
+Austrália, Atlântico) em `docs/screenshots/w2-global-fl350.jpg`; EGLL e SBGR baixos em `w2-global-airports.jpg`.
+GPU do terreno (GTX 1050 Ti, 1600 × 900, máquina compartilhada, `--gpu-timing`), com / sem camadas: Alpes 3,2 /
+3,6 ms, Saara 4,5 / 4,6, Amazônia 2,6 / 3,3, Rochosas 2,3 / 3,0, Austrália 1,9 / 2,7, Atlântico 4,6 / 4,5, SBGR
+4,5 / 4,6: a base global custa o mesmo ou menos que o material procedural. A primeira calibração por canal
+deixava a neve lilás e o Saara rosado; a atual (luminância, cromaticidade do próprio BMNG) não.
 
 ```bash
 dotnet run -c Release --project tools/worldgen -- surface --region -90,-180,90,180 --levels 4-6
@@ -876,3 +974,174 @@ Memória: imagem BC1 1024² com mips = 0,7 MB, superfície 512² RGBA8 = 1,4 MB;
   Earthdata e um leitor HDF5.
 - **Uploads de streaming:** cada tile de imagem/superfície ainda faz um `SetData` por nível de mip (um
   `glFinish` cada) quando chega.
+
+## 9. Cidades em 3D (workstream CITY)
+
+Prédios e pontes do OpenStreetMap no mundo inteiro, assados offline em tiles do mesmo quadtree e transmitidos em
+streaming; validado no Rio de Janeiro e em São Paulo. Nada disso vai para o repositório: os tiles ficam em
+`<data>/city/13/X/Y.wsc`, ao lado do relevo e das camadas.
+
+### 9.1 Dados e licenças
+
+| Dado | Origem | Licença | Tamanho medido |
+|---|---|---|---|
+| Prédios, `building:part`, ruas, ferrovias, pontes, nós de monumentos | extratos `.osm.pbf` regionais: Geofabrik ou **openstreetmap.fr** (mesmos dados; o Geofabrik baixava a ~40 KB/s daqui, o openstreetmap.fr a ~0,5 MB/s) | ODbL, "© OpenStreetMap contributors" (os tiles são base derivada, ficam com a ODbL e não são redistribuídos) | estado do RJ 92 MB, estado de SP 382 MB (`sources/osm-extracts/`) |
+| Uso do solo para o preenchimento procedural | camada de superfície da W2 (ESA WorldCover, CC-BY 4.0) | — | já em disco |
+| Modelos de marcos mapeados só como nó | `data/world/landmarks.json` (caixas com dimensões publicadas, cada entrada com fonte) | dados do projeto | 1 entrada (Cristo Redentor) |
+
+O Overpass não é usado para cidades (a W3 continua usando por aeroporto): um extrato regional é um download só e
+não sobrecarrega servidores públicos. Leitor PBF próprio (`World/City/Osm/OsmPbfReader.cs`: blobs zlib, nós densos,
+ways, relações; ~400 linhas, sem dependência), em três passadas paralelas (relações → nós da caixa → ways).
+
+### 9.2 Bake (`worldgen city`)
+
+```bash
+dotnet run --project tools/worldgen -c Release -- city --region -23.08,-43.52,-22.74,-43.02 --pbf rio-de-janeiro-latest.osm.pbf
+dotnet run --project tools/worldgen -c Release -- city --region -23.75,-46.85,-23.40,-46.35 --pbf sao-paulo-latest.osm.pbf
+dotnet run --project tools/worldgen -- city-info --region S,W,N,E          # contagens e tamanhos
+dotnet run --project tools/worldgen -- osm-find --pbf X.osm.pbf --name "Cristo"   # marcação de marcos
+dotnet run --project tools/worldgen -- osm-points --region S,W,N,E --pbf X.osm.pbf --out picos.csv  # picos (W2: correção do DEM)
+```
+
+- **Geometria:** ways fechados e multipolígonos (`type=multipolygon`, anéis encadeados pelos nós de ponta, buracos
+  atribuídos ao anel externo que os contém). Um `building:part` substitui o contorno que o contém (Simple 3D
+  Buildings). Footprints < 6 m² ou com nó fora da caixa (+0,01°) caem. Cada prédio vai para o tile do seu centroide
+  (não é recortado).
+- **Classe** (`BuildingTags.Classify`): casa, apartamentos, comercial, industrial, religioso, cívico, garagem,
+  estádio, torre; `building=yes` olha `amenity`/`shop`/`office`.
+- **Alturas** (`BuildingHeights`, testadas): `height` (com `m`, `ft`, vírgula decimal) é o topo com o telhado;
+  senão `building:levels` × altura de pavimento da classe (3,0 m residencial, 3,8 comercial, 4,0 cívico, 6,0
+  industrial/religioso; CTBUH) + 0,6 m de platibanda ou o telhado; `min_height`/`building:min_level` levantam a base.
+  Sem nada marcado: **estatística regional** dos prédios marcados do mesmo grupo de classe e faixa de área (< 60,
+  60–150, 150–400, 400–1 000, 1 000–3 000, > 3 000 m²) nos 3 × 3 tiles em volta (~7 km), com ≥ 12 amostras, senão a
+  célula de nível 11 (~10 km), senão a região inteira; cada prédio sorteia, de forma determinística pelo id, um
+  quantil entre 25 % e 75 % (uma rua de prédios sem tag varia como as marcadas vizinhas). Sem estatística: padrões
+  por classe e área (casa 1–2 pavimentos; `yes` de 1 a 4 pela área).
+- **Telhados:** `roof:shape` (duas águas, quatro águas, piramidal, uma água, cúpula; os demais no mais próximo). Sem
+  tag: casas e prédios baixos quase retangulares (≥ 85 % da caixa orientada) ganham telhado cerâmico (quatro águas
+  60 %, duas águas 40 %; metade dos `yes` pequenos fica com laje); altura do telhado a 25° sobre meia largura da caixa
+  orientada mínima, salvo `roof:height`/`roof:levels`.
+- **Cores e material:** `building:colour`, `roof:colour`, `building:material`; senão por classe e sorteio (fachada
+  de vidro em ~55 % das torres comerciais > 40 m, metal em galpões).
+- **Marcos:** nós `man_made=statue|tower|mast|…` com `height` viram prismas finos; nós listados em
+  `data/world/landmarks.json` viram o modelo de caixas do arquivo. O Cristo Redentor é só um nó (`man_made=monument`,
+  sem altura) no OSM: o arquivo dá estátua de 30 m sobre pedestal de 8 m, envergadura de 28 m, revestimento claro de
+  pedra-sabão, de frente para o leste (braço direito para a Zona Sul [est]). O Maracanã é um multipolígono
+  `building=stadium` sem altura: 5 pavimentos de 6 m pela regra de estádio grande (30 m; real ≈ 32 m).
+- **Pontes:** highways e ferrovias com `bridge=*` (≠ `no`): linha central, largura (`width`, senão faixas × 3,5 m +
+  1,5, senão o padrão da classe), `layer`, e se cada ponta continua em outro way de ponte (a Rio–Niterói tem dezenas
+  de ways).
+- **Preenchimento procedural** (`CityInfill`, marcado `Synthetic`, id 0): onde o WorldCover diz construído, o OSM tem
+  as ruas e a cobertura mapeada em 120 m é < 4 %, lotes ao longo de cada rua local (testada 8–14 m, recuo 1–4 m,
+  profundidade 10–22 m) que só ficam se cantos, meios das arestas e centro estiverem em terra construída, seca, fora
+  das ruas (largura da classe + 1 m) e de prédios mapeados (+2 m); 1–4 pavimentos (45/40/12/3 %), metade com laje.
+  Sem ruas no OSM, nada é inventado.
+- **Formato `.wsc`:** cabeçalho de 40 bytes + Brotli de varints; pontos em ponto fixo 1e-7° com delta zigzag, alturas
+  em decímetros, cores sRGB (`CityTileCodec`, ida e volta testada).
+
+Medido (máquina compartilhada, carga ~70 em 16 núcleos):
+
+| Região | Prédios OSM | dos quais com `height` / `levels` / estimados | Partes | Preenchimento | Pontes | Tiles | Disco | Bake |
+|---|---|---|---|---|---|---|---|---|
+| Rio (W2: −23,08…−22,74; −43,52…−43,02) | 181 068 | 94 376 / 4 685 / 82 007 | 10 000 (7 130 contornos substituídos) | 236 389 | 2 463 | 275 | 6,9 MB | 2,5 min |
+| São Paulo (−23,75…−23,40; −46,85…−46,35) | 2 112 559 | 2 001 953 / 11 824 / 98 782 | 2 238 | 330 354 | 2 864 | 397 | 59 MB | 15 min |
+
+São Paulo tem a importação de edificações da prefeitura (alturas em quase tudo); no Rio, metade das alturas vem da
+regra regional. A Zona Norte e a Baixada têm ruas mapeadas e poucos prédios: é onde está quase todo o preenchimento.
+
+### 9.3 Runtime
+
+- **World** (`World/City`): `CityTileCache` (decodificação numa thread, LRU de 192 MB, pedidos por prioridade que
+  caducam, leitura sem lock) e `CityObstacles.Tallest(lat, lon, raio)`: o prédio de topo mais alto (elipsoidal, pelo
+  tile de relevo mais fino residente) numa área, para rádio-altímetro e alerta de terreno — sem colisão nesta rodada
+  (teste: sem alocação).
+- **Malhas** (`Engine/Graphics/City/CityMeshBuilder`, numa thread, só depois que o tile de relevo de nível 11 sob o
+  tile da cidade está residente): três níveis, cada um em 4 × 4 células do tile.
+  - *Perto:* prisma do footprint (contorno simplificado a 0,25 m, buracos inclusive), paredes com normal para fora;
+    a base desce até 0,5 m abaixo do ponto mais baixo do relevo sob o contorno (nunca flutua numa encosta) e o topo
+    fica `height` acima da média do chão; telhados inclinados na caixa orientada (beiral de 0,3 m nas casas) ou,
+    em footprints convexos, piramidal/cúpula; senão laje triangulada (teste: nenhum triângulo fora do footprint ou
+    dentro de um buraco, área igual); pontes com tabuleiro, guarda-corpo e pilares a cada 45 m onde o tabuleiro
+    fica > 2 m acima do chão.
+  - *Médio:* um prisma por prédio (caixa orientada abaixo de 600 m², contorno a 3 m acima), laje no meio do telhado.
+  - *Longe:* prédios baixos fundidos por célula de 50 m (quadrado da área construída na altura média ponderada); os
+    mais altos que 60 m, os maiores que 4 000 m² e os marcos ficam como caixas próprias; só pontes > 400 m.
+  - Tabuleiro: chão + vão livre (20 m sobre água para rodovias principais, 8 m para as demais, 6 m sobre terra),
+    máximo móvel de ±60 m (nível sobre vales estreitos), média de ±60 m; pontas que não continuam em outra ponte
+    descem até a rua em até 300 m (≤ ~5 % de rampa; teste).
+  - Vértice de 24 bytes (posição e uv de fachada em 1/8 m, 16 bits; normal, albedo + estilo, dados do prédio em
+    bytes).
+- **Streaming** (`CityRenderer`): todo tile no alcance tem o nível longe; o médio só até o alcance dele (+700 m), o
+  perto só em volta da câmera. Enquanto um nível falta, o seguinte o substitui com a faixa de fade do que falta.
+  Upload de 2 MB/quadro em blocos; acima do orçamento de GPU (320 MB) saem o perto, depois o médio dos tiles que já
+  não os querem, depois tiles inteiros. Reconstrução quando o relevo sob o tile muda (aplainamento de aeroporto).
+- **Níveis de detalhe** (`CityLodRanges`, na vista de referência 1600 × 900, 55°; escala com o ângulo do pixel):
+
+| `CityDetail` (preset) | Perto até | Médio até | Longe até | Sombras |
+|---|---|---|---|---|
+| Low | 600 m | 2 km | 7 km | não |
+| Medium | 900 m | 3 km | 11 km | não |
+| High (padrão) | 1,2 km | 4 km | 15 km | sim |
+| Ultra | 2 km | 6 km | 22 km | sim |
+
+  Transição de 15 % por dither com o ruído de gradiente intercalado (o TAA resolve; teste: a soma dos níveis é 1 em
+  toda profundidade). `--city off|low|medium|high|ultra` e o menu Configurações → Gráficos ("City detail").
+- **Prédios de aeroporto:** os da W3 (terminais, hangares, com materiais próprios) ganham — um prédio da cidade cujo
+  centroide cai dentro de um prédio de aeroporto carregado é pulado (`CityAirportExclusion`).
+
+### 9.4 Sombreamento (`City.fx`)
+
+- `ShadeSurface` até 500 m (sombras do foco e das cascatas de vista, IBL, GTAO, luzes locais); além, um caminho
+  distante com a sombra das cascatas de vista e a de nuvem, irradiância SH e especular pré-filtrado só no vidro.
+  O pré-passe de profundidade rejeita fragmentos escondidos como no terreno (sem early-z com log-depth).
+- **Fachadas procedurais:** grade de janelas por estilo (pontuada, apartamento, faixa contínua de escritório,
+  pele de vidro, galpão, casa, alta/estreita, cega) e vitrines no térreo dos comerciais; a grade é filtrada pela
+  pegada do pixel (integral exata do trem de pulsos) e converge para a média de albedo à distância, sem cintilar.
+  Vidro = dielétrico liso escuro que reflete o céu; paredes e telhados ásperos (0,85–0,92: um telhado visto de lado
+  não espelha o horizonte), albedos dentro das faixas medidas (`CityPalette`: reboco 0,4–0,75, concreto 0,25–0,4,
+  cerâmica 0,2–0,35, membrana branca 0,6–0,75, asfalto ~0,1), com manchas de ±12–16 % nos telhados.
+- **Noite:** janela acesa a 25 cd/m² (o valor das fachadas de aeroporto da W3), 2 700–4 000 K e algumas LED frias;
+  fração acesa pela hora local e classe (`NightWindows`, teste): residencial ~38 % às 20–21 h, 4–5 % de madrugada;
+  escritórios 60–65 % em expediente, 12–18 % à noite, piso de ~6 %. Fachadas recebem a luz das ruas: ρL/2 da
+  luminância média do chão da W2 (`NightLightField`), 30 % dela num quarteirão, até 3× perto do poste.
+- **Sombras:** as células perto e médio dentro da distância de sombra (1,5 km) desenham nas cascatas de vista,
+  inclusive fora da vista; o jogo liga as cascatas de vista só quando há prédios para projetar.
+
+### 9.5 Custo medido (GTX 1050 Ti, 1600 × 900, High, TAA, `--gpu-timing`; GPU compartilhada com outras frentes)
+
+| Cena | City (sombreado) | Pré-passe | Sombras (casters) | Quadro |
+|---|---|---|---|---|
+| SBGR 10L, câmera de perseguição (vista de referência) | 0,29 ms | 0,17 ms | 0,03 ms | 17,3–18,1 ms (cidade off: 16,3–16,7; 2 execuções cada) |
+| SBRJ 20L para o Pão de Açúcar | 0,26 ms | 0,14 ms | 0,06 ms | 15,5 ms |
+| Copacabana a 350 ft, órbita | 1,8 ms | 0,47 ms | 0,11 ms | — |
+| Paulista a 1 300 ft (pior caso: 1,15 M triângulos) | 3,75 ms | 1,0 ms | 0,58 ms | 18,6 ms |
+
+O acréscimo no quadro da vista de referência é +0,9 ± 0,4 ms: os passes da cidade (~0,5 ms) mais as cascatas de
+vista agora ligadas (cada pixel iluminado as consulta). Low (sem sombras): +0,4–0,6 ms. Memória de GPU: SBGR 107 MB,
+Rio 64–120 MB, Paulista 348 MB (perto 94 MB em 6 tiles, médio 133 MB em 20, longe 120 MB em 128). Thread principal:
+seleção e passes sem alocação (0 B por quadro, medido no jogo e em teste).
+
+### 9.6 Capturas (`docs/screenshots/city-*.jpg`)
+
+Rio: decolagem da SBRJ 20L para o Pão de Açúcar (`city-rio-sbrj-20l-sugarloaf`), Copacabana do mar e de perto, com a
+visibilidade do sol mostrando as sombras dos prédios, Centro com a SBRJ, a Ponte Rio–Niterói com pilares, o Cristo
+no Corcovado; noite em Copacabana (`--exposure 1.5`). São Paulo: Paulista de dia e à noite (`--exposure 2`).
+
+### 9.7 Lacunas conhecidas
+
+- **Exposição noturna:** a medição automática fica em EV100 ≈ −4 sobre a cidade (céu e telhados escuros dominam a
+  média); a exposição fotográfica de referência é ≈ +2. Repassado ao RQ com as cenas de teste (Paulista, Copacabana).
+- **Luzes de rua da W2** formavam um reticulado sobre os morros florestados (pixel Black Marble atravessando a
+  borda da cidade); a W2 corrigiu e vai trocar pelas ruas do OSM (este leitor PBF) — os tiles de superfície do Rio
+  precisam ser refeitos.
+- **Imagem sob os prédios:** o telhado borrado do Sentinel-2 ainda aparece em volta das paredes; a W2 oferece uma
+  máscara de footprints no shader do terreno, a ligar se as capturas mostrarem o halo.
+- **Paulista e o orçamento:** o pior caso (horizonte de torres a 400 m de altura) custa ~5,3 ms de cidade em High.
+  Próximos passos: vértices compartilhados com normal por derivada no nível médio (−60 % de memória), índices de
+  16 bits por célula, impostores de fachada no nível longe.
+- **Telhados:** só formas sobre a caixa orientada ou footprints convexos; sem esqueleto reto para telhados
+  inclinados em plantas em L. Sem caixas d'água, antenas, equipamentos de cobertura.
+- **Pontes:** perfil genérico (sem o vão de navegação de 72 m da Rio–Niterói); sem estais nem arcos. Ruas e
+  calçadas em 3D não existem (o chão é a imagem).
+- **Marcos:** só o que tem geometria ou um modelo em `landmarks.json`; a frente do Cristo é estimada.
+- **Cobertura:** só as regiões assadas; um modo sob demanda (baixar o extrato do país e assar perto do avião) falta.

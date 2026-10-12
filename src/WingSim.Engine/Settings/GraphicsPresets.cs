@@ -20,6 +20,19 @@ public enum TerrainDetail
 }
 
 /// <summary>
+/// 3D city buildings from OpenStreetMap (<c>Graphics/City</c>): how far each level of detail reaches and whether
+/// buildings cast sun shadows (<c>CityLodRanges.For</c>).
+/// </summary>
+public enum CityDetail
+{
+    Off,
+    Low,
+    Medium,
+    High,
+    Ultra,
+}
+
+/// <summary>
 /// The quality presets. Budgets measured with <c>--gpu-timing</c> on the reference GPU (GTX 1050 Ti, 1600×900):
 /// High, the default, keeps the GPU frame at about 12 ms in the runway, approach and cruise scenes so 60 fps
 /// holds with VSync and the HUD; Medium and Low buy headroom for slower GPUs or higher resolutions mostly
@@ -36,18 +49,18 @@ public static class GraphicsPresets
         switch (preset)
         {
             case QualityPreset.Low:
-                Set(g, 0.75f, CloudQuality.Low, ShadowQuality.Low, false, TerrainDetail.Low); // AO off keeps its depth pre-pass (terrain culling)
+                Set(g, 0.75f, CloudQuality.Low, ShadowQuality.Low, false, TerrainDetail.Low, CityDetail.Low); // AO off keeps its depth pre-pass (terrain culling)
                 break;
             case QualityPreset.Medium:
-                Set(g, 0.85f, CloudQuality.Medium, ShadowQuality.Medium, true, TerrainDetail.Medium);
+                Set(g, 0.85f, CloudQuality.Medium, ShadowQuality.Medium, true, TerrainDetail.Medium, CityDetail.Medium);
                 break;
             case QualityPreset.High:
                 // 0.9 render scale (TAA reconstructs the output): the runway view at 1600×900 on the reference GPU
                 // measured 19.4 ms at 1.0 with every workstream's passes on, over the 16.6 ms of 60 fps.
-                Set(g, 0.9f, CloudQuality.High, ShadowQuality.High, true, TerrainDetail.High);
+                Set(g, 0.9f, CloudQuality.High, ShadowQuality.High, true, TerrainDetail.High, CityDetail.High);
                 break;
             case QualityPreset.Ultra:
-                Set(g, 1f, CloudQuality.Ultra, ShadowQuality.High, true, TerrainDetail.Ultra);
+                Set(g, 1f, CloudQuality.Ultra, ShadowQuality.High, true, TerrainDetail.Ultra, CityDetail.Ultra);
                 break;
         }
     }
@@ -61,7 +74,7 @@ public static class GraphicsPresets
         {
             Apply(probe, p);
             if (probe.RenderScale == g.RenderScale && probe.CloudQuality == g.CloudQuality && probe.ShadowQuality == g.ShadowQuality
-                && probe.AmbientOcclusion == g.AmbientOcclusion && probe.TerrainDetail == g.TerrainDetail)
+                && probe.AmbientOcclusion == g.AmbientOcclusion && probe.TerrainDetail == g.TerrainDetail && probe.CityDetail == g.CityDetail)
                 return p;
         }
         return QualityPreset.Custom;
@@ -76,8 +89,9 @@ public static class GraphicsPresets
         _ => 6.0,
     };
 
-    private static void Set(GraphicsSettings g, float scale, CloudQuality clouds, ShadowQuality shadows, bool ao, TerrainDetail terrain)
+    private static void Set(GraphicsSettings g, float scale, CloudQuality clouds, ShadowQuality shadows, bool ao, TerrainDetail terrain, CityDetail city)
     {
+        g.CityDetail = city;
         g.RenderScale = scale;
         g.CloudQuality = clouds;
         g.ShadowQuality = shadows;

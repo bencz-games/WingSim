@@ -40,6 +40,11 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
     private static readonly int ScrollId = UiContext.Id("aircraft.scroll");
     private readonly Dictionary<string, string> _titles = new(StringComparer.Ordinal);
 
+    private int _scrollToEnd;
+
+    /// <summary>Scrolls to the end of the page (the take-off performance) over the next frames (UI screenshots).</summary>
+    public void ScrollToEnd() => _scrollToEnd = 30;
+
     /// <summary>When set, a Load button applies the selection (pause menu: change aircraft in flight).</summary>
     public bool ShowLoadButton { get; set; }
 
@@ -72,6 +77,11 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
         if (selected is { Flyable: true })
             y = DrawDetails(selected, new UiRect(view.X, y + 8, view.W - 8, 0));
         ui.EndScroll(y - view.Y + 8);
+        if (_scrollToEnd > 0)
+        {
+            _scrollToEnd--;
+            ui.SetScroll(ScrollId, 100_000);
+        }
 
         if (ShowLoadButton)
         {
@@ -184,7 +194,118 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
             setup.Payload.Clear();
             setup.FuelFraction = null;
         }
-        return y + 44;
+        y += 44;
+        if (setup.Start == StartKind.Runway)
+            y = DrawTakeoff(entry, new UiRect(r.X, y + 10, r.W, 0));
+        return y;
+    }
+
+    /// <summary>
+    /// Take-off performance for the runway start (the EFB page): flap setting (auto = the smallest the weight allows,
+    /// or a chosen one), V1/VR/V2, required against available distance, the performance-limited weight and a
+    /// warning with a fix when the take-off weight exceeds it. Returns the bottom.
+    /// </summary>
+    private float DrawTakeoff(AircraftEntry entry, UiRect r)
+    {
+        var setup = shell.Setup;
+        var units = shell.Units;
+        var text = ui.Text;
+        float y = r.Y;
+        ui.SectionHeader(new UiRect(r.X, y, r.W, 26), "Take-off performance", Icons.FlightTakeoff);
+        y += 34;
+        var plan = shell.TakeoffPlan;
+        if (plan is null || setup.Runway is not { } runway)
+        {
+            ui.Label(new UiRect(r.X + 4, y, r.W - 8, 20), entry.Takeoff is null ? "This aircraft has no take-off performance data." : "Choose a runway start to compute the take-off.",
+                UiTheme.Small, UiTheme.TextSecondary);
+            return y + 28;
+        }
+        var input = plan.Input;
+        var sel = plan.Selected;
+        ui.LabelFit(new UiRect(r.X + 4, y, r.W - 8, 20), text.Concat(
+            text.Concat("Runway ", runway.Designator, "  ·  ", text.Number(input.RunwayAvailable, "#,0", "m available")),
+            text.Concat("  ·  PA ", text.Number(input.PressureAltitudeFt, "#,0", "ft"), "  ·  ", text.Number(input.OatC, "0", "°C")),
+            text.Concat("  ·  wind ", text.Number(input.HeadwindKt, "+0;-0;0", "kt"), input.HeadwindKt < 0 ? " (tail)" : ""),
+            input.Rwycc < 6 ? text.Concat("  ·  RWYCC ", text.Number(input.Rwycc, "0")) : default), UiTheme.Small, UiTheme.TextSecondary);
+        y += 28;
+
+        // Flap setting: Auto (the calculator's choice) or one of the package's take-off settings.
+        var flaps = entry.Takeoff!.Definition.Flaps;
+        int index = -1;
+        for (int i = 0; i < flaps.Count && setup.TakeoffFlaps is not null; i++)
+        {
+            if (flaps[i].Name == setup.TakeoffFlaps)
+                index = i;
+        }
+        var row = ui.FormRow(new UiRect(r.X, y, r.W, 48), "Take-off flaps", "Auto: the smallest setting the weight and runway allow");
+        var display = index < 0 ? text.Concat("Auto (", plan.Recommended.Flap.Name, ")") : text.Concat("Flaps ", flaps[index].Name);
+        int step = ui.Stepper(UiContext.Id("aircraft.toflaps"), row, display, true, index >= 0, index < flaps.Count - 1);
+        if (step != 0)
+        {
+            int next = Math.Clamp(index + step, -1, flaps.Count - 1);
+            setup.TakeoffFlaps = next < 0 ? null : flaps[next].Name;
+        }
+        y += 58;
+
+        float tw = (r.W - 3 * 8) / 4;
+        var tile = new UiRect(r.X, y, tw, 62);
+        MenuChrome.Stat(ui, tile, "V1 · VR · V2", text.Concat(text.Number(sel.V1, "0"), " / ", text.Number(sel.Vr, "0"), text.Concat(" / ", text.Number(sel.V2, "0"))));
+        bool fits = sel.Required <= input.RunwayAvailable;
+        MenuChrome.Stat(ui, tile.Offset(tw + 8, 0), "Required", text.Number(sel.Required, "#,0", "m"), fits ? UiTheme.Text : UiTheme.Warning);
+        string limitUnit = units.Settings.Weight == WeightUnit.Pounds ? "klb" : "t";
+        MenuChrome.Stat(ui, tile.Offset(2 * (tw + 8), 0), sel.Limit == "field" ? "Runway limit" : "Climb limit",
+            text.Number(units.ToDisplay(Quantity.Weight, Math.Min(sel.LimitMass, plan.MaximumMass)) / 1000, "0.0", limitUnit),
+            plan.WithinLimits ? UiTheme.Success : UiTheme.Warning);
+        MenuChrome.Stat(ui, tile.Offset(3 * (tw + 8), 0), "Assumed temp",
+            plan.AssumedTemperatureC is { } assumed ? text.Number(assumed, "0", "°C") : "full thrust");
+        y += 72;
+
+        if (plan.Contaminated)
+        {
+            Notice(r, ref y, "Contaminated runway: no take-off data (dry-runway figures shown).", UiTheme.Warning, Icons.Warning);
+        }
+        else if (!plan.WithinLimits)
+        {
+            double excess = input.Mass - Math.Min(sel.LimitMass, plan.MaximumMass);
+            Notice(r, ref y, text.Concat(text.Number(units.ToDisplay(Quantity.Weight, excess), "#,0", units.Symbol(Quantity.Weight)),
+                " over the limit weight: the aircraft cannot meet FAR 25 take-off requirements from this runway.",
+                index >= 0 && plan.Recommended.LimitMass > sel.LimitMass ? text.Concat(" Flaps ", plan.Recommended.Flap.Name, " allows more.") : default),
+                UiTheme.Warning, Icons.Warning);
+            if (ui.Button(UiContext.Id("aircraft.tofit"), new UiRect(r.X, y, 260, 34), "Reduce payload to the limit", ButtonKind.Ghost, Icons.Scale, true, UiTheme.Small + 0.5f))
+                ReducePayload(entry, excess + 50);
+            y += 44;
+        }
+        else
+        {
+            Notice(r, ref y, text.Concat("Within limits: ", text.Number(units.ToDisplay(Quantity.Weight, sel.LimitMass - input.Mass), "#,0", units.Symbol(Quantity.Weight)),
+                " margin, climb gradient ", text.Number(sel.ClimbGradient * 100, "0.0", "%")), UiTheme.Success, Icons.CheckCircle);
+        }
+        return y;
+    }
+
+    private void Notice(UiRect r, ref float y, ReadOnlySpan<char> message, Color color, char icon)
+    {
+        ui.Batch.Icon(icon, new Vector2(r.X + 9, y + 10), 16, color);
+        float h = ui.Paragraph(new UiRect(r.X + 24, y, r.W - 24, 0), message, UiTheme.Small, color);
+        y += Math.Max(22, h) + 8;
+    }
+
+    /// <summary>Takes <paramref name="kg"/> off the payload stations, largest first (the load sheet's offload).</summary>
+    private void ReducePayload(AircraftEntry entry, double kg)
+    {
+        if (entry.Mass is not { } mass)
+            return;
+        var setup = shell.Setup;
+        var order = mass.Payload.OrderByDescending(p => setup.Payload.TryGetValue(p.Name, out double v) ? v : p.Mass);
+        foreach (var station in order)
+        {
+            double current = setup.Payload.TryGetValue(station.Name, out double v) ? v : station.Mass;
+            double take = Math.Min(current, kg);
+            setup.Payload[station.Name] = Math.Floor((current - take) / 10) * 10;
+            kg -= take;
+            if (kg <= 0)
+                break;
+        }
     }
 
     /// <summary>Icon, label, slider and value on one row; returns true on change.</summary>

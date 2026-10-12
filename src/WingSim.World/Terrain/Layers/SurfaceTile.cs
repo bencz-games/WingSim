@@ -27,9 +27,16 @@ public enum SurfaceSources
 /// <item><term>R</term><description>Water: signed distance to the shoreline, <see cref="WaterScale"/> per texel around
 /// 128 (≥ 128 = water). A distance, not a coverage, so bilinear filtering puts the shoreline between texels with
 /// sub-texel accuracy, and foam can follow the shore.</description></item>
-/// <item><term>G</term><description><see cref="LandClass"/> × <see cref="ClassScale"/> (read at texel centres).</description></item>
-/// <item><term>B</term><description>Sea: 255 where the water is the ocean (open-sea waves, bathymetry), 0 on land and inland water.</description></item>
-/// <item><term>A</term><description>Night lights: upward radiance of the ground, <see cref="EncodeLight"/> (log scale of nW cm⁻² sr⁻¹).</description></item>
+/// <item><term>G</term><description><see cref="LandClass"/> × <see cref="ClassScale"/>, plus <see cref="SeaFlag"/> where the
+/// water is the ocean (open-sea waves, bathymetry) rather than land or inland water (read at texel centres:
+/// <see cref="EncodeClass"/>).</description></item>
+/// <item><term>B</term><description>Streets: signed distance to the nearest road surface, <see cref="RoadScale"/> per texel
+/// around 128 (≤ 128 = on the road), the night lights' street pattern; 255 where no road data was used (levels
+/// ≤ 9, or no OSM extract).</description></item>
+/// <item><term>A</term><description>Night lights: upward radiance, <see cref="EncodeLight"/> (log scale of nW cm⁻² sr⁻¹). Where
+/// B holds streets it is the radiance of the lit road surface (the texel's mean divided by its road coverage,
+/// <see cref="RoadCoverage"/>; dilated a little beyond the roads so bilinear filtering does not dim them), elsewhere
+/// the texel's mean. <see cref="MeanRadiance"/> gives the area mean either way.</description></item>
 /// </list>
 /// </summary>
 public sealed class SurfaceTile
@@ -42,6 +49,15 @@ public sealed class SurfaceTile
 
     /// <summary>Class channel units per class index.</summary>
     public const int ClassScale = 20;
+
+    /// <summary>Added to the class channel on sea texels (half a class step: <c>G / ClassScale</c> is still the class).</summary>
+    public const int SeaFlag = 10;
+
+    /// <summary>Street channel units per texel of signed distance to a road surface (±8 texels resolved).</summary>
+    public const float RoadScale = 16f;
+
+    /// <summary>Street channel value where no road data was used.</summary>
+    public const byte NoRoads = 255;
 
     /// <summary>Night-light encoding: value = <see cref="LightScale"/> · log2(1 + radiance in nW cm⁻² sr⁻¹) (255 ≈ 1 600).</summary>
     public const float LightScale = 24f;
@@ -65,7 +81,7 @@ public sealed class SurfaceTile
 
     public TileId Id { get; }
 
-    /// <summary>Texels, row-major from the north-west corner, 4 bytes each (R water, G class, B sea, A lights).</summary>
+    /// <summary>Texels, row-major from the north-west corner, 4 bytes each (R water, G class and sea, B streets, A lights).</summary>
     public byte[] Rgba { get; }
 
     public SurfaceSources Sources { get; }
@@ -83,8 +99,59 @@ public sealed class SurfaceTile
     /// <summary>Radiance (nW cm⁻² sr⁻¹) of a light channel value.</summary>
     public static double DecodeLight(byte value) => Math.Pow(2, value / LightScale) - 1;
 
+    /// <summary>The class channel of a texel: its class and whether its water is the sea.</summary>
+    public static byte EncodeClass(LandClass landClass, bool sea) => (byte)((int)landClass * ClassScale + (sea ? SeaFlag : 0));
+
+    /// <summary>Encodes a signed distance to a road surface (texels, negative on the road) into the street channel.</summary>
+    public static byte EncodeRoad(double signedTexels) => (byte)Math.Clamp(Math.Round(128 + RoadScale * signedTexels), 0, NoRoads - 1);
+
     /// <summary>Encodes a signed distance to the shore (texels, positive inside water) into the water channel.</summary>
     public static byte EncodeWater(double signedTexels) => (byte)Math.Clamp(Math.Round(128 + WaterScale * signedTexels), 0, 255);
+
+    /// <summary>
+    /// Fraction of a texel covered by road surface, from its street channel value: the signed distance at its
+    /// centre through a one-texel ramp (a road through the centre of width w covers ≈ w / texel). 1 where no road
+    /// data was used (the light channel is then the mean already).
+    /// </summary>
+    public static double RoadCoverage(byte street) =>
+        street == NoRoads ? 1.0 : Math.Clamp(0.5 - (street - 128) / RoadScale, 0.0, 1.0);
+
+    /// <summary>Area-mean radiance (nW cm⁻² sr⁻¹) of the texel at (i, j): the light channel times the road coverage.</summary>
+    public double TexelMeanRadiance(int i, int j)
+    {
+        int k = (Math.Clamp(j, 0, Size - 1) * Size + Math.Clamp(i, 0, Size - 1)) * 4;
+        return DecodeLight(Rgba[k + 3]) * RoadCoverage(Rgba[k + 2]);
+    }
+
+    /// <summary>
+    /// Mean upward radiance (nW cm⁻² sr⁻¹) over the (2r + 1)² texels around a point: city light by area, as for
+    /// lit windows or skyglow, whether the tile carries streets or not.
+    /// </summary>
+    public double MeanRadiance(double latitudeDeg, double longitudeDeg, int radiusTexels = 1)
+    {
+        var (x, y) = TexelCoordinates(latitudeDeg, longitudeDeg);
+        int ci = (int)Math.Round(x), cj = (int)Math.Round(y);
+        double sum = 0;
+        for (int j = cj - radiusTexels; j <= cj + radiusTexels; j++)
+            for (int i = ci - radiusTexels; i <= ci + radiusTexels; i++)
+                sum += TexelMeanRadiance(i, j);
+        return sum / ((2 * radiusTexels + 1) * (2 * radiusTexels + 1));
+    }
+
+    /// <summary>Signed distance from a point to the nearest road surface, texels (negative on the road; null without road data), bilinear.</summary>
+    public double? RoadDistance(double latitudeDeg, double longitudeDeg)
+    {
+        var (x, y) = TexelCoordinates(latitudeDeg, longitudeDeg);
+        x = Math.Clamp(x, 0, Size - 1);
+        y = Math.Clamp(y, 0, Size - 1);
+        int i = Math.Min((int)x, Size - 2), j = Math.Min((int)y, Size - 2);
+        double fx = x - i, fy = y - j;
+        int k00 = (j * Size + i) * 4 + 2, k10 = k00 + 4, k01 = k00 + Size * 4, k11 = k01 + 4;
+        if (Rgba[k00] == NoRoads || Rgba[k10] == NoRoads || Rgba[k01] == NoRoads || Rgba[k11] == NoRoads)
+            return null;
+        double b = (Rgba[k00] * (1 - fx) + Rgba[k10] * fx) * (1 - fy) + (Rgba[k01] * (1 - fx) + Rgba[k11] * fx) * fy;
+        return (b - 128) / RoadScale;
+    }
 
     /// <summary>Texel coordinates (continuous, texel centres at integers) of a point in degrees.</summary>
     public (double X, double Y) TexelCoordinates(double latitudeDeg, double longitudeDeg) =>
@@ -112,7 +179,7 @@ public sealed class SurfaceTile
     {
         var (x, y) = TexelCoordinates(latitudeDeg, longitudeDeg);
         int i = Math.Clamp((int)Math.Round(x), 0, Size - 1), j = Math.Clamp((int)Math.Round(y), 0, Size - 1);
-        return (LandClass)Math.Min(LandClasses.Count - 1, (Rgba[(j * Size + i) * 4 + 1] + ClassScale / 2) / ClassScale);
+        return (LandClass)Math.Min(LandClasses.Count - 1, Rgba[(j * Size + i) * 4 + 1] / ClassScale);
     }
 
     /// <summary>True when the texel containing a point is sea (as opposed to inland water or land).</summary>
@@ -120,16 +187,17 @@ public sealed class SurfaceTile
     {
         var (x, y) = TexelCoordinates(latitudeDeg, longitudeDeg);
         int i = Math.Clamp((int)Math.Round(x), 0, Size - 1), j = Math.Clamp((int)Math.Round(y), 0, Size - 1);
-        return Rgba[(j * Size + i) * 4 + 2] >= 128;
+        return Rgba[(j * Size + i) * 4 + 1] % ClassScale >= SeaFlag / 2;
     }
 }
 
 /// <summary>
-/// The <c>.wsl</c> surface tile file ("WingSim surface layer"), version 1: a 32-byte little-endian header and
-/// a Brotli stream of the four channels as separate planes (each plane delta-coded along rows: the class and
-/// sea planes are long runs, the distance plane is smooth), which compresses far better than interleaved RGBA.
+/// The <c>.wsl</c> surface tile file ("WingSim surface layer"), version 2: a 32-byte little-endian header and
+/// a Brotli stream of the four channels as separate planes (each plane delta-coded along rows: the class plane
+/// is long runs, the distance planes are smooth), which compresses far better than interleaved RGBA. Version 1
+/// (the sea in B, no streets) is converted on reading.
 /// <code>
-///  0 u32 magic "WSSL"   4 u16 version (1)   6 u16 header size (32)
+///  0 u32 magic "WSSL"   4 u16 version (2)   6 u16 header size (32)
 ///  8 u8  level          9 u8 reserved      10 u16 size (512)
 /// 12 u32 x             16 u32 y            20 u32 sources (SurfaceSources)
 /// 24 u32 payload size  28 u32 reserved
@@ -138,7 +206,7 @@ public sealed class SurfaceTile
 public static class SurfaceTileCodec
 {
     public const uint Magic = 0x4C535357; // "WSSL"
-    public const ushort Version = 1;
+    public const ushort Version = 2;
     public const int HeaderSize = 32;
 
     public static byte[] Encode(SurfaceTile tile)
@@ -184,7 +252,8 @@ public static class SurfaceTileCodec
     {
         if (file.Length < HeaderSize || BinaryPrimitives.ReadUInt32LittleEndian(file) != Magic)
             throw new InvalidDataException("Not a WingSim surface tile.");
-        if (BinaryPrimitives.ReadUInt16LittleEndian(file[4..]) != Version)
+        int version = BinaryPrimitives.ReadUInt16LittleEndian(file[4..]);
+        if (version is < 1 or > Version)
             throw new InvalidDataException("Unsupported surface tile version.");
         int headerSize = BinaryPrimitives.ReadUInt16LittleEndian(file[6..]);
         if (BinaryPrimitives.ReadUInt16LittleEndian(file[10..]) != SurfaceTile.Size)
@@ -210,6 +279,16 @@ public static class SurfaceTileCodec
                     value = (byte)(value + planes[c * n + k]);
                     rgba[k * 4 + c] = value;
                 }
+            }
+        }
+        if (version == 1)
+        {
+            // Version 1 kept the sea in B; it moved into G when B became the street distance.
+            for (int k = 0; k < n; k++)
+            {
+                if (rgba[k * 4 + 2] >= 128)
+                    rgba[k * 4 + 1] += SurfaceTile.SeaFlag;
+                rgba[k * 4 + 2] = SurfaceTile.NoRoads;
             }
         }
         return new SurfaceTile(id, rgba, sources);

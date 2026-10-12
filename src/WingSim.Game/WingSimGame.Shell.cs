@@ -288,6 +288,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (!_options.Lighting.Contains("noao", StringComparison.OrdinalIgnoreCase))
             _frame.Lighting.AmbientOcclusion = quality.AmbientOcclusion;
         _terrainPixelsPerCell = GraphicsPresets.TerrainPixelsPerCell(quality.TerrainDetail);
+        _cityDetail = _options.City ?? quality.CityDetail;
         if (_gameWorld?.Globe is { } globe)
             globe.Lod.PixelsPerCell = _terrainPixelsPerCell;
 
@@ -355,6 +356,8 @@ public sealed partial class WingSimGame : ISimulatorShell
     IRealWeatherSource? ISimulatorShell.RealWeather => RealWeatherSource;
 
     string? ISimulatorShell.AppliedMetar => AppliedMetar;
+    Aircraft.Performance.TakeoffResult? ISimulatorShell.TakeoffPlan =>
+        _setup.Start == StartKind.Runway ? _takeoffPlanner.Plan(_setup, AircraftCatalog.Find(_aircraftList, _setup.AircraftId)) : null;
     InputFrame ISimulatorShell.Input => _input;
     InputBindings ISimulatorShell.Bindings => _bindings;
     IReadOnlyList<DisplayResolution> ISimulatorShell.Resolutions => _resolutions;

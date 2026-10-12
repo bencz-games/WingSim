@@ -44,7 +44,7 @@ public sealed class CommandLineOptions
     /// <summary>Screens <c>--ui-screenshot</c> accepts.</summary>
     public static readonly string[] UiScreens =
     [
-        "setup-aircraft", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
+        "setup-aircraft", "setup-takeoff", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
         "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "settings-graphics",
         "settings-controls", "settings-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
         "fly-during-preview", "rapid-select-fly", "change-sequence", "reposition-airport",
@@ -79,8 +79,35 @@ public sealed class CommandLineOptions
     public string? ScreenshotPath { get; private set; }
     public int ScreenshotFrames { get; private set; } = 8;
     public double SimSeconds { get; private set; }
+
+    /// <summary>
+    /// <c>--trace S</c>: during <c>--sim-seconds</c>, print the flight state (position along/across the start heading,
+    /// heading, speeds, controls) every S seconds of simulated time, for automated flight checks in the real world.
+    /// </summary>
+    public double TraceInterval { get; private set; }
     public List<(string Name, double Value)> Sets { get; } = [];
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
+
+    /// <summary>
+    /// <c>--fov DEG</c>: vertical field of view of the external cameras, degrees (default 55). A narrow field from far
+    /// away with <c>--orbit 0,89.9,D</c> gives a near-orthographic plan view with a known scale, for measuring sizes.
+    /// </summary>
+    public float FieldOfViewDeg { get; private set; } = DefaultFieldOfViewDeg;
+
+    public const float DefaultFieldOfViewDeg = 55f;
+
+    /// <summary>
+    /// <c>--parked kc135r,e3a</c>: other packages parked next to the flown aircraft, each settled on its own gear, to
+    /// compare sizes on the same apron or runway (scale checks). See <see cref="ParkedLayout"/>.
+    /// </summary>
+    public List<string> Parked { get; } = [];
+
+    /// <summary>
+    /// <c>--parked-layout abeam|trail</c>: <c>abeam</c> (default) parks them to the right of the flown aircraft, noses on
+    /// one line, 7.5 m between wingtips (ICAO code D–F stand clearance); <c>trail</c> lines them up ahead of it on its
+    /// heading (on a runway centre line), 15 m from tail to nose.
+    /// </summary>
+    public string ParkedLayout { get; private set; } = "abeam";
 
     /// <summary>Orbit target offset from the aircraft reference point, render axes (east, up, south), metres.</summary>
     public (double X, double Y, double Z)? Target { get; private set; }
@@ -149,7 +176,7 @@ public sealed class CommandLineOptions
     /// <summary><c>--aa taa|smaa|fxaa|off</c> (F3 cycles at run time).</summary>
     public AntiAliasingMode AntiAliasing { get; private set; } = AntiAliasingMode.Taa;
 
-    /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–2 (above 1 = supersampling).</summary>
+    /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–4 (above 1 = supersampling; 4 for reference captures).</summary>
     public float RenderScale { get; private set; } = 1f;
 
     /// <summary>
@@ -167,6 +194,12 @@ public sealed class CommandLineOptions
     /// if the near surfaces differ above and below it (the below-horizon veil; <see cref="WingSim.Engine.Graphics.HazeVeilCheck"/>).
     /// </summary>
     public bool CheckHaze { get; private set; }
+
+    /// <summary>
+    /// <c>--check-exposure min:max</c>: after the capture, exits with code 4 if the automatic exposure's adapted
+    /// EV100 lies outside [min, max] (the exposure test scenes in ARCHITECTURE.md, "Cor, exposição").
+    /// </summary>
+    public (float Min, float Max)? CheckExposure { get; private set; }
 
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
@@ -233,6 +266,9 @@ public sealed class CommandLineOptions
     /// <summary><c>--layers on|off</c>: the W2 terrain layers (imagery, land cover, water, night lights); off = W1's procedural material.</summary>
     public bool TerrainLayers { get; private set; } = true;
 
+    /// <summary><c>--city off|low|medium|high|ultra</c>: 3D city detail (overrides the preset's).</summary>
+    public CityDetail? City { get; private set; }
+
     private static T ParseEnum<T>(string option, string value) where T : struct, Enum
     {
         if (Enum.TryParse<T>(value.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out var result))
@@ -279,6 +315,7 @@ public sealed class CommandLineOptions
                 case "--screenshot": o.ScreenshotPath = Next(); break;
                 case "--frames": o.ScreenshotFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--sim-seconds": o.SimSeconds = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--trace": o.TraceInterval = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--set":
                     foreach (var pair in Next().Split(',', StringSplitOptions.RemoveEmptyEntries))
                     {
@@ -293,6 +330,20 @@ public sealed class CommandLineOptions
                 case "--target":
                     var xyz = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     o.Target = (xyz[0], xyz[1], xyz[2]);
+                    break;
+                case "--parked":
+                    o.Parked.AddRange(Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    break;
+                case "--parked-layout":
+                    o.ParkedLayout = Next();
+                    if (o.ParkedLayout is not ("abeam" or "trail"))
+                        throw new ArgumentException($"--parked-layout expects abeam|trail, got '{o.ParkedLayout}'.");
+                    break;
+                case "--fov":
+                    float fov = float.Parse(Next(), CultureInfo.InvariantCulture);
+                    if (!(fov is >= 0.5f and <= 120f))
+                        throw new ArgumentException($"--fov must be within 0.5–120 degrees, got {fov}.");
+                    o.FieldOfViewDeg = fov;
                     break;
                 case "--size":
                     var wh = Next().Split('x');
@@ -365,6 +416,7 @@ public sealed class CommandLineOptions
                     break;
                 }
                 case "--layers": o.TerrainLayers = Next() != "off"; break;
+                case "--city": o.City = ParseEnum<CityDetail>("--city", Next()); break;
                 case "--position":
                 {
                     var v = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
@@ -376,8 +428,8 @@ public sealed class CommandLineOptions
                 case "--aa": o.AntiAliasing = AntiAliasingModes.Parse(Next()); break;
                 case "--render-scale":
                     float scale = float.Parse(Next(), CultureInfo.InvariantCulture);
-                    if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxRenderScale))
-                        throw new ArgumentException($"--render-scale must be within {PostSettings.MinRenderScale}–{PostSettings.MaxRenderScale}, got {scale}.");
+                    if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxReferenceRenderScale))
+                        throw new ArgumentException($"--render-scale must be within {PostSettings.MinRenderScale}–{PostSettings.MaxReferenceRenderScale}, got {scale}.");
                     o.RenderScale = scale;
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
@@ -397,6 +449,14 @@ public sealed class CommandLineOptions
                 case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-haze": o.CheckHaze = true; break;
+                case "--check-exposure":
+                    {
+                        var r = Next().Split(':');
+                        if (r.Length != 2)
+                            throw new ArgumentException("--check-exposure expects min:max (EV100).");
+                        o.CheckExposure = (float.Parse(r[0], CultureInfo.InvariantCulture), float.Parse(r[1], CultureInfo.InvariantCulture));
+                        break;
+                    }
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

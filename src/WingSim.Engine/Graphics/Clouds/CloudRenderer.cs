@@ -232,6 +232,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private RenderTarget2D? _march, _marchDepth, _nearMedium;
     private RenderTarget2D? _environment;
     private RenderTarget2D? _nearBlur; // near medium after the horizontal blur pass
+    // Near medium accumulated over frames (Clouds.fx PS_NearTemporal), ping-pong; _nearResult is this frame's.
+    private readonly RenderTarget2D?[] _nearHistory = new RenderTarget2D?[2];
+    private RenderTarget2D? _nearResult;
+    private int _nearIndex;
+    private bool _nearHistoryValid;
 
     /// <summary>Texels across the cloud environment map (the IBL source's resolution).</summary>
     private const int EnvironmentSize = 128;
@@ -447,7 +452,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["TargetSize"]?.SetValue(new Vector4(target.Width, target.Height, 1f / target.Width, 1f / target.Height));
         p["NearParams"]?.SetValue(new Vector4(_settings.NearSteps, _settings.EdgeMaxDistance,
             inputs.Width / (float)BlueNoiseSize, inputs.Height / (float)BlueNoiseSize));
-        p["NearMediumTexture"]?.SetValue(_nearMedium);
+        p["NearMediumTexture"]?.SetValue(_nearResult ?? _nearMedium);
         // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass.
         ApplyShadowParameters(_effect);
         _device.BlendState = CompositeBlend;
@@ -688,8 +693,40 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["NearBlurStep"]?.SetValue(new Vector2(0f, 1f / _nearMedium!.Height));
         _device.SetRenderTarget(_nearMedium);
         Draw("NearBlur");
-        p["NearMediumTexture"]?.SetValue(_nearMedium);
+
+        // Accumulate (see Clouds.fx PS_NearTemporal), reprojecting with last frame's camera and scene depth.
+        int previous = _nearIndex;
+        _nearIndex ^= 1;
+        var delta = ctx.CameraPosition - _previousCamera;
+        var m = _previousViewProjection;
+        p["PrevClipX"]?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
+        p["PrevClipY"]?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
+        p["PrevClipW"]?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
+        p["CameraDelta"]?.SetValue(new Vector3((float)delta.X, (float)delta.Y, (float)delta.Z));
+        p["TargetSize"]?.SetValue(new Vector4(_nearMedium!.Width, _nearMedium.Height, 1f / _nearMedium.Width, 1f / _nearMedium.Height));
+        p["NearBlurInput"]?.SetValue(_nearMedium);
+        p["HistoryTexture"]?.SetValue(_nearHistory[previous]);
+        p["HistoryDepthTexture"]?.SetValue(_historyDepth[_historyIndex]);
+        bool valid = _nearHistoryValid && _historyValid && delta.Length < 2_000;
+        p["NearTemporalParams"]?.SetValue(new Vector4(valid ? 1f : 0f, NearTemporalBlend, NearBoxWidening, NearBoxFloor));
+        _nearResult = _nearHistory[_nearIndex];
+        _device.SetRenderTarget(_nearResult);
+        Draw("NearTemporal");
+        _nearHistoryValid = true;
+        p["NearMediumTexture"]?.SetValue(_nearResult);
     }
+
+    /// <summary>Weight of this frame's near medium in the accumulation (≈ 1 / frames averaged).</summary>
+    private const float NearTemporalBlend = 0.1f;
+
+    /// <summary>Widening of the near history's clip box, as a share of the neighbourhood's range.</summary>
+    private const float NearBoxWidening = 0.5f;
+
+    /// <summary>
+    /// Least half-width of the near history's clip box, as a share of the medium (the march noise the 5-tap
+    /// blur leaves: ±50 % where the cloud thins out); flying out of a cloud the box follows within a few frames.
+    /// </summary>
+    private const float NearBoxFloor = 0.5f;
 
     /// <summary>
     /// The clouds seen from the camera in every direction (octahedral, rgb = in-scattered radiance pre-exposed with
@@ -958,7 +995,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         }
         _nearMedium = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.HalfVector4, DepthFormat.None);
         _nearBlur = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.HalfVector4, DepthFormat.None);
+        for (int i = 0; i < 2; i++)
+            _nearHistory[i] = new RenderTarget2D(_device, marchW * Stride, marchH * Stride, false, SurfaceFormat.HalfVector4,
+                DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        _nearResult = null;
         _historyValid = false;
+        _nearHistoryValid = false;
     }
 
     private void DisposeTargets()
@@ -967,6 +1009,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _marchDepth?.Dispose();
         _nearMedium?.Dispose();
         _nearBlur?.Dispose();
+        for (int i = 0; i < 2; i++)
+        {
+            _nearHistory[i]?.Dispose();
+            _nearHistory[i] = null;
+        }
+        _nearResult = null;
         _environment?.Dispose();
         _environment = null;
         EnvironmentClouds = null;
