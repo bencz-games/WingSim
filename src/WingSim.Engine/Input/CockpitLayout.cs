@@ -25,9 +25,10 @@ public sealed class CockpitLayout
         new() { Label = "FF", Var = "engines.{n}.ff_kgph", Format = "0", Unit = "kg/h", Total = true },
     ];
 
-    private CockpitLayout(int engines, IReadOnlyList<string> flapDetents, bool speedbrake, string trimUnit,
+    private CockpitLayout(int engines, IReadOnlyList<string> flapDetents, bool speedbrake, bool speedbrakeArm, string trimUnit,
         double trimMin, double trimMax, double trimRate, IReadOnlyList<HudItem> hud)
     {
+        HasSpeedbrakeArm = speedbrake && speedbrakeArm;
         Engines = engines;
         FlapDetents = flapDetents;
         HasSpeedbrake = speedbrake;
@@ -48,6 +49,9 @@ public sealed class CockpitLayout
     public int FlapLeverMax => FlapDetents.Count - 1;
 
     public bool HasSpeedbrake { get; }
+
+    /// <summary>The speedbrake lever has an ARMED detent (lever value −1).</summary>
+    public bool HasSpeedbrakeArm { get; }
     public string TrimUnit { get; }
 
     /// <summary>Trim switch stops (infinite when the package declares none).</summary>
@@ -70,7 +74,7 @@ public sealed class CockpitLayout
         bool speedbrake = (c?.Speedbrake ?? true) && bus.TryResolve("controls.speedbrake.lever", out _);
         double min = c?.TrimRange is [var lo, var hi] ? lo : double.NegativeInfinity;
         double max = c?.TrimRange is [_, var top] ? top : double.PositiveInfinity;
-        return new CockpitLayout(engines, detents, speedbrake, c?.TrimUnit ?? "", min, max, c?.TrimRate ?? 0.3,
+        return new CockpitLayout(engines, detents, speedbrake, c?.SpeedbrakeArm ?? false, c?.TrimUnit ?? "", min, max, c?.TrimRate ?? 0.3,
             manifest.Hud is { } hud ? hud.ToArray() : DefaultHud);
     }
 

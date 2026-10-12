@@ -5,7 +5,7 @@ namespace B737Max8;
 /// <summary>
 /// Take-off configuration warning (intermittent horn, 737NG/MAX FCOM 15.20): on the ground with a thrust
 /// lever advanced for take-off while the trailing edge flaps are outside the take-off range (1–25), the
-/// stabilizer trim is outside the take-off green band, the speedbrake lever is not DOWN or the parking
+/// stabilizer trim is outside the take-off green band, the speedbrake lever is not DOWN (ARMED counts) or the parking
 /// brake is set. warnings.takeoff_config_reason: 1 flaps, 2 trim, 3 speedbrake, 4 parking brake.
 /// </summary>
 public sealed class TakeoffConfigWarning : AircraftScript
@@ -39,7 +39,7 @@ public sealed class TakeoffConfigWarning : AircraftScript
         {
             if (_flap.Value < FlapMin || _flap.Value > FlapMax) reason = 1;
             else if (_trim.Value < TrimMin || _trim.Value > TrimMax) reason = 2;
-            else if (_speedbrake.Value > 0.1) reason = 3;
+            else if (Math.Abs(_speedbrake.Value) > 0.1) reason = 3; // not DOWN (ARMED included)
             else if (_parking.AsBool) reason = 4;
         }
         _reason.Value = reason;

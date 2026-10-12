@@ -18,6 +18,7 @@
     "engines": 2,
     "flapDetents": ["UP", "1", "2", "5", "10", "15", "25", "30", "40"],
     "speedbrake": true,
+    "speedbrakeArm": true,
     "trimUnit": "u",
     "trimRange": [0, 17],
     "trimRate": 0.3
@@ -51,7 +52,7 @@
     "approach": {
       "controls.flaps.lever": 7, "surfaces.flap.L.deg": 30, "surfaces.flap.R.deg": 30,
       "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100, "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100,
-      "controls.autobrake": 2, "controls.speedbrake.lever": 0
+      "controls.autobrake": 2, "controls.speedbrake.lever": -1
     },
     "cruise": {
       "controls.flaps.lever": 0, "surfaces.flap.L.deg": 0, "surfaces.flap.R.deg": 0,

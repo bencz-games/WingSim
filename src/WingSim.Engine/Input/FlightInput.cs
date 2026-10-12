@@ -123,9 +123,12 @@ public sealed class FlightInput
             if (f.Pressed(InputAction.FlapsFull)) _bus[_flaps] = _cockpit.FlapLeverMax;
         }
         if (_gear.IsValid && f.Pressed(InputAction.GearToggle)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
-        // Speedbrake cycles DOWN → FLIGHT DETENT → UP (ground) → DOWN.
+        // Speedbrake cycles DOWN/ARMED → FLIGHT DETENT → UP (ground) → DOWN; ARM toggles ARMED ⇄ DOWN (the
+        // package's systems then raise the lever to UP on touchdown).
         if (_speedbrake.IsValid && f.Pressed(InputAction.Speedbrake))
             _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
+        if (_speedbrake.IsValid && _cockpit.HasSpeedbrakeArm && f.Pressed(InputAction.SpeedbrakeArm))
+            _bus[_speedbrake] = _bus[_speedbrake] < -0.5 ? 0.0 : -1.0;
 
         if (_parking.IsValid && f.Pressed(InputAction.ParkingBrake)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
         double left = f.Down(InputAction.Brakes) ? 1 : 0, right = left;

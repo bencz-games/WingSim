@@ -184,7 +184,7 @@ public sealed class FlightDataHud
         if (_sb.IsValid)
         {
             Separator(t);
-            t.Append("SPDBRK ").Append(_bus[_sb] > 1.05 ? "UP" : _bus[_sb] > 0.5 ? "FLT" : "DN");
+            t.Append("SPDBRK ").Append(_bus[_sb] > 1.05 ? "UP" : _bus[_sb] > 0.5 ? "FLT" : _bus[_sb] < -0.5 ? "ARM" : "DN");
         }
         if (_trim.IsValid)
         {
