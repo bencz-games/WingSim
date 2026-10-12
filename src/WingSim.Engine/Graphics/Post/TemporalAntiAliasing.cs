@@ -56,6 +56,7 @@ public sealed class TemporalAntiAliasing : IDisposable
     private RenderTarget2D? _resolved;
     private int _index;
     private bool _historyValid;
+    private int _framesSinceReset; // frames accumulated since the last invalidation (cuts, teleports, resizes)
 
     public TemporalAntiAliasing(GraphicsDevice device, FullScreenTriangle triangle, Effect temporalEffect)
     {
@@ -126,7 +127,12 @@ public sealed class TemporalAntiAliasing : IDisposable
         _prevX?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
         _prevY?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
         _prevW?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
-        _blend?.SetValue(new Vector4(RestWeight, MovingWeight, MovingSpeed, _historyValid ? 1f : 0f));
+        // Right after a cut the history holds one frame: average the next ones in at 1 / (n + 1) (a running mean of
+        // the jittered frames) until the exponential weights take over, instead of creeping at 4 % from the first
+        // frame's aliasing (≈ 25 frames to settle).
+        _framesSinceReset = _historyValid ? _framesSinceReset + 1 : 0;
+        float ramp = 1f / (_framesSinceReset + 1);
+        _blend?.SetValue(new Vector4(MathF.Max(RestWeight, ramp), MathF.Max(MovingWeight, ramp), MovingSpeed, _historyValid ? 1f : 0f));
         _clip?.SetValue(new Vector4(VarianceGamma, float.IsFinite(preExposureRatio) ? preExposureRatio : 1f, DepthTolerance, StillGammaScale));
 
         _device.SetRenderTargets(_bindings[_index]);

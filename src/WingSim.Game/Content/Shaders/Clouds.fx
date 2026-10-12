@@ -820,7 +820,7 @@ TemporalOut PS_Temporal(VSOut i)
     float4 wp = float4(world, 1.0);
     float4 prev = float4(dot(wp, PrevClipX), dot(wp, PrevClipY), 0.0, dot(wp, PrevClipW));
     float2 puv = prev.xy / max(prev.w, 1e-4) * float2(0.5, -0.5) + 0.5;
-    float2 historyDepth = tex2Dlod(HistoryDepthSampler, float4(puv, 0, 0)).rg;
+    float3 historyDepth = tex2Dlod(HistoryDepthSampler, float4(puv, 0, 0)).rga;   // b is the TAA depth
     bool valid = TemporalParams.z > 0.5 && prev.w > 0.0 && all(puv >= 0.0) && all(puv <= 1.0)
                  && DepthMatch(historyDepth.g, sceneDepth) > 0.5;
 
@@ -855,6 +855,12 @@ TemporalOut PS_Temporal(VSOut i)
         history = float4(YCoCgToRgb(y), clamp(history.a, meanT - gamma * sigmaT, meanT + gamma * sigmaT));
         // Fresh samples blend in at α (halved at rest); interpolated ones only as fast as the image moves.
         float alpha = fresh ? TemporalParams.w * (1.0 - 0.5 * still) : 0.0;
+        // Samples accumulated so far (history depth .a): right after a cut or a disocclusion the history is a
+        // single interpolated frame, so fresh samples average in at 1 / (n + 1) and interpolated ones at half
+        // that, until the exponential blend takes over. Without it far clouds kept the first frame's quarter-
+        // resolution rows (stacked plates) for ~35 frames after every view change.
+        float n = historyDepth.b;
+        alpha = max(alpha, (fresh ? 1.0 : 0.5) / (n + 1.0));
         alpha = max(alpha, saturate(motion * TemporalParams2.z));
         result = lerp(history, current, alpha);
     }
@@ -873,7 +879,9 @@ TemporalOut PS_Temporal(VSOut i)
 
     TemporalOut o;
     o.Color = Finite(result, 0.0, float4(65000.0, 65000.0, 65000.0, 1.0)); // rgb radiance, a transmittance
-    o.Depth = float4(currentDepth, sceneDepth, taaDepth, 1);
+    // Accumulated sample count (fresh samples count 1, interpolated ones a quarter), reset with the history.
+    float count = !valid ? 1.0 : supported ? min(historyDepth.b + (fresh ? 1.0 : 0.25), 64.0) : historyDepth.b;
+    o.Depth = float4(currentDepth, sceneDepth, taaDepth, count);
     return o;
 }
 

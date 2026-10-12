@@ -716,6 +716,13 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["NearMediumTexture"]?.SetValue(_nearResult);
     }
 
+    /// <inheritdoc />
+    public void InvalidateHistory()
+    {
+        _historyValid = false;
+        _nearHistoryValid = false;
+    }
+
     /// <summary>Weight of this frame's near medium in the accumulation (≈ 1 / frames averaged).</summary>
     private const float NearTemporalBlend = 0.15f;
 

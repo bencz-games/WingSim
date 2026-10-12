@@ -102,6 +102,11 @@ public interface IVolumetricRenderer
 
     /// <summary>The cloud layers drawn (the diffuse image-based lighting models them analytically), or null.</summary>
     WingSim.Environment.Weather.CloudLayers? Layers => null;
+
+    /// <summary>Forgets the temporal history (camera cuts, teleports): the next frame starts from fresh samples.</summary>
+    void InvalidateHistory()
+    {
+    }
 }
 
 /// <summary>
@@ -222,6 +227,8 @@ public sealed class FrameRenderer : IDisposable
     {
         _history.Invalidate();
         _taa.Invalidate();
+        Volumetrics?.InvalidateHistory();
+        Atmosphere?.InvalidateHistory();
     }
 
     /// <summary>
