@@ -20,7 +20,7 @@ public readonly record struct Summit(double Latitude, double Longitude, double E
 /// lower slopes nearly unchanged while the upper part steepens — the shape of a dome, which is what the radar
 /// rounded off. Applied to every DEM read of the tile builder, so all levels agree.
 /// </para>
-/// Summits come from <c>sources/summits/*.csv</c> under the data directory (<c>id,lat,lon,ele,name</c>, ODbL,
+/// Summits come from <c>sources/summits/*.csv</c> under the data directory (see <see cref="Load"/>; ODbL,
 /// extracted from OSM), elevations orthometric like the DEM.
 /// </summary>
 public sealed class SummitCorrections
@@ -59,7 +59,11 @@ public sealed class SummitCorrections
 
     public int Count => _summits.Length;
 
-    /// <summary>The summits read from <c>sources/summits/*.csv</c> (empty when there are none).</summary>
+    /// <summary>
+    /// The summits read from <c>sources/summits/*.csv</c> (empty when there are none). Columns are found by the
+    /// header: <c>lat</c>, <c>lon</c>, <c>ele</c>, optionally <c>name</c> and <c>kind</c> (only <c>peak</c> and
+    /// <c>volcano</c> rows are used when it is present); without a header, <c>id,lat,lon,ele,name</c>.
+    /// </summary>
     public static List<Summit> Load(string dataDirectory)
     {
         var list = new List<Summit>();
@@ -68,18 +72,54 @@ public sealed class SummitCorrections
             return list;
         foreach (var file in Directory.EnumerateFiles(directory, "*.csv").Order(StringComparer.Ordinal))
         {
+            int latColumn = 1, lonColumn = 2, eleColumn = 3, nameColumn = 4, kindColumn = -1;
+            bool first = true;
             foreach (var line in File.ReadLines(file))
             {
-                var parts = line.Split(',', 5);
-                if (parts.Length < 4
-                    || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)
-                    || !double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double lon)
-                    || !double.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out double ele))
-                    continue; // header or an unparsable ele tag
-                list.Add(new Summit(lat, lon, ele, parts.Length > 4 ? parts[4].Trim('"') : ""));
+                var parts = SplitCsv(line);
+                if (first)
+                {
+                    first = false;
+                    int Find(string name) => parts.FindIndex(p => p.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    if (Find("lat") >= 0)
+                    {
+                        (latColumn, lonColumn, eleColumn, nameColumn, kindColumn) = (Find("lat"), Find("lon"), Find("ele"), Find("name"), Find("kind"));
+                        continue;
+                    }
+                }
+                if (eleColumn < 0 || parts.Count <= Math.Max(latColumn, Math.Max(lonColumn, eleColumn))
+                    || (kindColumn >= 0 && kindColumn < parts.Count && parts[kindColumn] is not ("peak" or "volcano"))
+                    || !double.TryParse(parts[latColumn], NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)
+                    || !double.TryParse(parts[lonColumn], NumberStyles.Float, CultureInfo.InvariantCulture, out double lon)
+                    || !double.TryParse(parts[eleColumn], NumberStyles.Float, CultureInfo.InvariantCulture, out double ele))
+                    continue; // not a summit, or an unparsable ele tag ("392 m", "~400")
+                list.Add(new Summit(lat, lon, ele, nameColumn >= 0 && nameColumn < parts.Count ? parts[nameColumn] : ""));
             }
         }
         return list;
+    }
+
+    /// <summary>Splits one CSV line (double-quoted fields may hold commas; "" is a quote).</summary>
+    private static List<string> SplitCsv(string line)
+    {
+        var fields = new List<string>();
+        var field = new System.Text.StringBuilder();
+        bool quoted = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (quoted)
+            {
+                if (c == '"' && i + 1 < line.Length && line[i + 1] == '"') { field.Append('"'); i++; }
+                else if (c == '"') quoted = false;
+                else field.Append(c);
+            }
+            else if (c == '"') quoted = true;
+            else if (c == ',') { fields.Add(field.ToString()); field.Clear(); }
+            else field.Append(c);
+        }
+        fields.Add(field.ToString());
+        return fields;
     }
 
     /// <summary>Whether any correction may reach the box (degrees): the tile builder skips the per-read work otherwise.</summary>

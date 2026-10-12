@@ -44,6 +44,7 @@ public static partial class Program
                 "surface" => Surface(options),
                 "basemap" => BaseMap(options),
                 "basemap-calibrate" => BaseMapCalibrate(options),
+                "summits" => Summits(options),
                 "layers-preview" => LayersPreview(options),
                 _ => throw new ArgumentException($"Unknown command '{args[0]}'."),
             };
@@ -71,6 +72,7 @@ public static partial class Program
               surface --region S,W,N,E [--levels 6-11]      land cover, water and night lights
               basemap [--region S,W,N,E] [--levels 4-6]    Blue Marble NG imagery where no tile exists (global by default)
               basemap-calibrate [--region S,W,N,E]          fit the Blue Marble colour to the baked Sentinel-2 level-7 tiles
+              summits [--region S,W,N,E]                    surveyed summits (sources/summits/*.csv) and their DEM corrections
               layers-preview --region S,W,N,E --level L --out FILE.png [--layer imagery|class|water|lights]
 
             Common: --data DIR (default: the platform data directory, or $WINGSIM_WORLD_DATA), --offline.

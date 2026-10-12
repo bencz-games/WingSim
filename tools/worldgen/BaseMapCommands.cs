@@ -320,4 +320,34 @@ public static partial class Program
         }
         return 0;
     }
+
+    /// <summary>
+    /// <c>summits</c>: the surveyed summits of <c>sources/summits/*.csv</c> (optionally inside a region) and the
+    /// correction each gets (DEM maximum, foot, deficit), so the effect is visible before tiles are rebuilt.
+    /// </summary>
+    private static int Summits(Options o)
+    {
+        var store = o.CreateStore();
+        if (store.Builder is not WingSim.World.Terrain.Sources.TerrainTileBuilder { Summits: { } summits })
+        {
+            Console.WriteLine("No summits (sources/summits/*.csv).");
+            return 0;
+        }
+        var list = WingSim.World.Terrain.Sources.SummitCorrections.Load(o.DataDirectory);
+        int corrected = 0, inside = 0;
+        for (int k = 0; k < list.Count; k++)
+        {
+            var s = list[k];
+            if (o.Region is { } r && (s.Latitude < r.S || s.Latitude > r.N || s.Longitude < r.W || s.Longitude > r.E))
+                continue;
+            inside++;
+            if (summits.CorrectionOf(k) is not { } c)
+                continue;
+            corrected++;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"  {s.Name,-32} {s.Latitude,10:0.00000} {s.Longitude,10:0.00000}  surveyed {s.Elevation,6:0} m  DEM {c.Maximum,6:0} m  foot {c.Base,5:0} m  +{c.Deficit:0} m"));
+        }
+        Console.WriteLine($"{corrected} of {inside} summits corrected.");
+        return 0;
+    }
 }
