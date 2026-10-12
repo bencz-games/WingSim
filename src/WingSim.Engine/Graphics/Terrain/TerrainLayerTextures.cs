@@ -456,6 +456,11 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         // diffuse attenuation K_d of Jerlov type I–II water (1/m), sand seabed albedo.
         p[b + 4] = new Vector4(0.0012f, 0.0065f, 0.018f, 0.30f);
         p[b + 5] = new Vector4(0.42f, 0.070f, 0.030f, 0);
+        // Near field (TerrainLayeredPS.fxh): within 6–20 imagery texels of the camera the imagery fades to its
+        // low-frequency tint (the imagery 8 texels wide); aerodrome grass takes over where a texel spans more than
+        // 1–3 pixels (pixel/texel 0.3–1). Rec.709 luminance; grass dryness offset.
+        p[b + 6] = new Vector4(6f, 20f, 0.3f, 8f / TerrainLayers.ImagerySize);
+        p[b + 7] = new Vector4(0.2126f, 0.7152f, 0.0722f, 1.2f);
         // Land classes: roughness, detail kind (0 grass, 1 soil, 2 canopy, 3 none), detail strength, macro variation.
         for (int c = 0; c < LandClasses.Count; c++)
             p[b + 8 + c] = ClassMaterial((LandClass)c);
