@@ -44,6 +44,12 @@ public struct LocalLight
     /// mast of its airport per vertex (Pavement.fx). The budget lists these lights last.
     /// </summary>
     public bool Floodlight { get; set; }
+
+    /// <summary>
+    /// The light a floodlit pool throws back up (with <see cref="Floodlight"/>): it shades walls, masts and aircraft,
+    /// not the ground it comes from (the terrain and the pavement skip it). Listed after the floodlights.
+    /// </summary>
+    public bool GroundBounce { get; set; }
 }
 
 /// <summary>

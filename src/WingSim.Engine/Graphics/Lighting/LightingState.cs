@@ -94,4 +94,7 @@ public sealed class LightingState
     /// floodlighting being per vertex.
     /// </summary>
     public int LocalLightCountExceptFloodlights { get; internal set; }
+
+    /// <summary>Leading entries before the floodlit pools' bounce lights (which come last): what the terrain evaluates.</summary>
+    public int LocalLightCountExceptBounces { get; internal set; }
 }

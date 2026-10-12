@@ -37,7 +37,7 @@ public sealed class TerrainGpuTile
 /// </summary>
 public sealed class TerrainMeshCache : IDisposable
 {
-    private readonly GraphicsDevice _device;
+    private readonly GraphicsDevice? _device;
     private readonly TerrainTileCache _tiles;
     private readonly Dictionary<TileId, TerrainGpuTile> _gpu = [];
     private readonly Stack<VertexBuffer> _freeBuffers = new();
@@ -52,6 +52,19 @@ public sealed class TerrainMeshCache : IDisposable
     private long _frame;
 
     public TerrainMeshCache(GraphicsDevice device, TerrainTileCache tiles)
+        : this(tiles, device)
+    {
+    }
+
+    /// <summary>
+    /// Tests: the streaming protocol without a device (meshes are built and "uploaded" by the budget, no buffers).
+    /// </summary>
+    internal TerrainMeshCache(TerrainTileCache tiles)
+        : this(tiles, null)
+    {
+    }
+
+    private TerrainMeshCache(TerrainTileCache tiles, GraphicsDevice? device)
     {
         _device = device;
         _tiles = tiles;
@@ -115,11 +128,20 @@ public sealed class TerrainMeshCache : IDisposable
     /// </summary>
     public void Request(TileId id, double priority)
     {
-        if (_gpu.TryGetValue(id, out var existing) && (existing.Ready || existing.Pending is not null || existing.Buffer is not null)
-            && _tiles.IsCurrent(id, existing.Generation))
+        if (_gpu.TryGetValue(id, out var existing))
         {
-            existing.LastUsed = _frame;
-            return;
+            // A mesh still uploading counts by its own generation. Checking the generation of the mesh already on
+            // the GPU instead (0 for a tile never uploaded) re-queued a build every frame while a 3 MB mesh took
+            // its three 1 MB frames to upload, and each new build restarted the upload: a livelock at 1 MB/frame
+            // whenever the tile cache's generation had moved (any airport load), worse at high resolutions.
+            bool current = existing.Pending is { } pending
+                ? _tiles.IsCurrent(id, pending.Generation)
+                : existing.Ready && _tiles.IsCurrent(id, existing.Generation);
+            if (current)
+            {
+                existing.LastUsed = _frame;
+                return;
+            }
         }
         bool hasParent = id.Level > _tiles.MinLevel;
         var tile = _tiles.TryGet(id);
@@ -149,9 +171,19 @@ public sealed class TerrainMeshCache : IDisposable
                 _gpu.Add(mesh.Id, tile);
             }
             if (tile.Pending is { } stale)
+            {
+                // Never restart an upload for a mesh that is not newer: generations only grow.
+                if (stale.Generation >= mesh.Generation)
+                {
+                    TerrainMeshBuilder.Return(mesh);
+                    continue;
+                }
                 TerrainMeshBuilder.Return(stale);
+            }
             else
+            {
                 _uploads.Enqueue(tile);
+            }
             tile.Pending = mesh;
             tile.UploadedBytes = 0;
             tile.LastUsed = _frame;
@@ -169,9 +201,12 @@ public sealed class TerrainMeshCache : IDisposable
                 continue;
             }
             // A rebuilt tile keeps drawing its old buffer until the new one is complete.
-            var target = tile.Ready ? (tile.PendingBuffer ??= RentBuffer()) : (tile.Buffer ??= RentBuffer());
             int count = Math.Min(budget, TerrainMeshBuilder.VertexBytes - tile.UploadedBytes);
-            target.SetData(tile.UploadedBytes, mesh.Vertices, tile.UploadedBytes, count, 1);
+            if (_device is not null)
+            {
+                var target = tile.Ready ? (tile.PendingBuffer ??= RentBuffer()) : (tile.Buffer ??= RentBuffer());
+                target.SetData(tile.UploadedBytes, mesh.Vertices, tile.UploadedBytes, count, 1);
+            }
             tile.UploadedBytes += count;
             budget -= count;
             LastUploadBytes += count;
@@ -198,7 +233,7 @@ public sealed class TerrainMeshCache : IDisposable
     }
 
     private VertexBuffer RentBuffer() =>
-        _freeBuffers.Count > 0 ? _freeBuffers.Pop() : new VertexBuffer(_device, Declaration, TerrainPatchLayout.VertexCount, BufferUsage.WriteOnly);
+        _freeBuffers.Count > 0 ? _freeBuffers.Pop() : new VertexBuffer(_device!, Declaration, TerrainPatchLayout.VertexCount, BufferUsage.WriteOnly);
 
     private void Evict()
     {

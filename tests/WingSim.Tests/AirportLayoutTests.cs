@@ -43,8 +43,8 @@ public class AirportLayoutTests
         double average = samples.Average(), minimum = samples.Min();
         Assert.InRange(average, 20, 50);
         Assert.True(average / minimum <= 4, $"uniformity {average / minimum:0.0} (avg {average:0.0}, min {minimum:0.0} lux)");
-        // Full cut-off: nothing beyond 70° from the nadir; the photometric model integrates to the stated flux.
-        Assert.Equal(0, ApronFloodlighting.IntensityAt(71 * Deg));
+        // Cut-off: nothing beyond 75° from the nadir; the photometric model integrates to the stated flux.
+        Assert.Equal(0, ApronFloodlighting.IntensityAt(76 * Deg));
         double flux = 0;
         for (double g = 0.0005; g < ApronFloodlighting.CutoffAngle; g += 0.001)
             flux += ApronFloodlighting.IntensityAt(g) * 2 * Math.PI * Math.Sin(g) * 0.001;
@@ -59,6 +59,50 @@ public class AirportLayoutTests
     }
 
     private static readonly int[] ExpectedFloodlightOrder = [1, 3, 2, 0];
+
+    [Fact]
+    public void FloodlightPoolsHaveNoHardEdge()
+    {
+        // Walking out from under a mast across the edge of its pool: the illuminance falls continuously to zero
+        // (the beam edge fades over 60–75°), no step anywhere (it used to cut off at 70° in 3°, a sharp rim).
+        var flood = new ApronFloodlighting([new FloodlightMast(new PlanPoint(0, 0), ApronFloodlighting.MastHeight)]);
+        double previous = flood.Illuminance(new PlanPoint(0, 0)), maxStep = 0;
+        for (double d = 0.05; d <= 120; d += 0.05)
+        {
+            double e = flood.Illuminance(new PlanPoint(d, 0));
+            maxStep = Math.Max(maxStep, Math.Abs(e - previous));
+            previous = e;
+        }
+        // Lipschitz: at most ~1 lux/m anywhere (a hard rim would jump by ~8 lux whatever the step).
+        Assert.True(maxStep < 0.06, $"largest step {maxStep:0.000} lux per 5 cm");
+        double edge = ApronFloodlighting.MastHeight * Math.Tan(ApronFloodlighting.CutoffAngle);
+        Assert.Equal(0, flood.Illuminance(new PlanPoint(edge + 0.5, 0)));
+        Assert.True(flood.Illuminance(new PlanPoint(edge - 10, 0)) > 0);
+
+        // The shading lobe: same flux, zero at the cut-off, and the terrain's cone culling never drops a lit point.
+        double flux = 0;
+        for (double g = 0.0005; g < Math.PI / 2; g += 0.001)
+            flux += WingSim.Engine.Graphics.Lights.FloodlightLobe.Intensity * WingSim.Engine.Graphics.Lights.FloodlightLobe.Shape(Math.Cos(g)) * 2 * Math.PI * Math.Sin(g) * 0.001;
+        Assert.Equal(ApronFloodlighting.LuminousFlux, flux, ApronFloodlighting.LuminousFlux * 0.01);
+        Assert.Equal(0, WingSim.Engine.Graphics.Lights.FloodlightLobe.Shape(Math.Cos(ApronFloodlighting.CutoffAngle)), 1e-9);
+        var lamp = new System.Numerics.Vector3(0, 25, 0);
+        var down = -System.Numerics.Vector3.UnitY;
+        var random = new Random(3);
+        for (int k = 0; k < 2000; k++)
+        {
+            var centre = new System.Numerics.Vector3((float)(random.NextDouble() * 400 - 200), (float)(random.NextDouble() * 60 - 30), (float)(random.NextDouble() * 400 - 200));
+            float radius = (float)(random.NextDouble() * 30);
+            if (WingSim.Engine.Graphics.Lights.FloodlightLobe.MayReach(lamp, down, WingSim.Engine.Graphics.Lights.FloodlightLobe.CosCutoff, centre, radius))
+                continue;
+            for (int j = 0; j < 20; j++)
+            {
+                var offset = new System.Numerics.Vector3((float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.5f);
+                var p = centre + System.Numerics.Vector3.Normalize(offset) * radius * (float)random.NextDouble();
+                var toPoint = System.Numerics.Vector3.Normalize(p - lamp);
+                Assert.Equal(0, WingSim.Engine.Graphics.Lights.FloodlightLobe.Shape(System.Numerics.Vector3.Dot(toPoint, down)), 1e-9);
+            }
+        }
+    }
 
     [Fact]
     public void FloodlightsGoLastInTheLocalLightBudget()
@@ -76,6 +120,24 @@ public class AirportLayoutTests
         int lead = WingSim.Engine.Graphics.Lights.LocalLightBudget.FloodlightsLast(lights, [2, 1, 0, 3], ordered);
         Assert.Equal(2, lead);
         Assert.Equal(ExpectedFloodlightOrder, ordered.ToArray());
+
+        // Pool bounces after the floodlights, at most MaxBounces of them; the terrain stops before them.
+        var withBounces = new[]
+        {
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true, GroundBounce = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true, GroundBounce = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true, GroundBounce = true },
+        };
+        Span<int> order2 = stackalloc int[5];
+        int lead2 = WingSim.Engine.Graphics.Lights.LocalLightBudget.FloodlightsLast(withBounces, [0, 1, 2, 3, 4], order2, out int total, out int beforeBounces);
+        Assert.Equal(1, lead2);
+        Assert.Equal(2, beforeBounces);
+        Assert.Equal(2 + WingSim.Engine.Graphics.Lights.LocalLightBudget.MaxBounces, total);
+        Assert.Equal(2, order2[0]);
+        Assert.Equal(1, order2[1]);
+        Assert.True(withBounces[order2[2]].GroundBounce && withBounces[order2[3]].GroundBounce);
     }
 
     [Fact]
