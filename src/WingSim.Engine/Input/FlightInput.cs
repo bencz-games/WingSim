@@ -76,11 +76,12 @@ public sealed class FlightInput
     public void Update(InputFrame f, double dt)
     {
         ArgumentNullException.ThrowIfNull(f);
-        // Keyboard is a crude input device: limited authority and a slow ramp, so holding a key gives a
-        // controlled manoeuvre instead of a full-deflection bang (joysticks get the full range). Pitch builds
-        // up slowest: a 737 is flown with a few degrees of elevator, and half travel held for 2–3 s takes it
-        // from 180 kt to the stall (tap for small corrections, hold for a firm pull).
-        _kPitch = Ramp(_kPitch, 0.5 * Axis(f, InputAction.PitchDown, InputAction.PitchUp), dt, rise: 0.25);
+        // Keyboard is a crude input device: a slow ramp, so holding a key gives a controlled manoeuvre instead
+        // of a full-deflection bang. Pitch is the pilot's column force through the feel system (≈75 lbf at 1):
+        // it builds up at a quarter of the two-hand force per second, so a tap is a small correction, 2 s a firm
+        // one-hand pull (≈+1 g at 250 kt) and 4 s the full two-hand pull that takes a 737 to the buffet at any
+        // speed. (It used to stop at half force: a held key could not tighten a 45° turn beyond ~1.9 g.)
+        _kPitch = Ramp(_kPitch, Axis(f, InputAction.PitchDown, InputAction.PitchUp), dt, rise: 0.25);
         _kRoll = Ramp(_kRoll, 0.6 * Axis(f, InputAction.RollLeft, InputAction.RollRight), dt, rise: 0.8);
         _kYaw = Ramp(_kYaw, 0.6 * Axis(f, InputAction.YawLeft, InputAction.YawRight), dt, rise: 0.8);
         _kTiller = Ramp(_kTiller, Axis(f, InputAction.TillerLeft, InputAction.TillerRight), dt, rise: 0.8);
@@ -122,9 +123,12 @@ public sealed class FlightInput
             if (f.Pressed(InputAction.FlapsFull)) _bus[_flaps] = _cockpit.FlapLeverMax;
         }
         if (_gear.IsValid && f.Pressed(InputAction.GearToggle)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
-        // Speedbrake cycles DOWN → FLIGHT DETENT → UP (ground) → DOWN.
+        // Speedbrake cycles DOWN/ARMED → FLIGHT DETENT → UP (ground) → DOWN; ARM toggles ARMED ⇄ DOWN (the
+        // package's systems then raise the lever to UP on touchdown).
         if (_speedbrake.IsValid && f.Pressed(InputAction.Speedbrake))
             _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
+        if (_speedbrake.IsValid && _cockpit.HasSpeedbrakeArm && f.Pressed(InputAction.SpeedbrakeArm))
+            _bus[_speedbrake] = _bus[_speedbrake] < -0.5 ? 0.0 : -1.0;
 
         if (_parking.IsValid && f.Pressed(InputAction.ParkingBrake)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
         double left = f.Down(InputAction.Brakes) ? 1 : 0, right = left;

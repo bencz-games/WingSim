@@ -37,6 +37,12 @@ frente cuida de cada lacuna.
 | Decolagem FAR 25 (V1/VR/V2, accelerate-stop/go), segundo segmento | 🟡 | PERF: mediana +3 %, 25/32 pontos dentro de ±8 % da Boeing; gradiente de 2º segmento com um motor ≈ 1 ponto baixo (compensamento lateral exige ~20 % de volante → spoilers), docs/research/07 §3.3 |
 | Subida, cruzeiro, teto, descida contra dados publicados | 🟡 | PERF: `ClimbCruiseDescentTests`; falta margem de *buffet* 1,3 g para o teto |
 | Asa flexível acoplada às cargas | ✅ | B737WingFlexTests |
+| Calculadora de decolagem na configuração do voo (flap, V1/VR/V2, peso-limite, temperatura assumida, aviso) | ✅ | FLT: `TakeoffPerformanceCalculatorTests`, docs/research/07 §9; falta trim de decolagem por CG e inclinação da pista |
+| Rolagem de decolagem no eixo com vento calmo | ✅ | FLT: `TakeoffRollTrackingTests` (< 1 m, < 0,5° em 8 proas/latitudes; o "puxa para a direita" era o vento dos presets e o calmo que não era calmo) |
+| Curvas e puxada (n, taxa de curva, buffet sem proteção de envelope) | ✅ | FLT: `ManeuverTests` (curvas de 30/45/60° a ±4 % da teoria; 2,2 g a 250 KIAS e 2,9 g a 300 KIAS no *shaker*) |
+| Speedbrake em voo, ARMED, ground spoilers automáticos e RTO | ✅ | FLT: `B737SpeedbrakeTests` (desaceleração nivelada 0,87 → 1,62 kt/s) |
+| Turbulência das nuvens (EDR por gênero), correntes convectivas, CAT por Richardson, turbulência mecânica | ✅ | FLT: `CloudTurbulenceTests` (σ_nz do 737: 0,165 g em TCu, 0,071 g em Cu, 0,016 g em St) |
+| Ondas de montanha / rotor a sotavento | 🔴 | futura: precisa do relevo (W1) na física do vento |
 | Realimentação aeroelástica (torção → α local) | 🔴 | futura (F↔A) |
 | MCAS, Mach trim, speed trim, auto-slat | 🔴 | futura (sistemas 737) |
 | Sistemas: hidráulico A/B, elétrico, pneumático/pressurização, combustível | 🟡 | só o combustível existe |
@@ -106,3 +112,50 @@ frente cuida de cada lacuna.
   pelos menus.
 - Cada frente entrega screenshots inspecionados, custo medido em GPU e testes; a integração só acontece
   com o build sem warnings e a suíte verde.
+
+## 7. Matriz de validação da dinâmica de voo (frente FLT, 2026-10-12)
+
+Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teoria quando não há dado público).
+✅ dentro do critério; 🟡 coberto sem referência firme; 🔴 falta.
+
+| Item | Estado | Teste | Critério / referência |
+|---|---|---|---|
+| Período curto (250 KIAS, 10 000 ft) | ✅ | `B737HandlingQualityTests.ShortPeriod` | ζ 0,35–1,3, ωn 1,0–2,5 rad/s (MIL-F-8785C) |
+| Fugoide | 🟡 | `DynamicModesTests.PhugoidPeriodAndDamping` | período 68 s × Lanchester 67 s ✅; ζ 0,03 (nível 2; nível 1 pede ≥ 0,04) |
+| Dutch roll com/sem yaw damper | ✅ | `B737HandlingQualityTests.DutchRoll` | ζ ≥ 0,08 (sem YD), ≥ 0,19 (com) |
+| Modo de rolamento | ✅ | `DynamicModesTests.RollModeTimeConstant` | τ_R ≤ 1,4 s (Classe III, nível 1): 0,48 s |
+| Espiral | ✅ | `DynamicModesTests.SpiralStability` | tempo para dobrar ≥ 20 s: estável (10° → 5° em 60 s) |
+| Desempenho de rolamento | ✅ | `RollPerformance` | 30° em ≤ 2,0 s (250 KIAS), 15–30°/s |
+| Curvas niveladas 30/45/60° | ✅ | `ManeuverTests` | n e ω a ±4 % de 1/cos φ e g·tan φ/V |
+| Puxada máxima / buffet | ✅ | `ManeuverTests.TwoHandPullReachesTheBuffet` | n ≈ (V/V_S1g)²·C_Lmax(M): ≥ 2,2 g a 250 KIAS, ≥ 2,6 g a 300 KIAS, *shaker* |
+| Estol por flap | ✅ | `B737FlightTests.StallSpeed` | VSR doc 02 §3.7 ±4 kt; *shaker* 25.207 |
+| Atitudes FCTM (decolagem, aproximação) | ✅ | `B737FlightTests`, `ApproachAttitudeMatchesFctm` | ±1° |
+| Trim de estabilizador × velocidade/CG | 🟡 | `CruiseFL350Mach078` (imprime) | falta tabela publicada de unidades × CG; trim de decolagem fixo em 5,5 u |
+| Decolagem FAR 25 | ✅ | `TakeoffFieldLengthTests`, matriz | Boeing D6-38A004: mediana +3 % |
+| Subida/cruzeiro/descida | ✅ | `ClimbCruiseDescentTests` | QRH/FCTM |
+| Aceleração dos motores | ✅ | `B737EngineTests` | idle → 95 % ≈ 6–7 s (solo), ≤ 5 s em voo (14 CFR 33.73) |
+| Frenagem, autobrake, RTO, anti-skid | ✅ | `B737GearTests` | níveis do autobrake 737 (doc 04 §4.7) |
+| Reverso: desaceleração | 🟡 | coberto em `B737GearTests` sem valor publicado próprio | falta: crédito de reverso FCOM |
+| Direção no solo (rodinha × leme), raio de curva | 🔴 | — | Boeing APD: raio de curva mínimo do 737-8 |
+| Vento cruzado: *weathervaning*, controle com leme | ✅ | `TakeoffRollTrackingTests` | 10 kt: 15 % de pedal mantém ±1,1 m |
+| *Decrab* / pouso com vento cruzado | 🔴 | — | FCTM: limites e técnica de *decrab* |
+| Efeito solo | ✅ | `GroundEffectPitchesNoseDown`, *flare* | doc 01 P1-4 |
+| Speedbrake / spoilers | ✅ | `B737SpeedbrakeTests` | ΔCD 0,02 (JSBSim CDsb), desaceleração ×1,9 |
+| Turbulência: nuvens, CAT, mecânica | ✅ | `CloudTurbulenceTests`, `DrydenTurbulenceTests` | faixas de EDR ICAO; σ_nz ≈ estimativa de resposta a rajada |
+| Temperatura / pressão / densidade | ✅ | `EnvironmentEffectsTests` | DA, IAS/TAS exatos |
+
+**Lacunas abertas desta frente**, com critério de aceite:
+- **Amortecimento do fugoide** ζ 0,03: o critério é ζ ≥ 0,04 (nível 1). Rever o arrasto × velocidade e a
+  variação do empuxo com a velocidade.
+- **Trim de decolagem por CG** (hoje fixo em 5,5 u): unidades do FCOM × %MAC dentro de ±0,5 u.
+- **Inclinação da pista na calculadora**: precisa do perfil da pista (W3) → corrigir a distância requerida.
+- **Correção de pista molhada** (×1,15, estimada): substituir por 25.109/25.113 molhado voado no *harness*.
+- **Turbulência e a forma das nuvens**: a física vê o campo de cobertura (aglomerados de km) e o perfil
+  vertical; as nuvens individuais do *shader* (ruído 3D) não. Critério: EDR alto dentro de cada nuvem
+  desenhada, com o ruído compartilhado entre CPU e GPU.
+- **Ondas de montanha / rotor**: a física do vento ainda não conhece o relevo.
+- **Rodinha de nariz**: carga de 0 a 21 kN oscilando a 128 kt numa pista real (SBRJ). No *harness* plano a
+  carga é estável (7 kN). Verificar o perfil da pista e o amortecimento da perna estendida.
+- **Pedal pelo teclado**: o leme não fica parado em ~15 % com Z/X, que voltam ao centro. Faltam um trim de leme
+  (o 737 tem) ou a opção de "segurar" o pedal.
+

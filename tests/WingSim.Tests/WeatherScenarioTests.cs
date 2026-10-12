@@ -100,11 +100,12 @@ public class WeatherScenarioTests
     }
 
     [Fact]
-    public void CalmSurfaceWindPublishesNoMetarWind()
+    public void CalmSurfaceWindIsAReportedCalm()
     {
+        // 00000KT is a reported calm (zero at 10 m), not a missing report to be derived from the winds aloft.
         var wind = new WindModel();
         WeatherScenario.Standard.Apply(new AtmosphereModel(), wind, 0);
-        Assert.Null(wind.Surface);
+        Assert.Equal(0, wind.Surface!.Value.Speed);
         Assert.True(wind.Profile.IsCalm);
     }
 

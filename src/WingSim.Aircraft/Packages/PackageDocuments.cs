@@ -31,6 +31,9 @@ public sealed class PackageManifest
     /// <summary>Exterior lights (<c>lights.json</c>, optional; see <see cref="Lighting.LightsDocument"/>).</summary>
     public string? Lights { get; set; }
 
+    /// <summary>Operational performance data (<c>performance.json</c>, optional; see <see cref="Performance.PerformanceDocument"/>).</summary>
+    public string? Performance { get; set; }
+
     /// <summary>C# script files, compiled together, executed in this order.</summary>
     public List<string> Scripts { get; set; } = [];
 
@@ -84,6 +87,12 @@ public sealed class CockpitSection
 
     /// <summary>Has a speedbrake lever (<c>controls.speedbrake.lever</c>). Null = whether the variable exists.</summary>
     public bool? Speedbrake { get; set; }
+
+    /// <summary>
+    /// The speedbrake lever has an ARMED detent (<c>controls.speedbrake.lever</c> = −1) for the automatic ground
+    /// spoilers; the package's systems move the lever to UP on touchdown or in a rejected take-off.
+    /// </summary>
+    public bool SpeedbrakeArm { get; set; }
 
     /// <summary>Unit label shown next to <c>controls.stab_trim</c> (e.g. "u" for stabilizer units).</summary>
     public string TrimUnit { get; set; } = "";
@@ -278,4 +287,5 @@ public sealed class BeamBehaviour
 [JsonSerializable(typeof(List<VariableDefinition>))]
 [JsonSerializable(typeof(AnimationDocument))]
 [JsonSerializable(typeof(Lighting.LightsDocument))]
+[JsonSerializable(typeof(Performance.PerformanceDocument))]
 internal sealed partial class PackageJsonContext : JsonSerializerContext;

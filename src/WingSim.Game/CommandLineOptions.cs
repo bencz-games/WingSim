@@ -44,7 +44,7 @@ public sealed class CommandLineOptions
     /// <summary>Screens <c>--ui-screenshot</c> accepts.</summary>
     public static readonly string[] UiScreens =
     [
-        "setup-aircraft", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
+        "setup-aircraft", "setup-takeoff", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
         "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "settings-graphics",
         "settings-controls", "settings-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
         "fly-during-preview", "rapid-select-fly", "change-sequence", "reposition-airport",
@@ -79,6 +79,12 @@ public sealed class CommandLineOptions
     public string? ScreenshotPath { get; private set; }
     public int ScreenshotFrames { get; private set; } = 8;
     public double SimSeconds { get; private set; }
+
+    /// <summary>
+    /// <c>--trace S</c>: during <c>--sim-seconds</c>, print the flight state (position along/across the start heading,
+    /// heading, speeds, controls) every S seconds of simulated time, for automated flight checks in the real world.
+    /// </summary>
+    public double TraceInterval { get; private set; }
     public List<(string Name, double Value)> Sets { get; } = [];
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
@@ -297,6 +303,7 @@ public sealed class CommandLineOptions
                 case "--screenshot": o.ScreenshotPath = Next(); break;
                 case "--frames": o.ScreenshotFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--sim-seconds": o.SimSeconds = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--trace": o.TraceInterval = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--set":
                     foreach (var pair in Next().Split(',', StringSplitOptions.RemoveEmptyEntries))
                     {

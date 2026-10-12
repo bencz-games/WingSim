@@ -24,9 +24,20 @@ public sealed class SimHarness : IDisposable
     /// paved for <paramref name="runwayLength"/> m from the airport origin), in the given atmosphere and wind.
     /// </summary>
     public SimHarness(double fieldElevation, AtmosphereModel atmosphere, WindModel wind, double runwayLength = 6000)
+        : this(Airport, Math.PI / 2, fieldElevation, atmosphere, wind, runwayLength)
     {
-        World = new FlatAirportWorld(Airport with { Height = fieldElevation }, fieldElevation);
-        World.AddRunway(new Runway("09", Airport with { Height = fieldElevation }, Math.PI / 2, runwayLength, 45));
+    }
+
+    /// <summary>
+    /// A 737 MAX 8 at an airport at <paramref name="origin"/> (latitude/longitude) whose runway starts at the
+    /// origin and runs along the true heading <paramref name="runwayHeadingRad"/>.
+    /// </summary>
+    public SimHarness(GeodeticPosition origin, double runwayHeadingRad, double fieldElevation, AtmosphereModel atmosphere, WindModel wind,
+        double runwayLength = 6000)
+    {
+        Origin = origin with { Height = fieldElevation };
+        World = new FlatAirportWorld(Origin, fieldElevation);
+        World.AddRunway(new Runway("RW", Origin, runwayHeadingRad, runwayLength, 45));
         Atmosphere = atmosphere;
         Wind = wind;
         Aircraft = AircraftEntity.Create(AircraftPackage.Load(PackageDir), World, atmosphere, wind);
@@ -34,6 +45,9 @@ public sealed class SimHarness : IDisposable
         // pilot's force feel; tests of the feel system switch it back on.
         this["controls.column_feel"] = 0;
     }
+
+    /// <summary>The airport origin (runway start) at field elevation.</summary>
+    public GeodeticPosition Origin { get; }
 
     public FlatAirportWorld World { get; }
     public AtmosphereModel Atmosphere { get; }

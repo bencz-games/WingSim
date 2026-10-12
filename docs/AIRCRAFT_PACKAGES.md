@@ -28,6 +28,7 @@ data/aircraft/b737-max8/
 ├── variables.json        variáveis próprias do pacote (além das padrão)
 ├── animations.json       ligação nó/clip ← expressão de variáveis
 ├── lights.json           (opcional) luzes externas: posição, cor, candelas, distribuição, flash (seção 7)
+├── performance.json      (opcional) dados de desempenho de decolagem do "AFM" (seção 11)
 ├── scripts/*.cs          sistemas: flaps, hidráulica, elétrica, FBW, autopiloto…
 ├── sounds/  panels/  liveries/
 └── CREDITS.md
@@ -339,6 +340,7 @@ manifesto), assim como valores inválidos (`AircraftPackage.ValidateManifest`).
   "engines": 4,                    // manetes: controls.throttle.N / controls.reverser.N, N = 1..engines
   "flapDetents": ["UP","1","2","5","10","15","25","30","40"],  // nomes; índice = posição de controls.flaps.lever
   "speedbrake": true,              // tem alavanca de speedbrake (controls.speedbrake.lever)
+  "speedbrakeArm": true,           // (opcional) detent ARMED (lever = −1): os scripts levantam a alavanca no toque
   "trimUnit": "u",                 // rótulo ao lado de controls.stab_trim no HUD
   "trimRange": [0, 17],            // (extra, opcional) batentes do compensador nas teclas Home/End
   "trimRate": 0.3                  // (extra, opcional) velocidade do compensador, unidades/s
@@ -372,7 +374,9 @@ Padrões e regras:
   F5 recolhe, F8 vai ao último (`detents − 1`). O HUD mostra o nome do detent e, se existirem,
   `surfaces.flap.L.deg` e `surfaces.slat.L.pct`.
 - **`speedbrake`** ausente: verdadeiro se `controls.speedbrake.lever` existir. B ou `/` alternam
-  DOWN → FLIGHT DETENT (1.0) → UP (1.2).
+  DOWN → FLIGHT DETENT (1.0) → UP (1.2). Com `speedbrakeArm`, Shift+B (Shift+/) alterna ARMED (−1) ⇄ DOWN;
+  o speedbrake automático é do pacote (737: `FlightControls.cs`, FCOM 9.10: ARMED + manetes em idle + trem
+  principal no solo → UP; RTO acima de 60 kt com reversos → UP; manete avançada → DOWN).
 - **`trimRange`** ausente: sem batente na entrada (os scripts do pacote limitam a superfície);
   `trimRate` padrão 0,3 unidade/s.
 - **Câmeras:** distâncias ausentes seguem um *raio de enquadramento* F calculado a partir do raio da esfera
@@ -482,3 +486,33 @@ Todo pacote declara as dimensões publicadas do tipo, em metros, com a fonte:
   até a entrada ser removida.
 - Para ver: `--orbit -16,89.9,1500 --fov 4` dá uma vista de cima quase ortográfica com escala conhecida,
   `px/m = altura da imagem / (2 · d · tan(fov/2))` no chão (`d` = distância da câmera ao chão).
+
+## 11. Desempenho de decolagem (`performance.json`)
+
+O "AFM" da aeronave simulada, usado pela página de desempenho de decolagem da configuração do voo (Aeronave →
+Take-off performance, só na partida na pista) como um EFB: para a pista escolhida (distância disponível a
+partir do ponto de alinhamento, 60 m do fim), altitude-pressão (elevação + QNH), OAT, componente de vento,
+RWYCC e o peso da carga, ele dá por posição de flap a distância FAR requerida, o gradiente de 2º segmento
+com um motor, os pesos-limite de pista e de subida, V1/VR/V2 e a temperatura assumida possível. "Auto"
+escolhe o menor flap que permite o peso; acima do limite aparece o aviso e um botão que reduz a carga paga.
+Na partida, o flap escolhido (`state` do flap) e os *bugs* `fmc.takeoff.v1_kt/vr_kt/v2_kt` vão para o
+barramento (o HUD os mostra).
+
+```jsonc
+"takeoff": {
+  "referenceMass": 82644, "maximumMass": 82644,   // kg: VSR ∝ √(W/ref); MTOW estrutural
+  "v2OverVsr": 1.13, "vmcg": 107, "vmca": 108,    // 25.107; V1 ≥ VMCG, V2 ≥ 1,1 VMCA
+  "rotationSpread": [[60000, 8], [80000, 6]],     // V2 − VR (kt) × massa
+  "minimumSecondSegmentGradient": 0.024,          // 25.121(b), bimotor
+  "headwindFactor": 0.5, "tailwindFactor": 1.5,   // 25.105(d)
+  "uphillPerPercent": 0.046, "downhillPerPercent": 0.044, "wetFactor": 1.15, "maxThrustReduction": 0.25,
+  "flaps": [ { "name": "5", "vsr": 144, "fieldLengthK": 2181.6, "fieldLengthC": 111.6, "climbA": 0.4355,
+               "climbB": 0.0964, "v1BelowVr": 2, "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 5, … } } ]
+}
+```
+
+Modelos por flap: distância = C + K·(W/W_ref)²/(σ·T/T_ref) e gradiente = A·T/W − B, com T o empuxo estático de
+decolagem **dos próprios motores do pacote** (`TurbofanComponent.StaticTakeoffThrust`: *flat rating*, lapso
+quente, altitude). O 737 MAX 8 tem os coeficientes ajustados às decolagens FAR 25 do próprio simulador
+(`TakeoffHarness`), todos os 41 pontos dentro de ±1,6 % (`TakeoffPerformanceFitTests`). Pistas contaminadas
+(RWYCC ≤ 4) não têm dados: a página avisa. Sem `performance.json` a página diz que a aeronave não tem dados.

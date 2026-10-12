@@ -323,3 +323,45 @@ planejamento do FCTM é ≈ 3 nm por 1 000 ft.
 6. O lapso de 1 %/K acima do *corner* e a subida de 0,25 %/1 000 ft do N1c são estimativas calibradas pela
    física (M1/J1). Não há dado público do LEAP-1B28B1, cujo TCDS só diz que ele tem tração diferente em
    altitude e calor.
+
+---
+
+## 9. Calculadora de decolagem na configuração do voo (2026-10-12)
+
+**Relato do dono:** em Santos Dumont (SBRJ 02R/20L, 1 323 m, elevação ≈ 3 m) o 737 "quase não sai do chão".
+
+**A física está certa; o produto estava errado.** A partida na pista usava sempre a carga do pacote (66,8 t) e
+flap 5. O *harness* FAR 25 dá, a 18 °C:
+
+| Flap | 66,8 t: distância FAR | V1/VR/V2 | Peso-limite (pista de 1 263 m) |
+|---:|---:|---|---:|
+| 5 | 1 557 m (decolagem AEO: 998 m até o *liftoff*) | 137/139/146 | 59,7 t |
+| 10 | 1 497 m | 135/137/145 | 60,9 t |
+| 15 | 1 464 m | 134/136/143 | 61,7 t |
+| 25 | 1 361 m | 128/130/137 | 64,2 t |
+
+A carta da Boeing (65 t, nível do mar, ISA, flap ótimo) pede 1 320 m. Por isso o 737-800/MAX opera no Santos
+Dumont com flap 15–25 e peso limitado pela pista; a 60 t e flap 25 o *harness* pede 1 128 m.
+
+**Agora** a configuração do voo calcula a decolagem como um EFB (`performance.json` do pacote, ver
+AIRCRAFT_PACKAGES §11; `TakeoffPerformanceModel` em `WingSim.Aircraft/Performance`):
+- flap automático (o menor que permite o peso) ou escolhido;
+- V1/VR/V2, distância requerida × disponível;
+- peso-limite de pista ou de subida e temperatura assumida (AC 25-13);
+- aviso quando o peso passa do limite, com um botão que reduz a carga paga.
+
+A partida na pista usa esse flap e mostra os V no HUD. Captura: `docs/screenshots/ui-setup-takeoff.png`.
+
+Validação (`TakeoffPerformanceCalculatorTests`):
+- empuxo estático = o do motor no freio (130,4 / 117,3 / 115,8 kN);
+- flap ótimo contra a Boeing: −2,9 % (65 t), +0,6 % (82,6 t), +4,9 % (65 t, 8 000 ft);
+- correções de vento: 10 kt de proa ×0,93, 10 kt de cauda ×1,22; pista molhada ×1,15;
+- SBRJ a 66,8 t: acima do limite em todos os flaps; a 60 t: flap 10, 1 227 m.
+
+**Lacunas:**
+- o trim de decolagem por CG ainda é fixo (5,5 u);
+- falta inclinação da pista na entrada (o catálogo não a tem);
+- a correção de pista molhada é estimada;
+- limites de energia de freio e de velocidade de pneu não são modelados;
+- o flap 10 vem só de dois pontos.
+

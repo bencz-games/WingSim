@@ -139,7 +139,7 @@ public sealed class WindProfile
     public SurfaceWind? Surface { get; }
 
     /// <summary>True if the profile has no wind at all.</summary>
-    public bool IsCalm => _layers.Length == 0 && Surface is null;
+    public bool IsCalm => _layers.Length == 0 && (Surface is not { } s || (s.Speed <= 0 && s.GustSpeed <= 0));
 
     /// <summary>Mean wind (air velocity) in NED, m/s. Vertical component is zero. Allocation free.</summary>
     public Vec3d VelocityNed(double altitudeMsl, double heightAboveGround)

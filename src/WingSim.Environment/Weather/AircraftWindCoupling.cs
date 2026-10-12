@@ -68,22 +68,28 @@ public sealed class AircraftWindCoupling
         var surface = weather.Wind.Surface;
         double gustSigma = surface?.GustSigmaU ?? 0;
         double gustHeight = surface?.ReferenceHeight ?? 10;
-        double convective = weather.ConvectiveSigma(query, query.Time) * settings.IntensityScale;
-        if (settings.ProbabilityOfExceedanceIndex > 0 || settings.EddyDissipationRate > 0 || gustSigma > 0 || convective > 0)
+        // Cloud, convective and clear-air turbulence of the weather itself (EDR → σ, isotropic), on top of the
+        // scenario's continuous turbulence; mechanical turbulence from the actual surface wind when enabled.
+        double cloud = weather.CloudTurbulence(query).Sigma * settings.IntensityScale;
+        double groundMsl = query.AltitudeMsl - query.HeightAboveGround;
+        double w20Speed = 0;
+        if (settings.ProbabilityOfExceedanceIndex > 0 || settings.EddyDissipationRate > 0 || gustSigma > 0 || settings.Mechanical)
         {
-            double groundMsl = query.AltitudeMsl - query.HeightAboveGround;
             var w20 = weather.Wind.VelocityNed(groundMsl + TwentyFeet, TwentyFeet);
-            var p = TurbulenceIntensity.Compute(settings, query.HeightAboveGround, query.AltitudeMsl,
-                Math.Sqrt(w20.X * w20.X + w20.Y * w20.Y), gustSigma, gustHeight);
-            if (convective > 0)
+            w20Speed = Math.Sqrt(w20.X * w20.X + w20.Y * w20.Y);
+        }
+        if (settings.ProbabilityOfExceedanceIndex > 0 || settings.EddyDissipationRate > 0 || gustSigma > 0 || cloud > 0
+            || (settings.Mechanical && w20Speed > 0.5))
+        {
+            var p = TurbulenceIntensity.Compute(settings, query.HeightAboveGround, query.AltitudeMsl, w20Speed, gustSigma, gustHeight,
+                weather.Wind.BoundaryLayer.RoughnessLength);
+            if (cloud > 0)
             {
-                // Convection adds independent energy: σ in quadrature, vertical strongest (σ_u,v ≈ 0.8 σ_w in cumulus).
-                double cu = 0.8 * convective;
                 p = p with
                 {
-                    SigmaU = Math.Sqrt(p.SigmaU * p.SigmaU + cu * cu),
-                    SigmaV = Math.Sqrt(p.SigmaV * p.SigmaV + cu * cu),
-                    SigmaW = Math.Sqrt(p.SigmaW * p.SigmaW + convective * convective),
+                    SigmaU = Math.Sqrt(p.SigmaU * p.SigmaU + cloud * cloud),
+                    SigmaV = Math.Sqrt(p.SigmaV * p.SigmaV + cloud * cloud),
+                    SigmaW = Math.Sqrt(p.SigmaW * p.SigmaW + cloud * cloud),
                 };
             }
             Parameters = p;
