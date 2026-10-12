@@ -85,7 +85,7 @@ public sealed class EnvironmentLighting : IDisposable
     public void Prepare(RenderContext ctx, LightingFocus? focus, LightingState state)
     {
         float height = focus is { } f ? MathF.Max(f.Center.Y - f.GroundHeight, 0.5f) : MathF.Max(ctx.CameraAltitude, 2f);
-        var ground = (ctx.GroundAmbient + ctx.LocalGroundRadiance) / MathF.Max(ctx.PreExposure, 1e-30f);
+        var ground = ctx.GroundAmbient / MathF.Max(ctx.PreExposure, 1e-30f);
         bool dirty = ctx.SkyTableVersion != _tableVersion
                      || Vector3.Dot(ctx.SunDirection, _builtSun) < Math.Cos(_settings.IblSunThreshold)
                      || !(MathF.Abs(height - _builtHeight) <= MathF.Max(1f, 0.1f * _builtHeight))
@@ -178,7 +178,7 @@ public sealed class EnvironmentLighting : IDisposable
         _field.HorizonZenith = ctx.SkyHorizonZenith;
         _field.Sun = new Vec3d(ctx.SunDirection.X, ctx.SunDirection.Y, ctx.SunDirection.Z);
         _field.NightSky = ToRgb(ctx.NightSkyRadiance);
-        _field.Ground = ToRgb(ctx.GroundAmbient + ctx.LocalGroundRadiance);
+        _field.Ground = ToRgb(ctx.GroundAmbient);
         _field.HeightAboveGround = height;
         _field.CameraAltitude = ctx.CameraAltitude;
         _field.FogDensity = ctx.FogDensity;
@@ -195,7 +195,7 @@ public sealed class EnvironmentLighting : IDisposable
 
     private void RenderSpecular(RenderContext ctx, float height)
     {
-        _ground?.SetValue(ctx.GroundAmbient + ctx.LocalGroundRadiance);
+        _ground?.SetValue(ctx.GroundAmbient);
         _probeHeight?.SetValue(height);
         _sourceSize?.SetValue((float)SourceSize);
         _device.BlendState = BlendState.Opaque;

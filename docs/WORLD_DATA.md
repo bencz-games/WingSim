@@ -476,17 +476,30 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   8 luzes por mastro, cada uma com 1/8 do fluxo num feixe gaussiano de 30° × 14° (meia intensidade) apontado
   para fora e 45° para baixo (≈ 43 kcd) mais 1 % de espalhamento do vidro: de longe são pontos pequenos, não
   uma bola de brilho. Resolvido na tela, o sprite de um projetor é um retângulo (AirportLights.fx).
-- **Janelas e fachadas**: janela acesa de terminal a 100 cd/m² (galpões ≈ 65, casas ≈ 50); cada vão de 6 m
-  das fachadas de vidro dos terminais é um emissor lambertiano que ilumina o pátio à frente (E = π·L·F:
-  ≈ 30 lux a 10 m de um terminal de 15 m), somado à iluminância por vértice; os pátios agora são
-  refinados a 25 m para carregar essas manchas.
-- **Rebatimento do pátio**: a radiância do pavimento iluminado sob a câmera (ρ = 0,25) entra só no
-  hemisfério inferior da luz de ambiente das superfícies (`RenderContext.LocalGroundRadiance`, não nas
-  nuvens nem na névoa): mastros, paredes de costas para os mastros e a barriga da aeronave pegam a luz do pátio.
-- **Custo**: no máximo 4 mastros no orçamento de luzes locais, e para o terreno o alcance de um mastro é o
-  círculo de corte (≈ 79 m). GTX 1050 Ti, 1600 × 900, pátio de SBGR à noite: 15,9–16,0 ms com as luzes do
-  aeródromo ligadas contra 17,0 ms desligadas (o ruído de clock da GPU é maior que a diferença). Antes do
-  limite e do alcance o terreno custava 6 ms a mais.
+- **Janelas e fachadas**: janela acesa vista de fora a 25 cd/m² (interiores de 50–100 cd/m² atrás de vidro
+  low-e que passa metade; 2 700 K), galpões ≈ 30, casas ≈ 35; cada vão de 6 m das fachadas de vidro dos
+  terminais é um emissor lambertiano que ilumina o pátio à frente (E = π·L·F: ≈ 10 lux a 10 m de um terminal
+  de 15 m), somado à iluminância por vértice; os pátios são refinados a 25 m para carregar essas manchas. Com
+  a exposição medida (EV ≈ 2,7, cena-chave ≈ 0,8 cd/m²) qualquer janela na faixa física 20–100 cd/m² fica
+  4,6–7 stops acima do cinza médio, no ombro do tonemapper: sai creme quente (sRGB ≈ 254, 241, 221), não
+  saturada; mais tom exigiria preservação de matiz no tonemapper (cor).
+- **Borda do feixe**: a distribuição "batwing" apaga linearmente em cos γ entre 60° e o corte em 75°, no
+  modelo por vértice (`ApronFloodlighting.EdgeFade`) e no lobo das luzes locais (`FloodlightLobe`): a mancha
+  no telhado do terminal não tem mais borda dura. No terreno, um mastro só é descartado de um nó quando a
+  esfera do nó está toda fora do cone de corte, onde o lobo é exatamente zero (`FloodlightLobe.MayReach`);
+  os testes conferem a continuidade da iluminância (≤ 1 lux/m em todo o raio) e que nenhum ponto descartado
+  receberia luz.
+- **Rebatimento do pátio**: cada mancha devolve ρ·Φ (ρ = 0,25) para cima como uma luz local (lobo
+  quase lambertiano, fonte de 25 m de raio, ponto representativo 20 m na direção da câmera), no máximo 2 no
+  orçamento: ilumina mastros, paredes e a aeronave com queda pelo inverso do quadrado; o terreno e o
+  pavimento não a avaliam. Isso substitui o `RenderContext.LocalGroundRadiance`, que vazava para todo o
+  terreno distante pela luz de ambiente.
+- **Balanço de branco**: a iluminância dos mastros sob a câmera entra no iluminante da cena (soma em XYZ)
+  e, acima de ≈ 3 lux, a câmera "daylight" (e o modo adaptativo) se reequilibra para as lâmpadas em
+  0,8 × `RenderContext.LampAdaptation`: o concreto sai cinza (sRGB ≈ 117, 108, 98) e não areia.
+- **Custo**: no máximo 4 mastros e 2 rebatimentos no orçamento de luzes locais. GTX 1050 Ti, 1600 × 900, pátio
+  de SBGR à noite: 16,9 ms por quadro com tudo ligado (antes: 15,9–17,0 ms ligados/desligados; o ruído de
+  clock da GPU é maior que a diferença).
 - **Céu noturno**: o céu perto do horizonte sai preto (sRGB 0–3 com EV 2,7–3,2), só o brilho natural
   (21,6 mag/arcsec², ≈ 0,2 mcd/m²). Sobre São Paulo o atlas de Falchi et al. (2016) dá 3–10 mcd/m² de brilho
   artificial no zênite e 5–10 × isso perto do horizonte na direção da cidade, laranja-acinzentado (2 700–3 500 K):

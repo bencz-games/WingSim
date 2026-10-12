@@ -132,16 +132,6 @@ public sealed class AirportScenery : IDisposable
     /// <summary>Range within which apron floodlights shade surfaces, m (beyond it they are pavement light and sprites only).</summary>
     public const float FloodlightRange = 3000;
 
-    /// <summary>
-    /// Shading lobe of a floodlight mast for the local-light loop: I(c) = I₁·e^{k(1−c)} up to the 70° cut-off
-    /// (c = cos γ from the nadir), the exponential nearest the batwing I₀/cos²γ of <see cref="ApronFloodlighting"/>
-    /// (equal at the nadir and the cut-off), scaled to the same flux Φ = 2π I₁ (e^{k(1−cos γc)} − 1)/k.
-    /// </summary>
-    private static readonly float BatwingK = (float)(Math.Log(1 / Math.Pow(Math.Cos(ApronFloodlighting.CutoffAngle), 2)) / (1 - Math.Cos(ApronFloodlighting.CutoffAngle)));
-
-    private static readonly float BatwingIntensity = (float)(ApronFloodlighting.LuminousFlux * BatwingK
-        / (2 * Math.PI * (Math.Exp(BatwingK * (1 - Math.Cos(ApronFloodlighting.CutoffAngle))) - 1)));
-
     private static readonly Vector3 FloodColour = AirportLightRenderer.ColourOf(AviationColour.Floodlight);
 
     /// <summary>
@@ -154,7 +144,8 @@ public sealed class AirportScenery : IDisposable
         ArgumentNullException.ThrowIfNull(frame);
         if (!on)
             return;
-        float cosCutoff = (float)Math.Cos(ApronFloodlighting.CutoffAngle);
+        var mastColour = FloodColour * FloodlightLobe.Intensity;
+        var bounceColour = FloodColour * FloodlightLobe.BounceIntensity;
         for (int a = 0; a < _airports.Count; a++)
         {
             var airport = _airports[a];
@@ -168,28 +159,41 @@ public sealed class AirportScenery : IDisposable
                 var p = Vector3.Transform(lamps[i], m);
                 if (p.LengthSquared() > FloodlightRange * FloodlightRange)
                     continue;
-                var colour = FloodColour * BatwingIntensity;
+                var axis = new System.Numerics.Vector3(down.X, down.Y, down.Z);
                 frame.Add(new LocalLight
                 {
-                    Position = new System.Numerics.Vector3(p.X, p.Y, p.Z), Axis = new System.Numerics.Vector3(down.X, down.Y, down.Z),
-                    Color = new System.Numerics.Vector3(colour.X, colour.Y, colour.Z),
-                    CoreSharpness = -BatwingK, CoreWeight = 1, SpillSharpness = 0, SpillWeight = 0,
-                    CosCutoff = cosCutoff, CutoffFade = 20, SourceRadius = 1.2f, Flux = (float)ApronFloodlighting.LuminousFlux,
-                    ClipPlane = new System.Numerics.Vector4(0, 0, 0, 1), Floodlight = true,
+                    Position = new System.Numerics.Vector3(p.X, p.Y, p.Z), Axis = axis,
+                    Color = new System.Numerics.Vector3(mastColour.X, mastColour.Y, mastColour.Z),
+                    CoreSharpness = -FloodlightLobe.K, CoreWeight = 1, SpillSharpness = 0, SpillWeight = 0,
+                    CosCutoff = FloodlightLobe.CosCutoff, CutoffFade = FloodlightLobe.CutoffFade, SourceRadius = 1.2f,
+                    Flux = (float)ApronFloodlighting.LuminousFlux, ClipPlane = new System.Numerics.Vector4(0, 0, 0, 1), Floodlight = true,
+                });
+                // The pool under it, re-emitting upwards from just above the apron. A pool is a disc some 70 m
+                // across, not a point: its representative point for what the camera sees is moved 20 m towards the
+                // camera (Karis' representative point for area lights), so the mast's own pole, on the pool's axis,
+                // and the faces turned to the viewer catch it as they would the disc.
+                var ground = p + down * (float)(ApronFloodlighting.MastHeight - 0.5);
+                var toCamera = -(ground - down * Vector3.Dot(ground, down));
+                float horizontal = toCamera.Length();
+                if (horizontal > 1e-3f)
+                    ground += toCamera * (Math.Min(20f, horizontal) / horizontal);
+                frame.Add(new LocalLight
+                {
+                    Position = new System.Numerics.Vector3(ground.X, ground.Y, ground.Z), Axis = -axis,
+                    Color = new System.Numerics.Vector3(bounceColour.X, bounceColour.Y, bounceColour.Z),
+                    CoreSharpness = 1, CoreWeight = 1, SpillSharpness = 0, SpillWeight = 0,
+                    CosCutoff = 0, CutoffFade = 4, SourceRadius = FloodlightLobe.BounceRadius,
+                    Flux = (float)FloodlightLobe.BounceFlux, ClipPlane = new System.Numerics.Vector4(0, 0, 0, 1), Floodlight = true, GroundBounce = true,
                 });
             }
         }
     }
 
-    /// <summary>Mean albedo of the floodlit apron (concrete and asphalt), for its bounce light.</summary>
-    private const double ApronAlbedo = 0.25;
-
     /// <summary>
-    /// Radiance (cd/m², linear, not pre-exposed) of the floodlit pavement below the camera, ρ·E/π, fading out by
-    /// 500 m above it: the lower hemisphere of the environment light at night, so walls facing away from the
-    /// masts, aircraft undersides and the masts themselves catch the light the apron throws back.
+    /// Floodlight illuminance (lux) on the pavement right below the camera, fading out by 300 m above it: how much
+    /// of the light around the viewer comes from the masts (white balance and adaptation, see the game).
     /// </summary>
-    public Vector3 FloodlitGroundRadiance(RenderContext ctx)
+    public double FloodlitIlluminanceBelowCamera(RenderContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         double best = 0;
@@ -201,13 +205,11 @@ public sealed class AirportScenery : IDisposable
             var m = airport.PlanToRender(ctx);
             Matrix.Invert(ref m, out var inverse);
             var camera = Vector3.Transform(Vector3.Zero, inverse); // plan axes: east, up, −north
-            double fade = Math.Clamp(1 - camera.Y / 500.0, 0, 1);
-            if (fade <= 0)
-                continue;
-            double e = airport.Airport.Layout.Floodlighting.Illuminance(new PlanPoint(camera.X, -camera.Z));
-            best = Math.Max(best, e * fade);
+            double fade = Math.Clamp(1 - camera.Y / 300.0, 0, 1);
+            if (fade > 0)
+                best = Math.Max(best, fade * airport.Airport.Layout.Floodlighting.Illuminance(new PlanPoint(camera.X, -camera.Z)));
         }
-        return FloodColour * (float)(ApronAlbedo * best / Math.PI);
+        return best;
     }
 
     /// <summary>Aeronautical ground lights of every airport (binds the colour target alone).</summary>
