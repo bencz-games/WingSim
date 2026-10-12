@@ -14,8 +14,21 @@ public interface ICityGround
     bool TrySample(double latitudeDeg, double longitudeDeg, out double height, out bool water);
 }
 
-/// <summary>Bounding sphere of one cell of a tile's mesh (tile frame), and its tallest top above the tile frame origin.</summary>
-public readonly record struct CityCellBounds(Vector3 Centre, float Radius, bool Empty);
+/// <summary>Bounds of one cell of a tile's mesh in the tile frame: box (for distances) and its bounding sphere (for culling).</summary>
+public readonly record struct CityCellBounds(Vector3 Min, Vector3 Max, bool Empty)
+{
+    public Vector3 Centre => (Min + Max) * 0.5f;
+    public float Radius => (Max - Min).Length() * 0.5f;
+
+    /// <summary>Distance from a tile-frame point to the box, m (0 inside).</summary>
+    public double Distance(double x, double y, double z)
+    {
+        double dx = Math.Max(Math.Max(Min.X - x, x - Max.X), 0);
+        double dy = Math.Max(Math.Max(Min.Y - y, y - Max.Y), 0);
+        double dz = Math.Max(Math.Max(Min.Z - z, z - Max.Z), 0);
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+    }
+}
 
 /// <summary>Vertices and indices of one level of a tile's mesh (one vertex and index buffer on the GPU).</summary>
 public sealed record CityMeshPart(CityVertex[] Vertices, int[] Indices)
@@ -70,8 +83,10 @@ public sealed class CityMeshData
 /// rectangular or convex footprints, flat roofs triangulated otherwise; bridges as decks with parapets and piers.</item>
 /// <item><b>Mid</b> (level 1): one simplified prism per building (oriented box below 600 m², else the outline
 /// simplified to 3 m), flat roof at mid-roof height, no holes or piers.</item>
-/// <item><b>Far</b> (level 2): the low-rise fabric merged into one box per 50 m cell (area-weighted height, the cell's
-/// built area), tall or large buildings as oriented boxes, long bridge decks only.</item>
+/// <item><b>Far blocks</b> (level 2): the low-rise fabric merged into one box per 50 m cell (area-weighted height, the
+/// cell's built area). Drawn only to a few kilometres: beyond, a 15 m block is under two pixels tall.</item>
+/// <item><b>Skyline</b> (level 3): towers over 60 m, buildings over 4 000 m² and landmarks as oriented boxes, and long
+/// bridge decks, out to the far range.</item>
 /// </list>
 /// Triangles are counter-clockwise seen from outside (the renderer culls clockwise ones). Positions are in the tile
 /// frame (east, up, south about the tile centre on the ellipsoid), with the Earth's curvature applied.
@@ -80,7 +95,14 @@ public static class CityMeshBuilder
 {
     public const int CellsPerSide = 4;
     public const int CellCount = CellsPerSide * CellsPerSide;
-    public const int LevelCount = 3;
+    /// <summary>Near, mid, far blocks (merged low-rise) and skyline (towers, large buildings, landmarks, long bridges).</summary>
+    public const int LevelCount = 4;
+
+    /// <summary>The far blocks (level 2).</summary>
+    public const int FarBlocks = 2;
+
+    /// <summary>The skyline (level 3): drawn to the far range, while the low blocks stop at <c>CityLodRanges.FarBlocks</c>.</summary>
+    public const int Skyline = 3;
 
     /// <summary>Outline simplification of the near level, m.</summary>
     public const double NearTolerance = 0.25;
@@ -120,10 +142,10 @@ public static class CityMeshBuilder
         public int Cell;
     }
 
-    /// <summary>Builds the levels in <paramref name="levels"/> (bit 0 near, 1 mid, 2 far; the far level is always built).</summary>
-    public static CityMeshData Build(CityTile tile, ICityGround ground, int terrainGeneration = 0, ICityExclusion? exclusion = null, int levels = 7)
+    /// <summary>Builds the levels in <paramref name="levels"/> (bit 0 near, 1 mid; the far blocks and skyline, bits 2 and 3, are always built).</summary>
+    public static CityMeshData Build(CityTile tile, ICityGround ground, int terrainGeneration = 0, ICityExclusion? exclusion = null, int levels = 15)
     {
-        levels |= 4;
+        levels |= 12;
         ArgumentNullException.ThrowIfNull(tile);
         ArgumentNullException.ThrowIfNull(ground);
         var id = tile.Id;
@@ -154,7 +176,7 @@ public static class CityMeshBuilder
             if ((levels & 2) != 0)
                 Mid(batches[CellCount + p.Cell], building, p, ctx);
             if (building.Height > FarTallHeight || p.Area > FarLargeArea || (building.Flags & BuildingTraits.Landmark) != 0)
-                Box(batches[2 * CellCount + p.Cell], p, p.Bottom, building.Height > FarTallHeight ? p.Top - 0.5 * (p.Top - p.Eave) : p.Eave + 0.5 * (p.Top - p.Eave), ctx, simplifyArea: double.MaxValue);
+                Box(batches[Skyline * CellCount + p.Cell], p, p.Bottom, building.Height > FarTallHeight ? p.Top - 0.5 * (p.Top - p.Eave) : p.Eave + 0.5 * (p.Top - p.Eave), ctx, simplifyArea: double.MaxValue);
             else
             {
                 var key = ((int)Math.Floor(p.Centroid.East / FarCell), (int)Math.Floor(p.Centroid.North / FarCell));
@@ -226,7 +248,7 @@ public static class CityMeshBuilder
         for (int c = 0; c < CellCount; c++)
         {
             bool empty = min[c].X > max[c].X;
-            cells[c] = empty ? new CityCellBounds(Vector3.Zero, 0, true) : new CityCellBounds((min[c] + max[c]) * 0.5f, (max[c] - min[c]).Length() * 0.5f, false);
+            cells[c] = empty ? new CityCellBounds(Vector3.Zero, Vector3.Zero, true) : new CityCellBounds(min[c], max[c], false);
         }
         return new CityMeshData { Id = id, Frame = frame, Parts = parts, BaseHeight = baseHeight, Ranges = ranges, Cells = cells, TerrainGeneration = terrainGeneration };
     }
@@ -650,8 +672,8 @@ public static class CityMeshBuilder
             int cell = CellOf(tile.Id, lat, lon);
             PlanPoint[] ring = [centre + new PlanPoint(-half, -half), centre + new PlanPoint(half, -half), centre + new PlanPoint(half, half), centre + new PlanPoint(-half, half)];
             p.GroundMean = bottom + CityMeshBuilder.Sink;
-            Walls(batches[2 * CellCount + cell], ring, bottom, top, p, ctx);
-            Flat(batches[2 * CellCount + cell], ring, [], top, p, ctx, down: false);
+            Walls(batches[FarBlocks * CellCount + cell], ring, bottom, top, p, ctx);
+            Flat(batches[FarBlocks * CellCount + cell], ring, [], top, p, ctx, down: false);
             _ = cx;
             _ = cy;
         }
@@ -769,7 +791,8 @@ public static class CityMeshBuilder
         double half = 0.5 * bridge.Width;
         for (int level = 0; level < LevelCount; level++)
         {
-            if ((level == 2 && distance[n - 1] < 400) || (levels & (1 << level)) == 0)
+            // Bridges: near and mid in detail, the skyline carries the long ones (a deck is no low-rise block).
+            if (level == FarBlocks || (level == Skyline && distance[n - 1] < 400) || (levels & (1 << level)) == 0)
                 continue;
             var batch = batches[level * CellCount + cell];
             for (int i = 0; i + 1 < n; i++)
@@ -810,7 +833,7 @@ public static class CityMeshBuilder
                     batch.Vertices.Add(new CityBuildVertex(v, downN, new Vector2(v.X, v.Z), concrete, building));
                 AddQuadIndices(batch, s, uL, uR, vR, -Vector3.UnitY);
             }
-            if (level == 2)
+            if (level == Skyline)
                 continue;
             // Piers where the deck stands clear of the ground.
             double next = PierSpacing * 0.5;

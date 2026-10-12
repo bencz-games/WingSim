@@ -499,8 +499,9 @@ public sealed class CityLodTests
         Assert.Equal(1, r.Levels(0, 100));
         Assert.Equal(3, r.Levels(1_250, 1_300));   // inside the near → mid fade band
         Assert.Equal(2, r.Levels(2_500, 2_600));
-        Assert.Equal(6, r.Levels(4_200, 4_300));   // mid → far
-        Assert.Equal(4, r.Levels(10_000, 10_100));
+        Assert.Equal(14, r.Levels(4_200, 4_300));  // mid → far blocks and skyline
+        Assert.Equal(12, r.Levels(6_000, 6_100));
+        Assert.Equal(8, r.Levels(10_000, 10_100)); // the skyline alone: low blocks are under two pixels tall
         Assert.Equal(0, r.Levels(20_000, 20_100));
         Assert.Equal(0, CityLodRanges.For(CityDetail.Off).Levels(0, 10));
         Assert.True(CityLodRanges.For(CityDetail.High).Shadows);
@@ -511,18 +512,24 @@ public sealed class CityLodTests
     [Fact]
     public void FadeBandsSumToOne()
     {
-        var r = CityLodRanges.For(CityDetail.High);
-        for (double d = 0; d < r.Far * (1 - CityLodRanges.FadeBand); d += 7.3)
+        // Low-rise: near → mid → far blocks to the blocks' reach; tall buildings: near → mid → skyline to the far range.
+        foreach (var r in new[] { CityLodRanges.For(CityDetail.High), CityLodRanges.For(CityDetail.High).Degraded(0.6) })
         {
-            double sum = 0;
-            for (int level = 0; level < 3; level++)
+            foreach (var (last, reach) in new[] { (2, r.FarBlocks), (3, r.Far * (1 - CityLodRanges.FadeBand)) })
             {
-                var (inStart, inEnd, outStart, outEnd) = r.Band(level);
-                double fadeIn = Math.Clamp((d - inStart) / (inEnd - inStart), 0, 1);
-                double fadeOut = 1 - Math.Clamp((d - outStart) / (outEnd - outStart), 0, 1);
-                sum += Math.Min(fadeIn, fadeOut);
+                for (double d = 0; d < reach; d += 7.3)
+                {
+                    double sum = 0;
+                    foreach (int level in (ReadOnlySpan<int>)[0, 1, last])
+                    {
+                        var (inStart, inEnd, outStart, outEnd) = r.Band(level);
+                        double fadeIn = Math.Clamp((d - inStart) / (inEnd - inStart), 0, 1);
+                        double fadeOut = 1 - Math.Clamp((d - outStart) / (outEnd - outStart), 0, 1);
+                        sum += Math.Min(fadeIn, fadeOut);
+                    }
+                    Assert.InRange(sum, 0.999, 1.001);
+                }
             }
-            Assert.InRange(sum, 0.999, 1.001);
         }
     }
 
@@ -544,13 +551,15 @@ public sealed class CityLodTests
             list.Add(CityFixtures.Building([new(i * 12, 0), new(i * 12 + 10, 0), new(i * 12 + 10, 10), new(i * 12, 10)], CityFixtures.Flat(6)));
         list.Add(CityFixtures.Building(CityFixtures.Shift(CityFixtures.Square, 200, 200), CityFixtures.Flat(120)));
         var mesh = CityMeshBuilder.Build(CityBaker.Build(CityFixtures.Tile, list, []), new CityFixtures.FlatGround(0));
-        int near = mesh.Triangles(0), mid = mesh.Triangles(1), far = mesh.Triangles(2);
-        Assert.True(near >= mid && mid > far, $"{near} / {mid} / {far}");
-        // Far: the six houses become one or two merged boxes, the tower stays (≤ 3 boxes of 10 triangles).
-        Assert.InRange(far, 10, 30);
+        int near = mesh.Triangles(0), mid = mesh.Triangles(1), far = mesh.Triangles(2), skyline = mesh.Triangles(3);
+        Assert.True(near >= mid && mid > far + skyline, $"{near} / {mid} / {far} / {skyline}");
+        // Far blocks: the six houses become one or two merged boxes (10 triangles each); the tower is the skyline.
+        Assert.InRange(far, 10, 20);
+        Assert.Equal(10, skyline);
         float top = mesh.Parts[0]!.Vertices.Max(v => mesh.Position(v).Y);
         Assert.InRange(top, 119, 121);
-        Assert.InRange(mesh.Parts[2]!.Vertices.Max(v => mesh.Position(v).Y), 119, 121);
+        Assert.InRange(mesh.Parts[3]!.Vertices.Max(v => mesh.Position(v).Y), 119, 121);
+        Assert.True(mesh.Parts[2]!.Vertices.Max(v => mesh.Position(v).Y) < 10);
         // Only the levels asked for are built (the far level always).
         var farOnly = CityMeshBuilder.Build(CityBaker.Build(CityFixtures.Tile, list, []), new CityFixtures.FlatGround(0), levels: 0);
         Assert.Null(farOnly.Parts[0]);
@@ -626,6 +635,28 @@ public sealed class CityStreamingTests
             if (Directory.Exists(dir))
                 Directory.Delete(dir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void OverBudgetShrinksTheRangesAndRecovers()
+    {
+        using var cities = new CityTileCache(new CityTileStore(Path.Combine(Path.GetTempPath(), "wingsim-city-none")));
+        using var terrain = new TerrainTileCache(new TerrainFixtures.Source((_, _) => 0), new TerrainSettings { MinLevel = 4, MaxLevel = 11, WorkerThreads = 0 });
+        var space = new RenderSpace(new LocalTangentFrame(GeodeticPosition.FromDegrees(-23, -46, 0)));
+        using var city = new CityRenderer(cities, terrain, space) { Detail = CityDetail.High };
+        int budget = CityLodRanges.For(CityDetail.High).TriangleBudget;
+        for (int i = 0; i < 20; i++)
+            city.UpdateBudget(2 * budget);
+        Assert.InRange(city.RangeFactor, 0.5, 0.6);   // 0.97^20
+        var degraded = CityLodRanges.For(CityDetail.High).Degraded(city.RangeFactor);
+        Assert.Equal(CityLodRanges.For(CityDetail.High).Far, degraded.Far); // the skyline keeps its reach
+        Assert.True(degraded.Near < 0.6 * CityLodRanges.For(CityDetail.High).Near + 1);
+        for (int i = 0; i < 100; i++)
+            city.UpdateBudget((int)(0.9 * budget)); // inside the hysteresis band: no change
+        Assert.InRange(city.RangeFactor, 0.5, 0.6);
+        for (int i = 0; i < 100; i++)
+            city.UpdateBudget(budget / 2);
+        Assert.Equal(1, city.RangeFactor);
     }
 
     [Fact]

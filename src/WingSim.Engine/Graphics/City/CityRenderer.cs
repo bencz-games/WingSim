@@ -60,6 +60,7 @@ public sealed class CityGpuTile
     internal Vector4 RowX, RowY, RowZ, DrawW;
     internal readonly byte[] CellLevels = new byte[CityMeshBuilder.CellCount];
     internal readonly Vector4[] Bands = new Vector4[CityMeshBuilder.LevelCount];
+    internal readonly Vector4[] CellSpheres = new Vector4[CityMeshBuilder.CellCount]; // camera-relative centre, radius
     internal float Distance;
 }
 
@@ -83,6 +84,12 @@ public sealed class CityRenderer : IDisposable
     /// <summary>Upload budget per frame, bytes (vertex + index data; a dense tile is a few MB, so it arrives over a few frames).</summary>
     public const int UploadBudgetBytes = 2 << 20;
 
+    /// <summary>Building shadows (the view cascades) need this much near geometry in view…</summary>
+    public const int ShadowGateTriangles = 10_000;
+
+    /// <summary>…within this distance of the camera, m.</summary>
+    public const double ShadowGateDistance = 700;
+
     /// <summary>A level is resident within its fade-out end plus this margin, m (arrives before it is needed).</summary>
     public const double ResidencyMargin = 700;
 
@@ -93,7 +100,7 @@ public sealed class CityRenderer : IDisposable
     private readonly TerrainTileCache _terrain;
     private readonly RenderSpace _space;
     private readonly EffectTechnique? _shaded, _prepass, _caster;
-    private readonly EffectParameter? _viewProj, _rowX, _rowY, _rowZ, _lodBand, _cityLights, _cityParams, _shadowViewProj;
+    private readonly EffectParameter? _viewProj, _rowX, _rowY, _rowZ, _lodBand, _cityLights, _cityParams, _shadowViewProj, _lightReach;
     private readonly Dictionary<TileId, CityGpuTile> _gpu = [];
     private readonly List<CityGpuTile> _selected = [];
     private readonly List<CityGpuTile> _evictScratch = [];
@@ -109,6 +116,16 @@ public sealed class CityRenderer : IDisposable
     private long _frame;
     private Vec3d _cameraEcef, _cameraRender;
     private CityLodRanges _ranges;
+    private int _nearCasterTriangles;
+    private BoundingSphere _casterBounds;
+
+    /// <summary>
+    /// How far towards the light a caster may stand outside a cascade's sphere and still shade inside it, m (the
+    /// cascades accept casters 300 m towards the light; LightingSettings.CasterReach).
+    /// </summary>
+    private const float CasterReach = 300;
+    private double _degrade = 1;
+    private bool _castsShadows;
     private long _gpuBytes;
 
     public CityRenderer(GraphicsDevice device, Effect cityEffect, CityTileCache cities, TerrainTileCache terrain, RenderSpace space)
@@ -147,6 +164,7 @@ public sealed class CityRenderer : IDisposable
             _cityLights = p["CityLights"];
             _cityParams = p["CityParams"];
             _shadowViewProj = p["ShadowViewProj"];
+            _lightReach = p["LocalLightReach"];
         }
         _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "City meshes", Priority = ThreadPriority.BelowNormal };
         _worker.Start();
@@ -176,6 +194,12 @@ public sealed class CityRenderer : IDisposable
     /// <summary>Local clock time at the camera, hours (night window occupancy).</summary>
     public double LocalHour { get; set; } = 12;
 
+    /// <summary>
+    /// Camera-relative sphere beyond which local lights are imperceptible (from the terrain's last shaded pass); the
+    /// facades outside it skip the lamp loop. Zero radius: no lamp reaches anything.
+    /// </summary>
+    public Vector4 LocalLightReach { get; set; }
+
     /// <summary>Sun elevation, rad.</summary>
     public double SunElevation { get; set; } = 1;
 
@@ -184,6 +208,9 @@ public sealed class CityRenderer : IDisposable
     // ---- Statistics (HUD, capture reports) ----
     public int DrawCalls { get; private set; }
     public int Triangles { get; private set; }
+
+    /// <summary>Triangles of each level in the last pass (diagnostics).</summary>
+    public int[] LevelTriangles { get; } = new int[CityMeshBuilder.LevelCount];
     public int ResidentMeshes => _gpu.Count;
     public long GpuBytes => _gpuBytes;
     public int TilesSelected => _selected.Count;
@@ -208,7 +235,16 @@ public sealed class CityRenderer : IDisposable
     public long AllocatedBytes { get; private set; }
 
     /// <summary>Buildings near enough to cast into the view shadow cascades this frame (after <see cref="Prepare"/>).</summary>
-    public bool CastsShadows => _ranges.Shadows && _selected.Count > 0;
+    public bool CastsShadows => _castsShadows;
+
+    /// <summary>
+    /// Range factor applied while the city exceeds its triangle budget (1 = the setting's ranges): shrinks 3 % per frame
+    /// over the budget, recovers 1 % per frame below 80 % of it (a dense skyline degrades instead of blowing the frame).
+    /// </summary>
+    public double RangeFactor => _degrade;
+
+    /// <summary>Near-level triangles in view within <see cref="ShadowGateDistance"/> (the shadow gate's measure).</summary>
+    public int NearCasterTriangles => _nearCasterTriangles;
 
     /// <summary>True when every wanted level of every tile in range is on the GPU (capture runs wait for it).</summary>
     public bool IsSettled { get; private set; } = true;
@@ -223,7 +259,8 @@ public sealed class CityRenderer : IDisposable
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         _frame++;
         _cities.BeginFrame();
-        _ranges = CityLodRanges.For(Detail).Scaled(ctx.PixelAngle);
+        _ranges = CityLodRanges.For(Detail).Scaled(ctx.PixelAngle).Degraded(_degrade);
+        _nearCasterTriangles = 0;
         foreach (var t in _selected)
             Array.Clear(t.CellLevels);
         _selected.Clear();
@@ -262,7 +299,7 @@ public sealed class CityRenderer : IDisposable
                 double distance = Math.Sqrt(dx * dx + dy * dy + 0.25 * height * height);
                 if (distance > reach)
                     continue;
-                int want = 4 | (distance < midReach ? 2 : 0) | (distance < nearReach ? 1 : 0);
+                int want = 12 | (distance < midReach ? 2 : 0) | (distance < nearReach ? 1 : 0);
                 _gpu.TryGetValue(id, out var gpu);
                 if (gpu is null || (!gpu.Ready && !gpu.Building))
                 {
@@ -295,6 +332,11 @@ public sealed class CityRenderer : IDisposable
             }
         }
         IsSettled = settled && _uploads.Count == 0 && _built.IsEmpty;
+        // The view shadow cascades cost every lit pixel within the shadow distance a lookup (terrain, pavement: ~1 ms on the
+        // runway view): they are on only while a built-up block stands close in view — at least ShadowGateTriangles of
+        // near-level geometry in visible cells within ShadowGateDistance (a few hundred buildings), with 2:1 hysteresis.
+        // A runway with the city's edge 700 m away keeps them off; a street in Copacabana turns them on.
+        _castsShadows = _ranges.Shadows && _nearCasterTriangles > (_castsShadows ? ShadowGateTriangles / 2 : ShadowGateTriangles);
         Evict();
         AllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
     }
@@ -337,17 +379,6 @@ public sealed class CityRenderer : IDisposable
         _wake.Set();
     }
 
-    /// <summary>The resident level standing in for <paramref name="level"/> (itself, or the next coarser one on the GPU), or −1.</summary>
-    private static int Substitute(int resident, int level)
-    {
-        for (int l = level; l < CityMeshBuilder.LevelCount; l++)
-        {
-            if ((resident & (1 << l)) != 0)
-                return l;
-        }
-        return -1;
-    }
-
     private void Select(CityGpuTile gpu)
     {
         // Tile frame (east, up, south) → render axes, translation relative to the camera, in double.
@@ -363,58 +394,72 @@ public sealed class CityRenderer : IDisposable
         var lifted = t + new Vec3d(up.X, up.Y, up.Z) * gpu.BaseHeight;
         gpu.DrawW = new Vector4((float)lifted.X, (float)lifted.Y, (float)lifted.Z, 0);
 
+        // What stands in for a missing near or mid level: the next finer one on the GPU, else the far blocks and skyline.
+        int nearDrawn = (gpu.Resident & 1) != 0 ? 1 : (gpu.Resident & 2) != 0 ? 2 : 12;
+        int midDrawn = (gpu.Resident & 2) != 0 ? 2 : 12;
+
         // Fade bands of the drawn levels: a level standing in for missing finer ones fades in where the finest of them would.
         for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
         {
             var (inStart, inEnd, outStart, outEnd) = _ranges.Band(level);
             gpu.Bands[level] = new Vector4(inStart, inEnd, outStart, outEnd);
         }
-        for (int level = CityMeshBuilder.LevelCount - 1; level >= 0; level--)
+        for (int level = 1; level >= 0; level--)
         {
-            int drawn = Substitute(gpu.Resident, level);
-            if (drawn > level)
+            int drawn = level == 0 ? nearDrawn : midDrawn;
+            if (drawn == 1 << level)
+                continue;
+            var (inStart, inEnd, _, _) = _ranges.Band(level);
+            for (int l = 0; l < CityMeshBuilder.LevelCount; l++)
             {
-                var (inStart, inEnd, _, _) = _ranges.Band(level);
-                gpu.Bands[drawn].X = inStart;
-                gpu.Bands[drawn].Y = inEnd;
+                if ((drawn & (1 << l)) != 0)
+                {
+                    gpu.Bands[l].X = inStart;
+                    gpu.Bands[l].Y = inEnd;
+                }
             }
         }
 
+        // The camera in the tile frame (inverse of the rotation; the rows' columns are the tile axes in render space).
+        var tc = new Vec3d(gpu.RowX.W, gpu.RowY.W, gpu.RowZ.W);
+        double camX = -(gpu.RowX.X * tc.X + gpu.RowY.X * tc.Y + gpu.RowZ.X * tc.Z);
+        double camY = -(gpu.RowX.Y * tc.X + gpu.RowY.Y * tc.Y + gpu.RowZ.Y * tc.Z);
+        double camZ = -(gpu.RowX.Z * tc.X + gpu.RowY.Z * tc.Y + gpu.RowZ.Z * tc.Z);
         bool any = false;
         for (int c = 0; c < CityMeshBuilder.CellCount; c++)
         {
             var cell = gpu.Cells[c];
             if (cell.Empty)
                 continue;
+            var cc = cell.Centre;
+            float radius = cell.Radius;
             var centre = new Vec3d(
-                gpu.RowX.X * cell.Centre.X + gpu.RowX.Y * cell.Centre.Y + gpu.RowX.Z * cell.Centre.Z + gpu.RowX.W,
-                gpu.RowY.X * cell.Centre.X + gpu.RowY.Y * cell.Centre.Y + gpu.RowY.Z * cell.Centre.Z + gpu.RowY.W,
-                gpu.RowZ.X * cell.Centre.X + gpu.RowZ.Y * cell.Centre.Y + gpu.RowZ.Z * cell.Centre.Z + gpu.RowZ.W);
+                gpu.RowX.X * cc.X + gpu.RowX.Y * cc.Y + gpu.RowX.Z * cc.Z + gpu.RowX.W,
+                gpu.RowY.X * cc.X + gpu.RowY.Y * cc.Y + gpu.RowY.Z * cc.Z + gpu.RowY.W,
+                gpu.RowZ.X * cc.X + gpu.RowZ.Y * cc.Y + gpu.RowZ.Z * cc.Z + gpu.RowZ.W);
             double d = centre.Length;
-            int desired = _ranges.Levels(Math.Max(0, d - cell.Radius), d + cell.Radius);
+            // Nearest point of the cell's box (a sphere around a 600 m cell would be ~400 m too pessimistic).
+            double nearest = cell.Distance(camX, camY, camZ);
+            int desired = _ranges.Levels(nearest, d + radius);
             if (desired == 0)
                 continue;
-            int levels = 0;
-            for (int level = 0; level < CityMeshBuilder.LevelCount; level++)
-            {
-                if ((desired & (1 << level)) != 0 && Substitute(gpu.Resident, level) is >= 0 and var drawn)
-                    levels |= 1 << drawn;
-            }
-            // High nibble: what casts into the view shadow cascades — the near and mid levels within the shadow distance,
-            // also outside the view (a building behind the camera shades the street in front of it).
+            int levels = desired & 12;
+            if ((desired & 1) != 0)
+                levels |= nearDrawn;
+            if ((desired & 2) != 0)
+                levels |= midDrawn;
+            // High nibble: what casts into the view shadow cascades — the near and mid levels (or their stand-ins) within
+            // the shadow distance, also outside the view (a building behind the camera shades the street in front of it).
             int casters = 0;
-            if (d - cell.Radius < ShadowDistance)
-            {
-                for (int level = 0; level < 2; level++)
-                {
-                    if ((desired & (1 << level)) != 0 && Substitute(gpu.Resident, level) is >= 0 and var drawn)
-                        casters |= 1 << drawn;
-                }
-            }
-            bool visible = !_frustum.Outside(centre, cell.Radius);
+            if (nearest < ShadowDistance)
+                casters = ((desired & 1) != 0 ? nearDrawn : 0) | ((desired & 2) != 0 ? midDrawn : 0);
+            bool visible = !_frustum.Outside(centre, radius);
             if ((!visible || levels == 0) && casters == 0)
                 continue;
+            if (visible && nearest < ShadowGateDistance && (gpu.Resident & 1) != 0)
+                _nearCasterTriangles += gpu.Ranges[c].Triangles;
             gpu.CellLevels[c] = (byte)((visible ? levels : 0) | (casters << 4));
+            gpu.CellSpheres[c] = new Vector4((float)centre.X, (float)centre.Y, (float)centre.Z, radius);
             any = true;
         }
         if (any)
@@ -627,6 +672,19 @@ public sealed class CityRenderer : IDisposable
         Profiler?.Begin(GpuSection.City);
         DrawPass(ctx, _shaded, ctx.ViewProjection, double.MaxValue, casters: false);
         Profiler?.End(GpuSection.City);
+        UpdateBudget(Triangles);
+    }
+
+    /// <summary>Adapts <see cref="RangeFactor"/> to this frame's triangle count (shaded pass).</summary>
+    internal void UpdateBudget(int triangles)
+    {
+        int budget = CityLodRanges.For(Detail).TriangleBudget;
+        if (budget <= 0)
+            return;
+        if (triangles > budget)
+            _degrade = Math.Max(0.25, _degrade * 0.97);
+        else if (triangles < 0.8 * budget)
+            _degrade = Math.Min(1, _degrade * 1.01);
     }
 
     /// <summary>Depth/normal pre-pass for GTAO (and the terrain's hidden-fragment test).</summary>
@@ -644,13 +702,27 @@ public sealed class CityRenderer : IDisposable
     public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass, double shadowDistance)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        if (!_ranges.Shadows || _selected.Count == 0)
+        if (!_castsShadows || _selected.Count == 0)
             return false;
         Profiler?.Begin(GpuSection.CityShadows);
         _shadowViewProj?.SetValue(pass.ViewProjection);
+        _casterBounds = pass.Bounds;
         DrawPass(ctx, _caster, pass.ViewProjection, shadowDistance + 2_500, casters: true);
         Profiler?.End(GpuSection.CityShadows);
         return DrawCalls > 0;
+    }
+
+    /// <summary>True when cell <paramref name="c"/> of <paramref name="gpu"/> carries <paramref name="bit"/> in this pass (casters: and may shade the cascade).</summary>
+    private bool Draws(CityGpuTile gpu, int c, int bit, bool casters)
+    {
+        if ((gpu.CellLevels[c] & bit) == 0)
+            return false;
+        if (!casters)
+            return true;
+        var sphere = gpu.CellSpheres[c];
+        var d = new Vector3(sphere.X, sphere.Y, sphere.Z) - _casterBounds.Center;
+        float reach = sphere.W + _casterBounds.Radius + CasterReach;
+        return d.LengthSquared() < reach * reach;
     }
 
     private void DrawPass(RenderContext ctx, EffectTechnique? technique, Matrix viewProjection, double maxDistance, bool casters)
@@ -658,6 +730,7 @@ public sealed class CityRenderer : IDisposable
         long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         DrawCalls = 0;
         Triangles = 0;
+        Array.Clear(LevelTriangles);
         if (_selected.Count == 0 || _device is null || _effect is null || _uniforms is null || technique is null)
             return;
         int shift = casters ? 4 : 0;
@@ -665,6 +738,7 @@ public sealed class CityRenderer : IDisposable
         _viewProj?.SetValue(viewProjection);
         _cityParams?.SetValue(new Vector4(ctx.Time * 60 % 64, FullShadingDistance, (float)GroundLuminance, 0));
         _cityLights?.SetValue(NightWindows.Uniform(LocalHour, SunElevation));
+        _lightReach?.SetValue(LocalLightReach);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = _cullBack;
@@ -681,14 +755,14 @@ public sealed class CityRenderer : IDisposable
                 int c = 0;
                 while (c < CityMeshBuilder.CellCount)
                 {
-                    if ((gpu.CellLevels[c] & bit) == 0 || gpu.Ranges[level * CityMeshBuilder.CellCount + c].Triangles == 0)
+                    if (!Draws(gpu, c, bit, casters) || gpu.Ranges[level * CityMeshBuilder.CellCount + c].Triangles == 0)
                     {
                         c++;
                         continue;
                     }
                     int start = gpu.Ranges[level * CityMeshBuilder.CellCount + c].Start;
                     int triangles = 0;
-                    while (c < CityMeshBuilder.CellCount && (gpu.CellLevels[c] & bit) != 0)
+                    while (c < CityMeshBuilder.CellCount && Draws(gpu, c, bit, casters))
                     {
                         triangles += gpu.Ranges[level * CityMeshBuilder.CellCount + c].Triangles;
                         c++;
@@ -709,6 +783,7 @@ public sealed class CityRenderer : IDisposable
                     _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, start, triangles);
                     DrawCalls++;
                     Triangles += triangles;
+                    LevelTriangles[level] += triangles;
                 }
             }
         }
