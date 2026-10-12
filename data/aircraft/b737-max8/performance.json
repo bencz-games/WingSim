@@ -1,0 +1,43 @@
+// 737 MAX 8 take-off performance (the "AFM" of the simulated airplane, used by the flight-setup take-off
+// calculator; see src/WingSim.Aircraft/Performance and docs/research/07-desempenho.md §9).
+// Field length and second-segment gradient: least-squares fits of the simulator's own FAR 25 take-offs
+// (tests/WingSim.Tests/Performance/TakeoffHarness.cs: balanced V1, one engine out at V_EF, 35 ft screen,
+// accelerate-stop without reverse credit) over 41 conditions (SL–8 000 ft, ISA to ISA+35, 58–82.6 t), which agree
+// with the Boeing D6-38A004 airport-planning charts (median +3 %). Re-fitted and checked by
+// TakeoffPerformanceFitTests (every harness point within ±5 %; flaps 10 from two points only).
+// Speeds: VSR at MTOW from docs/research/02 §3.7 (∝ √W), V2 = 1.13 VSR, VR = V2 − 5…8 kt, VMCG/VMCA [est].
+{
+  "source": "WingSim FAR 25 take-off harness, fitted 2026-10-12",
+  "takeoff": {
+    "referenceMass": 82644,
+    "maximumMass": 82644,
+    "v2OverVsr": 1.13,
+    "vmcg": 107,
+    "vmca": 108,
+    "rotationSpread": [[60000, 8], [80000, 6], [85000, 5.5]],
+    "minimumSecondSegmentGradient": 0.024,
+    "headwindFactor": 0.5,
+    "tailwindFactor": 1.5,
+    "uphillPerPercent": 0.046,      // docs/research/07 §6: +1 % slope ×1.046
+    "downhillPerPercent": 0.044,    // −1 % ×0.956
+    "wetFactor": 1.15,              // [est] wet-runway field length (reduced screen height, wet accelerate-stop)
+    "maxThrustReduction": 0.25,     // AC 25-13
+    "flaps": [
+      { "name": "1",  "vsr": 160,   "fieldLengthK": 2685.4, "fieldLengthC": 141.3, "climbA": 0.4124, "climbB": 0.0789, "v1BelowVr": 3,
+        "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 1, "surfaces.flap.R.deg": 1, "surfaces.slat.L.pct": 50, "surfaces.slat.R.pct": 50,
+                   "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
+      { "name": "5",  "vsr": 144,   "fieldLengthK": 2181.6, "fieldLengthC": 111.6, "climbA": 0.4355, "climbB": 0.0964, "v1BelowVr": 2,
+        "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 5, "surfaces.flap.R.deg": 5, "surfaces.slat.L.pct": 50, "surfaces.slat.R.pct": 50,
+                   "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
+      { "name": "10", "vsr": 142.5, "fieldLengthK": 2125.0, "fieldLengthC": 95.5, "climbA": 0.4473, "climbB": 0.1054, "v1BelowVr": 2,
+        "state": { "controls.flaps.lever": 4, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
+                   "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
+      { "name": "15", "vsr": 141,   "fieldLengthK": 2150.9, "fieldLengthC": 52.5, "climbA": 0.4473, "climbB": 0.1072, "v1BelowVr": 2,
+        "state": { "controls.flaps.lever": 5, "surfaces.flap.L.deg": 15, "surfaces.flap.R.deg": 15, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
+                   "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
+      { "name": "25", "vsr": 135,   "fieldLengthK": 2001.1, "fieldLengthC": 44.1, "climbA": 0.4628, "climbB": 0.1208, "v1BelowVr": 2,
+        "state": { "controls.flaps.lever": 6, "surfaces.flap.L.deg": 25, "surfaces.flap.R.deg": 25, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
+                   "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } }
+    ]
+  }
+}

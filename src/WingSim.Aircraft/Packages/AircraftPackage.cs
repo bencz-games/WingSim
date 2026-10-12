@@ -40,6 +40,9 @@ public sealed class AircraftPackage
     /// <summary>Exterior lights from <c>lights.json</c> (empty when the package has none).</summary>
     public ExteriorLightSet Lights { get; }
 
+    /// <summary>Operational performance data (take-off), or null when the package has none.</summary>
+    public Performance.PerformanceDocument? Performance { get; private set; }
+
     public string Id => Manifest.Id;
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
     public IEnumerable<string> ScriptPaths => Manifest.Scripts.Select(s => Path.Combine(Directory, s));
@@ -94,7 +97,10 @@ public sealed class AircraftPackage
                 throw new PackageException($"{path}: {ex.Message}", ex);
             }
         }
-        return new AircraftPackage(directory, manifest, variables, animations, lights);
+        var package = new AircraftPackage(directory, manifest, variables, animations, lights);
+        if (manifest.Performance is { } performanceFile)
+            package.Performance = Read(Path.Combine(directory, performanceFile), PackageJsonContext.Default.PerformanceDocument);
+        return package;
     }
 
     private static T Read<T>(string path, JsonTypeInfo<T> type)

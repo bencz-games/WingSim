@@ -342,6 +342,8 @@ public sealed partial class WingSimGame : ISimulatorShell
     IRealWeatherSource? ISimulatorShell.RealWeather => RealWeatherSource;
 
     string? ISimulatorShell.AppliedMetar => AppliedMetar;
+    Aircraft.Performance.TakeoffResult? ISimulatorShell.TakeoffPlan =>
+        _setup.Start == StartKind.Runway ? _takeoffPlanner.Plan(_setup, AircraftCatalog.Find(_aircraftList, _setup.AircraftId)) : null;
     InputFrame ISimulatorShell.Input => _input;
     InputBindings ISimulatorShell.Bindings => _bindings;
     IReadOnlyList<DisplayResolution> ISimulatorShell.Resolutions => _resolutions;

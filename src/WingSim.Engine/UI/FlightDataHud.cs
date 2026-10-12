@@ -24,6 +24,7 @@ public sealed class FlightDataHud
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
     private readonly VarHandle _flapLever, _flap, _slat, _gearPos, _sb, _trim;
     private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
+    private readonly VarHandle _v1, _vr, _v2;
 
     /// <summary>One HUD item resolved for every engine (invalid handles where an engine lacks the variable).</summary>
     private sealed record EngineItem(HudItem Item, VarHandle[] Handles);
@@ -50,6 +51,8 @@ public sealed class FlightDataHud
         _stall = O("warnings.stall");
         _toConfig = O("warnings.takeoff_config");
         _toReason = O("warnings.takeoff_config_reason");
+        // Take-off speed bugs set by the flight setup's performance calculation (packages with take-off data).
+        _v1 = O("fmc.takeoff.v1_kt"); _vr = O("fmc.takeoff.vr_kt"); _v2 = O("fmc.takeoff.v2_kt");
 
         var items = new List<EngineItem>();
         foreach (var item in cockpit.Hud)
@@ -95,7 +98,14 @@ public sealed class FlightDataHud
         AppendNumber(t, _bus[_nz], "0.00").Append('\n');
         ComposeEngines(t);
         AppendNumber(t.Append("FUEL "), _bus[_fuel], "0", 6).Append(" kg   GW ");
-        AppendNumber(t, _bus[_mass] / 1000, "0.0").Append(" t\n");
+        AppendNumber(t, _bus[_mass] / 1000, "0.0").Append(" t");
+        if (_v1.IsValid && _vr.IsValid && _v2.IsValid && _bus[_v1] > 0)
+        {
+            AppendNumber(t.Append("   V1 "), _bus[_v1], "0");
+            AppendNumber(t.Append("  VR "), _bus[_vr], "0");
+            AppendNumber(t.Append("  V2 "), _bus[_v2], "0");
+        }
+        t.Append('\n');
         ComposeConfiguration(t);
         ComposeWarnings(t);
     }

@@ -52,6 +52,7 @@ public sealed partial class WingSimGame
     private IAirportCatalog _airports = null!;
     private AirportServices? _airportServices;
     private IReadOnlyList<AircraftEntry> _aircraftList = [];
+    private readonly TakeoffPlanner _takeoffPlanner = new();
     private IReadOnlyList<WeatherPreset> _weatherPresets = [];
 
     // World of the current airport.
@@ -566,6 +567,8 @@ public sealed partial class WingSimGame
             aircraft.Instance.Variables[parking] = 1;
         ExteriorLightSwitches.ApplyDefaults(aircraft.Instance.Variables, start == StartKind.Parking ? LightingPhase.Parked : LightingPhase.Runway);
         ApplyStartState(aircraft, start);
+        if (start == StartKind.Runway)
+            ApplyTakeoffPlan(aircraft, _setup);
     }
 
     /// <summary>
@@ -587,6 +590,8 @@ public sealed partial class WingSimGame
         var conditions = aircraft.Package.Manifest.StartConditions;
         ApplyStartState(aircraft, setup.Start);
         ApplyLoad(aircraft);
+        if (setup.Start == StartKind.Runway)
+            ApplyTakeoffPlan(aircraft, setup);
         switch (setup.Start)
         {
             case StartKind.Approach:
@@ -632,6 +637,28 @@ public sealed partial class WingSimGame
                 break;
         }
         ApplyStartState(aircraft, setup.Start);
+        if (setup.Start == StartKind.Runway)
+            ApplyTakeoffPlan(aircraft, setup);
+    }
+
+    /// <summary>
+    /// Runway start: the take-off configuration of the flight setup's performance calculation (the flap setting it
+    /// chose or the user picked, flaps and slats already in place) and its V1/VR/V2 speed bugs.
+    /// </summary>
+    private void ApplyTakeoffPlan(AircraftEntity aircraft, FlightSetup setup)
+    {
+        var plan = _takeoffPlanner.Plan(setup, AircraftCatalog.Find(_aircraftList, aircraft.Package.Id));
+        if (plan is null)
+            return;
+        var v = aircraft.Instance.Variables;
+        foreach (var (name, value) in plan.Selected.Flap.State)
+        {
+            if (v.TryResolve(name, out var h))
+                v[h] = value;
+        }
+        if (v.TryResolve("fmc.takeoff.v1_kt", out var v1)) v[v1] = Math.Round(plan.Selected.V1);
+        if (v.TryResolve("fmc.takeoff.vr_kt", out var vr)) v[vr] = Math.Round(plan.Selected.Vr);
+        if (v.TryResolve("fmc.takeoff.v2_kt", out var v2)) v[v2] = Math.Round(plan.Selected.V2);
     }
 
     /// <summary>

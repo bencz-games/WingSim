@@ -1,0 +1,62 @@
+using WingSim.Aircraft.Performance;
+using WingSim.Core.Mathematics;
+using WingSim.Environment.Surface;
+
+namespace WingSim.Game.Menus;
+
+/// <summary>
+/// The flight setup's take-off performance page: the selected aircraft's AFM data (package <c>performance.json</c>)
+/// evaluated for the chosen runway, the weather and the load, as an EFB does. Recomputed only when one of its
+/// inputs changes (the menus ask every frame).
+/// </summary>
+public sealed class TakeoffPlanner
+{
+    /// <summary>
+    /// The runway start lines the aircraft up this far from the runway end (AirportSession.TakeoffPosition), so the
+    /// distance behind it is not available for the take-off.
+    /// </summary>
+    public const double LineUpDistance = 60;
+
+    private Key _key;
+    private TakeoffResult? _result;
+
+    /// <summary>Performance for the setup's runway start, or null (no runway, other start, no data for the aircraft).</summary>
+    public TakeoffResult? Plan(FlightSetup setup, AircraftEntry? entry)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        if (entry?.Takeoff is not { } model || setup.Runway is not { } runway)
+            return null;
+        var (gross, _, _, _) = entry.Loading(setup.FuelFraction, setup.Payload);
+        var w = setup.Weather;
+        var key = new Key(entry.Id, setup.Airport.Ident, runway.Designator, runway.Length, runway.Threshold.Height, Math.Round(gross), w.SurfaceTemperatureC, w.QnhHpa, w.SurfaceWind.FromDirectionDeg, w.SurfaceWind.SpeedKt,
+            w.RunwayCondition.Contaminant, w.RunwayCondition.DepthMm, setup.TakeoffFlaps);
+        if (_result is not null && key == _key)
+            return _result;
+        _key = key;
+        _result = model.Compute(Input(setup, runway, gross), setup.TakeoffFlaps);
+        return _result;
+    }
+
+    /// <summary>The calculator input for a runway start: available distance, pressure altitude, OAT, wind component, RWYCC, mass.</summary>
+    public static TakeoffInput Input(FlightSetup setup, World.Airports.RunwayEndInfo runway, double grossMass)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentNullException.ThrowIfNull(runway);
+        var w = setup.Weather;
+        double elevationFt = runway.Threshold.Height * Core.Units.Units.MetersToFeet;
+        // Pressure altitude from the QNH (ISA pressure–height relation, ≈ 27 ft/hPa near sea level).
+        double pressureAltitude = elevationFt + 145442.16 * (1 - Math.Pow(w.QnhHpa / 1013.25, 0.190263));
+        double windAngle = (w.SurfaceWind.FromDirectionDeg - runway.HeadingDeg) * MathUtil.DegToRad;
+        double headwind = w.SurfaceWind.SpeedKt * Math.Cos(windAngle);
+        int rwycc = w.BuildRunwayReport().Touchdown.Rwycc;
+        return new TakeoffInput(Math.Max(0, runway.Length - LineUpDistance), pressureAltitude, w.SurfaceTemperatureC, headwind, 0, rwycc, grossMass);
+    }
+
+    /// <summary>The selected aircraft's take-off flap setting to fly: the one the planner chose, or null when there is no plan.</summary>
+    public static TakeoffFlapDefinition? FlapToFly(TakeoffResult? plan) => plan?.Selected.Flap;
+
+    // Plain fields only: comparing a RunwayEndInfo record compares its GeodeticPosition through the default
+    // comparer, which boxes (64 B per menu frame).
+    private readonly record struct Key(string Aircraft, string Airport, string Runway, double Length, double Elevation, double Gross, double Oat, double Qnh, double WindFrom,
+        double WindKt, RunwayContaminant Contaminant, double Depth, string? Flaps);
+}

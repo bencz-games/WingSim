@@ -48,6 +48,9 @@ public sealed class FlightSetup
     public string RunwayDesignator { get; set; } = "";
 
     public string? ParkingName { get; set; }
+
+    /// <summary>Take-off flap setting for a runway start (detent name, e.g. "15"); null = the performance calculator's choice.</summary>
+    public string? TakeoffFlaps { get; set; }
     public StartKind Start { get; set; } = StartKind.Runway;
 
     /// <summary>Approach start: distance from the threshold, NM.</summary>
@@ -72,10 +75,11 @@ public sealed class FlightSetup
     {
         get
         {
-            foreach (var r in Runways)
+            // Indexed loops: the menus read these every frame, and foreach over the interface boxes its enumerator.
+            for (int i = 0; i < Runways.Count; i++)
             {
-                if (string.Equals(r.Designator, RunwayDesignator, StringComparison.OrdinalIgnoreCase))
-                    return r;
+                if (string.Equals(Runways[i].Designator, RunwayDesignator, StringComparison.OrdinalIgnoreCase))
+                    return Runways[i];
             }
             return Runways.Count > 0 ? Runways[0] : null;
         }
@@ -92,8 +96,9 @@ public sealed class FlightSetup
             var r = Runway;
             if (r is null || r.Arrivals)
                 return r;
-            foreach (var e in Runways)
+            for (int i = 0; i < Runways.Count; i++)
             {
+                var e = Runways[i];
                 if (string.Equals(e.Designator, r.ReciprocalDesignator, StringComparison.OrdinalIgnoreCase) && e.Arrivals)
                     return e;
             }
@@ -136,10 +141,10 @@ public sealed class FlightSetup
     {
         get
         {
-            foreach (var p in ParkingSpots)
+            for (int i = 0; i < ParkingSpots.Count; i++)
             {
-                if (string.Equals(p.Name, ParkingName, StringComparison.Ordinal))
-                    return p;
+                if (string.Equals(ParkingSpots[i].Name, ParkingName, StringComparison.Ordinal))
+                    return ParkingSpots[i];
             }
             return ParkingSpots.Count > 0 ? ParkingSpots[0] : null;
         }

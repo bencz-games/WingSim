@@ -1,5 +1,7 @@
 using WingSim.Aircraft.FlightModel;
 using WingSim.Aircraft.Packages;
+using WingSim.Aircraft.Performance;
+using WingSim.Aircraft.Propulsion;
 
 namespace WingSim.Game.Menus;
 
@@ -38,6 +40,9 @@ public sealed class AircraftEntry
             _fillOrder = value.Tanks.Select(t => t.Priority).Distinct().OrderDescending().ToArray();
         }
     }
+
+    /// <summary>Take-off performance calculator (package <c>performance.json</c> + its engines), or null without data.</summary>
+    public TakeoffPerformanceModel? Takeoff { get; init; }
 
     /// <summary>Load error (invalid package): listed but not selectable.</summary>
     public string? Error { get; init; }
@@ -154,8 +159,15 @@ public static class AircraftCatalog
                 var package = AircraftPackage.Load(Path.Combine(root, id));
                 var manifest = package.Manifest;
                 MassDefinition? mass = null;
+                TakeoffPerformanceModel? takeoff = null;
                 if (manifest.FlightModel is { } fm)
-                    mass = AircraftFlightModel.Load(Path.Combine(package.Directory, fm)).Document.Mass;
+                {
+                    var flightModel = AircraftFlightModel.Load(Path.Combine(package.Directory, fm));
+                    mass = flightModel.Document.Mass;
+                    var engines = flightModel.Components.OfType<TurbofanComponent>().ToArray();
+                    if (package.Performance?.Takeoff is { } performance && engines.Length > 0)
+                        takeoff = TakeoffPerformanceModel.Create(performance, engines);
+                }
                 string creditsPath = Path.Combine(package.Directory, manifest.Credits);
                 string? credits = File.Exists(creditsPath) ? CreditLine(File.ReadAllText(creditsPath)) : null;
                 list.Add(new AircraftEntry
@@ -169,6 +181,7 @@ public static class AircraftCatalog
                     ThumbnailPath = manifest.Thumbnail is { } t ? Path.Combine(package.Directory, t) : null,
                     Credits = credits,
                     Mass = mass,
+                    Takeoff = takeoff,
                 });
             }
             // A broken package must not take the menu down: it is listed with its error instead.
