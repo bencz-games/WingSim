@@ -80,7 +80,7 @@ switch (args[0])
             osm = client.TryLoadCached(airport.Code);
         }
         var sw = Stopwatch.StartNew();
-        var packages = WingSim.World.Airports.Packages.AirportPackageLibrary.Load(Path.Combine(Directory.GetCurrentDirectory(), "data", "airports"), Log);
+        var packages = WingSim.World.Airports.Packages.AirportPackageLibrary.Load(Path.Combine(WingSim.Core.IO.DataPaths.Root, "airports"), Log);
         var package = packages.Find(airport.Code);
         if (package is not null)
             Console.WriteLine($"Package: data/airports/{package.Icao}");

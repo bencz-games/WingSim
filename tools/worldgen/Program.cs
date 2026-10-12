@@ -85,7 +85,7 @@ public static partial class Program
               osm-points --region S,W,N,E --pbf EXTRACT.osm.pbf --out FILE.csv   peaks, statues, towers (CSV)
               osm-find --pbf EXTRACT.osm.pbf --name TEXT     nodes, ways and relations whose name contains TEXT, with tags
 
-            Common: --data DIR (default: the platform data directory, or $WINGSIM_WORLD_DATA), --offline.
+            Common: --data DIR (default: the checkout's data/world, or $WINGSIM_WORLD_DATA), --offline.
             """);
     }
 

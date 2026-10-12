@@ -46,6 +46,15 @@ public sealed class LandingGearDefinition
     /// </summary>
     public double DampingLinear { get; set; }
 
+    /// <summary>
+    /// Metering pin: multiplier of the compression orifice coefficient against the stroke fraction, [s/stroke, factor]
+    /// pairs (absent = constant orifice). A tapered pin closes the orifice as the strut compresses, so the damping force
+    /// stays high deep in the stroke where the closing speed has dropped: the load–stroke curve flattens and the strut
+    /// absorbs more energy within its limit load instead of running onto the stop (Currey, <i>Aircraft Landing Gear
+    /// Design</i>, ch. 5).
+    /// </summary>
+    public double[][]? MeteringPin { get; set; }
+
     /// <summary>End-of-stroke (bottoming) stiffness, N/m, and damping, N·s/m.</summary>
     public double BottomingStiffness { get; set; } = 5e7;
     public double BottomingDamping { get; set; } = 2e6;
@@ -144,7 +153,7 @@ public sealed class LandingGearComponent : FlightComponent
     private readonly LandingGearDefinition _def;
     private readonly TyreDefinition _tyre;
     private readonly BrakeModel? _brakeModel;
-    private readonly LookupTable1D? _tillerSchedule, _pedalSchedule;
+    private readonly LookupTable1D? _tillerSchedule, _pedalSchedule, _meteringPin;
     private readonly Vec3d _contact;
     private readonly double[] _wheelY;
     private readonly Wheel[] _wheels;
@@ -216,6 +225,7 @@ public sealed class LandingGearComponent : FlightComponent
         _brakeModel = def.Brake is null ? null : new BrakeModel(def.Brake, def.Name);
         _tillerSchedule = Schedule(def.TillerSchedule, def.Name, "tillerSchedule");
         _pedalSchedule = Schedule(def.PedalSchedule, def.Name, "pedalSchedule");
+        _meteringPin = Schedule(def.MeteringPin, def.Name, "meteringPin");
         _wheelY = def.Wheels.Count == 0 ? [0.0] : def.Wheels.Select(w => w.Y).ToArray();
         _wheels = new Wheel[_wheelY.Length];
         // Wheel-hop damping: ζ of critical for one tyre against its share of the unsprung mass (PreStep adds the
@@ -227,6 +237,9 @@ public sealed class LandingGearComponent : FlightComponent
     }
 
     public bool Collapsed => _collapsed;
+
+    /// <summary>The package data of the leg (read-only use: structural limits, geometry).</summary>
+    public LandingGearDefinition Definition => _def;
 
     public override void Repair()
     {
@@ -660,7 +673,9 @@ public sealed class LandingGearComponent : FlightComponent
         double gap = _def.GasLength - sc;
         double air = _def.ExtendedForce * Math.Pow(_def.GasLength / gap, _def.PolytropicExponent);
         stiffness = _def.PolytropicExponent * air / gap;
-        double orifice = sDot > 0 ? _def.DampingCompression : _def.DampingRebound;
+        double orifice = sDot > 0
+            ? _def.DampingCompression * (_meteringPin?.Evaluate(sc / _def.Stroke) ?? 1)
+            : _def.DampingRebound;
         double force = air + orifice * sDot * Math.Abs(sDot) + _def.DampingLinear * sDot;
         damping = 2 * orifice * Math.Abs(sDot) + _def.DampingLinear;
         if (s > _def.Stroke)
@@ -715,6 +730,9 @@ public sealed class LandingGearComponent : FlightComponent
         w.VxPrev = w.Vx;
         w.VyPrev = w.Vy;
 
+        // Surface grip at this speed; tyre data scaled to it (peak slips scale with μ, shapes do not).
+        var grip = SurfaceFriction.Evaluate(w.Surface, rwycc, depth, w.Vx, _hydroplaningSpeed);
+
         // Brake pressure: command → anti-skid limit → hydraulic lag.
         double brakeTorque = 0;
         if (_brakeModel is not null)
@@ -723,7 +741,8 @@ public sealed class LandingGearComponent : FlightComponent
             if (_antiSkidEnabled && fz > 0)
             {
                 bool inhibit = _touchdownProtection && Math.Abs(w.Omega * R) < _def.AntiSkid!.TouchdownSpinUpSpeed;
-                target = Math.Min(target, AntiSkid.Update(_def.AntiSkid!, ref w.AntiSkid, w.Vx, w.Omega * R, _brakeCommand, inhibit, dt));
+                target = Math.Min(target, AntiSkid.Update(_def.AntiSkid!, ref w.AntiSkid, w.Vx, w.Omega * R, _brakeCommand, inhibit, dt,
+                    grip.PeakFactor));
             }
             else if (_antiSkidEnabled)
             {
@@ -756,8 +775,6 @@ public sealed class LandingGearComponent : FlightComponent
         }
         w.HadContact = true;
 
-        // Surface grip at this speed; tyre data scaled to it (peak slips scale with μ, shapes do not).
-        var grip = SurfaceFriction.Evaluate(w.Surface, rwycc, depth, w.Vx, _hydroplaningSpeed);
         double mu = _tyre.PeakFriction * grip.PeakFactor;
         double slideRatio = _tyre.SlidingFriction * grip.SlidingFactor / mu;
         double rolling = _tyre.RollingResistance * grip.RollingFactor * (w.Brake.FuseMelted ? 3 : 1);

@@ -125,6 +125,8 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Item | Estado | Teste | Critério / referência |
 |---|---|---|---|
 | Período curto (250 KIAS, 10 000 ft) | ✅ | `B737HandlingQualityTests.ShortPeriod` | ζ 0,35–1,3, ωn 1,0–2,5 rad/s (MIL-F-8785C) |
+| CAP e amortecimento do período curto | ✅ | `PitchResponseTests.ShortPeriodIsLevelOne` | MIL-F-8785C §3.2.2.1, nível 1, classe III: cruzeiro (cat. B) CAP 0,38, ζ 0,42; manobra (cat. A) CAP 0,43, ζ 0,45; aproximação flap 30 (cat. C) CAP 0,36, ζ 0,47, ω 1,21 rad/s (limites CAP 0,085/0,28/0,16–3,6) |
+| Soltar a coluna × JSBSim 737 | ✅ | `PitchResponseTests.ColumnReleaseMatchesTheJsbSim737` | mesmo protocolo (250 KIAS, 10 000 ft, 48,5 t, Δα 3,3°, 3 s, soltar): ζ 0,48 × 0,48; CAP 0,31 × 0,26. O n/α difere (13,7 × 8,55 g/rad) porque o CLα do JSBSim (4,35/rad) é baixo; o nosso dá 5,3/rad, na faixa de 5,0–5,8 do 737. O nariz volta 0,98 do Δα (JSBSim 0,79, período curto mais lento) |
 | Fugoide | ✅ | `DynamicModesTests.PhugoidPeriodAndDamping` | período 68 s × Lanchester 67 s; ζ 0,030 (arrasto: 0,041, menos o lapso de empuxo com a altitude e o gradiente de densidade), na faixa dos jatos de transporte (747: 0,007 em cruzeiro, 0,013 na aproximação) |
 | Dutch roll com/sem yaw damper | ✅ | `B737HandlingQualityTests.DutchRoll` | ζ ≥ 0,08 (sem YD), ≥ 0,19 (com) |
 | Modo de rolamento | ✅ | `DynamicModesTests.RollModeTimeConstant` | τ_R ≤ 1,4 s (Classe III, nível 1): 0,48 s |
@@ -140,10 +142,12 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Subida/cruzeiro/descida | ✅ | `ClimbCruiseDescentTests` | QRH/FCTM |
 | Aceleração dos motores | ✅ | `B737EngineTests` | idle → 95 % ≈ 6–7 s (solo), ≤ 5 s em voo (14 CFR 33.73) |
 | Frenagem, autobrake, RTO, anti-skid | ✅ | `B737GearTests` | níveis do autobrake 737 (doc 04 §4.7) |
-| Reverso: desaceleração | ✅/🟡 | `GroundOperationsTests.ReverseThrustMattersMostOnSlipperyRunways`, `LandingRollMatchesBoeingAdvisoryData` | dados *advisory* da Boeing (IFALPA 12ADOBL03, 737-900, 59 t, flap 40): sem reverso / com reverso = 1,064 seco (Boeing 1,061) e 1,484 com frenagem POOR (Boeing 1,508) ✅. As distâncias absolutas ficam ≈ 26 % menores (segmento de transição e V de toque do 737-900) 🟡 |
+| Distância de pouso (FAR 25.125) | ✅ | `LandingDistanceTests.DemonstratedLandingDistanceMatchesTheBoeingChart` | pouso voado inteiro: aproximação de 3°, *flare* de 25 ft (ar ≈ 1 000 ft, toque 5–6 ft/s), speedbrake automático, nariz a 2°/s, freio máximo manual 1 s após o toque (AC 25-32 §8.3). Boeing D6-38A004 Rev K (comprimento de pista certificado × 0,6), flap 30/40, 59 t e MLW: −2,8 a +3,8 % (critério ±5 %); desaceleração 100→40 kt 0,54–0,56 g |
+| Reverso: crédito na parada | ✅ | `LandingDistanceTests.ReverseThrustCreditMatchesBoeingAdvisoryData` | dados *advisory* da Boeing (IFALPA 12ADOBL03, 737-900, 59 t, flap 40): o reverso tira 897 m com frenagem POOR (Boeing 896 m) e 57 m no seco (Boeing 34 m). Os absolutos ficam 9–16 % menores: o *advisory* usa 90 % da frenagem certificada no seco (AC 25-32 tab. 2) e é outro avião/motor. Os antigos −26 % vinham do teste começar no chão a 130 kt, sem segmento aéreo nem transição, e de μ seco constante |
+| Atrito por RWYCC, anti-skid | ✅ | `ContaminatedRunwayReducesGripAndHydroplanes`, `ContaminatedRunwayLengthensTheStop` | coeficientes de frenagem da FAA AC 25-32 tab. 2 (4: 0,203; 3: 0,163; 2: ½ 25.109(c) ou 0,053 acima de 0,85 V_p; 1: 0,083); molhado pelos polinômios da 14 CFR 25.109(c) × 0,8. O anti-skid persegue o pico da curva μ–escorregamento em qualquer superfície (antes mirava o escorregamento do seco e deixava o pneu deslizando no molhado) |
 | Direção no solo, raio de curva | ✅ | `GroundOperationsTests.TurningRadiiMatchTheAirportPlanningDocument` | Boeing D6-38A004 Rev K §4.2.2/§4.3.1 (737-8): a 45°, trem externo/nariz/ponta de asa 19,6/22,7/34,5 m (APD 19,2/22,6/34,1); a 78°, 8,0/16,4/23,2 m (APD com escorregamento: 7,8–8,4/16,5–16,8/22,9–23,5) |
 | Vento cruzado: *weathervaning*, controle com leme | ✅ | `TakeoffRollTrackingTests` | 10 kt: 15 % de pedal mantém ±1,1 m |
-| *Decrab* / pouso com vento cruzado | 🔴 | — | FCTM: limites e técnica de *decrab* |
+| *Decrab* / pouso com vento cruzado | ✅ | `CrosswindApproachTests` | caranguejo = triângulo de vento (−4,06° × −4,04°); *sideslip* 10 kt: 2° de inclinação, 5° de leme; 26 kt é o limite do *sideslip* puro (leme 25,4/26°, FCTM do 737: acima de 26 kt não pousar só de *sideslip*); 33 kt (demonstrado) com 5° de caranguejo residual; *decrab* em 1,9 s com 0,7 m de deriva; toque com 5° de caranguejo: carga lateral 191 kN (limite 273 kN) |
 | Efeito solo | ✅ | `GroundEffectPitchesNoseDown`, *flare* | doc 01 P1-4 |
 | Speedbrake / spoilers | ✅ | `B737SpeedbrakeTests`, `SpeedbrakePlayerTests` (pelo caminho do jogador) | ΔCD 0,02 (JSBSim CDsb). Com as teclas e manete em idle: 0,73 → 1,26 kt/s (−1,6 kt/s com o motor já em idle). Com o empuxo mantido: só 0,57 kt/s. O detent aparece no HUD, há aviso âmbar e *buffet* na cabine |
 | Comando de arfagem pelo teclado (soltar a tecla) | ✅ | `KeyboardPitchTests` | coluna com massa, mola e amortecedor (0,57 s para voltar). O nariz volta só a excursão de AoA (≤ Δα + 0,5°) e a nova trajetória se mantém. Modos mola/segurar e auto-trim (auxílio) |
@@ -166,6 +170,18 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
   vertical; as nuvens individuais do *shader* (ruído 3D) não. Critério: EDR alto dentro de cada nuvem
   desenhada, com o ruído compartilhado entre CPU e GPU.
 - **Ondas de montanha / rotor**: a física do vento ainda não conhece o relevo.
+- ~~Nariz batendo sob freio com o nariz alto~~: **resolvido.** Com o freio máximo de uma vez 1 s após o toque, ainda
+  com 4–5° de arfagem, o arrasto dos freios abaixo do CG vence o profundor todo cabrado e o nariz desce a 8–10°/s.
+  Isso é física (25.493(b)(2) prevê essa aceleração de arfagem). Antes o trem do nariz colapsava; havia duas causas:
+  - O limite de 200 kN era estimado. Agora é a reação de frenagem súbita da 25.493(e) (f = 2,0, μ 0,8, MTOW 82,2 t,
+    geometria do APD §7.3): 258 kN, ruptura a 1,5× (`NoseGearLimitIsTheSuddenBrakingReactionOf25493`).
+  - O orifício era constante e o amortecedor corria até o batente. Um pino dosador [est] fecha o orifício na metade
+    final do curso: o impacto fica em 180–215 kN (`BrakingWithTheNoseStillHighDoesNotBreakTheNoseGear`).
+  - Pouso nivelado a 10 ft/s com a parcela do nariz (25.479/25.723): 168 kN sem bater no fim; 12 ft/s sem falha;
+    20 ft/s colapsa (`NoseGearDropTest`). Frenagem súbita no solo (25.493(d)) a 59–82 t: ≤ 154 kN
+    (`SuddenMaximumBrakingStaysWithinTheNoseGearLimit`).
+  - A tecla de freio agora empurra o pedal em ≈ 1 s e solta em ≈ 0,5 s (`BrakeKeyTests`); eixos de pedal continuam diretos.
+  - Ainda falta o curso real do amortecedor do nariz do 737 NG/MAX (não é público).
 - ~~Rodinha de nariz~~: **resolvido.** Antes, a carga oscilava de 0 a 22 kN a partir de 60 kt numa pista
   real e a roda saía do chão. Havia três causas:
   - Com empuxo de decolagem, a carga cai para ≈ 15–20 kN. Isso é física.

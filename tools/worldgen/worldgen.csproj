@@ -11,7 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Landmark models for the city bake (data/world/landmarks.json). -->
-    <None Include="../../data/world/**/*" LinkBase="data/world" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../data/world/**/*" Exclude="$(WingSimGeneratedData)" LinkBase="data/world" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- Imagery tiles are JPEG (public-domain stb_image / stb_image_write ports, MIT/PD). -->

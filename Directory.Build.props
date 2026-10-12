@@ -25,6 +25,12 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!-- Generated scenery under data/world (git-ignored, gigabytes, rebuilt by tools/worldgen): read in place from
+         the checkout through WingSim.Core.IO.DataPaths, never copied into bin/. -->
+    <WingSimGeneratedData>../../data/world/tiles/**;../../data/world/imagery/**;../../data/world/surface/**;../../data/world/city/**;../../data/world/sources/**;../../data/world/airports/**;../../data/world/osm/**;../../data/cache/**</WingSimGeneratedData>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <Optimize>true</Optimize>
     <DebugType>portable</DebugType>

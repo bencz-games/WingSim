@@ -1,13 +1,12 @@
 using System.Net;
+using WingSim.Core.IO;
 
 namespace WingSim.World.Airports.Database;
 
 /// <summary>
-/// Where downloaded world data lives: the user data directory (<c>$WINGSIM_DATA</c>, else
-/// <c>~/.local/share/WingSim</c> on Linux, <c>%LOCALAPPDATA%\WingSim</c> on Windows,
-/// <c>~/Library/Application Support/WingSim</c> on macOS). Nothing here is committed to the repository:
-/// the OurAirports CSV files and the compiled index (<c>airports/</c>), and the per-airport OSM extracts
-/// (<c>osm/</c>) are fetched on demand and cached.
+/// Where downloaded airport data lives: the generated scenery under <c>data/world</c> (<see cref="DataPaths.Scenery"/>;
+/// <c>$WINGSIM_DATA</c> overrides it). It is git-ignored (size, ODbL): the OurAirports CSV files and the compiled
+/// index (<c>airports/</c>), and the per-airport OSM extracts (<c>osm/</c>) are fetched on demand and kept there.
 /// </summary>
 public static class AirportDataStore
 {
@@ -22,18 +21,13 @@ public static class AirportDataStore
     /// <summary>User agent sent to the data servers (the Overpass API asks clients to identify themselves).</summary>
     public const string UserAgent = "WingSim/0.1 (open-source flight simulator)";
 
-    /// <summary>Root of the user data directory.</summary>
+    /// <summary>Root of the downloaded airport data (the generated scenery directory).</summary>
     public static string DataDirectory
     {
         get
         {
             var env = System.Environment.GetEnvironmentVariable("WINGSIM_DATA");
-            if (!string.IsNullOrWhiteSpace(env))
-                return env;
-            var root = System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData, System.Environment.SpecialFolderOption.Create);
-            if (string.IsNullOrEmpty(root))
-                root = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), ".local", "share");
-            return Path.Combine(root, "WingSim");
+            return string.IsNullOrWhiteSpace(env) ? DataPaths.Scenery : env;
         }
     }
 

@@ -34,7 +34,10 @@ public sealed class FlightInput
     private readonly VarHandle _brakeL, _brakeR, _parking, _trim, _rudderTrim;
     private readonly VarHandle _nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing;
     private readonly VarHandle[] _allLights;
-    private double _kPitch, _kRoll, _kYaw, _kTiller;
+    /// <summary>Brake key pedal rates, fraction of full pedal per second (apply ≈ 1 s, release ≈ 0.5 s).</summary>
+    private const double BrakeApplyRate = 1.0, BrakeReleaseRate = 2.0;
+
+    private double _kPitch, _kRoll, _kYaw, _kTiller, _kBrake;
     private VarHandle _trimForce;
     private bool _throttleAxisActive;
 
@@ -170,10 +173,17 @@ public sealed class FlightInput
             _bus[_speedbrake] = SpeedbrakeDetent(_bus[_speedbrake], -1);
 
         if (_parking.IsValid && f.Pressed(InputAction.ParkingBrake)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
-        double left = f.Down(InputAction.Brakes) ? 1 : 0, right = left;
+        // Brake key: a pedal pushed down over ≈ 1 s and let up over ≈ 0.5 s, like a pilot's foot. A binary key used
+        // to stamp full pressure on at once: right after touchdown, with the nose still high, the brake drag slams the
+        // nose wheel down. Pedal axes stay direct (the player's foot is the dynamics).
+        bool brakeKey = f.Down(InputAction.Brakes);
+        _kBrake = brakeKey
+            ? Math.Min(1, _kBrake + BrakeApplyRate * dt)
+            : Math.Max(0, _kBrake - BrakeReleaseRate * dt);
+        double left = _kBrake, right = _kBrake;
         if (f.Axis(FlightAxis.BrakeLeft) is { } bl) left = Math.Max(left, bl);
         if (f.Axis(FlightAxis.BrakeRight) is { } br) right = Math.Max(right, br);
-        if (left > 0.5 || right > 0.5)
+        if (brakeKey || left > 0.5 || right > 0.5)
             Set(_parking, false); // stepping on the brakes releases the parking brake (as in the real cockpit)
         Set(_brakeL, left);
         Set(_brakeR, right);
