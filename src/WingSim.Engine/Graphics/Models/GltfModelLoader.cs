@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SharpGLTF.Schema2;
-using XnaMatrix = Microsoft.Xna.Framework.Matrix;
 using XnaVector2 = Microsoft.Xna.Framework.Vector2;
 using XnaVector3 = Microsoft.Xna.Framework.Vector3;
 using XnaVector4 = Microsoft.Xna.Framework.Vector4;
@@ -57,44 +56,18 @@ public static class GltfModelLoader
         var materials = descriptions.Select(d => ToMaterial(d, textures, options)).ToList();
         int defaultMaterial = -1;
 
-        var nodes = root.LogicalNodes.Select(n => new ModelNode
-        {
-            Name = n.Name ?? $"node{n.LogicalIndex}",
-            Parent = n.VisualParent?.LogicalIndex ?? -1,
-            RestLocal = ToXna(n.LocalMatrix),
-            Mesh = n.Mesh?.LogicalIndex ?? -1,
-            Skin = n.Skin?.LogicalIndex ?? -1,
-        }).ToList();
-
-        var skins = root.LogicalSkins.Select(s =>
-        {
-            var joints = new int[s.JointsCount];
-            var ibm = new XnaMatrix[s.JointsCount];
-            for (int j = 0; j < s.JointsCount; j++)
-            {
-                var (joint, inverseBind) = s.GetJoint(j);
-                joints[j] = joint.LogicalIndex;
-                ibm[j] = ToXna(inverseBind);
-            }
-            return new ModelSkin { Joints = joints, InverseBindMatrices = ibm };
-        }).ToList();
-
-        // Rest pose in model space: needed to place every vertex correctly for the model bounds
-        // (node transforms for rigid meshes, bind-pose skinning for skinned ones).
-        var order = ParentFirstOrder(nodes);
-        var restWorld = new XnaMatrix[nodes.Count];
-        foreach (int i in order)
-            restWorld[i] = nodes[i].Parent >= 0 ? nodes[i].RestLocal * restWorld[nodes[i].Parent] : nodes[i].RestLocal;
-        var restPalettes = skins.Select(s => s.Joints.Select((j, k) => s.InverseBindMatrices[k] * restWorld[j]).ToArray()).ToList();
+        // Nodes, skins and the rest pose (model bounds: node transforms for rigid meshes, bind-pose skinning for
+        // skinned ones, every instance of a mesh) come from the GPU-free rest pose the scale tests measure too.
+        var pose = GltfRestPose.From(root);
+        var nodes = pose.Nodes;
+        var skins = pose.Skins;
+        var order = pose.TraversalOrder;
 
         var bounds = new BoundsAccumulator();
         var meshes = new List<ModelMesh>();
         foreach (var mesh in root.LogicalMeshes)
         {
-            int owner = nodes.FindIndex(n => n.Mesh == mesh.LogicalIndex);
-            var placement = new VertexPlacement(
-                owner >= 0 ? restWorld[owner] : XnaMatrix.Identity,
-                owner >= 0 && nodes[owner].Skin >= 0 ? restPalettes[nodes[owner].Skin] : null);
+            var placements = pose.PlacementsOf(mesh.LogicalIndex);
             var prims = new List<ModelPrimitive>();
             foreach (var p in mesh.Primitives)
             {
@@ -114,7 +87,7 @@ public static class GltfModelLoader
                 }
                 int normalTexCoord = descriptions[material].NormalTexture?.TexCoord ?? -1;
                 var geometry = GltfGeometryReader.Read(p, normalTexCoord);
-                prims.Add(BuildPrimitive(device, geometry, material, placement, bounds, options.RunOnGraphicsThread));
+                prims.Add(BuildPrimitive(device, geometry, material, placements, bounds, options.RunOnGraphicsThread));
             }
             meshes.Add(new ModelMesh { Name = mesh.Name ?? $"mesh{mesh.LogicalIndex}", Primitives = prims });
         }
@@ -241,7 +214,7 @@ public static class GltfModelLoader
         };
     }
 
-    private static ModelPrimitive BuildPrimitive(GraphicsDevice device, PrimitiveGeometry g, int material, VertexPlacement placement, BoundsAccumulator bounds,
+    private static ModelPrimitive BuildPrimitive(GraphicsDevice device, PrimitiveGeometry g, int material, VertexPlacement[] placements, BoundsAccumulator bounds,
         Action<Action>? gpu)
     {
         int count = g.VertexCount;
@@ -254,7 +227,8 @@ public static class GltfModelLoader
                 var pos = ToXna(g.Positions[i]);
                 var j = ToXna(g.Joints![i]);
                 var w = ToXna(g.Weights![i]);
-                bounds.Add(placement.Skinned(pos, j, w));
+                foreach (var placement in placements)
+                    bounds.Add(placement.Skinned(pos, j, w));
                 data[i] = new VertexModelSkinned(pos, ToXna(g.Normals[i]), ToXna(g.Tangents[i]), ToXna(g.TexCoords0[i]), ToXna(g.TexCoords1[i]), j, w);
             }
             vb = Gpu(gpu, () =>
@@ -270,7 +244,8 @@ public static class GltfModelLoader
             for (int i = 0; i < count; i++)
             {
                 var pos = ToXna(g.Positions[i]);
-                bounds.Add(XnaVector3.Transform(pos, placement.World));
+                foreach (var placement in placements)
+                    bounds.Add(placement.Rigid(pos));
                 data[i] = new VertexModel(pos, ToXna(g.Normals[i]), ToXna(g.Tangents[i]), ToXna(g.TexCoords0[i]), ToXna(g.TexCoords1[i]));
             }
             vb = Gpu(gpu, () =>
@@ -326,7 +301,7 @@ public static class GltfModelLoader
     }
 
     /// <summary>Every (node, primitive) pair, split into opaque and blended lists and sorted by material.</summary>
-    private static (ModelDrawItem[] Opaque, ModelDrawItem[] Transparent) BuildDrawLists(List<ModelNode> nodes, List<ModelMesh> meshes, List<ModelMaterial> materials)
+    private static (ModelDrawItem[] Opaque, ModelDrawItem[] Transparent) BuildDrawLists(IReadOnlyList<ModelNode> nodes, List<ModelMesh> meshes, List<ModelMaterial> materials)
     {
         var opaque = new List<ModelDrawItem>();
         var transparent = new List<ModelDrawItem>();
@@ -339,38 +314,6 @@ public static class GltfModelLoader
         }
         // Stable sort: within a material the node order (parents first in the file) is kept.
         return (opaque.OrderBy(d => d.Primitive.Material).ToArray(), transparent.OrderBy(d => d.Primitive.Material).ToArray());
-    }
-
-    private static int[] ParentFirstOrder(List<ModelNode> nodes)
-    {
-        var order = new List<int>(nodes.Count);
-        var visited = new bool[nodes.Count];
-        void Visit(int i)
-        {
-            if (visited[i])
-                return;
-            if (nodes[i].Parent >= 0)
-                Visit(nodes[i].Parent);
-            visited[i] = true;
-            order.Add(i);
-        }
-        for (int i = 0; i < nodes.Count; i++)
-            Visit(i);
-        return order.ToArray();
-    }
-
-    /// <summary>Where a mesh's vertices end up in model space at rest.</summary>
-    private readonly record struct VertexPlacement(XnaMatrix World, XnaMatrix[]? Palette)
-    {
-        public XnaVector3 Skinned(XnaVector3 p, XnaVector4 joints, XnaVector4 weights)
-        {
-            if (Palette is null)
-                return XnaVector3.Transform(p, World);
-            return XnaVector3.Transform(p, Palette[(int)joints.X]) * weights.X
-                   + XnaVector3.Transform(p, Palette[(int)joints.Y]) * weights.Y
-                   + XnaVector3.Transform(p, Palette[(int)joints.Z]) * weights.Z
-                   + XnaVector3.Transform(p, Palette[(int)joints.W]) * weights.W;
-        }
     }
 
     private sealed class BoundsAccumulator
@@ -388,12 +331,6 @@ public static class GltfModelLoader
     private static XnaVector2 ToXna(System.Numerics.Vector2 v) => new(v.X, v.Y);
     private static XnaVector3 ToXna(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
     private static XnaVector4 ToXna(System.Numerics.Vector4 v) => new(v.X, v.Y, v.Z, v.W);
-
-    private static XnaMatrix ToXna(System.Numerics.Matrix4x4 m) => new(
-        m.M11, m.M12, m.M13, m.M14,
-        m.M21, m.M22, m.M23, m.M24,
-        m.M31, m.M32, m.M33, m.M34,
-        m.M41, m.M42, m.M43, m.M44);
 }
 
 /// <summary>
