@@ -248,6 +248,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_options.WhiteBalance is { } whiteBalance)
             _frame.Settings.WhiteBalance = whiteBalance;
         _frame.Settings.FixedEv100 = _options.FixedEv100;
+        _frame.LightGlare = _options.Glare ?? (cli ? WingSim.Engine.Graphics.Lights.LightGlare.Camera : g.LightGlare);
 
         var cloudQuality = quality.CloudQuality;
         (_cloudSettings.StepsPerLayer, _cloudSettings.NearSteps) = cloudQuality switch

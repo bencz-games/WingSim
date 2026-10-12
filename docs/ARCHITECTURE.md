@@ -102,7 +102,14 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
 - **Luzes locais e noite:** as luzes externas do pacote (`lights.json`, ver AIRCRAFT_PACKAGES §7) chegam
   ao `FrameRenderer.Lights` a cada quadro. `LocalLightBudget` escolhe 12 (fluxo / (d² + 40²)) para
   `ShadeSurface` (lobo duplo, inverso do quadrado, plano de sombra por luz; ≈1,4 ms numa GTX 1050 Ti a
-  1600×900 com as 12); todas viram sprites HDR (`Lights.fx`) com extinção por névoa e Rayleigh. O céu
+  1600×900 com as 12); todas viram sprites HDR (`Lights.fx`) com extinção por névoa e Rayleigh. O
+  sprite entrega exatamente E = I·T/d² no olho, dividido pela PSF de ofuscamento (`Glare.fxh`, CIE 146:2002:
+  10/θ³ + (5/θ² + 0,1p/θ)(1 + (A/62,5)⁴), A = 40, p = 0,5; 27,7 % além de 0,1°): imagem nítida da lente + halo
+  com o formato CIE, inteiro para o olho ou com os 2 % de uma lente de câmera (VGI 1–3 %, ISO 9358; padrão),
+  escolha "Light glare" nas configurações / `--glare camera|eye`. O alcance do halo vem da exposição adaptada
+  (lida no pixel shader; o MojoShader não faz fetch de textura no vertex shader, então o quad é dimensionado na
+  CPU para EV ≥ −3). Medido (EV100 −1,5, 1600×900): luz de navegação de 40 cd a 50 m satura 3,3 px (câmera) /
+  7,5 px (olho); `LightGlareTests`. O céu
   noturno sem lua tem 2,5e-4 cd/m² no zênite (21,6 mag/arcsec²), mais claro no horizonte (van Rhijn +
   extinção, Krisciunas & Schaefer 1991), ≈1,1e-3 lux no chão. A exposição automática mede até EV100
   −7,5 (olho adaptado ao escuro; com a compensação noturna de −2,5 EV a exposição aplicada fica em −5);

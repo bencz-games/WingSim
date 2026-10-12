@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Input.Bindings;
 
@@ -84,6 +85,9 @@ public sealed class GraphicsSettings
     public bool AmbientOcclusion { get; set; } = true;
 
     public TerrainDetail TerrainDetail { get; set; } = TerrainDetail.High;
+
+    /// <summary>Halos of lamps at night: a camera lens's (photographs, videos) or the eye's dazzle. Not part of the presets.</summary>
+    public LightGlare LightGlare { get; set; } = LightGlare.Camera;
     public bool VSync { get; set; } = true;
     public WindowMode WindowMode { get; set; } = WindowMode.Windowed;
 

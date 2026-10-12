@@ -197,6 +197,13 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>This frame's local lights and light sprites; the scene fills it before <see cref="Render"/>.</summary>
     public FrameLights Lights { get; } = new();
 
+    /// <summary>Whose optics make the lamps' halos: a camera lens (default) or the eye (<see cref="Lights.LightGlare"/>).</summary>
+    public LightGlare LightGlare
+    {
+        get => _sprites.Glare;
+        set => _sprites.Glare = value;
+    }
+
     /// <summary>Adopt the metered exposure instantly on the next frame (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _post.SnapExposure();
 
@@ -336,7 +343,7 @@ public sealed class FrameRenderer : IDisposable
         // lens flare (measures sun visibility from the finished scene): unjittered overlays.
         profiler?.Begin(GpuSection.Overlays);
         _device.SetRenderTarget(hdr);
-        _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth);
+        _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth, _post.AdaptedEv, Settings.ExposureBias);
         if (Overlays.Count > 0)
         {
             profiler?.Begin(GpuSection.WeatherOverlays);

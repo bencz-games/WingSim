@@ -171,6 +171,9 @@ public sealed class CommandLineOptions
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
 
+    /// <summary><c>--glare camera|eye</c>: halos of lamps (null = the user's setting; automation runs: camera).</summary>
+    public WingSim.Engine.Graphics.Lights.LightGlare? Glare { get; private set; }
+
     /// <summary><c>--sharpen 0..1</c>: contrast-adaptive sharpening after the TAA resolve (null = default).</summary>
     public float? Sharpen { get; private set; }
 
@@ -380,6 +383,7 @@ public sealed class CommandLineOptions
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
                 case "--quality": o.Quality = ParseEnum<QualityPreset>("--quality", Next()); break;
+                case "--glare": o.Glare = ParseEnum<WingSim.Engine.Graphics.Lights.LightGlare>("--glare", Next()); break;
                 case "--sharpen": o.Sharpen = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 1f); break;
                 case "--scene":
                     o.Scene = Next().ToLowerInvariant();
