@@ -21,7 +21,7 @@ public sealed class FlightInput
     private readonly CockpitLayout _cockpit;
     private readonly VarHandle[] _throttles, _reversers; // only the levers the package has
     private readonly VarHandle _pitch, _roll, _yaw, _tiller, _flaps, _gear, _speedbrake;
-    private readonly VarHandle _brakeL, _brakeR, _parking, _trim;
+    private readonly VarHandle _brakeL, _brakeR, _parking, _trim, _rudderTrim;
     private readonly VarHandle _nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing;
     private readonly VarHandle[] _allLights;
     private double _kPitch, _kRoll, _kYaw, _kTiller;
@@ -46,6 +46,7 @@ public sealed class FlightInput
         _brakeR = Optional(bus, "controls.brakes.right");
         _parking = Optional(bus, "controls.parking_brake");
         _trim = Optional(bus, "controls.stab_trim");
+        _rudderTrim = cockpit.RudderTrimRange > 0 ? Optional(bus, "controls.rudder_trim") : VarHandle.Invalid;
 
         // Exterior light switches are optional: a package without e.g. turnoff lights simply lacks them.
         _nav = Optional(bus, ExteriorLightSwitches.Nav);
@@ -146,6 +147,16 @@ public sealed class FlightInput
             if (f.Down(InputAction.TrimNoseDown)) trim -= _cockpit.TrimRate * dt;
             if (f.Down(InputAction.TrimNoseUp)) trim += _cockpit.TrimRate * dt;
             _bus[_trim] = Math.Clamp(trim, _cockpit.TrimMin, _cockpit.TrimMax);
+        }
+        if (_rudderTrim.IsValid)
+        {
+            // Rudder trim knob: holds a rudder (and pedal) offset, so a crosswind or an engine out can be flown
+            // with centred keys — the spring-loaded keyboard rudder cannot hold a small deflection.
+            double rudderTrim = _bus[_rudderTrim];
+            if (f.Down(InputAction.RudderTrimLeft)) rudderTrim -= _cockpit.RudderTrimRate * dt;
+            if (f.Down(InputAction.RudderTrimRight)) rudderTrim += _cockpit.RudderTrimRate * dt;
+            if (f.Pressed(InputAction.RudderTrimCentre)) rudderTrim = 0;
+            _bus[_rudderTrim] = Math.Clamp(rudderTrim, -_cockpit.RudderTrimRange, _cockpit.RudderTrimRange);
         }
 
         UpdateLights(f);

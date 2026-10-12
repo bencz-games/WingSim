@@ -22,9 +22,14 @@ public sealed class DynamicModesTests(ITestOutputHelper output)
 
     /// <summary>
     /// Phugoid at 250 KIAS / 10 000 ft, stick fixed, after a 10 kt speed disturbance: Lanchester's period
-    /// T ≈ π√2·V/g (≈ 67 s at 148 m/s TAS; jets fly 10–20 % shorter with compressibility and thrust effects) and
-    /// light but positive damping. Measured: 68 s, ζ ≈ 0.03 — MIL-F-8785C Level 2 (Level 1 asks ζ ≥ 0.04; jet
-    /// transports fly 0.02–0.08 controls fixed), listed as a gap in docs/research/08 §7.
+    /// T ≈ π√2·V/g (≈ 67 s at 148 m/s TAS) and light positive damping. Measured 68 s and ζ = 0.030, constant over
+    /// eight cycles. The drag-only estimate is ζ ≈ 1/(√2·L/D) = 0.041 at L/D 17.1. The thrust lapse with altitude
+    /// along the phugoid (δ: −1.3 %/100 m, the high slow phase gets less thrust) and the density gradient take
+    /// ≈ 0.01 off. This is not a defect: jet transports fly lighter phugoids than MIL-F-8785C Level 1
+    /// (ζ ≥ 0.04; FAR 25 has no phugoid requirement). The Boeing 747 derivatives give ζ ≈ 0.013 in the M 0.25
+    /// approach and ≈ 0.007 in M 0.8 cruise (eigenvalues −0.0005 ± 0.0674j; Heffley &amp; Jewell / Etkin &amp; Reid
+    /// data as used in Stanford EE263 and Nelson's examples).
+    /// Criterion: 0 &lt; ζ ≤ 0.08, the band of jet-transport data.
     /// </summary>
     [Fact]
     public void PhugoidPeriodAndDamping()
@@ -57,7 +62,7 @@ public sealed class DynamicModesTests(ITestOutputHelper output)
         double lanchester = Math.PI * Math.Sqrt(2) * tas / 9.80665;
         output.WriteLine($"phugoid: period {period:0} s (Lanchester {lanchester:0} s), ζ {zeta:0.000}");
         Assert.InRange(period, 0.7 * lanchester, 1.15 * lanchester);
-        Assert.InRange(zeta, 0.0, 0.3);
+        Assert.InRange(zeta, 0.005, 0.08);
     }
 
     /// <summary>

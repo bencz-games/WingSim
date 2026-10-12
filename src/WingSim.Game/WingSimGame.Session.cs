@@ -650,7 +650,8 @@ public sealed partial class WingSimGame
 
     /// <summary>
     /// Runway start: the take-off configuration of the flight setup's performance calculation (the flap setting it
-    /// chose or the user picked, flaps and slats already in place) and its V1/VR/V2 speed bugs.
+    /// chose or the user picked, flaps and slats already in place, the stabilizer trim for the CG) and its V1/VR/V2
+    /// speed bugs.
     /// </summary>
     private void ApplyTakeoffPlan(AircraftEntity aircraft, FlightSetup setup)
     {
@@ -666,6 +667,13 @@ public sealed partial class WingSimGame
         if (v.TryResolve("fmc.takeoff.v1_kt", out var v1)) v[v1] = Math.Round(plan.Selected.V1);
         if (v.TryResolve("fmc.takeoff.vr_kt", out var vr)) v[vr] = Math.Round(plan.Selected.Vr);
         if (v.TryResolve("fmc.takeoff.v2_kt", out var v2)) v[v2] = Math.Round(plan.Selected.V2);
+        // Stabilizer trim for the CG (set like the crew sets it from the load sheet before take-off).
+        if (!double.IsNaN(plan.Selected.StabTrim))
+        {
+            double trim = Math.Round(plan.Selected.StabTrim * 4) / 4;
+            if (v.TryResolve("controls.stab_trim", out var t)) v[t] = trim;
+            if (v.TryResolve("fmc.takeoff.stab_trim", out var ft)) v[ft] = trim;
+        }
     }
 
     /// <summary>

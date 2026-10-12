@@ -19,7 +19,7 @@ public sealed class TakeoffRollTrackingTests(ITestOutputHelper output)
 {
     /// <summary>Lateral deviation (m, right positive) and heading change (°) of a hands-off roll to 140 KIAS.</summary>
     private static (double MaxLateral, double MaxHeading, double FinalLateral) Roll(double latitudeDeg, double headingDeg, WindModel wind,
-        Func<SimHarness, double, double, double>? rudder = null)
+        Func<SimHarness, double, double, double>? rudder = null, string control = "controls.yaw")
     {
         var origin = GeodeticPosition.FromDegrees(latitudeDeg, -47, 0);
         double heading = headingDeg * MathUtil.DegToRad;
@@ -42,7 +42,7 @@ public sealed class TakeoffRollTrackingTests(ITestOutputHelper output)
                     var q = frame.EcefToLocal(sim.Aircraft.State.PositionEcef);
                     double across = q.X * Math.Cos(heading) - q.Y * Math.Sin(heading);
                     double dPsi = MathUtil.WrapPi(sim["attitude.heading_deg"] * MathUtil.DegToRad - heading) * MathUtil.RadToDeg;
-                    sim["controls.yaw"] = rudder(sim, across, dPsi);
+                    sim[control] = rudder(sim, across, dPsi);
                 }
             });
             var p = frame.EcefToLocal(sim.Aircraft.State.PositionEcef);
@@ -133,5 +133,28 @@ public sealed class TakeoffRollTrackingTests(ITestOutputHelper output)
         output.WriteLine($"  held with the pedals: max lateral {flown.MaxLateral:0.00} m, max heading change {flown.MaxHeading:0.00}°, max pedal {maxRudder:0.00}");
         Assert.True(flown.MaxLateral < 3.0, $"lateral deviation {flown.MaxLateral:0.0} m with rudder");
         Assert.True(maxRudder < 0.8, "a 10 kt crosswind needs well under full rudder");
+    }
+
+    /// <summary>
+    /// Keyboard pilots cannot hold 15 % of pedal with spring-loaded keys. The 737's rudder trim (Ctrl+Z / Ctrl+X, ±16
+    /// units, 2 units/s while held) repositions rudder and pedals and stays where it is set: a keyboard-style pilot
+    /// who only taps the trim (bang-bang at the knob rate, pedals untouched) keeps a 10 kt crosswind roll within 5 m.
+    /// </summary>
+    [Fact]
+    public void CrosswindRollHeldWithTheRudderTrimAlone()
+    {
+        var wind = new WindModel { Surface = new SurfaceWind(270 * MathUtil.DegToRad, 10 * Units.KnotsToMps) };
+        double trim = 0, maxTrim = 0;
+        var flown = Roll(-23, 0, wind, (sim, across, dPsi) =>
+        {
+            double wanted = Math.Clamp((-0.08 * across - 0.25 * dPsi - 0.15 * sim["motion.r_dps"]) * 26, -16, 16);
+            double step = 2.0 * SimHarness.Dt;
+            if (Math.Abs(wanted - trim) > 0.3)
+                trim += Math.Sign(wanted - trim) * step;   // key held at the knob rate
+            maxTrim = Math.Max(maxTrim, Math.Abs(trim));
+            return trim;
+        }, "controls.rudder_trim");
+        output.WriteLine($"wind 270/10, rudder trim only: max lateral {flown.MaxLateral:0.0} m, max heading change {flown.MaxHeading:0.0}°, max trim {maxTrim:0.0} u");
+        Assert.True(flown.MaxLateral < 5.0, $"lateral deviation {flown.MaxLateral:0.0} m");
     }
 }

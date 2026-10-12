@@ -24,7 +24,7 @@ public sealed class FlightDataHud
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
     private readonly VarHandle _flapLever, _flap, _slat, _gearPos, _sb, _trim;
     private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
-    private readonly VarHandle _v1, _vr, _v2;
+    private readonly VarHandle _v1, _vr, _v2, _rudderTrim;
 
     /// <summary>One HUD item resolved for every engine (invalid handles where an engine lacks the variable).</summary>
     private sealed record EngineItem(HudItem Item, VarHandle[] Handles);
@@ -52,6 +52,7 @@ public sealed class FlightDataHud
         _toConfig = O("warnings.takeoff_config");
         _toReason = O("warnings.takeoff_config_reason");
         // Take-off speed bugs set by the flight setup's performance calculation (packages with take-off data).
+        _rudderTrim = cockpit.RudderTrimRange > 0 ? O("controls.rudder_trim") : VarHandle.Invalid;
         _v1 = O("fmc.takeoff.v1_kt"); _vr = O("fmc.takeoff.vr_kt"); _v2 = O("fmc.takeoff.v2_kt");
 
         var items = new List<EngineItem>();
@@ -200,6 +201,12 @@ public sealed class FlightDataHud
         {
             Separator(t);
             AppendNumber(t.Append("TRIM "), _bus[_trim], "0.0").Append(_cockpit.TrimUnit);
+        }
+        if (_rudderTrim.IsValid && Math.Abs(_bus[_rudderTrim]) >= 0.05)
+        {
+            Separator(t);
+            double rt = _bus[_rudderTrim];
+            AppendNumber(t.Append("RUD TRIM "), Math.Abs(rt), "0.0").Append(rt < 0 ? 'L' : 'R');
         }
         if (_parking.IsValid && _bus[_parking] >= 0.5) t.Append("   PARK BRK");
         else if (_brake.IsValid && _bus[_brake] > 0.5) t.Append("   BRAKES");

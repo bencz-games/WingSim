@@ -13,8 +13,9 @@ namespace WingSim.Aircraft.Performance;
 /// <param name="SlopePercent">Runway slope along the take-off direction, % (+ uphill).</param>
 /// <param name="Rwycc">Runway condition code: 6 dry, 5 wet, ≤ 4 contaminated.</param>
 /// <param name="Mass">Take-off mass, kg.</param>
+/// <param name="CgX">Take-off CG, body x (m); NaN = unknown (the trim is given for the reference CG).</param>
 public sealed record TakeoffInput(double RunwayAvailable, double PressureAltitudeFt, double OatC, double HeadwindKt, double SlopePercent,
-    int Rwycc, double Mass);
+    int Rwycc, double Mass, double CgX = double.NaN);
 
 /// <summary>Performance of one flap setting for the input.</summary>
 /// <param name="Flap">The flap setting.</param>
@@ -25,8 +26,9 @@ public sealed record TakeoffInput(double RunwayAvailable, double PressureAltitud
 /// <param name="V1">Decision speed, KIAS.</param>
 /// <param name="Vr">Rotation speed, KIAS.</param>
 /// <param name="V2">Take-off safety speed, KIAS.</param>
+/// <param name="StabTrim">Take-off stabilizer trim for the CG, cockpit units (NaN without trim data).</param>
 public sealed record TakeoffFlapResult(TakeoffFlapDefinition Flap, double Required, double ClimbGradient, double FieldLimitMass,
-    double ClimbLimitMass, double V1, double Vr, double V2)
+    double ClimbLimitMass, double V1, double Vr, double V2, double StabTrim = double.NaN)
 {
     /// <summary>Performance-limited mass: the lower of field and climb limits.</summary>
     public double LimitMass => Math.Min(FieldLimitMass, ClimbLimitMass);
@@ -58,6 +60,9 @@ public sealed class TakeoffResult
 
     /// <summary>Highest assumed temperature (°C) that still meets every limit with the selected flaps; null when no reduction is possible.</summary>
     public double? AssumedTemperatureC { get; init; }
+
+    /// <summary>The take-off CG in % of the mean aerodynamic chord (NaN when unknown).</summary>
+    public double CgPercentMac { get; init; } = double.NaN;
 }
 
 /// <summary>
@@ -144,6 +149,7 @@ public sealed class TakeoffPerformanceModel
             MaximumMass = Definition.MaximumMass > 0 ? Definition.MaximumMass : double.PositiveInfinity,
             Contaminated = input.Rwycc <= 4,
             AssumedTemperatureC = AssumedTemperature(selected.Flap, input),
+            CgPercentMac = Definition.Mac > 0 && !double.IsNaN(input.CgX) ? 100 * (Definition.Lemac - input.CgX) / Definition.Mac : double.NaN,
         };
     }
 
@@ -184,6 +190,19 @@ public sealed class TakeoffPerformanceModel
         return (v1, vr, v2);
     }
 
+    /// <summary>
+    /// Take-off stabilizer trim (cockpit units, clamped to 0–17) of a flap setting for a CG (body x, m; NaN = the
+    /// reference CG): the trim that holds the initial climb at V2 + 15 kt with take-off thrust. NaN without data.
+    /// </summary>
+    public double StabTrim(TakeoffFlapDefinition flap, double cgX)
+    {
+        ArgumentNullException.ThrowIfNull(flap);
+        if (flap.Trim is not { } trim)
+            return double.NaN;
+        double dx = double.IsNaN(cgX) ? 0 : cgX - Definition.TrimReferenceCg;
+        return Math.Clamp(trim + flap.TrimPerMetre * dx, 0, 17);
+    }
+
     private TakeoffFlapResult Evaluate(TakeoffFlapDefinition flap, TakeoffInput input, double thrust, double sigma)
     {
         double required = FieldLength(flap, input, input.Mass, thrust, sigma);
@@ -191,7 +210,7 @@ public sealed class TakeoffPerformanceModel
         double climbLimit = flap.ClimbA * thrust / ((Definition.MinimumSecondSegmentGradient + flap.ClimbB) * G);
         double fieldLimit = FieldLimit(flap, input, thrust, sigma);
         var (v1, vr, v2) = Speeds(flap, input.Mass);
-        return new TakeoffFlapResult(flap, required, gradient, fieldLimit, climbLimit, v1, vr, v2);
+        return new TakeoffFlapResult(flap, required, gradient, fieldLimit, climbLimit, v1, vr, v2, StabTrim(flap, input.CgX));
     }
 
     /// <summary>Largest mass whose field length fits the runway (bisection; the length grows with mass).</summary>

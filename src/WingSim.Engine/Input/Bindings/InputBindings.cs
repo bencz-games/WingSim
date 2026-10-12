@@ -82,6 +82,9 @@ public sealed class InputBindings
         K(InputAction.ParkingBrake, Key(Keys.OemPeriod, ctrl));
         K(InputAction.TrimNoseDown, Key(Keys.Home));
         K(InputAction.TrimNoseUp, Key(Keys.End));
+        K(InputAction.RudderTrimLeft, Key(Keys.Z, ctrl));
+        K(InputAction.RudderTrimRight, Key(Keys.X, ctrl));
+        K(InputAction.RudderTrimCentre, Key(Keys.C, ctrl));
 
         K(InputAction.LandingLights, Key(Keys.L));
         K(InputAction.AllExteriorLights, Key(Keys.L, shift));

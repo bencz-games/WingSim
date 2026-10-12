@@ -343,7 +343,9 @@ manifesto), assim como valores inválidos (`AircraftPackage.ValidateManifest`).
   "speedbrakeArm": true,           // (opcional) detent ARMED (lever = −1): os scripts levantam a alavanca no toque
   "trimUnit": "u",                 // rótulo ao lado de controls.stab_trim no HUD
   "trimRange": [0, 17],            // (extra, opcional) batentes do compensador nas teclas Home/End
-  "trimRate": 0.3                  // (extra, opcional) velocidade do compensador, unidades/s
+  "trimRate": 0.3,                 // (extra, opcional) velocidade do compensador, unidades/s
+  "rudderTrimRange": 16,           // (opcional) trim de leme ±16 unidades (controls.rudder_trim); Ctrl+Z/Ctrl+X, Ctrl+C centra
+  "rudderTrimRate": 2.0            // (opcional) unidades/s com a tecla segurada
 },
 "dimensions": {                    // dimensões publicadas, m (obrigatório para os testes de escala, seção 10)
   "span": 35.92, "length": 39.52, "height": 12.29,

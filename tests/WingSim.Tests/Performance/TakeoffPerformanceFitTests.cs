@@ -90,4 +90,46 @@ public sealed class TakeoffPerformanceFitTests(ITestOutputHelper output)
         double slope = sxy / sxx;
         return (slope, my - slope * mx);
     }
+
+    /// <summary>
+    /// The trim the TrimSolver needs to hold the initial climb at V2 + 15 kt with take-off thrust (climb angle iterated
+    /// until the thrust levers are fully forward), gear down, for a cargo-heavy (forward) or cabin-heavy (aft) load.
+    /// </summary>
+    internal static (double Trim, double Cg) SolverTakeoffTrim(TakeoffFlapDefinition flap, double cabin, double cargo)
+    {
+        var model = Model();
+        using var sim = new SimHarness();
+        sim["payload.cabin.kg"] = cabin;
+        sim["payload.cargo.kg"] = cargo;
+        foreach (var (k, v) in flap.State)
+            sim[k] = v;
+        sim.Aircraft.FlightModel.Mass.SyncFromBus();
+        var (_, _, v2) = model.Speeds(flap, sim.Aircraft.FlightModel.Mass.Properties.Mass);
+        double gamma = 8 * Math.PI / 180;
+        for (int i = 0; i < 4; i++)
+        {
+            var r = sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = 300 }, Math.PI / 2, TrimSpeed.Kcas(v2 + 15), gamma, gearDown: true);
+            Assert.True(r.Converged, r.ToString());
+            gamma += (1.0 - sim["controls.throttle.1"]) * 0.25;
+        }
+        return (sim["controls.stab_trim"], sim["mass.cg_x_m"]);
+    }
+
+    /// <summary>The package's take-off trim schedule reproduces the TrimSolver at a forward and an aft CG (±0.3 u).</summary>
+    [Theory]
+    [InlineData("5")]
+    [InlineData("25")]
+    public void TakeoffTrimMatchesTheTrimSolver(string flapName)
+    {
+        var model = Model();
+        var flap = model.Definition.Flaps.Single(f => f.Name == flapName);
+        foreach (var (cabin, cargo) in new[] { (0.0, 14500.0), (14500.0, 0.0), (12000.0, 2500.0) })
+        {
+            var (trim, cg) = SolverTakeoffTrim(flap, cabin, cargo);
+            double table = model.StabTrim(flap, cg);
+            double mac = 100 * (model.Definition.Lemac - cg) / model.Definition.Mac;
+            output.WriteLine($"flaps {flapName}, CG {cg:0.000} m ({mac:0.0} % MAC): solver {trim:0.00} u, package {table:0.00} u");
+            Assert.Equal(trim, table, 0.3);
+        }
+    }
 }

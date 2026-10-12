@@ -50,6 +50,10 @@ public sealed class FlightControls : AircraftScript
     private const double RudderFullAuthorityKtFlapsUp = 120, RudderFullAuthorityKtFlapsDown = 170;
     private const double RudderMinTravel = 4;
     private const double YawDamperGain = 0.8;           // deg rudder per deg/s yaw rate
+
+    // Rudder trim: the trim actuator repositions the feel/centring unit, so rudder AND pedals (hence the pedal
+    // nose-wheel steering) move with it; ≈ 1° of rudder per indicator unit, ±16 units [est].
+    private const double RudderTrimDegPerUnit = 1.0;
     private const double YawDamperAuthorityFlapsUp = 2, YawDamperAuthorityFlapsDown = 3;
     private const double YawDamperWashout = 3;          // s, lets steady turns through
 
@@ -58,7 +62,7 @@ public sealed class FlightControls : AircraftScript
     private static readonly double[] FlapSegmentTime = [8, 3, 4, 4, 3, 5, 3, 7];
     private const double SlatRate = 25.0;               // leading edge devices, %/s
 
-    private VarRef _pitch, _roll, _yaw, _flapLever, _speedbrake, _trim;
+    private VarRef _pitch, _roll, _yaw, _flapLever, _speedbrake, _trim, _rudderTrim, _pedals;
     private VarRef _ailL, _ailR, _elevL, _elevR, _rudder, _stab;
     private VarRef _ias, _yawRate, _yawDamperOn, _onGround;
     private VarRef _qbar, _columnFeel, _shaker, _column;
@@ -75,6 +79,8 @@ public sealed class FlightControls : AircraftScript
         _pitch = Context.GetVar("controls.pitch");
         _roll = Context.GetVar("controls.roll");
         _yaw = Context.GetVar("controls.yaw");
+        _rudderTrim = Context.GetVar("controls.rudder_trim");
+        _pedals = Context.GetVar("controls.pedals.pos");
         _flapLever = Context.GetVar("controls.flaps.lever");
         _speedbrake = Context.GetVar("controls.speedbrake.lever");
         _trim = Context.GetVar("controls.stab_trim");
@@ -149,7 +155,11 @@ public sealed class FlightControls : AircraftScript
             ? Math.Clamp(-YawDamperGain * (r - _yawRateWashout), -ydAuthority, ydAuthority)
             : 0;
         // The yaw damper acts in series with the pedals, but the surface never exceeds the limiter travel.
-        Drive(_rudder, Math.Clamp(Math.Clamp(_yaw.Value, -1, 1) * travel + yawDamper, -travel, travel), RudderRate, dt);
+        // The trim moves the pedals' neutral: pedal position = pilot's pedal input + trim (as a fraction of the
+        // low-speed rudder travel), which also steers the nose wheel through the pedal linkage.
+        double pedals = Math.Clamp(Math.Clamp(_yaw.Value, -1, 1) + _rudderTrim.Value * RudderTrimDegPerUnit / RudderTravel, -1, 1);
+        _pedals.Value = pedals;
+        Drive(_rudder, Math.Clamp(pedals * travel + yawDamper, -travel, travel), RudderRate, dt);
 
         // Stabilizer trim (the trim wheel position is controls.stab_trim, in units).
         double stabTarget = StabAtZeroUnits - Math.Clamp(_trim.Value, 0, 17) * StabDegPerUnit;

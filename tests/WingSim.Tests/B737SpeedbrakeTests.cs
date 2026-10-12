@@ -203,4 +203,24 @@ public sealed class B737SpeedbrakeTests(ITestOutputHelper output)
         Assert.Equal(3, sim["warnings.takeoff_config_reason"]);
         Assert.Equal(0, sim["surfaces.spoiler.L2.deg"]); // armed = stowed
     }
+
+    /// <summary>With the take-off trim entered (CG known), the green band is ±1 u around it: 5.5 u against 3.6 u sounds the horn.</summary>
+    [Fact]
+    public void GreenBandFollowsTheComputedTakeoffTrim()
+    {
+        using var sim = new SimHarness();
+        sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        sim["controls.flaps.lever"] = 3;
+        sim["controls.parking_brake"] = 1;
+        sim.Run(20);
+        sim["controls.parking_brake"] = 0;
+        sim["fmc.takeoff.stab_trim"] = 3.6;
+        sim["controls.stab_trim"] = 5.5;
+        sim["controls.throttle.1"] = sim["controls.throttle.2"] = 0.7;
+        sim.Run(0.2);
+        Assert.Equal(2, sim["warnings.takeoff_config_reason"]);
+        sim["controls.stab_trim"] = 3.75;
+        sim.Run(0.2);
+        Assert.Equal(0, sim["warnings.takeoff_config_reason"]);
+    }
 }

@@ -189,6 +189,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 {
                     Console.WriteLine(trace.Line(i * _clock.Step));
                     Console.WriteLine(trace.Breakdown());
+                    Console.WriteLine(trace.Gear());
                 }
                 _aircraft!.Step(_clock.Step);
             }

@@ -148,7 +148,17 @@ public sealed class LandingGearComponent : FlightComponent
     private readonly Vec3d _contact;
     private readonly double[] _wheelY;
     private readonly Wheel[] _wheels;
-    private readonly double _tyreDamping, _hydroplaningSpeed;
+    private readonly double _hydroplaningSpeed, _tyreDamping;
+    private double _carriedDamping;
+
+    /// <summary>
+    /// Tyre deflection over which the airframe-carrying share of the tyre damping builds up, m (Hunt–Crossley:
+    /// hysteretic damping grows with the deflection, so first contact has no viscous spike).
+    /// </summary>
+    private const double CarriedDampingDeflection = 0.02;
+
+    /// <summary>Strut stroke over which a topped-out (rigid) strut blends back to a free one, m.</summary>
+    private const double TopOutBlend = 0.01;
 
     private VariableBus _bus = null!;
     private VarHandle _position, _brake, _parking, _autobrake, _antiSkidOn, _tiller, _pedals, _rwycc, _depth;
@@ -208,7 +218,8 @@ public sealed class LandingGearComponent : FlightComponent
         _pedalSchedule = Schedule(def.PedalSchedule, def.Name, "pedalSchedule");
         _wheelY = def.Wheels.Count == 0 ? [0.0] : def.Wheels.Select(w => w.Y).ToArray();
         _wheels = new Wheel[_wheelY.Length];
-        // Wheel-hop damping: ζ of critical for one tyre against its share of the unsprung mass.
+        // Wheel-hop damping: ζ of critical for one tyre against its share of the unsprung mass (PreStep adds the
+        // airframe's effective mass while the strut is topped out).
         _tyreDamping = 2 * _tyre.VerticalDampingRatio * Math.Sqrt(_tyre.VerticalStiffness * def.UnsprungMass / _wheelY.Length);
         _hydroplaningSpeed = TyreModel.HydroplaningSpeed(_tyre.PressurePsi);
         for (int i = 0; i < _wheels.Length; i++)
@@ -358,6 +369,24 @@ public sealed class LandingGearComponent : FlightComponent
         var omega = Wgs84.EarthRotationEcef;
         var gEff = Wgs84.GravitationEcef(pos) - Vec3d.Cross(omega, Vec3d.Cross(omega, pos));
         double gravityNormal = -Vec3d.Dot(gEff, legNormal);
+
+        // Tyre damping. Rubber hysteresis is a loss factor (η ≈ 0.1: equivalent ζ = η/2 at whatever mode the tyre
+        // springs), not a fixed viscous coefficient. With a working strut the tyre's own mode is the wheel hop on the
+        // unsprung mass; with the strut topped out (the nose gear at take-off thrust: thrust line below the CG, nose
+        // load below the extension pre-load) the leg is a rigid link and the tyres carry the airframe's effective
+        // mass at the contact, m_eff = 1/(1/m + (r×n)·I⁻¹·(r×n)) — ≈ 12 t at the 737 nose wheel. A viscous
+        // coefficient sized for the 90 kg wheel left that pitch-heave mode at ζ ≈ 0.01, and the nose bounced off
+        // the runway on millimetre roughness.
+        double topped = 1 - MathUtil.SmoothStep(0, TopOutBlend, _s);
+        double carried = 0;
+        if (topped > 0)
+        {
+            var rxn = Vec3d.Cross(_contact - env.Cg, state.BodyToEcef.InverseRotate(legNormal));
+            carried = topped / (1 / env.Mass + Vec3d.Dot(rxn, env.InverseInertia * rxn));
+        }
+        // Extra damping of the tyres carrying the airframe (on top of the wheel-hop value).
+        _carriedDamping = 2 * _tyre.VerticalDampingRatio * Math.Sqrt(_tyre.VerticalStiffness * (_def.UnsprungMass + carried) / _wheels.Length)
+                          - _tyreDamping;
 
         // ---- Vertical: unsprung mass between strut and tyres, implicit sub-steps ----
         double sDotStart = _sDot;
@@ -595,9 +624,10 @@ public sealed class LandingGearComponent : FlightComponent
                 double deflection = w.Penetration + w.Closing * tau - sPred;
                 if (deflection <= 0)
                     continue;
-                double ft = TyreVerticalForce(deflection, w.Closing - sDot, kt, ct, w.Brake.FuseMelted, out double k);
+                double ctw = ct + _carriedDamping * MathUtil.SmoothStep(0, CarriedDampingDeflection, deflection);
+                double ft = TyreVerticalForce(deflection, w.Closing - sDot, kt, ctw, w.Brake.FuseMelted, out double k);
                 numerator += ft;
-                denominator += k * h + ct;
+                denominator += k * h + ctw;
             }
             sDot += numerator / denominator;
             s += h * sDot;
@@ -614,7 +644,8 @@ public sealed class LandingGearComponent : FlightComponent
                 ref var w = ref _wheels[i];
                 double deflection = w.Penetration + w.Closing * tau - s;
                 if (deflection > 0)
-                    w.Load += TyreVerticalForce(deflection, w.Closing - sDot, kt, ct, w.Brake.FuseMelted, out _) / Substeps;
+                    w.Load += TyreVerticalForce(deflection, w.Closing - sDot, kt,
+                        ct + _carriedDamping * MathUtil.SmoothStep(0, CarriedDampingDeflection, deflection), w.Brake.FuseMelted, out _) / Substeps;
             }
         }
         _s = s;

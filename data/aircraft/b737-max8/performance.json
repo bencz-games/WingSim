@@ -6,6 +6,11 @@
 // with the Boeing D6-38A004 airport-planning charts (median +3 %). Re-fitted and checked by
 // TakeoffPerformanceFitTests (every harness point within ±5 %; flaps 10 from two points only).
 // Speeds: VSR at MTOW from docs/research/02 §3.7 (∝ √W), V2 = 1.13 VSR, VR = V2 − 5…8 kt, VMCG/VMCA [est].
+// Take-off stabilizer trim: the trim that holds the initial climb at V2 + 15 kt with take-off thrust, gear down, flown
+// by the TrimSolver at a forward and an aft CG (cargo-heavy / cabin-heavy, 66.8 t): units at the reference CG and the
+// change per metre of CG travel (≈ 6 u/m ≈ 2.4 u per 10 % MAC, the slope of the 737 FCOM take-off trim tables).
+// Checked by TakeoffPerformanceFitTests.TakeoffTrimMatchesTheTrimSolver. MAC and LEMAC: area-weighted from the
+// model planform (glove included) [est].
 {
   "source": "WingSim FAR 25 take-off harness, fitted 2026-10-12",
   "takeoff": {
@@ -22,20 +27,22 @@
     "downhillPerPercent": 0.044,    // −1 % ×0.956
     "wetFactor": 1.15,              // [est] wet-runway field length (reduced screen height, wet accelerate-stop)
     "maxThrustReduction": 0.25,     // AC 25-13
+    "lemac": -17.45, "mac": 4.67,   // m, body x of the leading edge of the MAC and its length
+    "trimReferenceCg": -18.444,     // body x of the CG the trim units below are for
     "flaps": [
-      { "name": "1",  "vsr": 160,   "fieldLengthK": 2685.4, "fieldLengthC": 141.3, "climbA": 0.4124, "climbB": 0.0789, "v1BelowVr": 3,
+      { "name": "1",  "vsr": 160,   "fieldLengthK": 2685.4, "fieldLengthC": 141.3, "climbA": 0.4124, "climbB": 0.0789, "v1BelowVr": 3, "trim": 6.92, "trimPerMetre": 5.25,
         "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 1, "surfaces.flap.R.deg": 1, "surfaces.slat.L.pct": 50, "surfaces.slat.R.pct": 50,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "5",  "vsr": 144,   "fieldLengthK": 2181.6, "fieldLengthC": 111.6, "climbA": 0.4355, "climbB": 0.0964, "v1BelowVr": 2,
+      { "name": "5",  "vsr": 144,   "fieldLengthK": 2181.6, "fieldLengthC": 111.6, "climbA": 0.4355, "climbB": 0.0964, "v1BelowVr": 2, "trim": 4.40, "trimPerMetre": 6.21,
         "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 5, "surfaces.flap.R.deg": 5, "surfaces.slat.L.pct": 50, "surfaces.slat.R.pct": 50,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "10", "vsr": 142.5, "fieldLengthK": 2125.0, "fieldLengthC": 95.5, "climbA": 0.4473, "climbB": 0.1054, "v1BelowVr": 2,
+      { "name": "10", "vsr": 142.5, "fieldLengthK": 2125.0, "fieldLengthC": 95.5, "climbA": 0.4473, "climbB": 0.1054, "v1BelowVr": 2, "trim": 3.41, "trimPerMetre": 6.27,
         "state": { "controls.flaps.lever": 4, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "15", "vsr": 141,   "fieldLengthK": 2150.9, "fieldLengthC": 52.5, "climbA": 0.4473, "climbB": 0.1072, "v1BelowVr": 2,
+      { "name": "15", "vsr": 141,   "fieldLengthK": 2150.9, "fieldLengthC": 52.5, "climbA": 0.4473, "climbB": 0.1072, "v1BelowVr": 2, "trim": 2.60, "trimPerMetre": 6.34,
         "state": { "controls.flaps.lever": 5, "surfaces.flap.L.deg": 15, "surfaces.flap.R.deg": 15, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "25", "vsr": 135,   "fieldLengthK": 2001.1, "fieldLengthC": 44.1, "climbA": 0.4628, "climbB": 0.1208, "v1BelowVr": 2,
+      { "name": "25", "vsr": 135,   "fieldLengthK": 2001.1, "fieldLengthC": 44.1, "climbA": 0.4628, "climbB": 0.1208, "v1BelowVr": 2, "trim": 1.76, "trimPerMetre": 6.81,
         "state": { "controls.flaps.lever": 6, "surfaces.flap.L.deg": 25, "surfaces.flap.R.deg": 25, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } }
     ]

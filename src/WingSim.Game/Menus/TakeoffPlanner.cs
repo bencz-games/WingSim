@@ -26,14 +26,14 @@ public sealed class TakeoffPlanner
         ArgumentNullException.ThrowIfNull(setup);
         if (entry?.Takeoff is not { } model || setup.Runway is not { } runway)
             return null;
-        var (gross, _, _, _) = entry.Loading(setup.FuelFraction, setup.Payload);
+        var (gross, _, cgX, _) = entry.Loading(setup.FuelFraction, setup.Payload);
         var w = setup.Weather;
-        var key = new Key(entry.Id, setup.Airport.Ident, runway.Designator, runway.Length, runway.Threshold.Height, Math.Round(gross), w.SurfaceTemperatureC, w.QnhHpa, w.SurfaceWind.FromDirectionDeg, w.SurfaceWind.SpeedKt,
+        var key = new Key(entry.Id, setup.Airport.Ident, runway.Designator, runway.Length, runway.Threshold.Height, Math.Round(gross), Math.Round(cgX, 3), w.SurfaceTemperatureC, w.QnhHpa, w.SurfaceWind.FromDirectionDeg, w.SurfaceWind.SpeedKt,
             w.RunwayCondition.Contaminant, w.RunwayCondition.DepthMm, setup.TakeoffFlaps);
         if (_result is not null && key == _key)
             return _result;
         _key = key;
-        _result = model.Compute(Input(setup, runway, gross), setup.TakeoffFlaps);
+        _result = model.Compute(Input(setup, runway, gross) with { CgX = cgX }, setup.TakeoffFlaps);
         return _result;
     }
 
@@ -57,6 +57,6 @@ public sealed class TakeoffPlanner
 
     // Plain fields only: comparing a RunwayEndInfo record compares its GeodeticPosition through the default
     // comparer, which boxes (64 B per menu frame).
-    private readonly record struct Key(string Aircraft, string Airport, string Runway, double Length, double Elevation, double Gross, double Oat, double Qnh, double WindFrom,
+    private readonly record struct Key(string Aircraft, string Airport, string Runway, double Length, double Elevation, double Gross, double Cg, double Oat, double Qnh, double WindFrom,
         double WindKt, RunwayContaminant Contaminant, double Depth, string? Flaps);
 }
