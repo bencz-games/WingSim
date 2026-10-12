@@ -48,6 +48,7 @@ public static partial class Program
                 "layers-preview" => LayersPreview(options),
                 "city" => City(options),
                 "city-info" => CityInfo(options),
+                "city-check" => CityCheck(options),
                 "osm-points" => OsmPoints(options),
                 "osm-find" => OsmFind(options),
                 _ => throw new ArgumentException($"Unknown command '{args[0]}'."),
@@ -80,6 +81,7 @@ public static partial class Program
               layers-preview --region S,W,N,E --level L --out FILE.png [--layer imagery|class|water|lights|streets]
               city    --region S,W,N,E --pbf EXTRACT.osm.pbf [--pbf ...] [--no-infill] [--landmarks FILE]   3D buildings and bridges (OSM, ODbL)
               city-info --region S,W,N,E                    counts and sizes of the baked city tiles
+              city-check --airports SBGR,SBRJ               no city building on an airport's pavement, aerodrome or service roads
               osm-points --region S,W,N,E --pbf EXTRACT.osm.pbf --out FILE.csv   peaks, statues, towers (CSV)
               osm-find --pbf EXTRACT.osm.pbf --name TEXT     nodes, ways and relations whose name contains TEXT, with tags
 
@@ -374,6 +376,7 @@ public static partial class Program
                     case "--pbf": o.Pbf.Add(Next(args)); break;
                     case "--no-infill": o.Infill = false; break;
                     case "--name": o.Name = Next(args); break;
+                    case "--airports": o.Name = Next(args); break;
                     case "--landmarks": o.Landmarks = Next(args); break;
                     case "--dates":
                     {

@@ -42,7 +42,8 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     float4 p6 = TerrainParam(6.0);   // magnification fade (start, end) near the camera and on aerodrome grass, low-tint mip width
     float4 p7 = TerrainParam(7.0);   // Rec.709 luminance weights, dryness offset
     float3 imageryLow = SrgbToLinearFast(tex2Dgrad(ImagerySampler, uvImagery, float2(p6.w, 0.0), float2(0.0, p6.w)).rgb);
-    float4 surface = tex2D(SurfaceSampler, ClampToTexture(uvS, fS, 512.0));
+    float surfaceTexels = i.Frame.y;   // 512, or 1024 at level 11 (SurfaceTile.SizeFor)
+    float4 surface = tex2D(SurfaceSampler, ClampToTexture(uvS, fS, surfaceTexels));
     // Pattern gradients from the view geometry, not ddx/ddy: in this long shader the compiler rematerialises
     // derivative instructions inside the branches, where they come back garbage (see GroundCommon.fxh) and the
     // explicit-gradient reads fell to their coarsest mip. Footprint along east and south, in pattern units
@@ -64,12 +65,13 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     // Land class of the four nearest texels of the surface layer; their materials blend bilinearly (a class
     // read at one texel would step the roughness and detail at every 19 m class boundary).
     float hasSurface = i.Info.y < 5000.0 ? 1.0 : 0.0;
-    float2 st = saturate(uvS) * 512.0 - 0.5;
+    float2 st = saturate(uvS) * surfaceTexels - 0.5;
     float2 sf = frac(st);
-    float2 s0 = (floor(st) + 0.5) / 512.0;
+    float texelUv = 1.0 / surfaceTexels;
+    float2 s0 = (floor(st) + 0.5) * texelUv;
     // G = class · 20, + 10 on sea texels (SurfaceTile.EncodeClass): the class is G / 20 rounded down, the sea its half step.
-    float4 classCodes = float4(tex2Dlod(SurfaceSampler, float4(s0, 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + float2(1.0 / 512.0, 0), 0, 0)).g,
-                               tex2Dlod(SurfaceSampler, float4(s0 + float2(0, 1.0 / 512.0), 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + 1.0 / 512.0, 0, 0)).g) * 12.75;
+    float4 classCodes = float4(tex2Dlod(SurfaceSampler, float4(s0, 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + float2(texelUv, 0), 0, 0)).g,
+                               tex2Dlod(SurfaceSampler, float4(s0 + float2(0, texelUv), 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + texelUv, 0, 0)).g) * 12.75;
     float4 classes = floor(classCodes + 0.02);
     float4 bw = float4((1.0 - sf.x) * (1.0 - sf.y), sf.x * (1.0 - sf.y), (1.0 - sf.x) * sf.y, sf.x * sf.y);
     float4 m00 = TerrainParam(8.0 + classes.x), m10 = TerrainParam(8.0 + classes.y), m01 = TerrainParam(8.0 + classes.z), m11 = TerrainParam(8.0 + classes.w);
@@ -228,8 +230,8 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
         {
             float octave = max(log2(m.PixelSize * 2.5 / lampSodium.w), 0.0);
             float cellA = lampSodium.w * exp2(floor(octave));
-            float3 pointsA = LampPoints(i.World.xy, uvS, i.Info.y, p3.w, m.PixelSize, cellA, ledShare, sodium, led, lampPool.z, lampPool.w);
-            float3 pointsB = LampPoints(i.World.xy, uvS, i.Info.y, p3.w, m.PixelSize, cellA * 2.0, ledShare, sodium, led, lampPool.z, lampPool.w);
+            float3 pointsA = LampPoints(i.World.xy, uvS, surfaceTexels, i.Info.y, p3.w, m.PixelSize, cellA, ledShare, sodium, led, lampPool.z, lampPool.w);
+            float3 pointsB = LampPoints(i.World.xy, uvS, surfaceTexels, i.Info.y, p3.w, m.PixelSize, cellA * 2.0, ledShare, sodium, led, lampPool.z, lampPool.w);
             emitted = lerp(emitted, lerp(pointsA, pointsB, frac(octave)), mid);
         }
         emitted = lerp(emitted, viirs * lerp(sodium, led, ledShare), far);

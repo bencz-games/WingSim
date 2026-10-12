@@ -33,11 +33,13 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         public long LastUsed;
         public float TexelMetres;
         public float Flags;     // surface: 1 has water, 2 has lights
+        public int Size;        // texels per side
     }
 
     private sealed class Prepared
     {
         public TileId Id;
+        public int Size;
         public Kind Kind;
         public byte[][] Levels = [];
         public float Flags;
@@ -59,7 +61,8 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     private readonly System.Collections.Concurrent.ConcurrentQueue<Prepared> _prepared = new();
     private readonly System.Collections.Concurrent.ConcurrentQueue<(TileId, Kind)> _missing = new();
     private readonly Queue<Prepared> _uploads = new();
-    private readonly Stack<Texture2D>[] _free = [new(), new()];
+    // Textures to reuse: imagery, 512² surface, 1024² surface (level 11, SurfaceTile.FineSize).
+    private readonly Stack<Texture2D>[] _free = [new(), new(), new()];
     private readonly Stack<Entry> _freeEntries = new();
     private readonly List<(TileId Id, long LastUsed)> _evictScratch = [];
     private readonly object _jobLock = new();
@@ -147,7 +150,16 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     public double Time { get; set; }
 
     /// <summary>GPU bytes resident (approximate).</summary>
-    public long GpuBytes => _resident[0].Count * (long)(_dxt ? 699_064 : 5_592_404) + _resident[1].Count * 1_398_100L;
+    public long GpuBytes
+    {
+        get
+        {
+            long bytes = _resident[0].Count * (long)(_dxt ? 699_064 : 5_592_404);
+            foreach (var entry in _resident[1].Values)
+                bytes += entry.Size * (long)entry.Size * 16 / 3;   // RGBA8 with mips
+            return bytes;
+        }
+    }
 
     public void BeginFrame(RenderContext context, Span<Vector4> parameters)
     {
@@ -214,14 +226,14 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         {
             (s, u, v) = TerrainLayers.UvToAncestor(tile, surfaceId);
             _parameters[1]?.SetValue(surface.Texture);
-            _parameters[3]?.SetValue(new Vector4(s, u, v, 1));
+            _parameters[3]?.SetValue(new Vector4(s, u, v, surface.Size));   // w: texels per side (512, 1024 at level 11)
             flags = surface.Flags;
             surfaceTexel = surface.TexelMetres;
         }
         else
         {
             _parameters[1]?.SetValue(_dryLand);
-            _parameters[3]?.SetValue(new Vector4(1, 0, 0, 0));
+            _parameters[3]?.SetValue(new Vector4(1, 0, 0, SurfaceTile.DefaultSize));
         }
         // Texel sizes for anti-aliasing (shoreline, detail fade); flags: has water, has lights.
         _parameters[7]?.SetValue(new Vector4(imagery.TexelMetres, surfaceTexel, (flags % 2) >= 1 ? 1 : 0, flags >= 2 ? 1 : 0));
@@ -278,9 +290,10 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     private void Upload(Prepared p)
     {
         var resident = _resident[(int)p.Kind];
-        int size = p.Kind == Kind.Imagery ? TerrainLayers.ImagerySize : SurfaceTile.Size;
+        int size = p.Kind == Kind.Imagery ? TerrainLayers.ImagerySize : p.Size;
         var format = p.Kind == Kind.Surface ? SurfaceFormat.Color : _dxt ? SurfaceFormat.Dxt1 : SurfaceFormat.Color;
-        var texture = _free[(int)p.Kind].Count > 0 ? _free[(int)p.Kind].Pop() : new Texture2D(_device, size, size, true, format);
+        var pool = _free[Pool(p.Kind, size)];
+        var texture = pool.Count > 0 ? pool.Pop() : new Texture2D(_device, size, size, true, format);
         int levels = Math.Min(texture.LevelCount, p.Levels.Length);
         for (int l = 0; l < levels; l++)
         {
@@ -294,15 +307,18 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         }
         else if (entry.Texture is { } old)
         {
-            _free[(int)p.Kind].Push(old);
+            _free[Pool(p.Kind, old.Width)].Push(old);
         }
         entry.Texture = texture;
         entry.LastUsed = _frame;
         entry.TexelMetres = (float)(p.Id.Span / size * TileId.MetresPerDegree);
+        entry.Size = size;
         entry.Flags = p.Flags;
         lock (_jobLock)
             _queued[(int)p.Kind].Remove(p.Id);
     }
+
+    private static int Pool(Kind kind, int size) => kind == Kind.Imagery ? 0 : size == SurfaceTile.FineSize ? 2 : 1;
 
     private void Evict(Kind kind, int cap)
     {
@@ -322,7 +338,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
             var id = _evictScratch[k].Id;
             var entry = resident[id];
             if (entry.Texture is { } texture)
-                _free[(int)kind].Push(texture);
+                _free[Pool(kind, texture.Width)].Push(texture);
             entry.Texture = null;
             resident.Remove(id);
             _freeEntries.Push(entry);
@@ -389,10 +405,10 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         if (!File.Exists(path))
             return null;
         var tile = SurfaceTileCodec.Decode(File.ReadAllBytes(path));
-        int levels = TextureCompression.MipCount(SurfaceTile.Size);
+        int levels = TextureCompression.MipCount(tile.Size);
         var output = new byte[levels][];
         var rgba = tile.Rgba;
-        int size = SurfaceTile.Size;
+        int size = tile.Size;
         for (int l = 0; l < levels; l++)
         {
             output[l] = rgba;
@@ -402,7 +418,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
                 size /= 2;
             }
         }
-        return new Prepared { Id = id, Kind = Kind.Surface, Levels = output, Flags = (tile.HasWater ? 1 : 0) + (tile.HasLights ? 2 : 0) };
+        return new Prepared { Id = id, Kind = Kind.Surface, Levels = output, Size = tile.Size, Flags = (tile.HasWater ? 1 : 0) + (tile.HasLights ? 2 : 0) };
     }
 
     /// <summary>

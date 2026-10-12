@@ -18,7 +18,7 @@
 #define LAYER_SAMPLER(name) texture name##Texture; sampler name##Sampler = sampler_state { Texture = <name##Texture>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 4; AddressU = Wrap; AddressV = Wrap; };
 
 LAYER_SAMPLER(Imagery)       // 1024², BC1, sRGB-encoded linear albedo (Sentinel-2 L2A)
-LAYER_SAMPLER(Surface)       // 512² RGBA8: water distance, class × 20 + sea, streets, night lights (SurfaceTile.cs)
+LAYER_SAMPLER(Surface)       // 512² (1024² at level 11) RGBA8: water distance, class × 20 + sea, streets, night lights (SurfaceTile.cs)
 LAYER_SAMPLER(DetailGrass)   // packed photo detail (DetailTextures.cs): normal xy, AO, luminance ratio / 2
 LAYER_SAMPLER(DetailSoil)
 LAYER_SAMPLER(Wave)          // 128² half, synthesised on the GPU: slopes of cascade A (rg, 409.6 m) and B (ba, 78.8 m), rotated frames
@@ -115,8 +115,9 @@ WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float time, flo
 // one pixel that holds it. The mean over many cells is the measured radiance, but concentrated into points bright
 // enough to keep their colour (the eye loses colour below ~0.1 cd/m², PostFinal's Mesopic). Returns radiance in
 // the light channel's units (nW cm⁻² sr⁻¹) times the lamp colour.
-// world: pattern coordinates (Mercator m); secLat: Mercator m per ground m; texelMetres: surface texel (m).
-float3 LampPoints(float2 world, float2 uvSurface, float texelMetres, float secLat, float pixel, float cellGround,
+// world: pattern coordinates (Mercator m); secLat: Mercator m per ground m; surfaceTexels: texels per side of the
+// surface texture; texelMetres: its texel (m).
+float3 LampPoints(float2 world, float2 uvSurface, float surfaceTexels, float texelMetres, float secLat, float pixel, float cellGround,
                   float ledShare, float3 sodium, float3 led, float poolRadius, float poolArea)
 {
     float cellMerc = cellGround * secLat;
@@ -125,7 +126,7 @@ float3 LampPoints(float2 world, float2 uvSurface, float texelMetres, float secLa
     float2 lamp = (cell + 0.25 + 0.5 * h.xy) * cellMerc;
     // Clamped to the texture: the samplers wrap (LAYER_SAMPLER), and a lamp past the edge of a tile's own texture
     // read the opposite edge; the edge texel is the nearest data there is (an ancestor texture covers it anyway).
-    float2 lampUv = ClampToTexture(uvSurface + (lamp - world) / (secLat * 512.0 * texelMetres), float2(0.0, 0.0), 512.0);
+    float2 lampUv = ClampToTexture(uvSurface + (lamp - world) / (secLat * surfaceTexels * texelMetres), float2(0.0, 0.0), surfaceTexels);
     float4 at = tex2Dgrad(SurfaceSampler, lampUv, float2(0.0, 0.0), float2(0.0, 0.0));
     float code = at.b * 255.0;
     float lampMean = (exp2(at.a * 10.625) - 1.0) * (code > 254.5 ? 1.0 : saturate(0.5 - (code - 128.0) / 16.0));

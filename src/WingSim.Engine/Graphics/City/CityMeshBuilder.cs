@@ -163,10 +163,10 @@ public static class CityMeshBuilder
         for (int b = 0; b < tile.Buildings.Length; b++)
         {
             ref readonly var building = ref tile.Buildings[b];
-            if (exclusion is not null && (building.Flags & BuildingTraits.Synthetic) == 0)
+            if (exclusion is not null)
             {
                 var (bs, bw, bn, be) = tile.Bounds[b];
-                if (exclusion.Excludes(0.5 * (bs + bn), 0.5 * (bw + be)))
+                if (exclusion.Excludes(bs, bw, bn, be))
                     continue;
             }
             if (!Place(tile, building, ground, ctx, out var p))

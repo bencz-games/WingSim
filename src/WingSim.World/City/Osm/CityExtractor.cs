@@ -20,6 +20,28 @@ public sealed class OsmLineFeature
     public required (double Lat, double Lon)[] Points { get; init; }
 }
 
+/// <summary>What an OSM area means for the city layer.</summary>
+public enum OsmAreaKind : byte
+{
+    /// <summary><c>aeroway=aerodrome</c>: the airport's buildings are W3's, and nothing is invented inside.</summary>
+    Aerodrome,
+    /// <summary>Aprons, runway and taxiway areas, helipads.</summary>
+    Aeroway,
+    /// <summary><c>amenity=parking</c>.</summary>
+    Parking,
+    /// <summary>Land use or cover that is not residential, commercial, industrial or retail (parks, farmland, forest,
+    /// railway land, cemeteries, military, schools, hospitals…): no procedural infill.</summary>
+    NotBuiltUp,
+}
+
+/// <summary>An area from OSM: rings of (latitude, longitude) degrees, outer first then holes.</summary>
+public sealed class OsmAreaFeature
+{
+    public long Id { get; init; }
+    public OsmAreaKind Kind { get; init; }
+    public required List<(double Lat, double Lon)[]> Rings { get; init; }
+}
+
 /// <summary>A tagged node of interest (peaks, statues, towers).</summary>
 public sealed record OsmPointFeature(long Id, double Lat, double Lon, Dictionary<string, string> Tags);
 
@@ -30,6 +52,12 @@ public sealed class OsmCityExtract
     public List<OsmLineFeature> Roads { get; } = [];
     public List<OsmLineFeature> Railways { get; } = [];
     public List<OsmPointFeature> Points { get; } = [];
+
+    /// <summary>Areas that constrain the city: aerodromes, aprons, parking, land that is not built up.</summary>
+    public List<OsmAreaFeature> Areas { get; } = [];
+
+    /// <summary>Runway and taxiway centre lines (<c>aeroway=runway|taxiway</c> ways that are not areas).</summary>
+    public List<OsmLineFeature> Aeroways { get; } = [];
 }
 
 /// <summary>
@@ -56,6 +84,7 @@ public static class CityExtractor
 
         // Pass 1: relations.
         var relations = new ConcurrentBag<(long Id, Dictionary<string, string> Tags, List<(long Way, bool Inner)> Members, bool Part)>();
+        var areaRelations = new ConcurrentBag<(long Id, OsmAreaKind Kind, List<(long Way, bool Inner)> Members)>();
         OsmPbfReader.ForEachBlock(path, blobs, (_, block) =>
         {
             foreach (var r in block.Relations)
@@ -65,7 +94,9 @@ public static class CityExtractor
                     continue;
                 string? building = block.Tag(r.Keys, r.Values, "building");
                 string? part = block.Tag(r.Keys, r.Values, "building:part");
-                if ((building is null or "no") && (part is null or "no"))
+                bool isBuilding = !(building is null or "no") || !(part is null or "no");
+                var area = AreaKind(k => block.Tag(r.Keys, r.Values, k));
+                if (!isBuilding && area is null)
                     continue;
                 var members = new List<(long, bool)>();
                 for (int i = 0; i < r.MemberIds.Length; i++)
@@ -73,10 +104,13 @@ public static class CityExtractor
                     if (r.MemberTypes[i] == PbfMemberType.Way)
                         members.Add((r.MemberIds[i], block.Strings[r.MemberRoles[i]] == "inner"));
                 }
-                relations.Add((r.Id, block.Tags(r.Keys, r.Values), members, building is null or "no"));
+                if (isBuilding)
+                    relations.Add((r.Id, block.Tags(r.Keys, r.Values), members, building is null or "no"));
+                else
+                    areaRelations.Add((r.Id, area!.Value, members));
             }
         }, threads);
-        var neededWays = new HashSet<long>(relations.SelectMany(r => r.Members.Select(m => m.Way)));
+        var neededWays = new HashSet<long>(relations.SelectMany(r => r.Members.Select(m => m.Way)).Concat(areaRelations.SelectMany(r => r.Members.Select(m => m.Way))));
         log?.Invoke($"  {relations.Count} building multipolygons ({neededWays.Count} member ways)");
 
         // Pass 2: nodes inside the box (with a margin so edge buildings are complete).
@@ -148,6 +182,8 @@ public static class CityExtractor
         var roads = new ConcurrentBag<OsmLineFeature>();
         var rails = new ConcurrentBag<OsmLineFeature>();
         var members = new ConcurrentDictionary<long, long[]>();
+        var areas = new ConcurrentBag<OsmAreaFeature>();
+        var aeroways = new ConcurrentBag<OsmLineFeature>();
         OsmPbfReader.ForEachBlock(path, blobs, (_, block) =>
         {
             foreach (var way in block.Ways)
@@ -162,6 +198,16 @@ public static class CityExtractor
                 bool isRail = railway is not null && RailValues.Contains(railway);
                 if (needed)
                     members[way.Id] = way.Refs;
+                bool closed = way.Refs.Length >= 4 && way.Refs[0] == way.Refs[^1];
+                var area = isBuilding ? null : AreaKind(k => block.Tag(way.Keys, way.Values, k));
+                string? aeroway = block.Tag(way.Keys, way.Values, "aeroway");
+                bool aerowayLine = aeroway is "runway" or "taxiway" && (!closed || block.Tag(way.Keys, way.Values, "area") != "yes");
+                if (aerowayLine)
+                    area = null;
+                if (area is not null && closed && Resolve(way.Refs, out var areaRing))
+                    areas.Add(new OsmAreaFeature { Id = way.Id, Kind = area.Value, Rings = [areaRing] });
+                if (aerowayLine && Resolve(way.Refs, out var aerowayLinePoints))
+                    aeroways.Add(new OsmLineFeature { Id = way.Id, Tags = block.Tags(way.Keys, way.Values), Points = aerowayLinePoints });
                 if (!isBuilding && !isRoad && !isRail)
                     continue;
                 if (!Resolve(way.Refs, out var coords) || coords.Length < 2)
@@ -212,11 +258,32 @@ public static class CityExtractor
             }
             assembled++;
         }
+        foreach (var (id, kind, list) in areaRelations)
+        {
+            var outer = Rings(list.Where(m => !m.Inner).Select(m => members.GetValueOrDefault(m.Way)));
+            var inner = Rings(list.Where(m => m.Inner).Select(m => members.GetValueOrDefault(m.Way)));
+            if (outer is null)
+                continue;
+            var holes = new List<(double Lat, double Lon)[]>();
+            foreach (var ring in inner ?? [])
+            {
+                if (Resolve(ring, out var c))
+                    holes.Add(c);
+            }
+            foreach (var ring in outer)
+            {
+                if (!Resolve(ring, out var c))
+                    continue;
+                areas.Add(new OsmAreaFeature { Id = -id, Kind = kind, Rings = [c, .. holes.Where(h => Contains(c, h[0]))] });
+            }
+        }
+        extract.Areas.AddRange(areas.OrderBy(a => a.Id));
+        extract.Aeroways.AddRange(aeroways.OrderBy(a => a.Id));
         extract.Buildings.AddRange(buildings.OrderBy(b => b.Id));
         extract.Roads.AddRange(roads.OrderBy(r => r.Id));
         extract.Railways.AddRange(rails.OrderBy(r => r.Id));
         extract.Points.AddRange(points.OrderBy(p => p.Id));
-        log?.Invoke($"  {extract.Buildings.Count:N0} buildings and parts ({assembled} multipolygons), {extract.Roads.Count:N0} roads, {extract.Railways.Count:N0} railways");
+        log?.Invoke($"  {extract.Buildings.Count:N0} buildings and parts ({assembled} multipolygons), {extract.Roads.Count:N0} roads, {extract.Railways.Count:N0} railways, {extract.Areas.Count(a => a.Kind == OsmAreaKind.Aerodrome)} aerodromes, {extract.Areas.Count:N0} constraint areas");
         return extract;
     }
 
@@ -234,6 +301,32 @@ public static class CityExtractor
                 return true;
         }
         return false;
+    }
+
+    private static readonly HashSet<string> BuiltUpLanduse = ["residential", "commercial", "industrial", "retail", "mixed", "construction"];
+
+    /// <summary>What an area's tags mean for the city layer, or null when nothing.</summary>
+    public static OsmAreaKind? AreaKind(Func<string, string?> tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        string? aeroway = tag("aeroway");
+        if (aeroway == "aerodrome")
+            return OsmAreaKind.Aerodrome;
+        if (aeroway is "apron" or "runway" or "taxiway" or "helipad" or "heliport")
+            return OsmAreaKind.Aeroway;
+        string? amenity = tag("amenity");
+        if (amenity == "parking")
+            return OsmAreaKind.Parking;
+        string? landuse = tag("landuse");
+        if (landuse is not null)
+            return BuiltUpLanduse.Contains(landuse) ? null : OsmAreaKind.NotBuiltUp;
+        if (tag("leisure") is "park" or "pitch" or "golf_course" or "stadium" or "track" or "garden" or "playground" or "nature_reserve" or "sports_centre")
+            return OsmAreaKind.NotBuiltUp;
+        if (tag("natural") is not null)
+            return OsmAreaKind.NotBuiltUp;
+        if (amenity is "school" or "university" or "college" or "hospital" or "grave_yard" or "prison")
+            return OsmAreaKind.NotBuiltUp;
+        return null;
     }
 
     /// <summary>Chains ways into closed node rings; null when a member way is missing (outside the extract) or a ring stays open.</summary>
