@@ -58,7 +58,8 @@ public sealed class SceneLighting : IDisposable
         if (lights is null || !Settings.LocalLights)
             return;
         Span<int> ranked = stackalloc int[Lights.LocalLightBudget.MaxLights];
-        int count = Lights.LocalLightBudget.Select(lights.Lights, ranked);
+        float ambient = ctx.DirectHorizontalIlluminance + ctx.DiffuseHorizontalIlluminance;
+        int count = Lights.LocalLightBudget.Select(lights.Lights, ranked, Lights.LocalLightBudget.MinimumVisibleIntensity(ambient));
         float exposure = ctx.PreExposure;
         var all = lights.Lights;
         // Apron floodlights last: the pavement shades the leading lights only.

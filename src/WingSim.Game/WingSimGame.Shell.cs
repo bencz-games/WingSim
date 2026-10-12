@@ -255,7 +255,16 @@ public sealed partial class WingSimGame : ISimulatorShell
             CloudQuality.Low => (32f, 4f),
             CloudQuality.Medium => (48f, 6f),
             CloudQuality.Ultra => (96f, 12f),
-            _ => (64f, 8f),
+            _ => (56f, 8f),
+        };
+        // Weather medium march (fog, shafts, crepuscular rays): its long-range march costs ~1.8 ms at 16 steps
+        // (GTX 1050 Ti, 1600×900) in any weather with sunlit cloud gaps.
+        (_atmosphereSettings.Steps, _atmosphereSettings.LongSteps) = cloudQuality switch
+        {
+            CloudQuality.Low => (6, 8),
+            CloudQuality.Medium => (6, 10),
+            CloudQuality.Ultra => (8, 16),
+            _ => (8, 10),
         };
         if (!_options.Lighting.Contains("noshadows", StringComparison.OrdinalIgnoreCase))
         {

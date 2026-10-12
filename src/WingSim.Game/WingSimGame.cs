@@ -63,6 +63,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private SkyLighting _skyLighting = null!;
     private CloudRenderer? _clouds;
     private CloudRendererSettings _cloudSettings = new();
+    private readonly WingSim.Engine.Graphics.Atmosphere.AtmosphereRendererSettings _atmosphereSettings = new(); // march steps follow the cloud quality
     private DebugHud _hud = null!;
     private DateTime _utc;
     private Matrix _modelToRender;

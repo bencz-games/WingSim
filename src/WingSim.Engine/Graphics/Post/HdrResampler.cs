@@ -56,7 +56,7 @@ public sealed class HdrResampler : IDisposable
         _source?.SetValue(source);
         _sourceSize?.SetValue(new Vector4(1f / source.Width, 1f / source.Height, source.Width, source.Height));
         _axis?.SetValue(axis);
-        _kernel?.SetValue(down ? new Vector4(MathF.Min(scale, 2f), 1f / 3f, 1f / 3f, 0f) : new Vector4(1f, 0f, 0.5f, 0f));
+        _kernel?.SetValue(down ? new Vector4(MathF.Min(scale, 2f), 1f / 3f, 1f / 3f, 0f) : new Vector4(1f, 1f / 3f, 1f / 3f, 0f));
         _effect.CurrentTechnique = down ? _down : _up;
         _triangle.Draw(_effect);
     }

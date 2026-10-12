@@ -75,7 +75,7 @@ public sealed class GraphicsSettings
     public AntiAliasingMode AntiAliasing { get; set; } = AntiAliasingMode.Taa;
 
     /// <summary>Scene resolution relative to the window, 0.5–2.</summary>
-    public float RenderScale { get; set; } = 1f;
+    public float RenderScale { get; set; } = 0.9f;
 
     public CloudQuality CloudQuality { get; set; } = CloudQuality.High;
     public ShadowQuality ShadowQuality { get; set; } = ShadowQuality.High;

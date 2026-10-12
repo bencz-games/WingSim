@@ -37,7 +37,7 @@ public sealed partial class WingSimGame
 
     private void CreateWeatherRenderers()
     {
-        _atmosphere = new AtmosphereRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Atmosphere"))
+        _atmosphere = new AtmosphereRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Atmosphere"), _atmosphereSettings)
         {
             Clouds = _clouds,
             Lights = _frame.Lights,
