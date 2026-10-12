@@ -9,6 +9,7 @@ using WingSim.Physics.Contact;
 using WingSim.World;
 using WingSim.World.Airports;
 using WingSim.World.Terrain;
+using WingSim.World.Terrain.Layers;
 using WingSim.World.Terrain.Sources;
 
 namespace WingSim.Game;
@@ -43,6 +44,7 @@ public sealed class GameWorld : IDisposable
 
     private GlobeTerrainRenderer? _globe;
     private TerrainRenderer? _flat;
+    private TerrainLayerTextures? _layers;
 
     private GameWorld(bool real, AirportSession airports, IGroundProvider ground, TerrainTileCache? terrain)
     {
@@ -53,6 +55,18 @@ public sealed class GameWorld : IDisposable
     }
 
     public bool IsReal { get; }
+
+    /// <summary>World data directory (real terrain), or null.</summary>
+    public string? DataDirectory { get; private init; }
+
+    /// <summary>The W2 layers (imagery, land cover, water, night lights) on the globe, or null.</summary>
+    public TerrainLayerTextures? Layers => _layers;
+
+    /// <summary>
+    /// W2: upward artificial luminance of the ground around the camera (cd/m², lights on) for the night skyglow,
+    /// re-centred every frame by the game; null in the flat world or with the layers off.
+    /// </summary>
+    public NightLightField? NightLights { get; private init; }
 
     /// <summary>The airports of the session (database, streaming, start position).</summary>
     public AirportSession Airports { get; }
@@ -110,7 +124,13 @@ public sealed class GameWorld : IDisposable
         foreach (var place in preloadAt)
             cache.PreloadBlocking(place.LatitudeDegrees, place.LongitudeDegrees, settings.MaxLevel);
         _ = airports.StartAirportData; // meshes on this (loader) thread; the main thread only uploads them
-        return new GameWorld(true, airports, new GlobalWorld(cache, set), cache);
+        // W2: water and land class under the wheels from the surface layer, where it is baked.
+        var surfaceLayer = options.TerrainLayers ? new SurfaceTileCache(settings.DataDirectory, settings.MinLevel, settings.MaxLevel) : null;
+        return new GameWorld(true, airports, new GlobalWorld(cache, set) { Surface = surfaceLayer }, cache)
+        {
+            DataDirectory = settings.DataDirectory,
+            NightLights = surfaceLayer is null ? null : new NightLightField(surfaceLayer),
+        };
     }
 
     private static readonly Lock GeoidGate = new();
@@ -131,13 +151,17 @@ public sealed class GameWorld : IDisposable
     public void EnsureTerrain(GeodeticPosition position) =>
         Terrain?.PreloadBlocking(position.LatitudeDegrees, position.LongitudeDegrees, 10);
 
-    /// <summary>Creates the terrain renderer for the mode (flat: the polar grid; real: the globe).</summary>
-    public void CreateRenderers(GraphicsDevice device, Func<string, Effect> loadEffect, Func<string, Texture2D> loadTexture, RenderSpace space)
+    /// <summary>Creates the terrain renderer for the mode (flat: the polar grid; real: the globe, with the W2 layers unless disabled).</summary>
+    public void CreateRenderers(GraphicsDevice device, Func<string, Effect> loadEffect, Func<string, Texture2D> loadTexture, RenderSpace space, bool layers = true)
     {
         ArgumentNullException.ThrowIfNull(loadEffect);
         ArgumentNullException.ThrowIfNull(space);
         if (Terrain is { } cache)
+        {
             _globe = new GlobeTerrainRenderer(device, loadEffect("Terrain"), loadTexture, cache, space);
+            if (layers && DataDirectory is { } data)
+                _globe.Layers = _layers = new TerrainLayerTextures(device, data, loadTexture, loadEffect("OceanWaves")) { Log = Console.WriteLine };
+        }
         else
             _flat = new TerrainRenderer(device, loadEffect("Ground"), loadTexture, space.ToRender(Layout.Frame.OriginEcef), Layout.Curvature);
     }
@@ -228,7 +252,9 @@ public sealed class GameWorld : IDisposable
     public void Dispose()
     {
         _globe?.Dispose();
+        _layers?.Dispose();
         _flat?.Dispose();
+        (Ground as GlobalWorld)?.Surface?.Dispose();
         Airports.Dispose();
         Terrain?.Dispose();
     }

@@ -222,6 +222,8 @@ public sealed partial class WingSimGame
                 _setup.Weather = p.ScenarioFor(_setup.RunwayHeadingDeg);
             }
         }
+        if (_options.SurfaceWind is { } wind) // --wind DIR/KT over whatever the weather says (gear, waves)
+            _setup.Weather = _setup.Weather with { SurfaceWind = new SurfaceWindSpec(wind.FromDeg, wind.Knots) };
         _weatherApplied = _setup.Weather;
     }
 
@@ -366,7 +368,7 @@ public sealed partial class WingSimGame
     {
         var space = new RenderSpace(world.Layout.Frame);
         Texture2D GroundTexture(string name) => Content.Load<Texture2D>("Textures/Ground/" + name);
-        world.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, space);
+        world.CreateRenderers(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name), GroundTexture, space, _options.TerrainLayers);
         if (world.Globe is { } globe)
         {
             globe.Profiler = _frame.Profiler;

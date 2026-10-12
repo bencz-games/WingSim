@@ -14,9 +14,15 @@ sampler PaletteSampler = sampler_state
     AddressU = Clamp; AddressV = Clamp;
 };
 
+// Texels of the palette texture: 16 colours; the globe terrain's is wider (Terrain.fx defines 64: per-frame
+// parameters of the W2 layers follow the colours, ITerrainMaterialLayers.FirstParameter).
+#ifndef PALETTE_TEXELS
+#define PALETTE_TEXELS 16.0
+#endif
+
 float3 Palette(float index)
 {
-    return tex2Dlod(PaletteSampler, float4((index + 0.5) / 16.0, 0.5, 0, 0)).rgb;
+    return tex2Dlod(PaletteSampler, float4((index + 0.5) / PALETTE_TEXELS, 0.5, 0, 0)).rgb;
 }
 
 // ---- Land cover ---------------------------------------------------------------------------------

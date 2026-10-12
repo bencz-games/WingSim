@@ -383,21 +383,74 @@ public sealed class TerrainTileCache : IDisposable
         var id = tile.Id;
         var heights = tile.Heights;
         bool changed = false;
+        bool coarse = TileId.SpacingMetres(id.Level) > CoarseFlatteningSpacing;
         for (int j = -TerrainGrid.Border; j < TerrainGrid.Samples + TerrainGrid.Border; j++)
         {
             double lat = id.SampleLatitude(j) * MathUtil.DegToRad;
             for (int i = -TerrainGrid.Border; i < TerrainGrid.Samples + TerrainGrid.Border; i++)
             {
                 int k = TerrainGrid.Index(i, j);
-                if (flattening.TryFlatten(lat, id.SampleLongitude(i) * MathUtil.DegToRad, heights[k], out double h))
+                double lon = id.SampleLongitude(i) * MathUtil.DegToRad;
+                if (flattening.TryFlatten(lat, lon, heights[k], out double h))
                 {
                     heights[k] = (float)h;
                     changed = true;
                 }
             }
         }
+        if (coarse)
+            changed |= LowerCellsOverFlattening(tile, flattening);
         if (changed)
             tile.UpdateRange();
+    }
+
+    /// <summary>
+    /// Samples coarser than this (m) also look one spacing around themselves: an airport smaller than a cell
+    /// would otherwise touch no sample, and the coarse triangles over it stay at the surrounding terrain's
+    /// height — above the runway, so a camera on the runway sees the terrain's underside as a sheet in the sky
+    /// until finer tiles stream in.
+    /// </summary>
+    public const double CoarseFlatteningSpacing = 100;
+
+    /// <summary>
+    /// Probes the interior of every cell on a 4 × 4 pattern; where any probe is flattened, the cell's four corner
+    /// samples come down to at most the lowest flattened height (only ever lowered: terrain under the pavement is
+    /// not drawn). Catches anything wider than ~0.18 of a cell (0.9 km at level 4).
+    /// </summary>
+    private static bool LowerCellsOverFlattening(TerrainTile tile, ITerrainFlattening flattening)
+    {
+        var id = tile.Id;
+        var heights = tile.Heights;
+        bool changed = false;
+        for (int j = -TerrainGrid.Border; j < TerrainGrid.Samples; j++)
+        {
+            for (int i = -TerrainGrid.Border; i < TerrainGrid.Samples; i++)
+            {
+                double lowest = double.MaxValue;
+                for (int b = 0; b < 4; b++)
+                {
+                    double lat = (id.North - (j + (b + 0.5) / 4) * id.Spacing) * MathUtil.DegToRad;
+                    for (int a = 0; a < 4; a++)
+                    {
+                        double lon = (id.West + (i + (a + 0.5) / 4) * id.Spacing) * MathUtil.DegToRad;
+                        if (flattening.TryFlatten(lat, lon, heights[TerrainGrid.Index(i, j)], out double h))
+                            lowest = Math.Min(lowest, h);
+                    }
+                }
+                if (lowest == double.MaxValue)
+                    continue;
+                for (int c = 0; c < 4; c++)
+                {
+                    int k = TerrainGrid.Index(i + (c & 1), j + (c >> 1));
+                    if (heights[k] > lowest)
+                    {
+                        heights[k] = (float)lowest;
+                        changed = true;
+                    }
+                }
+            }
+        }
+        return changed;
     }
 
     private void WorkerLoop()

@@ -109,6 +109,12 @@
 /processorParam:DebugMode=Auto
 /build:Shaders/Terrain.fx
 
+#begin Shaders/OceanWaves.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/OceanWaves.fx
+
 #begin Shaders/Pavement.fx
 /importer:EffectImporter
 /processor:EffectProcessor

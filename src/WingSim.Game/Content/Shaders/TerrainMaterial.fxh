@@ -53,7 +53,12 @@ TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput m, NoTile t)
     // Seabed showing through shallow water, deep water a dark blue-green body; wind ripples as a normal.
     float wet = saturate(m.WaterDepth - 0.5);
     float3 waterBody = lerp(Palette(11.0), Palette(12.0), exp(-m.WaterDepth / 6.0));
-    float2 slope = (Noise4(p / 32.0).xy - 0.5) * 0.12;
+    // Two value-noise lattices rotated by atan(3/4) and atan(4/3) (both periodic over the 16 384 m pattern wrap):
+    // an axis-aligned lattice made the glitter a grid of bright squares. The rest of the sea's roughness is in the
+    // BRDF (Cox–Munk at a moderate breeze, σ² ≈ 0.03), not in point-sampled highlights. (Literals shared on
+    // purpose: this pixel shader sits at the 224-constant limit.)
+    float2 slope = (Noise4(float2(4.0 * p.x + 3.0 * p.y, 4.0 * p.y - 3.0 * p.x) / 64.0).xy
+                  + Noise4(float2(3.0 * p.x + 4.0 * p.y, 3.0 * p.y - 4.0 * p.x) / 64.0).zw - 1.0) * 0.08;
     float3 waterNormal = normalize(m.Normal + float3(slope.x, 0.0, slope.y));
 
     // ---- Land: R3's cover, rock where steep, alpine and snow up high ------------------------------------
@@ -108,7 +113,7 @@ TerrainSurface EvaluateTerrainMaterial(TerrainMaterialInput m, NoTile t)
         ao = lerp(1.0, lerp(orhGrass.r, saturate(0.6 + hMix * 0.8), wMix), near);
     }
     s.Albedo = lerp(cover.Albedo * detail, waterBody, wet);
-    s.Roughness = lerp(lerp(0.95, 0.55, snow), 0.06, wet);
+    s.Roughness = lerp(lerp(0.95, 0.55, snow), 0.42, wet);
     s.Normal = normalize(lerp(n, waterNormal, wet));
     s.Occlusion = lerp(ao, 1.0, wet);
     return s;

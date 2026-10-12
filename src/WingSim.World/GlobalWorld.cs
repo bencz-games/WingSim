@@ -2,6 +2,7 @@ using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Physics.Contact;
 using WingSim.World.Terrain;
+using WingSim.World.Terrain.Layers;
 
 namespace WingSim.World;
 
@@ -12,8 +13,10 @@ namespace WingSim.World;
 /// <para>
 /// A query always has an answer: the finest resident tile is used and the next finer one is requested
 /// when the point is near the ground, so landing gear never meets a hole while tiles stream in; with no
-/// tile at all (nothing loaded yet) the ground is the ellipsoid. Water (ocean, from the tiles' bathymetry
-/// layer) is reported as <see cref="SurfaceType.Water"/> at the sea surface.
+/// tile at all (nothing loaded yet) the ground is the ellipsoid. Water is reported as
+/// <see cref="SurfaceType.Water"/>: the ocean of the tiles' bathymetry layer, and, where the surface layer of
+/// workstream W2 exists (<see cref="Surface"/>), its coastline and inland water (lakes, rivers) with the land
+/// class deciding the surface type elsewhere.
 /// </para>
 /// </summary>
 public sealed class GlobalWorld : IGroundProvider
@@ -30,6 +33,9 @@ public sealed class GlobalWorld : IGroundProvider
     }
 
     public TerrainTileCache Terrain { get; }
+
+    /// <summary>Surface layer (water, land class) of workstream W2, or null when none is available.</summary>
+    public SurfaceTileCache? Surface { get; set; }
 
     /// <summary>Paved surfaces that take precedence over the terrain (airports), or null.</summary>
     public IAirportSurfaces? Airports { get; set; }
@@ -57,6 +63,14 @@ public sealed class GlobalWorld : IGroundProvider
         if (above < RefineBelowHeight && tile.Id.Level < Terrain.MaxLevel)
             RequestFiner(TileId.FromDegrees(tile.Id.Level + 1, latDeg, lonDeg));
         var surface = depth > WaterThreshold ? SurfaceType.Water : LandSurface;
+        if (Surface?.Finest(latDeg, lonDeg, refine: above < RefineBelowHeight) is { } layer)
+        {
+            // The surface layer's shoreline is ~20 m sharp where the elevation tile's water cells are 38 m or coarser.
+            if (layer.WaterDistance(latDeg, lonDeg) > 0)
+                surface = SurfaceType.Water;
+            else if (layer.ClassAt(latDeg, lonDeg) is var landClass && landClass != LandClass.None)
+                surface = LandClasses.ToSurfaceType(landClass);
+        }
         // Contact models compress along the normal: perpendicular distance to the triangle's plane.
         return new GroundSample(above * Vec3d.Dot(normal, up), h, normal, surface);
     }

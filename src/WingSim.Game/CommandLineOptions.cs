@@ -224,6 +224,12 @@ public sealed class CommandLineOptions
     /// <summary><c>--visibility km</c>: meteorological visibility of the aerosol haze (default 50 km).</summary>
     public double? VisibilityKm { get; private set; }
 
+    /// <summary><c>--wind DIR/KT</c>: surface wind (METAR style, true direction it blows from, knots); drives the gear's air and the water's waves.</summary>
+    public (double FromDeg, double Knots)? SurfaceWind { get; private set; }
+
+    /// <summary><c>--layers on|off</c>: the W2 terrain layers (imagery, land cover, water, night lights); off = W1's procedural material.</summary>
+    public bool TerrainLayers { get; private set; } = true;
+
     private static T ParseEnum<T>(string option, string value) where T : struct, Enum
     {
         if (Enum.TryParse<T>(value.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out var result))
@@ -347,6 +353,15 @@ public sealed class CommandLineOptions
                 case "--world-data": o.WorldData = Next(); break;
                 case "--offline": o.Offline = true; break;
                 case "--terrain-wait": o.TerrainWait = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--wind":
+                {
+                    var wind = Next().Split('/');
+                    if (wind.Length != 2)
+                        throw new ArgumentException("--wind expects DIR/KT, e.g. 120/15.");
+                    o.SurfaceWind = (double.Parse(wind[0], CultureInfo.InvariantCulture), double.Parse(wind[1], CultureInfo.InvariantCulture));
+                    break;
+                }
+                case "--layers": o.TerrainLayers = Next() != "off"; break;
                 case "--position":
                 {
                     var v = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();

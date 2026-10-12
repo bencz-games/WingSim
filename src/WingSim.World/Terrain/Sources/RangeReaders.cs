@@ -105,7 +105,7 @@ public sealed class HttpRangeReader(Uri uri) : IRangeReader
         var client = new HttpClient(new SocketsHttpHandler
         {
             AutomaticDecompression = DecompressionMethods.None,
-            MaxConnectionsPerServer = 8,
+            MaxConnectionsPerServer = 16, // S3 from South America: ~0.2 MB/s per connection
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         })
         {

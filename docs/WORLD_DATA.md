@@ -256,8 +256,8 @@ do chão plano do R3, que já passava de 3 ms) e ~1 ms do material procedural.
 - GPU do terreno acima de 3 ms perto do chão (6.11). Próximos passos: um caminho de sombreamento mais barato
   do R2 para superfícies foscas; o material da W2 (imagem) no lugar do procedural.
 - O terreno não projeta sombra (as cascatas de vista seguem desligadas): sem sombra de montanha ao pôr do sol.
-- Depressões abaixo do nível do mar (Mar Morto, Cáspio) aparecem como mar nos níveis ≤ 7 (só ETOPO); lagos
-  não são água (W2).
+- Depressões abaixo do nível do mar (Mar Morto, Cáspio) aparecem como mar nos níveis ≤ 7 (só ETOPO). Lagos e rios são água onde a camada de superfície da W2 foi gerada (§8);
+  fora dela, só o oceano da batimetria.
 - Aeroportos: só o aeródromo sintético; a W3 troca por OurAirports + OSM. Longe do aeroporto o pavimento
   fica levemente girado em relação à âncora (sub-pixel).
 - Polos: excesso de vértices em longitude (custo, não erro).
@@ -519,3 +519,265 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   teste da NOAA) na data da sessão; o rumo verdadeiro aparece como texto secundário. Pistas de mão única
   (pacote: `"takeoff": false`/`"landing": false`): Lukla decola pela 24 por padrão, e a largada em
   aproximação vai para a 06.
+
+## 8. Imagem de satélite, uso do solo, água e luzes noturnas (workstream W2)
+
+O relevo da W1 ganha a cor e o material reais do chão: imagem Sentinel-2, classes de uso do solo, água (mar,
+lagos, rios) com ondas e reflexo, e luzes das cidades à noite. Tudo por tile do mesmo quadtree (§6.2), gerado
+offline pelo `tools/worldgen` e transmitido em streaming.
+
+### 8.1 Fontes e licenças
+
+| Camada | Fonte | Resolução | Licença |
+|---|---|---|---|
+| Imagem | **Sentinel-2 L2A** (refletância de superfície, BOA), COGs do AWS Open Data `sentinel-cogs` via STAC Earth Search | 10 m (overviews de 20–160 m) | Copernicus: livre, atribuição |
+| Uso do solo, água interior | **ESA WorldCover 2021 v200** (AWS `esa-worldcover`) | 10 m | CC-BY 4.0 |
+| Linha de costa, mar | **OSM water polygons** (osmdata.openstreetmap.de, split, WGS84) | vetorial | ODbL |
+| Luzes noturnas | **NASA Black Marble 2016** (VIIRS DNB), composição em cinza | 15″ (~460 m) | domínio público |
+
+- **Por que não o Sentinel-2 cloudless 2016 da EOX** (CC-BY 4.0): o serviço de tiles tem limite de taxa e os
+  termos não cobrem uso em massa nem offline (mapas offline são produto pago da EOX); os anos seguintes são
+  CC-BY-NC-SA, incompatíveis com a GPL do WingSim. Além disso, o cloudless é feito de L1C (topo da atmosfera) com
+  realce visual; o mosaico próprio parte do L2A, que já é refletância de superfície, isto é, albedo.
+- **NAIP** (EUA, 0,6 m): não implementado (lacuna; precisa de níveis de imagem mais finos que o nível 11 do
+  relevo).
+- **Luzes:** o produto de radiância VNP46A4 (nW cm⁻² sr⁻¹) exige login Earthdata e HDF5; usei a composição
+  Black Marble 2016 em cinza (sem login) invertida para radiância (§8.6). Lacuna: trocar pelo VNP46A4.
+
+### 8.2 Endereçamento e formatos
+
+Cada camada usa o `TileId` da W1 e cobre exatamente a área do tile, com centros de texel em (i + ½)/N:
+
+| Arquivo | Conteúdo | Tamanho medido |
+|---|---|---|
+| `imagery/L/X/Y.jpg` | 1024² RGB, albedo linear codificado em sRGB, JPEG q90 (9,5 m no nível 11) | 150–260 KB/tile |
+| `surface/L/X/Y.wsl` | 512² RGBA8 (19 m no nível 11), planos com delta + Brotli (`SurfaceTileCodec`) | 60–110 KB/tile |
+
+Canais da camada de superfície (`SurfaceTile`): **R** distância com sinal até a margem (16 unidades por
+texel em torno de 128; ≥ 128 = água) — uma distância, não uma cobertura, para a margem ficar entre texels com
+precisão sub-texel e a espuma acompanhar a costa; **G** classe × 20 (as 11 classes do WorldCover,
+`LandClass`); **B** mar (255) × água interior/terra (0); **A** luz noturna, 24·log2(1 + radiância).
+
+Um tile sem camada própria usa a do ancestral mais fino disponível, com a transformação de uv no vertex
+shader (`TerrainLayers.UvToAncestor`): um tile nunca fica sem imagem se algum ancestral tem.
+
+### 8.3 Mosaico Sentinel-2 (`worldgen imagery`)
+
+1. **Catálogo:** busca STAC de todas as aquisições L2A com ≤ 20 % de nuvem no período (padrão 2019–2024)
+   sobre os tiles mais grossos pedidos; as respostas ficam em cache em disco. Duplicatas reprocessadas (mesmo
+   granulo e dia) são descartadas.
+2. **Escolha por passagem:** cobertura gulosa por data — o dia cuja passagem está limpa (≤ 3 %) sobre mais
+   granulos é escolhido para todos eles, depois o próximo para os que restam. Granulos vizinhos da mesma
+   passagem têm o mesmo sol, estação e atmosfera e se encontram sem costura; escolher a cena mais limpa de cada
+   granulo separadamente mistura estações numa colcha. Depois vêm até 3 alternativas por granulo
+   (nuvem + 0,25 × fora da faixa + 0,3 × (45° − elevação do sol)).
+3. **Por texel:** a primeira cena (na ordem) cuja classificação SCL diz chão limpo (vegetação, solo, água,
+   neve, sem classe, área escura), com uma borda de guarda de um pixel SCL em volta de nuvens e sombras; se
+   nenhuma estiver limpa, a observação menos ruim; se nenhum granulo tiver dado, buraco preenchido pelo tile
+   pai (bilinear) e, por fim, por dilatação.
+4. **Overview:** a mais fina cujo pixel não é muito menor que o texel (10 m no nível 11, 160 m do nível 7 para
+   cima), então um tile grosso custa poucos blocos por granulo.
+5. **Download:** os blocos de COG que o tile vai ler são baixados em paralelo (24 conexões) antes do laço; uma
+   conexão S3 da América do Sul dá ~0,2 MB/s, 16 dão ~1,8 MB/s. UTM por Transverse Mercator de Krüger de 6ª
+   ordem (Karney 2011; teste contra o PROJ: < 1 mm).
+
+**Armadilha medida:** o Earth Search reescreve os granulos de baseline ≥ 04.00 já sem o deslocamento de −1000
+(`earthsearch:boa_offset_applied: true`), mas continua anunciando `offset: −0.1` em `raster:bands`. Aplicá-lo
+de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/63 em vermelho/verde/azul, isto é,
+ρ = DN·10⁻⁴). O catálogo zera o offset quando a flag está presente.
+
+### 8.4 Cor: refletância → albedo linear (`ImageryColour`)
+
+- L2A é refletância de superfície (Sen2Cor remove Rayleigh, aerossol e vapor): para o chão quase lambertiano
+  visto de cima, é o albedo. **Nenhum ganho é aplicado**: clarear a imagem "para ficar bonita" quebraria a
+  exposição calibrada (a imagem é iluminada pelo sol e céu reais do renderer).
+- **Névoa residual e azulado** (o "blue cast" dos mosaicos brutos): subtração do objeto escuro por cena
+  (Chavez 1988) — o percentil 0,5 % dos pixels de terra limpos menos o piso das superfícies mais escuras
+  (L2A de floresta densa: 0,010 / 0,018 / 0,008 em azul / verde / vermelho); a névoa de verde e vermelho é
+  limitada pela do azul vezes (λ_azul/λ)⁴ (Rayleigh, um limite superior para aerossol), então uma cena
+  clara de verdade (neve, deserto) não perde refletância. Teste com névoa sintética conhecida.
+- Armazenado como sRGB 8 bits (precisão onde os albedos de chão vivem, 0,02–0,3); o shader decodifica.
+  Exemplos medidos (sem névoa a remover): floresta de eucalipto em Canberra (0,043, 0,035, 0,025), água do lago
+  (0,000, 0,010, 0,006).
+
+### 8.5 Camada de superfície (`worldgen surface`)
+
+- **Classe:** WorldCover, maioria de quatro amostras por texel (overview conforme o nível).
+- **Água:** água permanente do WorldCover (lagos, rios, mar perto da costa) ∪ polígonos de mar do OSM,
+  rasterizados (scanline par-ímpar sobre todos os anéis: ilhas são buracos) em 2× a resolução do texel com
+  margem de 20 amostras, depois a transformada de distância euclidiana exata (Felzenszwalb & Huttenlocher, teste
+  contra força bruta). Sem dados do OSM (offline), a batimetria do tile de relevo marca o mar.
+- **Mar:** dentro do polígono do OSM (ondas de mar aberto, cor pela profundidade); o resto da água é interior
+  (lagos calmos, pista de vento curta).
+- **Luzes:** radiância Black Marble no centro do texel, **redistribuída** dentro de cada pixel de 15″ pelos
+  pesos de classe (construído = 1, lavoura/grama 0,06–0,1, floresta 0,03, água 0) normalizados pela média
+  local na área do pixel: a média de radiância se conserva, mas a luz sai das ruas e prédios, não de lagos e
+  campos. A inversão do cinza: log entre 0,5 e 250 nW cm⁻² sr⁻¹ (escuro → saturação de centros urbanos no
+  VNP46A4); cinza médio ≈ 11, um subúrbio iluminado. Incerteza ~1,5× nos níveis médios.
+
+### 8.6 Renderização (`TerrainLayerTextures`, `TerrainLayers.fxh`, técnica `GlobeTerrainLayered`)
+
+- **Shader próprio:** os tiles com camadas são desenhados por um pixel shader separado do procedural (o mesmo
+  vertex shader mais as uvs das camadas): o ps_3_0 tem 224 constantes e 16 samplers por shader, e o
+  procedural já usava todos. O layered tem imagem, superfície, dois detalhes empacotados e as ondas; nenhuma
+  constante nova no pixel shader — por tile vem do vertex shader, por quadro da textura de paleta (64 texels:
+  16 cores + parâmetros, `TerrainParam`).
+- **Streaming:** `BindTile` pede a camada do tile e liga o ancestral residente mais fino enquanto isso. Um
+  worker decodifica o JPEG (StbImageSharp) e comprime BC1 com mips (o DesktopGL do MonoGame aceita DXT1 na GTX
+  1050 Ti; sem S3TC cai para RGBA8); upload com orçamento de 3 MB/quadro; LRU de 192 imagens + 160
+  superfícies (~0,7 + 1,4 MB cada) com texturas recicladas. Arquivos inexistentes ficam marcados.
+- **Material de terra:** albedo = imagem; classe dos quatro texels vizinhos com o material (rugosidade, tipo de
+  detalhe, força) misturado bilinearmente — a classe lida num texel só fazia degraus de 19 m na rugosidade e
+  no detalhe. Detalhe das fotos CC0 do R3 empacotadas (normal xy, AO, razão de luminância ÷ média): duas
+  oitavas, 3,2 m (relevo e AO até ~450 m) e ~41 m (só brilho, de ~100 m a ~3 km), mais variação macro de
+  ±10–20 % em 24 m; a cor é sempre a do satélite, a foto só dá textura. Rugosidade por classe; áreas úmidas
+  brilham.
+- **Armadilhas do MonoGame/MojoShader encontradas (medidas, cada uma com correção):**
+  1. Um slot de sampler guarda o estado do último passe que declarou estado nele: o `PaletteSampler`
+     (ponto, clamp) do shader procedural ficava no slot das ondas no shader layered e prendia toda leitura num
+     texel. Os samplers da W2 declaram estado anisotrópico com wrap (`LAYER_SAMPLER`).
+  2. `tex2Dlod` vira `texture2D` (derivadas implícitas) no GLSL; dentro de branches as derivadas são lixo e a
+     leitura cai no mip mais grosso. Leituras de texturas com mips usam `tex2Dgrad` com gradientes analíticos
+     da pegada do pixel (`GroundFootprint`), não `ddx`/`ddy` (que o compilador rematerializa dentro dos
+     branches).
+  3. `Texture.SetData` liga a textura na unidade ativa sem avisar o cache de slots do MonoGame: depois dos
+     uploads por quadro (paleta), os slots do device são esquecidos para o próximo passe religar.
+  4. Literais com mais de seis casas decimais são truncados pelo MojoShader (ver W1: `TerrainCurvature`).
+  5. `Texture2D.SetData` do DesktopGL termina com `glFinish`: cada chamada esvazia a fila da GPU (medido:
+     +4,4 ms por quadro com um upload por quadro, a GPU ociosa enquanto a CPU espera). Nada da W2 sobe textura
+     por quadro: os valores que mudam todo quadro (tempo da animação) vão por constante do vertex shader
+     (`LayerFrame`) e a exposição pelo `PreExposure` que o shader já tem; a paleta só sobe quando o conteúdo
+     muda (vento, latitude, noite em degraus de 1/64); as ondas são sintetizadas na GPU (§8.7). Uploads de
+     tiles de imagem/superfície ainda passam por `SetData` (um por nível de mip) enquanto o streaming chega.
+
+### 8.7 Água
+
+- **Estatística:** Pierson–Moskowitz (H_s = 0,21 U²/g, ω_p = 0,877 g/U, testados) com espalhamento cos²;
+  inclinação quadrática média total de **Cox & Munk** (σ² = 0,003 + 5,12·10⁻³ U₁₂,₅, testado contra os
+  valores do artigo); a parte que as ondas resolvidas mostram tem forma fechada (α/4 · E₁(β (ω₀/ω_c)⁴),
+  testada contra integração numérica), e o resto vira rugosidade (Beckmann m² = σ²). Largura do brilho do sol
+  (meia largura a meia altura, sol e observador no nadir) testada contra a densidade de Beckmann: ~14° a
+  3,5 m/s, ~27° a 13 m/s.
+- **Ondas, sintetizadas na GPU** (`OceanWaves.fx`, `OceanWaveComponents`): por cascata, 64 componentes de seno
+  do espectro (bandas logarítmicas; a amplitude de inclinação de cada uma carrega exatamente a variância da
+  banda pela forma fechada; direções pelo espalhamento cos²; vetores de onda inteiros, então o alvo de 128²
+  repete sem costura; frequências da dispersão de água profunda arredondadas a ciclos inteiros de 120 s), num
+  render target de meia precisão com mips gerados pelo driver — uma chamada de desenho por quadro e nenhum
+  upload. `OceanWaveField` (FFT de Tessendorf 2001, duas cascatas de 128², só inclinações) fica como referência
+  do mesmo espectro (teste). **Sem grade:** as cascatas são amostradas
+  em reticulados girados por rotações racionais, (4, 3)/5 e (12, 5)/13 — nem alinhados aos eixos nem um ao
+  outro, períodos de 409,6 m e 78,8 m (razão 5,2, não potência de 2), e ainda exatamente periódicos no wrap
+  de 16 384 m do padrão; o espectro de cada cascata é gerado com o vento no referencial dela e as inclinações
+  voltam para leste/sul no shader. Metros de Mercator × cos(lat) = metros no chão (tamanho real em qualquer
+  latitude). Variância da soma e do campo FFT = a do espectro (testes). O brilho do sol é filtrado pela variância (mips das
+  inclinações + a variância não resolvida na rugosidade), nunca por realces amostrados num ponto.
+- **Oceano procedural (W1, tiles sem camadas):** o mesmo princípio — dois reticulados de ruído girados
+  (atan 3/4 e atan 4/3) no lugar do reticulado alinhado aos eixos que deixava o brilho "quadriculado", e
+  rugosidade de Cox–Munk a uma brisa moderada (0,42 perceptual) no lugar de 0,06.
+- **Sombreamento único** (perto e longe; dois caminhos deixavam uma costura): brilho do sol GGX com α da
+  variância não resolvida (o lobo se alarga com o vento e com a distância), reflexo de Fresnel do céu
+  pré-filtrado (IBL), sombra do avião pelas cascatas até 600 m, sombra de nuvem.
+- **Corpo d'água:** modelo de dois fluxos sobre fundo de areia pela profundidade da batimetria
+  (R = R∞(1 − e^{−2K_dH}) + ρ_b e^{−2K_dH}; R∞ do oceano claro e K_d de Jerlov I–II); lagos e costas rasas
+  (< 15 m) pela cor do próprio Sentinel-2 menos o reflexo de céu (~0,004).
+- **Espuma:** faixa de arrebentação ao longo da costa (pela distância com sinal, animada, cresce com o vento) e
+  carneiros pela cobertura de Monahan & O'Muircheartaigh (W = 3,84·10⁻⁶ U^3,41: 0,3 % a 7 m/s, 1 % a 10 m/s,
+  4 % a 15 m/s, testada); de longe a espuma vira a cobertura média (o mar visto do alto clareia com o vento).
+- **Lagos:** variância de água abrigada — sem ondas capilares abaixo de ~1 m/s (espelho), 70 % de Cox–Munk
+  acima de ~4 m/s.
+- **Vento:** o vento de superfície do `WeatherScenario` (menu/predefinições; `--wind DIR/KT` sobrepõe).
+
+### 8.8 Física
+
+`GlobalWorld.Surface` (`SurfaceTileCache`, poucos tiles em volta do avião, leitura sem lock e sem alocação):
+distância à margem > 0 → `SurfaceType.Water` (lagos e rios, não só o oceano da batimetria); em terra, a classe
+decide (`LandClasses.ToSurfaceType`: construído → concreto, solo exposto/neve/musgo → terra, o resto → grama).
+Hidroaviões ficam para depois; o tipo de superfície já chega ao trem.
+
+### 8.9 Noite
+
+Luminância = radiância × 10⁻⁵ W m⁻² sr⁻¹ × 300 lm/W (eficácia luminosa da luz urbana vista pela banda DNB:
+683 ∫V·S / ∫R_DNB·S dá 270–330 lm/W para sódio e LED 4000 K), acesa ao longo do crepúsculo civil (sol de +3° a
+−4°). Um centro urbano a 100 nW cm⁻² sr⁻¹ vira ~0,3 cd/m² de média (coerente com ruas iluminadas a
+0,5–2 cd/m², EN 13201, em ~20 % da área). Essa média sai das **ruas**: linhas sinuosas de ~8 m a cada 90 m num
+reticulado girado, com postes, normalizadas para conservar a radiância medida; um pixel mais largo que uma
+rua vê a média. Cor majoritariamente sódio, parte LED. (Sem dados de ruas ainda: o OSM vem depois.)
+**Exposição:** a medição noturna atual para em EV −3 sobre a cidade (meio peso ao que passa 4 EV acima da
+adaptação), o que deixa uma cidade inteira ~20× acima do cinza médio; as capturas noturnas usam
+`--exposure -1` (olho adaptado à cidade) — ajuste da medição repassado à frente de look. Depois da medição
+noturna da W3 (ba27b33) a mesma vista mede EV −0,97 em automático; a frente de look vai unificar cidade, mar
+e pátio num esquema só.
+
+**Fontes do brilho do céu (`NightLightField`, World).** O céu sobre a cidade (lei de Walker, brilho ∝ fluxo ·
+d^−2,5; modelo de Garstang) precisa da distribuição das fontes em escala de quilômetros, não das ruas. A
+`NightLightField` mantém uma grade de 16 × 16 células de 4 km (64 km) centrada na câmera, presa a células
+inteiras, com a luminância média do chão em cd/m² **com as luzes acesas** (sem o fade do crepúsculo: quem
+usa aplica `NightLightField.LightsOn(elevação do sol)`, a mesma curva do terreno). A média é linear em
+radiância, sobre 8 × 8 amostras por célula nos tiles de superfície do nível 6 (~600 m), então o total bate com
+o que o terreno emite. Reconstruída só quando o centro muda de célula ou chegam tiles novos (`Version`);
+`ValidCells` separa "sem dados" de "escuro". Exposta como `GameWorld.NightLights`, atualizada em
+`BeginFrame` antes do `Prepare`; a frente de look envia a grade como constantes de shader quando `Version`
+muda. Medido: centro de São Paulo 0,74 cd/m² num raio de 4 km, 0,48 cd/m² em 30 km.
+
+### 8.10 Comandos
+
+```bash
+dotnet run --project tools/worldgen -- imagery --region S,W,N,E [--levels 6-11] [--dates 2019-01-01/2024-12-31] [--max-cloud 20] [--scenes 3]
+dotnet run --project tools/worldgen -- surface --region S,W,N,E [--levels 6-11]
+dotnet run --project tools/worldgen -- layers-preview --region S,W,N,E --level 11 --layer imagery|class|water|lights --out x.png
+dotnet run --project tools/worldgen -- imagery-probe LAT LON      # cenas, SCL, refletância e névoa num ponto
+dotnet run --project src/WingSim.Game -- --layers on|off --wind 090/12
+WINGSIM_LAYER_DEBUG=1..5   # água/mar/superfície, classe, distância à margem, albedo da imagem, inclinação das ondas
+```
+
+Regiões de referência assadas: Canberra (−35,45 … −35,15; 148,95 … 149,30), SBGR/São Paulo, Serra do Mar e
+Santos (−24,05 … −23,30; −46,75 … −46,25) e Andes em volta do Aconcágua (−32,85 … −32,45; −70,15 … −69,80),
+níveis 7–11 (imagem) e 6–11 (superfície), mais o nível 6 de imagem em volta. Medido: 43 MB de imagem e 15 MB
+de superfície para as três regiões (~180 tiles de cada); downloads em `sources/`: 2,6 GB de blocos Sentinel-2,
+20 MB de WorldCover, 8,5 MB de Black Marble, 2,1 GB do OSM (zip de 0,9 GB + shapefile de 1,2 GB, uma vez).
+São Paulo inteira (1° × 0,75°) leva ~19 min de imagem a 1,8 MB/s.
+
+### 8.11 Correções no terreno da W1 feitas pela W2
+
+- **"Lençol verde no céu" e "mar" em volta de SBGR durante o streaming:** com só o nível 4 residente, os
+  triângulos de 4,9 km sob o aeroporto ficavam ~10 m acima da pista (nenhuma amostra caía dentro da área
+  aplainada), e a câmera na pista enxergava o terreno por baixo. Agora as células de níveis com espaçamento
+  > 100 m são sondadas 4 × 4 pelo aplainamento e têm os cantos rebaixados (nunca elevados) até a altura do
+  aeroporto (`TerrainTileCache.ApplyFlattening`; teste `CoarseTilesNeverRiseAboveASmallAirport`).
+- **Linha no chão, um lado mais escuro:** a troca dura entre o sombreamento completo e o distante a 2,5 km;
+  agora as duas se misturam entre 2 e 3 km (`ShadeTerrain`, nos dois pixel shaders).
+- **Oceano "quadriculado":** ver §8.7 (reticulados girados, rugosidade de Cox–Munk).
+
+### 8.12 Desempenho medido (GTX 1050 Ti, 1600 × 900, TAA, `--gpu-timing`, mesma vista com `--layers on|off`)
+
+| Cena | Terreno (sombreado) on / off | Quadro inteiro on / off |
+|---|---|---|
+| Canberra, 3 000 ft AGL | 4,76 / 4,88 ms | 13,4 / 13,2 ms |
+| Mar a 5 000 ft (vento 12 kt) | 3,76 / 5,31 ms | — |
+| SBGR / Serra do Mar, 7 000 ft | 4,44 / 4,82 ms | — |
+
+O shader com camadas é **mais barato** que o material procedural da W1 (sem os cinco mapas de foto nem as
+parcelas procedurais); a síntese das ondas é um desenho de 128² (< 0,1 ms). O custo total da W2 no quadro é
+~0,2 ms, dentro do orçamento de 1,5 ms. (Antes de eliminar os uploads por quadro, o `glFinish` do `SetData`
+custava ~4,4 ms de GPU ociosa; ver §8.6.) Máquina compartilhada com outras frentes: números de CPU inflados.
+Memória: imagem BC1 1024² com mips = 0,7 MB, superfície 512² RGBA8 = 1,4 MB; limites de 192 + 160 texturas
+(~400 MB no pior caso, ~30–40 MB nas cenas acima).
+
+### 8.13 Lacunas conhecidas
+
+- **Cobertura:** só as regiões assadas têm camadas; fora delas o material procedural da W1. Falta uma base
+  global dos níveis grossos (≤ 5–6) e um modo de gerar sob demanda em voo (o S2 a ~1,8 MB/s é lento demais
+  para o nível 11 em tempo real; os overviews de 160 m dariam os níveis grossos).
+- **Perto do chão** a imagem de 10 m fica macia abaixo de ~500 ft apesar dos detalhes; NAIP (EUA) e imagem
+  aérea aberta de outros países ficam para depois.
+- **Exposição noturna:** a medição para em EV −3 sobre cidades (§8.9); as capturas noturnas usam
+  `--exposure -1`. Ruas reais (OSM) no lugar do padrão.
+- **Água:** reflexo de nuvens no espelho d'água (hoje só o céu pré-filtrado), swell independente do vento
+  local, altura das ondas para hidroaviões, transição da cor de água com a profundidade em lagos (sem
+  batimetria de lagos).
+- **Exposição automática sobre o mar:** o mar mais escuro (físico) faz a exposição automática subir; com EV
+  fixo a comparação fica correta. Repassado à frente de look.
+- **Luzes noturnas:** composição Black Marble 2016 invertida (~1,5×); o VNP46A4 (radiância medida) exige login
+  Earthdata e um leitor HDF5.
+- **Uploads de streaming:** cada tile de imagem/superfície ainda faz um `SetData` por nível de mip (um
+  `glFinish` cada) quando chega.

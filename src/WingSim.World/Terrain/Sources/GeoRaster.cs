@@ -78,7 +78,7 @@ public sealed class RasterBlockCache(long budgetBytes)
         public long LastUsed;
     }
 
-    private readonly ConcurrentDictionary<(int Raster, int X, int Y), Slot> _blocks = new();
+    private readonly ConcurrentDictionary<(TiffImage Image, int X, int Y), Slot> _blocks = new();
     private long _clock, _bytes;
     private readonly object _evictLock = new();
 
@@ -87,14 +87,21 @@ public sealed class RasterBlockCache(long budgetBytes)
     public float[] Get(GeoRaster raster, int bx, int by, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(raster);
-        var key = (raster.Id, bx, by);
+        return Get(raster.Image, bx, by, cancellation);
+    }
+
+    /// <summary>A decoded block of any TIFF image (projected rasters too: the Sentinel-2 granules are UTM).</summary>
+    public float[] Get(TiffImage image, int bx, int by, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        var key = (image, bx, by);
         long now = Interlocked.Increment(ref _clock);
         if (_blocks.TryGetValue(key, out var slot))
         {
             slot.LastUsed = now;
             return slot.Data.Value;
         }
-        var created = new Slot(new Lazy<float[]>(() => raster.Image.ReadBlock(bx, by, cancellation), LazyThreadSafetyMode.ExecutionAndPublication)) { LastUsed = now };
+        var created = new Slot(new Lazy<float[]>(() => image.ReadBlock(bx, by, cancellation), LazyThreadSafetyMode.ExecutionAndPublication)) { LastUsed = now };
         slot = _blocks.GetOrAdd(key, created);
         float[] data;
         try

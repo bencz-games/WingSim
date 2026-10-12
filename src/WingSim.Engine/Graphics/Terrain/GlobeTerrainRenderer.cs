@@ -55,9 +55,17 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly TerrainMeshCache _meshes;
     private readonly RenderSpace _space;
     private readonly IndexBuffer _indices;
-    private readonly Texture2D _noise, _palette;
+    private readonly Texture2D _noise;
+    // The palette carries per-frame parameters, so it is a ring: SetData on a texture that frames still in flight
+    // sample stalls the main thread until the GPU catches up (~7 ms on the GTX 1050 Ti).
+    private readonly Texture2D[] _palettes = new Texture2D[3];
+    private int _paletteIndex;
+    private EffectParameter? _paletteParameter;
     private readonly Texture2D _noAirportMap;
     private readonly EffectTechnique _shaded, _prepass;
+    private readonly EffectTechnique? _layered;
+    private readonly Vector4[] _paletteData = new Vector4[ITerrainMaterialLayers.PaletteTexels];
+    private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCameraX, _tileToCameraY, _tileToCameraZ, _morphRange, _patternOrigin, _patternExtent,
         _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _terrainParams;
     private readonly TerrainLod _lod = new();
@@ -91,7 +99,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
     /// True when the last selection wanted no tile it did not have and nothing is loading, building or
     /// uploading (capture runs wait for it).
     /// </summary>
-    public bool IsSettled => _wanted == 0 && _meshes.Idle && _tiles.PendingCount == 0;
+    public bool IsSettled => _wanted == 0 && _meshes.Idle && _tiles.PendingCount == 0 && (Layers?.Idle ?? true);
 
     /// <summary>Tiles the last selection wanted but did not have yet.</summary>
     public int Wanted => _wanted;
@@ -114,6 +122,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _uniforms = new SceneUniforms(terrainEffect);
         _shaded = terrainEffect.Techniques["GlobeTerrain"];
         _prepass = terrainEffect.Techniques["GlobeTerrainPrepass"];
+        _layered = terrainEffect.Techniques["GlobeTerrainLayered"];
         var p = terrainEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
@@ -139,14 +148,17 @@ public sealed class GlobeTerrainRenderer : IDisposable
                      ("GrassDirtAlbedoTexture", "grassdirt_albedo"), ("GrassDirtOrhTexture", "grassdirt_orh"),
                  })
             GroundTextures.Bind(terrainEffect, loadTexture, parameter, texture);
-        _palette = new Texture2D(device, 16, 1, false, SurfaceFormat.Vector4);
-        var palette = new Vector4[16];
+        // 16 land-cover colours, then the W2 layers' per-frame parameters (PALETTE_TEXELS in Terrain.fx).
+        for (int k = 0; k < _palettes.Length; k++)
+            _palettes[k] = new Texture2D(device, ITerrainMaterialLayers.PaletteTexels, 1, false, SurfaceFormat.Vector4);
         for (int k = 0; k < TerrainRenderer.Palette.Length; k++)
-            palette[k] = new Vector4(TerrainRenderer.Palette[k], 1);
+            _paletteData[k] = new Vector4(TerrainRenderer.Palette[k], 1);
         for (int k = 0; k < ExtraPalette.Length; k++)
-            palette[TerrainRenderer.Palette.Length + k] = new Vector4(ExtraPalette[k], 1);
-        _palette.SetData(palette);
-        p["PaletteTexture"]?.SetValue(_palette);
+            _paletteData[TerrainRenderer.Palette.Length + k] = new Vector4(ExtraPalette[k], 1);
+        foreach (var palette in _palettes)
+            palette.SetData(_paletteData);
+        _paletteParameter = p["PaletteTexture"];
+        _paletteParameter?.SetValue(_palettes[0]);
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 
@@ -183,6 +195,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
     public int Triangles { get; private set; }
     public int FinestLevelDrawn { get; private set; }
 
+    /// <summary>Tiles drawn with the W2 layered technique in the last shaded pass.</summary>
+    public int LayeredTiles { get; private set; }
+
     /// <summary>False to skip drawing the airport grounds' material (e.g. when the layout is far away).</summary>
     public bool ShowAirportGrounds { get; set; } = true;
 
@@ -213,6 +228,22 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _lod.Update(ctx.PixelAngle);
         _frustum.Set(ctx.UnjitteredViewProjection.ToNumerics());
         _maxLevel = _tiles.MaxLevel;
+        if (Layers is { } layers)
+        {
+            layers.BeginFrame(ctx, _paletteData.AsSpan(ITerrainMaterialLayers.FirstParameter));
+            // Upload only on change: SetData ends with glFinish on DesktopGL (a GPU drain per call).
+            if (!_paletteData.AsSpan().SequenceEqual(_paletteUploaded))
+            {
+                _paletteIndex = (_paletteIndex + 1) % _palettes.Length;
+                _palettes[_paletteIndex].SetData(_paletteData);
+                _paletteData.CopyTo(_paletteUploaded, 0);
+            }
+            // Texture.SetData binds the texture on whichever unit is active without telling MonoGame's slot cache
+            // (DesktopGL): forget every binding so the next pass rebinds what its samplers expect. Without this the
+            // wave sampler read the palette every frame.
+            for (int i = 0; i < 16; i++)
+                _device.Textures[i] = null;
+        }
 
         foreach (var tile in _selected)
         {
@@ -342,7 +373,10 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _pixelAngle?.SetValue(ctx.PixelAngle);
         _terrainParams?.SetValue(new Vector4((float)Wgs84.EcefToGeodetic(_cameraEcef).Height, Curvature, WeatherSnowCover, 0));
         SetAirportMap(ctx);
-        Layers?.BeginPass(_effect, ctx);
+        _paletteParameter?.SetValue(_palettes[_paletteIndex]);
+        bool shaded = technique == _shaded;
+        if (shaded)
+            Layers?.BeginPass(_effect, ctx);
 
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
@@ -350,14 +384,22 @@ public sealed class GlobeTerrainRenderer : IDisposable
         GroundTextures.Begin(_device);
         _device.Indices = _indices;
         _effect.CurrentTechnique = technique;
-        var pass = technique.Passes[0];
+        var basePass = technique.Passes[0];
+        var layeredPass = _layered?.Passes[0];
+        LayeredTiles = 0;
         int calls = 0, triangles = 0;
         int lights = technique == _shaded ? PrepareLightReach(ctx) : 0;
         Span<bool> lit = stackalloc bool[TerrainPatchLayout.NodeCount];
         foreach (var tile in _selected)
         {
             SetTileParameters(tile);
-            Layers?.BindTile(_effect, tile.Id);
+            // Tiles with W2 layers use the layered pixel shader (shaded pass only; the pre-pass is the same for all).
+            var pass = basePass;
+            if (shaded && layeredPass is not null && Layers is { } layers && layers.BindTile(_effect, tile.Id))
+            {
+                pass = layeredPass;
+                LayeredTiles++;
+            }
             for (int node = 0; node < TerrainPatchLayout.NodeCount; node++)
                 lit[node] = lights > 0 && InLightReach(tile.Nodes[node]);
             bool currentLit = lights > 0;
@@ -555,7 +597,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _meshes.Dispose();
         _indices.Dispose();
         _noise.Dispose();
-        _palette.Dispose();
+        foreach (var palette in _palettes)
+            palette.Dispose();
         _noAirportMap.Dispose();
     }
 }
