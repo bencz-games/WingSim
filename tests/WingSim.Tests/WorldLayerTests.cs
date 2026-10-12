@@ -91,7 +91,7 @@ public class WorldLayerTests
     public void SurfaceTileRoundTripsAndPlacesTheShoreBetweenTexels()
     {
         var id = TileId.FromDegrees(11, -35.30, 149.13);
-        const int n = SurfaceTile.Size;
+        const int n = SurfaceTile.DefaultSize;
         var rgba = new byte[n * n * 4];
         for (int j = 0; j < n; j++)
         {
@@ -132,11 +132,41 @@ public class WorldLayerTests
     }
 
     [Fact]
+    public void LevelElevenSurfaceTilesCarryFineTexelsThroughTheCodec()
+    {
+        // Version 3: 1024² at level 11 (9.5 m texels), 512² elsewhere; the size travels in the header.
+        Assert.Equal(SurfaceTile.FineSize, SurfaceTile.SizeFor(11));
+        Assert.Equal(SurfaceTile.DefaultSize, SurfaceTile.SizeFor(10));
+        var id = TileId.FromDegrees(11, -23.55, -46.63);
+        const int n = SurfaceTile.FineSize;
+        var rgba = new byte[n * n * 4];
+        for (int j = 0; j < n; j++)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                int k = (j * n + i) * 4;
+                rgba[k] = SurfaceTile.EncodeWater(-3);
+                rgba[k + 1] = SurfaceTile.EncodeClass(LandClass.BuiltUp, false);
+                rgba[k + 2] = SurfaceTile.EncodeRoad(Math.Abs(i - 700) - 0.5);   // a street one texel (9.5 m) wide
+                rgba[k + 3] = SurfaceTile.EncodeLight(i == 700 ? 100 : 0);
+            }
+        }
+        var tile = SurfaceTileCodec.Decode(SurfaceTileCodec.Encode(new SurfaceTile(id, rgba, SurfaceSources.WorldCover)));
+        Assert.Equal(n, tile.Size);
+        Assert.Equal(rgba, tile.Rgba);
+        double lat = id.North - id.Span / 2, lon = id.West + (700 + 0.5) / n * id.Span;
+        Assert.InRange(tile.RoadDistance(lat, lon)!.Value, -0.6, -0.4);
+        Assert.Equal(LandClass.BuiltUp, tile.ClassAt(lat, lon));
+        // Area mean over 3 × 3 texels around the street: a third of the street-surface radiance.
+        Assert.InRange(tile.MeanRadiance(lat, lon), 100 / 3.0 * 0.9, 100 / 3.0 * 1.1);
+    }
+
+    [Fact]
     public void VersionOneSurfaceTilesMoveTheSeaIntoTheClassChannel()
     {
         // A v1 file: B = 255 on sea texels. Read back as v2: G carries the sea flag, B has no streets.
         var id = TileId.FromDegrees(11, -22.95, -43.17);
-        const int n = SurfaceTile.Size;
+        const int n = SurfaceTile.DefaultSize;
         var rgba = new byte[n * n * 4];
         for (int k = 0; k < n * n; k++)
         {
@@ -439,10 +469,10 @@ public class WorldLayerTests
         try
         {
             var id = TileId.FromDegrees(6, -23.5, -46.5);
-            var rgba = new byte[SurfaceTile.Size * SurfaceTile.Size * 4];
-            for (int j = 0; j < SurfaceTile.Size; j++)
-                for (int i = SurfaceTile.Size / 2; i < SurfaceTile.Size; i++)
-                    rgba[(j * SurfaceTile.Size + i) * 4 + 3] = 120;
+            var rgba = new byte[SurfaceTile.DefaultSize * SurfaceTile.DefaultSize * 4];
+            for (int j = 0; j < SurfaceTile.DefaultSize; j++)
+                for (int i = SurfaceTile.DefaultSize / 2; i < SurfaceTile.DefaultSize; i++)
+                    rgba[(j * SurfaceTile.DefaultSize + i) * 4 + 3] = 120;
             string path = TerrainLayers.SurfacePath(dir, id);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, SurfaceTileCodec.Encode(new SurfaceTile(id, rgba, SurfaceSources.BlackMarble)));

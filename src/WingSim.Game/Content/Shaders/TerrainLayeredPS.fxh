@@ -42,7 +42,8 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     float4 p6 = TerrainParam(6.0);   // magnification fade (start, end) near the camera and on aerodrome grass, low-tint mip width
     float4 p7 = TerrainParam(7.0);   // Rec.709 luminance weights, dryness offset
     float3 imageryLow = SrgbToLinearFast(tex2Dgrad(ImagerySampler, uvImagery, float2(p6.w, 0.0), float2(0.0, p6.w)).rgb);
-    float4 surface = tex2D(SurfaceSampler, ClampToTexture(uvS, fS, 512.0));
+    float surfaceTexels = i.Frame.y;   // 512, or 1024 at level 11 (SurfaceTile.SizeFor)
+    float4 surface = tex2D(SurfaceSampler, ClampToTexture(uvS, fS, surfaceTexels));
     // Pattern gradients from the view geometry, not ddx/ddy: in this long shader the compiler rematerialises
     // derivative instructions inside the branches, where they come back garbage (see GroundCommon.fxh) and the
     // explicit-gradient reads fell to their coarsest mip. Footprint along east and south, in pattern units
@@ -64,12 +65,13 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     // Land class of the four nearest texels of the surface layer; their materials blend bilinearly (a class
     // read at one texel would step the roughness and detail at every 19 m class boundary).
     float hasSurface = i.Info.y < 5000.0 ? 1.0 : 0.0;
-    float2 st = saturate(uvS) * 512.0 - 0.5;
+    float2 st = saturate(uvS) * surfaceTexels - 0.5;
     float2 sf = frac(st);
-    float2 s0 = (floor(st) + 0.5) / 512.0;
+    float texelUv = 1.0 / surfaceTexels;
+    float2 s0 = (floor(st) + 0.5) * texelUv;
     // G = class · 20, + 10 on sea texels (SurfaceTile.EncodeClass): the class is G / 20 rounded down, the sea its half step.
-    float4 classCodes = float4(tex2Dlod(SurfaceSampler, float4(s0, 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + float2(1.0 / 512.0, 0), 0, 0)).g,
-                               tex2Dlod(SurfaceSampler, float4(s0 + float2(0, 1.0 / 512.0), 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + 1.0 / 512.0, 0, 0)).g) * 12.75;
+    float4 classCodes = float4(tex2Dlod(SurfaceSampler, float4(s0, 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + float2(texelUv, 0), 0, 0)).g,
+                               tex2Dlod(SurfaceSampler, float4(s0 + float2(0, texelUv), 0, 0)).g, tex2Dlod(SurfaceSampler, float4(s0 + texelUv, 0, 0)).g) * 12.75;
     float4 classes = floor(classCodes + 0.02);
     float4 bw = float4((1.0 - sf.x) * (1.0 - sf.y), sf.x * (1.0 - sf.y), (1.0 - sf.x) * sf.y, sf.x * sf.y);
     float4 m00 = TerrainParam(8.0 + classes.x), m10 = TerrainParam(8.0 + classes.y), m01 = TerrainParam(8.0 + classes.z), m11 = TerrainParam(8.0 + classes.w);
@@ -200,24 +202,44 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     [branch]
     if (p3.y > 0.0 && i.Info.w > 0.5)
     {
-        // Radiance (SurfaceTile.DecodeLight, 255 / 24): of the lit road surface where the tile has streets, the
-        // texel's mean elsewhere and in every mip. The light comes from the OSM streets (B: signed distance to the
-        // nearest road surface, 16 per texel around 128; 255 = none): the road is lit, anti-aliased over the pixel,
-        // in pools under lamps ~30 m apart; a pixel wider than about half a texel sees the mip's area mean.
+        // Radiance (SurfaceTile.DecodeLight, 255 / 24): of the lit road surface where the tile has streets (level 0;
+        // B: signed distance to the nearest road surface, 16 per texel around 128, 255 = none), the area mean elsewhere
+        // and in every mip.
         float viirs = exp2(surface.a * 10.625) - 1.0;
         float streetCode = surface.b * 255.0;
+        // Lamps: high-pressure sodium (~2000 K, xy 0.52, 0.42) or 4000 K LED (xy 0.38, 0.38; São Paulo re-lamped most
+        // streets in 2019–2022), by district; both on the blackbody locus, unit luminance in linear Rec.709.
+        float4 lampSodium = TerrainParam(20.0);   // sodium rgb, lamp cell (m)
+        float4 lampLed = TerrainParam(21.0);      // LED rgb, cell area (m²)
+        float4 lampRange = TerrainParam(22.0);    // pixel sizes (m): points from .x–.y, the mean from .z–.w
+        float4 lampPool = TerrainParam(23.0);     // LED share gain and offset, pool radius (m), pool area (m²)
+        float ledShare = saturate(Noise4(i.World.xy / 512.0).w * lampPool.x - lampPool.y);
+        float3 sodium = lampSodium.rgb, led = lampLed.rgb;
+        // Near (pixels under ~3 m): the lit road surface itself, in pools under lamps ~30 m apart.
         float roadMetres = (streetCode - 128.0) / 16.0 * i.Info.y;
-        float lamps = lerp(0.55 + 0.9 * Noise4(i.World.xy / 9.0).z, 1.0, saturate(m.PixelSize / 10.0));
-        float pattern = streetCode < 254.5
-            ? lerp(saturate(0.5 - roadMetres / max(m.PixelSize, 1.0)) * lamps, 1.0, saturate(m.PixelSize / i.Info.y - 0.5))
-            : 1.0;
-        float4 meander = Noise4(i.World.xy / 300.0);
-        float3 colour = lerp(float3(1.30, 0.93, 0.48), float3(1.0, 1.0, 0.97), meander.w * meander.w * 0.6);   // mostly sodium, some LED; unit luminance
+        float pools = 0.5 + Noise4(i.World.xy / 9.0).z;
+        float3 emitted = (streetCode < 254.5 ? viirs * saturate(0.5 - roadMetres / max(m.PixelSize, 1.0)) * pools : viirs)
+                       * lerp(sodium, led, ledShare);
+        // Farther: the light gathered into lamp points (LampPoints). The cell grows with the pixel in octaves of 25 m
+        // (a lamp per ~2.5 pixels), the two nearest octaves blended, so points stay sparse and bright to the horizon;
+        // only beyond ~150–300 m pixels does the area mean take over.
+        float far = smoothstep(lampRange.z, lampRange.w, m.PixelSize);
+        float mid = smoothstep(lampRange.x, lampRange.y, m.PixelSize) * (1.0 - far);
+        [branch]
+        if (mid > 0.0)
+        {
+            float octave = max(log2(m.PixelSize * 2.5 / lampSodium.w), 0.0);
+            float cellA = lampSodium.w * exp2(floor(octave));
+            float3 pointsA = LampPoints(i.World.xy, uvS, surfaceTexels, i.Info.y, p3.w, m.PixelSize, cellA, ledShare, sodium, led, lampPool.z, lampPool.w);
+            float3 pointsB = LampPoints(i.World.xy, uvS, surfaceTexels, i.Info.y, p3.w, m.PixelSize, cellA * 2.0, ledShare, sodium, led, lampPool.z, lampPool.w);
+            emitted = lerp(emitted, lerp(pointsA, pointsB, frac(octave)), mid);
+        }
+        emitted = lerp(emitted, viirs * lerp(sodium, led, ledShare), far);
         // Not inside a loaded airport's grounds (W3): there the satellite sees the apron floodlights, which the airport
         // draws itself (pavement illuminance per vertex, lamp sprites, local lights); as emission it lit the infield
         // grass uniformly, cut sharp by the pavement.
         float outsideAirport = smoothstep(-15.0, 15.0, m.AirportMap.y);
-        radiance += colour * (viirs * p3.x * PreExposure * pattern * (1.0 - water) * outsideAirport);
+        radiance += emitted * (p3.x * PreExposure * (1.0 - water) * outsideAirport);
     }
 #endif
 

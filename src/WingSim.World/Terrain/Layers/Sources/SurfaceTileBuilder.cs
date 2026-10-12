@@ -34,9 +34,9 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
 
     public SurfaceTile? Build(TileId id, CancellationToken cancellation)
     {
-        const int n = SurfaceTile.Size;
-        const int fine = n * Supersample;
-        const int width = fine + 2 * Margin;
+        int n = SurfaceTile.SizeFor(id.Level);
+        int fine = n * Supersample;
+        int width = fine + 2 * Margin;
         double step = id.Span / fine;
         double west = id.West - Margin * step, north = id.North + Margin * step;
         double east = id.East + Margin * step, south = id.South - Margin * step;
@@ -155,7 +155,7 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
     /// </summary>
     private static bool AddStreets(TileId id, byte[] rgba, IReadOnlyList<RoadLine> lines, CancellationToken cancellation)
     {
-        const int n = SurfaceTile.Size;
+        int n = (int)Math.Sqrt(rgba.Length / 4);
         double texelDeg = id.Span / n;
         double cos = Math.Cos((id.North - id.Span / 2) * Math.PI / 180);
         double texelM = texelDeg * TileId.MetresPerDegree;
@@ -216,7 +216,7 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
     /// </summary>
     private void AddLights(TileId id, byte[] rgba, bool streets, CancellationToken cancellation)
     {
-        const int n = SurfaceTile.Size;
+        int n = (int)Math.Sqrt(rgba.Length / 4);
         double texelDeg = id.Span / n;
         var radiance = new float[n * n];
         var weight = new float[n * n];

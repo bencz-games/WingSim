@@ -278,7 +278,7 @@ technique GlobeTerrainPrepass
 #include "TerrainLayers.fxh"
 
 float4 ImageryTransform;   // VS: imagery uv = tile uv · x + yz (an ancestor's texture until the tile's own streams in)
-float4 SurfaceTransform;   // VS: the same for the surface layer
+float4 SurfaceTransform;   // VS: the same for the surface layer; w: its texels per side (512, or 1024 at level 11)
 float4 LayerInfo;          // VS → PS: imagery texel (m), surface texel (m; 1e4 = no surface layer), has water, has lights
 float4 LayerFrame;         // VS → PS, per frame: x animation time (s, modulo 3600)
 
@@ -291,7 +291,7 @@ struct GlobeLayeredVSOut
     float2 Uv          : TEXCOORD3;
     float4 LayerUv     : TEXCOORD4;  // imagery uv, surface uv
     float4 Info        : TEXCOORD5;  // LayerInfo
-    float4 Frame       : TEXCOORD6;  // LayerFrame
+    float4 Frame       : TEXCOORD6;  // x LayerFrame.x (animation time), y surface texels per side
 };
 
 GlobeLayeredVSOut VS_GlobeLayered(GlobeVSIn i)
@@ -305,7 +305,7 @@ GlobeLayeredVSOut VS_GlobeLayered(GlobeVSIn i)
     o.Uv = b.Uv;
     o.LayerUv = float4(i.Uv * ImageryTransform.x + ImageryTransform.yz, i.Uv * SurfaceTransform.x + SurfaceTransform.yz);
     o.Info = LayerInfo;
-    o.Frame = LayerFrame;
+    o.Frame = float4(LayerFrame.x, SurfaceTransform.w, 0.0, 0.0);
     return o;
 }
 

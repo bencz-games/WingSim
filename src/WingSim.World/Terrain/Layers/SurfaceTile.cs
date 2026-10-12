@@ -19,7 +19,8 @@ public enum SurfaceSources
 }
 
 /// <summary>
-/// The surface layer of one quadtree tile (docs/WORLD_DATA.md §8): <see cref="Size"/>² texels of four 8-bit
+/// The surface layer of one quadtree tile (docs/WORLD_DATA.md §8): <see cref="Size"/>² texels (<see cref="SizeFor"/>:
+/// 512, or 1024 at level 11 for the streets near the camera) of four 8-bit
 /// channels covering exactly the tile's footprint (texel (i, j) is centred at tile uv ((i + ½)/Size, (j + ½)/Size),
 /// north-west origin, like the terrain samples). The same bytes go to the GPU as an RGBA8 texture and to the
 /// physics (water and surface type under the wheels).
@@ -41,8 +42,20 @@ public enum SurfaceSources
 /// </summary>
 public sealed class SurfaceTile
 {
-    /// <summary>Texels per side (19 m at level 11, half the imagery's resolution).</summary>
-    public const int Size = 512;
+    /// <summary>Texels per side of the tiles up to level 10 (38 m at level 10).</summary>
+    public const int DefaultSize = 512;
+
+    /// <summary>
+    /// Texels per side at <see cref="FineLevel"/>: 9.5 m, the imagery's resolution, so the street channel draws
+    /// streets of 7–10 m as lines near the camera rather than blobs (format v3).
+    /// </summary>
+    public const int FineSize = 1024;
+
+    /// <summary>The level whose tiles have <see cref="FineSize"/> texels.</summary>
+    public const int FineLevel = 11;
+
+    /// <summary>Texels per side of a level's tiles.</summary>
+    public static int SizeFor(int level) => level >= FineLevel ? FineSize : DefaultSize;
 
     /// <summary>Water channel units per texel of signed distance (±8 texels around the shore are resolved).</summary>
     public const float WaterScale = 16f;
@@ -62,11 +75,15 @@ public sealed class SurfaceTile
     /// <summary>Night-light encoding: value = <see cref="LightScale"/> · log2(1 + radiance in nW cm⁻² sr⁻¹) (255 ≈ 1 600).</summary>
     public const float LightScale = 24f;
 
+    /// <param name="id">The tile.</param>
+    /// <param name="rgba">Texels: <see cref="DefaultSize"/>² or <see cref="FineSize"/>² RGBA.</param>
+    /// <param name="sources">What the tile was built from.</param>
     public SurfaceTile(TileId id, byte[] rgba, SurfaceSources sources)
     {
         ArgumentNullException.ThrowIfNull(rgba);
-        if (rgba.Length < Size * Size * 4)
-            throw new ArgumentException($"A surface tile holds {Size}² RGBA texels.", nameof(rgba));
+        Size = rgba.Length == FineSize * FineSize * 4 ? FineSize
+             : rgba.Length == DefaultSize * DefaultSize * 4 ? DefaultSize
+             : throw new ArgumentException($"A surface tile holds {DefaultSize}² or {FineSize}² RGBA texels.", nameof(rgba));
         Id = id;
         Rgba = rgba;
         Sources = sources;
@@ -80,6 +97,9 @@ public sealed class SurfaceTile
     }
 
     public TileId Id { get; }
+
+    /// <summary>Texels per side (<see cref="DefaultSize"/> or <see cref="FineSize"/>).</summary>
+    public int Size { get; }
 
     /// <summary>Texels, row-major from the north-west corner, 4 bytes each (R water, G class and sea, B streets, A lights).</summary>
     public byte[] Rgba { get; }
@@ -192,13 +212,13 @@ public sealed class SurfaceTile
 }
 
 /// <summary>
-/// The <c>.wsl</c> surface tile file ("WingSim surface layer"), version 2: a 32-byte little-endian header and
+/// The <c>.wsl</c> surface tile file ("WingSim surface layer"), version 3: a 32-byte little-endian header and
 /// a Brotli stream of the four channels as separate planes (each plane delta-coded along rows: the class plane
 /// is long runs, the distance planes are smooth), which compresses far better than interleaved RGBA. Version 1
-/// (the sea in B, no streets) is converted on reading.
+/// (the sea in B, no streets) is converted on reading; version 2 is version 3 at 512 texels.
 /// <code>
-///  0 u32 magic "WSSL"   4 u16 version (2)   6 u16 header size (32)
-///  8 u8  level          9 u8 reserved      10 u16 size (512)
+///  0 u32 magic "WSSL"   4 u16 version (3)   6 u16 header size (32)
+///  8 u8  level          9 u8 reserved      10 u16 size (512, or 1024 at level 11)
 /// 12 u32 x             16 u32 y            20 u32 sources (SurfaceSources)
 /// 24 u32 payload size  28 u32 reserved
 /// </code>
@@ -206,23 +226,23 @@ public sealed class SurfaceTile
 public static class SurfaceTileCodec
 {
     public const uint Magic = 0x4C535357; // "WSSL"
-    public const ushort Version = 2;
+    public const ushort Version = 3;
     public const int HeaderSize = 32;
 
     public static byte[] Encode(SurfaceTile tile)
     {
         ArgumentNullException.ThrowIfNull(tile);
-        const int n = SurfaceTile.Size * SurfaceTile.Size;
+        int size = tile.Size, n = size * size;
         var planes = new byte[n * 4];
         var rgba = tile.Rgba;
         for (int c = 0; c < 4; c++)
         {
-            for (int j = 0; j < SurfaceTile.Size; j++)
+            for (int j = 0; j < size; j++)
             {
                 byte previous = 0;
-                for (int i = 0; i < SurfaceTile.Size; i++)
+                for (int i = 0; i < size; i++)
                 {
-                    int k = j * SurfaceTile.Size + i;
+                    int k = j * size + i;
                     byte v = rgba[k * 4 + c];
                     planes[c * n + k] = (byte)(v - previous);
                     previous = v;
@@ -238,7 +258,7 @@ public static class SurfaceTileCodec
         BinaryPrimitives.WriteUInt16LittleEndian(h[4..], Version);
         BinaryPrimitives.WriteUInt16LittleEndian(h[6..], HeaderSize);
         h[8] = (byte)tile.Id.Level;
-        BinaryPrimitives.WriteUInt16LittleEndian(h[10..], SurfaceTile.Size);
+        BinaryPrimitives.WriteUInt16LittleEndian(h[10..], (ushort)size);
         BinaryPrimitives.WriteUInt32LittleEndian(h[12..], (uint)tile.Id.X);
         BinaryPrimitives.WriteUInt32LittleEndian(h[16..], (uint)tile.Id.Y);
         BinaryPrimitives.WriteUInt32LittleEndian(h[20..], (uint)tile.Sources);
@@ -256,26 +276,27 @@ public static class SurfaceTileCodec
         if (version is < 1 or > Version)
             throw new InvalidDataException("Unsupported surface tile version.");
         int headerSize = BinaryPrimitives.ReadUInt16LittleEndian(file[6..]);
-        if (BinaryPrimitives.ReadUInt16LittleEndian(file[10..]) != SurfaceTile.Size)
+        int size = BinaryPrimitives.ReadUInt16LittleEndian(file[10..]);
+        if (size is not (SurfaceTile.DefaultSize or SurfaceTile.FineSize) || (version < 3 && size != SurfaceTile.DefaultSize))
             throw new InvalidDataException("Surface tile size does not match this build.");
         var id = new TileId(file[8], (int)BinaryPrimitives.ReadUInt32LittleEndian(file[12..]), (int)BinaryPrimitives.ReadUInt32LittleEndian(file[16..]));
         var sources = (SurfaceSources)BinaryPrimitives.ReadUInt32LittleEndian(file[20..]);
         int payload = (int)BinaryPrimitives.ReadUInt32LittleEndian(file[24..]);
         if (headerSize < HeaderSize || headerSize + payload > file.Length || !id.IsValid)
             throw new InvalidDataException("Corrupt surface tile header.");
-        const int n = SurfaceTile.Size * SurfaceTile.Size;
+        int n = size * size;
         var planes = new byte[n * 4];
         if (!BrotliDecoder.TryDecompress(file.Slice(headerSize, payload), planes, out int written) || written != planes.Length)
             throw new InvalidDataException($"Surface tile {id}: payload does not decompress to {planes.Length} bytes.");
         var rgba = new byte[n * 4];
         for (int c = 0; c < 4; c++)
         {
-            for (int j = 0; j < SurfaceTile.Size; j++)
+            for (int j = 0; j < size; j++)
             {
                 byte value = 0;
-                for (int i = 0; i < SurfaceTile.Size; i++)
+                for (int i = 0; i < size; i++)
                 {
-                    int k = j * SurfaceTile.Size + i;
+                    int k = j * size + i;
                     value = (byte)(value + planes[c * n + k]);
                     rgba[k * 4 + c] = value;
                 }

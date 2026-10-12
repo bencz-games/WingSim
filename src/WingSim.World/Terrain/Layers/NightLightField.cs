@@ -58,7 +58,7 @@ public sealed class NightLightField
         int level = tiles.MinLevel;
         for (int l = tiles.MaxLevel; l >= tiles.MinLevel; l--)
         {
-            if (TileId.SpanDegrees(l) / SurfaceTile.Size * TileId.MetresPerDegree >= cellMetres / SamplesPerCell)
+            if (TileId.SpanDegrees(l) / SurfaceTile.SizeFor(l) * TileId.MetresPerDegree >= cellMetres / SamplesPerCell)
             {
                 level = l;
                 break;
@@ -162,9 +162,9 @@ public sealed class NightLightField
                         }
                         covered = true;
                         var (x, y) = tile.TexelCoordinates(lat, lon);
-                        int i = Math.Clamp((int)Math.Round(x), 0, SurfaceTile.Size - 1);
-                        int j = Math.Clamp((int)Math.Round(y), 0, SurfaceTile.Size - 1);
-                        int k = (j * SurfaceTile.Size + i) * 4;
+                        int i = Math.Clamp((int)Math.Round(x), 0, tile.Size - 1);
+                        int j = Math.Clamp((int)Math.Round(y), 0, tile.Size - 1);
+                        int k = (j * tile.Size + i) * 4;
                         sum += LuminanceOfCode[tile.Rgba[k + 3]] * SurfaceTile.RoadCoverage(tile.Rgba[k + 2]); // area mean where the tile has streets
                     }
                 }

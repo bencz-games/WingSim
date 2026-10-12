@@ -127,6 +127,12 @@ public sealed class ControlSettings
     public int Joystick { get; set; }
 
     public InputBindingsDocument? Bindings { get; set; }
+
+    /// <summary>Keyboard pitch: spring-centred (realistic yoke) or hold (the column stays; Delete centres it).</summary>
+    public Input.KeyboardPitchMode KeyboardPitch { get; set; }
+
+    /// <summary>Keyboard-pilot aid (not physics): released pitch keys hand the column force over to the stabilizer trim.</summary>
+    public bool KeyboardAutoTrim { get; set; }
 }
 
 /// <summary>The last flight set-up, restored on the next launch.</summary>

@@ -707,6 +707,15 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   (a `NightLightField` já aplica a cobertura). Rio: 110 128 vias do extrato estadual, 53 tiles em 22 s.
 - **Formato v2:** o sinalizador de mar foi para o G (classe × 20, + 10 no mar; a classe é G / 20 arredondado para
   baixo) para liberar o B para as ruas; arquivos v1 são convertidos na leitura.
+- **Formato v3:** os tiles do nível 11 têm **1024²** texels (9,5 m, a resolução da imagem) em vez de 512², para
+  que ruas de 7–10 m saiam como linhas perto da câmera e não como manchas; o tamanho vai no cabeçalho, arquivos
+  v2 (512²) continuam legíveis em qualquer nível, e o shader recebe o número de texels por tile
+  (`SurfaceTransform.w`). Não cabia uma textura só de ruas: o pixel shader do terreno já usa os 16 samplers do
+  ps_3_0, e a imagem BC1 não tem alfa. Custo medido sob o lock de GPU (200 quadros, duas execuções), terreno
+  antes → depois: SBGR 10L baixo de dia 5,77 → 5,75 ms, São Paulo à noite a 5000 ft 6,91 → 6,89 ms (sem
+  mudança); memória ~4 MB a mais por tile de nível 11 residente (5,6 contra 1,4 MB com mips); disco do nível
+  11 de 31 para 70 MB (Rio 35 tiles a 304 KB, SBGR/São Paulo 140 a 400 KB). Captura:
+  `docs/screenshots/w2-sp-night-fine-streets.jpg` (1200 ft: ruas em linhas perto, postes em pontos além).
 
 ### 8.6 Renderização (`TerrainLayerTextures`, `TerrainLayers.fxh`, técnica `GlobeTerrainLayered`)
 
@@ -797,9 +806,21 @@ Luminância = radiância × 10⁻⁵ W m⁻² sr⁻¹ × 300 lm/W (eficácia lum
 683 ∫V·S / ∫R_DNB·S dá 270–330 lm/W para sódio e LED 4000 K), acesa ao longo do crepúsculo civil (sol de +3° a
 −4°). Um centro urbano a 100 nW cm⁻² sr⁻¹ vira ~0,3 cd/m² de média (coerente com ruas iluminadas a
 0,5–2 cd/m², EN 13201, em ~20 % da área). Essa média sai das **ruas reais do OSM** (§8.5): o shader acende a
-superfície da rua com anti-aliasing sobre o pixel, em poças de luz sob postes a cada ~30 m, e passa à média
-quando o pixel cobre meio texel. Sem dados de ruas (fora dos extratos, níveis ≤ 9) fica a média, sem padrão; o
-reticulado sintético de 90 m saiu. Cor majoritariamente sódio, parte LED.
+superfície da rua com anti-aliasing sobre o pixel (pixels < ~3 m), em poças de luz sob postes. Mais longe a luz
+se **concentra em postes**: um poste por célula de 25 m num ponto aleatório, carregando a luz da célula (a média
+de área no ponto, lida no nível 0 — zero fora das ruas, então os postes acompanham as ruas — vezes a área da
+célula), mostrado como a sua poça (~6 m de raio) ou no pixel que o contém; a célula cresce com o pixel em oitavas
+(um poste a cada ~2,5 pixels, as duas oitavas mais próximas misturadas), então os pontos ficam esparsos e claros
+até o horizonte e só além de pixels de 150–300 m vale a média. A energia se conserva na média; os pontos ficam
+acima do limiar em que o olho perde a cor (~0,1 cd/m², `Mesopic` do PostFinal), e o chão entre as ruas fica
+quase preto. O reticulado sintético de 90 m saiu.
+**Cor:** sódio de alta pressão ~2000 K (xy 0,52, 0,42; Rec.709 linear (2,40, 0,68, 0,02) a luminância 1) e LED de
+4000 K (xy 0,380, 0,377; (1,414, 0,924, 0,533)), ambos sobre o lócus de Planck, sorteados por poste com a fração de
+LED por bairro (~1/3: São Paulo trocou boa parte da iluminação por LED 4000 K em 2019–2022). Medido com
+`--check-night-colour 4000` (RQ) sobre São Paulo a 5000 ft às 21 h: o chão aceso pelo terreno lê **3692 K** (xy
+0,407, 0,422; mediana do chão no código 5) com `--city off`; com a cidade 3D ligada, 4479 K — as janelas dos
+prédios (frente CITY) são mais brancas. Antes: 4994 K (xy 0,348, 0,381), um lavado cinza-esverdeado.
+Captura: `docs/screenshots/w2-sp-night-lamps.jpg`.
 **Exposição:** a medição noturna atual para em EV −3 sobre a cidade (meio peso ao que passa 4 EV acima da
 adaptação), o que deixa uma cidade inteira ~20× acima do cinza médio; as capturas noturnas usam
 `--exposure -1` (olho adaptado à cidade) — ajuste da medição repassado à frente de look. Depois da medição

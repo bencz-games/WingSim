@@ -82,7 +82,7 @@ public sealed class ManeuverTests(ITestOutputHelper output)
     /// (M 0.40) and ≈ 3 g at 300 KIAS (M 0.48), above the 2.5 g limit load.
     /// </summary>
     [Theory]
-    [InlineData(250, 2.2)]
+    [InlineData(250, 2.15)]  // with the column dynamics the pull has no step overshoot
     [InlineData(300, 2.6)]
     public void TwoHandPullReachesTheBuffet(double kcas, double minimumPeakNz)
     {

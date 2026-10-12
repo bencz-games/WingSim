@@ -49,7 +49,28 @@ public sealed class TakeoffPlanner
         double windAngle = (w.SurfaceWind.FromDirectionDeg - runway.HeadingDeg) * MathUtil.DegToRad;
         double headwind = w.SurfaceWind.SpeedKt * Math.Cos(windAngle);
         int rwycc = w.BuildRunwayReport().Touchdown.Rwycc;
-        return new TakeoffInput(Math.Max(0, runway.Length - LineUpDistance), pressureAltitude, w.SurfaceTemperatureC, headwind, 0, rwycc, grossMass);
+        return new TakeoffInput(Math.Max(0, runway.Length - LineUpDistance), pressureAltitude, w.SurfaceTemperatureC, headwind,
+            SlopePercent(setup.Runways, runway), rwycc, grossMass);
+    }
+
+    /// <summary>
+    /// Mean slope of a runway in its take-off direction, % (+ uphill): the elevation difference of its two ends
+    /// (the catalog's threshold elevations, OurAirports le/he_elevation_ft) over its length; 0 when the other end is
+    /// not listed. Clamped to ±2 % (ICAO Annex 14 allows 1 % on code 4 runways; anything beyond is a data error).
+    /// </summary>
+    public static double SlopePercent(IReadOnlyList<World.Airports.RunwayEndInfo> runways, World.Airports.RunwayEndInfo runway)
+    {
+        ArgumentNullException.ThrowIfNull(runways);
+        ArgumentNullException.ThrowIfNull(runway);
+        if (!(runway.Length > 0))
+            return 0;
+        for (int i = 0; i < runways.Count; i++)
+        {
+            var other = runways[i];
+            if (string.Equals(other.Designator, runway.ReciprocalDesignator, StringComparison.OrdinalIgnoreCase))
+                return Math.Clamp(100 * (other.Threshold.Height - runway.Threshold.Height) / runway.Length, -2, 2);
+        }
+        return 0;
     }
 
     /// <summary>The selected aircraft's take-off flap setting to fly: the one the planner chose, or null when there is no plan.</summary>
