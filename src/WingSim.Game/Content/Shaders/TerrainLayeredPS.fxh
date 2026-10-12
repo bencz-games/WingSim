@@ -213,7 +213,11 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
             : 1.0;
         float4 meander = Noise4(i.World.xy / 300.0);
         float3 colour = lerp(float3(1.30, 0.93, 0.48), float3(1.0, 1.0, 0.97), meander.w * meander.w * 0.6);   // mostly sodium, some LED; unit luminance
-        radiance += colour * (viirs * p3.x * PreExposure * pattern * (1.0 - water));
+        // Not inside a loaded airport's grounds (W3): there the satellite sees the apron floodlights, which the airport
+        // draws itself (pavement illuminance per vertex, lamp sprites, local lights); as emission it lit the infield
+        // grass uniformly, cut sharp by the pavement.
+        float outsideAirport = smoothstep(-15.0, 15.0, m.AirportMap.y);
+        radiance += colour * (viirs * p3.x * PreExposure * pattern * (1.0 - water) * outsideAirport);
     }
 #endif
 
