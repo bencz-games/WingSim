@@ -22,10 +22,12 @@
     "trimRange": [0, 17],
     "trimRate": 0.5
   },
+  // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
+  // measures the rendered model against them (±1 %).
+  "dimensions": { "span": 44.42, "length": 46.61, "height": 12.60,
+    "source": "USAF fact sheet E-3 Sentry (AWACS): 145 ft 9 in, 152 ft 11 in, 41 ft 4 in" },
   "cameras": {
-    "cockpitEye": [-2.5, -0.55, -0.85],
-    "chaseDistance": 66, "tailDistance": 55,
-    "orbitDistance": 72
+    "cockpitEye": [-2.5, -0.55, -0.85]
   },
   "hud": [
     { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },

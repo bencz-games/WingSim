@@ -24,10 +24,12 @@
     "trimRange": [0, 17],
     "trimRate": 0.3
   },
+  // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
+  // measures the rendered model against them (±1 %).
+  "dimensions": { "span": 35.92, "length": 39.52, "height": 12.29,
+    "source": "Boeing 737 MAX 8: span 117 ft 10 in incl. the AT winglets, length 129 ft 8 in, height 40 ft 4 in (Boeing D6-38A004)" },
   "cameras": {
-    "cockpitEye": [-3.3, -0.55, -0.6],
-    "chaseDistance": 55, "tailDistance": 48,
-    "orbitDistance": 60
+    "cockpitEye": [-3.3, -0.55, -0.6]
   },
   "hud": [
     { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },

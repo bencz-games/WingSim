@@ -143,6 +143,8 @@ public sealed class AircraftPackage
             if (cam.ChaseDistance is <= 0 || cam.TailDistance is <= 0 || cam.OrbitDistance is <= 0)
                 throw new PackageException($"{path}: cameras distances must be positive.");
         }
+        if (manifest.Dimensions is { } dim && !(dim.Span > 0 && dim.Length > 0 && dim.Height > 0 && dim.Span < 200 && dim.Length < 200 && dim.Height < 50))
+            throw new PackageException($"{path}: dimensions needs span, length and height in metres (positive, below 200/200/50 m).");
         if (manifest.Hud is { } hud)
         {
             for (int i = 0; i < hud.Count; i++)

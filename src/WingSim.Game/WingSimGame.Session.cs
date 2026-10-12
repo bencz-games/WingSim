@@ -95,7 +95,9 @@ public sealed partial class WingSimGame
 
     private sealed record FlyResult(LoadedAircraft Aircraft, bool IsNew, CloudLayers? Clouds);
 
-    private static AircraftViewGeometry DefaultViewGeometry => new(27, 55, 48, 60, new Vec3d(-3.3, -0.55, -0.6));
+    private static AircraftViewGeometry DefaultViewGeometry => new(AircraftViewGeometry.ReferenceRadius,
+        AircraftViewGeometry.ChaseRadii * AircraftViewGeometry.ReferenceRadius, AircraftViewGeometry.TailRadii * AircraftViewGeometry.ReferenceRadius,
+        AircraftViewGeometry.OrbitRadii * AircraftViewGeometry.ReferenceRadius, new Vec3d(-3.3, -0.55, -0.6));
 
     // ---- Initial set-up ------------------------------------------------------------------------------------
 

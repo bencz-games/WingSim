@@ -344,7 +344,7 @@ A carta da Boeing (65 t, nível do mar, ISA, flap ótimo) pede 1 320 m. Por isso
 Dumont com flap 15–25 e peso limitado pela pista; a 60 t e flap 25 o *harness* pede 1 128 m.
 
 **Agora** a configuração do voo calcula a decolagem como um EFB (`performance.json` do pacote, ver
-AIRCRAFT_PACKAGES §10; `TakeoffPerformanceModel` em `WingSim.Aircraft/Performance`):
+AIRCRAFT_PACKAGES §11; `TakeoffPerformanceModel` em `WingSim.Aircraft/Performance`):
 - flap automático (o menor que permite o peso) ou escolhido;
 - V1/VR/V2, distância requerida × disponível;
 - peso-limite de pista ou de subida e temperatura assumida (AC 25-13);
