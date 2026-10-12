@@ -17,6 +17,7 @@ public static class InputHelp
             ("flaps", [InputAction.FlapsRetractStep, InputAction.FlapsExtendStep]), ("flaps up", [InputAction.FlapsUp]),
             ("full", [InputAction.FlapsFull]), ("gear", [InputAction.GearToggle]), ("speedbrake", [InputAction.Speedbrake]), ("spoilers arm", [InputAction.SpeedbrakeArm]),
             ("brakes", [InputAction.Brakes]), ("parking", [InputAction.ParkingBrake]), ("trim", [InputAction.TrimNoseDown, InputAction.TrimNoseUp]),
+            ("rudder trim", [InputAction.RudderTrimLeft, InputAction.RudderTrimRight]),
         ],
         [
             ("landing", [InputAction.LandingLights]), ("all lights", [InputAction.AllExteriorLights]), ("nav", [InputAction.NavLights]),

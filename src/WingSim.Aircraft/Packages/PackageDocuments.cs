@@ -105,6 +105,15 @@ public sealed class CockpitSection
 
     /// <summary>Speed of <c>controls.stab_trim</c> while a trim switch is held, units/s (the main electric trim rate).</summary>
     public double TrimRate { get; set; } = 0.3;
+
+    /// <summary>
+    /// Rudder trim travel either side, in the cockpit indicator's units (<c>controls.rudder_trim</c>, + right); 0 =
+    /// no rudder trim. The package's systems turn it into rudder (and pedal) position.
+    /// </summary>
+    public double RudderTrimRange { get; set; }
+
+    /// <summary>Rudder trim speed while the knob is held, units/s.</summary>
+    public double RudderTrimRate { get; set; } = 1.0;
 }
 
 /// <summary><c>package.json</c> <c>cameras</c>. Distances in metres; the eye in body axes from the nose datum.</summary>

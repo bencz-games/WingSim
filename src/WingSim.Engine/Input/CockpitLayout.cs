@@ -61,6 +61,12 @@ public sealed class CockpitLayout
     /// <summary>Trim switch speed, units/s.</summary>
     public double TrimRate { get; }
 
+    /// <summary>Rudder trim travel either side (<c>controls.rudder_trim</c>), units; 0 = the package has no rudder trim.</summary>
+    public double RudderTrimRange { get; private init; }
+
+    /// <summary>Rudder trim speed while held, units/s.</summary>
+    public double RudderTrimRate { get; private init; } = 1.0;
+
     public IReadOnlyList<HudItem> Hud { get; }
 
     /// <summary>Resolves the layout for a package whose variables are on <paramref name="bus"/>.</summary>
@@ -74,8 +80,13 @@ public sealed class CockpitLayout
         bool speedbrake = (c?.Speedbrake ?? true) && bus.TryResolve("controls.speedbrake.lever", out _);
         double min = c?.TrimRange is [var lo, var hi] ? lo : double.NegativeInfinity;
         double max = c?.TrimRange is [_, var top] ? top : double.PositiveInfinity;
+        bool rudderTrim = c?.RudderTrimRange > 0 && bus.TryResolve("controls.rudder_trim", out _);
         return new CockpitLayout(engines, detents, speedbrake, c?.SpeedbrakeArm ?? false, c?.TrimUnit ?? "", min, max, c?.TrimRate ?? 0.3,
-            manifest.Hud is { } hud ? hud.ToArray() : DefaultHud);
+            manifest.Hud is { } hud ? hud.ToArray() : DefaultHud)
+        {
+            RudderTrimRange = rudderTrim ? c!.RudderTrimRange : 0,
+            RudderTrimRate = c?.RudderTrimRate ?? 1.0,
+        };
     }
 
     /// <summary>Consecutive thrust levers on the bus: <c>controls.throttle.1</c>, <c>.2</c>…</summary>

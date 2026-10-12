@@ -22,7 +22,10 @@
     "speedbrakeArm": true,
     "trimUnit": "u",
     "trimRange": [0, 17],
-    "trimRate": 0.3
+    "trimRate": 0.3,
+    // Rudder trim knob: ±16 units on the indicator, ≈ 1° of rudder per unit [est]; ≈ 2 units/s while held [est].
+    "rudderTrimRange": 16,
+    "rudderTrimRate": 2.0
   },
   // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
   // measures the rendered model against them (±1 %).

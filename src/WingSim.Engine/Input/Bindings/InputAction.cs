@@ -31,6 +31,9 @@ public enum InputAction
     ParkingBrake,
     TrimNoseDown,
     TrimNoseUp,
+    RudderTrimLeft,
+    RudderTrimRight,
+    RudderTrimCentre,
 
     // Exterior lights.
     LandingLights,
@@ -117,6 +120,9 @@ public static class InputActions
         InputAction.ParkingBrake => "Parking brake",
         InputAction.TrimNoseDown => "Pitch trim nose down",
         InputAction.TrimNoseUp => "Pitch trim nose up",
+        InputAction.RudderTrimLeft => "Rudder trim left",
+        InputAction.RudderTrimRight => "Rudder trim right",
+        InputAction.RudderTrimCentre => "Rudder trim centre",
         InputAction.LandingLights => "Landing lights",
         InputAction.AllExteriorLights => "All exterior lights",
         InputAction.NavLights => "Navigation lights",

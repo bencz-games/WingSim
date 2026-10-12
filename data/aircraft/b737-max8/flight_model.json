@@ -222,7 +222,7 @@
       "tyre": { "radius": 0.343, "rollingRadius": 0.33, "verticalStiffness": 1.0e6, "rimDeflection": 0.09,
                 "pressurePsi": 185, "inertia": 4, "relaxationLongitudinal": 0.25, "relaxationLateral": 0.4,
                 "bearingTorque": 20 },
-      "tillerVar": "controls.tiller", "pedalVar": "controls.yaw", "tillerAngle": 78, "pedalAngle": 7, "steeringRate": 20,
+      "tillerVar": "controls.tiller", "pedalVar": "controls.pedals.pos", "tillerAngle": 78, "pedalAngle": 7, "steeringRate": 20,
       "dragArea": 0.4, "retractionTorque": 300, "limitLoad": 200000, "sideUltimateLoad": 150000 },
     { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-19.745, -2.86, 3.98],
       "stroke": 0.36, "gasLength": 0.40, "extendedForce": 101000, "polytropicExponent": 1.1,

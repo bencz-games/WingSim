@@ -173,6 +173,10 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
   - O trim fixo de 5,5 u era cabrado demais para o CG.
   - Medido em pista com ±5 mm de rugosidade, 60–130 kt: antes 11,5 ± 9,0 kN e 2,8 s no ar; agora 17,6 ± 2,8 kN,
     mínimo de 10 kN. Em SBRJ real a carga sai de 23,5 para 13,6 kN sem oscilar.
-- **Pedal pelo teclado**: o leme não fica parado em ~15 % com Z/X, que voltam ao centro. Faltam um trim de leme
-  (o 737 tem) ou a opção de "segurar" o pedal.
+- ~~Pedal pelo teclado~~: **resolvido com o trim de leme do 737.** Ctrl+Z e Ctrl+X ajustam ±16 unidades, a
+  2 u/s; Ctrl+C centra.
+  - O trim reposiciona o leme e os pedais, e portanto a rodinha pela ligação dos pedais.
+  - O HUD mostra `RUD TRIM`.
+  - Um piloto só de teclado, só com o trim, mantém 10 kt de través a ±1,2 m com 3,7 u
+    (`CrosswindRollHeldWithTheRudderTrimAlone`).
 
