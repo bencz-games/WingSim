@@ -60,7 +60,7 @@ public static partial class Program
                 }
             });
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"  level {level,2}: {levelWritten,4}/{ids.Count,4} tiles  {TileId.SpanDegrees(level) / SurfaceTile.Size * TileId.MetresPerDegree,6:0.0} m texels  {levelTimer.Elapsed.TotalSeconds,6:0} s"));
+                $"  level {level,2}: {levelWritten,4}/{ids.Count,4} tiles  {TileId.SpanDegrees(level) / SurfaceTile.SizeFor(level) * TileId.MetresPerDegree,6:0.0} m texels  {levelTimer.Elapsed.TotalSeconds,6:0} s"));
         }
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"Surface: {written} tiles, {bytes / 1048576.0:0.0} MB ({(written > 0 ? bytes / written / 1024.0 : 0):0} KB/tile), {failed} failed, {timer.Elapsed.TotalMinutes:0.0} min."));
