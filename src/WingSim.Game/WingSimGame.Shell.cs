@@ -275,6 +275,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (!_options.Lighting.Contains("noao", StringComparison.OrdinalIgnoreCase))
             _frame.Lighting.AmbientOcclusion = quality.AmbientOcclusion;
         _terrainPixelsPerCell = GraphicsPresets.TerrainPixelsPerCell(quality.TerrainDetail);
+        _cityDetail = _options.City ?? quality.CityDetail;
         if (_gameWorld?.Globe is { } globe)
             globe.Lod.PixelsPerCell = _terrainPixelsPerCell;
 

@@ -10,8 +10,9 @@ namespace WingSim.WorldGen;
 public static partial class Program
 {
     /// <summary>
-    /// <c>surface</c>: the surface layer (land class, water, sea, night lights) over a region, every level
-    /// (whole tiles, like the imagery).
+    /// <c>surface</c>: the surface layer (land class, water, sea, streets, night lights) over a region, every level
+    /// (whole tiles, like the imagery). <c>--pbf EXTRACT.osm.pbf</c> (repeatable) adds the OSM streets the night
+    /// lights shine from at levels 10–11.
     /// </summary>
     private static int Surface(Options o)
     {
@@ -23,10 +24,12 @@ public static partial class Program
         Console.WriteLine(ocean is null ? "OSM water polygons: unavailable (offline); the sea comes from the bathymetry."
             : $"OSM water polygons: {ocean.PolygonCount} pieces ({timer.Elapsed.TotalSeconds:0} s)");
         var store = o.CreateStore();
+        // Streets for the night lights (levels 10–11) from OSM extracts, when given.
+        var roads = o.Pbf.Count > 0 && maxLevel >= 10 ? new OsmRoadSource(o.Pbf, region, o.Threads) : null;
         var builder = new SurfaceTileBuilder(
             new WorldCoverDataset(o.DataDirectory, o.Offline, cache), ocean,
             new BlackMarbleDataset(o.DataDirectory, o.Offline, cache),
-            ocean is null ? id => store.Load(id, CancellationToken.None) : null);
+            ocean is null ? id => store.Load(id, CancellationToken.None) : null, roads);
         long bytes = 0;
         int written = 0, failed = 0;
         for (int level = minLevel; level <= maxLevel; level++)

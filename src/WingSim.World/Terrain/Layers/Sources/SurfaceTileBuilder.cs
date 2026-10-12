@@ -15,8 +15,14 @@ namespace WingSim.World.Terrain.Layers.Sources;
 /// </list>
 /// </summary>
 public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPolygons? ocean, BlackMarbleDataset? lights,
-    Func<TileId, TerrainTile?>? terrain = null)
+    Func<TileId, TerrainTile?>? terrain = null, IRoadSource? roads = null)
 {
+    /// <summary>Coarsest texel that carries streets, m (levels 10–11: 38 and 19 m; the street pattern fades out beyond ~20 m pixels).</summary>
+    public const double StreetTexelMetres = 40;
+
+    /// <summary>Distance from a road beyond which a texel is "no streets here" (its light stays an area mean), texels.</summary>
+    private const double StreetReach = 7.5;
+
     /// <summary>Fine samples of the water mask per texel (per axis).</summary>
     private const int Supersample = 2;
 
@@ -47,17 +53,18 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
                 double lon = west + (i + 0.5) * step;
                 int code = worldCover.Code(lat, lon, step, cancellation);
                 // Coarse samples (> 60 m) are areas, not points: water only where most of a 3 × 3 pattern inside
-                // the sample is water, so a river a pixel wide does not flood a 300 m cell.
-                // Above 200 m (levels ≤ 6, the global base) the pattern reads the same overview as the sample: the
-                // finer overviews would cost ~4 GB of downloads worldwide for a detail those texels cannot show.
-                if (step * TileId.MetresPerDegree > 60)
+                // the sample is water, so a river a pixel wide does not flood a 300 m cell. Above 200 m (levels
+                // ≤ 6, the global base) the sample already reads an overview as coarse as itself, which is that
+                // area's verdict: the pattern would read the same pixels nine times (and the finer overviews
+                // would cost ~4 GB of downloads worldwide for a detail those texels cannot show).
+                double sampleMetres = step * TileId.MetresPerDegree;
+                if (sampleMetres > 60 && sampleMetres <= 200)
                 {
                     int wet = 0;
-                    double pattern = step * TileId.MetresPerDegree > 200 ? step : step / 3;
                     for (int b = -1; b <= 1; b++)
                     {
                         for (int a = -1; a <= 1; a++)
-                            wet += worldCover.Code(lat + b * step / 3, lon + a * step / 3, pattern, cancellation) == 80 ? 1 : 0;
+                            wet += worldCover.Code(lat + b * step / 3, lon + a * step / 3, step / 3, cancellation) == 80 ? 1 : 0;
                     }
                     if (code == 80 && wet < 5)
                         code = 30; // grassland stands in for the land around a thin channel
@@ -126,24 +133,88 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
                 }
                 int t = (j * n + i) * 4;
                 rgba[t] = SurfaceTile.EncodeWater(d / (Supersample * Supersample) / Supersample);
-                rgba[t + 1] = (byte)(best * SurfaceTile.ClassScale);
-                rgba[t + 2] = (byte)(seaVotes * 2 >= Supersample * Supersample ? 255 : 0);
+                rgba[t + 1] = SurfaceTile.EncodeClass((LandClass)best, seaVotes * 2 >= Supersample * Supersample);
+                rgba[t + 2] = SurfaceTile.NoRoads;
             }
         }
 
+        bool streets = roads is not null && id.Span / n * TileId.MetresPerDegree <= StreetTexelMetres
+                       && AddStreets(id, rgba, roads.Roads(south, west, north, east), cancellation);
         if (lights is not null)
         {
-            AddLights(id, rgba, cancellation);
+            AddLights(id, rgba, streets, cancellation);
             sources |= SurfaceSources.BlackMarble;
         }
         return new SurfaceTile(id, rgba, sources);
     }
 
     /// <summary>
-    /// Light channel: radiance at each texel, redistributed within each light pixel by class weights
-    /// (<see cref="LightWeight"/>) normalised by their local mean over the pixel's footprint.
+    /// Street channel: the signed distance from each texel centre to the nearest lit road surface (negative on the
+    /// road), exact within a band around the roads from the centrelines and widths; <see cref="SurfaceTile.NoRoads"/>
+    /// beyond <see cref="StreetReach"/> texels of any road. False when no road touches the tile.
     /// </summary>
-    private void AddLights(TileId id, byte[] rgba, CancellationToken cancellation)
+    private static bool AddStreets(TileId id, byte[] rgba, IReadOnlyList<RoadLine> lines, CancellationToken cancellation)
+    {
+        const int n = SurfaceTile.Size;
+        double texelDeg = id.Span / n;
+        double cos = Math.Cos((id.North - id.Span / 2) * Math.PI / 180);
+        double texelM = texelDeg * TileId.MetresPerDegree;
+        double band = (StreetReach + 1) * texelM;
+        // Texel centres as metres east and south of the tile's north-west corner.
+        var distance = new float[n * n];
+        Array.Fill(distance, float.MaxValue);
+        bool any = false;
+        foreach (var road in lines)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (!road.Lit || road.Points.Length < 2)
+                continue;
+            double half = road.Width / 2;
+            for (int s = 0; s + 1 < road.Points.Length; s++)
+            {
+                double ax = (road.Points[s].Lon - id.West) * TileId.MetresPerDegree * cos, ay = (id.North - road.Points[s].Lat) * TileId.MetresPerDegree;
+                double bx = (road.Points[s + 1].Lon - id.West) * TileId.MetresPerDegree * cos, by = (id.North - road.Points[s + 1].Lat) * TileId.MetresPerDegree;
+                double reach = half + band;
+                int i0 = Math.Max(0, (int)Math.Floor((Math.Min(ax, bx) - reach) / texelM)), i1 = Math.Min(n - 1, (int)Math.Ceiling((Math.Max(ax, bx) + reach) / texelM));
+                int j0 = Math.Max(0, (int)Math.Floor((Math.Min(ay, by) - reach) / texelM)), j1 = Math.Min(n - 1, (int)Math.Ceiling((Math.Max(ay, by) + reach) / texelM));
+                if (i0 > i1 || j0 > j1)
+                    continue;
+                any = true;
+                double dx = bx - ax, dy = by - ay, length2 = Math.Max(dx * dx + dy * dy, 1e-9);
+                for (int j = j0; j <= j1; j++)
+                {
+                    double py = (j + 0.5) * texelM;
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        double px = (i + 0.5) * texelM;
+                        double t = Math.Clamp(((px - ax) * dx + (py - ay) * dy) / length2, 0, 1);
+                        double ex = px - (ax + t * dx), ey = py - (ay + t * dy);
+                        float d = (float)(Math.Sqrt(ex * ex + ey * ey) - half);
+                        int k = j * n + i;
+                        if (d < distance[k])
+                            distance[k] = d;
+                    }
+                }
+            }
+        }
+        if (!any)
+            return false;
+        for (int k = 0; k < n * n; k++)
+        {
+            double texels = distance[k] / texelM;
+            rgba[k * 4 + 2] = texels > StreetReach ? SurfaceTile.NoRoads : SurfaceTile.EncodeRoad(texels);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Light channel: radiance at each texel, redistributed within each light pixel by class weights
+    /// (<see cref="LightWeight"/>) normalised by their local mean over the pixel's footprint. With streets the
+    /// weights also scale with each texel's road coverage (the light comes from the lit roads), and the channel
+    /// stores the radiance of the road surface (mean / coverage), dilated one texel so bilinear filtering does not
+    /// dim roads that run near texel edges.
+    /// </summary>
+    private void AddLights(TileId id, byte[] rgba, bool streets, CancellationToken cancellation)
     {
         const int n = SurfaceTile.Size;
         double texelDeg = id.Span / n;
@@ -164,19 +235,56 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
                         sum += lights!.Radiance(lat + ((b + 0.5) / taps - 0.5) * texelDeg, lon + ((a + 0.5) / taps - 0.5) * texelDeg, cancellation);
                 }
                 radiance[j * n + i] = (float)(sum / (taps * taps));
-                int landClass = Math.Min(LandClasses.Count - 1, (rgba[(j * n + i) * 4 + 1] + SurfaceTile.ClassScale / 2) / SurfaceTile.ClassScale);
-                weight[j * n + i] = rgba[(j * n + i) * 4] >= 128 ? 0 : LightWeight[landClass];
+                int k = (j * n + i) * 4;
+                int landClass = Math.Min(LandClasses.Count - 1, rgba[k + 1] / SurfaceTile.ClassScale);
+                // With streets, texels far from every mapped road keep light only where they are built up (unmapped
+                // streets): elsewhere — forest, grass — the shader would draw a uniform glow that steps against
+                // the dark ground beside the roads, and the VIIRS light there is its bloom anyway.
+                float coverage = streets && rgba[k + 2] == SurfaceTile.NoRoads
+                    ? (landClass == (int)LandClass.BuiltUp ? 1f : 0f)
+                    : (float)SurfaceTile.RoadCoverage(rgba[k + 2]);
+                weight[j * n + i] = rgba[k] >= 128 ? 0 : LightWeight[landClass] * coverage;
             }
         });
-        // Footprint of a 15″ light pixel in texels: below one texel nothing is redistributed.
-        int radius = (int)Math.Round(15.0 / 3600 / texelDeg / 2);
+        // Redistribution box: three 15″ light pixels wide (~1.4 km). The VIIRS composite blooms ~1 km past a city's
+        // edge (its ~750 m footprint, then the compositing), so a box of one light pixel left that glow on forested
+        // hills next to the city (Rio's Tijuca and Urca hills as bright as the plain): a wider box hands it to
+        // the built-up texels it came from. Below one texel nothing is redistributed.
+        int radius = (int)Math.Round(1.5 * 15.0 / 3600 / texelDeg);
         var mean = radius >= 1 ? BoxMean(weight, n, radius) : null;
+        var surface = streets ? new float[n * n] : null;
         for (int k = 0; k < n * n; k++)
         {
             double value = radiance[k];
             if (mean is not null)
                 value = mean[k] > 1e-4f ? value * weight[k] / mean[k] : 0;
-            rgba[k * 4 + 3] = SurfaceTile.EncodeLight(value);
+            if (surface is not null)
+            {
+                double coverage = SurfaceTile.RoadCoverage(rgba[k * 4 + 2]);
+                surface[k] = (float)(coverage > 0.02 ? value / coverage : 0);
+            }
+            else
+            {
+                rgba[k * 4 + 3] = SurfaceTile.EncodeLight(value);
+            }
+        }
+        if (surface is null)
+            return;
+        // Off-road texels next to a road take its surface radiance (their coverage is 0, so they add no light).
+        for (int j = 0; j < n; j++)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                int k = j * n + i;
+                float value = surface[k];
+                if (value == 0 && rgba[k * 4 + 2] != SurfaceTile.NoRoads)
+                {
+                    for (int b = Math.Max(0, j - 1); b <= Math.Min(n - 1, j + 1); b++)
+                        for (int a = Math.Max(0, i - 1); a <= Math.Min(n - 1, i + 1); a++)
+                            value = Math.Max(value, SurfaceTile.RoadCoverage(rgba[(b * n + a) * 4 + 2]) > 0.02 ? surface[b * n + a] : 0);
+                }
+                rgba[k * 4 + 3] = SurfaceTile.EncodeLight(value);
+            }
         }
     }
 

@@ -263,6 +263,9 @@ public sealed class CommandLineOptions
     /// <summary><c>--layers on|off</c>: the W2 terrain layers (imagery, land cover, water, night lights); off = W1's procedural material.</summary>
     public bool TerrainLayers { get; private set; } = true;
 
+    /// <summary><c>--city off|low|medium|high|ultra</c>: 3D city detail (overrides the preset's).</summary>
+    public CityDetail? City { get; private set; }
+
     private static T ParseEnum<T>(string option, string value) where T : struct, Enum
     {
         if (Enum.TryParse<T>(value.Replace("-", "", StringComparison.Ordinal), ignoreCase: true, out var result))
@@ -410,6 +413,7 @@ public sealed class CommandLineOptions
                     break;
                 }
                 case "--layers": o.TerrainLayers = Next() != "off"; break;
+                case "--city": o.City = ParseEnum<CityDetail>("--city", Next()); break;
                 case "--position":
                 {
                     var v = Next().Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();

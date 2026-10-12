@@ -2,38 +2,40 @@ namespace WingSim.World.Terrain.Layers;
 
 /// <summary>
 /// Blue Marble: Next Generation colour → linear surface albedo, so the base map of levels 4–6 continues the
-/// Sentinel-2 tiles (BOA reflectance = albedo, §8.4) without a colour step where they meet.
+/// Sentinel-2 tiles (BOA reflectance = albedo, §8.4) without a brightness step where they meet.
 /// <para>
-/// BMNG is MODIS surface reflectance (bands 1/4/3) stretched to 8 bits for display (Stöckli et al. 2005), so it
-/// is not albedo after sRGB decoding. The per-channel power law albedo = a · v^γ (v = the sRGB-decoded BMNG
-/// value) is fitted by <c>worldgen basemap-calibrate</c>: quantile matching of BMNG against the Sentinel-2 L2A
-/// albedo of the baked level-7 tiles, averaged over each 15″ land pixel. São Paulo (1.0 M pixels) gave
-/// red 0.529·v^0.719, green 0.500·v^0.672, blue 0.816·v^0.730; Canberra (0.44 M) gave red 0.564·v^0.576,
-/// green 0.443·v^0.551, blue 0.495·v^0.549. The two differ mostly by season (BMNG is July 2004; Canberra's
-/// Sentinel-2 dates are drier), so the lines are averaged in log–log. The fitted range is v ≈ 0.002–0.18; the
-/// curves imply that BMNG saturates near an albedo of 0.5, so saturated white pixels (snow, ice, salt pans) are
-/// taken towards fresh-snow albedo instead of being extrapolated.
+/// BMNG is MODIS surface reflectance (bands 1/4/3) stretched to 8 bits for display (Stöckli et al. 2005), so it is
+/// not albedo after sRGB decoding. The calibration maps its <b>luminance</b> through a power law
+/// Y_albedo = a · Y^γ and keeps BMNG's own chromaticity: per-channel curves fitted on vegetation extrapolated to
+/// lilac snow and pink desert (the green curve sat lowest above the fitted range), whereas BMNG's true-colour hue
+/// is right where its brightness is not. <c>worldgen basemap-calibrate</c> fits a, γ by quantile matching against
+/// the Sentinel-2 L2A albedo of the baked level-7 tiles, averaged over each 15″ land pixel: São Paulo 0.522·Y^0.687
+/// (1.06 M pixels), Canberra 0.478·Y^0.563 (0.44 M), Rio de Janeiro 0.920·Y^0.801 (0.09 M), the Andes around
+/// Aconcagua 0.761·Y^0.789 (0.12 M). They differ by season and haze (BMNG is July 2004); the curve used is their
+/// log–log mean, within ±20 % of every site at Y = 0.04. BMNG saturates near an albedo of 0.65, so saturated white
+/// (snow, ice, salt pans) goes to fresh-snow albedo instead.
 /// </para>
 /// </summary>
 public static class BlueMarbleColour
 {
-    /// <summary>Fitted (a, γ) for red, green, blue (the log–log mean of the São Paulo and Canberra fits).</summary>
-    private static readonly (double A, double Gamma)[] Fit = [(0.546, 0.648), (0.471, 0.612), (0.635, 0.640)];
+    /// <summary>Luminance curve: albedo luminance = <see cref="Scale"/> · Y^<see cref="Gamma"/>.</summary>
+    public const double Scale = 0.646, Gamma = 0.710;
 
     /// <summary>Albedo of fresh snow, the target of saturated pixels.</summary>
     public const float SnowAlbedo = 0.85f;
 
-    /// <summary>Albedo of one channel (0 red, 1 green, 2 blue) from its sRGB-decoded BMNG value, on the fitted curve.</summary>
-    public static float Channel(float linear, int channel)
-    {
-        var (a, gamma) = Fit[channel];
-        return (float)(a * Math.Pow(Math.Clamp(linear, 0, 1), gamma));
-    }
+    /// <summary>Rec.709 luminance of a linear colour.</summary>
+    public static float Luminance(float red, float green, float blue) => 0.2126f * red + 0.7152f * green + 0.0722f * blue;
 
-    /// <summary>Albedo of a BMNG colour (sRGB-decoded, linear): the fitted curves, going to snow as all channels saturate.</summary>
+    /// <summary>Albedo luminance of a BMNG luminance (sRGB-decoded, linear), on the fitted curve.</summary>
+    public static double AlbedoLuminance(double luminance) => Scale * Math.Pow(Math.Clamp(luminance, 0, 1), Gamma);
+
+    /// <summary>Albedo of a BMNG colour (sRGB-decoded, linear): its chromaticity at the calibrated luminance, going to snow as all channels saturate.</summary>
     public static (float R, float G, float B) ToAlbedo(float red, float green, float blue)
     {
-        float r = Channel(red, 0), g = Channel(green, 1), b = Channel(blue, 2);
+        float y = Luminance(red, green, blue);
+        float scale = y > 1e-5f ? (float)(AlbedoLuminance(y) / y) : 0f;
+        float r = red * scale, g = green * scale, b = blue * scale;
         float white = Math.Clamp((Math.Min(red, Math.Min(green, blue)) - 0.6f) / 0.35f, 0, 1);
         white *= white * (3 - 2 * white);
         return (r + (SnowAlbedo - r) * white, g + (SnowAlbedo - g) * white, b + (SnowAlbedo - b) * white);

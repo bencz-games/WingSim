@@ -164,7 +164,8 @@ public sealed class NightLightField
                         var (x, y) = tile.TexelCoordinates(lat, lon);
                         int i = Math.Clamp((int)Math.Round(x), 0, SurfaceTile.Size - 1);
                         int j = Math.Clamp((int)Math.Round(y), 0, SurfaceTile.Size - 1);
-                        sum += LuminanceOfCode[tile.Rgba[(j * SurfaceTile.Size + i) * 4 + 3]];
+                        int k = (j * SurfaceTile.Size + i) * 4;
+                        sum += LuminanceOfCode[tile.Rgba[k + 3]] * SurfaceTile.RoadCoverage(tile.Rgba[k + 2]); // area mean where the tile has streets
                     }
                 }
                 _luminance[row * GridSize + column] = (float)(sum / (SamplesPerCell * SamplesPerCell));

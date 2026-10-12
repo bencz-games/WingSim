@@ -46,6 +46,10 @@ public static partial class Program
                 "basemap-calibrate" => BaseMapCalibrate(options),
                 "summits" => Summits(options),
                 "layers-preview" => LayersPreview(options),
+                "city" => City(options),
+                "city-info" => CityInfo(options),
+                "osm-points" => OsmPoints(options),
+                "osm-find" => OsmFind(options),
                 _ => throw new ArgumentException($"Unknown command '{args[0]}'."),
             };
         }
@@ -69,11 +73,15 @@ public static partial class Program
               preview --region S,W,N,E --level L --out FILE.png
               info
               imagery --region S,W,N,E [--levels 6-11] [--dates 2019-01-01/2024-12-31] [--max-cloud 20] [--scenes 4]
-              surface --region S,W,N,E [--levels 6-11]      land cover, water and night lights
+              surface --region S,W,N,E [--levels 6-11] [--pbf EXTRACT.osm.pbf]   land cover, water, streets and night lights
               basemap [--region S,W,N,E] [--levels 4-6]    Blue Marble NG imagery where no tile exists (global by default)
               basemap-calibrate [--region S,W,N,E]          fit the Blue Marble colour to the baked Sentinel-2 level-7 tiles
               summits [--region S,W,N,E]                    surveyed summits (sources/summits/*.csv) and their DEM corrections
-              layers-preview --region S,W,N,E --level L --out FILE.png [--layer imagery|class|water|lights]
+              layers-preview --region S,W,N,E --level L --out FILE.png [--layer imagery|class|water|lights|streets]
+              city    --region S,W,N,E --pbf EXTRACT.osm.pbf [--pbf ...] [--no-infill]   3D buildings and bridges (OSM, ODbL)
+              city-info --region S,W,N,E                    counts and sizes of the baked city tiles
+              osm-points --region S,W,N,E --pbf EXTRACT.osm.pbf --out FILE.csv   peaks, statues, towers (CSV)
+              osm-find --pbf EXTRACT.osm.pbf --name TEXT     nodes, ways and relations whose name contains TEXT, with tags
 
             Common: --data DIR (default: the platform data directory, or $WINGSIM_WORLD_DATA), --offline.
             """);
@@ -337,6 +345,9 @@ public static partial class Program
         public int ScenesPerGranule { get; private set; } = 4;
         public string Layer { get; private set; } = "imagery";
         public bool LevelsGiven { get; private set; }
+        public List<string> Pbf { get; } = [];
+        public bool Infill { get; private set; } = true;
+        public string? Name { get; private set; }
 
         public TerrainTileStore CreateStore() =>
             new(DataDirectory, new TerrainTileBuilder(DataDirectory, Offline));
@@ -359,6 +370,9 @@ public static partial class Program
                     case "--max-cloud": o.MaxCloud = double.Parse(Next(args), CultureInfo.InvariantCulture); break;
                     case "--scenes": o.ScenesPerGranule = int.Parse(Next(args), CultureInfo.InvariantCulture); break;
                     case "--layer": o.Layer = Next(args); break;
+                    case "--pbf": o.Pbf.Add(Next(args)); break;
+                    case "--no-infill": o.Infill = false; break;
+                    case "--name": o.Name = Next(args); break;
                     case "--dates":
                     {
                         var parts = Next(args).Split('/');

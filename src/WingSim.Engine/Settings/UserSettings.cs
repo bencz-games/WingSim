@@ -84,6 +84,9 @@ public sealed class GraphicsSettings
     public bool AmbientOcclusion { get; set; } = true;
 
     public TerrainDetail TerrainDetail { get; set; } = TerrainDetail.High;
+
+    /// <summary>3D city buildings: reach of the levels of detail and their shadows (Off hides them).</summary>
+    public CityDetail CityDetail { get; set; } = CityDetail.High;
     public bool VSync { get; set; } = true;
     public WindowMode WindowMode { get; set; } = WindowMode.Windowed;
 

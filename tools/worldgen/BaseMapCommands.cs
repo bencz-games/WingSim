@@ -143,13 +143,19 @@ public static partial class Program
     /// <c>basemap</c>: imagery tiles of levels 4–6 from Blue Marble NG, one 90° source tile at a time (each output
     /// tile lies inside one). Existing tiles (Sentinel-2, or an earlier run) are kept, so the command is
     /// idempotent and resumes where it stopped. Level 4 is written everywhere (it is what the open ocean binds);
-    /// levels 5–6 only where the surface layer has land.
+    /// levels 5–6 only where the surface layer has land. The tiles it wrote are listed in <c>imagery/basemap.list</c>:
+    /// <c>--force</c> rewrites those (after a new colour calibration) and never a Sentinel-2 tile.
     /// </summary>
     private static int BaseMap(Options o)
     {
         var region = o.Region ?? (-90, -180, 90, 180);
         int minLevel = o.LevelsGiven ? o.MinLevel : 4, maxLevel = o.LevelsGiven ? o.MaxLevel : 6;
         var timer = Stopwatch.StartNew();
+        string manifestPath = Path.Combine(o.DataDirectory, "imagery", "basemap.list");
+        var ours = File.Exists(manifestPath)
+            ? File.ReadLines(manifestPath).Where(l => l.Length > 0).Select(WingSim.World.Terrain.TileId.Parse).ToHashSet()
+            : [];
+        var manifest = new System.Collections.Concurrent.ConcurrentBag<TileId>();
         long bytes = 0;
         int written = 0, ocean = 0, failed = 0;
         for (int row = 0; row < 2; row++)
@@ -165,7 +171,7 @@ public static partial class Program
                     foreach (var id in TilesIn(region, level))
                     {
                         if (id.West >= west - 1e-9 && id.East <= west + 90 + 1e-9 && id.South >= north - 90 - 1e-9 && id.North <= north + 1e-9
-                            && (o.Force || !File.Exists(TerrainLayers.ImageryPath(o.DataDirectory, id))))
+                            && (!File.Exists(TerrainLayers.ImageryPath(o.DataDirectory, id)) || (o.Force && ours.Contains(id))))
                             ids.Add(id);
                     }
                 }
@@ -181,12 +187,16 @@ public static partial class Program
                     {
                         if (id.Level > 4 && AllSea(o.DataDirectory, id))
                         {
+                            // Open sea (an earlier run, before the surface layer existed, may have written it).
+                            if (ours.Contains(id))
+                                File.Delete(TerrainLayers.ImageryPath(o.DataDirectory, id));
                             Interlocked.Increment(ref ocean);
                             return;
                         }
                         var rgb = BaseMapTile(source, id);
                         var jpeg = EncodeJpeg(rgb, TerrainLayers.ImagerySize);
                         TerrainLayers.WriteAtomic(TerrainLayers.ImageryPath(o.DataDirectory, id), jpeg);
+                        manifest.Add(id);
                         Interlocked.Add(ref bytes, jpeg.Length);
                         Interlocked.Increment(ref written);
                     }
@@ -196,6 +206,8 @@ public static partial class Program
                         Console.Error.WriteLine($"  {id}: {e.Message}");
                     }
                 });
+                ours.UnionWith(manifest);
+                File.WriteAllLines(manifestPath, ours.Select(t => t.ToString()).Order(StringComparer.Ordinal));
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"  {BlueMarble.FileName(column, row)}: done ({written} written so far, {timer.Elapsed.TotalMinutes:0.0} min)"));
             }
@@ -237,7 +249,7 @@ public static partial class Program
         var tile = SurfaceTileCodec.Decode(File.ReadAllBytes(path));
         for (int k = 0; k < tile.Rgba.Length; k += 4)
         {
-            if (tile.Rgba[k] < 255 || tile.Rgba[k + 2] < 128)
+            if (tile.Rgba[k] < 255 || tile.Rgba[k + 1] % SurfaceTile.ClassScale < SurfaceTile.SeaFlag / 2)
                 return false;
         }
         return true;
@@ -264,8 +276,8 @@ public static partial class Program
             : [];
         if (tiles.Count == 0)
             throw new ArgumentException($"No level-{level} imagery tiles under {root}.");
-        var marble = new[] { new List<float>(), new List<float>(), new List<float>() };
-        var sentinel = new[] { new List<float>(), new List<float>(), new List<float>() };
+        var marble = new[] { new List<float>(), new List<float>(), new List<float>(), new List<float>() };
+        var sentinel = new[] { new List<float>(), new List<float>(), new List<float>(), new List<float>() };
         foreach (var group in tiles.GroupBy(t => BlueMarble.TileOf(t.North - t.Span / 2, t.West + t.Span / 2)))
         {
             var source = BlueMarble.Load(o.DataDirectory, group.Key.Column, group.Key.Row, o.Offline);
@@ -282,22 +294,26 @@ public static partial class Program
                         var bm = source.Sample(lat, lon, per * texel, 3);
                         if (bm.R < 0.004f && bm.G < 0.006f)
                             continue; // Blue Marble water (the sea is a flat dark blue)
+                        double y = 0;
                         for (int c = 0; c < 3; c++)
                         {
                             double sum = 0;
                             for (int b = 0; b < per; b++)
                                 for (int a = 0; a < per; a++)
                                     sum += rgb[((j + b) * n + i + a) * 3 + c];
+                            y += (c == 0 ? 0.2126 : c == 1 ? 0.7152 : 0.0722) * sum / (per * per);
                             marble[c].Add(c == 0 ? bm.R : c == 1 ? bm.G : bm.B);
                             sentinel[c].Add((float)(sum / (per * per)));
                         }
+                        marble[3].Add(0.2126f * bm.R + 0.7152f * bm.G + 0.0722f * bm.B);
+                        sentinel[3].Add((float)y);
                     }
                 }
             }
         }
-        string[] names = ["red", "green", "blue"];
+        string[] names = ["red", "green", "blue", "luminance"];
         Console.WriteLine($"{marble[0].Count} land pixels from {tiles.Count} level-{level} tiles");
-        for (int c = 0; c < 3; c++)
+        for (int c = 0; c < 4; c++)
         {
             marble[c].Sort();
             sentinel[c].Sort();
