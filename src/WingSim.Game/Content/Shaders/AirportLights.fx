@@ -125,7 +125,8 @@ LightOut VS_Light(LightIn i)
 
     // Footprint: the diffraction/seeing kernel (~1.5 px FWHM) or the lens disc when it is resolved.
     float lensPixels = i.Corner.z / max(dist, 1e-3) / PixelAngle;
-    float sigma = max(0.65, lensPixels * 0.6);
+    float sigmaLens = max(0.65, lensPixels * 0.6);
+    float sigma = sigmaLens;
     // fp16 holds 65504: a light that would exceed it in its core is spread over a wider Gaussian with the
     // same energy (what the lens/eye PSF does to it anyway) instead of being clipped flat, which the bloom
     // pyramid would turn into a square glow.
@@ -135,6 +136,10 @@ LightOut VS_Light(LightIn i)
     // very bright light is not clipped to a visible square; capped at 48 px (bloom does the wide glare).
     float peak = fluxLum / (2.0 * PI * sigma * sigma * PixelSolidAngle);
     float halfSize = min(sigma * sqrt(2.0 * log(max(peak * 500.0, 90.0))), 48.0);
+    // A floodlight projector resolved on screen is its glass: a rectangle (0.6 × 0.36 m) of uniform luminance,
+    // unless it is so bright that the fp16 spread above took over.
+    bool box = i.Spread.w > 0.5 && lensPixels > 2.0 && sigma <= sigmaLens;
+    halfSize = box ? lensPixels + 1.0 : halfSize;
 
     float4 clip = mul(float4(rel, 1.0), ViewProj);
     float visible = (dist > 2.0 && clip.w > 0.5 && dot(illuminance, float3(1, 1, 1)) * PreExposure > 0.0) ? 1.0 : 0.0;
@@ -143,7 +148,7 @@ LightOut VS_Light(LightIn i)
     o.Position = clip * visible;
     o.Offset = i.Corner.xy * halfSize;
     o.Flux = illuminance * PreExposure;
-    o.Centre = float4(centreNdc * float2(0.5, -0.5) + 0.5, clip.w, sigma);
+    o.Centre = float4(centreNdc * float2(0.5, -0.5) + 0.5, clip.w, box ? -lensPixels : sigma);   // w < 0: box half-width
     return o;
 }
 
@@ -156,6 +161,13 @@ float4 PS_Light(LightOut i) : COLOR0
     float occluded = sceneDepth < i.Centre.z * 0.97 - 1.0 ? 0.0 : 1.0;
     float s2 = i.Centre.w * i.Centre.w;
     float kernel = exp(-dot(i.Offset, i.Offset) / (2.0 * s2)) / (2.0 * PI * s2);
+    if (i.Centre.w < 0.0)
+    {
+        // Box of half-size (w, 0.6 w) px with one-pixel soft edges, normalised to unit sum.
+        float2 h = float2(-i.Centre.w, -i.Centre.w * 0.6);
+        float2 q = saturate(h + 0.5 - abs(i.Offset));
+        kernel = q.x * q.y / (4.0 * h.x * h.y);
+    }
     float3 radiance = i.Flux * kernel / PixelSolidAngle * occluded;
     return float4(min(radiance, 60000.0), 1.0);
 }

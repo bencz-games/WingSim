@@ -510,6 +510,23 @@ public class AirportDataTests
     }
 
     [Fact]
+    public void TerminalGlassSpillsOntoTheApron()
+    {
+        // Each 6 m bay of lit glass is a Lambertian emitter (≈ 85 cd/m² averaged over lit and unlit windows). A long
+        // 15 m wall with 65 % glass seen from 10 m: E = π·L·F with the wall-to-ground view factor
+        // F = ½(1 − x/√(x² + H²)) = 0.22 → ≈ 38 lux; nothing behind it, fading within some 50 m.
+        var layout = SyntheticOsmLayout();
+        var facades = layout.Floodlighting.Facades;
+        Assert.NotEmpty(facades);
+        var spill = new ApronFloodlighting([], facades);
+        var f = facades[facades.Count / 2];
+        double near = spill.Illuminance(f.Position + f.Normal * 10);
+        Assert.InRange(near, 10, 60);
+        Assert.True(spill.Illuminance(f.Position + f.Normal * 50) < near / 5);
+        Assert.Equal(0, new ApronFloodlighting([], [f]).Illuminance(f.Position - f.Normal * 10));
+    }
+
+    [Fact]
     public void OsmCacheExpiresAfterThirtyDays()
     {
         string dir = Path.Combine(Path.GetTempPath(), "wingsim-osm-" + Guid.NewGuid().ToString("N"));

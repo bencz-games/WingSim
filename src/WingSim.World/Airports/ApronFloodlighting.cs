@@ -4,6 +4,12 @@ namespace WingSim.World.Airports;
 public readonly record struct FloodlightMast(PlanPoint Position, double Height);
 
 /// <summary>
+/// One bay of a lit glass facade seen as a Lambertian emitter: centre on the plan, height of its centre above the
+/// apron, outward unit normal, glass area (m²) and mean luminance (cd/m², lit and unlit windows averaged).
+/// </summary>
+public readonly record struct FacadeEmitter(PlanPoint Position, double Height, PlanPoint Normal, double Area, double Luminance);
+
+/// <summary>
 /// Apron floodlighting (ICAO Annex 14 Vol I 5.3.24; Aerodrome Design Manual Part 4 ch. 13; EN 12464-2 table
 /// 5.1): high masts that light the stands at night to ≈ 20 lux average horizontal illuminance (uniformity
 /// average/minimum ≤ 4), with full cut-off so pilots on the taxilanes are not dazzled.
@@ -34,6 +40,27 @@ public sealed class ApronFloodlighting
     /// <summary>Spacing between masts, m (≈ 3 mast heights).</summary>
     public const double MastSpacing = 75;
 
+    /// <summary>Projectors on a mast head: a ring of rectangular floodlights aimed outwards and down.</summary>
+    public const int ProjectorsPerMast = 8;
+
+    /// <summary>Radius of the projector ring around the mast axis, m.</summary>
+    public const double HeadRadius = 1.3;
+
+    /// <summary>Aim of each projector below the horizontal, rad (45°), and its half-intensity half-angles (30° across, 14° up/down).</summary>
+    public static readonly double ProjectorTilt = 45 * Math.PI / 180, ProjectorHalfAngleH = 30 * Math.PI / 180, ProjectorHalfAngleV = 14 * Math.PI / 180;
+
+    /// <summary>
+    /// Peak intensity of one projector, cd: its share of <see cref="LuminousFlux"/> over the solid angle of the
+    /// elliptical Gaussian beam (π θh θv / ln 2 ≈ 0.58 sr): ≈ 43 kcd for 25 klm, a 1 kW-class LED projector.
+    /// </summary>
+    public static readonly double ProjectorIntensity = LuminousFlux / ProjectorsPerMast / (Math.PI * ProjectorHalfAngleH * ProjectorHalfAngleV / Math.Log(2));
+
+    /// <summary>
+    /// Light seen from outside the beam (glass and reflector scatter, ≈ 400 cd): a full cut-off projector seen from
+    /// afar is a small bright rectangle, not a glare ball.
+    /// </summary>
+    public const double ProjectorScatter = 0.01;
+
     /// <summary>Distance of a mast ahead of a stand's nose stop point, m (stand head, clear of the wing).</summary>
     public const double StandSetback = 15;
 
@@ -44,14 +71,29 @@ public sealed class ApronFloodlighting
 
     public static readonly ApronFloodlighting None = new([]);
 
+    /// <summary>Luminance of a lit terminal window at night, cd/m² (interiors at 300–500 lux behind clear glass: 50–200).</summary>
+    public const double WindowLuminance = 100;
+
+    /// <summary>Share of a terminal's windows lit at night, and of its facade that is glass (bands between spandrels).</summary>
+    public const double LitWindowShare = 0.85, TerminalGlassShare = 0.65;
+
+    /// <summary>Width of a facade bay treated as one emitter, m.</summary>
+    public const double FacadeBay = 6;
+
+    /// <summary>Distance beyond which a facade's spill is ignored, m (≈ 0.5 lux from a 15 m terminal).</summary>
+    public const double FacadeReach = 60;
+
     private readonly FloodlightMast[] _masts;
+    private readonly FacadeEmitter[] _facades;
     private readonly Dictionary<(int, int), List<int>> _grid = [];
+    private readonly Dictionary<(int, int), List<int>> _facadeGrid = [];
     private readonly double _reach;
 
-    public ApronFloodlighting(IReadOnlyList<FloodlightMast> masts)
+    public ApronFloodlighting(IReadOnlyList<FloodlightMast> masts, IReadOnlyList<FacadeEmitter>? facades = null)
     {
         ArgumentNullException.ThrowIfNull(masts);
         _masts = [.. masts];
+        _facades = facades is null ? [] : [.. facades];
         _reach = MastHeight * Math.Tan(CutoffAngle) + 1;
         for (int i = 0; i < _masts.Length; i++)
         {
@@ -60,9 +102,19 @@ public sealed class ApronFloodlighting
                 _grid[key] = list = [];
             list.Add(i);
         }
+        for (int i = 0; i < _facades.Length; i++)
+        {
+            var key = Cell(_facades[i].Position);
+            if (!_facadeGrid.TryGetValue(key, out var list))
+                _facadeGrid[key] = list = [];
+            list.Add(i);
+        }
     }
 
     public IReadOnlyList<FloodlightMast> Masts => _masts;
+
+    /// <summary>Lit glass facades (terminals) whose interior light spills onto the apron at night.</summary>
+    public IReadOnlyList<FacadeEmitter> Facades => _facades;
 
     /// <summary>
     /// Horizontal illuminance on the apron at a plan point from every mast within reach, lux (at full output;
@@ -70,10 +122,10 @@ public sealed class ApronFloodlighting
     /// </summary>
     public double Illuminance(PlanPoint p)
     {
-        if (_masts.Length == 0)
+        if (_masts.Length == 0 && _facades.Length == 0)
             return 0;
         var (cx, cy) = Cell(p);
-        double e = 0;
+        double e = FacadeIlluminance(p, cx, cy);
         for (int dx = -1; dx <= 1; dx++)
         {
             for (int dy = -1; dy <= 1; dy++)
@@ -94,6 +146,39 @@ public sealed class ApronFloodlighting
         return e;
     }
 
+    /// <summary>
+    /// Spill of the lit glass facades: each bay a Lambertian emitter of luminance L and glass area A, so the apron at
+    /// distance d in front of it receives E = L·A·cos θ·cos φ / d² (θ from the facade normal, φ the incidence on the
+    /// ground). A terminal's lit glass lights the apron along it to a few lux, fading within some 50 m.
+    /// </summary>
+    private double FacadeIlluminance(PlanPoint p, int cx, int cy)
+    {
+        double e = 0;
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                if (!_facadeGrid.TryGetValue((cx + dx, cy + dy), out var list))
+                    continue;
+                foreach (int i in list)
+                {
+                    var f = _facades[i];
+                    var d = p - f.Position;
+                    double horizontal = d.Length;
+                    if (horizontal > FacadeReach)
+                        continue;
+                    double out_ = PlanPoint.Dot(d, f.Normal);
+                    if (out_ <= 0)
+                        continue;
+                    double d2 = Math.Max(horizontal * horizontal + f.Height * f.Height, FacadeBay * FacadeBay);
+                    double dist = Math.Sqrt(d2);
+                    e += f.Luminance * f.Area * (out_ / dist) * (f.Height / dist) / d2;
+                }
+            }
+        }
+        return e;
+    }
+
     /// <summary>Intensity of a mast's luminaires seen from below at <paramref name="gamma"/> from the nadir, cd (0 beyond the cut-off).</summary>
     public static double IntensityAt(double gamma) =>
         gamma > CutoffAngle ? 0 : NadirIntensity / (Math.Cos(gamma) * Math.Cos(gamma));
@@ -106,6 +191,7 @@ public sealed class ApronFloodlighting
         ArgumentNullException.ThrowIfNull(layout);
         if (!layout.Runways.Any(r => r.Lighted))
             return None;
+        var facades = TerminalFacades(layout);
         var candidates = new List<PlanPoint>();
         // 1. Ahead of the OSM stands (stand heads).
         foreach (var s in layout.Features.Stands)
@@ -172,6 +258,39 @@ public sealed class ApronFloodlighting
             cell.Add(c);
             kept.Add(new FloodlightMast(c, MastHeight));
         }
-        return new ApronFloodlighting(kept);
+        return new ApronFloodlighting(kept, facades);
+    }
+
+    /// <summary>The glass facades of the OSM terminals, one emitter per 6 m bay at mid-height.</summary>
+    private static List<FacadeEmitter> TerminalFacades(AirportLayout layout)
+    {
+        var list = new List<FacadeEmitter>();
+        foreach (var b in layout.Features.Buildings)
+        {
+            if (b.Kind != BuildingKind.Terminal || b.Footprint.Length < 3 || b.Height - b.MinHeight < 3)
+                continue;
+            var ring = b.Footprint;
+            if (Geometry.Polygons.SignedArea(ring) < 0)
+                ring = [.. ring.Reverse()];
+            double height = b.Height - Math.Max(b.MinHeight, 0);
+            for (int i = 0; i < ring.Length; i++)
+            {
+                var a = ring[i];
+                var c = ring[(i + 1) % ring.Length];
+                double len = PlanPoint.Distance(a, c);
+                if (len < 1)
+                    continue;
+                var dir = (c - a) * (1 / len);
+                var normal = new PlanPoint(dir.North, -dir.East); // counter-clockwise ring: outward is to the right
+                int bays = Math.Max(1, (int)Math.Round(len / FacadeBay));
+                for (int k = 0; k < bays; k++)
+                {
+                    var centre = a + dir * ((k + 0.5) * len / bays);
+                    list.Add(new FacadeEmitter(centre, Math.Max(b.MinHeight, 0) + height * 0.5, normal,
+                        len / bays * height * TerminalGlassShare, WindowLuminance * LitWindowShare));
+                }
+            }
+        }
+        return list;
     }
 }

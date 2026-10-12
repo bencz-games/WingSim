@@ -88,6 +88,13 @@ public sealed class RenderContext
     /// <summary>Radiance of the ground seen from above (cd/m² · PreExposure).</summary>
     public Vector3 GroundAmbient { get; set; }
 
+    /// <summary>
+    /// Extra radiance of the ground right below the camera (a floodlit apron at night), cd/m² · PreExposure: added
+    /// to the lower hemisphere of the surfaces' environment light only, not to the clouds or the haze, which see
+    /// the wider land. Set every frame (zero when there is none).
+    /// </summary>
+    public Vector3 LocalGroundRadiance { get; set; }
+
     /// <summary>Airglow + unresolved starlight background (cd/m² · PreExposure).</summary>
     public Vector3 NightSkyRadiance { get; set; }
 

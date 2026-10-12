@@ -515,7 +515,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             }
             _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
             // Apron floodlights light the aircraft, buildings and grass too (W3), whenever the aerodrome lighting is on.
-            _scenery?.AddFloodlights(_render, _frame.Lights, AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation) > 0);
+            bool floodlit = AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation) > 0;
+            _scenery?.AddFloodlights(_render, _frame.Lights, floodlit);
+            _render.LocalGroundRadiance = floodlit && _scenery is not null
+                ? _scenery.FloodlitGroundRadiance(_render) * _render.PreExposure // the apron's bounce light
+                : Vector3.Zero;
             if (_clouds is not null)
                 _clouds.Time += _mode == Mode.Flying && !_paused ? dt : 0;
             var output = menuVisible ? _backdrop.SceneTarget(OutputWidth, OutputHeight) : _offscreen;
