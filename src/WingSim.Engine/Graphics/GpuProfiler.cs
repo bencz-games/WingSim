@@ -166,6 +166,9 @@ public sealed unsafe class GpuProfiler : IDisposable
         _cpuCount[(int)section]++;
     }
 
+    /// <summary>Mean GPU time of a section since start or <see cref="ResetAverages"/>, ms (0 if it did not run).</summary>
+    public double Mean(GpuSection section) => _count[(int)section] > 0 ? _sum[(int)section] / _count[(int)section] : 0;
+
     /// <summary>Last measured GPU time of a section, ms (0 if it did not run).</summary>
     public double Last(GpuSection section) => _last[(int)section];
 

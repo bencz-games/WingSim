@@ -50,7 +50,8 @@ public static class PavementMesh
     /// <summary>
     /// Shader variants of Pavement.fx, one index run each: material (asphalt or concrete) × markings
     /// (runway: atlas markings and rubber; other: taxiway, apron and blast-pad lines). Splitting them keeps
-    /// each pixel shader within the 224 constant registers of ps_3_0 and drops dead code per variant.
+    /// each pixel shader within the 224 constant registers of ps_3_0 and drops dead code per variant. The skirts
+    /// have runs of their own, per material, drawn with a flat shader.
     /// </summary>
     public enum Variant
     {
@@ -58,35 +59,41 @@ public static class PavementMesh
         RunwayConcrete,
         OtherAsphalt,
         OtherConcrete,
+        SkirtAsphalt,
+        SkirtConcrete,
     }
 
     /// <summary>Depth of the skirts below a piece's edges, beyond its own lift, m.</summary>
     public const double SkirtDepth = 0.3;
 
     /// <summary>
-    /// Skirts: a vertical strip down from every boundary edge of a piece (an edge of only one of its triangles), to
-    /// <see cref="SkirtDepth"/> below the flattened terrain. Pieces are stacked in 4 mm layers (a runway sits some
-    /// 6 cm above its shoulders) and the terrain under the pavement is not drawn, so the step at a seam showed what
-    /// lay far behind — a thin dark-blue line along every runway edge seen from low down. The skirt carries its
-    /// edge's own attributes, so it shades like the surface it closes.
+    /// Skirts: a vertical strip down from the open boundary edges of a piece, to <see cref="SkirtDepth"/> below the
+    /// flattened terrain. Pieces are stacked in 4 mm layers (a runway sits some 6 cm above its shoulders) and the
+    /// terrain under the pavement is not drawn, so where nothing lies under a piece's edge the step showed what lay
+    /// far behind — a thin dark-blue line along every runway edge seen from low down. Only those edges get a skirt
+    /// (<see cref="NeedsSkirt"/>): where a lower piece continues under the edge (a painted line on its taxiway, a
+    /// taxiway strip over an apron) the step shows that piece. Skirting every boundary edge made skirts two thirds of
+    /// the pavement's triangles (SBGR: 146 000 of 216 000), each shaded in full. The skirt carries its edge's own
+    /// attributes, so it shades like the surface it closes.
     /// </summary>
-    private static void AddSkirts(SurfacePiece piece, List<PavementVertex> vertices, List<int> run, Dictionary<int, int> remap,
-        Dictionary<(int, int), int> edgeUse, IReadOnlyList<int> srcIndex, double lift)
+    private static void AddSkirts(PavementGeometry surface, SurfacePiece piece, List<PavementVertex> vertices, List<int> run, Dictionary<int, int> remap,
+        Dictionary<(int, int), (int Count, int Third)> edgeUse, IReadOnlyList<int> srcIndex, double lift)
     {
         edgeUse.Clear();
         for (int i = piece.FirstIndex; i < piece.FirstIndex + piece.IndexCount; i += 3)
         {
             for (int k = 0; k < 3; k++)
             {
-                int a = srcIndex[i + k], b = srcIndex[i + (k + 1) % 3];
+                int a = srcIndex[i + k], b = srcIndex[i + (k + 1) % 3], c = srcIndex[i + (k + 2) % 3];
                 var key = a < b ? (a, b) : (b, a);
-                edgeUse[key] = edgeUse.GetValueOrDefault(key) + 1;
+                edgeUse[key] = (edgeUse.GetValueOrDefault(key).Count + 1, c);
             }
         }
         float drop = (float)(lift + SkirtDepth);
-        foreach (var (key, count) in edgeUse)
+        var src = surface.Vertices;
+        foreach (var (key, (count, third)) in edgeUse)
         {
-            if (count != 1)
+            if (count != 1 || !NeedsSkirt(surface, piece, src[key.Item1].Position, src[key.Item2].Position, src[third].Position))
                 continue;
             int ta = remap[key.Item1], tb = remap[key.Item2];
             int ba = vertices.Count;
@@ -104,18 +111,50 @@ public static class PavementMesh
             new(new Vector4(v.Position.X, v.Position.Y - drop, v.Position.Z, v.Position.W), v.Coords, v.Info, v.Info2);
     }
 
-    /// <summary>Builds the mesh; <paramref name="ranges"/> receives (first index, triangle count) per <see cref="Variant"/>.</summary>
-    public static (PavementVertex[] Vertices, int[] Indices) Build(AirportLayout layout, out (int Start, int Triangles)[] ranges)
+    /// <summary>
+    /// Whether a piece's boundary edge a–b (<paramref name="third"/>: the opposite vertex of its triangle) is open
+    /// underneath: some point just inside it (5 cm in, at a quarter, half and three quarters along) has no lower
+    /// visible piece under it.
+    /// </summary>
+    public static bool NeedsSkirt(PavementGeometry surface, SurfacePiece piece, PlanPoint a, PlanPoint b, PlanPoint third)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        ArgumentNullException.ThrowIfNull(piece);
+        double len = PlanPoint.Distance(a, b);
+        if (len < 1e-6)
+            return false;
+        var dir = (b - a) * (1 / len);
+        var inward = new PlanPoint(-dir.North, dir.East);
+        if (PlanPoint.Dot(inward, third - a) < 0)
+            inward *= -1;
+        int layer = piece.Layer;
+        foreach (double f in (ReadOnlySpan<double>)[0.25, 0.5, 0.75])
+        {
+            if (!surface.IsPaved(a + (b - a) * f + inward * 0.05, p => p.Layer >= layer))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>An index range of one shader variant and depth layer (drawn with stencil = layer + 1, see PavementRenderer).</summary>
+    public readonly record struct Range(Variant Variant, int Layer, int Start, int Triangles);
+
+    /// <summary>Builds the mesh; <paramref name="ranges"/> receives the index range of every (variant, layer) used, by variant then layer.</summary>
+    public static (PavementVertex[] Vertices, int[] Indices) Build(AirportLayout layout, out Range[] ranges)
     {
         var surface = layout.Surface;
         var src = surface.Vertices;
         var srcIndex = surface.Indices;
         var vertices = new List<PavementVertex>(src.Count);
-        var runs = new List<int>[4];
-        for (int k = 0; k < runs.Length; k++)
-            runs[k] = [];
+        var runs = new SortedDictionary<(int Variant, int Layer), List<int>>();
+        List<int> Run(Variant v, int layer)
+        {
+            if (!runs.TryGetValue(((int)v, layer), out var list))
+                runs[((int)v, layer)] = list = [];
+            return list;
+        }
         var remap = new Dictionary<int, int>();
-        var edgeUse = new Dictionary<(int, int), int>();
+        var edgeUse = new Dictionary<(int, int), (int Count, int Third)>();
         var flood = layout.Floodlighting;
         foreach (var piece in surface.Pieces)
         {
@@ -127,7 +166,8 @@ public static class PavementMesh
             var info = new Vector4((int)piece.Kind, piece.Length, piece.HalfWidth, piece.Param);
             double lift = BaseLift + LayerLift * piece.Layer;
             remap.Clear();
-            var run = runs[(int)variant];
+            var run = Run(variant, piece.Layer);
+            var skirts = Run(concrete ? Variant.SkirtConcrete : Variant.SkirtAsphalt, piece.Layer);
             for (int i = piece.FirstIndex; i < piece.FirstIndex + piece.IndexCount; i++)
             {
                 int s = srcIndex[i];
@@ -145,15 +185,18 @@ public static class PavementMesh
                 }
                 run.Add(d);
             }
-            AddSkirts(piece, vertices, run, remap, edgeUse, srcIndex, lift);
+            AddSkirts(surface, piece, vertices, skirts, remap, edgeUse, srcIndex, lift);
         }
         var indices = new List<int>();
-        ranges = new (int, int)[runs.Length];
-        for (int k = 0; k < runs.Length; k++)
+        var list = new List<Range>();
+        foreach (var ((v, layer), run) in runs)
         {
-            ranges[k] = (indices.Count, runs[k].Count / 3);
-            indices.AddRange(runs[k]);
+            if (run.Count == 0)
+                continue;
+            list.Add(new Range((Variant)v, layer, indices.Count, run.Count / 3));
+            indices.AddRange(run);
         }
+        ranges = [.. list];
         return ([.. vertices], [.. indices]);
     }
 }

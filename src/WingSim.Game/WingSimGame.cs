@@ -660,7 +660,27 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                     System.Environment.ExitCode = 4;
             }
             if (_frame.Profiler is { } gpu)
+            {
                 Console.WriteLine(gpu.Report());
+                if (_pavement is { } pavement) // W3: pavement budget, and its shading work with --pavement-pixels
+                {
+                    double ms = gpu.Mean(GpuSection.Pavement);
+                    static (double Surfaces, double Skirts) Sum(PavementRenderer.PixelCounter c)
+                    {
+                        double surfaces = 0;
+                        for (int k = 0; k < 4; k++)
+                            surfaces += c.PerFrame((PavementMesh.Variant)k);
+                        return (surfaces, c.PerFrame(PavementMesh.Variant.SkirtAsphalt) + c.PerFrame(PavementMesh.Variant.SkirtConcrete));
+                    }
+                    var (visible, visibleSkirts) = Sum(pavement.Visible);
+                    var (raster, rasterSkirts) = Sum(pavement.Rasterized);
+                    string pixels = pavement.CountPixels
+                        ? string.Create(CultureInfo.InvariantCulture, $"; pixels per frame, visible / rasterized (all shaded): surfaces {visible / 1000:0.0} / {raster / 1000:0.0} k, skirts {visibleSkirts / 1000:0.0} / {rasterSkirts / 1000:0.0} k")
+                        : "";
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Pavement: {ms:0.000} ms, budget {PavementRenderer.BudgetMs:0.00} ms (GTX 1050 Ti, High, 1600x900 runway view): {(ms <= PavementRenderer.BudgetMs ? "within" : "OVER")}{pixels}"));
+                }
+            }
             if (_stability is { } stability)
                 Console.WriteLine(stability.ToString());
             if (_ghosts is { } ghosts && _options.CheckGhosts is { } ghostLimit)
@@ -713,6 +733,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         profiler?.Begin(GpuSection.Pavement);
         _scenery!.DrawPavement(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
         profiler?.End(GpuSection.Pavement);
+        _pavement.CountFragments(ctx, _scenery.Airports); // --pavement-pixels only, outside the timed section
         _gameWorld.DrawTerrain(ctx);
         _gameWorld.City?.Draw(ctx);
         _scenery.DrawBuildings(ctx);

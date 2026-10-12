@@ -456,10 +456,45 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     return o;
 }
 
-PSOut PS_RunwayAsphalt(PavementVSOut i) { return Pavement(i, false, true); }
-PSOut PS_RunwayConcrete(PavementVSOut i) { return Pavement(i, true, true); }
-PSOut PS_OtherAsphalt(PavementVSOut i) { return Pavement(i, false, false); }
-PSOut PS_OtherConcrete(PavementVSOut i) { return Pavement(i, true, false); }
+// Two passes (PavementRenderer): the layer pre-pass writes every piece's log depth (with its layer bias) and its
+// layer into the stencil, so each pixel ends up holding the layer of the piece that is visible there; the shading
+// pass then draws each layer with the stencil test "= its layer", depth test and write off. Writing depth from the
+// pixel shader disables early depth rejection, so with one pass every stacked layer (taxiway over apron, line over
+// taxiway, fillets, shoulders) was shaded in full and hidden; without a depth output the stencil test rejects the
+// hidden fragments before the shader runs.
+struct PSShade
+{
+    float4 Color       : COLOR0;
+    float4 LinearDepth : COLOR1;
+};
+
+PSShade Shaded(PSOut o)
+{
+    PSShade s;
+    s.Color = o.Color;
+    s.LinearDepth = o.LinearDepth;
+    return s;
+}
+
+struct PSLayerDepth
+{
+    float4 Color : COLOR0;
+    float  Depth : DEPTH0;
+};
+
+// The layer pre-pass: Finish's depth (log depth of the view depth) with the shading pass's layer bias.
+PSLayerDepth PS_LayerDepth(PavementVSOut i)
+{
+    PSLayerDepth o;
+    o.Color = float4(0, 0, 0, 0);
+    o.Depth = LogDepth(i.Depth.x) - i.Depth.y * 2e-6;
+    return o;
+}
+
+PSShade PS_RunwayAsphalt(PavementVSOut i) { return Shaded(Pavement(i, false, true)); }
+PSShade PS_RunwayConcrete(PavementVSOut i) { return Shaded(Pavement(i, true, true)); }
+PSShade PS_OtherAsphalt(PavementVSOut i) { return Shaded(Pavement(i, false, false)); }
+PSShade PS_OtherConcrete(PavementVSOut i) { return Shaded(Pavement(i, true, false)); }
 
 // Depth/normal pre-pass for GTAO (half resolution), with the same layer bias as the shaded pass.
 PrepassOutput PS_PavementPrepass(PavementVSOut i)
@@ -467,6 +502,50 @@ PrepassOutput PS_PavementPrepass(PavementVSOut i)
     PrepassOutput o = MakePrepassOutput(i.Depth.x, float3(0, 1, 0));
     o.Z -= i.Depth.y * 2e-6;
     return o;
+}
+
+// Skirts (PavementMesh.AddSkirts): the vertical strips that close the open edges of the pavement, a few pixels tall
+// at most. They shade like a flat patch of their material's mean albedo (asphalt 0.14, concrete 0.32) under the sun
+// and sky and the floodlights, with no textures, markings, wetness or shadows: through the full surface shader their
+// tens of thousands of thin triangles cost more than the surfaces they close.
+PSOut Skirt(PavementVSOut i, float albedo)
+{
+    float3 up = float3(0, 1, 0);
+    float3 irradiance = SunColor * saturate(SunDirection.y) + SkyIrradiance(up);
+    float3 radiance = albedo * (irradiance / 3.14159265 + i.Info2.y * PavementLighting.rgb);
+    PSOut o = Finish(radiance, i.Rel, i.Depth.x);
+    o.Depth -= i.Depth.y * 2e-6;
+    return o;
+}
+
+PSShade PS_SkirtAsphalt(PavementVSOut i) { return Shaded(Skirt(i, 0.14)); }
+PSShade PS_SkirtConcrete(PavementVSOut i) { return Shaded(Skirt(i, 0.32)); }
+
+technique LayerDepth
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_LayerDepth();
+    }
+}
+
+technique SkirtAsphalt
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_SkirtAsphalt();
+    }
+}
+
+technique SkirtConcrete
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_SkirtConcrete();
+    }
 }
 
 technique RunwayAsphalt
