@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Environment.Celestial;
 using WingSim.World.Airports;
@@ -51,6 +52,12 @@ public sealed class AirportLightRenderer
     /// <summary>Height of a lens over the pavement's surface beyond its own <c>Height</c>, m (InsetLift less the ~8 cm runway step).</summary>
     private const double MirrorPlaneOffset = 0.01;
 
+    /// <summary>Whose optics make the lights' halos (as the aircraft's lamps, <see cref="LightSpriteRenderer.Glare"/>).</summary>
+    public LightGlare Glare { get; set; }
+
+    /// <summary>User exposure compensation, stops (sizes the halos with the display exposure).</summary>
+    public float ExposureBias { get; set; }
+
     /// <summary>Wetness of the pavements from the weather (0 dry … 1 standing water); an airport's condition can add to it.</summary>
     public float Wetness { get; set; }
 
@@ -58,7 +65,7 @@ public sealed class AirportLightRenderer
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectParameter? _viewProj, _planToRenderX, _planToRenderY, _planToRenderZ, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
-    private readonly EffectParameter? _envProbe, _envMapSize, _mirror;
+    private readonly EffectParameter? _envProbe, _envMapSize, _mirror, _glareScale, _glareCore, _glareDisplay;
     private readonly EffectTechnique _sprites, _environment, _mirrorTechnique;
 
     public AirportLightRenderer(GraphicsDevice device, Effect lightsEffect)
@@ -83,6 +90,9 @@ public sealed class AirportLightRenderer
         _environment = lightsEffect.Techniques["Environment"];
         _mirrorTechnique = lightsEffect.Techniques["Mirror"];
         _mirror = p["Mirror"];
+        _glareScale = p["GlareScale"];
+        _glareCore = p["GlareCoreShare"];
+        _glareDisplay = p["GlareDisplay"];
     }
 
     /// <summary>Sprite vertices of an airport's lights (4 per light), positioned on its height field (worker thread).</summary>
@@ -203,6 +213,10 @@ public sealed class AirportLightRenderer
         _time?.SetValue(ctx.Time);
         _brightness?.SetValue(brightness);
         _depth?.SetValue(targets.LinearDepth);
+        float glareScale = (float)LightSpriteMath.GlareScale(Glare);
+        _glareScale?.SetValue(glareScale);
+        _glareCore?.SetValue((float)(1 - glareScale * LightSpriteMath.GlareShare));
+        _glareDisplay?.SetValue((float)LightSpriteMath.DisplayScale(Math.Max(ctx.EstimatedEv100, LightSpriteMath.GlareBoundEv100), ctx.PreExposure, ExposureBias));
 
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;

@@ -1,10 +1,11 @@
 // Aeronautical ground lights as photometric point sprites. Each emitter delivers the illuminance
 // E = I(θ, φ) · T(d) / d² at the eye (I from its beam pattern, T the atmospheric transmittance along
-// the path), spread over a normalised Gaussian footprint of ~2 pixels (or the lens's true angular size
-// up close), so what a light looks like emerges from the exposure and the bloom of the post chain,
-// exactly as with the stars (Celestial.fx). Drawn additively into the HDR colour target after the
+// the path), split like the aircraft's lamps (Lights.fx): a sharp image over a normalised Gaussian footprint
+// of ~2 pixels (or the lens's true angular size up close) and a glare halo with the CIE 146 shape (Glare.fxh,
+// the camera's or the eye's share), so what a light looks like emerges from the exposure. Drawn additively into the HDR colour target after the
 // opaque pass; occlusion is tested against the linear-depth target at the light's centre pixel.
 #include "Common.fxh"
+#include "Glare.fxh"
 
 float4x4 ViewProj;
 // Airport plan axes → camera-relative render space (rotation + plan origin): render axis k =
@@ -30,6 +31,9 @@ float PixelSolidAngle;      // sr per pixel at the screen centre
 float PixelAngle;           // rad per pixel
 float Time;                 // s (flashing lights)
 float Brightness;           // brightness step of the lighting panel (0..1)
+float GlareScale;           // share of the CIE 146 halo drawn (LightSpriteMath.GlareScale: eye 1, camera ≈ 0.07)
+float GlareCoreShare;       // 1 − GlareScale · GlareShare: the light left in the sharp image
+float GlareDisplay;         // display-referred scale of a pre-exposed value at the bounding night exposure (quad sizes)
 
 texture SceneDepthTexture;
 sampler SceneDepthSampler = sampler_state
@@ -57,6 +61,7 @@ struct LightOut
     float2 Offset   : TEXCOORD0;   // pixels from the centre
     float3 Flux     : TEXCOORD1;   // illuminance at the eye × PreExposure (lux)
     float4 Centre   : TEXCOORD2;   // xy: centre uv, z: view depth (m), w: Gaussian σ (px)
+    float  Reach    : TEXCOORD3;   // radius of the glare halo, px (0 = none)
 };
 
 // Transmittance along a path from the camera to a camera-relative point: the haze layer of
@@ -147,12 +152,16 @@ LightOut VS_Light(LightIn i)
     // fp16 holds 65504: a light that would exceed it in its core is spread over a wider Gaussian with the
     // same energy (what the lens/eye PSF does to it anyway) instead of being clipped flat, which the bloom
     // pyramid would turn into a square glow.
+    // The glare is the eye's or the lens's PSF (Glare.fxh), drawn as a halo; the core widens only a little
+    // (≤ 2.5 px, as the aircraft's lamps) and is clipped beyond that, instead of turning into a large soft ball.
     float fluxLum = dot(illuminance, float3(0.2126, 0.7152, 0.0722)) * PreExposure;
-    sigma = max(sigma, sqrt(fluxLum / (2.0 * PI * PixelSolidAngle * 30000.0)));
-    // Quad radius: where the Gaussian falls below ~1/500 of display white (pre-exposed radiance 1), so a
-    // very bright light is not clipped to a visible square; capped at 48 px (bloom does the wide glare).
-    float peak = fluxLum / (2.0 * PI * sigma * sigma * PixelSolidAngle);
+    sigma = max(sigma, min(sqrt(fluxLum * GlareCoreShare / (2.0 * PI * PixelSolidAngle * 30000.0)), 2.5));
+    // Quad radius: where the core falls below ~1/500 of display white, or the halo's reach.
+    float peak = fluxLum * GlareCoreShare / (2.0 * PI * sigma * sigma * PixelSolidAngle);
     float halfSize = min(sigma * sqrt(2.0 * log(max(peak * 500.0, 90.0))), 48.0);
+    float reach = GlareRadius(fluxLum * GlareDisplay * GlareScale, 0.001) / (PixelAngle * 57.29578);
+    reach = reach > 1.5 ? min(reach, 128.0) : 0.0;
+    halfSize = max(halfSize, reach);
     // A floodlight projector resolved on screen is its glass: a rectangle (0.6 × 0.36 m) of uniform luminance,
     // unless it is so bright that the fp16 spread above took over.
     bool box = i.Spread.w > 0.5 && lensPixels > 2.0 && sigma <= sigmaLens;
@@ -166,6 +175,7 @@ LightOut VS_Light(LightIn i)
     o.Offset = i.Corner.xy * halfSize;
     o.Flux = illuminance * PreExposure;
     o.Centre = float4(centreNdc * float2(0.5, -0.5) + 0.5, clip.w, box ? -lensPixels : sigma);   // w < 0: box half-width
+    o.Reach = reach;
     return o;
 }
 
@@ -185,8 +195,12 @@ float4 PS_Light(LightOut i) : COLOR0
         float2 q = saturate(h + 0.5 - abs(i.Offset));
         kernel = q.x * q.y / (4.0 * h.x * h.y);
     }
-    float3 radiance = i.Flux * kernel / PixelSolidAngle * occluded;
-    return float4(min(radiance, 60000.0), 1.0);
+    // Sharp image (clipped at fp16) plus the glare halo, faded to zero at its reach; both hidden with the lens.
+    float r = length(i.Offset);
+    float fade = saturate(1.0 - r * r / max(i.Reach * i.Reach, 1e-4));
+    float halo = i.Reach > 0.0 ? GlareScale * GlarePsf(r * PixelAngle * 57.29578) * PixelSolidAngle * fade * fade : 0.0;
+    float3 radiance = min(i.Flux * (kernel * GlareCoreShare / PixelSolidAngle), 60000.0) + i.Flux * (halo / PixelSolidAngle);
+    return float4(min(radiance * occluded, 60000.0), 1.0);
 }
 
 technique Lights

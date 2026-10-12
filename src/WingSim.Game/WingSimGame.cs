@@ -656,7 +656,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         var profiler = _frame.Profiler;
         _pavement!.Wetness = RunwayWetness();
         if (_airportLights is not null)
+        {
             _airportLights.Wetness = _pavement.Wetness; // the lights' reflections in the water film
+            _airportLights.Glare = _frame.LightGlare;   // and their halos, as the aircraft's lamps'
+            _airportLights.ExposureBias = _frame.Settings.ExposureBias;
+        }
         float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
         _pavement.Floodlights = brightness > 0 ? 1 : 0; // apron floodlights: switched with the aerodrome lighting
         profiler?.Begin(GpuSection.Pavement);
