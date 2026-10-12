@@ -74,7 +74,8 @@ frente cuida de cada lacuna.
 | Albedos calibrados (asfalto, concreto, grama, pintura) | 🟡 → ▶ | LOOK |
 | PBR com texturas, CSM/PCSS, IBL, GTAO, TAA | ✅ | — |
 | Luzes do avião e do aeroporto, noite escotópica | ✅ | ajustar o halo alaranjado do ALS |
-| Estabilidade temporal (sem cintilação ao longe) | ✅ | RQ: p99,9 da diferença entre quadros numa cena estática caiu de 10 para 3 níveis em SBGR 10L (`TemporalStabilityTests`, relatório do `--dump-frames`) |
+| Estabilidade temporal (sem cintilação ao longe) | 🟡 | RQ: cena estática p99,9 10 → 3 níveis em SBGR 10L; corrida de decolagem: faixa do horizonte p99,9 21 → 6, nuvens no horizonte 24 → 9 (`rq-shimmer-roll.png`); dentro de Cu, ruído temporal de alta frequência −28 % (`rq-cloud-dust.png`). Falta: o pontilhado espacial das nuvens da própria camada além de 600 m quando se voa dentro dela (variância do march em ¼ de resolução), largura mínima projetada para mastros e postes (geometria da W3), erro de suavização ao longe (6,0 → 8,2 níveis contra a referência 4×4) |
+| Exposição: incidente pela região vista, não pelo ponto da câmera | ✅ | RQ: dentro de Cu 12,9 → 15,1 EV, mar sob Cu 13,2 → 14,9, nublado 13,1 → 13,6, pista ao sol igual (`--check-exposure`). Falta: adaptação local/brilho de emissores à noite (placas da W3, janelas) |
 | Presets de qualidade e 60 fps | 🟡 | RQ: Low/Medium/High/Ultra no menu; High ≈ 14 ms na pista (GTX 1050 Ti), margem pequena |
 | Verniz da pintura, bloom e ofuscamento, mar de nuvens em FL350 | 🔴 → ▶ | RQ |
 

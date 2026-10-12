@@ -220,7 +220,9 @@ PavementSurface Asphalt(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst, 
     // taxiway's, and at ±5 % they read as dark rectangles.
     float lane = floor((t + hw) / 6.0);
     float laneTone = Hash12(float2(lane, floor(s / 400.0) + isShoulder * 13.0));
-    albedo *= lerp(0.975, 1.025, laneTone);
+    // Per-lane tones are a random value per 6 m: once a pixel spans lanes it would pick one at random each
+    // jitter frame, so they fade to their mean as the footprint across reaches the lane width.
+    albedo *= lerp(lerp(0.975, 1.025, laneTone), 1.0, saturate(fwst.y / 6.0));
     float joint = Stripes((t + hw) / 6.0 + 0.004, fwst.y / 6.0, 0.008);
     albedo *= 1.0 - 0.45 * joint * smoothstep(0.25, 0.55, n4.z);
 
@@ -272,8 +274,9 @@ PavementSurface Concrete(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst,
 
     float2 slab = floor(float2(s, t) / 5.0);
     float tone = Hash12(slab + 0.5);
-    albedo *= lerp(0.96, 1.04, tone);
-    albedo *= tone > 0.96 ? 0.88 : 1.0;          // replaced or stained slab
+    // Random per 5 m slab: faded to the mean (0.995) once a pixel spans slabs, or distant aprons sparkle.
+    float slabTone = lerp(0.96, 1.04, tone) * (tone > 0.96 ? 0.88 : 1.0);   // replaced or stained slab
+    albedo *= lerp(slabTone, 0.995, saturate(max(fwst.x, fwst.y) / 5.0));
     float2 fwj = fwst / 5.0;
     float2 f = float2(s, t) / 5.0 + 0.002;
     float joint = 1.0 - Stripes(f.x, fwj.x, 0.996) * Stripes(f.y, fwj.y, 0.996);
@@ -348,8 +351,10 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
     surf.Roughness = lerp(surf.Roughness, 0.45, rubber);
 
     // Outer edge of the shoulders: dust, sand and grass creeping in.
-    float ragged = Noise(plan / 1.7);
-    float dirt = isShoulder * (1.0 - smoothstep(0.0, 0.6 + 1.4 * ragged, hw - at));
+    // The ragged edge varies over 1.7 m: at its mean once the footprint is larger; the band's edge is widened by
+    // the footprint across (a box filter of the ramp).
+    float ragged = lerp(Noise(plan / 1.7), 0.5, saturate(max(fw.x, fw.y) / 1.7 - 0.5));
+    float dirt = isShoulder * (1.0 - smoothstep(-0.5 * fw.y, 0.6 + 1.4 * ragged + 0.5 * fw.y, hw - at));
     surf.Albedo = lerp(surf.Albedo, float3(0.11, 0.095, 0.06), dirt * 0.8);
 
     // Wet surface: darker (water fills the pores) and smoother; puddles in the low spots when flooded.
@@ -417,7 +422,6 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     float heading = i.Info2.z;
     float2 axisS = float2(sin(heading), -cos(heading));   // along the element, render xz
     float2 axisT = float2(cos(heading), sin(heading));    // across (right of the heading)
-    float2 fw = GroundFootprint(rel, dist, axisS, axisT);
 
     PavementSurface shape = PavementShape(i, concrete, dist, v);
     float3 diffuseUnit, specular;
@@ -433,7 +437,8 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     float3 rel2 = i.Rel * Unity;
     float dist2 = length(rel2);
     float3 v2 = rel2 / -dist2;
-    float2 fw2 = GroundFootprint(rel2, dist2, axisS, axisT);
+    float2 plan2 = i.Coords.zw * Unity;
+    float2 fw2 = PlanFootprint(ddx(plan2), ddy(plan2), axisS, axisT);
     PavementSurface colour = PavementLayer(i, concrete, runway, Unity, fw2, dist2, v2);
     // Apron floodlights (ApronFloodlighting): Lambertian albedo · E / π, the illuminance interpolated per vertex.
     float3 radiance = colour.Albedo * (diffuseUnit + i.Info2.y * PavementLighting.rgb) + specular;

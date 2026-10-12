@@ -19,6 +19,7 @@
 // Lighting is photometric and pre-exposed like the rest of the HDR scene (Common.fxh): SunDirection,
 // SkyAmbient, GroundAmbient, the sky-view tables and the haze come from there; nothing is tone mapped here.
 #include "Common.fxh"
+#include "Finite.fxh"
 
 static const float EarthRadius = 6360000.0;
 static const float LargeScale = 0.1731;          // CloudWeatherMap.LargeScale
@@ -733,8 +734,14 @@ float SceneViewDepth(float2 uv)
 }
 
 // 1 when two view depths belong to the same surface (relative difference below ~8 %), sky matches sky.
+// Beyond the edge march's reach (NearParams.y, 30 km) every surface counts as sky: what lies behind a far
+// cloud does not change it, and the terrain's horizon row (a pixel of ground 100+ km away under the sky)
+// otherwise matched no reconstruction texel, was marched per pixel with 8 fresh jittered steps every frame
+// and glittered as a line of bright dashes through gaps between clouds.
 float DepthMatch(float a, float b)
 {
+    a = min(a, NearParams.y);
+    b = min(b, NearParams.y);
     float r = abs(a - b) / max(min(a, b), 1.0);
     return exp(-r * r * 150.0);
 }
@@ -835,6 +842,15 @@ TemporalOut PS_Temporal(VSOut i)
         float motion = length((puv - uv) * TargetSize.xy);
         float still = saturate(1.0 - motion * 0.5);
         float gamma = TemporalParams2.y * (1.0 + 1.5 * still);
+        // The four fresh samples share one frame's jitter pattern: where a distant cloud is thinner than a march
+        // step (rays near the horizon cross kilometres per step) they hit or miss it together, so their spread
+        // is no measure of the Monte Carlo noise and a box cut to them snapped the history of the whole 4×4
+        // block to clear sky or to cloud every few frames (blocky blue streaks at the horizon). A pixel that
+        // moves under 4 texels per frame keeps a noise floor in its box (up to a fifth of the luminance, 0.15 of transmittance) and
+        // converges by accumulation; under motion the floor goes and the box is the fresh spread again.
+        float floorShare = saturate(1.0 - motion * 0.25); // gone at 4 texels per frame (fast turns), not at 2
+        sigma = max(sigma, (0.2 * floorShare) * abs(mean.x));
+        sigmaT = max(sigmaT, 0.15 * floorShare);
         float3 y = clamp(RgbToYCoCg(history.rgb), mean - gamma * sigma, mean + gamma * sigma);
         history = float4(YCoCgToRgb(y), clamp(history.a, meanT - gamma * sigmaT, meanT + gamma * sigmaT));
         // Fresh samples blend in at α (halved at rest); interpolated ones only as fast as the image moves.
@@ -856,7 +872,7 @@ TemporalOut PS_Temporal(VSOut i)
         taaDepth = currentDepth / rayLength;
 
     TemporalOut o;
-    o.Color = result;
+    o.Color = Finite(result, 0.0, float4(65000.0, 65000.0, 65000.0, 1.0)); // rgb radiance, a transmittance
     o.Depth = float4(currentDepth, sceneDepth, taaDepth, 1);
     return o;
 }
@@ -995,6 +1011,53 @@ float4 PS_NearBlur(VSOut i) : COLOR0
         weight += w;
     }
     return sum / weight;
+}
+
+// Near medium accumulation: the denoised medium of this frame blended into the reprojected history. The
+// medium is a property of the ray segment, so it is reprojected through the segment's midpoint (moving with
+// the cloud field), and the history is kept only where the segment had the same length last frame (no
+// surface cut it differently: aircraft silhouettes) and clipped to the neighbourhood of this frame's medium.
+// Without it the near cloud was marched anew every frame with 8 jittered steps: a grain ("dust") over every
+// cloud close to the aircraft that the spatial blur alone did not remove while flying.
+float4 NearTemporalParams;   // x: history valid, y: weight of this frame, z: box widening (share of the range)
+
+float4 PS_NearTemporal(VSOut i) : COLOR0
+{
+    float rayLength = length(i.Ray);
+    float d = min(SceneViewDepth(i.Uv) * rayLength, NearDistance);
+    float4 current = tex2Dlod(NearBlurSampler, float4(i.Uv, 0, 0));
+    float4 lo = current, hi = current;
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        float2 o = k == 0 ? float2(-1, 0) : k == 1 ? float2(1, 0) : k == 2 ? float2(0, -1) : float2(0, 1);
+        float4 c = tex2Dlod(NearBlurSampler, float4(i.Uv + o * TargetSize.zw, 0, 0));
+        lo = min(lo, c);
+        hi = max(hi, c);
+    }
+    // The neighbourhood is already denoised, so its range understates the march noise left in it: the box
+    // keeps a floor of NearTemporalParams.w of the mean (source and extinction alike), or the accumulation
+    // would be clipped back to this frame's value and the grain would stay.
+    float4 widen = (hi - lo) * NearTemporalParams.z + (hi + lo) * (0.5 * NearTemporalParams.w);
+    float3 world = i.Ray / rayLength * (0.5 * d) + CameraDelta - WindDelta;
+    float4 wp = float4(world, 1.0);
+    float4 prev = float4(dot(wp, PrevClipX), dot(wp, PrevClipY), 0.0, dot(wp, PrevClipW));
+    float2 puv = prev.xy / max(prev.w, 1e-4) * float2(0.5, -0.5) + 0.5;
+    float dPrev = min(tex2Dlod(HistoryDepthSampler, float4(puv, 0, 0)).g * rayLength, NearDistance);
+    bool valid = NearTemporalParams.x > 0.5 && prev.w > 0.0 && all(puv >= 0.0) && all(puv <= 1.0)
+                 && abs(dPrev - d) <= 0.1 * d + 2.0;
+    if (!valid)
+        return Finite(current, 0.0, 65000.0);
+    float4 history = clamp(tex2Dlod(HistorySampler, float4(puv, 0, 0)), lo - widen, hi + widen);
+    return Finite(lerp(history, current, NearTemporalParams.y), 0.0, 65000.0); // source radiance, extinction
+}
+
+technique NearTemporal
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_FullScreen();
+        PixelShader = compile PS_SHADERMODEL PS_NearTemporal();
+    }
 }
 
 technique NearBlur

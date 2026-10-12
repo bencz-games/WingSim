@@ -176,7 +176,7 @@ public sealed class CommandLineOptions
     /// <summary><c>--aa taa|smaa|fxaa|off</c> (F3 cycles at run time).</summary>
     public AntiAliasingMode AntiAliasing { get; private set; } = AntiAliasingMode.Taa;
 
-    /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–2 (above 1 = supersampling).</summary>
+    /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–4 (above 1 = supersampling; 4 for reference captures).</summary>
     public float RenderScale { get; private set; } = 1f;
 
     /// <summary>
@@ -194,6 +194,12 @@ public sealed class CommandLineOptions
     /// if the near surfaces differ above and below it (the below-horizon veil; <see cref="WingSim.Engine.Graphics.HazeVeilCheck"/>).
     /// </summary>
     public bool CheckHaze { get; private set; }
+
+    /// <summary>
+    /// <c>--check-exposure min:max</c>: after the capture, exits with code 4 if the automatic exposure's adapted
+    /// EV100 lies outside [min, max] (the exposure test scenes in ARCHITECTURE.md, "Cor, exposição").
+    /// </summary>
+    public (float Min, float Max)? CheckExposure { get; private set; }
 
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
@@ -415,8 +421,8 @@ public sealed class CommandLineOptions
                 case "--aa": o.AntiAliasing = AntiAliasingModes.Parse(Next()); break;
                 case "--render-scale":
                     float scale = float.Parse(Next(), CultureInfo.InvariantCulture);
-                    if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxRenderScale))
-                        throw new ArgumentException($"--render-scale must be within {PostSettings.MinRenderScale}–{PostSettings.MaxRenderScale}, got {scale}.");
+                    if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxReferenceRenderScale))
+                        throw new ArgumentException($"--render-scale must be within {PostSettings.MinRenderScale}–{PostSettings.MaxReferenceRenderScale}, got {scale}.");
                     o.RenderScale = scale;
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
@@ -435,6 +441,14 @@ public sealed class CommandLineOptions
                 case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-haze": o.CheckHaze = true; break;
+                case "--check-exposure":
+                    {
+                        var r = Next().Split(':');
+                        if (r.Length != 2)
+                            throw new ArgumentException("--check-exposure expects min:max (EV100).");
+                        o.CheckExposure = (float.Parse(r[0], CultureInfo.InvariantCulture), float.Parse(r[1], CultureInfo.InvariantCulture));
+                        break;
+                    }
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }

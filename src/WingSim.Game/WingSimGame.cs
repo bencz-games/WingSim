@@ -625,8 +625,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             if (_benchFrames > 0)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms (CPU: update {_benchUpdateMs / _benchFrames:0.00} ms, scene render {_benchDrawMs / _benchFrames:0.00} ms)"));
+            var meter = _frame.ReadMeter();
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"Exposure: metered EV100 {_frame.ReadAdaptedEv():0.00}, sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
+                $"Exposure: metered EV100 {meter.X:0.00} (reflected {meter.Y:0.00}, incident {meter.Z:0.00}), sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
+            if (_options.CheckExposure is { } range)
+            {
+                bool passed = meter.X >= range.Min && meter.X <= range.Max;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Exposure check {(passed ? "PASSED" : "FAILED")}: EV100 {meter.X:0.00}, expected {range.Min:0.0} to {range.Max:0.0}"));
+                if (!passed)
+                    System.Environment.ExitCode = 4;
+            }
             if (_frame.Profiler is { } gpu)
                 Console.WriteLine(gpu.Report());
             if (_stability is { } stability)
