@@ -18,6 +18,9 @@ public sealed class CityBakeReport
     public int Bridges { get; set; }
     public int Synthetic { get; set; }
     public int Dropped { get; set; }
+
+    /// <summary>OSM buildings dropped because they touch an aerodrome (the airport renders its own).</summary>
+    public int InsideAerodromes { get; set; }
     public int Tiles { get; set; }
 }
 
@@ -44,6 +47,7 @@ public static class CityBaker
     {
         ArgumentNullException.ThrowIfNull(extract);
         ArgumentNullException.ThrowIfNull(report);
+        var constraints = new CityConstraints(extract.Areas, extract.Aeroways, extract.Railways);
         // Local geometry of every feature (about its first point).
         var items = new List<(OsmBuildingFeature F, PlanPoint[] Outer, List<PlanPoint[]> Holes, FootprintMetrics M, double Lat, double Lon)>();
         foreach (var f in extract.Buildings)
@@ -64,6 +68,11 @@ public static class CityBaker
             }
             var c = FootprintGeometry.Centroid(outer);
             var (lat, lon) = FootprintGeometry.ToGeodetic(c, first.Lat, first.Lon);
+            if (constraints.TouchesAerodrome(f.Rings, lat, lon))
+            {
+                report.InsideAerodromes++;
+                continue;
+            }
             items.Add((f, outer, holes, m, lat, lon));
         }
 
@@ -180,7 +189,7 @@ public static class CityBaker
                 continue;
             }
             var landmark = Landmark(p);
-            if (landmark is null)
+            if (landmark is null || constraints.InAerodrome(p.Lat, p.Lon))
                 continue;
             result.Add(landmark);
             report.Landmarks++;

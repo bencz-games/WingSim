@@ -23,6 +23,9 @@ public static partial class Program
         var buildings = new List<BakedBuilding>();
         var bridges = new List<(CityBridge, (double, double)[])>();
         var roads = new List<OsmLineFeature>();
+        var areas = new List<OsmAreaFeature>();
+        var aeroways = new List<OsmLineFeature>();
+        var railways = new List<OsmLineFeature>();
         var models = LandmarkModels.Load(o.Landmarks ?? Path.Combine(AppContext.BaseDirectory, "data", "world", "landmarks.json"));
         if (models.Count > 0)
             Console.WriteLine($"Landmark models: {models.Count}");
@@ -32,12 +35,39 @@ public static partial class Program
             buildings.AddRange(CityBaker.Buildings(extract, report, Console.WriteLine, models));
             bridges.AddRange(CityBaker.Bridges(extract, report));
             roads.AddRange(extract.Roads);
+            areas.AddRange(extract.Areas);
+            aeroways.AddRange(extract.Aeroways);
+            railways.AddRange(extract.Railways);
         }
         if (o.Infill)
         {
-            var infill = CityInfill.Generate(o.DataDirectory, buildings, roads, region.S, region.W, region.N, region.E, o.Threads, Console.WriteLine);
+            var infill = CityInfill.Generate(o.DataDirectory, buildings, roads, new CityConstraints(areas, aeroways, railways), region.S, region.W, region.N, region.E, o.Threads, Console.WriteLine);
             report.Synthetic = infill.Count;
             buildings.AddRange(infill);
+        }
+        // Airports: W3 renders their buildings, and nothing of the city may stand on their pavement, aerodrome or service
+        // roads (the same layouts the game builds, from OurAirports and the cached OSM).
+        var keepOuts = AirportKeepOuts(region);
+        if (keepOuts.Count > 0)
+        {
+            int before = buildings.Count;
+            var keep = new bool[buildings.Count];
+            Parallel.For(0, buildings.Count, new ParallelOptions { MaxDegreeOfParallelism = o.Threads }, i =>
+            {
+                var ring = buildings[i].Rings[0];
+                keep[i] = !keepOuts.Any(k => k.Violation(ring) is not null);
+            });
+            int removedSynthetic = 0;
+            var kept = new List<BakedBuilding>(buildings.Count);
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                if (keep[i])
+                    kept.Add(buildings[i]);
+                else if ((buildings[i].Record.Flags & BuildingTraits.Synthetic) != 0)
+                    removedSynthetic++;
+            }
+            buildings = kept;
+            Console.WriteLine($"  airports: {keepOuts.Count} layouts ({string.Join(" ", keepOuts.Select(k => k.Code))}); removed {before - buildings.Count} buildings on their grounds ({removedSynthetic} synthetic)");
         }
         var tiles = CityBaker.Tiles(buildings, bridges, region.S, region.W, region.N, region.E);
         var store = new CityTileStore(o.DataDirectory);
@@ -51,11 +81,49 @@ public static partial class Program
         store.AddCoverage(region.S, region.W, region.N, region.E, string.Join("+", o.Pbf.Select(Path.GetFileName)));
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"""
             City tiles: {report.Tiles} (level {CityTiles.Level}), {bytes / 1048576.0:0.0} MB, {timer.Elapsed.TotalSeconds:0} s
-              buildings {report.Buildings:N0} (parts {report.Parts:N0}; outlines replaced by parts {report.OutlinesReplacedByParts:N0}; dropped {report.Dropped:N0})
+              buildings {report.Buildings:N0} (parts {report.Parts:N0}; outlines replaced by parts {report.OutlinesReplacedByParts:N0}; dropped {report.Dropped:N0}; on aerodromes, left to the airports {report.InsideAerodromes:N0})
               heights: tagged {report.HeightTagged:N0}, from levels {report.LevelsTagged:N0}, estimated {report.Estimated:N0}
               landmarks from nodes {report.Landmarks}, bridges {report.Bridges:N0}, procedural infill {report.Synthetic:N0}
             """));
         return 0;
+    }
+
+    /// <summary>Keep-outs of every airport (small, medium, large) in a region, from the database and the cached OSM.</summary>
+    private static List<AirportKeepOut> AirportKeepOuts((double S, double W, double N, double E) region)
+    {
+        var db = WingSim.World.Airports.Database.AirportDataStore.Open(_ => { });
+        if (db is null)
+        {
+            Console.WriteLine("  airports: no database (run the game once); airport grounds are not cleared");
+            return [];
+        }
+        using var client = new WingSim.World.Airports.Osm.OverpassClient();
+        var list = new List<int>();
+        double lat = 0.5 * (region.S + region.N), lon = 0.5 * (region.W + region.E);
+        double radius = 0.5 * Math.Sqrt(Math.Pow((region.N - region.S) * 111_195, 2) + Math.Pow((region.E - region.W) * 111_195 * Math.Cos(lat * Math.PI / 180), 2)) + 5_000;
+        db.FindNear(lat, lon, radius, list);
+        var result = new List<AirportKeepOut>();
+        foreach (int i in list)
+        {
+            var type = db.TypeOf(i);
+            if (type is not (WingSim.World.Airports.Database.AirportType.SmallAirport or WingSim.World.Airports.Database.AirportType.MediumAirport
+                or WingSim.World.Airports.Database.AirportType.LargeAirport))
+                continue;
+            var airport = db.GetAirport(i);
+            var runways = db.GetRunways(i);
+            if (runways.Count == 0)
+                continue;
+            try
+            {
+                var layout = WingSim.World.Airports.AirportLayoutFactory.Build(airport, runways, client.TryLoadCached(airport.Code), null, null);
+                result.Add(new AirportKeepOut(layout));
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or InvalidDataException)
+            {
+                Console.WriteLine($"  airports: {airport.Code} skipped ({e.Message})");
+            }
+        }
+        return result;
     }
 
     /// <summary><c>city-info</c>: what the baked city tiles of a region hold.</summary>
@@ -153,5 +221,39 @@ public static partial class Program
         foreach (var l in lines.Order(StringComparer.Ordinal))
             Console.WriteLine(l);
         return 0;
+    }
+
+    /// <summary>
+    /// <c>city-check --airports SBGR,SBRJ</c>: no baked city building on an airport's pavement, aerodrome or service
+    /// roads (W3's layout from the cached OSM extract); exit code 1 when any is found.
+    /// </summary>
+    private static int CityCheck(Options o)
+    {
+        var codes = (o.Name ?? throw new ArgumentException("city-check needs --airports A,B,…")).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var db = WingSim.World.Airports.Database.AirportDataStore.Open(Console.WriteLine) ?? throw new InvalidOperationException("No airport database (run the game or airport-tool download/build once).");
+        using var client = new WingSim.World.Airports.Osm.OverpassClient();
+        var store = new CityTileStore(o.DataDirectory);
+        int total = 0;
+        foreach (var code in codes)
+        {
+            int index = db.Find(code);
+            if (index < 0)
+            {
+                Console.WriteLine($"{code}: unknown airport");
+                return 2;
+            }
+            var airport = db.GetAirport(index);
+            var osm = client.TryLoadCached(airport.Code);
+            var layout = WingSim.World.Airports.AirportLayoutFactory.Build(airport, db.GetRunways(index), osm, null, null);
+            var tiles = CityAirportCheck.TilesAround(store, layout, 8_000).ToList();
+            var violations = CityAirportCheck.Check(layout, tiles);
+            int buildings = tiles.Sum(t => t.Buildings.Length);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{code}: {tiles.Count} city tiles, {buildings:N0} buildings within 8 km, OSM {(osm is null ? "not cached" : "cached")}, boundary rings {layout.Features.Boundary.Count}: {violations.Count} violations ({violations.Count(v => v.Synthetic)} synthetic)"));
+            foreach (var v in violations.Take(20))
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"   {(v.Synthetic ? "synthetic" : $"OSM {v.OsmId}")} at {v.Latitude:0.000000}, {v.Longitude:0.000000}: {v.Reason}"));
+            total += violations.Count;
+        }
+        return total == 0 ? 0 : 1;
     }
 }

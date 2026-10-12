@@ -1053,10 +1053,21 @@ dotnet run --project tools/worldgen -- osm-points --region S,W,N,E --pbf X.osm.p
   1,5, senão o padrão da classe), `layer`, e se cada ponta continua em outro way de ponte (a Rio–Niterói tem dezenas
   de ways).
 - **Preenchimento procedural** (`CityInfill`, marcado `Synthetic`, id 0): onde o WorldCover diz construído, o OSM tem
-  as ruas e a cobertura mapeada em 120 m é < 4 %, lotes ao longo de cada rua local (testada 8–14 m, recuo 1–4 m,
-  profundidade 10–22 m) que só ficam se cantos, meios das arestas e centro estiverem em terra construída, seca, fora
-  das ruas (largura da classe + 1 m) e de prédios mapeados (+2 m); 1–4 pavimentos (45/40/12/3 %), metade com laje.
-  Sem ruas no OSM, nada é inventado.
+  as ruas e a cobertura mapeada em 120 m é < 4 %, lotes ao longo de cada rua local (residencial, sem classificação,
+  living street, terciária, secundária — **não** `service`, que corre em estacionamentos, pátios industriais e
+  aeroportos; testada 8–14 m, recuo 2–5 m, profundidade 10–22 m) que só ficam se cantos, meios das arestas e centro
+  estiverem em terra construída, seca, fora das ruas (largura da classe + 2 m) e de prédios mapeados (+2 m), e fora das
+  **restrições** (`CityConstraints`, das áreas do OSM): aeródromos (`aeroway=aerodrome`) + 150 m, pátios e áreas de
+  pista/taxiway + 30 m, linhas de pista/taxiway (meia largura + 30 m), estacionamentos (`amenity=parking`) + 3 m,
+  ferrovias (8 m) e todo `landuse` que não seja residencial, comercial, industrial ou varejo (parques, lavoura, mata,
+  cemitérios, militar…), além de `leisure` de parques e campos, `natural=*`, escolas, hospitais e presídios
+  (testes). 1–4 pavimentos (45/40/12/3 %), metade com laje. Sem ruas no OSM, nada é inventado.
+- **Aeroportos:** um prédio do OSM que toque um aeródromo fica com o aeroporto (a W3 o desenha) e sai da cidade; depois
+  do preenchimento, o bake monta o layout de cada aeroporto da região (pequeno, médio, grande: OurAirports + o OSM em
+  cache, o mesmo que o jogo desenha) e remove todo prédio, do OSM ou procedural, com vértice ou centroide no pavimento
+  ou dentro da cerca, que contenha um vértice de pavimento, ou que encoste numa via de serviço
+  (`AirportKeepOut`). Em execução, `CityAirportExclusion` ainda pula prédios dentro da cerca, a 25 m da área aplainada
+  ou dentro de um prédio de aeroporto carregado (dados assados antes, aeroportos sem cerca mapeada).
 - **Formato `.wsc`:** cabeçalho de 40 bytes + Brotli de varints; pontos em ponto fixo 1e-7° com delta zigzag, alturas
   em decímetros, cores sRGB (`CityTileCodec`, ida e volta testada).
 
@@ -1064,8 +1075,10 @@ Medido (máquina compartilhada, carga ~70 em 16 núcleos):
 
 | Região | Prédios OSM | dos quais com `height` / `levels` / estimados | Partes | Preenchimento | Pontes | Tiles | Disco | Bake |
 |---|---|---|---|---|---|---|---|---|
-| Rio (W2: −23,08…−22,74; −43,52…−43,02) | 181 068 | 94 376 / 4 685 / 82 007 | 10 000 (7 130 contornos substituídos) | 236 389 | 2 463 | 275 | 6,9 MB | 2,5 min |
-| São Paulo (−23,75…−23,40; −46,85…−46,35) | 2 112 559 | 2 001 953 / 11 824 / 98 782 | 2 238 | 330 354 | 2 864 | 397 | 59 MB | 15 min |
+| Rio (W2: −23,08…−22,74; −43,52…−43,02) | 180 722 | 94 343 / 4 679 / 81 700 | 9 995 (7 126 contornos substituídos) | 214 496 | 2 463 | 275 | 6,6 MB | 4 min |
+| São Paulo e Campinas (−23,75…−22,85; −47,25…−46,35) | 2 191 488 | 2 007 268 / 14 825 / 169 395 | 2 287 | 591 103 | 4 664 | 1 558 | 65 MB | 19 min |
+
+Deixados aos aeroportos: 350 prédios do OSM no Rio, 515 em São Paulo; removidos pelos layouts: 4 e 7.
 
 São Paulo tem a importação de edificações da prefeitura (alturas em quase tudo); no Rio, metade das alturas vem da
 regra regional. A Zona Norte e a Baixada têm ruas mapeadas e poucos prédios: é onde está quase todo o preenchimento.
@@ -1129,10 +1142,12 @@ regra regional. A Zona Norte e a Baixada têm ruas mapeadas e poucos prédios: �
   Vidro = dielétrico liso escuro que reflete o céu; paredes e telhados ásperos (0,85–0,92: um telhado visto de lado
   não espelha o horizonte), albedos dentro das faixas medidas (`CityPalette`: reboco 0,4–0,75, concreto 0,25–0,4,
   cerâmica 0,2–0,35, membrana branca 0,6–0,75, asfalto ~0,1), com manchas de ±12–16 % nos telhados.
-- **Noite:** janela acesa a 25 cd/m² (o valor das fachadas de aeroporto da W3), 2 700–4 000 K e algumas LED frias;
+- **Noite:** janela acesa a 25 cd/m² nos escritórios e lojas (o valor das fachadas de aeroporto da W3), 3 500–4 000 K
+  e 20 % a 5 000 K; nas casas metade (cortinas, persianas), 75 % a 2 700–3 000 K, 13 % a 4 000 K e 12 % LED fria;
   fração acesa pela hora local e classe (`NightWindows`, teste): residencial ~38 % às 20–21 h, 4–5 % de madrugada;
   escritórios 60–65 % em expediente, 12–18 % à noite, piso de ~6 %. Fachadas recebem a luz das ruas: ρL/2 da
-  luminância média do chão da W2 (`NightLightField`), 30 % dela num quarteirão, até 3× perto do poste.
+  luminância média do chão da W2 (`NightLightField`), 30 % dela num quarteirão, até 3× perto do poste, na cor das
+  lâmpadas do chão da W2 (sódio com parte LED, (1,24; 0,944; 0,578) a luminância unitária).
 - **Sombras:** as células perto e médio dentro da distância de sombra (1,5 km) desenham nas cascatas de vista,
   inclusive fora da vista, cada cascata só com as células que a esfera dela (+300 m para o sol) alcança. As cascatas
   de vista custam uma consulta a cada pixel iluminado até 1,5 km (terreno, pavimento: ~1 ms na vista da pista): o
@@ -1160,6 +1175,25 @@ Rio: decolagem da SBRJ 20L para o Pão de Açúcar (`city-rio-sbrj-20l-sugarloaf
 visibilidade do sol mostrando as sombras dos prédios, Centro com a SBRJ, a Ponte Rio–Niterói com pilares, o Cristo
 no Corcovado; noite em Copacabana (`--exposure 1.5`). São Paulo: Paulista de dia e à noite (`--exposure 2`).
 
+### 9.8 Aeroportos livres de prédios da cidade (`worldgen city-check`)
+
+O dono achou casas procedurais nas taxiways de SBGR, num estacionamento ao lado do pátio e sob os píeres
+(`city-sbgr-airfield-before.jpg`, `city-sbgr-piers-before.jpg`): o preenchimento seguia as vias de serviço do aeroporto
+e o WorldCover classifica pavimento como construído. Medido com `worldgen city-check` (layout da W3 de cada aeroporto,
+prédios a até 8 km):
+
+| Aeroporto | Antes (prédios em pavimento, cerca ou via de serviço) | Depois |
+|---|---|---|
+| SBGR | 653 (521 procedurais) | 0 |
+| SBRJ | 129 (34) | 0 |
+| SBSP | 199 (98) | 0 |
+| SBKP | — (não assado) | 0 |
+| SBMT, SBGL, SBJR, SBAF | — | 0 |
+
+Capturas depois: `city-sbgr-airfield-after.jpg`, `city-sbgr-runways-after.jpg`, `city-sbrj-apron-after.jpg`. Testes
+(geometria sintética): prédios do OSM num aeródromo ficam com o aeroporto; nenhum lote em aeródromo + 150 m,
+estacionamento, parque, rua ou ferrovia; o keep-out e a exclusão em execução pegam um prédio na pista.
+
 ### 9.7 Lacunas conhecidas
 
 - **Exposição noturna:** a medição automática fica em EV100 ≈ −4 sobre a cidade (céu e telhados escuros dominam a
@@ -1179,3 +1213,7 @@ no Corcovado; noite em Copacabana (`--exposure 1.5`). São Paulo: Paulista de di
   calçadas em 3D não existem (o chão é a imagem).
 - **Marcos:** só o que tem geometria ou um modelo em `landmarks.json`; a frente do Cristo é estimada.
 - **Cobertura:** só as regiões assadas; um modo sob demanda (baixar o extrato do país e assar perto do avião) falta.
+- **Prédios de aeroporto ao longe:** os prédios num aeródromo são da W3, que só os desenha para aeroportos carregados
+  em detalhe (até ~20 km); além disso os terminais somem.
+- **Cor noturna:** com as janelas e a luz de rua quentes, a Paulista ainda mede 4 806 K (limite 4 000 K); o resto vem do
+  ambiente noturno (GroundAmbient da RQ em 4 200 K), que a RQ corrigiu em 99f14f6 — refazer a medição após o merge.

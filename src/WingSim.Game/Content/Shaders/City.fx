@@ -101,6 +101,10 @@ float3 SrgbToLinearCity(float3 c)
     return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
+// Street lighting is mostly high-pressure sodium with some LED: the mean of W2's ground lamp mix (TerrainLayeredPS:
+// lerp of (1.30, 0.93, 0.48) and (1, 1, 0.97) by ~0.2), unit luminance, so the lit lower facades read warm.
+static const float3 StreetLamp = float3(1.24, 0.944, 0.578);
+
 float Hash12(float2 p)
 {
     float3 p3 = frac(float3(p.xyx) * 0.1031);
@@ -162,8 +166,16 @@ FacadeSample EvaluateFacade(float2 uv, float2 footprint, float3 wall, float styl
     float litShare = occupancy < 0.5 ? CityLights.x : occupancy < 1.5 ? CityLights.y : occupancy < 2.5 ? CityLights.z : 0.0;
     litShare = ground > 0.5 ? CityLights.y * 1.3 : litShare;
     float lit = lerp(litShare, h < litShare ? 1.0 : 0.0, resolved);
-    float3 warm = lerp(float3(1.0, 0.70, 0.45), float3(1.0, 0.86, 0.72), h2);   // 2 700–4 000 K interiors
-    warm = h2 > 0.85 ? float3(0.92, 0.95, 1.0) : warm;                           // some cool LED
+    // Interior light colours at unit luminance (linear Rec.709 of the blackbody, daylight white). Homes: 75 % warm white
+    // (2 700–3 000 K), 13 % neutral (4 000 K), 12 % cool-white LED; seen through curtains and blinds at half the luminance
+    // of an office window. Offices, shops and the rest: 3 500–4 000 K, 20 % at 5 000 K.
+    bool home = occupancy < 0.5 && ground < 0.5;
+    float3 warm = home ? lerp(float3(1.508, 0.905, 0.452), float3(1.406, 0.928, 0.520), saturate(h2 / 0.75))
+                       : lerp(float3(1.285, 0.951, 0.643), float3(1.183, 0.970, 0.757), saturate(h2 / 0.8));
+    warm = home && h2 > 0.75 ? float3(1.183, 0.970, 0.757) : warm;
+    warm = home && h2 > 0.88 ? float3(0.981, 1.002, 1.033) : warm;
+    warm = !home && h2 > 0.8 ? float3(1.103, 0.981, 0.882) : warm;
+    warm *= home ? 0.5 : 1.0;
     float blinds = lerp(0.03, 0.12, lerp(0.35, h2, resolved));                     // dark interior … pale blinds
 
     float3 glassAlbedo = style > 2.5 && style < 3.5 ? wall * 0.18 + 0.01 : float3(blinds, blinds, blinds) * float3(0.9, 0.95, 1.0);
@@ -268,7 +280,7 @@ CityPSOut PS_City(CityVSOut i)
     // and roofs, so only ~30 % of it is lit street, while within ~10 m of the street the lamps themselves add up to three
     // times the open-ground value (EN 13201 façade spill). Roofs see the sky, not the ground.
     float street = surface < 0.5 ? 0.5 * saturate(-ng.y + 1.0) * (0.3 + 3.0 * exp(-max(i.Facade.y, 0.0) / 8.0)) : 0.0;
-    radiance += (emissive + albedo * (CityParams.z * street)) * PreExposure;
+    radiance += (emissive + albedo * StreetLamp * (CityParams.z * street)) * PreExposure;
 
     CityPSOut o;
     o.Color = float4(ApplyAtmosphere(DebugAerialPerspectiveInput(radiance), rel), 1.0);

@@ -11,7 +11,7 @@ namespace WingSim.Engine.Graphics.City;
 /// lighting curves of EN 15193 and of household metering studies such as the UK Household Electricity Survey,
 /// 2012); offices and shops are lit through working hours (≈ 60–65 %), a cleaning and late-work tail until 22 h and
 /// a security floor of ≈ 6 % at night; industrial and civic buildings keep a flatter 8–35 %. A lit window is
-/// <see cref="ApronFloodlighting.WindowLuminance"/> (25 cd/m², the airport facades' value): interior lights are
+/// <see cref="ApronFloodlighting.WindowLuminance"/> (25 cd/m², the airport facades' value) in offices and shops, half of it in homes (curtains and blinds; City.fx): interior lights are
 /// left on by day too, where a sunlit facade outshines them by two orders of magnitude, so nothing switches.
 /// </summary>
 public static class NightWindows
