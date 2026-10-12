@@ -124,6 +124,96 @@ public sealed class B737GearTests(ITestOutputHelper output) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Nose gear energy absorption, 14 CFR 25.479(c)/25.723: in the level landing with nose and main wheels touching
+    /// together at the 10 ft/s limit sink rate, the nose gear takes the nose's share of the design landing mass. That
+    /// share is the static nose reaction at the most forward CG: 7 209 kg at 82 871 kg (D6-38A004 Rev K §7.3, 8.7 %),
+    /// i.e. ≈ 6.0 t at the 69.3 t MLW, with lift = weight. Limit load: the 25.493(e) sudden-braking nose reaction
+    /// (dynamic response factor 2.0), 258 kN.
+    /// </summary>
+    [Theory]
+    [InlineData(10.0)]
+    [InlineData(12.0)]
+    [InlineData(20.0)]
+    public void NoseGearDropTest(double sinkFtPerS)
+    {
+        var rig = new GearRig("nose", 69308 * 7209 / 82871.0, sinkFtPerS * FtPerS);
+        double limit = rig.Leg.Definition.LimitLoad;
+        double maxStroke = 0, maxLoad = 0;
+        for (int i = 0; i < 240 && !rig.Leg.Collapsed; i++)
+        {
+            rig.Step();
+            maxStroke = Math.Max(maxStroke, rig.Leg.StrutCompression);
+            maxLoad = Math.Max(maxLoad, rig.Leg.Load);
+        }
+        output.WriteLine($"nose {sinkFtPerS} ft/s: stroke {maxStroke:0.000} m, ground load {maxLoad / 1e3:0} kN (limit {limit / 1e3:0} kN), collapsed {rig.Leg.Collapsed}");
+        if (sinkFtPerS <= 10)
+        {
+            Assert.False(rig.Leg.Collapsed);
+            Assert.True(maxStroke < rig.Leg.Definition.Stroke, "no bottoming at the limit sink rate");
+            Assert.True(maxLoad < limit, "the limit landing stays within the limit load");
+        }
+        else if (sinkFtPerS <= 12)
+        {
+            Assert.False(rig.Leg.Collapsed, "25.723(b): 12 ft/s reserve energy without failure");
+        }
+        else
+        {
+            Assert.True(rig.Leg.Collapsed, "well beyond the reserve energy the leg must fail");
+        }
+    }
+
+    /// <summary>
+    /// The nose gear limit load is the 14 CFR 25.493(e) nose reaction to sudden maximum braking:
+    /// V_N = W_T/(A+B) · [B + f·μ·A·E/(A+B+μE)], μ 0.8, dynamic response factor f 2.0, design take-off weight 82 191 kg.
+    /// The geometry ratios come from D6-38A004 Rev K §7.3 (737-8 at 82 871 kg): static nose reaction at the most forward
+    /// CG 7 209 kg, so B/(A+B) = 0.0870; 11 921 kg with 10 ft/s² braking, so E/(A+B) = 4 712 / (82 871 × 0.3108) = 0.183.
+    /// </summary>
+    [Fact]
+    public void NoseGearLimitIsTheSuddenBrakingReactionOf25493()
+    {
+        double b = 7209 / 82871.0, a = 1 - b;
+        double e = (11921 - 7209) / (82871 * 10 * Units.FeetToMeters / Units.StandardGravity);
+        const double mu = 0.8, f = 2.0;
+        double vn = 82191 * Units.StandardGravity * (b + f * mu * a * e / (1 + mu * e));
+        double limit = _sim.Aircraft.FlightModel.Component<LandingGearComponent>("nose").Definition.LimitLoad;
+        output.WriteLine($"25.493(e): V_N = {vn / 1e3:0.0} kN; package limit {limit / 1e3:0} kN");
+        Assert.Equal(vn, limit, vn * 0.02);
+    }
+
+    /// <summary>
+    /// 25.493(d): sudden maximum braking at the design take-off weight, all wheels on the ground. The pitching it
+    /// induces loads the nose gear, but within the limit load (the leg must not even yield, let alone fail).
+    /// </summary>
+    [Theory]
+    [InlineData(82191, 100)]
+    [InlineData(82191, 140)]
+    [InlineData(59000, 130)]
+    public void SuddenMaximumBrakingStaysWithinTheNoseGearLimit(double mass, double kt)
+    {
+        _sim["payload.cabin.kg"] = Math.Max(0, mass - 52500);
+        _sim.Aircraft.FlightModel.Mass.SyncFromBus();
+        _sim.Aircraft.FlightModel.Mass.SetGrossMass(mass);
+        _sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        _sim["controls.parking_brake"] = 0;
+        _sim["controls.throttle.1"] = _sim["controls.throttle.2"] = 0;
+        var s = _sim.Aircraft.State;
+        _sim.Aircraft.SetState(s with { VelocityEcef = s.BodyToEcef.Rotate(new Vec3d(kt * Units.KnotsToMps, 0, 0)) });
+        _sim["controls.speedbrake.lever"] = 1.2;
+        _sim.Run(1.0);
+        var nose = _sim.Aircraft.FlightModel.Component<LandingGearComponent>("nose");
+        double peak = 0;
+        _sim["controls.brakes.left"] = _sim["controls.brakes.right"] = 1;
+        for (int i = 0; i < 300; i++)
+        {
+            _sim.Run(SimHarness.Dt);
+            peak = Math.Max(peak, nose.Load);
+        }
+        output.WriteLine($"{mass / 1000:0.0} t, {kt} kt: nose gear peak {peak / 1e3:0} kN (limit {nose.Definition.LimitLoad / 1e3:0} kN)");
+        Assert.False(nose.Collapsed);
+        Assert.True(peak < nose.Definition.LimitLoad);
+    }
+
     [Fact]
     public void TouchdownSpikeIsSmoothedByTheTyre()
     {

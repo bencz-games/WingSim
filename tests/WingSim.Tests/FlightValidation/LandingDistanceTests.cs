@@ -34,10 +34,10 @@ public sealed class LandingDistanceTests(ITestOutputHelper output)
     internal static Action<string>? Trace { get; set; }
 
     internal sealed record Landing(double Total, double Air, double Ground, double TouchdownKt, double SinkFps, double PeakReverseKn,
-        double Decel, bool GearDamaged);
+        double Decel, bool GearDamaged, double PeakNoseKn);
 
     /// <summary>Flies the landing; distances in metres from the 50 ft point. <paramref name="autobrake"/> 0 = max manual braking.</summary>
-    internal static Landing Fly(double massKg, int flapLever, double vrefKt, int rwycc = 6, bool reverse = false, int autobrake = 0)
+    internal static Landing Fly(double massKg, int flapLever, double vrefKt, int rwycc = 6, bool reverse = false, int autobrake = 0, double pedalTime = 1.0)
     {
         using var sim = new SimHarness();
         sim["payload.cabin.kg"] = Math.Max(0, massKg - 45000 - 2500 - 5000);   // ≈ 5 t of fuel left
@@ -58,7 +58,7 @@ public sealed class LandingDistanceTests(ITestOutputHelper output)
         sim["controls.speedbrake.lever"] = -1;   // ARMED
         sim["controls.autobrake"] = autobrake;
 
-        double x50 = double.NaN, xTouch = double.NaN, tTouch = double.NaN, touchKt = 0, sink = 0, peakReverse = 0, t = 0;
+        double peakNose = 0, x50 = double.NaN, xTouch = double.NaN, tTouch = double.NaN, touchKt = 0, sink = 0, peakReverse = 0, t = 0;
         double throttle = sim["controls.throttle.1"];
         bool flare = false, onGround = false, noseDown = false;
         double t100 = double.NaN, t40 = double.NaN, pitchFlare = 0, pitchTouch = 0, pitchIntegral = sim["controls.pitch"];
@@ -103,7 +103,7 @@ public sealed class LandingDistanceTests(ITestOutputHelper output)
                 sim["controls.throttle.1"] = sim["controls.throttle.2"] = 0;
                 // Pedals pressed from 1 s after touchdown, to full in 1 s (a step at full speed with the nose still high
                 // adds the brake drag's nose-down moment to the derotation and slams the nose gear).
-                double brakes = autobrake != 0 ? 0 : Math.Clamp(t - tTouch - 1.0, 0, 1);
+                double brakes = autobrake != 0 ? 0 : pedalTime <= 0 ? (t - tTouch >= 1.0 ? 1 : 0) : Math.Clamp((t - tTouch - 1.0) / pedalTime, 0, 1);
                 sim["controls.brakes.left"] = sim["controls.brakes.right"] = brakes;
                 double gsKt = sim["motion.groundspeed_kt"];
                 double lever = !reverse ? 0 : gsKt > 60 ? 1.0 : gsKt > 5 ? 0.06 : 0;
@@ -120,6 +120,7 @@ public sealed class LandingDistanceTests(ITestOutputHelper output)
                       $"ias {sim["airdata.ias_kt"]:0} nose {sim["gear.nose.load_n"] / 1000:0} kN brake {sim["gear.main.L.brake_pressure_psi"]:0} psi " +
                       $"thrust {sim["engines.1.thrust_n"] / 1000:0.0} kN");
             peakReverse = Math.Max(peakReverse, -sim["engines.1.thrust_n"]);
+            peakNose = Math.Max(peakNose, sim["gear.nose.load_n"]);
             if (!onGround && (sim["gear.main.L.wow"] > 0.5 || sim["gear.main.R.wow"] > 0.5))
             {
                 onGround = true;
@@ -133,7 +134,7 @@ public sealed class LandingDistanceTests(ITestOutputHelper output)
         double stop = frame.EcefToLocal(sim.Aircraft.State.PositionEcef).X;
         double decel = double.IsNaN(t100) || double.IsNaN(t40) ? double.NaN : (100 - 40) * Units.KnotsToMps / (t40 - t100) / Units.StandardGravity;
         bool damaged = sim["damage.gear.nose"] + sim["damage.gear.main.L"] + sim["damage.gear.main.R"] > 0;
-        return new Landing(stop - x50, xTouch - x50, stop - xTouch, touchKt, sink, peakReverse / 1000, decel, damaged);
+        return new Landing(stop - x50, xTouch - x50, stop - xTouch, touchKt, sink, peakReverse / 1000, decel, damaged, peakNose / 1000);
     }
 
     /// <summary>A pilot's pitch loop on the column (firmer than the harness cruise loop, as in the flare).</summary>
@@ -150,7 +151,7 @@ public sealed class LandingDistanceTests(ITestOutputHelper output)
 
     private static string Describe(Landing l) =>
         $"air {l.Air:0} m, ground {l.Ground:0} m, touchdown {l.TouchdownKt:0} kt at {l.SinkFps:0.0} ft/s, decel 100→40 kt {l.Decel:0.00} g, " +
-        $"peak reverse {l.PeakReverseKn:0} kN/engine{(l.GearDamaged ? ", GEAR COLLAPSED" : "")}";
+        $"peak reverse {l.PeakReverseKn:0} kN/engine, peak nose gear {l.PeakNoseKn:0} kN{(l.GearDamaged ? ", GEAR COLLAPSED" : "")}";
 
     /// <summary>Demonstrated landing distance (no reverse) against the Boeing certified field length × 0.6, ±5 %.</summary>
     [Theory]
@@ -217,5 +218,23 @@ public sealed class LandingDistanceTests(ITestOutputHelper output)
         output.WriteLine($"autobrake MAX + reverse, MLW flaps 30: total {l.Total:0} m, {Describe(l)}");
         Assert.False(l.GearDamaged, "gear collapsed");
         Assert.InRange(l.Decel, 0.35, 0.5);   // MAX: 14 ft/s² (0.44 g) above 80 kt, 12 ft/s² below
+    }
+
+    /// <summary>
+    /// Full brakes stamped on in one go 1 s after touchdown, with the nose still 4–5° up (the keyboard brake used to do
+    /// this). The brake drag below the CG pitches the nose down hard even against full up elevator, but the nose strut,
+    /// sized for the 10 ft/s level landing and the 25.493 sudden-braking reaction, absorbs the slap-down within its limit
+    /// load: a firm nose, not a broken gear.
+    /// </summary>
+    [Theory]
+    [InlineData(8, 69308, false)]
+    [InlineData(8, 58967, true)]
+    [InlineData(7, 69308, true)]
+    public void BrakingWithTheNoseStillHighDoesNotBreakTheNoseGear(int flapLever, double massKg, bool reverse)
+    {
+        var l = Fly(massKg, flapLever, Vref(flapLever, massKg), reverse: reverse, pedalTime: 0);
+        output.WriteLine($"flaps {(flapLever == 8 ? 40 : 30)}, {massKg / 1000:0.0} t, reverse {reverse}, brakes stamped on: total {l.Total:0} m, {Describe(l)}");
+        Assert.False(l.GearDamaged, "gear collapsed");
+        Assert.InRange(l.PeakNoseKn, 50, 258);   // below the 25.493(e) limit load
     }
 }

@@ -125,6 +125,8 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Item | Estado | Teste | Critério / referência |
 |---|---|---|---|
 | Período curto (250 KIAS, 10 000 ft) | ✅ | `B737HandlingQualityTests.ShortPeriod` | ζ 0,35–1,3, ωn 1,0–2,5 rad/s (MIL-F-8785C) |
+| CAP e amortecimento do período curto | ✅ | `PitchResponseTests.ShortPeriodIsLevelOne` | MIL-F-8785C §3.2.2.1, nível 1, classe III: cruzeiro (cat. B) CAP 0,38, ζ 0,42; manobra (cat. A) CAP 0,43, ζ 0,45; aproximação flap 30 (cat. C) CAP 0,36, ζ 0,47, ω 1,21 rad/s (limites CAP 0,085/0,28/0,16–3,6) |
+| Soltar a coluna × JSBSim 737 | ✅ | `PitchResponseTests.ColumnReleaseMatchesTheJsbSim737` | mesmo protocolo (250 KIAS, 10 000 ft, 48,5 t, Δα 3,3°, 3 s, soltar): ζ 0,48 × 0,48; CAP 0,31 × 0,26. O n/α difere (13,7 × 8,55 g/rad) porque o CLα do JSBSim (4,35/rad) é baixo; o nosso dá 5,3/rad, na faixa de 5,0–5,8 do 737. O nariz volta 0,98 do Δα (JSBSim 0,79, período curto mais lento) |
 | Fugoide | ✅ | `DynamicModesTests.PhugoidPeriodAndDamping` | período 68 s × Lanchester 67 s; ζ 0,030 (arrasto: 0,041, menos o lapso de empuxo com a altitude e o gradiente de densidade), na faixa dos jatos de transporte (747: 0,007 em cruzeiro, 0,013 na aproximação) |
 | Dutch roll com/sem yaw damper | ✅ | `B737HandlingQualityTests.DutchRoll` | ζ ≥ 0,08 (sem YD), ≥ 0,19 (com) |
 | Modo de rolamento | ✅ | `DynamicModesTests.RollModeTimeConstant` | τ_R ≤ 1,4 s (Classe III, nível 1): 0,48 s |
@@ -168,7 +170,18 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
   vertical; as nuvens individuais do *shader* (ruído 3D) não. Critério: EDR alto dentro de cada nuvem
   desenhada, com o ruído compartilhado entre CPU e GPU.
 - **Ondas de montanha / rotor**: a física do vento ainda não conhece o relevo.
-- **Nariz batendo sob freio com o nariz alto**: com o freio máximo aplicado de uma vez 1 s após o toque, ainda com 4–5° de arfagem, o momento do arrasto dos freios (≈ 0,9 MN·m) vence o profundor todo cabrado; o nariz desce a 8–10°/s e o amortecedor do nariz (curso 0,25 m, já a ~93 % sob frenagem máxima) bate no fim e colapsa. Com o pedal em 1 s, ou com autobrake MAX e reverso, não colapsa (`AutobrakeMaxWithReverseKeepsTheGearIntact`). Falta dado do amortecedor real (curso, orifício) e do caso de projeto de *slap-down* para dizer se o limite está certo. Critério: pedal de uma vez a 1 s do toque, sem colapso, se o dado real permitir.
+- ~~Nariz batendo sob freio com o nariz alto~~: **resolvido.** Com o freio máximo de uma vez 1 s após o toque, ainda
+  com 4–5° de arfagem, o arrasto dos freios abaixo do CG vence o profundor todo cabrado e o nariz desce a 8–10°/s.
+  Isso é física (25.493(b)(2) prevê essa aceleração de arfagem). Antes o trem do nariz colapsava; havia duas causas:
+  - O limite de 200 kN era estimado. Agora é a reação de frenagem súbita da 25.493(e) (f = 2,0, μ 0,8, MTOW 82,2 t,
+    geometria do APD §7.3): 258 kN, ruptura a 1,5× (`NoseGearLimitIsTheSuddenBrakingReactionOf25493`).
+  - O orifício era constante e o amortecedor corria até o batente. Um pino dosador [est] fecha o orifício na metade
+    final do curso: o impacto fica em 180–215 kN (`BrakingWithTheNoseStillHighDoesNotBreakTheNoseGear`).
+  - Pouso nivelado a 10 ft/s com a parcela do nariz (25.479/25.723): 168 kN sem bater no fim; 12 ft/s sem falha;
+    20 ft/s colapsa (`NoseGearDropTest`). Frenagem súbita no solo (25.493(d)) a 59–82 t: ≤ 154 kN
+    (`SuddenMaximumBrakingStaysWithinTheNoseGearLimit`).
+  - A tecla de freio agora empurra o pedal em ≈ 1 s e solta em ≈ 0,5 s (`BrakeKeyTests`); eixos de pedal continuam diretos.
+  - Ainda falta o curso real do amortecedor do nariz do 737 NG/MAX (não é público).
 - ~~Rodinha de nariz~~: **resolvido.** Antes, a carga oscilava de 0 a 22 kN a partir de 60 kt numa pista
   real e a roda saía do chão. Havia três causas:
   - Com empuxo de decolagem, a carga cai para ≈ 15–20 kN. Isso é física.
