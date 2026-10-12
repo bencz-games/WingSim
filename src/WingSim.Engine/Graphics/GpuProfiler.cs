@@ -43,6 +43,12 @@ public enum GpuSection
     WeatherOverlays,
     /// <summary>Weather medium ray march and blur (inside Atmosphere).</summary>
     AtmosphereMarch,
+    /// <summary>City buildings and bridges, shaded pass (inside Opaque).</summary>
+    City,
+    /// <summary>City buildings, depth/normal pre-pass (inside AmbientOcclusion).</summary>
+    CityPrepass,
+    /// <summary>City buildings in the view shadow cascades (inside Shadows).</summary>
+    CityShadows,
 }
 
 /// <summary>

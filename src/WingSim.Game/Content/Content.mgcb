@@ -103,6 +103,12 @@
 /processorParam:DebugMode=Auto
 /build:Shaders/Ground.fx
 
+#begin Shaders/City.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:Shaders/City.fx
+
 #begin Shaders/Terrain.fx
 /importer:EffectImporter
 /processor:EffectProcessor
