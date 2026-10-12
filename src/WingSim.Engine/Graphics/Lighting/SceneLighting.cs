@@ -14,12 +14,16 @@ public sealed class SceneLighting : IDisposable
     private readonly ShadowCascades _shadows;
     private readonly EnvironmentLighting _environment;
     private readonly AmbientOcclusion _ao;
+    private readonly LocalShadows _localShadows;
+    private readonly int[] _localOrder = new int[Lights.LocalLightBudget.MaxLights];
+    private int _localOrderCount;
 
     public SceneLighting(GraphicsDevice device, FullScreenTriangle triangle, Effect iblEffect, Effect aoEffect)
     {
         _shadows = new ShadowCascades(device, Settings);
         _environment = new EnvironmentLighting(device, iblEffect, triangle, Settings);
         _ao = new AmbientOcclusion(device, aoEffect, triangle, Settings);
+        _localShadows = new LocalShadows(device, Settings);
     }
 
     public LightingSettings Settings { get; } = new();
@@ -47,6 +51,7 @@ public sealed class SceneLighting : IDisposable
         _environment.Prepare(ctx, focus, state);
         _ao.Prepare(width, height, state);
         SelectLocalLights(ctx, lights, state);
+        _localShadows.Prepare(ctx, focus, lights is null ? default : lights.Lights, _localOrder.AsSpan(0, _localOrderCount), state);
         ctx.Lighting = state;
     }
 
@@ -56,6 +61,7 @@ public sealed class SceneLighting : IDisposable
         state.LocalLightCount = 0;
         state.LocalLightCountExceptFloodlights = 0;
         state.LocalLightCountExceptBounces = 0;
+        _localOrderCount = 0;
         if (lights is null || !Settings.LocalLights)
             return;
         Span<int> ranked = stackalloc int[Lights.LocalLightBudget.MaxLights];
@@ -69,6 +75,7 @@ public sealed class SceneLighting : IDisposable
         state.LocalLightCountExceptBounces = beforeBounces;
         for (int i = 0; i < count; i++)
         {
+            _localOrder[i] = selected[i];
             ref readonly var l = ref all[selected[i]];
             state.LocalLightPosition[i] = new Vector4(l.Position.X, l.Position.Y, l.Position.Z, l.SourceRadius * l.SourceRadius);
             state.LocalLightColor[i] = new Vector4(l.Color.X * exposure, l.Color.Y * exposure, l.Color.Z * exposure, l.CosCutoff);
@@ -78,13 +85,18 @@ public sealed class SceneLighting : IDisposable
             state.LocalLightClip[i] = new Vector4(clip.X, clip.Y, clip.Z, clip.W);
         }
         state.LocalLightCount = count;
+        _localOrderCount = count;
     }
 
     /// <summary>
     /// Renders the shadow maps (switches render targets). Runs before <see cref="IFrameScene.BeginFrame"/>
     /// so the uniforms uploaded there already know whether the view cascades received any caster.
     /// </summary>
-    public void RenderShadows(RenderContext ctx, IFrameScene scene) => _shadows.Render(ctx, scene, State);
+    public void RenderShadows(RenderContext ctx, IFrameScene scene)
+    {
+        _shadows.Render(ctx, scene, State);
+        _localShadows.Render(ctx, scene);
+    }
 
     /// <summary>Depth/normal pre-pass and GTAO (switches render targets); after <see cref="IFrameScene.BeginFrame"/>.</summary>
     public void RenderAmbientOcclusion(RenderContext ctx, IFrameScene scene) => _ao.Render(ctx, scene);
@@ -94,5 +106,6 @@ public sealed class SceneLighting : IDisposable
         _shadows.Dispose();
         _environment.Dispose();
         _ao.Dispose();
+        _localShadows.Dispose();
     }
 }

@@ -21,6 +21,8 @@ internal sealed class LightingUniforms
     private readonly EffectParameter? _aoMap, _aoParams, _aoEnabled;
     private readonly EffectParameter? _cloudParams, _debug;
     private readonly EffectParameter? _localPosition, _localColor, _localAxis, _localLobe, _localClip, _localCount;
+    private readonly EffectParameter? _localShadowMap, _localShadowLights, _localShadowSlots, _localShadowFlood;
+    private readonly Vector4[]? _localScratch;   // an effect with fewer local lights than the budget (Pavement.fx)
 
     public LightingUniforms(Effect effect)
     {
@@ -60,6 +62,13 @@ internal sealed class LightingUniforms
         _localLobe = p["LocalLightLobe"];
         _localClip = p["LocalLightClip"];
         _localCount = p["LocalLightCount"];
+        _localShadowMap = p["LocalShadowMap"];
+        _localShadowLights = p["LocalShadowLights"];
+        _localShadowSlots = p["LocalShadowSlots"];
+        _localShadowFlood = p["LocalShadowFlood"];
+        int elements = _localPosition?.Elements.Count ?? 0;
+        if (elements > 0 && elements < Lights.LocalLightBudget.MaxLights)
+            _localScratch = new Vector4[elements];
         Used = _focusParams is not null || _iblParams is not null || _aoParams is not null || _rowW is not null;
     }
 
@@ -72,6 +81,20 @@ internal sealed class LightingUniforms
         for (int i = 0; i < count; i++)
             result[i] = p[prefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)];
         return result;
+    }
+
+    /// <summary>A local-light array, cut to the effect's own length (MonoGame would write past a shorter array).</summary>
+    private void SetLocal(EffectParameter? parameter, Vector4[] values)
+    {
+        if (parameter is null)
+            return;
+        if (_localScratch is null)
+        {
+            parameter.SetValue(values);
+            return;
+        }
+        Array.Copy(values, _localScratch, _localScratch.Length);
+        parameter.SetValue(_localScratch);
     }
 
     public void Apply(LightingState s)
@@ -112,12 +135,21 @@ internal sealed class LightingUniforms
         _aoEnabled?.SetValue(s.AoEnabled ? 1f : s.PrepassDepth ? 0.25f : 0f); // Lighting.fxh, AoEnabled
         _debug?.SetValue(s.Debug);
         // The shader indexes the arrays in a loop, so the compiler keeps them whole (no trimmed tail).
-        _localPosition?.SetValue(s.LocalLightPosition);
-        _localColor?.SetValue(s.LocalLightColor);
-        _localAxis?.SetValue(s.LocalLightAxis);
-        _localLobe?.SetValue(s.LocalLightLobe);
-        _localClip?.SetValue(s.LocalLightClip);
+        SetLocal(_localPosition, s.LocalLightPosition);
+        SetLocal(_localColor, s.LocalLightColor);
+        SetLocal(_localAxis, s.LocalLightAxis);
+        SetLocal(_localLobe, s.LocalLightLobe);
+        SetLocal(_localClip, s.LocalLightClip);
         _localCount?.SetValue((float)s.LocalLightCount);
+        // Local shadow maps (only effects compiled with LOCAL_LIGHT_SHADOWS have them; every slot is read, so the
+        // arrays are whole). No map: every slot is marked unused.
+        if (_localShadowLights is not null)
+        {
+            _localShadowMap?.SetValue(s.LocalShadowMap);
+            _localShadowLights.SetValue(s.LocalShadowMap is null ? new Vector4(-1) : s.LocalShadowLights);
+            _localShadowSlots?.SetValue(s.LocalShadowSlots);
+            _localShadowFlood?.SetValue(s.LocalShadowFlood);
+        }
         if (_cloudParams is not null)
         {
             if (s.CloudShadows is { } clouds)

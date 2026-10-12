@@ -513,7 +513,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 _lightsClock = shotClock - (_options.ScreenshotFrames - 1 - _frames) * 0.35;
                 lightsWindow = 1.0 / 60;
             }
-            _exteriorLights?.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
+            if (_exteriorLights is not null)
+            {
+                _exteriorLights.GroundHeight = GetLightingFocus(_render)?.GroundHeight; // the lamps' pools light the airframe back
+                _exteriorLights.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
+            }
             // Apron floodlights light the aircraft, buildings and grass too (W3), whenever the aerodrome lighting is on.
             bool floodlit = AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation) > 0;
             _scenery?.AddFloodlights(_render, _frame.Lights, floodlit);
@@ -757,8 +761,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     /// <inheritdoc />
     public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
     {
-        // The flat ground casts nothing; the aircraft only needs the focus map.
-        if (pass.Kind != ShadowCascadeKind.Focus || _instance is null)
+        // The flat ground casts nothing; the aircraft only needs the focus map and the local lights' maps.
+        if (pass.Kind == ShadowCascadeKind.View || _instance is null)
             return false;
         _modelRenderer.DrawShadowCaster(_instance, _modelToRender, pass.ViewProjection);
         return true;

@@ -167,6 +167,7 @@ public sealed class AirportScenery : IDisposable
                     CoreSharpness = -FloodlightLobe.K, CoreWeight = 1, SpillSharpness = 0, SpillWeight = 0,
                     CosCutoff = FloodlightLobe.CosCutoff, CutoffFade = FloodlightLobe.CutoffFade, SourceRadius = 1.2f,
                     Flux = (float)ApronFloodlighting.LuminousFlux, ClipPlane = new System.Numerics.Vector4(0, 0, 0, 1), Floodlight = true,
+                    CastsShadows = true,
                 });
                 // The pool under it, re-emitting upwards from just above the apron. A pool is a disc some 70 m
                 // across, not a point: its representative point for what the camera sees is moved 20 m towards the

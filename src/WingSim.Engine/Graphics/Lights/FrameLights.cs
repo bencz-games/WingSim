@@ -50,6 +50,13 @@ public struct LocalLight
     /// not the ground it comes from (the terrain and the pavement skip it). Listed after the floodlights.
     /// </summary>
     public bool GroundBounce { get; set; }
+
+    /// <summary>
+    /// May get a shadow map (<c>LocalShadows</c>): spot lamps of the aircraft and apron floodlights, the lights whose
+    /// shadows of the aircraft (gear in the taxi beam, the airframe on the apron) are seen. The few that light the
+    /// aircraft most get one each frame.
+    /// </summary>
+    public bool CastsShadows { get; set; }
 }
 
 /// <summary>

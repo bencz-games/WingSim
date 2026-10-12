@@ -97,4 +97,17 @@ public sealed class LightingState
 
     /// <summary>Leading entries before the floodlit pools' bounce lights (which come last): what the terrain evaluates.</summary>
     public int LocalLightCountExceptBounces { get; internal set; }
+
+    // ---- Local light shadow maps (LocalShadows; Lighting.fxh, LOCAL_LIGHT_SHADOWS) ----
+    /// <summary>Atlas of the local lights' perspective maps (R32F linear depth, one tile per slot), null = none.</summary>
+    public Texture2D? LocalShadowMap { get; internal set; }
+
+    /// <summary>xy: per slot, index of its light in the local-light arrays (−1 = unused); z: floodlight core sharpness.</summary>
+    public Vector4 LocalShadowLights { get; internal set; } = new(-1);
+
+    /// <summary>Per slot: (position, 1/tan(half angle)), (view axis, near), (right axis, 1/(far − near)); camera-relative.</summary>
+    internal Vector4[] LocalShadowSlots { get; } = new Vector4[LocalShadows.MaxSlots * 3];
+
+    /// <summary>xy: per slot, the floodlight's peak intensity (cd, not pre-exposed; 0 = not a floodlight); z cos(cutoff), w cutoff fade.</summary>
+    public Vector4 LocalShadowFlood { get; internal set; }
 }

@@ -3,6 +3,8 @@
 // deposits, wet surfaces, and ICAO Annex 14 markings painted into the material (runway markings from a
 // signed-distance atlas, taxiway and apron lines analytic; anti-aliased with the pixel footprint, so
 // they stay crisp from the cockpit to 10 NM). Writes colour + linear depth like Ground.fx.
+#define LOCAL_LIGHT_SHADOWS    // the aircraft's shadow under the floodlights and in its own lamps' beams (Lighting.fxh)
+#define MAX_LOCAL_LIGHTS 10    // the lamps before the floodlights (lit per vertex here); the two registers saved per array pay for the shadow slots
 #define MATERIAL_NO_SAMPLERS   // only Material.fxh's parallax helpers: its six pinned samplers would not fit
 #include "Material.fxh"        // ParallaxOcclusionUv, ParallaxMaxOffset, TextureLod
 #include "GroundCommon.fxh"
@@ -435,8 +437,10 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     float3 v2 = rel2 / -dist2;
     float2 fw2 = GroundFootprint(rel2, dist2, axisS, axisT);
     PavementSurface colour = PavementLayer(i, concrete, runway, Unity, fw2, dist2, v2);
-    // Apron floodlights (ApronFloodlighting): Lambertian albedo · E / π, the illuminance interpolated per vertex.
-    float3 radiance = colour.Albedo * (diffuseUnit + i.Info2.y * PavementLighting.rgb) + specular;
+    // Apron floodlights (ApronFloodlighting): Lambertian albedo · E / π, the illuminance interpolated per vertex, less
+    // what the aircraft shadows of the masts that have a shadow map (computed after ShadeSurface, see Unity).
+    float flood = max(i.Info2.y - FloodlightShadowLoss(rel2, ScreenUv(rel2) * LightScreenSize), 0.0);
+    float3 radiance = colour.Albedo * (diffuseUnit + flood * PavementLighting.rgb) + specular;
     PSOut o = Finish(radiance, rel2, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
     // log-depth bias of 2e-6 per layer (≈ 2.4e-5 of the distance: 1 mm at 40 m, 0.4 m at 18 km), on top

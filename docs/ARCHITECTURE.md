@@ -109,7 +109,19 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   escolha "Light glare" nas configurações / `--glare camera|eye`. O alcance do halo vem da exposição adaptada
   (lida no pixel shader; o MojoShader não faz fetch de textura no vertex shader, então o quad é dimensionado na
   CPU para EV ≥ −3). Medido (EV100 −1,5, 1600×900): luz de navegação de 40 cd a 50 m satura 3,3 px (câmera) /
-  7,5 px (olho); `LightGlareTests`. O céu
+  7,5 px (olho); `LightGlareTests`.
+  **Sombras das luzes locais** (`LocalShadows`, `LOCAL_LIGHT_SHADOWS` em Model.fx e Pavement.fx): a cada quadro
+  as 2 luzes com `CastsShadows` (projetores do pátio, faróis spot do avião) que mais iluminam o avião (fluxo /
+  max(d², R²)) ganham um mapa em perspectiva de 1024² (atlas 2×1, R32F, profundidade linear ao longo do eixo da
+  vista) só com o avião: do mastro, o cone pela esfera do avião (contém toda a sombra no chão); do farol no avião,
+  o próprio feixe até 2 % do pico. PCF de 8 amostras; o pavimento, que tem os projetores por vértice, subtrai por
+  pixel a luz dos mastros sombreados (`FloodlightShadowLoss`). Duas é o que cabe: o Model.fx tinha 7 registradores
+  livres (forma compacta de 3 float4 por luz) e o Pavement.fx usa `MAX_LOCAL_LIGHTS 10` para caber. Presets: High/
+  Ultra 2, Medium 1, Low 0; `--lighting nolocalshadows`. Medido no pátio (GTX 1050 Ti, 1600×900): +0,48 ms de
+  mapas, +0,3 ms no pavimento, +0,15 ms no avião. **Retorno das poças dos faróis:** a luz que os faróis
+  (pouso, curva, táxi) põem no chão é integrada por feixe (64 direções pesadas pela distribuição) e vira uma luz
+  `GroundBounce` no centro de fluxo das poças, ρ = 0,25, com o lobo e o raio de fonte das poças do pátio: o
+  ventre, o nariz e os motores deixam de ser silhueta preta sobre a própria poça. O céu
   noturno sem lua tem 2,5e-4 cd/m² no zênite (21,6 mag/arcsec²), mais claro no horizonte (van Rhijn +
   extinção, Krisciunas & Schaefer 1991), ≈1,1e-3 lux no chão. A exposição automática mede até EV100
   −7,5 (olho adaptado ao escuro; com a compensação noturna de −2,5 EV a exposição aplicada fica em −5);

@@ -14,11 +14,33 @@ namespace WingSim.Engine.Graphics.Lights;
 /// lights the airframe and the runway (two-lobe fit of its distribution) and as a <see cref="LightSprite"/>
 /// carrying the exact intensity towards the camera. Lamps with a lens mesh make it glow with the same
 /// luminance. Compiled once (handles, node indices, rest-pose inverses); a frame allocates nothing.
+/// <para>
+/// The pools the spot lamps (landing, turnoff, taxi) throw on the ground light the airframe back from below: the
+/// light reaching the ground is integrated over each beam (<see cref="BeamSamples"/> directions weighted by the
+/// exact distribution), and the pools of all lamps become one <see cref="LocalLight.GroundBounce"/> light at their
+/// flux-weighted centre, re-emitting ρ·Φ upwards with the Lambertian-like lobe of the floodlit apron
+/// (<see cref="FloodlightLobe"/>), its source radius the pools' spread. Without it the airframe was a black
+/// silhouette above its own landing-light pool.
+/// </para>
 /// </summary>
 public sealed class ExteriorLights
 {
     /// <summary>Largest pre-exposed luminance given to a lens mesh (fp16 scene; the sprite carries the rest).</summary>
     private const float MaxLensRadiance = 30_000f;
+
+    /// <summary>Directions per spot beam for the light it puts on the ground (rings × spokes).</summary>
+    public const int BeamSamples = BeamRings * BeamSpokes;
+
+    private const int BeamRings = 8, BeamSpokes = 8;
+
+    /// <summary>Albedo of the ground under the aircraft's lamps (runway and taxiway asphalt or concrete, 0.1–0.35).</summary>
+    public const float GroundAlbedo = (float)FloodlightLobe.ApronAlbedo;
+
+    /// <summary>Farthest ground a beam's pool is taken from, m (beyond, its light back is negligible).</summary>
+    private const float PoolReach = 1_500f;
+
+    private readonly Vector3[][] _beamDirections;   // per spot light: sample directions in its (axis, right, down) frame
+    private readonly float[][] _beamWeights;        // relative intensity × solid angle, sr
 
     private readonly ModelInstance _instance;
     private readonly VariableBus _bus;
@@ -130,10 +152,64 @@ public sealed class ExteriorLights
             _lensGlow[k] = material.LightKey is not null ? material.Emissive : Vector3.Zero;
         }
         instance.EmissiveAdditions = _additions;
+
+        _beamDirections = new Vector3[n][];
+        _beamWeights = new float[n][];
+        for (int i = 0; i < n; i++)
+        {
+            if (_lights[i].Kind != ExteriorLightKind.Spot)
+            {
+                _beamDirections[i] = [];
+                _beamWeights[i] = [];
+                continue;
+            }
+            (_beamDirections[i], _beamWeights[i]) = SampleBeam(_lights[i].Distribution);
+        }
+    }
+
+    /// <summary>
+    /// Directions over a beam out to where it falls under 1 % of its peak (or its cut-off), equal steps in the polar
+    /// angle × <see cref="BeamSpokes"/> azimuths, each weighted by the distribution times its solid angle: Σ w = the beam's
+    /// flux per candela of peak (the 1 % tail aside).
+    /// </summary>
+    internal static (Vector3[] Directions, float[] Weights) SampleBeam(AngularDistribution distribution)
+    {
+        double edge = 0;
+        for (double a = 0; a < Math.PI; a += 0.25 * Math.PI / 180)
+        {
+            edge = a;
+            if (distribution.Factor(new Vec3d(Math.Cos(a), Math.Sin(a), 0)) < 0.01)
+                break;
+        }
+        var directions = new Vector3[BeamSamples];
+        var weights = new float[BeamSamples];
+        double step = edge / BeamRings;
+        for (int r = 0; r < BeamRings; r++)
+        {
+            double t0 = r * step, t1 = (r + 1) * step, t = 0.5 * (t0 + t1);
+            double ring = 2 * Math.PI * (Math.Cos(t0) - Math.Cos(t1)) / BeamSpokes;
+            for (int k = 0; k < BeamSpokes; k++)
+            {
+                double phi = 2 * Math.PI * (k + 0.5 * (r & 1)) / BeamSpokes;
+                var local = new Vec3d(Math.Cos(t), Math.Sin(t) * Math.Cos(phi), Math.Sin(t) * Math.Sin(phi));
+                directions[r * BeamSpokes + k] = new Vector3((float)local.X, (float)local.Y, (float)local.Z);
+                weights[r * BeamSpokes + k] = (float)(distribution.Factor(local) * ring);
+            }
+        }
+        return (directions, weights);
     }
 
     /// <summary>Number of lamps lit in the last <see cref="Update"/>.</summary>
     public int LitCount { get; private set; }
+
+    /// <summary>
+    /// Camera-relative render height (y) of the ground under the aircraft, m, for the lamps' pools on it; null =
+    /// unknown (no bounce light). Set before <see cref="Update"/>.
+    /// </summary>
+    public float? GroundHeight { get; set; }
+
+    /// <summary>Luminous flux the lamps put on the ground in the last <see cref="Update"/>, lm.</summary>
+    public float GroundFlux { get; private set; }
 
     /// <summary>
     /// Publishes this frame's lit lamps. <paramref name="modelToRender"/> maps glTF model space to
@@ -151,6 +227,11 @@ public sealed class ExteriorLights
         double window = Math.Clamp(frameTime, 0, 0.1);
         float lensLimit = MaxLensRadiance / MathF.Max(ctx.PreExposure, 1e-30f);
         int lit = 0;
+        // The pools on the ground: flux (luminance-weighted, lm), Σ flux·position, Σ flux·|position|², Σ colour·flux.
+        float poolFlux = 0;
+        var poolCentre = Vector3.Zero;
+        float poolSquares = 0;
+        var poolColour = Vector3.Zero;
 
         for (int i = 0; i < _lights.Length; i++)
         {
@@ -207,6 +288,7 @@ public sealed class ExteriorLights
                 SourceRadius = (float)light.Radius,
                 Flux = (float)(light.Intensity * light.Distribution.SolidAngleIntegral * power * level),
                 ClipPlane = clip,
+                CastsShadows = light.Kind == ExteriorLightKind.Spot,
             });
             if (toward > 0)
             {
@@ -219,6 +301,31 @@ public sealed class ExteriorLights
             }
             // Lens: the authored glow (light-keyed lenses) scaled by switch and flash, plus the luminance
             // of the lamp seen through it from the camera, I(θ) / projected area.
+            if (GroundHeight is { } ground && _beamWeights[i].Length > 0)
+            {
+                // Light this beam puts on the ground, and where.
+                var directions = _beamDirections[i];
+                var weights = _beamWeights[i];
+                float peakLuminance = (float)(scale * colour.Luminance);
+                for (int k = 0; k < directions.Length; k++)
+                {
+                    var d = directions[k];
+                    var dir = axis * d.X + right * d.Y + down * d.Z;
+                    if (dir.Y > -0.01f)
+                        continue;
+                    float t = (ground - p.Y) / dir.Y;
+                    if (!(t > 0) || t > PoolReach)
+                        continue;
+                    var hit = p + dir * t;
+                    if (clip.X * hit.X + clip.Y * hit.Y + clip.Z * hit.Z + clip.W < 0)
+                        continue;   // behind the lamp's shadow plane
+                    float flux = peakLuminance * weights[k];
+                    poolFlux += flux;
+                    poolCentre += hit * flux;
+                    poolSquares += hit.LengthSquared() * flux;
+                }
+                poolColour += new Vector3((float)colour.R, (float)colour.G, (float)colour.B) * (float)(scale * colour.Luminance);
+            }
             float area = MathF.PI * (float)(light.Radius * light.Radius);
             var direct = new Vector3(peak.X, peak.Y, peak.Z) * (float)(toward / area);
             foreach (int entry in _lens[i])
@@ -229,6 +336,29 @@ public sealed class ExteriorLights
             }
         }
         LitCount = lit;
+        GroundFlux = poolFlux;
+        if (poolFlux > 0 && GroundHeight is { } groundY)
+        {
+            // One bounce light for all the pools: at their flux-weighted centre, just above the ground, as large as their spread.
+            var centre = poolCentre / poolFlux;
+            float spread = MathF.Sqrt(MathF.Max(poolSquares / poolFlux - centre.LengthSquared(), 0f));
+            float bounce = GroundAlbedo * poolFlux;
+            var tint = poolColour / MathF.Max(0.2126f * poolColour.X + 0.7152f * poolColour.Y + 0.0722f * poolColour.Z, 1e-6f);
+            var bouncePeak = tint * (bounce * (FloodlightLobe.BounceIntensity / (float)FloodlightLobe.BounceFlux));
+            frame.Add(new LocalLight
+            {
+                Position = new NumVector3(centre.X, groundY + 0.3f, centre.Z),
+                Axis = NumVector3.UnitY,
+                Color = new NumVector3(bouncePeak.X, bouncePeak.Y, bouncePeak.Z),
+                CoreSharpness = 1, CoreWeight = 1, SpillSharpness = 0, SpillWeight = 0,
+                CosCutoff = 0, CutoffFade = 4,
+                SourceRadius = MathF.Max(spread, 2f),
+                Flux = bounce,
+                ClipPlane = new System.Numerics.Vector4(0, 0, 0, 1),
+                Floodlight = true,
+                GroundBounce = true,
+            });
+        }
     }
 
     /// <summary>Body axes → glTF model axes (<see cref="Frames.BodyToModel"/>).</summary>

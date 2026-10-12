@@ -378,7 +378,9 @@ float SpecularOcclusion(float nv, float ao, float roughness)
 // The loop is unrolled with a dynamic exit: a dynamically indexed [loop] makes MojoShader address the
 // whole constant file relatively, which cost ~4× more on a GTX 1050 Ti (≈ 6.5 ms vs 1.4 ms for 12 lights
 // at 1600×900). Every element is read, so the compiler keeps the arrays whole (no trimmed uploads).
+#ifndef MAX_LOCAL_LIGHTS
 #define MAX_LOCAL_LIGHTS 12
+#endif
 float4 LocalLightPosition[MAX_LOCAL_LIGHTS];   // xyz camera-relative position (m), w source radius² (m²)
 float4 LocalLightColor[MAX_LOCAL_LIGHTS];      // rgb peak intensity × PreExposure (cd), w cos(cutoff)
 float4 LocalLightAxis[MAX_LOCAL_LIGHTS];       // xyz unit lobe axis, w core sharpness a1
@@ -386,8 +388,92 @@ float4 LocalLightLobe[MAX_LOCAL_LIGHTS];       // x core weight, y spill sharpne
 float4 LocalLightClip[MAX_LOCAL_LIGHTS];       // shadow plane: xyz normal to the lit side, w offset; (0,0,0,1) = none
 float LocalLightCount;
 
+// ---- Local light shadow maps (Graphics/Lighting/LocalShadows.cs) ------------------------------------
+// Only in shaders that define LOCAL_LIGHT_SHADOWS before including this file (Model.fx, Pavement.fx): the terrain
+// shaders have no sampler left. Two of the local lights (apron floodlights over the aircraft, its own landing
+// and taxi lamps) have a perspective map of the aircraft in a 2 × 1 atlas of 1024² tiles, depth (d − near)/(far − near)
+// linear along the light's view axis; cleared texels (1) are lit whatever lies beyond the map's far plane. Each slot is
+// three vectors (the constant file is full: the aircraft shader had room for two slots): the light's position and
+// projection scale, its view axis and near plane, its right axis and depth scale.
+#ifdef LOCAL_LIGHT_SHADOWS
+texture LocalShadowMap;
+sampler LocalShadowSampler : register(s12) = sampler_state
+{
+    Texture = <LocalShadowMap>;
+    MinFilter = Point; MagFilter = Point; MipFilter = None;
+    AddressU = Clamp; AddressV = Clamp;
+};
+float4 LocalShadowLights;        // xy: per slot, index of its light in the LocalLight arrays (−1 = unused); z: floodlight core sharpness
+float4 LocalShadowSlots[6];      // per slot: (position, 1/tan(half angle)), (view axis, near), (right axis, 1/(far − near))
+static const float LocalShadowTexel = 1.0 / 1024.0;   // LocalShadows.TileSize
+
+// Visibility of slot s's light at p: normal-offset lookup, slope-scaled bias, 8-tap rotated PCF of 1.5 texels.
+float LocalShadowSlot(int s, float3 p, float3 ng, float rotation)
+{
+    float4 A = LocalShadowSlots[s * 3], B = LocalShadowSlots[s * 3 + 1], C = LocalShadowSlots[s * 3 + 2];
+    float d = dot(p - A.xyz, B.xyz);
+    if (d <= B.w)
+        return 1.0;
+    float texel = 2.0 * LocalShadowTexel / A.w * d;   // texel footprint at this depth, m
+    float3 q = p + ng * (1.5 * texel) - A.xyz;
+    float dq = dot(q, B.xyz);
+    float2 ndc = float2(dot(q, C.xyz), dot(q, cross(C.xyz, B.xyz))) * (A.w / dq);
+    if (any(abs(ndc) > 0.995))
+        return 1.0;
+    float2 uv = float2(ndc.x, -ndc.y) * 0.5 + 0.5;
+    float z = (dq - B.w - 1.5 * texel) * C.w;
+    float2 cs = float2(cos(rotation), sin(rotation));
+    float lit = 0.0;
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        float2 t = clamp(uv + RotateTap(Vogel8[k], cs) * (1.5 * LocalShadowTexel), 0.5 * LocalShadowTexel, 1.0 - 0.5 * LocalShadowTexel);
+        float stored = tex2Dlod(LocalShadowSampler, float4((s + t.x) * 0.5, t.y, 0, 0)).r;
+        lit += (stored > 0.99999 || z <= stored) ? 1.0 : 0.0;
+    }
+    return lit / 8.0;
+}
+
+// Visibility of the slots' lights at p, for the local lights below `count` (the others are not shaded here); zw = 1.
+float4 LocalShadowVisibility(float3 p, float3 ng, float count, float2 pixel)
+{
+    float rotation = InterleavedGradientNoise(pixel) * 6.2831853;
+    float4 vis = 1.0;
+    [branch] if (LocalShadowLights.x >= 0.0 && LocalShadowLights.x < count) vis.x = LocalShadowSlot(0, p, ng, rotation);
+    [branch] if (LocalShadowLights.y >= 0.0 && LocalShadowLights.y < count) vis.y = LocalShadowSlot(1, p, ng, rotation);
+    return vis;
+}
+
+// Apron floodlights with a slot: xy their peak intensity (cd, not pre-exposed; 0 = not a floodlight), z cos(cutoff),
+// w cutoff fade; the core sharpness is LocalShadowLights.z (FloodlightLobe). Their axis is the local vertical.
+float4 LocalShadowFlood;
+
+// Illuminance (lux) the shadowed apron floodlights do not deliver at ground point p: the pavement carries every mast's
+// light per vertex and takes this back out. Evaluate after ShadeSurface (see Pavement.fx, Unity).
+float FloodlightShadowLoss(float3 p, float2 pixel)
+{
+    float rotation = InterleavedGradientNoise(pixel) * 6.2831853;
+    float3 ng = float3(0.0, 1.0, 0.0);
+    float loss = 0.0;
+    [unroll] for (int s = 0; s < 2; s++)
+    {
+        [branch] if (LocalShadowLights[s] >= 0.0 && LocalShadowFlood[s] > 0.0)
+        {
+            float3 toLight = LocalShadowSlots[s * 3].xyz - p;
+            float d2 = dot(toLight, toLight);
+            float3 l = toLight * rsqrt(max(d2, 1e-6));
+            float c = l.y;   // cosine from the mast's downward axis
+            float shape = exp(LocalShadowLights.z * (c - 1.0)) * saturate((c - LocalShadowFlood.z) * LocalShadowFlood.w);
+            float e = LocalShadowFlood[s] * shape * c / max(d2, 1.0);
+            [branch] if (e > 0.01)
+                loss += e * (1.0 - LocalShadowSlot(s, p, ng, rotation));
+        }
+    }
+    return loss;
+}
+#endif
+
 void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, float3 f0, float metallic, float a, float count,
-                    inout float3 diffuse, inout float3 specular)
+                    float4 shadow, inout float3 diffuse, inout float3 specular)
 {
     [unroll] for (int i = 0; i < MAX_LOCAL_LIGHTS; i++)
     {
@@ -407,6 +493,11 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
         float facing = saturate(dot(ng, l) * 16.0);
         float4 plane = LocalLightClip[i];
         facing *= saturate((dot(plane.xyz, p) + plane.w) * 20.0);   // 5 cm soft edge
+#ifdef LOCAL_LIGHT_SHADOWS
+        // Its shadow map, when it has one (LocalShadowVisibility).
+        float4 slot = abs(LocalShadowLights - i) < 0.5 ? 1.0 : 0.0;
+        facing *= 1.0 + dot(slot, shadow - 1.0);
+#endif
         float3 illuminance = colour.rgb * (shape * facing / max(d2, position.w));
         // Most pixels lie outside most beams: skip the BRDF where the lamp adds less than ~1e-4 of
         // display white (illuminance is pre-exposed, so 1 ≈ the saturation level).
@@ -477,7 +568,12 @@ void ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughness, float
     specular = 0;
     AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, diffuse, specular);
     AddDirectLight(MoonDirection, MoonColor * visibility, n, v, albedo, f0, metallic, a, diffuse, specular);
-    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, s.LocalLights, diffuse, specular);
+#ifdef LOCAL_LIGHT_SHADOWS
+    float4 localShadow = LocalShadowVisibility(s.Position, s.GeometricNormal, s.LocalLights, uv * LightScreenSize);
+#else
+    float4 localShadow = 1.0;
+#endif
+    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, s.LocalLights, localShadow, diffuse, specular);
     specular *= energy;
 
     // Ambient occlusion: material AO combined with GTAO, multi-bounce for the diffuse term.

@@ -273,6 +273,16 @@ public sealed partial class WingSimGame : ISimulatorShell
             _frame.Lighting.Shadows = shadows != ShadowQuality.Off;
             _frame.Lighting.FocusMapSize = shadows switch { ShadowQuality.Low => 1024, ShadowQuality.Medium => 1536, _ => 2048 };
         }
+        if (!_options.Lighting.Contains("nolocalshadows", StringComparison.OrdinalIgnoreCase))
+        {
+            // Shadow maps of the local lights on the aircraft (floodlights, its own landing/taxi lamps): one from Medium.
+            _frame.Lighting.LocalShadowSlots = quality.ShadowQuality switch
+            {
+                ShadowQuality.Off or ShadowQuality.Low => 0,
+                ShadowQuality.Medium => 1,
+                _ => WingSim.Engine.Graphics.Lighting.LocalShadows.MaxSlots,
+            };
+        }
         if (!_options.Lighting.Contains("noao", StringComparison.OrdinalIgnoreCase))
             _frame.Lighting.AmbientOcclusion = quality.AmbientOcclusion;
         _terrainPixelsPerCell = GraphicsPresets.TerrainPixelsPerCell(quality.TerrainDetail);

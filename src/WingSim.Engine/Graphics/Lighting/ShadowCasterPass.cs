@@ -10,6 +10,12 @@ public enum ShadowCascadeKind
 
     /// <summary>One of the view-frustum cascades (terrain, buildings, other aircraft).</summary>
     View,
+
+    /// <summary>
+    /// A local light's perspective map (<see cref="LocalShadows"/>): the focus object (the aircraft) only. The
+    /// pass's transform writes linear depth along the light's view axis; the casters draw as for the focus.
+    /// </summary>
+    Local,
 }
 
 /// <summary>

@@ -51,12 +51,15 @@ public sealed class LightingSettings
     /// <summary>Surface lighting from local lights (aircraft landing/taxi/logo lights, strobes); off = sprites only.</summary>
     public bool LocalLights { get; set; } = true;
 
+    /// <summary>Local lights with a shadow map of the aircraft each frame (0–2; <see cref="LocalShadows"/>).</summary>
+    public int LocalShadowSlots { get; set; } = LocalShadows.MaxSlots;
+
     /// <summary>Shows one lighting term on grey surfaces instead of the shaded image.</summary>
     public LightingDebugView Debug { get; set; }
 
     /// <summary>
     /// Applies a comma-separated switch list (command line <c>--lighting</c>): <c>noshadows</c>,
-    /// <c>noibl</c>, <c>noao</c>, <c>nolocal</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
+    /// <c>noibl</c>, <c>noao</c>, <c>nolocal</c>, <c>nolocalshadows</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
     /// <c>debug-ao</c>, <c>debug-visibility</c>, <c>debug-environment</c>, <c>debug-haze</c> select a debug view.
     /// </summary>
     public void Apply(string switches)
@@ -70,6 +73,7 @@ public sealed class LightingSettings
                 case "NOIBL": ImageBasedLighting = false; break;
                 case "NOAO": AmbientOcclusion = false; break;
                 case "NOLOCAL": LocalLights = false; break;
+                case "NOLOCALSHADOWS": LocalShadowSlots = 0; break;
                 case "DEBUG-AO": Debug = LightingDebugView.AmbientOcclusion; break;
                 case "DEBUG-VISIBILITY": Debug = LightingDebugView.DirectVisibility; break;
                 case "DEBUG-ENVIRONMENT": Debug = LightingDebugView.EnvironmentOnly; break;
