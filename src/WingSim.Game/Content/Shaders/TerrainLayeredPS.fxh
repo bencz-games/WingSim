@@ -83,11 +83,16 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     float landClass = classes.x;
 
     // Imagery texels magnified on screen are a blur, never a foreground: within a few texels of the camera
-    // (60–190 m for 10 m imagery) the imagery's low-frequency colour tints the class's detail materials instead. On aerodrome grounds (the
-    // airport map's mown grass) the base colour is the mown-grass material itself, the imagery only a clamped
-    // dryness and brightness tint: its 10 m pixels mix pavement, shoulders and grass into a dirty brown.
+    // (60–190 m for 10 m imagery) the imagery's low-frequency colour tints the class's detail materials instead.
+    // Aerodrome grounds (the airport map's mown grass, feathered over ~80 m): seen from a distance (pixels over
+    // ~2 m) they are the satellite's own grass — its mowing patterns, dry and green patches, drainage lines — like
+    // the land around them; only up close (pixels under ~1 m) the mown-grass material, the imagery then a clamped
+    // dryness and brightness tint. Within ~30 m of pavement the imagery's 10 m pixels mix in concrete, so there it
+    // keeps only its brightness, clamped, on the grass's chroma.
+    float4 p24 = TerrainParam(24.0);   // 1 / feather (1/m), mown-grass pixel sizes (m) full .y → none .z, pavement guard (m)
     float magnified = 1.0 - smoothstep(p6.x * i.Info.x, p6.y * i.Info.x, dist);   // within ~6–20 imagery texels of the camera
-    float mownWeight = (1.0 - smoothstep(-15.0, 15.0, m.AirportMap.y)) * (1.0 - smoothstep(p6.z, 1.0, m.PixelSize / i.Info.x));
+    float grounds = saturate(0.5 - m.AirportMap.y * p24.x);
+    float mownWeight = grounds * (1.0 - smoothstep(p24.y, p24.z, m.PixelSize));
     material = lerp(material, TerrainParam(11.0), mownWeight);   // the grass class material (LandClass.Grass = 3)
     grassWeight = lerp(grassWeight, 1.0, mownWeight);
     soilWeight *= 1.0 - mownWeight;
@@ -108,6 +113,11 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     float4 nz = Noise4(i.World.xy / 24.0);
     float3 albedo = imagery * (1.0 + material.w * (nz.x + nz.y - 1.0) * (1.0 - smoothstep(1500.0, 4000.0, dist)));
 #if !LAYERED_DEBUG   // (land detail is not what the debug views show; ps_3_0 temp registers)
+    // Pavement guard on the grounds: the imagery's brightness, within 0.7–1.4 of mown grass, on mown grass's chroma.
+    float3 grassColour = Palette(5.0);
+    float grassY = dot(grassColour, p7.rgb);
+    float guard = grounds * (1.0 - smoothstep(p24.w * 0.5, p24.w, edge));
+    albedo = lerp(albedo, grassColour * clamp(dot(albedo, p7.rgb) / grassY, 0.7, 1.4), guard);
     albedo = lerp(albedo, imageryLow * albedo / max(imagery, 0.0015), magnified * (1.0 - mownWeight));
     [branch]
     if (mownWeight > 0.0)

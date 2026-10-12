@@ -492,6 +492,9 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         // LED share by district = saturate(noise · 2 − 0.8) (about a third LED, two thirds sodium: São Paulo's mix in
         // the composite's years), and the lamp pool: 6 m radius, π·6² m².
         p[b + 23] = new Vector4(2f, 0.8f, 6f, MathF.PI * 36f);
+        // Aerodrome grounds: feathered over 80 m; the mown-grass material for pixels under 1 m, gone by 2 m (the
+        // imagery beyond); the pavement guard within 30 m of the pavement edge.
+        p[b + 24] = new Vector4(1f / 80f, 1f, 2f, 30f);
         // Land classes: roughness, detail kind (0 grass, 1 soil, 2 canopy, 3 none), detail strength, macro variation.
         for (int c = 0; c < LandClasses.Count; c++)
             p[b + 8 + c] = ClassMaterial((LandClass)c);
