@@ -308,6 +308,8 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
 
     // Wear: wheel paths along the centre line (slightly darker: oil and rubber traces) and rubber deposits
     // in the touchdown zones: streaky, densest on the main-gear tracks, filling the texture valleys first.
+    // Touchdown rubber is burnt off by the main wheels spinning up (tracks ±2.9 m for a 737, ±5–6 m for wide
+    // bodies); the nose wheel lands later and lighter, so the centre line keeps its paint, greyed, not wiped out.
     float at = abs(t);
     float wheelPaths = (kind == KindRunway || kind == KindTaxiway)
         ? 0.06 * exp(-at * at / 18.0) + 0.05 * exp(-(at - 3.0) * (at - 3.0) / 3.0) : 0.0;
@@ -316,7 +318,7 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
     {
         float sm = min(s, L - s);
         float alongProfile = smoothstep(200.0, 420.0, sm) * (1.0 - smoothstep(650.0, 1250.0, sm));
-        float lateral = exp(-pow((at - 3.0) / 2.6, 2.0)) + 0.6 * exp(-pow((at - 6.0) / 2.2, 2.0)) + 0.5 * exp(-at * at / 4.0);
+        float lateral = exp(-pow((at - 3.0) / 2.6, 2.0)) + 0.6 * exp(-pow((at - 6.0) / 2.2, 2.0)) + 0.1 * exp(-at * at / 4.0);
         float fine = Noise(float2(s / 30.0, t / 0.35));
         float coarse = Noise(float2(s / 110.0, t / 1.6) + 17.0);
         float fadeFine = saturate(1.5 - fw.y / 0.25);        // streaks average out once sub-pixel
@@ -339,7 +341,7 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
 
     // Paint: retro-reflective (glass beads: smoother), worn in patches and in the wheel paths; the
     // aggregate's cavities (AO) still show through the film near the camera.
-    float paint = max(white, yellow) * saturate(1.25 - 0.3 * Noise(plan / 40.0 + 3.0) - 2.5 * wheelPaths);
+    float paint = max(white, yellow) * saturate(1.25 - 0.3 * Noise(plan / 40.0 + 3.0) - 1.0 * wheelPaths);
     // Glass-bead marking paint: white ρ ≈ 0.65 (measured 0.6–0.7; was 0.72), yellow keeps its hue.
     float3 paintColour = white >= yellow ? float3(0.66, 0.66, 0.635) : float3(0.62, 0.42, 0.05);
     surf.Albedo = lerp(surf.Albedo, paintColour * lerp(1.0, surf.Ao, 0.2 * detailFade), paint);

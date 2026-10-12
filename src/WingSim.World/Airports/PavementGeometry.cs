@@ -166,6 +166,7 @@ public sealed class PavementGeometry
         g.AddTaxiwayPaths(layout, features.Taxiways, aprons);
         g.AddHoldingPositions(layout, features);
         g.AddStandMarkings(features, aprons);
+        g.AddServiceRoads(layout, features);
         g.Finish();
         return g;
     }
@@ -879,6 +880,52 @@ public sealed class PavementGeometry
                 return true;
         }
         return false;
+    }
+
+    // ---- Service roads -------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Service roads inside the aerodrome (OSM <c>highway=service</c>): plain asphalt at the apron layer, the stretches
+    /// that run across aprons (marked lanes there, not asphalt strips) or over runways and their shoulders left out.
+    /// </summary>
+    private void AddServiceRoads(AirportLayout layout, AirportFeatures features)
+    {
+        var runways = layout.Runways.Select(r =>
+        {
+            var t = layout.ThresholdOf(r);
+            return (A: t, B: t + PlanPoint.FromHeading(r.Runway.Heading) * r.Runway.Length, Half: r.Runway.Width * 0.5 + r.ShoulderWidth + 3);
+        }).ToArray();
+        bool Covered(PlanPoint p)
+        {
+            foreach (var (a, b, half) in runways)
+            {
+                if (Polygons.DistanceToSegment(p, a, b) < half)
+                    return true;
+            }
+            foreach (var apron in features.Aprons)
+            {
+                if (Polygons.Contains(apron.Outer, apron.Holes, p))
+                    return true;
+            }
+            return false;
+        }
+        int index = 0;
+        foreach (var road in features.ServiceRoads)
+        {
+            var dense = Densify(road.Points, 5);
+            var run = new List<PlanPoint>();
+            foreach (var p in dense.Append(new PlanPoint(double.NaN, double.NaN)))
+            {
+                if (!double.IsNaN(p.East) && !Covered(p))
+                {
+                    run.Add(p);
+                    continue;
+                }
+                if (run.Count >= 2)
+                    AddStrip([.. run], road.Width * 0.5, 0, 0, PavementKind.Plain, PavementMaterial.Asphalt, LayerApron, index++, 0);
+                run.Clear();
+            }
+        }
     }
 
     // ---- Stand markings ------------------------------------------------------------------------------------

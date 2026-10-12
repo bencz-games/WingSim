@@ -380,6 +380,8 @@ public sealed partial class WingSimGame
         _pavement ??= new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture);
         _airportLights ??= new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"));
         var scenery = new AirportScenery(GraphicsDevice, space, _pavement, _airportLights, _modelRenderer);
+        if (world.Ground is GlobalWorld globalWorld)
+            scenery.TerrainHeight = (lat, lon) => globalWorld.Terrain.Finest(lat, lon)?.SampleSurface(lat, lon, out _, out _);
         world.Airports.Attach(scenery, world.SetTerrainAirport);
         DisposeWorld();
         _gameWorld = world;
@@ -631,8 +633,10 @@ public sealed partial class WingSimGame
                 break;
             }
             default:
-                // Lined up 60 m from the runway end (a displaced threshold's pavement is available for take-off).
-                aircraft.PlaceOnGround(airports.TakeoffPosition(), heading);
+                // Lined up at the start of the take-off run (the runway end, displaced threshold or not), after a 90°
+                // turn onto the centre line from the end (RunwayLineUp); without struts, a 737's CG point.
+                aircraft.PlaceOnGround(aircraft.GearBase() is { } gear
+                    ? airports.LineUpPosition(gear.Wheelbase, gear.NoseGearAheadOfCg) : airports.TakeoffPosition(), heading);
                 if (v.TryResolve("controls.parking_brake", out var brake))
                     v[brake] = 1;
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Runway);

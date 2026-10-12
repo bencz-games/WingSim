@@ -151,12 +151,7 @@ public static class OsmAirportExtractor
         {
             if (w.Tags.ContainsKey("building") && w.IsClosed)
                 AddBuilding(Points(w.Nodes), w.Tags);
-            else if (w.Tag("aeroway") == "jet_bridge" && !w.IsClosed)
-            {
-                var pts = Points(w.Nodes);
-                if (pts.Length >= 2)
-                    AddBuilding(Buffer(pts, 1.6), new Dictionary<string, string> { ["aeroway"] = "jet_bridge" });
-            }
+
         }
         foreach (var r in osm.Relations)
         {
@@ -213,6 +208,56 @@ public static class OsmAirportExtractor
                 stands.Add(new Stand(name, nearest.Position, nearest.Heading, StandKind.Gate));
         }
 
+        // ---- Furniture: signs, windsocks, jet bridges, service roads, fences ----
+        var signs = new List<OsmSign>();
+        var windsocks = new List<PlanPoint>();
+        foreach (var n in osm.Nodes)
+        {
+            if (!plan.TryGetValue(n.Id, out var p))
+                continue;
+            string? a = n.Tags.GetValueOrDefault("aeroway");
+            if (a == "windsock")
+                windsocks.Add(p);
+            else if (a == "sign" && (n.Tags.GetValueOrDefault("ref") ?? n.Tags.GetValueOrDefault("name")) is { Length: > 0 } text)
+            {
+                double facing = double.TryParse(n.Tags.GetValueOrDefault("direction"), NumberStyles.Float, CultureInfo.InvariantCulture, out double deg)
+                    ? deg * Math.PI / 180 : double.NaN;
+                signs.Add(new OsmSign(p, facing, text.Trim()));
+            }
+        }
+        var jetBridges = new List<PlanPoint[]>();
+        var roads = new List<ServiceRoad>();
+        var fences = new List<PlanPoint[]>();
+        foreach (var w in osm.Ways)
+        {
+            if (w.Tag("aeroway") == "jet_bridge")
+            {
+                var pts = Points(w.Nodes);
+                if (w.IsClosed && pts.Length >= 4)
+                    pts = Centreline(pts);
+                if (pts.Length >= 2)
+                {
+                    // Terminal end first: the end nearer a building.
+                    if (NearestBuilding(buildingList, pts[^1]) < NearestBuilding(buildingList, pts[0]))
+                        Array.Reverse(pts);
+                    jetBridges.Add(pts);
+                }
+            }
+            else if (w.Tag("highway") == "service" && !w.IsClosed)
+            {
+                var pts = Points(w.Nodes);
+                double width = ParseLength(w.Tag("width"));
+                if (pts.Length >= 2)
+                    roads.Add(new ServiceRoad(pts, double.IsNaN(width) ? 6 : Math.Clamp(width, 3, 15)));
+            }
+            else if (w.Tag("barrier") == "fence")
+            {
+                var pts = Points(w.Nodes);
+                if (pts.Length >= 2)
+                    fences.Add(pts);
+            }
+        }
+
         // ---- Aerodrome boundary ----
         var boundary = new List<PlanPoint[]>();
         foreach (var w in osm.Ways)
@@ -239,8 +284,38 @@ public static class OsmAirportExtractor
                 HoldingPoints = holding,
                 Buildings = buildingList,
                 Boundary = boundary.Where(b => b.Length >= 3).ToList(),
+                Signs = signs,
+                Windsocks = windsocks,
+                JetBridges = jetBridges,
+                ServiceRoads = roads,
+                Fences = fences,
             },
         };
+    }
+
+    /// <summary>Distance from a point to the nearest building footprint edge, m (∞ without buildings).</summary>
+    private static double NearestBuilding(IReadOnlyList<AirportBuilding> buildings, PlanPoint p)
+    {
+        double best = double.PositiveInfinity;
+        foreach (var b in buildings)
+        {
+            if (b.Kind == BuildingKind.JetBridge || b.Footprint.Length < 3)
+                continue;
+            best = Math.Min(best, Polygons.Contains(b.Footprint, p) ? 0 : Polygons.DistanceToEdges(b.Footprint, p));
+        }
+        return best;
+    }
+
+    /// <summary>Centre line of a jet bridge mapped as an outline: the line through the midpoints of its two short ends.</summary>
+    private static PlanPoint[] Centreline(PlanPoint[] ring)
+    {
+        var r = ring[0] == ring[^1] ? ring[..^1] : ring;
+        if (r.Length < 4)
+            return [];
+        // The two shortest edges are the ends.
+        var edges = Enumerable.Range(0, r.Length).Select(i => (i, len: PlanPoint.Distance(r[i], r[(i + 1) % r.Length]))).OrderBy(e => e.len).Take(2).ToArray();
+        PlanPoint Mid(int i) => (r[i] + r[(i + 1) % r.Length]) * 0.5;
+        return [Mid(edges[0].i), Mid(edges[1].i)];
     }
 
     /// <summary>"10l / 28r" → "10L/28R"; single designators sorted so both halves of a pair match.</summary>
@@ -330,23 +405,6 @@ public static class OsmAirportExtractor
             n += p.North;
         }
         return new PlanPoint(e / ring.Length, n / ring.Length);
-    }
-
-    /// <summary>A rectangle-ish outline around a polyline (jet bridges), <paramref name="halfWidth"/> either side.</summary>
-    private static PlanPoint[] Buffer(PlanPoint[] pts, double halfWidth)
-    {
-        var left = new List<PlanPoint>();
-        var right = new List<PlanPoint>();
-        for (int i = 0; i < pts.Length; i++)
-        {
-            var d = pts[Math.Min(i + 1, pts.Length - 1)] - pts[Math.Max(i - 1, 0)];
-            double l = Math.Max(d.Length, 1e-6);
-            var n = new PlanPoint(-d.North / l, d.East / l);
-            left.Add(pts[i] + n * halfWidth);
-            right.Add(pts[i] - n * halfWidth);
-        }
-        right.Reverse();
-        return [.. left, .. right];
     }
 
     private static double NearestLane(List<TaxiwayPath> lanes, PlanPoint p)

@@ -126,74 +126,15 @@ public sealed class BuildingMaterials : IDisposable
 
     public ModelMaterial this[BuildingMaterial material] => _materials[material];
 
-    private static double Frac(double x) => x - Math.Floor(x);
+    private static double Frac(double x) => ProceduralTexture.Frac(x);
 
     /// <summary>Linear colour of an sRGB byte triple.</summary>
-    private static Vector3 Srgb(int r, int g, int b) => new(Linear(r), Linear(g), Linear(b));
+    private static Vector3 Srgb(int r, int g, int b) => ProceduralTexture.Srgb(r, g, b);
 
-    private static float Linear(int c)
-    {
-        double x = c / 255.0;
-        return (float)(x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4));
-    }
-
-    private static byte Encode(float linear, bool srgb)
-    {
-        double x = Math.Clamp(linear, 0, 1);
-        if (srgb)
-            x = x <= 0.0031308 ? x * 12.92 : 1.055 * Math.Pow(x, 1 / 2.4) - 0.055;
-        return (byte)Math.Round(x * 255);
-    }
-
-    /// <summary>
-    /// A repeating texture from a function of (x, f) ∈ [0, 1)² (f from the bottom of the tile up), 4× supersampled
-    /// and mipmapped by box filtering in linear light. <paramref name="srgb"/>: the values are linear colours stored
-    /// sRGB-encoded (base colour, emissive); otherwise data stored as is (metallic-roughness, normals).
-    /// </summary>
+    /// <summary>A repeating facade texture (<see cref="ProceduralTexture.Create(GraphicsDevice, int, int, bool, Func{double, double, Vector3})"/>), owned by this set.</summary>
     private Texture2D Create(GraphicsDevice device, int width, int height, bool srgb, Func<double, double, Vector3> texel)
     {
-        var level = new Vector3[width * height];
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                var sum = Vector3.Zero;
-                for (int sy = 0; sy < 2; sy++)
-                {
-                    for (int sx = 0; sx < 2; sx++)
-                        sum += texel((x + 0.25 + 0.5 * sx) / width, 1 - (y + 0.25 + 0.5 * sy) / height);
-                }
-                level[y * width + x] = sum * 0.25f;
-            }
-        }
-        var texture = new Texture2D(device, width, height, true, SurfaceFormat.Color);
-        int w = width, h = height;
-        for (int mip = 0; mip < texture.LevelCount; mip++)
-        {
-            var bytes = new Color[w * h];
-            for (int i = 0; i < bytes.Length; i++)
-            {
-                var c = level[i];
-                bytes[i] = new Color(Encode(c.X, srgb), Encode(c.Y, srgb), Encode(c.Z, srgb), (byte)255);
-            }
-            texture.SetData(mip, null, bytes, 0, bytes.Length);
-            if (mip == texture.LevelCount - 1)
-                break;
-            int nw = Math.Max(1, w / 2), nh = Math.Max(1, h / 2);
-            var next = new Vector3[nw * nh];
-            for (int y = 0; y < nh; y++)
-            {
-                for (int x = 0; x < nw; x++)
-                {
-                    int x0 = Math.Min(2 * x, w - 1), x1 = Math.Min(2 * x + 1, w - 1);
-                    int y0 = Math.Min(2 * y, h - 1), y1 = Math.Min(2 * y + 1, h - 1);
-                    next[y * nw + x] = (level[y0 * w + x0] + level[y0 * w + x1] + level[y1 * w + x0] + level[y1 * w + x1]) * 0.25f;
-                }
-            }
-            level = next;
-            w = nw;
-            h = nh;
-        }
+        var texture = ProceduralTexture.Create(device, width, height, srgb, texel);
         _textures.Add(texture);
         return texture;
     }
