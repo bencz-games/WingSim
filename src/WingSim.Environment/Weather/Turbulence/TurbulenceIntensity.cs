@@ -33,6 +33,14 @@ public sealed record TurbulenceSettings
     /// <summary>Use the METAR gust to raise the low-altitude intensity.</summary>
     public bool UseSurfaceGust { get; init; } = true;
 
+    /// <summary>
+    /// Mechanical turbulence of the surface layer from the actual mean wind: below 1 000 ft σ_w = 0.1·W20 (the
+    /// MIL-F-8785C low-altitude law, ≈ 1.25·u* over open terrain, Panofsky &amp; Dutton 1984), raised over rougher
+    /// ground by ln(20 ft/0.03 m)/ln(20 ft/z0). Weather built from a scenario turns it on; bare snapshots (tests)
+    /// leave it off.
+    /// </summary>
+    public bool Mechanical { get; init; }
+
     /// <summary>Generate the rotational components p_g, q_g, r_g (disable when strips sample a spatial field).</summary>
     public bool RotationalGusts { get; init; } = true;
 
@@ -131,13 +139,21 @@ public static class TurbulenceIntensity
     /// <param name="windAt20Ft">Mean wind speed at 20 ft AGL from the wind profile, m/s.</param>
     /// <param name="gustSigmaU">σ_u implied by a reported surface gust at <paramref name="gustReferenceHeight"/>, m/s.</param>
     /// <param name="gustReferenceHeight">Anemometer height of the gust report, m.</param>
+    /// <param name="roughnessLength">Aerodynamic roughness z0 of the ground, m (mechanical turbulence).</param>
     public static TurbulenceParameters Compute(TurbulenceSettings settings, double heightAboveGround, double altitudeMsl,
-        double windAt20Ft, double gustSigmaU = 0, double gustReferenceHeight = 10)
+        double windAt20Ft, double gustSigmaU = 0, double gustReferenceHeight = 10, double roughnessLength = 0.03)
     {
+        ArgumentNullException.ThrowIfNull(settings);
         int poe = settings.ProbabilityOfExceedanceIndex;
 
         // Low-altitude intensity: σ_w = 0.1·W20, W20 at least the nominal value of the severity.
         double sigmaWLow = poe > 0 ? 0.1 * Math.Max(windAt20Ft, NominalW20(poe)) : 0.0;
+        if (settings.Mechanical)
+        {
+            const double z20 = 20 * Ft;
+            double rough = Math.Log(z20 / 0.03) / Math.Log(z20 / Math.Clamp(roughnessLength, 1e-4, 1.0));
+            sigmaWLow = Math.Max(sigmaWLow, 0.1 * windAt20Ft * rough);
+        }
         if (settings.UseSurfaceGust && gustSigmaU > 0)
         {
             // Invert σ_u/σ_w = (0.177 + 0.000823h)^−0.4 at the anemometer height.

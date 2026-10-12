@@ -49,6 +49,8 @@ public static class WeatherScenarioMapper
         var turbulence = scenario.BuildTurbulence();
         if (scenario.Thunderstorm && turbulence.ProbabilityOfExceedanceIndex < TurbulenceSettings.Moderate.ProbabilityOfExceedanceIndex)
             turbulence = TurbulenceSettings.Moderate;
+        // Real weather is never laminar near the ground: the surface wind makes its own turbulence.
+        turbulence = turbulence with { Mechanical = true };
         return new WeatherSnapshot
         {
             Atmosphere = column,
