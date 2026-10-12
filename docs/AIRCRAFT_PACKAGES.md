@@ -375,8 +375,10 @@ Padrões e regras:
 - **`flapDetents`** ausente: alavanca de duas posições (`UP`, `DOWN`). 1/2 ou F6/F7 movem um detent,
   F5 recolhe, F8 vai ao último (`detents − 1`). O HUD mostra o nome do detent e, se existirem,
   `surfaces.flap.L.deg` e `surfaces.slat.L.pct`.
-- **`speedbrake`** ausente: verdadeiro se `controls.speedbrake.lever` existir. B ou `/` alternam
-  DOWN → FLIGHT DETENT (1.0) → UP (1.2). Com `speedbrakeArm`, Shift+B (Shift+/) alterna ARMED (−1) ⇄ DOWN;
+- **`speedbrake`** ausente: verdadeiro se `controls.speedbrake.lever` existir. Cada toque move um detent, como a
+  alavanca real: B (ou `/`) para fora, DOWN (0) → ARMED (−1, só com `speedbrakeArm`) → FLIGHT DETENT (1,0) → UP (1,2);
+  Shift+B (Shift+/) para dentro. O HUD mostra o detent e o ângulo dos painéis (`surfaces.speedbrake.deg`, se o pacote
+  publicar) e um aviso âmbar SPEEDBRAKES EXTENDED em voo;
   o speedbrake automático é do pacote (737: `FlightControls.cs`, FCOM 9.10: ARMED + manetes em idle + trem
   principal no solo → UP; RTO acima de 60 kt com reversos → UP; manete avançada → DOWN).
 - **`trimRange`** ausente: sem batente na entrada (os scripts do pacote limitam a superfície);

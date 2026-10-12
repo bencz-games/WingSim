@@ -24,7 +24,7 @@ public sealed class FlightDataHud
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
     private readonly VarHandle _flapLever, _flap, _slat, _gearPos, _sb, _trim;
     private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
-    private readonly VarHandle _v1, _vr, _v2, _rudderTrim;
+    private readonly VarHandle _v1, _vr, _v2, _rudderTrim, _sbDeg;
 
     /// <summary>One HUD item resolved for every engine (invalid handles where an engine lacks the variable).</summary>
     private sealed record EngineItem(HudItem Item, VarHandle[] Handles);
@@ -53,6 +53,7 @@ public sealed class FlightDataHud
         _toReason = O("warnings.takeoff_config_reason");
         // Take-off speed bugs set by the flight setup's performance calculation (packages with take-off data).
         _rudderTrim = cockpit.RudderTrimRange > 0 ? O("controls.rudder_trim") : VarHandle.Invalid;
+        _sbDeg = cockpit.HasSpeedbrake ? O("surfaces.speedbrake.deg") : VarHandle.Invalid;
         _v1 = O("fmc.takeoff.v1_kt"); _vr = O("fmc.takeoff.vr_kt"); _v2 = O("fmc.takeoff.v2_kt");
 
         var items = new List<EngineItem>();
@@ -195,7 +196,9 @@ public sealed class FlightDataHud
         if (_sb.IsValid)
         {
             Separator(t);
-            t.Append("SPDBRK ").Append(_bus[_sb] > 1.05 ? "UP" : _bus[_sb] > 0.5 ? "FLT" : _bus[_sb] < -0.5 ? "ARM" : "DN");
+            t.Append("SPDBRK ").Append(_bus[_sb] > 1.05 ? "UP" : _bus[_sb] > 0.5 ? "FLT DET" : _bus[_sb] < -0.5 ? "ARM" : "DN");
+            if (_sbDeg.IsValid && _bus[_sbDeg] >= 0.5)
+                AppendNumber(t.Append(' '), _bus[_sbDeg], "0").Append('°');
         }
         if (_trim.IsValid)
         {
@@ -224,7 +227,7 @@ public sealed class FlightDataHud
             {
                 1 => ": FLAPS (set take-off flaps with the 1/2 or F6/F7 keys)",
                 2 => ": STAB TRIM (Home/End)",
-                3 => ": SPEEDBRAKE (B)",
+                3 => ": SPEEDBRAKE not DOWN (Shift+B)",
                 4 => ": PARKING BRAKE (.)",
                 _ => "",
             }).Append(" <<\n");
@@ -233,6 +236,10 @@ public sealed class FlightDataHud
             t.Append(">> STALL - STICK SHAKER - release back pressure <<\n");
         if (_parking.IsValid && _bus[_parking] >= 0.5 && ThrustSet())
             t.Append(">> PARKING BRAKE SET - press . (period) to release <<\n");
+        // 737 SPEEDBRAKES EXTENDED light: the lever beyond ARMED in flight.
+        bool airborne = (!_wowL.IsValid || _bus[_wowL] < 0.5) && (!_wowR.IsValid || _bus[_wowR] < 0.5);
+        if (_sb.IsValid && _bus[_sb] > 0.5 && airborne)
+            t.Append(">> SPEEDBRAKES EXTENDED - idle thrust for full effect; Shift+B to retract <<\n");
 
         bool any = false;
         foreach (var (name, handle) in _damage)

@@ -102,11 +102,22 @@ public sealed class CockpitCamera(Vec3d eyeDatum) : IAircraftCamera
     private AircraftPose _pose;
     private float _headYaw, _headPitch = -0.08f; // positive = looking up
     private float _fovScale = 1f;
+    private double _time;
 
     public string Name => "Cockpit";
     public float FieldOfViewScale => _fovScale;
 
-    public void Update(in AircraftPose aircraft, double dt) => _pose = aircraft;
+    /// <summary>
+    /// Airframe buffet felt at the pilot's seat, 0..1 (stall, speedbrake wake): shakes the eye point at the 737's
+    /// ~9–13 Hz buffet frequencies, up to ≈ 1.5 cm and 0.2° [est].
+    /// </summary>
+    public float Buffet { get; set; }
+
+    public void Update(in AircraftPose aircraft, double dt)
+    {
+        _pose = aircraft;
+        _time += dt;
+    }
 
     public void Look(float deltaYaw, float deltaPitch)
     {
@@ -119,12 +130,13 @@ public sealed class CockpitCamera(Vec3d eyeDatum) : IAircraftCamera
     public void Apply(RenderContext ctx)
     {
         // Head rotation in body axes (yaw about body Z, pitch about body Y), then into render space.
-        var head = Matrix.CreateRotationY(_headPitch) * Matrix.CreateRotationZ(_headYaw);
+        double shake = Buffet > 0 ? Buffet * (Math.Sin(2 * Math.PI * 9.3 * _time) + 0.6 * Math.Sin(2 * Math.PI * 13.1 * _time + 1.0)) / 1.6 : 0;
+        var head = Matrix.CreateRotationY(_headPitch + (float)(shake * 0.0035)) * Matrix.CreateRotationZ(_headYaw);
         var lookBody = Vector3.TransformNormal(Vector3.UnitX, head);
         var upBody = Vector3.TransformNormal(-Vector3.UnitZ, head);
         var forward = Vector3.TransformNormal(lookBody, _pose.BodyToRender);
         var up = Vector3.TransformNormal(upBody, _pose.BodyToRender);
-        ctx.SetCamera(_pose.PointRender(eyeDatum), forward, up);
+        ctx.SetCamera(_pose.PointRender(eyeDatum + new Vec3d(0, 0, 0.015 * shake)), forward, up);
     }
 }
 

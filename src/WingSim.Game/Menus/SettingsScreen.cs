@@ -26,7 +26,8 @@ internal sealed class SettingsScreen
     private static readonly string[] CityNames = ["Off", "Low", "Medium", "High", "Ultra"];
     private static readonly string[] GlareNames = ["Camera", "Eye"];
     private static readonly string[] WindowNames = ["Windowed", "Borderless", "Fullscreen"];
-    private static readonly string[] ControlTabs = ["Keys & buttons", "Joystick axes"];
+    private static readonly string[] ControlTabs = ["Keys & buttons", "Joystick axes", "Keyboard flying"];
+    private static readonly string[] PitchModes = ["Spring-centred (yoke)", "Hold (Delete centres)"];
     private static readonly string[] SpeedNames = ["kt", "km/h", "mph"];
     private static readonly string[] AltitudeNames = ["ft", "m"];
     private static readonly string[] PressureNames = ["hPa", "inHg"];
@@ -286,7 +287,7 @@ internal sealed class SettingsScreen
         var body = Header(area, "Controls", subtitle);
         var (tabs, rest) = body.CutTop(UiTheme.ControlHeight, 16);
         int tab = ControlsTab;
-        if (_ui.Segmented(UiContext.Id("ctl.tab"), new UiRect(tabs.X, tabs.Y, 340, tabs.H), ControlTabs, ref tab))
+        if (_ui.Segmented(UiContext.Id("ctl.tab"), new UiRect(tabs.X, tabs.Y, 480, tabs.H), ControlTabs, ref tab))
         {
             ControlsTab = tab;
             _capture = null;
@@ -296,7 +297,13 @@ internal sealed class SettingsScreen
         {
             var defaults = InputBindings.Defaults();
             var bindings = _shell.Bindings;
-            if (ControlsTab == 0)
+            if (ControlsTab == 2)
+            {
+                _shell.Settings.Controls.KeyboardPitch = Engine.Input.KeyboardPitchMode.Spring;
+                _shell.Settings.Controls.KeyboardAutoTrim = false;
+                _shell.SettingsChanged(false);
+            }
+            else if (ControlsTab == 0)
             {
                 foreach (var a in InputActions.Values)
                     bindings.Set(a, defaults.Of(a));
@@ -311,8 +318,48 @@ internal sealed class SettingsScreen
         }
         if (ControlsTab == 0)
             DrawBindings(rest);
-        else
+        else if (ControlsTab == 1)
             DrawAxes(rest);
+        else
+            DrawKeyboardFlying(rest);
+    }
+
+    /// <summary>
+    /// How the keyboard flies the column: a spring-centred yoke (realistic; releasing the key lets the column return
+    /// to neutral and the aircraft to its trimmed angle of attack) or a held column, plus the optional auto-trim aid.
+    /// </summary>
+    private void DrawKeyboardFlying(UiRect body)
+    {
+        var c = _shell.Settings.Controls;
+        _ui.BeginScroll(ScrollId, body);
+        float x = body.X, w = body.W - 12, y = body.Y;
+        bool changed = false;
+        _ui.SectionHeader(new UiRect(x, y, w, 26), "Pitch keys", Icons.Keyboard);
+        y += 36;
+        int mode = (int)c.KeyboardPitch;
+        if (_ui.Segmented(UiContext.Id("kbd.pitch"), Row(x, y, w, "Keyboard pitch",
+                "Spring: the yoke springs back when released. Hold: it stays put.", 420),
+                PitchModes, ref mode))
+        {
+            c.KeyboardPitch = (Engine.Input.KeyboardPitchMode)mode;
+            changed = true;
+        }
+        y += 62;
+        bool autoTrim = c.KeyboardAutoTrim;
+        var row = Row(x, y, w, "Auto-trim (aid)", "Released keys trim the force away (an aid, not physics).");
+        if (_ui.Switch(UiContext.Id("kbd.autotrim"), new UiRect(row.X - 300, row.Y, row.W + 300, row.H), ref autoTrim))
+        {
+            c.KeyboardAutoTrim = autoTrim;
+            changed = true;
+        }
+        y += 62;
+        _ui.Paragraph(new UiRect(x + 4, y, w - 8, 0),
+            "Fly the 737 like the real one: pull or push to change the attitude, then trim (Home nose down, End nose up) until the yoke needs no force. Rudder trim: Ctrl+Z / Ctrl+X.",
+            UiTheme.Small, UiTheme.TextSecondary);
+        y += 60;
+        if (changed)
+            _shell.SettingsChanged(false);
+        _ui.EndScroll(y - body.Y);
     }
 
     private void DrawBindings(UiRect body)

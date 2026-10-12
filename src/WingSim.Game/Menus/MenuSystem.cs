@@ -193,6 +193,7 @@ public sealed class MenuSystem
             case "settings-graphics": OpenSettings(0); break;
             case "settings-controls": OpenSettings(1); _settings.ControlsTab = 0; break;
             case "settings-axes": OpenSettings(1); _settings.ControlsTab = 1; break;
+            case "settings-keyboard": OpenSettings(1); _settings.ControlsTab = 2; break;
             case "settings-units": OpenSettings(2); break;
             case "settings-interface": OpenSettings(3); break;
             case "quit": OpenQuit(); break;

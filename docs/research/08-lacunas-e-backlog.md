@@ -145,7 +145,8 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Vento cruzado: *weathervaning*, controle com leme | ✅ | `TakeoffRollTrackingTests` | 10 kt: 15 % de pedal mantém ±1,1 m |
 | *Decrab* / pouso com vento cruzado | 🔴 | — | FCTM: limites e técnica de *decrab* |
 | Efeito solo | ✅ | `GroundEffectPitchesNoseDown`, *flare* | doc 01 P1-4 |
-| Speedbrake / spoilers | ✅ | `B737SpeedbrakeTests` | ΔCD 0,02 (JSBSim CDsb), desaceleração ×1,9 |
+| Speedbrake / spoilers | ✅ | `B737SpeedbrakeTests`, `SpeedbrakePlayerTests` (pelo caminho do jogador) | ΔCD 0,02 (JSBSim CDsb). Com as teclas e manete em idle: 0,73 → 1,26 kt/s (−1,6 kt/s com o motor já em idle). Com o empuxo mantido: só 0,57 kt/s. O detent aparece no HUD, há aviso âmbar e *buffet* na cabine |
+| Comando de arfagem pelo teclado (soltar a tecla) | ✅ | `KeyboardPitchTests` | coluna com massa, mola e amortecedor (0,57 s para voltar). O nariz volta só a excursão de AoA (≤ Δα + 0,5°) e a nova trajetória se mantém. Modos mola/segurar e auto-trim (auxílio) |
 | Turbulência: nuvens, CAT, mecânica | ✅ | `CloudTurbulenceTests`, `DrydenTurbulenceTests` | faixas de EDR ICAO; σ_nz ≈ estimativa de resposta a rajada |
 | Temperatura / pressão / densidade | ✅ | `EnvironmentEffectsTests` | DA, IAS/TAS exatos |
 
