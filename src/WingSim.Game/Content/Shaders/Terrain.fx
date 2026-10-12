@@ -393,6 +393,34 @@ PSOut PS_GlobeLayered(GlobeLayeredVSOut i)
     float ao = 1.0;
     float4 nz = Noise4(i.World.xy / 24.0);
     float3 albedo = imagery * (1.0 + material.w * (nz.x + nz.y - 1.0) * (1.0 - smoothstep(1500.0, 4000.0, dist)));
+    // Coarse imagery magnified (the Blue Marble base, ~300 m texels, seen from a few km): W1's procedural cover
+    // gives the structure the texels cannot — fields on farmland and grass, tinted by the imagery so the region
+    // keeps its colour; mown grass on aerodrome grounds, where a 300 m texel of the surrounding city means nothing.
+    float coarse = smoothstep(40.0, 120.0, i.Info.x) * (1.0 - smoothstep(i.Info.x * 0.15, i.Info.x * 0.5, m.PixelSize));
+    [branch]
+    if (coarse > 0.0)
+    {
+        // Parcels of 512 m in one to three strips with warped edges and darker boundaries (RuralCover's layout,
+        // as a brightness and hue ratio around 1 on the imagery; written with the literals already in this shader,
+        // which sits at the ps_3_0 limit of 224 constant registers — RuralCover itself does not fit).
+        float2 qw = i.World.zw + (Noise4(i.World.zw / 300.0).xy - 0.5) * 90.0;
+        float2 cell = floor(qw / 512.0);
+        float2 local = qw / 512.0 - cell;
+        float4 r = Cell4(cell);
+        float k = 1.0 + floor(r.y * 3.0);
+        float u = lerp(local.y, local.x, step(r.x, 0.5)) * k;
+        float4 f = Cell4(cell * 3.0 + floor(u) * 9.0 + 5.0);
+        float2 e = min(local, 1.0 - local) * 512.0;
+        float edgeM = min(min(e.x, e.y), min(frac(u), 1.0 - frac(u)) * 512.0 / k);
+        float3 field = (0.6 + 0.8 * f.x) * (1.0 + (f.z - 0.5) * float3(0.2, 0.0, -0.2));
+        field = lerp(field, 0.6, saturate(1.0 - edgeM / max(m.PixelSize, 3.0)) * 0.6);
+        float fields = dot(bw, step(abs(classes - 3.0), 1.0));   // shrub, grass, crop
+        albedo = lerp(albedo, imagery * field, coarse * fields);
+        float inAirport = 1.0 - smoothstep(-15.0, 15.0, m.AirportMap.y);
+        // AirportGrass's colours and yellowed patches, without its mowing stripes (constant registers).
+        float3 mown = lerp(Palette(5.0), Palette(6.0), saturate(nz.z * 1.4 - 0.5) * 0.7);
+        albedo = lerp(albedo, mown, coarse * inAirport);
+    }
     // Photo detail by land class in two octaves: 3.2 m (relief, AO) within ~400 m, ~40 m (brightness only)
     // from ~100 m to ~3 km, where the 10 m imagery alone would look soft.
     float near = 1.0 - smoothstep(150.0, 450.0, dist);
