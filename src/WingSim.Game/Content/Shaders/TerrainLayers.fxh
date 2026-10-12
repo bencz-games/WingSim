@@ -18,7 +18,7 @@
 #define LAYER_SAMPLER(name) texture name##Texture; sampler name##Sampler = sampler_state { Texture = <name##Texture>; MinFilter = Anisotropic; MagFilter = Linear; MipFilter = Linear; MaxAnisotropy = 4; AddressU = Wrap; AddressV = Wrap; };
 
 LAYER_SAMPLER(Imagery)       // 1024², BC1, sRGB-encoded linear albedo (Sentinel-2 L2A)
-LAYER_SAMPLER(Surface)       // 512² RGBA8: water distance, class × 20, sea, night lights (SurfaceTile.cs)
+LAYER_SAMPLER(Surface)       // 512² RGBA8: water distance, class × 20 + sea, streets, night lights (SurfaceTile.cs)
 LAYER_SAMPLER(DetailGrass)   // packed photo detail (DetailTextures.cs): normal xy, AO, luminance ratio / 2
 LAYER_SAMPLER(DetailSoil)
 LAYER_SAMPLER(Wave)          // 128² half, synthesised on the GPU: slopes of cascade A (rg, 409.6 m) and B (ba, 78.8 m), rotated frames
@@ -107,6 +107,29 @@ WaterSurface EvaluateWater(TerrainMaterialInput m, float2 waves, float time, flo
     // Far away the pattern averages into its coverage (whitecaps brighten the sea seen from altitude).
     w.Foam = sea * lerp(p1.w + swash * 0.3, saturate(swash + caps), near);
     return w;
+}
+
+// Night lamps seen from a distance: one lamp per cell (cellGround metres on the ground) at a random place, carrying
+// its cell's light — the area-mean radiance at the lamp, read at level 0 (zero off the streets, so lamps line the
+// roads; the plain mean where the tile has no streets) times the cell area — shown as its pool of light or in the
+// one pixel that holds it. The mean over many cells is the measured radiance, but concentrated into points bright
+// enough to keep their colour (the eye loses colour below ~0.1 cd/m², PostFinal's Mesopic). Returns radiance in
+// the light channel's units (nW cm⁻² sr⁻¹) times the lamp colour.
+// world: pattern coordinates (Mercator m); secLat: Mercator m per ground m; texelMetres: surface texel (m).
+float3 LampPoints(float2 world, float2 uvSurface, float texelMetres, float secLat, float pixel, float cellGround,
+                  float ledShare, float3 sodium, float3 led, float poolRadius, float poolArea)
+{
+    float cellMerc = cellGround * secLat;
+    float2 cell = floor(world / cellMerc);
+    float4 h = Cell4(cell + cellGround);   // a different lamp layout per cell size
+    float2 lamp = (cell + 0.25 + 0.5 * h.xy) * cellMerc;
+    float4 at = tex2Dgrad(SurfaceSampler, uvSurface + (lamp - world) / (secLat * 512.0 * texelMetres), float2(0.0, 0.0), float2(0.0, 0.0));
+    float code = at.b * 255.0;
+    float lampMean = (exp2(at.a * 10.625) - 1.0) * (code > 254.5 ? 1.0 : saturate(0.5 - (code - 128.0) / 16.0));
+    float offset = length(lamp - world) / secLat;
+    float radius = max(0.5 * pixel, poolRadius);
+    float inside = saturate(0.5 + (radius - offset) / (0.5 * radius));
+    return lampMean * cellGround * cellGround / max(pixel * pixel, poolArea) * inside * (h.z < ledShare ? led : sodium);
 }
 
 // All water, near and far, through one function (two paths left a seam where they met): sun glint with the

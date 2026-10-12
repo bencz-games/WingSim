@@ -46,6 +46,9 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
     /// <summary>Luminance of the ground per unit of VIIRS day/night-band radiance, cd m⁻² per nW cm⁻² sr⁻¹ (<see cref="NightLightField.LuminancePerRadiance"/>).</summary>
     public const double NightLightLuminance = NightLightField.LuminancePerRadiance;
 
+    /// <summary>Spacing of the night lamp points seen from a distance, m (one street lamp every ~25 m).</summary>
+    public const float LampCellMetres = 25f;
+
     private readonly GraphicsDevice _device;
     private readonly string _dataDirectory;
     private readonly bool _dxt;
@@ -464,6 +467,15 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         // 1–3 pixels (pixel/texel 0.3–1). Rec.709 luminance; grass dryness offset.
         p[b + 6] = new Vector4(6f, 20f, 0.3f, 8f / TerrainLayers.ImagerySize);
         p[b + 7] = new Vector4(0.2126f, 0.7152f, 0.0722f, 1.2f);
+        // Night lamps (TerrainLayeredPS.fxh): high-pressure sodium ~2000 K (xy 0.52, 0.42) and 4000 K LED (xy 0.380,
+        // 0.377), unit luminance in linear Rec.709; one lamp per 25 m cell (larger cells for larger pixels) carrying
+        // the cell's light; lamp points from 2–5 m pixels on, the area mean beyond 150–300 m pixels.
+        p[b + 20] = new Vector4(2.40f, 0.68f, 0.02f, LampCellMetres);
+        p[b + 21] = new Vector4(1.414f, 0.924f, 0.533f, LampCellMetres * LampCellMetres);
+        p[b + 22] = new Vector4(2f, 5f, 150f, 300f);
+        // LED share by district = saturate(noise · 2 − 0.8) (about a third LED, two thirds sodium: São Paulo's mix in
+        // the composite's years), and the lamp pool: 6 m radius, π·6² m².
+        p[b + 23] = new Vector4(2f, 0.8f, 6f, MathF.PI * 36f);
         // Land classes: roughness, detail kind (0 grass, 1 soil, 2 canopy, 3 none), detail strength, macro variation.
         for (int c = 0; c < LandClasses.Count; c++)
             p[b + 8 + c] = ClassMaterial((LandClass)c);
