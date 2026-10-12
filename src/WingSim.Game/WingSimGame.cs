@@ -556,6 +556,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             }
             // View shadow cascades only while buildings can cast into them (their clears and draws cost GPU time).
             _frame.Lighting.ViewCascades = _gameWorld.City?.CastsShadows ?? false;
+            UpdateSkyglow(_render);
             _frame.Render(_render, this, dt, output);
             if (menuVisible)
                 _backdrop.Process(_offscreen);

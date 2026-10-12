@@ -15,6 +15,7 @@ public sealed class SkyRenderer
     private readonly FullScreenTriangle _triangle;
     private readonly SceneUniforms _uniforms;
     private readonly EffectParameter? _topLeft, _topRight, _bottomLeft, _bottomRight, _disc, _radius, _pixelAngle;
+    private readonly EffectParameter? _glowColor, _glowLow, _glowHigh, _glowLobe;
 
     public SkyRenderer(GraphicsDevice device, Effect skyEffect, FullScreenTriangle triangle)
     {
@@ -30,6 +31,10 @@ public sealed class SkyRenderer
         _disc = p["SunDiscRadiance"];
         _radius = p["SunAngularRadius"];
         _pixelAngle = p["PixelAngle"];
+        _glowColor = p["SkyglowColor"];
+        _glowLow = p["SkyglowLow"];
+        _glowHigh = p["SkyglowHigh"];
+        _glowLobe = p["SkyglowLobe"];
     }
 
     public void Draw(RenderContext ctx)
@@ -47,6 +52,10 @@ public sealed class SkyRenderer
         _disc?.SetValue(ctx.SunDiscRadiance);
         _radius?.SetValue(ctx.SunAngularRadius);
         _pixelAngle?.SetValue(ctx.PixelAngle);
+        _glowColor?.SetValue(ctx.SkyglowColor);
+        _glowLow?.SetValue(ctx.SkyglowLow);
+        _glowHigh?.SetValue(ctx.SkyglowHigh);
+        _glowLobe?.SetValue(ctx.SkyglowLobe);
         _uniforms.Apply(ctx);
 
         _device.BlendState = BlendState.Opaque;

@@ -88,6 +88,20 @@ public sealed class RenderContext
     /// <summary>Radiance of the ground seen from above (cd/m² · PreExposure).</summary>
     public Vector3 GroundAmbient { get; set; }
 
+    /// <summary>
+    /// City skyglow for the sky shader (<see cref="SkyglowModel"/>): colour × lights-on × PreExposure per unit of
+    /// the profile, the azimuth-mean luminance profile at <see cref="SkyglowModel.ElevationsDeg"/> (x..w of Low,
+    /// then High), and the lobe (xyz: horizontal render-space unit vector to the brightest horizon, w: gain).
+    /// Zero colour = none.
+    /// </summary>
+    public Vector3 SkyglowColor { get; set; }
+
+    public Vector4 SkyglowLow { get; set; }
+
+    public Vector4 SkyglowHigh { get; set; }
+
+    public Vector4 SkyglowLobe { get; set; }
+
     /// <summary>Airglow + unresolved starlight background (cd/m² · PreExposure).</summary>
     public Vector3 NightSkyRadiance { get; set; }
 

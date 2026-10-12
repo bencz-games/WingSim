@@ -12,6 +12,28 @@ float3 SunDiscRadiance;   // mean disc luminance E·T/Ω, cd/m² * PreExposure
 float SunAngularRadius;   // rad (0.2666° at 1 au)
 float PixelAngle;         // rad per pixel, for a one-pixel soft edge
 
+// City skyglow (SkyglowModel): luminance profile at 0.5, 3, 8, 15 | 30, 50, 70, 90° elevation, times a colour,
+// with a first azimuthal harmonic towards the brightest part of the horizon (fading to none at the zenith).
+float3 SkyglowColor;      // colour × lights on × PreExposure (0 = none)
+float4 SkyglowLow;
+float4 SkyglowHigh;
+float4 SkyglowLobe;       // xyz: horizontal unit vector (render space), w: gain at 8°
+
+float3 Skyglow(float3 d)
+{
+    float el = max(degrees(asin(clamp(d.y, -1.0, 1.0))), 0.5);
+    float v = lerp(SkyglowLow.x, SkyglowLow.y, saturate((el - 0.5) / 2.5));
+    v = el > 3.0 ? lerp(SkyglowLow.y, SkyglowLow.z, saturate((el - 3.0) / 5.0)) : v;
+    v = el > 8.0 ? lerp(SkyglowLow.z, SkyglowLow.w, saturate((el - 8.0) / 7.0)) : v;
+    v = el > 15.0 ? lerp(SkyglowLow.w, SkyglowHigh.x, saturate((el - 15.0) / 15.0)) : v;
+    v = el > 30.0 ? lerp(SkyglowHigh.x, SkyglowHigh.y, saturate((el - 30.0) / 20.0)) : v;
+    v = el > 50.0 ? lerp(SkyglowHigh.y, SkyglowHigh.z, saturate((el - 50.0) / 20.0)) : v;
+    v = el > 70.0 ? lerp(SkyglowHigh.z, SkyglowHigh.w, saturate((el - 70.0) / 20.0)) : v;
+    float2 h = d.xz / max(length(d.xz), 1e-4);
+    float lobe = SkyglowLobe.w * dot(h, SkyglowLobe.xz) * saturate((1.0 - sin(radians(el))) / 0.861);
+    return SkyglowColor * (v * max(1.0 + lobe, 0.0));
+}
+
 struct VSIn
 {
     float4 Position : POSITION0;  // clip-space xy of a full-screen triangle
@@ -58,7 +80,7 @@ float3 SunDisc(float3 d)
 PSOut PS_Sky(VSOut i)
 {
     float3 d = normalize(i.Ray);
-    float3 color = SkySample(d) + SunDisc(d);
+    float3 color = SkySample(d) + SunDisc(d) + Skyglow(d);
 
     PSOut o;
     // fp16 tops out at 65504: keep the disc representable even with a large pre-exposure.

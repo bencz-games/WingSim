@@ -79,6 +79,7 @@ frente cuida de cada lacuna.
 | Exposição: incidente pela região vista, não pelo ponto da câmera | ✅ | RQ: dentro de Cu 12,9 → 15,1 EV, mar sob Cu 13,2 → 14,9, nublado 13,1 → 13,6, pista ao sol igual (`--check-exposure`); à noite pelo nível do que está aceso: Paulista −0,7 → +1,0–1,6, Copacabana −5,5 → +1,2–1,7; placas e janelas mantêm a cor no tonemap. Falta: adaptação local (operador espacial), convergência da adaptação ao escuro nas capturas (τ 4 s) |
 | Presets de qualidade e 60 fps | 🟡 | RQ: Low/Medium/High/Ultra no menu; High ≈ 14 ms na pista (GTX 1050 Ti), margem pequena |
 | Verniz da pintura, bloom e ofuscamento, mar de nuvens em FL350 | 🔴 → ▶ | RQ |
+| Brilho do céu sobre as cidades (skyglow) e nuvens iluminadas por baixo | ✅ | RQ: espalhamento simples do campo de luzes noturnas da W2 (Garstang/Falchi); São Paulo ≈ 10 mcd/m² no zênite, domo mais claro no horizonte e na direção da cidade; a luz da cidade entra na radiância do chão vista por nuvens, névoa e a barriga do avião (`rq-skyglow.png`). Falta: espalhamento múltiplo, emissão quase horizontal, o brilho na névoa diante do terreno |
 
 ## 5. Mundo
 
