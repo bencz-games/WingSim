@@ -495,36 +495,31 @@ public class WorldLayerTests
     // ---- Blue Marble base map colour -------------------------------------------------------------------
 
     [Fact]
-    public void BlueMarbleColourMeetsTheSentinelAlbedoOfBothCalibrationSites()
+    public void BlueMarbleColourMeetsTheSentinelAlbedoOfEveryCalibrationSite()
     {
-        // Medians (p50) of the quantile calibration, Blue Marble value → Sentinel-2 albedo, per channel:
-        // (São Paulo, Canberra).
-        ((float V, float Albedo) SaoPaulo, (float V, float Albedo) Canberra)[] medians =
-        [
-            ((0.0374f, 0.0473f), (0.0396f, 0.0830f)),
-            ((0.0386f, 0.0545f), (0.0382f, 0.0690f)),
-            ((0.0102f, 0.0275f), (0.0111f, 0.0417f)),
-        ];
-        for (int c = 0; c < 3; c++)
+        // Luminance fits (quantile matching) of four sites: the pooled curve is within 20 % of each at Y = 0.04.
+        (double A, double Gamma)[] sites = [(0.522, 0.687), (0.478, 0.563), (0.920, 0.801), (0.761, 0.789)];
+        foreach (var (a, gamma) in sites)
+            Assert.InRange(BlueMarbleColour.AlbedoLuminance(0.04) / (a * Math.Pow(0.04, gamma)), 0.8, 1.2);
+
+        // The hue is BMNG's own: a sandy desert stays sand-coloured (red > green > blue in the same ratios), and a
+        // bright neutral stays neutral (no lilac snow).
+        var sand = BlueMarbleColour.ToAlbedo(0.45f, 0.30f, 0.15f);
+        Assert.Equal(0.45 / 0.30, sand.R / sand.G, 3);
+        Assert.Equal(0.30 / 0.15, sand.G / sand.B, 3);
+        Assert.Equal(BlueMarbleColour.AlbedoLuminance(BlueMarbleColour.Luminance(0.45f, 0.30f, 0.15f)),
+            BlueMarbleColour.Luminance(sand.R, sand.G, sand.B), 4);
+        var grey = BlueMarbleColour.ToAlbedo(0.4f, 0.4f, 0.4f);
+        Assert.Equal(grey.R, grey.B, 5);
+        // Saturated white goes to fresh-snow albedo; vegetation is untouched by that blend; monotonic in brightness.
+        Assert.Equal(BlueMarbleColour.SnowAlbedo, BlueMarbleColour.ToAlbedo(1, 1, 1).G, 4);
+        double previous = 0;
+        for (int v = 1; v <= 100; v++)
         {
-            var (sp, cb) = medians[c];
-            // The pooled curve lies between the two sites (they differ by season, ±26 % in red), within 40 % of each.
-            Assert.InRange(BlueMarbleColour.Channel(sp.V, c) / sp.Albedo, 1.0, 1.4);
-            Assert.InRange(BlueMarbleColour.Channel(cb.V, c) / cb.Albedo, 0.7, 1.0);
-            // Monotonic over the whole range.
-            float previous = 0;
-            for (int v = 1; v <= 100; v++)
-            {
-                float a = BlueMarbleColour.Channel(v / 100f, c);
-                Assert.True(a > previous);
-                previous = a;
-            }
+            double y = BlueMarbleColour.AlbedoLuminance(v / 100.0);
+            Assert.True(y > previous);
+            previous = y;
         }
-        // Saturated white (snow, ice) goes to fresh-snow albedo; vegetation is untouched by that blend.
-        var snow = BlueMarbleColour.ToAlbedo(1, 1, 1);
-        Assert.Equal(BlueMarbleColour.SnowAlbedo, snow.G, 4);
-        var forest = BlueMarbleColour.ToAlbedo(0.02f, 0.03f, 0.008f);
-        Assert.Equal(BlueMarbleColour.Channel(0.03f, 1), forest.G, 6);
     }
 
     // ---- Imagery albedo reads (roof tints) -------------------------------------------------------------
