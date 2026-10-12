@@ -9,10 +9,12 @@ namespace WingSim.Game;
 public sealed partial class WingSimGame
 {
     /// <summary>
-    /// Colour of city light in linear Rec.709 at unit luminance: a mix of high-pressure sodium and 3000–4000 K
-    /// LED street lighting, as a 3000 K source (Falchi et al. 2016 give 2700–3500 K for South American cities).
+    /// Colour of city light in linear Rec.709 at unit luminance: the terrain's lamp mix (W2, TerrainLayeredPS.fxh),
+    /// two thirds high-pressure sodium (2.40, 0.68, 0.02) and one third 4000 K LED (1.414, 0.924, 0.533), xy ≈
+    /// (0.47, 0.40), on the Planckian locus near 2400 K. (It was (1.34, 0.94, 0.56), documented as 3000 K but a 4200 K
+    /// white, which made the skyglow and the city-lit cloud bases olive-grey next to the sodium-orange ground.)
     /// </summary>
-    private static readonly Vector3 CityLightColour = new(1.34f, 0.94f, 0.56f);
+    private static readonly Vector3 CityLightColour = new(2.071f, 0.761f, 0.191f);
 
     private readonly SkyglowModel _skyglow = new(NightLightField.GridSize * NightLightField.GridSize);
 
