@@ -446,6 +446,46 @@ public class AirportDataTests
     }
 
     [Fact]
+    public void PavementStepsAreClosedBySkirts()
+    {
+        // Pieces are stacked in 4 mm layers (a runway ≈ 6 cm above its shoulder) and the terrain is not drawn under
+        // the pavement, so an open step showed the far background as a dark-blue line along the runway edges. Every
+        // boundary edge of every drawn piece now has a skirt reaching SkirtDepth below the flattened terrain.
+        var layout = SyntheticOsmLayout();
+        var (vertices, _) = WingSim.Engine.Graphics.Airport.PavementMesh.Build(layout, out _);
+        var points = new HashSet<(long, long, long)>(vertices.Select(v => Key(v.Position.X, v.Position.Y, v.Position.Z)));
+        var s = layout.Surface;
+        int checkedEdges = 0;
+        foreach (var piece in s.Pieces.Where(p => p.Visible && p.IndexCount > 0))
+        {
+            var use = new Dictionary<(int, int), int>();
+            for (int i = piece.FirstIndex; i < piece.FirstIndex + piece.IndexCount; i += 3)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = s.Indices[i + k], b = s.Indices[i + (k + 1) % 3];
+                    var key = a < b ? (a, b) : (b, a);
+                    use[key] = use.GetValueOrDefault(key) + 1;
+                }
+            }
+            double lift = WingSim.Engine.Graphics.Airport.PavementMesh.BaseLift + WingSim.Engine.Graphics.Airport.PavementMesh.LayerLift * piece.Layer;
+            foreach (var ((a, b), n) in use.Where(u => u.Value == 1))
+            {
+                foreach (int vi in new[] { a, b })
+                {
+                    var p = s.Vertices[vi].Position;
+                    double ground = layout.HeightOffset(p) - layout.Curvature.Drop(p.East, p.North);
+                    Assert.Contains(Key((float)p.East, (float)(ground - WingSim.Engine.Graphics.Airport.PavementMesh.SkirtDepth), (float)-p.North), points);
+                }
+                checkedEdges++;
+            }
+        }
+        Assert.True(checkedEdges > 10);
+
+        static (long, long, long) Key(float x, double y, float z) => ((long)Math.Round(x * 100), (long)Math.Round(y * 100), (long)Math.Round(z * 100));
+    }
+
+    [Fact]
     public void GroundMapOutlineIgnoresTheSeamsBetweenPieces()
     {
         // The runway/shoulder seam and a strip lying on an apron are inside the pavement: the terrain must be dropped
