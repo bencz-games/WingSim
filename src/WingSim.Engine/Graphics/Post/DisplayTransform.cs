@@ -62,7 +62,11 @@ public static class DisplayTransform
     /// inside the display gamut) and RGB ratios are kept, which keeps hue through the whole range, like
     /// the luminance/ratio approach of Frostbite (Fry 2017, "HDR color grading and display in Frostbite");
     /// highlights then desaturate along <see cref="PhotographicLook.PathToWhite"/>. Tone scale:
-    /// g = 0.18^(1−a)·x^a (contrast a about middle grey), y = g / (1 + g^p)^(1/p).
+    /// g = 0.18^(1−a)·x^a (contrast a about middle grey), y = g / (1 + g^p)^(1/p). The desaturation follows
+    /// how far the shoulder compresses the luminance, not the largest channel: a saturated emitter (a red
+    /// Annex 14 sign, a 2 700 K window) at +4–5 EV has its dominant channel deep in the shoulder while its
+    /// luminance is two stops lower, and it used to go pinkish or cream white; a neutral highlight (Y = max)
+    /// goes white as before.
     /// </summary>
     public static Rgb Photographic(Rgb c, PhotographicLook look)
     {
@@ -73,7 +77,10 @@ public static class DisplayTransform
             return default;
         double g = Math.Pow(MiddleGrey, 1 - look.Contrast) * Math.Pow(n, look.Contrast);
         double y = g / Math.Pow(1 + Math.Pow(g, look.Shoulder), 1 / look.Shoulder);
-        double k = Math.Pow(Math.Clamp(1 - y / g, 0, 1), look.PathToWhite);
+        double yc = Math.Max(c.Luminance, 1e-12);
+        double gy = Math.Pow(MiddleGrey, 1 - look.Contrast) * Math.Pow(yc, look.Contrast);
+        double ty = gy / Math.Pow(1 + Math.Pow(gy, look.Shoulder), 1 / look.Shoulder);
+        double k = Math.Pow(Math.Clamp(1 - ty / gy, 0, 1), look.PathToWhite);
         double r = c.R / n, gr = c.G / n, b = c.B / n;
         return new Rgb(y * (r + (1 - r) * k), y * (gr + (1 - gr) * k), y * (b + (1 - b) * k));
     }

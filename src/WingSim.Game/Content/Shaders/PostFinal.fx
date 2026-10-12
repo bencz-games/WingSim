@@ -112,7 +112,15 @@ float3 PbrNeutral(float3 c)
 
 // Photographic tone scale (DisplayTransform.Photographic): chroma gain about the luminance axis limited to
 // the gamut, then g = 0.18^(1−a) x^a on the largest channel, y = g / (1 + g^p)^(1/p), RGB ratios kept
-// (hue preserved), highlights desaturated by (1 − y/g)^q where the shoulder compresses.
+// (hue preserved), highlights desaturated by (1 − y/g)^q where the shoulder compresses the luminance (not the
+// largest channel: a red taxiway sign or an amber window at +4–5 EV has its red channel on the shoulder while
+// its luminance is two stops lower, and went pinkish white).
+float ToneScale(float x, float a, float p)
+{
+    float g = exp2((1.0 - a) * log2(0.18) + a * log2(x));
+    return g / exp2(log2(1.0 + exp2(p * log2(g))) / p) / g;   // compressed / uncompressed
+}
+
 float3 Photographic(float3 c)
 {
     c = max(c, 0.0);
@@ -127,7 +135,8 @@ float3 Photographic(float3 c)
     float p = LookParams.y;
     float g = exp2((1.0 - a) * log2(0.18) + a * log2(n));
     float t = g / exp2(log2(1.0 + exp2(p * log2(g))) / p);
-    float k = exp2(LookParams.z * log2(max(1.0 - t / g, 1.0e-6)));
+    float yc = max(dot(c, float3(0.2126, 0.7152, 0.0722)), 1.0e-6);
+    float k = exp2(LookParams.z * log2(max(1.0 - ToneScale(yc, a, p), 1.0e-6)));
     float3 r = c / n;
     return t * (r + (1.0 - r) * k);
 }

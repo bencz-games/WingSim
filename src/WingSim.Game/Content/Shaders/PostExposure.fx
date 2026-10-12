@@ -46,6 +46,18 @@ float MeterRadius;         // m, radius of the disc the incident reading average
 static const float NightHighlightStops = 4.0;
 static const float NightHighlightSlope = 0.5;
 
+// Night: the lit part of the scene sets the adaptation. A night city or apron is a few lit surfaces (windows,
+// walls under street lights, floodlit concrete) in a field of near-black sky, sea and roofs; the plain
+// log-average of the whole frame sits stops below every lit surface and blew them out to white (Paulista from
+// 1300 ft metered EV −0.7 against about +2 for a camera: f/2, 1/30 s, ISO 3200), the more so the more of the
+// frame is dark (Copacabana from the sea, −5.5). The second reading is the log-average weighted by luminance,
+// capped at 32 cd/m² so that lamps and their glare do not count more than a lit window: the level of the light
+// the eye is actually looking at. That level is shown at mid grey (NightLitStops) before PostFinal's night
+// compensation darkens it (walls under street lights dark grey, windows bright, as in a night photograph). It replaces the reflected reading only when it is higher, and only at night (adapted
+// EV100 below 4, full below 0), so daylight metering is unchanged.
+static const float NightLitStops = 0.0;
+static const float NightLitCapLog2 = 5.0;   // 32 cd/m²: above lit windows (25) and walls; lamps count as no more
+
 // rg = (Σ w·log2 L, Σ w) in absolute cd/m².
 float4 PS_LogLuminance(PostVSOut i) : COLOR0
 {
@@ -65,7 +77,12 @@ float4 PS_LogLuminance(PostVSOut i) : COLOR0
     // floodlit apron (≈ 3 cd/m²) four stops down and blew the apron out. An all-dark scene keeps its mean.
     w *= lerp(0.1, 1.0, saturate((logL + 10.0) / 4.0));
     logL = logL > knee ? knee + (logL - knee) * NightHighlightSlope : logL;
-    return float4(w * logL, w, 0.0, 1.0);
+    // Luminance weight, capped at NightLitCap and relative to it (in [0, 1], half-float friendly); from the
+    // uncompressed luminance, so the reading does not depend on the adaptation (a feedback through the knee
+    // made it oscillate).
+    float raw = log2(max(L, 1e-6));
+    float lit = w * exp2(min(raw, NightLitCapLog2) - NightLitCapLog2);
+    return float4(w * logL, w, lit * min(raw, NightLitCapLog2), lit);
 }
 
 // Average of a 4×4 texel block (four bilinear taps on 2×2 corners).
@@ -110,6 +127,9 @@ float4 PS_Adapt(PostVSOut i) : COLOR0
     // Reflected reading: EV100 = log2(L_avg · S / K) = log2(L_avg) + log2(100 / 12.5). (Dim scenes are kept
     // dim afterwards, by PostFinal's ExposureCompensation.)
     float reflected = meanLog2 + 3.0;
+    float previousEv = tex2Dlod(PreviousSampler, float4(0.5, 0.5, 0, 0)).r;
+    float litEv = s.a > 1e-6 ? s.b / s.a + 3.0 - NightLitStops : reflected;
+    reflected = lerp(reflected, max(reflected, litEv), saturate(1.0 - previousEv / 4.0));
     // Incident reading (ISO 2720 flat receptor, C = 250): EV100 = log2(E · 100 / C). Night (EV < 4) keeps
     // the reflected reading: lamps and the Purkinje regime are handled there.
     float illuminance = (DirectIlluminance + DiffuseIlluminance) * SceneCloudTransmission();
