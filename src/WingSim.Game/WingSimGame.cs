@@ -302,6 +302,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         if (_mode != Mode.Loading)
         {
             var camera = ActiveCamera;
+            if (camera is CockpitCamera cockpit)
+                cockpit.Buffet = CockpitBuffet();
             camera.Update(_pose, dt);
             if (_mode == Mode.Setup)
                 FrameMenuCamera();
@@ -323,7 +325,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         }
         if (_aircraft is null)
             return;
-        _flightInput!.Update(f, _paused ? 0 : dt);
+        _flightInput!.PitchMode = _settings.Controls.KeyboardPitch;
+        _flightInput.AutoTrim = _settings.Controls.KeyboardAutoTrim;
+        _flightInput.Update(f, _paused ? 0 : dt);
         if (f.Pressed(InputAction.Pause)) _paused = !_paused;
         if (f.Pressed(InputAction.DebugOverlay)) _showHud = !_showHud;
         if (f.Pressed(InputAction.NextCamera))
@@ -1009,5 +1013,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         using var stream = File.Create(full);
         texture.SaveAsPng(stream, w, h);
         Console.WriteLine($"Screenshot saved: {full}");
+    }
+
+    /// <summary>Buffet felt in the cockpit: the strongest of the wing's separated-flow buffet and the speedbrake wake.</summary>
+    private float CockpitBuffet()
+    {
+        if (_aircraft is null || _mode != Mode.Flying)
+            return 0;
+        var bus = _aircraft.Instance.Variables;
+        double b = 0;
+        if (bus.TryResolve("aero.wing.buffet", out var wing)) b = Math.Max(b, bus[wing]);
+        if (bus.TryResolve("aero.speedbrake.buffet", out var sb)) b = Math.Max(b, bus[sb]);
+        return (float)Math.Clamp(b, 0, 1);
     }
 }

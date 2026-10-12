@@ -226,7 +226,8 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
             text.Concat("Runway ", runway.Designator, "  ·  ", text.Number(input.RunwayAvailable, "#,0", "m available")),
             text.Concat("  ·  PA ", text.Number(input.PressureAltitudeFt, "#,0", "ft"), "  ·  ", text.Number(input.OatC, "0", "°C")),
             text.Concat("  ·  wind ", text.Number(input.HeadwindKt, "+0;-0;0", "kt"), input.HeadwindKt < 0 ? " (tail)" : ""),
-            input.Rwycc < 6 ? text.Concat("  ·  RWYCC ", text.Number(input.Rwycc, "0")) : default), UiTheme.Small, UiTheme.TextSecondary);
+            text.Concat(Math.Abs(input.SlopePercent) >= 0.05 ? text.Concat("  ·  slope ", text.Number(input.SlopePercent, "+0.0;-0.0", "%")) : default,
+                input.Rwycc < 6 ? text.Concat("  ·  RWYCC ", text.Number(input.Rwycc, "0")) : default)), UiTheme.Small, UiTheme.TextSecondary);
         y += 28;
 
         // Flap setting: Auto (the calculator's choice) or one of the package's take-off settings.

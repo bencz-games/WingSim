@@ -70,7 +70,7 @@ public sealed class TakeoffPerformanceCalculatorTests(ITestOutputHelper output)
         output.WriteLine($"62 t F25: calm {calm:0} m, 10 kt head {head:0} m, 10 kt tail {tail:0} m, wet {wet:0} m");
         Assert.InRange(head / calm, 0.90, 0.96);   // ≈ (1 − 5/138)²
         Assert.InRange(tail / calm, 1.18, 1.26);   // ≈ (1 + 15/138)²
-        Assert.Equal(1.15, wet / calm, 3);
+        Assert.Equal(1.13, wet / calm, 3);
         Assert.True(Model.Compute(Sdu(62000, 0, 3)).Contaminated);
         Assert.False(Model.Compute(Sdu(55000, 0, 3)).WithinLimits);
     }

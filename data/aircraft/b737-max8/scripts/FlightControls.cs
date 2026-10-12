@@ -46,6 +46,14 @@ public sealed class FlightControls : AircraftScript
     // 9.20), so a constant pull backs the airplane off the stall instead of driving it through.
     private const double FeelK0 = 0.3, FeelQRef = 3650, FeelEfsFactor = 2.0, FeelEfsTime = 0.3;
 
+    // Column dynamics: column + cable + feel-unit mass against the feel (centring) spring and the feel-unit damper.
+    // A released column returns to neutral in ≈ 0.5–0.7 s, not in one step [est: ωn ≈ 8 rad/s, ζ ≈ 0.8].
+    private const double ColumnOmega = 8.0, ColumnDamping = 0.8;
+
+    // Pitch-trim equivalence for the input aids: elevator degrees that one degree of stabilizer replaces
+    // (1/τ, τ ≈ 0.5 for a 30 % chord elevator [est, thin-airfoil τ ≈ 0.66 less viscous losses]).
+    private const double ElevatorPerStabDeg = 2.0;
+
     // Rudder pressure limiter (blow-down ∝ 1/q above these speeds) and yaw damper.
     private const double RudderFullAuthorityKtFlapsUp = 120, RudderFullAuthorityKtFlapsDown = 170;
     private const double RudderMinTravel = 4;
@@ -67,8 +75,11 @@ public sealed class FlightControls : AircraftScript
     private VarRef _ias, _yawRate, _yawDamperOn, _onGround;
     private VarRef _qbar, _columnFeel, _shaker, _column;
     private double _efs = 1;
+    private double _columnVel;
+    private VarRef _trimForce;
     private VarRef _flapL, _flapR, _slatL, _slatR, _kruegerL, _kruegerR;
     private VarRef _throttle1, _throttle2, _reverser1, _reverser2, _wowR, _wheelL, _wheelR;
+    private VarRef _speedbrakeDeg, _speedbrakeBuffet;
     private bool _autoDeployed;
     private readonly VarRef[] _spoilerL = new VarRef[6];
     private readonly VarRef[] _spoilerR = new VarRef[6];
@@ -94,11 +105,16 @@ public sealed class FlightControls : AircraftScript
         _throttle2 = Context.GetVar("controls.throttle.2");
         _reverser1 = Context.GetVar("controls.reverser.1");
         _reverser2 = Context.GetVar("controls.reverser.2");
+        _speedbrakeDeg = Context.DefineVar("surfaces.speedbrake.deg", "deg", 0, "Flight spoiler deflection from the speedbrake (panel 2/11), deg");
+        _speedbrakeBuffet = Context.DefineVar("aero.speedbrake.buffet", "ratio", 0,
+            "Airframe buffet from the spoiler wake, 0..1 (FCOM: 'buffet with speedbrakes extended'; cueing, camera, sound)");
         _yawDamperOn = Context.DefineVar("controls.yaw_damper", "bool", 1, "Yaw damper engaged");
         _qbar = Context.GetVar("airdata.qbar_pa");
         _columnFeel = Context.GetVar("controls.column_feel");
         _shaker = Context.DefineVar("warnings.stall", "bool", 0, "Stick shaker active");
         _column = Context.DefineVar("controls.column.pos", "ratio", 0, "Column position after the feel system, -1 forward .. +1 aft");
+        _trimForce = Context.DefineVar("controls.trim_force_per_unit", "ratio", 0,
+            "Column force (controls.pitch units) one unit of stabilizer trim replaces at the current feel (input aids)");
 
         _ailL = Context.DefineVar("surfaces.aileron.L.deg", "deg");
         _ailR = Context.DefineVar("surfaces.aileron.R.deg", "deg");
@@ -127,7 +143,18 @@ public sealed class FlightControls : AircraftScript
             double efsTarget = _shaker.AsBool ? FeelEfsFactor : 1;
             _efs += (efsTarget - _efs) * Math.Min(1, dt / FeelEfsTime);
             double gradient = (FeelK0 + (1 - FeelK0) * Math.Max(0, _qbar.Value) / FeelQRef) * _efs;
-            pitch = Math.Clamp(pitch / Math.Max(gradient, FeelK0), -1, 1);
+            double target = Math.Clamp(pitch / Math.Max(gradient, FeelK0), -1, 1);
+            // Column mass-spring-damper towards the position the pilot's force holds (semi-implicit Euler).
+            double accel = ColumnOmega * ColumnOmega * (target - _column.Value) - 2 * ColumnDamping * ColumnOmega * _columnVel;
+            _columnVel += accel * dt;
+            pitch = Math.Clamp(_column.Value + _columnVel * dt, -1, 1);
+            // Force one trim unit replaces: stabilizer degrees per unit → equivalent elevator → column → force.
+            double elevatorPerColumn = _column.Value >= 0 ? ElevatorUp : ElevatorDown;
+            _trimForce.Value = StabDegPerUnit * ElevatorPerStabDeg / elevatorPerColumn * Math.Max(gradient, FeelK0);
+        }
+        else
+        {
+            _columnVel = 0;
         }
         _column.Value = pitch;
         double roll = Math.Clamp(_roll.Value, -1, 1);
@@ -185,6 +212,11 @@ public sealed class FlightControls : AircraftScript
             Drive(_spoilerL[i], Math.Min(left, max), SpoilerRate, dt);
             Drive(_spoilerR[i], Math.Min(right, max), SpoilerRate, dt);
         }
+        // Speedbrake deflection (panel 2, both sides minus the roll part) and the buffet of the spoiler wake on the tail:
+        // grows with deflection and dynamic pressure [est: light at FLIGHT DETENT, moderate with UP at 300 kt].
+        double sb = Math.Min(_spoilerL[1].Value, _spoilerR[1].Value);
+        _speedbrakeDeg.Value = sb;
+        _speedbrakeBuffet.Value = onGround ? 0 : Math.Clamp(sb / 38.0 * Math.Max(0, _qbar.Value) / 25000.0, 0, 1);
 
         // Flaps: the actuators run at a different angular speed in each segment.
         int detent = (int)Math.Clamp(Math.Round(_flapLever.Value), 0, FlapDetents.Length - 1);

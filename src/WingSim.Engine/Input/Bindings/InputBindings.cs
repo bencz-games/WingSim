@@ -59,6 +59,7 @@ public sealed class InputBindings
 
         K(InputAction.PitchDown, Key(Keys.Up));
         K(InputAction.PitchUp, Key(Keys.Down));
+        K(InputAction.PitchCentre, Key(Keys.Delete), Key(Keys.NumPad5));
         K(InputAction.RollLeft, Key(Keys.Left));
         K(InputAction.RollRight, Key(Keys.Right));
         K(InputAction.YawLeft, Key(Keys.Z));

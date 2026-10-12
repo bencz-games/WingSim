@@ -9,6 +9,7 @@ public enum InputAction
     // Flight controls (held).
     PitchDown,
     PitchUp,
+    PitchCentre,
     RollLeft,
     RollRight,
     YawLeft,
@@ -98,6 +99,7 @@ public static class InputActions
     {
         InputAction.PitchDown => "Pitch down (nose down)",
         InputAction.PitchUp => "Pitch up (nose up)",
+        InputAction.PitchCentre => "Centre the column (keyboard hold mode)",
         InputAction.RollLeft => "Roll left",
         InputAction.RollRight => "Roll right",
         InputAction.YawLeft => "Rudder left",
@@ -114,8 +116,8 @@ public static class InputActions
         InputAction.FlapsExtendStep => "Flaps extend one detent",
         InputAction.FlapsFull => "Flaps full",
         InputAction.GearToggle => "Landing gear up/down",
-        InputAction.Speedbrake => "Speedbrake cycle",
-        InputAction.SpeedbrakeArm => "Speedbrake ARM (auto ground spoilers)",
+        InputAction.Speedbrake => "Speedbrake lever: one detent out (DOWN → ARMED → FLT DET → UP)",
+        InputAction.SpeedbrakeArm => "Speedbrake lever: one detent in (UP → FLT DET → ARMED → DOWN)",
         InputAction.Brakes => "Wheel brakes (hold)",
         InputAction.ParkingBrake => "Parking brake",
         InputAction.TrimNoseDown => "Pitch trim nose down",

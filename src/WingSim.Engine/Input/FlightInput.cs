@@ -4,6 +4,16 @@ using WingSim.Simulation;
 
 namespace WingSim.Engine.Input;
 
+/// <summary>How the pitch keys drive the column.</summary>
+public enum KeyboardPitchMode
+{
+    /// <summary>A real yoke: the column force builds while a key is held and the column springs back when released.</summary>
+    Spring,
+
+    /// <summary>The column stays where the keys leave it; the centre key (Delete) returns it to neutral.</summary>
+    Hold,
+}
+
 /// <summary>
 /// Maps the bound keys, buttons and joystick axes (<see cref="InputFrame"/>, user-editable in Settings →
 /// Controls) to the standard cockpit control variables. Keyboard axes ramp and self-centre like a
@@ -25,6 +35,7 @@ public sealed class FlightInput
     private readonly VarHandle _nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing;
     private readonly VarHandle[] _allLights;
     private double _kPitch, _kRoll, _kYaw, _kTiller;
+    private VarHandle _trimForce;
     private bool _throttleAxisActive;
 
     public FlightInput(VariableBus bus, CockpitLayout cockpit)
@@ -46,6 +57,7 @@ public sealed class FlightInput
         _brakeR = Optional(bus, "controls.brakes.right");
         _parking = Optional(bus, "controls.parking_brake");
         _trim = Optional(bus, "controls.stab_trim");
+        _trimForce = Optional(bus, "controls.trim_force_per_unit");
         _rudderTrim = cockpit.RudderTrimRange > 0 ? Optional(bus, "controls.rudder_trim") : VarHandle.Invalid;
 
         // Exterior light switches are optional: a package without e.g. turnoff lights simply lacks them.
@@ -74,6 +86,17 @@ public sealed class FlightInput
         return [.. levers];
     }
 
+    /// <summary>Keyboard pitch: spring-centred (the default, a real yoke) or hold.</summary>
+    public KeyboardPitchMode PitchMode { get; set; }
+
+    /// <summary>
+    /// Keyboard-pilot aid (off by default; not physics): when the pitch keys are released, the column force is handed
+    /// over to the stabilizer trim at the package's trim rate — as a pilot trims off the force he holds — so the
+    /// attitude stays instead of returning to the trimmed angle of attack. Needs a package that publishes
+    /// <c>controls.trim_force_per_unit</c> and a stabilizer trim.
+    /// </summary>
+    public bool AutoTrim { get; set; }
+
     public void Update(InputFrame f, double dt)
     {
         ArgumentNullException.ThrowIfNull(f);
@@ -82,7 +105,22 @@ public sealed class FlightInput
         // it builds up at a quarter of the two-hand force per second, so a tap is a small correction, 2 s a firm
         // one-hand pull (≈+1 g at 250 kt) and 4 s the full two-hand pull that takes a 737 to the buffet at any
         // speed. (It used to stop at half force: a held key could not tighten a 45° turn beyond ~1.9 g.)
-        _kPitch = Ramp(_kPitch, Axis(f, InputAction.PitchDown, InputAction.PitchUp), dt, rise: 0.25);
+        double pitchKeys = Axis(f, InputAction.PitchDown, InputAction.PitchUp);
+        bool autoTrim = AutoTrim && _trim.IsValid && _trimForce.IsValid && _bus[_trimForce] > 1e-6;
+        if (pitchKeys != 0)
+        {
+            // Spring: the force builds towards the held direction and a reversal is quick; hold: the keys move the
+            // held column force up or down at the same gentle rate, and it stays when they are released.
+            _kPitch = PitchMode == KeyboardPitchMode.Hold
+                ? Math.Clamp(_kPitch + pitchKeys * 0.25 * dt, -1, 1)
+                : Ramp(_kPitch, pitchKeys, dt, rise: 0.25);
+        }
+        else if (f.Pressed(InputAction.PitchCentre))
+            _kPitch = 0;
+        else if (autoTrim)
+            _kPitch = TrimOffColumnForce(_kPitch, dt);
+        else if (PitchMode == KeyboardPitchMode.Spring)
+            _kPitch = Ramp(_kPitch, 0, dt, rise: 0.25);
         _kRoll = Ramp(_kRoll, 0.6 * Axis(f, InputAction.RollLeft, InputAction.RollRight), dt, rise: 0.8);
         _kYaw = Ramp(_kYaw, 0.6 * Axis(f, InputAction.YawLeft, InputAction.YawRight), dt, rise: 0.8);
         _kTiller = Ramp(_kTiller, Axis(f, InputAction.TillerLeft, InputAction.TillerRight), dt, rise: 0.8);
@@ -124,12 +162,12 @@ public sealed class FlightInput
             if (f.Pressed(InputAction.FlapsFull)) _bus[_flaps] = _cockpit.FlapLeverMax;
         }
         if (_gear.IsValid && f.Pressed(InputAction.GearToggle)) _bus[_gear] = _bus[_gear] >= 0.5 ? 0 : 1;
-        // Speedbrake cycles DOWN/ARMED → FLIGHT DETENT → UP (ground) → DOWN; ARM toggles ARMED ⇄ DOWN (the
-        // package's systems then raise the lever to UP on touchdown).
+        // Speedbrake lever, one detent per key press like the real lever: B out (DOWN → ARMED → FLIGHT DETENT → UP),
+        // Shift+B in (UP → FLIGHT DETENT → ARMED → DOWN). ARMED exists only where the package has it.
         if (_speedbrake.IsValid && f.Pressed(InputAction.Speedbrake))
-            _bus[_speedbrake] = _bus[_speedbrake] switch { < 0.5 => 1.0, < 1.1 => 1.2, _ => 0.0 };
-        if (_speedbrake.IsValid && _cockpit.HasSpeedbrakeArm && f.Pressed(InputAction.SpeedbrakeArm))
-            _bus[_speedbrake] = _bus[_speedbrake] < -0.5 ? 0.0 : -1.0;
+            _bus[_speedbrake] = SpeedbrakeDetent(_bus[_speedbrake], +1);
+        if (_speedbrake.IsValid && f.Pressed(InputAction.SpeedbrakeArm))
+            _bus[_speedbrake] = SpeedbrakeDetent(_bus[_speedbrake], -1);
 
         if (_parking.IsValid && f.Pressed(InputAction.ParkingBrake)) _bus[_parking] = _bus[_parking] >= 0.5 ? 0 : 1;
         double left = f.Down(InputAction.Brakes) ? 1 : 0, right = left;
@@ -160,6 +198,34 @@ public sealed class FlightInput
         }
 
         UpdateLights(f);
+    }
+
+    /// <summary>The speedbrake lever detent next to <paramref name="lever"/> in <paramref name="direction"/> (+1 out, −1 in).</summary>
+    private double SpeedbrakeDetent(double lever, int direction)
+    {
+        // Detents in lever order; the bus values are DOWN 0, ARMED −1, FLIGHT DETENT 1, UP 1.2.
+        ReadOnlySpan<double> withArm = [0.0, -1.0, 1.0, 1.2];
+        ReadOnlySpan<double> withoutArm = [0.0, 1.0, 1.2];
+        var detents = _cockpit.HasSpeedbrakeArm ? withArm : withoutArm;
+        int index = lever switch { < -0.5 => 1, < 0.5 => 0, < 1.1 => detents.Length - 2, _ => detents.Length - 1 };
+        return detents[Math.Clamp(index + direction, 0, detents.Length - 1)];
+    }
+
+    /// <summary>
+    /// Auto-trim aid: runs the stabilizer trim at its rate in the direction of the held column force and removes the
+    /// force it replaces, so the elevator–stabilizer combination (and the attitude) stays while the column unloads.
+    /// </summary>
+    private double TrimOffColumnForce(double force, double dt)
+    {
+        if (Math.Abs(force) < 1e-3)
+            return 0;
+        double perUnit = _bus[_trimForce];
+        double units = Math.Min(_cockpit.TrimRate * dt, Math.Abs(force) / perUnit);
+        double trim = _bus[_trim];
+        double next = Math.Clamp(trim + Math.Sign(force) * units, _cockpit.TrimMin, _cockpit.TrimMax);
+        _bus[_trim] = next;
+        double moved = Math.Abs(next - trim);
+        return force - Math.Sign(force) * moved * perUnit;
     }
 
     /// <summary>Exterior light switches: each binding toggles its group (both sides together).</summary>
