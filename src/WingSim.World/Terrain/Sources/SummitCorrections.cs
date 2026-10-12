@@ -13,7 +13,7 @@ public readonly record struct Summit(double Latitude, double Longitude, double E
 /// 710 m. Those are the landmarks a pilot recognises, so where an OSM <c>natural=peak</c> with an <c>ele</c> tag
 /// stands above the DEM's local maximum by more than <see cref="MinimumDeficit"/> (and less than
 /// <see cref="MaximumDeficit"/>, which would be a wrong tag), the relief around it is stretched up:
-/// <code>h' = h + d · w(r) · ((h − base) / (h_max − base))²</code>
+/// <code>h' = min(h + d · w(r) · ((h − base) / (h_max − base))², surveyed)</code>
 /// with d the deficit, h_max the DEM maximum within <see cref="SearchRadius"/> of the node, base the 20th
 /// percentile of the DEM on a ring at <see cref="Radius"/> (the foot), and w = 1 within half the radius, easing
 /// to 0 at the ring. The top reaches the surveyed height, the foot stays where it is, and the square keeps the
@@ -31,8 +31,11 @@ public sealed class SummitCorrections
     /// <summary>Largest deficit corrected, m (beyond it the tag or the position is more likely wrong than the DEM).</summary>
     public const double MaximumDeficit = 150;
 
-    /// <summary>Distance from the node within which the DEM maximum is sought, m (summit nodes are placed by hand).</summary>
-    public const double SearchRadius = 90;
+    /// <summary>
+    /// Distance from the node within which the DEM maximum is sought, m: summit nodes are placed by hand, and
+    /// Corcovado's DEM top lies ~140 m from its node.
+    /// </summary>
+    public const double SearchRadius = 200;
 
     /// <summary>Radius of the stretched area, m (the ring at the foot of the monolith).</summary>
     public const double Radius = 500;
@@ -157,7 +160,8 @@ public sealed class SummitCorrections
             double t = Math.Clamp((Radius - r) / (Radius / 2), 0, 1);
             double w = t * t * (3 - 2 * t);
             double f = Math.Clamp((height - c.Base) / (c.Maximum - c.Base), 0, 1);
-            height += c.Deficit * w * f * f;
+            // Never above the surveyed top (a higher DEM point inside the radius belongs to another summit).
+            height = Math.Max(height, Math.Min(height + c.Deficit * w * f * f, s.Elevation));
         }
         return height;
     }
