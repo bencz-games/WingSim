@@ -145,7 +145,8 @@ public sealed class B737GearTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void WheelSpinsUpAtTouchdown()
     {
-        // Touchdown at 140 kt, 3 ft/s: wheels synchronise in 0.05–0.2 s, peak drag/load 0.3–0.8 (docs/research/04 §4.4).
+        // Touchdown at 140 kt, 3 ft/s: peak drag/load 0.3–0.8 (docs/research/04 §4.4). The spin-up time is I·ω/(μ·F_z·R):
+        // 0.05–0.2 s at the static μ of 0.8, ×1.5 at 140 kt where the dry braking μ has fallen to ≈ 0.52 (SurfaceFriction).
         double speed = 140 * Units.KnotsToMps;
         var rig = new GearRig("main_L", MlwPerLeg, 3 * FtPerS, speed);
         double contactTime = -1, syncTime = -1, peakRatio = 0, t = 0;
@@ -162,7 +163,7 @@ public sealed class B737GearTests(ITestOutputHelper output) : IDisposable
                 syncTime = t - contactTime;
         }
         output.WriteLine($"spin-up in {syncTime:0.000} s, peak drag/load {peakRatio:0.00}, wheel {rig.Leg.WheelSpeed(0):0.0} m/s vs ground {rig.Leg.WheelGroundSpeed(0):0.0} m/s");
-        Assert.InRange(syncTime, 0.05, 0.2);
+        Assert.InRange(syncTime, 0.05, 0.3);
         Assert.InRange(peakRatio, 0.3, 0.8 + 1e-6); // bounded by the dry peak μ (0.8)
     }
 
@@ -470,13 +471,20 @@ public sealed class B737GearTests(ITestOutputHelper output) : IDisposable
     {
         double vp = TyreModel.HydroplaningSpeed(207);
         Assert.InRange(vp * Units.MpsToKnots, 125, 135); // 9·√207 ≈ 129 kt
+        var dryStatic = SurfaceFriction.Evaluate(Physics.Contact.SurfaceType.Asphalt, 6, 0, 0, vp);
         var dry = SurfaceFriction.Evaluate(Physics.Contact.SurfaceType.Asphalt, 6, 0, 60, vp);
         var wet = SurfaceFriction.Evaluate(Physics.Contact.SurfaceType.Asphalt, 5, 0, 60, vp);
         var flooded = SurfaceFriction.Evaluate(Physics.Contact.SurfaceType.Asphalt, 2, 10, vp * 1.05, vp);
+        var deepWater = SurfaceFriction.Evaluate(Physics.Contact.SurfaceType.Asphalt, 5, 10, vp * 1.05, vp);
         var ice = SurfaceFriction.Evaluate(Physics.Contact.SurfaceType.Asphalt, 1, 0, 30, vp);
-        Assert.Equal(1.0, dry.PeakFactor);
-        Assert.InRange(wet.PeakFactor, 0.4, 0.7);
-        Assert.InRange(flooded.PeakFactor * 0.8, 0, 0.1); // μ ≈ 0.05–0.1 above V_p
-        Assert.InRange(ice.PeakFactor * 0.8, 0.05, 0.15);
+        Assert.Equal(1.0, dryStatic.PeakFactor);
+        Assert.InRange(dry.PeakFactor, 0.65, 0.75);   // dry braking μ falls with speed (≈ 0.56 at 117 kt)
+        // 14 CFR 25.109(c), 200 psi, 100 kt: μ_t/max = −0.0331 + 0.252 − 0.658 + 0.692 = 0.2529, × 0.8 anti-skid.
+        Assert.Equal(0.8 * 0.2529, SurfaceFriction.WetBraking(100 * Units.KnotsToMps, TyreModel.HydroplaningSpeed(200)), 4);
+        Assert.InRange(wet.PeakFactor * SurfaceFriction.DryTyreFriction, 0.16, 0.18);   // 207 psi, 117 kt
+        // FAA AC 25-32 table 2: standing water above 0.85 V_p 0.053 (deeper than 3 mm is code 2 whatever the report), ice 0.083.
+        Assert.Equal(0.053, flooded.PeakFactor * SurfaceFriction.DryTyreFriction, 6);
+        Assert.Equal(0.053, deepWater.PeakFactor * SurfaceFriction.DryTyreFriction, 6);
+        Assert.Equal(0.083, ice.PeakFactor * SurfaceFriction.DryTyreFriction, 6);
     }
 }
