@@ -46,6 +46,7 @@ public sealed class TerrainTileBuilder : ITerrainTileBuilder
     private readonly EtopoGrid _etopo60, _etopo15;
     private readonly CopernicusDem _cop90, _cop30;
     private readonly GridGeoid _geoid;
+    private readonly SummitCorrections? _summits;
 
     /// <param name="dataDirectory">Data root; downloads go to <c>sources/</c> below it.</param>
     /// <param name="offline">Build only from already downloaded blocks.</param>
@@ -59,7 +60,20 @@ public sealed class TerrainTileBuilder : ITerrainTileBuilder
         _cop90 = new CopernicusDem(90, sources, blocks, offline);
         _cop30 = new CopernicusDem(30, sources, blocks, offline, _cop90);
         _geoid = new GridGeoid(new EtopoGrid(EtopoGrid.Product.Geoid60, sources, blocks, offline));
+        // Surveyed summits the radar DEM cuts short (Sugarloaf, Corcovado): SummitCorrections.
+        var summits = SummitCorrections.Load(dataDirectory);
+        if (summits.Count > 0)
+        {
+            _summits = new SummitCorrections(summits, (lat, lon) =>
+            {
+                double v = _cop30.Sample(lat, lon, 0, out _, CancellationToken.None);
+                return double.IsNaN(v) ? _cop90.Sample(lat, lon, 0, out _, CancellationToken.None) : v;
+            });
+        }
     }
+
+    /// <summary>Summit corrections in use (null without <c>sources/summits/*.csv</c>).</summary>
+    public SummitCorrections? Summits => _summits;
 
     public IGeoidModel Geoid => _geoid;
 
@@ -155,6 +169,8 @@ public sealed class TerrainTileBuilder : ITerrainTileBuilder
                     zero = v < 0 ? 1 : 0;
                     v = Math.Max(v, 0);
                 }
+                if (_summits is not null)
+                    v = _summits.Correct(sLat, sLon, v);
                 sum += v;
                 seaWeight += zero;
             }

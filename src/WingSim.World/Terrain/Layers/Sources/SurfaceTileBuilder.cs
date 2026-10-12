@@ -48,13 +48,16 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
                 int code = worldCover.Code(lat, lon, step, cancellation);
                 // Coarse samples (> 60 m) are areas, not points: water only where most of a 3 × 3 pattern inside
                 // the sample is water, so a river a pixel wide does not flood a 300 m cell.
+                // Above 200 m (levels ≤ 6, the global base) the pattern reads the same overview as the sample: the
+                // finer overviews would cost ~4 GB of downloads worldwide for a detail those texels cannot show.
                 if (step * TileId.MetresPerDegree > 60)
                 {
                     int wet = 0;
+                    double pattern = step * TileId.MetresPerDegree > 200 ? step : step / 3;
                     for (int b = -1; b <= 1; b++)
                     {
                         for (int a = -1; a <= 1; a++)
-                            wet += worldCover.Code(lat + b * step / 3, lon + a * step / 3, step / 3, cancellation) == 80 ? 1 : 0;
+                            wet += worldCover.Code(lat + b * step / 3, lon + a * step / 3, pattern, cancellation) == 80 ? 1 : 0;
                     }
                     if (code == 80 && wet < 5)
                         code = 30; // grassland stands in for the land around a thin channel
@@ -146,12 +149,21 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
         double texelDeg = id.Span / n;
         var radiance = new float[n * n];
         var weight = new float[n * n];
+        // Texels wider than a light pixel (levels ≤ 6) average the pixels under them, so a coarse tile carries the
+        // same total light as the fine ones (the night-light field and distant terrain read these levels).
+        int taps = Math.Clamp((int)Math.Ceiling(texelDeg / (15.0 / 3600)), 1, 8);
         Parallel.For(0, n, new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = 4 }, j =>
         {
             double lat = id.North - (j + 0.5) * texelDeg;
             for (int i = 0; i < n; i++)
             {
-                radiance[j * n + i] = (float)lights!.Radiance(lat, id.West + (i + 0.5) * texelDeg, cancellation);
+                double lon = id.West + (i + 0.5) * texelDeg, sum = 0;
+                for (int b = 0; b < taps; b++)
+                {
+                    for (int a = 0; a < taps; a++)
+                        sum += lights!.Radiance(lat + ((b + 0.5) / taps - 0.5) * texelDeg, lon + ((a + 0.5) / taps - 0.5) * texelDeg, cancellation);
+                }
+                radiance[j * n + i] = (float)(sum / (taps * taps));
                 int landClass = Math.Min(LandClasses.Count - 1, (rgba[(j * n + i) * 4 + 1] + SurfaceTile.ClassScale / 2) / SurfaceTile.ClassScale);
                 weight[j * n + i] = rgba[(j * n + i) * 4] >= 128 ? 0 : LightWeight[landClass];
             }
