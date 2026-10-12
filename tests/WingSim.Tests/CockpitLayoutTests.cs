@@ -84,6 +84,8 @@ public sealed class CockpitLayoutTests : IDisposable
     [InlineData(""", "cockpit": { "trimRange": [5, 1] }""")]
     [InlineData(""", "cameras": { "cockpitEye": [1, 2] }""")]
     [InlineData(""", "cameras": { "chaseDistance": -5 }""")]
+    [InlineData(""", "dimensions": { "span": 35.9, "length": 0, "height": 12 }""")]
+    [InlineData(""", "dimensions": { "span": 3590, "length": 3952, "height": 1229 }""")] // centimetres
     [InlineData(""", "hud": [ { "label": "N1" } ]""")]
     [InlineData(""", "cockpit": { "engine": 2 }""")] // typo: unknown members are rejected
     [InlineData(""", "startConditions": { "cruise": { "altitudeFt": 0 } }""")]
@@ -101,7 +103,9 @@ public sealed class CockpitLayoutTests : IDisposable
         Assert.Equal(B737Detents, m.Cockpit.FlapDetents!);
         Assert.Equal(B737TrimRange, m.Cockpit.TrimRange!);
         Assert.Equal(new[] { -3.3, -0.55, -0.6 }, m.Cameras!.CockpitEye!);
-        Assert.Equal((55.0, 48.0, 60.0), (m.Cameras.ChaseDistance!.Value, m.Cameras.TailDistance!.Value, m.Cameras.OrbitDistance!.Value));
+        // Distances are left to the size-preserving framing law (AircraftViewGeometry.FramingRadius).
+        Assert.Equal((null, null, null), (m.Cameras.ChaseDistance, m.Cameras.TailDistance, m.Cameras.OrbitDistance));
+        Assert.Equal((35.92, 39.52), (m.Dimensions!.Span, m.Dimensions.Length));
     }
 
     [Fact]
