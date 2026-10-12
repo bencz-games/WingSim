@@ -240,8 +240,11 @@ public sealed class SurfaceTileBuilder(WorldCoverDataset worldCover, OsmWaterPol
                 weight[j * n + i] = rgba[k] >= 128 ? 0 : LightWeight[landClass] * (float)SurfaceTile.RoadCoverage(rgba[k + 2]);
             }
         });
-        // Footprint of a 15″ light pixel in texels: below one texel nothing is redistributed.
-        int radius = (int)Math.Round(15.0 / 3600 / texelDeg / 2);
+        // Redistribution box: three 15″ light pixels wide (~1.4 km). The VIIRS composite blooms ~1 km past a city's
+        // edge (its ~750 m footprint, then the compositing), so a box of one light pixel left that glow on forested
+        // hills next to the city (Rio's Tijuca and Urca hills as bright as the plain): a wider box hands it to
+        // the built-up texels it came from. Below one texel nothing is redistributed.
+        int radius = (int)Math.Round(1.5 * 15.0 / 3600 / texelDeg);
         var mean = radius >= 1 ? BoxMean(weight, n, radius) : null;
         var surface = streets ? new float[n * n] : null;
         for (int k = 0; k < n * n; k++)
