@@ -122,6 +122,32 @@ public sealed class PostProcessor : IDisposable
     /// <summary>Makes the next frame adopt the metered exposure instantly (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _snap = true;
 
+    private bool _bloomCaptured;
+
+    /// <summary>
+    /// Takes the bloom chain's first level (and with it the exposure meter's input) from
+    /// <paramref name="scene"/> now, before the light sprites are drawn into it: the sprites carry their own
+    /// glare (the CIE 146 point-spread function of Lights/Glare.fxh), and blooming them again put a second,
+    /// wider ball of light around every close lamp. The next <see cref="Process"/> continues the chain from
+    /// this level. <paramref name="outputWidth"/> × <paramref name="outputHeight"/> is the post chain's size.
+    /// </summary>
+    public void CaptureBloomSource(Texture2D scene, int outputWidth, int outputHeight)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        EnsureSize(outputWidth, outputHeight);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.SetRenderTarget(_bloomChain[0]);
+        _bloom.CurrentTechnique = _downKaris;
+        _bloomSource?.SetValue(scene);
+        _bloomTexel?.SetValue(new Vector2(1f / scene.Width, 1f / scene.Height));
+        _triangle.Draw(_bloom);
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = RasterizerState.CullCounterClockwise;
+        _bloomCaptured = true;
+    }
+
     /// <summary>
     /// Runs the chain on <paramref name="scene"/> (HDR, pre-exposed, output resolution) and writes the
     /// display image to <paramref name="output"/> (null = back buffer).
@@ -136,9 +162,16 @@ public sealed class PostProcessor : IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
 
-        // 1. Bloom downsample chain.
+        // 1. Bloom downsample chain (its first level already taken without the light sprites, if captured).
         Texture2D source = scene;
-        for (int i = 0; i < BloomLevels; i++)
+        int firstLevel = 0;
+        if (_bloomCaptured)
+        {
+            source = _bloomChain[0];
+            firstLevel = 1;
+            _bloomCaptured = false;
+        }
+        for (int i = firstLevel; i < BloomLevels; i++)
         {
             _device.SetRenderTarget(_bloomChain[i]);
             _bloom.CurrentTechnique = i == 0 ? _downKaris : _down;

@@ -112,7 +112,42 @@ float3 PbrNeutral(float3 c)
 
 // Photographic tone scale (DisplayTransform.Photographic): chroma gain about the luminance axis limited to
 // the gamut, then g = 0.18^(1−a) x^a on the largest channel, y = g / (1 + g^p)^(1/p), RGB ratios kept
-// (hue preserved), highlights desaturated by (1 − y/g)^q where the shoulder compresses.
+// (hue preserved), highlights desaturated by (1 − y/g)^q where the shoulder compresses the luminance (not the
+// largest channel: a red taxiway sign or an amber window at +4–5 EV has its red channel on the shoulder while
+// its luminance is two stops lower, and went pinkish white), after PathToWhiteHeadroom stops past the shoulder
+// (a saturated colour cannot be shown brighter than its primary), and at constant Oklab hue (a linear mix with
+// white bends reds towards pink). DisplayTransform.Photographic is the CPU reference.
+static const float PathToWhiteHeadroom = 0.25;   // 2^−2: two stops
+
+// Linear sRGB ↔ Oklab (Ottosson 2020).
+float3 ToOklab(float3 c)
+{
+    float3 lms = float3(dot(c, float3(0.4122214708, 0.5363325363, 0.0514459929)),
+                        dot(c, float3(0.2119034982, 0.6806995451, 0.1073969566)),
+                        dot(c, float3(0.0883024619, 0.2817188376, 0.6299787005)));
+    lms = exp2(log2(max(lms, 1.0e-6)) / 3.0);
+    return float3(dot(lms, float3(0.2104542553, 0.7936177850, -0.0040720468)),
+                  dot(lms, float3(1.9779984951, -2.4285922050, 0.4505937099)),
+                  dot(lms, float3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
+
+float3 FromOklab(float3 o)
+{
+    float3 lms = float3(dot(o, float3(1.0, 0.3963377774, 0.2158037573)),
+                        dot(o, float3(1.0, -0.1055613458, -0.0638541728)),
+                        dot(o, float3(1.0, -0.0894841775, -1.2914855480)));
+    lms = lms * lms * lms;
+    return float3(dot(lms, float3(4.0767416621, -3.3077115913, 0.2309699292)),
+                  dot(lms, float3(-1.2684380046, 2.6097574011, -0.3413193965)),
+                  dot(lms, float3(-0.0041960863, -0.7034186147, 1.7076147010)));
+}
+
+float ToneScale(float x, float a, float p)
+{
+    float g = exp2((1.0 - a) * log2(0.18) + a * log2(x));
+    return g / exp2(log2(1.0 + exp2(p * log2(g))) / p) / g;   // compressed / uncompressed
+}
+
 float3 Photographic(float3 c)
 {
     c = max(c, 0.0);
@@ -127,9 +162,14 @@ float3 Photographic(float3 c)
     float p = LookParams.y;
     float g = exp2((1.0 - a) * log2(0.18) + a * log2(n));
     float t = g / exp2(log2(1.0 + exp2(p * log2(g))) / p);
-    float k = exp2(LookParams.z * log2(max(1.0 - t / g, 1.0e-6)));
-    float3 r = c / n;
-    return t * (r + (1.0 - r) * k);
+    float yc = max(dot(c, float3(0.2126, 0.7152, 0.0722)) * PathToWhiteHeadroom, 1.0e-6);
+    float k = exp2(LookParams.z * log2(max(1.0 - ToneScale(yc, a, p), 1.0e-6)));
+    // The colour at the tone scale's level (ratios kept), then towards the white of that level in Oklab:
+    // lightness mixed, chroma scaled by (1 − k), hue unchanged.
+    float3 o = ToOklab(c * (t / n));
+    float whiteL = exp2(log2(max(t, 1.0e-6)) / 3.0);   // Oklab L of grey t (the rows of both matrices sum to 1)
+    o = float3(lerp(o.x, whiteL, k), o.yz * (1.0 - k));
+    return saturate(FromOklab(o));
 }
 
 float3 DisplayTransform(float3 c)

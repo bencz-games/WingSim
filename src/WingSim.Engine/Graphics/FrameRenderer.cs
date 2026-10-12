@@ -355,6 +355,8 @@ public sealed class FrameRenderer : IDisposable
         // 7. Light sources (after the clouds: a lamp in front of a cloud must not be dimmed by it) and the
         // lens flare (measures sun visibility from the finished scene): unjittered overlays.
         profiler?.Begin(GpuSection.Overlays);
+        // Bloom and the exposure meter read the scene before the lamps: the sprites carry their own glare.
+        _post.CaptureBloomSource(hdr, outputWidth, outputHeight);
         _device.SetRenderTarget(hdr);
         _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth, _post.AdaptedEv, Settings.ExposureBias);
         if (Overlays.Count > 0)

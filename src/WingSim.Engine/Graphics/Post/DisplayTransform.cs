@@ -48,6 +48,15 @@ public static class DisplayTransform
     /// <summary>Middle grey, the pivot of the tone scales (scene and display).</summary>
     public const double MiddleGrey = 0.18;
 
+    /// <summary>
+    /// Stops of luminance a colour may go past the tone scale's shoulder before its path to white starts. A
+    /// saturated colour cannot be shown brighter than its primary (display red tops at luminance 0.21): kept
+    /// faithful in luminance, a red sign 5 EV above middle grey would be pinkish white. With two stops of
+    /// headroom it stays red (≈ 90 % of its Oklab chroma) until well above that, while a sign legend, the sun
+    /// and cloud tops (near-neutral, 6+ EV) still go white. PostFinal.fx uses the same value.
+    /// </summary>
+    public const double PathToWhiteHeadroom = 2.0;
+
     /// <summary>Applies <paramref name="tonemapper"/> (with <paramref name="look"/> for the photographic one).</summary>
     public static Rgb Apply(Rgb c, Tonemapper tonemapper, PhotographicLook look) => tonemapper switch
     {
@@ -62,7 +71,13 @@ public static class DisplayTransform
     /// inside the display gamut) and RGB ratios are kept, which keeps hue through the whole range, like
     /// the luminance/ratio approach of Frostbite (Fry 2017, "HDR color grading and display in Frostbite");
     /// highlights then desaturate along <see cref="PhotographicLook.PathToWhite"/>. Tone scale:
-    /// g = 0.18^(1−a)·x^a (contrast a about middle grey), y = g / (1 + g^p)^(1/p).
+    /// g = 0.18^(1−a)·x^a (contrast a about middle grey), y = g / (1 + g^p)^(1/p). The desaturation follows
+    /// how far the shoulder compresses the luminance, not the largest channel: a saturated emitter (a red
+    /// Annex 14 sign, a 2 700 K window) at +4–5 EV has its dominant channel deep in the shoulder while its
+    /// luminance is two stops lower, and it used to go pinkish or cream white; a neutral highlight (Y = max)
+    /// goes white as before. The move towards white keeps the Oklab hue (Ottosson 2020): mixing a red with
+    /// white in linear light bends it towards pink (the Abney shift a linear mix carries), Oklab's hue was fitted
+    /// to stay put along such paths.
     /// </summary>
     public static Rgb Photographic(Rgb c, PhotographicLook look)
     {
@@ -73,9 +88,42 @@ public static class DisplayTransform
             return default;
         double g = Math.Pow(MiddleGrey, 1 - look.Contrast) * Math.Pow(n, look.Contrast);
         double y = g / Math.Pow(1 + Math.Pow(g, look.Shoulder), 1 / look.Shoulder);
-        double k = Math.Pow(Math.Clamp(1 - y / g, 0, 1), look.PathToWhite);
-        double r = c.R / n, gr = c.G / n, b = c.B / n;
-        return new Rgb(y * (r + (1 - r) * k), y * (gr + (1 - gr) * k), y * (b + (1 - b) * k));
+        double yc = Math.Max(c.Luminance, 1e-12) * Math.Pow(2, -PathToWhiteHeadroom);
+        double gy = Math.Pow(MiddleGrey, 1 - look.Contrast) * Math.Pow(yc, look.Contrast);
+        double ty = gy / Math.Pow(1 + Math.Pow(gy, look.Shoulder), 1 / look.Shoulder);
+        double k = Math.Pow(Math.Clamp(1 - ty / gy, 0, 1), look.PathToWhite);
+        // The colour at the tone scale's level (ratios kept), then towards the white of the same level in Oklab:
+        // lightness mixed, chroma scaled by (1 − k), hue unchanged.
+        var colour = new Rgb(y * c.R / n, y * c.G / n, y * c.B / n);
+        var (l0, a0, b0) = ToOklab(colour);
+        var (lw, _, _) = ToOklab(new Rgb(y, y, y));
+        var mixed = FromOklab(l0 + (lw - l0) * k, a0 * (1 - k), b0 * (1 - k));
+        return new Rgb(Math.Clamp(mixed.R, 0, 1), Math.Clamp(mixed.G, 0, 1), Math.Clamp(mixed.B, 0, 1));
+    }
+
+    /// <summary>Linear sRGB → Oklab (Ottosson 2020, "A perceptual color space for image processing").</summary>
+    public static (double L, double A, double B) ToOklab(Rgb c)
+    {
+        double l = Math.Cbrt(0.4122214708 * c.R + 0.5363325363 * c.G + 0.0514459929 * c.B);
+        double m = Math.Cbrt(0.2119034982 * c.R + 0.6806995451 * c.G + 0.1073969566 * c.B);
+        double s = Math.Cbrt(0.0883024619 * c.R + 0.2817188376 * c.G + 0.6299787005 * c.B);
+        return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+    }
+
+    /// <summary>Oklab → linear sRGB.</summary>
+    public static Rgb FromOklab(double lightness, double a, double b)
+    {
+        double l = lightness + 0.3963377774 * a + 0.2158037573 * b;
+        double m = lightness - 0.1055613458 * a - 0.0638541728 * b;
+        double s = lightness - 0.0894841775 * a - 1.2914855480 * b;
+        l *= l * l;
+        m *= m * m;
+        s *= s * s;
+        return new Rgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                       -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                       -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
     }
 
     /// <summary>Luminance-preserving chroma scale about the grey axis, limited so no channel goes below zero.</summary>

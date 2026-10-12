@@ -162,7 +162,15 @@ Validado contra referências medidas (ColorChecker, CIE, IES), não por gosto; n
   nada do mar ensolarado que ela olha, e dentro da nuvem a luz é a espalhada. Cenas de teste
   (`--check-exposure min:max` sai com código 4 fora da faixa; a linha `Exposure:` mostra as duas leituras):
   dentro de Cu a 7200 ft 12,9 → 15,1; mar a 6000 ft sob Cu esparso 13,2 → 14,9; Cu sobre o mar a 5000 ft
-  13,4 → 14,5; nublado (St 8/8) na pista 13,1 → 13,6; pista ensolarada 15,7 (igual). `--exposure EV` fixa.
+  13,4 → 14,5; nublado (St 8/8) na pista 13,1 → 13,6; pista ensolarada 15,7 (igual). À noite (EV adaptado
+  < 4, plena abaixo de 0) a leitura refletida vira o máximo entre a média log do quadro e o **nível do que
+  está aceso**: a média log ponderada pela luminância (limitada a 32 cd/m², então lâmpadas não contam mais que
+  uma janela), mostrada no cinza médio antes da compensação noturna. A média do quadro inteiro ficava stops
+  abaixo de toda superfície iluminada (céu, mar e telhados pretos) e estourava paredes e pátio. Paulista a
+  1300 ft às 20:30: EV −0,7 → +1,0–1,6 (referência de câmera f/2, 1/30 s, ISO 3200 ≈ EV 1,9: paredes escuras,
+  mosaico de janelas); Copacabana do mar −5,5 → +1,2–1,7; pista de SBGR às 21:00 −2,1 → +0,9. Emissores
+  saturados (placa mandatória do Anexo 14, janela de 2700 K) mantêm a matiz no tonemap (caminho para o branco
+  pela luminância com 2 stops de folga, em Oklab). `--exposure EV` fixa.
 - **Transformação** (`PostSettings.Tonemapper`, F10, `--tonemap`; referência de CPU em
   `Post/DisplayTransform.cs`, conferida contra a GPU a ±2 códigos): padrão **photographic** — curva no
   maior canal preservando razões RGB (matiz), cinza médio 0,18 → 0,18, gama de sistema 1,15 (Hunt,
