@@ -125,6 +125,8 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Item | Estado | Teste | Critério / referência |
 |---|---|---|---|
 | Período curto (250 KIAS, 10 000 ft) | ✅ | `B737HandlingQualityTests.ShortPeriod` | ζ 0,35–1,3, ωn 1,0–2,5 rad/s (MIL-F-8785C) |
+| CAP e amortecimento do período curto | ✅ | `PitchResponseTests.ShortPeriodIsLevelOne` | MIL-F-8785C §3.2.2.1, nível 1, classe III: cruzeiro (cat. B) CAP 0,38, ζ 0,42; manobra (cat. A) CAP 0,43, ζ 0,45; aproximação flap 30 (cat. C) CAP 0,36, ζ 0,47, ω 1,21 rad/s (limites CAP 0,085/0,28/0,16–3,6) |
+| Soltar a coluna × JSBSim 737 | ✅ | `PitchResponseTests.ColumnReleaseMatchesTheJsbSim737` | mesmo protocolo (250 KIAS, 10 000 ft, 48,5 t, Δα 3,3°, 3 s, soltar): ζ 0,48 × 0,48; CAP 0,31 × 0,26. O n/α difere (13,7 × 8,55 g/rad) porque o CLα do JSBSim (4,35/rad) é baixo; o nosso dá 5,3/rad, na faixa de 5,0–5,8 do 737. O nariz volta 0,98 do Δα (JSBSim 0,79, período curto mais lento) |
 | Fugoide | ✅ | `DynamicModesTests.PhugoidPeriodAndDamping` | período 68 s × Lanchester 67 s; ζ 0,030 (arrasto: 0,041, menos o lapso de empuxo com a altitude e o gradiente de densidade), na faixa dos jatos de transporte (747: 0,007 em cruzeiro, 0,013 na aproximação) |
 | Dutch roll com/sem yaw damper | ✅ | `B737HandlingQualityTests.DutchRoll` | ζ ≥ 0,08 (sem YD), ≥ 0,19 (com) |
 | Modo de rolamento | ✅ | `DynamicModesTests.RollModeTimeConstant` | τ_R ≤ 1,4 s (Classe III, nível 1): 0,48 s |
