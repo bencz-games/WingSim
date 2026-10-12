@@ -88,13 +88,6 @@ public sealed class RenderContext
     /// <summary>Radiance of the ground seen from above (cd/m² · PreExposure).</summary>
     public Vector3 GroundAmbient { get; set; }
 
-    /// <summary>
-    /// Extra radiance of the ground right below the camera (a floodlit apron at night), cd/m² · PreExposure: added
-    /// to the lower hemisphere of the surfaces' environment light only, not to the clouds or the haze, which see
-    /// the wider land. Set every frame (zero when there is none).
-    /// </summary>
-    public Vector3 LocalGroundRadiance { get; set; }
-
     /// <summary>Airglow + unresolved starlight background (cd/m² · PreExposure).</summary>
     public Vector3 NightSkyRadiance { get; set; }
 
@@ -135,6 +128,13 @@ public sealed class RenderContext
 
     /// <summary>CIE xy of the light falling on a horizontal surface at the camera (sun + sky + Moon): the white balance's source.</summary>
     public (double X, double Y) SceneIlluminant { get; set; } = Colorimetry.D65;
+
+    /// <summary>
+    /// Share (0–1) of the light around the viewer that comes from lamps bright enough for photopic vision (a floodlit
+    /// apron at 20–30 lux): the eye then adapts its white to them as it does to daylight, so the adaptive white
+    /// balance raises its degree of adaptation by this much. Set every frame (0 without such lamps).
+    /// </summary>
+    public float LampAdaptation { get; set; }
 
     /// <summary>CIE xy of the clear-noon daylight the "daylight" white balance maps to D65 (fixed per atmosphere model).</summary>
     public (double X, double Y) DaylightIlluminant { get; set; } = Colorimetry.D65;

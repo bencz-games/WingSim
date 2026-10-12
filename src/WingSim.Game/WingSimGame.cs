@@ -516,9 +516,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             // Apron floodlights light the aircraft, buildings and grass too (W3), whenever the aerodrome lighting is on.
             bool floodlit = AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation) > 0;
             _scenery?.AddFloodlights(_render, _frame.Lights, floodlit);
-            _render.LocalGroundRadiance = floodlit && _scenery is not null
-                ? _scenery.FloodlitGroundRadiance(_render) * _render.PreExposure // the apron's bounce light
-                : Vector3.Zero;
+            ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
             if (_clouds is not null)
                 _clouds.Time += _mode == Mode.Flying && !_paused ? dt : 0;
             var output = menuVisible ? _backdrop.SceneTarget(OutputWidth, OutputHeight) : _offscreen;
@@ -666,6 +664,32 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     /// snapshot) or the gear's runway-condition inputs (<c>runway.rwycc</c>, <c>runway.contaminant_depth_mm</c>),
     /// whichever is wetter.
     /// </summary>
+    private static readonly (double X, double Y) FloodlightWhite = WingSim.Environment.Celestial.Colorimetry.Chromaticity(
+        WingSim.Environment.Celestial.Colorimetry.BlackbodyColor(4000));
+
+    /// <summary>
+    /// Floodlit apron (W3): the scene illuminant mixes the floodlights' ≈ 4 000 K white into the natural light by
+    /// illuminance (CIE XYZ sums), and once the lamps light the surroundings to photopic levels (≥ 3 lux) the
+    /// adaptive white balance adapts to them almost fully, so the concrete reads grey, not sand-brown.
+    /// </summary>
+    private void ApplyLampWhite(double lampLux)
+    {
+        if (lampLux <= 0)
+        {
+            _render.LampAdaptation = 0;
+            return;
+        }
+        double natural = Math.Max(_render.DirectHorizontalIlluminance + _render.DiffuseHorizontalIlluminance, 0);
+        var (x1, y1) = _render.SceneIlluminant;
+        var (x2, y2) = FloodlightWhite;
+        // XYZ of each light per unit luminance: (x/y, 1, (1 − x − y)/y).
+        double bx = natural * x1 / y1 + lampLux * x2 / y2, by = natural + lampLux, bz = natural * (1 - x1 - y1) / y1 + lampLux * (1 - x2 - y2) / y2;
+        double sum = bx + by + bz;
+        _render.SceneIlluminant = (bx / sum, by / sum);
+        double share = lampLux / (lampLux + natural);
+        _render.LampAdaptation = (float)(share * Math.Clamp(Math.Log10(lampLux / 0.3) / 1.0, 0, 1)); // 0 at 0.3 lux, full from 3 lux
+    }
+
     private float RunwayWetness()
     {
         if (_aircraft is null)

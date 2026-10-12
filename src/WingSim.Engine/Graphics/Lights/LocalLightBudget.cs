@@ -61,11 +61,22 @@ public static class LocalLightBudget
     /// <summary>Most apron floodlights in the shading budget (the nearest masts; each costs ≈ 0.4 ms on a full-screen apron).</summary>
     public const int MaxFloodlights = 4;
 
+    /// <summary>Most pool-bounce lights in the budget (models only: aircraft, buildings, masts).</summary>
+    public const int MaxBounces = 2;
+
     /// <summary>
     /// <see cref="FloodlightsLast(ReadOnlySpan{LocalLight}, ReadOnlySpan{int}, Span{int})"/>, keeping at most
     /// <see cref="MaxFloodlights"/> floodlights (the best ranked); <paramref name="total"/> receives the count kept.
     /// </summary>
-    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered, out int total)
+    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered, out int total) =>
+        FloodlightsLast(lights, ranked, ordered, out total, out _);
+
+    /// <summary>
+    /// Orders the budget as [other lights, floodlights, pool bounces] with at most <see cref="MaxFloodlights"/> and
+    /// <see cref="MaxBounces"/> of the last two; returns the count before the floodlights (what the pavement shades),
+    /// <paramref name="beforeBounces"/> the count before the bounces (what the terrain shades), <paramref name="total"/> all.
+    /// </summary>
+    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered, out int total, out int beforeBounces)
     {
         int lead = 0;
         foreach (int i in ranked)
@@ -76,7 +87,13 @@ public static class LocalLightBudget
         int next = lead;
         foreach (int i in ranked)
         {
-            if (lights[i].Floodlight && next - lead < MaxFloodlights)
+            if (lights[i].Floodlight && !lights[i].GroundBounce && next - lead < MaxFloodlights)
+                ordered[next++] = i;
+        }
+        beforeBounces = next;
+        foreach (int i in ranked)
+        {
+            if (lights[i].GroundBounce && next - beforeBounces < MaxBounces)
                 ordered[next++] = i;
         }
         total = next;
