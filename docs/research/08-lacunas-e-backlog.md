@@ -140,8 +140,8 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
 | Subida/cruzeiro/descida | ✅ | `ClimbCruiseDescentTests` | QRH/FCTM |
 | Aceleração dos motores | ✅ | `B737EngineTests` | idle → 95 % ≈ 6–7 s (solo), ≤ 5 s em voo (14 CFR 33.73) |
 | Frenagem, autobrake, RTO, anti-skid | ✅ | `B737GearTests` | níveis do autobrake 737 (doc 04 §4.7) |
-| Reverso: desaceleração | 🟡 | coberto em `B737GearTests` sem valor publicado próprio | falta: crédito de reverso FCOM |
-| Direção no solo (rodinha × leme), raio de curva | 🔴 | — | Boeing APD: raio de curva mínimo do 737-8 |
+| Reverso: desaceleração | ✅/🟡 | `GroundOperationsTests.ReverseThrustMattersMostOnSlipperyRunways`, `LandingRollMatchesBoeingAdvisoryData` | dados *advisory* da Boeing (IFALPA 12ADOBL03, 737-900, 59 t, flap 40): sem reverso / com reverso = 1,064 seco (Boeing 1,061) e 1,484 com frenagem POOR (Boeing 1,508) ✅. As distâncias absolutas ficam ≈ 26 % menores (segmento de transição e V de toque do 737-900) 🟡 |
+| Direção no solo, raio de curva | ✅ | `GroundOperationsTests.TurningRadiiMatchTheAirportPlanningDocument` | Boeing D6-38A004 Rev K §4.2.2/§4.3.1 (737-8): a 45°, trem externo/nariz/ponta de asa 19,6/22,7/34,5 m (APD 19,2/22,6/34,1); a 78°, 8,0/16,4/23,2 m (APD com escorregamento: 7,8–8,4/16,5–16,8/22,9–23,5) |
 | Vento cruzado: *weathervaning*, controle com leme | ✅ | `TakeoffRollTrackingTests` | 10 kt: 15 % de pedal mantém ±1,1 m |
 | *Decrab* / pouso com vento cruzado | 🔴 | — | FCTM: limites e técnica de *decrab* |
 | Efeito solo | ✅ | `GroundEffectPitchesNoseDown`, *flare* | doc 01 P1-4 |
