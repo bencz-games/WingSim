@@ -178,7 +178,10 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
         float2 waves = slopeA.x * float2(0.8, 0.6) + slopeA.y * float2(-0.6, 0.8)
                      + slopeB.x * float2(0.923077, 0.384615) + slopeB.y * float2(-0.384615, 0.923077);
         float4 foamNoise = Noise4(i.World.xy / 9.0 + p0.xy * (i.Frame.x * 0.15));
-        WaterSurface w = EvaluateWater(m, waves, i.Frame.x, sea, max(shoreMetres, 0.0), imagery, foamNoise);
+        // The water colour from the imagery's low frequencies (ships, wakes and glint averaged out), trusted where
+        // the imagery is Sentinel-2 (≤ 40 m texels), not the base map; capped so residual glint cannot whiten it.
+        WaterSurface w = EvaluateWater(m, waves, i.Frame.x, sea, max(shoreMetres, 0.0), min(imageryLow, 0.04),
+                                       1.0 - smoothstep(40.0, 160.0, i.Info.x), foamNoise);
         // The aircraft's shadow on the water: shadow cascades within the focus range only.
         float visibility = 1.0;
         [branch]
