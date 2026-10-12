@@ -1056,7 +1056,7 @@ regra regional. A Zona Norte e a Baixada têm ruas mapeadas e poucos prédios: �
   tile de relevo mais fino residente) numa área, para rádio-altímetro e alerta de terreno — sem colisão nesta rodada
   (teste: sem alocação).
 - **Malhas** (`Engine/Graphics/City/CityMeshBuilder`, numa thread, só depois que o tile de relevo de nível 11 sob o
-  tile da cidade está residente): três níveis, cada um em 4 × 4 células do tile.
+  tile da cidade está residente): quatro níveis, cada um em 4 × 4 células do tile.
   - *Perto:* prisma do footprint (contorno simplificado a 0,25 m, buracos inclusive), paredes com normal para fora;
     a base desce até 0,5 m abaixo do ponto mais baixo do relevo sob o contorno (nunca flutua numa encosta) e o topo
     fica `height` acima da média do chão; telhados inclinados na caixa orientada (beiral de 0,3 m nas casas) ou,
@@ -1064,25 +1064,33 @@ regra regional. A Zona Norte e a Baixada têm ruas mapeadas e poucos prédios: �
     dentro de um buraco, área igual); pontes com tabuleiro, guarda-corpo e pilares a cada 45 m onde o tabuleiro
     fica > 2 m acima do chão.
   - *Médio:* um prisma por prédio (caixa orientada abaixo de 600 m², contorno a 3 m acima), laje no meio do telhado.
-  - *Longe:* prédios baixos fundidos por célula de 50 m (quadrado da área construída na altura média ponderada); os
-    mais altos que 60 m, os maiores que 4 000 m² e os marcos ficam como caixas próprias; só pontes > 400 m.
+  - *Blocos:* prédios baixos fundidos por célula de 50 m (quadrado da área construída na altura média ponderada), só
+    até ~6,5 km em High: além disso um bloco de 15 m tem menos de dois pixels de altura (eram 489 k dos 560 k
+    triângulos da vista de SBGR com São Paulo no horizonte).
+  - *Skyline:* os mais altos que 60 m, os maiores que 4 000 m², os marcos e as pontes > 400 m, como caixas, até o
+    alcance longe.
   - Tabuleiro: chão + vão livre (20 m sobre água para rodovias principais, 8 m para as demais, 6 m sobre terra),
     máximo móvel de ±60 m (nível sobre vales estreitos), média de ±60 m; pontas que não continuam em outra ponte
     descem até a rua em até 300 m (≤ ~5 % de rampa; teste).
   - Vértice de 24 bytes (posição e uv de fachada em 1/8 m, 16 bits; normal, albedo + estilo, dados do prédio em
     bytes).
-- **Streaming** (`CityRenderer`): todo tile no alcance tem o nível longe; o médio só até o alcance dele (+700 m), o
-  perto só em volta da câmera. Enquanto um nível falta, o seguinte o substitui com a faixa de fade do que falta.
+- **Streaming** (`CityRenderer`): todo tile no alcance tem blocos e skyline; o médio só até o alcance dele (+700 m), o
+  perto só em volta da câmera. Enquanto um nível falta, o seguinte (ou blocos + skyline) o substitui com a faixa de fade
+  do que falta. Distâncias pela caixa de cada célula (não a esfera, ~400 m pessimista numa célula de 600 m).
   Upload de 2 MB/quadro em blocos; acima do orçamento de GPU (320 MB) saem o perto, depois o médio dos tiles que já
   não os querem, depois tiles inteiros. Reconstrução quando o relevo sob o tile muda (aplainamento de aeroporto).
 - **Níveis de detalhe** (`CityLodRanges`, na vista de referência 1600 × 900, 55°; escala com o ângulo do pixel):
 
-| `CityDetail` (preset) | Perto até | Médio até | Longe até | Sombras |
-|---|---|---|---|---|
-| Low | 600 m | 2 km | 7 km | não |
-| Medium | 900 m | 3 km | 11 km | não |
-| High (padrão) | 1,2 km | 4 km | 15 km | sim |
-| Ultra | 2 km | 6 km | 22 km | sim |
+| `CityDetail` (preset) | Perto até | Médio até | Blocos até | Skyline até | Sombras | Orçamento de triângulos |
+|---|---|---|---|---|---|---|
+| Low | 600 m | 2 km | 4 km | 7 km | não | 250 k |
+| Medium | 900 m | 3 km | 5 km | 11 km | não | 400 k |
+| High (padrão) | 1,2 km | 4 km | 6,5 km | 15 km | sim | 450 k |
+| Ultra | 2 km | 6 km | 9 km | 22 km | sim | 1,5 M |
+
+  **Degradação automática:** acima do orçamento (triângulos do passe sombreado; os três passes desenham o mesmo
+  conjunto) as distâncias perto/médio/blocos encolhem 3 % por quadro, voltando 1 % por quadro abaixo de 80 % dele; a
+  skyline mantém o alcance (teste). Na Paulista a 1 300 ft o fator assenta em 0,60.
 
   Transição de 15 % por dither com o ruído de gradiente intercalado (o TAA resolve; teste: a soma dos níveis é 1 em
   toda profundidade). `--city off|low|medium|high|ultra` e o menu Configurações → Gráficos ("City detail").
@@ -1105,21 +1113,25 @@ regra regional. A Zona Norte e a Baixada têm ruas mapeadas e poucos prédios: �
   escritórios 60–65 % em expediente, 12–18 % à noite, piso de ~6 %. Fachadas recebem a luz das ruas: ρL/2 da
   luminância média do chão da W2 (`NightLightField`), 30 % dela num quarteirão, até 3× perto do poste.
 - **Sombras:** as células perto e médio dentro da distância de sombra (1,5 km) desenham nas cascatas de vista,
-  inclusive fora da vista; o jogo liga as cascatas de vista só quando há prédios para projetar.
+  inclusive fora da vista, cada cascata só com as células que a esfera dela (+300 m para o sol) alcança. As cascatas
+  de vista custam uma consulta a cada pixel iluminado até 1,5 km (terreno, pavimento: ~1 ms na vista da pista): o
+  jogo só as liga com ≥ 10 k triângulos do nível perto em células visíveis a até 700 m (algumas centenas de prédios;
+  desliga abaixo de 5 k). Na pista de SBGR a borda da cidade dá 6 k: desligadas; numa rua de Copacabana, ligadas.
+- **Luzes locais:** as fachadas fora da esfera de alcance das luzes do avião (a do terreno) pulam o laço de lâmpadas.
 
-### 9.5 Custo medido (GTX 1050 Ti, 1600 × 900, High, TAA, `--gpu-timing`; GPU compartilhada com outras frentes)
+### 9.5 Custo medido (GTX 1050 Ti, 1600 × 900, High, TAA, `--gpu-timing`, sob `flock /tmp/claude-1000/wingsim-gpu.lock`, 200 quadros, 2 execuções)
 
-| Cena | City (sombreado) | Pré-passe | Sombras (casters) | Quadro |
-|---|---|---|---|---|
-| SBGR 10L, câmera de perseguição (vista de referência) | 0,29 ms | 0,17 ms | 0,03 ms | 17,3–18,1 ms (cidade off: 16,3–16,7; 2 execuções cada) |
-| SBRJ 20L para o Pão de Açúcar | 0,26 ms | 0,14 ms | 0,06 ms | 15,5 ms |
-| Copacabana a 350 ft, órbita | 1,8 ms | 0,47 ms | 0,11 ms | — |
-| Paulista a 1 300 ft (pior caso: 1,15 M triângulos) | 3,75 ms | 1,0 ms | 0,58 ms | 18,6 ms |
+| Vista | Antes (main 8d0ceae): City + pré-passe + casters | Depois | Quadro com cidade / sem (depois) |
+|---|---|---|---|
+| SBGR 10L, alinhamento (câmera padrão) | 0,29 + 0,17 + 0,04 = 0,49 ms | 0,19 + 0,10 = 0,29 ms | 18,39 / 18,38 e 18,29 / 17,86 ms |
+| SBGR 10L, `--orbit 160,3,45` (São Paulo no horizonte) | 0,65 + 0,49–0,67 + 0,03 = 1,2–1,3 ms, cascatas ligadas | 0,21–0,22 + 0,14–0,21 = 0,36–0,43 ms, cascatas desligadas | 18,55 / 18,46 e 19,16 / 19,13 ms |
+| Paulista a 1 300 ft, órbita (pior caso) | 3,81 + 0,96 + 0,59 = 5,4 ms; quadro 19,1 ms | 2,74 + 0,32 + 0,28 = 3,3 ms (fator 0,60, 446 k triângulos); quadro 16,1 ms | — |
 
-O acréscimo no quadro da vista de referência é +0,9 ± 0,4 ms: os passes da cidade (~0,5 ms) mais as cascatas de
-vista agora ligadas (cada pixel iluminado as consulta). Low (sem sombras): +0,4–0,6 ms. Memória de GPU: SBGR 107 MB,
-Rio 64–120 MB, Paulista 348 MB (perto 94 MB em 6 tiles, médio 133 MB em 20, longe 120 MB em 128). Thread principal:
-seleção e passes sem alocação (0 B por quadro, medido no jogo e em teste).
+Na vista de SBGR o quadro com e sem cidade fica igual dentro do ruído (±0,4 ms); "Shadows" 0,30 ms nos dois (as
+cascatas de vista não ligam). O que custava: 489 k triângulos de blocos fundidos de São Paulo a 6–15 km (agora só a
+skyline, 16 k), a esfera da célula ~400 m pessimista na seleção, e as cascatas de vista ligadas por qualquer prédio
+a 1,5 km. Outras cenas (antes das mudanças, GPU compartilhada): SBRJ 20L 0,26 + 0,14 ms; Copacabana a 350 ft
+1,25 + 0,26 ms. Memória: SBGR 106 MB, Rio 64–120 MB, Paulista 317 MB. Thread principal: 0 B por quadro.
 
 ### 9.6 Capturas (`docs/screenshots/city-*.jpg`)
 
@@ -1136,9 +1148,10 @@ no Corcovado; noite em Copacabana (`--exposure 1.5`). São Paulo: Paulista de di
   precisam ser refeitos.
 - **Imagem sob os prédios:** o telhado borrado do Sentinel-2 ainda aparece em volta das paredes; a W2 oferece uma
   máscara de footprints no shader do terreno, a ligar se as capturas mostrarem o halo.
-- **Paulista e o orçamento:** o pior caso (horizonte de torres a 400 m de altura) custa ~5,3 ms de cidade em High.
-  Próximos passos: vértices compartilhados com normal por derivada no nível médio (−60 % de memória), índices de
-  16 bits por célula, impostores de fachada no nível longe.
+- **Paulista e o orçamento:** o pior caso (horizonte de torres a 400 m de altura) ainda custa 3,3 ms de cidade em
+  High depois da degradação automática (quadro 16,1 ms); o custo é de pixel (fachadas), não de vértice. Próximos
+  passos: vértices compartilhados com normal por derivada no nível médio (−60 % de memória), índices de 16 bits por
+  célula, impostores de fachada, um orçamento por tempo de GPU em vez de triângulos.
 - **Telhados:** só formas sobre a caixa orientada ou footprints convexos; sem esqueleto reto para telhados
   inclinados em plantas em L. Sem caixas d'água, antenas, equipamentos de cobertura.
 - **Pontes:** perfil genérico (sem o vão de navegação de 72 m da Rio–Niterói); sem estais nem arcos. Ruas e
