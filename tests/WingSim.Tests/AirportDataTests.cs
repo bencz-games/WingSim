@@ -456,7 +456,8 @@ public class AirportDataTests
     {
         // Pieces are stacked in 4 mm layers (a runway ≈ 6 cm above its shoulder) and the terrain is not drawn under
         // the pavement, so an open step showed the far background as a dark-blue line along the runway edges. Every
-        // boundary edge of every drawn piece now has a skirt reaching SkirtDepth below the flattened terrain.
+        // boundary edge with nothing under it (PavementMesh.NeedsSkirt) has a skirt reaching SkirtDepth below the
+        // flattened terrain.
         var layout = SyntheticOsmLayout();
         var (vertices, _) = WingSim.Engine.Graphics.Airport.PavementMesh.Build(layout, out _);
         var points = new HashSet<(long, long, long)>(vertices.Select(v => Key(v.Position.X, v.Position.Y, v.Position.Z)));
@@ -477,6 +478,8 @@ public class AirportDataTests
             double lift = WingSim.Engine.Graphics.Airport.PavementMesh.BaseLift + WingSim.Engine.Graphics.Airport.PavementMesh.LayerLift * piece.Layer;
             foreach (var ((a, b), n) in use.Where(u => u.Value == 1))
             {
+                if (!WingSim.Engine.Graphics.Airport.PavementMesh.NeedsSkirt(s, piece, s.Vertices[a].Position, s.Vertices[b].Position, Third(piece, a, b)))
+                    continue;
                 foreach (int vi in new[] { a, b })
                 {
                     var p = s.Vertices[vi].Position;
@@ -487,6 +490,20 @@ public class AirportDataTests
             }
         }
         Assert.True(checkedEdges > 10);
+
+        PlanPoint Third(SurfacePiece piece, int a, int b)
+        {
+            for (int i = piece.FirstIndex; i < piece.FirstIndex + piece.IndexCount; i += 3)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    int x = s.Indices[i + k], y = s.Indices[i + (k + 1) % 3];
+                    if ((x == a && y == b) || (x == b && y == a))
+                        return s.Vertices[s.Indices[i + (k + 2) % 3]].Position;
+                }
+            }
+            throw new InvalidOperationException("edge not in piece");
+        }
 
         static (long, long, long) Key(float x, double y, float z) => ((long)Math.Round(x * 100), (long)Math.Round(y * 100), (long)Math.Round(z * 100));
     }
