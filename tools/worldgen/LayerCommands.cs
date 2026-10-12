@@ -212,7 +212,7 @@ public static partial class Program
         int level = o.Level ?? throw new ArgumentException("layers-preview needs --level L.");
         string output = o.Output ?? throw new ArgumentException("layers-preview needs --out FILE.png.");
         bool imagery = o.Layer == "imagery";
-        int texels = imagery ? TerrainLayers.ImagerySize : SurfaceTile.Size;
+        int texels = imagery ? TerrainLayers.ImagerySize : SurfaceTile.SizeFor(level);
         double spacing = TileId.SpanDegrees(level) / texels;
         int width = (int)Math.Ceiling((region.E - region.W) / spacing), height = (int)Math.Ceiling((region.N - region.S) / spacing);
         if ((long)width * height > 80_000_000)
@@ -229,14 +229,15 @@ public static partial class Program
                     tiles[id] = tile = LoadPreviewTile(o.DataDirectory, id, imagery);
                 if (tile is null)
                     continue;
-                int i = Math.Clamp((int)((lon - id.West) / id.Span * texels), 0, texels - 1);
-                int j = Math.Clamp((int)((id.North - lat) / id.Span * texels), 0, texels - 1);
+                int n = tile is SurfaceTile st ? st.Size : texels;   // a level-11 tile may still be a 512² version-2 file
+                int i = Math.Clamp((int)((lon - id.West) / id.Span * n), 0, n - 1);
+                int j = Math.Clamp((int)((id.North - lat) / id.Span * n), 0, n - 1);
                 int k = (y * width + x) * 3;
                 if (tile is byte[] srgb)
                 {
-                    rgb[k] = srgb[(j * texels + i) * 3];
-                    rgb[k + 1] = srgb[(j * texels + i) * 3 + 1];
-                    rgb[k + 2] = srgb[(j * texels + i) * 3 + 2];
+                    rgb[k] = srgb[(j * n + i) * 3];
+                    rgb[k + 1] = srgb[(j * n + i) * 3 + 1];
+                    rgb[k + 2] = srgb[(j * n + i) * 3 + 2];
                 }
                 else if (tile is SurfaceTile s)
                 {
@@ -270,7 +271,7 @@ public static partial class Program
 
     private static (byte, byte, byte) SurfacePreviewColour(SurfaceTile s, int i, int j, string layer)
     {
-        int k = (j * SurfaceTile.Size + i) * 4;
+        int k = (j * s.Size + i) * 4;
         switch (layer)
         {
             case "water":

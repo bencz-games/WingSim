@@ -41,7 +41,7 @@ public sealed class SurfaceTileCache : IDisposable
     public int MinLevel { get; }
     public int MaxLevel { get; }
 
-    /// <summary>Tiles kept in memory (1 MB each): the few under the aircraft plus the coarse ones of <see cref="NightLightField"/>.</summary>
+    /// <summary>Tiles kept in memory (1 MB each, 4 MB at level 11): the few under the aircraft plus the coarse ones of <see cref="NightLightField"/>.</summary>
     public int Capacity { get; set; } = 32;
 
     /// <summary>Incremented whenever a tile arrives, so data derived from the tiles (<see cref="NightLightField"/>) is rebuilt only on new data.</summary>

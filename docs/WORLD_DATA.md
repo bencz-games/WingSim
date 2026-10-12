@@ -707,6 +707,15 @@ de novo deixa a vegetação e a água negativas (Lago Burley Griffin: DN 3/103/6
   (a `NightLightField` já aplica a cobertura). Rio: 110 128 vias do extrato estadual, 53 tiles em 22 s.
 - **Formato v2:** o sinalizador de mar foi para o G (classe × 20, + 10 no mar; a classe é G / 20 arredondado para
   baixo) para liberar o B para as ruas; arquivos v1 são convertidos na leitura.
+- **Formato v3:** os tiles do nível 11 têm **1024²** texels (9,5 m, a resolução da imagem) em vez de 512², para
+  que ruas de 7–10 m saiam como linhas perto da câmera e não como manchas; o tamanho vai no cabeçalho, arquivos
+  v2 (512²) continuam legíveis em qualquer nível, e o shader recebe o número de texels por tile
+  (`SurfaceTransform.w`). Não cabia uma textura só de ruas: o pixel shader do terreno já usa os 16 samplers do
+  ps_3_0, e a imagem BC1 não tem alfa. Custo medido sob o lock de GPU (200 quadros, duas execuções), terreno
+  antes → depois: SBGR 10L baixo de dia 5,77 → 5,75 ms, São Paulo à noite a 5000 ft 6,91 → 6,89 ms (sem
+  mudança); memória ~4 MB a mais por tile de nível 11 residente (5,6 contra 1,4 MB com mips); disco do nível
+  11 de 31 para 70 MB (Rio 35 tiles a 304 KB, SBGR/São Paulo 140 a 400 KB). Captura:
+  `docs/screenshots/w2-sp-night-fine-streets.jpg` (1200 ft: ruas em linhas perto, postes em pontos além).
 
 ### 8.6 Renderização (`TerrainLayerTextures`, `TerrainLayers.fxh`, técnica `GlobeTerrainLayered`)
 
