@@ -23,6 +23,9 @@ public sealed class AirportCpuData
     public List<(BuildingMaterial Material, VertexModel[] Vertices, int[] Indices)> Buildings { get; init; } = [];
     public AirportGroundMap? GroundMap { get; init; }
 
+    /// <summary>Lamp rings of the apron floodlight masts, in the airport's plan render axes (east, up, −north), m.</summary>
+    public Vector3[] FloodlightLamps { get; init; } = [];
+
     /// <summary>Builds the data; <paramref name="full"/> = pavement, buildings and ground map, else lights only.</summary>
     public static AirportCpuData Build(LoadedAirport airport)
     {
@@ -42,6 +45,9 @@ public sealed class AirportCpuData
             LightVertices = lightVertices,
             LightCount = count,
             Buildings = BuildingMesh.Build(airport),
+            FloodlightLamps = [.. layout.Floodlighting.Masts.Select(m => new Vector3((float)m.Position.East,
+                (float)(layout.HeightOffset(m.Position) - layout.Curvature.Drop(m.Position.East, m.Position.North) + m.Height),
+                (float)-m.Position.North))],
             GroundMap = AirportGroundMap.Build(airport),
         };
     }

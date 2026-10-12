@@ -408,6 +408,41 @@ public class AirportDataTests
             }
         }
         Assert.True(strips > 0);
+
+        // Fillets: a fan from the corner where the two edges meet to its arc. Their straight sides (corner → arc ends)
+        // must lie on the strip edges: just outside the fillet, across each side, there is other pavement. On a strip
+        // curving away from the side's chord there was grass there instead (a sliver of fillet in the grass).
+        int fillets = 0;
+        foreach (var piece in s.Pieces.Where(p => p.Layer == PavementGeometry.LayerFillet))
+        {
+            var use = new Dictionary<int, int>();
+            for (int k = piece.FirstIndex; k < piece.FirstIndex + piece.IndexCount; k++)
+                use[s.Indices[k]] = use.GetValueOrDefault(s.Indices[k]) + 1;
+            int triangles = piece.IndexCount / 3;
+            var corner = s.Vertices[use.First(u => u.Value == triangles).Key].Position;
+            var ends = use.Where(u => u.Value == 1).Select(u => s.Vertices[u.Key].Position).ToList();
+            if (ends.Count != 2)
+                continue;
+            var inside = new PlanPoint(use.Keys.Average(i => s.Vertices[i].Position.East), use.Keys.Average(i => s.Vertices[i].Position.North));
+            foreach (var end in ends)
+            {
+                var dir = end - corner;
+                double len = dir.Length;
+                if (len < 1)
+                    continue;
+                dir *= 1 / len;
+                var normal = new PlanPoint(-dir.North, dir.East);
+                if (PlanPoint.Dot(normal, inside - corner) > 0)
+                    normal *= -1; // away from the fillet
+                for (double f = 0.1; f < 0.95; f += 0.1)
+                {
+                    var p = corner + dir * (f * len) + normal * 0.3;
+                    Assert.True(s.IsPaved(p, other => other.Layer == PavementGeometry.LayerFillet), $"grass beside a fillet side at {p}");
+                }
+            }
+            fillets++;
+        }
+        Assert.True(fillets >= 4);
     }
 
     [Fact]
@@ -472,6 +507,23 @@ public class AirportDataTests
         // A floodlight mast at the stand head lights the stand to the ICAO level.
         Assert.Contains(layout.Floodlighting.Masts, m => PlanPoint.Distance(m.Position, stand.Position + fwd * ApronFloodlighting.StandSetback) < 1);
         Assert.InRange(layout.Floodlighting.Illuminance(stand.Position), 15, 60);
+    }
+
+    [Fact]
+    public void TerminalGlassSpillsOntoTheApron()
+    {
+        // Each 6 m bay of lit glass is a Lambertian emitter (≈ 85 cd/m² averaged over lit and unlit windows). A long
+        // 15 m wall with 65 % glass seen from 10 m: E = π·L·F with the wall-to-ground view factor
+        // F = ½(1 − x/√(x² + H²)) = 0.22 → ≈ 38 lux; nothing behind it, fading within some 50 m.
+        var layout = SyntheticOsmLayout();
+        var facades = layout.Floodlighting.Facades;
+        Assert.NotEmpty(facades);
+        var spill = new ApronFloodlighting([], facades);
+        var f = facades[facades.Count / 2];
+        double near = spill.Illuminance(f.Position + f.Normal * 10);
+        Assert.InRange(near, 10, 60);
+        Assert.True(spill.Illuminance(f.Position + f.Normal * 50) < near / 5);
+        Assert.Equal(0, new ApronFloodlighting([], [f]).Illuminance(f.Position - f.Normal * 10));
     }
 
     [Fact]

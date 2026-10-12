@@ -88,4 +88,10 @@ public sealed class LightingState
 
     /// <summary>Number of valid entries in the local-light arrays.</summary>
     public int LocalLightCount { get; internal set; }
+
+    /// <summary>
+    /// Leading entries that are not apron floodlights (which come last): the pavement evaluates only these, its
+    /// floodlighting being per vertex.
+    /// </summary>
+    public int LocalLightCountExceptFloodlights { get; internal set; }
 }

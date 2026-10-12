@@ -125,7 +125,7 @@ public sealed class AirportLightRenderer
         LightFunction.Papi => 0.3f,
         LightFunction.Approach or LightFunction.ApproachSideRow or LightFunction.SequencedFlasher => 0.15f,
         LightFunction.RunwayEdge or LightFunction.TaxiwayEdge or LightFunction.RunwayGuard => 0.1f,
-        LightFunction.ApronFloodlight => 1.2f,
+        LightFunction.ApronFloodlight => 0.3f, // one projector glass, 0.6 m × 0.36 m (drawn as a rectangle once resolved)
         _ => 0.08f,
     };
 

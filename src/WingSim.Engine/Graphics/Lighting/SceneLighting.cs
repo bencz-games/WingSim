@@ -54,12 +54,16 @@ public sealed class SceneLighting : IDisposable
     private void SelectLocalLights(RenderContext ctx, Lights.FrameLights? lights, LightingState state)
     {
         state.LocalLightCount = 0;
+        state.LocalLightCountExceptFloodlights = 0;
         if (lights is null || !Settings.LocalLights)
             return;
-        Span<int> selected = stackalloc int[Lights.LocalLightBudget.MaxLights];
-        int count = Lights.LocalLightBudget.Select(lights.Lights, selected);
+        Span<int> ranked = stackalloc int[Lights.LocalLightBudget.MaxLights];
+        int count = Lights.LocalLightBudget.Select(lights.Lights, ranked);
         float exposure = ctx.PreExposure;
         var all = lights.Lights;
+        // Apron floodlights last: the pavement shades the leading lights only.
+        Span<int> selected = stackalloc int[Lights.LocalLightBudget.MaxLights];
+        state.LocalLightCountExceptFloodlights = Lights.LocalLightBudget.FloodlightsLast(all, ranked[..count], selected, out count);
         for (int i = 0; i < count; i++)
         {
             ref readonly var l = ref all[selected[i]];

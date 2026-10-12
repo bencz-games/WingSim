@@ -49,4 +49,37 @@ public static class LocalLightBudget
         }
         return count;
     }
+
+    /// <summary>
+    /// Copies <paramref name="ranked"/> into <paramref name="ordered"/> with the apron floodlights moved to the end
+    /// (each group keeping its rank order) and returns how many lights precede them: the pavement evaluates only
+    /// those, as it carries the floodlights' illuminance per vertex.
+    /// </summary>
+    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered) =>
+        FloodlightsLast(lights, ranked, ordered, out _);
+
+    /// <summary>Most apron floodlights in the shading budget (the nearest masts; each costs ≈ 0.4 ms on a full-screen apron).</summary>
+    public const int MaxFloodlights = 4;
+
+    /// <summary>
+    /// <see cref="FloodlightsLast(ReadOnlySpan{LocalLight}, ReadOnlySpan{int}, Span{int})"/>, keeping at most
+    /// <see cref="MaxFloodlights"/> floodlights (the best ranked); <paramref name="total"/> receives the count kept.
+    /// </summary>
+    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered, out int total)
+    {
+        int lead = 0;
+        foreach (int i in ranked)
+        {
+            if (!lights[i].Floodlight)
+                ordered[lead++] = i;
+        }
+        int next = lead;
+        foreach (int i in ranked)
+        {
+            if (lights[i].Floodlight && next - lead < MaxFloodlights)
+                ordered[next++] = i;
+        }
+        total = next;
+        return lead;
+    }
 }

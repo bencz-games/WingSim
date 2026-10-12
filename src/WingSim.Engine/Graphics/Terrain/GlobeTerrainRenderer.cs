@@ -467,7 +467,12 @@ public sealed class GlobeTerrainRenderer : IDisposable
             var p = lighting.LocalLightPosition[i];
             var c = lighting.LocalLightColor[i];
             double luminance = 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
-            _lightReach[i] = (new Vec3d(p.X, p.Y, p.Z), Math.Sqrt(Math.Max(luminance, 0) / threshold));
+            double reach = Math.Sqrt(Math.Max(luminance, 0) / threshold);
+            // Apron floodlights (listed last) have a full cut-off: nothing reaches the ground beyond the cut-off
+            // circle under the mast, whatever their intensity.
+            if (i >= lighting.LocalLightCountExceptFloodlights)
+                reach = Math.Min(reach, FloodlightReach);
+            _lightReach[i] = (new Vec3d(p.X, p.Y, p.Z), reach);
             centroid += _lightReach[i].Position;
         }
         double radius = 0;
@@ -481,6 +486,10 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _lightCount = count;
         return count;
     }
+
+    /// <summary>Distance from a floodlight's lamp ring to the edge of its lit ground (cut-off circle of a 25 m mast, 70°: 69 m), with margin, m.</summary>
+    private static readonly double FloodlightReach =
+        Math.Sqrt(Math.Pow(ApronFloodlighting.MastHeight, 2) * (1 + Math.Pow(Math.Tan(ApronFloodlighting.CutoffAngle), 2))) + 10;
 
     private bool InLightReach(in TerrainNodeBounds node)
     {

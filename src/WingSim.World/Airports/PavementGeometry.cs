@@ -311,7 +311,7 @@ public sealed class PavementGeometry
         var (v, t) = Polygons.Triangulate(apron.Outer, apron.Holes);
         if (t.Length == 0)
             return;
-        (v, t) = Polygons.Refine(v, t, 50);
+        (v, t) = Polygons.Refine(v, t, 25); // ≤ 25 m: the apron carries the floodlight pools per vertex
         // Slab axes along the apron's longest edge (concrete joints follow the apron, not the compass).
         double heading = DominantHeading(apron.Outer);
         var origin = apron.Outer[0];
@@ -357,6 +357,7 @@ public sealed class PavementGeometry
         public required double HalfWidth;
         public required double Available;
         public required bool IsRunway;
+        public PavementMaterial Material = PavementMaterial.Asphalt;
         public double Angle => Math.Atan2(Direction.North, Direction.East);
     }
 
@@ -418,20 +419,57 @@ public sealed class PavementGeometry
             }
             return true;
         }
-        foreach (var (path, pts, line) in strips)
+        // A taxiway branch crossing a runway starts where its own centre line meets the runway's, not at the
+        // perpendicular foot of its vertex: otherwise the fillet's side runs parallel to the taxiway edge but offset
+        // from it, and a sliver of fillet lies in the grass on an oblique crossing.
+        Branch AlongCentreline(Branch b, bool onRunway, int rwy, PlanPoint vertex)
         {
+            if (!onRunway)
+                return b;
+            var r = layout.Runways[rwy];
+            var t0 = layout.ThresholdOf(r);
+            var n = PlanPoint.RightOf(r.Runway.Heading);
+            double den = PlanPoint.Dot(b.Direction, n);
+            if (Math.Abs(den) < 0.2)
+                return b; // nearly parallel to the runway: keep the perpendicular foot
+            double t = -PlanPoint.Dot(vertex - t0, n) / den;
+            b.Origin = vertex + b.Direction * t;
+            b.Available = Math.Max(0, b.Available - t);
+            return b;
+        }
+        // Bends rounded first (junction vertices stay put), so the branches below see the centre lines the strips
+        // are drawn along: a fillet's straight sides then lie on the strip edges instead of on a chord the curved
+        // edge leaves, which left slivers of fillet in the grass.
+        var rounded = new PlanPoint[strips.Count][];
+        for (int k = 0; k < strips.Count; k++)
+        {
+            var (path, pts, line) = strips[k];
+            if (line)
+            {
+                rounded[k] = pts;
+                continue;
+            }
+            var fixedVertices = new bool[pts.Length];
+            for (int i = 0; i < pts.Length; i++)
+                fixedVertices[i] = pointUse[Key(pts[i])] > 1 || OnRunway(layout, pts[i], out _);
+            rounded[k] = RoundCorners(pts, fixedVertices, Math.Max(2.5 * path.Width * 0.5, 25));
+        }
+        for (int k = 0; k < strips.Count; k++)
+        {
+            var (path, raw, line) = strips[k];
             if (line)
             {
                 stripJunction.Add((false, false));
                 continue;
             }
-            stripJunction.Add((pointUse[Key(pts[0])] > 1 || OnRunway(layout, pts[0], out _), pointUse[Key(pts[^1])] > 1 || OnRunway(layout, pts[^1], out _)));
+            stripJunction.Add((pointUse[Key(raw[0])] > 1 || OnRunway(layout, raw[0], out _), pointUse[Key(raw[^1])] > 1 || OnRunway(layout, raw[^1], out _)));
             double hw = path.Width * 0.5;
+            var pts = rounded[k];
             for (int i = 0; i < pts.Length; i++)
             {
                 var key = Key(pts[i]);
                 bool runway = RunwayJunction(pts, i, out var rwy);
-                if (pointUse[key] <= 1 && !runway)
+                if (pointUse.GetValueOrDefault(key) <= 1 && !runway)
                     continue; // interior vertex of a single path: a plain bend
                 var origin = runway ? ProjectOnRunway(layout, rwy, pts[i]) : pts[i];
                 if (runway)
@@ -446,14 +484,14 @@ public sealed class PavementGeometry
                         var el = new PavementElement(PavementKind.Runway, layout.ThresholdOf(r), r.Runway.Heading, 0, r.Runway.Length, 0, rwy);
                         double along = el.ToLocal(origin).Along;
                         double rhw = r.Runway.Width * 0.5;
-                        branches.Add(new Branch { Origin = origin, Direction = dir, HalfWidth = rhw, Available = r.Runway.Length - along, IsRunway = true });
-                        branches.Add(new Branch { Origin = origin, Direction = dir * -1, HalfWidth = rhw, Available = along, IsRunway = true });
+                        branches.Add(new Branch { Origin = origin, Direction = dir, HalfWidth = rhw, Available = r.Runway.Length - along, IsRunway = true, Material = r.Surface });
+                        branches.Add(new Branch { Origin = origin, Direction = dir * -1, HalfWidth = rhw, Available = along, IsRunway = true, Material = r.Surface });
                     }
                 }
                 if (i > 0)
-                    branches.Add(PathBranch(pts, i, -1, origin, hw));
+                    branches.Add(AlongCentreline(PathBranch(pts, i, -1, origin, hw, path.Material), runway, rwy, pts[i]));
                 if (i < pts.Length - 1)
-                    branches.Add(PathBranch(pts, i, +1, origin, hw));
+                    branches.Add(AlongCentreline(PathBranch(pts, i, +1, origin, hw, path.Material), runway, rwy, pts[i]));
             }
         }
 
@@ -473,12 +511,8 @@ public sealed class PavementGeometry
             else
             {
                 double hw = path.Width * 0.5;
-                var fixedVertices = new bool[pts.Length];
-                for (int i = 0; i < pts.Length; i++)
-                    fixedVertices[i] = pointUse[Key(pts[i])] > 1 || OnRunway(layout, pts[i], out _);
-                var rounded = RoundCorners(pts, fixedVertices, Math.Max(2.5 * hw, 25));
                 var (startJ, endJ) = stripJunction[k];
-                AddStrip(rounded, hw, startJ ? hw : 0, endJ ? hw : 0, PavementKind.Taxiway, path.Material, LayerTaxiway + fullLayer[k], k, 0);
+                AddStrip(rounded[k], hw, startJ ? hw : 0, endJ ? hw : 0, PavementKind.Taxiway, path.Material, LayerTaxiway + fullLayer[k], k, 0);
             }
         }
 
@@ -487,21 +521,24 @@ public sealed class PavementGeometry
             AddFillets(branches);
     }
 
-    private static Branch PathBranch(PlanPoint[] pts, int i, int step, PlanPoint origin, double hw)
+    /// <summary>
+    /// A junction branch along a (rounded) centre line: the direction of its first segment and how far the line
+    /// stays straight (within 0.25 m of that direction), which bounds the fillets' tangent length so a fillet never
+    /// runs past the point where the strip starts to curve away.
+    /// </summary>
+    private static Branch PathBranch(PlanPoint[] pts, int i, int step, PlanPoint origin, double hw, PavementMaterial material)
     {
-        // Chord direction over the first ~30 m (dense curved ways would otherwise give a few-metre segment).
-        double available = 0;
-        var target = pts[i + step];
-        for (int j = i; j + step >= 0 && j + step < pts.Length; j += step)
+        var dir = Unit(pts[i + step] - pts[i]);
+        var normal = new PlanPoint(-dir.North, dir.East);
+        double straight = 0;
+        for (int j = i + step; j >= 0 && j < pts.Length; j += step)
         {
-            available += PlanPoint.Distance(pts[j], pts[j + step]);
-            if (available <= 30)
-                target = pts[j + step];
+            var d = pts[j] - pts[i];
+            if (Math.Abs(PlanPoint.Dot(d, normal)) > 0.25)
+                break;
+            straight = Math.Max(straight, PlanPoint.Dot(d, dir));
         }
-        var d = target - origin;
-        double len = d.Length;
-        var dir = len > 1e-6 ? d * (1 / len) : PlanPoint.FromHeading(PlanPoint.Heading(pts[i], pts[i + step]));
-        return new Branch { Origin = origin, Direction = dir, HalfWidth = hw, Available = available, IsRunway = false };
+        return new Branch { Origin = origin, Direction = dir, HalfWidth = hw, Available = straight, IsRunway = false, Material = material };
     }
 
     private void AddFillets(List<Branch> branches)
@@ -515,6 +552,8 @@ public sealed class PavementGeometry
             var b = branches[(k + 1) % branches.Count];
             if (a.IsRunway && b.IsRunway)
                 continue;
+            if (!a.Material.IsPaved() || !b.Material.IsPaved())
+                continue; // a grass or gravel taxiway meets the terrain, not an asphalt fillet
             double theta = b.Angle - a.Angle;
             if (theta <= 0)
                 theta += 2 * Math.PI;
@@ -561,7 +600,8 @@ public sealed class PavementGeometry
                 arc[i] = centre + new PlanPoint(Math.Cos(ang), Math.Sin(ang)) * radius;
             }
             _fillets.Add(new FilletArc(arc, centre));
-            int piece = BeginPiece(new SurfacePiece { Kind = PavementKind.Plain, Material = PavementMaterial.Asphalt, Layer = LayerFillet });
+            var filletMaterial = a.Material == PavementMaterial.Concrete && b.Material == PavementMaterial.Concrete ? PavementMaterial.Concrete : PavementMaterial.Asphalt;
+            int piece = BeginPiece(new SurfacePiece { Kind = PavementKind.Plain, Material = filletMaterial, Layer = LayerFillet });
             int c0 = _vertices.Count;
             _vertices.Add(new SurfaceVertex(corner, (float)corner.East, (float)corner.North, 0));
             foreach (var p in arc)

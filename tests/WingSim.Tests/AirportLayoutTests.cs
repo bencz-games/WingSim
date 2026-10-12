@@ -50,7 +50,32 @@ public class AirportLayoutTests
             flux += ApronFloodlighting.IntensityAt(g) * 2 * Math.PI * Math.Sin(g) * 0.001;
         Assert.Equal(ApronFloodlighting.LuminousFlux, flux, ApronFloodlighting.LuminousFlux * 0.01);
         // The lamp rings are light points, switched with the aerodrome lighting.
-        Assert.Equal(flood.Masts.Count, AirportLightingGenerator.Generate(layout).Count(l => l.Function == LightFunction.ApronFloodlight));
+        Assert.Equal(flood.Masts.Count * ApronFloodlighting.ProjectorsPerMast,
+            AirportLightingGenerator.Generate(layout).Count(l => l.Function == LightFunction.ApronFloodlight));
+        // Each projector: its share of the flux in its beam; from afar (outside the beam) only the glass scatter.
+        var projector = AirportLightingGenerator.Generate(layout).First(l => l.Function == LightFunction.ApronFloodlight);
+        Assert.InRange(projector.Intensity, 30_000, 60_000);
+        Assert.True(projector.IntensityToward(projector.BeamHeading, -2 * Deg) < 0.02 * projector.Intensity);
+    }
+
+    private static readonly int[] ExpectedFloodlightOrder = [1, 3, 2, 0];
+
+    [Fact]
+    public void FloodlightsGoLastInTheLocalLightBudget()
+    {
+        // The pavement shades only the lights before the floodlights (it has them per vertex): the order of each
+        // group is kept.
+        var lights = new[]
+        {
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
+        };
+        Span<int> ordered = stackalloc int[4];
+        int lead = WingSim.Engine.Graphics.Lights.LocalLightBudget.FloodlightsLast(lights, [2, 1, 0, 3], ordered);
+        Assert.Equal(2, lead);
+        Assert.Equal(ExpectedFloodlightOrder, ordered.ToArray());
     }
 
     [Fact]

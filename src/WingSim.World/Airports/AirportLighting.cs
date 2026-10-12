@@ -200,12 +200,18 @@ public static class AirportLightingGenerator
             foreach (var bar in layout.Surface.HoldingBars)
                 AddGuardLights(lights, bar);
         }
-        // Apron floodlights: the lamp ring of each mast, seen from the apron at 15–45° below it (the batwing
-        // distribution's bright shoulder: I₀/cos²65° ≈ 5.6 I₀), dark from above (full cut-off).
+        // Apron floodlights: the ring of projectors on each mast head, each aimed outwards and 45° down with a
+        // narrow vertical beam (sharp cut-off): bright from under the beam, a small rectangle from afar.
         foreach (var mast in layout.Floodlighting.Masts)
         {
-            lights.Add(new AirportLight(mast.Position, mast.Height, LightFunction.ApronFloodlight, AviationColour.Floodlight,
-                ApronFloodlighting.IntensityAt(65 * Math.PI / 180), 0, -25 * Math.PI / 180, 10, 20 * Math.PI / 180));
+            for (int k = 0; k < ApronFloodlighting.ProjectorsPerMast; k++)
+            {
+                double azimuth = 2 * Math.PI * (k + 0.5) / ApronFloodlighting.ProjectorsPerMast;
+                var at = mast.Position + PlanPoint.FromHeading(azimuth) * ApronFloodlighting.HeadRadius;
+                lights.Add(new AirportLight(at, mast.Height, LightFunction.ApronFloodlight, AviationColour.Floodlight,
+                    ApronFloodlighting.ProjectorIntensity, azimuth, -ApronFloodlighting.ProjectorTilt,
+                    ApronFloodlighting.ProjectorHalfAngleH, ApronFloodlighting.ProjectorHalfAngleV, ApronFloodlighting.ProjectorScatter));
+            }
         }
         return lights;
     }

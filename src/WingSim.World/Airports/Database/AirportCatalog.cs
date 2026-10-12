@@ -199,10 +199,11 @@ public sealed class AirportCatalog : IAirportCatalog
         {
             double displaced = Math.Clamp(end.DisplacedThreshold, 0, r.Runway.Length * 0.9);
             var threshold = layout.PlanToGeodetic(from + dir * displaced);
-            bool glidePath = end.Papi || end.Markings == RunwayMarkingClass.Precision;
+            // The published approach angle: the airport package's, else the layout's (ILS/PAPI setting, 3° by default).
             return new RunwayEndInfo(end.Designator, threshold, MathUtil.Wrap2Pi(heading), r.Runway.Length - displaced, r.Runway.Width,
-                SurfaceCode(r.Surface), r.Lighted, glidePath ? end.GlidePathDeg : null, other.Designator)
+                SurfaceCode(r.Surface), r.Lighted, end.GlidePathDeg, other.Designator)
             {
+                ThresholdCrossingHeight = end.ThresholdCrossingHeight,
                 Departures = end.Departures,
                 Arrivals = end.Arrivals,
             };
