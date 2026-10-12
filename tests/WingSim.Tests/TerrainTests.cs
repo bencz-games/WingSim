@@ -543,6 +543,70 @@ public class GlobalWorldTests
     }
 
     [Fact]
+    public void MeshStreamingSettlesAndStopsUploading()
+    {
+        // The mesh streaming protocol (TerrainMeshCache without a device) under the conditions of the 1600×900
+        // livelock: a working set of 3 MB meshes uploaded at 1 MB/frame, the tile cache's generation moved by an
+        // airport load before and during streaming, every tile requested every frame, the worker given time to
+        // build between frames. It must settle (all meshes resident, nothing queued or uploading) and then upload
+        // nothing more. The bug re-queued a build every frame for a mesh still uploading and each new build restarted
+        // its upload, so it never settled.
+        using var tiles = Cache(new TerrainFixtures.Source(TerrainFixtures.Hills), workers: 2);
+        var centre = TileId.FromDegrees(11, -23.43, -46.47);
+        var wanted = new List<TileId>();
+        for (int dx = -2; dx <= 2; dx++)
+        {
+            for (int dy = -2; dy <= 2; dy++)
+                wanted.Add(new TileId(11, centre.X + dx, centre.Y + dy));
+        }
+        for (int level = tiles.MinLevel; level < 11; level++)
+            wanted.Add(centre.AncestorAt(level));
+        // As in the game: the start area preloaded, then the start airport's flattening reloads its tiles.
+        foreach (var id in wanted)
+            tiles.LoadBlocking(id);
+        tiles.InvalidateRegion(-23.46, -46.50, -23.40, -46.44);
+        Assert.Equal(1, tiles.Generation);
+        using var meshes = new WingSim.Engine.Graphics.Terrain.TerrainMeshCache(tiles);
+        int settledAt = -1;
+        long uploaded = 0;
+        for (int frame = 0; frame < 1000 && settledAt < 0; frame++)
+        {
+            tiles.BeginFrame();
+            for (int i = 0; i < wanted.Count; i++)
+                meshes.Request(wanted[i], wanted[i].Level * 10 + i);
+            meshes.BeginFrame();
+            uploaded += meshes.LastUploadBytes;
+            if (frame == 40)
+                tiles.InvalidateRegion(-23.46, -46.50, -23.40, -46.44); // and another while streaming
+            if (frame > 40 && meshes.Idle && wanted.All(id => meshes.Get(id) is not null))
+                settledAt = frame;
+            WaitForBuilds(meshes); // the builds land between frames, as they do behind a long GPU frame
+        }
+        Assert.Equal(2, tiles.Generation);
+        Assert.True(settledAt >= 0, $"not settled: {meshes.ResidentCount} meshes, {meshes.QueuedJobs} jobs queued");
+        // No thrash: every mesh uploaded once, plus once more for each tile a region invalidation rebuilt (at most
+        // twice here): the livelock uploaded 1 MB every frame for ever.
+        long mesh = WingSim.Engine.Graphics.Terrain.TerrainMeshBuilder.VertexBytes;
+        Assert.True(uploaded <= 3L * wanted.Count * mesh, $"{uploaded / (double)mesh:0.0} meshes' worth uploaded for {wanted.Count} meshes");
+        for (int frame = 0; frame < 60; frame++)
+        {
+            tiles.BeginFrame();
+            for (int i = 0; i < wanted.Count; i++)
+                meshes.Request(wanted[i], i);
+            meshes.BeginFrame();
+            Assert.Equal(0, meshes.LastUploadBytes);
+            WaitForBuilds(meshes);
+        }
+    }
+
+    private static void WaitForBuilds(WingSim.Engine.Graphics.Terrain.TerrainMeshCache meshes)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (meshes.QueuedJobs > 0 && watch.ElapsedMilliseconds < 200)
+            Thread.Sleep(1);
+    }
+
+    [Fact]
     public void RegionInvalidationOnlyStalesTheTilesItTouches()
     {
         using var cache = Cache(new TerrainFixtures.Source(TerrainFixtures.Hills));

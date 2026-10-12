@@ -55,6 +55,7 @@ public sealed class SceneLighting : IDisposable
     {
         state.LocalLightCount = 0;
         state.LocalLightCountExceptFloodlights = 0;
+        state.LocalLightCountExceptBounces = 0;
         if (lights is null || !Settings.LocalLights)
             return;
         Span<int> ranked = stackalloc int[Lights.LocalLightBudget.MaxLights];
@@ -64,7 +65,8 @@ public sealed class SceneLighting : IDisposable
         var all = lights.Lights;
         // Apron floodlights last: the pavement shades the leading lights only.
         Span<int> selected = stackalloc int[Lights.LocalLightBudget.MaxLights];
-        state.LocalLightCountExceptFloodlights = Lights.LocalLightBudget.FloodlightsLast(all, ranked[..count], selected, out count);
+        state.LocalLightCountExceptFloodlights = Lights.LocalLightBudget.FloodlightsLast(all, ranked[..count], selected, out count, out int beforeBounces);
+        state.LocalLightCountExceptBounces = beforeBounces;
         for (int i = 0; i < count; i++)
         {
             ref readonly var l = ref all[selected[i]];

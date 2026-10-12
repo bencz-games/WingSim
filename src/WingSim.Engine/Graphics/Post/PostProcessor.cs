@@ -269,9 +269,12 @@ public sealed class PostProcessor : IDisposable
         var wb = mode switch
         {
             WhiteBalanceMode.Adaptive => Colorimetry.WhiteBalance(ctx.SceneIlluminant,
-                0.3 + 0.3 * WingSim.Core.Mathematics.MathUtil.SmoothStep(0, 20 * WingSim.Core.Mathematics.MathUtil.DegToRad, Math.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f)))),
+                Math.Max(0.3 + 0.3 * WingSim.Core.Mathematics.MathUtil.SmoothStep(0, 20 * WingSim.Core.Mathematics.MathUtil.DegToRad, Math.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f))),
+                    0.8 * Math.Clamp(ctx.LampAdaptation, 0f, 1f))),
             WhiteBalanceMode.Illuminant => Colorimetry.WhiteBalance(ctx.SceneIlluminant, 1),
-            _ => Colorimetry.WhiteBalance(ctx.DaylightIlluminant, 1),
+            // Daylight camera; under a floodlit apron (photopic lamp light) it re-balances towards the lamps by
+            // 0.8 × LampAdaptation, as a camera's auto white balance or the adapted eye does: concrete reads grey.
+            _ => Colorimetry.WhiteBalance(LampMix(ctx.DaylightIlluminant, ctx.SceneIlluminant, 0.8 * Math.Clamp(ctx.LampAdaptation, 0f, 1f)), 1),
         };
         return new Matrix(
             (float)wb.M11, (float)wb.M21, (float)wb.M31, 0,
@@ -279,6 +282,10 @@ public sealed class PostProcessor : IDisposable
             (float)wb.M13, (float)wb.M23, (float)wb.M33, 0,
             0, 0, 0, 1);
     }
+
+    /// <summary>Chromaticity a share <paramref name="t"/> of the way from <paramref name="a"/> to <paramref name="b"/> (CIE xy, linear: small steps).</summary>
+    private static (double X, double Y) LampMix((double X, double Y) a, (double X, double Y) b, double t) =>
+        (a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
 
     private void EnsureSize(int width, int height)
     {

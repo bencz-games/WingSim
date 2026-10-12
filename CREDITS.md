@@ -98,6 +98,13 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **NASA Black Marble 2016** night lights (NASA Earth Observatory, VIIRS day/night band; Román et al. 2018,
   Remote Sensing of Environment 210), public domain: the grey-scale 15″ global composite, inverted to radiance
   for the night-light layer.
+- **NASA Blue Marble: Next Generation** (NASA Earth Observatory; Stöckli, Vermote, Saleous, Simmon & Herring
+  2005, "The Blue Marble Next Generation — A true color earth dataset including seasonal dynamics from MODIS"),
+  public domain: the July 2004 base map at 15″, colour-calibrated to the Sentinel-2 albedo, as the global
+  imagery of levels 4–6 outside the baked regions.
+- **OpenStreetMap** summit nodes (`natural=peak` with `ele`), © OpenStreetMap contributors, ODbL 1.0: surveyed
+  summit heights that correct the DEM where the radar cuts a monolith short (Sugarloaf, Corcovado); read from
+  `sources/summits/*.csv` on the user's machine, not redistributed.
 - Water-surface statistics after Pierson & Moskowitz (1964), Cox & Munk (1954), Monahan & O'Muircheartaigh
   (1980) and Tessendorf (2001); Transverse Mercator after Karney (2011); distance transform after Felzenszwalb
   & Huttenlocher (2012); dark-object haze removal after Chavez (1988) — algorithms only, no code.

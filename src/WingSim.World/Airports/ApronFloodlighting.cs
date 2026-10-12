@@ -15,10 +15,12 @@ public readonly record struct FacadeEmitter(PlanPoint Position, double Height, P
 /// average/minimum ≤ 4), with full cut-off so pilots on the taxilanes are not dazzled.
 /// <para>
 /// Photometric model: each mast is a ring of floodlights at <see cref="MastHeight"/> giving
-/// <see cref="LuminousFlux"/> lumen onto the ground with a "batwing" distribution I(γ) = I₀ / cos²γ out to the
-/// cut-off γ = <see cref="CutoffAngle"/> (γ from the nadir), which lights a horizontal plane as
-/// E = I(γ) cos γ / R² = I₀ / (H·R): smooth from I₀/H² under the mast to a third of it at the cut-off.
-/// Integrating I over the cone, Φ = 2π I₀ (1/cos γc − 1). With 200 klm per mast (eight 25 klm LED
+/// <see cref="LuminousFlux"/> lumen onto the ground with a "batwing" distribution I(γ) = I₀ / cos²γ · w(γ)
+/// (γ from the nadir), where w fades linearly in cos γ from 1 at <see cref="FadeStartAngle"/> (60°) to 0 at the
+/// cut-off <see cref="CutoffAngle"/> (75°): a real projector's beam edge spreads over some 15°, and a hard edge
+/// drew a sharp-rimmed pool on roofs and walls. A horizontal plane receives
+/// E = I(γ) cos γ / R² = I₀ w / (H·R), continuous everywhere and zero beyond the cut-off circle (H tan 75°).
+/// I₀ follows from Φ = 2π ∫ I sin γ dγ. With 200 klm per mast (eight 25 klm LED
 /// projectors) and masts ≈ 75 m apart, the stands receive 25–35 lux: the design target plus the usual
 /// maintenance margin. The pavement mesh carries <see cref="Illuminance"/> per vertex (Pavement.fx adds
 /// albedo · E / π), and the lamp heads are drawn as light points (<see cref="AirportLightingGenerator"/>).
@@ -34,8 +36,18 @@ public sealed class ApronFloodlighting
     /// <summary>Luminous flux each mast sends onto the ground, lm.</summary>
     public const double LuminousFlux = 200_000;
 
-    /// <summary>Full cut-off angle from the nadir, rad (70°: nothing above 20° below the horizon).</summary>
-    public static readonly double CutoffAngle = 70 * Math.PI / 180;
+    /// <summary>Cut-off angle from the nadir, rad (75°: nothing above 15° below the horizon).</summary>
+    public static readonly double CutoffAngle = 75 * Math.PI / 180;
+
+    /// <summary>Angle from the nadir where the beam starts fading towards the cut-off, rad (60°).</summary>
+    public static readonly double FadeStartAngle = 60 * Math.PI / 180;
+
+    /// <summary>
+    /// Beam-edge fade w(γ): 1 up to <see cref="FadeStartAngle"/>, linear in cos γ down to 0 at <see cref="CutoffAngle"/>
+    /// (the same form as the shading lobe's <c>saturate((c − cos γc) · fade)</c>).
+    /// </summary>
+    public static double EdgeFade(double cosGamma) =>
+        Math.Clamp((cosGamma - Math.Cos(CutoffAngle)) / (Math.Cos(FadeStartAngle) - Math.Cos(CutoffAngle)), 0, 1);
 
     /// <summary>Spacing between masts, m (≈ 3 mast heights).</summary>
     public const double MastSpacing = 75;
@@ -66,13 +78,24 @@ public sealed class ApronFloodlighting
 
     private const int MaxMasts = 800;
 
-    /// <summary>Intensity I₀ straight down, cd: Φ / (2π (1/cos γc − 1)).</summary>
-    public static readonly double NadirIntensity = LuminousFlux / (2 * Math.PI * (1 / Math.Cos(CutoffAngle) - 1));
+    /// <summary>
+    /// Intensity I₀ straight down, cd: Φ / (2π ∫ w/c² dc) with c = cos γ, i.e. Φ / (2π [(1/c60 − 1) + (ln(c60/c75) + c75/c60 − 1)/(c60 − c75)]).
+    /// </summary>
+    public static readonly double NadirIntensity = LuminousFlux / (2 * Math.PI * FluxIntegral());
+
+    private static double FluxIntegral()
+    {
+        double c60 = Math.Cos(FadeStartAngle), c75 = Math.Cos(CutoffAngle);
+        return (1 / c60 - 1) + (Math.Log(c60 / c75) + c75 / c60 - 1) / (c60 - c75);
+    }
 
     public static readonly ApronFloodlighting None = new([]);
 
-    /// <summary>Luminance of a lit terminal window at night, cd/m² (interiors at 300–500 lux behind clear glass: 50–200).</summary>
-    public const double WindowLuminance = 100;
+    /// <summary>
+    /// Luminance of a lit terminal window seen from outside at night, cd/m²: interiors of 50–100 cd/m² (300–500 lux)
+    /// behind low-emissivity glazing that passes about half the light: 20–100, taken as 25.
+    /// </summary>
+    public const double WindowLuminance = 25;
 
     /// <summary>Share of a terminal's windows lit at night, and of its facade that is glass (bands between spandrels).</summary>
     public const double LitWindowShare = 0.85, TerminalGlassShare = 0.65;
@@ -136,10 +159,10 @@ public sealed class ApronFloodlighting
                 {
                     var m = _masts[i];
                     double d = PlanPoint.Distance(m.Position, p);
-                    if (d > m.Height * Math.Tan(CutoffAngle))
-                        continue;
                     double r = Math.Sqrt(d * d + m.Height * m.Height);
-                    e += NadirIntensity / (m.Height * r);
+                    double w = EdgeFade(m.Height / r);
+                    if (w > 0)
+                        e += NadirIntensity * w / (m.Height * r);
                 }
             }
         }
@@ -181,7 +204,7 @@ public sealed class ApronFloodlighting
 
     /// <summary>Intensity of a mast's luminaires seen from below at <paramref name="gamma"/> from the nadir, cd (0 beyond the cut-off).</summary>
     public static double IntensityAt(double gamma) =>
-        gamma > CutoffAngle ? 0 : NadirIntensity / (Math.Cos(gamma) * Math.Cos(gamma));
+        gamma >= CutoffAngle ? 0 : NadirIntensity * EdgeFade(Math.Cos(gamma)) / (Math.Cos(gamma) * Math.Cos(gamma));
 
     private (int, int) Cell(PlanPoint p) => ((int)Math.Floor(p.East / _reach), (int)Math.Floor(p.North / _reach));
 

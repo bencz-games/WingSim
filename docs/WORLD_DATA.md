@@ -476,17 +476,30 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   8 luzes por mastro, cada uma com 1/8 do fluxo num feixe gaussiano de 30° × 14° (meia intensidade) apontado
   para fora e 45° para baixo (≈ 43 kcd) mais 1 % de espalhamento do vidro: de longe são pontos pequenos, não
   uma bola de brilho. Resolvido na tela, o sprite de um projetor é um retângulo (AirportLights.fx).
-- **Janelas e fachadas**: janela acesa de terminal a 100 cd/m² (galpões ≈ 65, casas ≈ 50); cada vão de 6 m
-  das fachadas de vidro dos terminais é um emissor lambertiano que ilumina o pátio à frente (E = π·L·F:
-  ≈ 30 lux a 10 m de um terminal de 15 m), somado à iluminância por vértice; os pátios agora são
-  refinados a 25 m para carregar essas manchas.
-- **Rebatimento do pátio**: a radiância do pavimento iluminado sob a câmera (ρ = 0,25) entra só no
-  hemisfério inferior da luz de ambiente das superfícies (`RenderContext.LocalGroundRadiance`, não nas
-  nuvens nem na névoa): mastros, paredes de costas para os mastros e a barriga da aeronave pegam a luz do pátio.
-- **Custo**: no máximo 4 mastros no orçamento de luzes locais, e para o terreno o alcance de um mastro é o
-  círculo de corte (≈ 79 m). GTX 1050 Ti, 1600 × 900, pátio de SBGR à noite: 15,9–16,0 ms com as luzes do
-  aeródromo ligadas contra 17,0 ms desligadas (o ruído de clock da GPU é maior que a diferença). Antes do
-  limite e do alcance o terreno custava 6 ms a mais.
+- **Janelas e fachadas**: janela acesa vista de fora a 25 cd/m² (interiores de 50–100 cd/m² atrás de vidro
+  low-e que passa metade; 2 700 K), galpões ≈ 30, casas ≈ 35; cada vão de 6 m das fachadas de vidro dos
+  terminais é um emissor lambertiano que ilumina o pátio à frente (E = π·L·F: ≈ 10 lux a 10 m de um terminal
+  de 15 m), somado à iluminância por vértice; os pátios são refinados a 25 m para carregar essas manchas. Com
+  a exposição medida (EV ≈ 2,7, cena-chave ≈ 0,8 cd/m²) qualquer janela na faixa física 20–100 cd/m² fica
+  4,6–7 stops acima do cinza médio, no ombro do tonemapper: sai creme quente (sRGB ≈ 254, 241, 221), não
+  saturada; mais tom exigiria preservação de matiz no tonemapper (cor).
+- **Borda do feixe**: a distribuição "batwing" apaga linearmente em cos γ entre 60° e o corte em 75°, no
+  modelo por vértice (`ApronFloodlighting.EdgeFade`) e no lobo das luzes locais (`FloodlightLobe`): a mancha
+  no telhado do terminal não tem mais borda dura. No terreno, um mastro só é descartado de um nó quando a
+  esfera do nó está toda fora do cone de corte, onde o lobo é exatamente zero (`FloodlightLobe.MayReach`);
+  os testes conferem a continuidade da iluminância (≤ 1 lux/m em todo o raio) e que nenhum ponto descartado
+  receberia luz.
+- **Rebatimento do pátio**: cada mancha devolve ρ·Φ (ρ = 0,25) para cima como uma luz local (lobo
+  quase lambertiano, fonte de 25 m de raio, ponto representativo 20 m na direção da câmera), no máximo 2 no
+  orçamento: ilumina mastros, paredes e a aeronave com queda pelo inverso do quadrado; o terreno e o
+  pavimento não a avaliam. Isso substitui o `RenderContext.LocalGroundRadiance`, que vazava para todo o
+  terreno distante pela luz de ambiente.
+- **Balanço de branco**: a iluminância dos mastros sob a câmera entra no iluminante da cena (soma em XYZ)
+  e, acima de ≈ 3 lux, a câmera "daylight" (e o modo adaptativo) se reequilibra para as lâmpadas em
+  0,8 × `RenderContext.LampAdaptation`: o concreto sai cinza (sRGB ≈ 117, 108, 98) e não areia.
+- **Custo**: no máximo 4 mastros e 2 rebatimentos no orçamento de luzes locais. GTX 1050 Ti, 1600 × 900, pátio
+  de SBGR à noite: 16,9 ms por quadro com tudo ligado (antes: 15,9–17,0 ms ligados/desligados; o ruído de
+  clock da GPU é maior que a diferença).
 - **Céu noturno**: o céu perto do horizonte sai preto (sRGB 0–3 com EV 2,7–3,2), só o brilho natural
   (21,6 mag/arcsec², ≈ 0,2 mcd/m²). Sobre São Paulo o atlas de Falchi et al. (2016) dá 3–10 mcd/m² de brilho
   artificial no zênite e 5–10 × isso perto do horizonte na direção da cidade, laranja-acinzentado (2 700–3 500 K):
@@ -736,6 +749,88 @@ níveis 7–11 (imagem) e 6–11 (superfície), mais o nível 6 de imagem em vol
 de superfície para as três regiões (~180 tiles de cada); downloads em `sources/`: 2,6 GB de blocos Sentinel-2,
 20 MB de WorldCover, 8,5 MB de Black Marble, 2,1 GB do OSM (zip de 0,9 GB + shapefile de 1,2 GB, uma vez).
 São Paulo inteira (1° × 0,75°) leva ~19 min de imagem a 1,8 MB/s.
+
+### 8.10a Base global dos níveis 4–6 (`worldgen basemap`, Blue Marble NG)
+
+Fora das regiões assadas com Sentinel-2, os níveis 4–6 (~1,2 km a ~300 m por texel) vêm do **NASA Blue
+Marble: Next Generation**, julho de 2004, mapa base sem sombreamento de relevo nem batimetria (8 JPEGs de
+21 600², 15″ ≈ 460 m, domínio público; 335 MB baixados uma vez para `sources/bluemarble/`). Julho porque o
+verão do hemisfério norte tem o mínimo de neve sazonal sobre terra; a neve do tempo vem por cima. As
+variantes `world.topo.*` não servem: o relevo já é iluminado pelo renderizador.
+
+- **Cor:** o BMNG é refletância MODIS esticada para 8 bits, não albedo. `BlueMarbleColour` aplica
+  albedo = a · v^γ por canal (v = valor sRGB decodificado), ajustado por `worldgen basemap-calibrate` com
+  **casamento de quantis** contra o albedo Sentinel-2 dos tiles de nível 7 já assados (média sobre cada pixel
+  de 15″, só terra): São Paulo (1,0 M pixels) e Canberra (0,44 M) dão curvas que diferem pela estação (o BMNG é
+  de julho; as datas Sentinel de Canberra são mais secas), então as retas log–log são promediadas. Quantis e não
+  regressão: com cenas de anos diferentes, o espalhamento achataria uma regressão (erro nas variáveis). O BMNG
+  satura perto de albedo 0,5; pixels brancos saturados vão para o albedo de neve fresca (0,85).
+- **Amostragem:** cada texel é a média de até 4 × 4 leituras bilineares sobre a sua área (filtro de caixa).
+  Cada tile de saída cabe dentro de um único tile BMNG de 90°, que é decodificado uma vez (1,4 GB) por vez.
+- **Oceano:** o nível 4 é escrito em todo lugar (é o que o oceano aberto usa como ancestral, e um tile só de
+  mar vira um JPEG pequeno); os níveis 5–6 só onde a camada de superfície tem terra.
+- **Idempotente e retomável:** tiles existentes (Sentinel-2 ou de uma rodada anterior) nunca são
+  sobrescritos sem `--force`; o download vai para `.part` e é renomeado ao terminar.
+- **Superfície global:** `worldgen surface --region -90,-180,90,180 --levels 4-6`. Nesses níveis o padrão 3 × 3
+  de água lê o mesmo overview do WorldCover que a amostra (o 80 m custaria ~4 GB no mundo todo para um
+  detalhe que um texel de 600 m não mostra; medido no cabeçalho do tile S24W048: overviews de 3,1 / 0,9 /
+  0,25 / 0,07 MB em 80 / 160 / 320 / 640 m), e as luzes noturnas são a média dos pixels Black Marble sob o
+  texel (até 8 × 8), para que um tile grosso carregue a mesma luz total que os finos.
+
+```bash
+dotnet run -c Release --project tools/worldgen -- surface --region -90,-180,90,180 --levels 4-6
+dotnet run -c Release --project tools/worldgen -- basemap                 # global, níveis 4–6
+dotnet run -c Release --project tools/worldgen -- basemap-calibrate --region S,W,N,E
+```
+
+### 8.10b Primeiro plano e grama de aeródromo
+
+Um texel de imagem ampliado na tela é borrão, nunca primeiro plano:
+
+- **Perto da câmera** (6–20 texels da imagem: 60–190 m com 10 m) a imagem dá lugar à sua média de 8 texels
+  (mip 3), que tinge os materiais de detalhe da classe (fotos de 3,2 m e 41 m).
+- **Grama de aeródromo** (mapa do aeroporto da W3, canal de grama) onde um texel cobre mais que ~1–3 pixels: a
+  cor base é o material de grama aparada (`AirportGrass`, paleta 5/6), e a imagem só entra como tinta de
+  baixa frequência — secura (R/G, no máximo metade do caminho até a grama seca) e brilho (±10 %), nenhum dos
+  dois a menos de ~30 m do pavimento, cujo cinza vazaria. Detalhe e rugosidade de grama forçados ali.
+  Medido em SBGR 10L (`--orbit 160,3,45`, `--tonemap measurement`, faixa de grama a ~20 m):
+  antes Y 0,148, G/R 0,94, G/B 1,15 (marrom-acinzentado); depois Y 0,126, G/R 1,41, G/B 2,73; a grama
+  calibrada da W1 na mesma vista dá Y 0,117, G/R 1,50, G/B 3,23. (O "0,15–0,2" citado para grama é o albedo de
+  onda curta, puxado pelo infravermelho; no visível a folhagem tem Y ≈ 0,11–0,13, ColorChecker "foliage".)
+  Capturas: `docs/screenshots/w2-sbgr-grass-before.png`, `w2-sbgr-grass-after.png`.
+- O shader com camadas passou para `TerrainLayeredPS.fxh`, compilado duas vezes: as vistas de depuração têm
+  uma técnica própria (`GlobeTerrainLayeredDebug`), porque não cabem mais nos registradores do ps_3_0 ao lado
+  do material completo.
+
+### 8.10c Rio de Janeiro e cumes medidos
+
+Região assada (−23,08 … −22,74; −43,52 … −43,02: SBRJ, SBGL, Baía de Guanabara, Niterói, Tijuca, Pão de
+Açúcar, Corcovado, Copacabana/Ipanema, Barra e Jacarepaguá): relevo níveis 4–11, imagem Sentinel-2 níveis 6–11
+(54 tiles, 10,7 MB, 17 min) e superfície 6–11 (53 tiles, 4,7 MB). Capturas antes/depois:
+`docs/screenshots/w2-rio-sbrj.jpg` (decolando da 20L para o Pão de Açúcar), `w2-rio-copacabana.jpg` (sobre
+Copacabana olhando o Pão de Açúcar) e `w2-rio-corcovado.jpg` (o Corcovado visto da enseada de Botafogo).
+
+**O relevo cortava os monólitos, e não por causa da malha.** O CDLOD desenha o nível 11 (postes de 38,2 m N–S ×
+35,1 m L–O nessa latitude) até ~4,2 km da câmera a 1600 × 900 (6 pixels por célula), com transição para o nível 10
+até ~5,7 km. Medido na fonte: o próprio Copernicus GLO-30 dá ~328 m ao Pão de Açúcar (392 m no OSM, 396 m
+publicados) e ~632 m ao Corcovado (710 m): o DSM de radar de 30 m arredonda topos estreitos (layover e sombra
+nas paredes quase verticais). Os postes do nível 11 perdiam mais ~8 m e ~30 m. Um nível 12 ganharia esses
+~10–30 m, não os 60–80 m que faltam.
+
+Correção (`SummitCorrections`, aplicada a toda leitura do DEM no construtor de tiles, então todos os níveis
+concordam): onde um nó OSM `natural=peak` com `ele` fica entre 15 e 150 m acima do máximo do DEM a até 200 m
+do nó, o relevo num raio de 500 m é esticado:
+h' = min(h + d · w(r) · ((h − pé)/(h_máx − pé))², h_medido), com o pé no 20.º percentil de um anel de 500 m.
+O topo chega à altura medida, o pé não se move, e o quadrado deixa as encostas baixas quase intactas enquanto a
+parte alta fica mais íngreme, que é a forma de domo que o radar arredondou. Cumes de
+`sources/summits/*.csv` (colunas pelo cabeçalho; o extrato do Rio veio da frente CITY, OSM ODbL). No Rio: 25 de
+590 cumes corrigidos; no nível 11, Pão de Açúcar ~383 m e Corcovado ~703 m (antes ~320 m e ~598 m).
+`worldgen summits --region …` lista as correções; depois `worldgen bake --levels 8-11 --force` na região.
+
+Praias saem como areia (imagem + classe "bare"), a arrebentação aparece como espuma ao longo da costa com o
+vento do tempo, e a Tijuca fica verde-escura (classe árvore). Lacunas: a cidade é imagem de 10 m (os prédios 3D
+são da frente CITY); a água da baía é mais turquesa que o verde-acinzentado real (a cor vem da imagem, e a
+névoa da baía não é modelada).
 
 ### 8.11 Correções no terreno da W1 feitas pela W2
 

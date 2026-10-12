@@ -15,6 +15,10 @@
     <EmbeddedResource Include="Graphics/Post/Smaa/*.gz" LogicalName="WingSim.Engine.Graphics.Post.Smaa.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The terrain streaming protocol is tested without a graphics device (TerrainMeshCache's internal constructor). -->
+    <InternalsVisibleTo Include="WingSim.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
     <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
     <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />

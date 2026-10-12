@@ -64,6 +64,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly Texture2D _noAirportMap;
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectTechnique? _layered;
+    private readonly EffectTechnique? _layeredDebug;
     private readonly Vector4[] _paletteData = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCameraX, _tileToCameraY, _tileToCameraZ, _morphRange, _patternOrigin, _patternExtent,
@@ -80,6 +81,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
 
     private Vec3d _cameraEcef, _cameraScaled, _cameraRender;
     private readonly (Vec3d Position, double Reach)[] _lightReach = new (Vec3d, double)[Lights.LocalLightBudget.MaxLights];
+    private readonly (System.Numerics.Vector3 Axis, float CosCutoff)[] _lightCone = new (System.Numerics.Vector3, float)[Lights.LocalLightBudget.MaxLights];
     private readonly EffectParameter? _localLightCount, _lightReachParameter;
 
     /// <summary>Curvature drop per squared horizontal distance, 1 / (2 R), 1/m (Terrain.fx TerrainParams.y).</summary>
@@ -123,6 +125,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _shaded = terrainEffect.Techniques["GlobeTerrain"];
         _prepass = terrainEffect.Techniques["GlobeTerrainPrepass"];
         _layered = terrainEffect.Techniques["GlobeTerrainLayered"];
+        _layeredDebug = terrainEffect.Techniques["GlobeTerrainLayeredDebug"]; // the same shader with the layer debug views
         var p = terrainEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
@@ -385,7 +388,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _device.Indices = _indices;
         _effect.CurrentTechnique = technique;
         var basePass = technique.Passes[0];
-        var layeredPass = _layered?.Passes[0];
+        var layeredPass = (Layers is TerrainLayerTextures { DebugView: > 0 } ? _layeredDebug : _layered)?.Passes[0];
         LayeredTiles = 0;
         int calls = 0, triangles = 0;
         int lights = technique == _shaded ? PrepareLightReach(ctx) : 0;
@@ -452,7 +455,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
     {
         if (ctx.Lighting is not { } lighting)
             return 0;
-        int count = Math.Min(lighting.LocalLightCount, _lightReach.Length);
+        // The pools' bounce lights (last) shade models only.
+        int count = Math.Min(lighting.LocalLightCountExceptBounces, _lightReach.Length);
         // A lamp is imperceptible where it adds less than 0.3 % of the ambient illuminance (sun and sky,
         // pre-exposed like the lamps), and the shader drops it below 1e-4 of display white anyway: by day the
         // aircraft's lamps reach tens of metres, at night the full beam.
@@ -468,11 +472,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
             var c = lighting.LocalLightColor[i];
             double luminance = 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
             double reach = Math.Sqrt(Math.Max(luminance, 0) / threshold);
-            // Apron floodlights (listed last) have a full cut-off: nothing reaches the ground beyond the cut-off
-            // circle under the mast, whatever their intensity.
-            if (i >= lighting.LocalLightCountExceptFloodlights)
-                reach = Math.Min(reach, FloodlightReach);
             _lightReach[i] = (new Vec3d(p.X, p.Y, p.Z), reach);
+            var axis = lighting.LocalLightAxis[i];
+            _lightCone[i] = (new System.Numerics.Vector3(axis.X, axis.Y, axis.Z), c.W);
             centroid += _lightReach[i].Position;
         }
         double radius = 0;
@@ -487,10 +489,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         return count;
     }
 
-    /// <summary>Distance from a floodlight's lamp ring to the edge of its lit ground (cut-off circle of a 25 m mast, 70°: 69 m), with margin, m.</summary>
-    private static readonly double FloodlightReach =
-        Math.Sqrt(Math.Pow(ApronFloodlighting.MastHeight, 2) * (1 + Math.Pow(Math.Tan(ApronFloodlighting.CutoffAngle), 2))) + 10;
-
     private bool InLightReach(in TerrainNodeBounds node)
     {
         var centre = ToCamera(node.CentreEcef);
@@ -498,7 +496,12 @@ public sealed class GlobeTerrainRenderer : IDisposable
         {
             var (position, reach) = _lightReach[i];
             double limit = reach + node.Radius;
-            if ((centre - position).LengthSquared < limit * limit)
+            if ((centre - position).LengthSquared >= limit * limit)
+                continue;
+            // Outside a lamp's cut-off cone its lobe is exactly zero (FloodlightLobe.MayReach): no cut edge.
+            var (axis, cosCutoff) = _lightCone[i];
+            if (Lights.FloodlightLobe.MayReach(new System.Numerics.Vector3((float)position.X, (float)position.Y, (float)position.Z), axis, cosCutoff,
+                    new System.Numerics.Vector3((float)centre.X, (float)centre.Y, (float)centre.Z), (float)node.Radius))
                 return true;
         }
         return false;

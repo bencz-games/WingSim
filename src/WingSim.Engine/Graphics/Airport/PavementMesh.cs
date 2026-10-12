@@ -60,6 +60,50 @@ public static class PavementMesh
         OtherConcrete,
     }
 
+    /// <summary>Depth of the skirts below a piece's edges, beyond its own lift, m.</summary>
+    public const double SkirtDepth = 0.3;
+
+    /// <summary>
+    /// Skirts: a vertical strip down from every boundary edge of a piece (an edge of only one of its triangles), to
+    /// <see cref="SkirtDepth"/> below the flattened terrain. Pieces are stacked in 4 mm layers (a runway sits some
+    /// 6 cm above its shoulders) and the terrain under the pavement is not drawn, so the step at a seam showed what
+    /// lay far behind — a thin dark-blue line along every runway edge seen from low down. The skirt carries its
+    /// edge's own attributes, so it shades like the surface it closes.
+    /// </summary>
+    private static void AddSkirts(SurfacePiece piece, List<PavementVertex> vertices, List<int> run, Dictionary<int, int> remap,
+        Dictionary<(int, int), int> edgeUse, IReadOnlyList<int> srcIndex, double lift)
+    {
+        edgeUse.Clear();
+        for (int i = piece.FirstIndex; i < piece.FirstIndex + piece.IndexCount; i += 3)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                int a = srcIndex[i + k], b = srcIndex[i + (k + 1) % 3];
+                var key = a < b ? (a, b) : (b, a);
+                edgeUse[key] = edgeUse.GetValueOrDefault(key) + 1;
+            }
+        }
+        float drop = (float)(lift + SkirtDepth);
+        foreach (var (key, count) in edgeUse)
+        {
+            if (count != 1)
+                continue;
+            int ta = remap[key.Item1], tb = remap[key.Item2];
+            int ba = vertices.Count;
+            vertices.Add(Lowered(vertices[ta], drop));
+            vertices.Add(Lowered(vertices[tb], drop));
+            run.Add(ta);
+            run.Add(tb);
+            run.Add(ba + 1);
+            run.Add(ta);
+            run.Add(ba + 1);
+            run.Add(ba);
+        }
+
+        static PavementVertex Lowered(PavementVertex v, float drop) =>
+            new(new Vector4(v.Position.X, v.Position.Y - drop, v.Position.Z, v.Position.W), v.Coords, v.Info, v.Info2);
+    }
+
     /// <summary>Builds the mesh; <paramref name="ranges"/> receives (first index, triangle count) per <see cref="Variant"/>.</summary>
     public static (PavementVertex[] Vertices, int[] Indices) Build(AirportLayout layout, out (int Start, int Triangles)[] ranges)
     {
@@ -71,6 +115,7 @@ public static class PavementMesh
         for (int k = 0; k < runs.Length; k++)
             runs[k] = [];
         var remap = new Dictionary<int, int>();
+        var edgeUse = new Dictionary<(int, int), int>();
         var flood = layout.Floodlighting;
         foreach (var piece in surface.Pieces)
         {
@@ -100,6 +145,7 @@ public static class PavementMesh
                 }
                 run.Add(d);
             }
+            AddSkirts(piece, vertices, run, remap, edgeUse, srcIndex, lift);
         }
         var indices = new List<int>();
         ranges = new (int, int)[runs.Length];

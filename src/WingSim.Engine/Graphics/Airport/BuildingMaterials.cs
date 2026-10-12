@@ -40,13 +40,13 @@ public sealed class BuildingMaterials : IDisposable
         _materials[BuildingMaterial.Terminal] = new ModelMaterial
         {
             Name = "airport-terminal", Roughness = 1, Metallic = 1, DoubleSided = true,
-            Emissive = new Vector3((float)(ApronFloodlighting.WindowLuminance / 0.70)), // texture luminance ≈ 0.70
+            Emissive = new Vector3((float)(ApronFloodlighting.WindowLuminance / 0.62)), // texture luminance ≈ 0.62 (2 700 K interiors)
             BaseColorTexture = Tex(Create(device, 512, 128, true, (x, f) => TerminalGlass(x, f) ? Srgb(22, 30, 38)
                 : f is >= 0.22 and < 0.92 ? Srgb(150, 155, 160) : Srgb(200, 203, 205)), tw, th),
             MetallicRoughnessTexture = Tex(Create(device, 512, 128, false, (x, f) => TerminalGlass(x, f) ? new Vector3(1, 0.06f, 0)
                 : f is >= 0.22 and < 0.92 ? new Vector3(1, 0.35f, 0) : new Vector3(1, 0.55f, 0)), tw, th),
             EmissiveTexture = Tex(Create(device, 512, 128, true, (x, f) => TerminalGlass(x, f) && lit[(int)(x * 4) % 16]
-                ? Srgb(255, 214, 160) : Vector3.Zero), tw, th),
+                ? Srgb(255, 196, 128) : Vector3.Zero), tw, th),
         };
 
         // Hangar: corrugated cladding, 1 m × 8 m tile, ribs every 0.25 m.
@@ -68,7 +68,7 @@ public sealed class BuildingMaterials : IDisposable
         _materials[BuildingMaterial.Industrial] = new ModelMaterial
         {
             Name = "airport-industrial", Roughness = 1, Metallic = 1, DoubleSided = true,
-            Emissive = new Vector3(80),
+            Emissive = new Vector3(30),
             BaseColorTexture = Tex(Create(device, 256, 128, true, (x, f) => IndustrialWindow(x, f) ? Srgb(40, 48, 55)
                 : Frac(x * 16 / 1.0) < 0.04 ? Srgb(150, 148, 142) : Srgb(178, 176, 170)), 16, 8),
             MetallicRoughnessTexture = Tex(Create(device, 256, 128, false, (x, f) => IndustrialWindow(x, f) ? new Vector3(1, 0.08f, 0)
@@ -87,7 +87,7 @@ public sealed class BuildingMaterials : IDisposable
         _materials[BuildingMaterial.Residential] = new ModelMaterial
         {
             Name = "airport-residential", Roughness = 1, Metallic = 1, DoubleSided = true,
-            Emissive = new Vector3(80),
+            Emissive = new Vector3(35),
             BaseColorTexture = Tex(Create(device, 256, 128, true, (x, f) => ResidentialWindow(x, f) ? Srgb(35, 40, 45) : Srgb(205, 190, 170)), 12, 6),
             MetallicRoughnessTexture = Tex(Create(device, 256, 128, false, (x, f) => ResidentialWindow(x, f) ? new Vector3(1, 0.08f, 0)
                 : new Vector3(1, 0.9f, 0)), 12, 6),
