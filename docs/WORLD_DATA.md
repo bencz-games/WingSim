@@ -802,6 +802,36 @@ Um texel de imagem ampliado na tela é borrão, nunca primeiro plano:
   uma técnica própria (`GlobeTerrainLayeredDebug`), porque não cabem mais nos registradores do ps_3_0 ao lado
   do material completo.
 
+### 8.10c Rio de Janeiro e cumes medidos
+
+Região assada (−23,08 … −22,74; −43,52 … −43,02: SBRJ, SBGL, Baía de Guanabara, Niterói, Tijuca, Pão de
+Açúcar, Corcovado, Copacabana/Ipanema, Barra e Jacarepaguá): relevo níveis 4–11, imagem Sentinel-2 níveis 6–11
+(54 tiles, 10,7 MB, 17 min) e superfície 6–11 (53 tiles, 4,7 MB). Capturas antes/depois:
+`docs/screenshots/w2-rio-sbrj.jpg` (decolando da 20L para o Pão de Açúcar), `w2-rio-copacabana.jpg` (sobre
+Copacabana olhando o Pão de Açúcar) e `w2-rio-corcovado.jpg` (o Corcovado visto da enseada de Botafogo).
+
+**O relevo cortava os monólitos, e não por causa da malha.** O CDLOD desenha o nível 11 (postes de 38,2 m N–S ×
+35,1 m L–O nessa latitude) até ~4,2 km da câmera a 1600 × 900 (6 pixels por célula), com transição para o nível 10
+até ~5,7 km. Medido na fonte: o próprio Copernicus GLO-30 dá ~328 m ao Pão de Açúcar (392 m no OSM, 396 m
+publicados) e ~632 m ao Corcovado (710 m): o DSM de radar de 30 m arredonda topos estreitos (layover e sombra
+nas paredes quase verticais). Os postes do nível 11 perdiam mais ~8 m e ~30 m. Um nível 12 ganharia esses
+~10–30 m, não os 60–80 m que faltam.
+
+Correção (`SummitCorrections`, aplicada a toda leitura do DEM no construtor de tiles, então todos os níveis
+concordam): onde um nó OSM `natural=peak` com `ele` fica entre 15 e 150 m acima do máximo do DEM a até 200 m
+do nó, o relevo num raio de 500 m é esticado:
+h' = min(h + d · w(r) · ((h − pé)/(h_máx − pé))², h_medido), com o pé no 20.º percentil de um anel de 500 m.
+O topo chega à altura medida, o pé não se move, e o quadrado deixa as encostas baixas quase intactas enquanto a
+parte alta fica mais íngreme, que é a forma de domo que o radar arredondou. Cumes de
+`sources/summits/*.csv` (colunas pelo cabeçalho; o extrato do Rio veio da frente CITY, OSM ODbL). No Rio: 25 de
+590 cumes corrigidos; no nível 11, Pão de Açúcar ~383 m e Corcovado ~703 m (antes ~320 m e ~598 m).
+`worldgen summits --region …` lista as correções; depois `worldgen bake --levels 8-11 --force` na região.
+
+Praias saem como areia (imagem + classe "bare"), a arrebentação aparece como espuma ao longo da costa com o
+vento do tempo, e a Tijuca fica verde-escura (classe árvore). Lacunas: a cidade é imagem de 10 m (os prédios 3D
+são da frente CITY); a água da baía é mais turquesa que o verde-acinzentado real (a cor vem da imagem, e a
+névoa da baía não é modelada).
+
 ### 8.11 Correções no terreno da W1 feitas pela W2
 
 - **"Lençol verde no céu" e "mar" em volta de SBGR durante o streaming:** com só o nível 4 residente, os
