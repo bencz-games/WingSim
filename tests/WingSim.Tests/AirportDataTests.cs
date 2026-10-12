@@ -277,6 +277,7 @@ public class AirportDataTests
             [40] = (800, 300), [41] = (1200, 300), [42] = (1200, 450), [43] = (800, 450),
             [50] = (1000, 420),
             [60] = (850, 460), [61] = (1150, 460), [62] = (1150, 520), [63] = (850, 520),
+            [70] = (-300, 650), [71] = (700, 650), [72] = (700, 380), [73] = (900, 380),
         };
         var sb = new StringBuilder("{\"version\":0.6,\"elements\":[");
         double lat0 = OsmReference.LatitudeDegrees, lon0 = OsmReference.LongitudeDegrees;
@@ -301,12 +302,16 @@ public class AirportDataTests
         Way(103, "\"aeroway\":\"taxiway\",\"ref\":\"B\"", 12, 30);
         Way(104, "\"aeroway\":\"apron\",\"surface\":\"concrete\"", 40, 41, 42, 43, 40);
         Way(105, "\"building\":\"terminal\",\"building:levels\":\"3\",\"name\":\"T\"", 60, 61, 62, 63, 60);
+        Way(106, "\"highway\":\"service\",\"width\":\"6\"", 70, 71, 72, 73); // ends 100 m into the apron
         sb.Length--; // trailing comma
         sb.Append("]}");
         return sb.ToString();
     }
 
-    /// <summary>A 3 km runway 09/27 with taxiways A, A1 (holding position at 90 m), B, an apron, a stand and a terminal, from OSM JSON.</summary>
+    /// <summary>
+    /// A 3 km runway 09/27 with taxiways A, A1 (holding position at 90 m), B, an apron, a stand, a terminal and a 6 m
+    /// service road (west along north 650, south at east 700, then east into the apron), from OSM JSON.
+    /// </summary>
     internal static AirportLayout SyntheticOsmLayout()
     {
         var airport = new AirportEntry(0, "TEST", AirportType.LargeAirport, "Test", OsmReference.LatitudeDegrees, OsmReference.LongitudeDegrees,

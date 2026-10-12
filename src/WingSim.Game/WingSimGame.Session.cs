@@ -378,6 +378,7 @@ public sealed partial class WingSimGame
             globe.Lod.PixelsPerCell = _terrainPixelsPerCell;
         }
         _pavement ??= new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture);
+        _pavement.CountPixels = _options.PavementPixels; // W3: pavement fragments in the capture report
         _airportLights ??= new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"));
         var scenery = new AirportScenery(GraphicsDevice, space, _pavement, _airportLights, _modelRenderer);
         if (world.Ground is GlobalWorld globalWorld)

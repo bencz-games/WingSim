@@ -16,7 +16,7 @@ public sealed class AirportCpuData
     public required LoadedAirport Airport { get; init; }
     public PavementVertex[] PavementVertices { get; init; } = [];
     public int[] PavementIndices { get; init; } = [];
-    public (int Start, int Triangles)[] PavementRanges { get; init; } = [];
+    public PavementMesh.Range[] PavementRanges { get; init; } = [];
     public List<(int Width, int Height, byte[] Data)>? MarkingAtlas { get; init; }
     public AirportLightVertex[] LightVertices { get; init; } = [];
     public int LightCount { get; init; }

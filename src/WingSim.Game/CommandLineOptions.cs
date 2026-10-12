@@ -190,6 +190,12 @@ public sealed class CommandLineOptions
     public bool GpuTiming { get; private set; }
 
     /// <summary>
+    /// <c>--pavement-pixels</c>: counts the pavement's fragments per shader variant (visible, and rasterized with the
+    /// depth test off — all of which Pavement.fx shades) for the capture report; the counting pass costs frame time.
+    /// </summary>
+    public bool PavementPixels { get; private set; }
+
+    /// <summary>
     /// <c>--check-haze</c>: renders the <c>debug-haze</c> view with eye level through the aircraft and exits with code 3
     /// if the near surfaces differ above and below it (the below-horizon veil; <see cref="WingSim.Engine.Graphics.HazeVeilCheck"/>).
     /// </summary>
@@ -434,6 +440,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
+                case "--pavement-pixels": o.PavementPixels = true; o.GpuTiming = true; break;
                 case "--quality": o.Quality = ParseEnum<QualityPreset>("--quality", Next()); break;
                 case "--glare": o.Glare = ParseEnum<WingSim.Engine.Graphics.Lights.LightGlare>("--glare", Next()); break;
                 case "--sharpen": o.Sharpen = Math.Clamp(float.Parse(Next(), CultureInfo.InvariantCulture), 0f, 1f); break;
