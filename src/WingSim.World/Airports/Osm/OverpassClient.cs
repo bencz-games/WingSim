@@ -51,11 +51,33 @@ public sealed class OverpassClient : IDisposable
     /// <summary>Clock for the cache age (tests).</summary>
     public Func<DateTime> UtcNow { get; init; } = () => DateTime.UtcNow;
 
-    /// <summary>The cached extract exists and is older than <see cref="MaxAge"/>.</summary>
+    /// <summary>
+    /// Version of <see cref="Query"/>: extracts cached with an older query (no signs, windsocks, service roads or
+    /// fences before version 2) count as stale, so they are refreshed in the background like old ones.
+    /// </summary>
+    public const int QueryVersion = 2;
+
+    /// <summary>The cached extract exists and is older than <see cref="MaxAge"/> or than the current <see cref="QueryVersion"/>.</summary>
     public bool IsStale(string code)
     {
         var path = CachePath(code);
-        return File.Exists(path) && UtcNow() - File.GetLastWriteTimeUtc(path) > MaxAge;
+        if (!File.Exists(path))
+            return false;
+        return UtcNow() - File.GetLastWriteTimeUtc(path) > MaxAge || CachedVersion(code) < QueryVersion;
+    }
+
+    /// <summary>Query version of a cached extract (the <c>.v</c> file beside it; 1 when there is none).</summary>
+    public int CachedVersion(string code)
+    {
+        try
+        {
+            var path = CachePath(code) + ".v";
+            return File.Exists(path) && int.TryParse(File.ReadAllText(path).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 1;
+        }
+        catch (IOException)
+        {
+            return 1;
+        }
     }
 
     /// <summary>
@@ -71,7 +93,7 @@ public sealed class OverpassClient : IDisposable
             if (!_refreshing.Add(code))
                 return null;
         }
-        log?.Invoke($"OSM {code}: cached extract is older than {MaxAge.TotalDays:0} days, refreshing in the background");
+        log?.Invoke($"OSM {code}: cached extract is out of date (older than {MaxAge.TotalDays:0} days or query v{CachedVersion(code)} < v{QueryVersion}), refreshing in the background");
         var token = _disposing.Token;
         return Task.Run(async () =>
         {
@@ -118,7 +140,7 @@ public sealed class OverpassClient : IDisposable
                "(" +
                $"way[\"aeroway\"]({b});" +
                $"relation[\"aeroway\"]({b});" +
-               $"node[\"aeroway\"~\"^(holding_position|parking_position|gate)$\"]({b});" +
+               $"node[\"aeroway\"~\"^(holding_position|parking_position|gate|sign|windsock)$\"]({b});" +
                ")->.aero;" +
                $"(way[\"aeroway\"=\"aerodrome\"]({b});relation[\"aeroway\"=\"aerodrome\"]({b});)->.ad;" +
                $"way[\"aeroway\"=\"runway\"]({b})->.rw;" +
@@ -128,7 +150,8 @@ public sealed class OverpassClient : IDisposable
                "relation[\"building\"][\"type\"=\"multipolygon\"](area.inside);" +
                "way[\"building\"](around.rw:800);" +
                ")->.bld;" +
-               "(.aero;.bld;);out body;>;out skel qt;";
+               "(way[\"highway\"=\"service\"](area.inside);way[\"barrier\"=\"fence\"](area.inside);)->.misc;" +
+               "(.aero;.bld;.misc;);out body;>;out skel qt;";
     }
 
     /// <summary>
@@ -181,6 +204,7 @@ public sealed class OverpassClient : IDisposable
                         var path = CachePath(code);
                         await File.WriteAllBytesAsync(path + ".tmp", bytes, cancel).ConfigureAwait(false);
                         File.Move(path + ".tmp", path, overwrite: true);
+                        await File.WriteAllTextAsync(path + ".v", QueryVersion.ToString(CultureInfo.InvariantCulture), cancel).ConfigureAwait(false);
                         log?.Invoke($"OSM {code}: {data.Ways.Count} ways, {data.Nodes.Count} tagged nodes ({bytes.Length / 1024} KiB) from {endpoint}");
                         return data;
                     }

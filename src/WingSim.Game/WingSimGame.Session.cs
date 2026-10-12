@@ -377,6 +377,8 @@ public sealed partial class WingSimGame
         _pavement ??= new PavementRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Pavement"), GroundTexture);
         _airportLights ??= new AirportLightRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/AirportLights"));
         var scenery = new AirportScenery(GraphicsDevice, space, _pavement, _airportLights, _modelRenderer);
+        if (world.Ground is GlobalWorld globalWorld)
+            scenery.TerrainHeight = (lat, lon) => globalWorld.Terrain.Finest(lat, lon)?.SampleSurface(lat, lon, out _, out _);
         world.Airports.Attach(scenery, world.SetTerrainAirport);
         DisposeWorld();
         _gameWorld = world;

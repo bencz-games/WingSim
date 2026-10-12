@@ -43,6 +43,8 @@ public enum GpuSection
     WeatherOverlays,
     /// <summary>Weather medium ray march and blur (inside Atmosphere).</summary>
     AtmosphereMarch,
+    /// <summary>Airport furniture: signs, windsocks, ILS, approach structures, fences, jet bridges (inside Opaque).</summary>
+    Furniture,
 }
 
 /// <summary>

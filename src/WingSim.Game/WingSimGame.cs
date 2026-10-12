@@ -655,6 +655,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         profiler?.End(GpuSection.Pavement);
         _gameWorld.DrawTerrain(ctx);
         _scenery.DrawBuildings(ctx);
+        _scenery.Furniture.Lit = brightness > 0;
+        profiler?.Begin(GpuSection.Furniture);
+        _scenery.DrawFurniture(ctx);
+        profiler?.End(GpuSection.Furniture);
         profiler?.Begin(GpuSection.Aircraft);
         if (_instance is not null)
             _modelRenderer.DrawOpaque(_instance, _modelToRender);
@@ -751,6 +755,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             layers.Time = ctx.Time;
             _gameWorld.NightLights?.Update(camera.LatitudeDegrees, camera.LongitudeDegrees); // skyglow sources around the camera
         }
+        if (_scenery is { } scenery) // W3: the windsocks follow the weather's surface wind
+        {
+            scenery.Furniture.WindFrom = _weatherApplied.SurfaceWind.FromDirectionDeg * Math.PI / 180;
+            scenery.Furniture.WindKnots = _weatherApplied.SurfaceWind.SpeedKt;
+        }
         _gameWorld.Prepare(ctx); // terrain streaming + LOD selection (W1), before the depth pre-pass
     }
 
@@ -771,6 +780,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _scenery!.DrawPavementPrepass(ctx);
         _modelRenderer.Pass = ModelPass.DepthPrepass;
         _scenery.DrawBuildings(ctx);
+        _scenery.DrawFurniture(ctx);
         if (_instance is not null)
             _modelRenderer.DrawOpaque(_instance, _modelToRender);
         _colorChecker?.Draw(_modelRenderer, ctx);

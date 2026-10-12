@@ -76,6 +76,11 @@ public sealed class LoadedAirport
     public IReadOnlyList<AirportLight> Lights { get; }
     public AirportDetail Detail { get; }
 
+    /// <summary>Signs, windsocks, ILS antennas, approach light structures, fences and jet bridges (built on first use).</summary>
+    public AirportFurniture Furniture => _furniture ??= AirportFurniture.Generate(Layout, Lights);
+
+    private AirportFurniture? _furniture;
+
     /// <summary>Signed distance to the flattened area (pavement, unpaved runways, graded runway strips), m.</summary>
     public DistanceField Footprint { get; }
 
