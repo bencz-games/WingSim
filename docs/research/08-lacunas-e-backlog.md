@@ -77,7 +77,7 @@ frente cuida de cada lacuna.
 | Item | Estado | Frente / critério |
 |---|---|---|
 | Relevo global (Copernicus 30 m + ETOPO/GEBCO), curvatura, horizonte de 400 km, física = render | 🟡 | W1: relevo global (Copernicus + ETOPO + EGM2008), CDLOD, física = render (teste < 1 cm), horizonte de 400 km com curvatura; falta: GPU ≤ 3 ms (hoje 4–6 ms), sombra do relevo |
-| Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3 |
+| Aeroportos do mundo (OurAirports + OSM: pistas, taxiways, pátios, gates, terminais), aplainamento | 🔴 → ▶ | W3; mobiliário 3D feito (placas, birutas, ILS, estruturas de ALS, cercas, vias de serviço, pontes: WORLD_DATA "Mobiliário 3D"); falta: placas onde o OSM não nomeia taxiways, placas de saída/pista livre/distância remanescente, adaptação local para a placa mandatória à noite (RQ), sombra do sol no mobiliário, biruta com rajadas |
 | Imagem de satélite (Sentinel-2 L2A, mosaico próprio) e uso do solo (ESA WorldCover) | 🟡 | W2 (WORLD_DATA §8): regiões assadas pelo worldgen; albedo sem ganho, névoa por objeto escuro (teste); falta: cobertura global dos níveis grossos (≤ 5), NAIP, imagem mais fina que 10 m perto do chão, comparação medida com albedos de referência (MODIS) |
 | Oceano com ondas e reflexo, rios e lagos | 🟡 | W2: FFT de Tessendorf, Cox–Munk (teste), brilho do sol, Fresnel, cor pela profundidade, espuma (Monahan, teste), lagos calmos; falta: reflexo de nuvens no espelho d'água, altura das ondas para hidroaviões, swell independente do vento local |
 | Luzes urbanas à noite | 🟡 | W2: Black Marble 2016 invertido para radiância (~1,5× de incerteza) → cd/m²; falta: VNP46A4 (radiância medida, login Earthdata), postes como pontos de luz |

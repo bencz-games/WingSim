@@ -505,6 +505,66 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   artificial no zênite e 5–10 × isso perto do horizonte na direção da cidade, laranja-acinzentado (2 700–3 500 K):
   isso fica com o céu (RQ) usando a radiância VIIRS do W2.
 
+### Mobiliário 3D do aeródromo (`AirportFurniture`, `FurnitureMesh`, `FurnitureRenderer`)
+
+Capturas: `docs/screenshots/w3-furniture-*.jpg` (SBGR, EGLL, VNLK). O que o OSM mapeia vale; onde não mapeia,
+as regras do Anexo 14 (sinalização, biruta, estruturas de ALS) e do Anexo 10 (ILS) põem o objeto.
+
+- **Dados**: a consulta Overpass passou à versão 2 (`OverpassClient.QueryVersion`): além de `aeroway=*` e
+  prédios, nós `aeroway=sign|windsock` e, dentro da área do aeródromo, `highway=service` e `barrier=fence`. O
+  arquivo `<código>.json.v` guarda a versão; extratos antigos contam como vencidos e são baixados de novo em
+  segundo plano (a primeira carga ainda usa o antigo). `aeroway=jet_bridge` deixou de ser prédio extrudado:
+  vira eixo (contorno fechado → linha pelos pontos médios das duas arestas curtas), com a ponta do terminal
+  primeiro.
+- **Placas** (Anexo 14 Vol I 5.4, Apêndice 4, código 3/4): face de 0,8 m a 0,35 m do chão, células de 0,4 m
+  com inscrição de 0,4 m, caixa de 0,3 m, pernas frangíveis. Mandatória (branco no vermelho), posição (amarelo
+  no preto com borda amarela), direção (preto no amarelo com seta). Em cada posição de espera: à esquerda da
+  taxiway, 12 m além da borda (Tabela 5-5: 11–21 m), voltada para quem chega; a placa de posição fica por fora
+  da mandatória, e as cabeceiras são lidas da esquerda para a direita de quem lê (SBGR, taxiway G: "G | 10L-28R").
+  Em cada junção de taxiways com designadores diferentes: 45 m antes (60 % do trecho em conectores curtos, no
+  mínimo 12 m), à esquerda, a placa de posição e as de direção, com as que viram à esquerda (ou seguem em frente)
+  à esquerda dela, em ordem de giro. Só designadores ICAO recebem placa (`A`, `BB`, `Y2E`; não `113L`, linhas de
+  stand). Trechos do mesmo nome são encadeados (o OSM divide uma taxiway em cada junção), e uma ponta que termina
+  sobre o eixo de outra taxiway (até 3 m) também conta como junção. Placas geradas ficam a ≥ 20 m umas das outras,
+  a ≥ 30 m das mapeadas e fora de qualquer pavimento. À noite (balizamento ligado) a face emite pelo Anexo 14
+  5.4.1.7 b), operação noturna: branco 100 cd/m², amarelo ≈ 57, vermelho ≈ 11.
+- **Birutas** (Anexo 14 5.1.1): as do OSM ou, em cada cabeceira de pouso, 300 m para dentro da pista
+  (30 % em pistas curtas) e 75 m além da borda, à esquerda de quem pousa (à direita se houver pavimento; nenhuma
+  se ambos os lados forem pavimento). Mastro de 6,2 m; cone de 3,6 m com boca de 0,9 m e cinco faixas
+  laranja/branco (a primeira e a última laranja). Desenhado por quadro: aponta a favor do vento da
+  `WeatherSnapshot` e sobe com a raiz quadrada da velocidade, de 82° abaixo do horizonte (calmo) a 2° em 15 kt
+  (estendido por completo, FAA AC 150/5345-27), com leve tremulação.
+- **ILS** (Anexo 10; cabeceiras com marcação de precisão): localizador no prolongamento do eixo, 300 m além do
+  fim da pista, 16 elementos log-periódicos numa viga a 1,8 m ao longo de 30 m, com abrigo; mastro do glide
+  path treliçado de 15 m, 300 m pista adentro e 150 m ao lado (Anexo 10: 250–450 m e 120–180 m), no lado sem
+  pavimento, com três antenas voltadas para a aproximação.
+- **Estruturas de ALS**: lâmpadas de aproximação a ≤ 4 m umas das outras formam uma barra (barreta ou
+  barra transversal) apoiada em postes a cada ≤ 8 m até o terreno; lâmpadas isoladas ganham um poste; lâmpadas
+  embutidas (altura < 0,25 m) ficam sem estrutura.
+- **Cercas e vias de serviço**: as cercas do OSM mais o limite do aeródromo como cerca perimetral, a menos que
+  as mapeadas somem metade do perímetro. Tela de 2,4 m em postes a cada 3 m com travessa superior; a tela é
+  alfa-testada (losangos de 60 mm, arame de 3 mm) com mipmaps que preservam a cobertura (Castaño 2010), então
+  ela rareia com a distância em vez de sumir. `highway=service` vira asfalto na camada de pátio (largura do
+  OSM ou 6 m), menos os trechos sobre pátios e pistas.
+- **Pontes de embarque**: rotunda de raio 2 m sobre coluna, piso a 4,6 m; três túneis telescópicos (2,6 m,
+  crescendo 0,12 m por seção em direção à cabine) descendo até a soleira de 3,3 m; cabine de 3,4 × 3,5 × 3 m
+  com sanfona; truque de acionamento a 72 % do comprimento, com duas colunas de elevação e uma roda de cada
+  lado. Painéis com nervuras e faixa de janelas de 1,0–1,8 m acima do piso.
+- **Render**: malhas estáticas por material e célula (400 m para itens pequenos, 1,5 km para os grandes);
+  cada parte tem sua distância de desenho (`FurnitureRange`: detalhes 600 m / 1,5 km, pequenos 2 km, grandes
+  6 km), o que funciona como LOD discreto (pernas, postes, dipolos e rodas somem primeiro). Cada célula é
+  descartada por distância e pelos quatro planos laterais do frustum, e células visíveis consecutivas no buffer
+  viram uma só chamada de desenho. O mobiliário é montado num worker depois do aeroporto, com a altura do
+  terreno natural (`AirportScenery.TerrainHeight`) misturada pelo aplainamento. Entra no passe opaco e no
+  pré-passe de GTAO; não projeta sombra do sol.
+- **Custo medido** (GTX 1050 Ti, preset High, 1920 × 1080, `--gpu-timing`, mesma vista com e sem mobiliário,
+  500 quadros): SBGR na cabeceira 10L: seção Furniture 0,13 ms, quadro +0,3 ms (21,8 → 22,1 ms); pátio de SBGR
+  com 52 pontes no quadro: 0,27 ms, quadro +0,3–0,4 ms. SBGR tem 288 mil triângulos de mobiliário, quase todos
+  das cercas, mas só as células próximas são desenhadas.
+- **Contagens** (extratos de outubro de 2026): SBGR 38 placas, 2 birutas (OSM), 4 localizadores, 4 glide
+  paths, 168 barras de ALS, 52 pontes; EGLL 71 placas, 1 biruta (OSM), 4 + 4 antenas ILS, 16 pontes; VNLK
+  biruta e cerca perimetral.
+
 ### Limitações conhecidas
 
 - O uso do solo do terreno ainda é procedural (a água e a imagem de satélite chegam com o W2): o relevo,
@@ -526,6 +586,12 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   aeronaves, prédios e grama ao lado do pátio continuam escuros, e a exposição automática mede o céu
   noturno e estoura o pátio (`w3-sbgr-night-apron.jpg` usa `--exposure 3.6`, a de um fotômetro de
   incidência no pátio).
+- Mobiliário: as placas só existem onde o OSM dá nome às taxiways que se cruzam (SBGR tem 200 taxiways sem
+  nome, então a maioria das junções fica sem placa de direção); placas de pista vazia, de saída de pista
+  (Anexo 14 5.4.3.x) e de distância remanescente ainda não são geradas. À noite a placa mandatória (100 cd/m²
+  no branco) satura em rosa-esbranquiçado: a exposição noturna e o caminho para o branco do tonemapper
+  fotográfico não têm adaptação local (o olho do piloto lê a placa); fica com o RQ. O mobiliário não projeta
+  sombra do sol, e a biruta segue o vento médio, sem rajadas.
 - Cache do OSM: extratos com mais de 30 dias são usados na hora e baixados de novo em segundo plano
   (`OverpassClient.RefreshIfStale`); a próxima carga do aeroporto usa o novo.
 - Rumos de pista no menu: magnéticos pelo WMM2025 (`WorldMagneticModel`, testado contra os valores de
