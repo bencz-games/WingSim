@@ -715,6 +715,9 @@ public sealed class LandingGearComponent : FlightComponent
         w.VxPrev = w.Vx;
         w.VyPrev = w.Vy;
 
+        // Surface grip at this speed; tyre data scaled to it (peak slips scale with μ, shapes do not).
+        var grip = SurfaceFriction.Evaluate(w.Surface, rwycc, depth, w.Vx, _hydroplaningSpeed);
+
         // Brake pressure: command → anti-skid limit → hydraulic lag.
         double brakeTorque = 0;
         if (_brakeModel is not null)
@@ -723,7 +726,8 @@ public sealed class LandingGearComponent : FlightComponent
             if (_antiSkidEnabled && fz > 0)
             {
                 bool inhibit = _touchdownProtection && Math.Abs(w.Omega * R) < _def.AntiSkid!.TouchdownSpinUpSpeed;
-                target = Math.Min(target, AntiSkid.Update(_def.AntiSkid!, ref w.AntiSkid, w.Vx, w.Omega * R, _brakeCommand, inhibit, dt));
+                target = Math.Min(target, AntiSkid.Update(_def.AntiSkid!, ref w.AntiSkid, w.Vx, w.Omega * R, _brakeCommand, inhibit, dt,
+                    grip.PeakFactor));
             }
             else if (_antiSkidEnabled)
             {
@@ -756,8 +760,6 @@ public sealed class LandingGearComponent : FlightComponent
         }
         w.HadContact = true;
 
-        // Surface grip at this speed; tyre data scaled to it (peak slips scale with μ, shapes do not).
-        var grip = SurfaceFriction.Evaluate(w.Surface, rwycc, depth, w.Vx, _hydroplaningSpeed);
         double mu = _tyre.PeakFriction * grip.PeakFactor;
         double slideRatio = _tyre.SlidingFriction * grip.SlidingFactor / mu;
         double rolling = _tyre.RollingResistance * grip.RollingFactor * (w.Brake.FuseMelted ? 3 : 1);

@@ -204,8 +204,15 @@ public static class AntiSkid
     /// <param name="wheelSpeed">ω·R_e, m/s.</param>
     /// <param name="command">Pilot/autobrake pressure command (fraction).</param>
     /// <param name="touchdownInhibit">True while touchdown protection holds the brakes off.</param>
+    /// <param name="dt">Time step, s.</param>
+    /// <param name="peakSlipScale">
+    /// Where the peak of the μ–slip curve lies relative to dry pavement (the tyre's peak slip scales with the available
+    /// μ). A fully modulating anti-skid tracks the peak from the wheel deceleration, whatever the surface; aiming at the
+    /// dry-pavement slip on a wet or icy runway would keep the tyre sliding, below the wheel braking coefficients that
+    /// 25.109(c) and AC 25-32 assume for such systems.
+    /// </param>
     public static double Update(AntiSkidDefinition def, ref AntiSkidState s, double referenceSpeed, double wheelSpeed,
-        double command, bool touchdownInhibit, double dt)
+        double command, bool touchdownInhibit, double dt, double peakSlipScale = 1)
     {
         double v = Math.Abs(referenceSpeed);
         if (touchdownInhibit)
@@ -228,7 +235,9 @@ public static class AntiSkid
         }
         else
         {
-            double error = def.TargetSlip - slip;
+            // Error normalised to the scaled target, so the loop gain does not depend on the surface.
+            double scale = Math.Clamp(peakSlipScale, 0.02, 1.5);
+            double error = (def.TargetSlip * scale - slip) / scale;
             double gain = error >= 0 ? def.ReapplyGain : def.DumpGain;
             s.PressureLimit = Math.Clamp(s.PressureLimit + gain * error * dt, 0, 1);
         }
