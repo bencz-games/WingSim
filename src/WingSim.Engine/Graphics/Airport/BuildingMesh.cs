@@ -49,13 +49,25 @@ public enum BuildingMaterial
 /// </summary>
 public static class BuildingMesh
 {
-    /// <summary>Floodlight masts as extrusions: a 0.8 m galvanised pole and a 2.6 m lamp-ring head at the top.</summary>
+    /// <summary>
+    /// Floodlight masts as extrusions: a 0.8 m galvanised pole, a service platform at the top and the ring of
+    /// rectangular projectors (0.6 m wide, 0.55 m tall) on it, facing outwards where their lights are.
+    /// </summary>
     private static IEnumerable<AirportBuilding> MastGeometry(ApronFloodlighting floodlighting)
     {
         foreach (var m in floodlighting.Masts)
         {
             yield return new AirportBuilding(Square(m.Position, 0.4), 0, m.Height, BuildingKind.Mast, "");
-            yield return new AirportBuilding(Square(m.Position, 1.3), m.Height - 0.6, m.Height + 0.4, BuildingKind.Mast, "");
+            yield return new AirportBuilding(Square(m.Position, 1.0), m.Height - 0.45, m.Height - 0.3, BuildingKind.Mast, "");
+            for (int k = 0; k < ApronFloodlighting.ProjectorsPerMast; k++)
+            {
+                double azimuth = 2 * Math.PI * (k + 0.5) / ApronFloodlighting.ProjectorsPerMast;
+                var radial = PlanPoint.FromHeading(azimuth);
+                var across = PlanPoint.RightOf(azimuth);
+                var c = m.Position + radial * (ApronFloodlighting.HeadRadius - 0.12);
+                PlanPoint[] box = [c - across * 0.3 - radial * 0.12, c + across * 0.3 - radial * 0.12, c + across * 0.3 + radial * 0.12, c - across * 0.3 + radial * 0.12];
+                yield return new AirportBuilding(box, m.Height - 0.3, m.Height + 0.25, BuildingKind.Mast, "");
+            }
         }
 
         static PlanPoint[] Square(PlanPoint c, double h) =>
