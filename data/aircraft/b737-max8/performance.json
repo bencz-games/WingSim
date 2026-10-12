@@ -25,7 +25,7 @@
     "tailwindFactor": 1.5,
     "uphillPerPercent": 0.046,      // docs/research/07 §6: +1 % slope ×1.046
     "downhillPerPercent": 0.044,    // −1 % ×0.956
-    "wetFactor": 1.15,              // [est] wet-runway field length (reduced screen height, wet accelerate-stop)
+    "wetFactor": 1.13,              // wet runway (RWYCC 5): FAR harness on wet friction, 4 points 60–75 t F5/F25: ×1.12–1.15 (35 ft screen: conservative)
     "maxThrustReduction": 0.25,     // AC 25-13
     "lemac": -17.45, "mac": 4.67,   // m, body x of the leading edge of the MAC and its length
     "trimReferenceCg": -18.444,     // body x of the CG the trim units below are for
