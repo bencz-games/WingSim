@@ -708,7 +708,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["HistoryTexture"]?.SetValue(_nearHistory[previous]);
         p["HistoryDepthTexture"]?.SetValue(_historyDepth[_historyIndex]);
         bool valid = _nearHistoryValid && _historyValid && delta.Length < 2_000;
-        p["NearTemporalParams"]?.SetValue(new Vector4(valid ? 1f : 0f, NearTemporalBlend, NearBoxWidening, NearBoxFloor));
+        p["NearTemporalParams"]?.SetValue(new Vector4(valid ? 1f : 0f, NearTemporalBlend, NearBoxWidening, 0f));
         _nearResult = _nearHistory[_nearIndex];
         _device.SetRenderTarget(_nearResult);
         Draw("NearTemporal");
@@ -717,16 +717,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     }
 
     /// <summary>Weight of this frame's near medium in the accumulation (≈ 1 / frames averaged).</summary>
-    private const float NearTemporalBlend = 0.1f;
+    private const float NearTemporalBlend = 0.15f;
 
     /// <summary>Widening of the near history's clip box, as a share of the neighbourhood's range.</summary>
-    private const float NearBoxWidening = 0.5f;
-
-    /// <summary>
-    /// Least half-width of the near history's clip box, as a share of the medium (the march noise the 5-tap
-    /// blur leaves: ±50 % where the cloud thins out); flying out of a cloud the box follows within a few frames.
-    /// </summary>
-    private const float NearBoxFloor = 0.5f;
+    private const float NearBoxWidening = 0.25f;
 
     /// <summary>
     /// The clouds seen from the camera in every direction (octahedral, rgb = in-scattered radiance pre-exposed with

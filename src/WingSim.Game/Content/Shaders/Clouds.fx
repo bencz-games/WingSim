@@ -1002,11 +1002,13 @@ float4 PS_NearBlur(VSOut i) : COLOR0
     float dc = min(SceneViewDepth(i.Uv) * rayLength, NearDistance);
     float4 sum = 0.0;
     float weight = 0.0;
-    [unroll] for (int k = -2; k <= 2; k++)
+    // Gaussian, σ = 2 texels over ±4 (9 taps per axis): the 5-tap binomial left the march noise as blotches
+    // of a few texels that read as dust on every near cloud.
+    [unroll] for (int k = -4; k <= 4; k++)
     {
         float2 uv = i.Uv + NearBlurStep * k;
         float d = min(SceneViewDepth(uv) * rayLength, NearDistance);
-        float w = (k == 0 ? 6.0 : (k == -1 || k == 1) ? 4.0 : 1.0) * (abs(d - dc) <= 0.1 * dc + 1.0 ? 1.0 : 0.0);
+        float w = exp(-0.125 * k * k) * (abs(d - dc) <= 0.1 * dc + 1.0 ? 1.0 : 0.0);
         sum += tex2Dlod(NearBlurSampler, float4(uv, 0, 0)) * w;
         weight += w;
     }
@@ -1034,10 +1036,9 @@ float4 PS_NearTemporal(VSOut i) : COLOR0
         lo = min(lo, c);
         hi = max(hi, c);
     }
-    // The neighbourhood is already denoised, so its range understates the march noise left in it: the box
-    // keeps a floor of NearTemporalParams.w of the mean (source and extinction alike), or the accumulation
-    // would be clipped back to this frame's value and the grain would stay.
-    float4 widen = (hi - lo) * NearTemporalParams.z + (hi + lo) * (0.5 * NearTemporalParams.w);
+    // Widened by a share of the neighbourhood's range only: a floor relative to the medium kept a stale veil
+    // (the cloud just flown out of) where the fresh medium was thin, a wedge of fog over clear sky.
+    float4 widen = (hi - lo) * NearTemporalParams.z;
     float3 world = i.Ray / rayLength * (0.5 * d) + CameraDelta - WindDelta;
     float4 wp = float4(world, 1.0);
     float4 prev = float4(dot(wp, PrevClipX), dot(wp, PrevClipY), 0.0, dot(wp, PrevClipW));
