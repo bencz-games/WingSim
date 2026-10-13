@@ -35,7 +35,7 @@ public sealed class PostProcessor : IDisposable
     private readonly EffectTechnique _downKaris, _down, _up, _logLuminance, _reduce, _adapt, _tonemap, _fxaa;
     private readonly EffectParameter? _bloomSource, _bloomTexel, _bloomWeight;
     private readonly EffectParameter? _expSource, _expPrevious, _expTexel, _expPreExposure, _expAspect, _expDt, _expSnap, _expTauUp, _expTauDown, _expMin, _expMax, _expDirect, _expDiffuse, _expIncident, _expFixed, _expCloudParams, _expMeterRadius;
-    private readonly EffectParameter? _finScene, _finBloom, _finExposure, _finLdr, _finWbR, _finWbG, _finWbB, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finLook, _finDebug, _finScreen, _finFrame, _finSharpness;
+    private readonly EffectParameter? _finScene, _finBloom, _finExposure, _finLdr, _finWbR, _finWbG, _finWbB, _finWb, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finLook, _finDebug, _finScreen, _finFrame, _finSharpness;
     private readonly Smaa _smaa;
     private readonly RenderTarget2D[] _bloomChain = new RenderTarget2D[BloomLevels];
     private readonly RenderTarget2D?[] _meterChain = new RenderTarget2D?[MeterLevel + 1]; // CaptureMeterSource
@@ -91,6 +91,7 @@ public sealed class PostProcessor : IDisposable
         _finWbR = f["WhiteBalanceR"];
         _finWbG = f["WhiteBalanceG"];
         _finWbB = f["WhiteBalanceB"];
+        _finWb = f["WhiteBalance"]; // SM 6.0 library (Vulkan): one float3x3; the DesktopGL shader has the three vectors
         _finPreExposure = f["PreExposure"];
         _finBloomStrength = f["BloomStrength"];
         _finBloomNorm = f["BloomNormalization"];
@@ -302,6 +303,7 @@ public sealed class PostProcessor : IDisposable
         _finWbR?.SetValue(new Vector3(wb.M11, wb.M21, wb.M31)); // row-vector matrix: column k → channel k
         _finWbG?.SetValue(new Vector3(wb.M12, wb.M22, wb.M32));
         _finWbB?.SetValue(new Vector3(wb.M13, wb.M23, wb.M33));
+        _finWb?.SetValue(wb);
         _finPreExposure?.SetValue(ctx.PreExposure);
         _finBloomStrength?.SetValue(settings.BloomStrength);
         _finBloomNorm?.SetValue(1f);
