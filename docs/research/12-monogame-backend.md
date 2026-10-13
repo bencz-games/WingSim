@@ -386,6 +386,19 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
 
     Se ganhar algo medido, vira opção nos Settings; se não, documentar por quê (aliasing de shader, reconstrução
     temporal das nuvens e do meio, banda).
+- **Depois da troca: upscalers da indústria** (pedido do dono; não começa antes do passo 11), nesta ordem:
+  1. **FSR 1** (AMD FidelityFX Super Resolution 1: EASU + RCAS, licença MIT, pixel shaders, qualquer GPU) como opção
+     de upscale na cadeia de pós do Vulkan, comparado ao nosso TAAU na mesma escala de render: erro contra a
+     referência 4×4 e tempo de GPU.
+  2. **FSR 2/3** (upscaler temporal, MIT) por compute despachado fora do sistema de efeitos, como no protótipo
+     (`FromNativeHandle`), alimentado pela nossa profundidade e pelos vetores de movimento. Mesmas métricas, e tem
+     de passar `--check-flicker` e `--check-ghosts`.
+  3. **DLSS/DLAA** (NVIDIA NGX/Streamline) e **XeSS**: só com hardware RTX/Arc disponível e depois de uma análise das
+     licenças dos SDKs contra a GPL-2.0-or-later. Se forem incompatíveis, viram um plugin opcional instalado à parte,
+     que nunca entra no repositório.
+
+  Nos Settings, uma escolha "Upscaler" (TAAU / FSR 1 / FSR 2-3 / DLSS onde houver), com detecção automática do que o
+  dispositivo suporta.
 
 ## 11. Fontes
 
