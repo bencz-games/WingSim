@@ -7,8 +7,10 @@ It compiles every source of `src/WingSim.Engine`, linked under `Shared/` in the 
 `MonoGame.Framework.Native`, plus the files of this directory. While the move is in progress:
 - `WingSim.Engine` is the frozen DesktopGL build and the parity reference;
 - this project carries what differs;
-- when Vulkan passes every check, `WingSim.Engine` and its shaders are deleted and this project takes the canonical
-  name.
+- when Vulkan passes every check, no linked-source project remains: `WingSim.Engine` itself becomes the Vulkan
+  project (`MonoGame.Framework.Native`, the real files, the `*.Vulkan.cs` files folded in), and this project, the
+  `*.OpenGL.cs` files, the DesktopGL packages and the old shaders are deleted. The frozen reference stays as the git
+  tag and the captured binaries in `data/cache/parity` (research 12 §9.1).
 
 ## What differs from the DesktopGL build
 

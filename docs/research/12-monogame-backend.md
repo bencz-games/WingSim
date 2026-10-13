@@ -275,10 +275,15 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
   - o compute.
 - Os passes C# que mudam de forma com a reescrita (constantes, arrays de texturas) ganham versões em
   `WingSim.Engine.Vulkan/`, que substituem o arquivo ligado. Nada de `#if` espalhado.
-- **Ao fim:**
-  - apagar `WingSim.Engine`, `WingSim.Game` e `Content/Shaders`;
-  - renomear os projetos `.Vulkan` para os nomes canônicos;
-  - CLAUDE.md, CODEMAP e ARCHITECTURE no mesmo commit.
+- **Os arquivos ligados são só da transição.** Na troca (marco final) não sobra nenhum projeto de fontes ligadas
+  (`Compile Include="../WingSim.Game/**/*.cs" LinkBase=...`):
+  - `WingSim.Engine` e `WingSim.Game` passam a ser os próprios projetos Vulkan: referenciam
+    `MonoGame.Framework.Native`, são donos dos arquivos reais e do `Content.mgcb` do SM6;
+  - os projetos `*.Vulkan` e os arquivos `*.OpenGL.cs` são apagados, junto com as referências aos pacotes do
+    DesktopGL, o `Content/Shaders` antigo, `src/WingSim.Shaders/Placeholders` e as formas antigas de parâmetro no C#
+    compartilhado (os `?.SetValue` duplicados);
+  - a referência DesktopGL congelada fica só como a tag git e os binários capturados em `data/cache/parity`;
+  - CLAUDE.md, CODEMAP, ARCHITECTURE e os README no mesmo commit.
 
 ### 9.2 Biblioteca de shaders SM6 (sem camada de compatibilidade)
 
@@ -361,7 +366,7 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
 | 8 | Pavement, AirportLights, Lights | 2,5 |
 | 9 | City | 1 |
 | 10 | Clouds (deriva, motion vectors, base, Nubis), Precipitation, Trails | 5 |
-| 11 | Varredura final de paridade (todas as métricas, GPU por seção), troca do padrão, remoção do GL, renomeação, documentação | 2,5 |
+| 11 | Varredura final de paridade (todas as métricas, GPU por seção), troca do padrão; `WingSim.Engine`/`WingSim.Game` viram os projetos Vulkan com os arquivos reais (sem fontes ligadas), apagando `*.Vulkan`, `*.OpenGL.cs`, pacotes e shaders do DesktopGL; documentação | 2,5 |
 |  | **Total** | **≈ 30–35** |
 
 - **Ordem:** 0 → 1 → 2 → 3, depois 4 e 5 (para ver imagem), 6–9, 10, 11.
@@ -533,3 +538,66 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 - As estruturas exatas ficam: o runtime oficial, que ainda serve Windows e macOS, não tem a correção.
 - Notas para o dono abrir issues: `native/mgruntime/upstream/04-vertex-input-locations.md` (runtime) e
   `05-effect-array-elements.md` (o C# do MonoGame; contornado no WingSim, sem fork do C#).
+
+### Marco 4: terreno, pavimento, luzes do aeroporto, sprites, cidade (2026-10-13)
+
+- **Reescritos em SM 6.0:**
+  - `Ground/`: ruído, primitivas de marcação filtradas, tiling estocástico, pegadas, mapa do aeroporto, saída opaca;
+    cobertura do solo (`LandCover`) e detalhe fotográfico (`GrassDetail`), comuns ao chão plano e ao terreno;
+  - `Terrain/`: haze na Terra curva, rejeição pelo pré-passe, iluminação completa ou distante, material procedural e o
+    material em camadas (imagem, classe, água, luzes noturnas);
+  - os efeitos `Terrain`, `Ground`, `OceanWaves`, `Pavement`, `AirportLights`, `Lights` e `City`; `Core/Hash`,
+    `Atmosphere/Transmittance` e `Lighting/Glare`.
+- **O que sumiu:**
+  - a paleta e os parâmetros por quadro das camadas lidos de textura (`TerrainParam`, texels 16+), agora arrays de
+    constantes (`LandPalette`, `TerrainLayerParams`), e a tabela de componentes das ondas, agora `WaveComponents[256]`;
+  - `TerrainParams`, `PavementLighting.a`, `CityParams` empacotados, agora escalares com nome;
+  - as linhas `TileToCamera{X,Y,Z}` e `PlanToRender{X,Y,Z}`, agora matrizes;
+  - o uniform `Unity` do pavimento (contorno do MojoShader) e as seis cópias do pixel shader em camadas por `#include`:
+    agora uma função com argumentos literais por técnica;
+  - os varyings por tile do terreno passam como `nointerpolation`, e o cbuffer grande do pixel não muda entre tiles;
+  - os sprites leem a exposição adaptada no vertex shader (VTF), uma vez por sprite.
+- **Fica para a troca (marco final), medido como desnecessário agora:** `Texture2DArray` nas camadas do terreno e VTF
+  das alturas do chão plano. Cada pixel shader cabe em 16 texturas (procedural e em camadas dividem os registradores
+  0–4), e as duas mudanças exigem mudar a criação das texturas no C# compartilhado com o DesktopGL.
+- **Erros achados:**
+  - **Normais da cidade no DesktopGL.** O MonoGame GL só normaliza um elemento `Color` de uso `Color`. A normal da
+    cidade (`Color` com uso `Normal`) chegava em 0–255, e `x · 2 − 1` a puxava para (1, 1, 1): as paredes inclinavam
+    para cima e recebiam sol de mais (creme ao meio-dia com o sol a 75°). O Vulkan normaliza, e as paredes ficam
+    verticais. Prova: o Vulkan com a decodificação errada do GL reproduz a captura do GL (diferença média 8,24 → 1,13).
+    É uma melhoria; a referência fica como está.
+  - `Short2`/`Short4` chegam ao Vulkan como inteiros (`VUID-…-Input-08733`): entradas `int2`/`int4` (regra no README).
+- **Paridade** (exposição fixa onde indicado; nuvens e meio atmosférico ainda placeholders, marco 5):
+
+| Cena | Diferença média (níveis) | Observação |
+|---|---|---|
+| benchmark, dia | 0,93 (p99 9) | igual |
+| 737 de perto, dia, EV 15 | 1,04 | concreto 184,4/180,4/172,4 → 184,4/180,5/172,8; asfalto e grama dentro de 1 nível |
+| costa de Santos, 15 h, sem nuvens | 1,75 | água, ondas e areia iguais |
+| São Paulo, 12 h, sem nuvens | 3,61 | paredes mais escuras: a correção das normais acima |
+| noite na cidade, SMAA | 8,9 | chão escuro mais escuro no Vulkan: falta o meio atmosférico (`Atmosphere.fx`, placeholder) que a luz da cidade acende; sem as camadas (sem luz de cidade) a diferença é 0,40, e com `debug-haze` 0,24 |
+| neblina (`--benchmark fog`) | — | meio atmosférico e nuvens são placeholders |
+
+- **Luzes do aeroporto sob o TAA** (RQ 9.1, causa 3). `--benchmark clear --time 21:00`, pixels de chão acima de 0,25 de
+  luminância linear (energia somada, picos):
+
+| | GL TAA | Vulkan TAA (marco 3) | Vulkan TAA (agora) | GL SMAA | Vulkan SMAA |
+|---|---|---|---|---|---|
+| energia | 51 | 6590 | 7509 | 11337 | 10390 |
+| picos | 4 | 1461 | 1624 | 2132 | 2048 |
+| pico mediano | — | 0,60 | 0,60 | 0,83 | 0,81 |
+
+  - As lentes não somem mais. A guarda de luminância do marco 2 trouxe a maior parte; a reconstrução do quadro corrente
+    em HDR linear (antes no espaço comprimido, que levava qualquer lâmpada de um pixel a Y ≈ 1,5) somou 14 %.
+  - O que falta é a nitidez: o filtro de reconstrução do TAA espalha um núcleo de σ = 0,65 px e baixa o pico (0,60
+    contra 0,81). Desenhar as lâmpadas sem jitter não mudou nada (medido: a perda está no filtro, não no jitter).
+  - O passo que resolve é desenhar as luzes do aeroporto depois do TAA, como os sprites do avião. Hoje elas vão antes
+    das nuvens para que as nuvens as atenuem; depois do TAA precisam da transmitância das nuvens e do meio no centro de
+    cada lâmpada. Isso entra no marco 5, com a reescrita do `Clouds` e do `Atmosphere`.
+- **Estabilidade temporal** (`--check-flicker 200`, início): GL 46 ppm, Vulkan 56 ppm. A diferença está numa linha
+  só: uma borda clara de um pixel sob o terminal, ao longe (linha 302 da captura: 410 mudanças no GL, 1115 no Vulkan).
+  Já estava lá antes da cidade e não depende do TAA (igual com e sem a reconstrução linear). Suspeita: a saia do
+  pavimento (subpixel, testada contra a profundidade logarítmica) ou o formato do depth/stencil. **Aberto**, a resolver
+  antes da varredura final. Fantasmas: média 1,6, máx. 9 (GL 1,7 / 8); estabilidade 0,644 nos dois.
+- **Validação:** zero erros (benchmark, 737 de perto, noite, cidade de dia e de noite, costa, menu).
+- **O DesktopGL atual** (C# compartilhado com as formas novas) contra a referência: 0,34 de dia, 0,06 à noite.

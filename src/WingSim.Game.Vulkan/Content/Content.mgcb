@@ -147,7 +147,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/AirportLights.fx;Shaders/AirportLights.fx
+/build:../../WingSim.Shaders/Passes/AirportLights.fx;Shaders/AirportLights.fx
 
 #begin Shaders/Ao.fx
 /importer:EffectImporter
@@ -171,7 +171,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/City.fx;Shaders/City.fx
+/build:../../WingSim.Shaders/Passes/City.fx;Shaders/City.fx
 
 #begin Shaders/Clouds.fx
 /importer:EffectImporter
@@ -183,7 +183,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Ground.fx;Shaders/Ground.fx
+/build:../../WingSim.Shaders/Passes/Ground.fx;Shaders/Ground.fx
 
 #begin Shaders/Ibl.fx
 /importer:EffectImporter
@@ -195,7 +195,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Lights.fx;Shaders/Lights.fx
+/build:../../WingSim.Shaders/Passes/Lights.fx;Shaders/Lights.fx
 
 #begin Shaders/Model.fx
 /importer:EffectImporter
@@ -207,13 +207,13 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/OceanWaves.fx;Shaders/OceanWaves.fx
+/build:../../WingSim.Shaders/Passes/OceanWaves.fx;Shaders/OceanWaves.fx
 
 #begin Shaders/Pavement.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Pavement.fx;Shaders/Pavement.fx
+/build:../../WingSim.Shaders/Passes/Pavement.fx;Shaders/Pavement.fx
 
 #begin Shaders/PostBloom.fx
 /importer:EffectImporter
@@ -273,7 +273,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Terrain.fx;Shaders/Terrain.fx
+/build:../../WingSim.Shaders/Passes/Terrain.fx;Shaders/Terrain.fx
 
 #begin Shaders/Trails.fx
 /importer:EffectImporter

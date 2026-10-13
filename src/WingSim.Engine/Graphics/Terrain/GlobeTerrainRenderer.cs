@@ -90,6 +90,11 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCameraX, _tileToCameraY, _tileToCameraZ, _morphRange, _patternOrigin, _patternExtent,
         _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _terrainParams;
+    // SM 6.0 library (Vulkan): one TileToCamera matrix, the unpacked scalars, and the palette and the layer parameters as
+    // constant arrays instead of the palette texture. The DesktopGL shader has the packed forms; each build finds its own.
+    private readonly EffectParameter? _tileToCamera, _cameraAltitude, _curvature, _snowCover, _landPalette, _layerParams;
+    private readonly Vector4[] _landPaletteData = new Vector4[ITerrainMaterialLayers.FirstParameter];
+    private readonly Vector4[] _layerParamData = new Vector4[ITerrainMaterialLayers.PaletteTexels - ITerrainMaterialLayers.FirstParameter];
     private readonly TerrainLod _lod = new();
     private readonly TerrainFrustum _frustum = new();
     private readonly List<TerrainGpuTile> _selected = [];
@@ -166,6 +171,12 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _runwayAxis = p["RunwayAxis"];
         // Camera altitude, curvature and lying snow share one float4 (Terrain.fx TerrainParams: constant budget).
         _terrainParams = p["TerrainParams"];
+        _tileToCamera = p["TileToCamera"];
+        _cameraAltitude = p["TerrainCameraAltitude"];
+        _curvature = p["TerrainCurvature"];
+        _snowCover = p["WeatherSnowCover"];
+        _landPalette = p["LandPalette"];
+        _layerParams = p["TerrainLayerParams"];
         _localLightCount = p["LocalLightCount"];
         _lightReachParameter = p["LocalLightReach"];
 
@@ -405,9 +416,20 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
         _pixelAngle?.SetValue(ctx.PixelAngle);
-        _terrainParams?.SetValue(new Vector4((float)Wgs84.EcefToGeodetic(_cameraEcef).Height, Curvature, WeatherSnowCover, 0));
+        float cameraAltitude = (float)Wgs84.EcefToGeodetic(_cameraEcef).Height;
+        _terrainParams?.SetValue(new Vector4(cameraAltitude, Curvature, WeatherSnowCover, 0));
+        _cameraAltitude?.SetValue(cameraAltitude);
+        _curvature?.SetValue(Curvature);
+        _snowCover?.SetValue(WeatherSnowCover);
         SetAirportMap(ctx);
         _paletteParameter?.SetValue(_palettes[_paletteIndex]);
+        if (_landPalette is not null || _layerParams is not null)
+        {
+            _paletteData.AsSpan(0, _landPaletteData.Length).CopyTo(_landPaletteData);
+            _paletteData.AsSpan(_landPaletteData.Length).CopyTo(_layerParamData);
+            _landPalette?.SetValue(_landPaletteData);
+            _layerParams?.SetValue(_layerParamData);
+        }
         bool shaded = technique == _shaded;
         if (shaded)
             Layers?.BeginPass(_effect, ctx);
@@ -575,6 +597,7 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _tileToCameraX?.SetValue(new Vector4(x.X, y.X, z.X, (float)t.X));
         _tileToCameraY?.SetValue(new Vector4(x.Y, y.Y, z.Y, (float)t.Y));
         _tileToCameraZ?.SetValue(new Vector4(x.Z, y.Z, z.Z, (float)t.Z));
+        _tileToCamera?.SetValue(new Matrix(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, (float)t.X, (float)t.Y, (float)t.Z, 1));
         var (start, inv) = _lod.MorphParameters(tile.Id.Level);
         _morphRange?.SetValue(new Vector2(start, inv));
 

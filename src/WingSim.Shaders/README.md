@@ -13,10 +13,12 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
 | Directory | Contents |
 |---|---|
 | `Placeholders/` | Generated stand-ins (`tools/shaders/make_placeholders.py`) for the effects not rewritten yet: same parameters, textures and techniques as the DesktopGL effect; every vertex lands on one point, so nothing is drawn. Each one is deleted when its rewrite lands. |
-| `Core/` | `Common.hlsli` (π, luminance, `Finite`, the sky depth), `Fullscreen.hlsli` (the full-screen triangle's vertex shader), `Color.hlsli` (sRGB OETF, XYZ, Oklab), `Frame.hlsli` (`FRAME_CONSTANTS`: the frame block SceneUniforms uploads), `Depth.hlsli` (logarithmic depth). |
-| `Atmosphere/` | `SkyDecl.hlsli` + `Sky.hlsli` (sky-view tables, Mie phase, night-sky gradient), `AerialPerspective.hlsli` (`ApplyAtmosphere`), `CloudShadowDecl.hlsli` + `CloudShadow.hlsli` (Beer shadow map lookup). |
-| `Passes/` | One effect per pass family, loaded by the engine as `Shaders/<Name>`. Rewritten so far: `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`, `PostLensFlare`, `PostSmaa`, `PostFinal`, `Model` (aircraft, buildings, furniture: lit, glass, pre-pass, shadow casters, motion vectors), `Ibl` (environment map + GGX prefilter), `Ao` (GTAO + blur). |
-| `Lighting/` | `Brdf.hlsli` (GGX, Smith, Schlick, specular anti-aliasing), `LightingDecl.hlsli` (`LIGHTING_CONSTANTS`, `LIGHTING_RESOURCES`, the local-light shadow pair), `Shading.hlsli` (sun shadows, IBL, GTAO, local lights; a lit pass calls `ShadeSurface`), `Octahedral.hlsli` (the environment map's mapping). |
+| `Core/` | `Common.hlsli` (π, luminance, `Finite`, the sky depth), `Fullscreen.hlsli` (the full-screen triangle's vertex shader), `Color.hlsli` (sRGB OETF, XYZ, Oklab), `Frame.hlsli` (`FRAME_CONSTANTS`: the frame block SceneUniforms uploads), `Depth.hlsli` (logarithmic depth), `Hash.hlsli` (Hoskins hashes). |
+| `Atmosphere/` | `SkyDecl.hlsli` + `Sky.hlsli` (sky-view tables, Mie phase, night-sky gradient), `AerialPerspective.hlsli` (`ApplyAtmosphere`), `Transmittance.hlsli` (optical depth of the air along a path), `CloudShadowDecl.hlsli` + `CloudShadow.hlsli` (Beer shadow map lookup). |
+| `Passes/` | One effect per pass family, loaded by the engine as `Shaders/<Name>`. Rewritten so far: `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`, `PostLensFlare`, `PostSmaa`, `PostFinal`, `Model` (aircraft, buildings, furniture: lit, glass, pre-pass, shadow casters, motion vectors), `Ibl` (environment map + GGX prefilter), `Ao` (GTAO + blur), `Terrain` (globe terrain: procedural and layered materials), `Ground` (flat-world ground), `OceanWaves`, `Pavement`, `AirportLights`, `Lights` (lamp sprites), `City`. |
+| `Lighting/` | `Brdf.hlsli` (GGX, Smith, Schlick, specular anti-aliasing), `LightingDecl.hlsli` (`LIGHTING_CONSTANTS`, `LIGHTING_RESOURCES`, the local-light shadow pair), `Shading.hlsli` (sun shadows, IBL, GTAO, local lights; a lit pass calls `ShadeSurface`), `Octahedral.hlsli` (the environment map's mapping), `Glare.hlsli` (the eye's point-spread function, CIE 146). |
+| `Ground/` | `GroundDecl.hlsli` (`GROUND_CONSTANTS`, noise, material textures without sampler states, the airport map), `GroundCommon.hlsli` (value noise, anti-aliased marking primitives, stochastic tiling, footprints, `ShadeGround`, the opaque output), `LandCover.hlsli` (farmland and airport grass), `GrassDetail.hlsli` (photoscan detail). |
+| `Terrain/` | `TerrainShading.hlsli` (curved-Earth haze, pre-pass rejection, full vs distant lighting), `TerrainMaterial.hlsli` (procedural material), `TerrainLayersDecl.hlsli` + `TerrainLayers.hlsli` (imagery, land class, water, night lights). |
 | `Materials/` | `MaterialDecl.hlsli` (`MATERIAL_CONSTANTS`, `MATERIAL_RESOURCES` on t0–t5), `Material.hlsli` (glTF metallic-roughness → `Surface`), `Parallax.hlsli` (parallax occlusion mapping). |
 
 `tools/shaders/use_rewritten.py NAME…` switches an effect of the Vulkan content project from its placeholder to
@@ -35,7 +37,8 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
     texture through one sampler, or the parameter is renamed `sampler+texture`;
   - at most 16 textures per stage (MonoGame's slot table).
 - **Constants:** **one cbuffer per stage** (MonoGame's Vulkan effects, issue #9083), up to 64 KB, ordered by update
-  frequency:
+  frequency. A name can be declared only once in an effect file: when both stages read the same parameter, they share one
+  cbuffer (`Lights`, `AirportLights`); otherwise each stage has its own (`Model`, `Terrain`). Order:
   - the frame block first, identical in every effect (`Core/Frame.hlsli`);
   - then the pass block;
   - then the per-draw block, kept short, because MonoGame uploads the whole buffer when any parameter changes.
@@ -56,6 +59,12 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
   - `nointerpolation` for per-primitive IDs, `uint` arithmetic and bit operations where they belong;
   - literals at full precision;
   - `SV_VertexID` works, but MGCB declares it as a `TEXCOORD` attribute (harmless when the vertex buffer has one);
+  - integer vertex formats (`Short2`, `Short4`, `Byte4`) reach a Vulkan shader as integers (`…_SINT`/`…_UINT`): the input
+    is declared `int2`/`int4` and converted (`City`), or validation reports `VUID-VkGraphicsPipelineCreateInfo-Input-08733`;
+  - per-draw values that the pixel shader needs travel from the vertex cbuffer as `nointerpolation` varyings (terrain
+    tiles), so the large pixel cbuffer is uploaded once per frame instead of once per draw;
+  - variants are one function with literal arguments, wrapped per technique (`PS_X(i) { return Body(i, 2, true); }`):
+    DXC specialises each, which replaces the DesktopGL `#include`-with-`#define` repetitions;
   - **a vertex shader's input struct holds exactly the inputs it reads.** MonoGame's Vulkan runtime gave the i-th
     attribute it reflects location i. An unread input is not reflected, but DXC keeps the locations of the others, so
     every input after it landed on the wrong data (`VUID-VkGraphicsPipelineCreateInfo-Input-07904`). WingSim's runtime

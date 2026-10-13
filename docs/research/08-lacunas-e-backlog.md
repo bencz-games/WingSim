@@ -243,6 +243,10 @@ alimentam a reescrita. Comandos de reprodução sob `flock /tmp/claude-1000/wing
   borrados verdes e vermelhos". Opções:
   - desenhar as lentes depois do TAA, sem jitter (como os sprites);
   - ou marcar os pixels emissivos e misturá-los em espaço linear.
+
+  No Vulkan (research 12, marcos 2 e 4) as lentes não somem mais: energia das luzes do aeroporto 51 → 7509 com TAA
+  (SMAA: 10 390). Falta a nitidez do núcleo (pico mediano 0,60 contra 0,81), que vem do filtro de reconstrução; o
+  passo final, desenhar as luzes depois do TAA com a transmitância das nuvens, vai com a reescrita das nuvens.
 - Referência para a regressão de noite: SMAA ou sem AA dão céu quase preto com o brilho laranja de São Paulo no
   horizonte, grama preta e luzes nítidas (`night.sh` com `WHERE="--benchmark clear" TIME=21:00 AA=smaa`).
 

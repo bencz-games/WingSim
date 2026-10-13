@@ -65,6 +65,7 @@ public sealed class AirportLightRenderer
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectParameter? _viewProj, _planToRenderX, _planToRenderY, _planToRenderZ, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
+    private readonly EffectParameter? _planToRender;
     private readonly EffectParameter? _envProbe, _envMapSize, _envNear, _mirror, _glareScale, _glareCore, _glareDisplay;
     private readonly EffectTechnique _sprites, _environment, _mirrorTechnique;
 
@@ -78,6 +79,7 @@ public sealed class AirportLightRenderer
         _planToRenderX = p["PlanToRenderX"];
         _planToRenderY = p["PlanToRenderY"];
         _planToRenderZ = p["PlanToRenderZ"];
+        _planToRender = p["PlanToRender"];   // SM 6.0 library: the matrix itself (DesktopGL: three columns)
         _screen = p["ScreenSize"];
         _pixelSolidAngle = p["PixelSolidAngle"];
         _pixelAngle = p["PixelAngle"];
@@ -185,6 +187,7 @@ public sealed class AirportLightRenderer
             _planToRenderX?.SetValue(new Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
             _planToRenderY?.SetValue(new Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
             _planToRenderZ?.SetValue(new Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
+            _planToRender?.SetValue(plan);
             _device.SetVertexBuffer(airport.LightVertices);
             _device.Indices = airport.LightIndices;
             foreach (var pass in _effect.CurrentTechnique.Passes)
@@ -232,6 +235,7 @@ public sealed class AirportLightRenderer
             _planToRenderX?.SetValue(new Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
             _planToRenderY?.SetValue(new Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
             _planToRenderZ?.SetValue(new Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
+            _planToRender?.SetValue(plan);
             _device.SetVertexBuffer(airport.LightVertices);
             _device.Indices = airport.LightIndices;
             foreach (var pass in _effect.CurrentTechnique.Passes)
