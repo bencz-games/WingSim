@@ -449,15 +449,17 @@ float4 PS_Composite(VSOut i) : COLOR0
     float odRatio = 0.0;
     float odHere = MediumOpticalDepth(rd, max(min(viewDepth * rayLength, 1e6) - MediumStart, 0.0));
     float nearest = 1e10;
+    float closest = 1e10;   // smallest relative depth mismatch of the four texels
     [unroll] for (int k = 0; k < 4; k++)
     {
         float2 o = float2(fmod((float)k, 2.0), floor((float)k * 0.5));
         float2 uv = (base + o + 0.5) * TargetSize.zw;
         float4 s = tex2Dlod(MarchSampler, float4(uv, 0, 0));
         float d = tex2Dlod(MarchDepthSampler, float4(uv, 0, 0)).r;
-        nearest = min(nearest, d);
         float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
         float rel = abs(d - viewDepth) / max(min(d, viewDepth), 1.0);
+        closest = min(closest, rel);
+        nearest = min(nearest, d);
         float w = bil * exp(-rel * rel * 60.0) + 1e-4 * bil;
         // Patches and shafts: measured / closed-form optical depth at that texel's own depth.
         float analytic = MediumOpticalDepth(rd, max(min(d * rayLength, 1e6) - MediumStart, 0.0));
@@ -470,8 +472,11 @@ float4 PS_Composite(VSOut i) : COLOR0
         wsum += w;
         odRatio += w * (analytic > 1e-4 ? s.a / analytic : 1.0);
     }
-    // No texel at this pixel's depth (wsum is then only the 1e-4 fallback): march the short segment here.
-    bool edge = wsum < 0.05 && nearest > viewDepth * 1.1;
+    // No texel at this pixel's depth (wsum is then only the 1e-4 fallback): march the short segment here. Both
+    // ways: a foreground silhouette whose texels saw the background, and the background around a silhouette whose
+    // texels all saw the aircraft (the 4×4-pixel notches along a lit beam's edge in rain or fog), the latter only near
+    // the camera: far background pixels (the horizon behind terrain) keep the texels, which the short march would darken.
+    bool edge = wsum < 0.05 && closest > 0.1 && (nearest > viewDepth * 1.1 || viewDepth < 300.0);
     sum /= wsum;
     odRatio /= wsum;
     [branch] if (edge && odHere > 1e-3)

@@ -581,8 +581,13 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             // Apron floodlights light the aircraft, buildings and grass too (W3), whenever the aerodrome lighting is on.
             bool floodlit = AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation) > 0;
             _scenery?.AddFloodlights(_render, _frame.Lights, floodlit);
-            if (_scenery is not null) // their reflections on the aircraft (the IBL's night layer)
+            if (_scenery is not null)
+            {
+                // The aeronautical lights on the aircraft: the near ones as local lights, the rest as the IBL's night layer.
                 _scenery.LightBrightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
+                if (_frame.Lighting.NearAirportLights && GetLightingFocus(_render) is { } nearFocus)
+                    _scenery.AddNearLights(_render, _frame.Lights, nearFocus.Center);
+            }
             _frame.EnvironmentLights = _scenery;
             ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
             if (_clouds is not null) // drift with the wind in flight and behind the menus, not while paused
@@ -696,6 +701,14 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             var meter = _frame.ReadMeter();
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"Exposure: metered EV100 {meter.X:0.00} (reflected {meter.Y:0.00}, incident {meter.Z:0.00}), sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
+            if (_scenery is not null && GetLightingFocus(_render) is { } focus)
+            {
+                // Night-lighting acceptance: what the airport's lights deliver at the aircraft (the IBL layer's input).
+                var e = _scenery.AeronauticalIlluminance(_render, focus.Center);
+                var far = _scenery.AeronauticalIlluminance(_render, focus.Center, AirportScenery.NearLightRadius);
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Airport lights at the aircraft: {0.2126f * e.X + 0.7152f * e.Y + 0.0722f * e.Z:0.000} lux (linear RGB {e.X:0.000}, {e.Y:0.000}, {e.Z:0.000}), of which beyond {AirportScenery.NearLightRadius:0} m (IBL layer) {0.2126f * far.X + 0.7152f * far.Y + 0.0722f * far.Z:0.000} lux; near local lights deliver {_scenery.NearIlluminance:0.000} lux; brightness step {_scenery.LightBrightness:0.00}"));
+            }
             if (_options.CheckExposure is { } range)
             {
                 bool passed = meter.X >= range.Min && meter.X <= range.Max;

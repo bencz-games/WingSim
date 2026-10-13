@@ -129,4 +129,25 @@ public class LocalShadowTests
             Assert.Equal(measured, Octahedral.TexelSolidAngle(Octahedral.Decode(u, v), size), measured * 0.02);
         }
     }
+
+    [Fact]
+    public void NearAirportLightKeepsItsBeamAsALocalLight()
+    {
+        // An approach light (10° × 6° half-intensity half-angles, no omni floor) and a taxiway edge light (omnidirectional).
+        var approach = new WingSim.World.Airports.AirportLight(new WingSim.World.Airports.PlanPoint(0, 0), 0.3,
+            WingSim.World.Airports.LightFunction.Approach, WingSim.World.Airports.AviationColour.White, 20_000, 0, 6 * Math.PI / 180,
+            10 * Math.PI / 180, 6 * Math.PI / 180);
+        var (a, omni) = WingSim.Engine.Graphics.Airport.AirportScenery.NearLightLobe(approach);
+        Assert.Equal(0f, omni);
+        // Half maximum at the beam's mean half-angle √(10°·6°) = 7.75°, as the elliptical Gaussian's mean.
+        double half = Math.Sqrt(10.0 * 6.0) * Math.PI / 180;
+        Assert.Equal(0.5, Math.Exp(a * (Math.Cos(half) - 1)), 3);
+        // Solid angle of the round lobe ≈ that of the elliptical Gaussian, π θh θv / ln 2 (within 5 %).
+        double round = 2 * Math.PI * (1 - Math.Exp(-2 * a)) / a;
+        double elliptical = Math.PI * (10 * Math.PI / 180) * (6 * Math.PI / 180) / Math.Log(2);
+        Assert.InRange(round / elliptical, 0.95, 1.05);
+        var edge = new WingSim.World.Airports.AirportLight(new WingSim.World.Airports.PlanPoint(0, 0), 0.35,
+            WingSim.World.Airports.LightFunction.TaxiwayEdge, WingSim.World.Airports.AviationColour.Blue, 8, 0, 0, Math.PI, Math.PI, 1);
+        Assert.Equal(1f, WingSim.Engine.Graphics.Airport.AirportScenery.NearLightLobe(edge).Omni);
+    }
 }

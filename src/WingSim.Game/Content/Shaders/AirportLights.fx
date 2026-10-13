@@ -219,6 +219,7 @@ technique Lights
 // solid angle of an octahedral texel there (4·L1(d)³/N², L1 the 1-norm of the unit direction). Additive.
 float3 EnvProbe;            // camera-relative probe position, m
 float EnvMapSize;           // texels across the octahedral map (N)
+float EnvNearRadius;        // lights nearer the probe are local lights (AirportScenery.AddNearLights), not texels, m
 
 float2 EnvOctEncode(float3 d)   // Lighting.fxh OctEncode (render-space y is the pole)
 {
@@ -249,7 +250,7 @@ EnvLightOut VS_EnvironmentLight(LightIn i)
     float2 oct = EnvOctEncode(dir);
     float2 ndc = float2(oct.x * 2.0 - 1.0, 1.0 - oct.y * 2.0) + i.Corner.xy * (3.0 / EnvMapSize);
     // Apron floodlights are local lights of the shading (with their shadow maps): not again here.
-    float visible = (dist > 2.0 && i.Spread.w < 0.5 && dot(illuminance, float3(1, 1, 1)) > 0.0) ? 1.0 : 0.0;
+    float visible = (dist > EnvNearRadius && i.Spread.w < 0.5 && dot(illuminance, float3(1, 1, 1)) > 0.0) ? 1.0 : 0.0;
     o.Position = float4(ndc, 0.0, 1.0) * visible;
     o.Offset = i.Corner.xy * 1.5;
     o.Radiance = illuminance * PreExposure / texelSolidAngle;

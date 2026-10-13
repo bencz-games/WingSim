@@ -24,13 +24,13 @@ the Game build (ps_3_0 limits, see `docs/ARCHITECTURE.md`).
 
 | Folder | Main types | Role |
 |---|---|---|
-| `Graphics/Lighting` | `SceneLighting`, `ShadowCascades`, `LocalShadows`, `EnvironmentLighting`, `AmbientOcclusion`, `SphericalHarmonics`, `Octahedral`, `LightingSettings` | CSM/PCSS sun shadows, IBL (SH irradiance + prefiltered octahedral atlas), GTAO, local-light shadows. |
+| `Graphics/Lighting` | `SceneLighting`, `ShadowCascades`, `LocalShadows`, `EnvironmentLighting`, `IEnvironmentLights`, `AmbientOcclusion`, `SphericalHarmonics`, `Octahedral`, `LightingSettings` | CSM/PCSS sun shadows, IBL (SH irradiance + prefiltered octahedral atlas; at night a second atlas for the aircraft with the lamp pools and the airport lights beyond 60 m), GTAO, local-light shadows. |
 | `Graphics/Lights` | `FrameLights`, `ExteriorLights`, `LocalLightBudget`, `LightSpriteRenderer`, `LightSpriteMath`, `LightGlare` | Aircraft exterior lights from `lights.json`, the per-frame local-light budget, photometric sprites with CIE glare. |
 | `Graphics/Models` | `GltfModelLoader`, `ModelData`, `ModelInstance`, `MaterialOverrides`, `GltfRestPose`, `TangentGenerator`, `MipChainBuilder` | glTF 2.0 loading (SharpGLTF), materials, skinning data. |
 | `Graphics` | `ModelRenderer` | Draws models (opaque, glass, shadows, motion vectors, depth pre-pass). |
 | `Animation` | `PackageAnimator` | `animations.json` bindings: node rotate/translate/spin, clips scrubbed by variables, beam bones. |
 | `Graphics/Terrain` | `GlobeTerrainRenderer`, `TerrainLod`, `TerrainMeshBuilder`, `TerrainMeshCache`, `TerrainLayerTextures`, `OceanWaves`, `TerrainRenderer` (flat world) | CDLOD globe terrain from `World` tiles, surface layers, ocean. |
-| `Graphics/Airport` | `AirportScenery`, `AirportGpu`, `PavementRenderer`, `AirportLightRenderer`, `FurnitureRenderer`, `RunwayMarkingAtlas` | Airports from `World/Airports`: pavement with markings, ground lights, furniture, buildings. |
+| `Graphics/Airport` | `AirportScenery`, `AirportGpu`, `PavementRenderer`, `AirportLightRenderer`, `FurnitureRenderer`, `RunwayMarkingAtlas` | Airports from `World/Airports`: pavement with markings, ground lights (sprites with CIE glare, wet-runway mirror, IBL layer; the ones within 60 m of the aircraft as local lights), furniture, buildings. |
 | `Graphics/City` | `CityRenderer`, `CityMeshBuilder`, `CityLodRanges`, `NightWindows` | City tiles with LOD and night windows. |
 | `Graphics/Clouds` | `CloudRenderer`, `CloudNoise` | Volumetric clouds (weather map, shadow map, ¼-res march, temporal reprojection). |
 | `Graphics/Atmosphere`, `Graphics/Particles` | `AtmosphereRenderer`, `WeatherVisuals`, `PrecipitationRenderer`, `TrailRenderer` | Fog, precipitation, light shafts and beams; rain/snow particles, contrails, smoke. |

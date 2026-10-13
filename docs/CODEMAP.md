@@ -162,6 +162,27 @@ transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare
 bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
 `src/WingSim.Game/Content/Shaders` (ps_3_0 limits: 224 constants; see `docs/ARCHITECTURE.md`).
 
+### Night lighting (local lights, reflections, shadows)
+
+Every frame `FrameRenderer.Lights` (`Graphics/Lights/FrameLights`) is filled before rendering:
+- the aircraft's lamps: `Graphics/Lights/ExteriorLights` (`lights.json`; also one `GroundBounce` light for the lamps'
+  pools on the ground);
+- apron floodlights: `Graphics/Airport/AirportScenery.AddFloodlights`;
+- aeronautical lights within 60 m of the aircraft, grouped into at most 4 local lights with their beams:
+  `AirportScenery.AddNearLights`.
+
+`Graphics/Lighting/SceneLighting` then:
+- ranks them for the shading budget (`Lights/LocalLightBudget`, `Lighting.fxh` `AddLocalLights`);
+- gives the two that light the aircraft most a shadow map (`Lighting/LocalShadows`, `LOCAL_LIGHT_SHADOWS` in
+  Model.fx and Pavement.fx);
+- at night builds the aircraft's second IBL atlas (`Lighting/EnvironmentLighting`). It holds the pools of the lights
+  on the ground (`Ibl.fx` `GroundPools`) and the airport lights beyond 60 m (`AirportLights.fx` `Environment`, through
+  `Lighting/IEnvironmentLights`). `ModelRenderer` binds it only while drawing the aircraft.
+
+The lamps themselves are drawn as sprites with CIE 146 glare: `Lights/LightSpriteRenderer` (aircraft) and
+`Airport/AirportLightRenderer` (airport). The latter also draws their wet-runway mirror (`AirportLights.fx` `Mirror`).
+`AirportScenery.AeronauticalIlluminance` measures what the airport's lights deliver at a point; capture runs print it.
+
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--ui-screenshot`, `--dump-frames`,

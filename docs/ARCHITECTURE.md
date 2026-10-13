@@ -130,8 +130,16 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   aeronáuticas do aeroporto (até 8 km) espalhadas no mapa octaédrico pela técnica `Environment` do
   AirportLights.fx: E = I(rumo à sonda)·T/d² como radiância E/Ω num tent de 1 texel, Ω = 4·L1(d)³/N² exato
   (`Octahedral.TexelSolidAngle`, soma 4π). O pré-filtro GGX dá os reflexos para cada rugosidade. Os projetores
-  do pátio ficam fora (já são luzes locais com sombra). Terreno, pavimento e prédios continuam com o atlas só de
-  céu (a sonda está no avião; longe dele os reflexos viriam do lugar errado). Reconstruído só o atlas local,
+  do pátio ficam fora (já são luzes locais com sombra), e também todas as luzes a menos de 60 m do avião: estas
+  não são "ambiente distante". Como texel do mapa, os poucos lux de uma luz a 15 m viravam um brilho uniforme no
+  avião inteiro (o "avião todo dourado" com as barras de ALS à frente da cabeceira deslocada de SBGR 10L, 37 de
+  40 lux). Até 4 grupos delas, uma barreta ou alguns dispositivos a menos de 4 m, viram luzes locais
+  (`AirportScenery.AddNearLights`). Cada grupo leva o feixe do dispositivo (lobo redondo de mesmo ângulo sólido,
+  piso omnidirecional como spill), a soma das intensidades rumo ao avião e nada abaixo do pavimento. Medido
+  (`Airport lights at the aircraft` nas capturas): 39,8 lux físicos no E-2D, dos quais 36,8 entregues pelas luzes
+  próximas e 2,2 pela camada do IBL. Só o desenho do avião usa o atlas local (`ModelRenderer`). Terreno,
+  pavimento, prédios e mobiliário continuam com o atlas só de céu (a sonda está no avião; longe dele os reflexos
+  viriam do lugar errado). Reconstruído só o atlas local,
   quando a sonda anda > 1 m ou as luzes mudam, no máximo a cada 3 quadros: 0,09 ms em média na aproximação.
   `--lighting nolightlayer`. **Pista molhada:** cada luz aeronáutica ganha um sprite no reflexo (imagem
   espelhada no filme d'água, técnica `Mirror`): o feixe rumo ao ponto de reflexo × Fresnel da água (Schlick,
