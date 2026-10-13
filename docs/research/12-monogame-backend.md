@@ -374,6 +374,18 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
 - O jogo Vulkan fica utilizável já no passo 5, com partes ainda faltando.
 - Enquanto a migração corre, ninguém mexe nos shaders GL (congelados); trabalho visual novo entra direto na biblioteca
   SM6.
+- **Itens da varredura final (passo 11), pedidos do dono sobre antialiasing:**
+  - **Modo "qualidade máxima":** TAA + supersampling (escala de render 1,5 e 2,0), o equivalente ao DLAA. Entra na
+    matriz de paridade com o erro contra uma referência supersampled 4×4 e o tempo de GPU. Vira a referência de
+    qualidade para hardware classe RTX.
+  - **MSAA no Vulkan:**
+    - o MonoGame Native aceita alvos HDR multisample (`HalfVector4`) com o nosso MRT (cor + profundidade linear +
+      movimento) e o resolve?
+    - custo em 2× e 4× na GTX 1050 Ti;
+    - qualidade das bordas contra a referência 4×4, e a combinação MSAA 4× + TAA leve.
+
+    Se ganhar algo medido, vira opção nos Settings; se não, documentar por quê (aliasing de shader, reconstrução
+    temporal das nuvens e do meio, banda).
 
 ## 11. Fontes
 
