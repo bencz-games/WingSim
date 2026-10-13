@@ -253,7 +253,10 @@ CityPSOut PS_City(CityVSOut i)
         float styleByte = floor(i.Albedo.a * 255.0 + 0.5);
         float shops = styleByte >= 8.0 ? 1.0 : 0.0;
         float style = styleByte - 8.0 * shops;
-        FacadeSample f = EvaluateFacade(i.Facade, footprint, albedo, style, shops, i.Building.x, i.Building.y * 0.1, i.Building.z);
+        // Seed, storey (dm) and occupancy are bytes, constant per building, but interpolated a few ulps off on
+        // scattered pixels (ps_3_0 has no nointerpolation): rounded, so the window hash cannot differ between them.
+        float3 building = floor(i.Building.xyz + 0.5);
+        FacadeSample f = EvaluateFacade(i.Facade, footprint, albedo, style, shops, building.x, building.y * 0.1, building.z);
         albedo = f.Albedo;
         roughness = f.Roughness;
         emissive = f.Emissive;
