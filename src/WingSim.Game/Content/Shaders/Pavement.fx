@@ -5,6 +5,7 @@
 // they stay crisp from the cockpit to 10 NM). Writes colour + linear depth like Ground.fx.
 #define LOCAL_LIGHT_SHADOWS    // the aircraft's shadow under the floodlights and in its own lamps' beams (Lighting.fxh)
 #define MAX_LOCAL_LIGHTS 10    // the lamps before the floodlights (lit per vertex here); the two registers saved per array pay for the shadow slots
+#define FOCUS_FILTER_8         // the aircraft's soft shadow on the pavement with 8 PCSS filter taps, not 16 (Lighting.fxh)
 #define MATERIAL_NO_SAMPLERS   // only Material.fxh's parallax helpers: its six pinned samplers would not fit
 #include "Material.fxh"        // ParallaxOcclusionUv, ParallaxMaxOffset, TextureLod
 #include "GroundCommon.fxh"
@@ -179,7 +180,7 @@ void PavementParallax(sampler2D heightMap, inout NoTile nt, float3 v, float dept
         return;
     float lod = TextureLod(nt.Dx, nt.Dy, float2(1024.0, 1024.0));
     float2 maxOffset = ParallaxMaxOffset(float3(v.x, v.z, v.y), depth, lod, 4.0) * fade;
-    float2 displaced = ParallaxOcclusionUvChannel(heightMap, nt.UvA, maxOffset, v.y, 6.0, max(lod, 0.0), float4(0, 0, 1, 0));
+    float2 displaced = ParallaxOcclusionUvChannel(heightMap, nt.UvA, maxOffset, v.y, 4.0, max(lod, 0.0), float4(0, 0, 1, 0));
     float2 offset = displaced - nt.UvA;
     nt.UvA += offset;
     nt.UvB += offset;

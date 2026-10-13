@@ -157,12 +157,22 @@ float FocusShadow(float3 p, float3 ng, float nl, float rotation)
     // At least 1.5 texels: below that the 2 cm texels show as stair steps in close-ups (cockpit).
     float radius = clamp(penumbra, 1.5, CsmSettings.z) * CsmFocusParams.z;
     float lit = 0.0;
+#ifdef FOCUS_FILTER_8
+    // 8 filter taps (Pavement.fx): the tap rotation varies per pixel (interleaved gradient noise) and TAA blends neighbours.
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        float d = tex2Dlod(CsmFocusSampler, float4(uv + RotateTap(Vogel8[k], cs) * radius, 0, 0)).r;
+        lit += d < zr ? 0.0 : 1.0;
+    }
+    return lit / 8.0;
+#else
     [unroll] for (int k = 0; k < 16; k++)
     {
         float d = tex2Dlod(CsmFocusSampler, float4(uv + RotateTap(Vogel16[k], cs) * radius, 0, 0)).r;
         lit += d < zr ? 0.0 : 1.0;
     }
     return lit / 16.0;
+#endif
 }
 
 // View cascades: fixed 1.5-texel PCF (their casters are distant; the focus cascade does the close-ups).
