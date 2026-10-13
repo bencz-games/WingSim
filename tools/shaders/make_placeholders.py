@@ -1,0 +1,227 @@
+"""Writes SM 6.0 placeholder effects for the DesktopGL effects not yet rewritten (Vulkan migration, research 12 §9).
+
+    python3 -I tools/shaders/make_placeholders.py REFERENCE_CONTENT_SHADERS OUT_DIR NAME...
+
+Reads the compiled DesktopGL effects (MGFX inside the .xnb files of the reference build) and, for each NAME, writes
+OUT_DIR/NAME.fx: the same parameters (one cbuffer), textures and techniques, with shaders that draw nothing (every
+vertex at one point). The Vulkan build then loads and runs every renderer before its shaders are rewritten; a
+placeholder disappears when the real SM 6.0 effect of that name lands in src/WingSim.Shaders. The tool goes when the
+last one does.
+"""
+import io
+import os
+import struct
+import sys
+
+CLASS_SCALAR, CLASS_VECTOR, CLASS_MATRIX, CLASS_OBJECT, CLASS_STRUCT = range(5)
+TYPE_BOOL, TYPE_INT, TYPE_SINGLE = 1, 2, 3
+TEXTURE_TYPES = {5: "2D", 6: "2D", 7: "2D", 8: "3D", 9: "Cube"}
+SAMPLER_DIM = {0: "2D", 1: "Cube", 2: "3D"}  # MOJOSHADER_samplerType
+
+
+class Reader:
+    def __init__(self, data):
+        self.s = io.BytesIO(data)
+
+    def u8(self):
+        return self.s.read(1)[0]
+
+    def i16(self):
+        return struct.unpack("<h", self.s.read(2))[0]
+
+    def u16(self):
+        return struct.unpack("<H", self.s.read(2))[0]
+
+    def i32(self):
+        return struct.unpack("<i", self.s.read(4))[0]
+
+    def f32(self):
+        return struct.unpack("<f", self.s.read(4))[0]
+
+    def b(self):
+        return self.u8() != 0
+
+    def len7(self):
+        result = shift = 0
+        while True:
+            v = self.u8()
+            result |= (v & 0x7F) << shift
+            shift += 7
+            if v < 0x80:
+                return result
+
+    def string(self):
+        n = self.len7()
+        return self.s.read(n).decode("utf-8")
+
+    def skip(self, n):
+        self.s.seek(n, 1)
+
+
+def read_parameters(r):
+    out = []
+    for _ in range(r.i32()):
+        cls, typ = r.u8(), r.u8()
+        name = r.string()
+        r.string()  # semantic
+        r.i32()     # annotations
+        rows, cols = r.u8(), r.u8()
+        elements = read_parameters(r)
+        members = read_parameters(r)
+        if not elements and not members and typ in (TYPE_BOOL, TYPE_INT, TYPE_SINGLE):
+            r.skip(4 * rows * cols)
+        out.append(dict(cls=cls, type=typ, name=name, rows=rows, cols=cols, elements=elements, members=members))
+    return out
+
+
+def read_effect(path):
+    r = Reader(open(path, "rb").read())
+    r.skip(10)                       # "XNBd", version, flags, size
+    for _ in range(r.len7()):        # type readers
+        r.string()
+        r.i32()
+    r.len7()                         # shared resources
+    r.len7()                         # type id
+    r.i32()                          # effect length
+    r.skip(4)                        # MGFX signature
+    version = r.u8()
+    r.skip(5)                        # profile, effect key
+    for _ in range(r.i32()):         # constant buffers
+        r.string()
+        r.i16()
+        for _ in range(r.i32()):
+            r.i32()
+            r.u16()
+    shaders = []
+    for _ in range(r.i32()):
+        vertex = r.b()
+        if version > 10:
+            r.string()
+            r.string()
+        r.skip(r.i32())
+        samplers = []
+        for _ in range(r.u8()):
+            stype, _tex, _slot = r.u8(), r.u8(), r.u8()
+            if r.b():
+                r.skip(3 + 4 + 1 + 4 + 4 + 4)
+            r.string()
+            samplers.append((stype, r.u8()))
+        r.skip(r.u8())               # cbuffer indices
+        for _ in range(r.u8()):      # attributes
+            r.string()
+            r.skip(4)
+        shaders.append(dict(vertex=vertex, samplers=samplers))
+    params = read_parameters(r)
+    techniques = []
+    for _ in range(r.i32()):
+        name = r.string()
+        r.i32()
+        passes = []
+        for _ in range(r.i32()):
+            pname = r.string()
+            r.i32()
+            vs, ps = r.i32(), r.i32()
+            if r.b():
+                r.skip(3 + 4 + 3 + 4 + 4)
+            if r.b():
+                r.skip(4 + 1 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 4 + 1 + 4 + 1)
+            if r.b():
+                r.skip(1 + 4 + 1 + 1 + 1 + 4)
+            passes.append((pname, vs, ps))
+        techniques.append((name, passes))
+    return params, shaders, techniques
+
+
+def hlsl_type(p):
+    base = {TYPE_BOOL: "bool", TYPE_INT: "int"}.get(p["type"], "float")
+    if p["cls"] == CLASS_SCALAR:
+        return base
+    if p["cls"] == CLASS_VECTOR:
+        return f"{base}{p['cols']}"
+    return f"{base}{p['rows']}x{p['cols']}"
+
+
+def write_placeholder(name, params, shaders, techniques, out):
+    dims = {}
+    for sh in shaders:
+        for stype, pindex in sh["samplers"]:
+            dims[pindex] = SAMPLER_DIM.get(stype, "2D")
+    lines = [
+        f"// Placeholder for {name}.fx while it is rewritten for SM 6.0 (generated by tools/shaders/make_placeholders.py",
+        "// from the DesktopGL effect; do not edit). Same parameters and techniques; draws nothing.",
+        "",
+        "cbuffer Parameters : register(b0)",
+        "{",
+    ]
+    for p in params:
+        if p["cls"] in (CLASS_OBJECT, CLASS_STRUCT):
+            continue
+        count = f"[{len(p['elements'])}]" if p["elements"] else ""
+        el = p["elements"][0] if p["elements"] else p
+        lines.append(f"    {hlsl_type(el)} {p['name']}{count};")
+    lines += ["    float PlaceholderNever;", "};", ""]
+    textures = [(i, p) for i, p in enumerate(params) if p["cls"] == CLASS_OBJECT and p["type"] in TEXTURE_TYPES]
+    # Registers by greedy colouring: textures sampled by the same pixel shader need different slots (16 per stage),
+    # textures never sampled together may share one. A texture no shader samples joins the first shader with room, so
+    # the parameter still exists for the renderer to set.
+    used = [[pi for _t, pi in sh["samplers"]] for sh in shaders if not sh["vertex"]]
+    for i, _p in textures:
+        if not any(i in u for u in used):
+            room = next((u for u in used if len(u) < 16), None)
+            if room is None:
+                used.append(room := [])
+            room.append(i)
+    slot = {}
+    for i, p in textures:
+        taken = {slot[j][0] for u in used if i in u for j in u if j in slot}
+        k = next(k for k in range(16) if k not in taken)
+        dim = dims.get(i, TEXTURE_TYPES[p["type"]])
+        lines.append(f"Texture{dim}<float4> {p['name']} : register(t{k});")
+        lines.append(f"SamplerState {p['name']}PlaceholderSampler : register(s{k});")
+        slot[i] = (k, dim)
+    lines += ["", "float4 VS_Placeholder(uint id : SV_VertexID) : SV_Position", "{",
+              "    return float4(0, 0, 2, 1); // every vertex at one point: nothing is rasterised", "}", ""]
+    ps_names = {}
+    pixel = [si for si, sh in enumerate(shaders) if not sh["vertex"]]
+    for n, si in enumerate(pixel):
+        fn = f"PS_Placeholder{si}"
+        ps_names[si] = fn
+        lines.append(f"float4 {fn}() : SV_Target0")
+        lines.append("{")
+        lines.append("    float4 sum = PlaceholderNever;")
+        for pindex in used[n]:
+            if pindex not in slot:
+                continue
+            _k, dim = slot[pindex]
+            coord = {"2D": "0.5.xx", "3D": "0.5.xxx", "Cube": "float3(0, 0, 1)"}[dim]
+            p = params[pindex]
+            lines.append(f"    sum += {p['name']}.SampleLevel({p['name']}PlaceholderSampler, {coord}, 0);")
+        lines.append("    return PlaceholderNever > 1e30 ? sum : 0;")
+        lines.append("}")
+        lines.append("")
+    for tname, passes in techniques:
+        lines.append(f"technique {tname}")
+        lines.append("{")
+        for pname, vs, ps in passes:
+            lines.append(f"    pass {pname}")
+            lines.append("    {")
+            lines.append("        VertexShader = compile vs_6_0 VS_Placeholder();")
+            if ps >= 0:
+                lines.append(f"        PixelShader = compile ps_6_0 {ps_names[ps]}();")
+            lines.append("    }")
+        lines.append("}")
+    with open(os.path.join(out, name + ".fx"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def main():
+    src, out = sys.argv[1], sys.argv[2]
+    os.makedirs(out, exist_ok=True)
+    for name in sys.argv[3:]:
+        params, shaders, techniques = read_effect(os.path.join(src, name + ".xnb"))
+        write_placeholder(name, params, shaders, techniques, out)
+        print(f"{name}: {len(params)} parameters, {len(techniques)} techniques")
+
+
+if __name__ == "__main__":
+    main()

@@ -383,3 +383,34 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
 - NuGet: `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan` 3.8.6 (conteúdo inspecionado) e `dotnet-mgcb` 3.8.6 (dxc
   nativo).
 - Limites da GTX 1050 Ti por `vulkaninfo`: `maxUniformBufferRange` 65536, `independentBlend` true.
+
+## 12. Andamento
+
+### Marco 1: referência, fork do runtime, projetos (2026-10-13)
+
+- **Referência DesktopGL:**
+  - tag `desktopgl-reference` (fa7a60d);
+  - binários e 23 capturas em `data/cache/parity/desktopgl-reference*` do checkout principal (`tools/parity`);
+  - ruído entre execuções do mesmo build: média 0,66 nível, p99 = 2.
+- **Fork do runtime** (`native/mgruntime`): o build a partir do código leva ~2 min na primeira vez. O patch tem quatro
+  mudanças, todas por erros reais vistos ao rodar o jogo:
+  1. `independentBlend` (VUID-...-00605, também com o runtime oficial);
+  2. **render targets mantêm o conteúdo entre quadros.** O runtime abria todo alvo com `LOAD_OP_DONT_CARE` no
+     primeiro uso de cada quadro, qualquer que fosse o `RenderTargetUsage`. Os históricos de TAA, nuvens e IBL ficam
+     indefinidos; é a causa provável do #9459 no Mac;
+  3. render targets criados no layout de leitura. Amostrar um alvo ainda nunca desenhado dava 20 erros
+     VUID-vkCmdDraw-None-09600 por execução, também no runtime oficial;
+  4. timestamps de GPU.
+- **Não enviar ao MonoGame:** o CONTRIBUTING.md proíbe contribuições feitas com IA generativa. Os textos em
+  `native/mgruntime/upstream/` são material para o dono abrir issues com as próprias palavras.
+- **Leitura de capturas:** o `GetBackBufferData` do Vulkan submete o quadro com os semáforos do swapchain que o Present
+  usa de novo (erros de validação). No Vulkan, toda captura passa por um alvo fora da tela.
+- **Projetos `WingSim.Engine.Vulkan` e `WingSim.Game.Vulkan`:**
+  - compilam todo o código do Engine e do Game sem nenhuma mudança além do `GpuTimestamps`: a API do MonoGame Native
+    cobre tudo o que usamos;
+  - os 25 efeitos ainda são *placeholders* gerados do DesktopGL (mesmos parâmetros e técnicas, não desenham nada);
+  - o jogo inteiro roda no Vulkan: menus, sessão, todas as passadas e `--benchmark`, com **zero erros das camadas de
+    validação** e timestamps de GPU em todas as seções.
+  - CPU de submissão do quadro do benchmark: 1,12 ms no Vulkan contra 4,69 ms no GL. Os shaders são os
+    placeholders, então isto é só o custo da API.
+- **Próximo marco:** a biblioteca `Core/` e as passadas de pós e de céu.

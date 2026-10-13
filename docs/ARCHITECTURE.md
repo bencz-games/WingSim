@@ -27,6 +27,8 @@ WingSim.Simulation   Orquestração: mundo, entidades, relógio de passo fixo, s
 WingSim.Engine       MonoGame: render (log-depth, HDR), streaming de terreno, céu, malhas glTF com skin,
                      input, câmeras e HUD.
 WingSim.Game         Executável: ciclo de vida do MonoGame, conteúdo (shaders, fontes).
+WingSim.Engine.Vulkan, WingSim.Game.Vulkan
+                     O mesmo código no MonoGame Native/Vulkan, com shaders SM 6.0 (src/WingSim.Shaders).
 tests/WingSim.Tests  Validação numérica (atmosfera, geodésia, integrador e, depois, performance da aeronave).
 ```
 
@@ -34,6 +36,24 @@ Dependências (referências de projeto; o grafo real, conferido pelo `Architectu
 `Core ← {Physics, Environment, Sdk}`, `Physics ← World`, `Sdk ← Scripting`, `{Core, Environment} ← Packages` (formato dos
 pacotes), `{Core, Physics, Environment, Sdk, Packages} ← FlightDynamics`, `{World, FlightDynamics, Packages, Scripting} ← Simulation ←
 Engine ← Game`. O Environment não depende do Physics; o Engine lê o Packages, nunca o FDM diretamente.
+
+### Backends gráficos
+
+A decisão e o plano estão em [research/12-monogame-backend.md](research/12-monogame-backend.md).
+
+- **DesktopGL** (`WingSim.Engine`, `WingSim.Game`): MonoGame 3.8.6 DesktopGL, shaders SM3 por fxc (Wine no Linux) e
+  MojoShader.
+  - É o build padrão e está **congelado** como referência de paridade (tag `desktopgl-reference`; capturas por
+    `tools/parity`).
+  - Os limites e os contornos de SM3 descritos neste documento valem para ele.
+- **Vulkan** (`*.Vulkan`): MonoGame Native com o runtime oficial ou com o fork do WingSim (`native/mgruntime`: blend
+  independente por alvo, render targets preservados entre quadros, layout inicial, timestamps de GPU).
+  - Compila os mesmos fontes C#; um arquivo `X.Vulkan.cs` substitui o `X.OpenGL.cs`.
+  - Usa a biblioteca SM 6.0 de `src/WingSim.Shaders` (DXC → SPIR-V, um cbuffer por estágio, 16 texturas por estágio,
+    sem compute nos efeitos).
+  - Cada passada reescrita tem de igualar as capturas do DesktopGL ou ser medidamente melhor.
+  - Enquanto não é reescrita, a passada usa um efeito *placeholder* que não desenha nada.
+  - Quando o Vulkan passar em todas as verificações, o DesktopGL e os seus shaders são apagados.
 
 ## Referenciais
 

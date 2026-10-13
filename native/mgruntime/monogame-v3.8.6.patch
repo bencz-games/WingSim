@@ -1,0 +1,103 @@
+diff --git a/native/monogame/vulkan/MGG_Vulkan.cpp b/native/monogame/vulkan/MGG_Vulkan.cpp
+index 3ed3dad4..a23fbaaa 100644
+--- a/native/monogame/vulkan/MGG_Vulkan.cpp
++++ b/native/monogame/vulkan/MGG_Vulkan.cpp
+@@ -1403,6 +1403,11 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
+ 	{
+ 		enabledFeatures.samplerAnisotropy = VK_TRUE;
+ 	}
++	// Per-target blend states on MRT (BlendState.IndependentBlendEnable) need this feature.
++	if (device->deviceFeatures.independentBlend)
++	{
++		enabledFeatures.independentBlend = VK_TRUE;
++	}
+ 
+ 	VkDeviceCreateInfo deviceCreateInfo = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+ 	deviceCreateInfo.queueCreateInfoCount = 1;
+@@ -3145,7 +3150,9 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
+ 			continue;
+ 		}
+ 
+-		device->targets.firstUse[i] = target->writeFrame != currentFrame;
++		// A target keeps its content from earlier frames (OpenGL semantics: the TAA, cloud and IBL histories and the
++		// banded shadow maps are drawn over across frames). Only a target never written starts undefined.
++		device->targets.firstUse[i] = target->writeFrame == (FrameCounter)-1;
+ 
+ 		// Mark the targets as being written to this frame.
+ 		target->writeFrame = currentFrame;
+@@ -5291,7 +5298,10 @@ MGG_Texture* MGG_RenderTarget_Create(
+ 		create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+ 		create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+ 
+-		VkImageLayout startLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++		// Start where a render target rests between passes (its optimal layout), so one sampled before it is first drawn
++		// (a history on its first frame) is in the layout its descriptor expects. Its first render pass starts from
++		// UNDEFINED anyway.
++		VkImageLayout startLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+ 		mggCreateImage(device, &create_info, texture);
+ 		VK_SET_OBJECT_NAME(device->device, texture->image, VK_OBJECT_TYPE_IMAGE, "MGG_Texture.image (RenderTarget id: %llu)", texture->id);
+ 
+@@ -6107,3 +6117,63 @@ MG_EXPORT void MGG_GraphicsDevice_GetNativeHandles(const MGG_GraphicsDevice* dev
+ 	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
+ 	handles->QueueIndex       = 0;
+ }
++
++
++// GPU timestamp queries recorded in the frame's command buffer, for per-pass GPU timing.
++// A pool holds `count` 64-bit timestamps. Reset a range at the start of a frame (outside any render pass), write
++// timestamps between draws, and read them back a few frames later without waiting.
++
++MG_EXPORT void* MGG_TimestampPool_Create(MGG_GraphicsDevice* device, mguint count)
++{
++	assert(device != nullptr);
++	VkQueryPoolCreateInfo info = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
++	info.queryType = VK_QUERY_TYPE_TIMESTAMP;
++	info.queryCount = count;
++	VkQueryPool pool = VK_NULL_HANDLE;
++	if (vkCreateQueryPool(device->device, &info, nullptr, &pool) != VK_SUCCESS)
++		return nullptr;
++	return (void*)pool;
++}
++
++MG_EXPORT void MGG_TimestampPool_Destroy(MGG_GraphicsDevice* device, void* pool)
++{
++	assert(device != nullptr);
++	if (pool == nullptr)
++		return;
++	vkDeviceWaitIdle(device->device);
++	vkDestroyQueryPool(device->device, (VkQueryPool)pool, nullptr);
++}
++
++MG_EXPORT mgbool MGG_TimestampPool_Reset(MGG_GraphicsDevice* device, void* pool, mguint first, mguint count)
++{
++	assert(device != nullptr);
++	auto& frame = device->frames[device->frameIndex];
++	// vkCmdResetQueryPool is not allowed inside a render pass, and ending one here would change its load/store.
++	if (!frame.is_recording || device->inRenderPass)
++		return false;
++	vkCmdResetQueryPool(frame.commandBuffer, (VkQueryPool)pool, first, count);
++	return true;
++}
++
++MG_EXPORT void MGG_TimestampPool_Write(MGG_GraphicsDevice* device, void* pool, mguint index)
++{
++	assert(device != nullptr);
++	auto& frame = device->frames[device->frameIndex];
++	if (!frame.is_recording)
++		return;
++	vkCmdWriteTimestamp(frame.commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, (VkQueryPool)pool, index);
++}
++
++MG_EXPORT mgbool MGG_TimestampPool_Read(MGG_GraphicsDevice* device, void* pool, mguint first, mguint count, mgulong* ticks)
++{
++	assert(device != nullptr);
++	VkResult result = vkGetQueryPoolResults(device->device, (VkQueryPool)pool, first, count,
++		count * sizeof(mgulong), ticks, sizeof(mgulong), VK_QUERY_RESULT_64_BIT);
++	return result == VK_SUCCESS;
++}
++
++MG_EXPORT mgfloat MGG_TimestampPool_GetPeriod(MGG_GraphicsDevice* device)
++{
++	assert(device != nullptr);
++	return device->deviceProperties.limits.timestampPeriod;
++}

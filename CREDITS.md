@@ -58,6 +58,10 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   `src/WingSim.Game/Content/Fonts/MaterialIcons/` with its `LICENSE` and `CREDITS.md`.
 - **StbTrueTypeSharp** (Roman Shapiro, MIT; C# port of Sean Barrett's public-domain stb_truetype) — TrueType
   parsing, kerning and signed-distance-field glyphs for the UI text (NuGet package).
+- **MonoGame** (MonoGame Foundation, Microsoft Public License) — the framework (NuGet packages). The Vulkan build
+  runs MonoGame's native runtime with WingSim's patch (`native/mgruntime/monogame-v3.8.6.patch`, under the MS-PL like
+  the code it modifies; statically linked SDL2 and FAudio under zlib, volk and VulkanMemoryAllocator under MIT).
+  See `native/mgruntime/README.md`.
 - Aircraft selection thumbnails (`data/aircraft/*/thumbnail.png`) are renders of each package's model in the
   simulator and carry that model's licence and attribution (see each package's `CREDITS.md`).
 

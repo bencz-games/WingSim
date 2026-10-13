@@ -1,0 +1,81 @@
+# WingSim's MonoGame native runtime fork (native/mgruntime) for the platforms not built on the owner's Linux machine.
+# Manual trigger; the libraries come out as workflow artifacts to place in native/mgruntime/artifacts/<rid>/.
+# Mirrors native/mgruntime/build.sh. Not run yet: the first run is the test of this file.
+name: mgruntime
+
+on:
+  workflow_dispatch:
+
+env:
+  MONOGAME_TAG: v3.8.6
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: MonoGame source at the tag, with the patch
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$MONOGAME_TAG" https://github.com/MonoGame/MonoGame.git mg
+          cd mg
+          git submodule update --init --depth 1 native/monogame/external/sdl2 native/monogame/external/vulkan-headers \
+            native/monogame/external/volk native/monogame/external/vma native/monogame/external/faudio external/stb
+          git -C native/monogame/external/sdl2 submodule update --init --depth 1
+          git apply ../native/mgruntime/monogame-v3.8.6.patch
+      - name: Stock effects for Vulkan
+        shell: bash
+        run: |
+          dotnet tool install dotnet-mgfxc --version "${MONOGAME_TAG#v}" --tool-path tools
+          cd mg/native/monogame/vulkan
+          for fx in ../../../MonoGame.Framework/Platform/Graphics/Effect/Resources/*.fx; do
+            ../../../../tools/mgfxc "$fx" "$(basename "$fx" .fx).vk.mgfxo.h" /Profile:Vulkan
+          done
+      - name: SDL2 and FAudio (static, /MT)
+        shell: bash
+        run: |
+          cd mg/native/monogame
+          cmake -S external/sdl2/sdl -B external/sdl2/sdl/build/x64 -A x64 -DSDL_STATIC=ON -DSDL_SHARED=OFF -DSDL_TEST=OFF \
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          cmake --build external/sdl2/sdl/build/x64 --config Release
+          cmake -S external/faudio -B external/faudio/build/x64 -A x64 -DBUILD_SHARED_LIBS=OFF -DBUILD_SDL3=OFF \
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DCMAKE_C_STANDARD_INCLUDE_DIRECTORIES=$PWD/external/sdl2/sdl/include"
+          cmake --build external/faudio/build/x64 --config Release
+      - uses: microsoft/setup-msbuild@v2
+      - name: premake and the runtime
+        shell: bash
+        run: |
+          curl -sSL -o premake.zip https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-windows.zip
+          unzip -q premake.zip -d premake
+          cd mg/native/monogame
+          ../../../premake/premake5.exe vs2022
+          msbuild monogame.sln /p:Configuration=Release /p:Platform=x64 /t:desktopvk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mgruntime-win-x64
+          path: mg/Artifacts/native/mgruntime/desktopvk/windows/x64/Release/mgruntime.dll
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Tools and the Vulkan SDK (MoltenVK)
+        run: |
+          brew install premake cmake
+          curl -sSL -o vulkansdk.zip https://sdk.lunarg.com/sdk/download/latest/mac/vulkan_sdk.zip
+          unzip -q vulkansdk.zip -d vulkansdk
+          app=$(find vulkansdk -name "InstallVulkan*.app" -maxdepth 2 | head -1)
+          sudo "$app/Contents/MacOS/$(basename "$app" .app)" --root "$HOME/VulkanSDK" --accept-licenses --default-answer --confirm-command install
+          echo "VULKAN_SDK=$HOME/VulkanSDK/macOS" >> "$GITHUB_ENV"
+      - name: Build (native/mgruntime/build.sh)
+        run: JOBS=4 native/mgruntime/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mgruntime-osx
+          path: native/mgruntime/artifacts/osx/libmgruntime.dylib

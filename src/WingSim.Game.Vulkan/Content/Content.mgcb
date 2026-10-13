@@ -1,0 +1,294 @@
+
+#----------------------------- Global Properties ----------------------------#
+# The Vulkan build's content (docs/research/12-monogame-backend.md): the SM 6.0 shader library of src/WingSim.Shaders
+# (DXC, vs_6_0/ps_6_0, no Wine) and the game's fonts and textures from src/WingSim.Game/Content.
+
+/outputDir:bin/$(Platform)
+/intermediateDir:obj/$(Platform)
+/platform:DesktopVK
+/config:
+/profile:HiDef
+/compress:False
+
+#-------------------------------- References --------------------------------#
+
+
+#---------------------------------- Content ---------------------------------#
+
+#begin Fonts/Hud.spritefont
+/importer:FontDescriptionImporter
+/processor:FontDescriptionProcessor
+/processorParam:PremultiplyAlpha=True
+/processorParam:TextureFormat=Compressed
+/build:../../WingSim.Game/Content/Fonts/Hud.spritefont;Fonts/Hud.spritefont
+
+#begin Textures/Ground/asphalt_albedo.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Compressed
+/build:../../WingSim.Game/Content/Textures/Ground/asphalt_albedo.jpg;Textures/Ground/asphalt_albedo.jpg
+
+#begin Textures/Ground/asphalt_n.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:../../WingSim.Game/Content/Textures/Ground/asphalt_n.jpg;Textures/Ground/asphalt_n.jpg
+
+#begin Textures/Ground/asphalt_orh.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:../../WingSim.Game/Content/Textures/Ground/asphalt_orh.jpg;Textures/Ground/asphalt_orh.jpg
+
+#begin Textures/Ground/concrete_albedo.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Compressed
+/build:../../WingSim.Game/Content/Textures/Ground/concrete_albedo.jpg;Textures/Ground/concrete_albedo.jpg
+
+#begin Textures/Ground/concrete_n.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:../../WingSim.Game/Content/Textures/Ground/concrete_n.jpg;Textures/Ground/concrete_n.jpg
+
+#begin Textures/Ground/concrete_orh.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:../../WingSim.Game/Content/Textures/Ground/concrete_orh.jpg;Textures/Ground/concrete_orh.jpg
+
+#begin Textures/Ground/grass_albedo.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Compressed
+/build:../../WingSim.Game/Content/Textures/Ground/grass_albedo.jpg;Textures/Ground/grass_albedo.jpg
+
+#begin Textures/Ground/grass_n.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:../../WingSim.Game/Content/Textures/Ground/grass_n.jpg;Textures/Ground/grass_n.jpg
+
+#begin Textures/Ground/grass_orh.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:../../WingSim.Game/Content/Textures/Ground/grass_orh.jpg;Textures/Ground/grass_orh.jpg
+
+#begin Textures/Ground/grassdirt_albedo.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Compressed
+/build:../../WingSim.Game/Content/Textures/Ground/grassdirt_albedo.jpg;Textures/Ground/grassdirt_albedo.jpg
+
+#begin Textures/Ground/grassdirt_orh.jpg
+/importer:TextureImporter
+/processor:TextureProcessor
+/processorParam:ColorKeyEnabled=False
+/processorParam:GenerateMipmaps=True
+/processorParam:PremultiplyAlpha=False
+/processorParam:ResizeToPowerOfTwo=False
+/processorParam:MakeSquare=False
+/processorParam:TextureFormat=Color
+/build:../../WingSim.Game/Content/Textures/Ground/grassdirt_orh.jpg;Textures/Ground/grassdirt_orh.jpg
+
+#begin Shaders/AirportLights.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/AirportLights.fx;Shaders/AirportLights.fx
+
+#begin Shaders/Ao.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Ao.fx;Shaders/Ao.fx
+
+#begin Shaders/Atmosphere.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Atmosphere.fx;Shaders/Atmosphere.fx
+
+#begin Shaders/Celestial.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Celestial.fx;Shaders/Celestial.fx
+
+#begin Shaders/City.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/City.fx;Shaders/City.fx
+
+#begin Shaders/Clouds.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Clouds.fx;Shaders/Clouds.fx
+
+#begin Shaders/Ground.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Ground.fx;Shaders/Ground.fx
+
+#begin Shaders/Ibl.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Ibl.fx;Shaders/Ibl.fx
+
+#begin Shaders/Lights.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Lights.fx;Shaders/Lights.fx
+
+#begin Shaders/Model.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Model.fx;Shaders/Model.fx
+
+#begin Shaders/OceanWaves.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/OceanWaves.fx;Shaders/OceanWaves.fx
+
+#begin Shaders/Pavement.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Pavement.fx;Shaders/Pavement.fx
+
+#begin Shaders/PostBloom.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/PostBloom.fx;Shaders/PostBloom.fx
+
+#begin Shaders/PostExposure.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/PostExposure.fx;Shaders/PostExposure.fx
+
+#begin Shaders/PostFinal.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/PostFinal.fx;Shaders/PostFinal.fx
+
+#begin Shaders/PostLensFlare.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/PostLensFlare.fx;Shaders/PostLensFlare.fx
+
+#begin Shaders/PostResample.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/PostResample.fx;Shaders/PostResample.fx
+
+#begin Shaders/PostSmaa.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/PostSmaa.fx;Shaders/PostSmaa.fx
+
+#begin Shaders/PostTemporal.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/PostTemporal.fx;Shaders/PostTemporal.fx
+
+#begin Shaders/Precipitation.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Precipitation.fx;Shaders/Precipitation.fx
+
+#begin Shaders/Sky.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Sky.fx;Shaders/Sky.fx
+
+#begin Shaders/Terrain.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Terrain.fx;Shaders/Terrain.fx
+
+#begin Shaders/Trails.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Trails.fx;Shaders/Trails.fx
+
+#begin Shaders/Ui.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/Ui.fx;Shaders/Ui.fx
+
+#begin Shaders/UiBlur.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Placeholders/UiBlur.fx;Shaders/UiBlur.fx

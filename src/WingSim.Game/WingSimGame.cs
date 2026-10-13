@@ -131,14 +131,19 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
     {
         // Rendering.
         var bb = GraphicsDevice.PresentationParameters;
-        if (_options.UiScreenshot is not null && (bb.BackBufferWidth != _options.Width || bb.BackBufferHeight != _options.Height))
+        // Captures read an off-screen target when the UI shot's size differs from the window, and always on Vulkan:
+        // MonoGame's Vulkan GetBackBufferData submits the frame with the swapchain semaphores Present then uses again.
+        bool backBufferReadable = MonoGame.Framework.Utilities.PlatformInfo.GraphicsBackend
+            != MonoGame.Framework.Utilities.GraphicsBackend.Vulkan;
+        if ((_options.UiScreenshot is not null && (bb.BackBufferWidth != _options.Width || bb.BackBufferHeight != _options.Height))
+            || (!backBufferReadable && (_options.ScreenshotPath is not null || _options.DumpFramesPath is not null || _options.UiScreenshot is not null)))
             _offscreen = new RenderTarget2D(GraphicsDevice, _options.Width, _options.Height, false, SurfaceFormat.Color, DepthFormat.None);
         _modelRenderer = new ModelRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Model"));
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
         _frame.Lighting.ViewCascades = false; // flat airfield: the aircraft (focus cascade) is the only caster
         _frame.Lighting.Apply(_options.Lighting);
         if (_options.GpuTiming)
-            _frame.Profiler = GpuProfiler.TryCreate() ?? throw new InvalidOperationException("GPU timer queries are unavailable.");
+            _frame.Profiler = GpuProfiler.TryCreate(GraphicsDevice) ?? throw new InvalidOperationException("GPU timer queries are unavailable.");
         _skyLighting = new SkyLighting(GraphicsDevice);
         _hud = new DebugHud(GraphicsDevice, Content.Load<SpriteFont>("Fonts/Hud"));
         _airportLighting = _options.AirportLighting;
