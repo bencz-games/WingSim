@@ -1,4 +1,4 @@
-using WingSim.Aircraft.Performance;
+using WingSim.FlightDynamics.Performance;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests.Performance;

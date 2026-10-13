@@ -1,7 +1,7 @@
 using Microsoft.Xna.Framework;
-using WingSim.Aircraft.Packages;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics;
+using WingSim.Packages;
 
 namespace WingSim.Engine.Cameras;
 

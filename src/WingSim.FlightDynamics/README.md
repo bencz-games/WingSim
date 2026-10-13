@@ -1,0 +1,97 @@
+# WingSim.FlightDynamics — the flight dynamics model (FDM)
+
+**This is where the flight physics is.** It turns a package's `flight_model.json` into force-producing components
+and runs them every 240 Hz step. The folders follow JSBSim's model split: `Executive/` (`FGFDMExec`), `Atmosphere/`
+(the `FGAtmosphere`/`FGWinds` coupling), `Auxiliary/` (`FGAuxiliary`), `Aerodynamics/` (`FGAerodynamics`),
+`Propulsion/` (`FGPropulsion`), `GroundReactions/` (`FGGroundReactions`/`FGLGear`), `MassBalance/` (`FGMassBalance`,
+`FGTank`), `Initialization/` (`FGTrim`), plus `Structures/` (a flexible wing JSBSim does not have), `Analysis/` and
+`Performance/`. The equations of motion themselves are in `WingSim.Physics` (`RigidBodyIntegrator`); the step order
+is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project was called `WingSim.Aircraft`.)
+
+## One step, in this project
+
+1. `Executive/FlightDynamicsModel.BeginStep`: `MassModel.SyncFromBus`; ground below the CG; NED frame;
+   `AtmosphereCoupling.Sample` (atmosphere + `Environment/Weather/AircraftWindCoupling`: mean wind, Dryden turbulence,
+   gust rates); `AirData` at the CG;
+   each component's `PreStep` (engine spool/EEC/EGT/thrust, gear strut and tyre forces held over the step, surface
+   lags, downwash lag, stall state).
+2. `FlightDynamicsModel.ComputeLoads` × 4 RK stages: removes the wind from the CG velocity, subtracts the rotational
+   gust from the body rates, and sums every component's `AddLoads` (body-axis force and moment about the CG).
+3. `FlightDynamicsModel.EndStep`: fuel burn through the feed system, component `PostStep` (bus outputs),
+   `AirDataPublisher.Publish` (TAS, CAS, EAS, Mach, α, β, α̇, β̇, altitudes, attitude, rates, nx/ny/nz, pilot-station
+   accelerations) and `AtmosphereCoupling.Publish` (TAT, wind at the aircraft, F-factor, runway condition).
+
+## Main types
+
+**Executive** (`Executive/`)
+
+| Type | Role |
+|---|---|
+| `FlightDynamicsModel` | The executive (JSBSim `FGFDMExec` for one aircraft); implements `Physics.IForceModel`; applies the wind in `ComputeLoads`. |
+| `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`. |
+| `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS, `AirData`) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
+| `ComponentRegistry` | `"type"` → factory. Nine built-in types: `aero.surface`, `aero.body`, `propulsion.turbofan`, `propulsion.propeller`, `propulsion.turboshaft`, `propulsion.piston`, `gear.strut`, `contact.points`, `structure.beam`. |
+| `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `PointMassDefinition`, `TankDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`). |
+
+**Atmosphere, air data, mass, initial conditions**
+
+| Type | Folder | Role |
+|---|---|---|
+| `AtmosphereCoupling` | `Atmosphere/` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`. |
+| `AirData` | `Auxiliary/` | Flight conditions at the CG (`FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
+| `AirDataPublisher` | `Auxiliary/` | Publishes `airdata.*`, `attitude.*`, `motion.*`, `position.*` after the step. |
+| `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks; fuel feed (pumps, crossfeed, suction, starvation). |
+| `TrimSolver` (+ `TrimCondition`, `TrimSpeed`, `TrimOptions`, `TrimResult`, `ITrimmablePropulsion`) | `Initialization/` | Longitudinal trim on the full model (Newton: α, pitch effector, throttle). |
+
+**Aerodynamics** (`Aerodynamics/`)
+
+| Type | Role |
+|---|---|
+| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers, ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction. |
+| `AirfoilModel` (+ `AirfoilDefinition`, `SectionCoefficients`, `DeviceState`) | Section Cl/Cd/Cm with devices, compressibility, stall and separation. |
+| `AeroBodyComponent` | Fuselage and nacelles: axial drag, crossflow drag, Munk moment, normal force. |
+
+**Propulsion** (`Propulsion/`)
+
+| Type | Role |
+|---|---|
+| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition` | N1/N2 spool, start/windmill/relight state machine, EEC flat rating (TO/CLB/CON/GA, assumed temperature, derate), EGT, fuel flow, reverser. Thrust applied at the engine's position along its line. |
+| `PropellerComponent`, `PropellerDefinition`, `PropellerPerformance`, `PropellerShaft`, `ActuatorDiscWake` (`ISlipstreamSource`) | BEMT propeller: governor, beta/reverse, feather, P-factor and normal force, torque reaction, gyroscopic coupling, slipstream on the strips. |
+| `TurboshaftComponent`, `TurboshaftDefinition` | Single-shaft turboprop (T56). |
+| `PistonComponent`, `PistonDefinition` | Supercharged piston engine (R-4360). |
+| `IStartableEngine` | Engines that can be set running or cold-and-dark by the placement code. |
+
+**Ground reactions** (`GroundReactions/`)
+
+| Type | Role |
+|---|---|
+| `LandingGearComponent` (+ `LandingGearDefinition`, `WheelDefinition`) | Oleo strut (polytropic gas, orifice, metering pin), wheels, steering (tiller/pedals), retraction, WOW, damage. |
+| `TyreModel`, `TyreDefinition` | Combined-slip tyre with relaxation lengths, hydroplaning. |
+| `BrakeModel`, `AntiSkid` | Brake torque with heat sink and fuse plugs; anti-skid tracking the μ–slip peak. |
+| `SurfaceFriction`, `SurfaceGrip` | Friction by surface type and RWYCC (FAA AC 25-32, 14 CFR 25.109). |
+| `ContactPointsComponent` | Airframe scrape/crash points with bristle stiction; owns the `TouchdownMonitor`. |
+| `TouchdownMonitor` (internal) | Landing report: touchdown sink rate, peak nz, distance from the runway threshold, roll-out, 25.473/25.723 hard-landing flags. |
+
+**Structures** (`Structures/`): `StructureBeamComponent` (flexible wing driven by strip loads; bones for rendering),
+`BeamFiniteElementModel`, `BeamSide`, `ModalOscillator`, `StructureBeamDefinition` (the eigen-solver is
+`Core/Mathematics/DenseLinearAlgebra`).
+
+**Analysis** (`Analysis/`): `AeroProbe` (numerical wind tunnel: freezes a condition and evaluates the aerodynamic
+components with lagged states settled; coefficients `AeroCoefficients` and stability/control derivatives — the
+inputs of a linearisation).
+
+**Performance** (`Performance/`): `TakeoffPerformanceModel` (FAR 25 take-off calculator consistent with the engine model;
+its data document `PerformanceDocument` is in `WingSim.Packages`). The package format itself (manifest, lights,
+animations) is the `WingSim.Packages` project.
+
+## Dependencies
+
+`WingSim.Core`, `WingSim.Physics`, `WingSim.Environment`, `WingSim.Sdk`, `WingSim.Packages`. Not `World` (the ground comes through
+`Physics.IGroundProvider`), not MonoGame.
+
+## Where to start reading
+
+`Executive/FlightComponent.cs` (the contract), `Executive/FlightDynamicsModel.cs` (the executive), then the
+component you care about. Package side: `data/aircraft/b737-max8/flight_model.json`. Validation:
+`tests/WingSim.Tests/B737*Tests.cs`, `FlightValidation/`, `Performance/`; the harness is `SimHarness`.
+Gaps against JSBSim: `docs/research/10-jsbsim-parity.md`.

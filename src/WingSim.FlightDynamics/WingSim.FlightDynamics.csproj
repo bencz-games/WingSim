@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The flight dynamics model: executive, atmosphere coupling, air data, aerodynamics (strip theory), propulsion, ground reactions, mass balance, flexible structure, initial conditions and trim, analysis, take-off performance.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
+    <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
+    <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+    <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
+  </ItemGroup>
+</Project>

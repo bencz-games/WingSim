@@ -18,15 +18,17 @@ public sealed class ArchitectureTests
         ["WingSim.World"] = ["WingSim.Core", "WingSim.Physics"],
         ["WingSim.Sdk"] = ["WingSim.Core"],
         ["WingSim.Scripting"] = ["WingSim.Core", "WingSim.Sdk"],
-        ["WingSim.Aircraft"] = ["WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.Sdk"],
+        ["WingSim.Packages"] = ["WingSim.Core", "WingSim.Environment"],
+        ["WingSim.FlightDynamics"] = ["WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.Sdk", "WingSim.Packages"],
         ["WingSim.Simulation"] =
         [
-            "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Aircraft", "WingSim.Sdk",
-            "WingSim.Scripting",
+            "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.FlightDynamics", "WingSim.Packages",
+            "WingSim.Sdk", "WingSim.Scripting",
         ],
+        // The renderer reads the package format (models, lights, cameras, HUD), never the flight model directly.
         ["WingSim.Engine"] =
         [
-            "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Aircraft",
+            "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Packages",
             "WingSim.Simulation", "WingSim.Sdk",
         ],
         ["WingSim.Game"] = ["WingSim.Engine"],

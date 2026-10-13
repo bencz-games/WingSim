@@ -1,5 +1,5 @@
 // 737 MAX 8 take-off performance (the "AFM" of the simulated airplane, used by the flight-setup take-off
-// calculator; see src/WingSim.Aircraft/Performance and docs/research/07-desempenho.md §9).
+// calculator; see src/WingSim.FlightDynamics/Performance and docs/research/07-desempenho.md §9).
 // Field length and second-segment gradient: least-squares fits of the simulator's own FAR 25 take-offs
 // (tests/WingSim.Tests/Performance/TakeoffHarness.cs: balanced V1, one engine out at V_EF, 35 ft screen,
 // accelerate-stop without reverse credit) over 41 conditions (SL–8 000 ft, ISA to ISA+35, 58–82.6 t), which agree

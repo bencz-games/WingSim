@@ -42,7 +42,7 @@ the Game build (ps_3_0 limits, see `docs/ARCHITECTURE.md`).
 
 ## Dependencies
 
-`WingSim.Core`, `Physics`, `Environment`, `World`, `Aircraft` (only `Packages` and `Lighting` namespaces),
+`WingSim.Core`, `Physics`, `Environment`, `World`, `Packages` (the package format; never the FDM directly),
 `Simulation`, `Sdk`; MonoGame.Framework.DesktopGL, SharpGLTF.Core, StbImageSharp, StbTrueTypeSharp.
 
 ## Where to start reading

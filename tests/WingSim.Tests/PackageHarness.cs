@@ -1,9 +1,9 @@
-using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Packages;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
+using WingSim.FlightDynamics.Initialization;
+using WingSim.Packages;
 using WingSim.Simulation;
 using WingSim.World;
 

@@ -1,7 +1,8 @@
-using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Packages;
-using WingSim.Aircraft.Performance;
-using WingSim.Aircraft.Propulsion;
+using WingSim.FlightDynamics.Executive;
+using WingSim.FlightDynamics.MassBalance;
+using WingSim.FlightDynamics.Performance;
+using WingSim.FlightDynamics.Propulsion;
+using WingSim.Packages;
 
 namespace WingSim.Game.Menus;
 
@@ -162,7 +163,7 @@ public static class AircraftCatalog
                 TakeoffPerformanceModel? takeoff = null;
                 if (manifest.FlightModel is { } fm)
                 {
-                    var flightModel = AircraftFlightModel.Load(Path.Combine(package.Directory, fm));
+                    var flightModel = FlightDynamicsModel.Load(Path.Combine(package.Directory, fm));
                     mass = flightModel.Document.Mass;
                     var engines = flightModel.Components.OfType<TurbofanComponent>().ToArray();
                     if (package.Performance?.Takeoff is { } performance && engines.Length > 0)

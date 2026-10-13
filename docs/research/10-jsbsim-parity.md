@@ -1,5 +1,7 @@
 # 10 — JSBSim parity matrix (2026-10-13)
 
+> **Paths are as of the review.** Since step C2 `src/WingSim.Aircraft` is `src/WingSim.FlightDynamics`: `FlightModel/AircraftFlightModel` → `Executive/FlightDynamicsModel`, `FlightModel/{FlightComponent,ComponentRegistry,FlightModelDocument}` → `Executive/`, `MassModel` → `MassBalance/`, `TrimSolver` → `Initialization/`, `Gear/` → `GroundReactions/`; `Packages/` and `Lighting/` moved to `src/WingSim.Packages` (C1). `docs/CODEMAP.md` has the current map.
+
 Workstream ARCH. What JSBSim (`references/jsbsim`, the FDM behind FlightGear) models, what WingSim models today, how much
 each gap matters for a study-level 737 MAX 8, and the measured test that closes it. It complements
 `06-jsbsim-referencia.md` (architecture and licence policy, written before most of the current FDM existed) and feeds

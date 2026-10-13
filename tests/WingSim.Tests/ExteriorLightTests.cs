@@ -1,9 +1,10 @@
 using System.Numerics;
-using WingSim.Aircraft.Lighting;
-using WingSim.Aircraft.Packages;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics.Lights;
 using WingSim.Environment.Celestial;
+using WingSim.Packages;
+using WingSim.Packages.Lighting;
+using WingSim.Sdk.Variables;
 using WingSim.Simulation;
 
 namespace WingSim.Tests;

@@ -1,8 +1,8 @@
-using WingSim.Aircraft.Propulsion;
 using WingSim.Core.Mathematics;
 using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
+using WingSim.FlightDynamics.Propulsion;
 
 namespace WingSim.Tests.Performance;
 

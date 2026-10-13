@@ -5,7 +5,7 @@ contract through which anything touches the ground. It knows nothing about aircr
 JSBSim `FGPropagate` + `FGInertial` (+ the contract side of `FGAccelerations`) part of an FDM.
 
 **The flight physics (aerodynamics, engines, gear, mass, trim, air data, wind coupling) is not here**: it is in
-`WingSim.Aircraft` (the FDM). See `docs/CODEMAP.md` "Flight physics" and `docs/research/09-architecture-review.md` §4.2
+`WingSim.FlightDynamics` (the FDM). See `docs/CODEMAP.md` "Flight physics" and `docs/research/09-architecture-review.md` §4.2
 for why the force models cannot live in this project (they need the variable bus and the atmosphere, which sit above it).
 
 ## Main types

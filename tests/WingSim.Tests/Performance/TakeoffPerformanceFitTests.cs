@@ -1,9 +1,11 @@
-using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Packages;
-using WingSim.Aircraft.Performance;
-using WingSim.Aircraft.Propulsion;
 using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
+using WingSim.FlightDynamics.Executive;
+using WingSim.FlightDynamics.Initialization;
+using WingSim.FlightDynamics.Performance;
+using WingSim.FlightDynamics.Propulsion;
+using WingSim.Packages.Performance;
+using WingSim.Packages;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests.Performance;
@@ -41,7 +43,7 @@ public sealed class TakeoffPerformanceFitTests(ITestOutputHelper output)
     internal static TakeoffPerformanceModel Model()
     {
         var package = AircraftPackage.Load(PackageDir);
-        var fm = AircraftFlightModel.Load(Path.Combine(package.Directory, package.Manifest.FlightModel!));
+        var fm = FlightDynamicsModel.Load(Path.Combine(package.Directory, package.Manifest.FlightModel!));
         return TakeoffPerformanceModel.Create(package.Performance!.Takeoff!, fm.Components.OfType<TurbofanComponent>().ToArray());
     }
 

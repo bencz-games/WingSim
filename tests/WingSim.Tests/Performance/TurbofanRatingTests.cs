@@ -1,6 +1,6 @@
-using WingSim.Aircraft.Propulsion;
 using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
+using WingSim.FlightDynamics.Propulsion;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests.Performance;

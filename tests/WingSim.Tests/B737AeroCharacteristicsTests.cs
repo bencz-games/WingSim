@@ -1,5 +1,5 @@
-using WingSim.Aircraft.Analysis;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Analysis;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;
@@ -39,7 +39,7 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
     public void WingLiftSitsOutboardOfTheFuselage()
     {
         using var sim = StabilityDerivativeTests.Trim(3048, 250, 148, 0, false, 60);
-        var wing = sim.Aircraft.FlightModel.Component<WingSim.Aircraft.Aerodynamics.AeroSurfaceComponent>("wing");
+        var wing = sim.Aircraft.FlightModel.Component<WingSim.FlightDynamics.Aerodynamics.AeroSurfaceComponent>("wing");
         double inside = 0, total = 0, moment = 0;
         var forces = wing.StripNormalForces;
         var span = wing.StripSpanCoordinates;
@@ -146,7 +146,7 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
         sim["controls.stab_trim"] = 4.5;
         sim.Run(150, () => sim.HoldAltitudeAndSpeed(10668, 264.7));
         var probe = sim.Probe();
-        var wing = sim.Aircraft.FlightModel.Component<WingSim.Aircraft.Aerodynamics.AeroSurfaceComponent>("wing");
+        var wing = sim.Aircraft.FlightModel.Component<WingSim.FlightDynamics.Aerodynamics.AeroSurfaceComponent>("wing");
         double cl1g = probe.Evaluate().Lift, clBuffet = double.NaN;
         for (double d = 0; d < 10; d += 0.1)
         {

@@ -1,4 +1,4 @@
-using WingSim.Aircraft.FlightModel;
+using WingSim.FlightDynamics.Initialization;
 
 namespace WingSim.Tests;
 

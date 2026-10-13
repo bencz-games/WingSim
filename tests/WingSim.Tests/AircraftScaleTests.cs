@@ -2,8 +2,8 @@ using Microsoft.Xna.Framework;
 using SharpGLTF.Schema2;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Cameras;
-using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Models;
+using WingSim.Engine.Graphics;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;
@@ -137,7 +137,7 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         var nose = frame.EcefToEnu * state.BodyToEcef.Rotate(Vec3d.UnitX);
         output.WriteLine($"{id}: on the ground at {aircraft.FlightModel.Mass.Properties.Mass / 1000:0.0} t, pitch {Math.Asin(nose.Z) * 180 / Math.PI:+0.00;-0.00}°, "
                          + $"CG {frame.EcefToLocal(state.PositionEcef).Z:0.000} m up, top {top:0.000} m at body {highest}; strut+tyre "
-                         + string.Join(", ", aircraft.FlightModel.Components.OfType<WingSim.Aircraft.Gear.LandingGearComponent>()
+                         + string.Join(", ", aircraft.FlightModel.Components.OfType<WingSim.FlightDynamics.GroundReactions.LandingGearComponent>()
                              .Select(g => $"{g.Name} {g.StrutCompression:0.000}+{g.TyreDeflection:0.000} m")));
         return top;
     }
@@ -204,7 +204,7 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         var sizes = new List<(string Id, float Radius, float Chase, float Orbit)>();
         foreach (string id in PackageIds())
         {
-            var package = WingSim.Aircraft.Packages.AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", id));
+            var package = WingSim.Packages.AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", id));
             var (min, max) = Extents(BodyVertices(Path.Combine(package.Directory, package.Manifest.Model)));
             var view = AircraftViewGeometry.From(package.Manifest.Cameras, Bounds(min, max));
             sizes.Add((id, view.Radius, view.ChaseDistance, view.OrbitDistance));
