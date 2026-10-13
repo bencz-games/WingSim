@@ -5,7 +5,35 @@ Realistic flight simulator (not arcade) in **C# / .NET 10 + MonoGame 3.8 Desktop
 The project owner speaks Portuguese: reply in Portuguese; code, identifiers, comments and commit
 messages in English.
 
+## The standard: a real flight simulator
+
+WingSim aims at the realism of the best study-level simulators: **flight physics on par with JSBSim** (the FDM behind
+FlightGear) **and visuals on par with MSFS 2024**. Nothing is "good enough" because it looks plausible:
+- **Physics:** every aircraft, engine, gear, system and weather effect is modelled from first principles or
+  certified/published data and validated against it (FAR/CS-25, Boeing FCOM/AFM/airport-planning documents,
+  NASA/ESDU, MIL-HDBK-1797, JSBSim's models and test cases). Cause and effect must emerge from the model: one engine
+  at full thrust yaws and rolls the aircraft; a gust in a crosswind weathervanes it; a hot, high airfield lengthens the
+  take-off roll. `references/jsbsim` is the baseline to understand fully and match or exceed. A feature JSBSim models
+  and WingSim lacks is a gap: track it in `docs/research/08-lacunas-e-backlog.md`.
+- **Visuals:** physically based (photometric units, measured albedos, real atmosphere and cloud microphysics),
+  temporally stable (no flicker, ghosting or blocky reconstruction) and fast (60 fps at the High preset on a
+  GTX 1050 Ti class GPU at 1600×900). Clouds, light and weather must read like photographs of the real thing; compare
+  against reference photos, not against our previous build.
+- **Performance and portability:** .NET 10 at its best: structs, `Span<T>`, SoA, `System.Numerics.Vector<T>` /
+  `Vector128/256` with scalar fallbacks (x64 AVX2 and ARM64 NEON: it must run on Apple Silicon), no allocation in hot
+  paths, measured before and after.
+- **Every claim is measured:** a test, a capture metric or a published reference value, never "looks fine".
+
+## Code documentation is a hard rule
+
+`docs/CODEMAP.md` is the map of the whole code base: where each responsibility lives (physics, aerodynamics, gear,
+engines, wind and weather coupling, rendering passes, world streaming, UI), the main types and the data flow of a
+frame and of a physics step. **Read it before searching the code, and update it in the same commit as any change that
+adds, moves or removes a responsibility, a project, a public type or a data file.** Each project also keeps a short
+`README.md` (purpose, main types, dependencies). A change that leaves CODEMAP or a project README stale is not done.
+
 Read before non-trivial work:
+- `docs/CODEMAP.md` — where everything lives (start here)
 - `docs/ARCHITECTURE.md` — layers, frames, simulation loop, flight-model approach
 - `docs/AIRCRAFT_PACKAGES.md` — package format, variable bus, components, scripts, animation bindings
 - `docs/AEROELASTICITY.md` — flexible wing (modal beam) and bone rig design
@@ -28,11 +56,12 @@ Shaders (`.fx`) are compiled by MGCB during the Game build; on Linux this uses W
 
 ```
 src/WingSim.Core         math (Vec3d/Quatd/Mat3d), WGS-84, units, tables       — no dependencies
-src/WingSim.Physics      6-DOF rigid body (RK4, rotating ECEF), contact contracts
+src/WingSim.Physics      6-DOF rigid body (RK4, rotating ECEF), mass properties, contact contracts
 src/WingSim.Environment  atmosphere (US-1976), weather, wind, turbulence, sun
 src/WingSim.World        terrain, airports, IGroundProvider implementation
 src/WingSim.Sdk          public API for aircraft packages: variable bus, script base classes
-src/WingSim.Aircraft     components (aero strips, engines, gear, structure), package loading
+src/WingSim.Scripting    Roslyn compilation and hosting of package scripts
+src/WingSim.Aircraft     the flight dynamics model: aero strips, engines, gear, structure, trim, performance
 src/WingSim.Simulation   fixed-step orchestration, entities, render snapshots
 src/WingSim.Engine       MonoGame: rendering, glTF/skinning, terrain, sky, input, cameras, UI
 src/WingSim.Game         executable + MGCB content (shaders, fonts)
