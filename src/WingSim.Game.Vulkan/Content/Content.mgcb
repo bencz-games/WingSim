@@ -159,7 +159,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Atmosphere.fx;Shaders/Atmosphere.fx
+/build:../../WingSim.Shaders/Passes/Atmosphere.fx;Shaders/Atmosphere.fx
 
 #begin Shaders/Celestial.fx
 /importer:EffectImporter
