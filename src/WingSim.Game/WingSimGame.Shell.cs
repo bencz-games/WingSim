@@ -262,12 +262,12 @@ public sealed partial class WingSimGame : ISimulatorShell
         };
         // Weather medium march (fog, shafts, crepuscular rays): its long-range march costs ~1.8 ms at 16 steps
         // (GTX 1050 Ti, 1600×900) in any weather with sunlit cloud gaps.
-        (_atmosphereSettings.Steps, _atmosphereSettings.LongSteps) = cloudQuality switch
+        (_atmosphereSettings.Steps, _atmosphereSettings.LongSteps, _atmosphereSettings.Divisor) = cloudQuality switch
         {
-            CloudQuality.Low => (6, 8),
-            CloudQuality.Medium => (6, 10),
-            CloudQuality.Ultra => (8, 16),
-            _ => (8, 10),
+            CloudQuality.Low => (6, 8, 4),
+            CloudQuality.Medium => (6, 10, 4),
+            CloudQuality.Ultra => (8, 16, 2),
+            _ => (8, 10, 4),
         };
         if (!_options.Lighting.Contains("noshadows", StringComparison.OrdinalIgnoreCase))
         {
