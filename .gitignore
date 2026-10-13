@@ -9,18 +9,20 @@ Content/bin/
 Content/obj/
 screenshots/
 *.DotSettings.user
-assets/**/work/
-
 # Third-party reference sources (cloned separately, never part of this repository)
 references/
+assets/**/work/
 assets/aircraft/aircraft-large-files/
+assets/aircraft/Boeing-777-Flightgear
+assets/aircraft/C-97/
+assets/aircraft/cessna-172
+assets/aircraft/Rockwell-B-1B-Lancer
+assets/aircraft/FlightGear
+assets/aircraft/b737/source/boeing_737.blend
 
 # Python bytecode from the Blender pipeline
 __pycache__/
 *.pyc
-
-# Source art with unknown licence (kept locally, not redistributed): see assets/aircraft/b737/source/CREDITS.md
-assets/aircraft/b737/source/boeing_737.blend
 
 # Generated scenery (gigabytes; ODbL/Copernicus/NASA data with credits in CREDITS.md): rebuilt by tools/worldgen,
 # read in place from data/world (WingSim.Core.IO.DataPaths). Curated files such as data/world/landmarks.json stay versioned.
@@ -35,10 +37,6 @@ data/cache/
 
 # Claude Code agent worktrees (parallel workstreams; merged through branches)
 .claude/worktrees/
-
-# Third-party source art pending a licence/credits check (and too large for GitHub: C-97.blend is 234 MB).
-# Add a CREDITS.md and remove the line before committing it.
-assets/aircraft/C-97/
 
 # MonoGame native runtime fork: clone, build tree and built libraries (native/mgruntime/build.sh)
 native/mgruntime/work/
