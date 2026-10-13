@@ -1,5 +1,6 @@
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.Environment.Atmosphere;
 using WingSim.Physics.RigidBody;
 using WingSim.Sdk.Variables;
 
@@ -372,13 +373,8 @@ public sealed class TrimSolver
     }
 
     /// <summary>True airspeed for a calibrated airspeed (subsonic isentropic flow, as the air-data computer).</summary>
-    public static double TasFromCas(double cas, double staticPressure, double speedOfSound)
-    {
-        const double a0 = 340.294, p0 = 101325.0;
-        double qc = p0 * (Math.Pow(1 + 0.2 * (cas / a0) * (cas / a0), 3.5) - 1);
-        double mach = Math.Sqrt(5 * (Math.Pow(qc / staticPressure + 1, 2.0 / 7.0) - 1));
-        return mach * speedOfSound;
-    }
+    public static double TasFromCas(double cas, double staticPressure, double speedOfSound) =>
+        AirDataRelations.MachFromCalibratedAirspeed(cas, staticPressure) * speedOfSound;
 
     private static double Rad(double deg) => deg * MathUtil.DegToRad;
     private static double Norm(Vec3d v) => v.Length;

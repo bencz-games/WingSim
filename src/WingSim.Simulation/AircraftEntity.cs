@@ -50,6 +50,8 @@ public sealed class AircraftEntity : IDisposable
         fm.Ground = ground;
         fm.Atmosphere = atmosphere;
         fm.Wind = wind;
+        if (package.Manifest.Cameras?.CockpitEye is { Length: 3 } eye)
+            fm.PilotEyePoint = new Vec3d(eye[0], eye[1], eye[2]);
         var instance = AircraftInstance.Create(package, log, fm.Bind);
         return new AircraftEntity(instance, fm);
     }

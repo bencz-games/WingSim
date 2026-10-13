@@ -26,7 +26,8 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 |---|---|
 | `AircraftFlightModel` | Executive + weather coupling + air-data publisher; implements `Physics.IForceModel`. |
 | `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`. |
-| `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
+| `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS, `AirData`) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
+| `AirData` | Flight conditions at the CG (JSBSim `FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
 | `ComponentRegistry` | `"type"` → factory. Nine built-in types: `aero.surface`, `aero.body`, `propulsion.turbofan`, `propulsion.propeller`, `propulsion.turboshaft`, `propulsion.piston`, `gear.strut`, `contact.points`, `structure.beam`. |
 | `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `PointMassDefinition`, `TankDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`). |
 | `MassModel`, `TankFeedDefinition` | Mass, CG, inertia from empty mass + payload stations + tanks; fuel feed (pumps, crossfeed, suction, starvation). |

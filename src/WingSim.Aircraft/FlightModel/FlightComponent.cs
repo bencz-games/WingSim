@@ -35,6 +35,12 @@ public sealed class StepContext
     /// <summary>True airspeed of the CG (velocity relative to the air mass), m/s.</summary>
     public double TrueAirspeed { get; internal set; }
 
+    /// <summary>
+    /// Flight conditions at the CG at the start of the step (Mach, q̄, CAS, EAS, α, β, TAT), consistent with
+    /// <see cref="TrueAirspeed"/>. Slow dynamics (engines, gear drag) read these instead of recomputing them.
+    /// </summary>
+    public AirData AirData { get; internal set; }
+
     /// <summary>False once every tank is empty: engines flame out.</summary>
     public bool FuelAvailable { get; internal set; } = true;
 }

@@ -34,6 +34,12 @@ public sealed class AircraftFlightModel : IForceModel
     // Standard outputs.
     private VarHandle _tas, _ias, _mach, _alpha, _beta, _altFt, _altMsl, _agl, _vs, _oat, _qbar;
     private VarHandle _pitch, _roll, _heading, _track, _gs, _nz, _p, _q, _r, _lat, _lon, _baro, _groundSpeed;
+    private VarHandle _eas, _gamma, _alphaDot, _betaDot, _nx, _ny, _pilotNx, _pilotNy, _pilotNz;
+
+    // Derived-rate state (FGAuxiliary): α and β of the previous step, body rate at the start of this step.
+    private double _previousAlpha, _previousBeta;
+    private bool _previousAirDataValid;
+    private Vec3d _rateAtStepStart;
 
     public AircraftFlightModel(FlightModelDocument document, ComponentRegistry registry)
     {
@@ -95,6 +101,12 @@ public sealed class AircraftFlightModel : IForceModel
 
     public IGroundProvider Ground { get; set; } = null!;
 
+    /// <summary>
+    /// Pilot's eye point in datum coordinates (the package's <c>cameras.cockpitEye</c>), or null: where
+    /// <c>motion.pilot.*</c> accelerations are measured (what a seat, a motion platform or the cockpit camera feels).
+    /// </summary>
+    public Vec3d? PilotEyePoint { get; set; }
+
     public StepContext CurrentStep => _step;
 
     public T Component<T>(string name) where T : FlightComponent =>
@@ -133,6 +145,15 @@ public sealed class AircraftFlightModel : IForceModel
         _r = bus.Register("motion.r_dps", "deg/s", 0, o);
         _lat = bus.Register("position.lat_deg", "deg", 0, o);
         _lon = bus.Register("position.lon_deg", "deg", 0, o);
+        _eas = bus.Register("airdata.eas_kt", "kt", 0, o, "Equivalent airspeed");
+        _gamma = bus.Register("motion.flight_path_deg", "deg", 0, o, "Flight-path angle relative to the ground, + climbing");
+        _alphaDot = bus.Register("airdata.alpha_dot_dps", "deg/s", 0, o, "Rate of change of the angle of attack");
+        _betaDot = bus.Register("airdata.beta_dot_dps", "deg/s", 0, o, "Rate of change of the sideslip angle");
+        _nx = bus.Register("motion.nx", "g", 0, o, "Specific force along body X at the CG (+ forward)");
+        _ny = bus.Register("motion.ny", "g", 0, o, "Specific force along body Y at the CG (+ right)");
+        _pilotNx = bus.Register("motion.pilot.nx", "g", 0, o, "Specific force along body X at the pilot's eye (+ forward)");
+        _pilotNy = bus.Register("motion.pilot.ny", "g", 0, o, "Specific force along body Y at the pilot's eye (+ right)");
+        _pilotNz = bus.Register("motion.pilot.load_factor", "g", 1, o, "Load factor (−Z specific force) at the pilot's eye");
         BindWeather(bus);
     }
 
@@ -223,8 +244,11 @@ public sealed class AircraftFlightModel : IForceModel
         _step.Cg = Mass.Cg;
         _step.Mass = Mass.Properties.Mass;
         _step.InverseInertia = Mass.Properties.InverseInertia;
-        _step.TrueAirspeed = (state.VelocityEcef - _step.NedToEcef.Rotate(_step.WindNed)).Length;
+        var airVelocityEcef = state.VelocityEcef - _step.NedToEcef.Rotate(_step.WindNed);
+        _step.TrueAirspeed = airVelocityEcef.Length;
+        _step.AirData = AirData.Compute(_step.Air, state.BodyToEcef.InverseRotate(airVelocityEcef), _step.TrueAirspeed);
         _step.Ground = Ground;
+        _rateAtStepStart = state.AngularVelocityBody;
         foreach (var c in _components)
             c.PreStep(_step, state);
     }
@@ -266,20 +290,17 @@ public sealed class AircraftFlightModel : IForceModel
         foreach (var c in _components)
             c.PostStep(_step, state);
         Mass.Publish();
-        PublishAirData(state);
+        PublishAirData(state, dt);
     }
 
-    private void PublishAirData(in RigidBodyState state)
+    private void PublishAirData(in RigidBodyState state, double dt)
     {
         var air = _step.Air;
         var windEcef = _step.NedToEcef.Rotate(_step.WindNed);
         var vAir = state.BodyToEcef.InverseRotate(state.VelocityEcef - windEcef);
-        double tas = vAir.Length;
-        double mach = tas / air.SpeedOfSound;
-
-        // Calibrated airspeed from impact pressure (subsonic isentropic relation).
-        double qc = air.Pressure * (Math.Pow(1 + 0.2 * mach * mach, 3.5) - 1);
-        double cas = 340.294 * Math.Sqrt(5 * (Math.Pow(qc / StandardAtmosphere.SeaLevelPressure + 1, 2.0 / 7.0) - 1));
+        var airData = AirData.Compute(air, vAir, vAir.Length);
+        double tas = airData.TrueAirspeed;
+        double mach = airData.Mach;
 
         var bodyToNed = _step.NedToEcef.Conjugate() * state.BodyToEcef;
         var (roll, pitch, yaw) = bodyToNed.ToEuler();
@@ -289,16 +310,16 @@ public sealed class AircraftFlightModel : IForceModel
         var geo = state.Geodetic;
 
         _bus[_tas] = tas;
-        _bus[_ias] = cas * Units.MpsToKnots;
+        _bus[_ias] = airData.CalibratedAirspeed * Units.MpsToKnots;
         _bus[_mach] = mach;
-        _bus[_alpha] = tas > 1 ? Math.Atan2(vAir.Z, vAir.X) * MathUtil.RadToDeg : 0;
-        _bus[_beta] = tas > 1 ? Math.Asin(Math.Clamp(vAir.Y / tas, -1, 1)) * MathUtil.RadToDeg : 0;
+        _bus[_alpha] = airData.Alpha * MathUtil.RadToDeg;
+        _bus[_beta] = airData.Beta * MathUtil.RadToDeg;
         _bus[_altMsl] = geo.Height;
         _bus[_altFt] = AtmosphereModel.IndicatedAltitude(air.Pressure, _bus[_baro] * 100) * Units.MetersToFeet;
         _bus[_agl] = _step.HeightAboveGround;
         _bus[_vs] = -vNed.Z * Units.MpsToFeetPerMinute;
         _bus[_oat] = air.Temperature - Units.CelsiusToKelvinOffset;
-        _bus[_qbar] = 0.5 * air.Density * tas * tas;
+        _bus[_qbar] = airData.DynamicPressure;
         _bus[_pitch] = pitch * MathUtil.RadToDeg;
         _bus[_roll] = roll * MathUtil.RadToDeg;
         _bus[_heading] = MathUtil.Wrap2Pi(yaw) * MathUtil.RadToDeg;
@@ -311,6 +332,44 @@ public sealed class AircraftFlightModel : IForceModel
         _bus[_r] = omega.Z * MathUtil.RadToDeg;
         _bus[_lat] = geo.LatitudeDegrees;
         _bus[_lon] = geo.LongitudeDegrees;
+        PublishDerivedAirData(state, airData, vNed, gs, dt);
         PublishWeather(mach);
+    }
+
+    /// <summary>
+    /// The rest of <c>FGAuxiliary</c>: EAS, flight-path angle, α̇/β̇ (backward difference over the step), specific force
+    /// along X and Y at the CG, and the specific force at the pilot's eye
+    /// (<c>f_pilot = f_cg + ω̇ × r + ω × (ω × r)</c>, inertial rates, ω̇ over the step).
+    /// </summary>
+    private void PublishDerivedAirData(in RigidBodyState state, in AirData airData, Vec3d vNed, double groundSpeed, double dt)
+    {
+        _bus[_eas] = airData.EquivalentAirspeed * Units.MpsToKnots;
+        _bus[_gamma] = groundSpeed > 0.1 || Math.Abs(vNed.Z) > 0.1 ? Math.Atan2(-vNed.Z, groundSpeed) * MathUtil.RadToDeg : 0;
+        bool rates = dt > 0 && _previousAirDataValid;
+        _bus[_alphaDot] = rates ? (airData.Alpha - _previousAlpha) / dt * MathUtil.RadToDeg : 0;
+        _bus[_betaDot] = rates ? (airData.Beta - _previousBeta) / dt * MathUtil.RadToDeg : 0;
+        _previousAlpha = airData.Alpha;
+        _previousBeta = airData.Beta;
+        _previousAirDataValid = dt > 0;
+
+        var f = _lastSpecificForceBody;
+        _bus[_nx] = f.X / Units.StandardGravity;
+        _bus[_ny] = f.Y / Units.StandardGravity;
+        if (PilotEyePoint is { } eye)
+        {
+            var r = eye - Mass.Cg;
+            var omega = state.AngularVelocityBody;
+            var omegaDot = dt > 0 ? (omega - _rateAtStepStart) / dt : Vec3d.Zero;
+            var pilot = f + Vec3d.Cross(omegaDot, r) + Vec3d.Cross(omega, Vec3d.Cross(omega, r));
+            _bus[_pilotNx] = pilot.X / Units.StandardGravity;
+            _bus[_pilotNy] = pilot.Y / Units.StandardGravity;
+            _bus[_pilotNz] = -pilot.Z / Units.StandardGravity;
+        }
+        else
+        {
+            _bus[_pilotNx] = _bus[_nx];
+            _bus[_pilotNy] = _bus[_ny];
+            _bus[_pilotNz] = _bus[_nz];
+        }
     }
 }

@@ -228,7 +228,7 @@ public sealed class PistonComponent : FlightComponent, ITrimmablePropulsion, ISt
     private void Calibrate()
     {
         var sl = new AtmosphereSample(StandardAtmosphere.SeaLevelTemperature, StandardAtmosphere.SeaLevelPressure,
-            StandardAtmosphere.SeaLevelDensity, 340.294, 1.7894e-5);
+            StandardAtmosphere.SeaLevelDensity, AirDataRelations.SeaLevelSpeedOfSound, 1.7894e-5);
         double target = _def.RatedManifoldPressure * Units.InHgToPascal;
         double phi = _mixture.Evaluate(_def.RatedMixture);
         // Throttle that gives the rated MAP in low blower.

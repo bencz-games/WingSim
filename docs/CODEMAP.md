@@ -81,11 +81,14 @@ Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model)
 
 ### Flight conditions (air data)
 
-Published after each step by `AircraftFlightModel.PublishAirData`: `airdata.*` (TAS, CAS as `ias_kt`, Mach, α, β,
-indicated and true altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed,
-load factor, p/q/r), `position.*`, `weather.*` (wind at the aircraft, F-factor, runway condition). Inside the step,
-components compute their own Mach/q̄ from `StepContext.TrueAirspeed` and `LoadContext.AirVelocityBody`. There is no
-single air-data object yet (doc 09 step B1).
+`Aircraft/FlightModel/AirData` (JSBSim `FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT from the air-relative
+velocity, with the formulas in `Environment/Atmosphere/AirDataRelations` (impact pressure, CAS ↔ Mach, EAS, TAT).
+Computed at the start of each step into `StepContext.AirData` (engines read Mach and q̄ from it) and after the step by
+`AircraftFlightModel.PublishAirData`: `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
+altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
+nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
+`weather.*` (wind at the aircraft, F-factor, runway condition). The lifting surfaces compute their local flow per strip
+and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.
 
 ### Wind, weather and turbulence
 
