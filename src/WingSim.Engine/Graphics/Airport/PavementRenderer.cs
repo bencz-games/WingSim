@@ -56,6 +56,13 @@ public sealed class PavementRenderer : IDisposable
     private readonly SceneUniforms _uniforms;
     private readonly Texture2D _noise;
     private readonly EffectTechnique[] _techniques;
+
+    /// <summary>
+    /// <see cref="_techniques"/> compiled without the local shadow maps (Pavement.fx, <c>maps</c> = false): drawn in the
+    /// frames that have none (by day, or no lamp or floodlight near), where that code only costs registers. The same
+    /// image: with no map, the shader's local shadow terms are 1 and the floodlight shadow loss 0.
+    /// </summary>
+    private readonly EffectTechnique[] _techniquesNoMaps;
     private readonly EffectTechnique _prepass, _layerDepth;
     private readonly EffectParameter? _viewProj, _pixelAngle, _planToRenderX, _planToRenderY, _planToRenderZ, _lighting, _atlas, _atlasBlocks;
 
@@ -90,6 +97,12 @@ public sealed class PavementRenderer : IDisposable
             pavementEffect.Techniques["RunwayAsphalt"], pavementEffect.Techniques["RunwayConcrete"],
             pavementEffect.Techniques["OtherAsphalt"], pavementEffect.Techniques["OtherConcrete"],
             pavementEffect.Techniques["SkirtAsphalt"], pavementEffect.Techniques["SkirtConcrete"],
+        ];
+        _techniquesNoMaps =
+        [
+            pavementEffect.Techniques["RunwayAsphaltNoMaps"], pavementEffect.Techniques["RunwayConcreteNoMaps"],
+            pavementEffect.Techniques["OtherAsphaltNoMaps"], pavementEffect.Techniques["OtherConcreteNoMaps"],
+            _techniques[4], _techniques[5],
         ];
         _prepass = pavementEffect.Techniques["Prepass"];
         _layerDepth = pavementEffect.Techniques["LayerDepth"];
@@ -257,6 +270,7 @@ public sealed class PavementRenderer : IDisposable
                 Draw(_layerDepth, r.Start, r.Triangles);
             }
             _device.BlendState = BlendState.Opaque;
+            var techniques = HasLocalShadowMap(ctx) ? _techniques : _techniquesNoMaps;
             int variant = -1;
             OcclusionQuery? query = null;
             foreach (var r in ranges)
@@ -270,7 +284,7 @@ public sealed class PavementRenderer : IDisposable
                     query?.Begin();
                 }
                 _device.DepthStencilState = Shade(StencilOf(r.Layer));
-                Draw(_techniques[variant], r.Start, r.Triangles);
+                Draw(techniques[variant], r.Start, r.Triangles);
             }
             query?.End();
         }
@@ -281,6 +295,10 @@ public sealed class PavementRenderer : IDisposable
             _device.BlendState = BlendState.Opaque;
         }
     }
+
+    /// <summary>Whether this frame has a local shadow map in use (LightingUniforms uploads −1 slots without a map).</summary>
+    private static bool HasLocalShadowMap(RenderContext ctx) =>
+        ctx.Lighting is { LocalShadowMap: not null } l && (l.LocalShadowLights.X >= 0 || l.LocalShadowLights.Y >= 0);
 
     /// <summary>Depth/normal pre-pass for GTAO (pre-pass targets bound by the frame).</summary>
     public void DrawPrepass(RenderContext ctx, IReadOnlyList<AirportGpu> airports)

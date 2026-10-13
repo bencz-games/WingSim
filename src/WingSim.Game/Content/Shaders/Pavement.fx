@@ -5,6 +5,7 @@
 // they stay crisp from the cockpit to 10 NM). Writes colour + linear depth like Ground.fx.
 #define LOCAL_LIGHT_SHADOWS    // the aircraft's shadow under the floodlights and in its own lamps' beams (Lighting.fxh)
 #define MAX_LOCAL_LIGHTS 10    // the lamps before the floodlights (lit per vertex here); the two registers saved per array pay for the shadow slots
+#define FOCUS_FILTER_8         // the aircraft's soft shadow on the pavement with 8 PCSS filter taps, not 16 (Lighting.fxh)
 #define MATERIAL_NO_SAMPLERS   // only Material.fxh's parallax helpers: its six pinned samplers would not fit
 #include "Material.fxh"        // ParallaxOcclusionUv, ParallaxMaxOffset, TextureLod
 #include "GroundCommon.fxh"
@@ -179,7 +180,7 @@ void PavementParallax(sampler2D heightMap, inout NoTile nt, float3 v, float dept
         return;
     float lod = TextureLod(nt.Dx, nt.Dy, float2(1024.0, 1024.0));
     float2 maxOffset = ParallaxMaxOffset(float3(v.x, v.z, v.y), depth, lod, 4.0) * fade;
-    float2 displaced = ParallaxOcclusionUvChannel(heightMap, nt.UvA, maxOffset, v.y, 6.0, max(lod, 0.0), float4(0, 0, 1, 0));
+    float2 displaced = ParallaxOcclusionUvChannel(heightMap, nt.UvA, maxOffset, v.y, 4.0, max(lod, 0.0), float4(0, 0, 1, 0));
     float2 offset = displaced - nt.UvA;
     nt.UvA += offset;
     nt.UvB += offset;
@@ -335,15 +336,20 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
     }
     surf.Albedo *= 1.0 - wheelPaths;
 
-    // Markings (analytic, anti-aliased with the footprint fw), evaluated for every kind and masked: every
-    // marking function must stay finite for any kind's parameters (NaN × 0 is still NaN).
+    // Markings (analytic, anti-aliased with the footprint fw), only those of this piece's kind.
     float white = 0.0, yellow = 0.0;
     if (runway)
         white = RunwayMarkings(s, t, L, hw, runwayIndex, fw);
     else
-        yellow = BlastPadMarkings(s, t, L, hw, fw) * (kind == KindBlastPad ? 1.0 : 0.0)
-               + TaxiwayMarkings(s, t, L, hw, param, flags, fw) * (kind == KindTaxiway ? 1.0 : 0.0)
-               + ApronMarkings(s, t, L, hw, param, fw) * (kind == KindApron ? 1.0 : 0.0);
+    {
+        // One kind per piece, so the branch is coherent: only that kind's markings are evaluated.
+        [branch] if (kind == KindBlastPad)
+            yellow = BlastPadMarkings(s, t, L, hw, fw);
+        else [branch] if (kind == KindTaxiway)
+            yellow = TaxiwayMarkings(s, t, L, hw, param, flags, fw);
+        else [branch] if (kind == KindApron)
+            yellow = ApronMarkings(s, t, L, hw, param, fw);
+    }
 
     // Paint: retro-reflective (glass beads: smoother), worn in patches and in the wheel paths; the
     // aggregate's cavities (AO) still show through the film near the camera.
@@ -422,7 +428,9 @@ PavementSurface PavementShape(PavementVSOut i, bool concrete, float dist, float3
 // keeps the compiler from merging shared terms of the two parts back into one long-lived value.
 float Unity;
 
-PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
+// maps: compile-time; false for the variants PavementRenderer draws in frames without a local shadow map (by day,
+// or no lamp or floodlight near), where the shadow-map code would only cost registers (0.17 ms of 2.3 by day).
+PSOut Pavement(PavementVSOut i, bool concrete, bool runway, bool maps)
 {
     float3 rel = i.Rel;
     float dist = length(rel);
@@ -438,6 +446,7 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
         SurfaceLighting lighting = MakeSurfaceLighting(rel, float3(0, 1, 0), i.Depth.x);
         lighting.Occlusion = shape.Ao;
         lighting.LocalLights = PavementLocalLights;
+        lighting.LocalShadowMaps = maps ? 1.0 : 0.0;
         float3 envFresnel;
         ShadeSurface(float3(1, 1, 1), 0.0, shape.Roughness, TangentToWorld(shape.NormalTs, 1.0), v, lighting, diffuseUnit, specular, envFresnel);
     }
@@ -450,7 +459,7 @@ PSOut Pavement(PavementVSOut i, bool concrete, bool runway)
     PavementSurface colour = PavementLayer(i, concrete, runway, Unity, fw2, dist2, v2);
     // Apron floodlights (ApronFloodlighting): Lambertian albedo · E / π, the illuminance interpolated per vertex, less
     // what the aircraft shadows of the masts that have a shadow map (computed after ShadeSurface, see Unity).
-    float flood = max(i.Info2.y - FloodlightShadowLoss(rel2), 0.0);
+    float flood = maps ? max(i.Info2.y - FloodlightShadowLoss(rel2), 0.0) : i.Info2.y;
     float3 radiance = colour.Albedo * (diffuseUnit + flood * PavementLighting.rgb) + specular;
     PSOut o = Finish(radiance, rel2, i.Depth.x);
     // Overlapping strips (connector over taxiway, runway over shoulder): higher layers also win through a
@@ -495,10 +504,14 @@ PSLayerDepth PS_LayerDepth(PavementVSOut i)
     return o;
 }
 
-PSShade PS_RunwayAsphalt(PavementVSOut i) { return Shaded(Pavement(i, false, true)); }
-PSShade PS_RunwayConcrete(PavementVSOut i) { return Shaded(Pavement(i, true, true)); }
-PSShade PS_OtherAsphalt(PavementVSOut i) { return Shaded(Pavement(i, false, false)); }
-PSShade PS_OtherConcrete(PavementVSOut i) { return Shaded(Pavement(i, true, false)); }
+PSShade PS_RunwayAsphalt(PavementVSOut i) { return Shaded(Pavement(i, false, true, true)); }
+PSShade PS_RunwayConcrete(PavementVSOut i) { return Shaded(Pavement(i, true, true, true)); }
+PSShade PS_OtherAsphalt(PavementVSOut i) { return Shaded(Pavement(i, false, false, true)); }
+PSShade PS_OtherConcrete(PavementVSOut i) { return Shaded(Pavement(i, true, false, true)); }
+PSShade PS_RunwayAsphaltNoMaps(PavementVSOut i) { return Shaded(Pavement(i, false, true, false)); }
+PSShade PS_RunwayConcreteNoMaps(PavementVSOut i) { return Shaded(Pavement(i, true, true, false)); }
+PSShade PS_OtherAsphaltNoMaps(PavementVSOut i) { return Shaded(Pavement(i, false, false, false)); }
+PSShade PS_OtherConcreteNoMaps(PavementVSOut i) { return Shaded(Pavement(i, true, false, false)); }
 
 // Depth/normal pre-pass for GTAO (half resolution), with the same layer bias as the shaded pass.
 PrepassOutput PS_PavementPrepass(PavementVSOut i)
@@ -585,6 +598,42 @@ technique OtherConcrete
     {
         VertexShader = compile VS_SHADERMODEL VS_Pavement();
         PixelShader = compile PS_SHADERMODEL PS_OtherConcrete();
+    }
+}
+
+technique RunwayAsphaltNoMaps
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_RunwayAsphaltNoMaps();
+    }
+}
+
+technique RunwayConcreteNoMaps
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_RunwayConcreteNoMaps();
+    }
+}
+
+technique OtherAsphaltNoMaps
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_OtherAsphaltNoMaps();
+    }
+}
+
+technique OtherConcreteNoMaps
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_Pavement();
+        PixelShader = compile PS_SHADERMODEL PS_OtherConcreteNoMaps();
     }
 }
 
