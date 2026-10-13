@@ -117,14 +117,14 @@ public sealed partial class WingSimGame
     {
         if (_weather is null)
             return;
-        if (!_weatherChanged && _options.WeatherChange is { } change && _clock.Time >= _options.WeatherChangeAt)
+        if (!_weatherChanged && _options.WeatherChange is { } change && _session.Clock.Time >= _options.WeatherChangeAt)
         {
             _weatherChanged = true;
             _weather.SetScenario(WeatherSetup.FromMetar(change, _gameWorld.AirportReference.LatitudeDegrees, _utc), _options.WeatherChangeDuration);
         }
         if (_weather.RealWeatherSource is not null)
             _weather.RealWeatherPosition = RealWeatherPosition();
-        _weather.Update(_clock.Time);
+        _weather.Update(_session.Clock.Time);
     }
 
     /// <summary>
@@ -148,7 +148,7 @@ public sealed partial class WingSimGame
             _clouds.Layers = wx.Clouds;
         _atmosphere.Medium = wx.Medium;
         _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
-        _atmosphere.Time = _clock.Time;
+        _atmosphere.Time = _session.Clock.Time;
         _atmosphere.Profiler = _frame.Profiler;
         _atmosphere.MediumStartDistance = ActiveCamera is CockpitCamera ? 2.5f : 0f;
         if (_gameWorld.Globe is { } globeTerrain)
@@ -161,7 +161,7 @@ public sealed partial class WingSimGame
         _precipitation.FogExtinction = (float)(medium.Fog?.ExtinctionAt(alt) ?? 0);
         var w = wx.Wind.VelocityNed(alt, Math.Max(alt - _gameWorld.FieldElevation, 0));
         _precipitation.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
-        _precipitation.Time = _clock.Time;
+        _precipitation.Time = _session.Clock.Time;
         _precipitation.Cockpit = ActiveCamera is CockpitCamera;
         double tas = 0;
         if (_aircraft is not null && _aircraft.Instance.Variables.TryResolve("airdata.tas_mps", out var tasHandle))
@@ -185,10 +185,10 @@ public sealed partial class WingSimGame
         double altitude = _aircraft.State.Geodetic.Height;
         var w = wx.Wind.VelocityNed(altitude, Math.Max(altitude - _gameWorld.FieldElevation, 0));
         _trails.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
-        _trails.Time = _clock.Time;
+        _trails.Time = _session.Clock.Time;
         _trails.Update((float)dt);
         if (_viewerPose is null && _mode == Mode.Flying && !_paused)
-            _effects!.Update(_trails, _pose, wx, altitude, _clock.Time);
+            _effects!.Update(_trails, _pose, wx, altitude, _session.Clock.Time);
     }
 
     /// <summary>One line for capture runs: what the weather is doing where the camera is.</summary>

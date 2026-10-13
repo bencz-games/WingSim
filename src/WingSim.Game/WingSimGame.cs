@@ -51,7 +51,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
     private readonly GraphicsDeviceManager _graphics;
     private readonly CommandLineOptions _options;
-    private readonly FixedStepClock _clock = new();
+    private readonly SimulationSession _session = new();
     private readonly RenderContext _render = new();
     private readonly Stopwatch _frameTimer = new();
     private readonly MainThreadWork _mainThread = new();
@@ -179,13 +179,13 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             UpdateAnchor();
             foreach (var (name, value) in _options.Sets)
                 _aircraft!.Instance.Variables[name] = value;
-            int steps = (int)(_options.SimSeconds / _clock.Step);
+            int steps = (int)(_options.SimSeconds / _session.Clock.Step);
             var trace = _options.TraceInterval > 0 ? new FlightTrace(_aircraft!) : null;
-            int traceEvery = Math.Max(1, (int)Math.Round(_options.TraceInterval / _clock.Step));
+            int traceEvery = Math.Max(1, (int)Math.Round(_options.TraceInterval / _session.Clock.Step));
             // Scripted keys go through the player's input path at 60 frames per second of simulated time.
             bool scripted = _options.ScriptedKeys.Count > 0;
             var scriptFrame = scripted ? new InputFrame(_bindings) : null;
-            int frameEvery = Math.Max(1, (int)Math.Round(1.0 / 60 / _clock.Step));
+            int frameEvery = Math.Max(1, (int)Math.Round(1.0 / 60 / _session.Clock.Step));
             if (scripted)
             {
                 _flightInput!.PitchMode = _options.KeyboardPitch ?? _settings.Controls.KeyboardPitch;
@@ -193,11 +193,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             }
             for (int i = 0; i < steps; i++)
             {
-                double time = i * _clock.Step;
+                double time = i * _session.Clock.Step;
                 if (scriptFrame is not null && i % frameEvery == 0)
                 {
                     scriptFrame.Update(new KeyboardState(ScriptedKeysDown(time)), -1);
-                    _flightInput!.Update(scriptFrame, frameEvery * _clock.Step);
+                    _flightInput!.Update(scriptFrame, frameEvery * _session.Clock.Step);
                 }
                 if (trace is not null && i % traceEvery == 0)
                 {
@@ -212,7 +212,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                         Console.WriteLine(trace.Gear());
                     }
                 }
-                _aircraft!.Step(_clock.Step);
+                _session.StepOnce();
             }
             LoadCompanions();
             if (_options.ModelPath is null)
@@ -316,11 +316,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         }
         if (_mode != Mode.Loading && _aircraft is not null)
         {
-            // After a crash the airframe is gone: freeze the simulation (R resets with a repaired aircraft).
-            bool crashed = _aircraft.Instance.Variables.TryResolve("damage.crashed", out var crash) && _aircraft.Instance.Variables[crash] >= 0.5;
-            int steps = _clock.Accumulate(dt, !running || crashed || _viewerPose is not null || _terrainSettling ? 0 : 1);
-            for (int i = 0; i < steps; i++)
-                _aircraft.Step(_clock.Step);
+            // Fixed 240 Hz steps; the session holds still while paused, for a fixed viewer pose or streaming terrain,
+            // and after a crash (R resets with a repaired aircraft).
+            _session.Advance(dt, running, hold: _viewerPose is not null || _terrainSettling);
             _aircraft.Frame(_mode == Mode.Flying ? dt : 0);
             UpdateAnchor();
             UpdatePose();
@@ -467,7 +465,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             return;
         }
         // Interpolate between the last two physics states for smooth motion at any frame rate.
-        double a = _clock.Alpha;
+        double a = _session.Alpha;
         var prev = _aircraft.PreviousState;
         var cur = _aircraft.State;
         var position = Vec3d.Lerp(prev.PositionEcef, cur.PositionEcef, a);
@@ -975,7 +973,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         t.Append(CultureInfo.InvariantCulture,
             $"WingSim - {_aircraft!.Package.Manifest.Name}   {_fps:0} fps{(_graphics.SynchronizeWithVerticalRetrace ? " (VSync cap)" : "")}  cpu {_frameMs:0.0} ms");
         AppendGpuTiming(t);
-        t.Append(CultureInfo.InvariantCulture, $"  sim {_clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
+        t.Append(CultureInfo.InvariantCulture, $"  sim {_session.Clock.Time:0.0} s  cam {_cameras[_camera].Name}{(_paused ? "  [PAUSED]" : "")}\n");
         var local = _utc + FlightSetup.UtcOffsetAt(_setup.Airport, _utc);
         t.Append(CultureInfo.InvariantCulture, $"{_setup.Airport.Ident} local {local:HH:mm}   sun {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°   moon {_skyLighting.Moon.IlluminatedFraction * 100:0}%   EV100 {_render.EstimatedEv100:0.0}   ");
         var post = _frame.Settings;

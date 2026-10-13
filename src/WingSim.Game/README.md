@@ -4,15 +4,15 @@ The executable: MonoGame lifecycle, the session state machine (Setup → Loading
 aircraft loading in the background, weather and time transitions, command-line automation and capture, and the MGCB
 content (shaders, fonts, textures).
 
-`WingSimGame` is today a 3.5 k-line class over 7 partial files that also runs the simulation loop and implements the
-render scene; `docs/research/09-architecture-review.md` §3.2 and steps D1–D4 propose splitting it.
+`WingSimGame` is today a 3.5 k-line class over 7 partial files that implements the
+render scene; `docs/research/09-architecture-review.md` §3.2 and steps D3–D4 split it further (the simulation loop moved to `SimulationSession` in D1).
 
 ## Main types
 
 | Type | File | Role |
 |---|---|---|
 | `Program`, `AircraftList` | `Program.cs` | Entry point: parses `CommandLineOptions`, lists packages (`--list-aircraft`) or runs `WingSimGame`. |
-| `WingSimGame` | `WingSimGame.cs` | `Update` (input → menus → background work → **sim stepping via `FixedStepClock` + `AircraftEntity.Step`** → pose/animation/cameras) and `Draw`; implements `IFrameScene` (opaque, transparent, shadows, motion vectors). |
+| `WingSimGame` | `WingSimGame.cs` | `Update` (input → menus → background work → **sim stepping via `SimulationSession.Advance`** → pose/animation/cameras) and `Draw`; implements `IFrameScene` (opaque, transparent, shadows, motion vectors). |
 | ↳ `.Session` | `WingSimGame.Session.cs` | Setup/preview, world build (`GameWorld`), aircraft load and placement (runway, approach, cruise), take-off plan, load sheet, weather/time transitions. |
 | ↳ `.Shell` | `WingSimGame.Shell.cs` | `ISimulatorShell` for menus, settings application, thumbnails, UI screenshot automation. |
 | ↳ `.Weather`, `.Skyglow`, `.Companions`, `.Capture` | | Weather renderers and real weather, skyglow, companion aircraft, capture statistics. |
