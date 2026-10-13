@@ -58,7 +58,8 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 | `TyreModel`, `TyreDefinition` | Combined-slip tyre with relaxation lengths, hydroplaning. |
 | `BrakeModel`, `AntiSkid` | Brake torque with heat sink and fuse plugs; anti-skid tracking the μ–slip peak. |
 | `SurfaceFriction`, `SurfaceGrip` | Friction by surface type and RWYCC (FAA AC 25-32, 14 CFR 25.109). |
-| `ContactPointsComponent` | Airframe scrape/crash points with bristle stiction, touchdown and hard-landing report, runway-threshold distances. |
+| `ContactPointsComponent` | Airframe scrape/crash points with bristle stiction; owns the `TouchdownMonitor`. |
+| `TouchdownMonitor` (internal) | Landing report: touchdown sink rate, peak nz, distance from the runway threshold, roll-out, 25.473/25.723 hard-landing flags. |
 
 **Structures** (`Structures/`): `StructureBeamComponent` (flexible wing driven by strip loads; bones for rendering),
 `BeamFiniteElementModel`, `BeamSide`, `ModalOscillator`, `DenseLinearAlgebra`, `StructureBeamDefinition`.
