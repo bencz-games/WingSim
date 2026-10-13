@@ -626,3 +626,22 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   antes da varredura final. Fantasmas: média 1,6, máx. 9 (GL 1,7 / 8); estabilidade 0,644 nos dois.
 - **Validação:** zero erros (benchmark, 737 de perto, noite, cidade de dia e de noite, costa, menu).
 - **O DesktopGL atual** (C# compartilhado com as formas novas) contra a referência: 0,34 de dia, 0,06 à noite.
+
+### Runtime: caches por id e leitura de alvos (mudanças 6 e 7, 2026-10-13)
+
+- **Auditoria dos caches de estado** (pedido do dono). Confirmado no código e num repro:
+  - os caches de blend, depth-stencil, rasterizer, render pass e pipeline procuravam só por um valor FNV-1a de 32 bits,
+    e o pipeline usava ponteiros na chave. Estados comuns colidem: `DestinationColor/Zero` e
+    `Zero/InverseSourceAlpha` (RGB) dão `0x880212a5`, e o segundo desenhava como multiplicação;
+  - um input layout destruído deixava seus pipelines no cache, achados de novo por um layout novo no mesmo endereço;
+  - um estado destruído enquanto atual continuava apontado pelo device (escrita em memória liberada).
+- **Correção (mudança 6):** ids de 64 bits que nunca se repetem, chave de pipeline por ids comparada inteira, caches de
+  estado que comparam a descrição, estado destruído retirado do estado atual.
+- **Achado no caminho (mudança 7):** `GetData` de um alvo só desenhado (não amostrado) no quadro devolvia o quadro
+  anterior.
+- **Repro** (`native/mgruntime/repro/StateCacheRepro`, camada de validação): o runtime oficial falha na colisão e lê o
+  quadro anterior; com só a correção da leitura, falha só a colisão; com as duas, 0 falhas em 1500 quadros de estados
+  aleatórios descartados enquanto atuais, sem erro de validação.
+- WingSim não muda: benchmark 1,04 nível contra o GL, cintilação e fantasmas iguais (56 ppm, a regressão aberta do marco 4
+  segue).
+- Notas para o dono: `native/mgruntime/upstream/06-state-caches.md` e `07-target-readback.md`.

@@ -17,6 +17,7 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 | `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua` and `vulkan/MGG_Vulkan.cpp`). |
 | `bin/<rid>/` | **Committed** built libraries. `linux-x64` is built here; `win-x64` and `osx` come from the CI workflow (`.github/workflows/mgruntime.yml`, not run yet) and are committed the same way. `WingSim.Game.Vulkan` copies the one for its platform over the package's library. |
 | `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`. |
+| `repro/` | `StateCacheRepro`: a stress test of the state caches (change 6) and of render-target read-back (change 7) that checks every pixel against the blend equation; it runs on the fork or, with the property `WingSimFork=false`, on the official runtime. Not part of the solution. |
 | `upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. `05-effect-array-elements.md` is about MonoGame's C# (worked around in WingSim, not part of the patch). MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
 | `LICENSE-MonoGame.txt`, `CREDITS.md` | MonoGame's licence (MS-PL) and the credits of the vendored and fetched code. |
 
@@ -43,7 +44,21 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
    A vertex shader that leaves an input unread (a shadow caster reading position and UVs of the full vertex struct)
    got its UVs from nothing (`VUID-VkGraphicsPipelineCreateInfo-Input-07904`). `MGG_Shader_Create` now reads each
    input's location and semantic from the SPIR-V, and `MGG_InputLayout_Create` matches the elements by semantic.
-6. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
+6. **Exact-match caches, ids instead of addresses.** The blend, depth-stencil and rasterizer state caches, the
+   render-pass/framebuffer cache and the pipeline cache looked entries up by a 32-bit FNV-1a value alone, and the
+   pipeline key held raw pointers.
+   - On a collision the runtime returned the wrong object. Everyday blend states collide: `DestinationColor/Zero`
+     (multiply) and `Zero/InverseSourceAlpha` (alpha `BlendFactor/SourceAlpha`), both RGB, give `0x880212a5`, and the
+     second drew as a multiply (`repro/StateCacheRepro`).
+   - Each cached object now has an id that is never reused; pipelines are keyed by the ids, and every lookup compares
+     the full key or the full description. A pipeline built for a destroyed object can no longer be found for a new
+     one allocated at the same address (input layouts were deleted without purging their pipelines).
+   - A state destroyed while the device still points at it is cleared from the current pipeline state (the device
+     wrote the last-use frame into freed memory).
+7. **`GetData` of a render target written this frame.** The flush before the copy checked only whether the target had
+   been sampled this frame. A target drawn into and read back without being sampled was copied before its commands
+   were submitted, so the read returned the previous frame's pixels.
+8. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
 
 ## Building
 
