@@ -260,7 +260,7 @@ public sealed class CockpitLayoutTests : IDisposable
             string.Create(c, $"N1 {v("engines.1.n1_pct"),5:0.0} {v("engines.2.n1_pct"),5:0.0} %   THR {(v("engines.1.thrust_n") + v("engines.2.thrust_n")) / 1000,5:0.0} kN   FF {v("engines.1.ff_kgph") + v("engines.2.ff_kgph"),5:0} kg/h   ") +
             string.Create(c, $"FUEL {v("fuel.total_kg"),6:0} kg   GW {v("mass.total_kg") / 1000:0.0} t\n") +
             string.Create(c, $"FLAP LEVER {flapNames[(int)Math.Round(v("controls.flaps.lever"))]} -> flaps {v("surfaces.flap.L.deg"):0.0}°  slats {v("surfaces.slat.L.pct"):0}%   GEAR {gearText}  [{wow}]   ") +
-            string.Create(c, $"SPDBRK {(v("controls.speedbrake.lever") > 1.05 ? "UP" : v("controls.speedbrake.lever") > 0.5 ? "FLT" : "DN")}   TRIM {v("controls.stab_trim"):0.0}u");
+            string.Create(c, $"SPDBRK {(v("controls.speedbrake.lever") > 1.05 ? "UP" : v("controls.speedbrake.lever") > 0.5 ? "FLT" : "DN")}   COL 0 %   TRIM {v("controls.stab_trim"):0.0}u");
         Assert.Contains(expected, text, StringComparison.Ordinal);
         Assert.Contains("FLAP LEVER 5 -> flaps", text, StringComparison.Ordinal);
     }

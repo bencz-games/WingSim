@@ -85,6 +85,16 @@ public sealed class CommandLineOptions
     /// heading, speeds, controls) every S seconds of simulated time, for automated flight checks in the real world.
     /// </summary>
     public double TraceInterval { get; private set; }
+
+    /// <summary>
+    /// <c>--keys T:KEY:D,...</c>: during <c>--sim-seconds</c>, hold keyboard KEY (a MonoGame <c>Keys</c> name, e.g. Down)
+    /// from T for D seconds of simulated time, through the real input path (bindings → FlightInput at 60 Hz), so
+    /// what a player does with the keys can be reproduced and traced headless.
+    /// </summary>
+    public List<(double Start, Microsoft.Xna.Framework.Input.Keys Key, double Duration)> ScriptedKeys { get; } = [];
+
+    /// <summary><c>--keyboard-pitch spring|hold</c>: override the keyboard pitch mode of the settings (automation).</summary>
+    public Engine.Input.KeyboardPitchMode? KeyboardPitch { get; private set; }
     public List<(string Name, double Value)> Sets { get; } = [];
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
@@ -352,6 +362,23 @@ public sealed class CommandLineOptions
                 case "--frames": o.ScreenshotFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--sim-seconds": o.SimSeconds = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--trace": o.TraceInterval = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--keys":
+                    foreach (var item in Next().Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var p = item.Split(':');
+                        if (p.Length != 3 || !Enum.TryParse<Microsoft.Xna.Framework.Input.Keys>(p[1], true, out var key))
+                            throw new ArgumentException($"--keys expects T:KEY:DURATION items, got '{item}'.");
+                        o.ScriptedKeys.Add((double.Parse(p[0], CultureInfo.InvariantCulture), key, double.Parse(p[2], CultureInfo.InvariantCulture)));
+                    }
+                    break;
+                case "--keyboard-pitch":
+                    o.KeyboardPitch = Next() switch
+                    {
+                        "spring" => Engine.Input.KeyboardPitchMode.Spring,
+                        "hold" => Engine.Input.KeyboardPitchMode.Hold,
+                        var v => throw new ArgumentException($"--keyboard-pitch expects spring|hold, got '{v}'."),
+                    };
+                    break;
                 case "--set":
                     foreach (var pair in Next().Split(',', StringSplitOptions.RemoveEmptyEntries))
                     {

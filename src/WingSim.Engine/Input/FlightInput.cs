@@ -37,7 +37,13 @@ public sealed class FlightInput
     /// <summary>Brake key pedal rates, fraction of full pedal per second (apply ≈ 1 s, release ≈ 0.5 s).</summary>
     private const double BrakeApplyRate = 1.0, BrakeReleaseRate = 2.0;
 
+    /// <summary>Hold-mode pitch keys: a tap's step, the delay before a held key moves continuously, its rate (/s) and the
+    /// rate at which the centre key relaxes the held force (/s).</summary>
+    private const double HoldTapStep = 0.02, HoldTapTime = 0.3, HoldRate = 0.2, HoldCentreRate = 0.5;
+
     private double _kPitch, _kRoll, _kYaw, _kTiller, _kBrake;
+    private double _pitchKeyTime, _pitchKeyDirection;
+    private bool _pitchCentring;
     private VarHandle _trimForce;
     private bool _throttleAxisActive;
 
@@ -90,7 +96,7 @@ public sealed class FlightInput
     }
 
     /// <summary>Keyboard pitch: spring-centred (the default, a real yoke) or hold.</summary>
-    public KeyboardPitchMode PitchMode { get; set; }
+    public KeyboardPitchMode PitchMode { get; set; } = KeyboardPitchMode.Hold;
 
     /// <summary>
     /// Keyboard-pilot aid (off by default; not physics): when the pitch keys are released, the column force is handed
@@ -109,17 +115,51 @@ public sealed class FlightInput
         // one-hand pull (≈+1 g at 250 kt) and 4 s the full two-hand pull that takes a 737 to the buffet at any
         // speed. (It used to stop at half force: a held key could not tighten a 45° turn beyond ~1.9 g.)
         double pitchKeys = Axis(f, InputAction.PitchDown, InputAction.PitchUp);
+        if (pitchKeys == 0)
+        {
+            _pitchKeyTime = 0;
+            _pitchKeyDirection = 0;
+        }
         bool autoTrim = AutoTrim && _trim.IsValid && _trimForce.IsValid && _bus[_trimForce] > 1e-6;
         if (pitchKeys != 0)
         {
-            // Spring: the force builds towards the held direction and a reversal is quick; hold: the keys move the
-            // held column force up or down at the same gentle rate, and it stays when they are released.
-            _kPitch = PitchMode == KeyboardPitchMode.Hold
-                ? Math.Clamp(_kPitch + pitchKeys * 0.25 * dt, -1, 1)
-                : Ramp(_kPitch, pitchKeys, dt, rise: 0.25);
+            _pitchCentring = false;
+            if (PitchMode == KeyboardPitchMode.Hold)
+            {
+                // Hold: a hand on the yoke. A tap nudges the held force by 2 %; a key held past 0.3 s moves it at
+                // 20 %/s. Released keys leave it where it is.
+                if (Math.Sign(pitchKeys) != Math.Sign(_pitchKeyDirection))
+                {
+                    _kPitch += HoldTapStep * pitchKeys;
+                    _pitchKeyTime = 0;
+                }
+                else if (_pitchKeyTime > HoldTapTime)
+                {
+                    _kPitch += HoldRate * pitchKeys * dt;
+                }
+                _kPitch = Math.Clamp(_kPitch, -1, 1);
+                _pitchKeyTime += dt;
+                _pitchKeyDirection = pitchKeys;
+            }
+            else
+            {
+                // Spring: the force builds towards the held direction and a reversal is quick.
+                _kPitch = Ramp(_kPitch, pitchKeys, dt, rise: 0.25);
+            }
         }
         else if (f.Pressed(InputAction.PitchCentre))
-            _kPitch = 0;
+        {
+            // Hold mode lets go gradually (the hand relaxes over ≈ 1–2 s) so centring is not itself a whip.
+            if (PitchMode == KeyboardPitchMode.Hold)
+                _pitchCentring = true;
+            else
+                _kPitch = 0;
+        }
+        else if (_pitchCentring)
+        {
+            _kPitch = Math.Abs(_kPitch) <= HoldCentreRate * dt ? 0 : _kPitch - Math.Sign(_kPitch) * HoldCentreRate * dt;
+            _pitchCentring = _kPitch != 0;
+        }
         else if (autoTrim)
             _kPitch = TrimOffColumnForce(_kPitch, dt);
         else if (PitchMode == KeyboardPitchMode.Spring)
