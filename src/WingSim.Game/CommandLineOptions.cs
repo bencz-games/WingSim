@@ -220,6 +220,14 @@ public sealed class CommandLineOptions
     /// </summary>
     public double? CheckNightColour { get; private set; }
 
+    /// <summary>
+    /// <c>--benchmark clear|fog</c>: the performance reference capture, the view a flight starts with (the default chase
+    /// camera lined up on SBGR 10L) at High, 1600×900, 240 frames with GPU timing, by clear day (11:00) or in the fog
+    /// preset (07:30); any of those can still be overridden on the command line. The capture report prints the
+    /// GPU and CPU times per section.
+    /// </summary>
+    public string? Benchmark { get; private set; }
+
     /// <summary><c>--quality low|medium|high|ultra</c>: graphics preset (automation runs default to high and ignore the user's settings).</summary>
     public QualityPreset? Quality { get; private set; }
 
@@ -469,6 +477,11 @@ public sealed class CommandLineOptions
                 case "--exposure": o.FixedEv100 = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--visibility": o.VisibilityKm = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-haze": o.CheckHaze = true; break;
+                case "--benchmark":
+                    o.Benchmark = Next().ToLowerInvariant();
+                    if (o.Benchmark is not ("clear" or "fog"))
+                        throw new ArgumentException($"--benchmark: expected clear or fog, got '{o.Benchmark}'.");
+                    break;
                 case "--check-night-colour": o.CheckNightColour = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-ghosts": o.CheckGhosts = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-exposure":
@@ -482,6 +495,22 @@ public sealed class CommandLineOptions
                 default:
                     throw new ArgumentException($"Unknown option '{args[i]}'.");
             }
+        }
+        if (o.Benchmark is { } benchmark)
+        {
+            bool fog = benchmark == "fog";
+            if (!o.Given("--airport")) o.Airport = "SBGR";
+            if (!o.Given("--runway")) o.Runway = "10L";
+            if (!o.Given("--weather")) o.Weather = fog ? "fog" : "clear";
+            if (!o.Given("--time")) o.TimeOfDay = fog ? 7.5 : 11.0;
+            if (!o.Given("--date")) o.Date = new DateTime(2026, 10, 11, 0, 0, 0, DateTimeKind.Utc);
+            if (!o.Given("--quality")) o.Quality = QualityPreset.High;
+            if (!o.Given("--frames")) o.ScreenshotFrames = 240;
+            if (!o.Given("--terrain-wait")) o.TerrainWait = 300;
+            if (!o.Given("--size")) (o.Width, o.Height) = (1600, 900);
+            o.GpuTiming = true;
+            o.NoHud = true;
+            o.ScreenshotPath ??= $"benchmark-{benchmark}.png";
         }
         if (o.CheckGhosts is not null)
         {
