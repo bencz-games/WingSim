@@ -143,6 +143,9 @@ public sealed class ContactPointsComponent : FlightComponent
 
     public bool Crashed => _crashed;
 
+    /// <summary>The <c>contact.points</c> definition (positions, stiffness, damage speeds).</summary>
+    public ContactPointsDefinition Definition => _def;
+
     public override void Repair()
     {
         Array.Clear(_damaged);

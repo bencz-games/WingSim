@@ -75,9 +75,9 @@ The step order is `Simulation/AircraftEntity.Step`:
 4. `AircraftFlightModel.EndStep`: fuel burn through `MassModel` feeds, component `PostStep` (bus outputs),
    `Mass.Publish`, **air data** (`AirDataPublisher.Publish`), weather variables (`AtmosphereCoupling.Publish`).
 
-Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftEntity.PlaceInAir`
-(trim + inversion of the package control law so the cockpit controls hold it), `AircraftEntity.PlaceOnGround`
-(slope-aware placement, quasi-static settle), `Aircraft/Performance/` (take-off calculator, `performance.json`),
+Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftPlacement` behind
+`AircraftEntity.PlaceInAir` (trim + inversion of the package control law so the cockpit controls hold it) and
+`AircraftEntity.PlaceOnGround` (slope-aware placement, quasi-static settle), `Aircraft/Performance/` (take-off calculator, `performance.json`),
 `Aircraft/Analysis/AeroProbe` (numerical wind tunnel: frozen condition, aerodynamic coefficients and stability/control derivatives; `SimHarness.Probe()` in tests).
 
 ### Flight conditions (air data)
