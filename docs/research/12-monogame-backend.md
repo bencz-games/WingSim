@@ -522,3 +522,14 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 - **Validação:** zero erros com a camada de validação (737 de dia e de noite com TAA, E-3A, menu com a aeronave).
 - **Pendente:** as lentes das lâmpadas (`Lights`, com o marco das luzes); o tempo de GPU e a exposição automática com a
   cena inteira.
+
+### Runtime: entradas do vertex shader por semântica (2026-10-13)
+
+- O primeiro erro do marco 3 está no runtime nativo, que dava ao i-ésimo atributo o local i. O fork agora lê do SPIR-V
+  o local e a semântica de cada entrada e casa os elementos por semântica (mudança 5 em `native/mgruntime/README.md`).
+- **Teste:** os passes de sombra e de movimento voltaram, temporariamente, à estrutura completa, com entradas não
+  lidas. Resultado: zero erros de validação, e a imagem igual à das estruturas exatas (diferença média 0,33 nível,
+  p99 2, o ruído do TAA entre execuções).
+- As estruturas exatas ficam: o runtime oficial, que ainda serve Windows e macOS, não tem a correção.
+- Notas para o dono abrir issues: `native/mgruntime/upstream/04-vertex-input-locations.md` (runtime) e
+  `05-effect-array-elements.md` (o C# do MonoGame; contornado no WingSim, sem fork do C#).

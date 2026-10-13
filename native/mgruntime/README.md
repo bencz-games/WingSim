@@ -17,7 +17,7 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 | `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua` and `vulkan/MGG_Vulkan.cpp`). |
 | `bin/<rid>/` | **Committed** built libraries. `linux-x64` is built here; `win-x64` and `osx` come from the CI workflow (`.github/workflows/mgruntime.yml`, not run yet) and are committed the same way. `WingSim.Game.Vulkan` copies the one for its platform over the package's library. |
 | `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`. |
-| `upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
+| `upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. `05-effect-array-elements.md` is about MonoGame's C# (worked around in WingSim, not part of the patch). MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
 | `LICENSE-MonoGame.txt`, `CREDITS.md` | MonoGame's licence (MS-PL) and the credits of the vendored and fetched code. |
 
 ## The changes (`monogame-v3.8.6.patch`)
@@ -38,7 +38,12 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 4. **GPU timestamps.** `MGG_TimestampPool_{Create,Destroy,Reset,Write,Read,GetPeriod}` record `vkCmdWriteTimestamp`
    in the frame's own command buffer. The profiler (`GpuTimestamps.Vulkan.cs`) times every frame section with them.
    Against frame intervals they agree to 0.1 %.
-5. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
+5. **Vertex inputs by semantic.** The runtime gave the i-th input element location i. The elements follow the inputs
+   mgfxc reflected, which are only the inputs the shader reads, while DXC keeps the original locations of the others.
+   A vertex shader that leaves an input unread (a shadow caster reading position and UVs of the full vertex struct)
+   got its UVs from nothing (`VUID-VkGraphicsPipelineCreateInfo-Input-07904`). `MGG_Shader_Create` now reads each
+   input's location and semantic from the SPIR-V, and `MGG_InputLayout_Create` matches the elements by semantic.
+6. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
 
 ## Building
 

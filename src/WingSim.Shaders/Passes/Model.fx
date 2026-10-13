@@ -83,8 +83,9 @@ struct VSSkinned
 };
 
 // Depth-only passes (shadow casters, motion vectors) read only position and texture coordinates. Each vertex shader
-// declares exactly the inputs it reads: MonoGame's Vulkan input layout gives the attribute it reflects at index i
-// location i, so an unread input in the middle of a struct would shift every attribute after it.
+// declares exactly the inputs it reads: the official MonoGame Vulkan runtime gives the i-th reflected attribute
+// location i, so an unread input in the middle of a struct would shift every attribute after it (WingSim's runtime
+// fork matches by semantic, native/mgruntime/README.md).
 struct VSPositionUv
 {
     float4 Position : POSITION0;
