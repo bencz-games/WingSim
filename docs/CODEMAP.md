@@ -125,7 +125,7 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
 and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
-`damage.*` (gear, contact points, beam), `runway.*` (gear inputs written by `Game/AirportSession`; thresholds for the
+`damage.*` (gear, contact points, beam), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
 touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
 
 ### Packages: loading and runtime
@@ -147,8 +147,9 @@ scripts at the next step. `Engine/Input/CockpitLayout` adapts to the package (le
 
 `Physics/Contact/IGroundProvider.Query(pointEcef)` → `GroundSample` (height above ground, elevation, normal, surface
 type). Implementations: `World/GlobalWorld` (terrain tiles + airport surfaces + water/land class), `World/AirportWorld`,
-`World/FlatAirportWorld` (tests). Runway contamination reaches the tyres through the bus (`weather.runway_*` from the
-snapshot, `runway.*` from `Game/AirportSession`), merged in `LandingGearComponent` (doc 09 §3.1.5).
+`World/FlatAirportWorld` (tests). The runway condition reaches each tyre through `GroundSample.Rwycc`/`ContaminantDepth`
+(filled by the World from the airport under the point), combined in `LandingGearComponent` with the weather's
+`weather.runway_*` and the `runway.*` bus overrides: the worst wins.
 
 ### Damage and crash
 

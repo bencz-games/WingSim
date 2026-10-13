@@ -410,7 +410,7 @@ other workstream has open branches in the same projects, to avoid merge conflict
 | Step | Change | Effort | Risk | Approve? |
 |---|---|---|---|---|
 | D1 | `Simulation/SimulationSession`: clock, entity stepping, crash/pause freeze, UTC, weather director, runway feed; `WingSimGame.Update` calls `session.Advance(dt)`. Harnesses use the same session. | M | Med (game behaviour; add a headless session test) | ☐ |
-| D2 | Runway/surface condition through `GroundSample` (per contact point, per step) instead of bus writes from `AirportSession`; gear stops merging two bus routes. | M | Med (touches `IGroundProvider` contract, World and gear; `B737GearTests`/`LandingDistanceTests` guard it) | ☐ |
+| D2 | Runway/surface condition through `GroundSample` (per contact point, per step) instead of bus writes from `AirportSession`; gear stops merging two bus routes. | M | Med (touches `IGroundProvider` contract, World and gear; `B737GearTests`/`LandingDistanceTests` guard it) | done (2026-10-13): `GroundSample.Rwycc`/`ContaminantDepth` per wheel and step; the game no longer writes `runway.*`; `GroundConditionTests` shows the ground route equals the bus override bit for bit. |
 | D3 | Extract the `IFrameScene` implementation from `WingSimGame` into a `FlightScene` (aircraft model, companions, airport/terrain/city draws, light focus). | M | Med (render; check with screenshots) | ☐ |
 | D4 | Extract capture/benchmark/flicker/ghost checks and thumbnails into `CaptureController` / `ThumbnailService`. | M | Low | ☐ |
 

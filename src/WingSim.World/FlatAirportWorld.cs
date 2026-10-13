@@ -76,8 +76,12 @@ public sealed class FlatAirportWorld : IGroundProvider
     {
         var geo = Wgs84.EcefToGeodetic(pointEcef);
         var up = Wgs84.UpEcef(geo.Latitude, geo.Longitude);
+        var surface = SurfaceAt(pointEcef);
+        bool paved = surface != SurfaceType.Grass;
+        int rwycc = paved ? PavementRwycc : 6;
+        double depth = paved ? PavementContaminantDepth : 0;
         if (_gradEast == 0 && _gradNorth == 0)
-            return new GroundSample(geo.Height - FieldElevation, FieldElevation, up, SurfaceAt(pointEcef));
+            return new GroundSample(geo.Height - FieldElevation, FieldElevation, up, surface, rwycc, depth);
 
         // Tilted plane: the ellipsoidal "up" is rotated by the plane's ENU normal. Over an airport (a few km)
         // the difference between the local frame at the reference point and at the query point is negligible.
@@ -85,8 +89,14 @@ public sealed class FlatAirportWorld : IGroundProvider
         double elevation = FieldElevation + _gradEast * enu.X + _gradNorth * enu.Y;
         var normal = Frame.EnuToEcef * _normalEnu;
         // Perpendicular distance to the plane (vertical height × cos(slope)): contact models compress along the normal.
-        return new GroundSample((geo.Height - elevation) * _cosSlope, elevation, normal, SurfaceAt(pointEcef));
+        return new GroundSample((geo.Height - elevation) * _cosSlope, elevation, normal, surface, rwycc, depth);
     }
+
+    /// <summary>Runway Condition Code reported for the paved surfaces (6 = dry): what the tyres see there.</summary>
+    public int PavementRwycc { get; set; } = 6;
+
+    /// <summary>Standing water / slush depth reported on the paved surfaces, m.</summary>
+    public double PavementContaminantDepth { get; set; }
 
     /// <summary>
     /// Locates a point relative to the nearest runway (by cross-track distance), for touchdown reports and

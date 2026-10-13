@@ -307,12 +307,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
 
         if (_mode != Mode.Loading)
         {
-            // Airports (W3): stream around the aircraft (or the previewed start), upload finished GPU data,
-            // report the runway condition under the gear.
+            // Airports (W3): stream around the aircraft (or the previewed start) and upload finished GPU data. The runway
+            // condition reaches the tyres through the ground provider (GroundSample), not from here.
             var focus = _aircraft?.State.PositionEcef ?? Wgs84.GeodeticToEcef(_gameWorld.AirportReference);
             _gameWorld.Airports.Update(focus);
-            if (_aircraft is not null)
-                _gameWorld.Airports.PublishRunwayCondition(_aircraft.Instance.Variables, focus);
         }
         if (_mode != Mode.Loading && _aircraft is not null)
         {
@@ -865,9 +863,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         float wet = 0f;
         if (bus.TryResolve("weather.runway_contaminant", out var contaminant))
             wet = WetnessOf((RunwayContaminant)(int)bus[contaminant]);
-        if (bus.TryResolve("runway.contaminant_depth_mm", out var depth) && bus[depth] > 0)
-            wet = Math.Max(wet, (float)Math.Clamp(0.5 + bus[depth] / 6.0, 0, 1)); // 3 mm = standing water
-        if (bus.TryResolve("runway.rwycc", out var rwycc) && bus[rwycc] < 6)
+        // The condition the airport under the aircraft reports, or a bus override (scripts, tests).
+        var airport = _gameWorld.Airports.ConditionAt(_aircraft.State.PositionEcef);
+        double depthMm = airport.ContaminantDepthMm;
+        if (bus.TryResolve("runway.contaminant_depth_mm", out var depth))
+            depthMm = Math.Max(depthMm, bus[depth]);
+        if (depthMm > 0)
+            wet = Math.Max(wet, (float)Math.Clamp(0.5 + depthMm / 6.0, 0, 1)); // 3 mm = standing water
+        double rwyccValue = airport.Rwycc;
+        if (bus.TryResolve("runway.rwycc", out var rwycc))
+            rwyccValue = Math.Min(rwyccValue, bus[rwycc]);
+        if (rwyccValue < 6)
             wet = Math.Max(wet, 0.5f);
         return Math.Max(wet, (float)(_weather?.Snapshot.Medium.SurfaceWetness ?? 0)); // rain, melting snow, fog drip
     }

@@ -17,7 +17,7 @@ render scene; `docs/research/09-architecture-review.md` §3.2 and steps D3–D4 
 | ↳ `.Shell` | `WingSimGame.Shell.cs` | `ISimulatorShell` for menus, settings application, thumbnails, UI screenshot automation. |
 | ↳ `.Weather`, `.Skyglow`, `.Companions`, `.Capture` | | Weather renderers and real weather, skyglow, companion aircraft, capture statistics. |
 | `GameWorld` | `GameWorld.cs` | Terrain (globe or flat), airports (`AirportSession`), city; renderers; render anchor. |
-| `AirportSession`, `AirportServices` | | Airport streaming around the aircraft, runway selection/line-up, runway condition written to the bus; the shared airport data (OurAirports database, OSM client, catalog, airport packages). |
+| `AirportSession`, `AirportServices` | | Airport streaming around the aircraft, runway selection/line-up, the runway condition under a point (pavement wetness); the shared airport data (OurAirports database, OSM client, catalog, airport packages). |
 | `WeatherEffectsDriver`, `WeatherSetup` | | What the aircraft leaves in the air (contrails per running engine by Schmidt–Appleman, tyre smoke at spin-up); the initial weather from the command line (`--metar`, `--clouds`, scripted changes). |
 | `MainThreadWork` | | Budgeted GPU uploads from background loads (6–12 ms per frame). |
 | `CommandLineOptions`, `FlightTrace`, `ColorCheckerScene` | | Automation flags (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--dump-frames`, `--check-*`, `--benchmark`…), one-line flight trace, colour test scene. |

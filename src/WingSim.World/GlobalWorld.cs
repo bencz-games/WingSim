@@ -50,8 +50,9 @@ public sealed class GlobalWorld : IGroundProvider
     {
         var geo = Wgs84.EcefToGeodetic(pointEcef);
         var up = Wgs84.UpEcef(geo.Latitude, geo.Longitude);
-        if (Airports is { } airports && airports.TryGetSurface(geo.Latitude, geo.Longitude, out double paved, out int surfaceType))
-            return new GroundSample(geo.Height - paved, paved, up, (SurfaceType)surfaceType);
+        if (Airports is { } airports
+            && airports.TryGetSurface(geo.Latitude, geo.Longitude, out double paved, out int surfaceType, out int rwycc, out double contaminantDepth))
+            return new GroundSample(geo.Height - paved, paved, up, (SurfaceType)surfaceType, rwycc, contaminantDepth);
 
         double latDeg = geo.Latitude * MathUtil.RadToDeg, lonDeg = geo.Longitude * MathUtil.RadToDeg;
         var tile = Terrain.Finest(latDeg, lonDeg);

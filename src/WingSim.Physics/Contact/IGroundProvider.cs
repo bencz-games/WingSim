@@ -32,11 +32,18 @@ public enum SurfaceType : byte
 /// <param name="GroundElevation">Ellipsoidal height of the ground surface below the point, m.</param>
 /// <param name="NormalEcef">Unit normal of the ground surface, ECEF axes.</param>
 /// <param name="Surface">Surface type at that point.</param>
+/// <param name="Rwycc">
+/// Runway Condition Code reported for the surface at that point (ICAO GRF: 6 dry … 0 nil braking); 6 where nothing is
+/// reported. The ground owns this, so the tyres see the condition of the pavement they actually roll on, every step.
+/// </param>
+/// <param name="ContaminantDepth">Reported standing water / slush depth at that point, m (0 = none).</param>
 public readonly record struct GroundSample(
     double HeightAboveGround,
     double GroundElevation,
     Vec3d NormalEcef,
-    SurfaceType Surface);
+    SurfaceType Surface,
+    int Rwycc = 6,
+    double ContaminantDepth = 0);
 
 /// <summary>
 /// Abstraction of "what is below me" used by landing gear and contact points.

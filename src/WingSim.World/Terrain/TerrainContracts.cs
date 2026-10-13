@@ -12,4 +12,16 @@ public interface IAirportSurfaces
 {
     /// <summary>Surface at a point, if any: height (m, WGS-84 ellipsoid), surface type id (see WingSim.World surface types) and pavement normal.</summary>
     bool TryGetSurface(double latitudeRad, double longitudeRad, out double height, out int surfaceType);
+
+    /// <summary>
+    /// As <see cref="TryGetSurface(double, double, out double, out int)"/>, plus the runway condition the airport reports
+    /// for that surface (RWYCC 6 and no contaminant when none is reported): what the physics' ground sample carries.
+    /// </summary>
+    bool TryGetSurface(double latitudeRad, double longitudeRad, out double height, out int surfaceType, out int rwycc,
+        out double contaminantDepth)
+    {
+        rwycc = 6;
+        contaminantDepth = 0;
+        return TryGetSurface(latitudeRad, longitudeRad, out height, out surfaceType);
+    }
 }
