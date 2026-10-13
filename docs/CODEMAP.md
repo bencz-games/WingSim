@@ -20,7 +20,7 @@ JSBSim in `docs/research/10-jsbsim-parity.md`.
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
 | `src/WingSim.Simulation` | ~1.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), weather director, real-weather source. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame: the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
-| `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`, the render scene), menus, capture/automation options, MGCB content (shaders, fonts, textures). |
+| `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (shaders, fonts, textures). |
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
@@ -160,7 +160,7 @@ Latched flags on the bus: `damage.<point>` / `damage.crashed` / `damage.hard_lan
 ### The game session and loop
 
 `Game/WingSimGame` (partials): `Update` (input, menus, background loads, simulation stepping through `Simulation/SimulationSession`, pose, cameras),
-`Draw` (`FrameRenderer.Render` with `WingSimGame` as `IFrameScene`), `.Session` (setup preview, world build with
+`Draw` (`FrameRenderer.Render` with `.FlightScene`, the `IFrameScene`: pass draws, lighting focus, pavement wetness), `.Session` (setup preview, world build with
 `GameWorld`, aircraft load/placement, take-off plan, weather/time transitions), `.Shell` (`ISimulatorShell` for
 `Game/Menus`), `.Weather`, `.Companions`, `.Capture`, `.Skyglow`. Background GPU uploads: `Game/MainThreadWork`.
 

@@ -79,7 +79,7 @@ public sealed partial class WingSimGame
             settings.ExposureBias = bias;
             // A few frames per variant so TAA converges on the new image.
             for (int i = 0; i < 8; i++)
-                _frame.Render(_render, this, dt, target);
+                _frame.Render(_render, _scene, dt, target);
             target.GetData(pixels);
             if (image is not null)
             {

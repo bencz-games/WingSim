@@ -4,15 +4,16 @@ The executable: MonoGame lifecycle, the session state machine (Setup → Loading
 aircraft loading in the background, weather and time transitions, command-line automation and capture, and the MGCB
 content (shaders, fonts, textures).
 
-`WingSimGame` is today a 3.5 k-line class over 7 partial files that implements the
-render scene; `docs/research/09-architecture-review.md` §3.2 and steps D3–D4 split it further (the simulation loop moved to `SimulationSession` in D1).
+`WingSimGame` is a large class over several partial files; `docs/research/09-architecture-review.md` §3.2 and
+steps D1–D4 split it: the simulation loop moved to `SimulationSession` (D1), the render scene to `FlightScene` (D3).
 
 ## Main types
 
 | Type | File | Role |
 |---|---|---|
 | `Program`, `AircraftList` | `Program.cs` | Entry point: parses `CommandLineOptions`, lists packages (`--list-aircraft`) or runs `WingSimGame`. |
-| `WingSimGame` | `WingSimGame.cs` | `Update` (input → menus → background work → **sim stepping via `SimulationSession.Advance`** → pose/animation/cameras) and `Draw`; implements `IFrameScene` (opaque, transparent, shadows, motion vectors). |
+| `WingSimGame` | `WingSimGame.cs` | `Update` (input → menus → background work → **sim stepping via `SimulationSession.Advance`** → pose/animation/cameras) and `Draw` (`FrameRenderer.Render` with the `FlightScene`). |
+| ↳ `FlightScene` | `WingSimGame.FlightScene.cs` | The `IFrameScene`: what each pass draws (pavement, terrain, city, buildings, furniture, aircraft and companions, aeronautical lights), lighting focus, per-frame constants, pavement wetness. Nested in the game so it reads the current world and aircraft. |
 | ↳ `.Session` | `WingSimGame.Session.cs` | Setup/preview, world build (`GameWorld`), aircraft load and placement (runway, approach, cruise), take-off plan, load sheet, weather/time transitions. |
 | ↳ `.Shell` | `WingSimGame.Shell.cs` | `ISimulatorShell` for menus, settings application, thumbnails, UI screenshot automation. |
 | ↳ `.Weather`, `.Skyglow`, `.Companions`, `.Capture` | | Weather renderers and real weather, skyglow, companion aircraft, capture statistics. |

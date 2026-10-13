@@ -33,10 +33,10 @@ namespace WingSim.Game;
 /// Application: owns the MonoGame lifecycle and the session state machine — flight setup (menu over a live
 /// preview of the selected aircraft at the selected airport), loading, flying, paused (menu over the frozen
 /// flight). Physics runs at a fixed 240 Hz; rendering interpolates between the last two simulated states and goes
-/// through <see cref="FrameRenderer"/>; this class supplies the world as an <see cref="IFrameScene"/> and is the
-/// <see cref="ISimulatorShell"/> the menus talk to.
+/// through <see cref="FrameRenderer"/>, which draws the world through the <see cref="FlightScene"/>; the simulation
+/// loop itself is the <see cref="SimulationSession"/>. This class is the <see cref="ISimulatorShell"/> the menus talk to.
 /// </summary>
-public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameScene
+public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 {
     private enum Mode
     {
@@ -52,6 +52,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private readonly GraphicsDeviceManager _graphics;
     private readonly CommandLineOptions _options;
     private readonly SimulationSession _session = new();
+    private readonly FlightScene _scene;
     private readonly RenderContext _render = new();
     private readonly Stopwatch _frameTimer = new();
     private readonly MainThreadWork _mainThread = new();
@@ -94,6 +95,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     public WingSimGame(CommandLineOptions options)
     {
         _options = options;
+        _scene = new FlightScene(this);
         if (!options.Automation)
         {
             _settingsPath = UserSettings.DefaultPath;
@@ -571,7 +573,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             }
             if (_exteriorLights is not null)
             {
-                _exteriorLights.GroundHeight = GetLightingFocus(_render)?.GroundHeight; // the lamps' pools light the airframe back
+                _exteriorLights.GroundHeight = _scene.GetLightingFocus(_render)?.GroundHeight; // the lamps' pools light the airframe back
                 _exteriorLights.Update(_render, _frame.Lights, _modelToRender, _lightsClock, lightsWindow);
             }
             // Apron floodlights light the aircraft, buildings and grass too (W3), whenever the aerodrome lighting is on.
@@ -581,7 +583,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             {
                 // The aeronautical lights on the aircraft: the near ones as local lights, the rest as the IBL's night layer.
                 _scenery.LightBrightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
-                if (_frame.Lighting.NearAirportLights && GetLightingFocus(_render) is { } nearFocus)
+                if (_frame.Lighting.NearAirportLights && _scene.GetLightingFocus(_render) is { } nearFocus)
                     _scenery.AddNearLights(_render, _frame.Lights, nearFocus.Center);
             }
             _frame.EnvironmentLights = _scenery;
@@ -604,7 +606,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             // View shadow cascades only while buildings can cast into them (their clears and draws cost GPU time).
             _frame.Lighting.ViewCascades = _gameWorld.City?.CastsShadows ?? false;
             UpdateSkyglow(_render);
-            _frame.Render(_render, this, dt, output);
+            _frame.Render(_render, _scene, dt, output);
             if (menuVisible)
                 _backdrop.Process(_offscreen);
             // This frame's pose becomes "previous" for the next frame's motion vectors.
@@ -697,7 +699,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             var meter = _frame.ReadMeter();
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"Exposure: metered EV100 {meter.X:0.00} (reflected {meter.Y:0.00}, incident {meter.Z:0.00}), sky estimate {_render.EstimatedEv100:0.00}, lamps lit {_exteriorLights?.LitCount ?? 0}"));
-            if (_scenery is not null && GetLightingFocus(_render) is { } focus)
+            if (_scenery is not null && _scene.GetLightingFocus(_render) is { } focus)
             {
                 // Night-lighting acceptance: what the airport's lights deliver at the aircraft (the IBL layer's input).
                 var e = _scenery.AeronauticalIlluminance(_render, focus.Center);
@@ -784,51 +786,6 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         }
     }
 
-    /// <inheritdoc />
-    public void DrawOpaque(RenderContext ctx)
-    {
-        var profiler = _frame.Profiler;
-        _pavement!.Wetness = RunwayWetness();
-        if (_airportLights is not null)
-        {
-            _airportLights.Wetness = _pavement.Wetness; // the lights' reflections in the water film
-            _airportLights.Glare = _frame.LightGlare;   // and their halos, as the aircraft's lamps'
-            _airportLights.ExposureBias = _frame.Settings.ExposureBias;
-        }
-        float brightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
-        _pavement.Floodlights = brightness > 0 ? 1 : 0; // apron floodlights: switched with the aerodrome lighting
-        profiler?.Begin(GpuSection.Pavement);
-        _scenery!.DrawPavement(ctx); // first: the terrain under it is dropped (stencil on the flat ground, airport map on the globe)
-        profiler?.End(GpuSection.Pavement);
-        _pavement.CountFragments(ctx, _scenery.Airports); // --pavement-pixels only, outside the timed section
-        _gameWorld.DrawTerrain(ctx);
-        if (_gameWorld.City is { } city)
-        {
-            city.LocalLightReach = _gameWorld.Globe?.LocalLightReach ?? default;
-            city.Draw(ctx);
-        }
-        _scenery.DrawBuildings(ctx);
-        _scenery.Furniture.Lit = brightness > 0;
-        profiler?.Begin(GpuSection.Furniture);
-        _scenery.DrawFurniture(ctx);
-        profiler?.End(GpuSection.Furniture);
-        profiler?.Begin(GpuSection.Aircraft);
-        if (_instance is not null)
-            _modelRenderer.DrawOpaque(_instance, _modelToRender);
-        DrawCompanionsOpaque();
-        _colorChecker?.Draw(_modelRenderer, ctx);
-        profiler?.End(GpuSection.Aircraft);
-
-        // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
-        // depth; this binds the colour target alone) and before the clouds, which dim them.
-        _scenery.DrawLights(ctx, _frame.Targets, brightness);
-    }
-
-    /// <summary>
-    /// Visual wetness of the pavements (0 dry … 1 flooded) from the reported runway condition (weather
-    /// snapshot) or the gear's runway-condition inputs (<c>runway.rwycc</c>, <c>runway.contaminant_depth_mm</c>),
-    /// whichever is wetter.
-    /// </summary>
     private static readonly (double X, double Y) FloodlightWhite = WingSim.Environment.Celestial.Colorimetry.Chromaticity(
         WingSim.Environment.Celestial.Colorimetry.BlackbodyColor(4000));
 
@@ -853,124 +810,6 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         _render.SceneIlluminant = (bx / sum, by / sum);
         double share = lampLux / (lampLux + natural);
         _render.LampAdaptation = (float)(share * Math.Clamp(Math.Log10(lampLux / 0.3) / 1.0, 0, 1)); // 0 at 0.3 lux, full from 3 lux
-    }
-
-    private float RunwayWetness()
-    {
-        if (_aircraft is null)
-            return WetnessOf(_weatherApplied.RunwayCondition.Contaminant);
-        var bus = _aircraft.Instance.Variables;
-        float wet = 0f;
-        if (bus.TryResolve("weather.runway_contaminant", out var contaminant))
-            wet = WetnessOf((RunwayContaminant)(int)bus[contaminant]);
-        // The condition the airport under the aircraft reports, or a bus override (scripts, tests).
-        var airport = _gameWorld.Airports.ConditionAt(_aircraft.State.PositionEcef);
-        double depthMm = airport.ContaminantDepthMm;
-        if (bus.TryResolve("runway.contaminant_depth_mm", out var depth))
-            depthMm = Math.Max(depthMm, bus[depth]);
-        if (depthMm > 0)
-            wet = Math.Max(wet, (float)Math.Clamp(0.5 + depthMm / 6.0, 0, 1)); // 3 mm = standing water
-        double rwyccValue = airport.Rwycc;
-        if (bus.TryResolve("runway.rwycc", out var rwycc))
-            rwyccValue = Math.Min(rwyccValue, bus[rwycc]);
-        if (rwyccValue < 6)
-            wet = Math.Max(wet, 0.5f);
-        return Math.Max(wet, (float)(_weather?.Snapshot.Medium.SurfaceWetness ?? 0)); // rain, melting snow, fog drip
-    }
-
-    private static float WetnessOf(RunwayContaminant contaminant) => contaminant switch
-    {
-        RunwayContaminant.Wet or RunwayContaminant.SlipperyWet => 0.5f,
-        RunwayContaminant.StandingWater => 1f,
-        RunwayContaminant.Slush => 0.8f,
-        _ => 0f,
-    };
-
-    // ---- Lighting passes (workstream R2) -------------------------------------------------------------
-
-    /// <inheritdoc />
-    public LightingFocus? GetLightingFocus(RenderContext ctx)
-    {
-        if (_model is null)
-            return null;
-        // Bounding sphere of the rest-pose model, with 10 % margin for wing flex, gear and surfaces.
-        var bounds = _model.Bounds;
-        var center = Vector3.Transform((bounds.Min + bounds.Max) * 0.5f, _modelToRender);
-        float radius = (bounds.Max - bounds.Min).Length() * 0.55f;
-        (center, radius) = IncludeCompanions(center, radius);
-        var cg = _pose.CgRender;
-        float groundY = ctx.Relative(new Vec3d(cg.X, _gameWorld.GroundRenderY(_space, cg), cg.Z)).Y; // ground below the aircraft
-        return new LightingFocus(center, radius, groundY);
-    }
-
-    /// <inheritdoc />
-    public void BeginFrame(RenderContext ctx)
-    {
-        _modelRenderer.BeginFrame(ctx);
-        if (_gameWorld.Layers is { } layers) // W2: the sea state follows the weather's surface wind
-        {
-            var cp = ctx.CameraPosition;
-            var camera = Wgs84.EcefToGeodetic(_space.Anchor.LocalToEcef(new Vec3d(cp.X, -cp.Z, cp.Y)));
-            var surfaceWind = _weatherApplied.SurfaceWind;
-            double towards = (surfaceWind.FromDirectionDeg + 180) * Math.PI / 180, speed = surfaceWind.SpeedKt * WingSim.Core.Units.Units.KnotsToMps;
-            layers.Wind = new Vector2((float)(Math.Sin(towards) * speed), (float)(Math.Cos(towards) * speed));
-            layers.Latitude = camera.LatitudeDegrees;
-            layers.Time = ctx.Time;
-            _gameWorld.NightLights?.Update(camera.LatitudeDegrees, camera.LongitudeDegrees); // skyglow sources around the camera
-        }
-        if (_scenery is { } scenery) // W3: the windsocks follow the weather's surface wind
-        {
-            scenery.Furniture.WindFrom = _weatherApplied.SurfaceWind.FromDirectionDeg * Math.PI / 180;
-            scenery.Furniture.WindKnots = _weatherApplied.SurfaceWind.SpeedKt;
-        }
-        _gameWorld.Prepare(ctx); // terrain streaming + LOD selection (W1), before the depth pre-pass
-    }
-
-    /// <inheritdoc />
-    public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
-    {
-        // The city's buildings cast into the view cascades; the flat ground casts nothing; the aircraft casts into
-        // the focus map and the local lights' maps.
-        if (pass.Kind == ShadowCascadeKind.View)
-            return _gameWorld.City?.DrawShadowCasters(ctx, pass, _frame.Lighting.ShadowDistance) ?? false;
-        if (_instance is null)
-            return false;
-        _modelRenderer.DrawShadowCaster(_instance, _modelToRender, pass.ViewProjection);
-        DrawCompanionShadows(pass.ViewProjection);
-        return true;
-    }
-
-    /// <inheritdoc />
-    public void DrawDepthPrepass(RenderContext ctx)
-    {
-        _gameWorld.DrawTerrainPrepass(ctx);
-        _gameWorld.City?.DrawPrepass(ctx);
-        _scenery!.DrawPavementPrepass(ctx);
-        _modelRenderer.Pass = ModelPass.DepthPrepass;
-        _scenery.DrawBuildings(ctx);
-        _scenery.DrawFurniture(ctx);
-        if (_instance is not null)
-            _modelRenderer.DrawOpaque(_instance, _modelToRender);
-        DrawCompanionsOpaque();
-        _colorChecker?.Draw(_modelRenderer, ctx);
-        _modelRenderer.Pass = ModelPass.Shaded;
-    }
-    // ---- End of lighting passes ------------------------------------------------------------------------
-
-    /// <inheritdoc />
-    public void DrawTransparent(RenderContext ctx)
-    {
-        if (_instance is not null)
-            _modelRenderer.DrawTransparent(_instance, _modelToRender);
-        DrawCompanionsTransparent();
-    }
-
-    /// <inheritdoc />
-    public void DrawMotionVectors(RenderContext ctx, Texture2D sceneDepth)
-    {
-        if (_instance is not null)
-            _modelRenderer.DrawMotionVectors(_instance, _modelToRender, _previousModelToRender, ctx, sceneDepth);
-        DrawCompanionMotionVectors(ctx, sceneDepth);
     }
 
     private void DrawHud()
