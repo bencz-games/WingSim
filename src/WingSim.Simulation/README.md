@@ -3,14 +3,14 @@
 Orchestration of a simulated aircraft: the fixed-step clock, one aircraft's runtime (package + bus + scripts +
 flight model + rigid-body state), placement and trimmed starts, and the session's weather director. No MonoGame.
 
-Today the **loop itself** (accumulate frame time, step N times, freeze on crash/pause) is driven from
-`WingSim.Game/WingSimGame.Update`; moving it here as a `SimulationSession` is step D1 of
-`docs/research/09-architecture-review.md`.
+The **simulation loop** is `SimulationSession`: the game (`WingSimGame.Update`), the headless `--sim-seconds` runs and
+tests drive the same object, so what a step is and when the simulation holds still is defined once.
 
 ## Main types
 
 | Type | File | Role |
 |---|---|---|
+| `SimulationSession` | `SimulationSession.cs` | The loop: frame time → fixed steps of the flown aircraft, hold while paused / held by the host / crashed, `Alpha` for rendering, `StepOnce` for headless runs. |
 | `FixedStepClock` | `FixedStepClock.cs` | Real time → whole 1/240 s steps, interpolation `Alpha`, spiral-of-death cap. |
 | `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scripts → `FlightDynamicsModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4) → `EndStep`. Also the placement API (`PlaceOnGround`, `PlaceInAir`, `SetColdAndDark`, `GearBase`, `CgForNoseGearAt`). |
 | `AircraftPlacement` (internal) | `AircraftPlacement.cs` | Initial conditions (JSBSim `FGInitialCondition` + the `FGTrim` driver): slope-aware ground placement with quasi-static settle; trimmed flight with `TrimSolver`, the package systems settled first and the control law inverted so the cockpit controls hold the trim. In this layer because it runs the package scripts. Gear geometry comes from the gear components. |

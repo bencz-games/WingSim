@@ -18,9 +18,9 @@ JSBSim in `docs/research/10-jsbsim-parity.md`.
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
 | `src/WingSim.Packages` | ~1.4 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
-| `src/WingSim.Simulation` | ~1.2 k | `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), weather director, real-weather source. |
+| `src/WingSim.Simulation` | ~1.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), weather director, real-weather source. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame: the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
-| `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, **the simulation loop**, the render scene), menus, capture/automation options, MGCB content (shaders, fonts, textures). |
+| `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (shaders, fonts, textures). |
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
@@ -48,7 +48,8 @@ error) in the projects listed in `Directory.Build.props`: today Core, Physics, E
 
 The step order is `Simulation/AircraftEntity.Step`:
 
-0. **Clock** (in the game today): `Game/WingSimGame.Update` → `FixedStepClock.Accumulate` → `AircraftEntity.Step(1/240)`
+0. **Clock**: `Simulation/SimulationSession.Advance` (called by `Game/WingSimGame.Update`; `StepOnce` in headless runs) →
+   `FixedStepClock.Accumulate` → `AircraftEntity.Step(1/240)`
    N times; frozen while paused, loading or after `damage.crashed`.
 1. **Systems (package scripts)** run first: `AircraftInstance.Simulate` → `ScriptHost` → `OnSimulate` of
    `data/aircraft/<id>/scripts/*.cs` (flight controls and surface rate limits, gear sequencing, autobrake, warnings).
@@ -124,7 +125,7 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
 and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
-`damage.*` (gear, contact points, beam), `runway.*` (gear inputs written by `Game/AirportSession`; thresholds for the
+`damage.*` (gear, contact points, beam), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
 touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
 
 ### Packages: loading and runtime
@@ -146,8 +147,9 @@ scripts at the next step. `Engine/Input/CockpitLayout` adapts to the package (le
 
 `Physics/Contact/IGroundProvider.Query(pointEcef)` → `GroundSample` (height above ground, elevation, normal, surface
 type). Implementations: `World/GlobalWorld` (terrain tiles + airport surfaces + water/land class), `World/AirportWorld`,
-`World/FlatAirportWorld` (tests). Runway contamination reaches the tyres through the bus (`weather.runway_*` from the
-snapshot, `runway.*` from `Game/AirportSession`), merged in `LandingGearComponent` (doc 09 §3.1.5).
+`World/FlatAirportWorld` (tests). The runway condition reaches each tyre through `GroundSample.Rwycc`/`ContaminantDepth`
+(filled by the World from the airport under the point), combined in `LandingGearComponent` with the weather's
+`weather.runway_*` and the `runway.*` bus overrides: the worst wins.
 
 ### Damage and crash
 
@@ -157,10 +159,11 @@ Latched flags on the bus: `damage.<point>` / `damage.crashed` / `damage.hard_lan
 
 ### The game session and loop
 
-`Game/WingSimGame` (partials): `Update` (input, menus, background loads, simulation stepping, pose, cameras),
-`Draw` (`FrameRenderer.Render` with `WingSimGame` as `IFrameScene`), `.Session` (setup preview, world build with
+`Game/WingSimGame` (partials): `Update` (input, menus, background loads, simulation stepping through `Simulation/SimulationSession`, pose, cameras),
+`Draw` (`FrameRenderer.Render` with `.FlightScene`, the `IFrameScene`: pass draws, lighting focus, pavement wetness), `.Session` (setup preview, world build with
 `GameWorld`, aircraft load/placement, take-off plan, weather/time transitions), `.Shell` (`ISimulatorShell` for
-`Game/Menus`), `.Weather`, `.Companions`, `.Capture`, `.Skyglow`. Background GPU uploads: `Game/MainThreadWork`.
+`Game/Menus`), `.Weather`, `.Companions`, `.Skyglow`, `.Capture` (`CaptureController`: capture runs, read-back, acceptance
+checks); thumbnails: `Game/ThumbnailService`. Background GPU uploads: `Game/MainThreadWork`.
 
 ### Rendering (one frame)
 

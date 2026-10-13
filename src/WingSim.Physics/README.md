@@ -17,7 +17,7 @@ for why the force models cannot live in this project (they need the variable bus
 | `Wrench` | `RigidBody/MassProperties.cs` | Force + moment about the CG in body axes; `AddForceAtPoint` (r × F). |
 | `IForceModel` | `RigidBody/RigidBodyIntegrator.cs` | What the integrator asks each RK stage: loads (gravity excluded) and internal angular momentum (gyroscopic coupling). Stages must be side-effect free except the first. |
 | `RigidBodyIntegrator` | `RigidBody/RigidBodyIntegrator.cs` | RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, Euler's equation `I ω̇ = M − ω × (I ω + h)`. |
-| `IGroundProvider`, `GroundSample`, `SurfaceType` | `Contact/IGroundProvider.cs` | "What is below this point": height above ground, elevation, normal, surface type. Implemented by `WingSim.World`. |
+| `IGroundProvider`, `GroundSample`, `SurfaceType` | `Contact/IGroundProvider.cs` | "What is below this point": height above ground, elevation, normal, surface type and the reported runway condition (RWYCC, contaminant depth). Implemented by `WingSim.World`. |
 
 ## Dependencies
 

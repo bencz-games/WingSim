@@ -61,6 +61,18 @@ public sealed class AirportSet : IAirportSurfaces, ITerrainFlattening
         return found;
     }
 
+    /// <inheritdoc />
+    public bool TryGetSurface(double latitudeRad, double longitudeRad, out double height, out int surfaceType, out int rwycc,
+        out double contaminantDepth)
+    {
+        bool found = TryGetSurface(latitudeRad, longitudeRad, out height, out var surface, out var airport);
+        surfaceType = (int)surface;
+        var condition = airport?.Condition ?? AirportRunwayCondition.Dry;
+        rwycc = condition.Rwycc;
+        contaminantDepth = condition.ContaminantDepthMm * 0.001;
+        return found;
+    }
+
     /// <summary>Surface at a point with its airport (for the normal and the runway condition).</summary>
     public bool TryGetSurface(double latitudeRad, double longitudeRad, out double height, out SurfaceType surface, out LoadedAirport? airport)
     {

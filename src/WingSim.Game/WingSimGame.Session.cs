@@ -487,6 +487,7 @@ public sealed partial class WingSimGame
         var previous = _loaded;
         _loaded = next;
         _aircraft = next.Entity;
+        _session.Aircraft = _aircraft;
         _model = next.Model;
         _instance = next.Instance;
         _animator = next.Animator;

@@ -303,19 +303,16 @@ public sealed class AirportSession : IDisposable
         }
     }
 
-    /// <summary>The runway condition of the airport under the aircraft feeds the gear (only when an airport reports one).</summary>
-    public void PublishRunwayCondition(VariableBus bus, Vec3d aircraftEcef)
+    /// <summary>
+    /// Runway condition reported by the airport under a point (dry off the pavement). Visual only (pavement wetness):
+    /// the tyres get it from the ground provider's <c>GroundSample</c> every physics step.
+    /// </summary>
+    public AirportRunwayCondition ConditionAt(Vec3d pointEcef)
     {
-        var geo = Wgs84.EcefToGeodetic(aircraftEcef);
-        if (!World.Airports.TryGetSurface(geo.Latitude, geo.Longitude, out _, out _, out LoadedAirport? airport) || airport is null)
-            return;
-        var c = airport.Condition;
-        if (c == AirportRunwayCondition.Dry)
-            return;
-        if (bus.TryResolve("runway.rwycc", out var rwycc))
-            bus[rwycc] = c.Rwycc;
-        if (bus.TryResolve("runway.contaminant_depth_mm", out var depth))
-            bus[depth] = c.ContaminantDepthMm;
+        var geo = Wgs84.EcefToGeodetic(pointEcef);
+        return World.Airports.TryGetSurface(geo.Latitude, geo.Longitude, out _, out _, out LoadedAirport? airport) && airport is not null
+            ? airport.Condition
+            : AirportRunwayCondition.Dry;
     }
 
     /// <summary>Short status for the HUD: nearest airport and how many are loaded.</summary>

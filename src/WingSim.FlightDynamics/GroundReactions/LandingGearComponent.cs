@@ -209,6 +209,7 @@ public sealed class LandingGearComponent : FlightComponent
         public Vec3d NormalEcef, ForwardEcef, SideEcef;
         public double Penetration, Closing, Vx, Vy;
         public SurfaceType Surface;
+        public double GroundRwycc, GroundDepthMm; // runway condition reported by the ground under this wheel
         public double Load, Fx, Fy;      // step-averaged ground forces, N
     }
 
@@ -288,7 +289,8 @@ public sealed class LandingGearComponent : FlightComponent
         _antiSkidOn = bus.Register(_def.AntiSkidVar, "bool", 1, "", "Anti-skid operative");
         _tiller = _def.TillerVar is null ? VarHandle.Invalid : bus.Register(_def.TillerVar, "ratio");
         _pedals = _def.PedalVar is null ? VarHandle.Invalid : bus.Register(_def.PedalVar, "ratio");
-        _rwycc = bus.Register("runway.rwycc", "code", SurfaceFriction.Dry, "", "Runway condition code (ICAO GRF / FAA TALPA): 6 dry … 0 nil");
+        _rwycc = bus.Register("runway.rwycc", "code", SurfaceFriction.Dry, "",
+            "Runway condition code override (ICAO GRF / FAA TALPA): 6 dry … 0 nil; the ground under each wheel and the weather also apply, the worst wins");
         _depth = bus.Register("runway.contaminant_depth_mm", "mm", 0, "", "Standing water / slush depth");
 
         string p = _def.Variables + ".";
@@ -356,6 +358,8 @@ public sealed class LandingGearComponent : FlightComponent
             w.Penetration = -ground.HeightAboveGround;
             w.Closing = -vn;
             w.Surface = ground.Surface;
+            w.GroundRwycc = ground.Rwycc;
+            w.GroundDepthMm = ground.ContaminantDepth * 1000;
             w.ForwardEcef = forwardEcefRaw.RejectFrom(n).Normalized();
             w.SideEcef = Vec3d.Cross(w.ForwardEcef, n); // right
             w.Vx = Vec3d.Dot(v, w.ForwardEcef);
@@ -446,7 +450,8 @@ public sealed class LandingGearComponent : FlightComponent
         for (int i = 0; i < _wheels.Length; i++)
         {
             ref var w = ref _wheels[i];
-            double brakeEnergy = TangentialStep(ref w, dt, rwycc, depth);
+            // The pavement under this wheel (GroundSample) may report a worse condition than the bus inputs and the weather.
+            double brakeEnergy = TangentialStep(ref w, dt, Math.Min(rwycc, w.GroundRwycc), Math.Max(depth, w.GroundDepthMm));
             if (_brakeModel is not null)
                 _brakeModel.UpdateThermal(ref w.Brake, brakeEnergy, env.Air.Temperature, airflow, dt);
             sideTotal += w.Fy;
