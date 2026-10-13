@@ -49,9 +49,9 @@ public class WeatherCouplingTests(ITestOutputHelper output)
         // Both aircraft are trimmed in identical calm air first (PlaceInAir trims), then the wind is applied.
         var s0 = Cruise(calm);
         Cruise(windy);
-        windy.Aircraft.FlightModel.Wind.BoundaryLayer = BoundaryLayer.Default with { Height = 0 };
-        windy.Aircraft.FlightModel.Wind.SetLayers([new WindLayer(0, 250 * MathUtil.DegToRad, 25)]);
-        var windNed = windy.Aircraft.FlightModel.Wind.VelocityNed(3000, 3000);
+        windy.Aircraft.FlightModel.Weather.Wind.BoundaryLayer = BoundaryLayer.Default with { Height = 0 };
+        windy.Aircraft.FlightModel.Weather.Wind.SetLayers([new WindLayer(0, 250 * MathUtil.DegToRad, 25)]);
+        var windNed = windy.Aircraft.FlightModel.Weather.Wind.VelocityNed(3000, 3000);
         var geo = s0.Geodetic;
         var sWind = s0 with { VelocityEcef = s0.VelocityEcef + Wgs84.NedToEcef(geo.Latitude, geo.Longitude).Rotate(windNed) };
 
@@ -181,13 +181,13 @@ public class WeatherCouplingTests(ITestOutputHelper output)
     {
         using var sim = new SimHarness();
         var fm = sim.Aircraft.FlightModel;
-        fm.Atmosphere.IsaDeviation = 15;
+        fm.Weather.Atmosphere.IsaDeviation = 15;
         Cruise(sim);
         sim.Run(0.5);
         double sat = sim["airdata.oat_c"] + 273.15, mach = sim["airdata.mach"];
         Assert.Equal(sat * (1 + 0.2 * mach * mach) - 273.15, sim["airdata.tat_c"], 1e-6);
         double h = sim["airdata.altitude_msl_m"];
-        double expectedDa = fm.Atmosphere.Sample(h).DensityAltitude * Units.MetersToFeet;
+        double expectedDa = fm.Weather.Atmosphere.Sample(h).DensityAltitude * Units.MetersToFeet;
         Assert.Equal(expectedDa, sim["airdata.density_altitude_ft"], 1.0);   // sampled at the start of the step
         Assert.True(sim["airdata.density_altitude_ft"] > h * Units.MetersToFeet + 1000);   // hot day
         Assert.Equal(-273.15, sim["weather.dewpoint_c"]);

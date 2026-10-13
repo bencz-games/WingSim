@@ -48,8 +48,8 @@ public sealed class AircraftEntity : IDisposable
             throw new PackageException($"{package.Id}: package.json has no flightModel.");
         var fm = AircraftFlightModel.Load(Path.Combine(package.Directory, fmFile));
         fm.Ground = ground;
-        fm.Atmosphere = atmosphere;
-        fm.Wind = wind;
+        fm.Weather.Atmosphere = atmosphere;
+        fm.Weather.Wind = wind;
         if (package.Manifest.Cameras?.CockpitEye is { Length: 3 } eye)
             fm.PilotEyePoint = new Vec3d(eye[0], eye[1], eye[2]);
         var instance = AircraftInstance.Create(package, log, fm.Bind);

@@ -10,13 +10,15 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 ## One step, in this project
 
 1. `FlightModel/AircraftFlightModel.BeginStep`: `MassModel.SyncFromBus`; ground below the CG; NED frame;
-   `SampleWeather` (atmosphere + `Environment/Weather/AircraftWindCoupling`: mean wind, Dryden turbulence, gust rates);
+   `AtmosphereCoupling.Sample` (atmosphere + `Environment/Weather/AircraftWindCoupling`: mean wind, Dryden turbulence,
+   gust rates); `AirData` at the CG;
    each component's `PreStep` (engine spool/EEC/EGT/thrust, gear strut and tyre forces held over the step, surface
    lags, downwash lag, stall state).
 2. `AircraftFlightModel.ComputeLoads` × 4 RK stages: removes the wind from the CG velocity, subtracts the rotational
    gust from the body rates, and sums every component's `AddLoads` (body-axis force and moment about the CG).
 3. `AircraftFlightModel.EndStep`: fuel burn through the feed system, component `PostStep` (bus outputs),
-   `PublishAirData` (TAS, CAS, Mach, α, β, altitudes, attitude, rates, nz, TAT, wind at the aircraft, runway condition).
+   `AirDataPublisher.Publish` (TAS, CAS, EAS, Mach, α, β, α̇, β̇, altitudes, attitude, rates, nx/ny/nz, pilot-station
+   accelerations) and `AtmosphereCoupling.Publish` (TAT, wind at the aircraft, F-factor, runway condition).
 
 ## Main types
 
@@ -24,7 +26,9 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 
 | Type | Role |
 |---|---|
-| `AircraftFlightModel` | Executive + weather coupling + air-data publisher; implements `Physics.IForceModel`. |
+| `AircraftFlightModel` | The executive (JSBSim `FGFDMExec` for one aircraft); implements `Physics.IForceModel`; applies the wind in `ComputeLoads`. |
+| `AtmosphereCoupling` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`. |
+| `AirDataPublisher` | Publishes `airdata.*`, `attitude.*`, `motion.*`, `position.*` after the step (`FGAuxiliary` outputs). |
 | `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`. |
 | `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS, `AirData`) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
 | `AirData` | Flight conditions at the CG (JSBSim `FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
