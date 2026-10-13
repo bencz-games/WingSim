@@ -5,12 +5,25 @@ namespace WingSim.Environment.Celestial;
 /// <summary>Linear RGB triple (radiance, transmittance…).</summary>
 public readonly record struct Rgb(double R, double G, double B)
 {
+    /// <summary>Channel-wise sum.</summary>
     public static Rgb operator +(Rgb a, Rgb b) => new(a.R + b.R, a.G + b.G, a.B + b.B);
+
+    /// <summary>Channel-wise difference.</summary>
     public static Rgb operator -(Rgb a, Rgb b) => new(a.R - b.R, a.G - b.G, a.B - b.B);
+
+    /// <summary>Channel-wise product (filtering by a transmittance).</summary>
     public static Rgb operator *(Rgb a, Rgb b) => new(a.R * b.R, a.G * b.G, a.B * b.B);
+
+    /// <summary>Scales every channel.</summary>
     public static Rgb operator *(Rgb a, double s) => new(a.R * s, a.G * s, a.B * s);
+
+    /// <summary>Channel-wise exponential (optical depth → transmittance with a negative argument).</summary>
     public static Rgb Exp(Rgb a) => new(Math.Exp(a.R), Math.Exp(a.G), Math.Exp(a.B));
+
+    /// <summary>Relative luminance Y of linear Rec. 709 primaries.</summary>
     public double Luminance => 0.2126 * R + 0.7152 * G + 0.0722 * B;
+
+    /// <summary>Largest channel.</summary>
     public double Max => Math.Max(R, Math.Max(G, B));
 }
 

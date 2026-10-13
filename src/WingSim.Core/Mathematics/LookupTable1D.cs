@@ -11,8 +11,10 @@ public sealed class LookupTable1D
     private readonly bool _uniform;
     private readonly double _invStep;
 
+    /// <summary>True: outside the breakpoints the end segments are extended; false: the end values are held.</summary>
     public bool ExtrapolateLinearly { get; }
 
+    /// <summary>Creates the table; breakpoints must be strictly increasing (at least two).</summary>
     public LookupTable1D(ReadOnlySpan<double> x, ReadOnlySpan<double> y, bool extrapolateLinearly = false)
     {
         if (x.Length != y.Length || x.Length < 2)
@@ -38,11 +40,19 @@ public sealed class LookupTable1D
         _invStep = 1.0 / step;
     }
 
+    /// <summary>First breakpoint.</summary>
     public double MinX => _x[0];
+
+    /// <summary>Last breakpoint.</summary>
     public double MaxX => _x[^1];
+
+    /// <summary>The breakpoints (independent variable).</summary>
     public ReadOnlySpan<double> Breakpoints => _x;
+
+    /// <summary>The tabulated values.</summary>
     public ReadOnlySpan<double> Values => _y;
 
+    /// <summary>Interpolated value at <paramref name="x"/>; allocation-free, O(1) on uniform tables, O(log n) otherwise.</summary>
     public double Evaluate(double x)
     {
         int last = _x.Length - 1;

@@ -33,6 +33,7 @@ public sealed class FFactorEstimator
     /// <summary>Tailwind component along the air track, m/s.</summary>
     public double Tailwind { get; private set; }
 
+    /// <summary>Clears the filters (new flight or teleport).</summary>
     public void Reset()
     {
         _hasPrevious = false;

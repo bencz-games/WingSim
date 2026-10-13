@@ -274,9 +274,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         double oat = air.Temperature - CelsiusOffset;
         if (double.IsNaN(_egt))
             _egt = IsLit ? oat + _def.EgtBase + _def.EgtPerN1 * _n1 : oat;
-        double tas = env.TrueAirspeed;
-        double mach = tas / air.SpeedOfSound;
-        double qbar = 0.5 * air.Density * tas * tas;
+        double mach = env.AirData.Mach;
+        double qbar = env.AirData.DynamicPressure;
 
         // Cockpit controls (absent controls mean "fuel on, switch OFF": an engine without a start panel).
         bool fuelOn = !_fuelControl.IsValid || _bus[_fuelControl] >= 0.5;

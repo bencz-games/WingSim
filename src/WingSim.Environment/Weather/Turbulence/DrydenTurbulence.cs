@@ -57,6 +57,9 @@ public sealed class DrydenTurbulence
     private double _track;
     private double _xu, _xv1, _xv2, _xw1, _xw2, _xp, _zq, _zr;
 
+    /// <summary>Creates the filters for one aircraft.</summary>
+    /// <param name="seed">Seed of the scenario's random stream.</param>
+    /// <param name="stream">Stream of this aircraft (entity id), so aircraft see independent turbulence.</param>
     public DrydenTurbulence(ulong seed = 0, ulong stream = 0)
     {
         Seed = seed;
@@ -74,12 +77,20 @@ public sealed class DrydenTurbulence
 
     /// <summary>Linear gusts in turbulence axes (along air track, right, down), m/s.</summary>
     public double Ug { get; private set; }
+
+    /// <summary>Lateral linear gust v_g, m/s.</summary>
     public double Vg { get; private set; }
+
+    /// <summary>Vertical linear gust w_g (down), m/s.</summary>
     public double Wg { get; private set; }
 
     /// <summary>Rotational gusts in turbulence axes, rad/s (ω_air = ω − ω_g).</summary>
     public double Pg { get; private set; }
+
+    /// <summary>Pitch-rate gust q_g, rad/s.</summary>
     public double Qg { get; private set; }
+
+    /// <summary>Yaw-rate gust r_g, rad/s.</summary>
     public double Rg { get; private set; }
 
     /// <summary>Linear gust velocity (air velocity) in NED, m/s.</summary>

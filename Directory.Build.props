@@ -25,6 +25,13 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 
+  <!-- Documentation is a hard rule (CLAUDE.md): in the projects listed here every public type and member needs an XML
+       comment, and with warnings as errors a missing one (CS1591) or a broken cref fails the build. Projects join the
+       list as their public API is documented (docs/research/09-architecture-review.md step A2). -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'WingSim.Core' Or '$(MSBuildProjectName)' == 'WingSim.Physics' Or '$(MSBuildProjectName)' == 'WingSim.Sdk' Or '$(MSBuildProjectName)' == 'WingSim.Scripting' Or '$(MSBuildProjectName)' == 'WingSim.Simulation' Or '$(MSBuildProjectName)' == 'WingSim.Environment'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
   <PropertyGroup>
     <!-- Generated scenery under data/world (git-ignored, gigabytes, rebuilt by tools/worldgen): read in place from
          the checkout through WingSim.Core.IO.DataPaths, never copied into bin/. -->

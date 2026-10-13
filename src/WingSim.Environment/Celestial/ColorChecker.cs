@@ -29,6 +29,7 @@ public readonly record struct ColorPatch(string Name, int R, int G, int B)
 /// </summary>
 public static class ColorChecker
 {
+    /// <summary>The 24 patches of the classic ColorChecker, row by row from dark skin to black.</summary>
     public static readonly ColorPatch[] Classic =
     [
         new("dark skin", 115, 82, 68),

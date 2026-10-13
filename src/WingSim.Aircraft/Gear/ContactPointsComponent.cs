@@ -1,5 +1,4 @@
 using WingSim.Aircraft.FlightModel;
-using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Core.Units;
 using WingSim.Physics.RigidBody;
@@ -99,8 +98,8 @@ public sealed class TouchdownDefinition
 /// held over the RK stages.
 /// </para>
 /// <para>
-/// With a <see cref="TouchdownDefinition"/> the component also reports touchdowns (variables
-/// <c>touchdown.*</c>, <c>landing.rollout_m</c>) and latches <c>damage.hard_landing</c> and
+/// With a <see cref="TouchdownDefinition"/> the component also owns a <see cref="TouchdownMonitor"/>, which reports
+/// touchdowns (variables <c>touchdown.*</c>, <c>landing.rollout_m</c>) and latches <c>damage.hard_landing</c> and
 /// <c>damage.severe_hard_landing</c>.
 /// </para>
 /// </summary>
@@ -112,12 +111,6 @@ public sealed class ContactPointsComponent : FlightComponent
     /// <summary>Low-speed contact damping, (F/F_n) per m/s, fading out by <see cref="StictionDampingSpeed"/>.</summary>
     private const double StictionDamping = 1.6;
     private const double StictionDampingSpeed = 0.5;
-
-    /// <summary>
-    /// Time all main gear must have been unloaded before a contact counts as a new touchdown, s (filters
-    /// momentary unloading on rough ground; a real bounce is a new touchdown).
-    /// </summary>
-    private const double AirborneBeforeTouchdown = 0.2;
 
     private readonly ContactPointsDefinition _def;
     private readonly Vec3d[] _points;
@@ -132,16 +125,8 @@ public sealed class ContactPointsComponent : FlightComponent
     private bool _crashed;
     private double _worstImpact;
 
-    // Touchdown monitor.
-    private readonly TouchdownDefinition? _td;
-    private readonly Vec3d _tdReference;
-    private VarHandle[] _mainWow = [];
-    private VarHandle _nz, _thrLat, _thrLon, _thrHeading, _thrSelected;
-    private VarHandle _outSinkMps, _outSinkFpm, _outTdNz, _outTdDistance, _outTdCross, _outTdGs, _outTdCount, _outTdLimit;
-    private VarHandle _outRollout, _outHard, _outSevere;
-    private double _airTime, _lastSink, _window, _peakNz, _rollout, _limitSink;
-    private bool _rolling, _hard, _severe;
-    private int _touchdowns;
+    /// <summary>Landing report, when the definition has a <c>touchdown</c> block.</summary>
+    private readonly TouchdownMonitor? _touchdown;
 
     public ContactPointsComponent(ContactPointsDefinition def) : base(def.Name)
     {
@@ -152,12 +137,14 @@ public sealed class ContactPointsComponent : FlightComponent
         _damaged = new bool[_points.Length];
         _slip = new Vec3d[_points.Length];
         _hadContact = new bool[_points.Length];
-        _td = def.Touchdown;
-        if (_td is not null && _td.ReferencePoint is { } rp)
-            _tdReference = Vec(rp);
+        if (def.Touchdown is { } td)
+            _touchdown = new TouchdownMonitor(td);
     }
 
     public bool Crashed => _crashed;
+
+    /// <summary>The <c>contact.points</c> definition (positions, stiffness, damage speeds).</summary>
+    public ContactPointsDefinition Definition => _def;
 
     public override void Repair()
     {
@@ -166,15 +153,11 @@ public sealed class ContactPointsComponent : FlightComponent
         Array.Clear(_slip);
         Array.Clear(_hadContact);
         _worstImpact = 0;
-        _crashed = _hard = _severe = false;
-        // Touchdown monitor: a placement is not a landing.
-        _airTime = _lastSink = _window = _peakNz = _rollout = _limitSink = 0;
-        _rolling = false;
+        _crashed = false;
         for (int i = 0; i < _outDamage.Length; i++)
             _bus[_outDamage[i]] = 0;
         _bus[_outCrash] = 0;
-        _bus[_outHard] = 0;
-        _bus[_outSevere] = 0;
+        _touchdown?.Repair();
     }
 
     public override void Bind(VariableBus bus)
@@ -186,25 +169,7 @@ public sealed class ContactPointsComponent : FlightComponent
         _outCrash = bus.Register("damage.crashed", "bool", 0, Name, "Airframe impact beyond survivable limits");
         _outImpact = bus.Register("damage.worst_impact_mps", "m/s", 0, Name);
 
-        if (_td is null)
-            return;
-        _mainWow = _td.MainGear.Select(g => bus.Register(g + ".wow", "bool")).ToArray();
-        _nz = bus.Register("motion.load_factor", "g", 1);
-        _thrLat = bus.Register("runway.threshold_lat_deg", "deg", 0, "", "Landing runway threshold (set by the host/UI)");
-        _thrLon = bus.Register("runway.threshold_lon_deg", "deg", 0, "", "Landing runway threshold");
-        _thrHeading = bus.Register("runway.heading_deg", "deg", 0, "", "Landing runway true heading");
-        _thrSelected = bus.Register("runway.selected", "bool", 0, "", "A landing runway is set: touchdown distances are reported");
-        _outSinkMps = bus.Register("touchdown.sink_rate_mps", "m/s", 0, Name, "CG sink rate at the last touchdown");
-        _outSinkFpm = bus.Register("touchdown.sink_rate_fpm", "ft/min", 0, Name);
-        _outTdNz = bus.Register("touchdown.nz", "g", 0, Name, "Peak CG load factor during the last touchdown");
-        _outTdDistance = bus.Register("touchdown.distance_m", "m", 0, Name, "Touchdown point beyond the runway threshold");
-        _outTdCross = bus.Register("touchdown.cross_track_m", "m", 0, Name, "Touchdown point right of the centre line");
-        _outTdGs = bus.Register("touchdown.groundspeed_kt", "kt", 0, Name);
-        _outTdCount = bus.Register("touchdown.count", "", 0, Name);
-        _outTdLimit = bus.Register("touchdown.limit_sink_rate_mps", "m/s", 0, Name, "25.473 limit sink rate at the touchdown mass");
-        _outRollout = bus.Register("landing.rollout_m", "m", 0, Name, "Ground distance from touchdown to stop");
-        _outHard = bus.Register("damage.hard_landing", "bool", 0, Name, "Sink rate above the 25.473 limit or high touchdown load factor");
-        _outSevere = bus.Register("damage.severe_hard_landing", "bool", 0, Name, "Sink rate above the 25.723 reserve (12 ft/s at MLW)");
+        _touchdown?.Bind(bus, Name);
     }
 
     public override void PreStep(StepContext env, in RigidBodyState state)
@@ -296,95 +261,6 @@ public sealed class ContactPointsComponent : FlightComponent
         _bus[_outCrash] = _crashed ? 1 : 0;
         _bus[_outImpact] = _worstImpact;
 
-        if (_td is not null)
-            MonitorTouchdown(_td, env, state);
-    }
-
-    private void MonitorTouchdown(TouchdownDefinition td, StepContext env, in RigidBodyState state)
-    {
-        double dt = env.Dt;
-        bool onGround = false;
-        for (int i = 0; i < _mainWow.Length; i++)
-            onGround |= _bus[_mainWow[i]] >= 0.5;
-
-        var vNed = env.NedToEcef.InverseRotate(state.VelocityEcef);
-        double sink = vNed.Z;
-        double groundSpeed = Math.Sqrt(vNed.X * vNed.X + vNed.Y * vNed.Y);
-        double nz = _bus[_nz];
-
-        if (onGround)
-        {
-            if (_airTime > AirborneBeforeTouchdown)
-            {
-                // New touchdown. The sink rate is that of the CG just before contact (the gear has already
-                // begun to slow it in the first contact step).
-                double sinkRate = Math.Max(_lastSink, sink);
-                double mass = env.Mass;
-                _limitSink = td.LimitSinkRate(mass);
-                _touchdowns++;
-                _window = td.LoadFactorWindow;
-                _peakNz = nz;
-                _rollout = 0;
-                _rolling = true;
-                if (sinkRate > _limitSink)
-                    _hard = true;
-                if (sinkRate > td.ReserveSinkRateFor(mass))
-                    _severe = true;
-                _bus[_outSinkMps] = sinkRate;
-                _bus[_outSinkFpm] = sinkRate * Units.MpsToFeetPerMinute;
-                _bus[_outTdGs] = groundSpeed * Units.MpsToKnots;
-                _bus[_outTdLimit] = _limitSink;
-                _bus[_outTdCount] = _touchdowns;
-                ReportTouchdownPoint(env, state);
-            }
-            _airTime = 0;
-        }
-        else
-        {
-            _airTime += dt;
-            if (_airTime > AirborneBeforeTouchdown)
-                _rolling = false; // lifted off again (bounce long enough, go-around or take-off)
-        }
-
-        if (_window > 0)
-        {
-            _window -= dt;
-            _peakNz = Math.Max(_peakNz, nz);
-            _bus[_outTdNz] = _peakNz;
-            if (td.HardLandingLoadFactor > 0 && _peakNz > td.HardLandingLoadFactor)
-                _hard = true;
-        }
-        if (_rolling)
-        {
-            _rollout += groundSpeed * dt;
-            if (groundSpeed < 0.5)
-                _rolling = false;
-            _bus[_outRollout] = _rollout;
-        }
-        _lastSink = sink;
-        _bus[_outHard] = _hard ? 1 : 0;
-        _bus[_outSevere] = _severe ? 1 : 0;
-    }
-
-    /// <summary>Along-track / cross-track position of the touchdown point relative to the selected runway threshold.</summary>
-    private void ReportTouchdownPoint(StepContext env, in RigidBodyState state)
-    {
-        if (_bus[_thrSelected] < 0.5)
-        {
-            _bus[_outTdDistance] = 0;
-            _bus[_outTdCross] = 0;
-            return;
-        }
-        var reference = _td!.ReferencePoint is null ? Vec3d.Zero : _tdReference - env.Cg;
-        var point = state.PointPositionEcef(reference);
-        double lat = _bus[_thrLat] * MathUtil.DegToRad, lon = _bus[_thrLon] * MathUtil.DegToRad;
-        var threshold = Wgs84.GeodeticToEcef(new GeodeticPosition(lat, lon, 0));
-        var d = point - threshold;
-        var east = new Vec3d(-Math.Sin(lon), Math.Cos(lon), 0);
-        var north = new Vec3d(-Math.Sin(lat) * Math.Cos(lon), -Math.Sin(lat) * Math.Sin(lon), Math.Cos(lat));
-        double e = Vec3d.Dot(d, east), nn = Vec3d.Dot(d, north);
-        double heading = _bus[_thrHeading] * MathUtil.DegToRad;
-        _bus[_outTdDistance] = nn * Math.Cos(heading) + e * Math.Sin(heading);
-        _bus[_outTdCross] = -nn * Math.Sin(heading) + e * Math.Cos(heading);
+        _touchdown?.Update(env, state);
     }
 }

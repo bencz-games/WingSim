@@ -12,7 +12,8 @@ Today the **loop itself** (accumulate frame time, step N times, freeze on crash/
 | Type | File | Role |
 |---|---|---|
 | `FixedStepClock` | `FixedStepClock.cs` | Real time → whole 1/240 s steps, interpolation `Alpha`, spiral-of-death cap. |
-| `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scripts → `AircraftFlightModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4) → `EndStep`. Also `PlaceOnGround` (slope-aware, quasi-static settle), `PlaceInAir` (trim with `TrimSolver`, then inverts the package control law so cockpit controls hold the trim), `SetColdAndDark`, `GearBase`. |
+| `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scripts → `AircraftFlightModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4) → `EndStep`. Also the placement API (`PlaceOnGround`, `PlaceInAir`, `SetColdAndDark`, `GearBase`, `CgForNoseGearAt`). |
+| `AircraftPlacement` (internal) | `AircraftPlacement.cs` | Initial conditions (JSBSim `FGInitialCondition` + the `FGTrim` driver): slope-aware ground placement with quasi-static settle; trimmed flight with `TrimSolver`, the package systems settled first and the control law inverted so the cockpit controls hold the trim. In this layer because it runs the package scripts. Gear geometry comes from the gear components. |
 | `AircraftInstance` | `AircraftInstance.cs` | Package runtime: registers package variables, lets components bind, compiles/loads scripts, validates animation and light variables, freezes the bus. |
 | `ExteriorLightSwitches`, `LightingPhase` | `ExteriorLightSwitches.cs` | Standard light-switch variable names and per-phase defaults. |
 | `WeatherDirector` | `Weather/WeatherDirector.cs` | Owns the session's `WeatherSystem`; scenario transitions in sim time; real-weather polling. |

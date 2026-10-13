@@ -47,14 +47,20 @@ public sealed record TurbulenceSettings
     /// <summary>Seed of the counter-based random stream (replays are bit-identical for the same seed).</summary>
     public ulong Seed { get; init; } = 0x5EED_0F_D2_7DE7UL;
 
+    /// <summary>Light turbulence: MIL-F-8785C high-altitude POE index 3 (10⁻²).</summary>
     public static TurbulenceSettings Light => new() { ProbabilityOfExceedanceIndex = 3 };
+
+    /// <summary>Moderate turbulence: POE index 4 (10⁻³).</summary>
     public static TurbulenceSettings Moderate => new() { ProbabilityOfExceedanceIndex = 4 };
+
+    /// <summary>Severe turbulence: POE index 6 (10⁻⁵).</summary>
     public static TurbulenceSettings Severe => new() { ProbabilityOfExceedanceIndex = 6 };
 }
 
 /// <summary>Dryden parameters at one point: intensities (m/s) and scale lengths (m) for u, v, w.</summary>
 public readonly record struct TurbulenceParameters(double SigmaU, double SigmaV, double SigmaW, double LengthU, double LengthV, double LengthW)
 {
+    /// <summary>No turbulence (all intensities zero): the filters can be skipped.</summary>
     public bool IsZero => SigmaU <= 0 && SigmaV <= 0 && SigmaW <= 0;
 }
 

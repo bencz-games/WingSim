@@ -16,6 +16,7 @@ public readonly record struct AtmosphereSample(
     /// <summary>Partial pressure of water vapour, Pa (0 = dry air).</summary>
     public double VaporPressure { get; init; }
 
+    /// <summary>σ = ρ/ρ₀ (ISA sea level): drives TAS/EAS and simple thrust lapse.</summary>
     public double DensityRatio => Density / StandardAtmosphere.SeaLevelDensity;
 
     /// <summary>Virtual temperature, K: the temperature dry air would need to have the same density.</summary>
@@ -37,12 +38,25 @@ public readonly record struct AtmosphereSample(
 /// </summary>
 public static class StandardAtmosphere
 {
+    /// <summary>T₀, K.</summary>
     public const double SeaLevelTemperature = 288.15;
+
+    /// <summary>p₀, Pa.</summary>
     public const double SeaLevelPressure = 101325.0;
+
+    /// <summary>ρ₀, kg/m³.</summary>
     public const double SeaLevelDensity = 1.225;
+
+    /// <summary>Specific gas constant of dry air R, J/(kg·K).</summary>
     public const double GasConstant = 287.05287;  // J/(kg·K), dry air
+
+    /// <summary>Ratio of specific heats γ of air.</summary>
     public const double Gamma = 1.4;
+
+    /// <summary>Standard gravity g₀ used by geopotential heights, m/s².</summary>
     public const double G0 = 9.80665;
+
+    /// <summary>Effective Earth radius r₀ of the US-1976 geopotential conversion, m.</summary>
     public const double EarthRadius = 6356766.0;  // m, used for geopotential conversion
 
     // Layer base geopotential heights (m), base temperatures (K), lapse rates (K/m), base pressures (Pa).
@@ -66,7 +80,10 @@ public static class StandardAtmosphere
         }
     }
 
+    /// <summary>Geometric height (m) → geopotential height (m'): h·r₀/(r₀ + h).</summary>
     public static double GeometricToGeopotential(double h) => EarthRadius * h / (EarthRadius + h);
+
+    /// <summary>Geopotential height → geometric height, m.</summary>
     public static double GeopotentialToGeometric(double hp) => EarthRadius * hp / (EarthRadius - hp);
 
     /// <summary>ISA temperature (K) at a geometric altitude.</summary>
@@ -97,9 +114,11 @@ public static class StandardAtmosphere
         return GeopotentialToGeometric(hp);
     }
 
+    /// <summary>Dry ISA sample at a geometric altitude above MSL, m.</summary>
     public static AtmosphereSample Sample(double geometricAltitude) =>
         FromTemperaturePressure(Temperature(geometricAltitude), Pressure(geometricAltitude));
 
+    /// <summary>Dry-air sample from temperature (K) and pressure (Pa): ideal gas, speed of sound, Sutherland viscosity.</summary>
     public static AtmosphereSample FromTemperaturePressure(double temperature, double pressure)
     {
         double density = pressure / (GasConstant * temperature);

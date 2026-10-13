@@ -19,13 +19,18 @@ public sealed class AircraftInstance : IDisposable
         _scripts = scripts;
     }
 
+    /// <summary>The package this runtime was built from.</summary>
     public AircraftPackage Package { get; }
+
+    /// <summary>The aircraft's variable bus (frozen).</summary>
     public VariableBus Variables { get; }
 
     /// <summary>
     /// Builds the runtime: registers package variables, compiles and loads scripts, validates that every
     /// variable used by animations exists, freezes the bus and starts the scripts.
     /// </summary>
+    /// <param name="package">The loaded package.</param>
+    /// <param name="log">Log sink for scripts, or null.</param>
     /// <param name="bindComponents">Registers engine-side producers (flight model components) before scripts load.</param>
     public static AircraftInstance Create(AircraftPackage package, Action<string>? log = null, Action<VariableBus>? bindComponents = null)
     {
@@ -61,5 +66,6 @@ public sealed class AircraftInstance : IDisposable
     /// <summary>Once per rendered frame (visual-only logic).</summary>
     public void Frame(double dt) => _scripts.Frame(dt);
 
+    /// <summary>Unloads the scripts.</summary>
     public void Dispose() => _scripts.Dispose();
 }

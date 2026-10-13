@@ -16,6 +16,7 @@ public sealed class Fft
     private readonly double[] _cos, _sin;
     private readonly double[] _columnRe, _columnIm;
 
+    /// <summary>Precomputes twiddles and the bit-reversal table for transforms of size <paramref name="n"/> (a power of two).</summary>
     public Fft(int n)
     {
         if (n < 2 || (n & (n - 1)) != 0)
@@ -36,10 +37,13 @@ public sealed class Fft
         _columnIm = new double[n];
     }
 
+    /// <summary>Transform length N.</summary>
     public int Size => _n;
 
+    /// <summary>In-place forward transform (e^{−2πi kn/N}) of N complex samples.</summary>
     public void Forward(Span<double> re, Span<double> im) => Transform(re, im, -1);
 
+    /// <summary>In-place inverse transform (e^{+2πi kn/N}, no 1/N factor) of N complex samples.</summary>
     public void Inverse(Span<double> re, Span<double> im) => Transform(re, im, +1);
 
     /// <summary>2-D inverse transform of an N × N row-major grid (rows, then columns).</summary>

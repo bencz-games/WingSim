@@ -298,7 +298,7 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
 
         // Cycle at this speed and TIT.
         double tas = env.TrueAirspeed;
-        double mach = tas / air.SpeedOfSound;
+        double mach = env.AirData.Mach;
         Cycle(rpmPct / 100, air, mach, tas, IsLit ? _tit : double.NaN, out double enginePower, out double fuel, out double jet, out double t3);
         if (!IsLit)
             _tit = t3;

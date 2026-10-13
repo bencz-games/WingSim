@@ -9,13 +9,22 @@ namespace WingSim.Core.Mathematics;
 /// </summary>
 public readonly struct Quatd
 {
+    /// <summary>Scalar part (cos θ/2 for a rotation by θ).</summary>
     public double W { get; }
+
+    /// <summary>Vector part, X (axis·sin θ/2).</summary>
     public double X { get; }
+
+    /// <summary>Vector part, Y.</summary>
     public double Y { get; }
+
+    /// <summary>Vector part, Z.</summary>
     public double Z { get; }
 
+    /// <summary>No rotation.</summary>
     public static readonly Quatd Identity = new(1, 0, 0, 0);
 
+    /// <summary>Creates a quaternion from its components (not normalised).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Quatd(double w, double x, double y, double z)
     {
@@ -25,10 +34,13 @@ public readonly struct Quatd
         Z = z;
     }
 
+    /// <summary>Vector part (X, Y, Z).</summary>
     public Vec3d Vector => new(X, Y, Z);
 
+    /// <summary>Euclidean norm (1 for a rotation).</summary>
     public double Norm => Math.Sqrt(W * W + X * X + Y * Y + Z * Z);
 
+    /// <summary>Hamilton product: <c>qBToC * qAToB = qAToC</c> (the right operand is applied first).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Quatd operator *(Quatd a, Quatd b) => new(
         a.W * b.W - a.X * b.X - a.Y * b.Y - a.Z * b.Z,
@@ -36,11 +48,16 @@ public readonly struct Quatd
         a.W * b.Y - a.X * b.Z + a.Y * b.W + a.Z * b.X,
         a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W);
 
+    /// <summary>Component-wise sum (used by integrators before renormalising).</summary>
     public static Quatd operator +(Quatd a, Quatd b) => new(a.W + b.W, a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+
+    /// <summary>Scales every component.</summary>
     public static Quatd operator *(Quatd a, double s) => new(a.W * s, a.X * s, a.Y * s, a.Z * s);
 
+    /// <summary>Conjugate: the inverse rotation of a unit quaternion (<c>qBToA</c> from <c>qAToB</c>).</summary>
     public Quatd Conjugate() => new(W, -X, -Y, -Z);
 
+    /// <summary>Unit-norm copy, or <see cref="Identity"/> when degenerate.</summary>
     public Quatd Normalized()
     {
         double n = Norm;
@@ -65,6 +82,7 @@ public readonly struct Quatd
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vec3d InverseRotate(Vec3d v) => Conjugate().Rotate(v);
 
+    /// <summary>Rotation by <paramref name="angle"/> (rad, right-handed) about a unit axis.</summary>
     public static Quatd FromAxisAngle(Vec3d unitAxis, double angle)
     {
         double half = 0.5 * angle;
@@ -164,5 +182,6 @@ public readonly struct Quatd
         return (a * wa + b * wb).Normalized();
     }
 
+    /// <inheritdoc />
     public override string ToString() => $"[{W:0.####}, ({X:0.####}, {Y:0.####}, {Z:0.####})]";
 }

@@ -10,7 +10,7 @@ JSBSim in `docs/research/10-jsbsim-parity.md`.
 
 | Project | Lines | Responsibility |
 |---|---|---|
-| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`), WGS-84 with J2 gravity, local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
+| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity, local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
 | `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
 | `src/WingSim.Environment` | ~8.9 k | The air: US-1976 atmosphere with humidity and soundings, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
@@ -37,27 +37,29 @@ Core, Physics, Environment, World, Aircraft, Simulation, Sdk ← Engine (+ MonoG
 
 Rules: nothing below Engine references MonoGame; Physics knows no aircraft; Aircraft does not reference World (the
 ground arrives through `Physics.IGroundProvider`); Engine uses only `Aircraft.Packages` and `Aircraft.Lighting`.
+`tests/WingSim.Tests/ArchitectureTests` fails on any reference outside this graph. XML docs are enforced (CS1591 as an
+error) in the projects listed in `Directory.Build.props`: today Core, Physics, Environment, Sdk, Scripting, Simulation.
 
 ## Where is…
 
 ### Flight physics (one 240 Hz step)
 
-The step order is `Simulation/AircraftEntity.Step` (`AircraftEntity.cs:49-58`):
+The step order is `Simulation/AircraftEntity.Step`:
 
 0. **Clock** (in the game today): `Game/WingSimGame.Update` → `FixedStepClock.Accumulate` → `AircraftEntity.Step(1/240)`
-   N times; frozen while paused, loading or after `damage.crashed` (`WingSimGame.cs:319-323`).
+   N times; frozen while paused, loading or after `damage.crashed`.
 1. **Systems (package scripts)** run first: `AircraftInstance.Simulate` → `ScriptHost` → `OnSimulate` of
    `data/aircraft/<id>/scripts/*.cs` (flight controls and surface rate limits, gear sequencing, autobrake, warnings).
    They see the outputs of the previous step.
-2. `Aircraft/FlightModel/AircraftFlightModel.BeginStep` (`:212-230`): `MassModel.SyncFromBus`; ground below the CG
-   (`IGroundProvider.Query`); NED frame; **atmosphere and wind** (`SampleWeather`, `:171-187` →
+2. `Aircraft/FlightModel/AircraftFlightModel.BeginStep` (the executive, JSBSim `FGFDMExec`): `MassModel.SyncFromBus`;
+   ground below the CG (`IGroundProvider.Query`); NED frame; **atmosphere and wind** (`AtmosphereCoupling.Sample` →
    `Environment/Weather/AircraftWindCoupling.Update`: mean wind + features + Dryden linear/rotational turbulence +
-   F-factor, held constant over the step); CG, mass, inverse inertia, TAS into `StepContext`; every component's
-   `PreStep`: engine spool/EEC/EGT/**thrust**, gear strut/tyre/brake forces (**computed once and held over the RK
-   stages**), control-surface device lags, downwash lag, stall separation state.
-3. `Physics/RigidBody/RigidBodyIntegrator.Step` (RK4) calls `AircraftFlightModel.ComputeLoads` 4 times
-   (`:232-244`): **the wind is removed from the CG velocity here** (`:234-235`) and the rotational gust from the body
-   rates (`:237`); every `FlightComponent.AddLoads` adds body-axis force/moment about the CG:
+   F-factor, held constant over the step); CG, mass, inverse inertia, TAS and `AirData` into `StepContext`; every
+   component's `PreStep`: engine spool/EEC/EGT/**thrust**, gear strut/tyre/brake forces (**computed once and held over
+   the RK stages**), control-surface device lags, downwash lag, stall separation state.
+3. `Physics/RigidBody/RigidBodyIntegrator.Step` (RK4) calls `AircraftFlightModel.ComputeLoads` 4 times: **the wind is
+   removed from the CG velocity here** and the rotational gust (`AtmosphereCoupling.GustRateBody`) from the body rates;
+   every `FlightComponent.AddLoads` adds body-axis force/moment about the CG:
    - aerodynamics: `Aircraft/Aerodynamics/AeroSurfaceComponent` (strips: local velocity incl. rotation, wind,
      downwash, body sidewash, slipstream; `AirfoilModel` polars; flaps/slats/spoilers; ground effect; Mach;
      Goman–Khrabrov stall), `AeroBodyComponent` (fuselage, nacelles);
@@ -65,25 +67,29 @@ The step order is `Simulation/AircraftEntity.Step` (`AircraftEntity.cs:49-58`):
      `PropellerComponent` (+ `ActuatorDiscWake` slipstream) — each applies its thrust at its own position along its
      own line, so asymmetric thrust yaws (and, through the aerodynamics, rolls) the aircraft by itself;
    - ground: `Aircraft/Gear/LandingGearComponent` (oleo with metering pin, `TyreModel`, `BrakeModel` + `AntiSkid`,
-     `SurfaceFriction` by RWYCC), `ContactPointsComponent` (airframe scrape/crash points, touchdown report);
+     `SurfaceFriction` by RWYCC), `ContactPointsComponent` (airframe scrape/crash points; its `TouchdownMonitor`
+     reports landings);
    - structure: `Aircraft/Structures/StructureBeamComponent` (flexible wing driven by the strip loads).
-   The EOM (`RigidBodyIntegrator.Evaluate`, `:55-75`): J2 gravity, Coriolis, centrifugal, `I ω̇ = M − ω × (Iω + h)`
-   with `h` = spinning fans/propellers (`IForceModel.InternalAngularMomentumBody`).
-4. `AircraftFlightModel.EndStep` (`:258-270`): fuel burn through `MassModel` feeds, component `PostStep` (bus
-   outputs), `Mass.Publish`, **air data** (`PublishAirData`, `:272-315`).
+   The EOM (`RigidBodyIntegrator.Evaluate`): J2 gravity, Coriolis, centrifugal, `I ω̇ = M − ω × (Iω + h)` with
+   `h` = spinning fans/propellers (`IForceModel.InternalAngularMomentumBody`).
+4. `AircraftFlightModel.EndStep`: fuel burn through `MassModel` feeds, component `PostStep` (bus outputs),
+   `Mass.Publish`, **air data** (`AirDataPublisher.Publish`), weather variables (`AtmosphereCoupling.Publish`).
 
-Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftEntity.PlaceInAir`
-(trim + inversion of the package control law so the cockpit controls hold it), `AircraftEntity.PlaceOnGround`
-(slope-aware placement, quasi-static settle), `Aircraft/Performance/` (take-off calculator, `performance.json`),
-`tests/WingSim.Tests/AeroProbe.cs` (numerical wind tunnel for stability derivatives; test-only today).
+Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftPlacement` behind
+`AircraftEntity.PlaceInAir` (trim + inversion of the package control law so the cockpit controls hold it) and
+`AircraftEntity.PlaceOnGround` (slope-aware placement, quasi-static settle), `Aircraft/Performance/` (take-off calculator, `performance.json`),
+`Aircraft/Analysis/AeroProbe` (numerical wind tunnel: frozen condition, aerodynamic coefficients and stability/control derivatives; `SimHarness.Probe()` in tests).
 
 ### Flight conditions (air data)
 
-Published after each step by `AircraftFlightModel.PublishAirData`: `airdata.*` (TAS, CAS as `ias_kt`, Mach, α, β,
-indicated and true altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed,
-load factor, p/q/r), `position.*`, `weather.*` (wind at the aircraft, F-factor, runway condition). Inside the step,
-components compute their own Mach/q̄ from `StepContext.TrueAirspeed` and `LoadContext.AirVelocityBody`. There is no
-single air-data object yet (doc 09 step B1).
+`Aircraft/FlightModel/AirData` (JSBSim `FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT from the air-relative
+velocity, with the formulas in `Environment/Atmosphere/AirDataRelations` (impact pressure, CAS ↔ Mach, EAS, TAT).
+Computed at the start of each step into `StepContext.AirData` (engines read Mach and q̄ from it) and after the step by
+`AirDataPublisher.Publish` (called by `AircraftFlightModel.EndStep`): `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
+altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
+nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
+`weather.*` (wind at the aircraft, F-factor, runway condition). The lifting surfaces compute their local flow per strip
+and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.
 
 ### Wind, weather and turbulence
 
@@ -91,7 +97,7 @@ single air-data object yet (doc 09 step B1).
 column, wind profile + `WindFeature`s such as gusts and microbursts, turbulence settings, clouds, medium, runway
 condition) → `WeatherSystem.Snapshot`, read by the physics at step boundaries and by the renderer every frame.
 `Simulation/Weather/WeatherDirector` runs transitions; `Simulation/Weather/AviationWeatherSource` fetches METAR/TAF.
-The aircraft's wind: `AircraftWindCoupling` (per aircraft, at the CG) → `AircraftFlightModel.ComputeLoads`.
+The aircraft's wind: `Aircraft/FlightModel/AtmosphereCoupling` (per aircraft, at the CG, through `AircraftWindCoupling`) → applied in `AircraftFlightModel.ComputeLoads`.
 
 ### Engines, throttles and asymmetric thrust
 
@@ -192,7 +198,7 @@ The lamps themselves are drawn as sprites with CIE 146 glare: `Lights/LightSprit
 ### Tests
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
-`PropulsionRig`, `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
+`PropulsionRig`; `SimHarness.Probe()` wraps the FDM's `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
 rendering maths.
 
 ### Airports (workstream W3)

@@ -14,7 +14,8 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 | `StandardAtmosphere`, `AtmosphereSample` | US-1976 to 86 km; one sample = T, p, ρ, a, humidity, density altitude, virtual temperature. |
 | `AtmosphereModel` | Mutable front end: QNH, ISA deviation or a sounding; `IndicatedAltitude`. |
 | `AtmosphereColumn` (`AtmosphereLevel`, `PressureAnchor`) | Arbitrary temperature/dew-point profile integrated hydrostatically, anchored at QNH. |
-| `Humidity`, `AirDataRelations` (both in `Humidity.cs`) | Vapour pressure, dew point, RH; total air temperature. |
+| `Humidity` | Vapour pressure, dew point, RH, virtual temperature. |
+| `AirDataRelations` | Total air temperature, impact pressure, CAS ↔ Mach, EAS: the one place for air-data formulas. |
 | `Moisture`, `Visibility`, `Contrails` | LCL cloud base, haze/fog visibility (Koschmieder, Allard RVR), Schmidt–Appleman contrails. |
 
 **Weather and wind** (`Weather/`)

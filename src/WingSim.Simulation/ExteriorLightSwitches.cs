@@ -28,15 +28,34 @@ public enum LightingPhase
 /// </summary>
 public static class ExteriorLightSwitches
 {
+    /// <summary>Position (navigation) lights switch.</summary>
     public const string Nav = "lights.nav";
+
+    /// <summary>Anti-collision strobes switch.</summary>
     public const string Strobe = "lights.strobe";
+
+    /// <summary>Red rotating beacon switch.</summary>
     public const string Beacon = "lights.beacon";
+
+    /// <summary>Left landing light switch.</summary>
     public const string LandingL = "lights.landing.L";
+
+    /// <summary>Right landing light switch.</summary>
     public const string LandingR = "lights.landing.R";
+
+    /// <summary>Left runway turn-off light switch.</summary>
     public const string TurnoffL = "lights.turnoff.L";
+
+    /// <summary>Right runway turn-off light switch.</summary>
     public const string TurnoffR = "lights.turnoff.R";
+
+    /// <summary>Taxi light switch.</summary>
     public const string Taxi = "lights.taxi";
+
+    /// <summary>Logo lights switch.</summary>
     public const string Logo = "lights.logo";
+
+    /// <summary>Wing (leading-edge inspection) lights switch.</summary>
     public const string Wing = "lights.wing";
 
     /// <summary>Every standard switch, in panel order.</summary>

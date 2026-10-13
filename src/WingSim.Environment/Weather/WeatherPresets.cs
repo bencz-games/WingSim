@@ -7,6 +7,12 @@ namespace WingSim.Environment.Weather;
 /// A named weather scenario from <c>data/weather/&lt;id&gt;.json</c>. The <see cref="Icon"/> is a symbolic name the
 /// UI maps to a glyph (unknown names fall back to a generic cloud), so presets stay plain data.
 /// </summary>
+/// <param name="Id">File name without extension.</param>
+/// <param name="Name">Display name.</param>
+/// <param name="Description">One-line description for the menu.</param>
+/// <param name="Icon">Symbolic icon name.</param>
+/// <param name="Order">Sort order in the menu.</param>
+/// <param name="Scenario">The weather.</param>
 /// <param name="RunwayRelativeWind">
 /// Wind directions are relative to the departure runway (0 = straight down the runway as a headwind, 90 = from
 /// the right), so a "crosswind" preset is a crosswind at any airport. Use <see cref="ScenarioFor"/>.

@@ -10,13 +10,15 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 ## One step, in this project
 
 1. `FlightModel/AircraftFlightModel.BeginStep`: `MassModel.SyncFromBus`; ground below the CG; NED frame;
-   `SampleWeather` (atmosphere + `Environment/Weather/AircraftWindCoupling`: mean wind, Dryden turbulence, gust rates);
+   `AtmosphereCoupling.Sample` (atmosphere + `Environment/Weather/AircraftWindCoupling`: mean wind, Dryden turbulence,
+   gust rates); `AirData` at the CG;
    each component's `PreStep` (engine spool/EEC/EGT/thrust, gear strut and tyre forces held over the step, surface
    lags, downwash lag, stall state).
 2. `AircraftFlightModel.ComputeLoads` × 4 RK stages: removes the wind from the CG velocity, subtracts the rotational
    gust from the body rates, and sums every component's `AddLoads` (body-axis force and moment about the CG).
 3. `AircraftFlightModel.EndStep`: fuel burn through the feed system, component `PostStep` (bus outputs),
-   `PublishAirData` (TAS, CAS, Mach, α, β, altitudes, attitude, rates, nz, TAT, wind at the aircraft, runway condition).
+   `AirDataPublisher.Publish` (TAS, CAS, EAS, Mach, α, β, α̇, β̇, altitudes, attitude, rates, nx/ny/nz, pilot-station
+   accelerations) and `AtmosphereCoupling.Publish` (TAT, wind at the aircraft, F-factor, runway condition).
 
 ## Main types
 
@@ -24,9 +26,12 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 
 | Type | Role |
 |---|---|
-| `AircraftFlightModel` | Executive + weather coupling + air-data publisher; implements `Physics.IForceModel`. |
+| `AircraftFlightModel` | The executive (JSBSim `FGFDMExec` for one aircraft); implements `Physics.IForceModel`; applies the wind in `ComputeLoads`. |
+| `AtmosphereCoupling` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`. |
+| `AirDataPublisher` | Publishes `airdata.*`, `attitude.*`, `motion.*`, `position.*` after the step (`FGAuxiliary` outputs). |
 | `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`. |
-| `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
+| `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS, `AirData`) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
+| `AirData` | Flight conditions at the CG (JSBSim `FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
 | `ComponentRegistry` | `"type"` → factory. Nine built-in types: `aero.surface`, `aero.body`, `propulsion.turbofan`, `propulsion.propeller`, `propulsion.turboshaft`, `propulsion.piston`, `gear.strut`, `contact.points`, `structure.beam`. |
 | `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `PointMassDefinition`, `TankDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`). |
 | `MassModel`, `TankFeedDefinition` | Mass, CG, inertia from empty mass + payload stations + tanks; fuel feed (pumps, crossfeed, suction, starvation). |
@@ -58,10 +63,16 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 | `TyreModel`, `TyreDefinition` | Combined-slip tyre with relaxation lengths, hydroplaning. |
 | `BrakeModel`, `AntiSkid` | Brake torque with heat sink and fuse plugs; anti-skid tracking the μ–slip peak. |
 | `SurfaceFriction`, `SurfaceGrip` | Friction by surface type and RWYCC (FAA AC 25-32, 14 CFR 25.109). |
-| `ContactPointsComponent` | Airframe scrape/crash points with bristle stiction, touchdown and hard-landing report, runway-threshold distances. |
+| `ContactPointsComponent` | Airframe scrape/crash points with bristle stiction; owns the `TouchdownMonitor`. |
+| `TouchdownMonitor` (internal) | Landing report: touchdown sink rate, peak nz, distance from the runway threshold, roll-out, 25.473/25.723 hard-landing flags. |
 
 **Structures** (`Structures/`): `StructureBeamComponent` (flexible wing driven by strip loads; bones for rendering),
-`BeamFiniteElementModel`, `BeamSide`, `ModalOscillator`, `DenseLinearAlgebra`, `StructureBeamDefinition`.
+`BeamFiniteElementModel`, `BeamSide`, `ModalOscillator`, `StructureBeamDefinition` (the eigen-solver is
+`Core/Mathematics/DenseLinearAlgebra`).
+
+**Analysis** (`Analysis/`): `AeroProbe` (numerical wind tunnel: freezes a condition and evaluates the aerodynamic
+components with lagged states settled; coefficients `AeroCoefficients` and stability/control derivatives — the
+inputs of a linearisation).
 
 **Not flight dynamics, but here today** (candidates for a `WingSim.Packages` project, doc 09 step C1):
 `Packages/AircraftPackage` (+ `PackageManifest`, `AnimationDocument`, cameras, cockpit, HUD, start conditions),

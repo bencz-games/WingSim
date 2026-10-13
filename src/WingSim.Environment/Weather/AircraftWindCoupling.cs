@@ -18,6 +18,8 @@ public sealed class AircraftWindCoupling
 {
     private const double TwentyFeet = 6.096;
 
+    /// <summary>Creates the coupling for one aircraft.</summary>
+    /// <param name="streamId">Random stream of the aircraft (entity id).</param>
     public AircraftWindCoupling(ulong streamId = 0)
     {
         Turbulence = new DrydenTurbulence(TurbulenceSettings.Off.Seed, streamId);
