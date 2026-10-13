@@ -7,6 +7,11 @@ using Microsoft.Xna.Framework.Graphics;
 //  2. Stress: thousands of frames, each with a fresh random blend state (and depth-stencil and rasterizer states),
 //     disposed while still current, so the runtime frees states that the device still points at and allocates new ones
 //     at the same addresses. Every frame's pixels are checked against the blend equation on the CPU.
+//  3. Viewport (change 8): a target filled one row at a time, each row drawn with a full-screen quad inside a viewport
+//     chosen after SetRenderTarget. The runtime reset the viewport to the full target at the lazily begun render pass, so
+//     the last row's colour covered the whole target.
+//  4. Uniform buffer (change 9): 80 000 draws with fresh constants before one Present, more than the frame's 32 MB
+//     uniform buffer holds; the last draw's colour must be in the target.
 // Exit code: the number of failed checks (0 = pass).
 using var game = new StateCacheRepro.ReproGame(args.Length > 0 ? int.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture) : 2000);
 game.Run();
@@ -20,6 +25,7 @@ namespace StateCacheRepro
         private readonly int _frames;
         private readonly Random _random = new(20261013);
         private RenderTarget2D? _target;
+        private RenderTarget2D? _other;
         private BasicEffect? _effect;
         private int _frame;
 
@@ -33,18 +39,26 @@ namespace StateCacheRepro
 
         protected override void LoadContent()
         {
-            _target = new RenderTarget2D(GraphicsDevice, Size, Size, false, SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
+            // PreserveContents: MonoGame clears a DiscardContents target whenever it is bound (the banded test rebinds it).
+            _target = new RenderTarget2D(GraphicsDevice, Size, Size, false, SurfaceFormat.Color, DepthFormat.Depth24Stencil8, 0, RenderTargetUsage.PreserveContents);
+            _other = new RenderTarget2D(GraphicsDevice, Size, Size, false, SurfaceFormat.Color, DepthFormat.None);
             _effect = new BasicEffect(GraphicsDevice) { VertexColorEnabled = true, World = Matrix.Identity, View = Matrix.Identity, Projection = Matrix.Identity };
         }
 
         protected override void Draw(GameTime gameTime)
         {
             if (_frame == 0)
+            {
                 CollisionTest();
+                ViewportTest();
+            }
             else if (_frame <= _frames)
                 StressStep();
             else
             {
+                // Last: the 80 000 user-primitive draws leave as many dynamic vertex buffers in the runtime's free list,
+                // which slows every later frame down.
+                UniformOverflowTest();
                 Console.WriteLine($"{_frames} stress frames, {Failures} failed checks");
                 Exit();
             }
@@ -74,6 +88,77 @@ namespace StateCacheRepro
             var src = new Color(128, 64, 32, 64);
             Check("collision: multiply", multiply, src, dst, Color.White);
             Check("collision: fade (same hash)", fade, src, dst, Color.White);
+        }
+
+        private void ViewportTest()
+        {
+            var device = GraphicsDevice;
+            var colours = new[] { Color.Red, Color.Lime, Color.Blue, Color.Yellow };
+            device.SetRenderTarget(_target);
+            device.Clear(Color.Black);
+            device.BlendState = BlendState.Opaque;
+            device.DepthStencilState = DepthStencilState.None;
+            device.RasterizerState = RasterizerState.CullNone;
+            for (int row = 0; row < Size; row++)
+            {
+                // As a banded map does, one band per frame: other targets in between, then bind it and choose the band.
+                device.SetRenderTarget(_other);
+                DrawQuad(Color.Gray, Color.White);
+                device.SetRenderTarget(_target);
+                device.Viewport = new Viewport(0, row, Size, 1);
+                DrawQuad(colours[row], Color.White);
+            }
+            device.SetRenderTarget(null);
+            var pixels = new Color[Size * Size];
+            _target!.GetData(pixels);
+            for (int row = 0; row < Size; row++)
+            {
+                if (pixels[row * Size + 1] != colours[row])
+                {
+                    Failures++;
+                    Console.WriteLine($"viewport: row {row} expected {colours[row]}, got {pixels[row * Size + 1]}");
+                }
+            }
+        }
+
+        private void UniformOverflowTest()
+        {
+            var device = GraphicsDevice;
+            device.SetRenderTarget(_target);
+            device.BlendState = BlendState.Opaque;
+            device.DepthStencilState = DepthStencilState.None;
+            device.RasterizerState = RasterizerState.CullNone;
+            const int draws = 80_000;
+            int last = 0;
+            for (int i = 0; i < draws; i++)
+            {
+                last = i % 251;
+                DrawQuad(Color.White, new Color(last, 255 - last, 128, 255));
+            }
+            device.SetRenderTarget(null);
+            var pixels = new Color[Size * Size];
+            _target!.GetData(pixels);
+            var expected = new Color(last, 255 - last, 128, 255);
+            var got = pixels[Size + 1];
+            if (Math.Abs(got.R - expected.R) > 1 || Math.Abs(got.G - expected.G) > 1 || Math.Abs(got.B - expected.B) > 1)
+            {
+                Failures++;
+                Console.WriteLine($"uniform buffer: {draws} draws in one frame, expected {expected}, got {got}");
+            }
+            _effect!.DiffuseColor = Vector3.One;
+        }
+
+        // A full-target quad in the vertex colour times the effect's diffuse colour (fresh constants when it changes).
+        private void DrawQuad(Color vertex, Color diffuse)
+        {
+            _effect!.DiffuseColor = diffuse.ToVector3();
+            var quad = new[]
+            {
+                new VertexPositionColor(new Vector3(-1, -1, 0), vertex), new VertexPositionColor(new Vector3(-1, 1, 0), vertex),
+                new VertexPositionColor(new Vector3(1, -1, 0), vertex), new VertexPositionColor(new Vector3(1, 1, 0), vertex),
+            };
+            _effect.CurrentTechnique.Passes[0].Apply();
+            GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleStrip, quad, 0, 2);
         }
 
         private void StressStep()
@@ -195,6 +280,7 @@ namespace StateCacheRepro
             if (disposing)
             {
                 _target?.Dispose();
+                _other?.Dispose();
                 _effect?.Dispose();
             }
             base.Dispose(disposing);

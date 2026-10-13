@@ -15,6 +15,8 @@
 #include "mg_effect.h"
 
 #include <unordered_map>
+#include <algorithm>
+#include <map>
 
 #define VULKAN_HPP_DISPATCH_LOADER_DYNAMIC 1
 #define VULKAN_HPP_NO_EXCEPTIONS
@@ -442,6 +444,9 @@ struct MGVK_DescriptorInfo
 {
 	FrameCounter frame;
 	VkDescriptorSet set;
+	// WingSim fork: what the set was written for (frame index, slot masks, texture and sampler ids per used slot), so a
+	// lookup compares the full key and a 32-bit hash collision cannot hand back a set with another draw's textures.
+	std::vector<uint64_t> key;
 };
 
 
@@ -480,7 +485,7 @@ struct MGG_Shader
 	VkDescriptorPool pool;
 
 	std::queue<MGVK_DescriptorInfo*> freeSets;
-	std::map<uint32_t, MGVK_DescriptorInfo*> usedSets;
+	std::multimap<uint32_t, MGVK_DescriptorInfo*> usedSets;   // WingSim fork: hash → sets, key compared in full
 };
 
 struct MGVK_BindingInfo
@@ -3664,7 +3669,12 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 
 	MGVK_DescriptorInfo* info;
 
-	// First generate a hash of the new state.
+	// First generate a hash of the new state, and the full key it stands for (WingSim fork).
+	uint64_t key[3 + 2 * MAX_TEXTURE_SLOTS];
+	int keyLength = 0;
+	key[keyLength++] = (uint64_t)device->frameIndex;
+	key[keyLength++] = shader->uniformSlots;
+	key[keyLength++] = shader->textureSlots;
 	uint32_t hash = MG_ComputeHash(shader->uniformSlots);
 	hash = MG_ComputeHash(shader->textureSlots, hash);
 	uint32_t dirty = shader->textureSlots;
@@ -3682,10 +3692,12 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 			tex->frame = currentFrame;
 			hash = MG_ComputeHash(tex->id, hash);
 		}
+		key[keyLength++] = tex ? (uint64_t)tex->id : 0;
 
 		auto sampler = device->samplers[(mgint)shader->stage][i];
 		if (sampler)
 			hash = MG_ComputeHash(sampler->id, hash);
+		key[keyLength++] = sampler ? (uint64_t)sampler->id : 0;
 
 		// Early out if there are no more used slots.
 		dirty &= ~mask;
@@ -3703,8 +3715,18 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 	// that we don't create twice as much descriptor due to this.
 	hash = MG_ComputeHash(device->frameIndex, hash);
 
-	// Do we have this same descriptor cached?
-	info = shader->usedSets[hash];
+	// Do we have this same descriptor cached? (WingSim fork: the hash only narrows the search; the key decides.)
+	info = nullptr;
+	auto range = shader->usedSets.equal_range(hash);
+	for (auto it = range.first; it != range.second; ++it)
+	{
+		auto& k = it->second->key;
+		if ((int)k.size() == keyLength && std::equal(k.begin(), k.end(), key))
+		{
+			info = it->second;
+			break;
+		}
+	}
 	if (!info)
 	{
 		// The descriptor wasn't cached... so we need to
@@ -3721,7 +3743,8 @@ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter curr
 		shader->freeSets.pop();
 
 		// Cache the new or recycled set for later use.
-		shader->usedSets[hash] = info;
+		info->key.assign(key, key + keyLength);
+		shader->usedSets.emplace(hash, info);
 
 		for (int i = 0; i < shader->bindings.size(); i++)
 		{
@@ -4133,6 +4156,24 @@ static int MGVK_GetIndexCount(MGPrimitiveType primitiveType, mgint primitiveCoun
 	}
 }
 
+// WingSim fork: every draw appends its constants to the frame's uniform buffer (32 MB), which only starts over at Present.
+// Rendering several frames' worth of draws before one Present (a capture that renders the scene repeatedly into an
+// off-screen target) ran past its end: the constants were not written and the dynamic offsets pointed beyond the buffer
+// (VUID-vkCmdBindDescriptorSets-pDescriptorSets-01979). When less than a draw's worth is left, the commands recorded so
+// far are submitted and waited for, and the buffer starts over; the next draw rebinds everything.
+static void MGVK_EnsureUniformSpace(MGG_GraphicsDevice* device, MGVK_Frame& frame)
+{
+	const mgint reserve = 1024 * 1024;
+	if (frame.uniforms == nullptr || (mgint)frame.uniformOffset + reserve <= frame.uniforms->dataSize)
+		return;
+
+	MGVK_FlushCommands(device, frame);
+	MGVK_BeginCommandBuffer(frame.commandBuffer);
+	frame.uniformOffset = 0;
+	device->renderTargetDirty = true;
+	device->pipelineStateDirty = true;
+}
+
 void MGG_GraphicsDevice_Draw(MGG_GraphicsDevice* device, MGPrimitiveType primitiveType, mgint vertexStart, mgint vertexCount)
 {
 	assert(device != nullptr);
@@ -4144,6 +4185,7 @@ void MGG_GraphicsDevice_Draw(MGG_GraphicsDevice* device, MGPrimitiveType primiti
 	auto& frame = device->frames[device->frameIndex];
 	assert(frame.is_recording);
 
+	MGVK_EnsureUniformSpace(device, frame);
 	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
 
 	auto topology = ToVkPrimitiveTopology(primitiveType);
@@ -4171,6 +4213,7 @@ void MGG_GraphicsDevice_DrawIndexed(MGG_GraphicsDevice* device, MGPrimitiveType 
 	auto& frame = device->frames[device->frameIndex];
 	assert(frame.is_recording);
 
+	MGVK_EnsureUniformSpace(device, frame);
 	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
 
 	auto topology = ToVkPrimitiveTopology(primitiveType);
@@ -4214,6 +4257,7 @@ void MGG_GraphicsDevice_DrawIndexedInstanced(
 	auto& frame = device->frames[device->frameIndex];
 	assert(frame.is_recording);
 
+	MGVK_EnsureUniformSpace(device, frame);
 	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
 
 	auto topology = ToVkPrimitiveTopology(primitiveType);

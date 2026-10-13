@@ -669,3 +669,19 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 
 - Nota para o dono: `native/mgruntime/upstream/08-viewport-after-set-render-targets.md`. O patch agora é regenerado por
   `native/mgruntime/regenpatch.sh`.
+
+### Runtime: buffer de constantes cheio e cache de descriptor sets (mudanças 9 e 10, 2026-10-13)
+
+- **Mudança 9, achada pela captura ColorChecker:** cada draw acrescenta suas constantes ao buffer de uniformes do
+  quadro (32 MB), que só recomeça no `Present`. A captura renderiza a cena 8 vezes por transformação de tela antes de
+  um `Present`. O buffer estourava, e em release as constantes não eram escritas (VUID
+  `vkCmdBindDescriptorSets-pDescriptorSets-01979`, 20 por execução). Toda medição saía preta: ΔE00 médio 47,6 contra
+  1,16 no GL. Agora, com menos de 1 MB livre, os comandos já gravados são submetidos e o buffer recomeça.
+  Resultado: ΔE00 1,19 (GL 1,16), as outras cinco transformações iguais ao GL em ±0,03, zero erros de validação.
+- **Mudança 10, achada lendo o mesmo caminho:** o cache de descriptor sets procurava só pelo hash FNV-1a de 32 bits
+  dos ids de textura e sampler, o mesmo defeito dos caches de estado (mudança 6). Uma colisão ligava as texturas de
+  outro draw. Cada set agora guarda a chave inteira, comparada na busca.
+- **Repro** (`native/mgruntime/repro/StateCacheRepro`): ganhou o alvo em faixas (mudança 8) e 80 000 draws antes de um
+  `Present` (mudança 9). O runtime anterior falha nos dois (as faixas saem todas da cor da última; cor errada depois do
+  estouro). Com o fork, 0 falhas em 1500 quadros.
+- Notas para o dono: `native/mgruntime/upstream/09-uniform-buffer-overflow.md` e `10-descriptor-set-cache.md`.
