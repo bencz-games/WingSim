@@ -44,7 +44,8 @@ public sealed class AirportWorld : IGroundProvider
             var p = airport!.ToPlan(geo.Latitude, geo.Longitude);
             var (e, n, u) = airport.Layout.Elevation.Normal(p);
             var normal = (airport.Layout.Frame.EnuToEcef * new Vec3d(e, n, u)).Normalized();
-            return new GroundSample((geo.Height - h) * u, h, normal, surface);
+            var condition = airport.Condition;
+            return new GroundSample((geo.Height - h) * u, h, normal, surface, condition.Rwycc, condition.ContaminantDepthMm * 0.001);
         }
         double height = TerrainHeight(geo.Latitude, geo.Longitude);
         // Slope of the flattened terrain (blend rings, the interim base surface) from two neighbours 1 m away.

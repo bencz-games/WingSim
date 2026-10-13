@@ -381,8 +381,8 @@ other workstream has open branches in the same projects, to avoid merge conflict
 | Step | Change | Effort | Risk | Approve? |
 |---|---|---|---|---|
 | A1 | Project READMEs and CODEMAP corrections (this round). | S | none | done |
-| A2 | `GenerateDocumentationFile=true` with CS1591 as error, project by project: Physics, Sdk, Core, Scripting, Simulation first; then Environment, Aircraft; Engine/World/Game last. Each project is one commit that adds the missing `///` summaries. | S each (L total) | Low | ☐ |
-| A3 | Architecture test: parse the `csproj` graph and assert the allowed edges (no MonoGame below Engine, Physics knows no aircraft, etc.). | S | Low | ☐ |
+| A2 | `GenerateDocumentationFile=true` with CS1591 as error, project by project: Physics, Sdk, Core, Scripting, Simulation first; then Environment, Aircraft; Engine/World/Game last. Each project is one commit that adds the missing `///` summaries. | S each (L total) | Low | done (2026-10-13) for Core, Physics, Sdk, Scripting, Simulation, Environment; FlightDynamics, Packages, World, Engine and Game still to do. |
+| A3 | Architecture test: parse the `csproj` graph and assert the allowed edges (no MonoGame below Engine, Physics knows no aircraft, etc.). | S | Low | done (2026-10-13): `ArchitectureTests`. |
 | A4 | `tests/WingSim.Benchmarks` (BenchmarkDotNet): one 737 step, strip loop, gear step, bus read/write. Baseline numbers into `docs/research/07` or a new perf note. Run on request only. | S | none | ☐ |
 | A5 | Split `tests/WingSim.Tests` into `.FlightDynamics` (no MonoGame), `.World`, `.Rendering`; keep a shared harness library. | M | Low | ☐ |
 
@@ -390,29 +390,29 @@ other workstream has open branches in the same projects, to avoid merge conflict
 
 | Step | Change | Effort | Risk | Approve? |
 |---|---|---|---|---|
-| B1 | `AirData` (FGAuxiliary): one struct computed in `BeginStep` and refreshed in `EndStep` (air velocity body, TAS, Mach, q̄, CAS, EAS, α, β, α̇, β̇, γ, TAT, geodetic position); components read it; `PublishAirData` writes it; `AirDataRelations.CalibratedAirspeed` replaces the two CAS copies; file `Humidity.cs` split so `AirDataRelations` has its own file. | M | Med (tiny numeric differences if components switch from CG TAS to the shared value: rerun the flight matrix) | ☐ |
-| B2 | Split `AircraftFlightModel` into `FlightDynamicsModel` (executive), `AtmosphereCoupling` (`SampleWeather`/`PublishWeather`) and `AirDataPublisher`. Remove the `Atmosphere`/`Wind` forwarders after migrating `AircraftEntity.Create` and the harnesses to `WeatherSystem`. | M | Low | ☐ |
+| B1 | `AirData` (FGAuxiliary): one struct computed in `BeginStep` and refreshed in `EndStep` (air velocity body, TAS, Mach, q̄, CAS, EAS, α, β, α̇, β̇, γ, TAT, geodetic position); components read it; `PublishAirData` writes it; `AirDataRelations.CalibratedAirspeed` replaces the two CAS copies; file `Humidity.cs` split so `AirDataRelations` has its own file. | M | Med (tiny numeric differences if components switch from CG TAS to the shared value: rerun the flight matrix) | done (2026-10-13): `AirData` in `StepContext`; EAS, α̇/β̇, γ, load factors and pilot-eye accelerations published; `AirDataTests`. |
+| B2 | Split `AircraftFlightModel` into `FlightDynamicsModel` (executive), `AtmosphereCoupling` (`SampleWeather`/`PublishWeather`) and `AirDataPublisher`. Remove the `Atmosphere`/`Wind` forwarders after migrating `AircraftEntity.Create` and the harnesses to `WeatherSystem`. | M | Low | done (2026-10-13): executive + `AtmosphereCoupling` + `AirDataPublisher`; forwarders removed. |
 | B3 | Move placement/settling/control inversion out of `AircraftEntity` into `Initialization/AircraftPlacement` next to `TrimSolver`; gear geometry from the gear components, not raw JSON. | M | Med | done (2026-10-13) as `Simulation/AircraftPlacement`, not in the FDM: placement runs the package scripts (systems settle, control-law inversion), which the FDM does not host. Gear geometry now comes from the gear components. |
-| B4 | Move `AeroProbe` from tests to `Analysis/` in the FDM; add a linearization entry point (state-space A, B at a trim point). | S | Low | ☐ |
+| B4 | Move `AeroProbe` from tests to `Analysis/` in the FDM; add a linearization entry point (state-space A, B at a trim point). | S | Low | done (2026-10-13) for the move (`Analysis/AeroProbe`); linearization not yet. |
 | B5 | Small moves: `DenseLinearAlgebra` → Core; colour science → `Environment/Light`; one `AviationColour`; delete `RigidBodyIntegrator.SpecificForceBody`. | S | Low | done in part (2026-10-13): the linear algebra moved and the dead method is gone. The colour-science move is deferred until the render workstream (RQ) is not editing the same files: a namespace change under its feet costs more than it saves. `AviationColor` (aircraft chromaticities and FAR 25.1397 checks) and `AviationColour` (an enum of airport light colours) turned out to be different things; only the spelling differs, so they stay. |
-| B6 | `TouchdownReporter` component (landing report, threshold distances, hard-landing flags) split from `ContactPointsComponent`; same bus names. | S | Low | ☐ |
+| B6 | `TouchdownReporter` component (landing report, threshold distances, hard-landing flags) split from `ContactPointsComponent`; same bus names. | S | Low | done (2026-10-13) as an internal `TouchdownMonitor` owned by `ContactPointsComponent` (same bus names). |
 
 ### Phase C — project restructure
 
 | Step | Change | Effort | Risk | Approve? |
 |---|---|---|---|---|
-| C1 | New `WingSim.Packages`: move `Aircraft/Packages` and `Aircraft/Lighting`; Engine drops its `Aircraft` reference; `ExteriorLightSwitches` → Sdk standard names. | M | Low | ☐ |
-| C2 | Rename `WingSim.Aircraft` → `WingSim.FlightDynamics` and reorganise folders to the JSBSim names (§4.1). Package scripts are unaffected (they reference only `Sdk` and `Core`). | M | Low (mechanical, but touches every consumer: do it in a quiet window) | ☐ |
+| C1 | New `WingSim.Packages`: move `Aircraft/Packages` and `Aircraft/Lighting`; Engine drops its `Aircraft` reference; `ExteriorLightSwitches` → Sdk standard names. | M | Low | done (2026-10-13). |
+| C2 | Rename `WingSim.Aircraft` → `WingSim.FlightDynamics` and reorganise folders to the JSBSim names (§4.1). Package scripts are unaffected (they reference only `Sdk` and `Core`). | M | Low (mechanical, but touches every consumer: do it in a quiet window) | done (2026-10-13). |
 | C3 | Standard variable catalogue (`Sdk/Variables/standard_variables.json` → source-generated constants + docs table); replace string literals in Engine/Game/Simulation. | M | Low | ☐ |
 
 ### Phase D — thin game, explicit session
 
 | Step | Change | Effort | Risk | Approve? |
 |---|---|---|---|---|
-| D1 | `Simulation/SimulationSession`: clock, entity stepping, crash/pause freeze, UTC, weather director, runway feed; `WingSimGame.Update` calls `session.Advance(dt)`. Harnesses use the same session. | M | Med (game behaviour; add a headless session test) | ☐ |
-| D2 | Runway/surface condition through `GroundSample` (per contact point, per step) instead of bus writes from `AirportSession`; gear stops merging two bus routes. | M | Med (touches `IGroundProvider` contract, World and gear; `B737GearTests`/`LandingDistanceTests` guard it) | ☐ |
-| D3 | Extract the `IFrameScene` implementation from `WingSimGame` into a `FlightScene` (aircraft model, companions, airport/terrain/city draws, light focus). | M | Med (render; check with screenshots) | ☐ |
-| D4 | Extract capture/benchmark/flicker/ghost checks and thumbnails into `CaptureController` / `ThumbnailService`. | M | Low | ☐ |
+| D1 | `Simulation/SimulationSession`: clock, entity stepping, crash/pause freeze, UTC, weather director, runway feed; `WingSimGame.Update` calls `session.Advance(dt)`. Harnesses use the same session. | M | Med (game behaviour; add a headless session test) | done (2026-10-13): `SimulationSession.Advance`/`StepOnce`; the runway feed went to D2; `SimulationSessionTests`. |
+| D2 | Runway/surface condition through `GroundSample` (per contact point, per step) instead of bus writes from `AirportSession`; gear stops merging two bus routes. | M | Med (touches `IGroundProvider` contract, World and gear; `B737GearTests`/`LandingDistanceTests` guard it) | done (2026-10-13): `GroundSample.Rwycc`/`ContaminantDepth` per wheel and step; the game no longer writes `runway.*`; `GroundConditionTests` shows the ground route equals the bus override bit for bit. |
+| D3 | Extract the `IFrameScene` implementation from `WingSimGame` into a `FlightScene` (aircraft model, companions, airport/terrain/city draws, light focus). | M | Med (render; check with screenshots) | done (2026-10-13): `WingSimGame.FlightScene` (nested, so it reads the game's current world and aircraft without widening their visibility); the game no longer implements `IFrameScene`. |
+| D4 | Extract capture/benchmark/flicker/ghost checks and thumbnails into `CaptureController` / `ThumbnailService`. | M | Low | done (2026-10-13): `WingSimGame.CaptureController` (nested, like `FlightScene`) with one output read-back for all checks and screenshots; `ThumbnailService` standalone (device, aircraft list, cache directory). |
 
 ### Phase E — performance (measured)
 
@@ -427,7 +427,7 @@ other workstream has open branches in the same projects, to avoid merge conflict
 
 | Step | Change | Effort | Risk | Approve? |
 |---|---|---|---|---|
-| F1 | `Sdk/Control`: `Actuator` (rate limit per direction, lag, hysteresis, deadband, bias, fail-zero/hardover/stuck), `Kinematic` (detents and transit times), `Filter` (lag, lead-lag, washout, 2nd order, integrator, Tustin/exact), `Pid` (anti-windup), `Switch`, `Gain`/`Schedule`, `Sensor` (lag, noise, quantisation, drift). Unit tests against analytic responses. | M | Low | ☐ |
+| F1 | `Sdk/Control`: `Actuator` (rate limit per direction, lag, hysteresis, deadband, bias, fail-zero/hardover/stuck), `Kinematic` (detents and transit times), `Filter` (lag, lead-lag, washout, 2nd order, integrator, Tustin/exact), `Pid` (anti-windup), `Switch`, `Gain`/`Schedule`, `Sensor` (lag, noise, quantisation, drift). Unit tests against analytic responses. | M | Low | done (2026-10-13): `Actuator`, `Kinematic`, `LagFilter`, `WashoutFilter`, `FirstOrderFilter`, `SecondOrderFilter`, `Integrator`, `Pid`, `Sensor`, `SurfaceDrive`; `ControlBlockTests`. `Switch` and `Gain`/`Schedule` are plain C# (`if`, `LookupTable1D`) and were not wrapped. |
 | F2 | Migrate the five `FlightControls.cs` scripts to the library (same behaviour; tests unchanged). | M | Med | ☐ |
 | F3 | JSON `systems` channels (data-only FCS), scripts only for logic that is not a block diagram. | L | Med | ☐ |
 

@@ -216,3 +216,74 @@ organização do código e o plano de migração, em `docs/research/09-architect
 | Casos de verificação da NASA (TM-2015-218675) para as equações de movimento | 🔴 | §3.2 |
 | Trim completo (lateral, motor inoperante), em curva; linearização | 🔴 | §3.14 |
 | Combustível: temperatura/densidade, transferência, reabastecimento; CG em %MAC | 🔴 | §3.7, §3.10 |
+
+## 9. Nuvens e noite: achados para a reescrita SM6/Vulkan (frente RQ, 2026-10-13)
+
+Trabalho pausado por decisão do dono (a migração para MonoGame Native/Vulkan reescreve estes shaders). Os achados abaixo
+alimentam a reescrita. Comandos de reprodução sob `flock /tmp/claude-1000/wingsim-gpu.lock`.
+
+### 9.1 Noite "oliva" (`--benchmark clear --time 21:00`, TAA)
+
+- **Causa 1, corrigida (commit WIP desta seção):** o fotômetro lia a imagem depois do resolve do TAA. O resolve mistura
+  as amostras no espaço comprimido de Karis (`c / (1 + L)`) e tira a energia das lentes das lâmpadas, que têm um ou
+  dois pixels. A leitura do nível aceso, à noite, segue esses pixels. Resultado: 2,3 EV mais escuro com TAA do que sem
+  (EV100 0,11 contra 2,38 com SMAA ou sem AA, na mesma cena), noite 5× clara demais. Agora o fotômetro lê o quadro com
+  jitter antes do resolve (`PostProcessor.CaptureMeterSource`), e TAA, SMAA e sem AA medem os mesmos 2,38–2,40.
+- **Causa 2, aberta:** com a exposição já igual, o caminho do TAA ainda sai cerca de 2× mais escuro, com o matiz
+  deslocado do laranja para o oliva:
+  - céu (sRGB 8 bits): 15/9/2 com TAA, 30/14/1 sem;
+  - avião: 16/18/5 com TAA, 54/61/26 sem.
+
+  Não é o histórico (`BlendParams.w = 0` dá o mesmo), não é o CAS (nitidez 0 dá o mesmo) e não é o bloom (o bloom tirado
+  do quadro bruto só clareia o avião). Fica a reconstrução do quadro corrente no resolve (`PostTemporal.fx`, filtro
+  gaussiano em espaço comprimido) ou algo a montante que dependa do jitter. Próximo passo na reescrita: comparar, com
+  jitter, o HDR antes e depois do resolve num pixel de céu uniforme.
+- **Causa 3, aberta:** as lentes das lâmpadas somem no TAA pelo mesmo motivo da causa 1: um subpixel muito claro, que
+  a mistura em espaço comprimido e o recorte pela vizinhança apagam. Sobram só os sprites de brilho, que viram "discos
+  borrados verdes e vermelhos". Opções:
+  - desenhar as lentes depois do TAA, sem jitter (como os sprites);
+  - ou marcar os pixels emissivos e misturá-los em espaço linear.
+- Referência para a regressão de noite: SMAA ou sem AA dão céu quase preto com o brilho laranja de São Paulo no
+  horizonte, grama preta e luzes nítidas (`night.sh` com `WHERE="--benchmark clear" TIME=21:00 AA=smaa`).
+
+### 9.2 Nuvens rápidas demais: corrigido (5b39b05)
+
+O tempo de deriva era somado duas vezes por quadro: no jogo e no `CloudRenderer.Render(in VolumetricFrameInputs)`. As
+camadas andavam ao dobro do vento.
+
+### 9.3 Degraus, "pratos empilhados" e bordas escuras nas nuvens
+
+- **Ecos das capturas do dono** (cópias deslocadas com pontilhado; imagens 87, 88 e 90): não reproduzidos em captura,
+  nem com câmera girando (`--orbit-rate`) ou tremendo (`--orbit-shake`), com TAA ou SMAA e no vento do gusty-crosswind.
+  Hipótese principal: a posição do campo é `câmera − vento × tempo`. Se o vento de uma camada muda (transição de clima,
+  por exemplo depois de editar o tempo em voo), o campo inteiro salta Δvento × tempo a cada reconstrução das camadas, e
+  com 300 s de voo isso dá dezenas de metros por reconstrução. A reprojeção (`WindDelta`) só conhece o vento atual, e a
+  mesma conta existe na CPU (`CloudLayers.LocalCoverage`). Correção proposta: integrar a deriva por quadro
+  (`offset += vento × dt`) num estado compartilhado entre física e render, e reprojetar com a deriva real do quadro.
+- **Pisos de variância da reconstrução e do TAA** (5daef6b, cdf82a6): seguram o histórico quando a reprojeção erra
+  (nuvem se movendo; pixel de nuvem tratado como mundo estático no TAA). Na reescrita:
+  - os pixels de nuvem devem ter vetor de movimento próprio (vento + câmera) e o box estrito;
+  - o piso só deve valer onde a reprojeção é exata.
+- **Traços escuros na faixa distante e bordas escuras.** Repro: `cloudrep.sh` com `SCENE=ground Q=ultra SIZE=1920x1048
+  WX="--weather gusty-crosswind" EXTRA="--aa smaa"`, linhas 280–360. São as **bases planas e escuras das nuvens vistas
+  quase de lado**:
+  - existem num quadro isolado, sem histórico;
+  - com o march em resolução cheia viram linhas de 1 px no contorno inferior das nuvens;
+  - um modo de depuração mostra que ali a radiância da nuvem por unidade de opacidade fica abaixo da do céu.
+
+  Não vêm do upsample, do TAA nem da passada da atmosfera (desligá-la não muda nada). Reprojetar pela profundidade de
+  nuvem mais próxima também não muda. Em 1/4 de resolução viram traços em degrau. Na reescrita:
+  - resolução do march suficiente, ou filtragem da base;
+  - uma iluminação da base mais fiel (luz do chão e do céu; hoje o ambiente na base é
+    `SkyAmbient·0,3 + GroundAmbient·0,6`);
+  - perspectiva aérea forte o bastante na distância.
+- **Aparência.** A auditoria contra a receita Nubis (densidade em três níveis, erosão por detalhe, gradiente de altura
+  por gênero, marcha de luz em cone, HG de dois lóbulos, pó, oitavas) não foi feita; fica para a reescrita. Já existem:
+  oitavas (`OctaveParams`), pó só longe do sol (`LightParams.y` = 0,35), integração de Hillaire, perspectiva aérea na
+  profundidade média e reprojeção com o vento. Faltam medidas contra fotos de referência.
+
+### 9.4 Ferramentas para capturas temporais
+
+- `--orbit-rate DEG/s` e `--orbit-shake DEG`: câmera orbital girando e tremendo em tempo de simulação, reproduzível.
+- `--check-flicker ppm`.
+- Scripts de bancada (scratchpad do RQ): `cloudrep.sh`, `night.sh`, `stairs.py` e `nightvals.py`.

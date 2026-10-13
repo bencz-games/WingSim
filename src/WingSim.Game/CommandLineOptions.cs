@@ -105,6 +105,12 @@ public sealed class CommandLineOptions
     public float? OrbitRate { get; private set; }
 
     /// <summary>
+    /// <c>--orbit-shake DEG</c>: shakes the orbit camera in yaw and pitch by about this amplitude (two incommensurate
+    /// sines near 7 and 12 Hz, sim time): the view jitter of severe turbulence, reproducibly, for the temporal checks.
+    /// </summary>
+    public float? OrbitShake { get; private set; }
+
+    /// <summary>
     /// <c>--fov DEG</c>: vertical field of view of the external cameras, degrees (default 55). A narrow field from far
     /// away with <c>--orbit 0,89.9,D</c> gives a near-orthographic plan view with a known scale, for measuring sizes.
     /// </summary>
@@ -393,6 +399,7 @@ public sealed class CommandLineOptions
                     }
                     break;
                 case "--orbit-rate": o.OrbitRate = float.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--orbit-shake": o.OrbitShake = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--orbit":
                     var parts = Next().Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     o.Orbit = (parts[0], parts[1], parts[2]);

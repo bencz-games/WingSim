@@ -414,7 +414,7 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 | # | Gap | Priority | Test that closes it |
 |---|---|---|---|
 | 1 | Throttles move together; no per-engine input, start levers or failures in the game | P0 | per-lever binding test + headless input run |
-| 2 | No control-block library (actuator/filter/PID/switch/sensor); FCS is script code per package | P0 | analytic block tests; JSON FCS reproduces script traces |
+| 2 | ~~No control-block library~~: `Sdk/Control` added 2026-10-13 (`ControlBlockTests`); still open: the scripts use it (F2) and a data-defined FCS (F3) | P0 → partly done | JSON FCS reproduces script traces |
 | 3 | No hydraulic system; actuator rates independent of hydraulic state | P1 | loss of system A: FCOM rates and roll performance |
 | 4 | No autopilot/autothrottle | P1 | MCP holds within ±20 ft / ±1° / ±2 kt |
 | 5 | No failure injection (engine cut/fire/seize, actuator jam, hydraulic loss) | P1 | scenario failures with FCOM-based outcomes |

@@ -38,6 +38,7 @@ public sealed class PostProcessor : IDisposable
     private readonly EffectParameter? _finScene, _finBloom, _finExposure, _finLdr, _finWbR, _finWbG, _finWbB, _finPreExposure, _finBloomStrength, _finBloomNorm, _finBias, _finTonemapper, _finLook, _finDebug, _finScreen, _finFrame, _finSharpness;
     private readonly Smaa _smaa;
     private readonly RenderTarget2D[] _bloomChain = new RenderTarget2D[BloomLevels];
+    private readonly RenderTarget2D?[] _meterChain = new RenderTarget2D?[MeterLevel + 1]; // CaptureMeterSource
     private readonly RenderTarget2D[] _meter = new RenderTarget2D[4];   // 64×32, 16×8, 4×2, 1×1
     private readonly RenderTarget2D[] _adapted = new RenderTarget2D[2];
     private RenderTarget2D? _ldr;
@@ -129,7 +130,39 @@ public sealed class PostProcessor : IDisposable
         _frame = 0;
     }
 
-    private bool _bloomCaptured;
+    private bool _bloomCaptured, _meterCaptured;
+
+    /// <summary>
+    /// Takes the exposure meter's input from <paramref name="rawScene"/>, the jittered frame before the TAA resolve,
+    /// down to the meter's 1/8 resolution (same filters as the bloom chain). The resolve keeps a lamp lens a few
+    /// pixels across at a fraction of its luminance (the history clip cuts what one jittered frame shows at full
+    /// brightness), and at night the meter's lit-level reading follows those few pixels: with TAA it read 2.3 EV
+    /// darker than the same frame without, exposed the night 5× too bright and washed it olive (the skyglow and the
+    /// lamp-lit haze lifted to mid-grey). The raw frame carries the lamps' full energy whatever the anti-aliasing.
+    /// <paramref name="outputWidth"/> × <paramref name="outputHeight"/> is the post chain's size.
+    /// </summary>
+    public void CaptureMeterSource(Texture2D rawScene, int outputWidth, int outputHeight)
+    {
+        ArgumentNullException.ThrowIfNull(rawScene);
+        EnsureSize(outputWidth, outputHeight);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+        Texture2D source = rawScene;
+        for (int i = 0; i <= MeterLevel; i++)
+        {
+            var target = _meterChain[i]!;
+            _device.SetRenderTarget(target);
+            _bloom.CurrentTechnique = i == 0 ? _downKaris : _down;
+            _bloomSource?.SetValue(source);
+            _bloomTexel?.SetValue(new Vector2(1f / source.Width, 1f / source.Height));
+            _triangle.Draw(_bloom);
+            source = target;
+        }
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = RasterizerState.CullCounterClockwise;
+        _meterCaptured = true;
+    }
 
     /// <summary>
     /// Takes the bloom chain's first level (and with it the exposure meter's input) from
@@ -219,7 +252,7 @@ public sealed class PostProcessor : IDisposable
         for (int pass = 0; pass < meterPasses; pass++)
         {
             _expPrevious?.SetValue(_adapted[_adaptIndex]);
-            source = _bloomChain[MeterLevel];
+            source = _meterCaptured ? _meterChain[MeterLevel]! : _bloomChain[MeterLevel];
             for (int i = 0; i < _meter.Length; i++)
             {
                 var target = _meter[i];
@@ -241,6 +274,7 @@ public sealed class PostProcessor : IDisposable
             _adaptIndex = next;
         }
         _snap = false;
+        _meterCaptured = false;
 
         // 3. Bloom upsample: each level blended into the next larger one (convex combination).
         _device.BlendState = BlendState.NonPremultiplied;
@@ -342,6 +376,11 @@ public sealed class PostProcessor : IDisposable
             h = Math.Max(1, h / 2);
             _bloomChain[i]?.Dispose();
             _bloomChain[i] = new RenderTarget2D(_device, w, h, false, SurfaceFormat.HalfVector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+            if (i <= MeterLevel)
+            {
+                _meterChain[i]?.Dispose();
+                _meterChain[i] = new RenderTarget2D(_device, w, h, false, SurfaceFormat.HalfVector4, DepthFormat.None);
+            }
         }
         _snap = true;
     }
@@ -351,6 +390,8 @@ public sealed class PostProcessor : IDisposable
         _smaa.Dispose();
         _ldr?.Dispose();
         foreach (var t in _bloomChain)
+            t?.Dispose();
+        foreach (var t in _meterChain)
             t?.Dispose();
         foreach (var t in _meter)
             t.Dispose();
