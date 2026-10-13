@@ -54,6 +54,8 @@ public sealed class ModelRenderer : IDisposable
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
+    private readonly EffectParameter? _iblMap, _iblParams;
+    private Lighting.LightingState? _lighting;
     private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned;
     private readonly EffectTechnique _casterStatic, _casterSkinned, _prepassFlat, _prepassStatic, _prepassSkinned;
     private readonly EffectTechnique _motionStatic, _motionSkinned;
@@ -77,7 +79,9 @@ public sealed class ModelRenderer : IDisposable
     {
         _device = device;
         _effect = modelEffect;
-        _uniforms = new SceneUniforms(modelEffect, localEnvironment: true); // the aircraft reflects the lights around it
+        _uniforms = new SceneUniforms(modelEffect);
+        _iblMap = modelEffect.Parameters["IblSpecularMap"];
+        _iblParams = modelEffect.Parameters["IblParams"];
         _flat = modelEffect.Techniques["Flat"];
         _static = modelEffect.Techniques["Static"];
         _skinned = modelEffect.Techniques["Skinned"];
@@ -150,7 +154,21 @@ public sealed class ModelRenderer : IDisposable
     {
         _viewProj?.SetValue(ctx.ViewProjection);
         _uniforms.Apply(ctx);
+        _lighting = ctx.Lighting;
         _material = null; // other effects may have rebound textures and samplers since the last frame
+    }
+
+    /// <summary>
+    /// The aircraft (a <see cref="ModelInstance"/>, whose bounding sphere the IBL probe is centred on) reflects the
+    /// specular atlas with the night's local light layer (<see cref="Lighting.LightingState.IblSpecularLocal"/>); buildings and
+    /// furniture keep the sky-only atlas, for the probe is not where they are.
+    /// </summary>
+    private void UseLocalEnvironment(bool local)
+    {
+        if (_lighting is not { IblSpecularLocal: { } localAtlas } state)
+            return;
+        _iblMap?.SetValue(local ? localAtlas : state.IblSpecular);
+        _iblParams?.SetValue(local ? state.IblParamsLocal : state.IblParams);
     }
 
     /// <summary>Opaque and alpha-tested primitives of <paramref name="instance"/> (model → camera-relative render space).</summary>
@@ -158,7 +176,9 @@ public sealed class ModelRenderer : IDisposable
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
+        UseLocalEnvironment(true);
         DrawList(instance, instance.Data.OpaqueDraws, modelToRender, transparent: false);
+        UseLocalEnvironment(false);
     }
 
     /// <summary>Glass and other blended primitives, premultiplied, depth-tested without writes.</summary>
@@ -166,7 +186,9 @@ public sealed class ModelRenderer : IDisposable
     {
         _device.BlendState = GlassBlend;
         _device.DepthStencilState = DepthStencilState.DepthRead;
+        UseLocalEnvironment(true);
         DrawList(instance, instance.Data.TransparentDraws, modelToRender, transparent: true);
+        UseLocalEnvironment(false);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
     }

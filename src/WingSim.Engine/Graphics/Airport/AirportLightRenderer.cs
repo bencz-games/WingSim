@@ -65,7 +65,7 @@ public sealed class AirportLightRenderer
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectParameter? _viewProj, _planToRenderX, _planToRenderY, _planToRenderZ, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
-    private readonly EffectParameter? _envProbe, _envMapSize, _mirror, _glareScale, _glareCore, _glareDisplay;
+    private readonly EffectParameter? _envProbe, _envMapSize, _envNear, _mirror, _glareScale, _glareCore, _glareDisplay;
     private readonly EffectTechnique _sprites, _environment, _mirrorTechnique;
 
     public AirportLightRenderer(GraphicsDevice device, Effect lightsEffect)
@@ -86,6 +86,7 @@ public sealed class AirportLightRenderer
         _depth = p["SceneDepthTexture"];
         _envProbe = p["EnvProbe"];
         _envMapSize = p["EnvMapSize"];
+        _envNear = p["EnvNearRadius"];
         _sprites = lightsEffect.Techniques["Lights"];
         _environment = lightsEffect.Techniques["Environment"];
         _mirrorTechnique = lightsEffect.Techniques["Mirror"];
@@ -156,10 +157,10 @@ public sealed class AirportLightRenderer
 
     /// <summary>
     /// Splats the lights of <paramref name="airports"/> into the bound octahedral environment map (additive) as seen from
-    /// <paramref name="probe"/> (camera-relative): each light's illuminance there over the solid angle of a texel, so
+    /// <paramref name="probe"/> (camera-relative), except those within <paramref name="nearRadius"/> (local lights): each light's illuminance there over the solid angle of a texel, so
     /// the IBL prefilter turns them into reflections on the aircraft (EnvironmentLighting). Keeps target and viewport.
     /// </summary>
-    public void DrawEnvironment(RenderContext ctx, Vector3 probe, int mapSize, float brightness, IReadOnlyList<AirportGpu> airports)
+    public void DrawEnvironment(RenderContext ctx, Vector3 probe, int mapSize, float brightness, IReadOnlyList<AirportGpu> airports, float nearRadius)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(airports);
@@ -171,6 +172,7 @@ public sealed class AirportLightRenderer
         _brightness?.SetValue(brightness);
         _envProbe?.SetValue(probe);
         _envMapSize?.SetValue((float)mapSize);
+        _envNear?.SetValue(nearRadius);
         _device.BlendState = BlendState.Additive;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
