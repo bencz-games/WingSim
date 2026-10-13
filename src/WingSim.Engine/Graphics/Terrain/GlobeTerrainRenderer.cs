@@ -66,6 +66,26 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly EffectTechnique? _layered;
     private readonly EffectTechnique? _layeredDebug;
     private readonly EffectTechnique? _layeredNight;
+    private readonly EffectTechnique? _layeredFar;
+    private readonly EffectTechnique? _layeredMid;
+    private readonly EffectTechnique? _layeredUnlit;
+
+    /// <summary>
+    /// Nodes wholly beyond this distance (m) draw with the mid variant by day: the distant lighting model and the
+    /// 40 m photo detail, without the 3.2 m detail and magnified-imagery tint (zero beyond ~450 m) or the full
+    /// lighting (the distant model already beyond 1.5 × the full-shading distance: 900 m of view depth, which is
+    /// at most 1150 m of distance within the frustum's corners).
+    /// </summary>
+    public double MidShadingDistance { get; set; } = 1_150;
+
+    /// <summary>
+    /// Nodes wholly beyond this distance (m) draw with the far variant of the layered shader by day: imagery, class
+    /// material, water and the distant lighting model. Every near term (3.2 m and 40 m photo detail, mown grass,
+    /// magnified-imagery tint) is zero beyond ~3.5 km and the full lighting gives way to the distant model beyond
+    /// 1.5 × the full-shading distance, so the image does not change; the shorter shader runs with more pixels in
+    /// flight (its registers, not its branches, set the cost: a branch daylight never takes still costs).
+    /// </summary>
+    public double FarShadingDistance { get; set; } = 4_000;
     private readonly Vector4[] _paletteData = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
     private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCameraX, _tileToCameraY, _tileToCameraZ, _morphRange, _patternOrigin, _patternExtent,
@@ -128,6 +148,9 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _layered = terrainEffect.Techniques["GlobeTerrainLayered"];
         _layeredDebug = terrainEffect.Techniques["GlobeTerrainLayeredDebug"]; // the same shader with the layer debug views
         _layeredNight = terrainEffect.Techniques["GlobeTerrainLayeredNight"]; // with the street lights (the day shader has none)
+        _layeredFar = terrainEffect.Techniques["GlobeTerrainLayeredFar"];     // far nodes by day
+        _layeredMid = terrainEffect.Techniques["GlobeTerrainLayeredMid"];     // mid-distance nodes by day
+        _layeredUnlit = terrainEffect.Techniques["GlobeTerrainLayeredUnlit"]; // near nodes out of every lamp's reach
         var p = terrainEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
@@ -396,26 +419,39 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _device.Indices = _indices;
         _effect.CurrentTechnique = technique;
         var basePass = technique.Passes[0];
-        var layeredPass = (Layers is TerrainLayerTextures { DebugView: > 0 } ? _layeredDebug
-                           : Layers is TerrainLayerTextures { StreetLightsOn: true } ? _layeredNight ?? _layered
-                           : _layered)?.Passes[0];
+        bool debugView = Layers is TerrainLayerTextures { DebugView: > 0 };
+        bool night = Layers is TerrainLayerTextures { StreetLightsOn: true };
+        var layeredPass = (debugView ? _layeredDebug : night ? _layeredNight ?? _layered : _layered)?.Passes[0];
+        var layeredFarPass = !debugView && !night ? _layeredFar?.Passes[0] : null;
+        var layeredMidPass = !debugView && !night ? _layeredMid?.Passes[0] : null;
+        var layeredUnlitPass = !debugView && !night ? _layeredUnlit?.Passes[0] : null;
+        bool variants = layeredFarPass is not null && layeredMidPass is not null && layeredUnlitPass is not null;
         LayeredTiles = 0;
         int calls = 0, triangles = 0;
         int lights = technique == _shaded ? PrepareLightReach(ctx) : 0;
         Span<bool> lit = stackalloc bool[TerrainPatchLayout.NodeCount];
+        // Shader variant per node by day: 0 the full layered shader (in a lamp's reach), 1 the same without the light
+        // loop, 2 mid, 3 far (DistanceClass).
+        Span<byte> far = stackalloc byte[TerrainPatchLayout.NodeCount];
         foreach (var tile in _selected)
         {
             SetTileParameters(tile);
             // Tiles with W2 layers use the layered pixel shader (shaded pass only; the pre-pass is the same for all).
             var pass = basePass;
+            bool layered = false;
             if (shaded && layeredPass is not null && Layers is { } layers && layers.BindTile(_effect, tile.Id))
             {
                 pass = layeredPass;
+                layered = true;
                 LayeredTiles++;
             }
             for (int node = 0; node < TerrainPatchLayout.NodeCount; node++)
+            {
                 lit[node] = lights > 0 && InLightReach(tile.Nodes[node]);
+                far[node] = layered && variants && !lit[node] ? (byte)(1 + DistanceClass(tile.Nodes[node])) : (byte)0;
+            }
             bool currentLit = lights > 0;
+            byte currentFar = 0;
             _localLightCount?.SetValue((float)lights);
             pass.Apply();
             _device.SetVertexBuffer(tile.Buffer);
@@ -432,13 +468,15 @@ public sealed class GlobeTerrainRenderer : IDisposable
                 }
                 int start = bit;
                 bool runLit = lit[bit >> 2];
-                while (bit < bits && (tile.Mask[bit >> 6] & (1UL << (bit & 63))) != 0 && lit[bit >> 2] == runLit)
+                byte runFar = far[bit >> 2];
+                while (bit < bits && (tile.Mask[bit >> 6] & (1UL << (bit & 63))) != 0 && lit[bit >> 2] == runLit && far[bit >> 2] == runFar)
                     bit++;
-                if (lights > 0 && runLit != currentLit)
+                if ((lights > 0 && runLit != currentLit) || runFar != currentFar)
                 {
                     currentLit = runLit;
+                    currentFar = runFar;
                     _localLightCount?.SetValue(runLit ? (float)lights : 0f);
-                    pass.Apply();
+                    (runFar switch { 3 => layeredFarPass!, 2 => layeredMidPass!, 1 => layeredUnlitPass!, _ => pass }).Apply();
                 }
                 _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, start * TerrainPatchLayout.QuadrantIndices,
                     (bit - start) * TerrainPatchLayout.QuadrantTriangles);
@@ -498,6 +536,13 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _lightReachParameter?.SetValue(LocalLightReach);
         _lightCount = count;
         return count;
+    }
+
+    // 2 if the node's nearest point is beyond FarShadingDistance from the camera, 1 beyond MidShadingDistance, else 0.
+    private byte DistanceClass(in TerrainNodeBounds node)
+    {
+        double near = ToCamera(node.CentreEcef).Length - node.Radius;
+        return near > FarShadingDistance ? (byte)2 : near > MidShadingDistance ? (byte)1 : (byte)0;
     }
 
     private bool InLightReach(in TerrainNodeBounds node)

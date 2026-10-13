@@ -118,7 +118,12 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     float grassY = dot(grassColour, p7.rgb);
     float guard = grounds * (1.0 - smoothstep(p24.w * 0.5, p24.w, edge));
     albedo = lerp(albedo, grassColour * clamp(dot(albedo, p7.rgb) / grassY, 0.7, 1.4), guard);
+#if LAYERED_FAR < 2
+    // LAYERED_FAR: 0 every term (near nodes), 1 mid nodes (beyond ~1.4 km: no magnified tint or 3.2 m detail, which
+    // are zero there), 2 far nodes (beyond ~4 km: no photo detail at all).
+#if LAYERED_FAR < 1
     albedo = lerp(albedo, imageryLow * albedo / max(imagery, 0.0015), magnified * (1.0 - mownWeight));
+#endif
     [branch]
     if (mownWeight > 0.0)
     {
@@ -133,8 +138,12 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     }
     // Photo detail by land class in two octaves: 3.2 m (relief, AO) within ~400 m, ~40 m (brightness only)
     // from ~100 m to ~3 km, where the 10 m imagery alone would look soft.
-    float near = 1.0 - smoothstep(150.0, 450.0, dist);
     float mid = smoothstep(40.0, 160.0, dist) * (1.0 - smoothstep(1800.0, 3500.0, dist));
+#if LAYERED_FAR < 1
+    float near = 1.0 - smoothstep(150.0, 450.0, dist);
+#else
+    float near = 0.0;
+#endif
     [branch]
     if ((near > 0.0 || mid > 0.0) && water < 1.0)
     {
@@ -144,13 +153,17 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
         [branch]
         if (grassWeight > 0.0)
         {
+#if LAYERED_FAR < 1
             albedo *= DetailRatio(DetailGrassSampler, t, n, ao, ng, strength * grassWeight * near);
+#endif
             albedo *= DetailRatio(DetailGrassSampler, tm, none, noAo, ng, 0.8 * strength * grassWeight * mid);
         }
         [branch]
         if (soilWeight > 0.0)
         {
+#if LAYERED_FAR < 1
             albedo *= DetailRatio(DetailSoilSampler, t, n, ao, ng, strength * soilWeight * near);
+#endif
             albedo *= DetailRatio(DetailSoilSampler, tm, none, noAo, ng, 0.8 * strength * soilWeight * mid);
         }
         [branch]
@@ -162,6 +175,7 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
             ao = lerp(ao, 0.85, canopyWeight * near);
         }
     }
+#endif
 #endif
     float verge = 1.0 - smoothstep(0.0, 2.0 + 2.5 * Noise4(i.World.xy / 2.0).y, max(edge, 0.0));
     albedo = lerp(albedo, Palette(7.0), verge * 0.6);
@@ -179,7 +193,19 @@ PSOut LAYERED_PS(GlobeLayeredVSOut i)
     float3 radiance = 0;
     [branch]
     if (water < 1.0)
-        radiance = ShadeTerrain(s, alpha, ng, v, rel, depth);
+    {
+#if LAYERED_FAR
+        // Beyond FarShadingDistance only the distant model (ShadeTerrain's own choice there, except on glossy
+        // wetland or snow, whose full-lighting specular is sub-pixel at that range).
+        radiance = ShadeDistantGround(s, ng, v, rel);
+#else
+#if LAYERED_UNLIT
+        radiance = ShadeTerrain(s, alpha, ng, v, rel, depth, 0.0);
+#else
+        radiance = ShadeTerrain(s, alpha, ng, v, rel, depth, LocalLightCount);
+#endif
+#endif
+    }
 
     // ---- Water ----
     [branch]

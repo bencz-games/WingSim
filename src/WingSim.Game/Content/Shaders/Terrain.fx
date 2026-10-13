@@ -170,7 +170,9 @@ float3 ShadeDistantGround(TerrainSurface s, float3 ng, float3 v, float3 rel)
 // prefiltered specular), on glossy surfaces, inside the aircraft's focus shadow cascade (its shadow on the ground,
 // at any distance) and within reach of its lamps; the distant model elsewhere. Between them a cross-fade over
 // FullShadingDistance … 1.5 × (W2): a hard switch drew a line across the ground, one side darker than the other.
-float3 ShadeTerrain(TerrainSurface s, float alpha, float3 ng, float3 v, float3 rel, float depth)
+// lamps: LocalLightCount, or the literal 0 in a variant for nodes out of every lamp's reach, where the compiler
+// then drops the unrolled light loop (and its registers) altogether.
+float3 ShadeTerrain(TerrainSurface s, float alpha, float3 ng, float3 v, float3 rel, float depth, float lamps)
 {
     float3 toLights = rel - LocalLightReach.xyz;
     bool inLampReach = dot(toLights, toLights) < LocalLightReach.w * LocalLightReach.w;
@@ -184,7 +186,7 @@ float3 ShadeTerrain(TerrainSurface s, float alpha, float3 ng, float3 v, float3 r
     {
         SurfaceLighting lighting = MakeSurfaceLighting(rel, ng, depth);
         lighting.Occlusion = s.Occlusion;
-        lighting.LocalLights = inLampReach ? LocalLightCount : 0.0;
+        lighting.LocalLights = inLampReach ? lamps : 0.0;
         float3 diffuse, specular, envFresnel;
         ShadeSurfaceWithAlpha(s.Albedo, 0.0, s.Roughness, alpha, s.Normal, v, lighting, diffuse, specular, envFresnel);
         radiance = diffuse + specular;
@@ -237,7 +239,7 @@ PSOut PS_Globe(GlobeVSOut i)
     TerrainSurface s = EvaluateTerrainMaterial(m, t);
 
     float alpha = SpecularAntiAliasedAlpha(s.Normal, max(s.Roughness * s.Roughness, 0.002)); // gradients before the branch
-    float3 radiance = ShadeTerrain(s, alpha, ng, v, rel, depth);   // W2 + RQ: full lighting where it matters, cross-faded
+    float3 radiance = ShadeTerrain(s, alpha, ng, v, rel, depth, LocalLightCount);   // W2 + RQ: full lighting where it matters, cross-faded
 
     PSOut o;
     o.Color = float4(ApplyAtmosphereCurved(DebugAerialPerspectiveInput(radiance), rel), 1.0);
@@ -313,10 +315,47 @@ GlobeLayeredVSOut VS_GlobeLayered(GlobeVSIn i)
 #define LAYERED_PS PS_GlobeLayered
 #define LAYERED_DEBUG 0
 #define LAYERED_NIGHT 0
+#define LAYERED_FAR 0
 #include "TerrainLayeredPS.fxh"
 #undef LAYERED_PS
 #undef LAYERED_DEBUG
 #undef LAYERED_NIGHT
+#undef LAYERED_FAR
+// Mid and far terrain by day (GlobeTerrainRenderer.MidShadingDistance, FarShadingDistance): the distant lighting
+// model, the 40 m photo detail (mid only) and none of the near detail or full lighting, whose registers slowed
+// every pixel.
+// Near nodes out of every lamp's reach by day: the full material without the local-light loop.
+#define LAYERED_PS PS_GlobeLayeredUnlit
+#define LAYERED_DEBUG 0
+#define LAYERED_NIGHT 0
+#define LAYERED_FAR 0
+#define LAYERED_UNLIT 1
+#include "TerrainLayeredPS.fxh"
+#undef LAYERED_PS
+#undef LAYERED_DEBUG
+#undef LAYERED_NIGHT
+#undef LAYERED_FAR
+#undef LAYERED_UNLIT
+#define LAYERED_UNLIT 0
+#define LAYERED_PS PS_GlobeLayeredMid
+#define LAYERED_DEBUG 0
+#define LAYERED_NIGHT 0
+#define LAYERED_FAR 1
+#include "TerrainLayeredPS.fxh"
+#undef LAYERED_PS
+#undef LAYERED_DEBUG
+#undef LAYERED_NIGHT
+#undef LAYERED_FAR
+#define LAYERED_PS PS_GlobeLayeredFar
+#define LAYERED_DEBUG 0
+#define LAYERED_NIGHT 0
+#define LAYERED_FAR 2
+#include "TerrainLayeredPS.fxh"
+#undef LAYERED_PS
+#undef LAYERED_DEBUG
+#undef LAYERED_NIGHT
+#undef LAYERED_FAR
+#define LAYERED_FAR 0
 #define LAYERED_PS PS_GlobeLayeredNight
 #define LAYERED_DEBUG 0
 #define LAYERED_NIGHT 1
@@ -338,6 +377,33 @@ technique GlobeTerrainLayered
     {
         VertexShader = compile VS_SHADERMODEL VS_GlobeLayered();
         PixelShader = compile PS_SHADERMODEL PS_GlobeLayered();
+    }
+}
+
+technique GlobeTerrainLayeredUnlit
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_GlobeLayered();
+        PixelShader = compile PS_SHADERMODEL PS_GlobeLayeredUnlit();
+    }
+}
+
+technique GlobeTerrainLayeredMid
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_GlobeLayered();
+        PixelShader = compile PS_SHADERMODEL PS_GlobeLayeredMid();
+    }
+}
+
+technique GlobeTerrainLayeredFar
+{
+    pass P0
+    {
+        VertexShader = compile VS_SHADERMODEL VS_GlobeLayered();
+        PixelShader = compile PS_SHADERMODEL PS_GlobeLayeredFar();
     }
 }
 
