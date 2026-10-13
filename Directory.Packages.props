@@ -6,6 +6,11 @@
   <ItemGroup>
     <PackageVersion Include="MonoGame.Framework.DesktopGL" Version="3.8.6" />
     <PackageVersion Include="MonoGame.Content.Builder.Task" Version="3.8.6" />
+    <!-- Vulkan build (src/*.Vulkan, docs/research/12-monogame-backend.md): framework + official native runtimes. -->
+    <PackageVersion Include="MonoGame.Framework.Native" Version="3.8.6" />
+    <PackageVersion Include="MonoGame.Runtime.Linux.Vulkan" Version="3.8.6" />
+    <PackageVersion Include="MonoGame.Runtime.Windows.Vulkan" Version="3.8.6" />
+    <PackageVersion Include="MonoGame.Runtime.Mac.Vulkan" Version="3.8.6" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageVersion Include="SharpGLTF.Core" Version="1.0.6" />
     <PackageVersion Include="StbImageSharp" Version="2.30.16" />

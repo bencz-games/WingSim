@@ -1,0 +1,37 @@
+# tools/parity: backend parity captures
+
+The acceptance rule of the move to Vulkan (`docs/research/12-monogame-backend.md` §9.3): every image matches the
+DesktopGL reference or is better, and "better" is measured.
+
+```bash
+# The reference (once, from the tag desktopgl-reference; binaries and captures under data/cache/parity of the main checkout):
+tools/parity/capture.sh <desktopgl bin> /home/bencz/programming/WingSim/data/cache/parity/desktopgl-reference
+# A candidate (all scenes, or some by name):
+tools/parity/capture.sh src/WingSim.Game.Vulkan/bin/Release/net10.0 /tmp/…/vulkan bench-clear night
+python3 -I tools/parity/compare.py <reference dir> <candidate dir>
+```
+
+## `capture.sh`
+
+- Runs each scene under the GPU lock and writes `<scene>.png` and `<scene>.log`, plus the frame dumps of the temporal
+  checks and the ColorChecker report.
+- The fixed date and `--no-hud` make runs comparable.
+- **Scenes:**
+  - the benchmark views by day and in fog, each twice, to measure the run-to-run noise;
+  - night, with TAA and with SMAA;
+  - dusk, rain, overcast;
+  - a scattered-cumulus approach and a broken-cloud cruise;
+  - close orbits of the aircraft by day and by night;
+  - the checks: `--check-flicker`, `--check-ghosts`, `--check-haze`, `--check-night-colour`;
+  - the ColorChecker scene;
+  - three menu screens.
+
+## `compare.py`
+
+- **Per scene:** image difference (mean, p99, p99.9, % > 8 levels; amplified difference images in
+  `<candidate>/diff/`) and the check values side by side: flicker ppm, ghosts, haze %, night K, EV100, ColorChecker
+  mean ΔE00 of the measurement view and of the default transform.
+- **GPU ms per section,** candidate − reference.
+- **The noise floor** is the reference against itself (`bench-clear` vs `bench-clear-2`): a difference below it is "the
+  same". Reference set of 2026-10-13: mean 0.66 level, p99 2.
+- **The menu scenes animate** (clouds, the local clock), so they are compared by inspection.

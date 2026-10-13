@@ -39,3 +39,7 @@ data/cache/
 # Third-party source art pending a licence/credits check (and too large for GitHub: C-97.blend is 234 MB).
 # Add a CREDITS.md and remove the line before committing it.
 assets/aircraft/C-97/
+
+# MonoGame native runtime fork: clone, build tree and built libraries (native/mgruntime/build.sh)
+native/mgruntime/work/
+native/mgruntime/artifacts/

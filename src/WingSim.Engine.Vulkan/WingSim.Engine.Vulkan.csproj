@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The engine on MonoGame's Native platform with the Vulkan runtime (docs/research/12-monogame-backend.md). It compiles
+    the sources of ../WingSim.Engine (frozen DesktopGL build, the parity reference) plus the files of this directory:
+    a file named X.Vulkan.cs here replaces X.OpenGL.cs there, and passes rewritten for the SM 6.0 shader library replace
+    their DesktopGL version through VulkanReplaces below. When Vulkan reaches parity the DesktopGL projects are deleted
+    and this one takes the canonical name.
+  -->
+  <PropertyGroup>
+    <Description>MonoGame (Native, Vulkan) engine: rendering, terrain streaming, sky, input, cameras, UI.</Description>
+    <AssemblyName>WingSim.Engine.Vulkan</AssemblyName>
+    <RootNamespace>WingSim.Engine</RootNamespace>
+    <DefineConstants>$(DefineConstants);WINGSIM_VULKAN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- DesktopGL sources replaced by a Vulkan version in this directory (same types, same public members). -->
+    <VulkanReplaces Include="../WingSim.Engine/**/*.OpenGL.cs" />
+    <Compile Include="../WingSim.Engine/**/*.cs" Exclude="../WingSim.Engine/obj/**;../WingSim.Engine/bin/**;@(VulkanReplaces)" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.Native" PrivateAssets="All" />
+    <PackageReference Include="SharpGLTF.Core" />
+    <PackageReference Include="StbImageSharp" />
+    <PackageReference Include="StbTrueTypeSharp" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../WingSim.Engine/Graphics/Post/Smaa/*.gz" LogicalName="WingSim.Engine.Graphics.Post.Smaa.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
+    <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
+    <ProjectReference Include="../WingSim.World/WingSim.World.csproj" />
+    <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
+    <ProjectReference Include="../WingSim.Simulation/WingSim.Simulation.csproj" />
+    <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+  </ItemGroup>
+</Project>

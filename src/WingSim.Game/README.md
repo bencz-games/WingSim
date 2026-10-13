@@ -4,6 +4,9 @@ The executable: MonoGame lifecycle, the session state machine (Setup → Loading
 aircraft loading in the background, weather and time transitions, command-line automation and capture, and the MGCB
 content (shaders, fonts, textures).
 
+These sources also build the Vulkan executable (`src/WingSim.Game.Vulkan`, research 12), which links them unchanged; the
+one backend difference is decided at run time: on Vulkan every capture reads an off-screen target (`LoadContent`).
+
 `WingSimGame` is a large class over several partial files; `docs/research/09-architecture-review.md` §3.2 and
 steps D1–D4 split it: the simulation loop moved to `SimulationSession` (D1), the render scene to `FlightScene` (D3),
 capture runs to `CaptureController` and thumbnails to `ThumbnailService` (D4).

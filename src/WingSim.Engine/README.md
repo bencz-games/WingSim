@@ -8,6 +8,10 @@ reference MonoGame**; nothing here decides physics (it reads the bus and the rig
 Shaders (`.fx`/`.fxh`, 37 files, ≈ 9.6 k lines) live in `src/WingSim.Game/Content/Shaders` and are compiled by MGCB in
 the Game build (ps_3_0 limits, see `docs/ARCHITECTURE.md`).
 
+**This is the DesktopGL build, frozen as the parity reference of the move to Vulkan** (docs/research/12): rendering
+changes go to the Vulkan build (`src/WingSim.Engine.Vulkan`, which compiles these same sources). A file that only
+DesktopGL needs is named `X.OpenGL.cs`; the Vulkan project replaces it with its `X.Vulkan.cs` (same type, same members).
+
 ## Main types
 
 **Frame** (`Graphics/`)
@@ -18,7 +22,8 @@ the Game build (ps_3_0 limits, see `docs/ARCHITECTURE.md`).
 | `IFrameScene`, `IVolumetricRenderer`, `ISceneOverlay` | Seams the world plugs into (implemented today by `WingSim.Game/WingSimGame`, `CloudRenderer`, `AtmosphereRenderer`, particle renderers). |
 | `RenderContext`, `RenderSpace`, `AircraftPose`, `SceneUniforms` | Per-frame camera, jittered/unjittered matrices, ENU render anchor with the camera at the origin (double → float at the edge), shared shader constants. |
 | `SkyLighting`, `SkyRenderer`, `CelestialRenderer`, `SkyglowModel` | Sky radiance tables and drawing, stars and Moon, city skyglow. |
-| `GpuSection` (`GpuProfiler.cs`), `TemporalStability`, `GhostTrailCheck`, `HazeVeilCheck`, `NightColourCheck` | GPU timing and capture-time image checks used by `--check-*` options. |
+| `GpuProfiler`, `GpuSection`, `GpuTimestamps` (`GpuTimestamps.OpenGL.cs`: GL timer queries) | GPU time per frame section (`--gpu-timing`, benchmarks), read back four frames late. |
+| `TemporalStability`, `GhostTrailCheck`, `HazeVeilCheck`, `NightColourCheck` | Capture-time image checks used by `--check-*` options. |
 
 **Subsystems**
 

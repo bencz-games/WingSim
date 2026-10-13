@@ -1,0 +1,55 @@
+#!/bin/bash
+# Captures the backend parity reference set (docs/research/12-monogame-backend.md §9.3) with one build of the game.
+#
+#   tools/parity/capture.sh BINDIR OUTDIR [NAME...]
+#
+# BINDIR holds the WingSim executable (a DesktopGL or a Vulkan build); OUTDIR receives one PNG and one log per scene
+# (plus the frame dumps of the temporal checks). Without NAMEs every scene runs. Each run holds the GPU lock, so
+# nothing else times the GPU meanwhile. Compare two capture sets with tools/parity/compare.py.
+set -u
+bin="$1"; out="$2"; shift 2
+exe="$bin/WingSim"
+[ -x "$exe" ] || { echo "no executable at $exe" >&2; exit 2; }
+mkdir -p "$out"
+# The data of the checkout this script belongs to (scenery comes from the main checkout, see DataPaths).
+export WINGSIM_DATA_ROOT="${WINGSIM_DATA_ROOT:-$(cd "$(dirname "$0")/../../data" && pwd)}"
+DATE="--date 2026-10-11"
+
+# name | arguments. Fixed date everywhere; --no-hud on every flight scene; --gpu-timing where the scene is not a
+# --benchmark (which implies it).
+scenes=(
+  "bench-clear|--benchmark clear"
+  "bench-clear-2|--benchmark clear"
+  "bench-fog|--benchmark fog"
+  "bench-fog-2|--benchmark fog"
+  "night|--benchmark clear --time 21:00"
+  "night-smaa|--benchmark clear --time 21:00 --aa smaa"
+  "dusk|--benchmark clear --time 18:30"
+  "rain|--benchmark clear --weather rain --time 14:00"
+  "overcast|--benchmark clear --weather overcast --time 10:00"
+  "scattered-approach|--start approach --weather scattered --time 15:00 --no-hud --gpu-timing --frames 240 $DATE"
+  "broken-cruise|--start cruise --weather broken --time 12:00 --no-hud --gpu-timing --frames 240 $DATE"
+  "aircraft-close|--benchmark clear --camera orbit --orbit 210,8,45"
+  "aircraft-night-close|--benchmark clear --time 21:00 --camera orbit --orbit 160,6,40"
+  "flicker|--benchmark clear --frames 60 --dump-frames {out}/flicker-frames --check-flicker 200"
+  "ghosts|--aircraft e3a --position -23.0,-45.0,10000,90 --clouds none --set controls.roll=1 --camera orbit --orbit 200,-12,70 --sim-seconds 2 --dump-frames {out}/ghosts-frames --frames 80 --check-ghosts 50 --no-hud $DATE"
+  "haze|--check-haze --aircraft p3c $DATE"
+  "night-colour|--position -23.62,-46.85,5000,65 --time 21:00 --check-night-colour 4000 --no-hud --gpu-timing $DATE"
+  "colorchecker|--scene colorchecker $DATE"
+  "ui-aircraft|--ui-screenshot setup-aircraft"
+  "ui-graphics|--ui-screenshot settings-graphics"
+  "ui-pause|--ui-screenshot pause"
+)
+
+want=" $* "
+for entry in "${scenes[@]}"; do
+  name="${entry%%|*}"
+  args="${entry#*|}"
+  [ $# -gt 0 ] && [[ "$want" != *" $name "* ]] && continue
+  args="${args//\{out\}/$out}"
+  start=$(date +%s)
+  # shellcheck disable=SC2086  # the scene arguments are word-split on purpose
+  (cd "$bin" && flock /tmp/claude-1000/wingsim-gpu.lock "$exe" $args --screenshot "$out/$name.png") > "$out/$name.log" 2>&1
+  code=$?
+  echo "$name: exit $code, $(( $(date +%s) - start )) s"
+done

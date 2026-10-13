@@ -48,7 +48,20 @@ dotnet build WingSim.sln                       # whole solution
 dotnet test WingSim.sln                        # unit + validation tests (must stay green)
 dotnet run --project src/WingSim.Game          # run the simulator (--start runway|approach|cruise, --time 18:30)
 tools/blender/b737max/build.sh                 # rebuild the 737 MAX 8 model from source art
+native/mgruntime/build.sh                      # WingSim's MonoGame Vulkan runtime fork (once; see its README)
+dotnet build src/WingSim.Game.Vulkan           # the Vulkan build (executable also named WingSim)
+tools/parity/capture.sh BIN OUT [scene…]       # backend parity captures; compare with tools/parity/compare.py
 ```
+
+**Graphics backend move (docs/research/12-monogame-backend.md):**
+- The renderer is moving from DesktopGL (MonoGame 3.8.6, SM3/MojoShader) to **Vulkan** (MonoGame Native, SM 6.0 via
+  DXC).
+- `WingSim.Engine`/`WingSim.Game` and `src/WingSim.Game/Content/Shaders` are the frozen DesktopGL reference (tag
+  `desktopgl-reference`). Rendering work goes to the Vulkan build: `src/WingSim.Engine.Vulkan`,
+  `src/WingSim.Game.Vulkan` and the SM 6.0 library in `src/WingSim.Shaders`, with no compatibility layer.
+- Every rewritten pass must match the reference captures or be measurably better (`tools/parity`).
+- DesktopGL stays the default until every check passes on Vulkan, then it is deleted.
+- MonoGame accepts no AI-written contributions: runtime fixes live in `native/mgruntime`, never as upstream PRs.
 
 **Machine load (the owner's PC hard-freezes under sustained full load):** parallel agents serialise heavy work.
 Every build/test runs as `flock /tmp/claude-1000/wingsim-build.lock dotnet build … -m:2 -nodeReuse:false
@@ -56,7 +69,8 @@ Every build/test runs as `flock /tmp/claude-1000/wingsim-build.lock dotnet build
 and holds it forever); tests with `-- RunConfiguration.MaxCpuCount=2`. GPU timing runs only under
 `flock /tmp/claude-1000/wingsim-gpu.lock`.
 
-Shaders (`.fx`) are compiled by MGCB during the Game build; on Linux this uses Wine (already set up).
+Shaders (`.fx`) are compiled by MGCB during the Game build: DesktopGL through Wine (fxc, already set up), Vulkan with the
+native DXC that ships with `dotnet-mgcb`.
 
 ## Layout and dependency rules
 
@@ -71,8 +85,12 @@ src/WingSim.Packages     the aircraft package format: manifest, variables, anima
 src/WingSim.FlightDynamics the flight dynamics model (JSBSim-style split: Executive, Atmosphere, Auxiliary,
                          Aerodynamics, Propulsion, GroundReactions, MassBalance, Structures, Initialization, Analysis)
 src/WingSim.Simulation   fixed-step orchestration, entities, render snapshots
-src/WingSim.Engine       MonoGame: rendering, glTF/skinning, terrain, sky, input, cameras, UI
-src/WingSim.Game         executable + MGCB content (shaders, fonts)
+src/WingSim.Engine       MonoGame: rendering, glTF/skinning, terrain, sky, input, cameras, UI (DesktopGL build, frozen)
+src/WingSim.Game         executable + MGCB content (shaders, fonts) (DesktopGL build, frozen)
+src/WingSim.Engine.Vulkan  the engine sources on MonoGame Native/Vulkan (+ files that differ: *.Vulkan.cs)
+src/WingSim.Game.Vulkan    the Vulkan executable (game sources linked; DesktopVK content)
+src/WingSim.Shaders      SM 6.0 shader library of the Vulkan build (Placeholders/ until each pass is rewritten)
+native/mgruntime         MonoGame native runtime fork: patch + build script
 tests/WingSim.Tests      xUnit
 data/aircraft/<id>/      aircraft packages (JSON + model.glb + scripts/*.cs)
 assets/                  source art (not shipped); assets/**/work is generated and git-ignored
