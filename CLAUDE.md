@@ -71,8 +71,10 @@ assets/                  source art (not shipped); assets/**/work is generated a
 tools/blender/           reproducible Blender pipeline (python, headless)
 ```
 
-Dependencies point one way: Core ← Physics ← Environment/World ← Sdk ← Aircraft ← Simulation ←
-Engine ← Game. **Nothing below Engine may reference MonoGame.** Physics never touches rendering types.
+Dependencies point one way (project references, see docs/CODEMAP.md):
+Core ← Physics, Environment, Sdk; Physics ← World; Core+Physics+Environment+Sdk ← Aircraft; Sdk ← Scripting;
+Aircraft+World+Scripting ← Simulation ← Engine ← Game. **Nothing below Engine may reference MonoGame.** Physics
+never touches rendering types.
 
 ## Non-negotiable conventions
 
