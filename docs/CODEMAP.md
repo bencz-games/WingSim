@@ -114,7 +114,8 @@ Package scripts, not engine code: `data/aircraft/<id>/scripts/FlightControls.cs`
 limits, roll spoilers, speedbrake and auto-speedbrake, stabiliser trim, rudder limiter, yaw damper, flaps/slats),
 `LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. Fuel system:
 `FlightDynamics/MassBalance/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
-electrical, bleed or autopilot system yet (doc 10 §3.11-3.12).
+electrical, bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
+filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them yet (doc 09 step F2).
 
 ### Variable bus (who writes what)
 

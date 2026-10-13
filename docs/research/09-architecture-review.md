@@ -427,7 +427,7 @@ other workstream has open branches in the same projects, to avoid merge conflict
 
 | Step | Change | Effort | Risk | Approve? |
 |---|---|---|---|---|
-| F1 | `Sdk/Control`: `Actuator` (rate limit per direction, lag, hysteresis, deadband, bias, fail-zero/hardover/stuck), `Kinematic` (detents and transit times), `Filter` (lag, lead-lag, washout, 2nd order, integrator, Tustin/exact), `Pid` (anti-windup), `Switch`, `Gain`/`Schedule`, `Sensor` (lag, noise, quantisation, drift). Unit tests against analytic responses. | M | Low | ☐ |
+| F1 | `Sdk/Control`: `Actuator` (rate limit per direction, lag, hysteresis, deadband, bias, fail-zero/hardover/stuck), `Kinematic` (detents and transit times), `Filter` (lag, lead-lag, washout, 2nd order, integrator, Tustin/exact), `Pid` (anti-windup), `Switch`, `Gain`/`Schedule`, `Sensor` (lag, noise, quantisation, drift). Unit tests against analytic responses. | M | Low | done (2026-10-13): `Actuator`, `Kinematic`, `LagFilter`, `WashoutFilter`, `FirstOrderFilter`, `SecondOrderFilter`, `Integrator`, `Pid`, `Sensor`, `SurfaceDrive`; `ControlBlockTests`. `Switch` and `Gain`/`Schedule` are plain C# (`if`, `LookupTable1D`) and were not wrapped. |
 | F2 | Migrate the five `FlightControls.cs` scripts to the library (same behaviour; tests unchanged). | M | Med | ☐ |
 | F3 | JSON `systems` channels (data-only FCS), scripts only for logic that is not a block diagram. | L | Med | ☐ |
 
