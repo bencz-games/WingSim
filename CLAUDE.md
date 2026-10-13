@@ -50,6 +50,12 @@ dotnet run --project src/WingSim.Game          # run the simulator (--start runw
 tools/blender/b737max/build.sh                 # rebuild the 737 MAX 8 model from source art
 ```
 
+**Machine load (the owner's PC hard-freezes under sustained full load):** parallel agents serialise heavy work.
+Every build/test runs as `flock /tmp/claude-1000/wingsim-build.lock dotnet build … -m:2 -nodeReuse:false
+-p:UseSharedCompilation=false` (without the last two flags a reused MSBuild node or VBCSCompiler inherits the lock
+and holds it forever); tests with `-- RunConfiguration.MaxCpuCount=2`. GPU timing runs only under
+`flock /tmp/claude-1000/wingsim-gpu.lock`.
+
 Shaders (`.fx`) are compiled by MGCB during the Game build; on Linux this uses Wine (already set up).
 
 ## Layout and dependency rules
