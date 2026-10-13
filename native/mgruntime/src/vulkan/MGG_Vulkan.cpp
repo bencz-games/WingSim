@@ -5726,7 +5726,10 @@ void MGG_Texture_GetData(MGG_GraphicsDevice* device, MGG_Texture* texture, mgint
 
 	if (texture->isTarget)
 	{
-		if (frame.is_recording && texture->frame == device->frame)
+		// WingSim fork: also when the target was only written this frame (writeFrame). texture->frame marks sampling;
+		// a target drawn into and read back without being sampled was copied before its commands were submitted,
+		// and GetData returned the previous frame's pixels.
+		if (frame.is_recording && (texture->frame == device->frame || texture->writeFrame == device->frame))
 		{
 			MGVK_FlushCommands(device, frame);
 			restart_frame = true;

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Repro of the runtime's state-cache defects (native/mgruntime/README.md, change 6). Draws into a small render target
+    with blend states and checks every pixel against the blend equation computed on the CPU. Not part of the solution.
+
+      dotnet run -c Release (project native/mgruntime/repro/StateCacheRepro)                  WingSim's fork
+      the same with the property WingSimFork=false                                           official runtime
+      VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation in the environment                      with validation
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RollForward>Major</RollForward>
+    <WingSimFork Condition="'$(WingSimFork)' == ''">true</WingSimFork>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.Native" />
+    <PackageReference Include="MonoGame.Runtime.Linux.Vulkan" />
+    <PackageReference Include="MonoGame.Runtime.Windows.Vulkan" />
+    <PackageReference Include="MonoGame.Runtime.Mac.Vulkan" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'">linux-x64</WingSimRuntimeRid>
+    <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</WingSimRuntimeRid>
+    <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-x64</WingSimRuntimeRid>
+    <WingSimRuntimeDir>$(MSBuildThisFileDirectory)../../bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
+  </PropertyGroup>
+  <!-- The fork's library over the package's, or the package's restored over a previous fork copy. -->
+  <Target Name="WingSimForkedRuntime" AfterTargets="Build" Condition="'$(WingSimRuntimeRid)' != '' And Exists('$(WingSimRuntimeDir)') And '$(WingSimFork)' == 'true'">
+    <ItemGroup>
+      <WingSimRuntimeFile Include="$(WingSimRuntimeDir)*mgruntime*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WingSimRuntimeFile)" DestinationFolder="$(OutDir)runtimes/$(WingSimRuntimeRid)/native/" />
+  </Target>
+  <Target Name="WingSimOfficialRuntime" AfterTargets="Build" Condition="'$(WingSimFork)' != 'true'">
+    <ItemGroup>
+      <WingSimOfficialFile Include="$(NuGetPackageRoot)monogame.runtime.linux.vulkan/*/runtimes/linux-x64/native/*mgruntime*" Condition="'$(WingSimRuntimeRid)' == 'linux-x64'" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WingSimOfficialFile)" DestinationFolder="$(OutDir)runtimes/$(WingSimRuntimeRid)/native/" />
+  </Target>
+</Project>
