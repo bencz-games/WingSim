@@ -153,7 +153,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Ao.fx;Shaders/Ao.fx
+/build:../../WingSim.Shaders/Passes/Ao.fx;Shaders/Ao.fx
 
 #begin Shaders/Atmosphere.fx
 /importer:EffectImporter
@@ -189,7 +189,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Ibl.fx;Shaders/Ibl.fx
+/build:../../WingSim.Shaders/Passes/Ibl.fx;Shaders/Ibl.fx
 
 #begin Shaders/Lights.fx
 /importer:EffectImporter
@@ -201,7 +201,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Model.fx;Shaders/Model.fx
+/build:../../WingSim.Shaders/Passes/Model.fx;Shaders/Model.fx
 
 #begin Shaders/OceanWaves.fx
 /importer:EffectImporter

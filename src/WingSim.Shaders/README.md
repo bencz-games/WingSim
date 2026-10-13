@@ -13,10 +13,11 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
 | Directory | Contents |
 |---|---|
 | `Placeholders/` | Generated stand-ins (`tools/shaders/make_placeholders.py`) for the effects not rewritten yet: same parameters, textures and techniques as the DesktopGL effect; every vertex lands on one point, so nothing is drawn. Each one is deleted when its rewrite lands. |
-| `Core/` | `Common.hlsli` (π, luminance, `Finite`, the sky depth), `Fullscreen.hlsli` (the full-screen triangle's vertex shader), `Color.hlsli` (sRGB OETF, XYZ, Oklab), `Frame.hlsli` (`FRAME_CONSTANTS`: the frame block SceneUniforms uploads). |
+| `Core/` | `Common.hlsli` (π, luminance, `Finite`, the sky depth), `Fullscreen.hlsli` (the full-screen triangle's vertex shader), `Color.hlsli` (sRGB OETF, XYZ, Oklab), `Frame.hlsli` (`FRAME_CONSTANTS`: the frame block SceneUniforms uploads), `Depth.hlsli` (logarithmic depth). |
 | `Atmosphere/` | `SkyDecl.hlsli` + `Sky.hlsli` (sky-view tables, Mie phase, night-sky gradient), `AerialPerspective.hlsli` (`ApplyAtmosphere`), `CloudShadowDecl.hlsli` + `CloudShadow.hlsli` (Beer shadow map lookup). |
-| `Passes/` | One effect per pass family, loaded by the engine as `Shaders/<Name>`. Rewritten so far: `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`, `PostLensFlare`, `PostSmaa`, `PostFinal`. |
-| `Lighting/`, `Materials/` | Added with the lit passes (research 12 §10). |
+| `Passes/` | One effect per pass family, loaded by the engine as `Shaders/<Name>`. Rewritten so far: `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`, `PostLensFlare`, `PostSmaa`, `PostFinal`, `Model` (aircraft, buildings, furniture: lit, glass, pre-pass, shadow casters, motion vectors), `Ibl` (environment map + GGX prefilter), `Ao` (GTAO + blur). |
+| `Lighting/` | `Brdf.hlsli` (GGX, Smith, Schlick, specular anti-aliasing), `LightingDecl.hlsli` (`LIGHTING_CONSTANTS`, `LIGHTING_RESOURCES`, the local-light shadow pair), `Shading.hlsli` (sun shadows, IBL, GTAO, local lights; a lit pass calls `ShadeSurface`), `Octahedral.hlsli` (the environment map's mapping). |
+| `Materials/` | `MaterialDecl.hlsli` (`MATERIAL_CONSTANTS`, `MATERIAL_RESOURCES` on t0–t5), `Material.hlsli` (glTF metallic-roughness → `Surface`), `Parallax.hlsli` (parallax occlusion mapping). |
 
 `tools/shaders/use_rewritten.py NAME…` switches an effect of the Vulkan content project from its placeholder to
 `Passes/NAME.fx` and deletes the placeholder.
@@ -47,10 +48,18 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
   rewrite (one `float3x3 WhiteBalance` for three vectors, `CurrentToPreviousClip` for three columns, the unpacked haze)
   is set with a null-tolerant `?.SetValue` next to the old one, so each build sets what its shader has. The old forms
   go with DesktopGL.
+- **Array parameters are set whole** (`SetValue(Vector4[])` from a preallocated array). MonoGame uploads a constant
+  only when its top-level parameter's state key moved, and `Elements[i].SetValue` moves only the element's: the
+  material UV transforms written that way never reached the GPU (every texture sampled at UV 0).
 - **Types and outputs:**
   - outputs `SV_Target0..n` and `SV_Position`;
   - `nointerpolation` for per-primitive IDs, `uint` arithmetic and bit operations where they belong;
   - literals at full precision;
-  - `SV_VertexID` works, but MGCB declares it as a `TEXCOORD` attribute (harmless when the vertex buffer has one).
+  - `SV_VertexID` works, but MGCB declares it as a `TEXCOORD` attribute (harmless when the vertex buffer has one);
+  - **a vertex shader's input struct holds exactly the inputs it reads**, in a fixed order. MonoGame's Vulkan input
+    layout gives the i-th attribute it reflects location i. An unread input is not reflected, but it keeps its location
+    in the SPIR-V, so every input after it lands on the wrong data (the validation layer reports
+    `VUID-VkGraphicsPipelineCreateInfo-Input-07904`). The model shadow casters and motion vectors have their own
+    position + UV structs for this reason.
 - **Validation of every rewritten effect:** `tools/parity` against the DesktopGL reference set. The rule is "the same or
   better", and "better" is measured: research 12 §9.3.
