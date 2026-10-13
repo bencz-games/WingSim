@@ -5,7 +5,8 @@ aircraft loading in the background, weather and time transitions, command-line a
 content (shaders, fonts, textures).
 
 `WingSimGame` is a large class over several partial files; `docs/research/09-architecture-review.md` §3.2 and
-steps D1–D4 split it: the simulation loop moved to `SimulationSession` (D1), the render scene to `FlightScene` (D3).
+steps D1–D4 split it: the simulation loop moved to `SimulationSession` (D1), the render scene to `FlightScene` (D3),
+capture runs to `CaptureController` and thumbnails to `ThumbnailService` (D4).
 
 ## Main types
 
@@ -15,8 +16,10 @@ steps D1–D4 split it: the simulation loop moved to `SimulationSession` (D1), t
 | `WingSimGame` | `WingSimGame.cs` | `Update` (input → menus → background work → **sim stepping via `SimulationSession.Advance`** → pose/animation/cameras) and `Draw` (`FrameRenderer.Render` with the `FlightScene`). |
 | ↳ `FlightScene` | `WingSimGame.FlightScene.cs` | The `IFrameScene`: what each pass draws (pavement, terrain, city, buildings, furniture, aircraft and companions, aeronautical lights), lighting focus, per-frame constants, pavement wetness. Nested in the game so it reads the current world and aircraft. |
 | ↳ `.Session` | `WingSimGame.Session.cs` | Setup/preview, world build (`GameWorld`), aircraft load and placement (runway, approach, cruise), take-off plan, load sheet, weather/time transitions. |
-| ↳ `.Shell` | `WingSimGame.Shell.cs` | `ISimulatorShell` for menus, settings application, thumbnails, UI screenshot automation. |
-| ↳ `.Weather`, `.Skyglow`, `.Companions`, `.Capture` | | Weather renderers and real weather, skyglow, companion aircraft, capture statistics. |
+| ↳ `.Shell` | `WingSimGame.Shell.cs` | `ISimulatorShell` for menus, settings application, UI screenshot automation. |
+| ↳ `CaptureController` | `WingSimGame.Capture.cs` | Capture runs (`--screenshot`, `--dump-frames`, `--benchmark`, `--check-*`): fixed frame step, terrain settle, counted frames and statistics, the one output read-back (`ReadOutput`), reports and exit codes; the ColorChecker analysis. |
+| ↳ `.Weather`, `.Skyglow`, `.Companions` | | Weather renderers and real weather, skyglow, companion aircraft. |
+| `ThumbnailService` | `ThumbnailService.cs` | Aircraft thumbnails in one atlas: package image or cached capture, else a capture of the live preview; GPU work only at the frame's work point. |
 | `GameWorld` | `GameWorld.cs` | Terrain (globe or flat), airports (`AirportSession`), city; renderers; render anchor. |
 | `AirportSession`, `AirportServices` | | Airport streaming around the aircraft, runway selection/line-up, the runway condition under a point (pavement wetness); the shared airport data (OurAirports database, OSM client, catalog, airport packages). |
 | `WeatherEffectsDriver`, `WeatherSetup` | | What the aircraft leaves in the air (contrails per running engine by Schmidt–Appleman, tyre smoke at spin-up); the initial weather from the command line (`--metar`, `--clouds`, scripted changes). |

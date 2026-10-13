@@ -162,7 +162,8 @@ Latched flags on the bus: `damage.<point>` / `damage.crashed` / `damage.hard_lan
 `Game/WingSimGame` (partials): `Update` (input, menus, background loads, simulation stepping through `Simulation/SimulationSession`, pose, cameras),
 `Draw` (`FrameRenderer.Render` with `.FlightScene`, the `IFrameScene`: pass draws, lighting focus, pavement wetness), `.Session` (setup preview, world build with
 `GameWorld`, aircraft load/placement, take-off plan, weather/time transitions), `.Shell` (`ISimulatorShell` for
-`Game/Menus`), `.Weather`, `.Companions`, `.Capture`, `.Skyglow`. Background GPU uploads: `Game/MainThreadWork`.
+`Game/Menus`), `.Weather`, `.Companions`, `.Skyglow`, `.Capture` (`CaptureController`: capture runs, read-back, acceptance
+checks); thumbnails: `Game/ThumbnailService`. Background GPU uploads: `Game/MainThreadWork`.
 
 ### Rendering (one frame)
 

@@ -3,128 +3,375 @@ using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.Core.Mathematics;
+using WingSim.Engine.Graphics;
+using WingSim.Engine.Graphics.Airport;
 using WingSim.Engine.Graphics.Post;
 using WingSim.Environment.Celestial;
 
 namespace WingSim.Game;
 
 /// <summary>
-/// Scripted capture runs of the other workstreams: terrain streaming settle and hitch statistics (W1) and the
-/// ColorChecker measurement scene (colour science). Unchanged from their versions; only moved into this partial.
+/// Scripted capture runs: the <see cref="CaptureController"/> (fixed step, terrain settle, frame statistics, read-back,
+/// acceptance checks) and the ColorChecker measurement scene (colour science).
 /// </summary>
 public sealed partial class WingSimGame
 {
-    private readonly Stopwatch _terrainWait = new();
-    private bool _terrainSettling; // capture runs: simulation held until the terrain has streamed in
-    private double[,]? _frameStats; // capture runs: per-frame interval, terrain CPU time, upload bytes
     private ColorCheckerScene? _colorChecker;
 
-    /// <summary>Capture runs: wait (up to <c>--terrain-wait</c> s) until the terrain has finished streaming in.</summary>
-    private bool TerrainSettling()
-    {
-        if (!_options.Capture || _gameWorld.Globe is not { } globe)
-            return false;
-        if (!_terrainWait.IsRunning)
-            _terrainWait.Start();
-        return !(globe.IsSettled && (_gameWorld.City?.IsSettled ?? true)) && _terrainWait.Elapsed.TotalSeconds < _options.TerrainWait;
-    }
-    /// <summary>Frame interval and terrain main-thread time of a capture run: mean, 99th percentile, worst (skipping the first 10 frames).</summary>
-    private static string FrameStatistics(double[,] stats)
-    {
-        int n = stats.GetLength(0) - 10;
-        if (n <= 0)
-            return "";
-        var frame = new double[n];
-        var cpu = new double[n];
-        double uploaded = 0, allocatedMax = 0;
-        int allocating = 0;
-        for (int i = 0; i < n; i++)
-        {
-            frame[i] = stats[i + 10, 0];
-            cpu[i] = stats[i + 10, 1];
-            uploaded += stats[i + 10, 2];
-            allocatedMax = Math.Max(allocatedMax, stats[i + 10, 3]);
-            allocating += stats[i + 10, 3] > 0 ? 1 : 0;
-        }
-        string Line(double[] v)
-        {
-            Array.Sort(v);
-            return string.Create(CultureInfo.InvariantCulture, $"mean {v.Average():0.00} p99 {v[(int)(0.99 * (v.Length - 1))]:0.00} max {v[^1]:0.00} ms");
-        }
-        return string.Create(CultureInfo.InvariantCulture,
-            $"Frames ({n}): interval {Line(frame)}; terrain CPU {Line(cpu)}; {uploaded / 1048576:0.0} MB of meshes uploaded; terrain allocations in {allocating} frames (max {allocatedMax:0} B)");
-    }
-
     /// <summary>
-    /// <c>--scene colorchecker</c> capture: renders the frame once per display transform into an off-screen
-    /// target and writes the measurements (<c>path</c> with the extension .md) and the measurement / before
-    /// images next to the screenshot. The measurement view (linear, white-balanced to the illuminant) gives
-    /// each patch's scene value, from which the CPU reference predicts every other transform.
+    /// Scripted capture runs (<c>--screenshot</c>, <c>--dump-frames</c>, <c>--benchmark</c> and the <c>--check-*</c>
+    /// acceptance checks): the fixed frame step, the terrain settle, the counted frames and their statistics, the
+    /// output read-back and the reports. Kept out of the application class so the frame loop only asks it for the
+    /// step and hands it each finished frame; a different render host replaces the read-back, not the bookkeeping.
     /// </summary>
-    private void ColorCheckerAnalysis(string path, float dt)
+    private sealed class CaptureController(WingSimGame game)
     {
-        var scene = _colorChecker!;
-        var settings = _frame.Settings;
-        var saved = (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias);
-        int w = GraphicsDevice.PresentationParameters.BackBufferWidth, h = GraphicsDevice.PresentationParameters.BackBufferHeight;
-        using var target = new RenderTarget2D(GraphicsDevice, w, h, false, SurfaceFormat.Color, DepthFormat.None);
-        var pixels = new Color[w * h];
-        string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path));
+        private readonly Stopwatch _terrainWait = new();
+        private readonly Stopwatch _benchTimer = new();
+        private double[,]? _frameStats; // per-frame interval, terrain CPU time, upload bytes, terrain allocations
+        private TemporalStability? _stability; // --dump-frames: frame-to-frame change of the output
+        private GhostTrailCheck? _ghosts;      // --check-ghosts: TAA trails over the sky
+        private int _benchFrames;
+        private double _benchUpdateMs, _benchDrawMs; // CPU time of Update and of the frame render over the timed half
 
-        (Rgb[] Patches, Rgb[] Panels) Capture(Tonemapper tonemapper, DisplayLook look, WhiteBalanceMode wb, float bias, string? image)
+        /// <summary>Frames counted so far (the terrain settle does not count).</summary>
+        public int Frames { get; private set; }
+
+        /// <summary>The simulation is held until the terrain has streamed in.</summary>
+        public bool Settling { get; set; }
+
+        /// <summary>
+        /// Time step of this frame. Capture runs (<c>--screenshot</c>, <c>--dump-frames</c>) advance a fixed 1/60 s per
+        /// frame, and nothing at all while the terrain is still streaming in: the time of day, the cloud field, the
+        /// weather and the exposure adaptation must not depend on how long the settle took (a 388 s settle on a loaded
+        /// machine drifted the clouds and left the exposure adapted to the half-loaded view, washing the shot out).
+        /// </summary>
+        public double FrameStep(GameTime gameTime)
         {
-            settings.Tonemapper = tonemapper;
-            settings.Look = look;
-            settings.WhiteBalance = wb;
-            settings.ExposureBias = bias;
-            // A few frames per variant so TAA converges on the new image.
-            for (int i = 0; i < 8; i++)
-                _frame.Render(_render, _scene, dt, target);
-            target.GetData(pixels);
-            if (image is not null)
-            {
-                using var stream = File.Create(image);
-                target.SaveAsPng(stream, w, h);
-            }
-            return scene.Measure(pixels, w, h);
+            if (!game._options.Capture)
+                return gameTime.ElapsedGameTime.TotalSeconds;
+            return TerrainSettling() ? 0 : CaptureStep;
         }
 
-        var text = new System.Text.StringBuilder();
-        var inv = CultureInfo.InvariantCulture;
-        text.Append(inv, $"# ColorChecker capture\n\nSun elevation {_skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°, visibility {_skyLighting.VisibilityM / 1000:0} km, ");
-        text.Append(inv, $"illuminance on the chart {_render.DirectHorizontalIlluminance:0} lux direct + {_render.DiffuseHorizontalIlluminance:0} lux sky, ");
-        text.Append(inv, $"fixed exposure EV100 {settings.FixedEv100:0.00} (incident meter, C = 250). Illuminant xy ({_render.SceneIlluminant.X:0.0000}, {_render.SceneIlluminant.Y:0.0000}), daylight white xy ({_render.DaylightIlluminant.X:0.0000}, {_render.DaylightIlluminant.Y:0.0000}).\n");
-
-        var measurement = Capture(Tonemapper.Measurement, DisplayLook.Natural, WhiteBalanceMode.Illuminant, 0, stem + "-measurement.png");
-        ColorCheckerScene.Report(text, "Measurement view (linear, white balance on the illuminant)", measurement.Patches, null);
-        ColorCheckerScene.ReportPanels(text, measurement.Panels);
-
-        // Scene values under the illuminant balance → the daylight balance, for the CPU predictions.
-        var x = ColorCheckerScene.SceneValues(measurement.Patches);
-        var toDaylight = Colorimetry.WhiteBalance(_render.DaylightIlluminant, 1) * Colorimetry.WhiteBalance(_render.SceneIlluminant, 1).Inverted();
-        Rgb[] Predict(Tonemapper tonemapper, PhotographicLook look, double bias) => x.Select(c =>
+        /// <summary>Capture runs: wait (up to <c>--terrain-wait</c> s) until the terrain has finished streaming in.</summary>
+        public bool TerrainSettling()
         {
-            var v = toDaylight * new Vec3d(c.R, c.G, c.B) * Math.Pow(2, bias);
-            return DisplayTransform.Apply(new Rgb(v.X, v.Y, v.Z), tonemapper, look);
-        }).ToArray();
+            if (!game._options.Capture || game._gameWorld.Globe is not { } globe)
+                return false;
+            if (!_terrainWait.IsRunning)
+                _terrainWait.Start();
+            return !(globe.IsSettled && (game._gameWorld.City?.IsSettled ?? true)) && _terrainWait.Elapsed.TotalSeconds < game._options.TerrainWait;
+        }
 
-        var natural = Capture(Tonemapper.Photographic, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, stem + "-after.png");
-        ColorCheckerScene.Report(text, "Default: photographic, natural look, daylight balance", natural.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Natural, 0));
-        var filmic = Capture(Tonemapper.Photographic, DisplayLook.Filmic, WhiteBalanceMode.Daylight, 0, null);
-        ColorCheckerScene.Report(text, "Photographic, filmic look, daylight balance", filmic.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Filmic, 0));
-        var pbr = Capture(Tonemapper.PbrNeutral, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
-        ColorCheckerScene.Report(text, "Khronos PBR Neutral, daylight balance", pbr.Patches, Predict(Tonemapper.PbrNeutral, PhotographicLook.Natural, 0));
-        var agx = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
-        ColorCheckerScene.Report(text, "AgX base, daylight balance", agx.Patches, Predict(Tonemapper.AgX, PhotographicLook.Natural, 0));
-        // The previous pipeline: AgX base, partial (eye) adaptation, exposure normalised to sensor saturation
-        // (1 / (1.2·2^EV) instead of π·100 / (C·2^EV): −0.59 EV at the same EV100).
-        float before = (float)Math.Log2(1 / 1.2 / Photometry.DisplayKey);
-        var old = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Adaptive, before, stem + "-before.png");
-        ColorCheckerScene.Report(text, "Before: AgX base, adaptive balance, saturation-normalised exposure", old.Patches, null);
+        /// <summary>Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).</summary>
+        public void Update()
+        {
+            if (!game._options.Capture)
+                return;
+            Settling = TerrainSettling();
+            if (Settling)
+                return; // the frame does not count until the terrain has streamed in
+            if (game._gameWorld.Globe is { } globe)
+            {
+                if (Frames == 0)
+                {
+                    // (The held frames metered a half-loaded scene: Draw restarted the exposure, the TAA history and the
+                    // jitter sequences before this first counted frame.)
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Terrain settled after {_terrainWait.Elapsed.TotalSeconds:0.0} s: {globe.Meshes.ResidentCount} meshes, finest level {globe.FinestLevelDrawn}"));
+                    _frameStats = new double[game._options.ScreenshotFrames, 4];
+                }
+                // Hitch measurement (W1): wall-clock frame interval, terrain main-thread time, uploaded bytes.
+                _frameStats![Frames, 0] = game.TargetElapsedTime.TotalMilliseconds;
+                _frameStats[Frames, 1] = globe.CpuMilliseconds;
+                _frameStats[Frames, 2] = globe.Meshes.LastUploadBytes;
+                _frameStats[Frames, 3] = globe.AllocatedBytes;
+            }
+            if (Frames == game._options.ScreenshotFrames / 2)
+            {
+                _benchTimer.Restart();
+                game._frame.Profiler?.ResetAverages();
+            }
+            else if (Frames > game._options.ScreenshotFrames / 2)
+            {
+                _benchFrames++;
+                _benchUpdateMs += game._updateMs;
+                _benchDrawMs += game._frameMs;
+            }
 
-        (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias) = saved;
-        GraphicsDevice.SetRenderTarget(null);
-        File.WriteAllText(stem + ".md", text.ToString());
-        Console.WriteLine(text.ToString());
+            if (++Frames >= game._options.ScreenshotFrames)
+            {
+                if (_benchFrames > 0)
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms (CPU: update {_benchUpdateMs / _benchFrames:0.00} ms, scene render {_benchDrawMs / _benchFrames:0.00} ms)"));
+                var meter = game._frame.ReadMeter();
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Exposure: metered EV100 {meter.X:0.00} (reflected {meter.Y:0.00}, incident {meter.Z:0.00}), sky estimate {game._render.EstimatedEv100:0.00}, lamps lit {game._exteriorLights?.LitCount ?? 0}"));
+                if (game._scenery is not null && game._scene.GetLightingFocus(game._render) is { } focus)
+                {
+                    // Night-lighting acceptance: what the airport's lights deliver at the aircraft (the IBL layer's input).
+                    var e = game._scenery.AeronauticalIlluminance(game._render, focus.Center);
+                    var far = game._scenery.AeronauticalIlluminance(game._render, focus.Center, AirportScenery.NearLightRadius);
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Airport lights at the aircraft: {0.2126f * e.X + 0.7152f * e.Y + 0.0722f * e.Z:0.000} lux (linear RGB {e.X:0.000}, {e.Y:0.000}, {e.Z:0.000}), of which beyond {AirportScenery.NearLightRadius:0} m (IBL layer) {0.2126f * far.X + 0.7152f * far.Y + 0.0722f * far.Z:0.000} lux; near local lights deliver {game._scenery.NearIlluminance:0.000} lux; brightness step {game._scenery.LightBrightness:0.00}"));
+                }
+                if (game._options.CheckExposure is { } range)
+                {
+                    bool passed = meter.X >= range.Min && meter.X <= range.Max;
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Exposure check {(passed ? "PASSED" : "FAILED")}: EV100 {meter.X:0.00}, expected {range.Min:0.0} to {range.Max:0.0}"));
+                    if (!passed)
+                        System.Environment.ExitCode = 4;
+                }
+                if (game._frame.Profiler is { } gpu)
+                {
+                    Console.WriteLine(gpu.Report());
+                    if (game._pavement is { } pavement) // W3: pavement budget, and its shading work with --pavement-pixels
+                    {
+                        double ms = gpu.Mean(GpuSection.Pavement);
+                        static (double Surfaces, double Skirts) Sum(PavementRenderer.PixelCounter c)
+                        {
+                            double surfaces = 0;
+                            for (int k = 0; k < 4; k++)
+                                surfaces += c.PerFrame((PavementMesh.Variant)k);
+                            return (surfaces, c.PerFrame(PavementMesh.Variant.SkirtAsphalt) + c.PerFrame(PavementMesh.Variant.SkirtConcrete));
+                        }
+                        var (visible, visibleSkirts) = Sum(pavement.Visible);
+                        var (raster, rasterSkirts) = Sum(pavement.Rasterized);
+                        string pixels = pavement.CountPixels
+                            ? string.Create(CultureInfo.InvariantCulture, $"; pixels per frame, visible / rasterized (all shaded): surfaces {visible / 1000:0.0} / {raster / 1000:0.0} k, skirts {visibleSkirts / 1000:0.0} / {rasterSkirts / 1000:0.0} k")
+                            : "";
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                            $"Pavement: {ms:0.000} ms, budget {PavementRenderer.BudgetMs:0.00} ms (GTX 1050 Ti, High, 1600x900 runway view): {(ms <= PavementRenderer.BudgetMs ? "within" : "OVER")}{pixels}"));
+                    }
+                }
+                if (_stability is { } stability)
+                {
+                    Console.WriteLine(stability.ToString());
+                    if (game._options.CheckFlicker is { } flickerLimit)
+                    {
+                        double ppm = stability.FractionAbove(8) * 1e6;
+                        bool passed = ppm <= flickerLimit;
+                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                            $"Flicker check {(passed ? "PASSED" : "FAILED")}: {ppm:0} ppm of pixel-frames change by > 8 levels (limit {flickerLimit:0})"));
+                        if (!passed)
+                            System.Environment.ExitCode = 7;
+                    }
+                }
+                if (_ghosts is { } ghosts && game._options.CheckGhosts is { } ghostLimit)
+                {
+                    bool passed = ghosts.Max <= ghostLimit;
+                    Console.WriteLine($"{ghosts} -> {(passed ? "PASSED" : "FAILED")} (limit {ghostLimit})");
+                    if (!passed)
+                        System.Environment.ExitCode = 5;
+                }
+                Console.WriteLine(game.WeatherReport());
+                if (game._gameWorld.Globe is { } terrainStats) // W1
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Terrain: {terrainStats.DrawnTiles} tiles, {terrainStats.DrawCalls} draws, {terrainStats.Triangles / 1000} k triangles, finest L{terrainStats.FinestLevelDrawn}, CPU {terrainStats.CpuMilliseconds:0.00} ms, {terrainStats.AllocatedBytes} B allocated"));
+                if (_frameStats is { } stats)
+                    Console.WriteLine(FrameStatistics(stats));
+                if (game._gameWorld.Globe is { } layeredStats && game._gameWorld.Layers is { } layerStats) // W2
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Layers: {layeredStats.LayeredTiles} tiles layered, {layerStats.ImageryCount} imagery + {layerStats.SurfaceCount} surface textures ({layerStats.GpuBytes >> 20} MB, {(layerStats.CompressedImagery ? "BC1" : "RGBA8")}), imagery {layerStats.ResidentLevels()}"));
+                if (game._gameWorld.City is { } cityStats) // CITY
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"City: {cityStats.Detail}, {cityStats.TilesSelected} tiles selected, {cityStats.DrawCalls} draws, {cityStats.Triangles / 1000} k triangles (near/mid/blocks/skyline {cityStats.LevelTriangles[0] / 1000}/{cityStats.LevelTriangles[1] / 1000}/{cityStats.LevelTriangles[2] / 1000}/{cityStats.LevelTriangles[3] / 1000} k, range factor {cityStats.RangeFactor:0.00}, view cascades {(cityStats.CastsShadows ? "on" : "off")}, {cityStats.NearCasterTriangles / 1000} k near triangles within the gate), {cityStats.ResidentMeshes} meshes ({cityStats.GpuBytes >> 20} MB: near {cityStats.LevelBytes(0).Bytes >> 20} MB/{cityStats.LevelBytes(0).Tiles}, mid {cityStats.LevelBytes(1).Bytes >> 20} MB/{cityStats.LevelBytes(1).Tiles}, far {(cityStats.LevelBytes(2).Bytes + cityStats.LevelBytes(3).Bytes) >> 20} MB/{cityStats.LevelBytes(2).Tiles}), {cityStats.AllocatedBytes} B allocated"));
+                if (game._gameWorld.NightLights is { } night) // W2: skyglow sources
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Night lights: L{night.Level} field v{night.Version}, {night.ValidCells} cells with data, mean {night.MeanWithin(4_000):0.000} cd/m² within 4 km, {night.MeanWithin(30_000):0.000} within 30 km (lights on)"));
+                if (game._options.ScreenshotPath is { } path)
+                {
+                    SaveScreenshot(path);
+                    if (game._colorChecker is not null)
+                        ColorCheckerAnalysis(path, (float)CaptureStep);
+                    if (game._options.CheckHaze)
+                        CheckHazeVeil();
+                    if (game._options.CheckNightColour is { } maxKelvin)
+                        CheckNightColour(maxKelvin);
+                }
+                game.Exit();
+            }
+        }
+
+        /// <summary>
+        /// The finished output image (the off-screen target, else the back buffer), read back to the CPU. The one
+        /// place that touches the presented image: every check and screenshot goes through it.
+        /// </summary>
+        private Color[] ReadOutput(int w, int h)
+        {
+            var pixels = new Color[w * h];
+            if (game._offscreen is { } target)
+                target.GetData(pixels);
+            else
+                game.GraphicsDevice.GetBackBufferData(pixels);
+            return pixels;
+        }
+
+        /// <summary>Saves the output image (opaque) and feeds the <c>--dump-frames</c> flicker and ghost metrics.</summary>
+        public void SaveScreenshot(string path)
+        {
+            int w = game.OutputWidth, h = game.OutputHeight;
+            var pixels = ReadOutput(w, h);
+            // The back buffer's alpha carries post-processing data (anti-aliasing luma), not coverage: save opaque.
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i].A = 255;
+            // --dump-frames: flicker metric over the last two thirds of the run (TAA has converged by then).
+            if (game._options.DumpFramesPath is not null && Frames >= game._options.ScreenshotFrames / 3)
+            {
+                (_stability ??= new TemporalStability()).Add(pixels);
+                if (game._options.CheckGhosts is not null)
+                    CountGhosts(pixels, w, h);
+            }
+            using var texture = new Texture2D(game.GraphicsDevice, w, h);
+            texture.SetData(pixels);
+            var full = Path.GetFullPath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            using var stream = File.Create(full);
+            texture.SaveAsPng(stream, w, h);
+            Console.WriteLine($"Screenshot saved: {full}");
+        }
+
+        /// <summary><c>--check-night-colour</c>: colour temperature of the lit ground (see <see cref="NightColourCheck"/>).</summary>
+        private void CheckNightColour(double maxKelvin)
+        {
+            int w = game.OutputWidth, h = game.OutputHeight;
+            var pixels = ReadOutput(w, h);
+            float horizon = HazeVeilCheck.HorizonRow(game._render, h);
+            int first = float.IsFinite(horizon) ? Math.Clamp((int)horizon + h / 50, 0, h) : h / 2;
+            var r = NightColourCheck.Analyze(pixels, w, first, h);
+            bool passed = r.LitPixels > 0 && r.Cct <= maxKelvin;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"Night colour check {(passed ? "PASSED" : "FAILED")}: lit ground {r.LitPixels} px at {r.Cct:0} K (xy {r.X:0.000}, {r.Y:0.000}), median code {r.MedianCode:0}, limit {maxKelvin:0} K"));
+            if (!passed)
+                System.Environment.ExitCode = 6;
+        }
+
+        /// <summary><c>--check-ghosts</c>: ghost pixels over the sky in this frame (see <see cref="GhostTrailCheck"/>).</summary>
+        private void CountGhosts(Color[] pixels, int w, int h)
+        {
+            var depthTarget = game._frame.Targets.LinearDepth;
+            if (depthTarget.Width != w || depthTarget.Height != h)
+                throw new InvalidOperationException("--check-ghosts needs render scale 1.");
+            var depth = new float[w * h];
+            depthTarget.GetData(depth);
+            (_ghosts ??= new GhostTrailCheck()).Add(pixels, depth, w, h);
+        }
+
+        /// <summary><c>--check-haze</c>: compares the near surfaces above and below eye level (see <see cref="HazeVeilCheck"/>).</summary>
+        private void CheckHazeVeil()
+        {
+            int w = game.OutputWidth, h = game.OutputHeight;
+            var depthTarget = game._frame.Targets.LinearDepth;
+            if (depthTarget.Width != w || depthTarget.Height != h)
+                throw new InvalidOperationException("--check-haze needs render scale 1.");
+            var pixels = ReadOutput(w, h);
+            var depth = new float[w * h];
+            depthTarget.GetData(depth);
+            var result = HazeVeilCheck.Analyze(pixels, depth, w, h, HazeVeilCheck.HorizonRow(game._render, h));
+            Console.WriteLine($"Haze check {(result.Passed ? "PASSED" : "FAILED")}: {result.Message}");
+            if (!result.Passed)
+                System.Environment.ExitCode = 3;
+        }
+
+        /// <summary>Frame interval and terrain main-thread time of a capture run: mean, 99th percentile, worst (skipping the first 10 frames).</summary>
+        private static string FrameStatistics(double[,] stats)
+        {
+            int n = stats.GetLength(0) - 10;
+            if (n <= 0)
+                return "";
+            var frame = new double[n];
+            var cpu = new double[n];
+            double uploaded = 0, allocatedMax = 0;
+            int allocating = 0;
+            for (int i = 0; i < n; i++)
+            {
+                frame[i] = stats[i + 10, 0];
+                cpu[i] = stats[i + 10, 1];
+                uploaded += stats[i + 10, 2];
+                allocatedMax = Math.Max(allocatedMax, stats[i + 10, 3]);
+                allocating += stats[i + 10, 3] > 0 ? 1 : 0;
+            }
+            string Line(double[] v)
+            {
+                Array.Sort(v);
+                return string.Create(CultureInfo.InvariantCulture, $"mean {v.Average():0.00} p99 {v[(int)(0.99 * (v.Length - 1))]:0.00} max {v[^1]:0.00} ms");
+            }
+            return string.Create(CultureInfo.InvariantCulture,
+                $"Frames ({n}): interval {Line(frame)}; terrain CPU {Line(cpu)}; {uploaded / 1048576:0.0} MB of meshes uploaded; terrain allocations in {allocating} frames (max {allocatedMax:0} B)");
+        }
+
+        /// <summary>
+        /// <c>--scene colorchecker</c> capture: renders the frame once per display transform into an off-screen
+        /// target and writes the measurements (<c>path</c> with the extension .md) and the measurement / before
+        /// images next to the screenshot. The measurement view (linear, white-balanced to the illuminant) gives
+        /// each patch's scene value, from which the CPU reference predicts every other transform.
+        /// </summary>
+        private void ColorCheckerAnalysis(string path, float dt)
+        {
+            var scene = game._colorChecker!;
+            var settings = game._frame.Settings;
+            var saved = (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias);
+            int w = game.GraphicsDevice.PresentationParameters.BackBufferWidth, h = game.GraphicsDevice.PresentationParameters.BackBufferHeight;
+            using var target = new RenderTarget2D(game.GraphicsDevice, w, h, false, SurfaceFormat.Color, DepthFormat.None);
+            var pixels = new Color[w * h];
+            string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path));
+
+            (Rgb[] Patches, Rgb[] Panels) Capture(Tonemapper tonemapper, DisplayLook look, WhiteBalanceMode wb, float bias, string? image)
+            {
+                settings.Tonemapper = tonemapper;
+                settings.Look = look;
+                settings.WhiteBalance = wb;
+                settings.ExposureBias = bias;
+                // A few frames per variant so TAA converges on the new image.
+                for (int i = 0; i < 8; i++)
+                    game._frame.Render(game._render, game._scene, dt, target);
+                target.GetData(pixels);
+                if (image is not null)
+                {
+                    using var stream = File.Create(image);
+                    target.SaveAsPng(stream, w, h);
+                }
+                return scene.Measure(pixels, w, h);
+            }
+
+            var text = new System.Text.StringBuilder();
+            var inv = CultureInfo.InvariantCulture;
+            text.Append(inv, $"# ColorChecker capture\n\nSun elevation {game._skyLighting.SunElevation * MathUtil.RadToDeg:0.0}°, visibility {game._skyLighting.VisibilityM / 1000:0} km, ");
+            text.Append(inv, $"illuminance on the chart {game._render.DirectHorizontalIlluminance:0} lux direct + {game._render.DiffuseHorizontalIlluminance:0} lux sky, ");
+            text.Append(inv, $"fixed exposure EV100 {settings.FixedEv100:0.00} (incident meter, C = 250). Illuminant xy ({game._render.SceneIlluminant.X:0.0000}, {game._render.SceneIlluminant.Y:0.0000}), daylight white xy ({game._render.DaylightIlluminant.X:0.0000}, {game._render.DaylightIlluminant.Y:0.0000}).\n");
+
+            var measurement = Capture(Tonemapper.Measurement, DisplayLook.Natural, WhiteBalanceMode.Illuminant, 0, stem + "-measurement.png");
+            ColorCheckerScene.Report(text, "Measurement view (linear, white balance on the illuminant)", measurement.Patches, null);
+            ColorCheckerScene.ReportPanels(text, measurement.Panels);
+
+            // Scene values under the illuminant balance → the daylight balance, for the CPU predictions.
+            var x = ColorCheckerScene.SceneValues(measurement.Patches);
+            var toDaylight = Colorimetry.WhiteBalance(game._render.DaylightIlluminant, 1) * Colorimetry.WhiteBalance(game._render.SceneIlluminant, 1).Inverted();
+            Rgb[] Predict(Tonemapper tonemapper, PhotographicLook look, double bias) => x.Select(c =>
+            {
+                var v = toDaylight * new Vec3d(c.R, c.G, c.B) * Math.Pow(2, bias);
+                return DisplayTransform.Apply(new Rgb(v.X, v.Y, v.Z), tonemapper, look);
+            }).ToArray();
+
+            var natural = Capture(Tonemapper.Photographic, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, stem + "-after.png");
+            ColorCheckerScene.Report(text, "Default: photographic, natural look, daylight balance", natural.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Natural, 0));
+            var filmic = Capture(Tonemapper.Photographic, DisplayLook.Filmic, WhiteBalanceMode.Daylight, 0, null);
+            ColorCheckerScene.Report(text, "Photographic, filmic look, daylight balance", filmic.Patches, Predict(Tonemapper.Photographic, PhotographicLook.Filmic, 0));
+            var pbr = Capture(Tonemapper.PbrNeutral, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
+            ColorCheckerScene.Report(text, "Khronos PBR Neutral, daylight balance", pbr.Patches, Predict(Tonemapper.PbrNeutral, PhotographicLook.Natural, 0));
+            var agx = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Daylight, 0, null);
+            ColorCheckerScene.Report(text, "AgX base, daylight balance", agx.Patches, Predict(Tonemapper.AgX, PhotographicLook.Natural, 0));
+            // The previous pipeline: AgX base, partial (eye) adaptation, exposure normalised to sensor saturation
+            // (1 / (1.2·2^EV) instead of π·100 / (C·2^EV): −0.59 EV at the same EV100).
+            float before = (float)Math.Log2(1 / 1.2 / Photometry.DisplayKey);
+            var old = Capture(Tonemapper.AgX, DisplayLook.Natural, WhiteBalanceMode.Adaptive, before, stem + "-before.png");
+            ColorCheckerScene.Report(text, "Before: AgX base, adaptive balance, saturation-normalised exposure", old.Patches, null);
+
+            (settings.Tonemapper, settings.Look, settings.WhiteBalance, settings.ExposureBias) = saved;
+            game.GraphicsDevice.SetRenderTarget(null);
+            File.WriteAllText(stem + ".md", text.ToString());
+            Console.WriteLine(text.ToString());
+        }
     }
 }
