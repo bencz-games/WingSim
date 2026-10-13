@@ -1,0 +1,35 @@
+# WingSim.Game
+
+The executable: MonoGame lifecycle, the session state machine (Setup → Loading → Flying ⇄ Paused), menus, world and
+aircraft loading in the background, weather and time transitions, command-line automation and capture, and the MGCB
+content (shaders, fonts, textures).
+
+`WingSimGame` is today a 3.5 k-line class over 7 partial files that also runs the simulation loop and implements the
+render scene; `docs/research/09-architecture-review.md` §3.2 and steps D1–D4 propose splitting it.
+
+## Main types
+
+| Type | File | Role |
+|---|---|---|
+| `Program`, `AircraftList` | `Program.cs` | Entry point: parses `CommandLineOptions`, lists packages (`--list-aircraft`) or runs `WingSimGame`. |
+| `WingSimGame` | `WingSimGame.cs` | `Update` (input → menus → background work → **sim stepping via `FixedStepClock` + `AircraftEntity.Step`** → pose/animation/cameras) and `Draw`; implements `IFrameScene` (opaque, transparent, shadows, motion vectors). |
+| ↳ `.Session` | `WingSimGame.Session.cs` | Setup/preview, world build (`GameWorld`), aircraft load and placement (runway, approach, cruise), take-off plan, load sheet, weather/time transitions. |
+| ↳ `.Shell` | `WingSimGame.Shell.cs` | `ISimulatorShell` for menus, settings application, thumbnails, UI screenshot automation. |
+| ↳ `.Weather`, `.Skyglow`, `.Companions`, `.Capture` | | Weather renderers and real weather, skyglow, companion aircraft, capture statistics. |
+| `GameWorld` | `GameWorld.cs` | Terrain (globe or flat), airports (`AirportSession`), city; renderers; render anchor. |
+| `AirportSession`, `AirportServices` | | Airport streaming around the aircraft, runway selection/line-up, runway condition written to the bus; the shared airport data (OurAirports database, OSM client, catalog, airport packages). |
+| `WeatherEffectsDriver`, `WeatherSetup` | | What the aircraft leaves in the air (contrails per running engine by Schmidt–Appleman, tyre smoke at spin-up); the initial weather from the command line (`--metar`, `--clouds`, scripted changes). |
+| `MainThreadWork` | | Budgeted GPU uploads from background loads (6–12 ms per frame). |
+| `CommandLineOptions`, `FlightTrace`, `ColorCheckerScene` | | Automation flags (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--dump-frames`, `--check-*`, `--benchmark`…), one-line flight trace, colour test scene. |
+| `Menus/*` | `MenuSystem`, `SetupScreen`, `AircraftPage`, `LocationPage`, `TimePage`, `WeatherPage`, `PauseScreen`, `SettingsScreen`, `LoadingScreen`, `FlightSetup`, `TakeoffPlanner`, `AircraftCatalog`, `ISimulatorShell` | Menus edit `FlightSetup`/`UserSettings` and request actions through `ISimulatorShell`. |
+| Content | `Content/Shaders/*.fx(h)`, fonts, textures | Built by MGCB (on Linux through Wine). |
+
+## Dependencies
+
+`WingSim.Engine` (and through it every other project), MonoGame.Framework.DesktopGL, MonoGame.Content.Builder.Task.
+`data/**` is linked into the output except the generated scenery (`WingSimGeneratedData` in `Directory.Build.props`).
+
+## Where to start reading
+
+`WingSimGame.Update` (`WingSimGame.cs`), then `WingSimGame.Session.BeginFly`/`PlaceForFlight`. Run:
+`dotnet run --project src/WingSim.Game -- --start runway|approach|cruise`.

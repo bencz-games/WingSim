@@ -1,0 +1,29 @@
+# WingSim.Physics
+
+The **equations-of-motion kernel**: a rigid body on a rotating WGS-84 Earth, integrated with classical RK4, plus the
+contract through which anything touches the ground. It knows nothing about aircraft, air or packages. This is the
+JSBSim `FGPropagate` + `FGInertial` (+ the contract side of `FGAccelerations`) part of an FDM.
+
+**The flight physics (aerodynamics, engines, gear, mass, trim, air data, wind coupling) is not here**: it is in
+`WingSim.Aircraft` (the FDM). See `docs/CODEMAP.md` "Flight physics" and `docs/research/09-architecture-review.md` §4.2
+for why the force models cannot live in this project (they need the variable bus and the atmosphere, which sit above it).
+
+## Main types
+
+| Type | File | Role |
+|---|---|---|
+| `RigidBodyState` | `RigidBody/RigidBodyState.cs` | CG position and velocity in ECEF, body→ECEF attitude, inertial body rates; geodetic/NED helpers, point velocity. |
+| `MassProperties` | `RigidBody/MassProperties.cs` | Mass and inertia about the CG (body axes), with the inverse precomputed. |
+| `Wrench` | `RigidBody/MassProperties.cs` | Force + moment about the CG in body axes; `AddForceAtPoint` (r × F). |
+| `IForceModel` | `RigidBody/RigidBodyIntegrator.cs` | What the integrator asks each RK stage: loads (gravity excluded) and internal angular momentum (gyroscopic coupling). Stages must be side-effect free except the first. |
+| `RigidBodyIntegrator` | `RigidBody/RigidBodyIntegrator.cs` | RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, Euler's equation `I ω̇ = M − ω × (I ω + h)`. |
+| `IGroundProvider`, `GroundSample`, `SurfaceType` | `Contact/IGroundProvider.cs` | "What is below this point": height above ground, elevation, normal, surface type. Implemented by `WingSim.World`. |
+
+## Dependencies
+
+`WingSim.Core` only. Referenced by World (implements `IGroundProvider`), Aircraft, Simulation, Engine, tests.
+
+## Where to start reading
+
+`RigidBody/RigidBodyIntegrator.cs` (≈ 75 lines: the whole EOM), then `RigidBodyState.cs`. Tests: `RigidBodyTests`.
+Planned growth (doc 10 §3.2): NASA TM-2015-218675 check cases, hold-down, CG-shift compensation, moving ground.

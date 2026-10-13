@@ -1,0 +1,33 @@
+# WingSim.Tests
+
+xUnit suite: unit tests, flight validation against published data (Boeing APD/AFM/FCOM, FAR/CS-25, MIL-F-8785C,
+NASA/ESDU, JSBSim cross-checks), environment and world data tests, and render/shader math and capture checks.
+**Must stay green** (`dotnet test WingSim.sln`); flight-model changes must keep `B737FlightTests` and
+`B737GroundTests` green. On the owner's machine, run with limited parallelism (`-m:4`; the PC freezes under full load).
+
+## Layout
+
+| Area | Files | What it validates |
+|---|---|---|
+| Harnesses and rigs | `SimHarness` (737 on `FlatAirportWorld` with simple autopilot loops), `PackageHarness` (any package), `Boeing707FamilyHarness`, `Performance/TakeoffHarness`, `GearRig` (drop rig, 25.723), `PropulsionRig` (engine stand / wind tunnel), `AeroProbe` (numerical wind tunnel for derivatives), `AllocationAssert`, `TestGeoTiff` | Shared drivers; each assembles world + weather + `AircraftEntity` (see doc 09 §3.5 on duplication). |
+| 737 flight model | `B737FlightTests` (take-off, cruise, stall), `B737GroundTests`, `B737AeroCharacteristicsTests`, `StabilityDerivativeTests`, `B737HandlingQualityTests`, `B737EngineTests`, `B737EngineOutTests`, `B737GearTests`, `B737SpeedbrakeTests`, `B737ColumnFeelTests`, `B737WingFlexTests`, `B737StartAndWarningTests`, `B737PackageTests`, `TrimSolverTests`, `FuelSystemTests` | Published 737 data and FAR 25 requirements. |
+| Flight validation (`FlightValidation/`) | `PitchResponseTests`, `DynamicModesTests`, `ManeuverTests`, `CrosswindApproachTests`, `LandingDistanceTests`, `TakeoffRollTrackingTests`, `GroundOperationsTests`, `NoseGearRollTests`, `BrakeKeyTests`, `KeyboardPitchTests`, `KeyboardHoldModeTests`, `SpeedbrakePlayerTests` | Handling qualities and operations through the player's control path; matrix in `docs/research/08` §7. |
+| Performance (`Performance/`) | `TakeoffFieldLengthTests`, `TakeoffPerformanceCalculatorTests`, `TakeoffPerformanceFitTests`, `RealAirportTakeoffTests`, `ClimbCruiseDescentTests`, `EnvironmentEffectsTests`, `TurbofanRatingTests`, `AirportPlanningCharts`, `TakeoffMatrixReport` | Boeing D6-38A004 field lengths, climb/cruise/descent, density effects; doc 07. |
+| Other aircraft and propulsion | `P3CFlightTests`, `E2DFlightTests`, `E3aTests`, `Kc135rTests`, `Boeing707FamilyLightTests`, `PropAircraftPackageTests`, `PropellerTests`, `PropellerLoadsTests`, `PistonEngineTests`, `TurboshaftTests`, `AircraftScaleTests` | Package-specific data (NATOPS, NACA TR-640…), published dimensions. |
+| Physics kernel and core | `RigidBodyTests`, `GeodesyTests`, `WorldMagneticModelTests`, `BeamTests`, `VariableBusTests`, `DataPathsTests` | EOM, WGS-84, WMM, beam FE, bus. |
+| Environment | `AtmosphereTests`, `AtmosphereColumnTests`, `DrydenTurbulenceTests`, `CloudTurbulenceTests`, `WindProfileTests`, `WindShearTests`, `WeatherScenarioTests`, `WeatherSnapshotTests`, `WeatherCouplingTests`, `WeatherPhysicsTests`, `MetarParserTests`, `RealWeatherFixtureTests`, `CelestialTests`, `SunPositionTests`, `SolarDayTests`, `CloudTests` | US-1976, MIL-F-8785C, METAR fixtures, ephemerides. |
+| World | `TerrainTests`, `WorldLayerTests`, `AirportDataTests`, `AirportLayoutTests`, `AirportFurnitureTests`, `AirportPackageTests`, `AirportCatalogTests`, `AirportScaleTests`, `CityTests`, `CityAirportTests`, `RunwayLineUpTests`, `HeavyGroundPlacementTests`, `PavementCostTests` | Tile codecs, Annex 14 scale, OurAirports/OSM extraction, city baking. |
+| Rendering maths and checks | `SceneLightingMathTests`, `SkyLightTests`, `SkyglowModelTests`, `ColorPipelineTests`, `AtmosphereColorTests`, `TemporalAntiAliasingMathTests`, `TemporalStabilityTests`, `GhostTrailCheckTests`, `HazeVeilCheckTests`, `NightColourCheckTests`, `LightGlareTests`, `LocalShadowTests`, `LocalLightDaylightTests`, `ExteriorLightTests`, `EmissiveHueTests`, `ClearCoatTests`, `GltfMaterialTests`, `GraphicsPresetTests`, `ShaderInterpolantTests`, `ShaderLiteralTests`, `EffectConstantBufferTests`, `EffectParameterSafetyTests` | CPU references of shader maths, ps_3_0 constant limits, capture metrics. |
+| Input and UI | `InputBindingsTests`, `CockpitLayoutTests`, `UiTextTests`, `HistorySanitisingTests`, `DebugBreakdownTests` | Default bindings, cockpit layouts, text layout. |
+| Data | `Data/` (OurAirports extract, WMM test values), `Fixtures/Weather` (recorded METAR/weather responses) | Offline inputs for the data and weather tests. |
+
+## Dependencies
+
+Every `src` project including `WingSim.Engine` (MonoGame), xunit, StbImageWriteSharp. Package data are copied from
+`data/` into the output (`AppContext.BaseDirectory/data`). A split into layer-specific test projects (FDM tests
+without MonoGame) is proposed in doc 09 step A5.
+
+## Where to start reading
+
+`SimHarness.cs` (how a test flies the 737), then `B737FlightTests.cs`. Write new numerical tests against a published
+reference value and name the source in the test's XML summary.

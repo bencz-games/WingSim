@@ -198,3 +198,21 @@ Cada linha tem um teste automatizado e uma referência publicada (ou JSBSim/teor
   - Um piloto só de teclado, só com o trim, mantém 10 kt de través a ±1,2 m com 3,7 u
     (`CrosswindRollHeldWithTheRudderTrimAlone`).
 
+
+## 8. Paridade com o JSBSim e organização do código (frente ARCH, 2026-10-13)
+
+A matriz completa, com critério de aceite por item, está em `docs/research/10-jsbsim-parity.md`; a revisão da
+organização do código e o plano de migração, em `docs/research/09-architecture-review.md`. As lacunas de maior peso:
+
+| Item | Estado | Critério (doc 10) |
+|---|---|---|
+| Manetes por motor no jogo (teclas/eixos por manete, seleção de motor, alavancas de partida) | 🔴 | §2.1: a física já aplica o empuxo de cada motor na sua posição; a entrada move todas as manetes juntas |
+| Resposta livre a empuxo assimétrico; motor cortado (CUTOFF → windmill) | 🟡 | §2.1 (b), §2.2 |
+| Biblioteca de blocos de controle (atuador com histerese e falhas, cinemática, filtros, PID, sensores) | 🔴 | §3.11 |
+| Hidráulico A/B/standby, elétrico, sangria/anti-gelo, APU | 🔴 | §3.12 |
+| Piloto automático e autothrottle | 🔴 | §3.11 |
+| Injeção de panes (motor, hidráulico, atuador) e cenários por eventos | 🔴 | §3.1 |
+| Dados do ar completos (EAS, α̇, β̇, γ, Nx/Ny, aceleração no posto do piloto) | 🟡 | §3.3 |
+| Casos de verificação da NASA (TM-2015-218675) para as equações de movimento | 🔴 | §3.2 |
+| Trim completo (lateral, motor inoperante), em curva; linearização | 🔴 | §3.14 |
+| Combustível: temperatura/densidade, transferência, reabastecimento; CG em %MAC | 🔴 | §3.7, §3.10 |

@@ -1,0 +1,53 @@
+# WingSim.Engine
+
+Everything that needs MonoGame: the frame renderer and its passes, glTF models with skinning and package
+animation, terrain/airport/city GPU data, sky, clouds, atmosphere and weather particles, lights, post-processing,
+cameras, input and bindings, user settings, and the immediate-mode UI toolkit. **Nothing below this project may
+reference MonoGame**; nothing here decides physics (it reads the bus and the rigid-body state).
+
+Shaders (`.fx`/`.fxh`, 37 files, ≈ 9.6 k lines) live in `src/WingSim.Game/Content/Shaders` and are compiled by MGCB in
+the Game build (ps_3_0 limits, see `docs/ARCHITECTURE.md`).
+
+## Main types
+
+**Frame** (`Graphics/`)
+
+| Type | Role |
+|---|---|
+| `FrameRenderer` | The frame graph: lighting → sky → celestial → opaque (+ motion vectors) → volumetrics/atmosphere → transparents → TAA → light sprites/overlays/lens flare → render scale → post. Pass list in its XML summary. |
+| `IFrameScene`, `IVolumetricRenderer`, `ISceneOverlay` | Seams the world plugs into (implemented today by `WingSim.Game/WingSimGame`, `CloudRenderer`, `AtmosphereRenderer`, particle renderers). |
+| `RenderContext`, `RenderSpace`, `AircraftPose`, `SceneUniforms` | Per-frame camera, jittered/unjittered matrices, ENU render anchor with the camera at the origin (double → float at the edge), shared shader constants. |
+| `SkyLighting`, `SkyRenderer`, `CelestialRenderer`, `SkyglowModel` | Sky radiance tables and drawing, stars and Moon, city skyglow. |
+| `GpuSection` (`GpuProfiler.cs`), `TemporalStability`, `GhostTrailCheck`, `HazeVeilCheck`, `NightColourCheck` | GPU timing and capture-time image checks used by `--check-*` options. |
+
+**Subsystems**
+
+| Folder | Main types | Role |
+|---|---|---|
+| `Graphics/Lighting` | `SceneLighting`, `ShadowCascades`, `LocalShadows`, `EnvironmentLighting`, `AmbientOcclusion`, `SphericalHarmonics`, `Octahedral`, `LightingSettings` | CSM/PCSS sun shadows, IBL (SH irradiance + prefiltered octahedral atlas), GTAO, local-light shadows. |
+| `Graphics/Lights` | `FrameLights`, `ExteriorLights`, `LocalLightBudget`, `LightSpriteRenderer`, `LightSpriteMath`, `LightGlare` | Aircraft exterior lights from `lights.json`, the per-frame local-light budget, photometric sprites with CIE glare. |
+| `Graphics/Models` | `GltfModelLoader`, `ModelData`, `ModelInstance`, `MaterialOverrides`, `GltfRestPose`, `TangentGenerator`, `MipChainBuilder` | glTF 2.0 loading (SharpGLTF), materials, skinning data. |
+| `Graphics` | `ModelRenderer` | Draws models (opaque, glass, shadows, motion vectors, depth pre-pass). |
+| `Animation` | `PackageAnimator` | `animations.json` bindings: node rotate/translate/spin, clips scrubbed by variables, beam bones. |
+| `Graphics/Terrain` | `GlobeTerrainRenderer`, `TerrainLod`, `TerrainMeshBuilder`, `TerrainMeshCache`, `TerrainLayerTextures`, `OceanWaves`, `TerrainRenderer` (flat world) | CDLOD globe terrain from `World` tiles, surface layers, ocean. |
+| `Graphics/Airport` | `AirportScenery`, `AirportGpu`, `PavementRenderer`, `AirportLightRenderer`, `FurnitureRenderer`, `RunwayMarkingAtlas` | Airports from `World/Airports`: pavement with markings, ground lights, furniture, buildings. |
+| `Graphics/City` | `CityRenderer`, `CityMeshBuilder`, `CityLodRanges`, `NightWindows` | City tiles with LOD and night windows. |
+| `Graphics/Clouds` | `CloudRenderer`, `CloudNoise` | Volumetric clouds (weather map, shadow map, ¼-res march, temporal reprojection). |
+| `Graphics/Atmosphere`, `Graphics/Particles` | `AtmosphereRenderer`, `WeatherVisuals`, `PrecipitationRenderer`, `TrailRenderer` | Fog, precipitation, light shafts and beams; rain/snow particles, contrails, smoke. |
+| `Graphics/Post` | `PostProcessor`, `TemporalAntiAliasing`, `Smaa`, `HdrTargets`, `HdrResampler`, `DisplayTransform`, `LensFlare`, `PostSettings` | Bloom, exposure, tonemap/white balance, TAA/SMAA/FXAA, render scale. |
+| `Cameras` | `IAircraftCamera`, `CockpitCamera`, `ChaseCamera`, `TailCamera`, `AircraftOrbitCamera`, `AircraftViewGeometry` | Views sized from the package's published dimensions. |
+| `Input` | `FlightInput`, `CockpitLayout`, `Bindings/InputAction`, `InputBinding`, `AxisBinding`, `FlightAxis`, `InputBindings`, `InputFrame` | Keys/buttons/axes → standard `controls.*` variables. Note: all thrust levers move together today (doc 10 §2.1). |
+| `Settings` | `UserSettings`, `GraphicsPresets`, `UnitSystem` | `settings.json` in the user folder, quality presets, display units. |
+| `UI` | `UiContext`, `UiBatch`, `SdfFontSet`, `UiTheme`, `FlightDataHud`, `DebugHud` | Immediate-mode UI (one shader, SDF text, zero allocation per frame) and HUDs. |
+
+## Dependencies
+
+`WingSim.Core`, `Physics`, `Environment`, `World`, `Aircraft` (only `Packages` and `Lighting` namespaces),
+`Simulation`, `Sdk`; MonoGame.Framework.DesktopGL, SharpGLTF.Core, StbImageSharp, StbTrueTypeSharp.
+
+## Where to start reading
+
+`Graphics/FrameRenderer.cs` (the pass list), then `Graphics/RenderContext.cs` and the subsystem you need. Lighting
+and colour design: `docs/ARCHITECTURE.md`. Tests (render math, shaders, capture checks): `SceneLightingMathTests`,
+`TemporalAntiAliasingMathTests`, `ColorPipelineTests`, `ShaderInterpolantTests`, `EffectConstantBufferTests`,
+`GltfMaterialTests`, `InputBindingsTests`, `CockpitLayoutTests`, `UiTextTests`.
