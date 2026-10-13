@@ -11,6 +11,14 @@ float3 LinearToSrgb(float3 c)
     return select(c <= 0.0031308, lo, hi);
 }
 
+// Exact sRGB decoding (IEC 61966-2-1), per component.
+float3 SrgbToLinear(float3 c)
+{
+    float3 lo = c / 12.92;
+    float3 hi = pow(max((c + 0.055) / 1.055, 1e-6), 2.4);
+    return select(c <= 0.04045, lo, hi);
+}
+
 // Linear sRGB → CIE XYZ (D65).
 float3 LinearSrgbToXyz(float3 c)
 {

@@ -480,3 +480,45 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   confere.
 - **Pendente para os marcos seguintes:** as lentes das lâmpadas sob o TAA (causa 3, com AirportLights e Lights) e a
   paridade de tempo de GPU.
+
+### Marco 3: modelos e iluminação (2026-10-13)
+
+- **Reescritos em SM 6.0:**
+  - `Lighting/`: BRDF (GGX, Smith, Schlick, anti-aliasing especular), sombras do sol (CSM com PCSS), IBL (SH L2 +
+    especular pré-filtrado), GTAO, luzes locais. Um passe iluminado só chama `ShadeSurface`;
+  - `Materials/`: o material glTF metallic-roughness e o parallax occlusion mapping;
+  - os efeitos `Model` (aeronave, prédios, mobiliário: iluminado, vidro, pré-passe, sombra, vetores de movimento),
+    `Ibl` (mapa de ambiente + pré-filtro GGX) e `Ao` (GTAO + blur).
+- **O que sumiu:**
+  - as linhas `ScreenRowX/Y/W`, agora uma matriz `ScreenViewProj`;
+  - as bases `FocusU/V/Z` e `ViewU/V/Z[i]` das cascatas, agora `CsmFocusTransform` e o array `CsmViewTransform[3]`;
+  - os 9 + 9 coeficientes SH numerados, agora dois arrays `float4[9]`;
+  - o empacotamento em colunas da paleta anterior (`MotionBones`), agora `Bones` + `PreviousBones`;
+  - os `UvU0…5`/`UvV0…5` numerados, agora dois arrays.
+  O C# compartilhado põe as formas novas com `?.SetValue` ao lado das antigas (`LightingUniforms`, `ModelRenderer`).
+- **Dois erros do MonoGame achados e contornados (regras no README da biblioteca):**
+  - **locais de atributo:** o input layout do Vulkan dá ao i-ésimo atributo refletido o local i. Uma entrada que o
+    vertex shader não lê some da reflexão, mas guarda seu local no SPIR-V. As entradas seguintes caem nos dados errados
+    (`VUID-VkGraphicsPipelineCreateInfo-Input-07904`, 20 por execução). Os passes de sombra e de movimento leem só
+    posição + UV e ganharam estruturas próprias;
+  - **arrays por elemento:** `Elements[i].SetValue` não move a chave de estado do parâmetro pai, então o cbuffer nunca
+    recebe o valor. As transformações de UV ficavam em zero e toda textura era lida em UV 0: o E-3A saía sem pintura.
+    Agora o array é escrito inteiro.
+- **Paridade das aeronaves** (exposição fixa, recorte da aeronave; o chão ainda é placeholder):
+
+| Cena | DesktopGL → Vulkan, diferença média (níveis de 8 bits) | Média GL → Vulkan (R, G, B) |
+|---|---|---|
+| 737 de perto, dia (`--orbit 210,8,45`, EV 15) | 1,08 / 0,99 / 1,06 | 211,1 / 214,2 / 218,3 → 211,2 / 214,3 / 218,2 |
+| E-3A em voo (`--orbit 200,-12,60`) | 1,02 / 1,03 / 1,13 | 178,3 / 181,9 / 184,7 → 178,3 / 181,8 / 184,7 |
+| 737 à noite, SMAA (EV 2), faixa da fuselagem | — | 40,3 / 19,7 / 2,4 → 42,8 / 20,8 / 1,7 |
+
+  - De dia a diferença é de ~1 nível, sem viés. Pintura, vidro da cabine, sombras próprias e AO conferem nos recortes.
+  - À noite a fuselagem sai ~6 % mais clara no vermelho. O GTAO do DesktopGL vê o chão logo abaixo da aeronave, e o do
+    Vulkan ainda não tem chão. Será medido de novo com o terreno.
+  - À noite com TAA o Vulkan sai mais claro em tudo: é a correção do TAA do marco 2. Com SMAA o céu é idêntico
+    (31,0 / 14,4 / 1,7 nos dois).
+- **TAA com a aeronave em movimento** (E-3A rolando, 80 quadros, `--check-ghosts 50`): fantasmas média 1,8 / máx. 8 nos
+  dois. Estabilidade temporal: |Δ| médio 0,644 → 0,624, p99,9 18 → 18, > 8 níveis 0,244 % → 0,242 %.
+- **Validação:** zero erros com a camada de validação (737 de dia e de noite com TAA, E-3A, menu com a aeronave).
+- **Pendente:** as lentes das lâmpadas (`Lights`, com o marco das luzes); o tempo de GPU e a exposição automática com a
+  cena inteira.

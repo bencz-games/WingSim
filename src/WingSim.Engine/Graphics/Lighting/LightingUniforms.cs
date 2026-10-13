@@ -23,6 +23,11 @@ internal sealed class LightingUniforms
     private readonly EffectParameter? _localPosition, _localColor, _localAxis, _localLobe, _localClip, _localCount;
     private readonly EffectParameter? _localShadowMap, _localShadowLights, _localShadowSlots, _localShadowFlood;
     private readonly Vector4[]? _localScratch;   // an effect with fewer local lights than the budget (Pavement.fx)
+    // The SM 6.0 library (Vulkan, Lighting/LightingDecl.hlsli) takes matrices and arrays where the DesktopGL shaders take
+    // rows and numbered vectors (ps_3_0 register workarounds); each build finds only its own form, the other is null.
+    private readonly EffectParameter? _screenViewProj, _focusTransform, _viewTransform, _viewParamsArray, _shSkyArray, _shGroundArray;
+    private readonly Matrix[] _viewTransforms = new Matrix[LightingState.ViewCascadeCount];
+    private readonly Vector4[] _shSkyScratch = new Vector4[ShL2.CoefficientCount], _shGroundScratch = new Vector4[ShL2.CoefficientCount];
 
     public LightingUniforms(Effect effect)
     {
@@ -66,10 +71,16 @@ internal sealed class LightingUniforms
         _localShadowLights = p["LocalShadowLights"];
         _localShadowSlots = p["LocalShadowSlots"];
         _localShadowFlood = p["LocalShadowFlood"];
+        _screenViewProj = p["ScreenViewProj"];
+        _focusTransform = p["CsmFocusTransform"];
+        _viewTransform = p["CsmViewTransform"];
+        _viewParamsArray = p["CsmViewParams"];
+        _shSkyArray = p["IblShSky"];
+        _shGroundArray = p["IblShGround"];
         int elements = _localPosition?.Elements.Count ?? 0;
         if (elements > 0 && elements < Lights.LocalLightBudget.MaxLights)
             _localScratch = new Vector4[elements];
-        Used = _focusParams is not null || _iblParams is not null || _aoParams is not null || _rowW is not null;
+        Used = _focusParams is not null || _iblParams is not null || _aoParams is not null || _rowW is not null || _screenViewProj is not null;
     }
 
     /// <summary>Whether the effect uses any lighting parameter at all.</summary>
@@ -81,6 +92,16 @@ internal sealed class LightingUniforms
         for (int i = 0; i < count; i++)
             result[i] = p[prefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)];
         return result;
+    }
+
+    /// <summary>The affine map whose output components are dot(float4(p, 1), x), dot(…, y), dot(…, z), dot(…, w).</summary>
+    private static Matrix FromColumns(Vector4 x, Vector4 y, Vector4 z, Vector4 w) =>
+        new(x.X, y.X, z.X, w.X, x.Y, y.Y, z.Y, w.Y, x.Z, y.Z, z.Z, w.Z, x.W, y.W, z.W, w.W);
+
+    private static void ToVector4(Vector3[] source, Vector4[] destination)
+    {
+        for (int i = 0; i < source.Length; i++)
+            destination[i] = new Vector4(source[i], 0f);
     }
 
     /// <summary>A local-light array, cut to the effect's own length (MonoGame would write past a shorter array).</summary>
@@ -119,6 +140,15 @@ internal sealed class LightingUniforms
             _viewParams[i]?.SetValue(s.ViewParams[i]);
         }
         _csmSettings?.SetValue(s.CsmSettings);
+        _screenViewProj?.SetValue(FromColumns(s.ScreenRowX, s.ScreenRowY, Vector4.Zero, s.ScreenRowW));
+        _focusTransform?.SetValue(FromColumns(s.FocusU, s.FocusV, s.FocusZ, Vector4.UnitW));
+        if (_viewTransform is not null)
+        {
+            for (int i = 0; i < LightingState.ViewCascadeCount; i++)
+                _viewTransforms[i] = FromColumns(s.ViewU[i], s.ViewV[i], s.ViewZ[i], Vector4.UnitW);
+            _viewTransform.SetValue(_viewTransforms);
+        }
+        _viewParamsArray?.SetValue(s.ViewParams);
         _shadowLight?.SetValue(s.ShadowLightDirection);
         _groundBounce?.SetValue(s.GroundBounce);
         _groundShadow?.SetValue(s.GroundShadowFactor);
@@ -128,6 +158,16 @@ internal sealed class LightingUniforms
         {
             _shSky[i]?.SetValue(s.ShSky[i]);
             _shGround[i]?.SetValue(s.ShGround[i]);
+        }
+        if (_shSkyArray is not null)
+        {
+            ToVector4(s.ShSky, _shSkyScratch);
+            _shSkyArray.SetValue(_shSkyScratch);
+        }
+        if (_shGroundArray is not null)
+        {
+            ToVector4(s.ShGround, _shGroundScratch);
+            _shGroundArray.SetValue(_shGroundScratch);
         }
         _iblParams?.SetValue(s.IblParams);
         _aoMap?.SetValue(s.AoMap);

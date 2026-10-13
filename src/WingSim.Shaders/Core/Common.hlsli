@@ -32,7 +32,7 @@ float Luminance(float3 c)
 float4 Finite(float4 c, float4 lo, float4 hi)
 {
     bool4 ok = abs(c) <= HalfMax;
-    return clamp(select(ok, c, 0.0), lo, hi);
+    return clamp(select(ok, c, (float4)0.0), lo, hi);
 }
 
 #endif

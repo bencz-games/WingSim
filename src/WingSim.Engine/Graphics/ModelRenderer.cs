@@ -64,6 +64,13 @@ public sealed class ModelRenderer : IDisposable
     private readonly EffectParameter? _shadowViewProj;
     private readonly EffectParameter? _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
+    // SM 6.0 library (Vulkan): the motion pass reads Bones and PreviousBones (two palettes, no column packing), and the
+    // UV transforms are two arrays; the DesktopGL shader has MotionBones and numbered UvU0…/UvV0…. Each build finds its form.
+    private readonly EffectParameter? _previousBones, _uvU, _uvV;
+    private readonly Matrix[] _previousPalette = new Matrix[MaxBones];
+    // Written whole after the six slots are bound: MonoGame uploads an array parameter only when the array itself is
+    // set (EffectParameter.Elements[i].SetValue leaves the parent's state key untouched, so the cbuffer never sees it).
+    private readonly Vector4[] _uvUValues = new Vector4[MaterialSamplerSlots], _uvVValues = new Vector4[MaterialSamplerSlots];
 
     // ---- Material inputs (Material.fxh) ----
     private readonly EffectParameter? _baseColor, _metallic, _roughness, _emissive, _normalScale, _occlusionStrength;
@@ -121,6 +128,9 @@ public sealed class ModelRenderer : IDisposable
             _uvRowU[slot] = p["UvU" + slot];
             _uvRowV[slot] = p["UvV" + slot];
         }
+        _previousBones = p["PreviousBones"];
+        _uvU = p["UvU"];
+        _uvV = p["UvV"];
         _baseColorMap = p["BaseColorMap"];
         _metallicRoughnessMap = p["MetallicRoughnessMap"];
         _normalMap = p["NormalMap"];
@@ -308,6 +318,13 @@ public sealed class ModelRenderer : IDisposable
         PackColumns(instance.SkinPalette(skin), 0);
         PackColumns(instance.PreviousSkinPalette(skin), MaxBones * 3);
         _motionBones?.SetValue(_motionBoneColumns);
+        if (_previousBones is not null)
+        {
+            UploadPalette(instance, skin);
+            var previous = instance.PreviousSkinPalette(skin);
+            previous[..Math.Min(previous.Length, MaxBones)].CopyTo(_previousPalette);
+            _previousBones.SetValue(_previousPalette);
+        }
     }
 
     private void PackColumns(ReadOnlySpan<Matrix> palette, int first)
@@ -526,6 +543,8 @@ public sealed class ModelRenderer : IDisposable
         Bind(_occlusionMap, 3, m.OcclusionTexture, _white);
         Bind(_emissiveMap, 4, m.EmissiveTexture, _white);
         Bind(_heightMap, 5, m.HeightTexture, _white);
+        _uvU?.SetValue(_uvUValues);
+        _uvV?.SetValue(_uvVValues);
     }
 
     /// <summary>Binds a slot's texture, its sampler (applied after the pass) and its UV set and transform.</summary>
@@ -537,5 +556,7 @@ public sealed class ModelRenderer : IDisposable
         var v = texture?.TransformV ?? Vector3.UnitY;
         _uvRowU[slot]?.SetValue(new Vector4(u, texture?.TexCoord ?? 0));
         _uvRowV[slot]?.SetValue(new Vector4(v, 0f));
+        _uvUValues[slot] = new Vector4(u, texture?.TexCoord ?? 0);
+        _uvVValues[slot] = new Vector4(v, 0f);
     }
 }
