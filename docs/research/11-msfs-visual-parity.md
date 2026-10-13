@@ -120,3 +120,29 @@ Ray tracing, ML, CFD: 🔴 fora do backend atual. Câmera fotométrica ✅. Clim
 7. **Estudo de backend**: avaliar o que o MonoGame mais novo oferece (shader model 5 / compute / Vulkan ou DirectX)
    frente aos limites de ps_3_0 — sem trocar nada antes de um protótipo medido e da aprovação do dono.
    Feito: ver [12-monogame-backend.md](12-monogame-backend.md) (Vulkan único, shaders SM 6.0 reescritos).
+
+## Ray tracing (planejado para depois da migração Vulkan)
+
+Verificado nesta máquina (2026-10-13):
+- **lavapipe** (Mesa 26.2.4, Vulkan em software na CPU) expõe `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` e
+  `VK_KHR_ray_tracing_pipeline`;
+- a **GTX 1050 Ti** (driver NVIDIA 580) não expõe nenhuma das três: não há RT em hardware.
+
+O lavapipe é um *dispositivo Vulkan separado* (a CPU). Não dá para misturar o RT dele com a renderização da NVIDIA
+no mesmo quadro de forma útil. O uso dele é de **desenvolvimento**: rodar o jogo inteiro no lavapipe (poucos fps)
+para escrever e validar o código de RT, com as camadas de validação, até haver uma placa RTX/RDNA2+/Arc.
+
+Requisitos do lado do motor:
+- **Runtime nativo (fork `native/mgruntime`):** habilitar as extensões quando presentes; construir e atualizar BLAS
+  (avião skinned/flexível, terreno por tile, cidade instanciada) e TLAS; expor ao C#.
+- **Shaders:** ray queries exigem shader model 6.5 (`RayQuery`) e o compilador de efeitos do MonoGame fixa
+  vs_6_0/ps_6_0. Será preciso estender o pipeline de conteúdo (ferramenta, licença MS-PL) para um perfil 6.5.
+- **Usos, por prioridade:** sombras do sol e de luzes locais (contato e penumbra corretos), reflexos no avião e na
+  pista molhada, oclusão de ambiente; sempre com o caminho atual (CSM/IBL/GTAO) como reserva.
+
+Configuração (Settings > Graphics > "Ray tracing"):
+- **Off / Auto / On.** O jogo detecta o dispositivo: `VkPhysicalDeviceType` = `CPU` → "software (muito lento)",
+  `DISCRETE_GPU`/`INTEGRATED_GPU` com as extensões → "hardware", sem as extensões → "não suportado". *Auto* liga só
+  em hardware. A linha mostra o resultado da detecção e o nome do dispositivo.
+- Aceite: com RT ligado, cada efeito bate com uma referência de alta amostragem (path traced offline) melhor que o
+  caminho rasterizado, medido; desempenho medido em hardware real.
