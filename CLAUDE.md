@@ -67,6 +67,7 @@ src/WingSim.Environment  atmosphere (US-1976), weather, wind, turbulence, sun
 src/WingSim.World        terrain, airports, IGroundProvider implementation
 src/WingSim.Sdk          public API for aircraft packages: variable bus, script base classes
 src/WingSim.Scripting    Roslyn compilation and hosting of package scripts
+src/WingSim.Packages     the aircraft package format: manifest, variables, animations, lights, cameras, performance data
 src/WingSim.Aircraft     the flight dynamics model: aero strips, engines, gear, structure, trim, performance
 src/WingSim.Simulation   fixed-step orchestration, entities, render snapshots
 src/WingSim.Engine       MonoGame: rendering, glTF/skinning, terrain, sky, input, cameras, UI
@@ -78,8 +79,9 @@ tools/blender/           reproducible Blender pipeline (python, headless)
 ```
 
 Dependencies point one way (project references, see docs/CODEMAP.md):
-Core ← Physics, Environment, Sdk; Physics ← World; Core+Physics+Environment+Sdk ← Aircraft; Sdk ← Scripting;
-Aircraft+World+Scripting ← Simulation ← Engine ← Game. **Nothing below Engine may reference MonoGame.** Physics
+Core ← Physics, Environment, Sdk; Physics ← World; Core+Environment ← Packages; Core+Physics+Environment+Sdk+Packages ←
+Aircraft; Sdk ← Scripting; Aircraft+World+Scripting ← Simulation ← Engine ← Game; the Engine reads Packages, never the
+FDM directly. **Nothing below Engine may reference MonoGame.** Physics
 never touches rendering types. `tests/WingSim.Tests/ArchitectureTests` enforces the graph: a new project or edge
 updates that table, CODEMAP and the READMEs in the same commit.
 

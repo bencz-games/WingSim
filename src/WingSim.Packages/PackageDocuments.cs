@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace WingSim.Aircraft.Packages;
+namespace WingSim.Packages;
 
 /// <summary><c>package.json</c>: identity of the package and where its parts live.</summary>
 public sealed class PackageManifest

@@ -1,7 +1,7 @@
 using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Packages;
 using WingSim.Aircraft.Performance;
 using WingSim.Aircraft.Propulsion;
+using WingSim.Packages;
 
 namespace WingSim.Game.Menus;
 

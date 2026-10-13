@@ -1,4 +1,4 @@
-namespace WingSim.Aircraft.Performance;
+namespace WingSim.Packages.Performance;
 
 /// <summary>
 /// <c>performance.json</c>: the aircraft's operational performance data, the simulator's equivalent of the AFM /

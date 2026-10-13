@@ -1,6 +1,6 @@
 using WingSim.Environment.Celestial;
 
-namespace WingSim.Aircraft.Lighting;
+namespace WingSim.Packages.Lighting;
 
 /// <summary>
 /// Colours of aircraft lights. FAR 25.1397 (and SAE AS8037) define aviation red, green and white as

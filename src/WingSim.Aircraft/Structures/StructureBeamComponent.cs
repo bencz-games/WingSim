@@ -1,8 +1,8 @@
 using System.Globalization;
 using WingSim.Aircraft.Aerodynamics;
 using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Packages;
 using WingSim.Core.Mathematics;
+using WingSim.Packages;
 using WingSim.Physics.RigidBody;
 using WingSim.Sdk.Variables;
 

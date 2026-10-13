@@ -1,6 +1,6 @@
 using WingSim.Core.Mathematics;
 
-namespace WingSim.Aircraft.Lighting;
+namespace WingSim.Packages.Lighting;
 
 /// <summary>
 /// Relative luminous intensity of a light as a function of direction, in the light's own frame

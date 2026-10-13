@@ -7,5 +7,6 @@
     <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
     <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
     <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+    <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
   </ItemGroup>
 </Project>

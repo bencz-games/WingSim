@@ -5,7 +5,7 @@ namespace WingSim.Engine.Graphics.Lights;
 /// <summary>
 /// A light that illuminates surfaces this frame (aircraft landing/taxi/logo lights, strobes, airport
 /// floodlights). Camera-relative render space, photometric and not pre-exposed. The angular distribution
-/// is the two-lobe form of <see cref="WingSim.Aircraft.Lighting.ShadingLobe"/>:
+/// is the two-lobe form of <see cref="WingSim.Packages.Lighting.ShadingLobe"/>:
 /// I(c) = Color · (CoreWeight·e^{CoreSharpness(c−1)} + SpillWeight·e^{SpillSharpness(c−1)}) · saturate((c − CosCutoff)·CutoffFade),
 /// c = cosine between <see cref="Axis"/> and the direction from the light to the lit point.
 /// </summary>

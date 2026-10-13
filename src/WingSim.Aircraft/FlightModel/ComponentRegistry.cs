@@ -1,5 +1,5 @@
 using System.Text.Json;
-using WingSim.Aircraft.Packages;
+using WingSim.Packages;
 
 namespace WingSim.Aircraft.FlightModel;
 

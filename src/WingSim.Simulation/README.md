@@ -15,13 +15,12 @@ Today the **loop itself** (accumulate frame time, step N times, freeze on crash/
 | `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scripts → `AircraftFlightModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4) → `EndStep`. Also the placement API (`PlaceOnGround`, `PlaceInAir`, `SetColdAndDark`, `GearBase`, `CgForNoseGearAt`). |
 | `AircraftPlacement` (internal) | `AircraftPlacement.cs` | Initial conditions (JSBSim `FGInitialCondition` + the `FGTrim` driver): slope-aware ground placement with quasi-static settle; trimmed flight with `TrimSolver`, the package systems settled first and the control law inverted so the cockpit controls hold the trim. In this layer because it runs the package scripts. Gear geometry comes from the gear components. |
 | `AircraftInstance` | `AircraftInstance.cs` | Package runtime: registers package variables, lets components bind, compiles/loads scripts, validates animation and light variables, freezes the bus. |
-| `ExteriorLightSwitches`, `LightingPhase` | `ExteriorLightSwitches.cs` | Standard light-switch variable names and per-phase defaults. |
 | `WeatherDirector` | `Weather/WeatherDirector.cs` | Owns the session's `WeatherSystem`; scenario transitions in sim time; real-weather polling. |
 | `AviationWeatherSource` | `Weather/AviationWeatherSource.cs` | `IRealWeatherSource` over aviationweather.gov (METAR/TAF, bulk CSV) and Open-Meteo winds aloft, with disk cache and rate limits. |
 
 ## Dependencies
 
-`WingSim.Core`, `Physics`, `Environment`, `World`, `Aircraft`, `Sdk`, `Scripting`. Referenced by Engine, Game, tests.
+`WingSim.Core`, `Physics`, `Environment`, `World`, `Aircraft`, `Packages`, `Sdk`, `Scripting`. Referenced by Engine, Game, tests.
 
 ## Where to start reading
 

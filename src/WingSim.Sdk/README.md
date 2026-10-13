@@ -13,6 +13,7 @@ input binding talks through, and the base class of package scripts. Keep it smal
 | `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
 | `IAircraftContext` | `Scripting/AircraftScript.cs` | What a script gets: `PackageId`, `Variables`, `DefineVar`, `GetVar`, `Log`. |
 | `VarRef` | `Scripting/AircraftScript.cs` | Resolved variable for scripts: `.Value`, `.AsBool`. |
+| `ExteriorLightSwitches`, `LightingPhase` | `Variables/ExteriorLightSwitches.cs` | Standard exterior-light switch names (`lights.*`) shared by input, start-up presets and packages, with per-phase defaults. |
 
 Standard variable names (`controls.*`, `airdata.*`, `attitude.*`, `motion.*`, `engines.N.*`, `gear.*`, `surfaces.*`,
 `weather.*`, `damage.*`) are registered by their producers (see `docs/CODEMAP.md` "Variable bus"); there is no central

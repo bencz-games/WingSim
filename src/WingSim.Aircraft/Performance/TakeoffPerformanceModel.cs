@@ -2,6 +2,7 @@ using WingSim.Aircraft.Propulsion;
 using WingSim.Core.Mathematics;
 using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
+using WingSim.Packages.Performance;
 
 namespace WingSim.Aircraft.Performance;
 

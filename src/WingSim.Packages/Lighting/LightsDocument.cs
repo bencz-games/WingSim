@@ -1,4 +1,4 @@
-namespace WingSim.Aircraft.Lighting;
+namespace WingSim.Packages.Lighting;
 
 /// <summary>
 /// <c>lights.json</c>: the aircraft's exterior lights (position, beacon, strobes, landing, taxi, logo…).

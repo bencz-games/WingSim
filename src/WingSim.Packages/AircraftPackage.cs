@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using WingSim.Aircraft.Lighting;
+using WingSim.Packages.Lighting;
 
-namespace WingSim.Aircraft.Packages;
+namespace WingSim.Packages;
 
 /// <summary>Raised for any malformed package; the message always names the offending file.</summary>
 public sealed class PackageException : Exception

@@ -1,7 +1,7 @@
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Celestial;
 
-namespace WingSim.Aircraft.Lighting;
+namespace WingSim.Packages.Lighting;
 
 /// <summary>Kind of exterior light (<see cref="LightDefinition.Type"/>).</summary>
 public enum ExteriorLightKind

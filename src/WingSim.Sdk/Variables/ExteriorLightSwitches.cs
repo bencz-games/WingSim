@@ -1,6 +1,4 @@
-using WingSim.Sdk.Variables;
-
-namespace WingSim.Simulation;
+namespace WingSim.Sdk.Variables;
 
 /// <summary>Phase of flight the exterior light switches are set up for (<see cref="ExteriorLightSwitches.ApplyDefaults"/>).</summary>
 public enum LightingPhase

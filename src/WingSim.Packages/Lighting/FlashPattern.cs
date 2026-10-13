@@ -1,4 +1,4 @@
-namespace WingSim.Aircraft.Lighting;
+namespace WingSim.Packages.Lighting;
 
 /// <summary>
 /// Timing of a flashing light (anti-collision beacon or strobe): a cycle of <see cref="Count"/> trapezoidal

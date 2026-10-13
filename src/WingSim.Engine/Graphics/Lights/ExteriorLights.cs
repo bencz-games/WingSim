@@ -1,7 +1,7 @@
 using Microsoft.Xna.Framework;
-using WingSim.Aircraft.Lighting;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics.Models;
+using WingSim.Packages.Lighting;
 using WingSim.Sdk.Variables;
 using NumVector3 = System.Numerics.Vector3;
 

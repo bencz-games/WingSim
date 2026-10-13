@@ -74,15 +74,13 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 components with lagged states settled; coefficients `AeroCoefficients` and stability/control derivatives — the
 inputs of a linearisation).
 
-**Not flight dynamics, but here today** (candidates for a `WingSim.Packages` project, doc 09 step C1):
-`Packages/AircraftPackage` (+ `PackageManifest`, `AnimationDocument`, cameras, cockpit, HUD, start conditions),
-`Lighting/` (`ExteriorLight`, `AngularDistribution`, `FlashPattern`, `AviationColor`, `LightsDocument`).
-`Performance/` (`TakeoffPerformanceModel`, `PerformanceDocument`): FAR 25 take-off calculator consistent with the
-engine model.
+**Performance** (`Performance/`): `TakeoffPerformanceModel` (FAR 25 take-off calculator consistent with the engine model;
+its data document `PerformanceDocument` is in `WingSim.Packages`). The package format itself (manifest, lights,
+animations) is the `WingSim.Packages` project.
 
 ## Dependencies
 
-`WingSim.Core`, `WingSim.Physics`, `WingSim.Environment`, `WingSim.Sdk`. Not `World` (the ground comes through
+`WingSim.Core`, `WingSim.Physics`, `WingSim.Environment`, `WingSim.Sdk`, `WingSim.Packages`. Not `World` (the ground comes through
 `Physics.IGroundProvider`), not MonoGame.
 
 ## Where to start reading

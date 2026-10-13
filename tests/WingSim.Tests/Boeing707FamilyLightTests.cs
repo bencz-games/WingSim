@@ -1,6 +1,6 @@
-using WingSim.Aircraft.Lighting;
-using WingSim.Aircraft.Packages;
 using WingSim.Core.Mathematics;
+using WingSim.Packages;
+using WingSim.Packages.Lighting;
 
 namespace WingSim.Tests;
 

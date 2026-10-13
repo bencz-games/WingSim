@@ -204,7 +204,7 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         var sizes = new List<(string Id, float Radius, float Chase, float Orbit)>();
         foreach (string id in PackageIds())
         {
-            var package = WingSim.Aircraft.Packages.AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", id));
+            var package = WingSim.Packages.AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", id));
             var (min, max) = Extents(BodyVertices(Path.Combine(package.Directory, package.Manifest.Model)));
             var view = AircraftViewGeometry.From(package.Manifest.Cameras, Bounds(min, max));
             sizes.Add((id, view.Radius, view.ChaseDistance, view.OrbitDistance));
