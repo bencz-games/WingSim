@@ -24,10 +24,19 @@ public sealed class CosineGustEvent : WindFeature
         DecayTime = Math.Max(decayTime, 0);
     }
 
+    /// <summary>Peak gust velocity (air velocity), NED, m/s.</summary>
     public Vec3d AmplitudeNed { get; }
+
+    /// <summary>Simulation time the rise begins, s.</summary>
     public double StartTime { get; }
+
+    /// <summary>Duration of the rise, s.</summary>
     public double RiseTime { get; }
+
+    /// <summary>Duration at full amplitude, s.</summary>
     public double HoldTime { get; }
+
+    /// <summary>Duration of the decay, s.</summary>
     public double DecayTime { get; }
 
     /// <summary>Profile 0–1 at a time.</summary>
@@ -47,6 +56,7 @@ public sealed class CosineGustEvent : WindFeature
         return 0;
     }
 
+    /// <inheritdoc />
     public override Vec3d VelocityNed(in WindQuery query) => AmplitudeNed * Profile(query.Time);
 }
 
@@ -96,10 +106,19 @@ public sealed class SpatialCosineGust : WindFeature
         StartTime = startTime;
     }
 
+    /// <summary>Gradient distance d_m (H for CS-25.341), m.</summary>
     public double GradientDistance { get; }
+
+    /// <summary>Peak gust velocity V_m (air velocity), NED, m/s.</summary>
     public Vec3d AmplitudeNed { get; }
+
+    /// <summary>Ramp or full (1 − cos) gust.</summary>
     public GustShape Shape { get; }
+
+    /// <summary>Drift of the frozen pattern, NED, m/s.</summary>
     public Vec3d FrontVelocityNed { get; }
+
+    /// <summary>Time at which the front passes the origin, s.</summary>
     public double StartTime { get; }
 
     /// <summary>Gust profile 0–1 as a function of the penetration distance x behind the front, m.</summary>
@@ -123,6 +142,7 @@ public sealed class SpatialCosineGust : WindFeature
         return Vec3d.Dot(_direction, travelled - offsetNed);
     }
 
+    /// <inheritdoc />
     public override Vec3d VelocityNed(in WindQuery query)
     {
         double p = Profile(PenetrationDistance(query));

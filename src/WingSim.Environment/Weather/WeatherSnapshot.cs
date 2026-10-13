@@ -54,9 +54,16 @@ public sealed record WeatherSnapshot : IWindField
     /// <summary>Simulation time from which this snapshot is in force, s.</summary>
     public double ValidFrom { get; init; }
 
+    /// <summary>Temperature/humidity/pressure profile.</summary>
     public AtmosphereColumn Atmosphere { get; init; } = AtmosphereColumn.Standard;
+
+    /// <summary>Mean wind profile (layers, surface wind, boundary layer).</summary>
     public WindProfile Wind { get; init; } = WindProfile.Calm;
+
+    /// <summary>Continuous turbulence settings.</summary>
     public TurbulenceSettings Turbulence { get; init; } = TurbulenceSettings.Off;
+
+    /// <summary>Deterministic wind features added to the mean wind (gusts, microbursts).</summary>
     public ImmutableArray<WindFeature> Features { get; init; } = [];
 
     /// <summary>Runway condition reports by runway designator (e.g. "SBGR 09L").</summary>

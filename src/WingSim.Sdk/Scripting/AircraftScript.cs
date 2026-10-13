@@ -11,14 +11,24 @@ public interface IAircraftContext
     /// <summary>Package identifier (folder name, e.g. "b737-max8").</summary>
     string PackageId { get; }
 
+    /// <summary>The aircraft's variable bus (for inspection; prefer <see cref="DefineVar"/> and <see cref="GetVar"/>).</summary>
     VariableBus Variables { get; }
 
     /// <summary>Declares (or gets) a variable owned by the calling script.</summary>
+    /// <param name="name">Hierarchical name, e.g. <c>surfaces.flap.L.deg</c>.</param>
+    /// <param name="unit">Unit label; must match an existing registration of the same name.</param>
+    /// <param name="initial">Value at load and after a reset.</param>
+    /// <param name="description">One line for inspectors and the generated variable list.</param>
+    /// <returns>The resolved variable.</returns>
     VarRef DefineVar(string name, string unit = "", double initial = 0.0, string description = "");
 
     /// <summary>Gets a variable declared by someone else (package data, components, other scripts).</summary>
+    /// <param name="name">Hierarchical name; throws if nobody declared it.</param>
+    /// <returns>The resolved variable.</returns>
     VarRef GetVar(string name);
 
+    /// <summary>Writes a line to the simulator log, prefixed with the package and script.</summary>
+    /// <param name="message">Text to log.</param>
     void Log(string message);
 }
 
@@ -27,20 +37,26 @@ public readonly struct VarRef
 {
     private readonly VariableBus _bus;
 
+    /// <summary>Binds a resolved handle to its bus.</summary>
+    /// <param name="bus">The aircraft's variable bus.</param>
+    /// <param name="handle">Handle resolved on that bus.</param>
     public VarRef(VariableBus bus, VarHandle handle)
     {
         _bus = bus;
         Handle = handle;
     }
 
+    /// <summary>The resolved handle (array index on the bus).</summary>
     public VarHandle Handle { get; }
 
+    /// <summary>Current value, in the variable's unit.</summary>
     public double Value
     {
         get => _bus[Handle];
         set => _bus[Handle] = value;
     }
 
+    /// <summary>The value as a switch: reads true from 0.5 up; writes 1 or 0.</summary>
     public bool AsBool
     {
         get => _bus[Handle] >= 0.5;
@@ -60,20 +76,29 @@ public readonly struct VarRef
 /// </summary>
 public abstract class AircraftScript
 {
+    /// <summary>Services of the hosting aircraft; set by <see cref="Attach"/> before <see cref="OnLoad"/>.</summary>
     protected IAircraftContext Context { get; private set; } = null!;
 
+    /// <summary>Called by the host once, before <see cref="OnLoad"/>.</summary>
+    /// <param name="context">The aircraft's services.</param>
     public void Attach(IAircraftContext context) => Context = context;
 
+    /// <summary>Declare owned variables and resolve the ones read; the bus is still open for registration.</summary>
     public abstract void OnLoad();
 
+    /// <summary>Called once after every script and component has loaded and the bus is frozen.</summary>
     public virtual void OnStart()
     {
     }
 
+    /// <summary>One fixed physics step (240 Hz), before the flight model runs. Deterministic; must not allocate.</summary>
+    /// <param name="dt">Step length, s.</param>
     public virtual void OnSimulate(double dt)
     {
     }
 
+    /// <summary>Once per rendered frame, for visual or audio logic only (never physics).</summary>
+    /// <param name="dt">Frame time, s (0 while paused).</param>
     public virtual void OnFrame(double dt)
     {
     }

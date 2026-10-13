@@ -122,6 +122,7 @@ public sealed class WindProfile
     /// <summary>No wind anywhere.</summary>
     public static WindProfile Calm { get; } = new([], BoundaryLayer.Default, null);
 
+    /// <summary>Builds the immutable profile (layers sorted by altitude); construction allocates, queries do not.</summary>
     public WindProfile(IEnumerable<WindLayer> layers, BoundaryLayer boundaryLayer, SurfaceWind? surface = null)
     {
         _layers = [.. layers];
@@ -134,8 +135,13 @@ public sealed class WindProfile
         Surface = surface;
     }
 
+    /// <summary>Winds aloft, sorted by altitude.</summary>
     public IReadOnlyList<WindLayer> Layers => _layers;
+
+    /// <summary>Boundary-layer parameters below the first layer.</summary>
     public BoundaryLayer BoundaryLayer { get; }
+
+    /// <summary>METAR surface wind, or null (derived from the winds aloft).</summary>
     public SurfaceWind? Surface { get; }
 
     /// <summary>True if the profile has no wind at all.</summary>

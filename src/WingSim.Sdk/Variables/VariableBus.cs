@@ -3,13 +3,22 @@ using System.Runtime.CompilerServices;
 namespace WingSim.Sdk.Variables;
 
 /// <summary>Opaque, resolved reference to a variable. Resolving a name happens once; access is an array index.</summary>
+/// <param name="Index">Slot in the bus storage; negative = unresolved.</param>
 public readonly record struct VarHandle(int Index)
 {
+    /// <summary>True when the handle refers to a registered variable.</summary>
     public bool IsValid => Index >= 0;
+
+    /// <summary>The "not found" handle used for optional variables.</summary>
     public static VarHandle Invalid => new(-1);
 }
 
 /// <summary>Metadata describing a variable on the bus.</summary>
+/// <param name="Name">Hierarchical name (<c>engines.1.n1_pct</c>).</param>
+/// <param name="Unit">Unit label (SI unless the name says otherwise, e.g. <c>_kt</c>, <c>_ft</c>).</param>
+/// <param name="Owner">Producer that writes it (component, script, "package" or "airdata").</param>
+/// <param name="Description">One-line description for inspectors.</param>
+/// <param name="Initial">Value at registration and after <see cref="VariableBus.ResetToInitialValues"/>.</param>
 public sealed record VariableInfo(string Name, string Unit, string Owner, string Description, double Initial);
 
 /// <summary>
@@ -27,8 +36,13 @@ public sealed class VariableBus
     private readonly List<VariableInfo> _infos = [];
     private double[] _values = new double[64];
 
+    /// <summary>True after <see cref="Freeze"/>: no new names can be registered.</summary>
     public bool IsFrozen { get; private set; }
+
+    /// <summary>Number of registered variables.</summary>
     public int Count => _infos.Count;
+
+    /// <summary>Metadata of every variable, indexed by <see cref="VarHandle.Index"/>.</summary>
     public IReadOnlyList<VariableInfo> Variables => _infos;
 
     /// <summary>
@@ -59,9 +73,16 @@ public sealed class VariableBus
         return new VarHandle(index);
     }
 
+    /// <summary>Handle of a registered variable; throws <see cref="KeyNotFoundException"/> if the name is unknown. Load time only.</summary>
+    /// <param name="name">Variable name.</param>
+    /// <returns>The handle.</returns>
     public VarHandle Resolve(string name) =>
         _index.TryGetValue(name, out int i) ? new VarHandle(i) : throw new KeyNotFoundException($"Unknown variable '{name}'.");
 
+    /// <summary>Handle of a variable that may not exist (optional package features). Load time only: hashes the name.</summary>
+    /// <param name="name">Variable name.</param>
+    /// <param name="handle">The handle, or <see cref="VarHandle.Invalid"/>.</param>
+    /// <returns>Whether the variable exists.</returns>
     public bool TryResolve(string name, out VarHandle handle)
     {
         bool found = _index.TryGetValue(name, out int i);
@@ -78,6 +99,8 @@ public sealed class VariableBus
         IsFrozen = true;
     }
 
+    /// <summary>Reads or writes a variable by handle: one array access, the hot-path accessor.</summary>
+    /// <param name="handle">Resolved handle.</param>
     public double this[VarHandle handle]
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -86,6 +109,8 @@ public sealed class VariableBus
         set => _values[handle.Index] = value;
     }
 
+    /// <summary>Reads or writes a variable by name (tests, tools, UI); hashes the name, so never in a hot path.</summary>
+    /// <param name="name">Variable name; throws if unknown.</param>
     public double this[string name]
     {
         get => _values[Resolve(name).Index];
@@ -98,6 +123,7 @@ public sealed class VariableBus
     /// <summary>Copies all values into <paramref name="destination"/> (render snapshots, recording).</summary>
     public void CopyTo(Span<double> destination) => Values.CopyTo(destination);
 
+    /// <summary>Sets every variable back to the initial value it was registered with.</summary>
     public void ResetToInitialValues()
     {
         for (int i = 0; i < _infos.Count; i++)

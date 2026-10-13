@@ -8,16 +8,30 @@ namespace WingSim.Physics.Contact;
 /// </summary>
 public enum SurfaceType : byte
 {
+    /// <summary>Asphalt pavement (runways, taxiways).</summary>
     Asphalt,
+
+    /// <summary>Concrete pavement (runways, aprons).</summary>
     Concrete,
+
+    /// <summary>Grass or turf: the default off-pavement surface.</summary>
     Grass,
+
+    /// <summary>Bare earth or sand.</summary>
     Dirt,
+
+    /// <summary>Open water (sea, lakes, rivers): no support for wheels.</summary>
     Water,
+
     /// <summary>Gravel or crushed rock (unpaved runways, "GRVL", "PIÇARRA").</summary>
     Gravel,
 }
 
 /// <summary>Result of a ground query below a point.</summary>
+/// <param name="HeightAboveGround">Height of the queried point above the ground surface, m (negative below it).</param>
+/// <param name="GroundElevation">Ellipsoidal height of the ground surface below the point, m.</param>
+/// <param name="NormalEcef">Unit normal of the ground surface, ECEF axes.</param>
+/// <param name="Surface">Surface type at that point.</param>
 public readonly record struct GroundSample(
     double HeightAboveGround,
     double GroundElevation,
@@ -30,5 +44,8 @@ public readonly record struct GroundSample(
 /// </summary>
 public interface IGroundProvider
 {
+    /// <summary>Samples the ground below a point. Called from the physics step: must be fast and allocation-free.</summary>
+    /// <param name="pointEcef">Point to query, ECEF, m.</param>
+    /// <returns>Height above ground, ground elevation, normal and surface type.</returns>
     GroundSample Query(Vec3d pointEcef);
 }

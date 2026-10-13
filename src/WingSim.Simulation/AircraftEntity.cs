@@ -25,13 +25,22 @@ public sealed class AircraftEntity : IDisposable
         FlightModel = flightModel;
     }
 
+    /// <summary>Package runtime: variable bus and scripts.</summary>
     public AircraftInstance Instance { get; }
+
+    /// <summary>The flight dynamics model (components, mass, weather coupling, air data).</summary>
     public AircraftFlightModel FlightModel { get; }
+
+    /// <summary>The loaded package.</summary>
     public AircraftPackage Package => Instance.Package;
 
+    /// <summary>Rigid-body state after the last step.</summary>
     public RigidBodyState State { get; private set; }
+
+    /// <summary>State before the last step (the renderer interpolates between the two).</summary>
     public RigidBodyState PreviousState { get; private set; }
 
+    /// <summary>Loads the package's flight model, binds it to a new bus, compiles and starts the scripts.</summary>
     public static AircraftEntity Create(AircraftPackage package, IGroundProvider ground, AtmosphereModel atmosphere,
         WindModel wind, Action<string>? log = null)
     {
@@ -57,6 +66,7 @@ public sealed class AircraftEntity : IDisposable
         FlightModel.EndStep(State, dt);
     }
 
+    /// <summary>Per-frame (visual) script logic.</summary>
     public void Frame(double dt) => Instance.Frame(dt);
 
     /// <summary>Teleports the aircraft. Velocity is given in body axes relative to the ground.</summary>
@@ -411,5 +421,6 @@ public sealed class AircraftEntity : IDisposable
         return deepest ?? 0;
     }
 
+    /// <summary>Unloads the package scripts.</summary>
     public void Dispose() => Instance.Dispose();
 }

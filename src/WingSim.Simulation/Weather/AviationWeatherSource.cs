@@ -454,6 +454,7 @@ public sealed class AviationWeatherSource : IRealWeatherSource, IAreaWeatherSour
         return reader.ReadToEnd();
     }
 
+    /// <summary>Releases the HTTP client.</summary>
     public void Dispose()
     {
         if (_ownsClient)

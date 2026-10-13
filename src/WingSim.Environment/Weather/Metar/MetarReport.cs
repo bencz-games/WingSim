@@ -10,6 +10,7 @@ namespace WingSim.Environment.Weather.Metar;
 public readonly record struct MetarWind(double? DirectionDeg, double SpeedKt, double? GustKt, bool Variable,
     double? VariableFromDeg = null, double? VariableToDeg = null)
 {
+    /// <summary>Calm wind (<c>00000KT</c>): no speed and no gust.</summary>
     public bool IsCalm => SpeedKt <= 0 && GustKt is null;
 }
 
@@ -22,9 +23,16 @@ public readonly record struct MetarDirectionalVisibility(double Meters, string D
 /// <summary>RVR tendency.</summary>
 public enum RvrTendency
 {
+    /// <summary>No tendency reported.</summary>
     None = 0,
+
+    /// <summary>U: increasing.</summary>
     Up,
+
+    /// <summary>D: decreasing.</summary>
     Down,
+
+    /// <summary>N: no distinct change.</summary>
     NoChange,
 }
 
@@ -35,9 +43,16 @@ public readonly record struct MetarRunwayVisualRange(string Runway, double Meter
 /// <summary>Intensity or proximity qualifier of a weather group.</summary>
 public enum WeatherIntensity
 {
+    /// <summary>No qualifier: moderate.</summary>
     Moderate = 0,
+
+    /// <summary>"−": light.</summary>
     Light,
+
+    /// <summary>"+": heavy.</summary>
     Heavy,
+
+    /// <summary>"VC": in the vicinity (8 km), not at the station.</summary>
     Vicinity,
 }
 
@@ -48,6 +63,7 @@ public enum WeatherIntensity
 /// <param name="Raw">The group as written.</param>
 public sealed record MetarWeather(WeatherIntensity Intensity, string? Descriptor, IReadOnlyList<string> Phenomena, string Raw)
 {
+    /// <summary>Whether the group contains the two-letter phenomenon code (e.g. "RA").</summary>
     public bool Has(string phenomenon)
     {
         foreach (var p in Phenomena)
@@ -76,9 +92,16 @@ public sealed record MetarWeather(WeatherIntensity Intensity, string? Descriptor
 /// <summary>Cloud amount.</summary>
 public enum CloudCover
 {
+    /// <summary>FEW: 1–2 oktas (value = representative oktas).</summary>
     Few = 2,
+
+    /// <summary>SCT: 3–4 oktas.</summary>
     Scattered = 4,
+
+    /// <summary>BKN: 5–7 oktas.</summary>
     Broken = 6,
+
+    /// <summary>OVC: 8 oktas.</summary>
     Overcast = 8,
 }
 
@@ -88,6 +111,7 @@ public readonly record struct MetarCloud(CloudCover Cover, double? BaseFt, bool 
 /// <summary>Why no cloud group is given.</summary>
 public enum NoCloudReason
 {
+    /// <summary>Cloud groups are present (or nothing was said).</summary>
     None = 0,
     /// <summary>SKC (sky clear, manual).</summary>
     SkyClear,
@@ -119,32 +143,55 @@ public readonly record struct MetarRunwayState(string Runway, int? Deposit, int?
 /// <summary>A decoded METAR or SPECI. Unknown groups are kept in <see cref="Unparsed"/>; nothing is guessed.</summary>
 public sealed record MetarReport
 {
+    /// <summary>The report as received.</summary>
     public required string Raw { get; init; }
 
     /// <summary>METAR, SPECI, or null when the report starts with the station.</summary>
     public string? ReportType { get; init; }
 
+    /// <summary>ICAO station identifier.</summary>
     public string Station { get; init; } = "";
 
     /// <summary>Observation day of month, hour and minute (UTC), or null.</summary>
     public (int Day, int Hour, int Minute)? Time { get; init; }
 
+    /// <summary>AUTO: automated observation.</summary>
     public bool Automatic { get; init; }
+
+    /// <summary>COR: corrected report.</summary>
     public bool Corrected { get; init; }
+
+    /// <summary>NIL: missing report.</summary>
     public bool Missing { get; init; }
 
+    /// <summary>Surface wind, or null when not reported.</summary>
     public MetarWind? Wind { get; init; }
+
+    /// <summary>Prevailing visibility, or null.</summary>
     public MetarVisibility? Visibility { get; init; }
+
+    /// <summary>Directional minimum visibility, or null.</summary>
     public MetarDirectionalVisibility? MinimumVisibility { get; init; }
+
+    /// <summary>CAVOK: visibility ≥ 10 km, no cloud below 5 000 ft or the MSA, no CB/TCU, no significant weather.</summary>
     public bool Cavok { get; init; }
+
+    /// <summary>Runway visual range groups.</summary>
     public IReadOnlyList<MetarRunwayVisualRange> RunwayVisualRanges { get; init; } = [];
+
+    /// <summary>Present weather groups.</summary>
     public IReadOnlyList<MetarWeather> Weather { get; init; } = [];
+
+    /// <summary>Recent weather groups (<c>RE…</c>).</summary>
     public IReadOnlyList<MetarWeather> RecentWeather { get; init; } = [];
+
+    /// <summary>Cloud layers, lowest first.</summary>
     public IReadOnlyList<MetarCloud> Clouds { get; init; } = [];
 
     /// <summary>Vertical visibility (sky obscured), ft, or null; <c>VV///</c> gives NaN.</summary>
     public double? VerticalVisibilityFt { get; init; }
 
+    /// <summary>Why there are no cloud groups (SKC, CLR, NSC, NCD, CAVOK).</summary>
     public NoCloudReason NoClouds { get; init; }
 
     /// <summary>Temperature, °C (tenths from the US remark T-group when present).</summary>
@@ -165,6 +212,7 @@ public sealed record MetarReport
     /// <summary>Runways with reported wind shear (<c>WS R27</c>); "ALL" for <c>WS ALL RWY</c>.</summary>
     public IReadOnlyList<string> WindShear { get; init; } = [];
 
+    /// <summary>Runway state groups (deposit, depth, friction).</summary>
     public IReadOnlyList<MetarRunwayState> RunwayStates { get; init; } = [];
 
     /// <summary>Canadian cloud-type remark (<c>SC6SC2</c>, <c>AC1CS4CI2</c>): genus per layer, lowest first.</summary>
