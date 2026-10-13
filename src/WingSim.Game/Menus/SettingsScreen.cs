@@ -102,11 +102,6 @@ internal sealed class SettingsScreen
             b.Icon(PageIcons[i], new Vector2(item.X + 22, item.Center.Y), 20, _page == i ? UiTheme.AccentBright : UiTheme.TextSecondary);
             _ui.Label(new UiRect(item.X + 46, item.Y, item.W - 50, item.H), PageNames[i], UiTheme.Body, UiTheme.Text, UiTheme.Medium);
         }
-        var diag = _shell.Diagnostics;
-        _ui.Paragraph(new UiRect(nav.X + 24, nav.Bottom - 120, nav.W - 48, 0),
-            _ui.Text.Concat(_ui.Text.Concat("Frame ", _ui.Text.Number(diag.FrameMs, "0.0", "ms"), "\nMenu ", _ui.Text.Number(diag.UiMs, "0.00", "ms")),
-                "\nMenu allocations ", _ui.Text.Number(diag.UiBytes, "0", "B/frame")),
-            UiTheme.Caption + 0.5f, UiTheme.TextMuted);
         if (_ui.Button(UiContext.Id("settings.back"), new UiRect(nav.X + 20, nav.Bottom - 62, nav.W - 40, 42), "Done", ButtonKind.Secondary, Icons.Check))
             Close();
 
@@ -161,7 +156,7 @@ internal sealed class SettingsScreen
         _ui.SectionHeader(new UiRect(x, y, w, 26), "Image quality", Icons.Tune);
         y += 36;
         int preset = (int)g.Preset;
-        if (_ui.Segmented(UiContext.Id("gfx.preset"), Row(x, y, w, "Quality preset", "High holds 60 fps at 1600×900 on a GTX 1050 Ti; lower presets render fewer pixels and cloud steps"), PresetNames, ref preset)
+        if (_ui.Segmented(UiContext.Id("gfx.preset"), Row(x, y, w, "Quality preset", "Sets every option below at once; lower presets trade detail for a higher frame rate"), PresetNames, ref preset)
             && (QualityPreset)preset != QualityPreset.Custom)
         {
             GraphicsPresets.Apply(g, (QualityPreset)preset);

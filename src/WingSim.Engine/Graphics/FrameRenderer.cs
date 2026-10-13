@@ -422,6 +422,10 @@ public sealed class FrameRenderer : IDisposable
         profiler?.End(GpuSection.Frame);
         _history.Commit(ctx.UnjitteredViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreExposure);
         ctx.Lighting = null;
+        // Leave the output bound at its full size: below 100 % render scale the scene passes ran in a smaller
+        // viewport, and whatever draws next (the UI, the menu backdrop) would otherwise be squeezed into it.
+        _device.SetRenderTarget(output);
+        _device.Viewport = new Viewport(0, 0, outputWidth, outputHeight);
     }
 
     /// <summary>

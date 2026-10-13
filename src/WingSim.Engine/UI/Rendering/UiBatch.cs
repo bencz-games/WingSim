@@ -66,6 +66,7 @@ public sealed class UiBatch : IDisposable
     private float _opacity = 1;
     private Vector2 _offset;
     private bool _begun;
+    private Viewport _viewport;
 
     public UiBatch(GraphicsDevice device, Effect effect, SdfFontSet fonts)
     {
@@ -131,7 +132,8 @@ public sealed class UiBatch : IDisposable
         _offset = Vector2.Zero;
         _quads = 0;
         DrawCalls = 0;
-        _device.Viewport = new Viewport(0, 0, width, height);
+        _viewport = new Viewport(0, 0, width, height);
+        _device.Viewport = _viewport;
         Quads = 0;
         SubmitMilliseconds = 0;
         _begun = true;
@@ -501,6 +503,9 @@ public sealed class UiBatch : IDisposable
         _device.BlendState = BlendState.AlphaBlend;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
+        // Scene passes drawn between Begin and this flush (3D previews, a frame at reduced render scale) can leave a
+        // smaller viewport bound; the UI always covers the whole target.
+        _device.Viewport = _viewport;
         _main?.SetValue(_texture);
         _imageTexture?.SetValue(_image);
         _effect.CurrentTechnique.Passes[0].Apply();
