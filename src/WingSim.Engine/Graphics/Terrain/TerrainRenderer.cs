@@ -125,6 +125,7 @@ public sealed class TerrainRenderer : IDisposable
             palette[k] = new Vector4(Palette[k], 1);
         _palette.SetData(palette);
         p["PaletteTexture"]?.SetValue(_palette);
+        p["LandPalette"]?.SetValue(palette);   // SM 6.0 library: the palette as constants (no texture read)
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 

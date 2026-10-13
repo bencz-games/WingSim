@@ -30,7 +30,7 @@ internal sealed class OceanWaves : IDisposable
 
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
-    private readonly EffectParameter? _time, _componentParameter;
+    private readonly EffectParameter? _time, _componentParameter, _componentArray;
     private readonly RenderTarget2D _target;
     private readonly Texture2D _components;
     private readonly VertexBuffer _quad;
@@ -45,6 +45,7 @@ internal sealed class OceanWaves : IDisposable
         _effect = effect;
         _time = effect.Parameters["WaveTime"];
         _componentParameter = effect.Parameters["ComponentTexture"];
+        _componentArray = effect.Parameters["WaveComponents"];   // SM 6.0 library: the table as constants
         _target = new RenderTarget2D(device, Size, Size, true, SurfaceFormat.HalfVector4, DepthFormat.None);
         _components = new Texture2D(device, OceanWaveComponents.Count, 4, false, SurfaceFormat.Vector4);
         _quad = new VertexBuffer(device, VertexPositionTexture.VertexDeclaration, 4, BufferUsage.WriteOnly);
@@ -109,6 +110,7 @@ internal sealed class OceanWaves : IDisposable
             _table[3 * n + i] = new Vector4((float)_b.Phase[i], 0, 0, 0);
         }
         _components.SetData(_table); // rare: only when the sea state changes
+        _componentArray?.SetValue(_table);
     }
 
     public void Dispose()

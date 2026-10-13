@@ -60,7 +60,9 @@ tools/parity/capture.sh BIN OUT [scene…]       # backend parity captures; comp
   `desktopgl-reference`). Rendering work goes to the Vulkan build: `src/WingSim.Engine.Vulkan`,
   `src/WingSim.Game.Vulkan` and the SM 6.0 library in `src/WingSim.Shaders`, with no compatibility layer.
 - Every rewritten pass must match the reference captures or be measurably better (`tools/parity`).
-- DesktopGL stays the default until every check passes on Vulkan, then it is deleted.
+- DesktopGL stays the default until every check passes on Vulkan, then it is deleted. The `*.Vulkan` projects that
+  link the sources are transitional: at the switch-over `WingSim.Engine`/`WingSim.Game` become the Vulkan projects
+  with the real files, and no linked-source project remains (research 12 §9.1).
 - MonoGame accepts no AI-written contributions: runtime fixes live in `native/mgruntime`, never as upstream PRs.
 
 **Machine load (the owner's PC hard-freezes under sustained full load):** parallel agents serialise heavy work.

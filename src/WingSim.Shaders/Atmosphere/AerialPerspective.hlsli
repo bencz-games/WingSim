@@ -13,20 +13,9 @@
 #define WINGSIM_ATMOSPHERE_AERIAL
 
 #include "Sky.hlsli"
+#include "Transmittance.hlsli"
 
 static const float EarthRadius = 6360000.0;
-static const float RayleighScaleHeight = 8000.0;
-// Rayleigh scattering at sea level, 1/m (AtmosphericScattering.RayleighScattering).
-static const float3 RayleighExtinction = float3(5.802e-6, 13.558e-6, 33.1e-6);
-
-float3 AerialOpticalDepth(float3 dir, float dist, float h0)
-{
-    float dyM = dir.y * dist / FogHeight;
-    float dyR = dir.y * dist / RayleighScaleHeight;
-    float pathM = abs(dyM) > 1e-4 ? dist * (1.0 - exp(-dyM)) / dyM : dist;
-    float pathR = abs(dyR) > 1e-4 ? dist * (1.0 - exp(-dyR)) / dyR : dist;
-    return FogDensity * exp(-h0 / FogHeight) * pathM + RayleighExtinction * (exp(-h0 / RayleighScaleHeight) * pathR);
-}
 
 float3 ApplyAtmosphere(float3 color, float3 cameraRelativePos)
 {

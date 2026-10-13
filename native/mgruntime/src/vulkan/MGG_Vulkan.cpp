@@ -406,11 +406,22 @@ struct MGVK_DescriptorInfo
 };
 
 
+// The location of a vertex shader input, by semantic (see MGVK_ReflectInputLocations).
+struct MGVK_InputLocation
+{
+	MGVertexElementUsage usage;
+	mguint index;		// semantic index of the input's first location
+	uint32_t location;
+};
+
 struct MGG_Shader
 {
 	uint32_t id;
 
 	MGShaderStage stage;
+
+	// Vertex shaders: the SPIR-V location of each input, matched to the vertex elements by semantic.
+	std::vector<MGVK_InputLocation> inputLocations;
 
 	VkShaderModule module;
 	VkDescriptorSetLayout setLayout;
@@ -5597,6 +5608,127 @@ void MGG_Texture_GetData(MGG_GraphicsDevice* device, MGG_Texture* texture, mgint
 		MGVK_BeginCommandBuffer(frame.commandBuffer);
 }
 
+static bool MGVK_SemanticUsage(std::string name, MGVertexElementUsage& usage)
+{
+	for (auto& c : name)
+		c = (char)toupper((unsigned char)c);
+
+	// The names mgfxc maps (ShaderProfile.Vulkan.cs); anything else is a texture coordinate there too.
+	static const std::pair<const char*, MGVertexElementUsage> table[] =
+	{
+		{ "POSITION", MGVertexElementUsage::Position },
+		{ "SV_POSITION", MGVertexElementUsage::Position },
+		{ "COLOR", MGVertexElementUsage::Color },
+		{ "TEXCOORD", MGVertexElementUsage::TextureCoordinate },
+		{ "NORMAL", MGVertexElementUsage::Normal },
+		{ "BINORMAL", MGVertexElementUsage::Binormal },
+		{ "TANGENT", MGVertexElementUsage::Tangent },
+		{ "BLENDINDICES", MGVertexElementUsage::BlendIndices },
+		{ "BLENDWEIGHT", MGVertexElementUsage::BlendWeight },
+		{ "DEPTH", MGVertexElementUsage::Depth },
+		{ "FOG", MGVertexElementUsage::Fog },
+		{ "POINTSIZE", MGVertexElementUsage::PointSize },
+		{ "TESSELLATEFACTOR", MGVertexElementUsage::TessellateFactor },
+	};
+	for (auto& entry : table)
+	{
+		if (name == entry.first)
+		{
+			usage = entry.second;
+			return true;
+		}
+	}
+	usage = MGVertexElementUsage::TextureCoordinate;
+	return false;
+}
+
+// Reads the Location of every vertex input from the SPIR-V, keyed by its HLSL semantic (the UserSemantic decoration,
+// else DXC's "in.var.<SEMANTIC>" name).
+//
+// The C# side builds the input elements in the order of the inputs mgfxc reflected, and those are only the inputs the
+// shader reads. DXC drops an unread input from the entry point but keeps the locations of the others, so the i-th
+// reflected input is not always at location i (an unread NORMAL0 between POSITION0 and TEXCOORD0 leaves TEXCOORD0 at
+// location 2 as the second element). Matching by semantic gives each element its real location.
+static void MGVK_ReflectInputLocations(const uint32_t* code, size_t words, std::vector<MGVK_InputLocation>& result)
+{
+	if (words < 5 || code[0] != 0x07230203)
+		return;
+
+	std::map<uint32_t, std::string> names, semantics;
+	std::map<uint32_t, uint32_t> locations;
+	std::vector<uint32_t> inputs;
+
+	for (size_t i = 5; i < words;)
+	{
+		const uint32_t count = code[i] >> 16;
+		const uint32_t op = code[i] & 0xFFFF;
+		if (count == 0 || i + count > words)
+			break;
+		const uint32_t* ops = code + i + 1;
+		auto literal = [&](uint32_t first)
+		{
+			const char* text = (const char*)(ops + first);
+			return std::string(text, strnlen(text, (count - 1 - first) * 4));
+		};
+
+		if (op == 54)	// OpFunction: the declarations are over
+			break;
+		if (op == 5 && count > 2)	// OpName
+			names[ops[0]] = literal(1);
+		else if (op == 71 && count > 3 && ops[1] == 30)	// OpDecorate Location
+			locations[ops[0]] = ops[2];
+		else if (op == 5633 && count > 3 && ops[1] == 5635)	// OpDecorateString UserSemantic
+			semantics[ops[0]] = literal(2);
+		else if (op == 59 && count > 3 && ops[2] == 1)	// OpVariable Input
+			inputs.push_back(ops[1]);
+
+		i += count;
+	}
+
+	for (auto id : inputs)
+	{
+		auto location = locations.find(id);
+		if (location == locations.end())
+			continue;	// a built-in
+
+		std::string semantic;
+		auto user = semantics.find(id);
+		auto name = names.find(id);
+		if (user != semantics.end())
+			semantic = user->second;
+		else if (name != names.end() && name->second.rfind("in.var.", 0) == 0)
+			semantic = name->second.substr(7);
+		else
+			continue;
+
+		size_t digits = semantic.size();
+		while (digits > 0 && isdigit((unsigned char)semantic[digits - 1]))
+			digits--;
+
+		MGVK_InputLocation input;
+		input.index = digits < semantic.size() ? (mguint)strtoul(semantic.c_str() + digits, nullptr, 10) : 0;
+		MGVK_SemanticUsage(semantic.substr(0, digits), input.usage);
+		input.location = location->second;
+		result.push_back(input);
+	}
+}
+
+// The location of the vertex element (usage, index): the input with that usage whose first semantic index is the
+// nearest at or below it (a matrix or array input spans consecutive locations).
+static bool MGVK_FindInputLocation(const MGG_Shader* shader, MGVertexElementUsage usage, mguint index, uint32_t& location)
+{
+	const MGVK_InputLocation* best = nullptr;
+	for (auto& input : shader->inputLocations)
+	{
+		if (input.usage == usage && input.index <= index && (best == nullptr || input.index > best->index))
+			best = &input;
+	}
+	if (best == nullptr)
+		return false;
+	location = best->location + (index - best->index);
+	return true;
+}
+
 MGG_InputLayout* MGG_InputLayout_Create(
 	MGG_GraphicsDevice* device,
 	MGG_Shader* vertexShader,
@@ -5629,7 +5761,11 @@ MGG_InputLayout* MGG_InputLayout_Create(
 		const auto element = elements[i];
 		auto& attrib = layout->attributes[i];
 
-		attrib.location = i;
+		// By semantic: the element order follows the reflected inputs, not their locations (MGVK_ReflectInputLocations).
+		uint32_t location;
+		if (vertexShader == nullptr || !MGVK_FindInputLocation(vertexShader, element.SemanticUsage, element.SemanticIndex, location))
+			location = i;
+		attrib.location = location;
 		attrib.binding = element.VertexBufferSlot;
 		attrib.format = ToVkFormat(element.Format);
 		attrib.offset = element.AlignedByteOffset;
@@ -5685,6 +5821,9 @@ MGG_Shader* MGG_Shader_Create(MGG_GraphicsDevice* device, MGShaderStage stage, m
 		bytecode += sizeof(VkDescriptorSetLayoutBinding) * count;
 		sizeInBytes -= sizeof(VkDescriptorSetLayoutBinding) * count;
 	}
+
+	if (stage == MGShaderStage::Vertex)
+		MGVK_ReflectInputLocations((const uint32_t*)bytecode, sizeInBytes / 4, shader->inputLocations);
 
 	VkShaderModuleCreateInfo create_info = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
 	create_info.codeSize = sizeInBytes;

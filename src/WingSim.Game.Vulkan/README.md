@@ -3,7 +3,9 @@
 The simulator executable on **Vulkan** (MonoGame Native, `docs/research/12-monogame-backend.md`). Like the DesktopGL
 build, the executable is called `WingSim` and has the same command line, so `tools/parity/capture.sh` runs either build.
 
-- **Code:** every source of `src/WingSim.Game`, linked under `Shared/`. Nothing is duplicated.
+- **Code:** every source of `src/WingSim.Game`, linked under `Shared/`. Nothing is duplicated. The linking is
+  transitional: at the switch-over `WingSim.Game` itself becomes the Vulkan project with the real files and this
+  project is deleted (`docs/research/12-monogame-backend.md` §9.1).
 - **Packages:**
   - `MonoGame.Framework.Native`;
   - the official native runtimes `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`;

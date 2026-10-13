@@ -3,7 +3,9 @@
 // in INSIDE" (GDC 2016) and Salvi, "An excursion in temporal supersampling" (GDC 2016):
 //  - current sample: Gaussian reconstruction around the unjittered pixel centre from the 5-tap cross (centre + 4
 //    neighbours), which also gives the variance box (the pass is bound by fp16 fetches on a GTX 1050 Ti: the 4
-//    diagonal taps of a 3×3 cost 0.19 ms for little visible gain);
+//    diagonal taps of a 3×3 cost 0.19 ms for little visible gain). The reconstruction sums linear HDR, then compresses:
+//    summed in the compressed space, a lamp of a pixel or two (Y ≫ 1, compressed ≈ 1) averaged with its dark neighbours
+//    came out at Y ≈ 1.5 whatever its brightness, and the airport lights lost their cores (research 08 §9.1, cause 3);
 //  - motion: the closest depth of an X pattern (dilates silhouettes); moving objects carry their own motion
 //    (HdrTargets.Motion), everything else is reprojected from depth with the camera motion;
 //  - history: Catmull-Rom (5 bilinear taps; one tap for still pixels), clipped towards the YCoCg variance box;
@@ -67,10 +69,10 @@ float3 YCoCgToRgb(float3 c)
     return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
 }
 
-// fp16 can hold Inf after additive passes; keep the tonemap finite.
+// Linear HDR of this frame. fp16 can hold Inf after additive passes; keep it (and the tonemap) finite.
 float3 SceneAt(float2 uv)
 {
-    return Compress(clamp(Scene.SampleLevel(SceneSampler, uv, 0).rgb, 0.0, 65000.0));
+    return clamp(Scene.SampleLevel(SceneSampler, uv, 0).rgb, 0.0, 65000.0);
 }
 
 float4 HistoryAt(float2 uv)
@@ -142,7 +144,8 @@ ResolveOut PS_Resolve(FullscreenOut i)
     float3 lo = 1.0e9, hi = -1.0e9;
     [unroll] for (uint k = 0; k < 5; k++)
     {
-        float3 c = SceneAt(centreUv + Cross[k] * texel);
+        float3 raw = SceneAt(centreUv + Cross[k] * texel);
+        float3 c = Compress(raw);
         float3 ycc = RgbToYCoCg(c);
         m1 += ycc;
         m2 += ycc * ycc;
@@ -150,11 +153,11 @@ ResolveOut PS_Resolve(FullscreenOut i)
         hi = max(hi, ycc);
         float2 d = (centreTexel + 0.5 + Cross[k] - JitterParams.xy - renderPos) * outputPerRender;
         float w = exp(-JitterParams.z * dot(d, d));
-        filtered += c * w;
+        filtered += raw * w;
         weightSum += w;
         weightMax = max(weightMax, w);
     }
-    filtered /= weightSum;
+    filtered = Compress(filtered / weightSum);
     float3 mean = m1 / 5.0;
     float3 sigma = sqrt(max(m2 / 5.0 - mean * mean, 0.0));
 

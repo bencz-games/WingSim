@@ -101,6 +101,9 @@ public sealed class CityRenderer : IDisposable
     private readonly RenderSpace _space;
     private readonly EffectTechnique? _shaded, _prepass, _caster;
     private readonly EffectParameter? _viewProj, _rowX, _rowY, _rowZ, _lodBand, _cityLights, _cityParams, _shadowViewProj, _lightReach;
+    // SM 6.0 library (Vulkan): TileToCamera as one matrix and CityParams unpacked; the DesktopGL shader has the packed
+    // forms. Each build finds its own.
+    private readonly EffectParameter? _tileToCamera, _ditherFrame, _distantDistance, _groundLuminance;
     private readonly Dictionary<TileId, CityGpuTile> _gpu = [];
     private readonly List<CityGpuTile> _selected = [];
     private readonly List<CityGpuTile> _evictScratch = [];
@@ -165,6 +168,10 @@ public sealed class CityRenderer : IDisposable
             _cityParams = p["CityParams"];
             _shadowViewProj = p["ShadowViewProj"];
             _lightReach = p["LocalLightReach"];
+            _tileToCamera = p["TileToCamera"];
+            _ditherFrame = p["CityDitherFrame"];
+            _distantDistance = p["CityDistantDistance"];
+            _groundLuminance = p["CityGroundLuminance"];
         }
         _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "City meshes", Priority = ThreadPriority.BelowNormal };
         _worker.Start();
@@ -737,6 +744,9 @@ public sealed class CityRenderer : IDisposable
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(viewProjection);
         _cityParams?.SetValue(new Vector4(ctx.Time * 60 % 64, FullShadingDistance, (float)GroundLuminance, 0));
+        _ditherFrame?.SetValue(ctx.Time * 60 % 64);
+        _distantDistance?.SetValue(FullShadingDistance);
+        _groundLuminance?.SetValue((float)GroundLuminance);
         _cityLights?.SetValue(NightWindows.Uniform(LocalHour, SunElevation));
         _lightReach?.SetValue(LocalLightReach);
         _device.BlendState = BlendState.Opaque;
@@ -774,6 +784,8 @@ public sealed class CityRenderer : IDisposable
                         _rowX?.SetValue(new Vector4(gpu.RowX.X, gpu.RowX.Y, gpu.RowX.Z, gpu.DrawW.X));
                         _rowY?.SetValue(new Vector4(gpu.RowY.X, gpu.RowY.Y, gpu.RowY.Z, gpu.DrawW.Y));
                         _rowZ?.SetValue(new Vector4(gpu.RowZ.X, gpu.RowZ.Y, gpu.RowZ.Z, gpu.DrawW.Z));
+                        _tileToCamera?.SetValue(new Matrix(gpu.RowX.X, gpu.RowY.X, gpu.RowZ.X, 0, gpu.RowX.Y, gpu.RowY.Y, gpu.RowZ.Y, 0,
+                            gpu.RowX.Z, gpu.RowY.Z, gpu.RowZ.Z, 0, gpu.DrawW.X, gpu.DrawW.Y, gpu.DrawW.Z, 1));
                         _lodBand?.SetValue(gpu.Bands[level]);
                         pass.Apply();
                         _device.SetVertexBuffer(vb);
