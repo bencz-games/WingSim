@@ -14,6 +14,8 @@
 #include "SpriteEffect.vk.mgfxo.h"
 #include "mg_effect.h"
 
+#include <unordered_map>
+
 #define VULKAN_HPP_DISPATCH_LOADER_DYNAMIC 1
 #define VULKAN_HPP_NO_EXCEPTIONS
 #define VULKAN_HPP_TYPESAFE_CONVERSION 1
@@ -139,6 +141,7 @@ struct MGVK_TargetSet
 struct MGVK_TargetSetCache
 {
 	MGVK_TargetSet set;
+	uint64_t uid = 0;	// WingSim fork: never reused, unlike the address (pipeline keys)
 
 	int width = 0;
 	int height = 0;
@@ -167,8 +170,34 @@ struct MGVK_PipelineCache
 	VkPipeline cache = VK_NULL_HANDLE;
 };
 
+// WingSim fork: the identity of a pipeline. The objects' ids are never reused, so a pipeline built for a destroyed
+// object can never be returned for a new one allocated at the same address, and the key is compared in full: a 32-bit
+// hash alone returned the wrong pipeline on a collision.
+struct MGVK_PipelineKey
+{
+	uint64_t program = 0;
+	uint64_t layout = 0;
+	uint64_t targets = 0;
+	uint64_t blend = 0;
+	uint64_t rasterizer = 0;
+	uint64_t depthStencil = 0;
+	uint32_t topology = 0;
+	uint32_t padding = 0;
+
+	bool operator==(const MGVK_PipelineKey& other) const
+	{
+		return memcmp(this, &other, sizeof(MGVK_PipelineKey)) == 0;
+	}
+};
+
+struct MGVK_PipelineKeyHash
+{
+	size_t operator()(const MGVK_PipelineKey& key) const;
+};
+
 struct MGVK_Program
 {
+	uint64_t uid;		// WingSim fork: the program id (vertex and pixel shader ids)
 	MGG_Shader* vertex;
 	MGG_Shader* pixel;
 	VkPipelineLayout layout;
@@ -313,14 +342,18 @@ struct MGG_GraphicsDevice
 	std::vector<MGG_Shader*> all_shaders;
 
 	VkPipelineCache pipelineCache = VK_NULL_HANDLE;
-	std::map<uint32_t, MGVK_PipelineCache> pipelines;
+	// WingSim fork: exact-match caches (change 6). The hash only picks the bucket; entries are compared in full.
+	std::unordered_map<MGVK_PipelineKey, MGVK_PipelineCache, MGVK_PipelineKeyHash> pipelines;
 
-	std::map<uint32_t, MGG_BlendState*> blendStates;
-	std::map<uint32_t, MGG_RasterizerState*> rasterizerStates;
-	std::map<uint32_t, MGG_DepthStencilState*> depthStencilStates;
+	std::unordered_multimap<uint32_t, MGG_BlendState*> blendStates;
+	std::unordered_multimap<uint32_t, MGG_RasterizerState*> rasterizerStates;
+	std::unordered_multimap<uint32_t, MGG_DepthStencilState*> depthStencilStates;
 
 	MGVK_TargetSet targets;
-	std::map<uint32_t, MGVK_TargetSetCache*> targetCache;
+	std::unordered_multimap<uint32_t, MGVK_TargetSetCache*> targetCache;
+
+	// WingSim fork: ids of cached objects, never reused.
+	uint64_t nextUid = 1;
 
 
 	//
@@ -395,6 +428,7 @@ struct MGG_Texture
 
 struct MGG_InputLayout
 {
+	uint64_t uid = 0;	// WingSim fork: never reused, unlike the address (pipeline keys)
 	std::vector<VkVertexInputAttributeDescription> attributes;
 	std::vector<VkVertexInputBindingDescription> bindings;
 };
@@ -457,6 +491,8 @@ struct MGG_BlendState
 	FrameCounter frame;
 	mguint hash;
 	mgint refs;
+	uint64_t uid;					// WingSim fork: never reused (pipeline keys)
+	MGG_BlendState_Info source[4];	// WingSim fork: what it was created from (exact cache match)
 	VkPipelineColorBlendStateCreateInfo info;
 	VkPipelineColorBlendAttachmentState attachments[4];
 };
@@ -466,6 +502,8 @@ struct MGG_DepthStencilState
 	FrameCounter frame;
 	mguint hash;
 	mgint refs;
+	uint64_t uid;
+	MGG_DepthStencilState_Info source;
 	VkPipelineDepthStencilStateCreateInfo info;
 };
 
@@ -474,6 +512,8 @@ struct MGG_RasterizerState
 	FrameCounter frame;
 	mguint hash;
 	mgint refs;
+	uint64_t uid;
+	MGG_RasterizerState_Info source;
 	VkPipelineRasterizationStateCreateInfo info;
 	mgbool scissorTestEnable;
 	mgbool multiSampleAntiAlias;
@@ -2426,6 +2466,75 @@ static void MGVK_DestroyTargetSets(MGG_GraphicsDevice* device, std::function<boo
 	device->pipelineState.targets = nullptr;
 }
 
+size_t MGVK_PipelineKeyHash::operator()(const MGVK_PipelineKey& key) const
+{
+	return MG_ComputeHash((const mgbyte*)&key, sizeof(MGVK_PipelineKey));
+}
+
+static MGVK_PipelineKey MGVK_MakePipelineKey(const MGVK_PipelineState& state)
+{
+	MGVK_PipelineKey key;
+	key.program = state.program ? state.program->uid : 0;
+	key.layout = state.layout ? state.layout->uid : 0;
+	key.targets = state.targets ? state.targets->uid : 0;
+	key.blend = state.blendState ? state.blendState->uid : 0;
+	key.rasterizer = state.rasterizerState ? state.rasterizerState->uid : 0;
+	key.depthStencil = state.depthStencilState ? state.depthStencilState->uid : 0;
+	key.topology = (uint32_t)state.topology;
+	return key;
+}
+
+// The cached state created from exactly these bytes, or null (WingSim fork: the hash alone returned a different state
+// on a collision; two everyday blend states collide, e.g. DestinationColor/Zero against Zero/InverseSourceAlpha).
+template <typename State>
+static State* MGVK_FindState(std::unordered_multimap<uint32_t, State*>& cache, uint32_t hash, const void* source, size_t size)
+{
+	auto range = cache.equal_range(hash);
+	for (auto itr = range.first; itr != range.second; ++itr)
+	{
+		if (memcmp(&itr->second->source, source, size) == 0)
+			return itr->second;
+	}
+	return nullptr;
+}
+
+template <typename State>
+static void MGVK_ForgetState(std::unordered_multimap<uint32_t, State*>& cache, State* state)
+{
+	auto range = cache.equal_range(state->hash);
+	for (auto itr = range.first; itr != range.second; ++itr)
+	{
+		if (itr->second == state)
+		{
+			cache.erase(itr);
+			return;
+		}
+	}
+}
+
+// Target sets compare by their defined content: an unengaged std::optional's storage is indeterminate.
+static bool MGVK_SameTargetSet(const MGVK_TargetSet& a, const MGVK_TargetSet& b)
+{
+	if (a.numTargets != b.numTargets)
+		return false;
+	for (int i = 0; i < MGVK_NUM_TARGETS; i++)
+	{
+		if (a.targets[i] != b.targets[i] || a.firstUse[i] != b.firstUse[i] || a.arraySlices[i] != b.arraySlices[i])
+			return false;
+	}
+	return true;
+}
+
+static uint32_t MGVK_HashTargetSet(const MGVK_TargetSet& set)
+{
+	uint32_t hash = MG_ComputeHash((const mgbyte*)set.targets, sizeof(set.targets));
+	hash = MG_ComputeHash((const mgbyte*)set.firstUse, sizeof(set.firstUse), hash);
+	hash = MG_ComputeHash((mguint)set.numTargets, hash);
+	for (int i = 0; i < MGVK_NUM_TARGETS; i++)
+		hash = MG_ComputeHash((mguint)set.arraySlices[i].value_or(-1), hash);
+	return hash;
+}
+
 static void MGVK_DestroyPipelines(MGG_GraphicsDevice* device, std::function<bool(const MGVK_PipelineState&)> compare)
 {
 	auto& pipelines = device->pipelines;
@@ -2530,6 +2639,13 @@ static void MGVK_DestroyFrameResources(MGG_GraphicsDevice* device, FrameCounter 
 			device->destroyBlendStates.pop();
 
 			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.blendState == state; });
+			// WingSim fork: the device must not keep pointing at freed memory (the next state can be allocated at the
+			// same address). MonoGame applies a state again before the next draw of a frame.
+			if (device->pipelineState.blendState == state)
+			{
+				device->pipelineState.blendState = nullptr;
+				device->pipelineStateDirty = true;
+			}
 			delete state;
 		}
 
@@ -2543,6 +2659,13 @@ static void MGVK_DestroyFrameResources(MGG_GraphicsDevice* device, FrameCounter 
 			device->destroyRasterizerStates.pop();
 
 			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.rasterizerState == state; });
+			// WingSim fork: the device must not keep pointing at freed memory (the next state can be allocated at the
+			// same address). MonoGame applies a state again before the next draw of a frame.
+			if (device->pipelineState.rasterizerState == state)
+			{
+				device->pipelineState.rasterizerState = nullptr;
+				device->pipelineStateDirty = true;
+			}
 			delete state;
 		}
 
@@ -2556,6 +2679,13 @@ static void MGVK_DestroyFrameResources(MGG_GraphicsDevice* device, FrameCounter 
 			device->destroyDepthStencilStates.pop();
 
 			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.depthStencilState == state; });
+			// WingSim fork: the device must not keep pointing at freed memory (the next state can be allocated at the
+			// same address). MonoGame applies a state again before the next draw of a frame.
+			if (device->pipelineState.depthStencilState == state)
+			{
+				device->pipelineState.depthStencilState = nullptr;
+				device->pipelineStateDirty = true;
+			}
 			delete state;
 		}
 
@@ -3170,13 +3300,22 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 	}
 
 	// Lookup the texture set in the cache.
-	const uint32_t hash = MG_ComputeHash((mgbyte*)&device->targets, sizeof(MGVK_TargetSet));
-	MGVK_TargetSetCache* cached = device->targetCache[hash];
+	const uint32_t hash = MGVK_HashTargetSet(device->targets);
+	MGVK_TargetSetCache* cached = nullptr;
+	{
+		auto range = device->targetCache.equal_range(hash);
+		for (auto itr = range.first; itr != range.second && !cached; ++itr)
+		{
+			if (MGVK_SameTargetSet(itr->second->set, device->targets))
+				cached = itr->second;
+		}
+	}
 
 	if (!cached)
 	{
 		cached = new MGVK_TargetSetCache();
 		cached->set = device->targets;
+		cached->uid = device->nextUid++;
 
 		auto first = cached->set.targets[0];
 		assert(first);
@@ -3404,7 +3543,7 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 			VK_SET_OBJECT_NAME(device->device, cached->framebuffer, VK_OBJECT_TYPE_FRAMEBUFFER, "MGVK_TargetSetCache.framebuffer (hash: %u)", hash);
 		}
 
-		device->targetCache[hash] = cached;
+		device->targetCache.emplace(hash, cached);
 	}
 
 	// Track our layout changes.
@@ -3652,6 +3791,7 @@ static MGVK_Program* MGVK_ProgramGetOrCreate(MGG_GraphicsDevice* device, MGG_Sha
 		return program;
 
 	program = new MGVK_Program();
+	program->uid = programId;
 	program->vertex = vertexShaderData;
 	program->pixel = pixelShaderData;
 
@@ -3679,13 +3819,11 @@ static MGVK_Program* MGVK_ProgramGetOrCreate(MGG_GraphicsDevice* device, MGG_Sha
 
 static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
 {
-	// TODO: We could hit hash collisions here, so we
-	// eventually need to implement some fast hash
-	// collision detection and resolution.
-
-	// First see if we've cached this state before.
-	uint32_t hash = MG_ComputeHash((mgbyte*)&device->pipelineState, sizeof(MGVK_PipelineState));
-	auto itr = device->pipelines.find(hash);
+	// First see if we've cached this state before (WingSim fork: by the full key of object ids, see MGVK_PipelineKey).
+	assert(device->pipelineState.blendState && device->pipelineState.rasterizerState && device->pipelineState.depthStencilState);
+	const MGVK_PipelineKey key = MGVK_MakePipelineKey(device->pipelineState);
+	const uint32_t hash = (uint32_t)MGVK_PipelineKeyHash()(key);
+	auto itr = device->pipelines.find(key);
 	if (itr != device->pipelines.end())
 		return itr->second.cache;
 
@@ -3802,7 +3940,7 @@ static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
 	VK_CHECK_RESULT(res);
 	VK_SET_OBJECT_NAME(device->device, pipeline.cache, VK_OBJECT_TYPE_PIPELINE, "MGVK_PipelineCache.cache (hash: %u)", hash);
 
-	device->pipelines[hash] = pipeline;
+	device->pipelines.emplace(key, pipeline);
 
 	return pipeline.cache;
 }
@@ -3811,10 +3949,15 @@ static void MGVK_UpdatePipeline(MGG_GraphicsDevice* device, VkCommandBuffer comm
 {
 	assert(device);
 
-	// Make sure we know when we last used these states.
-	device->pipelineState.blendState->frame = currentFrame;
-	device->pipelineState.depthStencilState->frame = currentFrame;
-	device->pipelineState.rasterizerState->frame = currentFrame;
+	// Make sure we know when we last used these states. (WingSim fork: a state destroyed while current is cleared to
+	// null; MonoGame sets one again before the next draw.)
+	assert(device->pipelineState.blendState && device->pipelineState.depthStencilState && device->pipelineState.rasterizerState);
+	if (device->pipelineState.blendState)
+		device->pipelineState.blendState->frame = currentFrame;
+	if (device->pipelineState.depthStencilState)
+		device->pipelineState.depthStencilState->frame = currentFrame;
+	if (device->pipelineState.rasterizerState)
+		device->pipelineState.rasterizerState->frame = currentFrame;
 
 	// Update the shader program.
 	if (device->shaderDirty)
@@ -4491,7 +4634,7 @@ MGG_BlendState* MGG_BlendState_Create(MGG_GraphicsDevice* device, MGG_BlendState
 
 	// First check the cache.
 	uint32_t hash = MG_ComputeHash((mgbyte*)infos, sizeof(MGG_BlendState_Info) * 4);
-	MGG_BlendState* cached = device->blendStates[hash];
+	MGG_BlendState* cached = MGVK_FindState(device->blendStates, hash, infos, sizeof(MGG_BlendState_Info) * 4);
 	if (cached)
 	{
 		cached->refs++;
@@ -4517,8 +4660,10 @@ MGG_BlendState* MGG_BlendState_Create(MGG_GraphicsDevice* device, MGG_BlendState
 
 	state->refs = 1;
 	state->hash = hash;
+	state->uid = device->nextUid++;
+	memcpy(state->source, infos, sizeof(MGG_BlendState_Info) * 4);
 
-	device->blendStates[hash] = state;
+	device->blendStates.emplace(hash, state);
 
 	return state;
 
@@ -4539,7 +4684,7 @@ void MGG_BlendState_Destroy(MGG_GraphicsDevice* device, MGG_BlendState* state)
 
 	// Queue the state for later destruction.
 	device->destroyBlendStates.push(state);
-	device->blendStates.erase(state->hash);
+	MGVK_ForgetState(device->blendStates, state);
 }
 
 static VkCompareOp ToVkCompareOp(MGCompareFunction func)
@@ -4599,7 +4744,7 @@ MGG_DepthStencilState* MGG_DepthStencilState_Create(MGG_GraphicsDevice* device, 
 
 	// First check the cache.
 	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_DepthStencilState_Info));
-	MGG_DepthStencilState* cached = device->depthStencilStates[hash];
+	MGG_DepthStencilState* cached = MGVK_FindState(device->depthStencilStates, hash, info, sizeof(MGG_DepthStencilState_Info));
 	if (cached)
 	{
 		cached->refs++;
@@ -4644,7 +4789,9 @@ MGG_DepthStencilState* MGG_DepthStencilState_Create(MGG_GraphicsDevice* device, 
 
 	state->refs = 1;
 	state->hash = hash;
-	device->depthStencilStates[hash] = state;
+	state->uid = device->nextUid++;
+	state->source = *info;
+	device->depthStencilStates.emplace(hash, state);
 
 	return state;
 }
@@ -4664,7 +4811,7 @@ void MGG_DepthStencilState_Destroy(MGG_GraphicsDevice* device, MGG_DepthStencilS
 
 	// Queue the state for later destruction.
 	device->destroyDepthStencilStates.push(state);
-	device->depthStencilStates.erase(state->hash);
+	MGVK_ForgetState(device->depthStencilStates, state);
 }
 
 static VkPolygonMode ToVkPolygonMode(MGFillMode mode)
@@ -4703,7 +4850,7 @@ MGG_RasterizerState* MGG_RasterizerState_Create(MGG_GraphicsDevice* device, MGG_
 
 	// First check the cache.
 	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_RasterizerState_Info));
-	MGG_RasterizerState* cached = device->rasterizerStates[hash];
+	MGG_RasterizerState* cached = MGVK_FindState(device->rasterizerStates, hash, info, sizeof(MGG_RasterizerState_Info));
 	if (cached)
 	{
 		cached->refs++;
@@ -4734,7 +4881,9 @@ MGG_RasterizerState* MGG_RasterizerState_Create(MGG_GraphicsDevice* device, MGG_
 
 	state->refs = 1;
 	state->hash = hash;
-	device->rasterizerStates[hash] = state;
+	state->uid = device->nextUid++;
+	state->source = *info;
+	device->rasterizerStates.emplace(hash, state);
 
 	return state;
 }
@@ -4754,7 +4903,7 @@ void MGG_RasterizerState_Destroy(MGG_GraphicsDevice* device, MGG_RasterizerState
 
 	// Queue the state for later destruction.
 	device->destroyRasterizerStates.push(state);
-	device->rasterizerStates.erase(state->hash);
+	MGVK_ForgetState(device->rasterizerStates, state);
 }
 
 static VkSamplerAddressMode ToVkSamplerAddressMode(MGTextureAddressMode mode)
@@ -5577,7 +5726,10 @@ void MGG_Texture_GetData(MGG_GraphicsDevice* device, MGG_Texture* texture, mgint
 
 	if (texture->isTarget)
 	{
-		if (frame.is_recording && texture->frame == device->frame)
+		// WingSim fork: also when the target was only written this frame (writeFrame). texture->frame marks sampling;
+		// a target drawn into and read back without being sampled was copied before its commands were submitted,
+		// and GetData returned the previous frame's pixels.
+		if (frame.is_recording && (texture->frame == device->frame || texture->writeFrame == device->frame))
 		{
 			MGVK_FlushCommands(device, frame);
 			restart_frame = true;
@@ -5745,6 +5897,7 @@ MGG_InputLayout* MGG_InputLayout_Create(
 	assert(elementCount >= 0);
 
 	auto layout = new MGG_InputLayout();
+	layout->uid = device->nextUid++;
 
 	layout->bindings.resize(streamCount);
 	for (int i = 0; i < streamCount; i++)
@@ -5788,6 +5941,12 @@ void MGG_InputLayout_Destroy(MGG_GraphicsDevice* device, MGG_InputLayout* layout
 	if (layout == nullptr)
 		return;
 
+	// WingSim fork: not the current layout any more (its pipelines stay keyed by its id, which is never reused).
+	if (device->pipelineState.layout == layout)
+	{
+		device->pipelineState.layout = nullptr;
+		device->pipelineStateDirty = true;
+	}
 	delete layout;
 }
 

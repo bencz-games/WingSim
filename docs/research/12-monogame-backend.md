@@ -374,6 +374,31 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
 - O jogo Vulkan fica utilizável já no passo 5, com partes ainda faltando.
 - Enquanto a migração corre, ninguém mexe nos shaders GL (congelados); trabalho visual novo entra direto na biblioteca
   SM6.
+- **Itens da varredura final (passo 11), pedidos do dono sobre antialiasing:**
+  - **Modo "qualidade máxima":** TAA + supersampling (escala de render 1,5 e 2,0), o equivalente ao DLAA. Entra na
+    matriz de paridade com o erro contra uma referência supersampled 4×4 e o tempo de GPU. Vira a referência de
+    qualidade para hardware classe RTX.
+  - **MSAA no Vulkan:**
+    - o MonoGame Native aceita alvos HDR multisample (`HalfVector4`) com o nosso MRT (cor + profundidade linear +
+      movimento) e o resolve?
+    - custo em 2× e 4× na GTX 1050 Ti;
+    - qualidade das bordas contra a referência 4×4, e a combinação MSAA 4× + TAA leve.
+
+    Se ganhar algo medido, vira opção nos Settings; se não, documentar por quê (aliasing de shader, reconstrução
+    temporal das nuvens e do meio, banda).
+- **Depois da troca: upscalers da indústria** (pedido do dono; não começa antes do passo 11), nesta ordem:
+  1. **FSR 1** (AMD FidelityFX Super Resolution 1: EASU + RCAS, licença MIT, pixel shaders, qualquer GPU) como opção
+     de upscale na cadeia de pós do Vulkan, comparado ao nosso TAAU na mesma escala de render: erro contra a
+     referência 4×4 e tempo de GPU.
+  2. **FSR 2/3** (upscaler temporal, MIT) por compute despachado fora do sistema de efeitos, como no protótipo
+     (`FromNativeHandle`), alimentado pela nossa profundidade e pelos vetores de movimento. Mesmas métricas, e tem
+     de passar `--check-flicker` e `--check-ghosts`.
+  3. **DLSS/DLAA** (NVIDIA NGX/Streamline) e **XeSS**: só com hardware RTX/Arc disponível e depois de uma análise das
+     licenças dos SDKs contra a GPL-2.0-or-later. Se forem incompatíveis, viram um plugin opcional instalado à parte,
+     que nunca entra no repositório.
+
+  Nos Settings, uma escolha "Upscaler" (TAAU / FSR 1 / FSR 2-3 / DLSS onde houver), com detecção automática do que o
+  dispositivo suporta.
 
 ## 11. Fontes
 
@@ -601,3 +626,22 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   antes da varredura final. Fantasmas: média 1,6, máx. 9 (GL 1,7 / 8); estabilidade 0,644 nos dois.
 - **Validação:** zero erros (benchmark, 737 de perto, noite, cidade de dia e de noite, costa, menu).
 - **O DesktopGL atual** (C# compartilhado com as formas novas) contra a referência: 0,34 de dia, 0,06 à noite.
+
+### Runtime: caches por id e leitura de alvos (mudanças 6 e 7, 2026-10-13)
+
+- **Auditoria dos caches de estado** (pedido do dono). Confirmado no código e num repro:
+  - os caches de blend, depth-stencil, rasterizer, render pass e pipeline procuravam só por um valor FNV-1a de 32 bits,
+    e o pipeline usava ponteiros na chave. Estados comuns colidem: `DestinationColor/Zero` e
+    `Zero/InverseSourceAlpha` (RGB) dão `0x880212a5`, e o segundo desenhava como multiplicação;
+  - um input layout destruído deixava seus pipelines no cache, achados de novo por um layout novo no mesmo endereço;
+  - um estado destruído enquanto atual continuava apontado pelo device (escrita em memória liberada).
+- **Correção (mudança 6):** ids de 64 bits que nunca se repetem, chave de pipeline por ids comparada inteira, caches de
+  estado que comparam a descrição, estado destruído retirado do estado atual.
+- **Achado no caminho (mudança 7):** `GetData` de um alvo só desenhado (não amostrado) no quadro devolvia o quadro
+  anterior.
+- **Repro** (`native/mgruntime/repro/StateCacheRepro`, camada de validação): o runtime oficial falha na colisão e lê o
+  quadro anterior; com só a correção da leitura, falha só a colisão; com as duas, 0 falhas em 1500 quadros de estados
+  aleatórios descartados enquanto atuais, sem erro de validação.
+- WingSim não muda: benchmark 1,04 nível contra o GL, cintilação e fantasmas iguais (56 ppm, a regressão aberta do marco 4
+  segue).
+- Notas para o dono: `native/mgruntime/upstream/06-state-caches.md` e `07-target-readback.md`.
