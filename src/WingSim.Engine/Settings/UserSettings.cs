@@ -128,8 +128,11 @@ public sealed class ControlSettings
 
     public InputBindingsDocument? Bindings { get; set; }
 
-    /// <summary>Keyboard pitch: spring-centred (realistic yoke) or hold (the column stays; Delete centres it).</summary>
-    public Input.KeyboardPitchMode KeyboardPitch { get; set; }
+    /// <summary>
+    /// Keyboard pitch: hold (the default: the column stays where the keys leave it, as a hand holding the yoke; Delete
+    /// centres it) or spring-centred (releasing a key lets go of the yoke, so the nose drops back by the AoA gained).
+    /// </summary>
+    public Input.KeyboardPitchMode KeyboardPitch { get; set; } = Input.KeyboardPitchMode.Hold;
 
     /// <summary>Keyboard-pilot aid (not physics): released pitch keys hand the column force over to the stabilizer trim.</summary>
     public bool KeyboardAutoTrim { get; set; }
@@ -168,6 +171,15 @@ public sealed class FlightSetupMemory
 /// </summary>
 public sealed class UserSettings
 {
+    /// <summary>
+    /// Settings format version. 2: keyboard pitch defaults to hold; files from version 1 (or without a version) are
+    /// migrated once, since spring mode let go of the yoke at every key release (owner reports of a "whip").
+    /// </summary>
+    public const int CurrentVersion = 2;
+
+    /// <summary>Version of the file this was read from (0 = before versioning); written as <see cref="CurrentVersion"/>.</summary>
+    public int Version { get; set; }
+
     public GraphicsSettings Graphics { get; set; } = new();
     public ControlSettings Controls { get; set; } = new();
     public UnitSettings Units { get; set; } = new();
@@ -206,10 +218,17 @@ public sealed class UserSettings
         s.LastFlight ??= new();
         s.Graphics.RenderScale = Math.Clamp(s.Graphics.RenderScale, PostSettings.MinRenderScale, PostSettings.MaxRenderScale);
         s.Interface.UiScale = Math.Clamp(s.Interface.UiScale, 0.75f, 1.5f);
+        if (s.Version < 2)
+            s.Controls.KeyboardPitch = Input.KeyboardPitchMode.Hold;
+        s.Version = CurrentVersion;
         return s;
     }
 
-    public string ToJson() => JsonSerializer.Serialize(this, SettingsJsonContext.Default.UserSettings);
+    public string ToJson()
+    {
+        Version = CurrentVersion;
+        return JsonSerializer.Serialize(this, SettingsJsonContext.Default.UserSettings);
+    }
 
     /// <summary>Writes atomically (temporary file + rename), so a crash never leaves a truncated file.</summary>
     public void Save(string path)

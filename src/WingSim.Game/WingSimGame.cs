@@ -182,13 +182,35 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             int steps = (int)(_options.SimSeconds / _clock.Step);
             var trace = _options.TraceInterval > 0 ? new FlightTrace(_aircraft!) : null;
             int traceEvery = Math.Max(1, (int)Math.Round(_options.TraceInterval / _clock.Step));
+            // Scripted keys go through the player's input path at 60 frames per second of simulated time.
+            bool scripted = _options.ScriptedKeys.Count > 0;
+            var scriptFrame = scripted ? new InputFrame(_bindings) : null;
+            int frameEvery = Math.Max(1, (int)Math.Round(1.0 / 60 / _clock.Step));
+            if (scripted)
+            {
+                _flightInput!.PitchMode = _options.KeyboardPitch ?? _settings.Controls.KeyboardPitch;
+                _flightInput.AutoTrim = _settings.Controls.KeyboardAutoTrim;
+            }
             for (int i = 0; i < steps; i++)
             {
+                double time = i * _clock.Step;
+                if (scriptFrame is not null && i % frameEvery == 0)
+                {
+                    scriptFrame.Update(new KeyboardState(ScriptedKeysDown(time)), -1);
+                    _flightInput!.Update(scriptFrame, frameEvery * _clock.Step);
+                }
                 if (trace is not null && i % traceEvery == 0)
                 {
-                    Console.WriteLine(trace.Line(i * _clock.Step));
-                    Console.WriteLine(trace.Breakdown());
-                    Console.WriteLine(trace.Gear());
+                    Console.WriteLine(trace.Line(time));
+                    if (scripted)
+                    {
+                        Console.WriteLine(trace.Pitch(time));
+                    }
+                    else
+                    {
+                        Console.WriteLine(trace.Breakdown());
+                        Console.WriteLine(trace.Gear());
+                    }
                 }
                 _aircraft!.Step(_clock.Step);
             }
@@ -213,6 +235,18 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 PrepareUiScreenshot(screen);
         }
         UpdatePose();
+    }
+
+    /// <summary>The <c>--keys</c> keys held at simulated time <paramref name="time"/> (automation only).</summary>
+    private Keys[] ScriptedKeysDown(double time)
+    {
+        var down = new List<Keys>();
+        foreach (var (start, key, duration) in _options.ScriptedKeys)
+        {
+            if (time >= start && time < start + duration)
+                down.Add(key);
+        }
+        return [.. down];
     }
 
     protected override void UnloadContent()

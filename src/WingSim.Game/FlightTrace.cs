@@ -39,6 +39,16 @@ internal sealed class FlightTrace
     }
 
     /// <summary>
+    /// Pitch channel for keyboard/column checks: attitude, AoA, pitch rate, load factor, the pilot's column input, the
+    /// column position after the feel system, elevator and stabilizer, and the stabilizer trim units.
+    /// </summary>
+    public string Pitch(double time) => string.Create(CultureInfo.InvariantCulture,
+        $"  pitch t {time,6:0.00} theta {Read("attitude.pitch_deg"),6:0.00} alpha {Read("airdata.alpha_deg"),6:0.00} q {Read("motion.q_dps"),6:0.00} " +
+        $"nz {Read("motion.load_factor"),5:0.000} colIn {Read("controls.pitch"),6:0.000} col {Read("controls.column.pos"),6:0.000} " +
+        $"elev {Read("surfaces.elevator.L.deg"),6:0.00} stab {Read("surfaces.stabilizer.deg"),6:0.00} trim {Read("controls.stab_trim"),5:0.00} " +
+        $"IAS {Read("airdata.ias_kt"),5:0.0} alt {Read("airdata.altitude_ft"),6:0}");
+
+    /// <summary>
     /// Gear and ground: vertical load and strut stroke of every <c>gear.strut</c>, the ground elevation under each
     /// contact (relative to the one under the CG) and the pitch rate — for runway-profile and gear-dynamics checks.
     /// </summary>

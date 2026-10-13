@@ -299,7 +299,7 @@ internal sealed class SettingsScreen
             var bindings = _shell.Bindings;
             if (ControlsTab == 2)
             {
-                _shell.Settings.Controls.KeyboardPitch = Engine.Input.KeyboardPitchMode.Spring;
+                _shell.Settings.Controls.KeyboardPitch = Engine.Input.KeyboardPitchMode.Hold;
                 _shell.Settings.Controls.KeyboardAutoTrim = false;
                 _shell.SettingsChanged(false);
             }
@@ -338,7 +338,7 @@ internal sealed class SettingsScreen
         y += 36;
         int mode = (int)c.KeyboardPitch;
         if (_ui.Segmented(UiContext.Id("kbd.pitch"), Row(x, y, w, "Keyboard pitch",
-                "Spring: the yoke springs back when released. Hold: it stays put.", 420),
+                "Hold: the column stays where the keys leave it (Delete centres). Spring: released keys let go of the yoke.", 420),
                 PitchModes, ref mode))
         {
             c.KeyboardPitch = (Engine.Input.KeyboardPitchMode)mode;

@@ -24,7 +24,7 @@ public sealed class FlightDataHud
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
     private readonly VarHandle _flapLever, _flap, _slat, _gearPos, _sb, _trim;
     private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
-    private readonly VarHandle _v1, _vr, _v2, _rudderTrim, _sbDeg;
+    private readonly VarHandle _v1, _vr, _v2, _rudderTrim, _sbDeg, _columnInput;
 
     /// <summary>One HUD item resolved for every engine (invalid handles where an engine lacks the variable).</summary>
     private sealed record EngineItem(HudItem Item, VarHandle[] Handles);
@@ -46,6 +46,7 @@ public sealed class FlightDataHud
         _flapLever = O("controls.flaps.lever"); _flap = O("surfaces.flap.L.deg"); _slat = O("surfaces.slat.L.pct");
         _gearPos = O("gear.position"); _sb = cockpit.HasSpeedbrake ? O("controls.speedbrake.lever") : VarHandle.Invalid;
         _trim = O("controls.stab_trim");
+        _columnInput = O("controls.pitch");
         _parking = O("controls.parking_brake"); _brake = O("controls.brakes.left"); _crash = O("damage.crashed");
         _wowL = O("gear.main.L.wow"); _wowR = O("gear.main.R.wow"); _wowN = O("gear.nose.wow");
         _stall = O("warnings.stall");
@@ -199,6 +200,17 @@ public sealed class FlightDataHud
             t.Append("SPDBRK ").Append(_bus[_sb] > 1.05 ? "UP" : _bus[_sb] > 0.5 ? "FLT DET" : _bus[_sb] < -0.5 ? "ARM" : "DN");
             if (_sbDeg.IsValid && _bus[_sbDeg] >= 0.5)
                 AppendNumber(t.Append(' '), _bus[_sbDeg], "0").Append('°');
+        }
+        if (_columnInput.IsValid)
+        {
+            // The pilot's held column input (pull +, push −): with the keyboard in hold mode it stays where the keys
+            // left it, so it has to be visible.
+            Separator(t);
+            double col = Math.Round(_bus[_columnInput] * 100);
+            t.Append("COL ");
+            if (col != 0)
+                t.Append(col > 0 ? '+' : '-');
+            AppendNumber(t, Math.Abs(col), "0").Append(" %");
         }
         if (_trim.IsValid)
         {
