@@ -1,5 +1,5 @@
-using WingSim.Aircraft.Propulsion;
 using WingSim.Environment.Atmosphere;
+using WingSim.FlightDynamics.Propulsion;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;

@@ -21,7 +21,7 @@ catalogue yet (proposed in `docs/research/09-architecture-review.md` step C3).
 
 ## Dependencies
 
-`WingSim.Core` only. Referenced by Scripting, Aircraft, Simulation, Engine, Game, tests and every package script.
+`WingSim.Core` only. Referenced by Scripting, FlightDynamics, Simulation, Engine, Game, tests and every package script.
 
 ## Where to start reading
 

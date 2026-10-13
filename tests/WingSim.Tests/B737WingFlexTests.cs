@@ -1,5 +1,5 @@
-using WingSim.Aircraft.Structures;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Structures;
 using WingSim.Physics.RigidBody;
 using Xunit.Abstractions;
 

@@ -1,5 +1,7 @@
 # 09 — Architecture review of the code organisation (2026-10-13)
 
+> **Paths are as of the review.** Since step C2 `src/WingSim.Aircraft` is `src/WingSim.FlightDynamics`: `FlightModel/AircraftFlightModel` → `Executive/FlightDynamicsModel`, `FlightModel/{FlightComponent,ComponentRegistry,FlightModelDocument}` → `Executive/`, `MassModel` → `MassBalance/`, `TrimSolver` → `Initialization/`, `Gear/` → `GroundReactions/`; `Packages/` and `Lighting/` moved to `src/WingSim.Packages` (C1). `docs/CODEMAP.md` has the current map.
+
 Workstream ARCH. Read-only review of `src/` and `tests/` at commit `2d4ff4a`, written so the owner can approve or
 reject each proposed change separately. Nothing here changes behaviour; every migration step in §5 is meant to build
 and pass `dotnet test` on its own.

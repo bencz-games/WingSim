@@ -1,7 +1,7 @@
 # WingSim.Packages
 
 The **aircraft package format**: everything in `data/aircraft/<id>/` except the flight model and the scripts, parsed
-into typed documents. Data only, no physics and no rendering: the flight model (`WingSim.Aircraft`), the simulation
+into typed documents. Data only, no physics and no rendering: the flight model (`WingSim.FlightDynamics`), the simulation
 and the renderer (`WingSim.Engine`) all read it, and the renderer needs nothing else from the aircraft side. Format
 reference: `docs/AIRCRAFT_PACKAGES.md`.
 
@@ -16,12 +16,12 @@ reference: `docs/AIRCRAFT_PACKAGES.md`.
 | `Lighting/LightsDocument`, `LightDefinition` | `Lighting/LightsDocument.cs` | `lights.json`. |
 | `Lighting/ExteriorLight`, `ExteriorLightSet`, `ExteriorLightKind` | `Lighting/ExteriorLight.cs` | Exterior lights resolved for rendering: position, colour, intensity, beam, flash. |
 | `Lighting/AngularDistribution`, `ShadingLobe`, `FlashPattern`, `AviationColor` | `Lighting/` | Photometric distributions (FAR 25.1385–1401 sectors, measured beams), flash timing, FAR 25.1397 aviation colours. |
-| `Performance/PerformanceDocument`, `TakeoffPerformanceDefinition`, `TakeoffFlapDefinition` | `Performance/TakeoffPerformanceDefinition.cs` | `performance.json`: the take-off data the calculator (`WingSim.Aircraft/Performance/TakeoffPerformanceModel`) uses. |
+| `Performance/PerformanceDocument`, `TakeoffPerformanceDefinition`, `TakeoffFlapDefinition` | `Performance/TakeoffPerformanceDefinition.cs` | `performance.json`: the take-off data the calculator (`WingSim.FlightDynamics/Performance/TakeoffPerformanceModel`) uses. |
 | `PackageJsonContext` (internal) | `PackageDocuments.cs` | System.Text.Json source generation for every document (no reflection at load). |
 
 ## Dependencies
 
-`WingSim.Core`, `WingSim.Environment` (colorimetry for the light colours). Referenced by Aircraft, Simulation, Engine.
+`WingSim.Core`, `WingSim.Environment` (colorimetry for the light colours). Referenced by FlightDynamics, Simulation, Engine.
 
 ## Where to start reading
 

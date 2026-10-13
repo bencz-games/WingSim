@@ -1,7 +1,7 @@
-using WingSim.Aircraft.Gear;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Core.Units;
+using WingSim.FlightDynamics.GroundReactions;
 using WingSim.Physics.RigidBody;
 using Xunit.Abstractions;
 

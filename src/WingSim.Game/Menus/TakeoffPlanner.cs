@@ -1,6 +1,6 @@
-using WingSim.Aircraft.Performance;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Surface;
+using WingSim.FlightDynamics.Performance;
 using WingSim.Packages.Performance;
 
 namespace WingSim.Game.Menus;

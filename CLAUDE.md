@@ -68,7 +68,8 @@ src/WingSim.World        terrain, airports, IGroundProvider implementation
 src/WingSim.Sdk          public API for aircraft packages: variable bus, script base classes
 src/WingSim.Scripting    Roslyn compilation and hosting of package scripts
 src/WingSim.Packages     the aircraft package format: manifest, variables, animations, lights, cameras, performance data
-src/WingSim.Aircraft     the flight dynamics model: aero strips, engines, gear, structure, trim, performance
+src/WingSim.FlightDynamics the flight dynamics model (JSBSim-style split: Executive, Atmosphere, Auxiliary,
+                         Aerodynamics, Propulsion, GroundReactions, MassBalance, Structures, Initialization, Analysis)
 src/WingSim.Simulation   fixed-step orchestration, entities, render snapshots
 src/WingSim.Engine       MonoGame: rendering, glTF/skinning, terrain, sky, input, cameras, UI
 src/WingSim.Game         executable + MGCB content (shaders, fonts)
@@ -80,9 +81,8 @@ tools/blender/           reproducible Blender pipeline (python, headless)
 
 Dependencies point one way (project references, see docs/CODEMAP.md):
 Core ← Physics, Environment, Sdk; Physics ← World; Core+Environment ← Packages; Core+Physics+Environment+Sdk+Packages ←
-Aircraft; Sdk ← Scripting; Aircraft+World+Scripting ← Simulation ← Engine ← Game; the Engine reads Packages, never the
-FDM directly. **Nothing below Engine may reference MonoGame.** Physics
-never touches rendering types. `tests/WingSim.Tests/ArchitectureTests` enforces the graph: a new project or edge
+FlightDynamics; Sdk ← Scripting; FlightDynamics+World+Scripting ← Simulation ← Engine ← Game; the Engine reads Packages,
+never the FDM directly. **Nothing below Engine may reference MonoGame.** Physics never touches rendering types. `tests/WingSim.Tests/ArchitectureTests` enforces the graph: a new project or edge
 updates that table, CODEMAP and the READMEs in the same commit.
 
 XML documentation is enforced (CS1591 as an error) in the projects listed in `Directory.Build.props`; a project

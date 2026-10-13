@@ -1,7 +1,7 @@
 using Microsoft.Xna.Framework.Input;
-using WingSim.Aircraft.FlightModel;
-using WingSim.Engine.Input;
 using WingSim.Engine.Input.Bindings;
+using WingSim.Engine.Input;
+using WingSim.FlightDynamics.Initialization;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests.FlightValidation;

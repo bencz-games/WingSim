@@ -1,5 +1,5 @@
-using WingSim.Aircraft.FlightModel;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Initialization;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;

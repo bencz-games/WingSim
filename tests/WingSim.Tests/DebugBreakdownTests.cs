@@ -1,4 +1,4 @@
-using WingSim.Aircraft.FlightModel;
+using WingSim.FlightDynamics.Executive;
 using WingSim.Physics.RigidBody;
 using Xunit.Abstractions;
 

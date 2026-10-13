@@ -21,7 +21,7 @@ WingSim.World        Terreno (procedural → DEM real), aeroportos/pistas, IGrou
 WingSim.Sdk          API pública dos pacotes: barramento de variáveis, base dos scripts.
 WingSim.Scripting    Compilação (Roslyn) e hospedagem dos scripts dos pacotes.
 WingSim.Packages     Formato do pacote: manifesto, variáveis, animações, luzes, câmeras, desempenho.
-WingSim.Aircraft     O modelo de dinâmica de voo (FDM), data-driven: aerodinâmica por elementos de pá, propulsão, trem de pouso,
+WingSim.FlightDynamics O modelo de dinâmica de voo (FDM), data-driven: aerodinâmica por elementos de pá, propulsão, trem de pouso,
                      comandos, massa/CG/combustível, estrutura elástica (asa flexível), sistemas.
 WingSim.Simulation   Orquestração: mundo, entidades, relógio de passo fixo, snapshots para o render.
 WingSim.Engine       MonoGame: render (log-depth, HDR), streaming de terreno, céu, malhas glTF com skin,
@@ -32,7 +32,7 @@ tests/WingSim.Tests  Validação numérica (atmosfera, geodésia, integrador e, 
 
 Dependências (referências de projeto; o grafo real, conferido pelo `ArchitectureTests`, está no `docs/CODEMAP.md`):
 `Core ← {Physics, Environment, Sdk}`, `Physics ← World`, `Sdk ← Scripting`, `{Core, Environment} ← Packages` (formato dos
-pacotes), `{Core, Physics, Environment, Sdk, Packages} ← Aircraft`, `{World, Aircraft, Packages, Scripting} ← Simulation ←
+pacotes), `{Core, Physics, Environment, Sdk, Packages} ← FlightDynamics`, `{World, FlightDynamics, Packages, Scripting} ← Simulation ←
 Engine ← Game`. O Environment não depende do Physics; o Engine lê o Packages, nunca o FDM diretamente.
 
 ## Referenciais

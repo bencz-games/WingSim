@@ -1,6 +1,6 @@
-using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Structures;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Executive;
+using WingSim.FlightDynamics.Structures;
 using WingSim.Sdk.Variables;
 
 namespace WingSim.Tests;
@@ -175,7 +175,7 @@ public sealed class BeamTests
     internal static (StructureBeamComponent Beam, VariableBus Bus) Create737(double wingFuel)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "data", "aircraft", "b737-max8", "flight_model.json");
-        var beam = AircraftFlightModel.Load(path).Component<StructureBeamComponent>("wing");
+        var beam = FlightDynamicsModel.Load(path).Component<StructureBeamComponent>("wing");
         beam.DetachLoadSource(); // these tests drive the per-side lift variables directly
         var bus = new VariableBus();
         bus.Register("fuel.left.kg", "kg", wingFuel);

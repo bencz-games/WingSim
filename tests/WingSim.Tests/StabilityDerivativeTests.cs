@@ -1,6 +1,6 @@
-using WingSim.Aircraft.Aerodynamics;
-using WingSim.Aircraft.Analysis;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Aerodynamics;
+using WingSim.FlightDynamics.Analysis;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;

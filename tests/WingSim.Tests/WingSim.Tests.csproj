@@ -24,7 +24,7 @@
     <ProjectReference Include="../../src/WingSim.Physics/WingSim.Physics.csproj" />
     <ProjectReference Include="../../src/WingSim.Environment/WingSim.Environment.csproj" />
     <ProjectReference Include="../../src/WingSim.World/WingSim.World.csproj" />
-    <ProjectReference Include="../../src/WingSim.Aircraft/WingSim.Aircraft.csproj" />
+    <ProjectReference Include="../../src/WingSim.FlightDynamics/WingSim.FlightDynamics.csproj" />
     <ProjectReference Include="../../src/WingSim.Simulation/WingSim.Simulation.csproj" />
     <ProjectReference Include="../../src/WingSim.Sdk/WingSim.Sdk.csproj" />
     <ProjectReference Include="../../src/WingSim.Scripting/WingSim.Scripting.csproj" />

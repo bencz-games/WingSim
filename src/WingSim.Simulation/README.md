@@ -12,7 +12,7 @@ Today the **loop itself** (accumulate frame time, step N times, freeze on crash/
 | Type | File | Role |
 |---|---|---|
 | `FixedStepClock` | `FixedStepClock.cs` | Real time → whole 1/240 s steps, interpolation `Alpha`, spiral-of-death cap. |
-| `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scripts → `AircraftFlightModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4) → `EndStep`. Also the placement API (`PlaceOnGround`, `PlaceInAir`, `SetColdAndDark`, `GearBase`, `CgForNoseGearAt`). |
+| `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scripts → `FlightDynamicsModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4) → `EndStep`. Also the placement API (`PlaceOnGround`, `PlaceInAir`, `SetColdAndDark`, `GearBase`, `CgForNoseGearAt`). |
 | `AircraftPlacement` (internal) | `AircraftPlacement.cs` | Initial conditions (JSBSim `FGInitialCondition` + the `FGTrim` driver): slope-aware ground placement with quasi-static settle; trimmed flight with `TrimSolver`, the package systems settled first and the control law inverted so the cockpit controls hold the trim. In this layer because it runs the package scripts. Gear geometry comes from the gear components. |
 | `AircraftInstance` | `AircraftInstance.cs` | Package runtime: registers package variables, lets components bind, compiles/loads scripts, validates animation and light variables, freezes the bus. |
 | `WeatherDirector` | `Weather/WeatherDirector.cs` | Owns the session's `WeatherSystem`; scenario transitions in sim time; real-weather polling. |
@@ -20,7 +20,7 @@ Today the **loop itself** (accumulate frame time, step N times, freeze on crash/
 
 ## Dependencies
 
-`WingSim.Core`, `Physics`, `Environment`, `World`, `Aircraft`, `Packages`, `Sdk`, `Scripting`. Referenced by Engine, Game, tests.
+`WingSim.Core`, `Physics`, `Environment`, `World`, `FlightDynamics`, `Packages`, `Sdk`, `Scripting`. Referenced by Engine, Game, tests.
 
 ## Where to start reading
 

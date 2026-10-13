@@ -19,10 +19,10 @@ public sealed class ArchitectureTests
         ["WingSim.Sdk"] = ["WingSim.Core"],
         ["WingSim.Scripting"] = ["WingSim.Core", "WingSim.Sdk"],
         ["WingSim.Packages"] = ["WingSim.Core", "WingSim.Environment"],
-        ["WingSim.Aircraft"] = ["WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.Sdk", "WingSim.Packages"],
+        ["WingSim.FlightDynamics"] = ["WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.Sdk", "WingSim.Packages"],
         ["WingSim.Simulation"] =
         [
-            "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Aircraft", "WingSim.Packages",
+            "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.FlightDynamics", "WingSim.Packages",
             "WingSim.Sdk", "WingSim.Scripting",
         ],
         // The renderer reads the package format (models, lights, cameras, HUD), never the flight model directly.

@@ -1,8 +1,9 @@
-using WingSim.Aircraft.FlightModel;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
+using WingSim.FlightDynamics.Executive;
+using WingSim.FlightDynamics.Initialization;
 using WingSim.Packages;
 using WingSim.Physics.Contact;
 using WingSim.Physics.RigidBody;
@@ -20,7 +21,7 @@ public sealed class AircraftEntity : IDisposable
     private readonly AircraftPlacement _placement;
     private double _time;
 
-    private AircraftEntity(AircraftInstance instance, AircraftFlightModel flightModel)
+    private AircraftEntity(AircraftInstance instance, FlightDynamicsModel flightModel)
     {
         Instance = instance;
         FlightModel = flightModel;
@@ -31,7 +32,7 @@ public sealed class AircraftEntity : IDisposable
     public AircraftInstance Instance { get; }
 
     /// <summary>The flight dynamics model (components, mass, weather coupling, air data).</summary>
-    public AircraftFlightModel FlightModel { get; }
+    public FlightDynamicsModel FlightModel { get; }
 
     /// <summary>The loaded package.</summary>
     public AircraftPackage Package => Instance.Package;
@@ -51,7 +52,7 @@ public sealed class AircraftEntity : IDisposable
     {
         if (package.Manifest.FlightModel is not { } fmFile)
             throw new PackageException($"{package.Id}: package.json has no flightModel.");
-        var fm = AircraftFlightModel.Load(Path.Combine(package.Directory, fmFile));
+        var fm = FlightDynamicsModel.Load(Path.Combine(package.Directory, fmFile));
         fm.Ground = ground;
         fm.Weather.Atmosphere = atmosphere;
         fm.Weather.Wind = wind;

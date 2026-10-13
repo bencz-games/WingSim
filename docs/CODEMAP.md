@@ -17,7 +17,7 @@ JSBSim in `docs/research/10-jsbsim-parity.md`.
 | `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`) and `AircraftScript`/`IAircraftContext`/`VarRef`. |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
 | `src/WingSim.Packages` | ~1.4 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`). Read by the FDM, the simulation and the renderer. |
-| `src/WingSim.Aircraft` | ~11.3 k | **The flight dynamics model (FDM)**, despite the name: executive (`AircraftFlightModel`), component registry, aerodynamics, propulsion and fuel system, landing gear and contact, mass, flexible structure, trim, take-off performance. The package format lives in `WingSim.Packages`. |
+| `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
 | `src/WingSim.Simulation` | ~1.2 k | `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), weather director, real-weather source. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame: the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, **the simulation loop**, the render scene), menus, capture/automation options, MGCB content (shaders, fonts, textures). |
@@ -32,12 +32,12 @@ Core ← Physics ← World
 Core ← Environment
 Core ← Sdk ← Scripting
 Core, Environment ← Packages
-Core, Physics, Environment, Sdk, Packages ← Aircraft
-Core, Physics, Environment, World, Aircraft, Packages, Sdk, Scripting ← Simulation
+Core, Physics, Environment, Sdk, Packages ← FlightDynamics
+Core, Physics, Environment, World, FlightDynamics, Packages, Sdk, Scripting ← Simulation
 Core, Physics, Environment, World, Packages, Simulation, Sdk ← Engine (+ MonoGame) ← Game
 ```
 
-Rules: nothing below Engine references MonoGame; Physics knows no aircraft; Aircraft does not reference World (the
+Rules: nothing below Engine references MonoGame; Physics knows no aircraft; FlightDynamics does not reference World (the
 ground arrives through `Physics.IGroundProvider`); the renderer reads the package format (`Packages`), never the FDM directly.
 `tests/WingSim.Tests/ArchitectureTests` fails on any reference outside this graph. XML docs are enforced (CS1591 as an
 error) in the projects listed in `Directory.Build.props`: today Core, Physics, Environment, Sdk, Scripting, Simulation.
@@ -53,41 +53,41 @@ The step order is `Simulation/AircraftEntity.Step`:
 1. **Systems (package scripts)** run first: `AircraftInstance.Simulate` → `ScriptHost` → `OnSimulate` of
    `data/aircraft/<id>/scripts/*.cs` (flight controls and surface rate limits, gear sequencing, autobrake, warnings).
    They see the outputs of the previous step.
-2. `Aircraft/FlightModel/AircraftFlightModel.BeginStep` (the executive, JSBSim `FGFDMExec`): `MassModel.SyncFromBus`;
+2. `FlightDynamics/Executive/FlightDynamicsModel.BeginStep` (the executive, JSBSim `FGFDMExec`): `MassModel.SyncFromBus`;
    ground below the CG (`IGroundProvider.Query`); NED frame; **atmosphere and wind** (`AtmosphereCoupling.Sample` →
    `Environment/Weather/AircraftWindCoupling.Update`: mean wind + features + Dryden linear/rotational turbulence +
    F-factor, held constant over the step); CG, mass, inverse inertia, TAS and `AirData` into `StepContext`; every
    component's `PreStep`: engine spool/EEC/EGT/**thrust**, gear strut/tyre/brake forces (**computed once and held over
    the RK stages**), control-surface device lags, downwash lag, stall separation state.
-3. `Physics/RigidBody/RigidBodyIntegrator.Step` (RK4) calls `AircraftFlightModel.ComputeLoads` 4 times: **the wind is
+3. `Physics/RigidBody/RigidBodyIntegrator.Step` (RK4) calls `FlightDynamicsModel.ComputeLoads` 4 times: **the wind is
    removed from the CG velocity here** and the rotational gust (`AtmosphereCoupling.GustRateBody`) from the body rates;
    every `FlightComponent.AddLoads` adds body-axis force/moment about the CG:
-   - aerodynamics: `Aircraft/Aerodynamics/AeroSurfaceComponent` (strips: local velocity incl. rotation, wind,
+   - aerodynamics: `FlightDynamics/Aerodynamics/AeroSurfaceComponent` (strips: local velocity incl. rotation, wind,
      downwash, body sidewash, slipstream; `AirfoilModel` polars; flaps/slats/spoilers; ground effect; Mach;
      Goman–Khrabrov stall), `AeroBodyComponent` (fuselage, nacelles);
-   - propulsion: `Aircraft/Propulsion/TurbofanComponent`, `TurboshaftComponent`, `PistonComponent`,
+   - propulsion: `FlightDynamics/Propulsion/TurbofanComponent`, `TurboshaftComponent`, `PistonComponent`,
      `PropellerComponent` (+ `ActuatorDiscWake` slipstream) — each applies its thrust at its own position along its
      own line, so asymmetric thrust yaws (and, through the aerodynamics, rolls) the aircraft by itself;
-   - ground: `Aircraft/Gear/LandingGearComponent` (oleo with metering pin, `TyreModel`, `BrakeModel` + `AntiSkid`,
+   - ground: `FlightDynamics/GroundReactions/LandingGearComponent` (oleo with metering pin, `TyreModel`, `BrakeModel` + `AntiSkid`,
      `SurfaceFriction` by RWYCC), `ContactPointsComponent` (airframe scrape/crash points; its `TouchdownMonitor`
      reports landings);
-   - structure: `Aircraft/Structures/StructureBeamComponent` (flexible wing driven by the strip loads).
+   - structure: `FlightDynamics/Structures/StructureBeamComponent` (flexible wing driven by the strip loads).
    The EOM (`RigidBodyIntegrator.Evaluate`): J2 gravity, Coriolis, centrifugal, `I ω̇ = M − ω × (Iω + h)` with
    `h` = spinning fans/propellers (`IForceModel.InternalAngularMomentumBody`).
-4. `AircraftFlightModel.EndStep`: fuel burn through `MassModel` feeds, component `PostStep` (bus outputs),
+4. `FlightDynamicsModel.EndStep`: fuel burn through `MassModel` feeds, component `PostStep` (bus outputs),
    `Mass.Publish`, **air data** (`AirDataPublisher.Publish`), weather variables (`AtmosphereCoupling.Publish`).
 
-Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftPlacement` behind
+Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftPlacement` behind
 `AircraftEntity.PlaceInAir` (trim + inversion of the package control law so the cockpit controls hold it) and
-`AircraftEntity.PlaceOnGround` (slope-aware placement, quasi-static settle), `Aircraft/Performance/` (take-off calculator, `performance.json`),
-`Aircraft/Analysis/AeroProbe` (numerical wind tunnel: frozen condition, aerodynamic coefficients and stability/control derivatives; `SimHarness.Probe()` in tests).
+`AircraftEntity.PlaceOnGround` (slope-aware placement, quasi-static settle), `FlightDynamics/Performance/` (take-off calculator, `performance.json`),
+`FlightDynamics/Analysis/AeroProbe` (numerical wind tunnel: frozen condition, aerodynamic coefficients and stability/control derivatives; `SimHarness.Probe()` in tests).
 
 ### Flight conditions (air data)
 
-`Aircraft/FlightModel/AirData` (JSBSim `FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT from the air-relative
+`FlightDynamics/Auxiliary/AirData` (JSBSim `FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT from the air-relative
 velocity, with the formulas in `Environment/Atmosphere/AirDataRelations` (impact pressure, CAS ↔ Mach, EAS, TAT).
 Computed at the start of each step into `StepContext.AirData` (engines read Mach and q̄ from it) and after the step by
-`AirDataPublisher.Publish` (called by `AircraftFlightModel.EndStep`): `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
+`AirDataPublisher.Publish` (called by `FlightDynamicsModel.EndStep`): `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
 altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
 nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
 `weather.*` (wind at the aircraft, F-factor, runway condition). The lifting surfaces compute their local flow per strip
@@ -99,7 +99,7 @@ and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.
 column, wind profile + `WindFeature`s such as gusts and microbursts, turbulence settings, clouds, medium, runway
 condition) → `WeatherSystem.Snapshot`, read by the physics at step boundaries and by the renderer every frame.
 `Simulation/Weather/WeatherDirector` runs transitions; `Simulation/Weather/AviationWeatherSource` fetches METAR/TAF.
-The aircraft's wind: `Aircraft/FlightModel/AtmosphereCoupling` (per aircraft, at the CG, through `AircraftWindCoupling`) → applied in `AircraftFlightModel.ComputeLoads`.
+The aircraft's wind: `FlightDynamics/Atmosphere/AtmosphereCoupling` (per aircraft, at the CG, through `AircraftWindCoupling`) → applied in `FlightDynamicsModel.ComputeLoads`.
 
 ### Engines, throttles and asymmetric thrust
 
@@ -113,14 +113,14 @@ currently writes **the same value to every thrust lever and reverser**; per-engi
 Package scripts, not engine code: `data/aircraft/<id>/scripts/FlightControls.cs` (column feel, surface travel and rate
 limits, roll spoilers, speedbrake and auto-speedbrake, stabiliser trim, rudder limiter, yaw damper, flaps/slats),
 `LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. Fuel system:
-`Aircraft/FlightModel/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
+`FlightDynamics/MassBalance/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
 electrical, bleed or autopilot system yet (doc 10 §3.11-3.12).
 
 ### Variable bus (who writes what)
 
 `Sdk/Variables/VariableBus`. Families and producers: `controls.*` (package `variables.json`, written by
 `Engine/Input/FlightInput` and menus), `surfaces.*`, `warnings.*`, `gear.position` (package scripts), `airdata.*`,
-`attitude.*`, `motion.*`, `position.*`, `weather.*` (`AircraftFlightModel`), `engines.N.*` (engine components; feed
+`attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
 and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
 `damage.*` (gear, contact points, beam), `runway.*` (gear inputs written by `Game/AirportSession`; thresholds for the
@@ -129,7 +129,7 @@ touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the
 ### Packages: loading and runtime
 
 `Packages/AircraftPackage.Load` (manifest and documents) → `Simulation/AircraftEntity.Create` →
-`AircraftFlightModel.Load` (`flight_model.json` through `ComponentRegistry`) → `AircraftInstance.Create` (package
+`FlightDynamicsModel.Load` (`flight_model.json` through `ComponentRegistry`) → `AircraftInstance.Create` (package
 variables → bus, components `Bind`, scripts compiled and `OnLoad`, animation/light variables validated, bus `Freeze`,
 `OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
 (`animations.json`), `Engine/Graphics/Lights/ExteriorLights` (`lights.json`), `Engine/Cameras` (package cameras and

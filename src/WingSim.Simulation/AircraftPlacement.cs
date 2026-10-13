@@ -1,8 +1,9 @@
-using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Gear;
-using WingSim.Aircraft.Propulsion;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Executive;
+using WingSim.FlightDynamics.GroundReactions;
+using WingSim.FlightDynamics.Initialization;
+using WingSim.FlightDynamics.Propulsion;
 using WingSim.Physics.RigidBody;
 using WingSim.Sdk.Variables;
 
@@ -22,7 +23,7 @@ internal sealed class AircraftPlacement(AircraftEntity aircraft)
     private const string ColumnControl = "controls.pitch";
     private static readonly string[] NeutralControls = ["controls.pitch", "controls.roll", "controls.yaw", "controls.speedbrake.lever"];
 
-    private AircraftFlightModel FlightModel => aircraft.FlightModel;
+    private FlightDynamicsModel FlightModel => aircraft.FlightModel;
     private VariableBus Bus => aircraft.Instance.Variables;
 
     /// <summary>See <see cref="AircraftEntity.PlaceOnGround"/>.</summary>
@@ -280,7 +281,7 @@ internal sealed class AircraftPlacement(AircraftEntity aircraft)
     /// Wheelbase and nose-gear position ahead of the CG from the <c>gear.strut</c> components (the foremost strut is
     /// the nose gear, the aftmost the main gear); null without struts.
     /// </summary>
-    public static (double Wheelbase, double NoseGearAheadOfCg)? GearBase(AircraftFlightModel flightModel)
+    public static (double Wheelbase, double NoseGearAheadOfCg)? GearBase(FlightDynamicsModel flightModel)
     {
         double nose = double.MinValue, main = double.MaxValue;
         foreach (var c in flightModel.Components)
@@ -299,7 +300,7 @@ internal sealed class AircraftPlacement(AircraftEntity aircraft)
     /// Depth of the lowest wheel contact (extended gear) below the CG from the <c>gear.strut</c> components; an
     /// aircraft without struts (skids) rests on its <c>contact.points</c>.
     /// </summary>
-    private static double LowestGearBelowCg(AircraftFlightModel flightModel)
+    private static double LowestGearBelowCg(FlightDynamicsModel flightModel)
     {
         double cgZ = flightModel.Mass.Cg.Z;
         double? deepest = null;

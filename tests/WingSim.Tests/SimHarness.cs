@@ -1,8 +1,8 @@
-using WingSim.Aircraft.Analysis;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
+using WingSim.FlightDynamics.Analysis;
 using WingSim.Packages;
 using WingSim.Simulation;
 using WingSim.World;
