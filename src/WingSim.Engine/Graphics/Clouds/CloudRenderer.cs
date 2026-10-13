@@ -663,6 +663,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["PrevClipX"]?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
         p["PrevClipY"]?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
         p["PrevClipW"]?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
+        p["PreviousViewProjection"]?.SetValue(m);   // SM 6.0 form of the three rows above
         p["CameraDelta"]?.SetValue(new Vector3((float)delta.X, (float)delta.Y, (float)delta.Z));
         p["TemporalParams"]?.SetValue(new Vector4(sub.X, sub.Y, valid ? 1f : 0f, _settings.TemporalBlend));
         p["TemporalParams2"]?.SetValue(new Vector4(Stride, _settings.ClipGamma, _settings.MotionBlend, 0));
@@ -705,6 +706,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["PrevClipX"]?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
         p["PrevClipY"]?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
         p["PrevClipW"]?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
+        p["PreviousViewProjection"]?.SetValue(m);   // SM 6.0 form of the three rows above
         p["CameraDelta"]?.SetValue(new Vector3((float)delta.X, (float)delta.Y, (float)delta.Z));
         p["TargetSize"]?.SetValue(new Vector4(_nearMedium!.Width, _nearMedium.Height, 1f / _nearMedium.Width, 1f / _nearMedium.Height));
         p["NearBlurInput"]?.SetValue(_nearMedium);
