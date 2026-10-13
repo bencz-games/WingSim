@@ -53,9 +53,10 @@ public sealed class OverpassClient : IDisposable
 
     /// <summary>
     /// Version of <see cref="Query"/>: extracts cached with an older query (no signs, windsocks, service roads or
-    /// fences before version 2) count as stale, so they are refreshed in the background like old ones.
+    /// fences before version 2, no light masts before 3) count as stale, so they are refreshed in the background like
+    /// old ones.
     /// </summary>
-    public const int QueryVersion = 2;
+    public const int QueryVersion = 3;
 
     /// <summary>The cached extract exists and is older than <see cref="MaxAge"/> or than the current <see cref="QueryVersion"/>.</summary>
     public bool IsStale(string code)
@@ -150,7 +151,8 @@ public sealed class OverpassClient : IDisposable
                "relation[\"building\"][\"type\"=\"multipolygon\"](area.inside);" +
                "way[\"building\"](around.rw:800);" +
                ")->.bld;" +
-               "(way[\"highway\"=\"service\"](area.inside);way[\"barrier\"=\"fence\"](area.inside);)->.misc;" +
+               "(way[\"highway\"=\"service\"](area.inside);way[\"barrier\"=\"fence\"](area.inside);" +
+               "node[\"man_made\"=\"mast\"](area.inside);node[\"highway\"=\"street_lamp\"](area.inside);)->.misc;" +
                "(.aero;.bld;.misc;);out body;>;out skel qt;";
     }
 

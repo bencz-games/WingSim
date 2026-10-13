@@ -37,8 +37,18 @@ public sealed class DistanceField
     /// </summary>
     public static DistanceField Build(PlanPoint minCorner, double cellSize, int size, Action<Coverage> rasterise)
     {
+        ArgumentNullException.ThrowIfNull(rasterise);
         var mask = new bool[size * size];
         rasterise(new Coverage(mask, size, minCorner, cellSize));
+        return FromMask(minCorner, cellSize, size, mask);
+    }
+
+    /// <summary>The field of a coverage mask given cell by cell (row-major, row 0 = south edge).</summary>
+    public static DistanceField FromMask(PlanPoint minCorner, double cellSize, int size, bool[] mask)
+    {
+        ArgumentNullException.ThrowIfNull(mask);
+        if (mask.Length != size * size)
+            throw new ArgumentException("The mask must hold size² cells.", nameof(mask));
         var outside = Transform(mask, size, inside: true);   // distance from outside cells to the region
         var inside = Transform(mask, size, inside: false);   // distance from inside cells to the outside
         var d = new float[size * size];
@@ -182,6 +192,46 @@ public sealed class DistanceField
             var p3 = e.ToPlan(e.Start, e.Offset + e.HalfWidth);
             Triangle(p0, p1, p2);
             Triangle(p0, p2, p3);
+        }
+
+        /// <summary>
+        /// Marks the cells whose centre lies inside a set of rings by the even-odd rule, scanline by scanline: holes are
+        /// simply more rings, and a self-intersecting or degenerate outline (OSM footprints) cannot spill beyond its edges
+        /// as a failed triangulation can.
+        /// </summary>
+        public void Rings(IEnumerable<PlanPoint[]> rings)
+        {
+            ArgumentNullException.ThrowIfNull(rings);
+            var list = rings.Where(r => r.Length >= 3).ToList();
+            if (list.Count == 0)
+                return;
+            double minN = list.Min(r => r.Min(p => p.North)), maxN = list.Max(r => r.Max(p => p.North));
+            int y0 = Math.Max(0, (int)Math.Floor((minN - _min.North) / _cell - 0.5));
+            int y1 = Math.Min(_size - 1, (int)Math.Ceiling((maxN - _min.North) / _cell - 0.5));
+            var crossings = new List<double>();
+            for (int y = y0; y <= y1; y++)
+            {
+                double n = _min.North + (y + 0.5) * _cell;
+                crossings.Clear();
+                foreach (var ring in list)
+                {
+                    for (int i = 0; i < ring.Length; i++)
+                    {
+                        var a = ring[i];
+                        var b = ring[(i + 1) % ring.Length];
+                        if ((a.North > n) != (b.North > n))
+                            crossings.Add(a.East + (n - a.North) / (b.North - a.North) * (b.East - a.East));
+                    }
+                }
+                crossings.Sort();
+                for (int k = 0; k + 1 < crossings.Count; k += 2)
+                {
+                    int x0 = Math.Max(0, (int)Math.Ceiling((crossings[k] - _min.East) / _cell - 0.5));
+                    int x1 = Math.Min(_size - 1, (int)Math.Floor((crossings[k + 1] - _min.East) / _cell - 0.5));
+                    for (int x = x0; x <= x1; x++)
+                        _mask[y * _size + x] = true;
+                }
+            }
         }
 
         /// <summary>Marks a polygon (even-odd rule) with holes.</summary>

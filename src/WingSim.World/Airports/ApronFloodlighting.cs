@@ -25,8 +25,11 @@ public readonly record struct FacadeEmitter(PlanPoint Position, double Height, P
 /// maintenance margin. The pavement mesh carries <see cref="Illuminance"/> per vertex (Pavement.fx adds
 /// albedo · E / π), and the lamp heads are drawn as light points (<see cref="AirportLightingGenerator"/>).
 /// </para>
-/// Masts stand ahead of the stands (between the parked nose and the terminal), or along the stand line of a
-/// synthesised apron, or around OSM aprons without stands; only aerodromes with lit runways get them.
+/// Placement: the masts mapped in OSM (<c>man_made=mast</c>, <c>highway=street_lamp</c> on the apron) where there
+/// are any; else at the stand heads between neighbouring stands, along the apron edges and along the stand line of a
+/// synthesised apron — never inside a stand's envelope (the parked aircraft and its Annex 14 3.13.6 clearance,
+/// <see cref="StandEnvelope"/>) nor within the object distance of a taxilane or taxiway centre line (Annex 14
+/// Table 3-1, <see cref="ObjectDistance"/>). Only aerodromes with lit runways get them.
 /// </summary>
 public sealed class ApronFloodlighting
 {
@@ -73,8 +76,47 @@ public sealed class ApronFloodlighting
     /// </summary>
     public const double ProjectorScatter = 0.01;
 
-    /// <summary>Distance of a mast ahead of a stand's nose stop point, m (stand head, clear of the wing).</summary>
-    public const double StandSetback = 15;
+    /// <summary>Clear margin kept between a mast and a stand envelope, m (the mast's own footing and fence).</summary>
+    public const double EnvelopeMargin = 2;
+
+    /// <summary>
+    /// Annex 14 Table 3-1 minimum distances from a centre line to an object, m, by the code letter of the largest stand
+    /// (C, D, E, F): aircraft stand taxilane, and taxiway (on the apron as off it).
+    /// </summary>
+    public static (double Taxilane, double Taxiway) ObjectDistance(double wingspan) => wingspan switch
+    {
+        <= 36 => (22.5, 26),
+        <= 52 => (33.5, 37),
+        <= 65 => (40, 43.5),
+        _ => (47.5, 51),
+    };
+
+    /// <summary>
+    /// Whether a mast may stand at a plan point: outside every stand envelope (grown by <see cref="EnvelopeMargin"/>),
+    /// and farther than the object distance from every taxilane and taxiway centre line.
+    /// </summary>
+    public static bool MastAllowed(PlanPoint p, IReadOnlyList<StandEnvelope> stands, IReadOnlyList<TaxiwayPath> paths, (double Taxilane, double Taxiway) clear)
+    {
+        ArgumentNullException.ThrowIfNull(stands);
+        ArgumentNullException.ThrowIfNull(paths);
+        foreach (var s in stands)
+        {
+            if (s.Contains(p, EnvelopeMargin))
+                return false;
+        }
+        foreach (var t in paths)
+        {
+            double limit = t.Kind switch
+            {
+                TaxiwayPathKind.Taxiway => clear.Taxiway,
+                TaxiwayPathKind.Taxilane => clear.Taxilane,
+                _ => 0,
+            };
+            if (limit > 0 && Geometry.Polygons.DistanceToEdges(t.Points, p, closed: false) < limit)
+                return false;
+        }
+        return true;
+    }
 
     private const int MaxMasts = 800;
 
@@ -215,12 +257,24 @@ public sealed class ApronFloodlighting
         if (!layout.Runways.Any(r => r.Lighted))
             return None;
         var facades = TerminalFacades(layout);
+        var stands = StandEnvelope.Of(layout.Features);
+        var paths = layout.Features.Taxiways;
+        var clear = ObjectDistance(stands.Count > 0 ? stands.Max(s => s.Wingspan) : StandEnvelope.CodeC);
         var candidates = new List<PlanPoint>();
-        // 1. Ahead of the OSM stands (stand heads).
-        foreach (var s in layout.Features.Stands)
+        // 0. Masts mapped in OSM: where they really are.
+        var mapped = layout.Features.LightMasts;
+        // 1. At the stand heads, half-way between neighbouring stands parked side by side (nose in, alike headings).
+        for (int i = 0; i < stands.Count; i++)
         {
-            if (s.Kind == StandKind.ParkingPosition)
-                candidates.Add(s.Position + PlanPoint.FromHeading(s.Heading) * StandSetback);
+            for (int j = i + 1; j < stands.Count; j++)
+            {
+                var a = stands[i];
+                var b = stands[j];
+                double gap = PlanPoint.Distance(a.Stop, b.Stop);
+                if (gap > a.HalfWidth + b.HalfWidth + MastSpacing * 0.5 || Math.Abs(Math.Sin(a.Heading - b.Heading)) > 0.5 || Math.Cos(a.Heading - b.Heading) < 0)
+                    continue;
+                candidates.Add((a.Stop + b.Stop) * 0.5);
+            }
         }
         // 2. Along the far edge of synthesised aprons (behind their stand line).
         foreach (var a in layout.Aprons)
@@ -230,7 +284,7 @@ public sealed class ApronFloodlighting
             for (double s = MastSpacing * 0.5; s < a.Length; s += MastSpacing)
                 candidates.Add(a.Origin + along * s + right * (a.Depth - 3));
         }
-        // 3. Around OSM aprons, a few metres inside the edge (aprons without mapped stands: cargo, GA, remote).
+        // 3. Around OSM aprons, a few metres inside the edge.
         foreach (var apron in layout.Features.Aprons)
         {
             var ring = apron.Outer;
@@ -256,7 +310,9 @@ public sealed class ApronFloodlighting
                 since = (since + len) % MastSpacing;
             }
         }
-        // Thin out: keep a candidate only when no kept mast is within 85 % of the spacing (stands first).
+        candidates = [.. mapped, .. candidates.Where(c => MastAllowed(c, stands, paths, clear))];
+
+        // Thin out: keep a candidate only when no kept mast is within 85 % of the spacing (mapped, then stands first).
         var kept = new List<FloodlightMast>();
         double minGap = MastSpacing * 0.85;
         var grid = new Dictionary<(int, int), List<PlanPoint>>();

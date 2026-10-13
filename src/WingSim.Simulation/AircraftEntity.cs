@@ -371,6 +371,19 @@ public sealed class AircraftEntity : IDisposable
     }
 
     /// <summary>
+    /// Where to put this aircraft's CG so that its nose gear stands on a stand's stop point, parked on
+    /// <paramref name="heading"/> (true, rad): the stop line marks where the nose wheel stops (ICAO Aerodrome Design
+    /// Manual Part 4, stand markings). Without gear struts, 4 m behind the nose (the datum).
+    /// </summary>
+    public GeodeticPosition CgForNoseGearAt(GeodeticPosition stop, double heading)
+    {
+        double behind = GearBase()?.NoseGearAheadOfCg ?? -FlightModel.Mass.Cg.X - 4;
+        var frame = new LocalTangentFrame(stop);
+        var enu = new Vec3d(-Math.Sin(heading) * behind, -Math.Cos(heading) * behind, 0);
+        return Wgs84.EcefToGeodetic(frame.LocalToEcef(enu)) with { Height = stop.Height };
+    }
+
+    /// <summary>
     /// Depth of the lowest wheel contact (extended gear) below the CG, from this package's <c>gear.strut</c>
     /// components; an aircraft without struts (skids) rests on its <c>contact.points</c>.
     /// </summary>

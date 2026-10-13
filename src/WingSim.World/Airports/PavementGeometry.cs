@@ -151,8 +151,11 @@ public sealed class PavementGeometry
     // Construction
     // =====================================================================================================
 
-    /// <summary>Layers (see <see cref="SurfacePiece.Layer"/>).</summary>
-    public const int LayerRunwayShoulder = 1, LayerTaxiwayShoulder = 2, LayerBlastPad = 3, LayerApron = 4, LayerFillet = 5,
+    /// <summary>
+    /// Layers (see <see cref="SurfacePiece.Layer"/>). <see cref="LayerApronFill"/>: the inferred apron
+    /// (<see cref="ApronInference"/>), under everything mapped.
+    /// </summary>
+    public const int LayerApronFill = 0, LayerRunwayShoulder = 1, LayerTaxiwayShoulder = 2, LayerBlastPad = 3, LayerApron = 4, LayerFillet = 5,
         LayerTaxiway = 6, TaxiwayLayers = 5, LayerLine = 11, LineLayers = 2, LayerHolding = 13, LayerRunway = 14;
 
     public static PavementGeometry Build(AirportLayout layout)
@@ -162,7 +165,9 @@ public sealed class PavementGeometry
         var features = layout.Features;
         var aprons = features.Aprons;
         foreach (var (apron, index) in aprons.Select((a, i) => (a, i)))
-            g.AddApron(apron, index);
+            g.AddApron(apron, index, LayerApron);
+        foreach (var (fill, index) in ApronInference.Infer(features, StandEnvelope.Of(features)).Select((a, i) => (a, i)))
+            g.AddApron(fill, aprons.Count + index, LayerApronFill);
         g.AddTaxiwayPaths(layout, features.Taxiways, aprons);
         g.AddHoldingPositions(layout, features);
         g.AddStandMarkings(features, aprons);
@@ -307,7 +312,7 @@ public sealed class PavementGeometry
 
     // ---- Aprons -----------------------------------------------------------------------------------------
 
-    private void AddApron(ApronArea apron, int index)
+    private void AddApron(ApronArea apron, int index, int layer)
     {
         var (v, t) = Polygons.Triangulate(apron.Outer, apron.Holes);
         if (t.Length == 0)
@@ -319,7 +324,7 @@ public sealed class PavementGeometry
         var axis = new PavementElement(PavementKind.Apron, origin, heading, 0, 0, 0, index);
         int piece = BeginPiece(new SurfacePiece
         {
-            Kind = PavementKind.Plain, Material = apron.Material, Layer = LayerApron, Owner = index, Length = 0, HalfWidth = 0, Param = 0,
+            Kind = PavementKind.Plain, Material = apron.Material, Layer = layer, Owner = index, Length = 0, HalfWidth = 0, Param = 0,
         });
         int baseIndex = _vertices.Count;
         foreach (var p in v)

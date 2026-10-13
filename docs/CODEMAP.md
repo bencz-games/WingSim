@@ -65,6 +65,31 @@ vectors → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atm
 transparents, light sprites (`Graphics/Lights`) → post (`Graphics/Post`: TAA, bloom, exposure, tonemap). Shaders live in
 `src/WingSim.Game/Content/Shaders` (ps_3_0 limits: 224 constants; see `docs/ARCHITECTURE.md`).
 
+### Airports (workstream W3)
+
+Data → layout (all in `World/Airports`):
+- **Sources:** `Database/AirportCatalog` (OurAirports runways, frequencies, the stand list for the menus),
+  `Osm/OverpassClient` (OSM extract per airport, cached in `data/world/osm`, query version `QueryVersion`; stale
+  extracts refresh in the background), `Osm/OsmAirportExtractor` (OSM → `AirportFeatures`: taxiways, taxilanes and
+  stand lead-ins, aprons, stands and gates, buildings, signs, windsocks, jet bridges, service roads, fences, light
+  masts), packages in `data/airports`.
+- **Layout:** `AirportLayoutFactory` → `AirportLayout` (runways, `AirportElevationModel`, `PavementGeometry`: the
+  triangulated pavement pieces in depth layers, markings, the physics lookup grid). Stands: `StandEnvelope` (the
+  parked aircraft and its Annex 14 clearance, sized from the lead-in line); `ApronInference` paves what the OSM aprons
+  leave out around the stands (morphological closing, `PavementGeometry.LayerApronFill`).
+- **Lights and furniture:** `AirportLightingGenerator` (runway/taxiway/approach lights), `ApronFloodlighting` (high
+  masts: mapped ones, else between stands and along apron edges, never in a stand envelope or a taxilane's object-free
+  distance; per-vertex pavement illuminance), `AirportFurniture` (signs, windsocks, ILS, approach structures, fences,
+  jet bridges), `RunwayLineUp` (take-off line-up position). `LoadedAirport` holds a streamed airport and its
+  flattened-terrain blend; `AirportStreamer` loads them around the aircraft.
+
+Rendering (`Engine/Graphics/Airport`): `AirportScenery` (builds each airport's GPU data on a worker:
+`AirportCpuData`/`AirportGpu`), `PavementMesh` + `PavementRenderer` (two passes: a depth+stencil layer pre-pass, then
+each layer shaded only where it is visible; skirts on open edges with a flat shader; budget line in the capture
+report), `BuildingMesh`/`BuildingMaterials`, `FurnitureMesh`/`FurnitureRenderer` (batched per cell, distance and
+frustum culled; windsocks posed by the wind), `AirportLightRenderer` (light sprites), `AirportGroundMap` (the terrain
+shader's airport raster). Gate placement: `Simulation/AircraftEntity.CgForNoseGearAt` (nose gear on the stop point).
+
 ### World data on disk
 
 Curated, versioned: `data/aircraft`, `data/airports`, `data/weather`, `data/world/landmarks.json`.

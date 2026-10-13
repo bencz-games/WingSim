@@ -703,12 +703,8 @@ public sealed partial class WingSimGame
         return requested;
     }
 
-    /// <summary>CG position that puts this aircraft's nose 2 m short of a stand's stop point.</summary>
-    private static GeodeticPosition NoseAt(AircraftEntity aircraft, GeodeticPosition stop, double heading)
-    {
-        double back = -aircraft.FlightModel.Mass.Cg.X + 2; // the datum is the nose; the CG lies aft (negative x)
-        return Offset(stop, heading, -back, 0);
-    }
+    /// <summary>CG position that puts this aircraft's nose gear on a stand's stop point (<see cref="AircraftEntity.CgForNoseGearAt"/>).</summary>
+    private static GeodeticPosition NoseAt(AircraftEntity aircraft, GeodeticPosition stop, double heading) => aircraft.CgForNoseGearAt(stop, heading);
 
     /// <summary>The package's cockpit set-up for a start (package.json <c>startStates</c>; parking falls back to runway).</summary>
     private static void ApplyStartState(AircraftEntity aircraft, StartKind start)

@@ -104,6 +104,11 @@ public static class OsmAirportExtractor
         }
 
         // ---- Taxiways, taxilanes, stand lead-in lines ----
+        // Some airports (SBGR) map their stands as taxilanes carrying the stand's reference, with the passenger gate
+        // (aeroway=gate) of the same reference at the pier: such a taxilane is the stand's lead-in line.
+        var gateRefs = new HashSet<string>(osm.Nodes.Where(n => n.Tags.GetValueOrDefault("aeroway") == "gate")
+            .SelectMany(n => (n.Tags.GetValueOrDefault("ref") ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)),
+            StringComparer.OrdinalIgnoreCase);
         var taxiways = new List<TaxiwayPath>();
         foreach (var w in osm.Ways)
         {
@@ -115,6 +120,7 @@ public static class OsmAirportExtractor
                 continue;
             var kind = a switch
             {
+                "taxilane" when w.Tag("ref") is { } r && gateRefs.Contains(r) => TaxiwayPathKind.LeadIn,
                 "taxilane" => TaxiwayPathKind.Taxilane,
                 "parking_position" => TaxiwayPathKind.LeadIn,
                 _ => TaxiwayPathKind.Taxiway,
@@ -225,6 +231,18 @@ public static class OsmAirportExtractor
                 signs.Add(new OsmSign(p, facing, text.Trim()));
             }
         }
+        // Apron light masts: lamp posts and masts tagged for lighting, standing on an apron.
+        var lightMasts = new List<PlanPoint>();
+        foreach (var n in osm.Nodes)
+        {
+            if (!plan.TryGetValue(n.Id, out var p))
+                continue;
+            bool lamp = n.Tags.GetValueOrDefault("highway") == "street_lamp"
+                        || n.Tags.GetValueOrDefault("man_made") == "mast"
+                           && (n.Tags.GetValueOrDefault("tower:type") ?? n.Tags.GetValueOrDefault("mast:type")) == "lighting";
+            if (lamp && aprons.Any(a => Polygons.Contains(a.Outer, a.Holes, p)))
+                lightMasts.Add(p);
+        }
         var jetBridges = new List<PlanPoint[]>();
         var roads = new List<ServiceRoad>();
         var fences = new List<PlanPoint[]>();
@@ -289,6 +307,7 @@ public static class OsmAirportExtractor
                 JetBridges = jetBridges,
                 ServiceRoads = roads,
                 Fences = fences,
+                LightMasts = lightMasts,
             },
         };
     }

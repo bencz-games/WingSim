@@ -507,6 +507,26 @@ norte da 10L/28R; EGLL: T5 no extremo oeste; SBSP: as duas pistas entre os quart
   artificial no zênite e 5–10 × isso perto do horizonte na direção da cidade, laranja-acinzentado (2 700–3 500 K):
   isso fica com o céu (RQ) usando a radiância VIIRS do W2.
 
+### Portões: pátio pavimentado, mastros fora dos stands, posição de parada (`w3-gates-*.jpg`)
+
+- **Stands**: além de `aeroway=parking_position`, uma `taxilane` com o `ref` de um `aeroway=gate` é a linha de
+  entrada do stand (SBGR mapeia assim). `StandEnvelope`: a aeronave estacionada mais a folga do Anexo 14 3.13.6
+  (4,5 m código C; 7,5 m D–F), envergadura estimada pelo comprimento da linha de entrada menos 10 m (36–80 m; o OSM
+  não diz o tamanho do stand).
+- **Pátio inferido** (`ApronInference`): os pátios do OSM muitas vezes só abraçam os píers, e havia grama sob a
+  aeronave. Por grupo de stands, pátios, prédios, envelopes e taxilanes (23 m) são rasterizados a 2 m (preenchimento
+  par-ímpar) e fechados morfologicamente com raio de 20 m (transformadas de distância exatas): toda fresta com menos de
+  40 m vira pátio, nada mais largo. O resultado, menos o interior dos prédios, é contornado, simplificado a uma célula e
+  pavimentado em concreto na camada mais baixa (`LayerApronFill`), sob tudo o que é mapeado (o estêncil das duas
+  passadas não sombreia o que fica escondido). Testes: nenhuma grama nos stands nem entre a parada e o píer em SBGR
+  (387 stands) e EGLL (374), quando os extratos estão em `data/world/osm`.
+- **Mastros** (`ApronFloodlighting`): os mapeados no OSM (`man_made=mast` de iluminação, `highway=street_lamp` no
+  pátio; consulta v3), senão entre stands vizinhos, nas bordas dos pátios e dos pátios sintetizados — nunca dentro de um
+  envelope de stand (+2 m) nem a menos da distância a objeto do Anexo 14 Tabela 3-1 de uma taxilane ou taxiway (pelo
+  maior código de stand do aeroporto).
+- **Parada**: a aeronave para com o trem do nariz sobre o ponto de parada (`AircraftEntity.CgForNoseGearAt`, geometria
+  do trem do pacote), alinhada ao último trecho da linha de entrada; antes o nariz ficava 2 m antes (o trem, ~6 m).
+
 ### Mobiliário 3D do aeródromo (`AirportFurniture`, `FurnitureMesh`, `FurnitureRenderer`)
 
 Capturas: `docs/screenshots/w3-furniture-*.jpg` (SBGR, EGLL, VNLK). O que o OSM mapeia vale; onde não mapeia,
