@@ -1,8 +1,105 @@
-diff --git a/native/monogame/vulkan/MGG_Vulkan.cpp b/native/monogame/vulkan/MGG_Vulkan.cpp
-index 3ed3dad4..a23fbaaa 100644
+--- a/native/monogame/premake5.lua
++++ b/native/monogame/premake5.lua
+@@ -1,4 +1,5 @@
+ -- MonoGame - Copyright (C) MonoGame Foundation, Inc
++-- WingSim fork (native/mgruntime): the Vulkan runtime only (desktopvk), vendored stb, output in ../build.
+ -- This file is subject to the terms and conditions defined in
+ -- file 'LICENSE.txt', which is part of this source code package.
+ 
+@@ -26,14 +27,14 @@
+         filter "platforms:arm64"
+         architecture "ARM64"
+         filter {}
+-        platform_target_path = "../../Artifacts/native/mgruntime/" .. project_name .. "/%{cfg.system}/%{cfg.platform}/%{cfg.buildcfg}"
++        platform_target_path = "../build/" .. project_name .. "/%{cfg.system}/%{cfg.platform}/%{cfg.buildcfg}"
+     else
+         local target_arch = _OPTIONS["mg-arch"] or "x64"
+         architecture(target_arch == "arm64" and "ARM64" or "x64")
+         if os.target() == "macosx" then
+-            platform_target_path = "../../Artifacts/native/mgruntime/" .. project_name .. "/%{cfg.system}/%{cfg.buildcfg}"
++            platform_target_path = "../build/" .. project_name .. "/%{cfg.system}/%{cfg.buildcfg}"
+         else
+-            platform_target_path = "../../Artifacts/native/mgruntime/" .. project_name .. "/%{cfg.system}/" .. target_arch .. "/%{cfg.buildcfg}"
++            platform_target_path = "../build/" .. project_name .. "/%{cfg.system}/" .. target_arch .. "/%{cfg.buildcfg}"
+         end
+     end
+     kind "SharedLib"
+@@ -47,7 +48,7 @@
+     cppdialect "C++17"
+ 
+     files {"include/**.h", "common/**.h", "common/**.cpp"}
+-    includedirs {"include", "../../external/stb"}
++    includedirs {"include", "external/stb"}
+ end
+ 
+ -- SDL is supported on all desktop platforms.
+@@ -90,31 +91,7 @@
+     filter {}
+ end
+ 
+--- OpenGL is supported on desktop platforms through SDL.
+-function opengl()
+-    defines {"MG_OPENGL"}
+ 
+-    files {"opengl/**.h", "opengl/**.cpp"}
+-
+-    filter {"system:windows"}
+-    links {"opengl32"}
+-    filter {"system:macosx"}
+-    links {"OpenGL.framework"}
+-    filter {"system:linux"}
+-    links {"GL"}
+-    filter {}
+-end
+-
+--- DirectX12 is supported on Xbox and Windows.
+-function directx12()
+-    defines {"MG_DIRECTX12"}
+-
+-    files {"directx12/**.h", "directx12/**.cpp"}
+-
+-    filter {"system:windows"}
+-    links {"dxguid", "dxgi", "d3d12"}
+-    filter {}
+-end
+ 
+ -- FAudio is supported for all desktop platforms.
+ function faudio()
+@@ -140,12 +117,6 @@
+     filter {}
+ end
+ 
+--- Xaudio is supported on Windows and Xbox.
+-function xaudio()
+-    defines {"MG_XAUDIO"}
+-
+-    files {"xaudio/**.h", "xaudio/**.cpp"}
+-end
+ 
+ function configs()
+     filter "configurations:Debug"
+@@ -182,18 +153,3 @@
+ faudio()
+ configs()
+ 
+-project "desktopgl4"
+-common("desktopgl4")
+-sdl2()
+-opengl()
+-faudio()
+-configs()
+-
+-if os.target() == "windows" then
+-    project "windowsdx"
+-    common("windowsdx")
+-    sdl2()
+-    directx12()
+-    xaudio()
+-    configs()
+-end
 --- a/native/monogame/vulkan/MGG_Vulkan.cpp
 +++ b/native/monogame/vulkan/MGG_Vulkan.cpp
-@@ -1403,6 +1403,11 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
+@@ -1403,6 +1403,11 @@
  	{
  		enabledFeatures.samplerAnisotropy = VK_TRUE;
  	}
@@ -14,7 +111,7 @@ index 3ed3dad4..a23fbaaa 100644
  
  	VkDeviceCreateInfo deviceCreateInfo = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
  	deviceCreateInfo.queueCreateInfoCount = 1;
-@@ -3145,7 +3150,9 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
+@@ -3145,7 +3150,9 @@
  			continue;
  		}
  
@@ -25,7 +122,7 @@ index 3ed3dad4..a23fbaaa 100644
  
  		// Mark the targets as being written to this frame.
  		target->writeFrame = currentFrame;
-@@ -5291,7 +5298,10 @@ MGG_Texture* MGG_RenderTarget_Create(
+@@ -5291,7 +5298,10 @@
  		create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
  		create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
  
@@ -37,7 +134,7 @@ index 3ed3dad4..a23fbaaa 100644
  		mggCreateImage(device, &create_info, texture);
  		VK_SET_OBJECT_NAME(device->device, texture->image, VK_OBJECT_TYPE_IMAGE, "MGG_Texture.image (RenderTarget id: %llu)", texture->id);
  
-@@ -6107,3 +6117,63 @@ MG_EXPORT void MGG_GraphicsDevice_GetNativeHandles(const MGG_GraphicsDevice* dev
+@@ -6107,3 +6117,63 @@
  	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
  	handles->QueueIndex       = 0;
  }

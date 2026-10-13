@@ -48,7 +48,7 @@ dotnet build WingSim.sln                       # whole solution
 dotnet test WingSim.sln                        # unit + validation tests (must stay green)
 dotnet run --project src/WingSim.Game          # run the simulator (--start runway|approach|cruise, --time 18:30)
 tools/blender/b737max/build.sh                 # rebuild the 737 MAX 8 model from source art
-native/mgruntime/build.sh                      # WingSim's MonoGame Vulkan runtime fork (once; see its README)
+native/mgruntime/build.sh                      # rebuild the MonoGame Vulkan runtime fork (built one committed in bin/)
 dotnet build src/WingSim.Game.Vulkan           # the Vulkan build (executable also named WingSim)
 tools/parity/capture.sh BIN OUT [scene…]       # backend parity captures; compare with tools/parity/compare.py
 ```
@@ -90,7 +90,7 @@ src/WingSim.Game         executable + MGCB content (shaders, fonts) (DesktopGL b
 src/WingSim.Engine.Vulkan  the engine sources on MonoGame Native/Vulkan (+ files that differ: *.Vulkan.cs)
 src/WingSim.Game.Vulkan    the Vulkan executable (game sources linked; DesktopVK content)
 src/WingSim.Shaders      SM 6.0 shader library of the Vulkan build (Placeholders/ until each pass is rewritten)
-native/mgruntime         MonoGame native runtime fork: patch + build script
+native/mgruntime         MonoGame native runtime fork: vendored source (src/), committed libraries (bin/), build.sh
 tests/WingSim.Tests      xUnit
 data/aircraft/<id>/      aircraft packages (JSON + model.glb + scripts/*.cs)
 assets/                  source art (not shipped); assets/**/work is generated and git-ignored

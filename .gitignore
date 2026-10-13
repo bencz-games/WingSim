@@ -38,6 +38,13 @@ data/cache/
 # Claude Code agent worktrees (parallel workstreams; merged through branches)
 .claude/worktrees/
 
-# MonoGame native runtime fork: clone, build tree and built libraries (native/mgruntime/build.sh)
+# MonoGame native runtime fork (native/mgruntime/build.sh): fetched SDL2/FAudio, premake files, objects, build tree.
+# The source (src/) and the built libraries (bin/) are committed.
+native/mgruntime/src/external/sdl2/
+native/mgruntime/src/external/faudio/
+native/mgruntime/src/Makefile
+native/mgruntime/src/*.make
+native/mgruntime/src/obj/
+native/mgruntime/build/
 native/mgruntime/work/
-native/mgruntime/artifacts/
+!native/mgruntime/bin/

@@ -37,8 +37,9 @@
   </ItemGroup>
 
   <!--
-    WingSim's runtime fork (native/mgruntime/build.sh: independentBlend, preserved render targets, GPU timestamps)
-    replaces the official package's library when it has been built for this platform; otherwise the official runtime runs
+    WingSim's runtime fork (native/mgruntime: independentBlend, preserved render targets, GPU timestamps)
+    replaces the official package's library when native/mgruntime/bin has it for this platform (committed for linux-x64);
+    otherwise the official runtime runs
     and GPU timing is unavailable.
   -->
   <PropertyGroup>
@@ -46,7 +47,7 @@
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">linux-arm64</WingSimRuntimeRid>
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</WingSimRuntimeRid>
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-x64</WingSimRuntimeRid>
-    <WingSimRuntimeDir>$(MSBuildThisFileDirectory)../../native/mgruntime/artifacts/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
+    <WingSimRuntimeDir>$(MSBuildThisFileDirectory)../../native/mgruntime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
   </PropertyGroup>
   <Target Name="WingSimForkedRuntime" AfterTargets="Build" Condition="'$(WingSimRuntimeRid)' != '' And Exists('$(WingSimRuntimeDir)')">
     <ItemGroup>
