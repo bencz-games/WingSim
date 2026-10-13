@@ -371,6 +371,9 @@ public sealed class FrameRenderer : IDisposable
         RenderTarget2D hdr = _targets.SceneColor;
         if (taa)
         {
+            // The exposure meter reads the jittered frame (see PostProcessor.CaptureMeterSource), the image the resolve
+            // would otherwise rob of the lamps' energy.
+            _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
             profiler?.Begin(GpuSection.TaaResolve);
             var toPrevious = TemporalMath.CurrentToPreviousClip(ctx.PreviousViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreviousCameraPosition);
             // Below render scale 1 the resolve upsamples to the output itself (TAAU); above 1 it resolves at the
