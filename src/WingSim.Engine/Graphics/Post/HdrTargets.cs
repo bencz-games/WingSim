@@ -7,7 +7,7 @@ namespace WingSim.Engine.Graphics.Post;
 /// The HDR scene buffers: <see cref="SceneColor"/> (RGBA16F, pre-exposed radiance, with the
 /// Depth24Stencil8 buffer of the frame), <see cref="LinearDepth"/> (R32F, view depth in metres;
 /// 1e9 for sky) and <see cref="Motion"/> (RG16F, screen motion of moving objects for TAA). No MSAA: in
-/// MonoGame 3.8.4 DesktopGL a multisampled render target always allocates an RGBA8 colour renderbuffer
+/// MonoGame DesktopGL (3.8.4 to 3.8.6) a multisampled render target always allocates an RGBA8 colour renderbuffer
 /// whatever the requested format (GraphicsDevice.OpenGL.cs, PlatformCreateRenderTarget), so HDR + MSAA is
 /// impossible without patching MonoGame; anti-aliasing is TAA (or SMAA/FXAA after tonemapping) plus
 /// specular AA in the shaders. All targets preserve their contents so passes can rebind them without

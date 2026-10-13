@@ -1,7 +1,7 @@
 namespace WingSim.Engine.Graphics.Post;
 
 /// <summary>
-/// Anti-aliasing of the frame. MSAA is not among them: MonoGame 3.8.4 DesktopGL allocates multisampled
+/// Anti-aliasing of the frame. MSAA is not among them: MonoGame DesktopGL (3.8.4 to 3.8.6) allocates multisampled
 /// render targets as RGBA8 whatever the requested format, and the scene is HDR (see <see cref="HdrTargets"/>).
 /// </summary>
 public enum AntiAliasingMode
