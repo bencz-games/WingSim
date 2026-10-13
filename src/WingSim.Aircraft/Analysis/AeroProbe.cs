@@ -1,44 +1,67 @@
 using WingSim.Aircraft.Aerodynamics;
 using WingSim.Aircraft.FlightModel;
+using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Physics.RigidBody;
+using WingSim.Sdk.Variables;
 
-namespace WingSim.Tests;
+namespace WingSim.Aircraft.Analysis;
 
 /// <summary>Whole-aircraft aerodynamic coefficients (thrust and gear excluded), body axes about the CG.</summary>
+/// <param name="Lift">Lift coefficient C_L (normal to the air velocity in the symmetry plane).</param>
+/// <param name="Drag">Drag coefficient C_D.</param>
+/// <param name="Side">Side-force coefficient C_Y (body Y).</param>
+/// <param name="Roll">Rolling-moment coefficient C_l (span reference).</param>
+/// <param name="Pitch">Pitching-moment coefficient C_m (chord reference).</param>
+/// <param name="Yaw">Yawing-moment coefficient C_n (span reference).</param>
 public readonly record struct AeroCoefficients(double Lift, double Drag, double Side, double Roll, double Pitch, double Yaw);
 
 /// <summary>
-/// Freezes a flight condition and evaluates the aerodynamic components only (surfaces and bodies) with
-/// every lagged state settled onto its quasi-steady value — the numerical wind tunnel used to extract
-/// stability derivatives (doc 01 §1 methodology, P0-1). It never advances time.
+/// Freezes a flight condition and evaluates the aerodynamic components only (surfaces and bodies) with every lagged
+/// state settled onto its quasi-steady value: the numerical wind tunnel used to extract stability and control
+/// derivatives (doc 01 §1 methodology). It never advances time. The derivatives it produces are what a linearisation
+/// (JSBSim <c>FGLinearization</c>) builds its A and B matrices from.
 /// </summary>
 public sealed class AeroProbe
 {
-    private readonly SimHarness _sim;
+    private const double Dt = 1.0 / 240.0;
+
     private readonly AircraftFlightModel _fm;
+    private readonly VariableBus _bus;
     private readonly RigidBodyState _base;
     private readonly double _alpha, _beta, _speed;
 
-    /// <param name="sim">Harness frozen at the flight condition.</param>
-    /// <param name="heightMsl">Optionally moves the frozen state vertically (ground-effect sweeps).</param>
-    public AeroProbe(SimHarness sim, double? heightMsl = null)
+    /// <summary>Freezes the condition of an aircraft.</summary>
+    /// <param name="flightModel">The flight model (its components and environment are evaluated in place).</param>
+    /// <param name="bus">The aircraft's bus (surface positions for <see cref="WithSurfaces"/>).</param>
+    /// <param name="state">The rigid-body state to freeze (attitude, speed, position).</param>
+    /// <param name="heightMsl">Optionally moves the frozen state vertically (ground-effect sweeps), m.</param>
+    public AeroProbe(AircraftFlightModel flightModel, VariableBus bus, RigidBodyState state, double? heightMsl = null)
     {
-        _sim = sim;
-        _fm = sim.Aircraft.FlightModel;
-        _base = sim.Aircraft.State;
+        _fm = flightModel;
+        _bus = bus;
+        _base = state;
         if (heightMsl is { } h)
-            _base = _base with { PositionEcef = Core.Geodesy.Wgs84.GeodeticToEcef(_base.Geodetic with { Height = h }) };
+            _base = _base with { PositionEcef = Wgs84.GeodeticToEcef(_base.Geodetic with { Height = h }) };
         var v = _base.VelocityBody;
         _speed = v.Length;
         _alpha = Math.Atan2(v.Z, v.X);
         _beta = Math.Asin(v.Y / _speed);
     }
 
+    /// <summary>Angle of attack of the frozen condition, rad.</summary>
     public double Alpha => _alpha;
+
+    /// <summary>True airspeed of the frozen condition (no wind), m/s.</summary>
     public double Speed => _speed;
+
+    /// <summary>Reference wing area, m².</summary>
     public double S => _fm.Document.Reference.WingArea;
+
+    /// <summary>Reference span, m.</summary>
     public double B => _fm.Document.Reference.Span;
+
+    /// <summary>Reference chord, m.</summary>
     public double C => _fm.Document.Reference.Chord;
 
     /// <summary>Optional filter: only components whose name passes contribute (component breakdowns).</summary>
@@ -56,7 +79,7 @@ public sealed class AeroProbe
     {
         double a = _alpha + dAlpha, b = _beta + dBeta;
         var vBody = new Vec3d(speed * Math.Cos(a) * Math.Cos(b), speed * Math.Sin(b), speed * Math.Sin(a) * Math.Cos(b));
-        var earthRate = _base.BodyToEcef.InverseRotate(Core.Geodesy.Wgs84.EarthRotationEcef);
+        var earthRate = _base.BodyToEcef.InverseRotate(Wgs84.EarthRotationEcef);
         var state = _base with
         {
             VelocityEcef = _base.BodyToEcef.Rotate(vBody),
@@ -67,7 +90,7 @@ public sealed class AeroProbe
         int iterations = QuasiSteady ? 4 : 1;
         for (int k = 0; k < iterations; k++)
         {
-            _fm.BeginStep(state, 0, SimHarness.Dt);
+            _fm.BeginStep(state, 0, Dt);
             if (QuasiSteady)
             {
                 foreach (var c in _fm.Components)
@@ -111,16 +134,31 @@ public sealed class AeroProbe
     public static double Derivative(Func<AeroCoefficients, double> coefficient, Func<double, AeroCoefficients> at, double h)
         => (coefficient(at(h)) - coefficient(at(-h))) / (2 * h);
 
+    /// <summary>Lift-curve slope C_Lα, per rad.</summary>
     public double CLalpha() => Derivative(c => c.Lift, d => Evaluate(dAlpha: d), 1 * MathUtil.DegToRad);
+
+    /// <summary>Static longitudinal stability C_mα, per rad.</summary>
     public double CmAlpha() => Derivative(c => c.Pitch, d => Evaluate(dAlpha: d), 1 * MathUtil.DegToRad);
+
+    /// <summary>Side force due to sideslip C_Yβ, per rad.</summary>
     public double CYbeta() => Derivative(c => c.Side, d => Evaluate(dBeta: d), 1 * MathUtil.DegToRad);
+
+    /// <summary>Dihedral effect C_lβ, per rad.</summary>
     public double ClBeta() => Derivative(c => c.Roll, d => Evaluate(dBeta: d), 1 * MathUtil.DegToRad);
+
+    /// <summary>Weathercock stability C_nβ, per rad.</summary>
     public double CnBeta() => Derivative(c => c.Yaw, d => Evaluate(dBeta: d), 1 * MathUtil.DegToRad);
 
     /// <summary>Roll damping per unit pb/2V.</summary>
     public double ClP() => Derivative(c => c.Roll, d => Evaluate(p: d), 0.02) * 2 * _speed / B;
+
+    /// <summary>Yaw due to roll rate C_np per unit pb/2V.</summary>
     public double CnP() => Derivative(c => c.Yaw, d => Evaluate(p: d), 0.02) * 2 * _speed / B;
+
+    /// <summary>Yaw damping C_nr per unit rb/2V.</summary>
     public double CnR() => Derivative(c => c.Yaw, d => Evaluate(r: d), 0.02) * 2 * _speed / B;
+
+    /// <summary>Roll due to yaw rate C_lr per unit rb/2V.</summary>
     public double ClR() => Derivative(c => c.Roll, d => Evaluate(r: d), 0.02) * 2 * _speed / B;
 
     /// <summary>Pitch damping per unit qc̄/2V.</summary>
@@ -132,15 +170,16 @@ public sealed class AeroProbe
     /// <summary>Same as <see cref="WithSurfaces"/> at an α increment (rad).</summary>
     public AeroCoefficients WithSurfacesAt(double dAlpha, params (string Var, double Value)[] settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
         var saved = new double[settings.Length];
         for (int i = 0; i < settings.Length; i++)
         {
-            saved[i] = _sim[settings[i].Var];
-            _sim[settings[i].Var] = settings[i].Value;
+            saved[i] = _bus[settings[i].Var];
+            _bus[settings[i].Var] = settings[i].Value;
         }
         var result = Evaluate(dAlpha);
         for (int i = 0; i < settings.Length; i++)
-            _sim[settings[i].Var] = saved[i];
+            _bus[settings[i].Var] = saved[i];
         return result;
     }
 }

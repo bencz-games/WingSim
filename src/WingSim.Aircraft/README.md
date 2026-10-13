@@ -70,6 +70,10 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 `BeamFiniteElementModel`, `BeamSide`, `ModalOscillator`, `StructureBeamDefinition` (the eigen-solver is
 `Core/Mathematics/DenseLinearAlgebra`).
 
+**Analysis** (`Analysis/`): `AeroProbe` (numerical wind tunnel: freezes a condition and evaluates the aerodynamic
+components with lagged states settled; coefficients `AeroCoefficients` and stability/control derivatives — the
+inputs of a linearisation).
+
 **Not flight dynamics, but here today** (candidates for a `WingSim.Packages` project, doc 09 step C1):
 `Packages/AircraftPackage` (+ `PackageManifest`, `AnimationDocument`, cameras, cockpit, HUD, start conditions),
 `Lighting/` (`ExteriorLight`, `AngularDistribution`, `FlashPattern`, `AviationColor`, `LightsDocument`).

@@ -18,7 +18,7 @@ public sealed class B737SpeedbrakeTests(ITestOutputHelper output)
     public void FlightDetentAddsDragAtConstantLift(double altM, double ias, double tas, int flaps)
     {
         using var sim = StabilityDerivativeTests.Trim(altM, ias, tas, flaps, flaps > 0);
-        var probe = new AeroProbe(sim);
+        var probe = sim.Probe();
         var clean = probe.Evaluate();
         var open = probe.WithSurfaces(StabilityDerivativeTests.SpeedbrakeFlightDetent());
         double dAlpha = -(open.Lift - clean.Lift) / probe.CLalpha();

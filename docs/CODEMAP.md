@@ -78,7 +78,7 @@ The step order is `Simulation/AircraftEntity.Step`:
 Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftEntity.PlaceInAir`
 (trim + inversion of the package control law so the cockpit controls hold it), `AircraftEntity.PlaceOnGround`
 (slope-aware placement, quasi-static settle), `Aircraft/Performance/` (take-off calculator, `performance.json`),
-`tests/WingSim.Tests/AeroProbe.cs` (numerical wind tunnel for stability derivatives; test-only today).
+`Aircraft/Analysis/AeroProbe` (numerical wind tunnel: frozen condition, aerodynamic coefficients and stability/control derivatives; `SimHarness.Probe()` in tests).
 
 ### Flight conditions (air data)
 
@@ -198,7 +198,7 @@ The lamps themselves are drawn as sprites with CIE 146 glare: `Lights/LightSprit
 ### Tests
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
-`PropulsionRig`, `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
+`PropulsionRig`; `SimHarness.Probe()` wraps the FDM's `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
 rendering maths.
 
 ### Airports (workstream W3)
