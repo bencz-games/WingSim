@@ -567,8 +567,10 @@ public class AirportDataTests
         // Stand identification "12", 2.4 m characters 9 m short of the stop: the "1" upright at 0.9 m left.
         Assert.True(s.TryLocate(stand.Position - fwd * (PavementGeometry.StandTextSetback - 1.2) - right * 0.9, out piece));
         Assert.Equal(PavementGeometry.LayerLine + 1, piece.Layer);
-        // A floodlight mast at the stand head lights the stand to the ICAO level.
-        Assert.Contains(layout.Floodlighting.Masts, m => PlanPoint.Distance(m.Position, stand.Position + fwd * ApronFloodlighting.StandSetback) < 1);
+        // The floodlight masts stand clear of the stand (the parked aircraft and its clearance) and light it to the ICAO level.
+        var envelope = Assert.Single(StandEnvelope.Of(layout.Features));
+        Assert.NotEmpty(layout.Floodlighting.Masts);
+        Assert.DoesNotContain(layout.Floodlighting.Masts, m => envelope.Contains(m.Position, ApronFloodlighting.EnvelopeMargin));
         Assert.InRange(layout.Floodlighting.Illuminance(stand.Position), 15, 60);
     }
 

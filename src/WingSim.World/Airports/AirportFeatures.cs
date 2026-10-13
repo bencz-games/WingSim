@@ -163,11 +163,14 @@ public sealed class AirportFeatures
     /// <summary>Fences inside the aerodrome (<c>barrier=fence</c>).</summary>
     public IReadOnlyList<PlanPoint[]> Fences { get; init; } = [];
 
+    /// <summary>Apron light masts mapped in OSM (<c>man_made=mast</c> tagged for lighting, <c>highway=street_lamp</c>, on an apron).</summary>
+    public IReadOnlyList<PlanPoint> LightMasts { get; init; } = [];
+
     /// <summary>A copy with other taxiways (the factory adjusts their lights), everything else kept.</summary>
     public AirportFeatures WithTaxiways(IReadOnlyList<TaxiwayPath> taxiways) => new()
     {
         Taxiways = taxiways, Aprons = Aprons, Stands = Stands, HoldingPoints = HoldingPoints, Buildings = Buildings, Boundary = Boundary,
-        Signs = Signs, Windsocks = Windsocks, JetBridges = JetBridges, ServiceRoads = ServiceRoads, Fences = Fences,
+        Signs = Signs, Windsocks = Windsocks, JetBridges = JetBridges, ServiceRoads = ServiceRoads, Fences = Fences, LightMasts = LightMasts,
     };
 
     /// <summary>The features that stay when the taxiway network is synthesised (no OSM taxiways, aprons or stands).</summary>

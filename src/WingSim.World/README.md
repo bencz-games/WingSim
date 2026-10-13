@@ -41,6 +41,7 @@ No MonoGame here: GPU upload of these data is in `WingSim.Engine/Graphics/{Terra
 | `AirportFurniture` (`SignArray`, `LocalizerArray`, `GlideSlopeMast`, …) | Signs, ILS antennas, ALS structures, fences. |
 | `LoadedAirport`, `AirportSet`, `AirportStreamer`, `AirportWorldFactory` | Airports in memory around the viewer, swapped atomically; surface queries and flattening. |
 | `RunwayLineUp`, `PlanPoint`, `GroundCurvature` | Line-up positions and planar helpers. |
+| `StandEnvelope`, `ApronInference` | The parked aircraft and its Annex 14 clearance; the apron OSM leaves out around the stands (morphological closing). |
 
 **City** (`City/`)
 
