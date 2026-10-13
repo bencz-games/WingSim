@@ -370,7 +370,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     /// </summary>
     public bool WriteDepthForTaa { get; set; } = true;
 
-    /// <summary>Seconds of cloud drift so far (advanced by <see cref="Render(in VolumetricFrameInputs)"/>).</summary>
+    /// <summary>
+    /// Seconds of cloud drift so far: the owner of the simulation clock advances it (WingSimGame: flight time, frozen
+    /// while paused). The renderer does not advance it itself: both used to, and every cloud drifted at twice its
+    /// layer's wind.
+    /// </summary>
     public double Time { get; set; }
 
     /// <summary>Quarter-resolution result of the last <see cref="Render"/>: rgb in-scatter, a transmittance.</summary>
@@ -420,7 +424,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     /// <inheritdoc />
     public void Render(in VolumetricFrameInputs inputs)
     {
-        Time += inputs.DeltaTime;
         Render(inputs.Context, Time, inputs.LinearDepth);
     }
 

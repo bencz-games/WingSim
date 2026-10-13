@@ -337,6 +337,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             var camera = ActiveCamera;
             if (camera is CockpitCamera cockpit)
                 cockpit.Buffet = CockpitBuffet();
+            if (_options.OrbitRate is { } orbitRate && camera is AircraftOrbitCamera orbiting)
+                orbiting.Orbit.Yaw += MathHelper.ToRadians(orbitRate) * (float)dt;
             camera.Update(_pose, dt);
             if (_mode == Mode.Setup)
                 FrameMenuCamera();
@@ -583,8 +585,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 _scenery.LightBrightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
             _frame.EnvironmentLights = _scenery;
             ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
-            if (_clouds is not null)
-                _clouds.Time += _mode == Mode.Flying && !_paused ? dt : 0;
+            if (_clouds is not null) // drift with the wind in flight and behind the menus, not while paused
+                _clouds.Time += (_mode == Mode.Flying && !_paused) || _mode == Mode.Setup ? dt : 0;
             var output = menuVisible ? _backdrop.SceneTarget(OutputWidth, OutputHeight) : _offscreen;
             if (_gameWorld.City is { } city) // 3D city: streaming and LOD selection before the shadow casters need it
             {
