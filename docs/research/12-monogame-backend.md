@@ -414,3 +414,18 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
   - CPU de submissão do quadro do benchmark: 1,12 ms no Vulkan contra 4,69 ms no GL. Os shaders são os
     placeholders, então isto é só o custo da API.
 - **Próximo marco:** a biblioteca `Core/` e as passadas de pós e de céu.
+
+### Runtime autocontido no repositório (2026-10-13)
+
+Regra do dono: nada de que o projeto precisa pode viver só fora dele.
+
+- O fonte do runtime está em `native/mgruntime/src/`: o `native/monogame` do MonoGame v3.8.6 com as mudanças do
+  WingSim já aplicadas, só a parte Vulkan.
+- Também estão no repositório:
+  - os efeitos padrão já compilados para Vulkan;
+  - volk, VMA, os cabeçalhos C do Vulkan e stb (≈ 2,4 MB, com as licenças).
+- SDL2 e FAudio são baixados pelo `build.sh` nos commits fixados em `externals.txt`.
+- A biblioteca construída para linux-x64 está versionada em `native/mgruntime/bin/linux-x64/` (3,4 MB). Um clone novo
+  roda o jogo Vulkan só com `dotnet build src/WingSim.Game.Vulkan`.
+- Windows e macOS: a CI (ainda não executada) produz as bibliotecas para versionar do mesmo jeito.
+- `monogame-v3.8.6.patch` fica como registro do que difere do upstream.

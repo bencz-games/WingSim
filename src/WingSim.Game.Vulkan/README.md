@@ -8,9 +8,10 @@ build, the executable is called `WingSim` and has the same command line, so `too
   - `MonoGame.Framework.Native`;
   - the official native runtimes `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`;
   - `MonoGame.Content.Builder.Task` with `MonoGamePlatform=DesktopVK`.
-- **Runtime fork:** when `native/mgruntime/build.sh` has built `native/mgruntime/artifacts/<rid>/`, the build copies
-  that library over the package's (target `WingSimForkedRuntime`). It brings independentBlend, render targets kept
-  across frames and GPU timestamps; see `native/mgruntime/README.md`.
+- **Runtime fork:** the build copies `native/mgruntime/bin/<rid>/` (committed; linux-x64 today) over the package's
+  library (target `WingSimForkedRuntime`). It brings independentBlend, render targets kept across frames and GPU
+  timestamps; see `native/mgruntime/README.md`. Where no fork library exists for the platform, the official runtime
+  runs.
 - **Content** (`Content/Content.mgcb`):
   - the shaders of `src/WingSim.Shaders`, compiled by DXC to SPIR-V (`vs_6_0`/`ps_6_0`, no Wine), under the names the
     engine loads (`Shaders/<Name>`). A shader not yet rewritten comes from `src/WingSim.Shaders/Placeholders` and
@@ -19,7 +20,7 @@ build, the executable is called `WingSim` and has the same command line, so `too
   - the UI fonts (Inter, Material Icons), copied as files.
 
 ```bash
-native/mgruntime/build.sh                       # once (and after a MonoGame bump)
+native/mgruntime/build.sh                       # only to rebuild the committed runtime (after a runtime change)
 dotnet build src/WingSim.Game.Vulkan -c Release -m:2 -nodeReuse:false -p:UseSharedCompilation=false
 src/WingSim.Game.Vulkan/bin/Release/net10.0/WingSim --benchmark clear
 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation …   # validation layers in debug runs

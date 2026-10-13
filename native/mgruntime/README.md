@@ -1,67 +1,70 @@
 # native/mgruntime: WingSim's MonoGame native runtime fork
 
 The Vulkan build (`src/WingSim.Game.Vulkan`) runs on MonoGame's Native platform: `MonoGame.Framework.Native` plus a
-native runtime library, `libmgruntime.so` / `mgruntime.dll` / `libmgruntime.dylib`. MonoGame publishes it as
-`MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`. WingSim needs three changes to it. This directory carries those changes
-as a patch on MonoGame's source at a pinned tag, plus the build script. Background and measurements:
-`docs/research/12-monogame-backend.md` §8.
+native runtime library (`libmgruntime.so` / `mgruntime.dll` / `libmgruntime.dylib`). MonoGame publishes the runtime
+as `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`. WingSim needs a few changes to it, so this directory holds:
+- the runtime's **source**, vendored;
+- the **built libraries**.
 
-| File | Purpose |
+Everything the build needs is in the repository except SDL2 and FAudio, which are fetched at pinned commits.
+Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12.
+
+| Path | Contents |
 |---|---|
-| `monogame-v3.8.6.patch` | The changes, on `native/monogame/vulkan/MGG_Vulkan.cpp` of MonoGame `v3.8.6` |
-| `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS): clone at the tag, submodules, SDL2 and FAudio (static), stock effects for Vulkan (`dotnet-mgfxc`), premake + make; output in `artifacts/<rid>/` |
-| `upstream/*.md` | One note per change describing the problem and the fix, as material for an issue the owner files himself: MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these patches are not sent as pull requests |
-| `../../.github/workflows/mgruntime.yml` | The same build for Windows (x64) and macOS (universal) in CI, with the libraries as artifacts |
+| `src/` | MonoGame v3.8.6's `native/monogame` with WingSim's changes applied: `common/`, `include/`, `sdl/`, `vulkan/` (with the stock effects compiled for Vulkan, `*.vk.mgfxo.h`, so no shader tool is needed), `faudio/` and `premake5.lua`. Only the Vulkan runtime (`desktopvk`) is built, so MonoGame's `opengl/`, `directx12/` and `xaudio/` are left out. |
+| `src/external/` | Vendored, with their licences: volk (`volk.h`, `volk.c`), VulkanMemoryAllocator (`vk_mem_alloc.h`), the Vulkan C headers, stb (`stb_image.h`, `stb_image_write.h`). Fetched by `build.sh` (git-ignored): `sdl2/sdl`, `faudio`. |
+| `externals.txt` | Every dependency pinned by commit (the commits of MonoGame v3.8.6's submodules), with its licence and whether it is vendored or fetched. |
+| `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua` and `vulkan/MGG_Vulkan.cpp`). |
+| `bin/<rid>/` | **Committed** built libraries. `linux-x64` is built here; `win-x64` and `osx` come from the CI workflow (`.github/workflows/mgruntime.yml`, not run yet) and are committed the same way. `WingSim.Game.Vulkan` copies the one for its platform over the package's library. |
+| `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`. |
+| `upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
+| `LICENSE-MonoGame.txt`, `CREDITS.md` | MonoGame's licence (MS-PL) and the credits of the vendored and fetched code. |
 
-`work/` (clone and build tree) and `artifacts/` are git-ignored.
-
-## The changes
+## The changes (`monogame-v3.8.6.patch`)
 
 1. **`independentBlend`.** The runtime creates the Vulkan device without this feature, which a per-target blend state
    on MRT needs (`BlendState.IndependentBlendEnable`). WingSim's glass pass blends colour premultiplied and leaves the
    linear-depth target alone (`ModelRenderer.GlassBlend`).
-2. **Render targets keep their content across frames.** The runtime starts every render target with
-   `VK_ATTACHMENT_LOAD_OP_DONT_CARE` the first time it is bound in a frame, whatever its `RenderTargetUsage`.
-   - NVIDIA happens to keep the pixels. Tiled GPUs (Apple, MoltenVK) do not: MonoGame issue #9459.
+2. **Render targets keep their content across frames.** The runtime started every render target with
+   `VK_ATTACHMENT_LOAD_OP_DONT_CARE` the first time it was bound in a frame, whatever its `RenderTargetUsage`.
+   - NVIDIA happens to keep the pixels. Tiled GPUs (Apple through MoltenVK) do not (MonoGame issue #9459).
    - WingSim draws over its targets across frames: the TAA, cloud and IBL histories and the banded shadow and
      environment maps.
-   - With the patch, a target loads its previous content unless it has never been written, which is the OpenGL
-     behaviour of the DesktopGL reference.
-3. **GPU timestamps.** `MGG_TimestampPool_{Create,Destroy,Reset,Write,Read,GetPeriod}` record `vkCmdWriteTimestamp`
-   into the frame's own command buffer.
-   - The engine's profiler (`GpuTimestamps.Vulkan.cs`) times every frame section with them (`--gpu-timing`, the
-     benchmark).
-   - Measured against frame intervals in the prototype: they agree to 0.1 %.
+   - A target now loads its previous content unless it has never been written: the OpenGL behaviour of the DesktopGL
+     reference.
+3. **Render targets start in the shader-read layout.** A target sampled before its first draw (a history on its first
+   frame) was in `COLOR_ATTACHMENT_OPTIMAL` while its descriptor expected `SHADER_READ_ONLY_OPTIMAL`: 20 validation
+   errors per run, with the official runtime too.
+4. **GPU timestamps.** `MGG_TimestampPool_{Create,Destroy,Reset,Write,Read,GetPeriod}` record `vkCmdWriteTimestamp`
+   in the frame's own command buffer. The profiler (`GpuTimestamps.Vulkan.cs`) times every frame section with them.
+   Against frame intervals they agree to 0.1 %.
+5. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
 
 ## Building
 
+A fresh clone needs no native build: `dotnet build src/WingSim.Game.Vulkan` copies `bin/linux-x64/libmgruntime.so`
+(the official runtime package serves the other platforms until their libraries are committed). To rebuild:
+
 ```bash
-native/mgruntime/build.sh          # ≈ 2 min the first time at JOBS=2, seconds afterwards; holds the build lock
-dotnet build src/WingSim.Game.Vulkan -c Release   # copies artifacts/<rid>/ over the package's library
+native/mgruntime/build.sh          # ≈ 1–2 min at JOBS=2 (fetches SDL2/FAudio the first time); holds the build lock
 ```
 
-Linux needs:
-- cmake, make, a C++17 compiler, premake5, the .NET SDK;
-- the Vulkan loader headers (`vulkan-headers`; the runtime loads Vulkan through volk, so no SDK at run time).
-
-macOS needs Xcode and the Vulkan SDK (MoltenVK), with `VULKAN_SDK` set. Windows builds in CI (premake `vs2022`).
-
-Without `artifacts/<rid>/`, the official runtime package runs. Rendering is identical except for changes 1 and 2, and
-the profiler reports that GPU timing is unavailable.
+Linux needs cmake, make, a C++17 compiler, premake5 and git. macOS needs Xcode and the Vulkan SDK (MoltenVK), with
+`VULKAN_SDK` set. Windows builds in CI (premake `vs2022`, msbuild).
 
 ## Updating MonoGame
 
-1. Bump the tag in `build.sh` and the packages in `Directory.Packages.props`.
-2. Rebuild.
-3. If `git apply` fails, refresh the patch against the new tag.
-4. Drop each change that has been merged upstream.
+1. Replace `src/` with the new tag's `native/monogame` (same subset).
+2. Reapply the changes, guided by `monogame-v3.8.6.patch`.
+3. Regenerate the stock effects with `dotnet-mgfxc <fx> <name>.vk.mgfxo.h /Profile:Vulkan`.
+4. Update the commits in `externals.txt` and the vendored files.
+5. Rebuild every platform; drop each change merged upstream.
+6. Bump `Directory.Packages.props`.
 
 ## Licence
 
-The runtime is MonoGame's code, under the Microsoft Public License (MS-PL, `work/MonoGame-v3.8.6/LICENSE.txt`):
-- the patch modifies MS-PL files and is distributed under the MS-PL;
-- the built library is MonoGame's runtime with these modifications;
-- the libraries it links statically keep their own licences (SDL2 zlib, FAudio zlib, volk MIT, VMA MIT).
-
-WingSim's own code stays GPL-2.0-or-later and uses the runtime as a separate library, as it uses the official package.
-Entry in the root `CREDITS.md`.
+The runtime is MonoGame's code, under the Microsoft Public License (`LICENSE-MonoGame.txt`):
+- `src/` (with WingSim's changes), the patch and the built libraries are distributed under the MS-PL;
+- the vendored and statically linked libraries keep their own licences (`CREDITS.md`);
+- WingSim's own code stays GPL-2.0-or-later and uses the runtime as a separate library, as it uses the official
+  package.
