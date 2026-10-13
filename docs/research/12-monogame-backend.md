@@ -685,3 +685,38 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   `Present` (mudança 9). O runtime anterior falha nos dois (as faixas saem todas da cor da última; cor errada depois do
   estouro). Com o fork, 0 falhas em 1500 quadros.
 - Notas para o dono: `native/mgruntime/upstream/09-uniform-buffer-overflow.md` e `10-descriptor-set-cache.md`.
+
+### Runtime: constantes do pixel shader (mudança 11) e marco 5 em andamento (2026-10-13)
+
+- **Mudança 11, achada na noite da cidade:** `SetConstantBuffer` marca um bit por estágio, e `UpdateDescriptors`
+  testava esse bit contra a máscara de slots do shader, que só coincide no vertex shader. Constantes novas só do pixel
+  shader eram ignoradas quando nenhuma textura e nenhuma constante do vertex shader mudavam junto: o draw lia as do
+  draw anterior.
+  - Efeito medido: o pré-filtro GGX do IBL desenhava todo nível com a rugosidade do primeiro (lido do alvo: 0,25,
+    0,25, 0,25, 0,25 em vez de 0,25, 0,5, 0,75, 1,0). À noite os reflexos rugosos perdiam o brilho da cidade e o chão
+    saía 25 % mais escuro (o "chão escuro mais escuro no Vulkan" do marco 4).
+  - Repro: teste 5 do `StateCacheRepro` (`Content/PixelConstants.fx`). Nota: `upstream/11-pixel-shader-constants.md`.
+- **Nuvens SM 6.0** (`Passes/Clouds.fx`): porte fiel, com as camadas indexadas em arrays (o `SELECT` do ps_3_0 saiu),
+  a matriz do clip anterior inteira e os grupos de texturas de march e de reconstrução sobrepostos nos registradores
+  0–4 (a profundidade da reconstrução fica no 13, porque o `EdgeMarch` lê os dois grupos).
+- **Deriva integrada** das camadas, compartilhada pela física e pelo render (`CloudLayers.FieldOffset`,
+  `ContinueDrift`; research 08 §9.3).
+- Captura completa contra a referência GL depois das mudanças 8–11 (diferença média em níveis de 8 bits; ruído da
+  referência contra ela mesma: 0,66 / 0,70):
+
+  | cena | antes (só o porte) | agora | checagens |
+  |---|---|---|---|
+  | bench-fog | 35,9 | 0,98 | EV100 13,38 → 13,38 |
+  | overcast | 52,7 | 1,47 | EV100 13,46 → 13,45 |
+  | rain | 54,8 | 0,58 | |
+  | scattered-approach | 38,4 | 2,37 | as bordas das nuvens (amostras do march) e os prédios da cidade (normais corretas no Vulkan, marco 4) |
+  | broken-cruise | 2,39 | 1,80 | |
+  | night-smaa | 1,43 | 0,89 | |
+  | colorchecker | 47,6 ΔE00 | 1,16 ΔE00 (GL 1,16) | as seis transformações iguais em ±0,03 |
+  | ui-aircraft / ui-pause | 2,36 / 3,69 | 0,74 / 0,66 | |
+  | ghosts | | média 1,9 (GL 1,8), máx. 7 (GL 9) | |
+  | flicker | | 54 ppm (GL 47) | **regressão aberta** |
+
+  `night`, `aircraft-night-close` e `night-colour` com TAA seguem a correção do TAA do marco 2 (com SMAA: 0,89 e
+  3037 K contra 3042 K). GPU das nuvens: +0,2 a +0,27 ms contra o GL (2,14 contra 1,86 ms no scattered-approach), para
+  a varredura final.
