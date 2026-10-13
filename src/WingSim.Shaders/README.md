@@ -13,7 +13,13 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
 | Directory | Contents |
 |---|---|
 | `Placeholders/` | Generated stand-ins (`tools/shaders/make_placeholders.py`) for the effects not rewritten yet: same parameters, textures and techniques as the DesktopGL effect; every vertex lands on one point, so nothing is drawn. Each one is deleted when its rewrite lands. |
-| `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Passes/` | The library proper (added pass by pass: research 12 §10). |
+| `Core/` | `Common.hlsli` (π, luminance, `Finite`, the sky depth), `Fullscreen.hlsli` (the full-screen triangle's vertex shader), `Color.hlsli` (sRGB OETF, XYZ, Oklab), `Frame.hlsli` (`FRAME_CONSTANTS`: the frame block SceneUniforms uploads). |
+| `Atmosphere/` | `SkyDecl.hlsli` + `Sky.hlsli` (sky-view tables, Mie phase, night-sky gradient), `AerialPerspective.hlsli` (`ApplyAtmosphere`), `CloudShadowDecl.hlsli` + `CloudShadow.hlsli` (Beer shadow map lookup). |
+| `Passes/` | One effect per pass family, loaded by the engine as `Shaders/<Name>`. Rewritten so far: `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`, `PostLensFlare`, `PostSmaa`, `PostFinal`. |
+| `Lighting/`, `Materials/` | Added with the lit passes (research 12 §10). |
+
+`tools/shaders/use_rewritten.py NAME…` switches an effect of the Vulkan content project from its placeholder to
+`Passes/NAME.fx` and deletes the placeholder.
 
 ## Conventions
 
@@ -22,6 +28,10 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
     `sampler_state { … }` blocks for MonoGame's sampler states;
   - **every resource has an explicit register**, `register(tN)`/`register(sN)`. Without one, MonoGame's effect pass
     indexes its slot table out of range;
+  - **a sampler's register equals its texture's**, `tN` with `sN`. MonoGame's Vulkan path bound a texture at t0 with a
+    sampler at s5 as nothing: SMAA's blend pass came out black. Two shaders of one effect may give the same texture
+    different samplers on the same register (SMAA's point and linear reads of `Color`), but one shader samples a
+    texture through one sampler, or the parameter is renamed `sampler+texture`;
   - at most 16 textures per stage (MonoGame's slot table).
 - **Constants:** **one cbuffer per stage** (MonoGame's Vulkan effects, issue #9083), up to 64 KB, ordered by update
   frequency:
@@ -29,6 +39,14 @@ The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-ba
   - then the pass block;
   - then the per-draw block, kept short, because MonoGame uploads the whole buffer when any parameter changes.
   - No uniform initialisers: the compiler drops them (#9471).
+- **Shared declarations:** a header that needs constants or resources comes as a pair. `XDecl.hlsli` defines
+  macros (`SKY_CONSTANTS`, `SKY_RESOURCES(t, t)`) that the effect expands inside its cbuffer and at file scope with its
+  own registers. `X.hlsli`, included after them, holds the functions. `FRAME_CONSTANTS` comes first in every scene
+  effect's cbuffer.
+- **C# side:** while the DesktopGL build lives, the engine's C# is shared. A parameter whose form changes in the
+  rewrite (one `float3x3 WhiteBalance` for three vectors, `CurrentToPreviousClip` for three columns, the unpacked haze)
+  is set with a null-tolerant `?.SetValue` next to the old one, so each build sets what its shader has. The old forms
+  go with DesktopGL.
 - **Types and outputs:**
   - outputs `SV_Target0..n` and `SV_Position`;
   - `nointerpolation` for per-primitive IDs, `uint` arithmetic and bit operations where they belong;

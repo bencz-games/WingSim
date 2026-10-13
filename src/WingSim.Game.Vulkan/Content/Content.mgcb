@@ -165,7 +165,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Celestial.fx;Shaders/Celestial.fx
+/build:../../WingSim.Shaders/Passes/Celestial.fx;Shaders/Celestial.fx
 
 #begin Shaders/City.fx
 /importer:EffectImporter
@@ -219,43 +219,43 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/PostBloom.fx;Shaders/PostBloom.fx
+/build:../../WingSim.Shaders/Passes/PostBloom.fx;Shaders/PostBloom.fx
 
 #begin Shaders/PostExposure.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/PostExposure.fx;Shaders/PostExposure.fx
+/build:../../WingSim.Shaders/Passes/PostExposure.fx;Shaders/PostExposure.fx
 
 #begin Shaders/PostFinal.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/PostFinal.fx;Shaders/PostFinal.fx
+/build:../../WingSim.Shaders/Passes/PostFinal.fx;Shaders/PostFinal.fx
 
 #begin Shaders/PostLensFlare.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/PostLensFlare.fx;Shaders/PostLensFlare.fx
+/build:../../WingSim.Shaders/Passes/PostLensFlare.fx;Shaders/PostLensFlare.fx
 
 #begin Shaders/PostResample.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/PostResample.fx;Shaders/PostResample.fx
+/build:../../WingSim.Shaders/Passes/PostResample.fx;Shaders/PostResample.fx
 
 #begin Shaders/PostSmaa.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/PostSmaa.fx;Shaders/PostSmaa.fx
+/build:../../WingSim.Shaders/Passes/PostSmaa.fx;Shaders/PostSmaa.fx
 
 #begin Shaders/PostTemporal.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/PostTemporal.fx;Shaders/PostTemporal.fx
+/build:../../WingSim.Shaders/Passes/PostTemporal.fx;Shaders/PostTemporal.fx
 
 #begin Shaders/Precipitation.fx
 /importer:EffectImporter
@@ -267,7 +267,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Sky.fx;Shaders/Sky.fx
+/build:../../WingSim.Shaders/Passes/Sky.fx;Shaders/Sky.fx
 
 #begin Shaders/Terrain.fx
 /importer:EffectImporter
@@ -285,10 +285,10 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Ui.fx;Shaders/Ui.fx
+/build:../../WingSim.Shaders/Passes/Ui.fx;Shaders/Ui.fx
 
 #begin Shaders/UiBlur.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/UiBlur.fx;Shaders/UiBlur.fx
+/build:../../WingSim.Shaders/Passes/UiBlur.fx;Shaders/UiBlur.fx

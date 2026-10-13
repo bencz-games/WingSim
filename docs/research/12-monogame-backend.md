@@ -429,3 +429,54 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   roda o jogo Vulkan só com `dotnet build src/WingSim.Game.Vulkan`.
 - Windows e macOS: a CI (ainda não executada) produz as bibliotecas para versionar do mesmo jeito.
 - `monogame-v3.8.6.patch` fica como registro do que difere do upstream.
+
+### Marco 2: biblioteca Core, pós e céu (2026-10-13)
+
+- **Reescritos em SM 6.0** (`src/WingSim.Shaders`):
+  - `Core/`: comum, tela cheia, cor, bloco do quadro;
+  - `Atmosphere/`: tabelas do céu, perspectiva aérea, sombra das nuvens;
+  - os efeitos `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`,
+    `PostLensFlare`, `PostSmaa` e `PostFinal`.
+- **O que sumiu:**
+  - o empacotamento de `AerialHaze`, agora quatro escalares;
+  - os três vetores do balanço de branco, agora um `float3x3`;
+  - as três colunas da reprojeção do TAA, agora uma matriz;
+  - os literais que viravam uniforms (Rayleigh, `log2(1e-6)`);
+  - os modos por comparação de float, agora `uint` + `switch` + `nointerpolation`.
+- **Layouts de constantes conferidos numa sonda:** `float4x4` e `float3x3` com `mul(v, M)` na semântica do XNA,
+  arrays, `int` e `bool`, todos exatos.
+- **Paridade do céu e do pós** (cenas do benchmark com exposição fixa, quarto de cima da imagem, onde só há céu,
+  porque a geometria ainda é placeholder):
+
+| Cena | DesktopGL → Vulkan, diferença média (níveis de 8 bits) | p99 | máx. |
+|---|---|---|---|
+| dia, TAA | 0,53 | 2 | 3 |
+| dia, sem AA / SMAA / FXAA | 0,46 / 0,46 / 0,09 | 2 / 2 / 1 | 2 |
+| entardecer 18:30 | 0,61 | 2 | 2 |
+| noite 21:00, SMAA | 0,93 | 5 | 9 |
+
+  O resto é o dither de ±1 LSB. O menu (UI, vidro, fontes SDF) roda sem erro de validação; inspecionado.
+- **Melhoria medida: o TAA à noite** (achado 9.1, causa 2, do RQ).
+  - O resolve do DesktopGL limitava cada canal a 0,999 no espaço comprimido c/(1+Y). Ali a luminância é menor que 1,
+    mas um canal saturado não: o céu laranja de São Paulo tem o vermelho várias vezes acima da luminância.
+  - O corte tirava o vermelho e, pelo `Expand`, a luminância junto. Por isso o TAA saía ~2× mais escuro e oliva com
+    a mesma exposição.
+  - A guarda agora limita a luminância. Céu da noite (EV −2 fixo, média sRGB do quarto de cima):
+
+| | GL TAA | GL SMAA | Vulkan TAA | Vulkan SMAA |
+|---|---|---|---|---|
+| R, G, B | 89, 66, 26 | 143, 85, 21 | 142, 84, 21 | 143, 85, 21 |
+
+  O TAA agora iguala o SMAA. De dia nada muda (0,53 nível).
+- **Erros encontrados e corrigidos:**
+  - no Vulkan, um sampler num registrador diferente do da sua textura não amostra: o SMAA saía preto (regra
+    registrada no README da biblioteca);
+  - os dados do runtime: fonte versionado com o patch (seção anterior).
+- **Tempo de GPU:** ainda não é comparável. Com a geometria em placeholder a GPU fica quase ociosa e a GTX 1050 Ti
+  baixa o clock (P8, 139 MHz em repouso), e os timestamps de cada passada incham (o mesmo runtime deu 2,3 e 3,9 ms de
+  quadro em sessões diferentes). A comparação por seção será feita com a cena completa, com a GPU carregada como no
+  DesktopGL.
+- **A exposição automática** só pode ser comparada com a cena inteira: o fotômetro vê o chão. O caminho com EV fixo
+  confere.
+- **Pendente para os marcos seguintes:** as lentes das lâmpadas sob o TAA (causa 3, com AirportLights e Lights) e a
+  paridade de tempo de GPU.

@@ -30,7 +30,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
 | `tools/parity` | | Backend parity: `capture.sh` (the reference capture set of research 12 §9.3, one build), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets). |
-| `tools/shaders` | | `make_placeholders.py`: the SM 6.0 placeholder effects from the DesktopGL ones (temporary, goes with the last placeholder). |
+| `tools/shaders` | | `make_placeholders.py` (the SM 6.0 placeholder effects from the DesktopGL ones) and `use_rewritten.py` (switch an effect to its rewrite); temporary, they go with the last placeholder. |
 
 Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):
 
