@@ -9,13 +9,19 @@ public sealed class FixedStepClock
 {
     private double _accumulator;
 
+    /// <summary>Creates the clock.</summary>
+    /// <param name="stepHz">Physics rate, Hz (240 by convention; never change per frame).</param>
+    /// <param name="maxStepsPerFrame">Cap on steps per frame; time beyond it is dropped.</param>
     public FixedStepClock(double stepHz = 240.0, int maxStepsPerFrame = 24)
     {
         Step = 1.0 / stepHz;
         MaxStepsPerFrame = maxStepsPerFrame;
     }
 
+    /// <summary>Fixed step length, s.</summary>
     public double Step { get; }
+
+    /// <summary>Cap on steps per call to <see cref="Accumulate"/>.</summary>
     public int MaxStepsPerFrame { get; }
 
     /// <summary>Simulated time, seconds.</summary>

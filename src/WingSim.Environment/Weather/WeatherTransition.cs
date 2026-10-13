@@ -20,9 +20,16 @@ public sealed class WeatherTransition
         Duration = Math.Max(duration, 0);
     }
 
+    /// <summary>Scenario at the start of the transition.</summary>
     public WeatherScenario From { get; }
+
+    /// <summary>Scenario reached at the end.</summary>
     public WeatherScenario To { get; }
+
+    /// <summary>Simulation time the transition starts, s.</summary>
     public double StartTime { get; }
+
+    /// <summary>Length of the transition, s.</summary>
     public double Duration { get; }
 
     /// <summary>Progress 0–1 at simulation time <paramref name="time"/> (smoothstep-eased).</summary>

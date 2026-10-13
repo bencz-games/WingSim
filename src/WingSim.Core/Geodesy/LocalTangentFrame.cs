@@ -8,7 +8,10 @@ namespace WingSim.Core.Geodesy;
 /// </summary>
 public sealed class LocalTangentFrame
 {
+    /// <summary>Geodetic origin of the frame.</summary>
     public GeodeticPosition Origin { get; }
+
+    /// <summary>The origin in ECEF, m.</summary>
     public Vec3d OriginEcef { get; }
 
     /// <summary>Rotation from ECEF into ENU axes.</summary>
@@ -17,6 +20,7 @@ public sealed class LocalTangentFrame
     /// <summary>Rotation from ENU axes into ECEF.</summary>
     public Mat3d EnuToEcef { get; }
 
+    /// <summary>Creates the ENU frame tangent to the ellipsoid at <paramref name="origin"/>.</summary>
     public LocalTangentFrame(GeodeticPosition origin)
     {
         Origin = origin;
@@ -30,6 +34,9 @@ public sealed class LocalTangentFrame
         EnuToEcef = EcefToEnu.Transposed();
     }
 
+    /// <summary>ECEF point → local east/north/up coordinates, m.</summary>
     public Vec3d EcefToLocal(Vec3d ecef) => EcefToEnu * (ecef - OriginEcef);
+
+    /// <summary>Local east/north/up point → ECEF, m.</summary>
     public Vec3d LocalToEcef(Vec3d enu) => OriginEcef + EnuToEcef * enu;
 }

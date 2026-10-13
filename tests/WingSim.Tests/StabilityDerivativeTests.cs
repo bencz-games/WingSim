@@ -1,5 +1,6 @@
-using WingSim.Aircraft.Aerodynamics;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Aerodynamics;
+using WingSim.FlightDynamics.Analysis;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;
@@ -43,7 +44,7 @@ public sealed class StabilityDerivativeTests(ITestOutputHelper output)
     public void LowSpeedClean()
     {
         using var sim = Trim(1500, 210, 113, 0, false);
-        var probe = new AeroProbe(sim);
+        var probe = sim.Probe();
         Report("210 KIAS 1500 m clean", probe);
     }
 
@@ -51,7 +52,7 @@ public sealed class StabilityDerivativeTests(ITestOutputHelper output)
     public void ConditionA250Kias10000Ft()
     {
         using var sim = Trim(3048, 250, 148, 0, false);
-        var probe = new AeroProbe(sim);
+        var probe = sim.Probe();
         Report("A 250 KIAS 10000 ft", probe);
     }
 
@@ -88,20 +89,20 @@ public sealed class StabilityDerivativeTests(ITestOutputHelper output)
     public void ControlPowerCondA()
     {
         using var sim = Trim(3048, 250, 148, 0, false);
-        ControlPower("A 250 KIAS", new AeroProbe(sim));
+        ControlPower("A 250 KIAS", sim.Probe());
     }
 
     [Fact]
     public void ControlPowerFlaps30()
     {
         using var sim = Trim(600, 150, 79, 7, true);
-        ControlPower("C 150 KIAS F30", new AeroProbe(sim));
+        ControlPower("C 150 KIAS F30", sim.Probe());
     }
 
     [Fact]
     public void ControlPowerFlaps5Low()
     {
         using var sim = Trim(600, 160, 84, 3, true);
-        ControlPower("160 KIAS F5", new AeroProbe(sim));
+        ControlPower("160 KIAS F5", sim.Probe());
     }
 }

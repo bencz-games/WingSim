@@ -17,11 +17,13 @@ namespace WingSim.Environment.Ocean;
 /// </summary>
 public sealed class OceanWaveComponents
 {
+    /// <summary>Number of wave components.</summary>
     public const int Count = 64;
 
     /// <summary>Animation period, s: every frequency is a whole number of cycles over it.</summary>
     public const double LoopSeconds = 120;
 
+    /// <summary>Draws the random phases (deterministic for a seed); amplitudes come from <see cref="Build"/>.</summary>
     public OceanWaveComponents(int seed)
     {
         // Deterministic content, not security.
@@ -34,9 +36,17 @@ public sealed class OceanWaveComponents
 
     /// <summary>Wavevector in whole periods of the patch (u, v), slope amplitude, angular frequency (rad/s), phase.</summary>
     public int[] Nu { get; } = new int[Count];
+
+    /// <summary>Wavevector component v, in whole periods of the patch.</summary>
     public int[] Nv { get; } = new int[Count];
+
+    /// <summary>Slope amplitude of each component.</summary>
     public double[] SlopeAmplitude { get; } = new double[Count];
+
+    /// <summary>Angular frequency of each component, rad/s (deep-water dispersion, quantised to the loop).</summary>
     public double[] Omega { get; } = new double[Count];
+
+    /// <summary>Random phase of each component, rad.</summary>
     public double[] Phase { get; } = new double[Count];
 
     /// <summary>

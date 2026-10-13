@@ -53,7 +53,7 @@ public sealed class B737PackageTests : IDisposable
         // One extra g of lift spread like the wing's own lift (test knob of structure.beam).
         _sim["structure.wing.lift_load"] = 1.0;
         _sim.Run(30.0);
-        var beam = _sim.Aircraft.FlightModel.Component<WingSim.Aircraft.Structures.StructureBeamComponent>("wing");
+        var beam = _sim.Aircraft.FlightModel.Component<WingSim.FlightDynamics.Structures.StructureBeamComponent>("wing");
         double mass = _sim["mass.total_kg"], fuel = _sim["fuel.left.kg"];
         var liftOnly = beam.Left.SolveStatic(0, 0.5 * mass * 9.80665, fuel);
         double tip = _sim["structure.wing.L.tip_deflection_ground_m"] - groundTip;

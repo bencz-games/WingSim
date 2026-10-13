@@ -8,23 +8,47 @@ namespace WingSim.Environment.Weather;
 /// <summary>Continuous turbulence severity as pilots report it (maps to the MIL-F-8785C POE curves).</summary>
 public enum TurbulenceLevel
 {
+    /// <summary>No continuous turbulence.</summary>
     None,
+
+    /// <summary>Light (POE 10⁻²).</summary>
     Light,
+
+    /// <summary>Moderate (POE 10⁻³).</summary>
     Moderate,
+
+    /// <summary>Severe (POE 10⁻⁵).</summary>
     Severe,
 }
 
 /// <summary>Kind of falling precipitation (METAR RA, DZ, SN, PL, GR, SHRA…).</summary>
 public enum PrecipitationType
 {
+    /// <summary>RA.</summary>
     Rain,
+
+    /// <summary>DZ.</summary>
     Drizzle,
+
+    /// <summary>SHRA: convective rain showers.</summary>
     Showers,
+
+    /// <summary>SN.</summary>
     Snow,
+
+    /// <summary>PL.</summary>
     IcePellets,
+
+    /// <summary>GR.</summary>
     Hail,
+
+    /// <summary>FZRA.</summary>
     FreezingRain,
+
+    /// <summary>FZDZ.</summary>
     FreezingDrizzle,
+
+    /// <summary>SG.</summary>
     SnowGrains,
     /// <summary>Mixed rain and snow (RASN, SNRA).</summary>
     RainAndSnow,
@@ -33,8 +57,13 @@ public enum PrecipitationType
 /// <summary>METAR intensity qualifier: light (−), moderate (none), heavy (+).</summary>
 public enum PrecipitationIntensity
 {
+    /// <summary>"−".</summary>
     Light,
+
+    /// <summary>No qualifier.</summary>
     Moderate,
+
+    /// <summary>"+".</summary>
     Heavy,
 }
 
@@ -44,6 +73,7 @@ public enum PrecipitationIntensity
 /// </summary>
 public sealed partial record SurfaceWindSpec(double FromDirectionDeg, double SpeedKt, double GustKt = 0)
 {
+    /// <summary>Calm wind (00000KT).</summary>
     public static SurfaceWindSpec Calm { get; } = new(0, 0);
 }
 
@@ -72,13 +102,14 @@ public sealed partial record RunwayConditionSpec(
     RunwayContaminant Contaminant,
     double DepthMm = 0, double CoveragePct = 100)
 {
+    /// <summary>Dry runway (RWYCC 6).</summary>
     public static RunwayConditionSpec Dry { get; } = new(RunwayContaminant.Dry);
 }
 
 /// <summary>
 /// The complete, serialisable weather of a session: what the flight-setup screen edits, what
 /// <c>data/weather/*.json</c> presets contain and what a METAR decoder produces. It is a description, not a
-/// model: <see cref="Apply"/> maps it onto the existing <see cref="AtmosphereModel"/>, <see cref="WindModel"/>,
+/// model: <see cref="Apply(WeatherSystem, double)"/> maps it onto the existing <see cref="AtmosphereModel"/>, <see cref="WindModel"/>,
 /// <see cref="WeatherSystem"/> (turbulence, runway) and <see cref="BuildClouds"/> onto <see cref="CloudLayers"/>.
 /// </summary>
 /// <remarks>

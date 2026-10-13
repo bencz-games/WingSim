@@ -79,5 +79,5 @@ root (fuselagem, sem deformação)
 | armature + pesos                     | `tools/blender/rig_wing.py`                   |
 | exportar `.glb`                      | `tools/blender/export.py`                     |
 | propriedades estruturais (EI, GJ, m) | `data/aircraft/b737-800/aircraft.json`        |
-| solver modal                         | `WingSim.Aircraft/Structures/`                |
+| solver modal                         | `WingSim.FlightDynamics/Structures/`          |
 | skinning e pose                      | `WingSim.Engine/Graphics/Skinning/`           |

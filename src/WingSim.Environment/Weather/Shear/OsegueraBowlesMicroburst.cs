@@ -59,15 +59,34 @@ public sealed class OsegueraBowlesMicroburst : WindFeature
         DriftNed = driftNed;
     }
 
+    /// <summary>Centre of the downdraft at <see cref="StartTime"/>, on the ellipsoid.</summary>
     public GeodeticPosition Center { get; }
+
+    /// <summary>Downdraft radius R, m.</summary>
     public double Radius { get; }
+
+    /// <summary>Characteristic height z* of the outflow decay, m.</summary>
     public double HeightScale { get; }
+
+    /// <summary>Surface boundary-layer thickness ε, m.</summary>
     public double BoundaryLayerThickness { get; }
+
+    /// <summary>Strength scale λ, 1/s.</summary>
     public double Lambda { get; }
+
+    /// <summary>Time the growth starts, s.</summary>
     public double StartTime { get; }
+
+    /// <summary>(1 − cos) growth duration, s.</summary>
     public double GrowthTime { get; }
+
+    /// <summary>Time at full strength, s.</summary>
     public double HoldTime { get; }
+
+    /// <summary>(1 + cos) decay duration, s.</summary>
     public double DecayTime { get; }
+
+    /// <summary>Drift of the cell, NED, m/s.</summary>
     public Vec3d DriftNed { get; }
 
     /// <summary>Height of the peak outflow, m: z_m = ln(z*/ε)·z*ε/(z* − ε).</summary>
@@ -138,6 +157,7 @@ public sealed class OsegueraBowlesMicroburst : WindFeature
         return (d.X, d.Y);
     }
 
+    /// <inheritdoc />
     public override Vec3d VelocityNed(in WindQuery query)
     {
         double env = Envelope(query.Time);

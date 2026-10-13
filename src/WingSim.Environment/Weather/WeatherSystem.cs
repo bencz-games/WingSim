@@ -35,6 +35,7 @@ public sealed class WeatherSystem
     private ImmutableDictionary<string, RunwayConditionReport> _runways = ImmutableDictionary<string, RunwayConditionReport>.Empty;
     private long _nextVersion = 1;
 
+    /// <summary>Creates the system with optional mutable front ends (defaults: ISA, calm).</summary>
     public WeatherSystem(AtmosphereModel? atmosphere = null, WindModel? wind = null)
     {
         _atmosphere = atmosphere ?? new AtmosphereModel();

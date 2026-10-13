@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Aircraft package format: manifest, variables, animations, exterior lights and their photometry, cameras, HUD, start conditions, performance data. Data only: no physics, no rendering.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
+  </ItemGroup>
+</Project>

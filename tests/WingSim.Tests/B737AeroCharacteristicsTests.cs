@@ -1,4 +1,5 @@
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Analysis;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;
@@ -20,7 +21,7 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
     public void LiftSlopeAndStaticStability(double altM, double ias, double tas, double clMin, double clMax)
     {
         using var sim = StabilityDerivativeTests.Trim(altM, ias, tas, 0, false);
-        var probe = new AeroProbe(sim);
+        var probe = sim.Probe();
         double clAlpha = probe.CLalpha(), cmAlpha = probe.CmAlpha();
         double margin = -cmAlpha / clAlpha;
         output.WriteLine($"{ias} KIAS: CLα {clAlpha:0.00}/rad, Cmα {cmAlpha:0.00}/rad, static margin {margin * 100:0}% c̄ (ref 3.96 m), α {probe.Alpha * MathUtil.RadToDeg:0.0}°");
@@ -38,7 +39,7 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
     public void WingLiftSitsOutboardOfTheFuselage()
     {
         using var sim = StabilityDerivativeTests.Trim(3048, 250, 148, 0, false, 60);
-        var wing = sim.Aircraft.FlightModel.Component<WingSim.Aircraft.Aerodynamics.AeroSurfaceComponent>("wing");
+        var wing = sim.Aircraft.FlightModel.Component<WingSim.FlightDynamics.Aerodynamics.AeroSurfaceComponent>("wing");
         double inside = 0, total = 0, moment = 0;
         var forces = wing.StripNormalForces;
         var span = wing.StripSpanCoordinates;
@@ -59,7 +60,7 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
     public void LateralDirectionalDerivatives()
     {
         using var sim = StabilityDerivativeTests.Trim(3048, 250, 148, 0, false);
-        var probe = new AeroProbe(sim);
+        var probe = sim.Probe();
         double clb = probe.ClBeta(), cnb = probe.CnBeta(), clp = probe.ClP(), cnr = probe.CnR();
         output.WriteLine($"Clβ {clb:0.000}  Cnβ {cnb:0.000}  Clp {clp:0.00}  Cnr {cnr:0.00}  CYβ {probe.CYbeta():0.00}");
         Assert.InRange(clb, -0.22, -0.08);  // was −0.26: low-wing body cross-flow (DATCOM 5.2.2.1)
@@ -77,8 +78,8 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
     {
         using var sim = StabilityDerivativeTests.Trim(600, 145, 76, 7, true);
         const double ground = 0; // the harness airport is at sea level
-        var free = new AeroProbe(sim, ground + 300).Evaluate();
-        var near = new AeroProbe(sim, ground + 4.5).Evaluate(); // main wheels ~1 m above the runway
+        var free = sim.Probe(ground + 300).Evaluate();
+        var near = sim.Probe(ground + 4.5).Evaluate(); // main wheels ~1 m above the runway
         double dCl = near.Lift / free.Lift - 1, dCd = near.Drag - free.Drag, dCm = near.Pitch - free.Pitch;
         output.WriteLine($"flaps 30: CL {free.Lift:0.000} → {near.Lift:0.000} ({dCl * 100:+0.0}%), CD {free.Drag:0.0000} → {near.Drag:0.0000}, Cm {free.Pitch:+0.000;-0.000} → {near.Pitch:+0.000;-0.000} (ΔCm {dCm:+0.000;-0.000})");
         Assert.InRange(dCl, 0.02, 0.15);
@@ -95,7 +96,7 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
     public void StallHasHysteresis()
     {
         using var sim = StabilityDerivativeTests.Trim(1500, 210, 113, 0, false);
-        var probe = new AeroProbe(sim);
+        var probe = sim.Probe();
         double clMax = 0, alphaAtMax = 0;
         for (double a = 0; a <= 22; a += 0.5)
         {
@@ -144,8 +145,8 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
         sim.Aircraft.PlaceInAir(position, Math.PI / 2, 231.3, 2.5 * Math.PI / 180, 85);
         sim["controls.stab_trim"] = 4.5;
         sim.Run(150, () => sim.HoldAltitudeAndSpeed(10668, 264.7));
-        var probe = new AeroProbe(sim);
-        var wing = sim.Aircraft.FlightModel.Component<WingSim.Aircraft.Aerodynamics.AeroSurfaceComponent>("wing");
+        var probe = sim.Probe();
+        var wing = sim.Aircraft.FlightModel.Component<WingSim.FlightDynamics.Aerodynamics.AeroSurfaceComponent>("wing");
         double cl1g = probe.Evaluate().Lift, clBuffet = double.NaN;
         for (double d = 0; d < 10; d += 0.1)
         {
@@ -172,7 +173,7 @@ public sealed class B737AeroCharacteristicsTests(ITestOutputHelper output)
         sim.Aircraft.PlaceInAir(position, Math.PI / 2, 231.3, 2.5 * Math.PI / 180, 85);
         sim["controls.stab_trim"] = 4.5;
         sim.Run(150, () => sim.HoldAltitudeAndSpeed(10668, 264.7));
-        var probe = new AeroProbe(sim);
+        var probe = sim.Probe();
         double sound = sim.Aircraft.FlightModel.CurrentStep.Air.SpeedOfSound;
         double clTarget = probe.Evaluate().Lift * 1.0;
         double CmAt(double mach)

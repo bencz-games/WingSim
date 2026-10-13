@@ -19,6 +19,7 @@ namespace WingSim.Environment.Ocean;
 /// </summary>
 public sealed class OceanWaveField
 {
+    /// <summary>FFT grid size of each cascade (Size × Size).</summary>
     public const int Size = 128;
 
     private readonly Fft _fft = new(Size);
@@ -28,6 +29,7 @@ public sealed class OceanWaveField
     private readonly double[] _re = new double[Size * Size], _im = new double[Size * Size];
     private readonly int _seed;
 
+    /// <summary>Allocates both cascades; the spectrum is built later for a wind.</summary>
     public OceanWaveField(int seed = 20_261_011)
     {
         _seed = seed;
@@ -42,6 +44,8 @@ public sealed class OceanWaveField
 
     /// <summary>Patch size of cascade A, m (ground).</summary>
     public double PatchA { get; private set; } = 512;
+
+    /// <summary>Patch size of cascade B, m (ground).</summary>
     public double PatchB { get; private set; } = 64;
 
     /// <summary>
@@ -53,14 +57,20 @@ public sealed class OceanWaveField
 
     /// <summary>10 m wind speed the spectrum was built for, m/s, and the direction it blows towards (unit, x east, z south).</summary>
     public double Wind { get; private set; }
+
+    /// <summary>Direction the wind blows towards (unit; x east, z south).</summary>
     public (double X, double Z) WindDirection { get; private set; } = (1, 0);
 
     /// <summary>Interleaved (slope x, slope z) of cascade A and B, row-major, row 0 at the patch's north edge.</summary>
     public float[] SlopesA { get; }
+
+    /// <summary>Interleaved (slope x, slope z) of cascade B.</summary>
     public float[] SlopesB { get; }
 
     /// <summary>Largest wavenumber of each cascade, rad/m (A's is where B starts).</summary>
     public double NyquistA => Math.PI * Size / PatchA;
+
+    /// <summary>Largest wavenumber of cascade B, rad/m.</summary>
     public double NyquistB => Math.PI * Size / PatchB;
 
     /// <summary>Mean square slope the two cascades resolve together (all of the spectrum below B's Nyquist).</summary>

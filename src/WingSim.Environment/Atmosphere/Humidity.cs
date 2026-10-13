@@ -46,14 +46,3 @@ public static class Humidity
     public static double VirtualTemperature(double temperature, double pressure, double vaporPressure) =>
         vaporPressure <= 0 ? temperature : temperature / (1.0 - vaporPressure / pressure * (1.0 - Epsilon));
 }
-
-/// <summary>Air-data helpers that depend on the atmosphere but not on the aircraft.</summary>
-public static class AirDataRelations
-{
-    /// <summary>
-    /// Total air temperature (K) read by a probe with recovery factor <paramref name="recovery"/>:
-    /// TAT = SAT·(1 + r·(γ − 1)/2·M²). A TAT probe has r ≈ 1.
-    /// </summary>
-    public static double TotalAirTemperature(double staticTemperature, double mach, double recovery = 1.0) =>
-        staticTemperature * (1.0 + recovery * 0.5 * (StandardAtmosphere.Gamma - 1.0) * mach * mach);
-}

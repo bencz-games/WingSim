@@ -5,8 +5,8 @@ namespace WingSim.Physics.RigidBody;
 
 /// <summary>
 /// Supplies external loads for the rigid body. Evaluated several times per step (RK4 stages), so
-/// implementations must be side-effect free except when <paramref name="isFirstStage"/> is true,
-/// which is the stage evaluated at the start-of-step state and may be used to record diagnostics.
+/// implementations must be side-effect free except when <c>isFirstStage</c> is true, which is the stage
+/// evaluated at the start-of-step state and may be used to record diagnostics.
 /// </summary>
 public interface IForceModel
 {
@@ -25,6 +25,13 @@ public static class RigidBodyIntegrator
 {
     private readonly record struct Derivative(Vec3d Velocity, Vec3d Acceleration, Quatd AttitudeRate, Vec3d AngularAcceleration);
 
+    /// <summary>Advances the state by one fixed step with four load evaluations (gravity is added here, not by the force model).</summary>
+    /// <param name="s0">State at the start of the step.</param>
+    /// <param name="mass">Mass properties, constant over the step.</param>
+    /// <param name="forces">Load model evaluated at each RK stage.</param>
+    /// <param name="time">Simulation time at the start of the step, s.</param>
+    /// <param name="dt">Step length, s.</param>
+    /// <returns>The state at <c>time + dt</c>.</returns>
     public static RigidBodyState Step(in RigidBodyState s0, in MassProperties mass, IForceModel forces, double time, double dt)
     {
         var k1 = Evaluate(s0, mass, forces, time, true);
@@ -42,9 +49,6 @@ public static class RigidBodyIntegrator
             (s0.BodyToEcef + (k1.AttitudeRate + (k2.AttitudeRate + k3.AttitudeRate) * 2.0 + k4.AttitudeRate) * w).Normalized(),
             s0.AngularVelocityBody + (k1.AngularAcceleration + 2.0 * (k2.AngularAcceleration + k3.AngularAcceleration) + k4.AngularAcceleration) * w);
     }
-
-    /// <summary>Total specific force (load factor vector times g) felt by the body, in body axes.</summary>
-    public static Vec3d SpecificForceBody(in Wrench loads, in MassProperties mass) => loads.Force / mass.Mass;
 
     private static RigidBodyState Advance(in RigidBodyState s, in Derivative d, double h) => new(
         s.PositionEcef + d.Velocity * h,

@@ -50,18 +50,21 @@ data/aircraft/b737-max8/
 
 | `type`                | Uso                                                        |
 |-----------------------|------------------------------------------------------------|
-| `mass.point`, `mass.tank` | massas, combustível, carga (CG e inércia dinâmicos)    |
 | `aero.surface`        | asa, empenagem ou winglet por faixas, com superfícies de controle |
 | `aero.body`           | fuselagem e naceles (arrasto cruzado, momento de Munk)     |
 | `propulsion.turbofan` | N1/N2, tração vs Mach/altitude, EGT, consumo, reversor     |
 | `propulsion.propeller` | hélice: mapas BEMT, governador, beta/reverso, embandeiramento, P-factor, esteira (seção 9) |
 | `propulsion.turboshaft` | turboélice de eixo único (T56): ciclo Brayton calibrado, TIT, partida, NTS, autofeather |
 | `propulsion.piston`   | motor a pistão sobrealimentado (R-4360): MAP, compressor de 2 velocidades, turbo, mistura, aquecimento do carburador |
-| `propulsion.turbojet` | caças (pós-combustor)                                      |
-| `rotor`               | helicóptero (BEMT, cíclico/coletivo, rotor de cauda)       |
-| `buoyancy.envelope`   | balões e dirigíveis (volume, temperatura do gás, válvula, queimador) |
-| `gear.strut`, `contact.point`, `float` | trem, pontos de colisão, flutuadores      |
+| `gear.strut`          | trem de pouso: amortecedor, pneus, freios, direção, retração |
+| `contact.points`      | pontos de colisão da célula (cauda, naceles, pontas de asa) e o relatório de toque |
 | `structure.beam`      | asa flexível (modos de flexão e torção → bones)            |
+
+Esses nove tipos são os registrados hoje (`ComponentRegistry` do FDM). Massa, CG e tanques não são componentes: ficam
+no bloco `mass` do `flight_model.json` (`MassModel`). Tipos planejados, ainda **não implementados**:
+`propulsion.turbojet` (pós-combustor), `rotor` (helicóptero), `buoyancy.envelope` (balões e dirigíveis), `float`
+(flutuadores) e `aero.coefficients` (incrementos por tabela); ver `docs/research/10-jsbsim-parity.md`. O formato dos
+demais arquivos do pacote (manifesto, variáveis, animações, luzes, desempenho) é lido pelo projeto `WingSim.Packages`.
 
 Os componentes **leem e escrevem variáveis**. Um aileron, por exemplo, lê
 `surfaces.aileron.L.deg` (escrita pelo sistema de comandos) e publica `aero.wing.L.lift_n`.
@@ -115,23 +118,27 @@ Os valores do 737 MAX 8 e a validação contra a Boeing estão em `docs/research
 - A API é estável, num assembly próprio: `WingSim.Sdk`.
 
   ```csharp
+  using WingSim.Sdk.Scripting;
+
   public sealed class FlapSystem : AircraftScript
   {
-      VarRef<double> _lever, _flapL, _flapR, _hydA;
+      private VarRef _lever, _flapL, _flapR;
 
-      public override void OnLoad(IAircraftContext ctx)
+      // Declara e resolve variáveis; o barramento ainda aceita registros. O contexto é a propriedade Context.
+      public override void OnLoad()
       {
-          _lever = ctx.GetVar("controls.flaps.lever");
-          _flapL = ctx.GetVar("surfaces.flap.L.deg");
-          ...
+          _lever = Context.GetVar("controls.flaps.lever");
+          _flapL = Context.DefineVar("surfaces.flap.L.deg", "deg");
+          _flapR = Context.DefineVar("surfaces.flap.R.deg", "deg");
       }
 
-      // Passo fixo (240 Hz), determinístico.
+      // Passo fixo (240 Hz), determinístico, sem alocação.
       public override void OnSimulate(double dt) { ... }
   }
   ```
-- Ciclo de vida: `OnLoad`, `OnSimulate(dt)` (passo fixo, junto da física), `OnFrame(dt)` (taxa de
-  render: só efeitos visuais) e `OnEvent(evt)` (botões, comandos).
+- Ciclo de vida (`WingSim.Sdk/Scripting/AircraftScript.cs`): `OnLoad` (registrar e resolver variáveis),
+  `OnStart` (barramento congelado), `OnSimulate(dt)` (passo fixo, antes da física) e `OnFrame(dt)` (taxa de
+  render: só efeitos visuais). Não há `OnEvent`: botões e comandos chegam como variáveis.
 - **Por que C# e não Lua:** mesma linguagem do motor, sem fronteira de interop, tipagem e
   ferramentas completas. O custo é não ter sandbox. Pacotes são código confiável, assim como plugins
   do X-Plane e WASM do MSFS.

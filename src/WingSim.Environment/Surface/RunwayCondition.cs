@@ -3,20 +3,29 @@ namespace WingSim.Environment.Surface;
 /// <summary>Runway surface contaminant (ICAO GRF terminology).</summary>
 public enum RunwayContaminant
 {
+    /// <summary>No contaminant.</summary>
     Dry = 0,
     /// <summary>Damp or wet, water depth ≤ 3 mm.</summary>
     Wet,
     /// <summary>Wet runway reported as slippery.</summary>
     SlipperyWet,
+    /// <summary>Frost (ice crystals, typically &lt; 1 mm).</summary>
     Frost,
+    /// <summary>Standing water deeper than 3 mm.</summary>
     StandingWater,
+    /// <summary>Slush (water-saturated snow).</summary>
     Slush,
+    /// <summary>Dry snow.</summary>
     DrySnow,
+    /// <summary>Wet snow.</summary>
     WetSnow,
+    /// <summary>Compacted snow (RWYCC depends on OAT).</summary>
     CompactedSnow,
     /// <summary>Dry or wet snow on top of compacted snow.</summary>
     SnowOnCompactedSnow,
+    /// <summary>Ice.</summary>
     Ice,
+    /// <summary>Wet ice (RWYCC 0).</summary>
     WetIce,
     /// <summary>Water on top of compacted snow.</summary>
     WaterOnCompactedSnow,
@@ -100,8 +109,10 @@ public readonly record struct RunwayCondition(int Rwycc, RunwayContaminant Conta
 /// </summary>
 public readonly record struct RunwayConditionReport(RunwayCondition Touchdown, RunwayCondition Midpoint, RunwayCondition Rollout)
 {
+    /// <summary>Dry runway, 6/6/6.</summary>
     public static RunwayConditionReport Dry => Uniform(RunwayCondition.Dry);
 
+    /// <summary>The same condition on all three thirds.</summary>
     public static RunwayConditionReport Uniform(RunwayCondition condition) => new(condition, condition, condition);
 
     /// <summary>Worst third (lowest RWYCC).</summary>

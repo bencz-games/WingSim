@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
-using WingSim.Aircraft.Packages;
+using WingSim.Packages;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;

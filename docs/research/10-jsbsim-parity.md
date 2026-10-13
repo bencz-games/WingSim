@@ -1,5 +1,7 @@
 # 10 — JSBSim parity matrix (2026-10-13)
 
+> **Paths are as of the review.** Since step C2 `src/WingSim.Aircraft` is `src/WingSim.FlightDynamics`: `FlightModel/AircraftFlightModel` → `Executive/FlightDynamicsModel`, `FlightModel/{FlightComponent,ComponentRegistry,FlightModelDocument}` → `Executive/`, `MassModel` → `MassBalance/`, `TrimSolver` → `Initialization/`, `Gear/` → `GroundReactions/`; `Packages/` and `Lighting/` moved to `src/WingSim.Packages` (C1). `docs/CODEMAP.md` has the current map.
+
 Workstream ARCH. What JSBSim (`references/jsbsim`, the FDM behind FlightGear) models, what WingSim models today, how much
 each gap matters for a study-level 737 MAX 8, and the measured test that closes it. It complements
 `06-jsbsim-referencia.md` (architecture and licence policy, written before most of the current FDM existed) and feeds
@@ -179,13 +181,13 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Capability | JSBSim | WingSim | Imp. | Acceptance test |
 |---|---|---|---|---|
 | TAS, Mach, q̄, α, β | ✅ | ✅ `PublishAirData` (`AircraftFlightModel.cs:272-315`) | — | — |
-| CAS | ✅ `GetVcalibratedKTS` | ✅ `airdata.ias_kt` (CAS, no instrument error); formula duplicated (`TrimSolver.cs:377`) | — | one `AirDataRelations.CalibratedAirspeed`, US-1976 table check |
-| EAS | `GetVequivalentKTS` (`FGAuxiliary.h:166-168`) | 🔴 | M | EAS = TAS·√σ (unit test) |
+| CAS | ✅ `GetVcalibratedKTS` | ✅ `airdata.ias_kt` (CAS, no instrument error) from `AirDataRelations.CalibratedAirspeed`, shared with the trim | — | `AirDataTests` |
+| EAS | `GetVequivalentKTS` (`FGAuxiliary.h:166-168`) | ✅ `airdata.eas_kt` (added 2026-10-13) | M | `AirDataTests`: EAS = TAS·√σ |
 | TAT, total pressure | `GetTAT_C`, `GetTotalPressure` | 🟡 TAT ✅ (`airdata.tat_c`); total pressure 🔴 | L | — |
-| α̇, β̇ | `Getadot/Getbdot` (`:209-210`) | 🔴 published (α̇ exists only inside the stall model) | M | α̇ ≈ q during a pure pitch step at constant speed |
-| Flight-path angle γ, ground track | `GetGamma`, `GetGroundTrack` | 🟡 track ✅; γ 🔴 (only VS) | M | γ = asin(VS/V) in climb |
-| Load factors Nx, Ny, Nz at CG; Nlf | `GetNcg`, `GetNlf` | 🟡 `motion.load_factor` (−Nz) only | M | Ny ≈ 0 in a coordinated turn; Nx = (T−D)/W in level acceleration |
-| Accelerations at the pilot's station | `GetPilotAccel`, `GetNpilot` (`:191-196`) | 🔴 (cockpit camera shake uses buffet only) | H (motion cueing, buffet, GPWS later) | eye point in `package.json`; in a 2 g pull at 250 kt the pilot Nz differs from CG Nz by q̇·x_pilot (analytic) |
+| α̇, β̇ | `Getadot/Getbdot` (`:209-210`) | ✅ `airdata.alpha_dot_dps`, `beta_dot_dps` (backward difference over the step) | M | `AirDataTests`: α̇ > 0 in a pull |
+| Flight-path angle γ, ground track | `GetGamma`, `GetGroundTrack` | ✅ `motion.flight_path_deg`, `motion.track_deg` | M | `AirDataTests`: γ = atan(VS/GS) |
+| Load factors Nx, Ny, Nz at CG; Nlf | `GetNcg`, `GetNlf` | ✅ `motion.nx`, `motion.ny`, `motion.load_factor` | M | to add: Ny ≈ 0 in a coordinated turn; Nx = (T−D)/W in level acceleration |
+| Accelerations at the pilot's station | `GetPilotAccel`, `GetNpilot` (`:191-196`) | ✅ `motion.pilot.nx/ny/load_factor` at the package's `cameras.cockpitEye` (f + ω̇×r + ω×(ω×r)) | H (motion cueing, buffet, GPWS later) | `AirDataTests`; to add: 2 g pull checked against q̇·x analytically |
 | Aerodynamic body rates incl. turbulence | `GetAeroPQR` | ✅ `LoadContext.AngularRateBody` (ω − ω_gust) | — | — |
 | Euler angle rates | `GetEulerRates` | 🔴 | L | — |
 | h/b (ground-effect height ratios) | `GetHOverBCG/BMAC` | ✅ internal to `AeroSurfaceComponent` (not published) | L | — |
@@ -416,7 +418,7 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 | 3 | No hydraulic system; actuator rates independent of hydraulic state | P1 | loss of system A: FCOM rates and roll performance |
 | 4 | No autopilot/autothrottle | P1 | MCP holds within ±20 ft / ±1° / ±2 kt |
 | 5 | No failure injection (engine cut/fire/seize, actuator jam, hydraulic loss) | P1 | scenario failures with FCOM-based outcomes |
-| 6 | Air data incomplete (EAS, α̇/β̇, γ, Nx/Ny, pilot-station acceleration) | P0 | analytic checks per quantity |
+| 6 | ~~Air data incomplete (EAS, α̇/β̇, γ, Nx/Ny, pilot-station acceleration)~~ added 2026-10-13 | done | `AirDataTests` |
 | 7 | No NASA EOM check cases for the kernel | P0 | TM-2015-218675 cases 1–3 |
 | 8 | Trim is longitudinal only; no linearisation | P1 | OEI full trim vs flown steady state; eigenvalues vs time-domain |
 | 9 | No STS / Mach trim / MCAS | P1 | FCOM trim-rate schedules; MCAS activation |

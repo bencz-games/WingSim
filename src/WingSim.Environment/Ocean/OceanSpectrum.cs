@@ -14,6 +14,7 @@ namespace WingSim.Environment.Ocean;
 /// </summary>
 public static class OceanSpectrum
 {
+    /// <summary>g, m/s² (deep-water dispersion ω² = g·k).</summary>
     public const double Gravity = 9.80665;
 
     /// <summary>Phillips' constant of the Pierson–Moskowitz spectrum.</summary>

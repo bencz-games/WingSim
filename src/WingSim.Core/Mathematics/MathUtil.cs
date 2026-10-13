@@ -2,18 +2,31 @@ using System.Runtime.CompilerServices;
 
 namespace WingSim.Core.Mathematics;
 
+/// <summary>
+/// Small scalar helpers shared by physics and rendering. The rate limit (<see cref="MoveTowards"/>) and the exact
+/// first-order lag (<see cref="FirstOrderLag"/>) are the building blocks of actuators and engine dynamics: keep them
+/// here so every model discretises the same way.
+/// </summary>
 public static class MathUtil
 {
+    /// <summary>Radians per degree.</summary>
     public const double DegToRad = Math.PI / 180.0;
+
+    /// <summary>Degrees per radian.</summary>
     public const double RadToDeg = 180.0 / Math.PI;
+
+    /// <summary>2π.</summary>
     public const double TwoPi = 2.0 * Math.PI;
 
+    /// <summary>Linear interpolation <c>a + (b − a)·t</c> (t not clamped).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double Lerp(double a, double b, double t) => a + (b - a) * t;
 
+    /// <summary>Clamps to [0, 1].</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double Clamp01(double x) => x < 0 ? 0 : x > 1 ? 1 : x;
 
+    /// <summary>Hermite step: 0 below <paramref name="edge0"/>, 1 above <paramref name="edge1"/>, C¹ in between.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static double SmoothStep(double edge0, double edge1, double x)
     {

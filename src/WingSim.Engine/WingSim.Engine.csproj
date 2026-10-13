@@ -23,7 +23,7 @@
     <ProjectReference Include="../WingSim.Physics/WingSim.Physics.csproj" />
     <ProjectReference Include="../WingSim.Environment/WingSim.Environment.csproj" />
     <ProjectReference Include="../WingSim.World/WingSim.World.csproj" />
-    <ProjectReference Include="../WingSim.Aircraft/WingSim.Aircraft.csproj" />
+    <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
     <ProjectReference Include="../WingSim.Simulation/WingSim.Simulation.csproj" />
     <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
   </ItemGroup>

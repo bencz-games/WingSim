@@ -1,8 +1,9 @@
-using WingSim.Aircraft.Packages;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
+using WingSim.FlightDynamics.Analysis;
+using WingSim.Packages;
 using WingSim.Simulation;
 using WingSim.World;
 
@@ -112,6 +113,10 @@ public sealed class SimHarness : IDisposable
         double roll = this["attitude.roll_deg"];
         this["controls.roll"] = Math.Clamp(-0.05 * roll - 0.08 * this["motion.p_dps"], -1, 1);
     }
+
+    /// <summary>A numerical wind tunnel frozen at the current condition (optionally moved to <paramref name="heightMsl"/>).</summary>
+    public AeroProbe Probe(double? heightMsl = null) =>
+        new(Aircraft.FlightModel, Aircraft.Instance.Variables, Aircraft.State, heightMsl);
 
     public void Dispose() => Aircraft.Dispose();
 }

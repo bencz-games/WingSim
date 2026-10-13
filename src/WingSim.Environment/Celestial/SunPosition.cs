@@ -23,6 +23,7 @@ public readonly record struct HorizontalCoordinates(double Azimuth, double Eleva
 /// </summary>
 public static class SunPosition
 {
+    /// <summary>Sun azimuth and elevation at a UTC instant for a place (latitude/longitude in radians).</summary>
     public static HorizontalCoordinates Compute(DateTime utc, double latitude, double longitude)
     {
         if (utc.Kind == DateTimeKind.Local)
@@ -60,6 +61,7 @@ public static class SunPosition
         return arcMinutes / 60.0 * MathUtil.DegToRad;
     }
 
+    /// <summary>Julian day of a UTC instant (forwards to <see cref="Sidereal.JulianDay"/>).</summary>
     public static double JulianDay(DateTime utc) => Sidereal.JulianDay(utc);
 
     /// <summary>Earth–Sun distance, au (low-precision almanac, ±0.0003 au).</summary>

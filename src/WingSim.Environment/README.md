@@ -14,7 +14,8 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 | `StandardAtmosphere`, `AtmosphereSample` | US-1976 to 86 km; one sample = T, p, ρ, a, humidity, density altitude, virtual temperature. |
 | `AtmosphereModel` | Mutable front end: QNH, ISA deviation or a sounding; `IndicatedAltitude`. |
 | `AtmosphereColumn` (`AtmosphereLevel`, `PressureAnchor`) | Arbitrary temperature/dew-point profile integrated hydrostatically, anchored at QNH. |
-| `Humidity`, `AirDataRelations` (both in `Humidity.cs`) | Vapour pressure, dew point, RH; total air temperature. |
+| `Humidity` | Vapour pressure, dew point, RH, virtual temperature. |
+| `AirDataRelations` | Total air temperature, impact pressure, CAS ↔ Mach, EAS: the one place for air-data formulas. |
 | `Moisture`, `Visibility`, `Contrails` | LCL cloud base, haze/fog visibility (Koschmieder, Allard RVR), Schmidt–Appleman contrails. |
 
 **Weather and wind** (`Weather/`)
@@ -28,7 +29,7 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 | `WeatherTransition`, `WeatherPresets` | Smooth scenario changes in sim time; named presets. |
 | `WindProfile`, `WindModel`, `WindLayer`, `SurfaceWind`, `BoundaryLayer` | Layered winds aloft, METAR surface wind, boundary-layer profile with Ekman turning. |
 | `WindQuery`, `WindFeature`, `IWindField` | Point query (ECEF, MSL, AGL, time); deterministic wind features (gusts, microbursts) added to the mean wind. |
-| `AircraftWindCoupling` | **Per-aircraft wind at the CG**: smooth wind + Dryden linear/rotational turbulence + F-factor, once per step. Called by `WingSim.Aircraft/FlightModel/AircraftFlightModel.SampleWeather`. |
+| `AircraftWindCoupling` | **Per-aircraft wind at the CG**: smooth wind + Dryden linear/rotational turbulence + F-factor, once per step. Called by `WingSim.FlightDynamics/Executive/FlightDynamicsModel.SampleWeather`. |
 | `Turbulence/DrydenTurbulence`, `TurbulenceIntensity`, `CloudTurbulence` | MIL-F-8785C Dryden with exact discretisation; intensity by POE/EDR/mechanical; cloud/convective/CAT turbulence. |
 | `Gusts/CosineGustEvent`, `SpatialCosineGust`, `TunedDiscreteGust` | (1 − cos) discrete gusts (time and space). |
 | `Shear/OsegueraBowlesMicroburst`, `FFactorEstimator` | Microburst wind field; wind-shear F-factor. |
@@ -48,7 +49,7 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 
 ## Dependencies
 
-`WingSim.Core` only (not `Physics`). Referenced by Aircraft, Simulation, Engine, Game, tests.
+`WingSim.Core` only (not `Physics`). Referenced by FlightDynamics, Simulation, Engine, Game, tests.
 
 ## Where to start reading
 

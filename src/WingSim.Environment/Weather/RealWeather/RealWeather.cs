@@ -42,7 +42,7 @@ public sealed record RealWeatherResult(WeatherScenario Scenario, IReadOnlyList<S
 /// Live weather around a position (the area form of <see cref="Weather.IRealWeatherSource"/>, which the menus use for
 /// one aerodrome): every station nearby, interpolated to the point. Implementations do their own I/O (the
 /// environment layer never touches the network), are asynchronous and cached, and safe offline: when nothing can be
-/// fetched they return <paramref name="fallback"/> with <see cref="RealWeatherOrigin.Fallback"/> rather than throw.
+/// fetched they return the caller's <c>fallback</c> scenario with <see cref="RealWeatherOrigin.Fallback"/> rather than throw.
 /// </summary>
 public interface IAreaWeatherSource
 {
@@ -135,6 +135,7 @@ public static class WindsAloftClimatology
     /// <summary>Flight levels of the estimate, ft MSL.</summary>
     public static readonly double[] AltitudesFt = [3_000, 6_000, 9_000, 12_000, 18_000, 24_000, 30_000, 34_000, 39_000, 45_000];
 
+    /// <summary>Winds aloft at <see cref="AltitudesFt"/> for a latitude (deg), month (1–12) and the surface wind.</summary>
     public static IReadOnlyList<WindLayerSpec> Estimate(double latitudeDeg, int month, SurfaceWindSpec surface)
     {
         ArgumentNullException.ThrowIfNull(surface);

@@ -1,4 +1,4 @@
-using WingSim.Aircraft.Packages;
+using WingSim.Packages;
 
 namespace WingSim.Game;
 

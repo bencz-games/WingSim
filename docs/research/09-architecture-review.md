@@ -1,5 +1,7 @@
 # 09 — Architecture review of the code organisation (2026-10-13)
 
+> **Paths are as of the review.** Since step C2 `src/WingSim.Aircraft` is `src/WingSim.FlightDynamics`: `FlightModel/AircraftFlightModel` → `Executive/FlightDynamicsModel`, `FlightModel/{FlightComponent,ComponentRegistry,FlightModelDocument}` → `Executive/`, `MassModel` → `MassBalance/`, `TrimSolver` → `Initialization/`, `Gear/` → `GroundReactions/`; `Packages/` and `Lighting/` moved to `src/WingSim.Packages` (C1). `docs/CODEMAP.md` has the current map.
+
 Workstream ARCH. Read-only review of `src/` and `tests/` at commit `2d4ff4a`, written so the owner can approve or
 reject each proposed change separately. Nothing here changes behaviour; every migration step in §5 is meant to build
 and pass `dotnet test` on its own.
@@ -390,9 +392,9 @@ other workstream has open branches in the same projects, to avoid merge conflict
 |---|---|---|---|---|
 | B1 | `AirData` (FGAuxiliary): one struct computed in `BeginStep` and refreshed in `EndStep` (air velocity body, TAS, Mach, q̄, CAS, EAS, α, β, α̇, β̇, γ, TAT, geodetic position); components read it; `PublishAirData` writes it; `AirDataRelations.CalibratedAirspeed` replaces the two CAS copies; file `Humidity.cs` split so `AirDataRelations` has its own file. | M | Med (tiny numeric differences if components switch from CG TAS to the shared value: rerun the flight matrix) | ☐ |
 | B2 | Split `AircraftFlightModel` into `FlightDynamicsModel` (executive), `AtmosphereCoupling` (`SampleWeather`/`PublishWeather`) and `AirDataPublisher`. Remove the `Atmosphere`/`Wind` forwarders after migrating `AircraftEntity.Create` and the harnesses to `WeatherSystem`. | M | Low | ☐ |
-| B3 | Move placement/settling/control inversion out of `AircraftEntity` into `Initialization/AircraftPlacement` next to `TrimSolver`; gear geometry from the gear components, not raw JSON. | M | Med | ☐ |
+| B3 | Move placement/settling/control inversion out of `AircraftEntity` into `Initialization/AircraftPlacement` next to `TrimSolver`; gear geometry from the gear components, not raw JSON. | M | Med | done (2026-10-13) as `Simulation/AircraftPlacement`, not in the FDM: placement runs the package scripts (systems settle, control-law inversion), which the FDM does not host. Gear geometry now comes from the gear components. |
 | B4 | Move `AeroProbe` from tests to `Analysis/` in the FDM; add a linearization entry point (state-space A, B at a trim point). | S | Low | ☐ |
-| B5 | Small moves: `DenseLinearAlgebra` → Core; colour science → `Environment/Light`; one `AviationColour`; delete `RigidBodyIntegrator.SpecificForceBody`. | S | Low | ☐ |
+| B5 | Small moves: `DenseLinearAlgebra` → Core; colour science → `Environment/Light`; one `AviationColour`; delete `RigidBodyIntegrator.SpecificForceBody`. | S | Low | done in part (2026-10-13): the linear algebra moved and the dead method is gone. The colour-science move is deferred until the render workstream (RQ) is not editing the same files: a namespace change under its feet costs more than it saves. `AviationColor` (aircraft chromaticities and FAR 25.1397 checks) and `AviationColour` (an enum of airport light colours) turned out to be different things; only the spelling differs, so they stay. |
 | B6 | `TouchdownReporter` component (landing report, threshold distances, hard-landing flags) split from `ContactPointsComponent`; same bus names. | S | Low | ☐ |
 
 ### Phase C — project restructure

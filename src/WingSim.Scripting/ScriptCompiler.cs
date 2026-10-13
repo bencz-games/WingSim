@@ -10,6 +10,8 @@ namespace WingSim.Scripting;
 /// <summary>Compilation failure; <see cref="Exception.Message"/> lists every diagnostic as <c>file(line,col): id: text</c>.</summary>
 public sealed class ScriptCompilationException : Exception
 {
+    /// <summary>Creates the exception with the formatted diagnostics.</summary>
+    /// <param name="message">Every diagnostic, one per line.</param>
     public ScriptCompilationException(string message) : base(message)
     {
     }
@@ -27,9 +29,13 @@ public sealed class CompiledScripts : IDisposable
         ScriptTypes = scriptTypes;
     }
 
+    /// <summary>The in-memory script assembly.</summary>
     public Assembly Assembly { get; }
+
+    /// <summary>Every concrete <see cref="AircraftScript"/> in the package, in declaration order.</summary>
     public IReadOnlyList<Type> ScriptTypes { get; }
 
+    /// <summary>Unloads the collectible load context (the assembly goes once no instance is referenced).</summary>
     public void Dispose() => _context.Unload();
 }
 
@@ -48,6 +54,10 @@ public static class ScriptCompiler
         global using System.Linq;
         """;
 
+    /// <summary>Compiles the sources into one collectible assembly; throws <see cref="ScriptCompilationException"/> on any diagnostic.</summary>
+    /// <param name="assemblyName">Name of the in-memory assembly (the package id).</param>
+    /// <param name="sourceFiles">Script source paths, in declaration order.</param>
+    /// <returns>The loaded assembly and its script types.</returns>
     public static CompiledScripts Compile(string assemblyName, IEnumerable<string> sourceFiles)
     {
         var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);

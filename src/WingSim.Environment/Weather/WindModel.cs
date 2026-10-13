@@ -49,8 +49,10 @@ public sealed class WindModel
         }
     }
 
+    /// <summary>Current winds aloft.</summary>
     public IReadOnlyList<WindLayer> Layers => _layers;
 
+    /// <summary>Replaces the winds aloft and rebuilds the profile.</summary>
     public void SetLayers(IEnumerable<WindLayer> layers)
     {
         _layers = [.. layers];

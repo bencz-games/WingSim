@@ -3,12 +3,19 @@ using WingSim.Core.Mathematics;
 namespace WingSim.Core.Geodesy;
 
 /// <summary>Geodetic position: latitude/longitude in radians, height above the WGS-84 ellipsoid in meters.</summary>
+/// <param name="Latitude">Geodetic latitude, rad (north positive).</param>
+/// <param name="Longitude">Longitude, rad (east positive).</param>
+/// <param name="Height">Height above the WGS-84 ellipsoid, m (not MSL: the geoid is in WingSim.World).</param>
 public readonly record struct GeodeticPosition(double Latitude, double Longitude, double Height)
 {
+    /// <summary>Creates a position from degrees (data files and UI use degrees).</summary>
     public static GeodeticPosition FromDegrees(double latDeg, double lonDeg, double height) =>
         new(latDeg * MathUtil.DegToRad, lonDeg * MathUtil.DegToRad, height);
 
+    /// <summary>Latitude in degrees.</summary>
     public double LatitudeDegrees => Latitude * MathUtil.RadToDeg;
+
+    /// <summary>Longitude in degrees.</summary>
     public double LongitudeDegrees => Longitude * MathUtil.RadToDeg;
 }
 
@@ -18,18 +25,34 @@ public readonly record struct GeodeticPosition(double Latitude, double Longitude
 /// </summary>
 public static class Wgs84
 {
+    /// <summary>Equatorial radius a, m (defining constant).</summary>
     public const double SemiMajorAxis = 6378137.0;
+
+    /// <summary>Flattening f = 1/298.257223563 (defining constant).</summary>
     public const double Flattening = 1.0 / 298.257223563;
+
+    /// <summary>Polar radius b = a(1 − f), m.</summary>
     public const double SemiMinorAxis = SemiMajorAxis * (1.0 - Flattening);
+
+    /// <summary>First eccentricity squared e² = f(2 − f).</summary>
     public const double EccentricitySquared = Flattening * (2.0 - Flattening);
+
+    /// <summary>Second eccentricity squared e'² = e²/(1 − e²).</summary>
     public const double SecondEccentricitySquared = EccentricitySquared / (1.0 - EccentricitySquared);
+
+    /// <summary>Earth's gravitational parameter GM, m³/s² (includes the atmosphere).</summary>
     public const double GravitationalParameter = 3.986004418e14; // GM, m^3/s^2
+
+    /// <summary>Second zonal harmonic J2 (oblateness term of the gravity model).</summary>
     public const double J2 = 1.08262668e-3;
+
+    /// <summary>Earth rotation rate ω, rad/s (defining constant).</summary>
     public const double RotationRate = 7.292115e-5; // rad/s
 
     /// <summary>Earth angular velocity expressed in ECEF.</summary>
     public static readonly Vec3d EarthRotationEcef = new(0, 0, RotationRate);
 
+    /// <summary>Geodetic position → ECEF, m (closed form).</summary>
     public static Vec3d GeodeticToEcef(in GeodeticPosition p)
     {
         double sinLat = Math.Sin(p.Latitude), cosLat = Math.Cos(p.Latitude);

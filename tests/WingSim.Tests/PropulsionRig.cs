@@ -1,7 +1,8 @@
 using System.Text.Json;
-using WingSim.Aircraft.FlightModel;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Executive;
+using WingSim.FlightDynamics.Initialization;
 using WingSim.Physics.RigidBody;
 using WingSim.Sdk.Variables;
 using WingSim.World;
@@ -17,7 +18,7 @@ namespace WingSim.Tests;
 public sealed class PropulsionRig
 {
     public const double Dt = 1.0 / 240.0;
-    private readonly AircraftFlightModel _model;
+    private readonly FlightDynamicsModel _model;
     private double _time;
 
     /// <param name="package">Aircraft package folder name under data/aircraft.</param>
@@ -59,7 +60,7 @@ public sealed class PropulsionRig
         var registry = ComponentRegistry.CreateDefault();
         registry.Register("test.ground", _ => new GroundSwitch(onGround));
         World = new FlatAirportWorld(SimHarness.Airport, 0);
-        _model = new AircraftFlightModel(document, registry) { Ground = World };
+        _model = new FlightDynamicsModel(document, registry) { Ground = World };
         Bus = new VariableBus();
         _model.Bind(Bus);
         SetCondition(0, 0);
@@ -67,7 +68,7 @@ public sealed class PropulsionRig
 
     public FlatAirportWorld World { get; }
     public VariableBus Bus { get; }
-    public AircraftFlightModel Model => _model;
+    public FlightDynamicsModel Model => _model;
     public RigidBodyState State { get; private set; }
 
     /// <summary>Loads (body axes, about the CG) of the last step's first stage.</summary>

@@ -1,8 +1,8 @@
 using System.Text.Json;
-using WingSim.Aircraft.FlightModel;
-using WingSim.Aircraft.Gear;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.FlightDynamics.Executive;
+using WingSim.FlightDynamics.GroundReactions;
 using WingSim.Physics.RigidBody;
 using WingSim.Sdk.Variables;
 using WingSim.World;
@@ -19,7 +19,7 @@ public sealed class GearRig
 {
     public const double Dt = 1.0 / 240.0;
     private static readonly string FlightModelPath = Path.Combine(AppContext.BaseDirectory, "data", "aircraft", "b737-max8", "flight_model.json");
-    private readonly AircraftFlightModel _model;
+    private readonly FlightDynamicsModel _model;
     private double _time;
 
     public GearRig(string legName, double mass, double sinkRate, double forwardSpeed = 0)
@@ -46,7 +46,7 @@ public sealed class GearRig
         registry.Register("test.lift", _ => new LiftEqualsWeight());
         World = new FlatAirportWorld(SimHarness.Airport, 0);
         World.AddRunway(new Runway("09", SimHarness.Airport, Math.PI / 2, 3000, 45));
-        _model = new AircraftFlightModel(document, registry) { Ground = World };
+        _model = new FlightDynamicsModel(document, registry) { Ground = World };
         Bus = new VariableBus();
         _model.Bind(Bus);
         Leg = _model.Component<LandingGearComponent>(legName);

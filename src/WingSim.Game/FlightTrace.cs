@@ -1,6 +1,6 @@
 using System.Globalization;
-using WingSim.Aircraft.FlightModel;
 using WingSim.Core.Geodesy;
+using WingSim.FlightDynamics.Executive;
 using WingSim.Physics.RigidBody;
 using WingSim.Simulation;
 

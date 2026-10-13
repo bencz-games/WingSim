@@ -3,20 +3,38 @@ namespace WingSim.Environment.Celestial;
 /// <summary>Season of the year at a place (astronomical, by hemisphere).</summary>
 public enum Season
 {
+    /// <summary>From the vernal equinox of the hemisphere.</summary>
     Spring,
+
+    /// <summary>From the summer solstice of the hemisphere.</summary>
     Summer,
+
+    /// <summary>From the autumnal equinox of the hemisphere.</summary>
     Autumn,
+
+    /// <summary>From the winter solstice of the hemisphere.</summary>
     Winter,
 }
 
 /// <summary>Named times of day offered by the time-of-day presets.</summary>
 public enum DayTimePreset
 {
+    /// <summary>Around sunrise.</summary>
     Dawn,
+
+    /// <summary>Mid-morning.</summary>
     Morning,
+
+    /// <summary>Solar noon.</summary>
     Noon,
+
+    /// <summary>Mid-afternoon.</summary>
     Afternoon,
+
+    /// <summary>Around sunset.</summary>
     Dusk,
+
+    /// <summary>Astronomical night.</summary>
     Night,
 }
 

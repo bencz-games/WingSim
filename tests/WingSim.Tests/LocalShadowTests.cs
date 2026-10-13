@@ -1,6 +1,6 @@
-using WingSim.Aircraft.Lighting;
 using WingSim.Engine.Graphics.Lighting;
 using WingSim.Engine.Graphics.Lights;
+using WingSim.Packages.Lighting;
 using NumVector3 = System.Numerics.Vector3;
 using XnaVector4 = Microsoft.Xna.Framework.Vector4;
 

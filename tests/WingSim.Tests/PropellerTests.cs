@@ -1,4 +1,4 @@
-using WingSim.Aircraft.Propulsion;
+using WingSim.FlightDynamics.Propulsion;
 using Xunit.Abstractions;
 
 namespace WingSim.Tests;
