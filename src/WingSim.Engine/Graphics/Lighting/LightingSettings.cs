@@ -57,6 +57,9 @@ public sealed class LightingSettings
     /// </summary>
     public bool EnvironmentLightLayer { get; set; } = true;
 
+    /// <summary>The airport's lights within 60 m of the aircraft light it as local lights (AirportScenery.AddNearLights).</summary>
+    public bool NearAirportLights { get; set; } = true;
+
     /// <summary>
     /// The aircraft's own spot lamps (landing, turnoff, taxi) may get shadow maps too, not only the apron floodlights.
     /// Their shadows (nose gear at the edge of the landing beams) are rarely seen and cost ≈ 0.25 ms each on the runway
@@ -72,7 +75,7 @@ public sealed class LightingSettings
 
     /// <summary>
     /// Applies a comma-separated switch list (command line <c>--lighting</c>): <c>noshadows</c>,
-    /// <c>noibl</c>, <c>noao</c>, <c>nolocal</c>, <c>nolocalshadows</c>, <c>nolightlayer</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
+    /// <c>noibl</c>, <c>noao</c>, <c>nolocal</c>, <c>nolocalshadows</c>, <c>nolightlayer</c>, <c>nonearlights</c> turn a feature off (A/B comparisons, frame-cost breakdowns);
     /// <c>debug-ao</c>, <c>debug-visibility</c>, <c>debug-environment</c>, <c>debug-haze</c> select a debug view.
     /// </summary>
     public void Apply(string switches)
@@ -88,6 +91,7 @@ public sealed class LightingSettings
                 case "NOLOCAL": LocalLights = false; break;
                 case "NOLOCALSHADOWS": LocalShadowSlots = 0; break;
                 case "NOLIGHTLAYER": EnvironmentLightLayer = false; break;
+                case "NONEARLIGHTS": NearAirportLights = false; break;
                 case "LAMPSHADOWS": LampShadows = true; break;
                 case "DEBUG-AO": Debug = LightingDebugView.AmbientOcclusion; break;
                 case "DEBUG-VISIBILITY": Debug = LightingDebugView.DirectVisibility; break;

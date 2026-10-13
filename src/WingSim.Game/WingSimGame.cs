@@ -583,7 +583,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
             {
                 // The aeronautical lights on the aircraft: the near ones as local lights, the rest as the IBL's night layer.
                 _scenery.LightBrightness = (float)AirportLightingControl.Brightness(_airportLighting, _skyLighting.SunElevation);
-                if (GetLightingFocus(_render) is { } nearFocus)
+                if (_frame.Lighting.NearAirportLights && GetLightingFocus(_render) is { } nearFocus)
                     _scenery.AddNearLights(_render, _frame.Lights, nearFocus.Center);
             }
             _frame.EnvironmentLights = _scenery;
