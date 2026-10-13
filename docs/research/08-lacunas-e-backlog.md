@@ -264,6 +264,10 @@ camadas andavam ao dobro do vento.
   com 300 s de voo isso dá dezenas de metros por reconstrução. A reprojeção (`WindDelta`) só conhece o vento atual, e a
   mesma conta existe na CPU (`CloudLayers.LocalCoverage`). Correção proposta: integrar a deriva por quadro
   (`offset += vento × dt`) num estado compartilhado entre física e render, e reprojetar com a deriva real do quadro.
+  **Feito (marco 5 do Vulkan):** cada camada guarda o deslocamento do campo numa época (`CloudLayer.DriftEast/North`,
+  `CloudLayers.DriftEpoch`); o `WeatherDirector` continua a deriva da camada anterior do mesmo slot a cada snapshot
+  (`ContinueDrift`). Física e render leem `FieldOffset(camada, t)` no mesmo relógio (o da sessão em voo), e a
+  reprojeção usa a variação da deriva integrada. Teste: `CloudTests.DriftCarriesOnAcrossAWindChange`.
 - **Pisos de variância da reconstrução e do TAA** (5daef6b, cdf82a6): seguram o histórico quando a reprojeção erra
   (nuvem se movendo; pixel de nuvem tratado como mundo estático no TAA). Na reescrita:
   - os pixels de nuvem devem ter vetor de movimento próprio (vento + câmera) e o box estrito;

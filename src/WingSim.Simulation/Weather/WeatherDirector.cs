@@ -146,7 +146,12 @@ public sealed class WeatherDirector
     private void Publish(WeatherScenario scenario)
     {
         _lastBuild = _time;
-        System.Submit(WeatherScenarioMapper.Build(scenario, _fieldElevation, _frame));
+        var next = WeatherScenarioMapper.Build(scenario, _fieldElevation, _frame);
+        // Each layer's field carries on from where the previous snapshot's had drifted: a transition changes the winds
+        // aloft, and wind × time would make every cloud jump (CloudLayers.ContinueDrift).
+        if (next.Clouds is { } clouds)
+            next = next with { Clouds = clouds.ContinueDrift(Snapshot.Clouds, _time) };
+        System.Submit(next);
         Snapshot = System.Synchronize(_time);
     }
 }

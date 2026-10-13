@@ -174,6 +174,33 @@ public class CloudTests
         Assert.InRange(sum / n, oktas / 8.0 - 0.07, oktas / 8.0 + 0.07);
     }
 
+    /// <summary>
+    /// A weather transition changes a layer's wind: the field carries on from where it had drifted (integrated drift),
+    /// instead of jumping by Δwind × time as with wind × time (research 08 §9.3). Physics and renderer read the same offset.
+    /// </summary>
+    [Fact]
+    public void DriftCarriesOnAcrossAWindChange()
+    {
+        var slow = new CloudLayers([new CloudLayer(CloudType.Cumulus, 4, 1500, 2500, WindEast: 10, WindNorth: -2) { FieldSlot = 0 }], seed: 3);
+        var fast = new CloudLayers([new CloudLayer(CloudType.Cumulus, 4, 1500, 2500, WindEast: 25, WindNorth: 5) { FieldSlot = 0 }], seed: 3);
+        const double t = 3600;
+        var continued = fast.ContinueDrift(slow, t);
+
+        // At the hand-over the field is where the slow wind left it (36 km east), not where 25 m/s × 1 h would put it.
+        Assert.Equal(slow.FieldOffset(0, t), continued.FieldOffset(0, t));
+        Assert.Equal(36_000, continued.FieldOffset(0, t).East, 9);
+        for (int i = 0; i < 20; i++)
+            Assert.Equal(slow.LocalCoverage(0, i * 977.0, i * -613.0, t), continued.LocalCoverage(0, i * 977.0, i * -613.0, t), 12);
+        // Then it moves with the new wind.
+        var later = continued.FieldOffset(0, t + 10);
+        Assert.Equal(36_000 + 250, later.East, 9);
+        Assert.Equal(-7_200 + 50, later.North, 9);
+
+        // A layer with no predecessor (another slot) starts its own drift at the hand-over.
+        var other = new CloudLayers([new CloudLayer(CloudType.Altocumulus, 3, 4000, 4500, WindEast: 15) { FieldSlot = 3 }], seed: 3).ContinueDrift(slow, t);
+        Assert.Equal((0.0, 0.0), other.FieldOffset(0, t));
+    }
+
     [Fact]
     public void OvercastDeckIsCloudEverywhere()
     {

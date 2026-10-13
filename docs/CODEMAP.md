@@ -113,6 +113,9 @@ and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.
 column, wind profile + `WindFeature`s such as gusts and microbursts, turbulence settings, clouds, medium, runway
 condition) → `WeatherSystem.Snapshot`, read by the physics at step boundaries and by the renderer every frame.
 `Simulation/Weather/WeatherDirector` runs transitions; `Simulation/Weather/AviationWeatherSource` fetches METAR/TAF.
+The clouds' weather field drifts with each layer's wind from an integrated offset (`CloudLayers.FieldOffset`, carried
+across transitions by `CloudLayers.ContinueDrift` in the director), at simulation time: physics (`LocalCoverage`,
+`CloudTurbulence`) and `CloudRenderer` (`Time` = the session clock in flight) place the same clouds.
 The aircraft's wind: `FlightDynamics/Atmosphere/AtmosphereCoupling` (per aircraft, at the CG, through `AircraftWindCoupling`) → applied in `FlightDynamicsModel.ComputeLoads`.
 
 ### Engines, throttles and asymmetric thrust

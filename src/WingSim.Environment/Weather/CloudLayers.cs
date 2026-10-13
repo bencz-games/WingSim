@@ -80,7 +80,8 @@ public readonly record struct CloudTypeProfile(
 
 /// <summary>
 /// One cloud layer as reported by METAR/forecast data: genus, coverage in oktas and the base/top altitudes
-/// (m above mean sea level). Wind drifts the layer's weather field (m/s, east/north).
+/// (m above mean sea level). Wind drifts the layer's weather field (m/s, east/north) from <see cref="DriftEast"/>,
+/// <see cref="DriftNorth"/> at <see cref="CloudLayers.DriftEpoch"/>.
 /// </summary>
 public readonly record struct CloudLayer(CloudType Type, int CoverageOktas, double BaseMsl, double TopMsl,
     double WindEast = 0, double WindNorth = 0)
@@ -98,6 +99,15 @@ public readonly record struct CloudLayer(CloudType Type, int CoverageOktas, doub
     /// null = its index. A stable slot keeps a layer's clouds in place when layers are added below it.
     /// </summary>
     public int? FieldSlot { get; init; }
+
+    /// <summary>
+    /// Displacement of the layer's weather field towards the east at <see cref="CloudLayers.DriftEpoch"/>, m: the wind
+    /// integrated over the layers this one continues (<see cref="CloudLayers.ContinueDrift"/>).
+    /// </summary>
+    public double DriftEast { get; init; }
+
+    /// <summary>Displacement of the layer's weather field towards the north at <see cref="CloudLayers.DriftEpoch"/>, m.</summary>
+    public double DriftNorth { get; init; }
 
     /// <summary>Layer thickness, m.</summary>
     public double Thickness => TopMsl - BaseMsl;
@@ -203,6 +213,63 @@ public sealed class CloudLayers
     public CloudWeatherMap WeatherMap { get; }
 
     /// <summary>
+    /// Simulation time (s) at which the layers' <see cref="CloudLayer.DriftEast"/>/<see cref="CloudLayer.DriftNorth"/>
+    /// hold; later the field moves on with the layer's wind. 0 for layers built from scratch.
+    /// </summary>
+    public double DriftEpoch { get; private init; }
+
+    /// <summary>
+    /// Displacement (east, north; m) of the weather field of volumetric layer <paramref name="layer"/> at simulation
+    /// time <paramref name="time"/>: the drift at <see cref="DriftEpoch"/> plus the layer's wind since then. Physics
+    /// (<see cref="LocalCoverage"/>) and the renderer place the clouds with it, so both see the same clouds.
+    /// </summary>
+    public (double East, double North) FieldOffset(int layer, double time) => Offset(_volumetric[layer], time);
+
+    /// <summary>Displacement (east, north; m) of the cirrus sheet's field at <paramref name="time"/>; zero without one.</summary>
+    public (double East, double North) CirrusOffset(double time) => Cirrus is { } c ? Offset(c, time) : (0, 0);
+
+    private (double East, double North) Offset(in CloudLayer l, double time) =>
+        (l.DriftEast + l.WindEast * (time - DriftEpoch), l.DriftNorth + l.WindNorth * (time - DriftEpoch));
+
+    /// <summary>
+    /// These layers with their fields carried on from <paramref name="previous"/> at simulation time
+    /// <paramref name="time"/>: a layer with the same field slot (<see cref="CloudLayer.FieldSlot"/>, else its index;
+    /// the cirrus sheet with the previous sheet) starts where the previous one's field has drifted to, then moves with
+    /// its own wind. The wind of a layer changes in a weather transition; integrating the drift instead of computing
+    /// wind × time keeps the clouds from jumping (the jump is Δwind × time: hundreds of metres after an hour) in the
+    /// renderer and in the physics alike.
+    /// </summary>
+    public CloudLayers ContinueDrift(CloudLayers? previous, double time)
+    {
+        var layers = new List<CloudLayer>(_volumetric.Length + 1);
+        for (int i = 0; i < _volumetric.Length; i++)
+        {
+            var l = _volumetric[i];
+            var (e, n) = (0.0, 0.0);
+            if (previous is not null)
+            {
+                int slot = l.FieldSlot ?? i;
+                var before = previous._volumetric;
+                for (int j = 0; j < before.Length; j++)
+                {
+                    if ((before[j].FieldSlot ?? j) == slot)
+                    {
+                        (e, n) = previous.Offset(before[j], time);
+                        break;
+                    }
+                }
+            }
+            layers.Add(l with { DriftEast = e, DriftNorth = n });
+        }
+        if (Cirrus is { } c)
+        {
+            var (e, n) = previous?.Cirrus is { } pc ? previous.Offset(pc, time) : (0.0, 0.0);
+            layers.Add(c with { DriftEast = e, DriftNorth = n });
+        }
+        return new CloudLayers(layers, WeatherMap) { DriftEpoch = time };
+    }
+
+    /// <summary>
     /// Parses <c>type:coverage:base:top[,...]</c> with altitudes in metres MSL, e.g.
     /// <c>cu:4:1500:2500,ac:sct:4500:5000,ci:2:9000:9500</c>. Types: cu, tcu, sc, st, ac, as, ns, cb, ci, cs, cc.
     /// Coverage: oktas 0–8 or FEW/SCT/BKN/OVC (2/4/6/8 oktas).
@@ -294,8 +361,9 @@ public sealed class CloudLayers
     {
         var l = _volumetric[layer];
         var p = Profile(l.Type);
-        double field = WeatherMap.Field(p.Cellularity, (east - l.WindEast * time) / WeatherTileSize(p),
-            (north - l.WindNorth * time) / WeatherTileSize(p), l.FieldSlot ?? layer);
+        var (de, dn) = Offset(l, time);
+        double field = WeatherMap.Field(p.Cellularity, (east - de) / WeatherTileSize(p),
+            (north - dn) / WeatherTileSize(p), l.FieldSlot ?? layer);
         return MathUtil.Clamp01(l.Coverage + (field - _median[layer]) * _gain[layer]);
     }
 

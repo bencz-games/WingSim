@@ -602,8 +602,15 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             }
             _frame.EnvironmentLights = _scenery;
             ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
-            if (_clouds is not null) // drift with the wind in flight and behind the menus, not while paused
-                _clouds.Time += (_mode == Mode.Flying && !_paused) || _mode == Mode.Setup ? dt : 0;
+            if (_clouds is not null)
+            {
+                // In flight the clouds sit where the weather's integrated drift puts them at the simulation time, the same
+                // field the aircraft flies through (frozen while paused); behind the menus they drift on their own.
+                if (_mode == Mode.Flying)
+                    _clouds.Time = _session.Clock.Time;
+                else if (_mode == Mode.Setup)
+                    _clouds.Time += dt;
+            }
             var output = menuVisible ? _backdrop.SceneTarget(OutputWidth, OutputHeight) : _offscreen;
             if (_gameWorld.City is { } city) // 3D city: streaming and LOD selection before the shadow casters need it
             {

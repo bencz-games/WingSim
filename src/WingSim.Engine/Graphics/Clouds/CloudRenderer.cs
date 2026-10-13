@@ -257,6 +257,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private Texture2D? _weatherTexture;
     private readonly Texture2D _skyDepth;
     private double _jitterPhase, _previousTime = double.NaN;
+    private (double East, double North) _previousDrift;
+    private int _previousLeadSlot = int.MinValue;
     private CloudLayers? _layers;
     private int _frame;
     private Matrix _previousViewProjection;
@@ -371,9 +373,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     public bool WriteDepthForTaa { get; set; } = true;
 
     /// <summary>
-    /// Seconds of cloud drift so far: the owner of the simulation clock advances it (WingSimGame: flight time, frozen
-    /// while paused). The renderer does not advance it itself: both used to, and every cloud drifted at twice its
-    /// layer's wind.
+    /// Simulation time of the frame, s: where the layers' fields have drifted to (<see cref="CloudLayers.FieldOffset"/>).
+    /// The owner of the simulation clock sets it (WingSimGame: the session clock in flight, so the clouds drawn are the
+    /// ones the aircraft flies through). The renderer does not advance it itself: both used to, and every cloud drifted
+    /// at twice its layer's wind.
     /// </summary>
     public double Time { get; set; }
 
@@ -490,10 +493,16 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
         EnsureTargets(sceneLinearDepth?.Width ?? ctx.ViewportSize.X, sceneLinearDepth?.Height ?? ctx.ViewportSize.Y);
         UploadLayers(ctx, time);
-        // Advection of the cloud field since the last frame (render axes: x east, z south), for reprojection.
-        double dt = double.IsNaN(_previousTime) ? 0 : time - _previousTime;
-        var lead = _layers.Volumetric.Length > 0 ? _layers.Volumetric[0] : _layers.Cirrus ?? default;
-        _effect.Parameters["WindDelta"]?.SetValue(new Vector3((float)(lead.WindEast * dt), 0, (float)(-lead.WindNorth * dt)));
+        // Advection of the cloud field since the last frame (render axes: x east, z south), for reprojection: the
+        // change of the lowest layer's integrated drift (continuous across weather updates, CloudLayers.ContinueDrift).
+        // Another lead layer (one appeared or cleared below) has an unrelated field: no advection for that frame.
+        var lead = _layers.Volumetric.Length > 0 ? _layers.FieldOffset(0, time) : _layers.CirrusOffset(time);
+        int leadSlot = _layers.Volumetric.Length > 0 ? _layers.Volumetric[0].FieldSlot ?? 0 : -1;
+        var advection = double.IsNaN(_previousTime) || leadSlot != _previousLeadSlot
+            ? (0.0, 0.0) : (lead.East - _previousDrift.East, lead.North - _previousDrift.North);
+        _effect.Parameters["WindDelta"]?.SetValue(new Vector3((float)advection.Item1, 0, (float)(-advection.Item2)));
+        _previousDrift = lead;
+        _previousLeadSlot = leadSlot;
         UpdateSunLut(ctx);
         SetFrameParameters(ctx, sceneLinearDepth);
 
@@ -877,11 +886,13 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             var prof = CloudLayers.Profile(l.Type);
             double tile = CloudLayers.WeatherTileSize(prof);
             var (offU, offV) = CloudWeatherMap.LayerOffset(l.FieldSlot ?? i);
-            double u0 = (cam.X - l.WindEast * time) / tile + offU;
-            double v0 = (-cam.Z - l.WindNorth * time) / tile + offV;
+            // The field's drift integrated by the weather (CloudLayers.FieldOffset), the same the physics samples.
+            var (driftEast, driftNorth) = layers.FieldOffset(i, time);
+            double u0 = (cam.X - driftEast) / tile + offU;
+            double v0 = (-cam.Z - driftNorth) / tile + offV;
             double shapeScale = prof.ShapeScale;
             double detailScale = shapeScale * _settings.DetailScaleRatio;
-            double ex = cam.X - l.WindEast * time, sz = cam.Z + l.WindNorth * time;
+            double ex = cam.X - driftEast, sz = cam.Z + driftNorth;
 
             _geom[i] = new Vector4((float)l.BaseMsl, (float)l.TopMsl, (float)(1.0 / l.Thickness), (float)prof.SigmaMax);
             _profile[i] = new Vector4((float)prof.ProfileA, (float)prof.ProfileB, (float)prof.ProfileC, (float)prof.ProfileD);
@@ -944,7 +955,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             double dirE = windLength > 0.1 ? ci.WindEast / windLength : 0.94, dirN = windLength > 0.1 ? ci.WindNorth / windLength : 0.34;
             p["CirrusGeom"]?.SetValue(new Vector4((float)cirrusAltitude, (float)(cp.SigmaMax * ci.Thickness * 2.0),
                 (float)(1.0 / scale), (float)ci.Coverage));
-            p["CirrusUv"]?.SetValue(new Vector4(Frac((cam.X - ci.WindEast * time) / scale), Frac((-cam.Z - ci.WindNorth * time) / scale),
+            var (cirrusEast, cirrusNorth) = layers.CirrusOffset(time);
+            p["CirrusUv"]?.SetValue(new Vector4(Frac((cam.X - cirrusEast) / scale), Frac((-cam.Z - cirrusNorth) / scale),
                 (float)dirE, (float)dirN));
         }
         else
