@@ -27,7 +27,9 @@ WingSim.Game         Executável: ciclo de vida do MonoGame, conteúdo (shaders,
 tests/WingSim.Tests  Validação numérica (atmosfera, geodésia, integrador e, depois, performance da aeronave).
 ```
 
-Dependências: `Core ← Physics ← {Environment, World} ← Aircraft ← Simulation ← Engine ← Game`.
+Dependências (referências de projeto; o grafo real, conferido pelo `ArchitectureTests`, está no `docs/CODEMAP.md`):
+`Core ← {Physics, Environment, Sdk}`, `Physics ← World`, `Sdk ← Scripting`, `{Core, Physics, Environment, Sdk} ← Aircraft`,
+`{World, Aircraft, Scripting} ← Simulation ← Engine ← Game`. O Environment não depende do Physics.
 
 ## Referenciais
 

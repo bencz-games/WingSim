@@ -80,7 +80,11 @@ tools/blender/           reproducible Blender pipeline (python, headless)
 Dependencies point one way (project references, see docs/CODEMAP.md):
 Core ← Physics, Environment, Sdk; Physics ← World; Core+Physics+Environment+Sdk ← Aircraft; Sdk ← Scripting;
 Aircraft+World+Scripting ← Simulation ← Engine ← Game. **Nothing below Engine may reference MonoGame.** Physics
-never touches rendering types.
+never touches rendering types. `tests/WingSim.Tests/ArchitectureTests` enforces the graph: a new project or edge
+updates that table, CODEMAP and the READMEs in the same commit.
+
+XML documentation is enforced (CS1591 as an error) in the projects listed in `Directory.Build.props`; a project
+joins the list once its public API is documented, and every new public member there needs a `///` summary.
 
 ## Non-negotiable conventions
 

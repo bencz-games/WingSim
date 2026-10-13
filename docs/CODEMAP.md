@@ -37,6 +37,8 @@ Core, Physics, Environment, World, Aircraft, Simulation, Sdk ← Engine (+ MonoG
 
 Rules: nothing below Engine references MonoGame; Physics knows no aircraft; Aircraft does not reference World (the
 ground arrives through `Physics.IGroundProvider`); Engine uses only `Aircraft.Packages` and `Aircraft.Lighting`.
+`tests/WingSim.Tests/ArchitectureTests` fails on any reference outside this graph. XML docs are enforced (CS1591 as an
+error) in the projects listed in `Directory.Build.props`: today Core, Physics, Environment, Sdk, Scripting, Simulation.
 
 ## Where is…
 
