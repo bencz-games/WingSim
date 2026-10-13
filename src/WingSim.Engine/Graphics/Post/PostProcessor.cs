@@ -122,6 +122,13 @@ public sealed class PostProcessor : IDisposable
     /// <summary>Makes the next frame adopt the metered exposure instantly (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _snap = true;
 
+    /// <summary><see cref="SnapExposure"/>, and the dither pattern restarts from its first frame.</summary>
+    public void RestartSequences()
+    {
+        _snap = true;
+        _frame = 0;
+    }
+
     private bool _bloomCaptured;
 
     /// <summary>

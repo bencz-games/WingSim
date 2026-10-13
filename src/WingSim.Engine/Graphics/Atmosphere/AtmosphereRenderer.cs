@@ -282,6 +282,9 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     }
 
     /// <inheritdoc />
+    public void RestartSequences() => _jitterPhase = 0;
+
+    /// <inheritdoc />
     public void Composite(in VolumetricFrameInputs inputs)
     {
         if (!_active)

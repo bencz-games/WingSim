@@ -240,6 +240,18 @@ para capturas de referência 4×4 com `--aa off`); ver `FrameRenderer`.
   FXAA ≈0,26 ms; render scale 1,5 ≈1,1 ms de reamostragem além da cena maior.
 - **Captura:** `--dump-frames dir --frames N` salva cada quadro com passo fixo de 1/60 s (mesmos instantes
   em qualquer configuração) para medir estabilidade temporal e comparar filtros.
+  - O primeiro quadro contado reinicia todas as sequências temporais (`FrameRenderer.RestartTemporalSequences`:
+    jitter do TAA, fases de jitter das nuvens e da névoa, dither, exposição, históricos). Os quadros desenhados
+    enquanto o terreno carrega dependem da carga da máquina; antes, cada execução começava com outra fase de
+    jitter e duas execuções idênticas diferiam em todas as bordas.
+  - **Resíduo entre execuções idênticas** (início `--benchmark clear`): ≈ 300 pixels > 8 níveis, todos no
+    horizonte (prédios da cidade e relevo distantes). O LOD do que é carregado em segundo plano depende do
+    caminho da carga: o orçamento de triângulos da cidade (`CityRenderer.UpdateBudget`) se ajusta quadro a
+    quadro e para em qualquer ponto da sua histerese. Esse estado é estável dentro de cada execução, então não
+    pisca. Pelo bloom e pelo fotômetro, vira ±1–2 níveis no resto da imagem.
+  - `--check-flicker ppm` (com `--dump-frames`) sai com código 7 se mais que `ppm` partes por milhão dos
+    pixels-quadro variam > 8 níveis entre quadros consecutivos. No início `--benchmark clear`: 470–940 ppm com
+    as chevrons da *blast pad* piscando; 50 ppm depois da correção (limite sugerido: 200).
 
 ## Clima: um estado para a física e o visual
 

@@ -488,6 +488,12 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     {
         _frameTimer.Restart();
         float dt = (float)FrameStep(gameTime);
+        // Capture runs: the first counted frame starts every temporal sequence afresh (see RestartTemporalSequences),
+        // so identical runs render identical frames however many frames the terrain took to stream in. (Every
+        // candidate restarts: the terrain can go back to streaming after this frame's tile requests, and then the
+        // next one is the first counted frame.)
+        if (_options.Capture && _frames == 0 && !TerrainSettling())
+            _frame.RestartTemporalSequences();
         bool menuVisible = _menus.Visible;
 
         if (_mode != Mode.Loading)
@@ -622,10 +628,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
         {
             if (_frames == 0)
             {
-                // The held frames metered a half-loaded scene: the counted frames start from a fresh exposure and
-                // TAA history.
-                _frame.SnapExposure();
-                _frame.InvalidateHistory();
+                // (The held frames metered a half-loaded scene: Draw restarted the exposure, the TAA history and the
+                // jitter sequences before this first counted frame.)
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Terrain settled after {_terrainWait.Elapsed.TotalSeconds:0.0} s: {globe.Meshes.ResidentCount} meshes, finest level {globe.FinestLevelDrawn}"));
                 _frameStats = new double[_options.ScreenshotFrames, 4];
@@ -687,7 +691,18 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 }
             }
             if (_stability is { } stability)
+            {
                 Console.WriteLine(stability.ToString());
+                if (_options.CheckFlicker is { } flickerLimit)
+                {
+                    double ppm = stability.FractionAbove(8) * 1e6;
+                    bool passed = ppm <= flickerLimit;
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Flicker check {(passed ? "PASSED" : "FAILED")}: {ppm:0} ppm of pixel-frames change by > 8 levels (limit {flickerLimit:0})"));
+                    if (!passed)
+                        System.Environment.ExitCode = 7;
+                }
+            }
             if (_ghosts is { } ghosts && _options.CheckGhosts is { } ghostLimit)
             {
                 bool passed = ghosts.Max <= ghostLimit;

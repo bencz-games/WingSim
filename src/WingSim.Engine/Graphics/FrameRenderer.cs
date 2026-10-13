@@ -107,6 +107,12 @@ public interface IVolumetricRenderer
     void InvalidateHistory()
     {
     }
+
+    /// <summary>
+    /// Forgets the history and restarts the per-frame sequences (jitter phases, frame counters) from zero: see
+    /// <see cref="FrameRenderer.RestartTemporalSequences"/>.
+    /// </summary>
+    void RestartSequences() => InvalidateHistory();
 }
 
 /// <summary>
@@ -229,6 +235,22 @@ public sealed class FrameRenderer : IDisposable
         _taa.Invalidate();
         Volumetrics?.InvalidateHistory();
         Atmosphere?.InvalidateHistory();
+    }
+
+    /// <summary>
+    /// <see cref="InvalidateHistory"/>, a fresh exposure, and every per-frame sequence (TAA jitter, cloud and fog
+    /// jitter phases, dither frame) restarted from zero, so the next frame renders as the first frame of a run
+    /// would. Capture runs call it once the terrain has streamed in: the frames rendered while it streams depend
+    /// on the machine's load, and with them the jitter phase each counted frame got, so two identical runs
+    /// differed on every edge and in the TAA's convergence.
+    /// </summary>
+    public void RestartTemporalSequences()
+    {
+        _history.Restart();
+        _taa.Invalidate();
+        _post.RestartSequences();
+        Volumetrics?.RestartSequences();
+        Atmosphere?.RestartSequences();
     }
 
     /// <summary>

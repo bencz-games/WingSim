@@ -215,6 +215,15 @@ public sealed class CommandLineOptions
     public int? CheckGhosts { get; private set; }
 
     /// <summary>
+    /// <c>--check-flicker maxPpm</c>: with <c>--dump-frames</c>, exits with code 7 if more than <c>maxPpm</c> parts
+    /// per million of the measured pixel-frames change by more than 8 levels between consecutive frames (the
+    /// <see cref="WingSim.Engine.Graphics.TemporalStability"/> report). On the static start view
+    /// (<c>--benchmark clear</c>) the blast-pad chevrons speckling with every jitter offset measured 470–940 ppm,
+    /// fixed 50.
+    /// </summary>
+    public double? CheckFlicker { get; private set; }
+
+    /// <summary>
     /// <c>--check-night-colour maxKelvin</c>: after the capture, the colour temperature of the lit pixels below the
     /// horizon (<see cref="WingSim.Engine.Graphics.NightColourCheck"/>); exits with code 6 above <c>maxKelvin</c>.
     /// </summary>
@@ -484,6 +493,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--check-night-colour": o.CheckNightColour = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-ghosts": o.CheckGhosts = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--check-flicker": o.CheckFlicker = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-exposure":
                     {
                         var r = Next().Split(':');
@@ -512,6 +522,8 @@ public sealed class CommandLineOptions
             o.NoHud = true;
             o.ScreenshotPath ??= $"benchmark-{benchmark}.png";
         }
+        if (o.CheckFlicker is not null && o.DumpFramesPath is null)
+            throw new ArgumentException("--check-flicker needs --dump-frames.");
         if (o.CheckGhosts is not null)
         {
             if (o.DumpFramesPath is null)

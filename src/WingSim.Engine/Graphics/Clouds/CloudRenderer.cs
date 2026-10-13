@@ -723,6 +723,14 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _nearHistoryValid = false;
     }
 
+    /// <inheritdoc />
+    public void RestartSequences()
+    {
+        InvalidateHistory();
+        _frame = 0;
+        _jitterPhase = 0;
+    }
+
     /// <summary>Weight of this frame's near medium in the accumulation (≈ 1 / frames averaged).</summary>
     private const float NearTemporalBlend = 0.15f;
 

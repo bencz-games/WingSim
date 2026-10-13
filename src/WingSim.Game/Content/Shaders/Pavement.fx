@@ -297,7 +297,11 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
 {
     float s = i.Coords.x * unity, t = i.Coords.y * unity;
     float2 plan = i.Coords.zw * unity;
-    float kind = i.Info.x, L = i.Info.y, hw = i.Info.z, param = i.Info.w;
+    // Integer parameters (kind, runway index, flags) rounded: constant per piece, but perspective-correct
+    // interpolation returns them a few ulps off on scattered pixels, and an exact comparison then failed there (the
+    // blast-pad chevrons masked off in a maze of holes that moved with every TAA jitter offset).
+    float kind = floor(i.Info.x + 0.5), L = i.Info.y, hw = i.Info.z, param = i.Info.w;
+    float runwayIndex = floor(i.Info2.x + 0.5), flags = floor(i.Info2.w + 0.5);
     float isShoulder = (kind == KindRunwayShoulder || kind == KindTaxiwayShoulder) ? 1.0 : 0.0;
 
     PavementSurface surf;
@@ -335,10 +339,10 @@ PavementSurface PavementLayer(PavementVSOut i, bool concrete, bool runway, float
     // marking function must stay finite for any kind's parameters (NaN × 0 is still NaN).
     float white = 0.0, yellow = 0.0;
     if (runway)
-        white = RunwayMarkings(s, t, L, hw, i.Info2.x, fw);
+        white = RunwayMarkings(s, t, L, hw, runwayIndex, fw);
     else
         yellow = BlastPadMarkings(s, t, L, hw, fw) * (kind == KindBlastPad ? 1.0 : 0.0)
-               + TaxiwayMarkings(s, t, L, hw, param, i.Info2.w, fw) * (kind == KindTaxiway ? 1.0 : 0.0)
+               + TaxiwayMarkings(s, t, L, hw, param, flags, fw) * (kind == KindTaxiway ? 1.0 : 0.0)
                + ApronMarkings(s, t, L, hw, param, fw) * (kind == KindApron ? 1.0 : 0.0);
 
     // Paint: retro-reflective (glass beads: smoother), worn in patches and in the wheel paths; the

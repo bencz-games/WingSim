@@ -118,6 +118,13 @@ public sealed class TemporalFrameHistory
     /// <summary>Forgets the previous frame: the next one reprojects nothing.</summary>
     public void Invalidate() => Valid = false;
 
+    /// <summary><see cref="Invalidate"/>, and the jitter sequence restarts from its first offset.</summary>
+    public void Restart()
+    {
+        Valid = false;
+        Frame = 0;
+    }
+
     /// <summary>Records the frame just rendered as "previous" for the next one.</summary>
     public void Commit(Matrix4x4 unjitteredViewProjection, Vec3d camera, float preExposure)
     {
