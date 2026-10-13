@@ -261,7 +261,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Precipitation.fx;Shaders/Precipitation.fx
+/build:../../WingSim.Shaders/Passes/Precipitation.fx;Shaders/Precipitation.fx
 
 #begin Shaders/Sky.fx
 /importer:EffectImporter
@@ -279,7 +279,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Trails.fx;Shaders/Trails.fx
+/build:../../WingSim.Shaders/Passes/Trails.fx;Shaders/Trails.fx
 
 #begin Shaders/Ui.fx
 /importer:EffectImporter
