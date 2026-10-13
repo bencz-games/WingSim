@@ -491,6 +491,10 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
         float d2 = dot(toLight, toLight);
         float3 l = toLight * rsqrt(max(d2, 1e-6));
         float c = -dot(l, axis.xyz);
+        // Outside the cutoff cone the lobe is zero (the cutoff fade below): skip the rest. Exact, and most pixels
+        // lie outside most beams (pavement by day: −0.12 ms of 2.3 on a GTX 1050 Ti).
+        [branch] if (c <= colour.w)
+            continue;
         float shape = lobe.x * exp(axis.w * (c - 1.0)) + lobe.z * exp(lobe.y * (c - 1.0));
         shape *= saturate((c - colour.w) * lobe.w);
         // Surfaces facing away from the lamp (geometric normal) receive nothing: no light through skins.
@@ -524,6 +528,8 @@ struct SurfaceLighting
     float  Occlusion;         // material ambient occlusion (1 = none)
     float  ScreenSpace;       // 1: apply GTAO (opaque pass), 0: not available (transparents)
     float  LocalLights;       // local lights to evaluate (LocalLightCount; fewer where a renderer knows they cannot reach)
+    float  LocalShadowMaps;   // 1: read the local shadow maps (LOCAL_LIGHT_SHADOWS); a literal 0 compiles them out, for
+                              // variants drawn only in frames without a map (Pavement.fx: by day the code cost 0.17 ms)
 };
 
 SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, float viewDepth)
@@ -535,6 +541,7 @@ SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, flo
     s.Occlusion = 1.0;
     s.ScreenSpace = 1.0;
     s.LocalLights = LocalLightCount;
+    s.LocalShadowMaps = 1.0;
     return s;
 }
 
@@ -573,7 +580,9 @@ void ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughness, float
     AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, diffuse, specular);
     AddDirectLight(MoonDirection, MoonColor * visibility, n, v, albedo, f0, metallic, a, diffuse, specular);
 #ifdef LOCAL_LIGHT_SHADOWS
-    float4 localShadow = LocalShadowVisibility(s.Position, s.GeometricNormal, s.LocalLights, uv * LightScreenSize);
+    float4 localShadow = 1.0;
+    if (s.LocalShadowMaps > 0.5)
+        localShadow = LocalShadowVisibility(s.Position, s.GeometricNormal, s.LocalLights, uv * LightScreenSize);
 #else
     float4 localShadow = 1.0;
 #endif
