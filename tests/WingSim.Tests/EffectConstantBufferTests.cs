@@ -54,7 +54,9 @@ public sealed class EffectConstantBufferTests
         Read7Bit(reader); // type id
         int length = reader.ReadInt32();
         long start = reader.BaseStream.Position;
-        reader.BaseStream.Position = start + 10; // MGFX header: signature, version, profile, effect key
+        reader.BaseStream.Position = start + 4; // MGFX header: signature, version, profile, effect key
+        int version = reader.ReadByte();
+        reader.BaseStream.Position = start + 10;
 
         var buffers = new List<(string Name, int Size, int[] Parameters, int[] Offsets)>();
         int bufferCount = reader.ReadInt32();
@@ -74,7 +76,7 @@ public sealed class EffectConstantBufferTests
         }
         int shaders = reader.ReadInt32();
         for (int s = 0; s < shaders; s++)
-            SkipShader(reader);
+            SkipShader(reader, version);
         var all = ReadParameters(reader);
         Assert.True(reader.BaseStream.Position <= start + length, "MGFX parse overran the effect");
 
@@ -130,9 +132,15 @@ public sealed class EffectConstantBufferTests
         return list;
     }
 
-    private static void SkipShader(BinaryReader r)
+    private static void SkipShader(BinaryReader r, int version)
     {
         r.ReadBoolean();
+        if (version > 10)
+        {
+            // MGFX 11 (MonoGame 3.8.5+) names the source file and entry point of each shader, for compile errors.
+            r.ReadString();
+            r.ReadString();
+        }
         int code = r.ReadInt32(); // (Position += Read…() would read Position before the length)
         r.BaseStream.Position += code;
         int samplers = r.ReadByte();

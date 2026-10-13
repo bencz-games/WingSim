@@ -207,7 +207,7 @@ Validado contra referências medidas (ColorChecker, CIE, IES), não por gosto; n
 
 ## Anti-aliasing
 
-MSAA não existe aqui: no MonoGame 3.8.4 DesktopGL um render target multisample é sempre RGBA8, e a cena
+MSAA não existe aqui: no MonoGame DesktopGL (3.8.4 a 3.8.6) um render target multisample é sempre RGBA8, e a cena
 é HDR (RGBA16F). `--aa taa|smaa|fxaa|off` escolhe o filtro (F3 alterna; padrão TAA) e
 `--render-scale 0.5–2` muda a resolução da cena (acima de 1 = supersampling; até 4 pela linha de comando,
 para capturas de referência 4×4 com `--aa off`); ver `FrameRenderer`.
