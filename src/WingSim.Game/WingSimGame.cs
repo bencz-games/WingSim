@@ -84,6 +84,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
     private double _fps, _frameMs;
     private readonly Stopwatch _updateTimer = new();
     private TemporalStability? _stability; // --dump-frames: frame-to-frame change of the output
+    private double _shakeTime;              // --orbit-shake: its clock (sim time) and the offset applied last frame
+    private Vector2 _shakeOffset;
     private GhostTrailCheck? _ghosts;      // --check-ghosts: TAA trails over the sky
     private double _terrainPixelsPerCell = 6; // GraphicsPresets.TerrainPixelsPerCell of the current preset
     private CityDetail _cityDetail = CityDetail.High; // the preset's city detail, or --city
@@ -339,6 +341,17 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game, IFrameSc
                 cockpit.Buffet = CockpitBuffet();
             if (_options.OrbitRate is { } orbitRate && camera is AircraftOrbitCamera orbiting)
                 orbiting.Orbit.Yaw += MathHelper.ToRadians(orbitRate) * (float)dt;
+            if (_options.OrbitShake is { } shake && camera is AircraftOrbitCamera shaken)
+            {
+                _shakeTime += dt;
+                double amplitude = MathHelper.ToRadians(shake) / 1.6;
+                var offset = new Vector2(
+                    (float)(amplitude * (Math.Sin(2 * Math.PI * 7.3 * _shakeTime) + 0.6 * Math.Sin(2 * Math.PI * 11.9 * _shakeTime + 1.0))),
+                    (float)(amplitude * (Math.Sin(2 * Math.PI * 6.1 * _shakeTime + 2.0) + 0.6 * Math.Sin(2 * Math.PI * 12.7 * _shakeTime))));
+                shaken.Orbit.Yaw += offset.X - _shakeOffset.X;
+                shaken.Orbit.Pitch += offset.Y - _shakeOffset.Y;
+                _shakeOffset = offset;
+            }
             camera.Update(_pose, dt);
             if (_mode == Mode.Setup)
                 FrameMenuCamera();
