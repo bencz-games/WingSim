@@ -2,76 +2,180 @@
 
 Where every responsibility lives. **Read this before searching the code; update it in the same commit as any change
 that adds, moves or removes a responsibility, project, public type or data file** (hard rule, see `CLAUDE.md`).
+Each project has a `README.md` with its main types (`src/*/README.md`, `tests/WingSim.Tests/README.md`).
+The organisation review and the proposed moves are in `docs/research/09-architecture-review.md`; physics gaps against
+JSBSim in `docs/research/10-jsbsim-parity.md`.
 
 ## Projects
 
 | Project | Lines | Responsibility |
 |---|---|---|
-| `src/WingSim.Core` | ~1 k | Doubles-precision maths (`Vec3d`, `Quatd`, `Mat3d`), WGS-84 and EGM2008 geodesy, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. |
-| `src/WingSim.Physics` | ~0.2 k | The rigid-body core only: `RigidBodyState` (ECEF position/velocity, attitude quaternion, body rates), `MassProperties`, `RigidBodyIntegrator` (RK4 in rotating ECEF: gravity, Coriolis, centrifugal) and the ground-contact contract `IGroundProvider`. It knows nothing about aircraft. |
-| `src/WingSim.Environment` | ~9 k | The air the aircraft flies in: US-1976 atmosphere, humidity and visibility, the weather state (`WeatherScenario` → `WeatherSnapshot`), wind profile and shear, Dryden/von Kármán and cloud turbulence, gusts, microbursts, METAR parsing, sun/moon, ocean waves, and **`AircraftWindCoupling`** (the wind, gust and turbulence velocity seen by an aircraft). |
-| `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, satellite imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and `GlobalWorld` (the `IGroundProvider` the physics queries). |
-| `src/WingSim.Sdk` | ~0.2 k | Public API for aircraft packages: the variable bus (`VariableBus`) and `AircraftScript`. |
+| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`), WGS-84 with J2 gravity, local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
+| `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
+| `src/WingSim.Environment` | ~8.9 k | The air: US-1976 atmosphere with humidity and soundings, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
+| `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
+| `src/WingSim.Sdk` | ~0.2 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`) and `AircraftScript`/`IAircraftContext`/`VarRef`. |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
-| `src/WingSim.Aircraft` | ~11 k | **The flight dynamics model (FDM)**: package loading, the component registry, aerodynamics, propulsion, landing gear, structure, mass, trim and performance. This is where the flight physics is. |
-| `src/WingSim.Simulation` | ~1 k | Orchestration: the 240 Hz fixed-step clock, `AircraftEntity` (one simulated aircraft: flight model + rigid body + ground), weather director and the real-weather source. |
-| `src/WingSim.Engine` | ~26 k | MonoGame: the frame renderer and every render pass, glTF models and skinning, cameras, input and bindings, settings and presets, the UI toolkit. |
-| `src/WingSim.Game` | ~9 k | The executable: game loop, menus, capture/automation options, MGCB content (shaders, fonts, textures). |
-| `tests/WingSim.Tests` | | xUnit: unit tests, flight validation against published data, render/capture checks. |
-| `tools/worldgen` | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map). |
-| `tools/blender` | | Reproducible aircraft model pipeline. |
+| `src/WingSim.Aircraft` | ~11.3 k | **The flight dynamics model (FDM)**, despite the name: executive (`AircraftFlightModel`), component registry, aerodynamics, propulsion and fuel system, landing gear and contact, mass, flexible structure, trim, take-off performance. Also (misplaced, doc 09 §3.1) the package format (`Packages/`) and exterior-light photometry (`Lighting/`). |
+| `src/WingSim.Simulation` | ~1.2 k | `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), weather director, real-weather source. |
+| `src/WingSim.Engine` | ~25.6 k | MonoGame: the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
+| `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, **the simulation loop**, the render scene), menus, capture/automation options, MGCB content (shaders, fonts, textures). |
+| `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
+| `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
+| `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
 
-Dependencies point one way: Core ← Physics ← Environment/World ← Sdk ← Aircraft ← Simulation ← Engine ← Game.
+Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):
+
+```
+Core ← Physics ← World
+Core ← Environment
+Core ← Sdk ← Scripting
+Core, Physics, Environment, Sdk ← Aircraft
+Core, Physics, Environment, World, Aircraft, Sdk, Scripting ← Simulation
+Core, Physics, Environment, World, Aircraft, Simulation, Sdk ← Engine (+ MonoGame) ← Game
+```
+
+Rules: nothing below Engine references MonoGame; Physics knows no aircraft; Aircraft does not reference World (the
+ground arrives through `Physics.IGroundProvider`); Engine uses only `Aircraft.Packages` and `Aircraft.Lighting`.
 
 ## Where is…
 
 ### Flight physics (one 240 Hz step)
 
-1. `Simulation/FixedStepClock` advances fixed 1/240 s steps; `Simulation/AircraftEntity.Step(dt)` runs one.
-2. `Aircraft/FlightModel/AircraftFlightModel.BeginStep` samples the environment: atmosphere at the aircraft,
-   `Environment/Weather/AircraftWindCoupling` (mean wind + shear + gusts + turbulence → wind in NED and the gust
-   rates in body axes).
-3. Every component adds forces and moments in body axes (`FlightComponent` subclasses, built from the package's
-   `flight_model.json` through `ComponentRegistry`):
-   - aerodynamics: `Aircraft/Aerodynamics/AeroSurfaceComponent` (lifting surfaces split into strips: local
-     velocity incl. rotation and wind, airfoil polars from `AirfoilModel`, stall with Goman–Khrabrov lag, flaps,
-     slats, spoilers, ground effect, Mach), `AeroBodyComponent` (fuselage, nacelles);
+The step order is `Simulation/AircraftEntity.Step` (`AircraftEntity.cs:49-58`):
+
+0. **Clock** (in the game today): `Game/WingSimGame.Update` → `FixedStepClock.Accumulate` → `AircraftEntity.Step(1/240)`
+   N times; frozen while paused, loading or after `damage.crashed` (`WingSimGame.cs:319-323`).
+1. **Systems (package scripts)** run first: `AircraftInstance.Simulate` → `ScriptHost` → `OnSimulate` of
+   `data/aircraft/<id>/scripts/*.cs` (flight controls and surface rate limits, gear sequencing, autobrake, warnings).
+   They see the outputs of the previous step.
+2. `Aircraft/FlightModel/AircraftFlightModel.BeginStep` (`:212-230`): `MassModel.SyncFromBus`; ground below the CG
+   (`IGroundProvider.Query`); NED frame; **atmosphere and wind** (`SampleWeather`, `:171-187` →
+   `Environment/Weather/AircraftWindCoupling.Update`: mean wind + features + Dryden linear/rotational turbulence +
+   F-factor, held constant over the step); CG, mass, inverse inertia, TAS into `StepContext`; every component's
+   `PreStep`: engine spool/EEC/EGT/**thrust**, gear strut/tyre/brake forces (**computed once and held over the RK
+   stages**), control-surface device lags, downwash lag, stall separation state.
+3. `Physics/RigidBody/RigidBodyIntegrator.Step` (RK4) calls `AircraftFlightModel.ComputeLoads` 4 times
+   (`:232-244`): **the wind is removed from the CG velocity here** (`:234-235`) and the rotational gust from the body
+   rates (`:237`); every `FlightComponent.AddLoads` adds body-axis force/moment about the CG:
+   - aerodynamics: `Aircraft/Aerodynamics/AeroSurfaceComponent` (strips: local velocity incl. rotation, wind,
+     downwash, body sidewash, slipstream; `AirfoilModel` polars; flaps/slats/spoilers; ground effect; Mach;
+     Goman–Khrabrov stall), `AeroBodyComponent` (fuselage, nacelles);
    - propulsion: `Aircraft/Propulsion/TurbofanComponent`, `TurboshaftComponent`, `PistonComponent`,
-     `PropellerComponent` (+ `PropellerSlipstream`) — each engine applies its thrust at its own position and line, so
-     asymmetric thrust produces yaw and roll by itself;
-   - ground: `Aircraft/Gear/LandingGearComponent` (oleo strut with metering pin, `TyreModel`, `BrakeModel` with
-     anti-skid, `SurfaceFriction` by runway condition), `ContactPointsComponent` (airframe scrape points);
-   - structure: `Aircraft/Structures/StructureBeamComponent` (flexible wing, modal beam).
-4. `Aircraft/FlightModel/MassModel` gives mass, CG and inertia (fuel burn moves them).
-5. `Physics/RigidBody/RigidBodyIntegrator` integrates the sum in rotating ECEF (RK4).
-6. `AircraftFlightModel.EndStep` publishes outputs on the variable bus; package scripts
-   (`data/aircraft/<id>/scripts/*.cs`, e.g. `FlightControls.cs` for the 737 column feel) run against the bus.
+     `PropellerComponent` (+ `ActuatorDiscWake` slipstream) — each applies its thrust at its own position along its
+     own line, so asymmetric thrust yaws (and, through the aerodynamics, rolls) the aircraft by itself;
+   - ground: `Aircraft/Gear/LandingGearComponent` (oleo with metering pin, `TyreModel`, `BrakeModel` + `AntiSkid`,
+     `SurfaceFriction` by RWYCC), `ContactPointsComponent` (airframe scrape/crash points, touchdown report);
+   - structure: `Aircraft/Structures/StructureBeamComponent` (flexible wing driven by the strip loads).
+   The EOM (`RigidBodyIntegrator.Evaluate`, `:55-75`): J2 gravity, Coriolis, centrifugal, `I ω̇ = M − ω × (Iω + h)`
+   with `h` = spinning fans/propellers (`IForceModel.InternalAngularMomentumBody`).
+4. `AircraftFlightModel.EndStep` (`:258-270`): fuel burn through `MassModel` feeds, component `PostStep` (bus
+   outputs), `Mass.Publish`, **air data** (`PublishAirData`, `:272-315`).
 
-Related: `Aircraft/FlightModel/TrimSolver` (trims the aircraft for starts and tests),
-`Aircraft/Performance/` (take-off performance calculator, `performance.json`).
+Related: `Aircraft/FlightModel/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftEntity.PlaceInAir`
+(trim + inversion of the package control law so the cockpit controls hold it), `AircraftEntity.PlaceOnGround`
+(slope-aware placement, quasi-static settle), `Aircraft/Performance/` (take-off calculator, `performance.json`),
+`tests/WingSim.Tests/AeroProbe.cs` (numerical wind tunnel for stability derivatives; test-only today).
 
-### Weather and wind
+### Flight conditions (air data)
 
-`Environment/Weather/WeatherScenario` (what the user or METAR asked for) → `WeatherScenarioMapper` →
-`WeatherSnapshot` (one physical state: atmosphere column, wind layers, turbulence, clouds, precipitation, runway) →
-used by both the physics (`AircraftWindCoupling`) and the renderer. `Simulation/Weather/WeatherDirector` blends
-transitions; `Simulation/Weather/AviationWeatherSource` fetches real METAR/TAF.
+Published after each step by `AircraftFlightModel.PublishAirData`: `airdata.*` (TAS, CAS as `ias_kt`, Mach, α, β,
+indicated and true altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed,
+load factor, p/q/r), `position.*`, `weather.*` (wind at the aircraft, F-factor, runway condition). Inside the step,
+components compute their own Mach/q̄ from `StepContext.TrueAirspeed` and `LoadContext.AirVelocityBody`. There is no
+single air-data object yet (doc 09 step B1).
+
+### Wind, weather and turbulence
+
+`Environment/Weather/WeatherScenario` (menu, preset, METAR) → `WeatherScenarioMapper` → `WeatherSnapshot` (atmosphere
+column, wind profile + `WindFeature`s such as gusts and microbursts, turbulence settings, clouds, medium, runway
+condition) → `WeatherSystem.Snapshot`, read by the physics at step boundaries and by the renderer every frame.
+`Simulation/Weather/WeatherDirector` runs transitions; `Simulation/Weather/AviationWeatherSource` fetches METAR/TAF.
+The aircraft's wind: `AircraftWindCoupling` (per aircraft, at the CG) → `AircraftFlightModel.ComputeLoads`.
+
+### Engines, throttles and asymmetric thrust
+
+Each engine component reads its own levers from the bus (`throttleVar`, `reverserVar`, `fuelControlVar`,
+`startSwitchVar` in `flight_model.json`; 737: `controls.throttle.1/2`, `controls.engine.N.*`) and publishes
+`engines.N.*` (N1, N2, EGT, thrust, fuel flow, state, limits). The input layer (`Engine/Input/FlightInput.cs:177-197`)
+currently writes **the same value to every thrust lever and reverser**; per-engine input is a gap (doc 10 §2.1).
+
+### Flight controls and systems
+
+Package scripts, not engine code: `data/aircraft/<id>/scripts/FlightControls.cs` (column feel, surface travel and rate
+limits, roll spoilers, speedbrake and auto-speedbrake, stabiliser trim, rudder limiter, yaw damper, flaps/slats),
+`LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. Fuel system:
+`Aircraft/FlightModel/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
+electrical, bleed or autopilot system yet (doc 10 §3.11-3.12).
+
+### Variable bus (who writes what)
+
+`Sdk/Variables/VariableBus`. Families and producers: `controls.*` (package `variables.json`, written by
+`Engine/Input/FlightInput` and menus), `surfaces.*`, `warnings.*`, `gear.position` (package scripts), `airdata.*`,
+`attitude.*`, `motion.*`, `position.*`, `weather.*` (`AircraftFlightModel`), `engines.N.*` (engine components; feed
+and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
+(`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
+`damage.*` (gear, contact points, beam), `runway.*` (gear inputs written by `Game/AirportSession`; thresholds for the
+touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
+
+### Packages: loading and runtime
+
+`Aircraft/Packages/AircraftPackage.Load` (manifest and documents) → `Simulation/AircraftEntity.Create` →
+`AircraftFlightModel.Load` (`flight_model.json` through `ComponentRegistry`) → `AircraftInstance.Create` (package
+variables → bus, components `Bind`, scripts compiled and `OnLoad`, animation/light variables validated, bus `Freeze`,
+`OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
+(`animations.json`), `Engine/Graphics/Lights/ExteriorLights` (`lights.json`), `Engine/Cameras` (package cameras and
+dimensions). Format: `docs/AIRCRAFT_PACKAGES.md`.
+
+### Input
+
+`Engine/Input/Bindings` (`InputAction`, `InputBinding`, `AxisBinding`, `FlightAxis`, `InputBindings`, `InputFrame`:
+user-editable in Settings → Controls) → `Engine/Input/FlightInput.Update` once per frame → `controls.*` on the bus →
+scripts at the next step. `Engine/Input/CockpitLayout` adapts to the package (levers, detents, trim).
+
+### Ground contact
+
+`Physics/Contact/IGroundProvider.Query(pointEcef)` → `GroundSample` (height above ground, elevation, normal, surface
+type). Implementations: `World/GlobalWorld` (terrain tiles + airport surfaces + water/land class), `World/AirportWorld`,
+`World/FlatAirportWorld` (tests). Runway contamination reaches the tyres through the bus (`weather.runway_*` from the
+snapshot, `runway.*` from `Game/AirportSession`), merged in `LandingGearComponent` (doc 09 §3.1.5).
+
+### Damage and crash
+
+Latched flags on the bus: `damage.<point>` / `damage.crashed` / `damage.hard_landing` (`ContactPointsComponent`),
+`damage.<strut>` / `.tyre` (`LandingGearComponent`), `damage.overstress` (`StructureBeamComponent`).
+`FlightComponent.Repair` clears them on placement. The game freezes the clock on `damage.crashed`.
+
+### The game session and loop
+
+`Game/WingSimGame` (partials): `Update` (input, menus, background loads, simulation stepping, pose, cameras),
+`Draw` (`FrameRenderer.Render` with `WingSimGame` as `IFrameScene`), `.Session` (setup preview, world build with
+`GameWorld`, aircraft load/placement, take-off plan, weather/time transitions), `.Shell` (`ISimulatorShell` for
+`Game/Menus`), `.Weather`, `.Companions`, `.Capture`, `.Skyglow`. Background GPU uploads: `Game/MainThreadWork`.
 
 ### Rendering (one frame)
 
 `Engine/Graphics/FrameRenderer.Render`: lighting setup (shadow cascades, IBL, GTAO) → sky → stars → opaque scene
 (pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`) → motion
 vectors → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
-transparents, light sprites (`Graphics/Lights`) → post (`Graphics/Post`: TAA, bloom, exposure, tonemap). Shaders live in
+transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale → post (`Graphics/Post`:
+bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
 `src/WingSim.Game/Content/Shaders` (ps_3_0 limits: 224 constants; see `docs/ARCHITECTURE.md`).
+
+### Automation, capture and checks
+
+`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--ui-screenshot`, `--dump-frames`,
+`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`…), `Game/FlightTrace`,
+`Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`.
+
+### Tests
+
+`tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
+`PropulsionRig`, `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
+rendering maths.
 
 ### World data on disk
 
 Curated, versioned: `data/aircraft`, `data/airports`, `data/weather`, `data/world/landmarks.json`.
 Generated, git-ignored: `data/world/{tiles,imagery,surface,city,sources,airports,osm}` and `data/cache`, located by
 `Core/IO/DataPaths`.
-
-## To be expanded
-
-This first version maps projects and the main flows. Each project gets a `README.md` with its main types; every
-workstream extends this file as it touches an area.

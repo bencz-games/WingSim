@@ -1,0 +1,64 @@
+# WingSim.World
+
+The ground: global terrain tiles and their streaming, satellite imagery and land-cover layers, airports (database,
+layouts, pavement geometry, lights, furniture), city buildings, and the `IGroundProvider` implementations the physics
+queries. **Physics = render**: the wheels roll on the same tiles, flattening and triangles the renderer draws.
+No MonoGame here: GPU upload of these data is in `WingSim.Engine/Graphics/{Terrain,Airport,City}`.
+
+## Main types
+
+**Ground providers (what the physics asks)**
+
+| Type | File | Role |
+|---|---|---|
+| `GlobalWorld` | `GlobalWorld.cs` | The planet: airport surfaces where they exist, otherwise streamed terrain; water and land class decide `SurfaceType`. Always answers (finest resident tile, else the ellipsoid). |
+| `FlatAirportWorld`, `Runway` | `FlatAirportWorld.cs` | Flat plane with runways (optional gradient): the test world of `SimHarness`. |
+| `AirportWorld` | `AirportWorld.cs` | Streamed airports on a smooth base terrain (pre-DEM provider, still used without terrain tiles). |
+
+**Terrain** (`Terrain/`)
+
+| Type | Role |
+|---|---|
+| `TileId`, `TerrainGrid` | Tile addressing (levels, lat/lon bounds). |
+| `TerrainTile`, `TerrainTileCodec`, `TerrainTileStore`, `TerrainTileCache` | Height tiles on disk (`data/world/tiles`), decoding, lock-free in-memory cache with background loading. |
+| `IGeoid` (`Egm2008Geoid`, `ZeroGeoid`) | Geoid undulation: MSL ↔ ellipsoid heights. |
+| `ITerrainFlattening`, `IAirportSurfaces` | Contracts by which airports flatten terrain and supply pavement surfaces. |
+| `Sources/*` (`CopernicusDem`, `EtopoGrid`, `GeoRaster`, `TiffFile`, `HttpRangeReader`, `TerrainTileBuilder`, `SummitCorrections`) | Building tiles from Copernicus/ETOPO GeoTIFFs (used by `tools/worldgen` and on demand). |
+| `Layers/*` (`SurfaceTile`, `SurfaceTileCache`, `TerrainLayers`, `LandClass`, `NightLightField`, `ImageryAlbedoReader`) | Imagery albedo, land cover, water, night lights per tile (workstream W2). |
+| `Layers/Sources/*` (`Sentinel2Mosaic`, `Sentinel2Catalog`, `WorldCoverDataset`, `OsmWaterPolygons`, `RoadNetwork`, `SurfaceTileBuilder`) | Offline sources of the layers. |
+
+**Airports** (`Airports/`)
+
+| Type | Role |
+|---|---|
+| `IAirportCatalog`, `AirportInfo`, `SyntheticAirportCatalog` | What the menus list; `Database/AirportCatalog` is the OurAirports implementation. |
+| `Database/AirportDatabase`, `AirportDatabaseBuilder`, `AirportDataStore`, `CsvReader` | OurAirports CSV → compact database. |
+| `Osm/OsmAirportExtractor`, `OsmData`, `OverpassClient` | OSM aeroway features (runways, taxiways, aprons, stands). |
+| `Packages/AirportPackage`, `AirportPackageLibrary` | Curated airport packages (`data/airports`) overriding data. |
+| `AirportLayout`, `RunwayLayout`, `AirportLayoutFactory`, `AirportElevationModel` | One airport's runways/taxiways/aprons and profiles. |
+| `PavementGeometry`, `PavementElement`, `RunwayMarkings`, `SurfaceRoughness` | Pavement polygons, fillets, markings by ICAO Annex 14, runway roughness. |
+| `AirportLightingGenerator`, `AirportLight`, `Papi`, `ApronFloodlighting`, `AirportLightingControl` | Aeronautical ground lights (edge, centreline, ALS, PAPI) and apron floodlights. |
+| `AirportFurniture` (`SignArray`, `LocalizerArray`, `GlideSlopeMast`, …) | Signs, ILS antennas, ALS structures, fences. |
+| `LoadedAirport`, `AirportSet`, `AirportStreamer`, `AirportWorldFactory` | Airports in memory around the viewer, swapped atomically; surface queries and flattening. |
+| `RunwayLineUp`, `PlanPoint`, `GroundCurvature` | Line-up positions and planar helpers. |
+
+**City** (`City/`)
+
+| Type | Role |
+|---|---|
+| `CityTileStore`, `CityTileCodec`, `CityTileCache` | Baked building tiles (`data/world/city`), shared by renderer and physics obstacles. |
+| `CityBaker`, `CityInfill`, `BuildingHeights`, `BuildingTags`, `StoreyStatistics`, `FootprintGeometry` | OSM buildings → baked tiles with estimated heights. |
+| `Osm/OsmPbfReader`, `Osm/CityExtractor` | OSM PBF reading and feature extraction. |
+| `CityObstacles`, `CityAirportExclusion`, `CityAirportCheck`, `LandmarkModels` | Obstacles for physics, airport keep-out, landmark replacements. |
+
+## Dependencies
+
+`WingSim.Core`, `WingSim.Physics` (for `IGroundProvider`, `GroundSample`, `SurfaceType`), StbImageSharp. Network
+access (Overpass, HTTP range reads, Sentinel-2 catalogue, OurAirports) lives here and in `tools/worldgen`.
+
+## Where to start reading
+
+`GlobalWorld.cs` (the ground query), then `Terrain/TerrainTileCache.cs` and `Airports/AirportStreamer.cs`. Data
+strategy: `docs/WORLD_DATA.md`. Tests: `TerrainTests`, `WorldLayerTests`, `AirportDataTests`, `AirportLayoutTests`,
+`AirportFurnitureTests`, `AirportPackageTests`, `AirportCatalogTests`, `AirportScaleTests`, `CityTests`,
+`CityAirportTests`, `RunwayLineUpTests`.

@@ -1,0 +1,31 @@
+# WingSim.Core
+
+Double-precision maths, geodesy and units shared by every other project. **No dependencies** (no MonoGame, no other
+WingSim project). Anything here must be deterministic and allocation-free in its per-call paths.
+
+## Main types
+
+| Type | File | Role |
+|---|---|---|
+| `Vec3d`, `Quatd`, `Mat3d` | `Mathematics/` | 3-vector, quaternion (`qAToB.Rotate(vA) == vB`, `qAToC = qBToC * qAToB`), 3×3 matrix (inertia, point-mass inertia). |
+| `MathUtil` | `Mathematics/MathUtil.cs` | `Lerp`, `Clamp01`, `SmoothStep`, angle wrapping, `MoveTowards` (rate limit), `FirstOrderLag`, degree/radian constants. |
+| `LookupTable1D` | `Mathematics/LookupTable1D.cs` | Piecewise-linear table (the only table type today; 2D/3D tables are a gap, see `docs/research/10`). |
+| `Fft` | `Mathematics/Fft.cs` | Radix-2 FFT (ocean spectrum). |
+| `Wgs84`, `GeodeticPosition` | `Geodesy/Wgs84.cs` | WGS-84 ellipsoid, ECEF ↔ geodetic, NED ↔ ECEF rotations, J2 gravitation, Earth rotation. |
+| `LocalTangentFrame` | `Geodesy/LocalTangentFrame.cs` | ENU tangent plane anchored at a point (local layouts, ground slope probes, render anchor). |
+| `TransverseMercator` | `Geodesy/TransverseMercator.cs` | UTM projection (Sentinel-2 imagery tiles, `World/Terrain/Layers/Sources/Sentinel2Mosaic`). |
+| `WorldMagneticModel`, `GeomagneticField` | `Geodesy/WorldMagneticModel.cs` | WMM2025 (embedded `WMM2025.COF`): magnetic variation for headings. |
+| `Units` | `Units/Units.cs` | SI ↔ aviation conversions (ft, kt, nm, ft/min, lb, hp, inHg, hPa, US gal, °C offset, rpm) and standard gravity. The only place unit factors live. |
+| `DataPaths` | `IO/DataPaths.cs` | Locates `data/` (versioned) and the generated, git-ignored scenery/cache folders. |
+
+The EGM2008 geoid is **not** here: it is `WingSim.World/Terrain/IGeoid.cs` (`Egm2008Geoid`).
+
+## Dependencies
+
+None. Referenced by every project, and by package scripts (the Roslyn compiler adds `WingSim.Core` and `WingSim.Sdk`
+as references, `WingSim.Scripting/ScriptCompiler.cs`).
+
+## Where to start reading
+
+`Mathematics/Vec3d.cs` and `Mathematics/Quatd.cs` (conventions), then `Geodesy/Wgs84.cs` (frames and gravity used by
+the integrator). Tests: `GeodesyTests`, `WorldMagneticModelTests`, `DataPathsTests`.
