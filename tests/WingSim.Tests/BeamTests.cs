@@ -352,32 +352,41 @@ public sealed class BeamTests
     [Fact]
     public void B737StepIsDeterministicAndAllocationFree()
     {
-        static double[] Run(out long allocated)
+        static void Step(StructureBeamComponent beam, VariableBus bus, BeamEnvironment env, int i)
+        {
+            double t = i * Dt;
+            bus["motion.load_factor"] = 1 + 0.3 * Math.Sin(2 * Math.PI * 1.1 * t);
+            bus["aero.wing.L.lift_n"] = 343e3 * (1 + 0.3 * Math.Sin(2 * Math.PI * 1.1 * t));
+            bus["aero.wing.R.lift_n"] = 343e3 * (1 + 0.2 * Math.Sin(2 * Math.PI * 0.7 * t));
+            bus["fuel.left.kg"] = 3000 - 0.5 * (i % 2000); // crosses the rebuild threshold several times per 2000 steps
+            bus["fuel.right.kg"] = 3000 - 0.5 * (i % 2000);
+            var omega = new Vec3d(0.2 * Math.Sin(3 * t), 0.05 * Math.Cos(2 * t), 0);
+            beam.Advance(env with { AngularVelocityBody = omega });
+        }
+
+        static double[] Run()
         {
             var (beam, bus) = Create737(3000);
             var env = new BeamEnvironment(Dt, 1.0, 120, 70000, new Vec3d(-18.5, 0, 0.6), Vec3d.Zero);
-            beam.Advance(env); // warm-up (JIT)
-            long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 2000; i++)
-            {
-                double t = i * Dt;
-                bus["motion.load_factor"] = 1 + 0.3 * Math.Sin(2 * Math.PI * 1.1 * t);
-                bus["aero.wing.L.lift_n"] = 343e3 * (1 + 0.3 * Math.Sin(2 * Math.PI * 1.1 * t));
-                bus["aero.wing.R.lift_n"] = 343e3 * (1 + 0.2 * Math.Sin(2 * Math.PI * 0.7 * t));
-                bus["fuel.left.kg"] = 3000 - 0.5 * i; // crosses the rebuild threshold several times
-                bus["fuel.right.kg"] = 3000 - 0.5 * i;
-                var omega = new Vec3d(0.2 * Math.Sin(3 * t), 0.05 * Math.Cos(2 * t), 0);
-                beam.Advance(env with { AngularVelocityBody = omega });
-            }
-            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Step(beam, bus, env, i);
             return bus.Values.ToArray();
         }
 
-        var a = Run(out _);
-        var b = Run(out long allocated);
-        Assert.Equal(a, b); // bit-identical
-        // Steady state: the first run may allocate on this thread through tiered JIT / OSR recompilation (seen
-        // under the full parallel suite); a genuine per-step allocation shows up in the second run too.
+        Assert.Equal(Run(), Run()); // bit-identical
+
+        // Allocation: one beam, warmed up, then the same 2000-step loop (fuel rebuilds included) measured in steady
+        // state. Tiered JIT / on-stack replacement can allocate on this thread in an early repetition under the full
+        // parallel suite; a genuine per-step allocation shows up in every repetition (AllocationAssert.SteadyState).
+        var (b2, bus2) = Create737(3000);
+        var env2 = new BeamEnvironment(Dt, 1.0, 120, 70000, new Vec3d(-18.5, 0, 0.6), Vec3d.Zero);
+        for (int i = 0; i < 2000; i++)
+            Step(b2, bus2, env2, i);
+        long allocated = AllocationAssert.SteadyState(() =>
+        {
+            for (int i = 0; i < 2000; i++)
+                Step(b2, bus2, env2, i);
+        });
         Assert.Equal(0, allocated);
     }
 
