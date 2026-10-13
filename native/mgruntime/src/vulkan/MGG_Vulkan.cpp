@@ -309,6 +309,11 @@ struct MGG_GraphicsDevice
 	VkRect2D scissor = { 0 };
 	bool scissorDirty = false;
 
+	// WingSim: set when the application chose the viewport / scissor rectangle after the last SetRenderTargets. The
+	// render pass begins lazily at the next draw, and its full-target defaults must not replace what was chosen.
+	bool viewportSet = false;
+	bool scissorSet = false;
+
 #if defined(MG_SDL2)
 	SDL_Window* window = nullptr;
 #else
@@ -2933,6 +2938,7 @@ void MGG_GraphicsDevice_SetViewport(MGG_GraphicsDevice* device, mgint x, mgint y
 	viewport.height = height;
 	viewport.minDepth = minDepth;
 	viewport.maxDepth = maxDepth;
+	device->viewportSet = true;
 
 	auto& frame = device->frames[device->frameIndex];
 	assert(frame.is_recording);
@@ -2950,6 +2956,7 @@ void MGG_GraphicsDevice_SetScissorRectangle(MGG_GraphicsDevice* device, mgint x,
 	scissor.extent.width = width;
 	scissor.extent.height = height;
 	device->scissorDirty = true;
+	device->scissorSet = true;
 }
 
 void MGG_GraphicsDevice_SetRenderTargets(MGG_GraphicsDevice* device, MGG_Texture** targets, mgint* arraySlices, mgint count)
@@ -2992,6 +2999,8 @@ void MGG_GraphicsDevice_SetRenderTargets(MGG_GraphicsDevice* device, MGG_Texture
 
 	device->pipelineStateDirty = true;
 	device->renderTargetDirty = true;
+	device->viewportSet = false;
+	device->scissorSet = false;
 }
 
 void MGG_GraphicsDevice_SetConstantBuffer(MGG_GraphicsDevice* device, MGShaderStage stage, mgint slot, MGG_Buffer* buffer)
@@ -3559,9 +3568,19 @@ static void MGVK_UpdateRenderPass(MGG_GraphicsDevice* device, FrameCounter curre
 	// Set the cache for the changed pipeline state.
 	device->pipelineState.targets = cached;
 
-	// Set default viewport and scissor.
-	MGG_GraphicsDevice_SetViewport(device, 0, 0, cached->width, cached->height, 0, 1);
-	MGG_GraphicsDevice_SetScissorRectangle(device, 0, 0, cached->width, cached->height);
+	// Default viewport and scissor: the full target, unless the application set them after binding the targets (a
+	// band of a shadow map, a tile of an atlas). Those stay; the flags keep them for later render passes on the same
+	// targets.
+	if (!device->viewportSet)
+	{
+		MGG_GraphicsDevice_SetViewport(device, 0, 0, cached->width, cached->height, 0, 1);
+		device->viewportSet = false;
+	}
+	if (!device->scissorSet)
+	{
+		MGG_GraphicsDevice_SetScissorRectangle(device, 0, 0, cached->width, cached->height);
+		device->scissorSet = false;
+	}
 
 	// Setup the render pass and pipeline.
 	VkRect2D render_area;

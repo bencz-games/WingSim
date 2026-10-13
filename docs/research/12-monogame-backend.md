@@ -645,3 +645,27 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 - WingSim não muda: benchmark 1,04 nível contra o GL, cintilação e fantasmas iguais (56 ppm, a regressão aberta do marco 4
   segue).
 - Notas para o dono: `native/mgruntime/upstream/06-state-caches.md` e `07-target-readback.md`.
+
+### Runtime: viewport escolhido depois de `SetRenderTarget` (mudança 8, 2026-10-13)
+
+- **Achado no porte das nuvens:** o render pass começa só no próximo draw (`MGVK_UpdateRenderPass`), e ali o runtime
+  repunha viewport e scissor no alvo inteiro. Um viewport escolhido entre `SetRenderTarget` e o draw (a ordem normal do
+  XNA) se perdia.
+- O mapa de sombra das nuvens é feito em quatro faixas, uma por quadro. Cada faixa cobria o mapa inteiro, e a última
+  sobrescrevia as outras. As profundidades de entrada iam a 8,7–19 km, além do chão (5,4 km): a sombra das nuvens sumia.
+  Leitura do mapa por `GetData`: GL e Vulkan com uma faixa iguais (frente no centro 4,27 km); Vulkan com quatro faixas
+  12,4 km.
+- **Correção:** `SetViewport`/`SetScissorRectangle` marcam o valor como escolhido, `SetRenderTargets` limpa a marca, e
+  o render pass só aplica o alvo inteiro onde nada foi escolhido.
+- Efeito, nuvens SM 6.0 contra a referência GL (diferença média em níveis de 8 bits; EV100 medido):
+
+  | cena | antes | depois | EV100 GL → VK antes → depois |
+  |---|---|---|---|
+  | overcast | 52,7 | 2,45 | 13,46 → 15,47 → 13,46 |
+  | rain | 54,8 | 0,74 | 13,06 → 15,40 → 13,06 |
+  | bench-fog | 35,9 | 3,60 | 13,38 → 14,64 → 13,39 |
+  | scattered-approach | 38,4 | 2,59 | 13,58 → 14,98 → 13,58 |
+  | broken-cruise | 2,39 | 1,56 | 15,59 → 15,59 → 15,59 |
+
+- Nota para o dono: `native/mgruntime/upstream/08-viewport-after-set-render-targets.md`. O patch agora é regenerado por
+  `native/mgruntime/regenpatch.sh`.

@@ -151,7 +151,19 @@
  	MGG_Shader* vertex;
  	MGG_Shader* pixel;
  	VkPipelineLayout layout;
-@@ -313,14 +342,18 @@
+@@ -280,6 +309,11 @@
+ 	VkRect2D scissor = { 0 };
+ 	bool scissorDirty = false;
+ 
++	// WingSim: set when the application chose the viewport / scissor rectangle after the last SetRenderTargets. The
++	// render pass begins lazily at the next draw, and its full-target defaults must not replace what was chosen.
++	bool viewportSet = false;
++	bool scissorSet = false;
++
+ #if defined(MG_SDL2)
+ 	SDL_Window* window = nullptr;
+ #else
+@@ -313,14 +347,18 @@
  	std::vector<MGG_Shader*> all_shaders;
  
  	VkPipelineCache pipelineCache = VK_NULL_HANDLE;
@@ -175,7 +187,7 @@
  
  
  	//
-@@ -395,6 +428,7 @@
+@@ -395,6 +433,7 @@
  
  struct MGG_InputLayout
  {
@@ -183,7 +195,7 @@
  	std::vector<VkVertexInputAttributeDescription> attributes;
  	std::vector<VkVertexInputBindingDescription> bindings;
  };
-@@ -406,12 +440,23 @@
+@@ -406,12 +445,23 @@
  };
  
  
@@ -207,7 +219,7 @@
  	VkShaderModule module;
  	VkDescriptorSetLayout setLayout;
  
-@@ -446,6 +491,8 @@
+@@ -446,6 +496,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -216,7 +228,7 @@
  	VkPipelineColorBlendStateCreateInfo info;
  	VkPipelineColorBlendAttachmentState attachments[4];
  };
-@@ -455,6 +502,8 @@
+@@ -455,6 +507,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -225,7 +237,7 @@
  	VkPipelineDepthStencilStateCreateInfo info;
  };
  
-@@ -463,6 +512,8 @@
+@@ -463,6 +517,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -234,7 +246,7 @@
  	VkPipelineRasterizationStateCreateInfo info;
  	mgbool scissorTestEnable;
  	mgbool multiSampleAntiAlias;
-@@ -1403,6 +1454,11 @@
+@@ -1403,6 +1459,11 @@
  	{
  		enabledFeatures.samplerAnisotropy = VK_TRUE;
  	}
@@ -246,7 +258,7 @@
  
  	VkDeviceCreateInfo deviceCreateInfo = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
  	deviceCreateInfo.queueCreateInfoCount = 1;
-@@ -2410,6 +2466,75 @@
+@@ -2410,6 +2471,75 @@
  	device->pipelineState.targets = nullptr;
  }
  
@@ -322,7 +334,7 @@
  static void MGVK_DestroyPipelines(MGG_GraphicsDevice* device, std::function<bool(const MGVK_PipelineState&)> compare)
  {
  	auto& pipelines = device->pipelines;
-@@ -2514,6 +2639,13 @@
+@@ -2514,6 +2644,13 @@
  			device->destroyBlendStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.blendState == state; });
@@ -336,7 +348,7 @@
  			delete state;
  		}
  
-@@ -2527,6 +2659,13 @@
+@@ -2527,6 +2664,13 @@
  			device->destroyRasterizerStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.rasterizerState == state; });
@@ -350,7 +362,7 @@
  			delete state;
  		}
  
-@@ -2540,6 +2679,13 @@
+@@ -2540,6 +2684,13 @@
  			device->destroyDepthStencilStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.depthStencilState == state; });
@@ -364,7 +376,32 @@
  			delete state;
  		}
  
-@@ -3145,20 +3291,31 @@
+@@ -2787,6 +2938,7 @@
+ 	viewport.height = height;
+ 	viewport.minDepth = minDepth;
+ 	viewport.maxDepth = maxDepth;
++	device->viewportSet = true;
+ 
+ 	auto& frame = device->frames[device->frameIndex];
+ 	assert(frame.is_recording);
+@@ -2804,6 +2956,7 @@
+ 	scissor.extent.width = width;
+ 	scissor.extent.height = height;
+ 	device->scissorDirty = true;
++	device->scissorSet = true;
+ }
+ 
+ void MGG_GraphicsDevice_SetRenderTargets(MGG_GraphicsDevice* device, MGG_Texture** targets, mgint* arraySlices, mgint count)
+@@ -2846,6 +2999,8 @@
+ 
+ 	device->pipelineStateDirty = true;
+ 	device->renderTargetDirty = true;
++	device->viewportSet = false;
++	device->scissorSet = false;
+ }
+ 
+ void MGG_GraphicsDevice_SetConstantBuffer(MGG_GraphicsDevice* device, MGShaderStage stage, mgint slot, MGG_Buffer* buffer)
+@@ -3145,20 +3300,31 @@
  			continue;
  		}
  
@@ -399,7 +436,7 @@
  
  		auto first = cached->set.targets[0];
  		assert(first);
-@@ -3386,7 +3543,7 @@
+@@ -3386,7 +3552,7 @@
  			VK_SET_OBJECT_NAME(device->device, cached->framebuffer, VK_OBJECT_TYPE_FRAMEBUFFER, "MGVK_TargetSetCache.framebuffer (hash: %u)", hash);
  		}
  
@@ -408,7 +445,30 @@
  	}
  
  	// Track our layout changes.
-@@ -3634,6 +3791,7 @@
+@@ -3402,9 +3568,19 @@
+ 	// Set the cache for the changed pipeline state.
+ 	device->pipelineState.targets = cached;
+ 
+-	// Set default viewport and scissor.
+-	MGG_GraphicsDevice_SetViewport(device, 0, 0, cached->width, cached->height, 0, 1);
+-	MGG_GraphicsDevice_SetScissorRectangle(device, 0, 0, cached->width, cached->height);
++	// Default viewport and scissor: the full target, unless the application set them after binding the targets (a
++	// band of a shadow map, a tile of an atlas). Those stay; the flags keep them for later render passes on the same
++	// targets.
++	if (!device->viewportSet)
++	{
++		MGG_GraphicsDevice_SetViewport(device, 0, 0, cached->width, cached->height, 0, 1);
++		device->viewportSet = false;
++	}
++	if (!device->scissorSet)
++	{
++		MGG_GraphicsDevice_SetScissorRectangle(device, 0, 0, cached->width, cached->height);
++		device->scissorSet = false;
++	}
+ 
+ 	// Setup the render pass and pipeline.
+ 	VkRect2D render_area;
+@@ -3634,6 +3810,7 @@
  		return program;
  
  	program = new MGVK_Program();
@@ -416,7 +476,7 @@
  	program->vertex = vertexShaderData;
  	program->pixel = pixelShaderData;
  
-@@ -3661,13 +3819,11 @@
+@@ -3661,13 +3838,11 @@
  
  static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
  {
@@ -435,7 +495,7 @@
  	if (itr != device->pipelines.end())
  		return itr->second.cache;
  
-@@ -3784,7 +3940,7 @@
+@@ -3784,7 +3959,7 @@
  	VK_CHECK_RESULT(res);
  	VK_SET_OBJECT_NAME(device->device, pipeline.cache, VK_OBJECT_TYPE_PIPELINE, "MGVK_PipelineCache.cache (hash: %u)", hash);
  
@@ -444,7 +504,7 @@
  
  	return pipeline.cache;
  }
-@@ -3793,10 +3949,15 @@
+@@ -3793,10 +3968,15 @@
  {
  	assert(device);
  
@@ -464,7 +524,7 @@
  
  	// Update the shader program.
  	if (device->shaderDirty)
-@@ -4473,7 +4634,7 @@
+@@ -4473,7 +4653,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)infos, sizeof(MGG_BlendState_Info) * 4);
@@ -473,7 +533,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4499,8 +4660,10 @@
+@@ -4499,8 +4679,10 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -485,7 +545,7 @@
  
  	return state;
  
-@@ -4521,7 +4684,7 @@
+@@ -4521,7 +4703,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyBlendStates.push(state);
@@ -494,7 +554,7 @@
  }
  
  static VkCompareOp ToVkCompareOp(MGCompareFunction func)
-@@ -4581,7 +4744,7 @@
+@@ -4581,7 +4763,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_DepthStencilState_Info));
@@ -503,7 +563,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4626,7 +4789,9 @@
+@@ -4626,7 +4808,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -514,7 +574,7 @@
  
  	return state;
  }
-@@ -4646,7 +4811,7 @@
+@@ -4646,7 +4830,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyDepthStencilStates.push(state);
@@ -523,7 +583,7 @@
  }
  
  static VkPolygonMode ToVkPolygonMode(MGFillMode mode)
-@@ -4685,7 +4850,7 @@
+@@ -4685,7 +4869,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_RasterizerState_Info));
@@ -532,7 +592,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4716,7 +4881,9 @@
+@@ -4716,7 +4900,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -543,7 +603,7 @@
  
  	return state;
  }
-@@ -4736,7 +4903,7 @@
+@@ -4736,7 +4922,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyRasterizerStates.push(state);
@@ -552,7 +612,7 @@
  }
  
  static VkSamplerAddressMode ToVkSamplerAddressMode(MGTextureAddressMode mode)
-@@ -5291,7 +5458,10 @@
+@@ -5291,7 +5477,10 @@
  		create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
  		create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
  
@@ -564,7 +624,7 @@
  		mggCreateImage(device, &create_info, texture);
  		VK_SET_OBJECT_NAME(device->device, texture->image, VK_OBJECT_TYPE_IMAGE, "MGG_Texture.image (RenderTarget id: %llu)", texture->id);
  
-@@ -5556,7 +5726,10 @@
+@@ -5556,7 +5745,10 @@
  
  	if (texture->isTarget)
  	{
@@ -576,7 +636,7 @@
  		{
  			MGVK_FlushCommands(device, frame);
  			restart_frame = true;
-@@ -5587,6 +5760,127 @@
+@@ -5587,6 +5779,127 @@
  		MGVK_BeginCommandBuffer(frame.commandBuffer);
  }
  
@@ -704,7 +764,7 @@
  MGG_InputLayout* MGG_InputLayout_Create(
  	MGG_GraphicsDevice* device,
  	MGG_Shader* vertexShader,
-@@ -5603,6 +5897,7 @@
+@@ -5603,6 +5916,7 @@
  	assert(elementCount >= 0);
  
  	auto layout = new MGG_InputLayout();
@@ -712,7 +772,7 @@
  
  	layout->bindings.resize(streamCount);
  	for (int i = 0; i < streamCount; i++)
-@@ -5619,7 +5914,11 @@
+@@ -5619,7 +5933,11 @@
  		const auto element = elements[i];
  		auto& attrib = layout->attributes[i];
  
@@ -725,7 +785,7 @@
  		attrib.binding = element.VertexBufferSlot;
  		attrib.format = ToVkFormat(element.Format);
  		attrib.offset = element.AlignedByteOffset;
-@@ -5642,6 +5941,12 @@
+@@ -5642,6 +5960,12 @@
  	if (layout == nullptr)
  		return;
  
@@ -738,7 +798,7 @@
  	delete layout;
  }
  
-@@ -5676,6 +5981,9 @@
+@@ -5676,6 +6000,9 @@
  		sizeInBytes -= sizeof(VkDescriptorSetLayoutBinding) * count;
  	}
  
@@ -748,7 +808,7 @@
  	VkShaderModuleCreateInfo create_info = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
  	create_info.codeSize = sizeInBytes;
  	create_info.pCode = (uint32_t*)bytecode;
-@@ -6107,3 +6415,63 @@
+@@ -6107,3 +6434,63 @@
  	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
  	handles->QueueIndex       = 0;
  }
