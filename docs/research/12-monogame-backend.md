@@ -1,0 +1,385 @@
+# 12. Backend do MonoGame: 3.8.6, Vulkan e a reescrita dos shaders em SM 6.0 (frente MG, 2026-10-13)
+
+Estudo pedido pelo dono ("migrar para o MonoGame mais novo, usar o que há de mais novo e otimizado") e decisões já
+tomadas por ele durante o estudo:
+- **só Vulkan** (sem DX12 nem WindowsDX);
+- **reescrita nativa dos shaders em SM 6.0**, sem camada de compatibilidade;
+- **DesktopGL congelado** até a paridade, depois apagado;
+- **aceite:** cada imagem igual à captura atual ou melhor, com o "melhor" medido.
+
+Este documento traz:
+- os fatos verificados (código-fonte do MonoGame na tag `v3.8.6`, pacotes NuGet, issues);
+- o protótipo medido nesta máquina (GTX 1050 Ti, driver 580.178.04, Fedora 44);
+- o desenho da migração e o plano com esforço.
+
+## 1. Resumo
+
+1. **Fase 1 feita** (commit `bcd87b8`): DesktopGL 3.8.4.1 → **3.8.6**.
+   - Só a troca de versão. Nenhuma quebra, nenhum aviso.
+   - O teste que lê o MGFX passou a entender o formato 11.
+   - GPU, cintilação, fantasmas, véu e cor noturna dentro do ruído entre execuções (§2).
+2. **O MonoGame 3.8.6 tem Vulkan pronto para uso**, com runtimes nativos oficiais no NuGet para Linux, Windows e macOS:
+   - `MonoGame.Framework.Native` + `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`;
+   - o de macOS é universal e traz o MoltenVK linkado estaticamente.
+3. **Shaders no Vulkan:**
+   - HLSL compilado pelo **DXC nativo** (sem Wine) para SPIR-V, perfil **exatamente `vs_6_0`/`ps_6_0`**;
+   - **um cbuffer por estágio**, de até 64 KB (4096 `float4` na GTX 1050 Ti);
+   - indexação dinâmica, inteiros, VTF, `Texture3D` com mips e `Texture2DArray`.
+   - **Não há compute nem buffers estruturados** no sistema de efeitos.
+4. **Protótipo, medido sob o lock de GPU** (§6):
+   - a mesma marcha de nuvens custa **129,5 ms no Vulkan contra 278 ms no DesktopGL** (2,15×), com a mesma imagem;
+   - o custo de CPU por draw com troca de constante cai de 0,8–1,0 para 0,65 µs;
+   - um compute shader roda no `VkDevice` do próprio MonoGame e a imagem dele é amostrada pelo MonoGame;
+   - o runtime nativo **compila desta máquina em ~2 min** e aceitou dois patches de 20 linhas, entre eles timestamps
+     de GPU dentro do command buffer do quadro, que conferem com o método de intervalo de quadro a 0,1 %.
+5. **Recomendação:**
+   - Vulkan como backend único, DesktopGL congelado como referência de paridade e depois apagado;
+   - um fork mínimo do runtime nativo (patches enviados também ao upstream);
+   - uma biblioteca de shaders SM6 escrita do zero, mantendo os algoritmos validados;
+   - **esforço estimado: 30–35 dias-agente** (§10).
+   - O macOS fica como "melhor esforço": o runtime existe, mas o caminho do MoltenVK tem um bug aberto que nos afeta
+     (§7).
+
+## 2. Fase 1: DesktopGL 3.8.6 (feita)
+
+- **Mudança:**
+  - `Directory.Packages.props` (DesktopGL e Content.Builder.Task) e `.config/dotnet-tools.json` (`dotnet-mgcb*`) em
+    3.8.6;
+  - `EffectConstantBufferTests` lê o cabeçalho de shader do MGFX 11 (o 3.8.5 acrescentou o arquivo-fonte e o ponto de
+    entrada de cada shader).
+  - Build da solução: 0 avisos. Testes: 1173/1173.
+- **Medições** (GTX 1050 Ti, 1600×900, High, `flock wingsim-gpu.lock`; duas execuções de cada lado):
+
+| Captura | 3.8.4.1 | 3.8.6 |
+|---|---|---|
+| `--benchmark clear`, GPU do quadro | 13,41 / 13,02 ms | 13,26 / 13,47 ms |
+| `--benchmark fog`, GPU do quadro | 16,06 / 16,10 ms | 16,60 / 16,12 ms |
+| início à noite (`--benchmark clear --time 21:00`) | 21,34 ms | 21,45 ms |
+| `--check-flicker 200` (início, 60 quadros) | 47 ppm | 45 ppm |
+| `--check-ghosts 50` (E-3A rolando, `--no-hud`) | média 2,0, máx. 8 | média 1,8, máx. 8 |
+| `--check-haze` (P-3C) | 0,6 % | 0,6 % |
+| `--check-night-colour 4000` (São Paulo, 5000 ft, 21 h) | 3200 / 3118 / 3114 K | 3079 / 3070 / 3161 K |
+
+- **GLSL gerado pelo MGCB:** idêntico ao anterior, exceto as quebras de linha e o arredondamento de 1/128 (0,007813 →
+  0,007812). **O MojoShader continua escrevendo literais com seis casas.**
+- **Capturas do início:** diferem do 3.8.4.1 em média 1,1 nível (p99 = 4, ruído no grão do pavimento). Entre duas
+  execuções da mesma versão a diferença é 0,3 (p99 = 2). As capturas foram inspecionadas: início de dia e de noite, e o
+  menu.
+- **O `--check-ghosts` precisa de `--no-hud`:** o HUD sobre o céu contava como 210 mil "fantasmas" por quadro.
+- **Notas de versão que nos afetam (lidas no código):**
+  - *Mask DesktopGL MRT outputs* (#9509): com MRT ligado, um shader de uma saída só deixa de transmitir `gl_FragColor`
+    a todos os alvos. Custa um `glDrawBuffers` por troca de programa.
+  - *Scissor durante o clear* (#9501): não usamos scissor.
+  - *Retenção de RT após dispose* (#9488): sem efeito visível.
+  - **As sobrecargas `SetData(Span)` de Texture2D/VertexBuffer (#9481, #9359) existem só no Native.** No DesktopGL
+    não há o que adotar.
+  - `Texture2D.SetData` do GL **continua com `glFinish`**, e `Texture3D` do GL **continua sem mips**.
+  - O MSAA do GL continua com renderbuffer RGBA8.
+  - Nenhum contorno pôde ser removido.
+- **Efeitos compilados:** dobraram de tamanho (2,8 → 5,5 MB), quase só bytes zero do novo formato. Não medi impacto
+  de carga; isso some com o Vulkan.
+
+## 3. O que o MonoGame 3.8.6 oferece
+
+| Pacote | Plataformas | Gráficos | Shaders |
+|---|---|---|---|
+| `MonoGame.Framework.DesktopGL` | Linux, Windows, macOS | OpenGL (SDL2), compat. | fxc **SM3** (Wine no Linux) → MojoShader → GLSL |
+| `MonoGame.Framework.WindowsDX` | Windows | D3D11 | fxc SM4/5 |
+| `MonoGame.Framework.Native` + `MonoGame.Runtime.*.Vulkan` | linux-x64/arm64, win-x64/arm64, osx universal (MoltenVK estático) | **Vulkan** (volk + VMA, SDL2 estático) | **DXC 1.9 → SPIR-V 1.0, `vs_6_0`/`ps_6_0`** |
+| `MonoGame.Framework.Native` + `MonoGame.Runtime.Windows.DX12` | Windows | D3D12 | DXC → DXIL |
+| `MonoGame.Framework.Native` + `MonoGame.Runtime.*.DesktopGL4` | os três | OpenGL 4 nativo | **o mesmo GLSL do MojoShader** (`OpenGLShaderProfile = 0`): nenhum ganho de modelo de shader |
+
+- O `MonoGame.Framework.Native` é só o `MonoGame.Framework.dll` (netstandard2.1). O runtime nativo
+  (`libmgruntime.so` / `mgruntime.dll` / `libmgruntime.dylib`) vem num pacote `MonoGame.Runtime.*` por SO. Os
+  templates `DesktopVK` do MonoGame referenciam os três.
+- O runtime de Linux depende só da libc (o Vulkan é carregado pelo volk).
+- O `dotnet-mgcb` 3.8.6 traz o `dxc` nativo para linux-x64/arm64, osx e windows. **O perfil Vulkan não usa Wine.**
+- **Alternativas consideradas e descartadas:**
+  - *MonoGame.Framework.Compute.DesktopGL* 3.8.3 (fork de terceiros com compute e tessellation em GL 4.3): parado no
+    3.8.3; o macOS fica em GL 4.1 e não tem compute.
+  - *ShadowDusk* (0.21, compilador HLSL → GLSL do MojoShader sem Wine): mantém o runtime GL e os seus limites.
+
+## 4. O caminho de shader no Vulkan (lido em `Tools/MonoGame.Effect.Compiler`, `native/monogame/vulkan`)
+
+- **Compilação:**
+  - O `VulkanShaderProfile` exige exatamente `vs_6_0`/`ps_6_0` e define `SM6` e `VULKAN`.
+  - O DXC roda com `-spirv -fvk-use-dx-layout -fvk-invert-y -fvk-use-dx-position-w` (convenções D3D: as nossas).
+  - Os registradores `t`/`s` são deslocados 32 posições.
+  - O pixel shader fica no descriptor set 1.
+  - Não há Wine, e os literais vão em binário: **acaba o truncamento em seis casas**.
+- **Constantes:**
+  - **Um cbuffer por estágio.** Um segundo dá erro de compilação (#9083, aberto).
+  - Os uniforms globais vão para `$Globals`.
+  - Os membros aparecem como `EffectParameter` pelo nome, inclusive arrays: `Lights[1024]` medido no protótipo.
+  - Offsets vindos da reflexão SPIR-V.
+  - **Atenção:** o compilador nativo **descarta inicializadores de uniform** (#9471). Hoje não temos nenhum (verificado).
+- **Recursos:**
+  - `Texture2D/3D/Cube/Texture2DArray<float4>` e `SamplerState`, com `sampler_state { … }` como no FX.
+  - **No máximo 16 texturas por estágio** (valor fixo no runtime).
+  - **Registradores explícitos são obrigatórios**: sem `register(tN)`/`register(sN)`, o `EffectPass.Apply` estoura a
+    tabela de slots (`IndexOutOfRangeException`, visto no protótipo).
+  - `SV_VertexID` funciona, mas o MGCB o declara como atributo `TEXCOORD` (aviso; inofensivo se o vertex buffer tiver
+    `TEXCOORD0`).
+- **Ausente no sistema de efeitos:**
+  - compute shader, UAV e buffers estruturados;
+  - consultas de timestamp;
+  - criação de recursos fora da thread principal (#9002, adiado para 3.8.7).
+- **Runtime:**
+  - **Uniforms:** anel de 32 MB por quadro. O cbuffer inteiro sobe quando um parâmetro muda. Estourar o anel é um
+    `assert(0)`, que some no Release.
+  - **`Texture.SetData` assíncrono:** staging + fence, sem a CPU esperar. Acaba o `glFinish`, que custava +4,4 ms por
+    upload. **Cuidado:** o upload é submetido antes do command buffer do quadro, então atualizar no meio do quadro uma
+    textura já usada nesse quadro muda o que os draws anteriores leem.
+  - Instância Vulkan 1.0 (#9588).
+  - **Recursos do dispositivo que o runtime não liga:** `independentBlend`, que o vidro sobre o MRT usa
+    (`ModelRenderer.GlassBlend`); patch no §8.
+  - `MaxMultiSampleCount` fixo em 4.
+  - Expõe `GetNativeHandles()` (instance, physical device, device, queue) e `RenderTarget2D.FromNativeHandle`.
+- **Maturidade:**
+  - A issue "[DesktopVK] Road to release" (#8944) segue aberta, com 5 itens: #9002–#9006 (recursos criados em
+    threads, crash ao descarregar, avisos de validação, glitch do primeiro present mode).
+  - O 3.8.6 corrigiu a sincronização de render target (#9484) e o laço de recriação do swapchain (#9445).
+  - Há 58 issues abertas com "vulkan".
+  - **No protótipo: nenhum erro das camadas de validação** fora os objetos do próprio protótipo não liberados ao sair.
+
+## 5. Contornos atuais e o que acontece com eles
+
+| Contorno de hoje (SM3/MojoShader/GL) | Onde | No Vulkan/SM6 |
+|---|---|---|
+| 224 registradores de constante; escalares empacotados; cores em textura de paleta | Terrain.fx, GroundCommon.fxh, TerrainMaterial.fxh, Common.fxh | **some**: um cbuffer de até 4096 `float4` |
+| Variantes de técnica só para caber (layered/procedural/debug; `MAX_LOCAL_LIGHTS 10` no pavimento; só 2 sombras de luz local por falta de 7 registradores) | Terrain*, Pavement.fx, Model.fx | **some**; ficam variantes só por custo |
+| Literais com mais de seis casas viram uniform (`TerrainCurvature`, Rayleigh, `log2(1e-6)`) | Common.fxh, SceneUniforms, PostExposure | **some** (SPIR-V binário) |
+| Matriz com coluna otimizada sobrescreve o uniform seguinte; nada de matriz no PS; `PrevClipX/Y/W` | Lighting.fxh, Clouds.fx, `EffectConstantBufferTests` | **some** (offsets da reflexão); o teste vira teste de layout |
+| Sem VTF: quad do brilho dimensionado na CPU, altura da curvatura na CPU | Lights.fx, Ground.fx, Terrain | **some** |
+| Arrays com endereço relativo se sobrepõem (paleta de bones única, quatro conjuntos de luzes nomeados, laço desenrolado com saída dinâmica) | Model.fx, Atmosphere.fx, Lighting.fxh | **some** (indexação dinâmica real) |
+| `tex2Dlod` → `texture2D` com derivadas implícitas; `tex2Dgrad` com gradiente analítico dentro de branches | TerrainLayers, GroundFootprint | **some** (`SampleLevel`/`SampleGrad` exatos); o gradiente analítico pode ficar por qualidade |
+| Laço de no máximo 255 iterações (`aL`), sem `nointerpolation`, hash de janela arredondado | Clouds.fx, City.fx | **some** |
+| `SetData` com `glFinish` (+4,4 ms por upload); slot de textura "esquecido" após `SetData` | TerrainLayerTextures | **some** (cuidado com o hazard no meio do quadro, §4) |
+| `Texture3D` sem mips | CloudRenderer | **some** |
+| MRT sem máscara de escrita por alvo (vidro com blend Zero/One no alvo 1) | ModelRenderer | **some** com o patch `independentBlend` |
+| MSAA só RGBA8 | HdrTargets | a verificar (#9356 corrige MSAA em RT no Vulkan) |
+| 16 samplers por shader | TerrainLayers, Clouds | **continua 16 texturas por estágio**; `Texture2DArray` alivia (camadas de terreno num array) |
+| Profundidade não amostrável (profundidade linear em R32F) | HdrTargets, Lighting | continua (o Native não expõe amostragem do depth) |
+| Sem render para mips (atlas octaédrico) | Ibl | continua (não verificado no Native) |
+| Compilação de shader pelo Wine | MGCB | **some** (DXC nativo) |
+| Timestamps de GPU via `SDL_GL_GetProcAddress` | GpuProfiler | **patch do runtime** (§8) |
+
+## 6. Protótipo (scratchpad, fora do repositório)
+
+**Montagem:** dois executáveis finos com o mesmo código C# ligado (`ProtoGL.csproj` → DesktopGL 3.8.6;
+`ProtoVK.csproj` → Native + Runtime.Linux.Vulkan 3.8.6). Rodam:
+- uma versão reduzida do `MarchLayer` do Clouds.fx:
+  - uma camada de Cu em cascas esféricas;
+  - forma Perlin-Worley 128³ + detalhe 32³ + mapa de clima;
+  - fase de dois lóbulos, Beer-pó e cone de 6 amostras de sol;
+  - 96 passos adaptativos, alvo de 1600×900 RGBA16F;
+- no Vulkan, mais duas verificações SM6 e um compute shader.
+
+Todas as execuções foram feitas sob `flock wingsim-gpu.lock`.
+
+**Tempo de GPU da marcha:** inclinação entre 1 e K passes por quadro, sem vsync. Duas execuções alternadas por backend.
+
+| | DesktopGL (ps_3_0 → MojoShader) | Vulkan (ps_6_0 → DXC) |
+|---|---|---|
+| marcha 1600×900 | 277,4 / 278,5 ms | 129,6 / 129,3 ms |
+| timestamps no command buffer do MonoGame (runtime com patch) | — | 129,43 / 129,55 / 129,76 ms |
+| CPU por `SetValue + Apply + Draw` (5000 draws por quadro, troca do cbuffer a cada um) | 0,99 / 0,82 µs (quadro de 6,2 / 5,3 ms) | 0,64 / 0,67 µs (quadro de 3,4 ms) |
+
+- **A imagem é a mesma:**
+  - diferença média de 0,016 na transmitância;
+  - o resto é o ruído do jitter por pixel (hash com `sin`, que tem precisão diferente nos dois caminhos);
+  - comparação em `march.f32`, lado a lado inspecionado.
+- **O ganho de 2,15× vale para este shader de laço pesado.** É o tipo das nossas passadas caras (nuvens, terreno,
+  iluminação), mas não garante o mesmo em todas as passadas; a paridade por passada (§9) mede cada uma.
+- **SM6:**
+  - um laço de 1000 luzes sobre `Lights[1024]` num cbuffer de 16 KB: GPU 0,65878 = CPU 0,65878;
+  - VTF no vertex shader: 1,2500 esperado e lido;
+  - `uint` e `SV_VertexID` corretos.
+- **Compute** (Silk.NET.Vulkan sobre o `VkDevice`/`VkQueue` de `GetNativeHandles()`):
+  - storage image 1600×900 RGBA8 em 0,063 ms por dispatch (timestamps próprios);
+  - embrulhada com `RenderTarget2D.FromNativeHandle`, desenhada pelo `SpriteBatch` e lida de volta: 0 pixels
+    errados em 41 280.
+  - Serve para trabalho fora do quadro (bakes, geração de ruído, pré-filtro de IBL), com submissão e fence próprias.
+  - **Compute dentro do quadro** (dependências com os passes do MonoGame) precisa de API no runtime (§8).
+- **Camadas de validação** (`VK_LAYER_KHRONOS_validation`): nenhum erro durante a execução.
+
+## 7. Vulkan único ou vários backends: Vulkan único
+
+- **A favor:**
+  - Um só alvo de shader (SPIR-V). O MoltenVK traduz para Metal em tempo de execução.
+  - Runtimes oficiais para os três SOs, x64 e arm64.
+  - O DXC roda nativo nos três.
+  - Um só conjunto de capturas de paridade, um só caminho de timing.
+  - NVIDIA e AMD têm Vulkan de primeira classe no Windows e no Linux, então o DX12 não traz ganho para o nosso público.
+  - O WindowsDX (D3D11) não tem compute nos efeitos e só existe no Windows.
+- **macOS (desejável, não obrigatório):**
+  - O runtime de Mac é universal (x86_64 + arm64) e traz o MoltenVK.
+  - **Bug aberto que nos afeta:** #9459, render target com `PreserveContents` perde dados fora da área desenhada no
+    Mac/Vulkan (M1/M3). O HDR, o TAA e os históricos de nuvem dependem disso.
+  - Sem Mac aqui, não há como validar.
+  - Proposta: o macOS fica em "melhor esforço" até alguém testar num Apple Silicon; o código não ganha nada específico
+    de Mac.
+- **Riscos do Vulkan único:**
+  - Backend jovem: issues #9002–#9006, Depth24Stencil8 sem suporte em parte da AMD (#8944, comentário de 2026-07-25),
+    instância 1.0.
+  - Mitigações:
+    - o fork mínimo do runtime (§8) corrige o que nos bloquear;
+    - patches enviados ao upstream;
+    - as camadas de validação nas execuções de depuração;
+    - o DesktopGL congelado (uma tag) como referência até a paridade.
+
+## 8. O runtime nativo: oficial com fork mínimo
+
+- **Build desta máquina** (medido, tudo a `-j 2`, ~2 min):
+  - submódulos `sdl2/sdl`, `faudio`, `volk`, `vma`, `vulkan-headers` e `external/stb`;
+  - SDL2 e FAudio estáticos via cmake (55 s);
+  - efeitos padrão compilados para Vulkan com `dotnet-mgfxc` 3.8.6 (3 s);
+  - `VULKAN_SDK=/usr premake5 --mg-arch=x64 gmake` e `make config=release desktopvk` (≈10 s incremental).
+  - Resultado: `libmgruntime.so` de 3,5 MB, que substitui o do pacote e roda o protótipo inteiro.
+- **Windows e macOS:** o premake gera vs2022 e Xcode/gmake; o Mac precisa do Vulkan SDK (MoltenVK xcframework). Não dá
+  para gerar a partir do Linux de forma suportada. O caminho é CI (GitHub Actions: windows-2022 e macos-14), com os
+  artefatos versionados.
+- **Até o primeiro patch obrigatório** no Windows ou no Mac, vale o pacote oficial nesses SOs.
+- **Patches aplicados e testados no protótipo** (20 linhas em `vulkan/MGG_Vulkan.cpp`):
+  1. ligar `independentBlend` quando o dispositivo tiver (vidro sobre o MRT);
+  2. `MGG_GraphicsDevice_WriteTimestamp(device, queryPool, index)`, que grava `vkCmdWriteTimestamp` no command buffer
+     do quadro. O pool é criado e zerado pelo C# no mesmo device e na mesma fila, com submissão própria antes do
+     quadro. Confere com o intervalo de quadro a 0,1 %.
+- **Patches previstos:**
+  - compute dentro do quadro: dispatch com bindings no command buffer do quadro e barreiras com os passes;
+  - instância 1.1+ (#9588);
+  - zerar consultas fora do render pass;
+  - talvez criação de recursos em threads (#9002) se o streaming precisar.
+- Cada patch vai também como PR ao MonoGame. O fork é um diff pequeno sobre a tag, aplicado por script.
+
+## 9. Desenho da migração
+
+### 9.1 Projetos
+
+```
+src/WingSim.Engine            DesktopGL, congelado (sem mudanças de renderização até ser apagado)
+src/WingSim.Game              DesktopGL, congelado
+src/WingSim.Shaders/          nova biblioteca SM6 (.hlsli + .fx), compilada só para DesktopVK
+src/WingSim.Engine.Vulkan/    csproj que liga ../WingSim.Engine/**/*.cs, referencia MonoGame.Framework.Native,
+                              define WINGSIM_VULKAN; arquivos novos ou trocados ficam aqui
+src/WingSim.Game.Vulkan/      csproj que liga ../WingSim.Game/**/*.cs, Content.mgcb /platform:DesktopVK apontando
+                              para src/WingSim.Shaders, MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan
+native/mgruntime/             o diff do fork e o script de build (Linux local, CI para Windows/macOS)
+```
+
+- O padrão "um csproj fino por backend com os mesmos fontes" é o dos templates do MonoGame. Ele mantém obj/ separados
+  e não faz o Engine multi-alvo.
+- O código C# que difere por backend fica atrás de pouquíssimas interfaces:
+  - `IGpuTimer`: GL `glQueryCounter` / Vulkan timestamps do patch;
+  - o read-back das capturas: `CaptureController.ReadOutput`, o único ponto, depois da fase D do ARCH;
+  - o compute.
+- Os passes C# que mudam de forma com a reescrita (constantes, arrays de texturas) ganham versões em
+  `WingSim.Engine.Vulkan/`, que substituem o arquivo ligado. Nada de `#if` espalhado.
+- **Ao fim:**
+  - apagar `WingSim.Engine`, `WingSim.Game` e `Content/Shaders`;
+  - renomear os projetos `.Vulkan` para os nomes canônicos;
+  - CLAUDE.md, CODEMAP e ARCHITECTURE no mesmo commit.
+
+### 9.2 Biblioteca de shaders SM6 (sem camada de compatibilidade)
+
+- **Layout:**
+  - `Core/`: `Frame.hlsli` (o bloco por quadro, idêntico em todos os efeitos), `Math`, `Color` (Oklab, fotometria),
+    `Depth` (log-depth, profundidade linear), `Noise` (hash inteiro PCG), `Finite`.
+  - `Atmosphere/`: tabelas do céu e perspectiva aérea.
+  - `Lighting/`: CSM/PCSS, SH, GGX pré-filtrado, luzes locais, sombras de luz local.
+  - `Materials/`.
+  - `Passes/*.fx`: um efeito por família de passada.
+- **Convenções:**
+  - Tipos explícitos: `Texture2D<float4>`, `Texture3D<float4>`, `Texture2DArray<float4>`, `SamplerState`.
+  - **Registradores explícitos** `register(tN)`/`register(sN)` em todo recurso.
+  - Saídas `SV_Target0..n`, `SV_Position`.
+  - `nointerpolation` para IDs por primitiva; aritmética `uint` e de bits; structs de entrada e saída.
+  - Literais com a precisão real.
+- **O único cbuffer de cada estágio** é organizado por frequência de atualização:
+  - primeiro o bloco do quadro (mesmos offsets em todos os efeitos, pronto para virar um cbuffer separado quando o
+    #9083 chegar);
+  - depois o da passada;
+  - por último o do draw, curto: o MonoGame sobe o buffer inteiro quando algo muda.
+  - Um teste de layout lê a reflexão e confere os offsets do bloco do quadro em todos os efeitos.
+- **Recursos que passam a ser usados:**
+  - arrays de luzes e de camadas no cbuffer;
+  - `Texture2DArray` para as camadas de terreno;
+  - `Texture3D` com mips para o ruído das nuvens;
+  - VTF para alturas e tamanho de sprites;
+  - indexação dinâmica.
+- **Nada de** `tex2D`/`sampler2D`, `VS_SHADERMODEL`, `#if OPENGL`, empacotamento de escalares ou variantes por falta
+  de registrador.
+- **Os algoritmos validados ficam:** fotometria, céu, PCSS, GTAO, TAA, nuvens. Muda a estrutura.
+
+### 9.3 Validação por shader (regra do dono: igual ou melhor, sem regressão)
+
+1. **Referência:**
+   - tag `desktopgl-final` com o build atual;
+   - um script roda todas as capturas, que ficam fora do repositório:
+     - benchmark clear/fog/noite;
+     - flicker, ghosts (com `--no-hud`), haze, night-colour e exposure;
+     - ColorChecker (`--scene colorchecker`, ΔE00);
+     - menus.
+2. **Ruído de base:** duas execuções da referência. Hoje, no início: média 0,3 nível, p99 = 2. Uma diferença dentro
+   dele é "igual".
+3. **Para cada passada portada:**
+   - as mesmas linhas de comando no build Vulkan;
+   - `imgdiff` (média, p99, % > 8 níveis, mapa de diferença) e recortes inspecionados;
+   - as métricas de verificação;
+   - o tempo de GPU por seção (timestamps do patch contra `--gpu-timing` do GL).
+4. **Melhoria intencional** (os itens do RQ abaixo): antes e depois medidos na métrica que ela mira, e nenhuma outra
+   piora.
+
+### 9.4 Itens da frente RQ que entram na reescrita (docs/research/08 §9)
+
+- **TAA** (`PostTemporal`):
+  - o caminho com TAA sai ~2× mais escuro e com matiz oliva à noite com a mesma exposição; suspeita na reconstrução
+    do quadro corrente. Teste: pixel de céu uniforme, HDR antes e depois do resolve;
+  - as lentes das lâmpadas somem: emissivos misturados em espaço linear ou lentes desenhadas depois do TAA sem jitter;
+  - nuvens com vetor de movimento próprio (vento + câmera) e caixa estrita; o piso de variância só onde a reprojeção é
+    exata.
+- **Exposição:** o fotômetro já lê antes do resolve (6cfdf85); a reescrita mantém isso.
+- **Nuvens:**
+  - deriva integrada por quadro e compartilhada com a física (`CloudLayers.LocalCoverage`), no lugar de
+    câmera − vento·t, que salta quando o vento muda;
+  - iluminação da base vista de lado (luz do chão e do céu, perspectiva aérea na distância) e resolução da marcha;
+  - auditoria Nubis contra fotos de referência.
+  - As texturas 3D com mips e as constantes sem limite tiram as restrições que moldaram o Clouds.fx atual.
+
+## 10. Plano e esforço (dias-agente, estimativa)
+
+| # | Passo | Esforço |
+|---|---|---|
+| 0 | Referência DesktopGL: tag, script de capturas completo, ruído de base | 0,5 |
+| 1 | Fork do runtime: script de build Linux, patches (independentBlend, timestamps), CI Windows/macOS | 1,5 + 1 |
+| 2 | Projetos `.Vulkan`, `IGpuTimer`, read-back, Content do SM6, solução e testes compilando; abre no menu (Ui, UiBlur portados) | 1,5 |
+| 3 | `Core/`, `Atmosphere/`, `Lighting/` da biblioteca | 2 |
+| 4 | Pós: Bloom, Resample, Exposure, Final, LensFlare, SMAA, **TAA redesenhado** | 3 |
+| 5 | Sky, Celestial, Atmosphere | 1,5 |
+| 6 | Model (skin, vidro, motion), Ibl, Ao, sombras | 3,5 |
+| 7 | Terrain (camadas em `Texture2DArray`, VTF), Ground, GroundCover, OceanWaves | 4 |
+| 8 | Pavement, AirportLights, Lights | 2,5 |
+| 9 | City | 1 |
+| 10 | Clouds (deriva, motion vectors, base, Nubis), Precipitation, Trails | 5 |
+| 11 | Varredura final de paridade (todas as métricas, GPU por seção), troca do padrão, remoção do GL, renomeação, documentação | 2,5 |
+|  | **Total** | **≈ 30–35** |
+
+- **Ordem:** 0 → 1 → 2 → 3, depois 4 e 5 (para ver imagem), 6–9, 10, 11.
+- Cada passada é comparada contra a referência antes da seguinte.
+- O jogo Vulkan fica utilizável já no passo 5, com partes ainda faltando.
+- Enquanto a migração corre, ninguém mexe nos shaders GL (congelados); trabalho visual novo entra direto na biblioteca
+  SM6.
+
+## 11. Fontes
+
+- MonoGame `v3.8.6` (c610a529):
+  - `Tools/MonoGame.Effect.Compiler/Effect/ShaderProfile.Vulkan.cs`
+  - `native/monogame/premake5.lua` e `native/monogame/vulkan/MGG_Vulkan.cpp`: caps, features, uniforms, `SetData`
+    e `WrapNativeHandle`
+  - `MonoGame.Framework/Platform/Native/*`
+  - `Platform/Graphics/GraphicsDevice.OpenGL.cs` e `Shader.OpenGL.cs`: MRT masking e clear
+  - notas de versão 3.8.5, 3.8.5.1 e 3.8.6
+- Issues: #8944, #9002, #9083, #9217, #9421, #9459, #9471, #9472, #9588.
+- NuGet: `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan` 3.8.6 (conteúdo inspecionado) e `dotnet-mgcb` 3.8.6 (dxc
+  nativo).
+- Limites da GTX 1050 Ti por `vulkaninfo`: `maxUniformBufferRange` 65536, `independentBlend` true.

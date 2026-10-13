@@ -119,3 +119,4 @@ Ray tracing, ML, CFD: 🔴 fora do backend atual. Câmera fotométrica ✅. Clim
 6. **GI aproximada** (probes de luz por região) e detalhe procedural perto do solo.
 7. **Estudo de backend**: avaliar o que o MonoGame mais novo oferece (shader model 5 / compute / Vulkan ou DirectX)
    frente aos limites de ps_3_0 — sem trocar nada antes de um protótipo medido e da aprovação do dono.
+   Feito: ver [12-monogame-backend.md](12-monogame-backend.md) (Vulkan único, shaders SM 6.0 reescritos).
