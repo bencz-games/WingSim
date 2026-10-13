@@ -720,3 +720,25 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   `night`, `aircraft-night-close` e `night-colour` com TAA seguem a correção do TAA do marco 2 (com SMAA: 0,89 e
   3037 K contra 3042 K). GPU das nuvens: +0,2 a +0,27 ms contra o GL (2,14 contra 1,86 ms no scattered-approach), para
   a varredura final.
+
+### Regressão de cintilação do marco 4 (linha 302): causa e correção (2026-10-13)
+
+- **Onde:** toda a diferença de `--check-flicker` estava na linha 302, a aresta do telhado do terminal a ~1 km (1160
+  contra 367 mudanças > 8 níveis); no resto da imagem o Vulkan cintilava menos que o GL.
+- **Causa:** a filtragem anisotrópica do driver da NVIDIA difere entre OpenGL e Vulkan com os mesmos estados (16×,
+  trilinear). Medido com o GL e o Vulkan deste checkout:
+
+  | texturas dos modelos | GL | Vulkan |
+  |---|---|---|
+  | anisotrópica 16× | 44 ppm | 54 ppm |
+  | trilinear | 56 ppm | 56 ppm (imagens idênticas na linha) |
+
+  Contra uma referência supersampleada 4× sem AA, o Vulkan fica mais perto (|Δ| médio na fachada 7,45 contra 8,6 do GL):
+  não é um erro do porte. A linha é um detalhe subpixel; as amostras com jitter dela se repetem a cada 8 quadros, e o
+  histórico exponencial (α = 0,04 em repouso) guarda uma ondulação de α × a dispersão delas: 106–118 no Vulkan,
+  124–132 no GL.
+- **Correção** (`PostTemporal.fx`, `FarRestScale`): pixels estáticos, reprojetados exatamente, em repouso e a mais de
+  ~500 m usam metade do peso do quadro corrente (50 quadros de memória em vez de 25). Ali a luz muda devagar (a sombra
+  de uma nuvem anda uma fração de pixel por quadro), e desoclusão e objetos em movimento continuam tomando o quadro atual.
+- **Resultado:** cintilação 54 → 43–44 ppm (GL 47); fantasmas média 1,6–1,9 (GL 1,8, ruído entre execuções), máx. 7–8
+  (GL 9); imagens: bench-clear 1,14, aircraft-close 0,88, scattered-approach 2,39 (sem mudança); GPU igual.

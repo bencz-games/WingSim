@@ -45,6 +45,7 @@ SamplerState HistorySampler : register(s3) = sampler_state { Texture = (History)
 static const float SkyDepth = 1.0e8;          // linear depth at or above this is sky (written as 1e9)
 static const float NoMotionThreshold = 3.0;   // HdrTargets.NoMotionThreshold
 static const float InverseDepthScale = 1000.0;
+static const float FarRestScale = 0.5;      // current-frame weight scale for far static pixels at rest (see the resolve)
 static const float2 Diagonals[4] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
 static const float2 Cross[5] = { float2(0, 0), float2(-1, 0), float2(1, 0), float2(0, -1), float2(0, 1) };
 
@@ -234,6 +235,12 @@ ResolveOut PS_Resolve(FullscreenOut i)
     // Beyond a few hundred metres the box gets a floor of a quarter of the luminance, scaled by stillness. Not the sky.
     float far = checkDepth && depth < SkyDepth ? saturate((depth - 150.0) / 350.0) : 0.0;
     sigma = max(sigma, (0.1 * still * still * far) * abs(mean.x));
+    // The same pixels average twice as many frames (50 instead of 25 at rest): the jittered samples of a sub-pixel
+    // feature cycle with the 8-frame jitter, and the exponential history keeps a ripple of α × their spread, which made
+    // a thin roof line 1 km away blink by more than 8 levels. Static, exactly reprojected and far: lighting on such
+    // pixels changes slowly (cloud shadows move a fraction of a pixel per frame there), so the longer memory costs no
+    // visible lag, and a disocclusion or a moving object still takes the current frame.
+    currentWeight *= lerp(1.0, FarRestScale, still * still * far);
     float3 boxMin = lerp(max(lo, mean - gamma * sigma), mean - gamma * sigma, still);
     float3 boxMax = lerp(min(hi, mean + gamma * sigma), mean + gamma * sigma, still);
 

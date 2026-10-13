@@ -290,6 +290,10 @@ camadas andavam ao dobro do vento.
   oitavas (`OctaveParams`), pó só longe do sol (`LightParams.y` = 0,35), integração de Hillaire, perspectiva aérea na
   profundidade média e reprojeção com o vento. Faltam medidas contra fotos de referência.
 
+- **Cintilação da linha 302 no Vulkan** (regressão do marco 4, 54 contra 47 ppm): filtragem anisotrópica diferente no
+  driver entre as APIs; corrigida com mais memória no TAA para pixels estáticos distantes em repouso (research 12,
+  43–44 ppm).
+
 ### 9.4 Ferramentas para capturas temporais
 
 - `--orbit-rate DEG/s` e `--orbit-shake DEG`: câmera orbital girando e tremendo em tempo de simulação, reproduzível.
