@@ -1,4 +1,4 @@
-namespace WingSim.Aircraft.Structures;
+namespace WingSim.Core.Mathematics;
 
 /// <summary>
 /// Small dense symmetric linear algebra on row-major <c>n×n</c> spans (n ≈ 30 for a 10-element beam).
@@ -8,7 +8,7 @@ namespace WingSim.Aircraft.Structures;
 /// tred2/tql2 but simpler, unconditionally convergent and accurate to machine precision on the small
 /// matrices used here (~0.1 ms for 30×30).
 /// </summary>
-internal static class DenseLinearAlgebra
+public static class DenseLinearAlgebra
 {
     /// <summary>In-place lower Cholesky factor <c>A = L·Lᵀ</c> (upper triangle zeroed). False if not positive definite.</summary>
     public static bool Cholesky(Span<double> a, int n)

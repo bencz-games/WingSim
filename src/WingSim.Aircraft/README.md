@@ -63,7 +63,8 @@ A rename to `WingSim.FlightDynamics` is proposed in `docs/research/09-architectu
 | `TouchdownMonitor` (internal) | Landing report: touchdown sink rate, peak nz, distance from the runway threshold, roll-out, 25.473/25.723 hard-landing flags. |
 
 **Structures** (`Structures/`): `StructureBeamComponent` (flexible wing driven by strip loads; bones for rendering),
-`BeamFiniteElementModel`, `BeamSide`, `ModalOscillator`, `DenseLinearAlgebra`, `StructureBeamDefinition`.
+`BeamFiniteElementModel`, `BeamSide`, `ModalOscillator`, `StructureBeamDefinition` (the eigen-solver is
+`Core/Mathematics/DenseLinearAlgebra`).
 
 **Not flight dynamics, but here today** (candidates for a `WingSim.Packages` project, doc 09 step C1):
 `Packages/AircraftPackage` (+ `PackageManifest`, `AnimationDocument`, cameras, cockpit, HUD, start conditions),

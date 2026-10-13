@@ -1,3 +1,5 @@
+using WingSim.Core.Mathematics;
+
 namespace WingSim.Aircraft.Structures;
 
 /// <summary>

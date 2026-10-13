@@ -50,9 +50,6 @@ public static class RigidBodyIntegrator
             s0.AngularVelocityBody + (k1.AngularAcceleration + 2.0 * (k2.AngularAcceleration + k3.AngularAcceleration) + k4.AngularAcceleration) * w);
     }
 
-    /// <summary>Total specific force (load factor vector times g) felt by the body, in body axes.</summary>
-    public static Vec3d SpecificForceBody(in Wrench loads, in MassProperties mass) => loads.Force / mass.Mass;
-
     private static RigidBodyState Advance(in RigidBodyState s, in Derivative d, double h) => new(
         s.PositionEcef + d.Velocity * h,
         s.VelocityEcef + d.Acceleration * h,
