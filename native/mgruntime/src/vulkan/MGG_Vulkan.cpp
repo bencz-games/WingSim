@@ -3649,8 +3649,12 @@ static void MGVK_FillDescriptorSetCache(MGG_GraphicsDevice* device, MGG_Shader* 
 
 static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter currentFrame, MGG_Shader* shader, VkDescriptorSet* current, uint32_t* dynamicOffset)
 {
-	// If nothing is dirty then skip the update.
-	if ((device->uniformsDirty & shader->uniformSlots) == 0 &&
+	// If nothing is dirty then skip the update. (WingSim fork: uniformsDirty has one bit per shader stage, set by
+	// MGG_GraphicsDevice_SetConstantBuffer, while uniformSlots is the shader's mask of constant-buffer slots. Masking one
+	// with the other matched only the vertex stage (bit 0, slot 0): a pixel shader's new constants were ignored whenever
+	// no texture or vertex-shader constant changed too, and the draw read the previous draw's values.)
+	bool uniformsChanged = shader->uniformSlots != 0 && (device->uniformsDirty & (1u << (int)shader->stage)) != 0;
+	if (!uniformsChanged &&
 		(device->textureSamplerDirty & shader->textureSlots) == 0 &&
 		(device->textureSamplerDirty & shader->samplerSlots) == 0)
 		return;

@@ -12,6 +12,9 @@ using Microsoft.Xna.Framework.Graphics;
 //     the last row's colour covered the whole target.
 //  4. Uniform buffer (change 9): 80 000 draws with fresh constants before one Present, more than the frame's 32 MB
 //     uniform buffer holds; the last draw's colour must be in the target.
+//  5. Pixel-shader constants (change 11): two draws that differ only in a constant of the pixel shader (Content/
+//     PixelConstants.fx, whose vertex shader reads none). The runtime ignored the change and the second draw used the
+//     first draw's constants.
 // Exit code: the number of failed checks (0 = pass).
 using var game = new StateCacheRepro.ReproGame(args.Length > 0 ? int.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture) : 2000);
 game.Run();
@@ -35,6 +38,7 @@ namespace StateCacheRepro
         {
             _frames = frames;
             _ = new GraphicsDeviceManager(this) { PreferredBackBufferWidth = 64, PreferredBackBufferHeight = 64 };
+            Content.RootDirectory = "Content";
         }
 
         protected override void LoadContent()
@@ -51,6 +55,7 @@ namespace StateCacheRepro
             {
                 CollisionTest();
                 ViewportTest();
+                PixelConstantsTest();
             }
             else if (_frame <= _frames)
                 StressStep();
@@ -118,6 +123,38 @@ namespace StateCacheRepro
                     Failures++;
                     Console.WriteLine($"viewport: row {row} expected {colours[row]}, got {pixels[row * Size + 1]}");
                 }
+            }
+        }
+
+        private void PixelConstantsTest()
+        {
+            var device = GraphicsDevice;
+            var effect = Content.Load<Effect>("PixelConstants");
+            var colour = effect.Parameters["Colour"];
+            device.SetRenderTarget(_target);
+            device.Clear(Color.Black);
+            device.BlendState = BlendState.Opaque;
+            device.DepthStencilState = DepthStencilState.None;
+            device.RasterizerState = RasterizerState.CullNone;
+            var quad = new[]
+            {
+                new VertexPositionColor(new Vector3(-1, -1, 0), Color.White), new VertexPositionColor(new Vector3(-1, 1, 0), Color.White),
+                new VertexPositionColor(new Vector3(1, -1, 0), Color.White), new VertexPositionColor(new Vector3(1, 1, 0), Color.White),
+            };
+            // Same vertices, textures and states; only the pixel shader's constant changes between the two draws.
+            foreach (var c in new[] { Color.Red, Color.Lime })
+            {
+                colour.SetValue(c.ToVector4());
+                effect.CurrentTechnique.Passes[0].Apply();
+                device.DrawUserPrimitives(PrimitiveType.TriangleStrip, quad, 0, 2);
+            }
+            device.SetRenderTarget(null);
+            var pixels = new Color[Size * Size];
+            _target!.GetData(pixels);
+            if (pixels[Size + 1] != Color.Lime)
+            {
+                Failures++;
+                Console.WriteLine($"pixel constants: expected the second draw's {Color.Lime}, got {pixels[Size + 1]}");
             }
         }
 
