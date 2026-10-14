@@ -464,6 +464,26 @@ fraca ou desvio explicado; 🔴 falta.
 | Autothrust, FMGC (sem A/THR: manetes manuais nos detentes) | 🔴 | A5: A/THR por `ThrottleForN1`/`leverDetents`, FMGC, VLS/F/S nas telas |
 | Sistema de combustível (transferência das células externas, centro primeiro) | ✅ | `scripts/FuelSystem.cs` (FCOM DSC-28): células externas → internas a 750 kg, bombas do centro AUTO/MAN, *crossfeed*, combustível usado por motor, entradas do grafo; `A320FuelSystemTests`. Falta: energia elétrica real das bombas (A3 elétrico), retorno de combustível do IDG, APU, reabastecimento pelo painel |
 
+### 11.1 Cabine do A320 sobre a cidade: o que falta para 60 fps (2026-10-14, pesquisa 12)
+
+- **Medido** (GTX 1050 Ti, High, TAA, 1920×1002): quadro de 22,6 ms. Os maiores custos:
+  - avião 7,1 ms, limitado por pixel; o PCSS responde por 2,2 ms;
+  - AO com pré-passes, 4,2 ms;
+  - terreno 2,7 ms;
+  - cidade 3,1 ms com o pré-passe.
+- **Feito:**
+  - descarte antecipado pelo pré-passe de meia resolução no `PS_Lit` (−1,5 ms);
+  - acne da cabine (normal offset de 3 texels);
+  - dither de LOD da cidade estável sem TAA.
+- **Aberto:**
+  - malha da cabine densa (33,5 MB de buffers, 863 nós): decimação ou LOD no conversor, depois de medir o
+    sobre-sombreamento por quads;
+  - PCSS com 8 taps para a cabine;
+  - pré-passes de terreno e cidade escondidos pelo painel;
+  - GTAO.
+- **Restante de cintilação com SMAA:** 3108 ppm na faixa da cidade, aliasing geométrico de casas sub-pixel, que só um
+  filtro temporal resolve. TAA: 10 ppm.
+
 ## 13. Combustível por tanque, *load sheet* e partida em altitude impossível (frente FUEL, 2026-10-14)
 
 | Item | Estado | Critério / frente |

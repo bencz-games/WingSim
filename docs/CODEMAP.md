@@ -284,7 +284,8 @@ pass to leave them out.
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
 `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
-`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
+`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
+`--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
@@ -305,6 +306,10 @@ black or undrawn frames, and regions that jump and come back within four frames.
 - keyboard and mouse are ignored during the check.
 
 The regression set is `tools/parity/glitches.sh`.
+
+Automation windows: `--hidden-window` (default for `--screenshot`, `--dump-frames` and `--ui-screenshot`) keeps the window
+hidden through the runtime fork's `MG_HIDDEN_WINDOW` (`Game/NativeEnvironment` sets it before the device exists);
+`--show-window` overrides it.
 
 ### Tests
 

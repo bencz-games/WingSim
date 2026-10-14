@@ -31,7 +31,7 @@ cbuffer CityPixelConstants : register(b0)
     // Night windows: lit shares of residential (x), office and shop (y), industrial and civic (z) windows; w window
     // luminance (cd/m²) × how far the lights are on (sunset). The shader applies PreExposure.
     float4 CityLights;
-    float CityDitherFrame;           // frame index of the LOD dither (0..63)
+    float CityDitherFrame;           // frame index of the LOD dither (0..63); negative without TAA: per-building switch
     float CityDistantDistance;       // beyond it (m) the cheap distant shading takes over
     float CityGroundLuminance;       // mean luminance of the lit ground around the camera at night (cd/m²)
     float4 LocalLightReach;          // camera-relative sphere outside which no local light is perceptible
@@ -99,11 +99,21 @@ bool CityHiddenByPrepass(float3 rel, float depth)
     return AoEnabled > 0.1 && depth > max(max(d00, d10), max(d01, d11)) * 1.03 + 3.0;
 }
 
-// Dithered cross-fade between levels: keep the fragment with the probability of its level at this depth.
-void LodClip(float depth, float2 pixel)
+// Cross-fade between levels. With TAA: a per-pixel dither that changes every frame (the resolve averages it), keeping
+// the fragment with the probability of its level at this depth. Without TAA that dither cannot average and the whole
+// transition band blinked from frame to frame (owner's video, 2026-10-14, SMAA: 5 500 ppm of the city band). Then each
+// building switches level whole, at its own depth inside the band (its seed): the level fading in shows it where the
+// level fading out stops (complementary thresholds), so a building changes once as the distance crosses the band.
+void LodClip(float depth, float2 pixel, float seed)
 {
     float fadeIn = saturate((depth - LodBand.x) / max(LodBand.y - LodBand.x, 1e-3));
     float fadeOut = 1.0 - saturate((depth - LodBand.z) / max(LodBand.w - LodBand.z, 1e-3));
+    [branch] if (CityDitherFrame < 0.0)
+    {
+        float n = (seed + 0.5) / 256.0;
+        clip(min(fadeIn - (1.0 - n), fadeOut - n) - 1e-4);
+        return;
+    }
     float noise = InterleavedGradientNoise(pixel + CityDitherFrame * float2(5.588238, 5.588238));
     clip(min(fadeIn, fadeOut) - noise - 1e-4);
 }
@@ -256,7 +266,7 @@ CityOutput PS_City(CityVSOut i)
     float alphaGlass = SpecularAntiAliasedAlpha(ng, 0.06 * 0.06);
     [branch] if (CityHiddenByPrepass(rel, depth))
         discard;
-    LodClip(depth, pixel);
+    LodClip(depth, pixel, i.Building.x);
 
     float dist = length(rel);
     float3 v = rel / -dist;
@@ -312,7 +322,7 @@ CityOutput PS_City(CityVSOut i)
 // ---- Depth/normal pre-pass (GTAO) and shadow casters --------------------------------------------------------------
 PrepassOutput PS_CityPrepass(CityVSOut i)
 {
-    LodClip(i.RelDepth.w, ScreenUv(i.RelDepth.xyz) * LightScreenSize * 0.5);
+    LodClip(i.RelDepth.w, ScreenUv(i.RelDepth.xyz) * LightScreenSize * 0.5, i.Building.x);
     return MakePrepassOutput(i.RelDepth.w, i.Normal);
 }
 

@@ -25,7 +25,7 @@ capture runs to `CaptureController` and thumbnails to `ThumbnailService` (D4).
 
 | Type | File | Role |
 |---|---|---|
-| `Program`, `AircraftList` | `Program.cs` | Entry point: parses `CommandLineOptions`, lists packages (`--list-aircraft`) or runs `WingSimGame`. |
+| `Program`, `AircraftList`, `NativeEnvironment` | `Program.cs`, `NativeEnvironment.cs` | Entry point: parses `CommandLineOptions`, lists packages (`--list-aircraft`) or runs `WingSimGame`; hides the window of automation runs (`--hidden-window`, through `MG_HIDDEN_WINDOW`, which `NativeEnvironment` sets where native `getenv` sees it). |
 | `WingSimGame` | `WingSimGame.cs` | `Update` (input → menus → background work → **sim stepping via `SimulationSession.Advance`** → pose/animation/cameras) and `Draw` (`FrameRenderer.Render` with the `FlightScene`). |
 | ↳ `FlightScene` | `WingSimGame.FlightScene.cs` | The `IFrameScene`: what each pass draws (pavement, terrain, city, buildings, furniture, aircraft and companions, aeronautical lights), lighting focus, per-frame constants, pavement wetness. Nested in the game so it reads the current world and aircraft. |
 | ↳ `.Session` | `WingSimGame.Session.cs` | Setup/preview, world build (`GameWorld`), aircraft load and placement (runway, approach, cruise), take-off plan, load sheet, weather/time transitions. |

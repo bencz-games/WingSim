@@ -62,6 +62,8 @@ float3 ShadowOffsetPosition(float3 p, float3 ng, float nl, float texel)
     return p + ng * texel * (0.5 + 1.5 * sinL);
 }
 
+static const float FocusNormalOffsetTexels = 3.0;
+
 float FocusDepth(float2 uv)
 {
     return CsmFocusMap.SampleLevel(CsmFocusSampler, uv, 0).r;
@@ -74,7 +76,11 @@ float FocusShadow(float3 p, float3 ng, float nl, float rotation, uint filterTaps
 {
     float texel = CsmFocusParams.x;
     float range = CsmFocusParams.y;
-    float3 q = ShadowOffsetPosition(p, ng, nl, texel);
+    // Normal offset of three texels' worth: one texel left shadow acne on the A320 flight deck, whose panels carry
+    // coplanar overlay layers (labels, bezels) a few millimetres in front of them; the hatched acne slid with every
+    // change of attitude (the map follows the aircraft unsnapped) and blinked frame to frame without TAA (owner's video,
+    // 2026-10-14, SMAA: 1 950 ppm of blinking pixels on the sunlit knee panel; 4 texels: 205).
+    float3 q = ShadowOffsetPosition(p, ng, nl, FocusNormalOffsetTexels * texel);
     float3 m = mul(float4(q, 1.0), CsmFocusTransform).xyz;
     float2 uv = m.xy;
     if (CsmFocusParams.w < 0.5 || any(abs(uv - 0.5) > 0.5))
