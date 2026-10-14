@@ -78,10 +78,14 @@ jobs:
           sudo apt-get install -y -q cmake make g++ libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
             libxinerama-dev libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libdbus-1-dev \
             libudev-dev libasound2-dev libpulse-dev
-          curl -sSL https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-linux.tar.gz \
-            | sudo tar -xz -C /usr/local/bin premake5
-          # The release tarball stores premake5 without the executable bit.
-          sudo chmod +x /usr/local/bin/premake5
+      # premake from source: the release binary needs glibc 2.38, newer than this runner's 2.35.
+      - name: premake (from source)
+        run: |
+          sudo apt-get install -y -q uuid-dev
+          git clone -q --depth 1 --branch v5.0.0-beta8 https://github.com/premake/premake-core premake-core
+          make -C premake-core -f Bootstrap.mak linux -j4 > /dev/null
+          sudo install -m 755 premake-core/bin/release/premake5 /usr/local/bin/premake5
+          premake5 --version
       - name: Build (native/mgruntime/build.sh)
         run: JOBS=4 native/mgruntime/build.sh
       - name: glibc baseline
