@@ -1,7 +1,9 @@
 # WingSim — guidance for Claude
 
 Realistic flight simulator (not arcade) in **C# / .NET 10 + MonoGame 3.8 (Native platform, Vulkan)**, cross-platform
-(Linux, Windows, macOS). Primary aircraft: **Boeing 737 MAX 8** with physically flexing wings.
+(Linux, Windows, macOS). Primary aircraft: the **Airbus A320 family**, built from FlightGear's GPL-2.0 A320
+(systems imported, Nasal rewritten as C# package scripts, our own flight model; docs/research/13 §30.4 and
+docs/research/14-specs). The **Boeing 737 MAX 8** with physically flexing wings stays the validated reference aircraft.
 The project owner speaks Portuguese: reply in Portuguese; code, identifiers, comments and commit
 messages in English.
 
