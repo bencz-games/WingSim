@@ -14,8 +14,8 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 
 | Project | Lines | Responsibility |
 |---|---|---|
-| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity, local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
-| `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
+| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
+| `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic; verified against the NASA TM-2015-218675 check cases 1–3), `IIntegrationObserver` (sees each RK stage: energy audits) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
 | `src/WingSim.Environment` | ~8.9 k | The air: US-1976 atmosphere with humidity and soundings, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
 | `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`) and `AircraftScript`/`IAircraftContext`/`VarRef`. |
@@ -30,6 +30,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
+| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`). |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
 Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):

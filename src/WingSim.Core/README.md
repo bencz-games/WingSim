@@ -12,7 +12,7 @@ WingSim project). Anything here must be deterministic and allocation-free in its
 | `LookupTable1D` | `Mathematics/LookupTable1D.cs` | Piecewise-linear table (the only table type today; 2D/3D tables are a gap, see `docs/research/10`). |
 | `Fft` | `Mathematics/Fft.cs` | Radix-2 FFT (ocean spectrum). |
 | `DenseLinearAlgebra` | `Mathematics/DenseLinearAlgebra.cs` | Cholesky, triangular solves and Jacobi eigen-decomposition on caller buffers (flexible-wing modes). |
-| `Wgs84`, `GeodeticPosition` | `Geodesy/Wgs84.cs` | WGS-84 ellipsoid, ECEF ↔ geodetic, NED ↔ ECEF rotations, J2 gravitation, Earth rotation. |
+| `Wgs84`, `GeodeticPosition` | `Geodesy/Wgs84.cs` | WGS-84 ellipsoid, ECEF ↔ geodetic, NED ↔ ECEF rotations, J2 gravitation (J2 of NIMA TR8350.2) and its potential (`GravitationalPotential`, `CentrifugalPotential`: the Jacobi integral of the energy audit), Earth rotation. |
 | `LocalTangentFrame` | `Geodesy/LocalTangentFrame.cs` | ENU tangent plane anchored at a point (local layouts, ground slope probes, render anchor). |
 | `TransverseMercator` | `Geodesy/TransverseMercator.cs` | UTM projection (Sentinel-2 imagery tiles, `World/Terrain/Layers/Sources/Sentinel2Mosaic`). |
 | `WorldMagneticModel`, `GeomagneticField` | `Geodesy/WorldMagneticModel.cs` | WMM2025 (embedded `WMM2025.COF`): magnetic variation for headings. |

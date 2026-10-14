@@ -18,6 +18,22 @@ public interface IForceModel
 }
 
 /// <summary>
+/// Sees every RK4 stage of <see cref="RigidBodyIntegrator.Step"/>: the stage state and the loads evaluated there, with
+/// the stage's quadrature weight. With it, a test sums the work of the loads exactly as the integrator applies them
+/// (W = Σ weight·(F·v + M·ω)), so an energy audit closes to the integrator's truncation error instead of to a
+/// quadrature of its own. Diagnostics only: implementations must not change anything the loads depend on.
+/// </summary>
+public interface IIntegrationObserver
+{
+    /// <summary>Called once per stage, in order (0 to 3), after the loads of that stage were evaluated.</summary>
+    /// <param name="stage">Stage index: 0 at the start of the step, 1 and 2 at the midpoint, 3 at the end.</param>
+    /// <param name="weight">The stage's RK4 weight times the step, b_k·Δt with b = (1, 2, 2, 1)/6, s.</param>
+    /// <param name="state">The state at which the stage was evaluated.</param>
+    /// <param name="loads">The loads of that stage (body axes, gravity excluded).</param>
+    void OnStage(int stage, double weight, in RigidBodyState state, in Wrench loads);
+}
+
+/// <summary>
 /// Classic 4th order Runge-Kutta integration of the rigid body equations of motion written in the
 /// rotating ECEF frame (Coriolis + centrifugal terms included, J2 gravity).
 /// </summary>
@@ -31,16 +47,19 @@ public static class RigidBodyIntegrator
     /// <param name="forces">Load model evaluated at each RK stage.</param>
     /// <param name="time">Simulation time at the start of the step, s.</param>
     /// <param name="dt">Step length, s.</param>
+    /// <param name="observer">Optional observer of each stage (energy audits); null in the game.</param>
     /// <returns>The state at <c>time + dt</c>.</returns>
-    public static RigidBodyState Step(in RigidBodyState s0, in MassProperties mass, IForceModel forces, double time, double dt)
+    public static RigidBodyState Step(in RigidBodyState s0, in MassProperties mass, IForceModel forces, double time, double dt,
+        IIntegrationObserver? observer = null)
     {
-        var k1 = Evaluate(s0, mass, forces, time, true);
+        double sixth = dt / 6.0, third = dt / 3.0;
+        var k1 = Evaluate(s0, mass, forces, time, true, observer, 0, sixth);
         var s1 = Advance(s0, k1, dt * 0.5);
-        var k2 = Evaluate(s1, mass, forces, time + dt * 0.5, false);
+        var k2 = Evaluate(s1, mass, forces, time + dt * 0.5, false, observer, 1, third);
         var s2 = Advance(s0, k2, dt * 0.5);
-        var k3 = Evaluate(s2, mass, forces, time + dt * 0.5, false);
+        var k3 = Evaluate(s2, mass, forces, time + dt * 0.5, false, observer, 2, third);
         var s3 = Advance(s0, k3, dt);
-        var k4 = Evaluate(s3, mass, forces, time + dt, false);
+        var k4 = Evaluate(s3, mass, forces, time + dt, false, observer, 3, sixth);
 
         double w = dt / 6.0;
         return new RigidBodyState(
@@ -56,9 +75,11 @@ public static class RigidBodyIntegrator
         (s.BodyToEcef + d.AttitudeRate * h).Normalized(),
         s.AngularVelocityBody + d.AngularAcceleration * h);
 
-    private static Derivative Evaluate(in RigidBodyState s, in MassProperties mass, IForceModel forces, double time, bool first)
+    private static Derivative Evaluate(in RigidBodyState s, in MassProperties mass, IForceModel forces, double time, bool first,
+        IIntegrationObserver? observer, int stage, double weight)
     {
         var loads = forces.ComputeLoads(s, time, first);
+        observer?.OnStage(stage, weight, s, loads);
         var omegaEarth = Wgs84.EarthRotationEcef;
 
         // Translational: a = F/m + g - 2Ω×v - Ω×(Ω×r)

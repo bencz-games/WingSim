@@ -46,6 +46,12 @@ public sealed class AircraftEntity : IDisposable
     /// <summary>Simulated time of this aircraft, s (advanced by <see cref="Step"/>).</summary>
     internal double Time => _time;
 
+    /// <summary>
+    /// Optional observer of the integrator's RK4 stages (energy audits, research 14 A0 §3); null in the game, where it
+    /// costs one null check per stage.
+    /// </summary>
+    public IIntegrationObserver? IntegrationObserver { get; set; }
+
     /// <summary>Loads the package's flight model, binds it to a new bus, compiles and starts the scripts.</summary>
     public static AircraftEntity Create(AircraftPackage package, IGroundProvider ground, AtmosphereModel atmosphere,
         WindModel wind, Action<string>? log = null)
@@ -69,7 +75,7 @@ public sealed class AircraftEntity : IDisposable
         var s = State;
         FlightModel.BeginStep(s, _time, dt);
         PreviousState = s;
-        State = RigidBodyIntegrator.Step(s, FlightModel.Mass.Properties, FlightModel, _time, dt);
+        State = RigidBodyIntegrator.Step(s, FlightModel.Mass.Properties, FlightModel, _time, dt, IntegrationObserver);
         _time += dt;
         FlightModel.EndStep(State, dt);
     }
