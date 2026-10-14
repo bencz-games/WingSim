@@ -38,6 +38,12 @@ internal static class MenuLookup
 internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
 {
     private static readonly int ScrollId = UiContext.Id("aircraft.scroll");
+
+    /// <summary>"Stabilizer trim 4.25 units" (Boeing) or "THS 1.50° UP" (Airbus, <c>trimUnit</c> "deg").</summary>
+    private static ReadOnlySpan<char> TrimText(UiText text, double trim, string unit) =>
+        unit == "deg"
+            ? text.Concat("THS ", text.Number(Math.Abs(trim), "0.00"), trim < 0 ? "° DN" : "° UP")
+            : text.Concat("Stabilizer trim ", text.Number(trim, "0.00", "units"));
     private readonly Dictionary<string, string> _titles = new(StringComparer.Ordinal);
 
     private int _scrollToEnd;
@@ -263,7 +269,7 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
         if (!double.IsNaN(sel.StabTrim))
         {
             ui.LabelFit(new UiRect(r.X + 4, y, r.W - 8, 20), text.Concat(
-                text.Concat("Stabilizer trim ", text.Number(Math.Round(sel.StabTrim * 4) / 4, "0.00", "units")),
+                TrimText(text, Math.Round(sel.StabTrim * 4) / 4, entry.Takeoff!.Definition.TrimUnit),
                 double.IsNaN(plan.CgPercentMac) ? default : text.Concat("  for CG ", text.Number(plan.CgPercentMac, "0.0", "% MAC")),
                 "  (set at the start)"), UiTheme.Small, UiTheme.TextSecondary);
             y += 26;

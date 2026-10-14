@@ -81,3 +81,26 @@ root (fuselagem, sem deformação)
 | propriedades estruturais (EI, GJ, m) | `data/aircraft/b737-800/aircraft.json`        |
 | solver modal                         | `WingSim.FlightDynamics/Structures/`          |
 | skinning e pose                      | `WingSim.Engine/Graphics/Skinning/`           |
+
+## 4. A320-214 (pesquisa 14 S1)
+
+A mesma viga (`structure.beam` `wing`, `StructureBeamComponent`) com os dados do A320 em
+`data/aircraft/a320-214/flight_model.json`; o rig é o do modelo convertido do FlightGear (E1: 10 ossos por lado,
+`tools/blender/a320`), cujos nós a viga segue a 1 mm (`A320ModelTests.RigFollowsTheBeam`).
+
+- **Geometria:** eixo elástico reto a 40 % da corda [est] da raiz (y = 2,0 m) até a cabeça do último osso (y = 14,8 m);
+  o osso da ponta, com a *wing-tip fence*, é rígido. Cordas nos nós pela planta do `flight_model.json`.
+- **Distribuições [cal]:** as formas do 737 (EI ∝ c³, GJ e massa ∝ c²) escaladas para que a 1ª flexão simétrica caia em
+  2,0–2,8 Hz a MTOW com as asas cheias **e** a ponta a 0,5–0,9 m em cruzeiro a 1 g (as duas metas da S1 §2, ambas [est]:
+  não há GVT do A320 publicado). Resultado: EI × 0,62 e GJ × 0,75 da primeira escala, massa estrutural de 2 × 3,9 t
+  [est, Torenbeek classe II] deslocada para a raiz.
+- **Massas pontuais:** CFM56-5B 2 455 kg seco [TCDS E.003] + nacele, reversor e pilone ≈ 1,45 t [est], à frente e
+  abaixo do eixo, inércia m·(0,7 m)²; trem principal ≈ 1 t por perna com a carga do barramento; *fence* ≈ 30 kg.
+  As variantes de motor (V2500, LEAP-1A, PW1100G) trocam a massa pontual.
+- **Combustível:** o tanque de cada asa distribuído ∝ c² até a nervura externa da célula externa (y ≈ 13,4 m); o
+  centro não carrega a asa.
+
+Medido (`tests/WingSim.Tests/A320/A320WingFlexTests.cs`): 1ª flexão 2,05 Hz cheia / 3,08 Hz vazia, torção 2,9× a
+flexão; ponta 0,53 m em cruzeiro (FL350 M0,78), 0,49 m a 1 g em MTOW, *droop* de −0,13 m no solo; momento na raiz
+das faixas = sustentação − alívio ±3 %; 2,5 g sem sobrecarga e ruptura acima do último; chicote de 13–19 cm num
+toque firme. O LEAP-1A (+0,6 t) baixa a 1ª flexão só 0,1 %: o motor fica perto da raiz, onde o modo quase não se move.

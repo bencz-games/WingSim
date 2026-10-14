@@ -1,28 +1,68 @@
-# Airbus A320-214 (CFM56-5B4, SWISS HB-JLS)
+# Airbus A320-214 (CFM56-5B4/3, SWISS HB-JLS)
 
-WingSim's primary aircraft, in progress. The model, the animations and the flight deck are converted from the
-FlightGear A320 family (GPL-2.0-only, see `CREDITS.md`) by `tools/blender/a320/build.sh` (research 14 E1); the systems
-logic is the FlightGear aircraft's JSBSim systems and property rules, imported by `tools/fgimport` (research 14 A2).
+The model, the animations and the flight deck are converted from the FlightGear A320 family (GPL-2.0-only, see
+`CREDITS.md`) by `tools/blender/a320/build.sh` (research 14 E1); the systems logic is the FlightGear aircraft's JSBSim
+systems and property rules, imported by `tools/fgimport` (research 14 A2). The flight model (research 14 FDM-A320) is
+WingSim's own: strip aerodynamics on the model's planform, CFM56-5B4/3 turbofans, AC-calibrated gear and the S1 flexible
+wing, validated against Airbus and certification data by `tests/WingSim.Tests/A320` (the matrix is backlog 08 §12).
 
-**The flight model is a skeleton**: `flight_model.json` loads the aircraft and sits it on its gear (mass and tanks of
-the FlightGear JSBSim model, gear from the 3D model, provisional engines and wing beam) but has **no aerodynamics**.
-It does not fly and is kept out of the flight validation tests until the A320 flight model (A3) and the calibrated wing
-structure (S1) land.
+**Flight controls are a temporary direct law** (`scripts/FlightControlLaw.cs`) until the fly-by-wire laws of research 14
+A3 replace it; there is no autothrust or FMGC yet (A5). The aircraft is selectable in the flight-setup menu and flies from
+the runway, an approach or cruise.
 
 ## Files
 
 | File | What |
 |---|---|
+| `flight_model.json` | Mass and tanks, the wing/THS/fin strips with slats, flaps, ailerons, spoilers, bodies, two CFM56-5B4/3, gear, contact points, the wing beam. Every value carries its source tag |
+| `performance.json` | The take-off "AFM" of the flight-setup calculator: per CONF 1+F/2/3, field length and second-segment models fitted to the simulator's own CS 25 take-offs, V-speeds, THS setting (`A320PerformanceTests`) |
+| `scripts/FlightControlLaw.cs` | TEMPORARY direct law: sidestick → `fctl.cmd.*` (elevator, ailerons with droop, roll spoilers, rudder through the FAC travel limiter, yaw damper), `fctl.law` |
+| `scripts/FlightControlActuators.cs` | `fctl.cmd.*` → surface positions (rate limits), speedbrake, ground spoilers, flaps/slats (CONF 1 vs 1+F), stays when A3 replaces the law |
+| `scripts/LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs` | Gear lever sequencing, autobrake LO/MED/MAX (1.7/3 m/s², MAX on RTO), stall warning per CONF (α thresholds) |
 | `model/model.json` | The parted model: `airframe.glb` (wings skinned on the flexible-wing rig), `engine_<type>.glb` (CFM56, V2500, LEAP-1A, PW1100G; `package.json` `modelVariants` picks one), `flightdeck.glb` (drawn within 25 m) |
 | `animations.json`, `model/engine_<type>.animations.json` | Surfaces, gear, doors, lights, options and the cockpit's moving parts on bus variables |
 | `cockpit.json` | 598 controls with pick volumes, 314 annunciators by light ID, 14 display surfaces (placeholders until E3), eye points |
 | `model/CONVERT.md` | Conversion report: everything left at rest or not converted, and why |
-| `systems/`, `import/` | The imported systems graph and the FlightGear property map (`systems/IMPORT.md`) |
+| `systems/`, `import/` | The imported systems graph and the FlightGear property map (`systems/IMPORT.md`); its hydraulics, gear and SFCC do not drive the physics yet (A3) |
+
+## Provenance
+
+Tags as in `flight_model.json`: **[AC]** Airbus *A320 Aircraft Characteristics – Airport and Maintenance Planning*
+Rev. 44 (Jun 2024); **[TCDS]** EASA TCDS A.064 (airframe), E.003 (CFM56-5B); **[EEDB]** ICAO Engine Emissions Databank;
+**[FCOM]** the A320 FCOM's published limits and schedules; **[model]** measured on the converted 3D model; **[cal]**
+calibrated in the simulator against the published value named; **[est]** estimate (reasoning in the JSON comment).
+
+| Value | Package | Source |
+|---|---|---|
+| MTOW / MLW / MZFW | 78 000 / 64 500 / 61 000 kg | [AC §2-1-1, weight variant WV015] |
+| OEW, empty CG | 42 400 kg, 26.5 % MAC | [est] airline dry operating weight; CG [AC §2-3-0] light-weight reference |
+| Default load | 150 passengers, 3.5 t cargo, 9 t fuel: 69.1 t, CG 30.6 % MAC | [est] a mid-range airline take-off (MZFW 61 t) |
+| Inertia | Ixx 0.95, Iyy 2.45, Izz 3.30 Mkg·m² (empty) | [est] scaled from the 737 package |
+| Reference wing, MAC, LEMAC | 122.6 m², 4.1935 m, x = −15.224 m | [AC]; LEMAC from the main gear at 58.40 % MAC [AC §2-9-0] |
+| Usable fuel | 6 264 kg per wing, 6 476 kg centre | [AC §2-1-1] 15 959 + 8 250 L at 0.785 kg/L |
+| Wing planform, slat/flap/aileron/spoiler spans | strips | [model], checked against [AC §2-2-0] |
+| Wing CLmax, lift slope, stall knee, incidences | 1.46, 6.4/rad, 0.9, +1.5/+1.5/0/−1.5° | [cal] VS1g clean (FCOM-derived table) and cruise attitude |
+| Slat and flap increments | slat clMax 0.93, deflection schedules | [cal] VS1g of CONF 1, 1+F, 2, 3, FULL (−0.8 … +1.7 %) |
+| Buffet (CLmax vs Mach) | table | [cal] 1.3 g buffet margin at FL350 M0.78 near 64 t |
+| Parasite drag, cruise TSFC | — | [cal] specific-range guarantees FL350/FL370 M0.78 (Airbus purchase agreements) |
+| Rudder | chord 35 %, effectiveness 2.1 | [model] span/chord; [cal] VMCA 105–111 KCAS |
+| Take-off / MCT thrust | 120.1 / 108.4 kN, flat to 30 / 25 °C | [TCDS E.003] |
+| CLB rating, altitude lapse | N1c 93.5 %, +0.6 %/1000 ft, limit 107 % | [est] climb/TO ratio; [cal] AC take-off charts at altitude, climb to FL370 |
+| Fuel flow | TSFC 0.335, slope 0.10 | [EEDB 01P08CM105] four LTO points |
+| N1/N2 limits, EGT limits, dry mass | 104 %/105 %, 940/905/725 °C, 2 455 kg | [TCDS E.003] |
+| Spool, start, idle | ground idle N1 19.5 % | [est] CFM56-class; auto-start sequence [FCOM DSC-70-80] |
+| Gear strokes, tyres, wheel spacing | 469.9 / 430 mm, 46×17 R20 / 30×8.8 R15 | [AC §2-9-0, §2-14-0] |
+| Gear springs | air springs, tyres 1.7 / 1.2 MN/m | [cal] AC §2-3-0 ground clearances at three loads, AC §7-3-0 gear loads |
+| Brakes | 60 kN·m per wheel, anti-skid 10 % slip | [cal] AC §3-4-1 demonstrated landing distance |
+| Damping, metering, limit loads | — | [est] as the 737 (Currey) |
+| Wing beam EI, GJ, mass per length | 9 elements | [cal] S1 §2: f1 2.0–2.8 Hz at MTOW, 1 g cruise tip 0.5–0.9 m |
+| Control travels, THS range, rudder travel limiter | elevator 30/17°, ailerons ±25°, THS 13.5° UP/4° DN | [FCOM DSC-27]; limiter shape between end points [est] |
+| Take-off performance | `performance.json` | fitted to `TakeoffHarness` with the A320 profile; checked against [AC §3-3-1/3-3-2] |
 
 ## Dimensions (published vs model)
 
-Published: Airbus *A320 Aircraft Characteristics – Airport and Maintenance Planning* §2-1-1 (wing-tip fences). Measured
-on the rendered rest pose by `tests/WingSim.Tests/AircraftScaleTests.cs`.
+Published: [AC §2-1-1, §2-2-0, §2-3-0] (wing-tip fences). Measured on the rendered rest pose by
+`tests/WingSim.Tests/AircraftScaleTests.cs` and on the parked aircraft by `A320GroundTests`.
 
 | Item | Published | Model |
 |---|---|---|
@@ -30,4 +70,5 @@ on the rendered rest pose by `tests/WingSim.Tests/AircraftScaleTests.cs`.
 | Length | 37.57 m | 37.606 m |
 | Main gear track | 7.59 m | 7.588 m |
 | Wheelbase | 12.64 m | 12.525 m |
-| Height on the ground | 11.76 m | 11.95–12.02 m (63–55 t), known deviation (backlog 08 §11) |
+| Door sill D1 / D4, nacelle clearance (3 loads) | AC §2-3-0 | within 5 cm; static pitch within 0.2° |
+| Fin tip height (3 loads) | 11.81–12.08 m | 0.13–0.18 m high (model art, backlog 08 §11) |

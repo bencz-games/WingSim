@@ -60,6 +60,15 @@ public sealed class TakeoffPerformanceDefinition
 
     public double Mac { get; set; }
 
+    /// <summary>Travel of the take-off trim in cockpit units, [min, max] (737: 0–17 units; A320: THS −4 … 13.5° nose up).</summary>
+    public double[] TrimRange { get; set; } = [0, 17];
+
+    /// <summary>
+    /// How the cockpit reads the take-off trim: "units" (Boeing stabilizer trim units, the default) or "deg" (an Airbus
+    /// THS in degrees nose up, shown as UP/DN as on the MCDU PERF TAKE OFF page).
+    /// </summary>
+    public string TrimUnit { get; set; } = "units";
+
     /// <summary>Body x of the CG the flaps' take-off trim (<see cref="TakeoffFlapDefinition.Trim"/>) is given for, m.</summary>
     public double TrimReferenceCg { get; set; }
 

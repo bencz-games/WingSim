@@ -83,6 +83,14 @@
       "source": "/controls/gear/brake-right"
     },
     {
+      "var": "controls.gear.lever_cockpit",
+      "wingSim": "controls.gear.lever",
+      "scale": 3,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/gear/lever-cockpit"
+    },
+    {
       "var": "engines.1.fuel_flow_pph",
       "wingSim": "engines.1.ff_kgph",
       "scale": 2.2046226218487757,
@@ -283,192 +291,7 @@
       "source": "/fdm/jsbsim/velocities/vc-kts"
     }
   ],
-  "exports": [
-    {
-      "var": "fdm.fcs.flap_pos_deg",
-      "wingSim": "surfaces.flap.L.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/fdm/jsbsim/fcs/flap-pos-deg"
-    },
-    {
-      "var": "fdm.fcs.flap_pos_deg",
-      "wingSim": "surfaces.flap.R.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/fdm/jsbsim/fcs/flap-pos-deg"
-    },
-    {
-      "var": "fdm.fcs.slat_pos_deg",
-      "wingSim": "surfaces.slat.L.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/fdm/jsbsim/fcs/slat-pos-deg"
-    },
-    {
-      "var": "fdm.fcs.slat_pos_deg",
-      "wingSim": "surfaces.slat.R.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/fdm/jsbsim/fcs/slat-pos-deg"
-    },
-    {
-      "var": "fdm.gear.unit.1.pos_norm",
-      "wingSim": "gear.nose.position",
-      "scale": 1,
-      "offset": 0,
-      "unit": "norm",
-      "source": "/fdm/jsbsim/gear/unit/pos-norm"
-    },
-    {
-      "var": "fdm.gear.unit.2.pos_norm",
-      "wingSim": "gear.main.L.position",
-      "scale": 1,
-      "offset": 0,
-      "unit": "norm",
-      "source": "/fdm/jsbsim/gear/unit[1]/pos-norm"
-    },
-    {
-      "var": "fdm.gear.unit.3.pos_norm",
-      "wingSim": "gear.main.R.position",
-      "scale": 1,
-      "offset": 0,
-      "unit": "norm",
-      "source": "/fdm/jsbsim/gear/unit[2]/pos-norm"
-    },
-    {
-      "var": "systems.fcs.aileron_l.final_deg",
-      "wingSim": "surfaces.aileron.L.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/aileron-l/final-deg"
-    },
-    {
-      "var": "systems.fcs.aileron_r.final_deg",
-      "wingSim": "surfaces.aileron.R.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/aileron-r/final-deg"
-    },
-    {
-      "var": "systems.fcs.elevator_l.final_deg",
-      "wingSim": "surfaces.elevator.L.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/elevator-l/final-deg"
-    },
-    {
-      "var": "systems.fcs.elevator_r.final_deg",
-      "wingSim": "surfaces.elevator.R.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/elevator-r/final-deg"
-    },
-    {
-      "var": "systems.fcs.rudder.final_deg",
-      "wingSim": "surfaces.rudder.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/rudder/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_l1.final_deg",
-      "wingSim": "surfaces.spoiler.L1.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-l1/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_l2.final_deg",
-      "wingSim": "surfaces.spoiler.L2.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-l2/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_l3.final_deg",
-      "wingSim": "surfaces.spoiler.L3.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-l3/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_l4.final_deg",
-      "wingSim": "surfaces.spoiler.L4.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-l4/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_l5.final_deg",
-      "wingSim": "surfaces.spoiler.L5.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-l5/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_r1.final_deg",
-      "wingSim": "surfaces.spoiler.R1.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-r1/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_r2.final_deg",
-      "wingSim": "surfaces.spoiler.R2.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-r2/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_r3.final_deg",
-      "wingSim": "surfaces.spoiler.R3.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-r3/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_r4.final_deg",
-      "wingSim": "surfaces.spoiler.R4.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-r4/final-deg"
-    },
-    {
-      "var": "systems.fcs.spoiler_r5.final_deg",
-      "wingSim": "surfaces.spoiler.R5.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/spoiler-r5/final-deg"
-    },
-    {
-      "var": "systems.fcs.stabilizer.final_deg",
-      "wingSim": "surfaces.stabilizer.deg",
-      "scale": 1,
-      "offset": 0,
-      "unit": "deg",
-      "source": "/systems/fcs/stabilizer/final-deg"
-    }
-  ],
+  "exports": [],
   "pending": [
     {
       "var": "accelerations.pilot_g",
@@ -1741,15 +1564,6 @@
       "source": "/controls/gear/brake-fans",
       "files": [
         "Nasal/Systems/brakesystem.nas"
-      ]
-    },
-    {
-      "var": "controls.gear.lever_cockpit",
-      "initial": 3,
-      "writer": "nasal",
-      "source": "/controls/gear/lever-cockpit",
-      "files": [
-        "Nasal/property-tree-setup.nas"
       ]
     },
     {

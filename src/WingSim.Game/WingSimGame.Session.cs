@@ -703,6 +703,9 @@ public sealed partial class WingSimGame
         if (v.TryResolve("fmc.takeoff.v1_kt", out var v1)) v[v1] = Math.Round(plan.Selected.V1);
         if (v.TryResolve("fmc.takeoff.vr_kt", out var vr)) v[vr] = Math.Round(plan.Selected.Vr);
         if (v.TryResolve("fmc.takeoff.v2_kt", out var v2)) v[v2] = Math.Round(plan.Selected.V2);
+        // The reduced take-off thrust the page shows (assumed temperature: the 737's derate input, the A320's FLEX
+        // temperature on the MCDU PERF page); −99 = none, full take-off thrust.
+        if (v.TryResolve("fmc.takeoff.assumed_temp_c", out var flex)) v[flex] = plan.AssumedTemperatureC is { } assumed ? Math.Floor(assumed) : -99;
         // Stabilizer trim for the CG (set like the crew sets it from the load sheet before take-off).
         if (!double.IsNaN(plan.Selected.StabTrim))
         {

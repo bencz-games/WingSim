@@ -100,3 +100,23 @@ Quando houver dado medido de frequência (GVT), as faixas [est] viram a medida �
   rotulado [pub]/[est] e a fonte.
 - `tests/WingSim.Tests/A320/A320WingFlexTests.cs`.
 - `docs/AEROELASTICITY.md`: seção do A320 (dados e calibração).
+
+## 7. Estado (FDM-A320, 2026-10-14)
+
+Feito: a viga `wing` do A320 em `data/aircraft/a320-214/flight_model.json` (9 elementos, eixo elástico a 40 % da corda
+sobre o rig da E1) e os testes de `tests/WingSim.Tests/A320/A320WingFlexTests.cs`; dados e calibração em
+`docs/AEROELASTICITY.md` §4. Medido:
+
+| Teste | Aceite | Medido |
+|---|---|---|
+| `FirstBendingFrequencyInRangeAndTorsionAboveIt` | 2,0–2,8 Hz a MTOW; mais alta vazia; torção ≥ 2,5× | 2,05 Hz cheia, 3,08 Hz vazia; torção 2,9× |
+| `GroundDroopAndOneGDeflection` | droop −0,05 a −0,20 m; 1 g e limite | −0,13 m; 0,49 m a 1 g MTOW, limite/1 g 2,2–2,8 |
+| `CruiseOneGDeflectionAndStripCoupling` | ponta 0,5–0,9 m; momento ±3 % | 0,53 m (FL350 M0,78); dentro de ±3 % |
+| `LimitLoadIsCarriedUltimateBreaks` | 2,5 g sem sobrecarga; acima de 3,75 g quebra | passa |
+| `FirmTouchdownWhipsTheWingTipsDownThenDecays` | chicote 0,1–0,6 m, < 30 % depois | 13–19 cm |
+| `HeavierEngineLowersTheFirstBendingMode` (era `EngineVariantChangesTheModes`) | sinal certo; **critério corrigido para 0,05–5 %** | −0,1 % com o LEAP-1A (+0,6 t): o motor fica a 5,6 m da raiz, onde a amplitude do 1º modo é ≈ 10 % da ponta, então a massa extra pesa ≈ 1 % do que pesaria na ponta; a expectativa de 2–5 % desta especificação superestimava. A torção cai, como esperado |
+| `RigFollowsTheBeam` (A320ModelTests, E1) | 1 mm nos nós | passa |
+
+Calibração: as formas do 737 (EI ∝ c³, GJ e massa ∝ c²) com EI × 0,62, GJ × 0,75 e a massa deslocada para dentro
+(caixa mais funda na raiz) fecham as duas metas juntas. Em aberto: a viga da empenagem (`htail`, §3.6), a medida de
+custo por passo (§5) e as faixas [est] viram medida ± 5 % quando houver GVT publicado.

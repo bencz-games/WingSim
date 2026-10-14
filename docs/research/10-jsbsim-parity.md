@@ -267,8 +267,8 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Capability | JSBSim | WingSim | Imp. | Acceptance test |
 |---|---|---|---|---|
 | Turbofan N1/N2 dynamics | `FGTurbine` (`FGTurbine.cpp:215-217`) | ✅ (§2.5) | — | — |
-| Thrust vs Mach/altitude tables (idle, mil, aug) | `IdleThrust`/`MilThrust` tables (`JSB:engine/CFM56.xml`) | ✅ corrected-parameter law, EEC flat rating, TO/CLB/CON/GA, assumed temperature, derate | — | `TurbofanRatingTests`, take-off matrix |
-| Fuel flow | TSFC × thrust | ✅ TSFC model; cruise FF validated in `ClimbCruiseDescentTests` | — | — |
+| Thrust vs Mach/altitude tables (idle, mil, aug) | `IdleThrust`/`MilThrust` tables (`JSB:engine/CFM56.xml`) | ✅ corrected-parameter law, EEC flat rating, TO/CLB/CON/GA, assumed temperature, derate; Airbus lever detents (CL, FLX/MCT, TOGA) | — | `TurbofanRatingTests`, take-off matrix, `A320EngineTests` |
+| Fuel flow | TSFC × thrust | ✅ TSFC model with a part-power slope (`tsfcThrustSlope`, fitted to the ICAO EEDB LTO points); cruise FF validated in `ClimbCruiseDescentTests` and `A320ClimbCruiseDescentTests` (A320 specific-range guarantees) | — | `A320EngineTests.IcaoLtoFuelFlow` (4 LTO points ±2 %) |
 | EGT | cosmetic formula | ✅ first-order with light-off peak and limits | — | — |
 | Starter, ignition, cut-off, start phases | `tpStart`, `Starter`, `Cutoff` (`FGTurbine.h:182,277-278`) | ✅ start switch GND/OFF/CONT/FLT, igniters, start lever | — | `B737StartAndWarningTests` |
 | Windmilling and relight | `tpOff` windmill (`FGTurbine.cpp:182-183`) | ✅ windmill N1/N2 vs Mach, drag, relight envelope | — | — |

@@ -31,7 +31,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 | `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`. |
 | `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS, `AirData`; `AltitudeMsl` = ellipsoidal height − `GeoidUndulation` from the ground, the height the air is sampled at) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
 | `ComponentRegistry` | `"type"` → factory. Nine built-in types: `aero.surface`, `aero.body`, `propulsion.turbofan`, `propulsion.propeller`, `propulsion.turboshaft`, `propulsion.piston`, `gear.strut`, `contact.points`, `structure.beam`. |
-| `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `PointMassDefinition`, `TankDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`). |
+| `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `MeanAerodynamicChordDefinition`, `PointMassDefinition`, `TankDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`); `mass.mac` (the load sheet's LEMAC and MAC) makes `MassModel` publish `mass.cg_pct_mac`. |
 
 **Atmosphere, air data, mass, initial conditions**
 
@@ -55,7 +55,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition` | N1/N2 spool, start/windmill/relight state machine, EEC flat rating (TO/CLB/CON/GA, assumed temperature, derate), EGT, fuel flow, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
+| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition`, `TurbofanLeverDetentsDefinition` | N1/N2 spool, start/windmill/relight state machine, EEC flat rating (TO/CLB/CON/GA, assumed temperature, derate), Airbus thrust lever detents (CL, FLX/MCT, TOGA: the detent selects the rating, FLX latched from the take-off), EGT, fuel flow with part-power TSFC, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
 | `PropellerComponent`, `PropellerDefinition`, `PropellerPerformance`, `PropellerShaft`, `ActuatorDiscWake` (`ISlipstreamSource`) | BEMT propeller: governor, beta/reverse, feather, P-factor and normal force, torque reaction, gyroscopic coupling, slipstream on the strips. |
 | `TurboshaftComponent`, `TurboshaftDefinition` | Single-shaft turboprop (T56). |
 | `PistonComponent`, `PistonDefinition` | Supercharged piston engine (R-4360). |

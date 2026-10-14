@@ -92,6 +92,14 @@ public sealed class TurbofanDefinition
     public double TsfcBase { get; set; } = 0.35;
     public double TsfcMach { get; set; } = 0.29;
 
+    /// <summary>
+    /// Part-power TSFC: the specific consumption is multiplied by 1 + TsfcThrustSlope·(F/(δ·RatedThrust) − 1), so a
+    /// turbofan burns relatively less per newton at part power (component efficiencies near the design point, cf. the
+    /// ICAO Engine Emissions Databank LTO points: CFM56-5B4/3 0.336 lb/(lbf·h) at 100 %, 0.310 at 30 %). 0 (default):
+    /// constant TSFC.
+    /// </summary>
+    public double TsfcThrustSlope { get; set; }
+
     /// <summary>Minimum (idle) fuel flow at sea level, kg/h.</summary>
     public double IdleFuelFlow { get; set; } = 320;
 
@@ -177,6 +185,14 @@ public sealed class TurbofanDefinition
     /// </summary>
     public TurbofanRatingDefinition? Rating { get; set; }
 
+    /// <summary>
+    /// Airbus thrust levers (FADEC thrust lever angle → rating): the lever's detents select the rating it commands
+    /// (CL = maximum climb, FLX/MCT = flexible take-off or maximum continuous, TOGA = take-off/go-around) and the N1
+    /// between two detents is interpolated. Null (the default): the lever spans idle to the full take-off rating
+    /// linearly and the rating mode comes from <see cref="RatingModeVar"/> (Boeing).
+    /// </summary>
+    public TurbofanLeverDetentsDefinition? LeverDetents { get; set; }
+
     /// <summary>Thrust rating reference for the N1 limit: 0 = TO, 1 = CLB, 2 = CON (MCT), 3 = GA. Empty: TO on the ground, CLB in the air.</summary>
     public string RatingModeVar { get; set; } = "";
 
@@ -258,4 +274,22 @@ public sealed class TurbofanRatingDefinition
 
     /// <summary>Largest thrust reduction an assumed temperature may give (FAA AC 25-13: 25 %).</summary>
     public double MaxAssumedTemperatureReduction { get; set; } = 0.25;
+}
+
+/// <summary>
+/// Thrust lever detents of an Airbus FADEC (A320 FCOM DSC-70, "thrust levers"): lever positions (0 = IDLE, 1 = TOGA) of
+/// the CL and FLX/MCT detents. In the FLX/MCT detent the engine flies the flexible take-off N1 when an assumed (FLEX)
+/// temperature above the OAT is set and the take-off began there, and the maximum continuous N1 otherwise; the FLX
+/// selection holds until the lever leaves the detent.
+/// </summary>
+public sealed class TurbofanLeverDetentsDefinition
+{
+    /// <summary>Lever position of the CL (maximum climb) detent.</summary>
+    public double Climb { get; set; } = 0.5;
+
+    /// <summary>Lever position of the FLX/MCT detent.</summary>
+    public double FlexContinuous { get; set; } = 0.778;
+
+    /// <summary>Half-width of a detent: a lever within it commands exactly the detent's rating.</summary>
+    public double Capture { get; set; } = 0.02;
 }

@@ -54,6 +54,7 @@ public sealed class MassModel
     private VarHandle[] _engineFlow = [];
     private VarHandle _crossfeed = VarHandle.Invalid;
     private VarHandle _outMass, _outCgX, _outCgY, _outFuel, _outUsable, _outCrossfeedOpen;
+    private VarHandle _outCgMac = VarHandle.Invalid;
     private double _lastBuiltFuel;
 
     private readonly record struct FeedLine(int Tank, int EngineSlot, int PumpStart, int PumpCount, bool Suction);
@@ -88,6 +89,11 @@ public sealed class MassModel
     /// <summary>Centre of gravity in datum coordinates.</summary>
     public Vec3d Cg { get; private set; }
 
+    /// <summary>
+    /// CG in percent of the reference mean aerodynamic chord (<see cref="MassDefinition.Mac"/>), NaN without one.
+    /// </summary>
+    public double CgPercentMac => _def.Mac is { Length: > 0 } mac ? 100 * (mac.Lemac - Cg.X) / mac.Length : double.NaN;
+
     /// <summary>Total fuel on board, including unusable fuel, kg.</summary>
     public double TotalFuel => SumFuel();
 
@@ -119,6 +125,8 @@ public sealed class MassModel
         _outMass = bus.Register("mass.total_kg", "kg", Properties.Mass, "mass");
         _outCgX = bus.Register("mass.cg_x_m", "m", Cg.X, "mass");
         _outCgY = bus.Register("mass.cg_y_m", "m", Cg.Y, "mass", "Lateral CG (fuel imbalance)");
+        if (_def.Mac is { Length: > 0 })
+            _outCgMac = bus.Register("mass.cg_pct_mac", "%", CgPercentMac, "mass", "CG in % of the reference mean aerodynamic chord (load sheet)");
         _outFuel = bus.Register("fuel.total_kg", "kg", TotalFuel, "mass");
         _outUsable = bus.Register("fuel.usable_kg", "kg", UsableFuel, "mass", "Fuel above the unusable level of each tank");
         _outCrossfeedOpen = bus.Register("fuel.crossfeed_open", "bool", 0, "mass");
@@ -325,6 +333,8 @@ public sealed class MassModel
         _bus[_outMass] = Properties.Mass;
         _bus[_outCgX] = Cg.X;
         _bus[_outCgY] = Cg.Y;
+        if (_outCgMac.IsValid)
+            _bus[_outCgMac] = CgPercentMac;
         _bus[_outFuel] = TotalFuel;
         _bus[_outUsable] = UsableFuel;
         UpdateFeedPressure();

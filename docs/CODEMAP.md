@@ -32,8 +32,8 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`): the 737 MAX 8 from source art (`b737max/`), and the FlightGear model converter (`fgconvert/`: AC3D + model XML → glTF parts, animations, `cockpit.json`; `a320/` drives it for the A320 family). |
 | `tools/fgimport` | | `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
-| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`). |
-| `.github/workflows` | | CI: `mgruntime.yml` (the runtime fork for Windows and a portable Linux build; the macOS job is disabled for now on Ubuntu 22.04 / glibc 2.35, on every change to `native/mgruntime`, callable) and `release.yml` (on a published GitHub release tagged `vX.Y.Z`: self-contained `WingSim-<tag>-win-x64.zip` and `-linux-x64.zip` with the versioned `data/`, attached to the release; the Game's `WingSimForkedRuntimePublish` target puts the runtime fork in the publish root). |
+| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source). |
+| `.github/workflows` | | CI: `mgruntime.yml` (the runtime fork from source for Windows and a portable Linux build on Ubuntu 22.04 / glibc 2.35, on every change to `native/mgruntime`, on demand and from releases; the macOS job is disabled for now) and `release.yml` (on a published GitHub release tagged `vX.Y.Z`: self-contained `WingSim-<tag>-win-x64.zip` and `-linux-x64.zip` with the versioned `data/`, attached to the release; the Game's `WingSimForkedRuntimePublish` target puts the runtime fork in the publish root). |
 | `tools/release` | | The README shipped in the release packages. |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
@@ -135,6 +135,9 @@ publishes `engines.N.*` (N1, N2, EGT, thrust, fuel flow, state, limits). The inp
 moves the **selected** levers (E, then 1..4; `input.engine_select`) or one lever (per-lever actions and axes), with the
 package's detents and reverse interlock (`cockpit.thrustLevers`, `Engine/Input/ThrustLeverLayout`) and the start
 controls of `cockpit.engineControls` (`Engine/Input/EngineControl`; the pause menu's Engines page).
+A Boeing lever spans idle to the full take-off rating; an Airbus lever (`leverDetents` on the turbofan, the A320) selects
+the rating by detent (CL, FLX/MCT, TOGA) in `TurbofanComponent` (`UpdateLeverRatings`, `LeverN1`), with FLX from
+`fmc.takeoff.assumed_temp_c`.
 
 ### Failures and scenarios
 
@@ -157,7 +160,11 @@ JSBSim system files and property rules by `tools/fgimport` (the A320's: `data/ai
 cockpit is `systems/interface.json`, generated from the package's `import/fg-property-map.json`.
 Package scripts, not engine code: `data/aircraft/<id>/scripts/FlightControls.cs` (column feel, surface travel and rate
 limits, roll spoilers, speedbrake and auto-speedbrake, stabiliser trim, rudder limiter, yaw damper, flaps/slats),
-`LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. Fuel system:
+`LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. The A320 splits the
+law from the surfaces: `scripts/FlightControlLaw.cs` (a temporary direct law, stick → `fctl.cmd.*`, rudder travel
+limiter, yaw damper; the A3 fly-by-wire laws replace it) and `scripts/FlightControlActuators.cs` (`fctl.cmd.*` →
+`surfaces.*` rate-limited, speedbrake and ground spoilers, SFCC flaps/slats with CONF 1+F); its systems graph exports
+nothing to the physics yet (`import/fg-property-map.json`). Fuel system:
 `FlightDynamics/MassBalance/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
 electrical, bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
 filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them yet (doc 09 step F2).
@@ -167,7 +174,7 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `Sdk/Variables/VariableBus`. Families and producers: `controls.*` (package `variables.json`, written by
 `Engine/Input/FlightInput` and menus), `surfaces.*`, `warnings.*`, `gear.position` (package scripts), `airdata.*`,
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
-and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
+and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`), `fuel.*`, `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
 `damage.*` (gear, contact points, beam), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
@@ -293,7 +300,11 @@ The regression set is `tools/parity/glitches.sh`.
 rendering maths. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
 TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
 `FlightValidation/StepConvergenceTests` (240/480/960 Hz), `DeterminismTests` (bit-identical repeat, interleaved
-aircraft, reset, deterministic ground). The converted A320 model: `A320/A320ModelTests` (parts and variants, every bound
+aircraft, reset, deterministic ground). The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
+`A320Takeoff` = the A320's `TakeoffProfile` for `TakeoffHarness`; flight, engine, ground, take-off, engine-out, landing,
+climb/cruise/descent, handling-quality, wing-flex and performance tests against the Airbus AC, TCDS and ICAO EEDB; matrix
+in backlog 08 §12; `tools/validation/jsbsim/a320_sanity.py` is the FlightGear JSBSim sanity check). The converted A320
+model: `A320/A320ModelTests` (parts and variants, every bound
 node exists and has a producer, pick volumes, light IDs, the rig follows the beam, eye point), `ModelPartsTests`
 (look-at, visibility, block compression), `AircraftScaleTests` (span, length, height, track, wheelbase vs the
 manufacturers' documents).

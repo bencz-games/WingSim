@@ -2,9 +2,9 @@
   "id": "a320-214",
   "name": "Airbus A320-214",
   "category": "airliner",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "manufacturer": "Airbus",
-  "description": "Narrow-body twinjet, two CFM56-5B4. Converted from the FlightGear A320 family with its systems; flight model in progress (it does not fly yet).",
+  "description": "Narrow-body twinjet, two CFM56-5B4/3. Converted from the FlightGear A320 family with its systems; WingSim flight model validated against the Airbus AC and EASA data. Flight controls: a temporary direct law until the fly-by-wire laws (research 14 A3).",
   "credits": "CREDITS.md",
   // The 3D model as glTF parts (model/model.json): airframe, the engine variant chosen below, flight deck.
   "model": "model/model.json",
@@ -13,6 +13,7 @@
   "animations": "animations.json",
   "flightModel": "flight_model.json",
   "lights": "lights.json",
+  "performance": "performance.json",
   // The clickable flight deck: controls with pick volumes, lamps by light ID, display surfaces, eye points.
   "flightDeck": "cockpit.json",
   // Systems imported from the FlightGear A320-family's JSBSim and property-rule files (research 14 A2), in the import's
@@ -33,11 +34,21 @@
     ],
     "interface": "systems/interface.json"
   },
-  // Generic cockpit input: two thrust levers with the A320 detents (TLA 0/22.5/35/45 deg over 0..45 deg). The flap and
-  // speedbrake levers, trims and the rest of the panel come with the A320 systems' cockpit producers (workstream A3).
+  // Generic cockpit input: two thrust levers with the A320 detents (TLA 0/22.5/35/45 deg over 0..45 deg: IDLE, CL,
+  // FLX/MCT, TOGA; the FADEC rating of each detent is the engines' leverDetents in flight_model.json), the FLAPS lever
+  // 0/1/2/3/FULL (lever 1 = CONF 1+F on the ground, CONF 1 in flight), the speedbrake lever with its ARMED position, the
+  // pitch trim wheel in THS degrees (4° DN .. 13.5° UP: the direct law's manual trim, 0.5°/s from the keys [est]) and the
+  // rudder trim ±20° [FCOM DSC-27-10].
   "cockpit": {
     "engines": 2,
-    "speedbrake": false,
+    "flapDetents": ["0", "1", "2", "3", "FULL"],
+    "speedbrake": true,
+    "speedbrakeArm": true,
+    "trimUnit": "°",
+    "trimRange": [-4, 13.5],
+    "trimRate": 0.5,
+    "rudderTrimRange": 20,
+    "rudderTrimRate": 1.0,
     "thrustLevers": {
       "tlaRange": [0, 45], "reverseTlaRange": [0, -20],
       "detents": [ { "name": "IDLE", "at": 0.0 }, { "name": "CL", "at": 0.5 }, { "name": "FLX/MCT", "at": 0.778 }, { "name": "TOGA", "at": 1.0 } ],
@@ -47,10 +58,12 @@
       { "var": "controls.engine.{n}.master", "kind": "toggle", "labels": ["OFF", "ON"], "label": "ENG MASTER {n}" }
     ]
   },
-  // Published overall dimensions (m; height on the ground at rest): tests/WingSim.Tests/AircraftScaleTests.cs measures the
-  // rendered model against them (±1 %), and the gear track and wheelbase too (A320 AC §2-1-1: 7.59 m, 12.64 m).
-  "dimensions": { "span": 34.10, "length": 37.57, "height": 11.76, "track": 7.59, "wheelbase": 12.64,
-    "source": "Airbus A320 Aircraft Characteristics - Airport and Maintenance Planning, §2-1-1 (A320, wing-tip fences): span 34.10 m, length 37.57 m, height 11.76 m, wheel track 7.59 m, wheelbase 12.64 m" },
+  // Published overall dimensions (m): span, length, track and wheelbase [AC §2-2-0]; height = the top of the fin on the
+  // ground at the AC's light weight (41 244 kg, CG 26.5 % MAC) [AC §2-3-0: 12.078 m; 11.996 m at 73.9 t with a forward
+  // CG]. The often-quoted 11.76 m is not in the AC. tests/WingSim.Tests/AircraftScaleTests.cs measures the rendered model
+  // against these (±1 %); tests/WingSim.Tests/A320/A320GroundTests.cs checks the AC's ground clearances point by point.
+  "dimensions": { "span": 34.10, "length": 37.57, "height": 12.08, "track": 7.59, "wheelbase": 12.64,
+    "source": "Airbus A320 Aircraft Characteristics - Airport and Maintenance Planning, Rev. 44 (Jun 2024): §2-2-0 (wing-tip fences) span 34.10 m, length 37.57 m, wheel track 7.59 m, wheelbase 12.64 m; §2-3-0 fin top 12.078 m at 41 244 kg, CG 26.5 % MAC" },
   "cameras": {
     // Captain's eye: the FlightGear cockpit view (A320-200-*-set.xml view 0) through the converter's datum.
     "cockpitEye": [-2.610, -0.45, -0.753]
@@ -59,9 +72,36 @@
     { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },
     { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
   ],
+  // In-air starts: 10 NM final on the 3° glide path at 137 KCAS (CONF FULL, VLS + 5 kt near 64 t: the AC's final
+  // approach speed is 136 kt at 66 t [AC §3-5-0]); cruise at FL350, M0.78.
+  "startConditions": {
+    "approach": { "distanceNm": 10, "glidePathDeg": 3, "kcas": 137 },
+    "cruise": { "altitudeFt": 35000, "mach": 0.78 }
+  },
+  // Cockpit set-up for each start: take-off CONF 1+F, ground spoilers armed, autobrake MAX (FCOM PRO-NOR-SOP); landing
+  // CONF FULL, ground spoilers armed, autobrake LO; clean in cruise. Surfaces are set directly so the airplane does not
+  // wait for the flaps and slats to travel. The take-off THS setting comes from the performance calculation.
   "startStates": {
-    "runway": { "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.parking_brake": 1 },
-    "approach": { },
-    "cruise": { }
-  }
+    "runway": {
+      "controls.flaps.lever": 1, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.deg": 18, "surfaces.slat.R.deg": 18,
+      "controls.stab_trim": 0.5, "controls.autobrake": 3, "controls.speedbrake.lever": -1,
+      "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.parking_brake": 1
+    },
+    "approach": {
+      "controls.flaps.lever": 4, "surfaces.flap.L.deg": 35, "surfaces.flap.R.deg": 35, "surfaces.slat.L.deg": 27, "surfaces.slat.R.deg": 27,
+      "controls.autobrake": 1, "controls.speedbrake.lever": -1, "controls.parking_brake": 0
+    },
+    "cruise": {
+      "controls.flaps.lever": 0, "surfaces.flap.L.deg": 0, "surfaces.flap.R.deg": 0, "surfaces.slat.L.deg": 0, "surfaces.slat.R.deg": 0,
+      "controls.autobrake": 0, "controls.speedbrake.lever": 0, "controls.parking_brake": 0
+    }
+  },
+  // Executed in this order every simulation step: the law writes fctl.cmd.*, the actuators move the surfaces.
+  "scripts": [
+    "scripts/FlightControlLaw.cs",
+    "scripts/FlightControlActuators.cs",
+    "scripts/LandingGear.cs",
+    "scripts/AutoBrake.cs",
+    "scripts/StallWarning.cs"
+  ]
 }
