@@ -38,8 +38,12 @@ public sealed partial class WingSimGame
         /// With <c>--gpu-timing</c>, frames held after the terrain has settled before any frame counts. The GTX 1050 Ti
         /// idles at 139–949 MHz while the terrain streams in and needed ≈ 1.5 s of full load to reach its 1.75 GHz
         /// boost: an 8-frame capture timed its few frames during the climb, so the same scene measured 14.3–15.7 ms from
-        /// run to run (night-colour). Held frames render the full scene but do not count, so the image is unchanged
-        /// (the first counted frame restarts every temporal sequence).
+        /// run to run (night-colour). Held frames render the full scene but do not count (the first counted frame
+        /// restarts every temporal sequence). They also give the content that keeps arriving after the terrain meshes
+        /// settle time to arrive, so the exposure snap of the first counted frame meters the complete scene: every
+        /// other scene of the parity sweep keeps its EV, but night-colour (5 km over São Paulo) now snaps to EV100 0.2, the
+        /// value both builds converge to after 400 adapting frames (GL 0.24–0.32, Vulkan 0.25–0.33), where the 8-frame
+        /// capture without the hold caught the transient −6.3 of a snap on an incomplete scene.
         /// </summary>
         private const int GpuWarmupFrames = 150;
         private double _benchUpdateMs, _benchDrawMs; // CPU time of Update and of the frame render over the timed half

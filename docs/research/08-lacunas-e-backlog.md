@@ -332,3 +332,24 @@ Na vista do solo de SBGR (`cr/ground2.png` do MG, recorte ampliado das linhas 0�
 mostram **faixas onduladas finas e paralelas**: vestígios das cascas do march, reduzidas mas não eliminadas pela correção
 dos anéis. Critério para a varredura final: energia da banda de frequência dessas faixas (FFT radial do recorte, período
 de 3–8 px) no nível da captura de referência do DesktopGL ou abaixo, e nenhuma faixa visível no recorte ampliado 2×.
+
+**Situação depois da varredura final (2026-10-14, pesquisa 12, "Varredura final", item a):**
+- **Causa:** o empilhamento da erosão iluminada.
+- **Correção:** com a erosão mais fraca na base plana do Cu, a RMS da banda caiu de 1,20 para **0,99** níveis (GL 1,06).
+  O critério numérico está cumprido.
+- **Ainda aberto, visual:**
+  - ondulações fracas nas partes mais claras do recorte 2×;
+  - a base do Cu vista do solo ainda um pouco clara: base/céu 0,99 contra 0,62–0,88 da foto de Corfidi.
+
+### 9.6 Lacunas de antialiasing e upscale (varredura final, item e)
+
+- **FSR 2/3:** upscaler temporal por compute fora do sistema de efeitos. Não implementado; é o próximo passo da
+  pesquisa 12 §10.
+- **DLSS/DLAA e XeSS:** dependem de hardware RTX/Arc e de uma análise das licenças contra a GPL.
+- **MSAA:** não adotado.
+  - O runtime resolve só o primeiro anexo do MRT, com filtro de caixa.
+  - Custaria ≈ 115 MB de alvos em 1600×900 4×.
+  - Volta à mesa só com resolve por anexo no runtime e um ganho medido sobre TAA + supersampling.
+- **night-colour fora da comparação imagem a imagem:** a referência GL dessa cena guarda um transitório de exposição
+  (EV100 −6,3); recapturar o conjunto de referência em regime resolveria. A métrica de cor da noite em regime (mediana
+  4–7 de código) também precisa de outro enquadramento para voltar a ser útil.
