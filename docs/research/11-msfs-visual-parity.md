@@ -24,7 +24,7 @@ variantes só para caber). Ver a proposta de estudo do backend no fim.
 | Recurso | Estado | Observação |
 |---|---|---|
 | Rayleigh + Mie, espalhamento múltiplo, fotométrico | ✅ | tabelas de céu (`SkyLighting`), unidades lux/cd·m⁻² |
-| Ozônio | 🟡 | verificar se a absorção de ozônio entra nas tabelas |
+| Ozônio | 🟡 | entra no modelo da CPU que gera as tabelas (`Environment/Celestial/AtmosphericScattering.cs:77-78, 231, 340`: tenda centrada em 25 km); falta conferir a coluna de ~300 DU (14-specs/E5 §3.1) |
 | Perspectiva aérea, névoa por umidade | ✅ | Koschmieder, crescimento higroscópico de Hänel |
 | Raios crepusculares | ✅ | `AtmosphereRenderer` |
 | Céu noturno, Via Láctea, poluição luminosa | ✅ | skyglow por VIIRS (`SkyglowModel`) |
@@ -35,8 +35,9 @@ variantes só para caber). Ver a proposta de estudo do backend no fim.
 - cortinas volumétricas alinhadas às linhas de campo;
 - fotometria em rayleighs → cd/m² (classes IBC I–IV ≈ 1–1 000 kR);
 - a mesma atividade degrada o GNSS (pesquisa 13 §29.14);
-- aceite contra fotos calibradas e o brilho de catálogo das classes IBC. |
-| Céu escurecendo com a altitude | 🟡 | modelo físico existe (atmosfera de 100 km, Rayleigh/Mie/ozônio). Topo da imagem medido em 2026-10-14: sRGB 26/52/89 a 35 000 ft, 11/27/51 a 65 000 ft. Falta validar a luminância e a cor do zênite × altitude contra uma referência medida (fotos calibradas de balão estratosférico/U-2) e cobrir 30–100 km |
+- aceite contra fotos calibradas e o brilho de catálogo das classes IBC;
+- especificação: [14-specs/E5](14-specs/E5-aurora-e-ceu-em-altitude.md). |
+| Céu escurecendo com a altitude | 🟡 | modelo físico existe (atmosfera de 100 km, Rayleigh/Mie/ozônio). Topo da imagem medido em 2026-10-14: sRGB 26/52/89 a 35 000 ft, 11/27/51 a 65 000 ft. Falta validar a luminância e a cor do zênite × altitude contra uma referência medida (fotos calibradas de balão estratosférico/U-2) e cobrir 30–100 km. Especificação: [14-specs/E5](14-specs/E5-aurora-e-ceu-em-altitude.md) §3 (densidade de Rayleigh do US-1976 no lugar da exponencial de 8 km, validação contra o libRadtran) |
 
 ## 3. Nuvens volumétricas
 | Recurso | Estado | Observação |
