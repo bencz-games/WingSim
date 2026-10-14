@@ -7,7 +7,8 @@ namespace A320;
 /// alternate and direct law the FWC warns at an angle of attack that depends on the configuration). With the temporary
 /// direct law this is the airplane's stall warning. Onset angles [cal]: the measured stall angles per configuration
 /// (A320FlightTests.StallSpeedsPerConf) minus a margin that puts the warning 5–8 % above VS1g (CS 25.207: a warning
-/// with enough margin to prevent an inadvertent stall). Inhibited on the ground.
+/// with enough margin to prevent an inadvertent stall). Inhibited on the ground and when the ADRs' angle of attack is
+/// invalid (CAS below 60 kt, <c>airdata.alpha_valid</c>: the stall warning logic described in the BEA's AF447 report).
 /// </summary>
 public sealed class StallWarning : AircraftScript
 {
@@ -18,11 +19,12 @@ public sealed class StallWarning : AircraftScript
     private const double OnsetCleanDeg = 10.2;
     private const double Hysteresis = 0.4;
 
-    private VarRef _alpha, _flap, _slat, _wowL, _wowR, _warning, _margin;
+    private VarRef _alpha, _alphaValid, _flap, _slat, _wowL, _wowR, _warning, _margin;
 
     public override void OnLoad()
     {
         _alpha = Context.GetVar("airdata.alpha_deg");
+        _alphaValid = Context.GetVar("airdata.alpha_valid");
         _flap = Context.GetVar("surfaces.flap.L.deg");
         _slat = Context.GetVar("surfaces.slat.L.deg");
         _wowL = Context.GetVar("gear.main.L.wow");
@@ -39,7 +41,7 @@ public sealed class StallWarning : AircraftScript
         _margin.Value = margin;
         bool airborne = !_wowL.AsBool && !_wowR.AsBool;
         bool active = _warning.AsBool ? margin < Hysteresis : margin < 0;
-        _warning.Value = airborne && active ? 1 : 0;
+        _warning.Value = airborne && _alphaValid.AsBool && active ? 1 : 0;
     }
 
     private static double Interpolate(double[] x, double[] y, double v)
