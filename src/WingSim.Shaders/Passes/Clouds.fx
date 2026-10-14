@@ -529,6 +529,8 @@ float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, f
     uint count = distant ? 1 : far ? 2 : 3;
     float growth = 4.0;
     float first = distant ? 300.0 : far ? 100.0 : 25.0;
+    // The last cone sample stands for the rest of the cone (to ≈ 675 m near, 900 m far, 600 m distant).
+    float reach = distant ? 2.0 : far ? 2.25 : 1.7;
     float od = 0.0;
     float previous = 0.0;
     float dist = first * pow(growth, jitter);
@@ -540,9 +542,10 @@ float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, f
         float hnq = (hq - l.Geom.x) * l.Geom.z;
         if (hnq >= 0.0 && hnq <= 1.0)
         {
-            float thq = i >= 3 ? CoverageThreshold(Coverage(pq, hnq, l, large)) : threshold0;
+            float thq = threshold0;
             // The warped position moves with the sample (no new curl lookup: optical depth is smooth).
-            od += Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(offset.x, hq - h0, offset.z), l), 3.0, hnq, thq, l)) * (dist - previous);
+            float segment = (i + 1 == count ? dist * reach : dist) - previous;
+            od += Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(offset.x, hq - h0, offset.z), l), 3.0, hnq, thq, l)) * segment;
         }
         previous = dist;
         dist *= growth;
@@ -692,7 +695,7 @@ MarchOutput PS_MarchLayer(RayOut i)
             float3 lightP = p;
             float lightH = h;
             float3 lightDelta = 0.0;
-            [branch] if (base > 0.0 && wasEmpty && T > 0.5)
+            [branch] if (base > 0.0 && wasEmpty && T > 0.5 && t < 15000.0)
             {
                 // Three probes at once (independent fetches, one latency), dominant copy only: the surface lies
                 // between the last empty probe and the first cloudy one, ±1/8 of the stride.
