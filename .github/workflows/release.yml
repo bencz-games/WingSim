@@ -34,7 +34,7 @@ jobs:
     needs: version
     uses: ./.github/workflows/mgruntime.yml
     with:
-      macos: false
+      skip_macos: true
 
   package:
     needs: [version, runtime]

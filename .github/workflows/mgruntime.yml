@@ -13,9 +13,9 @@ on:
   # Called by release.yml, which needs the Windows library to package the game (macOS is not released yet).
   workflow_call:
     inputs:
-      macos:
+      skip_macos:
         type: boolean
-        default: true
+        default: false
 
 jobs:
   windows:
@@ -66,7 +66,9 @@ jobs:
           if-no-files-found: error
 
   macos:
-    if: ${{ inputs.macos != false }}
+    # On push and workflow_dispatch the inputs context is empty: !null is true, so macOS builds. (`inputs.macos != false`
+    # skipped it: GitHub expressions compare null and false as equal.)
+    if: ${{ !inputs.skip_macos }}
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v7
