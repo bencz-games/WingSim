@@ -14,8 +14,7 @@ internal sealed class SceneUniforms
     private readonly EffectParameter? _preExposure, _logDepth;
     private readonly EffectParameter? _sunDir, _sunColor, _moonDir, _moonColor, _skyAmbient, _groundAmbient;
     private readonly EffectParameter? _lutR, _lutM, _lutSize, _scaleR, _scaleM, _horizon, _night;
-    private readonly EffectParameter? _aerialHaze, _rayleighExtinction, _overcast;
-    // The SM 6.0 library (Vulkan) has the haze unpacked (no 224-register budget); DesktopGL packs it in AerialHaze.
+    private readonly EffectParameter? _rayleighExtinction, _overcast;
     private readonly EffectParameter? _fogDensity, _fogHeight, _cameraAltitude, _hazeDiffuseShare;
     private readonly Lighting.LightingUniforms _lighting;
 
@@ -43,7 +42,6 @@ internal sealed class SceneUniforms
         _scaleM = p["SkyMieScale"];
         _horizon = p["SkyHorizonZenith"];
         _night = p["NightSkyRadiance"];
-        _aerialHaze = p["AerialHaze"];
         _rayleighExtinction = p["RayleighExtinction"];
         _overcast = p["Overcast"];
         _fogDensity = p["FogDensity"];
@@ -73,7 +71,6 @@ internal sealed class SceneUniforms
         _night?.SetValue(ctx.NightSkyRadiance);
         float global = ctx.DirectHorizontalIlluminance + ctx.DiffuseHorizontalIlluminance;
         float diffuseShare = global > 1e-6f ? ctx.DiffuseHorizontalIlluminance / global : 1f;
-        _aerialHaze?.SetValue(new Vector4(ctx.FogDensity, ctx.FogHeight, ctx.CameraAltitude, diffuseShare));
         _fogDensity?.SetValue(ctx.FogDensity);
         _fogHeight?.SetValue(ctx.FogHeight);
         _cameraAltitude?.SetValue(ctx.CameraAltitude);

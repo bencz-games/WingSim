@@ -64,9 +64,7 @@ public sealed class PavementRenderer : IDisposable
     /// </summary>
     private readonly EffectTechnique[] _techniquesNoMaps;
     private readonly EffectTechnique _prepass, _layerDepth;
-    private readonly EffectParameter? _viewProj, _pixelAngle, _planToRenderX, _planToRenderY, _planToRenderZ, _lighting, _atlas, _atlasBlocks;
-    // SM 6.0 library (Vulkan): the plan transform as a matrix and the lighting values unpacked; the DesktopGL shader has
-    // the packed forms. Each build finds its own.
+    private readonly EffectParameter? _viewProj, _pixelAngle, _atlas, _atlasBlocks;
     private readonly EffectParameter? _planToRender, _floodlight, _wetness, _localLights;
 
     /// <param name="device">Graphics device.</param>
@@ -80,10 +78,6 @@ public sealed class PavementRenderer : IDisposable
         var p = pavementEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
-        _planToRenderX = p["PlanToRenderX"];
-        _planToRenderY = p["PlanToRenderY"];
-        _planToRenderZ = p["PlanToRenderZ"];
-        _lighting = p["PavementLighting"];
         _planToRender = p["PlanToRender"];
         _floodlight = p["PavementFloodlight"];
         _wetness = p["PavementWetness"];
@@ -96,7 +90,6 @@ public sealed class PavementRenderer : IDisposable
                      ("ConcreteAlbedoTexture", "concrete_albedo"), ("ConcreteNormalTexture", "concrete_n"), ("ConcreteOrhTexture", "concrete_orh"),
                  })
             GroundTextures.Bind(pavementEffect, loadTexture, parameter, texture);
-        p["Unity"]?.SetValue(1f); // see Pavement.fx: keeps the two surface evaluations apart
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
         _techniques =
@@ -341,17 +334,13 @@ public sealed class PavementRenderer : IDisposable
 
     private void Bind(RenderContext ctx, AirportGpu airport)
     {
-        var plan = airport.PlanToRender(ctx); // columns of the row-vector matrix: PlanToRender{X,Y,Z}
-        _planToRenderX?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
-        _planToRenderY?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
-        _planToRenderZ?.SetValue(new Microsoft.Xna.Framework.Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
+        var plan = airport.PlanToRender(ctx);
         _planToRender?.SetValue(plan);
         // rgb: Lambertian radiance per lux of floodlight illuminance (colour · on · PreExposure / π); a: wetness
         // (0–1) + 2 × the local lights the pavement evaluates (the floodlights, listed last, are its vertex term).
         var flood = FloodColour * (Floodlights * ctx.PreExposure / MathF.PI);
         float wetness = Math.Min(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness), 1);
         int localLights = ctx.Lighting?.LocalLightCountExceptFloodlights ?? 0;
-        _lighting?.SetValue(new Vector4(flood, wetness + 2 * localLights));
         _floodlight?.SetValue(flood);
         _wetness?.SetValue(wetness);
         _localLights?.SetValue((float)localLights);

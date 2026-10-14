@@ -72,10 +72,10 @@ public enum GpuSection
 }
 
 /// <summary>
-/// GPU time per frame section from GPU timestamps (<see cref="GpuTimestamps"/>: OpenGL timer queries or Vulkan
-/// timestamp queries, depending on the build), read back <see cref="Latency"/> frames later so the CPU never waits for
-/// the GPU. Wall-clock frame times are useless to cost a 0.5 ms pass on a shared desktop GPU; GPU timestamps are not.
-/// Diagnostics only (<c>--gpu-timing</c>): <see cref="TryCreate"/> returns null where the backend has no timestamps.
+/// GPU time per frame section from GPU timestamps (<see cref="GpuTimestamps"/>: Vulkan timestamp queries through the
+/// runtime fork), read back <see cref="Latency"/> frames later so the CPU never waits for the GPU. Wall-clock frame
+/// times are useless to cost a 0.5 ms pass on a shared desktop GPU; GPU timestamps are not. Diagnostics only
+/// (<c>--gpu-timing</c>): <see cref="TryCreate"/> returns null on the official runtime, which has no timestamps.
 /// </summary>
 public sealed class GpuProfiler : IDisposable
 {

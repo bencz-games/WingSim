@@ -962,3 +962,39 @@ GPU da seção Clouds (ms; GTX 1050 Ti, 1600×900, `tools/parity/capture.sh`, Re
   - deck: 0,675 / 0,283;
   - contraste dentro das nuvens no cruzeiro: p95/p5 1,39 (antes 1,42; a foto de referência dá 1,59). O relevo dos
     topos fica com o item aberto da erosão de detalhe.
+
+### Troca para o Vulkan (§9.1, 2026-10-14)
+
+- **Projetos:** `WingSim.Engine` e `WingSim.Game` passaram a ser os projetos Vulkan, com os arquivos reais.
+  - `MonoGame.Framework.Native`; no Game, `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan` e o conteúdo DesktopVK com a
+    biblioteca SM 6.0.
+  - O Game copia o fork do runtime (`native/mgruntime/bin/<rid>`) por cima da biblioteca do pacote.
+- **Apagados:**
+  - os projetos de fontes ligadas `WingSim.Engine.Vulkan` e `WingSim.Game.Vulkan`;
+  - os arquivos `*.OpenGL.cs` (`GpuTimestamps.Vulkan.cs` virou `GpuTimestamps.cs`) e o pacote DesktopGL;
+  - os 37 shaders SM3 de `src/WingSim.Game/Content/Shaders`;
+  - `src/WingSim.Shaders/Placeholders` e `tools/shaders` (as ferramentas dos placeholders);
+  - o teste dos literais do MojoShader.
+- **As formas antigas de parâmetro no C# compartilhado também saíram.** Eram as colunas, vetores numerados e texturas
+  que só os shaders SM3 liam:
+  - `PlanToRender{X,Y,Z}`, `TileToCamera{X,Y,Z}`, `PrevClip{X,Y,W}`, `ScreenRow*`, `CsmFocus{U,V,Z}`, `CsmView*N` e
+    `IblSh*N`;
+  - `WhiteBalance{R,G,B}`, `AerialHaze`, `PavementLighting`, `CityParams`, `TerrainParams`, `MotionBones` e `UvU/UvVN`;
+  - `Light{N}*` dos feixes, `LightCount` e `MarchShapeOffset`/`LayerShapeOffset`;
+  - as texturas `PaletteTexture`, `ComponentTexture` e `CoverageLutTexture`, com os uploads delas, inclusive o anel de
+    três paletas do terreno e a limpeza dos 16 slots de textura a cada quadro, um contorno do DesktopGL.
+  - Nenhum `p["…"]` do C# procura um nome que nenhum shader declara (varredura dos nomes contra
+    `src/WingSim.Shaders`).
+- **Testes:** os testes que leem fontes de shader passam a ler `src/WingSim.Shaders` (`ShaderSources`). O de
+  interpolantes aceita membros `nointerpolation`.
+- **Fica como referência:** a tag `desktopgl-reference` e as capturas e binários de `data/cache/parity`. Toda mudança
+  de render continua medida contra eles (`tools/parity`).
+- CLAUDE.md, CODEMAP, ARCHITECTURE, os README do Engine, Game e Shaders, `native/mgruntime/README.md`,
+  `tools/parity` e `ArchitectureTests` foram atualizados no mesmo trabalho.
+- **Varredura depois da troca (binário de `src/WingSim.Game`):** as diferenças contra a referência são as mesmas de
+  antes da troca, isto é, as mudanças deliberadas já medidas (aparência das nuvens, cor da noite com TAA). Valores:
+  - EV igual em todas as cenas; ColorChecker 1,16 ΔE00 (GL 1,16);
+  - cintilação 43 ppm (GL 47); fantasmas 1,8 / 9 (GL 1,8 / 9); névoa 0,5 %;
+  - seção Clouds entre −0,37 e +0,13 ms do GL;
+  - quadro mais rápido que o GL em todas as cenas, menos broken-cruise (+0,3 ms) e night-colour (+0,7 ms; a oscilação
+    entre execuções desta cena é o item (d) da varredura final).

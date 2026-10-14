@@ -77,7 +77,7 @@ public sealed class CloudRendererSettings
 
     /// <summary>
     /// Diffusion coefficient of the deepest octave, k in 1 / (1 + k·τ) (two-stream transmittance, ¾(1 − g)): it carries
-    /// the light diffused through a thick cloud to its base (SM 6.0 library; the DesktopGL shader keeps e^(−b²τ)).
+    /// the light diffused through a thick cloud to its base.
     /// </summary>
     public float OctaveDiffusion { get; set; } = 0.14f;
 
@@ -164,7 +164,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private const float SunLutMaxAltitude = 20_000f;
     private const int BlueNoiseSize = 64;
     private const int CurlSize = 128;
-    private const int CoverageLutSize = 64;
+    private const int CoverageLutSize = 64;   // coverage thresholds (CoverageThresholds constants)
 
     private static readonly Point[] SubPixelOrder = [new(0, 0), new(1, 1), new(1, 0), new(0, 1)];
 
@@ -241,7 +241,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Texture3D _detail;
     private readonly Texture2D _blueNoise;
     private readonly Texture2D _curl;
-    private readonly Texture2D _coverageLut;
     private readonly float _baseCloudMean;
     private readonly Vector4[] _coverageThresholds = new Vector4[CoverageLutSize / 4];
     private readonly Texture2D _sunLut;
@@ -260,7 +259,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Vector4[] _shapeParams = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _weather = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _weatherUv = new Vector4[CloudLayers.MaxVolumetricLayers];
-    private readonly Vector4[] _shapeOffset = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _hex = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _detailParams = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _warp = new Vector4[CloudLayers.MaxVolumetricLayers];
@@ -361,15 +359,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _baseCloudMean = CloudNoise.BaseCloudMean(shape);
         for (int i = 0; i < _coverageThresholds.Length; i++)
             _coverageThresholds[i] = new Vector4(thresholds[4 * i], thresholds[4 * i + 1], thresholds[4 * i + 2], thresholds[4 * i + 3]);
-        var lut = new HalfVector4[CoverageLutSize];
-        for (int i = 0; i < lut.Length; i++)
-            lut[i] = new HalfVector4(thresholds[i], 0, 0, 1);
         _skyDepth = new Texture2D(device, 1, 1, false, SurfaceFormat.Single);
         _nearClear = new Texture2D(device, 1, 1, false, SurfaceFormat.HalfVector4);
         _nearClear.SetData([new HalfVector4(0, 0, 0, 0)]);
         _skyDepth.SetData([1e9f]);
-        _coverageLut = new Texture2D(device, CoverageLutSize, 1, false, SurfaceFormat.HalfVector4);
-        _coverageLut.SetData(lut);
         for (int i = 0; i < 2; i++)
             _shadowMaps[i] = new RenderTarget2D(device, _settings.ShadowSize, _settings.ShadowSize, false, SurfaceFormat.HalfVector4,
                 DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
@@ -515,14 +508,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["NearParams"]?.SetValue(new Vector4(_settings.NearSteps, _settings.EdgeMaxDistance,
             inputs.Width / (float)BlueNoiseSize, inputs.Height / (float)BlueNoiseSize));
         p["NearMediumTexture"]?.SetValue(NearTexture);
-        // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass.
         ApplyShadowParameters(_effect);
-        // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass; the SM 6.0 library also
-        // marches the edge pixels there and, with the TAA, writes the clouds' own screen motion (camera and wind) where
-        // they hide the scene into the motion target in the same pass (the TAA otherwise reprojects them as static at
-        // their depth and smears them as they drift, research 08 9.3). DesktopGL: separate EdgeMarch pass, no motion.
-        bool merged = WriteDepthForTaa && inputs.Motion is not null && inputs.SceneColor is not null
-            && _effect.Techniques["CompositeMotion"] is not null;
+        // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass that also marches the edge
+        // pixels and, with the TAA, writes the clouds' own screen motion (camera and wind) where they hide the scene into
+        // the motion target (the TAA otherwise reprojects them as static at their depth and smears them as they drift,
+        // research 08 9.3).
+        bool merged = WriteDepthForTaa && inputs.Motion is not null && inputs.SceneColor is not null;
         if (merged)
         {
             _compositeTargets[0] = new RenderTargetBinding(inputs.SceneColor);
@@ -536,8 +527,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _device.BlendState = CompositeBlend;
             Draw("Composite");
         }
-        if (_layers.Volumetric.Length > 0 && _effect.Techniques["EdgeMarch"] is not null)
-            Draw("EdgeMarch");
 
         // Representative cloud depth (from the reconstruction) into the frame's linear depth, for the TAA
         // resolve's reprojection. The frame rebinds its colour target afterwards.
@@ -746,7 +735,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
                 p["MarchShape"]?.SetValue(_shapeParams[layer]);
                 p["MarchWeather"]?.SetValue(_weather[layer]);
                 p["MarchWeatherUv"]?.SetValue(_weatherUv[layer]);
-                p["MarchShapeOffset"]?.SetValue(_shapeOffset[layer]);
                 p["MarchHex"]?.SetValue(_hex[layer]);
                 p["MarchDetail"]?.SetValue(_detailParams[layer]);
                 p["MarchWarp"]?.SetValue(_warp[layer]);
@@ -771,10 +759,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["HistoryTexture"]?.SetValue(_history[previous]);
         p["HistoryDepthTexture"]?.SetValue(_historyDepth[previous]);
         var m = _previousViewProjection;
-        p["PrevClipX"]?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
-        p["PrevClipY"]?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
-        p["PrevClipW"]?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
-        p["PreviousViewProjection"]?.SetValue(m);   // SM 6.0 form of the three rows above
+        p["PreviousViewProjection"]?.SetValue(m);
         p["CameraDelta"]?.SetValue(new Vector3((float)delta.X, (float)delta.Y, (float)delta.Z));
         p["TemporalParams"]?.SetValue(new Vector4(sub.X, sub.Y, valid ? 1f : 0f, _settings.TemporalBlend));
         p["TemporalParams2"]?.SetValue(new Vector4(Stride, _settings.ClipGamma, _settings.MotionBlend, 0));
@@ -887,10 +872,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _nearIndex ^= 1;
         var delta = ctx.CameraPosition - _previousCamera;
         var m = _previousViewProjection;
-        p["PrevClipX"]?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
-        p["PrevClipY"]?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
-        p["PrevClipW"]?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
-        p["PreviousViewProjection"]?.SetValue(m);   // SM 6.0 form of the three rows above
+        p["PreviousViewProjection"]?.SetValue(m);
         p["CameraDelta"]?.SetValue(new Vector3((float)delta.X, (float)delta.Y, (float)delta.Z));
         p["TargetSize"]?.SetValue(new Vector4(_nearMedium!.Width, _nearMedium.Height, 1f / _nearMedium.Width, 1f / _nearMedium.Height));
         p["NearBlurInput"]?.SetValue(_nearMedium);
@@ -1029,9 +1011,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["WeatherTexture"]?.SetValue(_weatherTexture);
         p["BlueNoiseTexture"]?.SetValue(_blueNoise);
         p["CurlTexture"]?.SetValue(_curl);
-        p["CoverageLutTexture"]?.SetValue(_coverageLut);
         p["CoverageThresholds"]?.SetValue(_coverageThresholds);
-        p["CoverageLutParams"]?.SetValue(new Vector4((CoverageLutSize - 1f) / CoverageLutSize, 0.5f / CoverageLutSize, _baseCloudMean, 0));
+        p["BaseCloudMean"]?.SetValue(_baseCloudMean);
         p["WarpParams"]?.SetValue(new Vector4(_settings.WarpAmplitude, _settings.CurlRatio, 0, _settings.CurlHeightShift));
     }
 
@@ -1080,14 +1061,13 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _weather[i] = new Vector4((float)(1.0 / tile), (float)layers.FieldMedian(i), (float)layers.FieldGain(i), (float)(1.0 / shapeScale));
             _weatherUv[i] = new Vector4(Frac(u0), Frac(v0),
                 Frac(u0 * CloudWeatherMap.LargeScale + 0.31), Frac(v0 * CloudWeatherMap.LargeScale + 0.73));
-            // Noise coordinates are rotated (CloudNoise.ShapeRotation): the camera part of the offset is the
-            // rotated, drifted camera position modulo the tile, computed in double.
-            _shapeOffset[i] = RotatedOffset(CloudNoise.ShapeRotation, ex, sz, shapeScale, 0);
             // The camera in the skewed triangle grid that tiles the shape noise without repeats (Clouds.fx TilingAt;
             // vertices one shape tile apart), modulo 1024 vertices so the float keeps sub-metre precision; the
             // vertex hash wraps at the same period, so the wrap is seamless. z seeds the layer's vertex hash.
             double gx = ex / shapeScale, gz = sz / shapeScale;
             _hex[i] = new Vector4(Mod1024(gx - 0.57735026918962576 * gz), Mod1024(1.1547005383792515 * gz), i, 0);
+            // Detail-noise coordinates are rotated (CloudNoise.DetailRotation): the camera part of the offset is the
+            // rotated, drifted camera position modulo the tile, computed in double.
             _detailParams[i] = RotatedOffset(CloudNoise.DetailRotation, ex, sz, detailScale, (float)(1.0 / detailScale));
             // Wind shear leans the tops downwind (calm: a light westerly so towers are never perfectly upright).
             double windLength = Math.Sqrt(l.WindEast * l.WindEast + l.WindNorth * l.WindNorth);
@@ -1120,7 +1100,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["LayerShape"]?.SetValue(_shapeParams);
         p["LayerWeather"]?.SetValue(_weather);
         p["LayerWeatherUv"]?.SetValue(_weatherUv);
-        p["LayerShapeOffset"]?.SetValue(_shapeOffset);
         p["LayerHex"]?.SetValue(_hex);
         p["LayerDetail"]?.SetValue(_detailParams);
         p["LayerWarp"]?.SetValue(_warp);
@@ -1247,8 +1226,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         }
     }
 
-    // MonoGame 3.8 DesktopGL cannot create mipmapped Texture3D ("does not yet support mipmaps"), so the
-    // coarse level the far field and the light march need is a separate volume (see ShapeDensity in Clouds.fx).
+    // The coarse level the far field and the light march read is a separate volume (Clouds.fx ShapeNoise): a mipmapped
+    // volume read trilinearly between levels measured slower (research 12).
     private static Texture3D CreateVolume(GraphicsDevice device, byte[] data, int size)
     {
         var texture = new Texture3D(device, size, size, size, false, SurfaceFormat.Color);
@@ -1275,7 +1254,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _detail.Dispose();
         _blueNoise.Dispose();
         _curl.Dispose();
-        _coverageLut.Dispose();
         _nearClear.Dispose();
         _skyDepth.Dispose();
         _sunLut.Dispose();

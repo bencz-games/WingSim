@@ -30,9 +30,8 @@ internal sealed class OceanWaves : IDisposable
 
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
-    private readonly EffectParameter? _time, _componentParameter, _componentArray;
+    private readonly EffectParameter? _time, _componentArray;
     private readonly RenderTarget2D _target;
-    private readonly Texture2D _components;
     private readonly VertexBuffer _quad;
     private readonly Vector4[] _table = new Vector4[OceanWaveComponents.Count * 4];
     private readonly OceanWaveComponents _a = new(20_261_011), _b = new(20_261_012);
@@ -44,10 +43,8 @@ internal sealed class OceanWaves : IDisposable
         _device = device;
         _effect = effect;
         _time = effect.Parameters["WaveTime"];
-        _componentParameter = effect.Parameters["ComponentTexture"];
-        _componentArray = effect.Parameters["WaveComponents"];   // SM 6.0 library: the table as constants
+        _componentArray = effect.Parameters["WaveComponents"];   // the table as constants
         _target = new RenderTarget2D(device, Size, Size, true, SurfaceFormat.HalfVector4, DepthFormat.None);
-        _components = new Texture2D(device, OceanWaveComponents.Count, 4, false, SurfaceFormat.Vector4);
         _quad = new VertexBuffer(device, VertexPositionTexture.VertexDeclaration, 4, BufferUsage.WriteOnly);
         _quad.SetData(new[]
         {
@@ -85,7 +82,6 @@ internal sealed class OceanWaves : IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
         _time?.SetValue((float)(time % OceanWaveComponents.LoopSeconds));
-        _componentParameter?.SetValue(_components);
         _effect.CurrentTechnique.Passes[0].Apply();
         _device.SetVertexBuffer(_quad);
         _device.DrawPrimitives(PrimitiveType.TriangleStrip, 0, 2);
@@ -109,14 +105,12 @@ internal sealed class OceanWaves : IDisposable
             _table[2 * n + i] = new Vector4(_b.Nu[i], _b.Nv[i], (float)_b.SlopeAmplitude[i], (float)_b.Omega[i]);
             _table[3 * n + i] = new Vector4((float)_b.Phase[i], 0, 0, 0);
         }
-        _components.SetData(_table); // rare: only when the sea state changes
-        _componentArray?.SetValue(_table);
+        _componentArray?.SetValue(_table); // rare: only when the sea state changes
     }
 
     public void Dispose()
     {
         _target.Dispose();
-        _components.Dispose();
         _quad.Dispose();
     }
 }
