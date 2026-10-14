@@ -130,7 +130,7 @@ SamplerState MarchSampler : register(s0) = sampler_state { Texture = (MarchTextu
 SamplerState MarchDepthSampler : register(s1) = sampler_state { Texture = (MarchDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState HistorySampler : register(s2) = sampler_state { Texture = (HistoryTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState HistoryDepthSampler : register(s13) = sampler_state { Texture = (HistoryDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
-SamplerState NearBlurSampler : register(s4) = sampler_state { Texture = (NearBlurInput); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+SamplerState NearBlurSampler : register(s4) = sampler_state { Texture = (NearBlurInput); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState WeatherSampler : register(s5) = sampler_state { Texture = (WeatherTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 SamplerState BlueNoiseSampler : register(s6) = sampler_state { Texture = (BlueNoiseTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 SamplerState SunLutSampler : register(s7) = sampler_state { Texture = (SunLutTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
@@ -1070,17 +1070,22 @@ float4 PS_NearMedium(RayOut i) : SV_Target0
 // own it is blue-noise speckle. The medium (mean source S, mean extinction σ̄) is smooth in space: a separable Gaussian
 // (σ = 2 texels over ±4) removes most of the variance; taps whose segment length differs (a nearer surface cut them
 // short: the aircraft's silhouette) are excluded.
+// Five bilinear taps per axis stand for the nine texels (Rákos 2010, "Efficient Gaussian blur with linear sampling"):
+// each side tap sits between two texels at the offset that weights them as the Gaussian does.
+static const float NearBlurOffsets[3] = { 0.0, 1.4073, 3.2942 };
+static const float NearBlurWeights[3] = { 1.0, 1.4890, 0.4600 };
+
 float4 PS_NearBlur(RayOut i) : SV_Target0
 {
     float rayLength = length(i.Ray);
     float dc = min(SceneViewDepth(i.Uv) * rayLength, NearDistance);
     float4 sum = 0.0;
     float weight = 0.0;
-    [unroll] for (int k = -4; k <= 4; k++)
+    [unroll] for (int k = -2; k <= 2; k++)
     {
-        float2 uv = i.Uv + NearBlurStep * k;
+        float2 uv = i.Uv + NearBlurStep * (k < 0 ? -NearBlurOffsets[-k] : NearBlurOffsets[k]);
         float d = min(SceneViewDepth(uv) * rayLength, NearDistance);
-        float w = exp(-0.125 * k * k) * (abs(d - dc) <= 0.1 * dc + 1.0 ? 1.0 : 0.0);
+        float w = NearBlurWeights[abs(k)] * (abs(d - dc) <= 0.1 * dc + 1.0 ? 1.0 : 0.0);
         sum += NearBlurInput.SampleLevel(NearBlurSampler, uv, 0) * w;
         weight += w;
     }
