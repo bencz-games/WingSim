@@ -820,3 +820,77 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 - Observação para investigar: desenhar as luzes duas vezes na mesma passada deixava a segunda chamada sem a oclusão de
   duas luzes atrás da asa; a ordem atual põe a cópia do fotômetro em segundo (a imagem é idêntica à de uma chamada só,
   |Δ| 0,013), e a causa fica anotada.
+
+### Nuvens antes da troca: anéis, elipses escuras e ladrilhamento (2026-10-14)
+
+Os três defeitos das capturas do coordenador (Release, 1600×900, `--no-hud`; cruzeiro `--start cruise --weather
+scattered`, chão `--airport SBGR --runway 10L --weather scattered --orbit 160,8,60`).
+
+- **Anéis e crateras nos topos (c9ccc5a).** Eram cascas da grade de passos: a primeira amostra de nuvem depois de um
+  passo vazio caía em qualquer ponto até dois passos (100–200 m) abaixo da superfície, e a luz dela fixava o brilho do
+  topo; onde essa profundidade muda, as isodistâncias desenham anéis em cada domo. Com a profundidade óptica da luz
+  constante os anéis sumiam (não eram erosão, pó, a amostra de 3 km nem a LOD). Correção: bissecção do passo vazio
+  para achar a superfície, primeira amostra a no máximo 2/σmax abaixo dela, distâncias das amostras de luz deslizando
+  com o ruído azul por pixel. Linhas finas escuras no interior dos topos (DoG σ 1,5/4 px, p99 nos pixels de nuvem
+  clara, linhas 560–900 do cruzeiro): 2,13 → 1,68. Custo: 3,52 → 3,87 ms. Refinar com passos finos (+1,7 ms) ou ler o
+  volume de 128³ na luz custava mais e ganhava pouco.
+- **Elipses escuras no céu (vista do chão): a mesma causa.** A captura do coordenador se reproduz bit a bit com o
+  shader do 91e1a5e: as "lentes" cinzentas são os mesmos anéis na base plana de um cúmulo vista quase de lado, que a
+  perspectiva achata em elipses. Com a correção acima o mesmo campo não tem elipse: o perfil vertical na elipse central
+  (colunas 800–880, linhas 185–230) passa de um vale de 16 níveis (146 → 130 → 146) a uma rampa monótona (132 → 138);
+  curvatura máxima 2,8 → 1,1.
+- **Ladrilhamento (cruzeiro: linhas e colunas de nuvens iguais rumo ao horizonte).** A fatia horizontal do volume de
+  forma se repetia exatamente: a vertical vai para a diagonal (1,1,1) da rede (`ShapeRotation`, contra os terraços), e
+  o plano perpendicular contém os vetores (1,−1,0) e (0,1,−1), uma rede triangular de √2 ladrilhos (6,4 km no Cu).
+  Nenhuma rotação resolve: para qualquer vertical existe um vetor da rede de até 4,5 ladrilhos a menos de 0,05
+  ladrilho do plano (busca numérica), e a deformação por ruído suave só entorta a rede. Correção (Heitz & Neyret 2018;
+  Mikkelsen 2022): uma grade triangular de um ladrilho, cada vértice com a sua cópia do volume num deslocamento
+  aleatório (que também anda pela diagonal, isto é, por outras fatias: nuvens diferentes, não as mesmas deslocadas),
+  mistura com pesos baricêntricos^16 (uma cópia em ~83 % da área) que preserva média e variância
+  (`CloudNoise.BlendBase`, `BaseCloudMean`); a amostra de luz lê as cópias do ponto que ela ilumina. Medidas:
+  - autocorrelação de uma vista de cima do campo (`tools/parity/tiling.py`, 60 000 ft, fov 100): pico 0,43 no
+    período da rede → 0,046, o piso de ruído;
+  - fração coberta preservada: 0,757 → 0,751 na mesma vista; erro de cobertura onde as cópias se sobrepõem ≤ 0,008
+    (uma média simples erraria até 0,09; teste `CloudTests.BlendedCopiesKeepTheCalibratedCoverage`);
+  - custo (GPU das nuvens): cruzeiro espalhado 3,88 → 5,17 ms, broken-cruise 3,47 → 5,62 ms (quadro 11,1 → 13,3 ms),
+    scattered-approach 2,50 → 3,32 ms (quadro 14,4 → 15,2 ms, abaixo de 16,7). A montagem da grade custa ≈ 0,35–0,9
+    ms; o resto é a segunda leitura do volume nas zonas de mistura, que diverge em quase toda warp longe da câmera.
+    Medido sem ganho que valesse costuras mais duras: pesos^32 (−0,1 ms), corte 0,08 (−0,1), grade de dois ladrilhos
+    (−0,15), cópias menores no volume de 32³ (−0,08); pular a segunda cópia onde a primeira já prova ar limpo deu −0,7
+    ms e ficou.
+
+### Fotos de referência das nuvens (2026-10-14)
+
+Sem fotos locais com EXIF, as referências vêm de acervos públicos (baixadas só para comparar, fora do repositório).
+São diapositivos e fotos com exposição e balanço de branco desconhecidos: só razões dentro da mesma imagem valem
+(cor b/r em luz linear e contraste entre percentis dos pixels de nuvem), nunca o nível absoluto.
+
+| Foto | Fonte e licença | Para que serve |
+|---|---|---|
+| Fair weather cumulus, Coconut Creek, Flórida (R. F. Kresge, dez. 1977) | NOAA Photo Library, [Commons `Cumulus1 - NOAA.jpg`](https://commons.wikimedia.org/wiki/File:Cumulus1_-_NOAA.jpg), domínio público | Cu humilis vistos do chão: bases planas, topos pequenos, espaçamento irregular |
+| Cúmulos sobre o mar, Havaí | NOAA, [Commons `Cumulus13 - NOAA.jpg`](https://commons.wikimedia.org/wiki/File:Cumulus13_-_NOAA.jpg), domínio público | campo de Cu rumo ao horizonte: compressão perspectiva sem rede regular |
+| Fair weather cumulus bands, Everest, Kansas (S. Corfidi, 10/06/1986) | NOAA/NWS/SPC, [Commons `Wea03320`](https://commons.wikimedia.org/wiki/File:Wea03320_-_Flickr_-_NOAA_Photo_Library.jpg), domínio público | Cu mediocris: couve-flor nos topos, bases escuras e planas na mesma altura |
+| Cumulus clouds as seen from an airplane (Jakec, 18/06/2014, 10–11 km) | [Commons](https://commons.wikimedia.org/wiki/File:Cumulus_clouds_as_seen_from_an_airplane.JPG), CC BY-SA 3.0 (só comparação, não redistribuído) | a vista de cruzeiro: topos em domo, campo sem repetição, névoa no horizonte |
+| ISS007-E-10773 (Expedição 7, 23/07/2003) | NASA JSC, [Commons](https://commons.wikimedia.org/wiki/File:ISS007-E-10773_-_View_of_clouds.jpg), domínio público | torres vistas de cima: sombras próprias nos topos |
+
+Comparação indicativa (luz linear, pixels de nuvem = acima do 40º percentil de luminância):
+- cruzeiro (foto da Jakec, terço inferior, contra `--start cruise --weather scattered`, linhas 560–900): cor b/r 0,97
+  na foto, 0,93 no Vulkan; contraste p95/p5 1,59 contra 1,42 e p95/p50 1,28 contra 1,17. A cor confere; os topos
+  ainda são mais lisos que na foto (menos relevo de couve-flor entre luz e sombra): é o item em aberto da erosão de
+  detalhe à distância. Nenhuma das fotos mostra anéis, lentes escuras ou repetição, os três defeitos corrigidos acima.
+- Cu mediocris do chão (foto do Corfidi contra a vista do chão do SBGR): contraste p95/p5 4,1 contra 2,2. A foto tem
+  bases muito mais escuras que o céu ao lado; parte é o filme (curva de contraste alta), parte é a base clara demais
+  já anotada (ambiente da base `SkyAmbient·0,3 + GroundAmbient·0,6`, research 08 §9.3).
+
+Varredura de paridade depois das três correções (77050c6, contra a referência GL): EV igual em todas as cenas,
+ColorChecker 1,16 ΔE00 (GL 1,16), cintilação 43 ppm (GL 47), fantasmas 1,8 / 9 (GL 1,8 / 9), névoa 0,5 % (GL 0,5).
+**Bloqueio da troca:** o tempo de GPU das nuvens passou o do GL nas cenas com nuvem (seção Clouds: scattered-approach
++1,45 ms, broken-cruise +3,0 ms, overcast +1,06, bench-fog +0,9; quadro: scattered-approach 13,45 → 15,21 ms,
+broken-cruise 9,95 → 13,21 ms; nas demais o quadro do Vulkan é 1,6 a 10,9 ms mais rápido). Antes desta sessão as
+nuvens já custavam +0,4 ms no broken-cruise; a correção dos anéis somou ≈ 0,5 ms e o ladrilhamento ≈ 2 ms. Pela regra
+do §9.3 (nenhuma outra métrica piora) a troca espera a otimização da marcha das nuvens ou a aceitação do custo pelo
+dono (o quadro do scattered-approach, 15,2 ms, cabe nos 16,7 ms da meta de 60 fps na GTX 1050 Ti). Também anotado:
+com TAA, o night-colour mede 2653 K no Vulkan contra 3171 K no GL (com SMAA 3014 contra 3036 K). É a correção do
+canal saturado do TAA no marco 2 (o TAA do GL cortava o vermelho), e não vem das nuvens (sem nuvens: 2613 contra
+3232 K), do TAA longe em repouso (desligado: 2761 K) nem das luzes depois do TAA (de volta dentro dele: 2660 K). O TAA
+do Vulkan ainda sai 360 K mais quente que o SMAA: fica para investigar.

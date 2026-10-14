@@ -47,3 +47,6 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - `cloudstats.py IMAGE BIAS [ROW0 ROW1]`: apparent reflectance πL/E of clouds and clear sky in a measurement-view
   screenshot (`--tonemap measurement --white-balance illuminant --exposure EV`): percentiles of the cloud pixels and
   their colour, for the cloud look audit (research 12).
+- `tiling.py IMAGE [X0 Y0 X1 Y1] [MIN_LAG]`: repetition in a cloud field, the strongest autocorrelation peak of a
+  straight-down view beyond one cloud (the command line is in the script): ≈ 0.43 with the old repeating shape
+  lattice, ≈ 0.04 (noise floor) for a non-repeating field.

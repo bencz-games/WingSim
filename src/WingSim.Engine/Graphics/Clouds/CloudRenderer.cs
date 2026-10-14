@@ -208,6 +208,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Texture2D _blueNoise;
     private readonly Texture2D _curl;
     private readonly Texture2D _coverageLut;
+    private readonly float _baseCloudMean;
     private readonly Texture2D _sunLut;
     private readonly HalfVector4[] _sunLutData = new HalfVector4[SunLutSize];
     private readonly RenderTarget2D[] _shadowMaps = new RenderTarget2D[2];
@@ -225,6 +226,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Vector4[] _weather = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _weatherUv = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _shapeOffset = new Vector4[CloudLayers.MaxVolumetricLayers];
+    private readonly Vector4[] _hex = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _detailParams = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _warp = new Vector4[CloudLayers.MaxVolumetricLayers];
     // Draw order by altitude: volumetric layer index, or -1 for the cirrus sheet.
@@ -315,6 +317,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _curl = new Texture2D(device, CurlSize, CurlSize, false, SurfaceFormat.Color);
         _curl.SetData(CloudNoise.GenerateCurl(CurlSize, _settings.NoiseSeed));
         var thresholds = CloudNoise.CoverageThresholds(shape, CoverageLutSize);
+        _baseCloudMean = CloudNoise.BaseCloudMean(shape);
         var lut = new HalfVector4[CoverageLutSize];
         for (int i = 0; i < lut.Length; i++)
             lut[i] = new HalfVector4(thresholds[i], 0, 0, 1);
@@ -672,6 +675,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
                 p["MarchWeather"]?.SetValue(_weather[layer]);
                 p["MarchWeatherUv"]?.SetValue(_weatherUv[layer]);
                 p["MarchShapeOffset"]?.SetValue(_shapeOffset[layer]);
+                p["MarchHex"]?.SetValue(_hex[layer]);
                 p["MarchDetail"]?.SetValue(_detailParams[layer]);
                 p["MarchWarp"]?.SetValue(_warp[layer]);
                 Draw("MarchLayer");
@@ -877,7 +881,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["BlueNoiseTexture"]?.SetValue(_blueNoise);
         p["CurlTexture"]?.SetValue(_curl);
         p["CoverageLutTexture"]?.SetValue(_coverageLut);
-        p["CoverageLutParams"]?.SetValue(new Vector4((CoverageLutSize - 1f) / CoverageLutSize, 0.5f / CoverageLutSize, 0, 0));
+        p["CoverageLutParams"]?.SetValue(new Vector4((CoverageLutSize - 1f) / CoverageLutSize, 0.5f / CoverageLutSize, _baseCloudMean, 0));
         p["WarpParams"]?.SetValue(new Vector4(_settings.WarpAmplitude, _settings.CurlRatio, 0, _settings.CurlHeightShift));
     }
 
@@ -929,6 +933,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             // Noise coordinates are rotated (CloudNoise.ShapeRotation): the camera part of the offset is the
             // rotated, drifted camera position modulo the tile, computed in double.
             _shapeOffset[i] = RotatedOffset(CloudNoise.ShapeRotation, ex, sz, shapeScale, 0);
+            // The camera in the skewed triangle grid that tiles the shape noise without repeats (Clouds.fx TilingAt;
+            // vertices one shape tile apart), modulo 1024 vertices so the float keeps sub-metre precision; the
+            // vertex hash wraps at the same period, so the wrap is seamless. z seeds the layer's vertex hash.
+            double gx = ex / shapeScale, gz = sz / shapeScale;
+            _hex[i] = new Vector4(Mod1024(gx - 0.57735026918962576 * gz), Mod1024(1.1547005383792515 * gz), i, 0);
             _detailParams[i] = RotatedOffset(CloudNoise.DetailRotation, ex, sz, detailScale, (float)(1.0 / detailScale));
             // Wind shear leans the tops downwind (calm: a light westerly so towers are never perfectly upright).
             double windLength = Math.Sqrt(l.WindEast * l.WindEast + l.WindNorth * l.WindNorth);
@@ -962,6 +971,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["LayerWeather"]?.SetValue(_weather);
         p["LayerWeatherUv"]?.SetValue(_weatherUv);
         p["LayerShapeOffset"]?.SetValue(_shapeOffset);
+        p["LayerHex"]?.SetValue(_hex);
         p["LayerDetail"]?.SetValue(_detailParams);
         p["LayerWarp"]?.SetValue(_warp);
 
@@ -1089,6 +1099,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     }
 
     private static float Frac(double v) => (float)(v - Math.Floor(v));
+
+    private static float Mod1024(double v) => (float)(v - 1024.0 * Math.Floor(v / 1024.0));
 
     private static Vector4 RotatedOffset(System.Numerics.Vector3[] rotation, double east, double south, double scale, float w)
     {
