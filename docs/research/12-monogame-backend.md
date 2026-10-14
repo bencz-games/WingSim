@@ -797,5 +797,13 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   meio-dia vistos do chão: faces ao sol 2,2× o céu (era 1,55), contraste p95/p5 2,1 (era 1,7), cor b/r 1,31 (era 1,42).
   É uma mudança de aparência deliberada contra a referência GL (broken-cruise 22,7 níveis, overcast 6,3, rain 8,8,
   scattered 6,1): as nuvens de cima ficam brancas como em foto de cruzeiro, em vez de pardas.
-- **Pendente na auditoria:** o restante azul dos cúmulos distantes (névoa no `FinishLayer`), as bases planas escuras
-  vistas de lado e os degraus da marcha perto do horizonte (research 08 §9.3).
+- **Bordas escuras e linha tracejada sob as nuvens distantes (research 08 §9.3): causa achada e corrigida.** A linha
+  escura (mínimo/céu abaixo 0,83 na mediana das colunas, 25 % mais escura que o céu e que a nuvem) persistia com a
+  radiância da nuvem trocada pela da névoa, e sumia sem a composição: não era iluminação. Lendo a reconstrução, a cor e
+  a transmitância saíam deslocadas uma linha: o recorte do histórico prendia a cor (YCoCg) e a transmitância em caixas
+  separadas, a cor encaixava nas amostras novas e a transmitância (caixa mais larga) ficava para trás, e rgb / (1 − T)
+  caía muito abaixo da radiância da nuvem. Agora um recorte só em 4D (rumo ao centro, pelo eixo mais violado): a linha
+  vai a 0,98 e as bordas escuras dos cúmulos somem. A névoa sobre as nuvens também passa a usar a extinção do ar da
+  cena (aerossol + Rayleigh por canal, `Transmittance.hlsli`). Cintilação 42 ppm, fantasmas 1,8 / 9 (GL 1,8 / 9).
+- **Pendente na auditoria:** nuvens moles demais nas bordas (pouca erosão de detalhe à distância), a cor ainda azulada
+  dos cúmulos distantes (b/r 1,29) e fotos de referência com EXIF para comparar com o mesmo EV.

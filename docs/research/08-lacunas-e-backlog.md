@@ -286,6 +286,9 @@ camadas andavam ao dobro do vento.
   - uma iluminação da base mais fiel (luz do chão e do céu; hoje o ambiente na base é
     `SkyAmbient·0,3 + GroundAmbient·0,6`);
   - perspectiva aérea forte o bastante na distância.
+- **Feito (marco 5 do Vulkan, research 12):** as bordas escuras e os traços sob as nuvens distantes eram a cor e a
+  transmitância recortadas em caixas separadas na reconstrução temporal; recorte conjunto em 4D. O espalhamento
+  múltiplo foi calibrado num deck de Sc (R + T ≈ 0,95).
 - **Aparência.** A auditoria contra a receita Nubis (densidade em três níveis, erosão por detalhe, gradiente de altura
   por gênero, marcha de luz em cone, HG de dois lóbulos, pó, oitavas) não foi feita; fica para a reescrita. Já existem:
   oitavas (`OctaveParams`), pó só longe do sol (`LightParams.y` = 0,35), integração de Hillaire, perspectiva aérea na
