@@ -1,5 +1,8 @@
 using System.Globalization;
 using WingSim.Core.Geodesy;
+using WingSim.Environment.Atmosphere;
+using WingSim.Environment.Weather;
+using WingSim.Environment.Weather.Field;
 using WingSim.FlightDynamics.Executive;
 using WingSim.Physics.RigidBody;
 using WingSim.Simulation;
@@ -95,6 +98,38 @@ internal sealed class FlightTrace
         sb.Append(CultureInfo.InvariantCulture, $"  | nose load {Read("gear.nose.load_n"):0}  L {Read("gear.main.L.load_n"):0}  R {Read("gear.main.R.load_n"):0}  " +
             $"r {Read("motion.r_dps"):0.000}°/s");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The weather at the aircraft (research 14 B1 in-game check): position, the air the physics used this step (OAT,
+    /// mean wind from the bus) and, with a weather field, the field's own column at the same point and time computed
+    /// from scratch (<see cref="FieldColumnBuilder"/>, no per-aircraft cache), the field's source, age and staleness and
+    /// the local QNH.
+    /// </summary>
+    public string Weather(double time, WeatherSnapshot snapshot)
+    {
+        var geo = Wgs84.EcefToGeodetic(_aircraft.State.PositionEcef);
+        double msl = Read("airdata.altitude_msl_m"), agl = Read("airdata.height_agl_m");
+        string column = "";
+        if (snapshot.Field is { } f)
+        {
+            var field = f.Field;
+            double lat = Math.Clamp(geo.LatitudeDegrees, field.SouthDeg, field.NorthDeg);
+            double lon = Math.Clamp(geo.LongitudeDegrees, field.WestDeg, field.EastDeg);
+            var c = FieldColumnBuilder.Build(field, lat, lon, f.UtcAt(time), f.Analysis);
+            double h = Geopotential.ToStandardGeometric(msl, geo.Latitude);
+            var a = c.Atmosphere.Sample(h);
+            var w = c.Wind.VelocityNed(h, agl);
+            double speed = Math.Sqrt(w.X * w.X + w.Y * w.Y);
+            double from = (Math.Atan2(-w.Y, -w.X) * 180 / Math.PI + 360) % 360;
+            column = string.Create(CultureInfo.InvariantCulture,
+                $"  | field column: T {a.Temperature - 273.15,6:0.00} °C  p {a.Pressure / 100,7:0.00} hPa  wind {from,3:0}/{speed * 1.943844,5:0.0} kt  " +
+                $"w {-c.WindNed(h, agl).Z,5:0.00} m/s  {field.Source} {field.Cycle:yyyyMMddHH}+{f.AgeHours(time):0.00} h");
+        }
+        return string.Create(CultureInfo.InvariantCulture,
+            $"wx t {time,6:0.0} s  {geo.LatitudeDegrees,8:0.0000} {geo.LongitudeDegrees,9:0.0000}  MSL {msl,6:0} m  AGL {agl,6:0} m  " +
+            $"OAT {Read("airdata.oat_c"),6:0.00} °C  wind {Read("weather.wind_from_deg"),3:0}/{Read("weather.wind_speed_kt"),5:0.0} kt  " +
+            $"ISA {Read("weather.isa_deviation_c"),5:+0.0;-0.0}  QNH {Read("weather.qnh_local_hpa"),6:0.0}  src {Read("weather.source"):0} stale {Read("weather.field_stale"):0}{column}");
     }
 
     private double Read(string name) =>

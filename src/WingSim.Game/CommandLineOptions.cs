@@ -185,6 +185,12 @@ public sealed class CommandLineOptions
     /// <summary><c>--real-weather</c>: live METAR/TAF and winds aloft around the airport (cached, offline fallback).</summary>
     public bool RealWeather { get; private set; }
 
+    /// <summary>
+    /// <c>--weather-field gfs|ecmwf|off</c>: the global model behind real weather (research 14 B1): the 4D field each
+    /// aircraft samples at its own position, corrected by the METARs (default: the menu's choice, GFS).
+    /// </summary>
+    public string? WeatherField { get; private set; }
+
     /// <summary><c>--upper-rh pct</c>: relative humidity over ice at cruise levels (contrail persistence above 100).</summary>
     public double? UpperAirIceHumidity { get; private set; }
 
@@ -477,6 +483,11 @@ public sealed class CommandLineOptions
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--metar": o.Metar = Next(); break;
                 case "--real-weather": o.RealWeather = true; break;
+                case "--weather-field":
+                    o.WeatherField = Next().ToLowerInvariant();
+                    if (o.WeatherField is not ("gfs" or "ecmwf" or "off"))
+                        throw new ArgumentException("--weather-field takes gfs, ecmwf or off.");
+                    break;
                 case "--upper-rh": o.UpperAirIceHumidity = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--weather-change": o.WeatherChange = Next(); break;
                 case "--weather-change-at": o.WeatherChangeAt = double.Parse(Next(), CultureInfo.InvariantCulture); break;

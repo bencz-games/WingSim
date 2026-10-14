@@ -140,6 +140,7 @@ public sealed partial class WingSimGame
             _setup.CruiseAltitudeFt = last.CruiseAltitudeFt;
         }
         // W3: --runway (SBGR starts on 10L unless the last flight chose otherwise) and --gate.
+        _setup.WeatherModel = ParseWeatherModel(_options.WeatherField ?? (automation ? "gfs" : last.WeatherModel));
         bool defaultField = _options.Airport is null && airport.Ident == AirportSession.DefaultAirport && (automation || last.Runway is null);
         if ((_options.Runway ?? (defaultField ? AirportSession.DefaultRunway : null)) is { } runwayWanted)
         {
@@ -237,6 +238,13 @@ public sealed partial class WingSimGame
     private static bool SameDesignator(string a, string b) =>
         string.Equals(a.Trim().TrimStart('0'), b.Trim().TrimStart('0'), StringComparison.OrdinalIgnoreCase);
 
+    private static WingSim.Environment.Weather.Field.WeatherFieldSource ParseWeatherModel(string? name) => name switch
+    {
+        "ecmwf" => WingSim.Environment.Weather.Field.WeatherFieldSource.Ecmwf,
+        "off" => WingSim.Environment.Weather.Field.WeatherFieldSource.Scenario,
+        _ => WingSim.Environment.Weather.Field.WeatherFieldSource.Gfs,
+    };
+
     /// <summary>Remembers the set-up for the next launch.</summary>
     private void StoreLastFlight()
     {
@@ -250,6 +258,12 @@ public sealed partial class WingSimGame
         last.CruiseAltitudeFt = _setup.CruiseAltitudeFt ?? last.CruiseAltitudeFt;
         last.WeatherPreset = _setup.WeatherPresetId;
         last.Weather = _setup.WeatherCustomised ? WeatherPresets.Serialize(_setup.Weather) : null;
+        last.WeatherModel = _setup.WeatherModel switch
+        {
+            WingSim.Environment.Weather.Field.WeatherFieldSource.Gfs => "gfs",
+            WingSim.Environment.Weather.Field.WeatherFieldSource.Ecmwf => "ecmwf",
+            _ => "off",
+        };
         last.FuelFraction = _setup.FuelFraction;
         last.Payload.Clear();
         foreach (var (k, v) in _setup.Payload)

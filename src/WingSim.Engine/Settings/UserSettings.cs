@@ -159,6 +159,9 @@ public sealed class FlightSetupMemory
     /// <summary>Custom weather (null = the preset), serialised <c>WeatherScenario</c>.</summary>
     public string? Weather { get; set; }
 
+    /// <summary>Global model behind real weather: gfs | ecmwf | off.</summary>
+    public string WeatherModel { get; set; } = "gfs";
+
     /// <summary>Fuel load, fraction of capacity (null = the package default).</summary>
     public double? FuelFraction { get; set; }
 

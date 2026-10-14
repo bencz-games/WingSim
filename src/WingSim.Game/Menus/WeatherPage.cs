@@ -18,6 +18,7 @@ namespace WingSim.Game.Menus;
 internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
 {
     private static readonly string[] EditorNames = ["Surface", "Wind", "Clouds", "Visibility", "Runway"];
+    private static readonly string[] ModelNames = ["GFS (NOAA)", "ECMWF", "METAR only"];
     private static readonly string[] TurbulenceNames = ["None", "Light", "Moderate", "Severe"];
     private static readonly string[] PrecipitationNames = ["None", "Rain", "Drizzle", "Showers", "Snow", "Hail"];
     private static readonly PrecipitationType[] PrecipitationTypes = [PrecipitationType.Rain, PrecipitationType.Rain, PrecipitationType.Drizzle,
@@ -74,7 +75,36 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
         bool realWeather = setup.Weather.RealWeather;
         if (ui.Switch(UiContext.Id("weather.real"), new UiRect(real.Right - 70, real.Y, 58, real.H), ref realWeather, source is { Available: true }))
             Set(setup.Weather with { RealWeather = realWeather });
-        y = real.Bottom + 16;
+        y = real.Bottom + 8;
+        if (realWeather)
+        {
+            // The global model behind real weather: its 4D field is what each aircraft flies through (research 14 B1).
+            ui.Caption(new UiRect(r.X, y + 6, 130, 18), "Global model");
+            int model = setup.WeatherModel switch
+            {
+                WingSim.Environment.Weather.Field.WeatherFieldSource.Gfs => 0,
+                WingSim.Environment.Weather.Field.WeatherFieldSource.Ecmwf => 1,
+                _ => 2,
+            };
+            if (ui.Segmented(UiContext.Id("weather.model"), new UiRect(r.X + 130, y, r.W - 130, UiTheme.ControlHeight), ModelNames, ref model))
+            {
+                setup.WeatherModel = model switch
+                {
+                    0 => WingSim.Environment.Weather.Field.WeatherFieldSource.Gfs,
+                    1 => WingSim.Environment.Weather.Field.WeatherFieldSource.Ecmwf,
+                    _ => WingSim.Environment.Weather.Field.WeatherFieldSource.Scenario,
+                };
+                shell.WeatherChanged();
+            }
+            y += UiTheme.ControlHeight + 4;
+            ui.LabelFit(new UiRect(r.X, y, r.W, 18), shell.WeatherFieldStatus ?? (setup.WeatherModel == WingSim.Environment.Weather.Field.WeatherFieldSource.Ecmwf
+                ? "ECMWF IFS Open Data 0.25° (© ECMWF, CC BY 4.0): ~40 MB per forecast step, cached"
+                : setup.WeatherModel == WingSim.Environment.Weather.Field.WeatherFieldSource.Gfs
+                    ? "NOAA/NCEP GFS 0.25° (public domain): a regional subset of ~150 kB per hour, cached"
+                    : "The METAR column only (no horizontal variation)"), UiTheme.Caption + 0.5f, UiTheme.TextMuted);
+            y += 22;
+        }
+        y += 8;
 
         // Presets.
         ui.Caption(new UiRect(r.X, y, r.W, 18), "Presets");
