@@ -39,8 +39,8 @@ It is **behind JSBSim** in the "engineering surround" and in aircraft systems:
 6. **No external forces** (`FGExternalReactions`: tow, catapult, parachute, refuelling contact) and no
    lighter-than-air (`FGBuoyantForces`).
 7. **No event scripting / failure injection** (`FGScript`) and no state recording/replay.
-8. **The input layer cannot command one engine**: the physics produces correct asymmetric thrust, but the game moves
-   all thrust levers together (§2.1).
+8. ~~**The input layer cannot command one engine**~~: per-engine levers, engine selection, quadrant axes and start
+   controls since 2026-10-14 (§2.1, research 14 A1).
 
 ---
 
@@ -73,10 +73,16 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
   The 737 engines sit at y = ∓5.03 m, z = +2.3 m (body Z down, datum at the nose): one engine at thrust gives a yaw
   moment T·y and a nose-up pitch moment from the thrust line below the CG, with no special-case code. Propellers do the
   same plus torque reaction and P-factor (`PropellerComponent.cs:10-19`).
-- **Input: 🔴.** `WS:WingSim.Engine/Input/FlightInput.cs:177-197` writes the same value to every lever ("all of them
-  move together"); `InputAction` has only `ThrottleIncrease/Decrease/Idle/Toga` and `FlightAxis` a single `Throttle`;
-  reversers likewise. There is no binding or menu for start levers (`controls.engine.N.fuel_control`), start switches
-  or engine failures. The owner's experiment (advance one throttle) is **possible only from tests or `--keys` scripts
+- **Input: ✅ (2026-10-14, research 14 A1).** `FlightInput` moves the levers per engine: engine selection (E, then 1–4;
+  E, E all; `input.engine_select`), per-lever actions (`Throttle1Increase…`, `Reverse1..4`), per-lever axes
+  (`Throttle1..4`, `Reverser1..4`), the package's detents with capture and per-axis calibration
+  (`cockpit.thrustLevers`), the reverse interlock, and the start controls of `cockpit.engineControls` (bindings and the
+  pause menu's Engines page). Tests: `InputBindingsTests` (`EngineSelectMovesOnlySelectedLevers`,
+  `PerLeverAxesOverrideTheCommonAxis`, `DetentCaptureAndCalibration`, `ReverseNeedsIdle`,
+  `HeadlessKeyboardRunAdvancesLeverTwoOnly`: E, 2, Page Up for 2 s → lever 2 at 0.70, lever 1 at 0, engine 2 N1 above 70 %
+  with engine 1 at ground idle). The original state was: `FlightInput.cs:177-197` wrote the same value to every lever; `InputAction` had only `ThrottleIncrease/Decrease/Idle/Toga` and `FlightAxis` a single `Throttle`;
+  reversers likewise. There was no binding or menu for start levers (`controls.engine.N.fuel_control`), start switches
+  or engine failures, and the owner's experiment (advance one throttle) was **possible only from tests or `--keys` scripts
   that write the bus**, not from the keyboard, a joystick or the menu.
 - **Acceptance:** (a) input: bindings `Throttle1Increase…`, per-lever axes `Throttle1..4`, "select engine" modifier
   (keys 1–4 like MSFS/X-Plane), start-lever toggles; `InputBindingsTests` extended; (b) physics: new test
@@ -84,7 +90,11 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
   engine 1 to idle and engine 2 to MCT in 1 s; after 5 s the yaw rate is towards the idle engine, sideslip builds with
   the nose towards the idle engine, and roll follows towards the idle engine (yaw–roll coupling and dihedral effect);
   magnitudes compared with the JSBSim 737 under the same script (`JSB:scripts/737_cruise.xml` as a template) within a
-  factor documented in the test.
+  factor documented in the test. **Done 2026-10-14:** `B737EngineOutTests.AsymmetricThrustYawsAndRollsTowardTheIdleEngine`
+  (engine 2 to full thrust) against JSBSim 1.3.2's 737 with its yaw damper removed
+  (`tools/validation/jsbsim/asymmetric_thrust.py`): after 5 s WingSim r −2.51 °/s, β +1.52°, φ −25.7° (66.8 t, N/Izz
+  0.0858 rad/s²) against JSBSim −2.37 °/s, +1.70°, −28.1° (48.5 t, 0.1087 rad/s²); normalised by N/Izz, 1.34, 1.13 and
+  1.16 of JSBSim (limits 2, 2 and 3).
 
 ### 2.2 Engine-out yaw and roll
 
@@ -93,10 +103,13 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
   Roll is not scripted: it comes from the strip model (the advancing wing in a yaw rate gains lift; sideslip on a swept,
   dihedral wing). The "engine at idle stands in for windmilling" note in that test is stale: `fuel_control` now exists
   and a windmilling engine produces drag (`TurbofanComponent.cs:494-495`).
-- **Gaps (🟡):** no free-response test (§2.1 b); no test with the engine *cut* (fuel CUTOFF → windmill drag); 2nd-segment
-  one-engine gradient ≈ 1 point low (backlog 08 §2).
+- **Gaps (🟡):** ~~no free-response test (§2.1 b)~~ done; ~~no test with the engine *cut*~~ done; 2nd-segment one-engine
+  gradient ≈ 1 point low at flaps 25 against the airport-planning charts (backlog 08 §2), unchanged.
 - **Acceptance:** `EngineCutAtV1WindmillDragMatchesTheAfmGradient`: cut via `fuel_control = 0` at V1, published
-  2nd-segment gradient (FAR 25.121(b) ≥ 2.4 % with AFM margin) within 0.3 points.
+  2nd-segment gradient (FAR 25.121(b) ≥ 2.4 % with AFM margin) within 0.3 points. **Done 2026-10-14:** at the AFM's
+  climb-limited mass (75.7 t, 8 000 ft ISA, flaps 5; `performance.json`) the balanced-field take-off with engine 1 cut at
+  V1 151 KIAS gives 2.33 % (required 2.4 % ± 0.3). `EngineFailureAtV2IsControllable` and `VmcaFlaps5IsRealistic` now
+  fly the critical engine cut and windmilling (AC 25-7D §4.3): heading within 1.3°, steady rudder 13°, VMCA 104 KIAS.
 
 ### 2.3 P-factor equivalents for propellers
 
@@ -113,9 +126,10 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
   `I ω̇ = M − ω × (I ω + h)` (`WS:WingSim.Physics/RigidBody/RigidBodyIntegrator.cs:67-70`). Turbofan fan spool:
   `h = direction · I_spool · ω_N1` (`TurbofanComponent.cs:149-150`, `spoolInertia` 100 kg·m² in the 737 package);
   propellers likewise. JSBSim does this only for propellers/rotors (`FGPropeller.cpp:305-316`), not for turbines.
-- **Gap (🟡, L):** the reaction torque of spool *acceleration* (`−dh/dt`) is not applied for turbofans (it is for
-  propeller shafts). Acceptance: idle → TOGA on the ground with brakes set shows the expected small roll moment
-  (`I_spool · dω/dt`), checked analytically.
+- **~~Gap~~ closed 2026-10-14 (A1):** the reaction torque of spool acceleration (`−dh/dt`) is applied for turbofans
+  (`TurbofanComponent.SpoolReactionTorque`, through every RK stage); `SeizedEngineStopsAndDragsMoreThanWindmilling`
+  integrates it over a seizure: 40 391 N·m·s against h₀ 40 391 N·m·s (±5 % required). Both fans turn the same way:
+  an unsteered RTO now ends at 92.2° instead of 89.9° (the gear takes the roll torque; `B737GearTests` allows ±2.5°).
 
 ### 2.5 Spool-up dynamics
 
@@ -155,8 +169,8 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Property tree (named, typed values) | `FGPropertyManager` | ✅ `VariableBus` with integer handles, frozen after load (`WS:WingSim.Sdk/Variables/VariableBus.cs`) | — | — |
 | Property units/ownership checks | partial (unit suffixes) | 🟡 unit conflict check on register; no owner check on write | L | Debug build throws on a write by a non-owner (unit test) |
 | Child FDMs (mated vehicles, e.g. tanker + receiver, carrier) | `FGFDMExec` child FDMs, `FGMassBalance.cpp:163-197` | 🔴 | L | — |
-| Event scripts (conditions, set, notify, ramps) | `FGScript` (`JSB:scripts/*.xml`) | 🔴 C# tests and `--keys` automation only | M | a JSON scenario (e.g. "engine 1 fuel CUTOFF at 120 KIAS") drives a headless run and its trace matches the equivalent C# test |
-| Failure injection | via properties + `FGActuator` fail modes | 🔴 (damage is only latched outcomes) | H | menu + scenario failures: engine cut/fire/seize, hydraulic A/B, actuator jam; each with an FCOM-based test |
+| Event scripts (conditions, set, notify, ramps) | `FGScript` (`JSB:scripts/*.xml`) | ✅ 2026-10-14: `Simulation/Scenarios/ScenarioRunner`, `wingsim.scenario/1` (rising-edge conditions, delays, repeats, set/ramp/random failure/repair, CSV trace, expectations) on the fixed step; no notify, no weather actions yet, no in-game Scenarios menu | M | ✅ `ScenarioRunnerTests.ScenarioAndCSharpTestGiveTheSameTrace`: `data/scenarios/b737-max8-v1-cut.scenario.json` (engine 1 CUTOFF at 120 KIAS) and the equivalent C# test, 901 samples × 11 columns and the final rigid-body state bit-identical |
+| Failure injection | via properties + `FGActuator` fail modes | 🟡 2026-10-14: failures are component state on the bus (`failures.*`, catalogue `failures.json`), engine flame-out/seizure/fire/partial loss for every engine kind, the 737 fire protection script, actuator/sensor/switchable failure modes in `Sdk/Control`, `FailureScheduler` (now, time, condition, random window, MTBF) and the pause menu's instructor page; hydraulic and electrical failures wait for those systems (A2/A3) | H | engine: `B737EngineTests` (seizure, flame-out and relight, power loss, fire and bottles); blocks: `SensorFailureModes`, `ActuatorFloatingSlowAndOscillatingFailures`; scheduler: `ScheduledFailureFiresOnRisingEdgeOnce`, `RandomFailuresAreRepeatable` |
 | Data output (CSV, socket, FlightGear net) | `FGOutputFile/TextFile/Socket/FG` | 🟡 `--trace` one-line trace (`WS:WingSim.Game/FlightTrace.cs`) | L | CSV recorder of selected bus variables at a set rate, used by tests |
 | Record/replay | — (FlightGear does it) | 🔴 | M | deterministic replay reproduces a 5-min flight bit-identically |
 | Input sockets | `FGInputSocket`, `FGUDPInputSocket` | ➖ | — | — |
@@ -299,12 +313,12 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Capability | JSBSim | WingSim | Imp. | Acceptance test |
 |---|---|---|---|---|
 | Channels of blocks defined in data | `FGFCS`, `FGFCSChannel` | 🔴 FCS is C# script per package (`scripts/FlightControls.cs`) | H | one 737 FCS defined in JSON reproduces today's surface traces bit-for-bit on recorded inputs |
-| Actuator (rate limit ±, lag, hysteresis, deadband, bias, failures) | `FGActuator` | 🟡 rate limit in script + device lag in aero; no hysteresis/deadband/failures | H | analytic step/ramp responses; failure modes |
+| Actuator (rate limit ±, lag, hysteresis, deadband, bias, failures) | `FGActuator` | 🟡 `Sdk/Control/Actuator` has them all, with failures zero/hardover/stuck/floating/slow/oscillating read from the bus (A1); the package scripts still rate-limit by hand | H | analytic step/ramp responses; failure modes (`ControlBlockTests`) |
 | Kinematic (detents with transit times) | `FGKinemat` | 🟡 script (`FlapRateAt`, segment times) | M | flap 0→40 transit = 37 s (FCOM) through the block |
 | Filters: lag, lead-lag, washout, 2nd order, integrator | `FGFilter` (`FGFilter.h:235`) | 🟡 ad hoc (`MathUtil.FirstOrderLag`, yaw-damper washout in script) | M | Bode magnitude/phase at 3 frequencies vs analytic, any dt |
 | PID with anti-windup trigger | `FGPID` (`FGPID.h:67-149`) | 🔴 | H (autopilot) | step response overshoot/settling vs analytic second-order plant |
 | Switch, summer, gain, scheduled gain, aerosurface scale, deadband, distributor, angles, waypoint | `FGSwitch`, `FGSummer`, `FGGain`, `FGDeadBand`, `FGDistributor`, `FGAngles`, `FGWaypoint` | 🔴 (inline C#) | M | unit tests per block |
-| Sensors: lag, noise, drift, quantisation, bias, delay; accelerometer, gyro, magnetometer | `FGSensor` (`FGSensor.h:63-88`), `FGAccelerometer`, `FGGyro`, `FGMagnetometer` | 🔴 (bus values are perfect) | M | sensor noise statistics; accelerometer at a body position reads specific force + ω×(ω×r) + ω̇×r |
+| Sensors: lag, noise, drift, quantisation, bias, delay; accelerometer, gyro, magnetometer | `FGSensor` (`FGSensor.h:63-88`), `FGAccelerometer`, `FGGyro`, `FGMagnetometer` | 🟡 `Sdk/Control/Sensor` (lag, delay, noise, drift, quantisation, failure modes and ARINC 429 validity); no accelerometer/gyro blocks; nothing reads air data through a sensor yet (A4) | M | sensor noise statistics; accelerometer at a body position reads specific force + ω×(ω×r) + ω̇×r |
 | Yaw damper | `737.xml` "Yaw Damper" scheduled gain | ✅ script (washout, authority by flap) | — | `B737HandlingQualityTests.DutchRoll` |
 | Rudder pressure limiter | 🔴 | ✅ script (blow-down ∝ 1/q) | — | — |
 | Column feel, EFS | 🔴 | ✅ script | — | `B737ColumnFeelTests` |
@@ -413,18 +427,18 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 
 | # | Gap | Priority | Test that closes it |
 |---|---|---|---|
-| 1 | Throttles move together; no per-engine input, start levers or failures in the game | P0 | per-lever binding test + headless input run |
+| 1 | ~~Throttles move together; no per-engine input, start levers or failures in the game~~ done 2026-10-14 (A1) | done | `InputBindingsTests` + `HeadlessKeyboardRunAdvancesLeverTwoOnly` |
 | 2 | ~~No control-block library~~: `Sdk/Control` added 2026-10-13 (`ControlBlockTests`); still open: the scripts use it (F2) and a data-defined FCS (F3) | P0 → partly done | JSON FCS reproduces script traces |
 | 3 | No hydraulic system; actuator rates independent of hydraulic state | P1 | loss of system A: FCOM rates and roll performance |
 | 4 | No autopilot/autothrottle | P1 | MCP holds within ±20 ft / ±1° / ±2 kt |
-| 5 | No failure injection (engine cut/fire/seize, actuator jam, hydraulic loss) | P1 | scenario failures with FCOM-based outcomes |
+| 5 | Failure injection: engine cut/fire/seize/partial loss, actuator and sensor modes, scheduler and instructor page done 2026-10-14 (A1); hydraulic and electrical losses wait for those systems | P1 → partly done | scenario failures with FCOM-based outcomes |
 | 6 | ~~Air data incomplete (EAS, α̇/β̇, γ, Nx/Ny, pilot-station acceleration)~~ added 2026-10-13 | done | `AirDataTests` |
 | 7 | ~~No NASA EOM check cases for the kernel~~ cases 1–3 added 2026-10-14 | done | `NasaEomCheckCaseTests` |
 | 8 | Trim is longitudinal only; no linearisation | P1 | OEI full trim vs flown steady state; eigenvalues vs time-domain |
 | 9 | No STS / Mach trim / MCAS | P1 | FCOM trim-rate schedules; MCAS activation |
 | 10 | No electrical system / APU | P1 | battery endurance, bus shedding |
 | 11 | No bleed/anti-ice/generator loads on the engines | P1 | published N1/EGT increments |
-| 12 | No event-script scenarios | P2 | JSON scenario reproduces the C# test trace |
+| 12 | ~~No event-script scenarios~~ done 2026-10-14 (A1) | done | `ScenarioAndCSharpTestGiveTheSameTrace` |
 | 13 | No coefficient-table component or 2D/3D tables | P2 | gear-down ΔCD increment |
 | 14 | Buffet-onset (1.3 g) margin not validated | P2 | 737 buffet boundary within 1 000 ft |
 | 15 | Fuel temperature/density, transfer/refuel; CG %MAC not published | P2 | fuel cooling at FL370; load-sheet %MAC |

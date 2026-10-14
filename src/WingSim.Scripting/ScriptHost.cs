@@ -48,6 +48,12 @@ public sealed class ScriptHost : IDisposable
             s.OnSimulate(dt);
     }
 
+    /// <summary>
+    /// Calls <see cref="AircraftScript.OnReset"/> on every script, in order: the aircraft was placed for a new flight
+    /// and the scripts' internal states (actuators, filters, timers, latches) go back to a fresh aircraft's.
+    /// </summary>
+    public void Reset() => Invoke(s => s.OnReset(), nameof(AircraftScript.OnReset));
+
     /// <summary>Per-frame visual logic of every script (<see cref="AircraftScript.OnFrame"/>).</summary>
     /// <param name="dt">Frame time, s.</param>
     public void Frame(double dt)

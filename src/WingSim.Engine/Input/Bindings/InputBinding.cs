@@ -133,7 +133,11 @@ public readonly record struct InputBinding(Keys Key, KeyModifiers Modifiers, int
     };
 }
 
-/// <summary>Analogue flight-control axes a joystick axis can drive.</summary>
+/// <summary>
+/// Analogue flight-control axes a joystick axis can drive (persisted by name). <see cref="Throttle"/> moves the selected
+/// thrust levers; <see cref="Throttle1"/>..<see cref="Throttle4"/> and <see cref="Reverser1"/>..<see cref="Reverser4"/>
+/// are the separate levers of a quadrant (Airbus TCA, Boeing TQ).
+/// </summary>
 public enum FlightAxis
 {
     Roll,
@@ -143,6 +147,48 @@ public enum FlightAxis
     Tiller,
     BrakeLeft,
     BrakeRight,
+    Throttle1,
+    Throttle2,
+    Throttle3,
+    Throttle4,
+    Reverser1,
+    Reverser2,
+    Reverser3,
+    Reverser4,
+}
+
+/// <summary>Names and kinds of <see cref="FlightAxis"/>.</summary>
+public static class FlightAxes
+{
+    /// <summary>Label for the settings page.</summary>
+    public static string Label(FlightAxis axis) => axis switch
+    {
+        FlightAxis.Roll => "Roll (ailerons)",
+        FlightAxis.Pitch => "Pitch (elevator)",
+        FlightAxis.Yaw => "Yaw (rudder)",
+        FlightAxis.Throttle => "Throttle (selected levers)",
+        FlightAxis.Tiller => "Nose-wheel tiller",
+        FlightAxis.BrakeLeft => "Left toe brake",
+        FlightAxis.BrakeRight => "Right toe brake",
+        FlightAxis.Throttle1 => "Thrust lever 1",
+        FlightAxis.Throttle2 => "Thrust lever 2",
+        FlightAxis.Throttle3 => "Thrust lever 3",
+        FlightAxis.Throttle4 => "Thrust lever 4",
+        FlightAxis.Reverser1 => "Reverse lever 1",
+        FlightAxis.Reverser2 => "Reverse lever 2",
+        FlightAxis.Reverser3 => "Reverse lever 3",
+        FlightAxis.Reverser4 => "Reverse lever 4",
+        _ => axis.ToString(),
+    };
+
+    /// <summary>A thrust lever axis (the common one or a per-lever one): it can carry a detent calibration.</summary>
+    public static bool IsThrustLever(FlightAxis axis) => axis is FlightAxis.Throttle or (>= FlightAxis.Throttle1 and <= FlightAxis.Throttle4);
+
+    /// <summary>The per-lever thrust axis of lever <paramref name="lever"/> (0-based).</summary>
+    public static FlightAxis ThrottleOf(int lever) => FlightAxis.Throttle1 + lever;
+
+    /// <summary>The per-lever reverse axis of lever <paramref name="lever"/> (0-based).</summary>
+    public static FlightAxis ReverserOf(int lever) => FlightAxis.Reverser1 + lever;
 }
 
 /// <summary>
@@ -166,10 +212,27 @@ public sealed class AxisBinding
     /// <summary>Output scale 0.1–1 (limits authority, e.g. for a twitchy gamepad stick).</summary>
     public double Sensitivity { get; set; } = 1;
 
-    public AxisBinding Clone() => (AxisBinding)MemberwiseClone();
+    /// <summary>
+    /// Detent calibration of a thrust lever axis: the processed axis value (0..1, after inversion, deadzone and expo) the
+    /// user recorded with the physical lever in each detent of <see cref="DetentNames"/>, in order. Null: uncalibrated
+    /// (the axis maps linearly and the package's detent capture applies).
+    /// </summary>
+    public double[]? DetentPositions { get; set; }
 
-    /// <summary>Unipolar axes: throttle and brakes.</summary>
-    public static bool IsUnipolar(FlightAxis axis) => axis is FlightAxis.Throttle or FlightAxis.BrakeLeft or FlightAxis.BrakeRight;
+    /// <summary>The detent names the calibration was recorded for (it applies only to packages with the same detents).</summary>
+    public string[]? DetentNames { get; set; }
+
+    public AxisBinding Clone()
+    {
+        var c = (AxisBinding)MemberwiseClone();
+        c.DetentPositions = (double[]?)DetentPositions?.Clone();
+        c.DetentNames = (string[]?)DetentNames?.Clone();
+        return c;
+    }
+
+    /// <summary>Unipolar axes: throttles, reversers and brakes.</summary>
+    public static bool IsUnipolar(FlightAxis axis) => axis is FlightAxis.Throttle or FlightAxis.BrakeLeft or FlightAxis.BrakeRight
+        or (>= FlightAxis.Throttle1 and <= FlightAxis.Reverser4);
 
     /// <summary>The response to a raw device value −1…1 (allocation free).</summary>
     public double Apply(double raw, bool unipolar)

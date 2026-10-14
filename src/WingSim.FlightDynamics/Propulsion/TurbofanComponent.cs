@@ -34,6 +34,9 @@ public enum TurbofanState
 
     /// <summary>In-flight start: lit, accelerating to idle (windmill or starter assisted).</summary>
     Relight = 7,
+
+    /// <summary>Rotors seized (failure): no combustion, the fan disc locked.</summary>
+    Seized = 8,
 }
 
 /// <summary>Engine start switch positions (737: GND / OFF / CONT / FLT).</summary>
@@ -83,6 +86,10 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     private VarHandle _outN1, _outN1Rpm, _outN2, _outN2Rpm, _outThrust, _outFf, _outEgt, _outEgtRedline, _outEgtExceed;
     private VarHandle _outReverser, _outRunning, _outState, _outStarter, _outIgnition, _outIgniters, _outStarved, _outIdleMode;
     private VarHandle _ratingMode, _assumedTemp, _derate, _outN1Limit, _outN1Max, _outN1Corrected, _outRatingMode;
+    private VarHandle _fuelShutoff;
+    private EngineFailures _failures;
+    private Vec3d _previousMomentum, _spoolReaction; // body axes: h of the last step, −dh/dt over it
+    private bool _momentumValid;
 
     private TurbofanState _state = TurbofanState.Running;
     private double _n1, _n2;
@@ -151,6 +158,13 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     public override Vec3d AngularMomentumBody =>
         _direction * (_def.SpoolInertia * _n1 / 100 * _def.N1Rpm100 * Core.Units.Units.RpmToRadPerSec);
 
+    /// <summary>
+    /// Reaction of the fan spool's acceleration on the airframe over the last step, −dh/dt, body axes, N·m (doc 10 §2.4):
+    /// the gyroscopic term ω × h is in the equations of motion, this one is the torque the engine mount carries while the
+    /// spool speeds up, slows down or seizes.
+    /// </summary>
+    public Vec3d SpoolReactionTorque => _spoolReaction;
+
     /// <inheritdoc/>
     public bool HoldSteadyState { get; set; }
 
@@ -166,6 +180,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _startSwitch = Optional(bus, _def.StartSwitchVar, "enum", (double)EngineStartSwitch.Off);
         _fuelControl = Optional(bus, _def.FuelControlVar, "enum", 1);
         _ignitionSelect = Optional(bus, _def.IgnitionSelectVar, "enum", 1);
+        _fuelShutoff = Optional(bus, _def.FuelShutoffVar, "bool", 0);
+        _failures.Bind(bus, _def.Index, Name);
         // Inputs produced by other components and scripts (WOW, flaps, gear…) are resolved at the first step,
         // so registering them here cannot override their producer's initial value.
         _starterAir = _ground = _flap = _gear = _antiIce = VarHandle.Invalid;
@@ -185,7 +201,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _outReverser = bus.Register(p + "reverser_pct", "%", 0, Name);
         _outRunning = bus.Register(p + "running", "bool", 1, Name, "Combustion at or above idle");
         _outState = bus.Register(p + "state", "enum", (double)_state, Name,
-            "0 off, 1 cranking, 2 starting, 3 running, 4 shutdown, 5 flame-out, 6 windmilling, 7 relight");
+            "0 off, 1 cranking, 2 starting, 3 running, 4 shutdown, 5 flame-out, 6 windmilling, 7 relight, 8 seized");
         _outStarter = bus.Register(p + "starter", "bool", 0, Name, "Start valve open, starter driving N2");
         _outIgnition = bus.Register(p + "ignition", "bool", 0, Name, "Igniters firing");
         _outIgniters = bus.Register(p + "igniters", "count", 0, Name, "Number of igniters firing (0..2)");
@@ -231,6 +247,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _n1 = Math.Clamp(n1, _def.IdleN1, _def.MaxN1);
         _n2 = N2FromN1(_n1);
         _egt = double.NaN; // re-initialised to the running value at the next step
+        _momentumValid = false; // placed at this speed: no reaction torque from the jump
     }
 
     /// <summary>Puts the engine in the running state at its current idle (default start condition).</summary>
@@ -249,6 +266,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _timeAboveContinuousEgt = 0;
         _lightOffTimer = 0;
         _starved = false;
+        _momentumValid = false;
+        _spoolReaction = Vec3d.Zero;
         if (_bus is not null && _fuelControl.IsValid)
             _bus[_fuelControl] = 1;
     }
@@ -262,11 +281,21 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _egt = double.NaN;
         _lightOffTimer = 0;
         _starter = _ignition = _starved = false;
+        _momentumValid = false;
+        _spoolReaction = Vec3d.Zero;
         if (_bus is null)
             return;
         if (_fuelControl.IsValid) _bus[_fuelControl] = 0;
         if (_startSwitch.IsValid) _bus[_startSwitch] = (double)EngineStartSwitch.Off;
         if (_throttle.IsValid) _bus[_throttle] = 0;
+    }
+
+    /// <summary>Clears the engine's failures (a serviceable engine for a new flight).</summary>
+    public override void Repair()
+    {
+        _failures.Repair();
+        if (_state == TurbofanState.Seized)
+            _state = TurbofanState.Off;
     }
 
     // ------------------------------------------------------------------ simulation
@@ -283,8 +312,9 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         double mach = env.AirData.Mach;
         double qbar = env.AirData.DynamicPressure;
 
-        // Cockpit controls (absent controls mean "fuel on, switch OFF": an engine without a start panel).
-        bool fuelOn = !_fuelControl.IsValid || _bus[_fuelControl] >= 0.5;
+        // Cockpit controls (absent controls mean "fuel on, switch OFF": an engine without a start panel). The fuel
+        // shutoff valve (fire switch) closes the fuel whatever the start lever says.
+        bool fuelOn = (!_fuelControl.IsValid || _bus[_fuelControl] >= 0.5) && !(_fuelShutoff.IsValid && _bus[_fuelShutoff] >= 0.5);
         var startSwitch = _startSwitch.IsValid ? (EngineStartSwitch)(int)Math.Round(Math.Clamp(_bus[_startSwitch], 0, 3)) : EngineStartSwitch.Off;
         bool fed = env.FuelAvailable && _bus[_feed] >= 0.5;
         bool onGround = !_ground.IsValid || _bus[_ground] >= 0.5;
@@ -317,9 +347,16 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         double windmillN1 = _def.WindmillN1PerMach * mach;
         double windmillN2 = _def.WindmillN2PerMach * mach;
 
-        UpdateState(fuelOn, fed, onGround, env.AltitudeMsl, windmillN2, dt);
+        // A flame-out failure starves the combustion of what it needs (the fuel still flows to the nozzles).
+        bool seized = _failures.Seized;
+        bool combustible = fed && !_failures.Flameout && !seized;
+        UpdateState(fuelOn, combustible, onGround, env.AltitudeMsl, windmillN2, dt);
+        if (seized)
+            _state = TurbofanState.Seized;
 
-        if (_state == TurbofanState.Running)
+        if (_state == TurbofanState.Seized)
+            RunSeized(dt, qbar);
+        else if (_state == TurbofanState.Running)
             RunGoverned(env, dt, mach);
         else if (IsLit)
             RunStart(env, dt, mach, windmillN1, qbar);
@@ -327,6 +364,12 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
             RunUnlit(env, dt, fuelOn && fed, windmillN1, windmillN2, qbar);
 
         UpdateEgt(oat, dt);
+
+        // Reaction of the spool's acceleration on the mount: −dh/dt over this step, applied through the RK stages.
+        var momentum = AngularMomentumBody;
+        _spoolReaction = _momentumValid && !HoldSteadyState && dt > 0 ? (_previousMomentum - momentum) / dt : Vec3d.Zero;
+        _previousMomentum = momentum;
+        _momentumValid = true;
 
         // Fuel demand is published now so the fuel system can split this step's burn between the engines.
         _bus[_outFf] = _fuelFlow * 3600;
@@ -422,6 +465,10 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         double target = reverseCmd > 0.05
             ? idle + (_def.ReverserMaxN1 - idle) * Math.Clamp((reverseCmd - 0.05) / 0.95, 0, 1) * _reverser
             : idle + (_n1Max - idle) * Math.Clamp(_bus[_throttle], 0, 1);
+        // Partial power loss: the EEC can no longer reach the top of the range.
+        double loss = _failures.ThrustLoss;
+        if (loss > 0)
+            target = Math.Min(target, idle + (1 - loss) * (Math.Max(_n1Max, _def.ReverserMaxN1) - idle));
 
         if (HoldSteadyState)
         {
@@ -503,12 +550,36 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _reverser = MathUtil.MoveTowards(_reverser, 0, dt / _def.ReverserTransitTime);
     }
 
+    /// <summary>Seized rotors: both spools stop within seconds, the locked fan is drag, nothing burns.</summary>
+    private void RunSeized(double dt, double qbar)
+    {
+        if (HoldSteadyState)
+        {
+            _n1 = _n2 = 0;
+        }
+        else
+        {
+            _n1 = MathUtil.FirstOrderLag(_n1, 0, _def.SeizeTau, dt);
+            _n2 = MathUtil.FirstOrderLag(_n2, 0, _def.SeizeTau, dt);
+            if (_n1 < 0.05)
+                _n1 = 0;
+            if (_n2 < 0.05)
+                _n2 = 0;
+        }
+        _thrust = -qbar * _def.WindmillDragArea * _def.SeizedDragFactor;
+        _fuelFlow = 0;
+        _lightOffTimer = 0;
+        _reverser = MathUtil.MoveTowards(_reverser, 0, dt / _def.ReverserTransitTime);
+    }
+
     private void UpdateEgt(double oat, double dt)
     {
         double target, tau;
         if (_state == TurbofanState.Running)
         {
-            target = oat + _def.EgtBase + _def.EgtPerN1 * _n1;
+            // A degraded core runs hotter for the same fan speed; a nacelle fire heats the exhaust thermocouples.
+            target = oat + _def.EgtBase + _def.EgtPerN1 * _n1 + _def.DegradedEgtRise * _failures.ThrustLoss
+                     + (_failures.Fire ? _def.FireEgtRise : 0);
             tau = _def.EgtTau;
         }
         else if (IsLit)
@@ -681,8 +752,11 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         return n * 100;
     }
 
-    public override void AddLoads(in LoadContext ctx, ref Wrench loads, bool isFirstStage) =>
+    public override void AddLoads(in LoadContext ctx, ref Wrench loads, bool isFirstStage)
+    {
         loads.AddForceAtPoint(_direction * _thrust, ctx.FromCg(_position));
+        loads.Moment += _spoolReaction;
+    }
 
     public override void PostStep(StepContext env, in RigidBodyState state)
     {

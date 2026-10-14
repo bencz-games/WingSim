@@ -171,4 +171,7 @@ public sealed class TurboshaftDefinition
 
     /// <summary>Autofeather arming switch (bool). Optional.</summary>
     public string AutofeatherVar { get; set; } = "";
+
+    /// <summary>Indicated TIT rise while a nacelle fire burns (failure <c>failures.engine.N.fire</c>), °C [est].</summary>
+    public double FireTitRise { get; set; } = 50;
 }

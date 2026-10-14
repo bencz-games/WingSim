@@ -1,0 +1,34 @@
+// Engine 1 fuel CUTOFF at 120 KIAS on the take-off roll and the take-off continued (doc 10 §3.1 acceptance scenario).
+// Flown open loop by events so it repeats bit for bit: take-off thrust on release, the cut, right rudder 1 s later
+// (a pilot's reaction to the yaw towards the dead engine), rotation at 145 KIAS. ScenarioRunnerTests flies the same
+// inputs from C# and requires the two traces to be identical.
+{
+  "schema": "wingsim.scenario/1",
+  "name": "V1 cut, engine 1, flaps 5",
+  "description": "Engine 1 start lever to CUTOFF at 120 KIAS; continue the take-off on engine 2.",
+  "aircraft": "b737-max8",
+  "start": { "state": "runway" },
+  "seed": 42,
+  "events": [
+    { "id": "release",
+      "do": [ { "set": "controls.parking_brake", "value": 0 },
+              { "set": "controls.throttle.*", "value": 0.95 } ] },
+    { "id": "cut",
+      "when": { "all": [ { "var": "airdata.ias_kt", "ge": 120 }, { "var": "gear.main.L.wow", "eq": 1 } ] },
+      "do": [ { "set": "controls.engine.1.fuel_control", "value": 0 } ] },
+    { "id": "rudder", "after": { "event": "cut", "seconds": 1 },
+      "do": [ { "ramp": "controls.yaw", "to": 0.45, "seconds": 2 } ] },
+    { "id": "rotate",
+      "when": { "var": "airdata.ias_kt", "ge": 145 },
+      "do": [ { "ramp": "controls.pitch", "to": 0.4, "seconds": 2.5 } ] }
+  ],
+  "record": { "rateHz": 20,
+              "vars": [ "airdata.ias_kt", "attitude.heading_deg", "attitude.pitch_deg", "attitude.roll_deg",
+                        "engines.*.n1_pct", "engines.*.state", "controls.yaw", "controls.pitch" ] },
+  "end": { "when": { "time": 45 } },
+  "expect": [
+    { "var": "engines.1.n1_pct", "within": [0, 25], "at": "end" },
+    { "var": "engines.2.n1_pct", "within": [90, 106], "at": "end" },
+    { "var": "engines.1.state", "within": [4, 6], "at": "end" }
+  ]
+}

@@ -366,6 +366,8 @@ public sealed partial class WingSimGame : ISimulatorShell
     IReadOnlyList<DisplayResolution> ISimulatorShell.Resolutions => _resolutions;
     bool ISimulatorShell.InFlight => _mode is Mode.Paused or Mode.Flying || (_mode == Mode.Loading && _modeBeforeLoading == Mode.Paused);
     string? ISimulatorShell.SceneAircraftId => _aircraft?.Package.Id;
+    Simulation.AircraftEntity? ISimulatorShell.SceneAircraft => _aircraft;
+    Engine.Input.CockpitLayout? ISimulatorShell.Cockpit => _flightInput?.Cockpit;
     bool ISimulatorShell.PreviewLoading => _previewTask is not null;
     string? ISimulatorShell.AircraftError => _aircraftError;
     LoadProgress ISimulatorShell.Progress => _progress;
@@ -607,6 +609,8 @@ public sealed partial class WingSimGame : ISimulatorShell
             case 1:
                 if (_mode != Mode.Flying)
                     return;
+                foreach (var (name, value) in _options.Sets)
+                    _aircraft!.Instance.Variables[name] = value; // --set: e.g. a failure to show on the instructor page
                 OpenPauseMenu();
                 _menus.PrepareScreenshot(screen, _options.UiSearch);
                 _shotStage = 2;

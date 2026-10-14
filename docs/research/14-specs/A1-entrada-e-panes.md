@@ -5,6 +5,33 @@ Frente A1 da [pesquisa 13 §30.2](../13-requisitos-simulador-completo.md); fecha
 livre (737), a manetes com detentes e autothrust (A320: IDLE, CL, FLX/MCT, TOGA, reverso) e a turboélices com alavanca
 de condição (P-3C, E-2D).
 
+**Situação (2026-10-14): implementada, com as pendências abaixo.** Resultados medidos:
+- **Entrada** (`InputBindingsTests`): E+2 e Page Up por 1 s levam só a manete 2 a 0,35 (a 1 fica em 0) e o dígito não
+  mexe nos flapes; E, 1, 3 seleciona 1 e 3 num quadrimotor; eixo `Throttle2` move só a 2, o comum as selecionadas, o
+  último que se mexeu manda; a 1 % de CL um eixo sem calibração cai exatamente em 0,556 e um calibrado mapeia por
+  partes (monotônico); o reverso não sobe com a manete a 0,2 e trava a manete em idle; zero alocação por quadro.
+  Corrida sem GPU pelo caminho do jogador (`HeadlessKeyboardRunAdvancesLeverTwoOnly`): E, 2, Page Up por 2 s → manete
+  2 a 0,70, N1 do motor 2 acima de 70 % com o 1 em marcha lenta de solo.
+- **Física** (`B737EngineOutTests`): resposta livre a 250 KIAS/10 000 ft, sem amortecedor de guinada, motor 1 em
+  marcha lenta e 2 em empuxo máximo: após 5 s r −2,51 °/s, β +1,52°, φ −25,7°; o 737 do JSBSim 1.3.2 (mesmo roteiro,
+  `tools/validation/jsbsim/asymmetric_thrust.py`) dá −2,37 °/s, +1,70°, −28,1°; normalizados por N/Izz: 1,34, 1,13 e
+  1,16 do JSBSim. Corte em V1 na massa limite de subida do AFM (75,7 t, 8 000 ft ISA, flape 5): 2º segmento 2,33 %
+  (exigido 2,4 % ± 0,3). VMCA com o motor cortado em moinho: 104 KIAS.
+- **Panes** (`B737EngineTests`): travamento N1 < 1 % em 1,79 s, arrasto 11,46 kN contra 5,73 kN do moinho, ∫−dh/dt
+  = h₀ (40 391 N·m·s); apagamento → reacende 46,9 s depois do reparo; perda de 50 %: N1 60,5 % (idle 21 + metade da
+  faixa), EGT +75 °C sobre a linha de operação; fogo: aviso em 1 s, sino, motor segue até puxar a manopla, garrafa
+  (com esta semente a segunda) apaga.
+- **Cenários** (`ScenarioRunnerTests`): borda de subida dispara uma vez, `repeat` rearma, `every` limita por
+  `times`, pane intermitente repara sozinha; mesma semente → mesmo instante e mesma pane; o cenário "corte em V1"
+  e o teste C# equivalente dão 901 amostras × 11 colunas e o estado final bit a bit iguais.
+- **Menus** (`--ui-screenshot pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`):
+  Motores (737 e P-3C), Panes (instrutor), as ações novas no editor de teclas, os eixos por manete; 0 B por quadro.
+- **Pendências:** panes de trem, pneu, freio e combustível (§3.3), *surge*, EEC travado, reverso destravado e
+  ingestão; panes no motor a pistão; congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário" e o menu
+  Cenários; ações de clima (rajada, METAR) nos cenários; o conversor de roteiros do JSBSim; a calibração de detentes
+  só aparece com um pacote que tenha detentes (o A320); `OnReset` implementado só no `EngineFire.cs` (os atuadores
+  dos scripts e os estados de atraso dos componentes ainda não voltam ao avião novo: pesquisa 08 §10).
+
 ## 0. Decisões
 
 | # | Decisão | Por quê |

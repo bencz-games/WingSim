@@ -1,19 +1,39 @@
+using WingSim.Sdk.Scripting;
+
 namespace WingSim.Sdk.Control;
 
-/// <summary>Failure modes of an <see cref="Actuator"/> (failure injection, FMEA cases).</summary>
+/// <summary>
+/// Failure modes of an <see cref="Actuator"/> (failure injection, FMEA cases). The numeric values are the encoding on
+/// the bus (<c>failures.&lt;system&gt;.&lt;actuator&gt;.mode</c>, read through <see cref="Actuator.BindFailure"/>).
+/// </summary>
 public enum ActuatorFailure
 {
     /// <summary>Working normally.</summary>
-    None,
+    None = 0,
 
     /// <summary>The command is lost: the actuator drives to zero (e.g. a disconnected control rod with a centring spring).</summary>
-    Zero,
+    Zero = 1,
 
     /// <summary>Runaway: the actuator drives to the end stop in the direction of the command.</summary>
-    Hardover,
+    Hardover = 2,
 
     /// <summary>Jammed: the output stays where it was when the failure occurred.</summary>
-    Stuck,
+    Stuck = 3,
+
+    /// <summary>
+    /// No hydraulic pressure: the surface is free and trails where the aerodynamic hinge moment puts it
+    /// (<see cref="Actuator.FloatPosition"/>, set by the system that knows the load) with <see cref="Actuator.FloatTimeConstant"/>.
+    /// </summary>
+    Floating = 4,
+
+    /// <summary>Reduced rate (one hydraulic system, a sticking valve): the rate limits scaled by <see cref="Actuator.SlowRateFactor"/>.</summary>
+    SlowRate = 5,
+
+    /// <summary>
+    /// Oscillatory runaway (a failed servo loop): a sinusoid of <see cref="Actuator.OscillationAmplitude"/> at
+    /// <see cref="Actuator.OscillationFrequency"/> on top of the commanded output.
+    /// </summary>
+    Oscillating = 6,
 }
 
 /// <summary>
@@ -24,14 +44,15 @@ public enum ActuatorFailure
 /// exactly <see cref="Core.Mathematics.MathUtil.MoveTowards"/>.
 /// </summary>
 /// <remarks>
-/// Processing order: failure → lag → rate limit → deadband → hysteresis → bias → travel limits. Rates and lags are
+/// Processing order: failure → lag → rate limit → deadband → hysteresis → bias → oscillation → travel limits. Rates and lags are
 /// properties so a hydraulic model can lower them when pressure drops (blow-down, single-system operation).
 /// Allocation-free; one instance per surface.
 /// </remarks>
 public sealed class Actuator
 {
-    private double _lagged, _limited, _hysteresis;
-    private bool _initialised;
+    private double _lagged, _limited, _hysteresis, _oscillationPhase;
+    private bool _initialised, _failureBound;
+    private VarRef _failureVar;
 
     /// <summary>Creates an actuator; zero disables a stage (no lag, no rate limit, no deadband…).</summary>
     /// <param name="rate">Rate limit in both directions, units/s (0 = unlimited).</param>
@@ -69,8 +90,35 @@ public sealed class Actuator
     /// <summary>Upper travel limit.</summary>
     public double Maximum { get; set; }
 
-    /// <summary>Injected failure.</summary>
+    /// <summary>Injected failure (read from the bus each step after <see cref="BindFailure"/>).</summary>
     public ActuatorFailure Failure { get; set; }
+
+    /// <summary>Where a <see cref="ActuatorFailure.Floating"/> surface trails (hinge-moment equilibrium), output units.</summary>
+    public double FloatPosition { get; set; }
+
+    /// <summary>Time constant of a floating surface moving to <see cref="FloatPosition"/>, s.</summary>
+    public double FloatTimeConstant { get; set; } = 0.5;
+
+    /// <summary>Rate-limit factor of <see cref="ActuatorFailure.SlowRate"/>, 0..1.</summary>
+    public double SlowRateFactor { get; set; } = 0.25;
+
+    /// <summary>Amplitude of <see cref="ActuatorFailure.Oscillating"/>, output units.</summary>
+    public double OscillationAmplitude { get; set; } = 1;
+
+    /// <summary>Frequency of <see cref="ActuatorFailure.Oscillating"/>, Hz.</summary>
+    public double OscillationFrequency { get; set; } = 1;
+
+    /// <summary>
+    /// Reads <see cref="Failure"/> from a bus variable at every <see cref="Update"/> (its value is the
+    /// <see cref="ActuatorFailure"/> number; 0 = serviceable), so the instructor station, scenarios and tests fail the
+    /// actuator by writing the variable: <c>actuator.BindFailure(Context.DefineVar("failures.fctl.elevator.L.mode", "enum"))</c>.
+    /// </summary>
+    /// <param name="failure">The failure variable.</param>
+    public void BindFailure(VarRef failure)
+    {
+        _failureVar = failure;
+        _failureBound = true;
+    }
 
     /// <summary>Current output.</summary>
     public double Output { get; private set; }
@@ -81,6 +129,7 @@ public sealed class Actuator
     /// <summary>Puts the actuator at rest at <paramref name="value"/> (initial conditions, trim).</summary>
     public void Reset(double value)
     {
+        _oscillationPhase = 0;
         _lagged = _limited = _hysteresis = value - Bias;
         Output = Math.Clamp(value, Minimum, Maximum);
         Saturated = false;
@@ -92,8 +141,22 @@ public sealed class Actuator
     {
         if (!_initialised)
             Reset(Math.Clamp(command, Minimum, Maximum));
+        if (_failureBound)
+        {
+            double f = Math.Round(_failureVar.Value);
+            Failure = f is >= 1 and <= 6 ? (ActuatorFailure)(int)f : ActuatorFailure.None;
+        }
         if (Failure == ActuatorFailure.Stuck)
             return Output;
+        if (Failure == ActuatorFailure.Floating)
+        {
+            // No pressure: the surface trails with the air load; the internal state follows so a repair starts there.
+            double floating = Output + (FloatPosition - Output) * (1.0 - Math.Exp(-dt / Math.Max(FloatTimeConstant, 1e-6)));
+            Output = Math.Clamp(floating, Minimum, Maximum);
+            _lagged = _limited = _hysteresis = Output - Bias;
+            Saturated = Output <= Minimum || Output >= Maximum;
+            return Output;
+        }
         if (Failure == ActuatorFailure.Hardover)
         {
             // Runaway to the end stop the command points at; the internal state follows so a repair starts there.
@@ -110,8 +173,9 @@ public sealed class Actuator
         }
         if (RateIncrease > 0 || RateDecrease > 0)
         {
-            double up = RateIncrease > 0 ? RateIncrease * dt : double.PositiveInfinity;
-            double down = RateDecrease > 0 ? RateDecrease * dt : double.PositiveInfinity;
+            double k = Failure == ActuatorFailure.SlowRate ? Math.Clamp(SlowRateFactor, 0, 1) : 1;
+            double up = RateIncrease > 0 ? RateIncrease * k * dt : double.PositiveInfinity;
+            double down = RateDecrease > 0 ? RateDecrease * k * dt : double.PositiveInfinity;
             double d = x - _limited;
             double step = d >= 0 ? up : down;
             _limited = Math.Abs(d) <= step ? x : _limited + Math.Sign(d) * step;
@@ -134,6 +198,17 @@ public sealed class Actuator
             x = _hysteresis;
         }
         x += Bias;
+        if (Failure == ActuatorFailure.Oscillating)
+        {
+            _oscillationPhase += 2 * Math.PI * OscillationFrequency * dt;
+            if (_oscillationPhase > 2 * Math.PI)
+                _oscillationPhase -= 2 * Math.PI;
+            x += OscillationAmplitude * Math.Sin(_oscillationPhase);
+        }
+        else
+        {
+            _oscillationPhase = 0;
+        }
         Output = Math.Clamp(x, Minimum, Maximum);
         Saturated = Output <= Minimum || Output >= Maximum;
         return Output;

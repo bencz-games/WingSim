@@ -69,6 +69,7 @@ public readonly struct VarRef
 /// <list type="bullet">
 /// <item><see cref="OnLoad"/>: declare and resolve variables. Called once, before the bus is frozen.</item>
 /// <item><see cref="OnStart"/>: called once after every script and component has loaded.</item>
+/// <item><see cref="OnReset"/>: the aircraft was placed for a new flight; internal states back to a fresh aircraft's.</item>
 /// <item><see cref="OnSimulate"/>: fixed physics rate (deterministic). Must not allocate.</item>
 /// <item><see cref="OnFrame"/>: render rate, for purely visual or audio logic.</item>
 /// </list>
@@ -88,6 +89,16 @@ public abstract class AircraftScript
 
     /// <summary>Called once after every script and component has loaded and the bus is frozen.</summary>
     public virtual void OnStart()
+    {
+    }
+
+    /// <summary>
+    /// The aircraft was placed for a new flight (reset, reposition, scenario start), after the bus was set to the start
+    /// state: put every internal state (actuators, filters, integrators, timers, latches) back where a freshly loaded
+    /// aircraft has it, so a reset flight repeats a new one bit for bit (research 14 A0 §5.2). The default does nothing,
+    /// which is right for a script without internal state.
+    /// </summary>
+    public virtual void OnReset()
     {
     }
 

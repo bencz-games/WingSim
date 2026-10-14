@@ -190,10 +190,14 @@ public sealed class MenuSystem
             case "pause": _pause.Select(-1); break;
             case "pause-weather": _pause.Select(1); _setup.Weather.ShowEditor(0); break;
             case "pause-reposition": _pause.Select(2); break;
+            case "pause-engines": _pause.Select(4); break;
+            case "pause-failures": _pause.Select(5); _pause.Failures.Select(search ?? "failures.engine.2.fire"); break;
             case "settings-graphics": OpenSettings(0); break;
             case "settings-controls": OpenSettings(1); _settings.ControlsTab = 0; break;
             case "settings-axes": OpenSettings(1); _settings.ControlsTab = 1; break;
             case "settings-keyboard": OpenSettings(1); _settings.ControlsTab = 2; break;
+            case "settings-engine-keys": OpenSettings(1); _settings.ControlsTab = 0; _settings.ScrollToCategory(Engine.Input.Bindings.InputCategory.Engines); break;
+            case "settings-lever-axes": OpenSettings(1); _settings.ControlsTab = 1; _settings.ScrollToAxis(Engine.Input.Bindings.FlightAxis.Throttle1); break;
             case "settings-units": OpenSettings(2); break;
             case "settings-interface": OpenSettings(3); break;
             case "quit": OpenQuit(); break;

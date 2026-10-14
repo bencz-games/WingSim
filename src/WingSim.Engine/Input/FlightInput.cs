@@ -21,15 +21,45 @@ public enum KeyboardPitchMode
 /// deadzone, expo and inversion. What differs per type (number of thrust levers, flap detents, trim travel)
 /// comes from the package's <see cref="CockpitLayout"/>; controls a package lacks (tiller, speedbrake,
 /// reversers…) are skipped. Allocation free.
+/// <para>
+/// Thrust levers are per engine (research 14 A1 §2.3): the keyboard and the common <see cref="FlightAxis.Throttle"/>
+/// move the <b>selected</b> levers (E, then 1..4 within a second; E again selects all), the per-lever actions and axes
+/// move one lever, and a lever is written only when the pilot moves it, so an autothrottle that drives the levers keeps
+/// them otherwise. Detents come from the package (<c>cockpit.thrustLevers</c>): a lever left in a capture zone drops
+/// into the detent, a calibrated axis maps its recorded detent positions onto them. The reverse range needs forward
+/// idle when the package says so, and keeps the forward lever at idle while it is out.
+/// </para>
 /// </summary>
 public sealed class FlightInput
 {
     /// <summary>Raw axis travel in one frame that hands the thrust levers to the joystick (≈1 % of travel).</summary>
     private const double ThrottleTakeover = 0.009;
 
+    /// <summary>Keyboard thrust lever speed, fraction of the range per second.</summary>
+    private const double ThrottleKeyRate = 0.35;
+
+    /// <summary>Keyboard reverse lever: raised to full in ≈ 1 s, stowed in ≈ 0.5 s (like the brake pedal keys).</summary>
+    private const double ReverseApplyRate = 1.0, ReverseReleaseRate = 2.0;
+
+    /// <summary>Time after the engine-select key in which a digit (or the key again) picks the engines, s.</summary>
+    private const double SelectWindow = 1.0;
+
+    /// <summary>The thrust lever is at idle for the reverse interlock.</summary>
+    private const double IdleLever = 0.01;
+
+    /// <summary>Per-lever bindings exist for this many levers (Throttle1..4, Reverse1..4…).</summary>
+    private const int BoundLevers = 4;
+
     private readonly VariableBus _bus;
     private readonly CockpitLayout _cockpit;
-    private readonly VarHandle[] _throttles, _reversers; // only the levers the package has
+    private readonly VarHandle[] _throttles, _reversers; // per engine; Invalid where the package lacks the lever
+    private readonly VarHandle _engineSelect;
+    private readonly int[] _axisSource;        // per lever: 0 keys/autothrottle, 1 its own axis, 2 the common axis
+    private readonly bool[] _keysMoving, _reverseAxisActive, _reverseLatch;
+    private readonly double[] _reverseKey, _reverseWritten;
+    private int _selected;                     // bit n−1 = engine n; 0 = all
+    private double _selectTimer;
+    private bool _selectFresh;
     private readonly VarHandle _pitch, _roll, _yaw, _tiller, _flaps, _gear, _speedbrake;
     private readonly VarHandle _brakeL, _brakeR, _parking, _trim, _rudderTrim;
     private readonly VarHandle _nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing;
@@ -45,7 +75,6 @@ public sealed class FlightInput
     private double _pitchKeyTime, _pitchKeyDirection;
     private bool _pitchCentring;
     private VarHandle _trimForce;
-    private bool _throttleAxisActive;
 
     public FlightInput(VariableBus bus, CockpitLayout cockpit)
     {
@@ -59,6 +88,14 @@ public sealed class FlightInput
         _tiller = Optional(bus, "controls.tiller");
         _throttles = Levers(bus, "controls.throttle.{n}", cockpit.Engines);
         _reversers = Levers(bus, "controls.reverser.{n}", cockpit.Engines);
+        _engineSelect = Optional(bus, AircraftInstance.EngineSelectVariable);
+        int levers = _throttles.Length;
+        _axisSource = new int[levers];
+        _keysMoving = new bool[levers];
+        _reverseAxisActive = new bool[levers];
+        _reverseLatch = new bool[levers];
+        _reverseKey = new double[levers];
+        _reverseWritten = new double[levers];
         _flaps = Optional(bus, "controls.flaps.lever");
         _gear = Optional(bus, "controls.gear.lever");
         _speedbrake = cockpit.HasSpeedbrake ? Optional(bus, "controls.speedbrake.lever") : VarHandle.Invalid;
@@ -83,17 +120,26 @@ public sealed class FlightInput
         _allLights = [_nav, _strobe, _beacon, _landingL, _landingR, _turnoffL, _turnoffR, _taxi, _logo, _wing];
     }
 
-    /// <summary>The lever variables 1..<paramref name="engines"/> that exist on the bus.</summary>
+    /// <summary>The lever variables 1..<paramref name="engines"/>, Invalid where the bus lacks one (e.g. no reversers).</summary>
     private static VarHandle[] Levers(VariableBus bus, string template, int engines)
     {
-        var levers = new List<VarHandle>(engines);
-        for (int n = 1; n <= engines; n++)
-        {
-            if (bus.TryResolve(CockpitLayout.EngineVariable(template, n), out var h))
-                levers.Add(h);
-        }
-        return [.. levers];
+        var levers = new VarHandle[Math.Max(0, engines)];
+        for (int n = 1; n <= levers.Length; n++)
+            levers[n - 1] = bus.TryResolve(CockpitLayout.EngineVariable(template, n), out var h) ? h : VarHandle.Invalid;
+        return levers;
     }
+
+    /// <summary>The package's cockpit layout this input drives (menus read the engine controls and detents from it).</summary>
+    public CockpitLayout Cockpit => _cockpit;
+
+    /// <summary>Selected thrust levers: bit n−1 = engine n, 0 = all (also on the bus as <c>input.engine_select</c>).</summary>
+    public int SelectedEngines => _selected;
+
+    /// <summary>The engine-select key was pressed and a digit (or the key again) is awaited.</summary>
+    public bool SelectingEngines => _selectTimer > 0;
+
+    /// <summary>Lever <paramref name="lever"/> (0-based) is moved by the selection-wide keys and the common axis.</summary>
+    public bool IsSelected(int lever) => _selected == 0 || (_selected & (1 << lever)) != 0;
 
     /// <summary>Keyboard pitch: spring-centred (the default, a real yoke) or hold.</summary>
     public KeyboardPitchMode PitchMode { get; set; } = KeyboardPitchMode.Hold;
@@ -174,29 +220,11 @@ public sealed class FlightInput
         _bus[_yaw] = Math.Abs(_kYaw) < 1e-3 && f.Axis(FlightAxis.Yaw) is { } jy ? jy : _kYaw;
         Set(_tiller, Math.Abs(_kTiller) < 1e-3 && f.Axis(FlightAxis.Tiller) is { } jt ? jt : _kTiller);
 
-        // Thrust levers: all of them move together (the first one is the reference).
-        double thr = _throttles.Length > 0 ? _bus[_throttles[0]] : 0;
-        bool keys = false;
-        if (f.Down(InputAction.ThrottleIncrease)) { thr += 0.35 * dt; keys = true; }
-        if (f.Down(InputAction.ThrottleDecrease)) { thr -= 0.35 * dt; keys = true; }
-        if (f.Pressed(InputAction.ThrottleIdle)) { thr = 0; keys = true; }
-        if (f.Pressed(InputAction.ThrottleToga)) { thr = 0.97; keys = true; }
-        // A throttle axis only takes over once it is actually moved, so a resting gamepad trigger or an
-        // unrelated controller can never pin the thrust levers; the keyboard takes them back.
-        if (keys)
-            _throttleAxisActive = false;
-        else if (f.AxisMoved(FlightAxis.Throttle, ThrottleTakeover))
-            _throttleAxisActive = true;
-        if (_throttleAxisActive && f.Axis(FlightAxis.Throttle) is { } t)
-            thr = t;
-        thr = Math.Clamp(thr, 0, 1);
-        foreach (var lever in _throttles)
-            _bus[lever] = thr;
-        double reverse = f.Down(InputAction.Reverse) ? 1 : 0;
-        foreach (var lever in _reversers)
-            _bus[lever] = reverse;
+        bool digitTaken = UpdateEngineSelection(f, dt);
+        UpdateThrustLevers(f, dt);
+        UpdateEngineControls(f);
 
-        if (_flaps.IsValid)
+        if (_flaps.IsValid && !digitTaken)
         {
             // One detent at a time over the package's detents.
             if (f.Pressed(InputAction.FlapsUp)) _bus[_flaps] = 0;
@@ -248,6 +276,198 @@ public sealed class FlightInput
         }
 
         UpdateLights(f);
+    }
+
+    /// <summary>
+    /// Engine selection: E opens a one-second window in which each digit 1..4 picks an engine (the first replaces the
+    /// selection, the next ones add to it and re-open the window) and E again selects all. Returns true when a digit was
+    /// taken, so the same key does not also step the flaps.
+    /// </summary>
+    private bool UpdateEngineSelection(InputFrame f, double dt)
+    {
+        bool taken = false;
+        if (_selectTimer > 0)
+        {
+            _selectTimer -= dt;
+            if (f.Pressed(InputAction.EngineSelectAll))
+            {
+                _selected = 0;
+                _selectTimer = 0;
+                taken = true;
+            }
+            else
+            {
+                for (int i = 0; i < BoundLevers; i++)
+                {
+                    if (!f.Pressed(InputAction.EngineSelect1 + i))
+                        continue;
+                    taken = true;
+                    if (i >= _throttles.Length)
+                        continue; // this aircraft has no such engine
+                    _selected = _selectFresh ? 1 << i : _selected | 1 << i;
+                    _selectFresh = false;
+                    _selectTimer = SelectWindow;
+                }
+            }
+        }
+        else if (f.Pressed(InputAction.EngineSelect))
+        {
+            _selectTimer = SelectWindow;
+            _selectFresh = true;
+        }
+        if (_selected == (1 << _throttles.Length) - 1)
+            _selected = 0; // every lever picked one by one is "all"
+        Set(_engineSelect, _selected);
+        return taken;
+    }
+
+    /// <summary>Per-lever thrust and reverse from keys, per-lever axes and the common axis (see the class remarks).</summary>
+    private void UpdateThrustLevers(InputFrame f, double dt)
+    {
+        var levers = _cockpit.ThrustLevers;
+        bool increase = f.Down(InputAction.ThrottleIncrease), decrease = f.Down(InputAction.ThrottleDecrease);
+        bool idle = f.Pressed(InputAction.ThrottleIdle), toga = f.Pressed(InputAction.ThrottleToga);
+        bool detentUp = f.Pressed(InputAction.ThrottleDetentUp), detentDown = f.Pressed(InputAction.ThrottleDetentDown);
+        bool reverseHeld = f.Down(InputAction.Reverse), reverseToggle = f.Pressed(InputAction.ReverseToggleSelected);
+        bool commonMoved = f.AxisMoved(FlightAxis.Throttle, ThrottleTakeover);
+        double? common = f.Axis(FlightAxis.Throttle);
+
+        for (int i = 0; i < _throttles.Length; i++)
+        {
+            var throttle = _throttles[i];
+            if (!throttle.IsValid)
+                continue;
+            bool selected = IsSelected(i);
+            bool bound = i < BoundLevers;
+            double lever = _bus[throttle];
+            double reverse = _reversers[i].IsValid ? _bus[_reversers[i]] : 0;
+            bool reverseOut = levers.ReverseRequiresIdle && reverse > IdleLever;
+
+            // Keyboard: the selection-wide keys on the selected levers, the per-lever keys on their own lever.
+            double rate = 0;
+            if (selected && increase) rate += ThrottleKeyRate;
+            if (selected && decrease) rate -= ThrottleKeyRate;
+            if (bound && f.Down(InputAction.Throttle1Increase + 2 * i)) rate += ThrottleKeyRate;
+            if (bound && f.Down(InputAction.Throttle1Decrease + 2 * i)) rate -= ThrottleKeyRate;
+            bool keys = rate != 0;
+            lever += rate * dt;
+            if (selected && idle) { lever = 0; keys = true; }
+            if (selected && toga) { lever = levers.DetentCount > 0 ? levers.DetentPositions[^1] : 0.97; keys = true; }
+            if (selected && detentUp) { lever = levers.StepDetent(lever, +1); keys = true; }
+            if (selected && detentDown) { lever = levers.StepDetent(lever, -1); keys = true; }
+            // A lever the keys let go of inside a detent's capture zone drops into it.
+            if (!keys && _keysMoving[i] && levers.DetentCount > 0)
+            {
+                lever = levers.Capture(lever);
+                keys = true;
+            }
+            _keysMoving[i] = rate != 0;
+
+            // Axes: whichever moved last drives the lever (its own axis, or the common one while the lever is selected);
+            // the keyboard takes it back.
+            var own = bound ? FlightAxes.ThrottleOf(i) : FlightAxis.Throttle;
+            if (keys)
+                _axisSource[i] = 0;
+            else if (bound && f.AxisMoved(own, ThrottleTakeover))
+                _axisSource[i] = 1;
+            else if (selected && commonMoved)
+                _axisSource[i] = 2;
+            else if (_axisSource[i] == 2 && !selected)
+                _axisSource[i] = 0;
+            bool axis = false;
+            if (_axisSource[i] == 1 && f.Axis(own) is { } a)
+            {
+                lever = MapLeverAxis(a, f.Bindings.Axis(own));
+                axis = true;
+            }
+            else if (_axisSource[i] == 2 && common is { } c)
+            {
+                lever = MapLeverAxis(c, f.Bindings.Axis(FlightAxis.Throttle));
+                axis = true;
+            }
+            if ((keys || axis) && reverseOut)
+                lever = 0; // the forward lever is locked at idle while the reverse lever is up
+            if (keys || axis)
+                _bus[throttle] = Math.Clamp(lever, 0, 1);
+            UpdateReverser(f, i, selected && reverseHeld, selected && reverseToggle, _bus[throttle], dt);
+        }
+    }
+
+    /// <summary>
+    /// One reverse lever: the keys raise it to full at <see cref="ReverseApplyRate"/> and stow it at
+    /// <see cref="ReverseReleaseRate"/>; a reverse axis drives it directly; the interlock keeps it stowed off idle.
+    /// Written only when its value changes, so other writers (scenarios, tests) are not overridden.
+    /// </summary>
+    private void UpdateReverser(InputFrame f, int i, bool held, bool toggle, double lever, double dt)
+    {
+        var handle = _reversers[i];
+        if (!handle.IsValid)
+            return;
+        bool bound = i < BoundLevers;
+        held |= bound && f.Down(InputAction.Reverse1 + i);
+        if (toggle)
+            _reverseLatch[i] = !_reverseLatch[i];
+        bool allowed = !_cockpit.ThrustLevers.ReverseRequiresIdle || lever <= IdleLever;
+        if (!allowed)
+            _reverseLatch[i] = false;
+        double target = (held || _reverseLatch[i]) && allowed ? 1 : 0;
+        bool keys = held || toggle;
+        double step = (target >= _reverseKey[i] ? ReverseApplyRate : ReverseReleaseRate) * dt;
+        _reverseKey[i] = Math.Abs(target - _reverseKey[i]) <= step ? target : _reverseKey[i] + Math.Sign(target - _reverseKey[i]) * step;
+        var axis = bound ? FlightAxes.ReverserOf(i) : FlightAxis.Throttle;
+        if (keys)
+            _reverseAxisActive[i] = false;
+        else if (bound && f.AxisMoved(axis, ThrottleTakeover))
+            _reverseAxisActive[i] = true;
+        double value = _reverseAxisActive[i] && bound && f.Axis(axis) is { } r ? r : _reverseKey[i];
+        if (!allowed)
+            value = 0;
+        if (value != _reverseWritten[i])
+        {
+            _bus[handle] = value;
+            _reverseWritten[i] = value;
+        }
+    }
+
+    /// <summary>
+    /// A thrust lever axis value (0..1) on the package's lever scale: a calibrated axis through its recorded detent
+    /// positions (no capture needed), an uncalibrated one linearly with the detent capture.
+    /// </summary>
+    private double MapLeverAxis(double value, AxisBinding binding)
+    {
+        var levers = _cockpit.ThrustLevers;
+        if (levers.DetentCount == 0)
+            return value;
+        if (levers.CalibrationFits(binding.DetentNames, binding.DetentPositions))
+            return levers.MapCalibrated(value, binding.DetentPositions!);
+        return levers.Capture(value);
+    }
+
+    /// <summary>
+    /// Start controls from quadrant buttons: <c>EngineControlToggleN</c> flips the first two-position control of engine N
+    /// (start lever, ENG MASTER), <c>EngineControlNext/PrevN</c> step its first selector (start switch, condition lever).
+    /// </summary>
+    private void UpdateEngineControls(InputFrame f)
+    {
+        var toggle = _cockpit.PrimaryToggle;
+        var selector = _cockpit.PrimarySelector;
+        int count = Math.Min(BoundLevers, Math.Max(1, _throttles.Length));
+        for (int i = 0; i < count; i++)
+        {
+            if (toggle is not null && f.Pressed(InputAction.EngineControlToggle1 + i))
+            {
+                var h = toggle.HandleFor(i);
+                _bus[h] = _bus[h] >= 0.5 ? 0 : 1;
+            }
+            if (selector is null)
+                continue;
+            int step = (f.Pressed(InputAction.EngineControlNext1 + i) ? 1 : 0) - (f.Pressed(InputAction.EngineControlPrev1 + i) ? 1 : 0);
+            if (step != 0)
+            {
+                var h = selector.HandleFor(i);
+                _bus[h] = Math.Clamp(selector.PositionOf(_bus[h]) + step, 0, selector.Positions.Count - 1);
+            }
+        }
     }
 
     /// <summary>The speedbrake lever detent next to <paramref name="lever"/> in <paramref name="direction"/> (+1 out, −1 in).</summary>

@@ -18,11 +18,11 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic; verified against the NASA TM-2015-218675 check cases 1–3), `IIntegrationObserver` (sees each RK stage: energy audits) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
 | `src/WingSim.Environment` | ~8.9 k | The air: US-1976 atmosphere with humidity and soundings, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
-| `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`) and `AircraftScript`/`IAircraftContext`/`VarRef`. |
+| `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`), `AircraftScript`/`IAircraftContext`/`VarRef` and the control blocks (`Control/`: actuators, sensors and switchable sources with their failure modes, filters, PID, kinematics). |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
-| `src/WingSim.Packages` | ~1.4 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`). Read by the FDM, the simulation and the renderer. |
+| `src/WingSim.Packages` | ~1.6 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
-| `src/WingSim.Simulation` | ~1.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), weather director, real-weather source. |
+| `src/WingSim.Simulation` | ~2.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); MonoGame.Framework.Native + `MonoGame.Runtime.*.Vulkan`, and the build copies WingSim's runtime fork (`native/mgruntime/bin/<rid>`, committed) over the package's library. |
 | `src/WingSim.Shaders` | | The SM 6.0 shader library (DXC, no Wine): `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Ground/`, `Terrain/` includes and one effect per pass family in `Passes/`, built by the Game's content project. |
@@ -30,7 +30,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
-| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`). |
+| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`). |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
 Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):
@@ -62,6 +62,9 @@ The step order is `Simulation/AircraftEntity.Step`:
 0. **Clock**: `Simulation/SimulationSession.Advance` (called by `Game/WingSimGame.Update`; `StepOnce` in headless runs) →
    `FixedStepClock.Accumulate` → `AircraftEntity.Step(1/240)`
    N times; frozen while paused, loading or after `damage.crashed`.
+0.5. **Scenario and failures**: `Simulation/Scenarios/ScenarioRunner.Step` (if a scenario runs: rising-edge events,
+   delays, ramps, random failures) → `Simulation/Failures/FailureScheduler.Step` (armed failures and their triggers).
+   Both only write bus variables (`failures.*`, `controls.*`); not while the aircraft is being placed.
 1. **Systems (package scripts)** run first: `AircraftInstance.Simulate` → `ScriptHost` → `OnSimulate` of
    `data/aircraft/<id>/scripts/*.cs` (flight controls and surface rate limits, gear sequencing, autobrake, warnings).
    They see the outputs of the previous step.
@@ -120,9 +123,24 @@ The aircraft's wind: `FlightDynamics/Atmosphere/AtmosphereCoupling` (per aircraf
 ### Engines, throttles and asymmetric thrust
 
 Each engine component reads its own levers from the bus (`throttleVar`, `reverserVar`, `fuelControlVar`,
-`startSwitchVar` in `flight_model.json`; 737: `controls.throttle.1/2`, `controls.engine.N.*`) and publishes
-`engines.N.*` (N1, N2, EGT, thrust, fuel flow, state, limits). The input layer (`Engine/Input/FlightInput.cs:177-197`)
-currently writes **the same value to every thrust lever and reverser**; per-engine input is a gap (doc 10 §2.1).
+`startSwitchVar`, `fuelShutoffVar` in `flight_model.json`; 737: `controls.throttle.1/2`, `controls.engine.N.*`) and
+publishes `engines.N.*` (N1, N2, EGT, thrust, fuel flow, state, limits). The input layer (`Engine/Input/FlightInput`)
+moves the **selected** levers (E, then 1..4; `input.engine_select`) or one lever (per-lever actions and axes), with the
+package's detents and reverse interlock (`cockpit.thrustLevers`, `Engine/Input/ThrustLeverLayout`) and the start
+controls of `cockpit.engineControls` (`Engine/Input/EngineControl`; the pause menu's Engines page).
+
+### Failures and scenarios
+
+A failure is a bus variable `failures.<system>.<item>.<mode>` registered by the component or script that implements it:
+`failures.engine.N.{flameout, seize, fire, thrust_loss}` by every engine component (`FlightDynamics/Propulsion/EngineFailures`,
+`TurbofanComponent`, `TurboshaftComponent`); scripts with `Context.DefineVar`, reading them into the `Sdk/Control`
+blocks with `BindFailure` (`Actuator`, `Sensor`, `Switchable`). The 737's fire protection (detection, warning, fire
+switches, bottles) is the package script `data/aircraft/b737-max8/scripts/EngineFire.cs`. The package's catalogue
+`failures.json` (`Packages/Failures/FailureCatalog`) tells the instructor station how to present them. Writers:
+`Simulation/Failures/FailureScheduler` (armed failures with triggers, on the fixed step), `Simulation/Scenarios/ScenarioRunner`
+(`data/scenarios/*.scenario.json`), the pause menu's Failures page (`Game/Menus/FailuresPage`, the instructor station) and
+tests. The pause menu's Engines page (`Game/Menus/EnginesPage`) shows the package's start controls per engine. A placement
+repairs everything (`FailureScheduler.Reset`, `FlightComponent.Repair`) and resets the scripts (`AircraftScript.OnReset`).
 
 ### Flight controls and systems
 
@@ -140,7 +158,8 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
 and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
-`damage.*` (gear, contact points, beam), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
+`damage.*` (gear, contact points, beam), `failures.*` (registered by components and scripts; written by the
+failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
 touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
 
 ### Packages: loading and runtime
@@ -154,9 +173,11 @@ dimensions). Format: `docs/AIRCRAFT_PACKAGES.md`.
 
 ### Input
 
-`Engine/Input/Bindings` (`InputAction`, `InputBinding`, `AxisBinding`, `FlightAxis`, `InputBindings`, `InputFrame`:
-user-editable in Settings → Controls) → `Engine/Input/FlightInput.Update` once per frame → `controls.*` on the bus →
-scripts at the next step. `Engine/Input/CockpitLayout` adapts to the package (levers, detents, trim).
+`Engine/Input/Bindings` (`InputAction`, `InputBinding`, `AxisBinding` with its thrust lever detent calibration,
+`FlightAxis`, `InputBindings`, `InputFrame`: user-editable in Settings → Controls; `InputFrame.UpdateScripted` for
+headless runs) → `Engine/Input/FlightInput.Update` once per frame → `controls.*` on the bus → scripts at the next step.
+`Engine/Input/CockpitLayout` adapts to the package (levers, thrust lever detents and reverse interlock in
+`ThrustLeverLayout`, engine start controls in `EngineControl`, flap detents, trim).
 
 ### Ground contact
 
@@ -221,7 +242,8 @@ pass to leave them out.
 
 ### Automation, capture and checks
 
-`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--ui-screenshot`, `--dump-frames`,
+`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
+`pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`. GPU timestamps:
@@ -266,6 +288,6 @@ shader's airport raster). Gate placement: `Simulation/AircraftEntity.CgForNoseGe
 
 ### World data on disk
 
-Curated, versioned: `data/aircraft`, `data/airports`, `data/weather`, `data/world/landmarks.json`.
+Curated, versioned: `data/aircraft`, `data/airports`, `data/weather`, `data/scenarios` (`*.scenario.json`), `data/world/landmarks.json`.
 Generated, git-ignored: `data/world/{tiles,imagery,surface,city,sources,airports,osm}` and `data/cache`, located by
 `Core/IO/DataPaths`.

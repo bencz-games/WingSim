@@ -37,7 +37,7 @@ capture runs to `CaptureController` and thumbnails to `ThumbnailService` (D4).
 | `WeatherEffectsDriver`, `WeatherSetup` | | What the aircraft leaves in the air (contrails per running engine by Schmidt–Appleman, tyre smoke at spin-up); the initial weather from the command line (`--metar`, `--clouds`, scripted changes). |
 | `MainThreadWork` | | Budgeted GPU uploads from background loads (6–12 ms per frame). |
 | `CommandLineOptions`, `FlightTrace`, `ColorCheckerScene` | | Automation flags (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--dump-frames`, `--check-*`, `--benchmark`…), one-line flight trace, colour test scene. |
-| `Menus/*` | `MenuSystem`, `SetupScreen`, `AircraftPage`, `LocationPage`, `TimePage`, `WeatherPage`, `PauseScreen`, `SettingsScreen`, `LoadingScreen`, `FlightSetup`, `TakeoffPlanner`, `AircraftCatalog`, `ISimulatorShell` | Menus edit `FlightSetup`/`UserSettings` and request actions through `ISimulatorShell`. |
+| `Menus/*` | `MenuSystem`, `SetupScreen`, `AircraftPage`, `LocationPage`, `TimePage`, `WeatherPage`, `PauseScreen`, `EnginesPage`, `FailuresPage`, `SettingsScreen`, `LoadingScreen`, `FlightSetup`, `TakeoffPlanner`, `AircraftCatalog`, `ISimulatorShell` | Menus edit `FlightSetup`/`UserSettings` and request actions through `ISimulatorShell`. The pause menu's Engines page (the package's start controls per engine) and Failures page (the instructor station over the package's `failures.json` and the aircraft's `FailureScheduler`) act on `ISimulatorShell.SceneAircraft`; Settings → Controls → Joystick axes records thrust lever detent calibrations. |
 | Content | `Content/Shaders/*.fx(h)`, fonts, textures | Built by MGCB (on Linux through Wine). |
 
 ## Dependencies

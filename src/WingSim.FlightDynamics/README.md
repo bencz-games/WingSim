@@ -55,11 +55,12 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition` | N1/N2 spool, start/windmill/relight state machine, EEC flat rating (TO/CLB/CON/GA, assumed temperature, derate), EGT, fuel flow, reverser. Thrust applied at the engine's position along its line. |
+| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition` | N1/N2 spool, start/windmill/relight state machine, EEC flat rating (TO/CLB/CON/GA, assumed temperature, derate), EGT, fuel flow, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
 | `PropellerComponent`, `PropellerDefinition`, `PropellerPerformance`, `PropellerShaft`, `ActuatorDiscWake` (`ISlipstreamSource`) | BEMT propeller: governor, beta/reverse, feather, P-factor and normal force, torque reaction, gyroscopic coupling, slipstream on the strips. |
 | `TurboshaftComponent`, `TurboshaftDefinition` | Single-shaft turboprop (T56). |
 | `PistonComponent`, `PistonDefinition` | Supercharged piston engine (R-4360). |
 | `IStartableEngine` | Engines that can be set running or cold-and-dark by the placement code. |
+| `EngineFailures` | The `failures.engine.N.{flameout, seize, fire, thrust_loss}` variables every engine kind registers (research 14 A1 §3.3). |
 
 **Ground reactions** (`GroundReactions/`)
 

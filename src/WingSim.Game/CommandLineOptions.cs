@@ -45,8 +45,8 @@ public sealed class CommandLineOptions
     public static readonly string[] UiScreens =
     [
         "setup-aircraft", "setup-takeoff", "setup-location", "setup-location-search", "setup-time", "setup-weather", "setup-weather-clouds",
-        "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "settings-graphics",
-        "settings-controls", "settings-axes", "settings-keyboard", "settings-units", "settings-interface", "quit", "change-aircraft",
+        "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "pause-engines", "pause-failures", "settings-graphics",
+        "settings-controls", "settings-axes", "settings-keyboard", "settings-engine-keys", "settings-lever-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
         "fly-during-preview", "rapid-select-fly", "change-sequence", "reposition-airport",
     ];
 
@@ -95,6 +95,11 @@ public sealed class CommandLineOptions
 
     /// <summary><c>--keyboard-pitch spring|hold</c>: override the keyboard pitch mode of the settings (automation).</summary>
     public Engine.Input.KeyboardPitchMode? KeyboardPitch { get; private set; }
+
+    /// <summary>
+    /// <c>--set VAR=VALUE</c> (repeatable): bus writes before a <c>--sim-seconds</c> run, or once flying in a pause-menu
+    /// <c>--ui-screenshot</c> (e.g. <c>failures.engine.2.fire=1</c> for the instructor page).
+    /// </summary>
     public List<(string Name, double Value)> Sets { get; } = [];
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
