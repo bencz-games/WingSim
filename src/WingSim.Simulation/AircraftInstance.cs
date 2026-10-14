@@ -1,6 +1,7 @@
 using WingSim.Packages;
 using WingSim.Scripting;
 using WingSim.Sdk.Variables;
+using WingSim.Systems.Runtime;
 
 namespace WingSim.Simulation;
 
@@ -12,12 +13,16 @@ public sealed class AircraftInstance : IDisposable
 {
     private readonly ScriptHost _scripts;
 
-    private AircraftInstance(AircraftPackage package, VariableBus variables, ScriptHost scripts)
+    private AircraftInstance(AircraftPackage package, VariableBus variables, ScriptHost scripts, SystemGraph? systems)
     {
         Package = package;
         Variables = variables;
         _scripts = scripts;
+        Systems = systems;
     }
+
+    /// <summary>The package's data-defined systems (<c>package.json</c> <c>systems</c>), or null when it has none.</summary>
+    public SystemGraph? Systems { get; }
 
     /// <summary>The package this runtime was built from.</summary>
     public AircraftPackage Package { get; }
@@ -43,10 +48,34 @@ public sealed class AircraftInstance : IDisposable
             "Thrust levers the engine-select keys act on: bit n-1 = engine n; 0 = all (research 14 A1 §2.2)");
         bindComponents?.Invoke(bus);
 
+        // Systems graphs (research 14 A2): their outputs exist before the scripts load (scripts read them), their inputs
+        // are resolved after (scripts may produce them, e.g. the C# rewrite of logic FlightGear did in Nasal).
+        SystemGraph? systems = null;
+        if (package.Manifest.Systems is { Files.Count: > 0 })
+        {
+            try
+            {
+                systems = SystemGraph.Load(package.SystemsPaths, package.SystemsInterfacePath);
+                systems.Register(bus);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException)
+            {
+                throw new PackageException($"{package.Id}: systems: {ex.Message}", ex);
+            }
+        }
+
         var scripts = new ScriptHost(package.Id, bus, package.ScriptPaths, log);
         try
         {
             scripts.Load();
+            try
+            {
+                systems?.Bind();
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new PackageException($"{package.Id}: systems: {ex.Message}", ex);
+            }
             var missing = package.AnimationVariables().Where(n => !bus.TryResolve(n, out _)).Distinct().ToList();
             if (missing.Count > 0)
                 throw new PackageException($"{package.Id}: animations reference undeclared variables: {string.Join(", ", missing)}");
@@ -60,6 +89,7 @@ public sealed class AircraftInstance : IDisposable
             if (missing.Count > 0)
                 throw new PackageException($"{package.Id}: failures.json names failures nobody registers: {string.Join(", ", missing)}");
             bus.Freeze();
+            systems?.Initialize();
             scripts.Start();
         }
         catch
@@ -67,17 +97,28 @@ public sealed class AircraftInstance : IDisposable
             scripts.Dispose();
             throw;
         }
-        return new AircraftInstance(package, bus, scripts);
+        return new AircraftInstance(package, bus, scripts, systems);
     }
 
     /// <summary>Selected thrust levers of the engine-select keys (bit n−1 = engine n, 0 = all).</summary>
     public const string EngineSelectVariable = "input.engine_select";
 
-    /// <summary>One fixed simulation step.</summary>
-    public void Simulate(double dt) => _scripts.Simulate(dt);
+    /// <summary>One fixed simulation step: the systems graph (at its rate groups), then the scripts.</summary>
+    public void Simulate(double dt)
+    {
+        Systems?.Step(dt);
+        _scripts.Simulate(dt);
+    }
 
-    /// <summary>Resets the scripts' internal states for a new flight (<see cref="Sdk.Scripting.AircraftScript.OnReset"/>).</summary>
-    public void Reset() => _scripts.Reset();
+    /// <summary>
+    /// A new flight: the systems graph back to its initial values and states (<see cref="SystemGraph.Reset"/>), the
+    /// scripts' internal states reset (<see cref="Sdk.Scripting.AircraftScript.OnReset"/>).
+    /// </summary>
+    public void Reset()
+    {
+        Systems?.Reset();
+        _scripts.Reset();
+    }
 
     /// <summary>Once per rendered frame (visual-only logic).</summary>
     public void Frame(double dt) => _scripts.Frame(dt);

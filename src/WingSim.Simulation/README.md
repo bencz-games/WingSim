@@ -12,9 +12,9 @@ tests drive the same object, so what a step is and when the simulation holds sti
 |---|---|---|
 | `SimulationSession` | `SimulationSession.cs` | The loop: frame time → fixed steps of the flown aircraft, hold while paused / held by the host / crashed, `Alpha` for rendering, `StepOnce` for headless runs. |
 | `FixedStepClock` | `FixedStepClock.cs` | Real time → whole 1/240 s steps, interpolation `Alpha`, spiral-of-death cap. |
-| `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scenario events → failure scheduler → scripts → `FlightDynamicsModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4, with the optional `IntegrationObserver` for energy audits) → `EndStep`. Also the placement API (`PlaceOnGround`, `PlaceInAir`, `SetColdAndDark`, `GearBase`, `CgForNoseGearAt`); a placement repairs every failure and resets the scripts (`OnReset`). Holds `Failures` and the optional `Scenario`. |
+| `AircraftEntity` | `AircraftEntity.cs` | One aircraft. `Step(dt)` = scenario events → failure scheduler → systems graph → scripts → `FlightDynamicsModel.BeginStep` → `RigidBodyIntegrator.Step` (RK4, with the optional `IntegrationObserver` for energy audits) → `EndStep`. Also the placement API (`PlaceOnGround`, `PlaceInAir`, `SetColdAndDark`, `GearBase`, `CgForNoseGearAt`); a placement repairs every failure and resets the scripts (`OnReset`). Holds `Failures` and the optional `Scenario`. |
 | `AircraftPlacement` (internal) | `AircraftPlacement.cs` | Initial conditions (JSBSim `FGInitialCondition` + the `FGTrim` driver): slope-aware ground placement with quasi-static settle; trimmed flight with `TrimSolver`, the package systems settled first and the control law inverted so the cockpit controls hold the trim. In this layer because it runs the package scripts. Gear geometry comes from the gear components. |
-| `AircraftInstance` | `AircraftInstance.cs` | Package runtime: registers package variables and the host's `input.engine_select`, lets components bind, compiles/loads scripts, validates animation, light, engine-control and failure-catalogue variables, freezes the bus; `Reset` calls the scripts' `OnReset`. |
+| `AircraftInstance` | `AircraftInstance.cs` | Package runtime: registers package variables and the host's `input.engine_select`, lets components bind, registers the package's systems graph (`package.json` `systems`, `WingSim.Systems.Runtime.SystemGraph`), compiles/loads scripts, binds the graph (its inputs may come from scripts; an input nobody produces is a `PackageException`), validates animation, light, engine-control and failure-catalogue variables, freezes the bus, runs the graph's initial-condition pass. `Simulate` steps the graph, then the scripts; `Reset` resets the graph and calls the scripts' `OnReset`. |
 | `FailureScheduler`, `FailureTrigger`, `ArmedFailure` | `Failures/FailureScheduler.cs` | Failures armed by the instructor station, scenarios and tests (now, at a time, on a condition's rising edge, random in a window, MTBF), with optional durations; runs at the start of each fixed step, randomness from `CounterRng` (seed, failure, step). Only writes `failures.*` variables. |
 | `ScenarioDocument` (+ events, conditions, actions) | `Scenarios/ScenarioDocument.cs` | `*.scenario.json` (`wingsim.scenario/1`, research 14 A1 §4.2), JSON source-generated. |
 | `ScenarioRunner` | `Scenarios/ScenarioRunner.cs` | Runs a scenario on the fixed step: rising-edge events, delays, repeats, set/ramp/random failure/repair, the recorded trace (CSV), end condition, expectations. |
@@ -24,7 +24,7 @@ tests drive the same object, so what a step is and when the simulation holds sti
 
 ## Dependencies
 
-`WingSim.Core`, `Physics`, `Environment`, `World`, `FlightDynamics`, `Packages`, `Sdk`, `Scripting`. Referenced by Engine, Game, tests.
+`WingSim.Core`, `Physics`, `Environment`, `World`, `FlightDynamics`, `Packages`, `Sdk`, `Scripting`, `Systems`. Referenced by Engine, Game, tests.
 
 ## Where to start reading
 

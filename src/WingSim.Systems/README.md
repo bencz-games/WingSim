@@ -32,8 +32,9 @@ FlightGear's discrete laws operation by operation, so the imported A320 systems 
 
 ## Dependencies
 
-`WingSim.Core` (tables: `LookupTable2D`, `LookupTableNd`), `WingSim.Sdk` (the bus). Referenced by `tools/fgimport`
-and the tests; `WingSim.Simulation` will load a package's graphs before its scripts.
+`WingSim.Core` (tables: `LookupTable2D`, `LookupTableNd`), `WingSim.Sdk` (the bus; its frozen storage is visible to
+this project). Referenced by `WingSim.Simulation` (`AircraftInstance` loads a package's graphs: `package.json`
+`systems`), `tools/fgimport` and the tests.
 
 ## Where to start reading
 
