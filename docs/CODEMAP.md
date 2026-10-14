@@ -23,17 +23,14 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.Packages` | ~1.4 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
 | `src/WingSim.Simulation` | ~1.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), weather director, real-weather source. |
-| `src/WingSim.Engine` | ~25.6 k | MonoGame: the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
-| `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (shaders, fonts, textures). |
-| `src/WingSim.Engine.Vulkan` | (links Engine) | **The Vulkan build of the engine** (research 12): the sources of `WingSim.Engine` compiled against MonoGame's Native platform, plus the files that differ (`X.Vulkan.cs` replaces `X.OpenGL.cs`; rewritten passes replace their DesktopGL version as they are ported). Today: `Graphics/GpuTimestamps.Vulkan.cs`. |
-| `src/WingSim.Game.Vulkan` | (links Game) | **The Vulkan executable** (also `WingSim`): the game sources linked, MonoGame.Framework.Native + `MonoGame.Runtime.*.Vulkan`, a DesktopVK content project with the SM 6.0 shader library and the game's fonts/textures; copies WingSim's runtime fork (`native/mgruntime/bin/<rid>`, committed) over the package's library. |
-| `src/WingSim.Shaders` | | The SM 6.0 shader library of the Vulkan build (DXC, no Wine), written for SM 6.0 from scratch (no compatibility layer with the DesktopGL shaders). Until each effect is rewritten, `Placeholders/` holds a generated stand-in with the same parameters and techniques that draws nothing. |
+| `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
+| `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); MonoGame.Framework.Native + `MonoGame.Runtime.*.Vulkan`, and the build copies WingSim's runtime fork (`native/mgruntime/bin/<rid>`, committed) over the package's library. |
+| `src/WingSim.Shaders` | | The SM 6.0 shader library (DXC, no Wine): `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Ground/`, `Terrain/` includes and one effect per pass family in `Passes/`, built by the Game's content project. |
 | `native/mgruntime` | | WingSim's fork of MonoGame's native runtime, self-contained: `src/` (MonoGame v3.8.6 `native/monogame` with WingSim's changes, small externals vendored, SDL2/FAudio fetched at pinned commits, `externals.txt`), `bin/<rid>/` (committed built libraries; linux-x64 today), `build.sh`, `monogame-v3.8.6.patch` (the record of the changes: independentBlend, render targets kept across frames, start layout, GPU timestamp API); CI for Windows/macOS in `.github/workflows/mgruntime.yml`. |
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
-| `tools/parity` | | Backend parity: `capture.sh` (the reference capture set of research 12 §9.3, one build), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets). |
-| `tools/shaders` | | `make_placeholders.py` (the SM 6.0 placeholder effects from the DesktopGL ones) and `use_rewritten.py` (switch an effect to its rewrite); temporary, they go with the last placeholder. |
+| `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
 Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):
 
@@ -44,14 +41,11 @@ Core ← Sdk ← Scripting
 Core, Environment ← Packages
 Core, Physics, Environment, Sdk, Packages ← FlightDynamics
 Core, Physics, Environment, World, FlightDynamics, Packages, Sdk, Scripting ← Simulation
-Core, Physics, Environment, World, Packages, Simulation, Sdk ← Engine (+ MonoGame) ← Game
-Core, Physics, Environment, World, Packages, Simulation, Sdk ← Engine.Vulkan (+ MonoGame Native) ← Game.Vulkan
+Core, Physics, Environment, World, Packages, Simulation, Sdk ← Engine (+ MonoGame Native, Vulkan) ← Game
 ```
 
-Two builds of the engine and the game exist while the renderer moves to Vulkan (research 12): **DesktopGL**
-(`WingSim.Engine`, `WingSim.Game`, shaders in `src/WingSim.Game/Content/Shaders`) is the default and is frozen: it is the
-parity reference, tagged `desktopgl-reference`. **Vulkan** (`*.Vulkan`, shaders in `src/WingSim.Shaders`) compiles the
-same C# sources. The DesktopGL projects and shaders are deleted when Vulkan passes every check.
+The renderer runs on Vulkan (research 12). The DesktopGL build it replaced was deleted at the switch-over and remains
+as the git tag `desktopgl-reference` and the reference captures and binaries in `data/cache/parity`.
 
 Rules: nothing below Engine references MonoGame; Physics knows no aircraft; FlightDynamics does not reference World (the
 ground arrives through `Physics.IGroundProvider`); the renderer reads the package format (`Packages`), never the FDM directly.
@@ -191,8 +185,7 @@ checks); thumbnails: `Game/ThumbnailService`. Background GPU uploads: `Game/Main
 vectors → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
 transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale → post (`Graphics/Post`:
 bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
-`src/WingSim.Game/Content/Shaders` for DesktopGL (ps_3_0 limits: 224 constants; see `docs/ARCHITECTURE.md`) and in
-`src/WingSim.Shaders` for Vulkan (SM 6.0; see its README).
+`src/WingSim.Shaders` (SM 6.0; see its README).
 
 ### Night lighting (local lights, reflections, shadows)
 
@@ -225,11 +218,10 @@ pass to leave them out.
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--ui-screenshot`, `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`…), `Game/FlightTrace`,
-`Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`. GPU timestamps
-per backend: `Engine/Graphics/GpuTimestamps.OpenGL.cs` (GL timer queries) and
-`Engine.Vulkan/Graphics/GpuTimestamps.Vulkan.cs` (the runtime fork's timestamp pool). Every capture reads its pixels in
-`Game/WingSimGame.Capture.cs` `ReadOutput`; the Vulkan build always captures through an off-screen target. Backend
-parity between the two builds: `tools/parity` (reference set under `data/cache/parity/desktopgl-reference`).
+`Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`. GPU timestamps:
+`Engine/Graphics/GpuTimestamps.cs` (the runtime fork's timestamp pool; the Clouds section has sub-sections). Every
+capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
+regressions: `tools/parity` against the reference set under `data/cache/parity/desktopgl-reference`.
 
 ### Tests
 

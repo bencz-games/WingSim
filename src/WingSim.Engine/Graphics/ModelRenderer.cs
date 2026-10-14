@@ -59,13 +59,11 @@ public sealed class ModelRenderer : IDisposable
     private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned;
     private readonly EffectTechnique _casterStatic, _casterSkinned, _prepassFlat, _prepassStatic, _prepassSkinned;
     private readonly EffectTechnique _motionStatic, _motionSkinned;
-    private readonly EffectParameter? _prevWorld, _prevViewProj, _motionBones, _clipJitter, _motionSceneDepth;
-    private readonly Vector4[] _motionBoneColumns = new Vector4[MaxBones * 3 * 2];
+    private readonly EffectParameter? _prevWorld, _prevViewProj, _clipJitter, _motionSceneDepth;
     private readonly EffectParameter? _shadowViewProj;
     private readonly EffectParameter? _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
-    // SM 6.0 library (Vulkan): the motion pass reads Bones and PreviousBones (two palettes, no column packing), and the
-    // UV transforms are two arrays; the DesktopGL shader has MotionBones and numbered UvU0…/UvV0…. Each build finds its form.
+    // The motion pass reads Bones and PreviousBones (two palettes); the UV transforms are two arrays.
     private readonly EffectParameter? _previousBones, _uvU, _uvV;
     private readonly Matrix[] _previousPalette = new Matrix[MaxBones];
     // Written whole after the six slots are bound: MonoGame uploads an array parameter only when the array itself is
@@ -76,7 +74,6 @@ public sealed class ModelRenderer : IDisposable
     private readonly EffectParameter? _baseColor, _metallic, _roughness, _emissive, _normalScale, _occlusionStrength;
     private readonly EffectParameter? _alphaCutoff, _doubleSided, _occlusionInMr, _parallax, _clearCoat;
     private readonly EffectParameter? _baseColorMap, _metallicRoughnessMap, _normalMap, _occlusionMap, _emissiveMap, _heightMap;
-    private readonly EffectParameter?[] _uvRowU = new EffectParameter?[MaterialSamplerSlots], _uvRowV = new EffectParameter?[MaterialSamplerSlots];
     private readonly Texture2D _white, _flatNormal;
     private readonly SamplerState[] _samplers = new SamplerState[MaterialSamplerSlots];
     private ModelMaterial? _material;
@@ -108,7 +105,6 @@ public sealed class ModelRenderer : IDisposable
         _bones = p["Bones"];
         _prevWorld = p["PrevWorld"];
         _prevViewProj = p["PrevViewProj"];
-        _motionBones = p["MotionBones"];
         _clipJitter = p["ClipJitter"];
         _motionSceneDepth = p["MotionSceneDepth"];
         _baseColor = p["BaseColor"];
@@ -123,11 +119,6 @@ public sealed class ModelRenderer : IDisposable
         _parallax = p["Parallax"];
         _clearCoat = p["ClearCoat"];
         _heightMap = p["HeightMap"];
-        for (int slot = 0; slot < MaterialSamplerSlots; slot++)
-        {
-            _uvRowU[slot] = p["UvU" + slot];
-            _uvRowV[slot] = p["UvV" + slot];
-        }
         _previousBones = p["PreviousBones"];
         _uvU = p["UvU"];
         _uvV = p["UvV"];
@@ -308,34 +299,15 @@ public sealed class ModelRenderer : IDisposable
         }
     }
 
-    /// <summary>
-    /// This frame's and the previous frame's skin palettes as three columns per bone (affine matrices),
-    /// in one array (Model.fx, MotionBones): fits the vs_3_0 constant budget with a single relatively
-    /// addressed array.
-    /// </summary>
+    /// <summary>This frame's and the previous frame's skin palettes (Model.fx, Bones and PreviousBones).</summary>
     private void UploadMotionPalettes(ModelInstance instance, int skin)
     {
-        PackColumns(instance.SkinPalette(skin), 0);
-        PackColumns(instance.PreviousSkinPalette(skin), MaxBones * 3);
-        _motionBones?.SetValue(_motionBoneColumns);
         if (_previousBones is not null)
         {
             UploadPalette(instance, skin);
             var previous = instance.PreviousSkinPalette(skin);
             previous[..Math.Min(previous.Length, MaxBones)].CopyTo(_previousPalette);
             _previousBones.SetValue(_previousPalette);
-        }
-    }
-
-    private void PackColumns(ReadOnlySpan<Matrix> palette, int first)
-    {
-        int count = Math.Min(palette.Length, MaxBones);
-        for (int j = 0; j < count; j++)
-        {
-            ref readonly var m = ref palette[j];
-            _motionBoneColumns[first + 3 * j] = new Vector4(m.M11, m.M21, m.M31, m.M41);
-            _motionBoneColumns[first + 3 * j + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42);
-            _motionBoneColumns[first + 3 * j + 2] = new Vector4(m.M13, m.M23, m.M33, m.M43);
         }
     }
 
@@ -554,8 +526,6 @@ public sealed class ModelRenderer : IDisposable
         _samplers[slot] = texture?.Sampler ?? MaterialSamplers.Default;
         var u = texture?.TransformU ?? Vector3.UnitX;
         var v = texture?.TransformV ?? Vector3.UnitY;
-        _uvRowU[slot]?.SetValue(new Vector4(u, texture?.TexCoord ?? 0));
-        _uvRowV[slot]?.SetValue(new Vector4(v, 0f));
         _uvUValues[slot] = new Vector4(u, texture?.TexCoord ?? 0);
         _uvVValues[slot] = new Vector4(v, 0f);
     }

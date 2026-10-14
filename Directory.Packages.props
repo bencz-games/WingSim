@@ -4,9 +4,9 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="MonoGame.Framework.DesktopGL" Version="3.8.6" />
+    <!-- MonoGame's Native platform on Vulkan (docs/research/12-monogame-backend.md): framework, content builder and the
+         official native runtimes (src/WingSim.Game replaces the library with the fork in native/mgruntime/bin). -->
     <PackageVersion Include="MonoGame.Content.Builder.Task" Version="3.8.6" />
-    <!-- Vulkan build (src/*.Vulkan, docs/research/12-monogame-backend.md): framework + official native runtimes. -->
     <PackageVersion Include="MonoGame.Framework.Native" Version="3.8.6" />
     <PackageVersion Include="MonoGame.Runtime.Linux.Vulkan" Version="3.8.6" />
     <PackageVersion Include="MonoGame.Runtime.Windows.Vulkan" Version="3.8.6" />

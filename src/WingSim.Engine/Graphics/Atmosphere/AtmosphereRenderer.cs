@@ -79,7 +79,6 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     private readonly Texture2D _noise;
     private readonly Texture2D _blueNoise;
     private readonly RenderTargetBinding[] _bindings = new RenderTargetBinding[2];
-    private readonly EffectParameter?[][] _lightParams = new EffectParameter?[MaxBeams][];
     private readonly Vector4[] _beamPosition = new Vector4[MaxBeams], _beamAxis = new Vector4[MaxBeams], _beamColor = new Vector4[MaxBeams], _beamLobe = new Vector4[MaxBeams];
     private readonly int[] _selected = new int[16];
     private RenderTarget2D? _march, _marchDepth, _blurred;
@@ -114,13 +113,6 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             blueRgba[i] = new Color(blue[i], blue[i], blue[i], blue[i]);
         _blueNoise = new Texture2D(device, BlueNoiseSize, BlueNoiseSize, false, SurfaceFormat.Color);
         _blueNoise.SetData(blueRgba);
-
-        var p = effect.Parameters;
-        for (int i = 0; i < MaxBeams; i++)
-        {
-            string n = i.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            _lightParams[i] = [p["Light" + n + "Pos"], p["Light" + n + "Axis"], p["Light" + n + "Color"], p["Light" + n + "Lobe"]];
-        }
     }
 
     public AtmosphereRendererSettings Settings { get; }
@@ -341,19 +333,13 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             ref readonly var l = ref lights[_selected[k]];
             if (l.CosCutoff < 0.3f || l.Flux <= 0)
                 continue; // omnidirectional lamps (nav, beacon) light the fog around them, not a beam
-            var ps = _lightParams[beams];
             var color = l.Color * ctx.PreExposure;
             _beamPosition[beams] = new Vector4(l.Position.X, l.Position.Y, l.Position.Z, MathF.Max(l.SourceRadius, 0.3f));
             _beamAxis[beams] = new Vector4(l.Axis.X, l.Axis.Y, l.Axis.Z, l.CosCutoff);
             _beamColor[beams] = new Vector4(color.X, color.Y, color.Z, l.CutoffFade);
             _beamLobe[beams] = new Vector4(l.CoreSharpness, l.CoreWeight, l.SpillSharpness, l.SpillWeight);
-            ps[0]?.SetValue(_beamPosition[beams]);
-            ps[1]?.SetValue(_beamAxis[beams]);
-            ps[2]?.SetValue(_beamColor[beams]);
-            ps[3]?.SetValue(_beamLobe[beams]);
             beams++;
         }
-        // SM 6.0 library (Vulkan): the beams as arrays (DesktopGL: four named sets).
         var p = _effect.Parameters;
         p["BeamPosition"]?.SetValue(_beamPosition);
         p["BeamAxis"]?.SetValue(_beamAxis);

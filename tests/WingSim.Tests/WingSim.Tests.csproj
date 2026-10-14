@@ -8,7 +8,7 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <!-- Input bindings and settings use MonoGame's key enums (no device or window is created in tests). -->
-    <PackageReference Include="MonoGame.Framework.DesktopGL" />
+    <PackageReference Include="MonoGame.Framework.Native" />
     <!-- Synthetic imagery tiles (JPEG) for the layer readers. -->
     <PackageReference Include="StbImageWriteSharp" />
   </ItemGroup>

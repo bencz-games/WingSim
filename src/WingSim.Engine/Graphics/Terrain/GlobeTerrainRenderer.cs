@@ -56,11 +56,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
     private readonly RenderSpace _space;
     private readonly IndexBuffer _indices;
     private readonly Texture2D _noise;
-    // The palette carries per-frame parameters, so it is a ring: SetData on a texture that frames still in flight
-    // sample stalls the main thread until the GPU catches up (~7 ms on the GTX 1050 Ti).
-    private readonly Texture2D[] _palettes = new Texture2D[3];
-    private int _paletteIndex;
-    private EffectParameter? _paletteParameter;
     private readonly Texture2D _noAirportMap;
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectTechnique? _layered;
@@ -86,12 +81,11 @@ public sealed class GlobeTerrainRenderer : IDisposable
     /// flight (its registers, not its branches, set the cost: a branch daylight never takes still costs).
     /// </summary>
     public double FarShadingDistance { get; set; } = 4_000;
+    // 16 land-cover colours, then the W2 layers' per-frame parameters; uploaded as the LandPalette and
+    // TerrainLayerParams constant arrays.
     private readonly Vector4[] _paletteData = new Vector4[ITerrainMaterialLayers.PaletteTexels];
-    private readonly Vector4[] _paletteUploaded = new Vector4[ITerrainMaterialLayers.PaletteTexels];
-    private readonly EffectParameter? _viewProj, _pixelAngle, _tileToCameraX, _tileToCameraY, _tileToCameraZ, _morphRange, _patternOrigin, _patternExtent,
-        _mapPlacement, _mapAxes, _mapTexture, _runwayAxis, _terrainParams;
-    // SM 6.0 library (Vulkan): one TileToCamera matrix, the unpacked scalars, and the palette and the layer parameters as
-    // constant arrays instead of the palette texture. The DesktopGL shader has the packed forms; each build finds its own.
+    private readonly EffectParameter? _viewProj, _pixelAngle, _morphRange, _patternOrigin, _patternExtent,
+        _mapPlacement, _mapAxes, _mapTexture, _runwayAxis;
     private readonly EffectParameter? _tileToCamera, _cameraAltitude, _curvature, _snowCover, _landPalette, _layerParams;
     private readonly Vector4[] _landPaletteData = new Vector4[ITerrainMaterialLayers.FirstParameter];
     private readonly Vector4[] _layerParamData = new Vector4[ITerrainMaterialLayers.PaletteTexels - ITerrainMaterialLayers.FirstParameter];
@@ -159,9 +153,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         var p = terrainEffect.Parameters;
         _viewProj = p["ViewProj"];
         _pixelAngle = p["PixelAngleGround"];
-        _tileToCameraX = p["TileToCameraX"];
-        _tileToCameraY = p["TileToCameraY"];
-        _tileToCameraZ = p["TileToCameraZ"];
         _morphRange = p["MorphRange"];
         _patternOrigin = p["PatternOrigin"];
         _patternExtent = p["PatternExtent"];
@@ -169,8 +160,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _mapAxes = p["AirportMapAxes"];
         _mapTexture = p["AirportMapTexture"];
         _runwayAxis = p["RunwayAxis"];
-        // Camera altitude, curvature and lying snow share one float4 (Terrain.fx TerrainParams: constant budget).
-        _terrainParams = p["TerrainParams"];
         _tileToCamera = p["TileToCamera"];
         _cameraAltitude = p["TerrainCameraAltitude"];
         _curvature = p["TerrainCurvature"];
@@ -187,17 +176,10 @@ public sealed class GlobeTerrainRenderer : IDisposable
                      ("GrassDirtAlbedoTexture", "grassdirt_albedo"), ("GrassDirtOrhTexture", "grassdirt_orh"),
                  })
             GroundTextures.Bind(terrainEffect, loadTexture, parameter, texture);
-        // 16 land-cover colours, then the W2 layers' per-frame parameters (PALETTE_TEXELS in Terrain.fx).
-        for (int k = 0; k < _palettes.Length; k++)
-            _palettes[k] = new Texture2D(device, ITerrainMaterialLayers.PaletteTexels, 1, false, SurfaceFormat.Vector4);
         for (int k = 0; k < TerrainRenderer.Palette.Length; k++)
             _paletteData[k] = new Vector4(TerrainRenderer.Palette[k], 1);
         for (int k = 0; k < ExtraPalette.Length; k++)
             _paletteData[TerrainRenderer.Palette.Length + k] = new Vector4(ExtraPalette[k], 1);
-        foreach (var palette in _palettes)
-            palette.SetData(_paletteData);
-        _paletteParameter = p["PaletteTexture"];
-        _paletteParameter?.SetValue(_palettes[0]);
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 
@@ -276,18 +258,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         if (Layers is { } layers)
         {
             layers.BeginFrame(ctx, _paletteData.AsSpan(ITerrainMaterialLayers.FirstParameter));
-            // Upload only on change: SetData ends with glFinish on DesktopGL (a GPU drain per call).
-            if (!_paletteData.AsSpan().SequenceEqual(_paletteUploaded))
-            {
-                _paletteIndex = (_paletteIndex + 1) % _palettes.Length;
-                _palettes[_paletteIndex].SetData(_paletteData);
-                _paletteData.CopyTo(_paletteUploaded, 0);
-            }
-            // Texture.SetData binds the texture on whichever unit is active without telling MonoGame's slot cache
-            // (DesktopGL): forget every binding so the next pass rebinds what its samplers expect. Without this the
-            // wave sampler read the palette every frame.
-            for (int i = 0; i < 16; i++)
-                _device.Textures[i] = null;
         }
 
         foreach (var tile in _selected)
@@ -417,12 +387,10 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _viewProj?.SetValue(ctx.ViewProjection);
         _pixelAngle?.SetValue(ctx.PixelAngle);
         float cameraAltitude = (float)Wgs84.EcefToGeodetic(_cameraEcef).Height;
-        _terrainParams?.SetValue(new Vector4(cameraAltitude, Curvature, WeatherSnowCover, 0));
         _cameraAltitude?.SetValue(cameraAltitude);
         _curvature?.SetValue(Curvature);
         _snowCover?.SetValue(WeatherSnowCover);
         SetAirportMap(ctx);
-        _paletteParameter?.SetValue(_palettes[_paletteIndex]);
         if (_landPalette is not null || _layerParams is not null)
         {
             _paletteData.AsSpan(0, _landPaletteData.Length).CopyTo(_landPaletteData);
@@ -593,10 +561,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         var y = _space.DirectionToRender(m.Row2);
         var z = _space.DirectionToRender(m.Row3);
         var t = ToCamera(tile.CentreEcef);
-        // Columns of the row-vector matrix (rows x, y, z, t): Terrain.fx TileToCamera{X,Y,Z}.
-        _tileToCameraX?.SetValue(new Vector4(x.X, y.X, z.X, (float)t.X));
-        _tileToCameraY?.SetValue(new Vector4(x.Y, y.Y, z.Y, (float)t.Y));
-        _tileToCameraZ?.SetValue(new Vector4(x.Z, y.Z, z.Z, (float)t.Z));
         _tileToCamera?.SetValue(new Matrix(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, (float)t.X, (float)t.Y, (float)t.Z, 1));
         var (start, inv) = _lod.MorphParameters(tile.Id.Level);
         _morphRange?.SetValue(new Vector2(start, inv));
@@ -679,8 +643,6 @@ public sealed class GlobeTerrainRenderer : IDisposable
         _meshes.Dispose();
         _indices.Dispose();
         _noise.Dispose();
-        foreach (var palette in _palettes)
-            palette.Dispose();
         _noAirportMap.Dispose();
     }
 }

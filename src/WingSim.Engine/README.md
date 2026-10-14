@@ -5,12 +5,9 @@ animation, terrain/airport/city GPU data, sky, clouds, atmosphere and weather pa
 cameras, input and bindings, user settings, and the immediate-mode UI toolkit. **Nothing below this project may
 reference MonoGame**; nothing here decides physics (it reads the bus and the rigid-body state).
 
-Shaders (`.fx`/`.fxh`, 37 files, ≈ 9.6 k lines) live in `src/WingSim.Game/Content/Shaders` and are compiled by MGCB in
-the Game build (ps_3_0 limits, see `docs/ARCHITECTURE.md`).
-
-**This is the DesktopGL build, frozen as the parity reference of the move to Vulkan** (docs/research/12): rendering
-changes go to the Vulkan build (`src/WingSim.Engine.Vulkan`, which compiles these same sources). A file that only
-DesktopGL needs is named `X.OpenGL.cs`; the Vulkan project replaces it with its `X.Vulkan.cs` (same type, same members).
+It runs on MonoGame's **Native platform with Vulkan** (`MonoGame.Framework.Native`; docs/research/12). The shaders are
+the SM 6.0 library in `src/WingSim.Shaders`, compiled by MGCB (DXC) in the Game build. Rendering changes are measured
+against the reference captures of the former DesktopGL build (`tools/parity`, `data/cache/parity`).
 
 ## Main types
 
@@ -22,7 +19,7 @@ DesktopGL needs is named `X.OpenGL.cs`; the Vulkan project replaces it with its 
 | `IFrameScene`, `IVolumetricRenderer`, `ISceneOverlay` | Seams the world plugs into (implemented today by `WingSim.Game/WingSimGame`, `CloudRenderer`, `AtmosphereRenderer`, particle renderers). |
 | `RenderContext`, `RenderSpace`, `AircraftPose`, `SceneUniforms` | Per-frame camera, jittered/unjittered matrices, ENU render anchor with the camera at the origin (double → float at the edge), shared shader constants. |
 | `SkyLighting`, `SkyRenderer`, `CelestialRenderer`, `SkyglowModel` | Sky radiance tables and drawing, stars and Moon, city skyglow. |
-| `GpuProfiler`, `GpuSection`, `GpuTimestamps` (`GpuTimestamps.OpenGL.cs`: GL timer queries) | GPU time per frame section (`--gpu-timing`, benchmarks), read back four frames late. |
+| `GpuProfiler`, `GpuSection`, `GpuTimestamps` | GPU time per frame section (`--gpu-timing`, benchmarks; timestamps in MonoGame's frame command buffer through the runtime fork `native/mgruntime`, unavailable on the official runtime), read back four frames late. |
 | `TemporalStability`, `GhostTrailCheck`, `HazeVeilCheck`, `NightColourCheck` | Capture-time image checks used by `--check-*` options. |
 
 **Subsystems**

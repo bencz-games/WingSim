@@ -17,7 +17,7 @@ public sealed partial class EffectParameterSafetyTests
     [Fact]
     public void EffectParametersAreNullSafe()
     {
-        string src = Path.Combine(Path.GetDirectoryName(ShaderLiteralTests.ShaderDirectory())!, "..", "..");
+        string src = ShaderSources.SourceTree();
         var problems = new List<string>();
         foreach (var file in Directory.EnumerateFiles(Path.GetFullPath(src), "*.cs", SearchOption.AllDirectories))
         {

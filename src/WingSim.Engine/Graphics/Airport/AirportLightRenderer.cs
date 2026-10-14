@@ -64,7 +64,7 @@ public sealed class AirportLightRenderer
     private readonly GraphicsDevice _device;
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
-    private readonly EffectParameter? _viewProj, _planToRenderX, _planToRenderY, _planToRenderZ, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
+    private readonly EffectParameter? _viewProj, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
     private readonly EffectParameter? _planToRender;
     private readonly EffectParameter? _envProbe, _envMapSize, _envNear, _mirror, _glareScale, _glareCore, _glareDisplay;
     private readonly EffectTechnique _sprites, _environment, _mirrorTechnique;
@@ -77,10 +77,7 @@ public sealed class AirportLightRenderer
         _uniforms = new SceneUniforms(lightsEffect);
         var p = lightsEffect.Parameters;
         _viewProj = p["ViewProj"];
-        _planToRenderX = p["PlanToRenderX"];
-        _planToRenderY = p["PlanToRenderY"];
-        _planToRenderZ = p["PlanToRenderZ"];
-        _planToRender = p["PlanToRender"];   // SM 6.0 library: the matrix itself (DesktopGL: three columns)
+        _planToRender = p["PlanToRender"];
         _screen = p["ScreenSize"];
         _pixelSolidAngle = p["PixelSolidAngle"];
         _pixelAngle = p["PixelAngle"];
@@ -186,9 +183,6 @@ public sealed class AirportLightRenderer
             if (airport.LightVertices is null || airport.LightIndices is null)
                 continue;
             var plan = airport.PlanToRender(ctx);
-            _planToRenderX?.SetValue(new Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
-            _planToRenderY?.SetValue(new Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
-            _planToRenderZ?.SetValue(new Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
             _planToRender?.SetValue(plan);
             _device.SetVertexBuffer(airport.LightVertices);
             _device.Indices = airport.LightIndices;
@@ -269,10 +263,7 @@ public sealed class AirportLightRenderer
             var airport = airports[a];
             if (airport.LightVertices is null || airport.LightIndices is null)
                 continue;
-            var plan = airport.PlanToRender(ctx); // columns of the row-vector matrix: PlanToRender{X,Y,Z}
-            _planToRenderX?.SetValue(new Vector4(plan.M11, plan.M21, plan.M31, plan.M41));
-            _planToRenderY?.SetValue(new Vector4(plan.M12, plan.M22, plan.M32, plan.M42));
-            _planToRenderZ?.SetValue(new Vector4(plan.M13, plan.M23, plan.M33, plan.M43));
+            var plan = airport.PlanToRender(ctx);
             _planToRender?.SetValue(plan);
             _device.SetVertexBuffer(airport.LightVertices);
             _device.Indices = airport.LightIndices;

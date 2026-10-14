@@ -32,18 +32,10 @@ public sealed class ArchitectureTests
             "WingSim.Simulation", "WingSim.Sdk",
         ],
         ["WingSim.Game"] = ["WingSim.Engine"],
-        // The Vulkan build (research 12): the same layers, compiled against MonoGame's Native platform. Removed with the
-        // DesktopGL projects when Vulkan reaches parity.
-        ["WingSim.Engine.Vulkan"] =
-        [
-            "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Packages",
-            "WingSim.Simulation", "WingSim.Sdk",
-        ],
-        ["WingSim.Game.Vulkan"] = ["WingSim.Engine.Vulkan"],
     };
 
     /// <summary>Projects allowed to reference MonoGame (rendering, input, windowing).</summary>
-    private static readonly string[] MonoGameProjects = ["WingSim.Engine", "WingSim.Game", "WingSim.Engine.Vulkan", "WingSim.Game.Vulkan"];
+    private static readonly string[] MonoGameProjects = ["WingSim.Engine", "WingSim.Game"];
 
     private static string RepositoryRoot()
     {

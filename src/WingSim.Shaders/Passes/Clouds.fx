@@ -74,8 +74,8 @@ cbuffer CloudConstants : register(b0)
     float4 LayerWarp[MaxLayers];
     // ---- Shape modelling
     float4 WarpParams;           // x curl warp amplitude (fraction of shape tile), y shape tile / curl tile, w curl change over the layer height
-    float4 CoverageLutParams;    // xy texel scale/offset of the coverage threshold table, z mean base-cloud value
-    float4 CoverageThresholds[16]; // the same table (64 entries, w = i/63) as constants: no fetch per sample
+    float BaseCloudMean;         // mean base-cloud value of the shape volume (CloudNoise.BaseCloudMean)
+    float4 CoverageThresholds[16]; // base-cloud threshold for coverage w = i/63 (CloudNoise.CoverageThresholds)
     // ---- Cirrus sheet
     float4 CirrusGeom;           // x altitude (m MSL), y vertical optical depth at full cover, z 1/scale (m), w coverage
     float4 CirrusUv;             // xy uv at the camera, zw streak direction (cos, sin)
@@ -109,7 +109,6 @@ cbuffer CloudConstants : register(b0)
 Texture3D<float4> ShapeTexture : register(t0);
 Texture3D<float4> ShapeLowTexture : register(t1);
 Texture2D<float4> CurlTexture : register(t2);
-Texture2D<float4> CoverageLutTexture : register(t3);
 Texture3D<float4> DetailTexture : register(t4);
 Texture2D<float4> MarchTexture : register(t0);
 Texture2D<float4> MarchDepthTexture : register(t1);
@@ -124,7 +123,6 @@ Texture2D<float4> NearMediumTexture : register(t9);
 SamplerState ShapeSampler : register(s0) = sampler_state { Texture = (ShapeTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; AddressW = Wrap; };
 SamplerState ShapeLowSampler : register(s1) = sampler_state { Texture = (ShapeLowTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; AddressW = Wrap; };
 SamplerState CurlSampler : register(s2) = sampler_state { Texture = (CurlTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
-SamplerState CoverageLutSampler : register(s3) = sampler_state { Texture = (CoverageLutTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState DetailSampler : register(s4) = sampler_state { Texture = (DetailTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; AddressW = Wrap; };
 SamplerState MarchSampler : register(s0) = sampler_state { Texture = (MarchTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState MarchDepthSampler : register(s1) = sampler_state { Texture = (MarchDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
@@ -262,7 +260,7 @@ Layer MarchLayer()
 // ---- Density ------------------------------------------------------------------------------------------------------
 // Individual clouds come from the 3D Perlin-Worley noise, not from the weather map: the map only sets the local cloud
 // fraction w (clusters and clear areas), and the noise threshold is calibrated so that a fraction w of the area is
-// covered (CoverageLutTexture). Cloud walls therefore vary with height through the 3D noise, the curl warp and the
+// covered (CoverageThresholds). Cloud walls therefore vary with height through the 3D noise, the curl warp and the
 // shear, instead of being a 2D footprint extruded vertically.
 
 // Noise-frame rotations (CloudNoise.ShapeRotation / DetailRotation): the vertical maps onto a lattice diagonal, so
@@ -329,7 +327,7 @@ float4 ShapeNoise(float3 c, float lod)
 // continuous everywhere (the weight of a vertex reaches zero exactly where it stops being one of the two), one copy
 // over most of the area. Both copies are always read, without branches (a branch per copy cost more than the fetch).
 // The blend keeps the mean and variance of the base value, so the
-// coverage calibration (CoverageLutTexture) still holds where copies overlap.
+// coverage calibration (CoverageThresholds) still holds where copies overlap.
 
 // The copies covering one point: weights of the dominant and minor copy (sum 1), the variance gain, and the point's
 // noise coordinate in each.
@@ -408,7 +406,7 @@ float CopyBase(float3 c, float lod)
 // march and the surface probes read through the copies of the point they belong to: no grid rebuilt per sample).
 float TiledBase(ShapeTiling t, float3 delta, float lod)
 {
-    float mean = CoverageLutParams.z;
+    float mean = BaseCloudMean;
     float sum = t.Weight.x * (CopyBase(t.Coord0 + delta, lod) - mean) + t.Weight.y * (CopyBase(MinorCoord(t, delta), lod) - mean);
     return saturate(mean + sum * t.Gain);
 }

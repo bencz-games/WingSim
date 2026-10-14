@@ -50,7 +50,7 @@ public sealed class TemporalAntiAliasing : IDisposable
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
     private readonly EffectParameter? _scene, _depth, _motion, _history, _texel, _outputSize, _jitterParams, _right, _up, _forward, _tan;
-    private readonly EffectParameter? _prevX, _prevY, _prevW, _prevClip, _blend, _clip;
+    private readonly EffectParameter? _prevClip, _blend, _clip;
     private readonly RenderTarget2D?[] _histories = new RenderTarget2D?[2];
     private readonly RenderTargetBinding[][] _bindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
     private RenderTarget2D? _resolved;
@@ -75,10 +75,7 @@ public sealed class TemporalAntiAliasing : IDisposable
         _up = p["CameraUp"];
         _forward = p["CameraForward"];
         _tan = p["TanHalfFov"];
-        _prevX = p["PrevClipX"];
-        _prevY = p["PrevClipY"];
-        _prevW = p["PrevClipW"];
-        _prevClip = p["CurrentToPreviousClip"]; // SM 6.0 library (Vulkan): the matrix; DesktopGL: its three columns
+        _prevClip = p["CurrentToPreviousClip"];
         _blend = p["BlendParams"];
         _clip = p["ClipParams"];
     }
@@ -125,9 +122,6 @@ public sealed class TemporalAntiAliasing : IDisposable
         _up?.SetValue(new Vector3(view.M12, view.M22, view.M32));
         _forward?.SetValue(new Vector3(-view.M13, -view.M23, -view.M33));
         _tan?.SetValue(new Vector2(tanY * ctx.AspectRatio, tanY));
-        _prevX?.SetValue(new Vector4(m.M11, m.M21, m.M31, m.M41));
-        _prevY?.SetValue(new Vector4(m.M12, m.M22, m.M32, m.M42));
-        _prevW?.SetValue(new Vector4(m.M14, m.M24, m.M34, m.M44));
         _prevClip?.SetValue(m);
         // Right after a cut the history holds one frame: average the next ones in at 1 / (n + 1) (a running mean of
         // the jittered frames) until the exponential weights take over, instead of creeping at 4 % from the first

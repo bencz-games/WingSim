@@ -1,9 +1,11 @@
 
 #----------------------------- Global Properties ----------------------------#
+# The game's content: the SM 6.0 shader library of src/WingSim.Shaders compiled by DXC for Vulkan (vs_6_0/ps_6_0,
+# DesktopVK), the HUD font and the ground textures (docs/research/12-monogame-backend.md).
 
 /outputDir:bin/$(Platform)
 /intermediateDir:obj/$(Platform)
-/platform:DesktopGL
+/platform:DesktopVK
 /config:
 /profile:HiDef
 /compress:False
@@ -12,126 +14,13 @@
 
 
 #---------------------------------- Content ---------------------------------#
-#begin Shaders/Model.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Model.fx
-
-#begin Shaders/Sky.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Sky.fx
-
-#begin Shaders/Celestial.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Celestial.fx
-
-#begin Shaders/PostBloom.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/PostBloom.fx
-
-#begin Shaders/PostExposure.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/PostExposure.fx
-
-#begin Shaders/PostLensFlare.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/PostLensFlare.fx
-
-#begin Shaders/PostFinal.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/PostFinal.fx
-
-#begin Shaders/PostTemporal.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/PostTemporal.fx
-
-#begin Shaders/PostResample.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/PostResample.fx
-
-#begin Shaders/PostSmaa.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/PostSmaa.fx
 
 #begin Fonts/Hud.spritefont
 /importer:FontDescriptionImporter
 /processor:FontDescriptionProcessor
 /processorParam:PremultiplyAlpha=True
 /processorParam:TextureFormat=Compressed
-/build:Fonts/Hud.spritefont
-
-#begin Shaders/Clouds.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Clouds.fx
-
-#begin Shaders/Ibl.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Ibl.fx
-
-#begin Shaders/Ao.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Ao.fx
-
-#begin Shaders/Ground.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Ground.fx
-
-#begin Shaders/City.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/City.fx
-
-#begin Shaders/Terrain.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Terrain.fx
-
-#begin Shaders/OceanWaves.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/OceanWaves.fx
-
-#begin Shaders/Pavement.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/Pavement.fx
-
-#begin Shaders/AirportLights.fx
-/importer:EffectImporter
-/processor:EffectProcessor
-/processorParam:DebugMode=Auto
-/build:Shaders/AirportLights.fx
+/build:Fonts/Hud.spritefont;Fonts/Hud.spritefont
 
 #begin Textures/Ground/asphalt_albedo.jpg
 /importer:TextureImporter
@@ -142,7 +31,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Compressed
-/build:Textures/Ground/asphalt_albedo.jpg
+/build:Textures/Ground/asphalt_albedo.jpg;Textures/Ground/asphalt_albedo.jpg
 
 #begin Textures/Ground/asphalt_n.jpg
 /importer:TextureImporter
@@ -153,7 +42,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
-/build:Textures/Ground/asphalt_n.jpg
+/build:Textures/Ground/asphalt_n.jpg;Textures/Ground/asphalt_n.jpg
 
 #begin Textures/Ground/asphalt_orh.jpg
 /importer:TextureImporter
@@ -164,7 +53,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
-/build:Textures/Ground/asphalt_orh.jpg
+/build:Textures/Ground/asphalt_orh.jpg;Textures/Ground/asphalt_orh.jpg
 
 #begin Textures/Ground/concrete_albedo.jpg
 /importer:TextureImporter
@@ -175,7 +64,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Compressed
-/build:Textures/Ground/concrete_albedo.jpg
+/build:Textures/Ground/concrete_albedo.jpg;Textures/Ground/concrete_albedo.jpg
 
 #begin Textures/Ground/concrete_n.jpg
 /importer:TextureImporter
@@ -186,7 +75,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
-/build:Textures/Ground/concrete_n.jpg
+/build:Textures/Ground/concrete_n.jpg;Textures/Ground/concrete_n.jpg
 
 #begin Textures/Ground/concrete_orh.jpg
 /importer:TextureImporter
@@ -197,7 +86,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
-/build:Textures/Ground/concrete_orh.jpg
+/build:Textures/Ground/concrete_orh.jpg;Textures/Ground/concrete_orh.jpg
 
 #begin Textures/Ground/grass_albedo.jpg
 /importer:TextureImporter
@@ -208,7 +97,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Compressed
-/build:Textures/Ground/grass_albedo.jpg
+/build:Textures/Ground/grass_albedo.jpg;Textures/Ground/grass_albedo.jpg
 
 #begin Textures/Ground/grass_n.jpg
 /importer:TextureImporter
@@ -219,7 +108,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
-/build:Textures/Ground/grass_n.jpg
+/build:Textures/Ground/grass_n.jpg;Textures/Ground/grass_n.jpg
 
 #begin Textures/Ground/grass_orh.jpg
 /importer:TextureImporter
@@ -230,7 +119,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
-/build:Textures/Ground/grass_orh.jpg
+/build:Textures/Ground/grass_orh.jpg;Textures/Ground/grass_orh.jpg
 
 #begin Textures/Ground/grassdirt_albedo.jpg
 /importer:TextureImporter
@@ -241,7 +130,7 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Compressed
-/build:Textures/Ground/grassdirt_albedo.jpg
+/build:Textures/Ground/grassdirt_albedo.jpg;Textures/Ground/grassdirt_albedo.jpg
 
 #begin Textures/Ground/grassdirt_orh.jpg
 /importer:TextureImporter
@@ -252,40 +141,154 @@
 /processorParam:ResizeToPowerOfTwo=False
 /processorParam:MakeSquare=False
 /processorParam:TextureFormat=Color
-/build:Textures/Ground/grassdirt_orh.jpg
+/build:Textures/Ground/grassdirt_orh.jpg;Textures/Ground/grassdirt_orh.jpg
 
-#begin Shaders/Lights.fx
+#begin Shaders/AirportLights.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:Shaders/Lights.fx
+/build:../../WingSim.Shaders/Passes/AirportLights.fx;Shaders/AirportLights.fx
+
+#begin Shaders/Ao.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Ao.fx;Shaders/Ao.fx
 
 #begin Shaders/Atmosphere.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:Shaders/Atmosphere.fx
+/build:../../WingSim.Shaders/Passes/Atmosphere.fx;Shaders/Atmosphere.fx
+
+#begin Shaders/Celestial.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Celestial.fx;Shaders/Celestial.fx
+
+#begin Shaders/City.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/City.fx;Shaders/City.fx
+
+#begin Shaders/Clouds.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Clouds.fx;Shaders/Clouds.fx
+
+#begin Shaders/Ground.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Ground.fx;Shaders/Ground.fx
+
+#begin Shaders/Ibl.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Ibl.fx;Shaders/Ibl.fx
+
+#begin Shaders/Lights.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Lights.fx;Shaders/Lights.fx
+
+#begin Shaders/Model.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Model.fx;Shaders/Model.fx
+
+#begin Shaders/OceanWaves.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/OceanWaves.fx;Shaders/OceanWaves.fx
+
+#begin Shaders/Pavement.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Pavement.fx;Shaders/Pavement.fx
+
+#begin Shaders/PostBloom.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostBloom.fx;Shaders/PostBloom.fx
+
+#begin Shaders/PostExposure.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostExposure.fx;Shaders/PostExposure.fx
+
+#begin Shaders/PostFinal.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostFinal.fx;Shaders/PostFinal.fx
+
+#begin Shaders/PostLensFlare.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostLensFlare.fx;Shaders/PostLensFlare.fx
+
+#begin Shaders/PostResample.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostResample.fx;Shaders/PostResample.fx
+
+#begin Shaders/PostSmaa.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostSmaa.fx;Shaders/PostSmaa.fx
+
+#begin Shaders/PostTemporal.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostTemporal.fx;Shaders/PostTemporal.fx
 
 #begin Shaders/Precipitation.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:Shaders/Precipitation.fx
+/build:../../WingSim.Shaders/Passes/Precipitation.fx;Shaders/Precipitation.fx
+
+#begin Shaders/Sky.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Sky.fx;Shaders/Sky.fx
+
+#begin Shaders/Terrain.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Terrain.fx;Shaders/Terrain.fx
 
 #begin Shaders/Trails.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:Shaders/Trails.fx
+/build:../../WingSim.Shaders/Passes/Trails.fx;Shaders/Trails.fx
 
 #begin Shaders/Ui.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:Shaders/Ui.fx
+/build:../../WingSim.Shaders/Passes/Ui.fx;Shaders/Ui.fx
 
 #begin Shaders/UiBlur.fx
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:Shaders/UiBlur.fx
+/build:../../WingSim.Shaders/Passes/UiBlur.fx;Shaders/UiBlur.fx

@@ -3,7 +3,7 @@
 #
 #   tools/parity/capture.sh BINDIR OUTDIR [NAME...]
 #
-# BINDIR holds the WingSim executable (a DesktopGL or a Vulkan build); OUTDIR receives one PNG and one log per scene
+# BINDIR holds the WingSim executable (this checkout's build, or the DesktopGL reference binaries); OUTDIR receives one PNG and one log per scene
 # (plus the frame dumps of the temporal checks). Without NAMEs every scene runs. Each run holds the GPU lock, so
 # nothing else times the GPU meanwhile. Compare two capture sets with tools/parity/compare.py.
 set -u

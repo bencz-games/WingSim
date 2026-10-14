@@ -15,7 +15,7 @@ public sealed partial class WingSimGame
     /// The world as the frame renderer sees it (<see cref="IFrameScene"/>): which passes draw what — pavement, terrain,
     /// city, buildings, furniture, the aircraft and its companions, the aeronautical lights — plus the lighting focus,
     /// per-frame constants and the pavement wetness. Kept apart from the application class so the scene can be hosted
-    /// by another executable (the Vulkan host) without the game's lifecycle; it reads the session's current objects
+    /// by another executable without the game's lifecycle; it reads the session's current objects
     /// (world, aircraft model, scenery) from the game that owns them.
     /// </summary>
     private sealed class FlightScene(WingSimGame game) : IFrameScene

@@ -76,7 +76,7 @@ public sealed class TerrainRenderer : IDisposable
     private AirportGpu? _heightsAirport;
     private readonly IndexBuffer _indices;
     private readonly int _triangles;
-    private readonly Texture2D _noise, _palette, _noAirportMap;
+    private readonly Texture2D _noise, _noAirportMap;
     private readonly EffectTechnique _shaded, _prepass;
     private readonly EffectParameter? _viewProj, _pixelAngle, _cameraAnchor, _detailOrigin, _macroOrigin, _mapPlacement, _mapAxes, _runwayAxisP,
         _curvature, _mapTexture;
@@ -119,13 +119,10 @@ public sealed class TerrainRenderer : IDisposable
                  })
             GroundTextures.Bind(groundEffect, loadTexture, parameter, texture);
 
-        _palette = new Texture2D(device, 16, 1, false, SurfaceFormat.Vector4);
         var palette = new Vector4[16];
         for (int k = 0; k < Palette.Length; k++)
             palette[k] = new Vector4(Palette[k], 1);
-        _palette.SetData(palette);
-        p["PaletteTexture"]?.SetValue(_palette);
-        p["LandPalette"]?.SetValue(palette);   // SM 6.0 library: the palette as constants (no texture read)
+        p["LandPalette"]?.SetValue(palette);
         _noise = GroundTextures.CreateNoise(device);
         p["NoiseTexture"]?.SetValue(_noise);
 
@@ -233,7 +230,6 @@ public sealed class TerrainRenderer : IDisposable
         _indices.Dispose();
         _noAirportMap.Dispose();
         _noise.Dispose();
-        _palette.Dispose();
     }
 
     private static double Wrap(double x, double period) => x - period * Math.Floor(x / period);

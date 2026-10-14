@@ -5,9 +5,9 @@ using Microsoft.Xna.Framework.Graphics;
 namespace WingSim.Engine.Graphics;
 
 /// <summary>
-/// GPU timestamps of the Vulkan build: <c>vkCmdWriteTimestamp</c> in MonoGame's own frame command buffer, through the
+/// GPU timestamps: <c>vkCmdWriteTimestamp</c> in MonoGame's own frame command buffer, through the
 /// <c>MGG_TimestampPool_*</c> exports that WingSim's runtime fork adds (native/mgruntime). The official runtime package
-/// has no such exports, and <see cref="TryCreate"/> then returns null. Replaces <c>GpuTimestamps.OpenGL.cs</c>.
+/// has no such exports, and <see cref="TryCreate"/> then returns null.
 /// </summary>
 internal sealed unsafe class GpuTimestamps : IDisposable
 {

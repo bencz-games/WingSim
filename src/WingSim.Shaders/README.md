@@ -1,28 +1,24 @@
 # WingSim.Shaders
 
-The **SM 6.0 shader library** of the Vulkan build (`docs/research/12-monogame-backend.md` §9.2).
+WingSim's **SM 6.0 shader library** (`docs/research/12-monogame-backend.md` §9.2).
 - Compiled by MGCB for DesktopVK through DXC: HLSL → SPIR-V 1.0, `vs_6_0`/`ps_6_0`, native on Linux, no Wine.
-- Content project: `src/WingSim.Game.Vulkan/Content/Content.mgcb`.
-- The library is written for SM 6.0 from scratch. There is no compatibility layer with the DesktopGL shaders
-  (`src/WingSim.Game/Content/Shaders`, frozen): no `tex2D`/`sampler2D` shims, no shader-model switches, no packing for
-  ps_3_0's 224 registers.
+- Content project: `src/WingSim.Game/Content/Content.mgcb`.
+- The library was written for SM 6.0 from scratch when the renderer moved off DesktopGL (whose SM3 shaders were deleted
+  at the switch-over; tag `desktopgl-reference`): no `tex2D`/`sampler2D` shims, no shader-model switches, no packing
+  for ps_3_0's 224 registers.
 - The algorithms (photometry, sky, PCSS, GTAO, TAA, clouds…) are kept where they are validated; the structure is new.
 
 ## Layout
 
 | Directory | Contents |
 |---|---|
-| `Placeholders/` | Generated stand-ins (`tools/shaders/make_placeholders.py`) for the effects not rewritten yet: same parameters, textures and techniques as the DesktopGL effect; every vertex lands on one point, so nothing is drawn. Each one is deleted when its rewrite lands. |
 | `Core/` | `Common.hlsli` (π, luminance, `Finite`, the sky depth), `Fullscreen.hlsli` (the full-screen triangle's vertex shader), `Color.hlsli` (sRGB OETF, XYZ, Oklab), `Frame.hlsli` (`FRAME_CONSTANTS`: the frame block SceneUniforms uploads), `Depth.hlsli` (logarithmic depth), `Hash.hlsli` (Hoskins hashes). |
 | `Atmosphere/` | `SkyDecl.hlsli` + `Sky.hlsli` (sky-view tables, Mie phase, night-sky gradient), `AerialPerspective.hlsli` (`ApplyAtmosphere`), `Transmittance.hlsli` (optical depth of the air along a path), `CloudShadowDecl.hlsli` + `CloudShadow.hlsli` (Beer shadow map lookup), `MediumDecl.hlsli` + `Medium.hlsli` (closed-form extinction of fog and precipitation), `CloudTransmittanceDecl.hlsli` + `CloudTransmittance.hlsli` (clouds' transmittance to a point on screen, for light sources drawn after the TAA resolve). |
-| `Passes/` | One effect per pass family, loaded by the engine as `Shaders/<Name>`. Rewritten so far: `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`, `PostLensFlare`, `PostSmaa`, `PostFinal`, `Model` (aircraft, buildings, furniture: lit, glass, pre-pass, shadow casters, motion vectors), `Ibl` (environment map + GGX prefilter), `Ao` (GTAO + blur), `Terrain` (globe terrain: procedural and layered materials), `Ground` (flat-world ground), `OceanWaves`, `Pavement`, `AirportLights`, `Lights` (lamp sprites), `City`. |
+| `Passes/` | One effect per pass family, loaded by the engine as `Shaders/<Name>`: `Ui`, `UiBlur`, `Sky`, `Celestial`, `PostBloom`, `PostResample`, `PostExposure`, `PostTemporal`, `PostLensFlare`, `PostSmaa`, `PostFinal`, `Model` (aircraft, buildings, furniture: lit, glass, pre-pass, shadow casters, motion vectors), `Ibl` (environment map + GGX prefilter), `Ao` (GTAO + blur), `Terrain` (globe terrain: procedural and layered materials), `Ground` (flat-world ground), `OceanWaves`, `Pavement`, `AirportLights`, `Lights` (lamp sprites), `City`, `Clouds` (march, reconstruction, near segment, composite, shadow map), `Atmosphere` (weather medium), `Precipitation`, `Trails`. |
 | `Lighting/` | `Brdf.hlsli` (GGX, Smith, Schlick, specular anti-aliasing), `LightingDecl.hlsli` (`LIGHTING_CONSTANTS`, `LIGHTING_RESOURCES`, the local-light shadow pair), `Shading.hlsli` (sun shadows, IBL, GTAO, local lights; a lit pass calls `ShadeSurface`), `Octahedral.hlsli` (the environment map's mapping), `Glare.hlsli` (the eye's point-spread function, CIE 146). |
 | `Ground/` | `GroundDecl.hlsli` (`GROUND_CONSTANTS`, noise, material textures without sampler states, the airport map), `GroundCommon.hlsli` (value noise, anti-aliased marking primitives, stochastic tiling, footprints, `ShadeGround`, the opaque output), `LandCover.hlsli` (farmland and airport grass), `GrassDetail.hlsli` (photoscan detail). |
 | `Terrain/` | `TerrainShading.hlsli` (curved-Earth haze, pre-pass rejection, full vs distant lighting), `TerrainMaterial.hlsli` (procedural material), `TerrainLayersDecl.hlsli` + `TerrainLayers.hlsli` (imagery, land class, water, night lights). |
 | `Materials/` | `MaterialDecl.hlsli` (`MATERIAL_CONSTANTS`, `MATERIAL_RESOURCES` on t0–t5), `Material.hlsli` (glTF metallic-roughness → `Surface`), `Parallax.hlsli` (parallax occlusion mapping). |
-
-`tools/shaders/use_rewritten.py NAME…` switches an effect of the Vulkan content project from its placeholder to
-`Passes/NAME.fx` and deletes the placeholder.
 
 ## Conventions
 
