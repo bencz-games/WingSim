@@ -43,7 +43,9 @@ public sealed partial class WingSimGame
                 city.LocalLightReach = game._gameWorld.Globe?.LocalLightReach ?? default;
                 city.Draw(ctx);
             }
+            profiler?.Begin(GpuSection.Buildings);
             game._scenery.DrawBuildings(ctx);
+            profiler?.End(GpuSection.Buildings);
             game._scenery.Furniture.Lit = brightness > 0;
             profiler?.Begin(GpuSection.Furniture);
             game._scenery.DrawFurniture(ctx);
@@ -57,7 +59,9 @@ public sealed partial class WingSimGame
 
             // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
             // depth; this binds the colour target alone) and before the clouds, which dim them.
+            profiler?.Begin(GpuSection.AirportLights);
             game._scenery.DrawLights(ctx, game._frame.Targets, brightness);
+            profiler?.End(GpuSection.AirportLights);
         }
 
         /// <summary>

@@ -69,6 +69,10 @@ public enum GpuSection
     CloudNearBlur,
     /// <summary>Clouds: the near segment's temporal accumulation (inside CloudNear).</summary>
     CloudNearTemporal,
+    /// <summary>Airport buildings (inside Opaque).</summary>
+    Buildings,
+    /// <summary>Aeronautical lights: sprites, reflections and their environment layer (inside Opaque).</summary>
+    AirportLights,
 }
 
 /// <summary>

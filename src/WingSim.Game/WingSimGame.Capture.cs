@@ -32,6 +32,16 @@ public sealed partial class WingSimGame
         private TemporalStability? _stability; // --dump-frames: frame-to-frame change of the output
         private GhostTrailCheck? _ghosts;      // --check-ghosts: TAA trails over the sky
         private int _benchFrames;
+        private int _gpuWarmup; // held frames rendered after the terrain settled, with --gpu-timing
+
+        /// <summary>
+        /// With <c>--gpu-timing</c>, frames held after the terrain has settled before any frame counts. The GTX 1050 Ti
+        /// idles at 139–949 MHz while the terrain streams in and needed ≈ 1.5 s of full load to reach its 1.75 GHz
+        /// boost: an 8-frame capture timed its few frames during the climb, so the same scene measured 14.3–15.7 ms from
+        /// run to run (night-colour). Held frames render the full scene but do not count, so the image is unchanged
+        /// (the first counted frame restarts every temporal sequence).
+        /// </summary>
+        private const int GpuWarmupFrames = 150;
         private double _benchUpdateMs, _benchDrawMs; // CPU time of Update and of the frame render over the timed half
 
         /// <summary>Frames counted so far (the terrain settle does not count).</summary>
@@ -60,7 +70,8 @@ public sealed partial class WingSimGame
                 return false;
             if (!_terrainWait.IsRunning)
                 _terrainWait.Start();
-            return !(globe.IsSettled && (game._gameWorld.City?.IsSettled ?? true)) && _terrainWait.Elapsed.TotalSeconds < game._options.TerrainWait;
+            bool streaming = !(globe.IsSettled && (game._gameWorld.City?.IsSettled ?? true)) && _terrainWait.Elapsed.TotalSeconds < game._options.TerrainWait;
+            return streaming || (Frames == 0 && game._frame.Profiler is not null && _gpuWarmup < GpuWarmupFrames);
         }
 
         /// <summary>Screenshot runs (vsync off) report the mean frame time of their second half (GPU bound).</summary>
@@ -70,7 +81,11 @@ public sealed partial class WingSimGame
                 return;
             Settling = TerrainSettling();
             if (Settling)
-                return; // the frame does not count until the terrain has streamed in
+            {
+                if (game._gameWorld.Globe is { IsSettled: true } && game._frame.Profiler is not null)
+                    _gpuWarmup++; // the GPU reaches its boost clock under the full scene before the timed frames
+                return; // the frame does not count until the terrain has streamed in (and the GPU warmed up)
+            }
             if (game._gameWorld.Globe is { } globe)
             {
                 if (Frames == 0)
