@@ -23,6 +23,8 @@ data/aircraft/b737-max8/
 ├── package.json          manifesto: id, nome, categoria, fabricante, arquivos de entrada, partidas, cabine, câmeras, HUD (seção 8), dimensões publicadas (seção 10)
 ├── thumbnail.png         (opcional) miniatura 16:9 da tela de seleção
 ├── model/model.glb       malha com nós nomeados, armature (asa flexível) e clips de animação
+├── model/model.json      (alternativa) modelo em partes: glbs por parte, variantes de motor, cabine (seção 15)
+├── cockpit.json          (opcional) a cabine de comando: controles, anunciadores por light ID, telas (seção 15.3)
 ├── model/materials.json  (opcional) texturas soltas e ajustes de material sobre o glb (seção 6)
 ├── flight_model.json     componentes físicos: massa, superfícies aero, motores, trem, estrutura
 ├── variables.json        variáveis próprias do pacote (além das padrão)
@@ -194,9 +196,21 @@ ao TIT indicado. Um motor a jato publica também o torque de reação da acelera
   { "node": "strut_lower_main_L", "translate": { "axis": "local_z", "var": "gear.main.L.compression_m" } },
 
   // Deformação da asa: bones dirigidos pelo componente structure.beam.
-  { "skeleton": "wing_L", "source": "structure.wing_L" }
+  { "skeleton": "wing_L", "source": "structure.wing_L" },
+
+  // Visibilidade (o select do FlightGear): o nó aparece enquanto var ≥ min (e ≤ max, se houver).
+  { "node": "sharklet_select", "visible": { "var": "options.sharklet", "min": 0.5 }, "part": "airframe" },
+
+  // Look-at (o locked-track do FlightGear): o eixo trackAxis do nó aponta para targetPoint do nó alvo; com elbow,
+  // duas barras articuladas (braço de arrasto do trem), a segunda é o slave.
+  { "node": "nlgdrag_strut_assembly1_locked_track",
+    "lookAt": { "target": "gear_nose", "targetPoint": [-5.16, 0, 2.57], "trackAxis": [-0.54, -0.84, 0],
+                "elbow": [-4.83, 0, 2.06], "slave": "nlgdrag_strut_assembly2_locked_track_slave" }, "part": "airframe" }
 ]
 ```
+
+`part` (opcional) diz em que parte do modelo em partes (seção 15) o nó está: nomes iguais em partes diferentes não se
+confundem. Uma variante de motor traz as próprias ligações (`model/engine_<variante>.animations.json`).
 
 ## 5. Convenções do modelo (glTF)
 
@@ -550,6 +564,8 @@ Todo pacote declara as dimensões publicadas do tipo, em metros, com a fonte:
 - O mesmo arquivo confere a física contra o desenho: o contato do trem mais baixo (`contact` z − `modelCompression`)
   a 3 cm das rodas desenhadas, a envergadura de referência aerodinâmica (`reference.span`) a ±1 % da publicada, o
   CG e o olho do piloto dentro da fuselagem; e que as câmeras externas não normalizam o tamanho (seção 8).
+- `track` (bitola do trem principal, entre os centros das rodas) e `wheelbase` (distância entre trem de nariz e
+  principal), opcionais: medidos nas rodas desenhadas, ±1 %.
 - Desvios conhecidos e explicados ficam numa lista no teste (`KnownDeviations`) e em
   `docs/research/08-lacunas-e-backlog.md`; a dispensa expira sozinha: quando o modelo é corrigido, o teste falha
   até a entrada ser removida.
@@ -781,3 +797,105 @@ dotnet run --project tools/fgimport -- systems assets/aircraft/FlightGear/A320-f
 - Validação: `tools/validation/jsbsim/systems/run_jsbsim.py` roda os mesmos XML no JSBSim (PyPI) e grava traços;
   `A320ImportValidationTests` os reproduz bit a bit.
 - Licença: os dados importados herdam a do avião (A320: GPL-2.0-only); `CREDITS.md` do pacote.
+
+## 15. Modelo em partes, variantes e cabine (pesquisa 14 E1)
+
+Um avião de estudo não cabe num glb só: a cabine tem centenas de milhares de triângulos que só se veem de dentro, e o
+mesmo avião voa com motores diferentes. `package.json` aponta `"model": "model/model.json"` em vez do glb, escolhe as
+variantes (`"modelVariants": { "engine": "cfm56" }`) e a cabine (`"flightDeck": "cockpit.json"`). O primeiro pacote assim
+é o `a320-214`, convertido do A320 do FlightGear por `tools/blender/fgconvert` (`tools/blender/README.md`).
+
+### 15.1 `model/model.json` (`wingsim.model/1`)
+
+```jsonc
+{
+  "schema": "wingsim.model/1",
+  "parts": [
+    { "id": "airframe", "glb": "airframe.glb", "batch": true },
+    // A parte de uma variante: o glb vem da opção escolhida. attach: nó desta parte → nó de uma parte anterior.
+    { "id": "engines", "variant": "engine", "attach": { "engine_L": "wing_L_03", "engine_R": "wing_R_03" }, "batch": true },
+    // Desenhada só com a câmera a até 25 m do nó raiz da parte (a cabine).
+    { "id": "flightdeck", "glb": "flightdeck.glb", "visible": { "cameraWithin": 25.0 }, "batch": true }
+  ],
+  "variants": { "engine": { "default": "cfm56", "options": {
+    "cfm56": { "glb": "engine_cfm56.glb", "animations": "engine_cfm56.animations.json", "description": "CFM56-5B (A320-214)" },
+    "leap1a": { "glb": "engine_leap1a.glb", "animations": "engine_leap1a.animations.json" } } } },
+  "textureCompression": "bc"
+}
+```
+
+- **Partes** carregam na ordem e viram uma árvore de nós só (`Engine/Graphics/Models/ModelComposer`). Um nó em
+  `attach` sai do pai na sua parte (um raiz de agrupamento) e passa a filho do alvo, mantendo a posição modelada: o
+  motor segue o bone da asa flexível a partir da pose de repouso do bone.
+- **Variantes**: um grupo, uma opção por pacote (`modelVariants`; sem ela, `default`). Cada opção traz o seu glb e as
+  suas animações.
+- **`visible.cameraWithin`**: a parte só é desenhada (e sombreada) com a câmera a essa distância; fora disso não custa
+  nada.
+- **`batch`**: os nós rígidos da parte viram um *draw* por material. Cada vértice leva o índice do nó
+  (`VertexModelBatched`), e o *vertex shader* lê a transformação do nó numa textura de paleta por instância e parte
+  (até 1024 nós; acima disso a parte é desenhada nó a nó). Nós *skinned* (a asa) continuam com o próprio *draw*.
+- **`textureCompression: "bc"`**: as texturas PNG/JPEG do glb são comprimidas em BC1 (opacas) / BC3 (com alfa) na
+  carga (`BlockCompressor`), com mipmaps.
+- O jogo imprime `MODEL …` na carga: tempo, VRAM por parte (texturas, buffers), *draws* de nó e de lote.
+
+### 15.2 Light ID por vértice e lâmpadas
+
+As lâmpadas e anunciadores da cabine não são nós (seriam centenas de *draws*): cada vértice leva um **light ID**
+(atributo glTF `_LIGHTID`, 0 = não é lâmpada). A cada quadro, `Engine/Graphics/Cockpit/CockpitLamps` avalia o
+`cockpit.json` no barramento e grava, por light ID, luminância RGB (cd/m²) e "aceso" num buffer de 512 lâmpadas (uma
+textura, lida pelo `Model.fx`). Geometria de lâmpada apagada é descartada (o select do FlightGear); acesa, emite
+`cdm2 × colour × brilho × cor da textura`. `--lamp-test` acende todas no máximo.
+
+### 15.3 `cockpit.json` (`wingsim.cockpit/1`)
+
+```jsonc
+{
+  "schema": "wingsim.cockpit/1",
+  "part": "flightdeck",
+  // Estado próprio da cabine que nenhum sistema lê ainda (curso de botões, posições de seletores): dono "cockpit".
+  "variables": [ { "name": "controls.apu.agent_btn", "unit": "", "initial": 0, "description": "…" } ],
+  "controls": [
+    { "id": "ils", "kind": "toggle", "var": "modes.pfd.ils1", "values": [0, 1], "node": "ils_translate",
+      "pick": { "node": "ils_translate", "center": [-1.967, -0.241, -0.530],
+                "axes": [[0, -1, 0], [-1, 0, 0], [0, 0, -1]], "half": [0.0102, 0.0094, 0.0094] } },
+    { "id": "mask_stow_cpt", "kind": "knob", "var": "controls.cockpit.oxygen_mask_cockpit_door_cpt", "min": 0, "max": 1, "pick": { … } },
+    { "id": "pfd1_screen", "kind": "action", "action": "fg.canvas_pfd.showPFD1", "fgScript": "canvas_pfd.showPFD1();", "pick": { … } }
+  ],
+  "annunciators": [
+    { "lightId": 2, "name": "clock_display_illuminated",
+      "show": { "var": "controls.lighting.main_panel_norm", "op": "ge", "value": 0.25 },
+      "brightness": { "var": "controls.lighting.main_panel_norm", "scale": 1, "offset": 0 },
+      "colour": [0, 0, 1], "cdm2": 300 }
+  ],
+  "displays": [ { "surface": "display_pfd_capt", "name": "pfd_capt", "size": [1024, 1024], "hz": 30, "cdm2": 350,
+                  "brightness": { "var": "controls.lighting.du.du1", "scale": 1, "offset": 0 } } ],
+  "eyePoints": { "captain": [-2.61, -0.45, -0.753], "fo": [-2.61, 0.45, -0.753] }
+}
+```
+
+- **Controles** (`kind`): `toggle` (alterna entre `values`), `guarded` (toggle sob a tampa `guard`), `button` (vale
+  `values[1]` enquanto pressionado, `values[0]` ao soltar), `rotary` (posições fixas `values`), `knob` (contínuo, `step`
+  por clique, `min..max`, `wrap`), `slider`, `lever` (detentes do pacote), `wheel` (roda de compensador), `action` (uma
+  ação nomeada de script do pacote; do FlightGear vem o Nasal em `fgScript`, para a reescrita em C#). Um controle pode
+  ter variável e ação ao mesmo tempo (o botão FD1 move a tecla e chama o FCU). `pick` é a caixa orientada de seleção em
+  eixos do corpo (m), que acompanha o nó `pick.node`; o conversor a mede da geometria do controle (margem de 3 mm).
+- **Anunciadores**: `show` é a condição do FlightGear em JSON (`var`/`op`/`value`, `all`, `any`, `not`); sem `show`,
+  sempre visível (iluminação integral de painel). `brightness` é o dimmer; `cdm2` a luminância no máximo (legenda
+  acesa ~300, iluminação integral ~30, *dome* do FlightGear 0,2 × 30); `colour` o matiz linear (canal mais forte = 1).
+- **Telas**: superfícies nomeadas, hoje *placeholders* apagados; a frente E3 as desenha em *render targets*.
+- **Variáveis**: tudo o que um controle escreve tem de existir no barramento (pacote, sistemas, física) ou em
+  `variables` do próprio `cockpit.json`; um nome que não está em lugar nenhum é erro de carga
+  (`AircraftPackage.FlightDeckVariables`).
+- Validação de carga: light IDs positivos e únicos, caixas de seleção com três eixos e meias-medidas em (0, 1) m,
+  cores com três canais em 0..1.
+- `tests/WingSim.Tests/A320/A320ModelTests.cs` confere o A320: todo nó animado existe e tem produtor no barramento,
+  as caixas de seleção não se sobrepõem além do inventário conhecido, light IDs únicos, o *rig* segue a viga, o olho
+  dentro da cabine.
+
+### 15.4 Entradas pendentes e opções do modelo
+
+O que o modelo do FlightGear lê e o WingSim ainda não produz **não recebe valor padrão silencioso**: a ligação fica de
+fora (o nó fica na pose de repouso) e `model/CONVERT.md` a lista com a propriedade, a variável e o motivo. Opções do
+FlightGear que o `-set.xml` deixa sem valor (falso no FlightGear: HUD, EFB, transferência ECAM/ND) viram variáveis do
+pacote com o valor explícito do avião (`options.enable_hud = 0` no HB-JLS). As entradas pendentes do grafo de sistemas
+seguem a seção 14.3.

@@ -23,7 +23,21 @@ public sealed class PackageManifest
     public string? Thumbnail { get; set; }
 
     public string Credits { get; set; } = "CREDITS.md";
+
+    /// <summary>
+    /// The 3D model: a <c>.glb</c>, or a model manifest (<c>.json</c>, <see cref="Model.ModelManifestDocument"/>) that
+    /// composes glTF parts (airframe, engine variants, flight deck).
+    /// </summary>
     public string Model { get; set; } = "model/model.glb";
+
+    /// <summary>
+    /// Options of the model manifest's variant groups this package uses (e.g. <c>"engine": "cfm56"</c>); a group not
+    /// listed takes its default.
+    /// </summary>
+    public Dictionary<string, string>? ModelVariants { get; set; }
+
+    /// <summary>The clickable flight deck (<c>cockpit.json</c>, <see cref="Cockpit.CockpitDocument"/>), optional.</summary>
+    public string? FlightDeck { get; set; }
     public string Variables { get; set; } = "variables.json";
     public string Animations { get; set; } = "animations.json";
     public string? FlightModel { get; set; }
@@ -239,6 +253,12 @@ public sealed class DimensionsSection
     /// <summary>Height on the ground at rest, m.</summary>
     public double Height { get; set; }
 
+    /// <summary>Main-gear track (distance between the main-gear strut centre lines), m; optional.</summary>
+    public double? Track { get; set; }
+
+    /// <summary>Wheelbase (nose-gear axle to the main-gear axles), m; optional.</summary>
+    public double? Wheelbase { get; set; }
+
     /// <summary>Where the numbers come from (fact sheet, airport planning document).</summary>
     public string Source { get; set; } = "";
 }
@@ -312,14 +332,59 @@ public sealed class AnimationBinding
     public string? Node { get; set; }
     public List<string>? Nodes { get; set; }
 
+    /// <summary>
+    /// Model part (<c>model.json</c>) whose nodes the names refer to; null = the first part that has the node. Bindings
+    /// of a part's own animation file are scoped to that part.
+    /// </summary>
+    public string? Part { get; set; }
+
     public RotateBehaviour? Rotate { get; set; }
     public SpinBehaviour? Spin { get; set; }
     public TranslateBehaviour? Translate { get; set; }
     public KeyframeBehaviour? Keyframes { get; set; }
     public BeamBehaviour? Beam { get; set; }
 
+    /// <summary>Shows the node (and its subtree) only while a variable is in a range (FlightGear <c>select</c>).</summary>
+    public VisibleBehaviour? Visible { get; set; }
+
+    /// <summary>Turns the node about its hinge to keep pointing at a point of another node (FlightGear <c>locked-track</c>).</summary>
+    public LookAtBehaviour? LookAt { get; set; }
+
     [JsonIgnore]
     public IEnumerable<string> TargetNodes => Node is not null ? [Node] : Nodes ?? [];
+}
+
+/// <summary>Node visibility: shown while <c>Min ≤ var ≤ Max</c> (a missing bound is open).</summary>
+public sealed class VisibleBehaviour
+{
+    public string Var { get; set; } = "";
+    public double? Min { get; set; }
+    public double? Max { get; set; }
+}
+
+/// <summary>
+/// A link that keeps pointing at another part of the mechanism (gear torque links, side stays, door actuators;
+/// FlightGear's <c>locked-track</c>). The node turns about its local X (its hinge) so that <see cref="TrackAxis"/>
+/// points at <see cref="TargetPoint"/>, which moves with <see cref="Target"/>. With <see cref="Elbow"/> the node is
+/// the first link of a two-link chain reaching the target (the elbow is the joint at rest), and <see cref="Slave"/>
+/// (a child node hinged at the elbow about a parallel axis) closes it. Points and axes in body axes at rest.
+/// </summary>
+public sealed class LookAtBehaviour
+{
+    /// <summary>Node whose motion the target point follows.</summary>
+    public string Target { get; set; } = "";
+
+    /// <summary>The tracked point at rest, body axes (m).</summary>
+    public double[] TargetPoint { get; set; } = [0, 0, 0];
+
+    /// <summary>Direction in the node that points at the target (single link), body axes at rest.</summary>
+    public double[] TrackAxis { get; set; } = [0, 0, 1];
+
+    /// <summary>Joint between the two links at rest, body axes (m); null for a single link.</summary>
+    public double[]? Elbow { get; set; }
+
+    /// <summary>Second link (child node hinged at the elbow), or null.</summary>
+    public string? Slave { get; set; }
 }
 
 /// <summary>Rotation about the node's local X axis (its hinge): <c>angle = var * Scale + Offset</c>.</summary>
@@ -395,4 +460,6 @@ public sealed class BeamBehaviour
 [JsonSerializable(typeof(Lighting.LightsDocument))]
 [JsonSerializable(typeof(Performance.PerformanceDocument))]
 [JsonSerializable(typeof(Failures.FailureCatalogDocument))]
+[JsonSerializable(typeof(Model.ModelManifestDocument))]
+[JsonSerializable(typeof(Cockpit.CockpitDocument))]
 internal sealed partial class PackageJsonContext : JsonSerializerContext;

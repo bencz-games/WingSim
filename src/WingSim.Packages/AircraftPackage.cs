@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using WingSim.Packages.Cockpit;
 using WingSim.Packages.Failures;
 using WingSim.Packages.Lighting;
+using WingSim.Packages.Model;
 
 namespace WingSim.Packages;
 
@@ -47,7 +49,21 @@ public sealed class AircraftPackage
     /// <summary>The failure catalogue (<c>failures.json</c>), empty when the package has none.</summary>
     public FailureCatalog Failures { get; private set; } = FailureCatalog.Empty;
 
+    /// <summary>
+    /// The 3D model's glTF parts with their variants resolved (research 14 E1 §3.1): one part (<c>model</c>) for a
+    /// package whose <c>model</c> is a glb.
+    /// </summary>
+    public IReadOnlyList<ResolvedModelPart> ModelParts { get; private set; } = [];
+
+    /// <summary>The model manifest (<c>model.json</c>), or null for a single-glb package.</summary>
+    public ModelManifestDocument? ModelManifest { get; private set; }
+
+    /// <summary>The clickable flight deck (<c>cockpit.json</c>), or null.</summary>
+    public CockpitDocument? FlightDeck { get; private set; }
+
     public string Id => Manifest.Id;
+
+    /// <summary>The model file named in the manifest (a glb, or the model manifest); loaders use <see cref="ModelParts"/>.</summary>
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
     public IEnumerable<string> ScriptPaths => Manifest.Scripts.Select(s => Path.Combine(Directory, s));
 
@@ -124,7 +140,183 @@ public sealed class AircraftPackage
                 throw new PackageException($"{path}: {ex.Message}", ex);
             }
         }
+        package.LoadModelParts();
+        if (manifest.FlightDeck is { } flightDeckFile)
+        {
+            string path = Path.Combine(directory, flightDeckFile);
+            var doc = Read(path, PackageJsonContext.Default.CockpitDocument);
+            ValidateFlightDeck(doc, path, package.ModelParts);
+            package.FlightDeck = doc;
+        }
         return package;
+    }
+
+    /// <summary>Resolves the model: a single glb, or the parts of <c>model.json</c> with the package's variant choices.</summary>
+    private void LoadModelParts()
+    {
+        if (!Manifest.Model.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            ModelParts = [new ResolvedModelPart("model", ModelPath, new Dictionary<string, string>(), null, new AnimationDocument(), null, false, null)];
+            return;
+        }
+        string manifestPath = ModelPath;
+        var doc = Read(manifestPath, PackageJsonContext.Default.ModelManifestDocument);
+        if (doc.Schema != ModelManifestDocument.SchemaId)
+            throw new PackageException($"{manifestPath}: schema '{doc.Schema}', expected '{ModelManifestDocument.SchemaId}'.");
+        if (doc.TextureCompression is not ("none" or "bc"))
+            throw new PackageException($"{manifestPath}: textureCompression must be 'none' or 'bc' (is '{doc.TextureCompression}').");
+        string dir = Path.GetDirectoryName(manifestPath)!;
+        var chosen = Manifest.ModelVariants ?? [];
+        foreach (string group in chosen.Keys)
+        {
+            if (!doc.Variants.ContainsKey(group))
+                throw new PackageException($"package.json: modelVariants names the group '{group}', which {Path.GetFileName(manifestPath)} does not define.");
+        }
+        var parts = new List<ResolvedModelPart>();
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < doc.Parts.Count; i++)
+        {
+            var p = doc.Parts[i];
+            if (string.IsNullOrWhiteSpace(p.Id) || !ids.Add(p.Id))
+                throw new PackageException($"{manifestPath}: part #{i} needs a unique id (is '{p.Id}').");
+            string? glb = p.Glb, animations = p.Animations, variant = null;
+            if (p.Variant is { } group)
+            {
+                if (p.Glb is not null)
+                    throw new PackageException($"{manifestPath}: part '{p.Id}' has both a glb and a variant.");
+                if (!doc.Variants.TryGetValue(group, out var g))
+                    throw new PackageException($"{manifestPath}: part '{p.Id}' uses the undefined variant group '{group}'.");
+                string option = chosen.GetValueOrDefault(group, g.Default);
+                if (!g.Options.TryGetValue(option, out var opt))
+                    throw new PackageException($"{manifestPath}: variant group '{group}' has no option '{option}' (has {string.Join(", ", g.Options.Keys)}).");
+                glb = opt.Glb;
+                animations ??= opt.Animations;
+                variant = $"{group}={option}";
+            }
+            if (glb is null)
+                throw new PackageException($"{manifestPath}: part '{p.Id}' needs a glb or a variant.");
+            string glbPath = Path.Combine(dir, glb);
+            if (!File.Exists(glbPath))
+                throw new PackageException($"{manifestPath}: part '{p.Id}' references missing file '{glb}'.");
+            if (p.Visible is { } vis && !(vis.CameraWithin > 0))
+                throw new PackageException($"{manifestPath}: part '{p.Id}': visible.cameraWithin must be positive (m).");
+            var anim = new AnimationDocument();
+            string? animPath = null;
+            if (animations is not null)
+            {
+                animPath = Path.Combine(dir, animations);
+                anim = Read(animPath, PackageJsonContext.Default.AnimationDocument);
+                ValidateAnimations(anim, animPath);
+            }
+            if (p.Attach is { } attach && attach.Count > 0 && parts.Count == 0)
+                throw new PackageException($"{manifestPath}: part '{p.Id}' attaches to an earlier part, but it is the first.");
+            parts.Add(new ResolvedModelPart(p.Id, glbPath, p.Attach ?? [], p.Visible?.CameraWithin, anim, animPath, p.Batch, variant));
+        }
+        if (parts.Count == 0)
+            throw new PackageException($"{manifestPath}: no parts.");
+        foreach (var b in Animations.Bindings)
+        {
+            if (b.Part is { } part && !ids.Contains(part))
+                throw new PackageException($"{Manifest.Animations}: a binding names the undefined model part '{part}'.");
+        }
+        ModelManifest = doc;
+        ModelParts = parts;
+    }
+
+    private static readonly HashSet<string> ControlKinds = new(StringComparer.Ordinal)
+        { "button", "toggle", "guarded", "rotary", "knob", "slider", "lever", "wheel", "action" };
+
+    /// <summary>
+    /// Checks <c>cockpit.json</c>: unique control ids, known kinds, a variable or an action on every control, a usable
+    /// pick volume, unique positive light IDs, well-formed conditions, display sizes.
+    /// </summary>
+    public static void ValidateFlightDeck(CockpitDocument doc, string path, IReadOnlyList<ResolvedModelPart> parts)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        ArgumentNullException.ThrowIfNull(parts);
+        if (doc.Schema != CockpitDocument.SchemaId)
+            throw new PackageException($"{path}: schema '{doc.Schema}', expected '{CockpitDocument.SchemaId}'.");
+        if (doc.Part.Length > 0 && !parts.Any(p => p.Id == doc.Part))
+            throw new PackageException($"{path}: part '{doc.Part}' is not a part of the model.");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var c in doc.Controls)
+        {
+            if (string.IsNullOrWhiteSpace(c.Id) || !ids.Add(c.Id))
+                throw new PackageException($"{path}: control ids must be unique and non-empty (duplicate or empty '{c.Id}').");
+            if (!ControlKinds.Contains(c.Kind))
+                throw new PackageException($"{path}: control '{c.Id}': unknown kind '{c.Kind}'.");
+            if (c.Var is null && c.Action is null)
+                throw new PackageException($"{path}: control '{c.Id}' needs a var or an action.");
+            var v = c.Pick;
+            if (v.Center.Length != 3 || v.Half.Length != 3 || v.Axes.Length != 3 || v.Axes.Any(a => a.Length != 3)
+                || v.Half.Any(h => !(h > 0 && h < 1)))
+                throw new PackageException($"{path}: control '{c.Id}': pick volume needs a centre, three axes and half extents in (0, 1) m.");
+        }
+        var lights = new HashSet<int>();
+        foreach (var a in doc.Annunciators)
+        {
+            if (a.LightId <= 0 || !lights.Add(a.LightId))
+                throw new PackageException($"{path}: light IDs must be positive and unique (duplicate or invalid {a.LightId}).");
+            if (a.Show is { } s)
+                ValidateCondition(s, $"{path}: annunciator {a.LightId}");
+            if (!(a.Cdm2 >= 0))
+                throw new PackageException($"{path}: annunciator {a.LightId}: cdm2 must be non-negative.");
+            if (a.Colour is { } colour && (colour.Length != 3 || colour.Any(c => !(c is >= 0 and <= 1)) || colour.Max() < 1 - 1e-6))
+                throw new PackageException($"{path}: annunciator {a.LightId}: colour needs three channels in 0..1 with the brightest at 1.");
+        }
+        foreach (var d in doc.Displays)
+        {
+            if (string.IsNullOrWhiteSpace(d.Surface) || d.Size.Length != 2 || d.Size.Any(n => n is < 16 or > 4096))
+                throw new PackageException($"{path}: display '{d.Name}' needs a surface node and a size of 16..4096 pixels.");
+        }
+        foreach (var (name, eye) in doc.EyePoints)
+        {
+            if (eye.Length != 3)
+                throw new PackageException($"{path}: eye point '{name}' needs 3 components (body axes, m).");
+        }
+    }
+
+    private static void ValidateCondition(CockpitCondition c, string where)
+    {
+        int forms = (c.All is null ? 0 : 1) + (c.Any is null ? 0 : 1) + (c.Not is null ? 0 : 1) + (c.Const is null ? 0 : 1) + (c.Var is null ? 0 : 1);
+        if (forms != 1)
+            throw new PackageException($"{where}: a condition has exactly one of all, any, not, const, var (has {forms}).");
+        if (c.Var is not null && c.Op is not null)
+        {
+            if (c.Op is not ("eq" or "ne" or "lt" or "le" or "gt" or "ge"))
+                throw new PackageException($"{where}: unknown comparison '{c.Op}'.");
+            if ((c.Value is null) == (c.Other is null))
+                throw new PackageException($"{where}: '{c.Var} {c.Op}' needs exactly one of value or other.");
+        }
+        foreach (var sub in (c.All ?? []).Concat(c.Any ?? []).Concat(c.Not is null ? [] : [c.Not]))
+            ValidateCondition(sub, where);
+    }
+
+    /// <summary>
+    /// Every bus variable <c>cockpit.json</c> reads or writes (controls, lamp conditions and brightness, display
+    /// brightness), validated against the bus when the aircraft is built.
+    /// </summary>
+    public IEnumerable<string> FlightDeckVariables()
+    {
+        if (FlightDeck is not { } doc)
+            yield break;
+        foreach (var c in doc.Controls)
+        {
+            if (c.Var is not null)
+                yield return c.Var;
+        }
+        foreach (var a in doc.Annunciators)
+        {
+            foreach (string v in a.Show?.Variables() ?? [])
+                yield return v;
+            if (a.Brightness is { } b)
+                yield return b.Var;
+        }
+        foreach (var d in doc.Displays)
+        {
+            if (d.Brightness is { } b)
+                yield return b.Var;
+        }
     }
 
     private static T Read<T>(string path, JsonTypeInfo<T> type)
@@ -264,13 +456,19 @@ public sealed class AircraftPackage
         {
             var b = doc.Bindings[i];
             int behaviours = (b.Rotate is null ? 0 : 1) + (b.Spin is null ? 0 : 1) + (b.Translate is null ? 0 : 1)
-                             + (b.Keyframes is null ? 0 : 1) + (b.Beam is null ? 0 : 1);
+                             + (b.Keyframes is null ? 0 : 1) + (b.Beam is null ? 0 : 1) + (b.Visible is null ? 0 : 1)
+                             + (b.LookAt is null ? 0 : 1);
             if (behaviours != 1)
                 throw new PackageException($"{path}: binding #{i} must have exactly one behaviour (has {behaviours}).");
             if (!b.TargetNodes.Any())
                 throw new PackageException($"{path}: binding #{i} has no 'node'/'nodes'.");
             if (b.Translate is { Axis.Length: not 3 })
                 throw new PackageException($"{path}: binding #{i}: translate.axis needs 3 components.");
+            if (b.LookAt is { } look && (look.TargetPoint.Length != 3 || look.TrackAxis.Length != 3 || look.Elbow is { Length: not 3 }
+                                          || string.IsNullOrWhiteSpace(look.Target)))
+                throw new PackageException($"{path}: binding #{i}: lookAt needs a target node, a 3-component targetPoint and trackAxis (and elbow).");
+            if (b.Visible is { } vis && (string.IsNullOrWhiteSpace(vis.Var) || (vis.Min is null && vis.Max is null)))
+                throw new PackageException($"{path}: binding #{i}: visible needs a var and at least one of min, max.");
             if (b.Keyframes is { } k)
             {
                 if (k.Keys.Count < 2)
@@ -286,15 +484,32 @@ public sealed class AircraftPackage
         }
     }
 
-    /// <summary>All variable names referenced by animation bindings (for validation against the bus).</summary>
-    public IEnumerable<string> AnimationVariables()
+    /// <summary>
+    /// Every animation document of the aircraft with the part it is scoped to: <c>animations.json</c> (null: bindings
+    /// name their part or search every part) and each model part's own file.
+    /// </summary>
+    public IEnumerable<(AnimationDocument Document, string? Part)> AnimationDocuments()
     {
-        foreach (var b in Animations.Bindings)
+        yield return (Animations, null);
+        foreach (var p in ModelParts)
+        {
+            if (p.Animations.Bindings.Count > 0)
+                yield return (p.Animations, p.Id);
+        }
+    }
+
+    /// <summary>All variable names referenced by animation bindings (for validation against the bus).</summary>
+    public IEnumerable<string> AnimationVariables() => AnimationDocuments().SelectMany(d => VariablesOf(d.Document));
+
+    private static IEnumerable<string> VariablesOf(AnimationDocument document)
+    {
+        foreach (var b in document.Bindings)
         {
             if (b.Rotate is not null) yield return b.Rotate.Var;
             if (b.Spin is not null) yield return b.Spin.Var;
             if (b.Translate is not null) yield return b.Translate.Var;
             if (b.Keyframes is not null) yield return b.Keyframes.Var;
+            if (b.Visible is not null) yield return b.Visible.Var;
             if (b.Beam is not null)
             {
                 int n = b.TargetNodes.Count();
