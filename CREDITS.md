@@ -162,3 +162,8 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **Sikorsky CH-53E Sea Stallion** and **Bell Boeing V-22 Osprey**, both by Muhamad Mirza Arrafi on Sketchfab,
   CC-BY-4.0, attribution required. They live in `assets/aircraft/Sikorsky-CH53e/` and `assets/aircraft/v-22-osprey/`,
   which are not versioned; the sources and links are in each folder's `CREDITS.md`.
+- **FlightGear V-22 Osprey** (`assets/aircraft/FlightGear/V22-Osprey`, FGAddon) by Emmanuel Baranger (3D/FDM/systems),
+  Maik Justus (FDM), Oliver Thurau (3D and FDM upgrade) and Paolo Amoroso (3D details), GPL-2.0 (its `COPYING`).
+  It has a 3D cockpit, about 600 animations, sounds and a YASim FDM (WingSim keeps its own rotor model, research 14 R1).
+- **FlightGear Sikorsky S-92** (`assets/aircraft/FlightGear/Sikorsky-S92`, FGAddon) by Emmanuel Baranger (3D/FDM),
+  GPL-2.0 (its `COPYING`). It has a 3D cockpit, about 350 animations, sounds and a YASim FDM.
