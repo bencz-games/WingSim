@@ -466,6 +466,16 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         if (_layers.Volumetric.Length > 0)
             Draw("EdgeMarch");
 
+        // The clouds' own screen motion (camera and wind) where they hide the scene, for the TAA, which otherwise
+        // reprojects them as static at their depth and smears them as they drift (research 08 9.3). Before the depth
+        // merge: the pass compares with the opaque depth. SM 6.0 library only (the technique is absent on DesktopGL).
+        if (WriteDepthForTaa && inputs.Motion is { } motion && _effect.Techniques["MotionVectors"] is not null)
+        {
+            _device.SetRenderTarget(motion);
+            _device.BlendState = BlendState.Opaque;
+            Draw("MotionVectors");
+        }
+
         // Representative cloud depth (from the reconstruction) into the frame's linear depth, for the TAA
         // resolve's reprojection. The frame rebinds its colour target afterwards.
         if (WriteDepthForTaa && inputs.LinearDepth is RenderTarget2D linearDepth)

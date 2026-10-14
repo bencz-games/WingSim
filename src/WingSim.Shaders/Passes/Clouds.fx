@@ -981,6 +981,23 @@ float4 PS_EdgeMarch(RayOut i) : SV_Target0
     return MarchSegment(rd, min(min(sceneDepth * rayLength, NearParams.y), RayLimitFrom(MaxDistance, b, rayLength, i.Uv)), jitter);
 }
 
+// The clouds' screen motion for the frame's TAA (HdrTargets.Motion: current − previous uv), written where their TAA depth
+// lies in front of the opaque scene (the depth merge below then makes them the surface the resolve reprojects): the
+// point at that depth, moved back by the camera and by the wind's drift of the cloud field. Elsewhere the motion of the
+// moving objects (or none) stays. y carries +16 (PostTemporal.fx CloudMotionTag): their reprojection is exact, so the
+// resolve keeps the wide variance box of still pixels for them, without the depth test and the moving-object history.
+float4 PS_MotionVectors(RayOut i) : SV_Target0
+{
+    float taaDepth = HistoryDepthTexture.SampleLevel(HistoryDepthSampler, i.Uv, 0).b;
+    if (taaDepth > 1.0e8 || taaDepth >= SceneViewDepth(i.Uv) * 0.98)
+        discard;
+    float prevW;
+    float2 puv = PreviousUv(i.Ray * taaDepth, prevW);
+    if (prevW <= 0.0)
+        discard;
+    return float4(i.Uv - puv + float2(0.0, 16.0), 0.0, 1.0);
+}
+
 // Lowers the frame's linear depth to the clouds' TAA depth (blend Min keeps whichever is nearer).
 float4 PS_DepthMerge(RayOut i) : SV_Target0
 {
@@ -1060,6 +1077,7 @@ CLOUD_TECHNIQUE(Temporal, PS_Temporal)
 CLOUD_TECHNIQUE(Composite, PS_Composite)
 CLOUD_TECHNIQUE(EdgeMarch, PS_EdgeMarch)
 CLOUD_TECHNIQUE(DepthMerge, PS_DepthMerge)
+CLOUD_TECHNIQUE(MotionVectors, PS_MotionVectors)
 CLOUD_TECHNIQUE(NearMedium, PS_NearMedium)
 CLOUD_TECHNIQUE(NearBlur, PS_NearBlur)
 CLOUD_TECHNIQUE(NearTemporal, PS_NearTemporal)

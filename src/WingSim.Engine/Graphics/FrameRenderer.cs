@@ -77,7 +77,14 @@ public interface IResolvedLightSource
 /// <param name="Width">Scene width in pixels.</param>
 /// <param name="Height">Scene height in pixels.</param>
 /// <param name="DeltaTime">Frame time, s (temporal reprojection).</param>
-public readonly record struct VolumetricFrameInputs(RenderContext Context, Texture2D LinearDepth, int Width, int Height, float DeltaTime);
+public readonly record struct VolumetricFrameInputs(RenderContext Context, Texture2D LinearDepth, int Width, int Height, float DeltaTime)
+{
+    /// <summary>
+    /// The TAA's motion target (screen motion of moving objects, <see cref="HdrTargets.NoMotion"/> elsewhere), or null
+    /// without TAA: the clouds write their own motion (camera and wind) where they hide the scene.
+    /// </summary>
+    public RenderTarget2D? Motion { get; init; }
+}
 
 /// <summary>
 /// Hook for the volumetric cloud renderer (workstream E, <c>Graphics/Clouds</c>). The frame calls
@@ -387,7 +394,7 @@ public sealed class FrameRenderer : IDisposable
         if (Volumetrics is { } volumetrics)
         {
             profiler?.Begin(GpuSection.Clouds);
-            var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt);
+            var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt) { Motion = taa ? _targets.Motion : null };
             volumetrics.Render(inputs);
             _targets.BindScene();
             volumetrics.Composite(inputs);
