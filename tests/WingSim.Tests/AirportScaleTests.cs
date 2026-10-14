@@ -42,7 +42,7 @@ public sealed partial class AirportScaleTests(ITestOutputHelper output)
     [Fact]
     public void PavementShaderUsesTheAtlasExtents()
     {
-        string fx = File.ReadAllText(Path.Combine(ShaderLiteralTests.ShaderDirectory(), "Pavement.fx"));
+        string fx = File.ReadAllText(Path.Combine(ShaderSources.Passes(), "Pavement.fx"));
         var along = AlongExtentRegex().Match(fx);
         var across = HalfAcrossRegex().Match(fx);
         Assert.True(along.Success && across.Success, "Pavement.fx: the marking atlas mapping (extent, across) was not found.");

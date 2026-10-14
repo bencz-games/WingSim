@@ -6,7 +6,7 @@ namespace WingSim.Tests;
 /// <summary>
 /// A temporal history feeds itself: one NaN or Inf written to it stays for good and spreads through the
 /// filtered lookups (a capture came out black with vertical coloured streaks once). Every pixel shader that
-/// writes a history must hand its output through <c>Finite()</c> (Finite.fxh). These checks read the shader
+/// writes a history must hand its output through <c>Finite()</c> (Core/Common.hlsli). These checks read the shader
 /// sources, so a new history pass or a refactor that drops the guard fails here rather than on someone's GPU.
 /// </summary>
 public sealed partial class HistorySanitisingTests
@@ -16,7 +16,7 @@ public sealed partial class HistorySanitisingTests
 
     private static string Body(string file, string function)
     {
-        string source = LineComments().Replace(File.ReadAllText(Path.Combine(ShaderLiteralTests.ShaderDirectory(), file)), "");
+        string source = LineComments().Replace(File.ReadAllText(Path.Combine(ShaderSources.Passes(), file)), "");
         int start = source.IndexOf(" " + function + "(", StringComparison.Ordinal);
         Assert.True(start >= 0, $"{function} not found in {file}");
         int open = source.IndexOf('{', start);
@@ -48,9 +48,9 @@ public sealed partial class HistorySanitisingTests
     public void FiniteSelectsInsteadOfMultiplying()
     {
         // NaN · 0 = NaN: the guard must select, and the clamp must follow the select.
-        string body = Body("Finite.fxh", "Finite");
-        Assert.Contains("? c.x : 0.0", body, StringComparison.Ordinal);
-        Assert.Contains("clamp(r, lo, hi)", body, StringComparison.Ordinal);
+        string body = Body(Path.Combine("..", "Core", "Common.hlsli"), "Finite");
+        Assert.Contains("select(ok, c, (float4)0.0)", body, StringComparison.Ordinal);
+        Assert.Contains("clamp(select(", body, StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"return[^;]*;")]

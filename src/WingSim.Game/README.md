@@ -4,8 +4,17 @@ The executable: MonoGame lifecycle, the session state machine (Setup → Loading
 aircraft loading in the background, weather and time transitions, command-line automation and capture, and the MGCB
 content (shaders, fonts, textures).
 
-These sources also build the Vulkan executable (`src/WingSim.Game.Vulkan`, research 12), which links them unchanged; the
-one backend difference is decided at run time: on Vulkan every capture reads an off-screen target (`LoadContent`).
+**Backend:** MonoGame's Native platform on Vulkan (research 12): `MonoGame.Framework.Native`, the official runtimes
+`MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`, and `MonoGame.Content.Builder.Task` with `MonoGamePlatform=DesktopVK`.
+- **Runtime fork:** the build copies `native/mgruntime/bin/<rid>/` (committed; linux-x64 today) over the package's
+  library (target `WingSimForkedRuntime`): independentBlend, render targets kept across frames, GPU timestamps
+  (`native/mgruntime/README.md`). Without a fork library for the platform the official runtime runs, without
+  `--gpu-timing`.
+- **Content** (`Content/Content.mgcb`): the effects of `src/WingSim.Shaders` compiled by DXC to SPIR-V
+  (`vs_6_0`/`ps_6_0`) under the names the engine loads (`Shaders/<Name>`), the HUD font and the ground textures; the UI
+  fonts (Inter, Material Icons) are copied as files.
+- Every capture reads an off-screen target (`LoadContent`). Validation layers in debug runs:
+  `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`.
 
 `WingSimGame` is a large class over several partial files; `docs/research/09-architecture-review.md` §3.2 and
 steps D1–D4 split it: the simulation loop moved to `SimulationSession` (D1), the render scene to `FlightScene` (D3),

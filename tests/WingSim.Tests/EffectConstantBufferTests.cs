@@ -18,7 +18,7 @@ public sealed class EffectConstantBufferTests
     {
         // Same configuration as the test build (bin/Debug or bin/Release).
         string config = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Parent!.Name;
-        string dir = Path.Combine(ShaderLiteralTests.ShaderDirectory(), "..", "..", "bin", config, "net10.0", "Content", "Shaders");
+        string dir = ShaderSources.CompiledEffects(config);
         if (!Directory.Exists(dir))
             yield break;
         foreach (var file in Directory.EnumerateFiles(dir, "*.xnb").Order(StringComparer.Ordinal))

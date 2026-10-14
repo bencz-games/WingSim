@@ -13,7 +13,7 @@ val=""
 if [ "${1:-}" = "validate" ]; then val=1; shift; fi
 [ "${1:-}" = "--" ] && shift
 gl="${WINGSIM_GL_BIN:-/home/bencz/programming/WingSim/data/cache/parity/desktopgl-reference-bin}"
-vk="$root/src/WingSim.Game.Vulkan/bin/Release/net10.0"
+vk="$root/src/WingSim.Game/bin/Release/net10.0"
 export WINGSIM_DATA_ROOT="${WINGSIM_DATA_ROOT:-$root/data}"
 mkdir -p "$out/gl" "$out/vk"
 (cd "$gl" && timeout 600 flock /tmp/claude-1000/wingsim-gpu.lock ./WingSim "$@" --screenshot "$out/gl/$name.png") > "$out/gl/$name.log" 2>&1

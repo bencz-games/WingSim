@@ -1,13 +1,14 @@
-# tools/parity: backend parity captures
+# tools/parity: reference captures and rendering regression checks
 
-The acceptance rule of the move to Vulkan (`docs/research/12-monogame-backend.md` §9.3): every image matches the
-DesktopGL reference or is better, and "better" is measured.
+The acceptance rule of the move to Vulkan (`docs/research/12-monogame-backend.md` §9.3), kept after the switch-over for
+every rendering change: every image matches the reference captures of the former DesktopGL build (tag
+`desktopgl-reference`, binaries and captures under `data/cache/parity`) or is better, and "better" is measured.
 
 ```bash
 # The reference (once, from the tag desktopgl-reference; binaries and captures under data/cache/parity of the main checkout):
 tools/parity/capture.sh <desktopgl bin> /home/bencz/programming/WingSim/data/cache/parity/desktopgl-reference
 # A candidate (all scenes, or some by name):
-tools/parity/capture.sh src/WingSim.Game.Vulkan/bin/Release/net10.0 /tmp/…/vulkan bench-clear night
+tools/parity/capture.sh src/WingSim.Game/bin/Release/net10.0 /tmp/…/vulkan bench-clear night
 python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 ```
 

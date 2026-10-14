@@ -4,9 +4,9 @@ using Xunit;
 namespace WingSim.Tests;
 
 /// <summary>
-/// ps_3_0 has no <c>nointerpolation</c>: a value that is constant over a triangle (a kind, flag, index or class
-/// packed into a vertex attribute) reaches the pixel shader through perspective-correct interpolation and comes out
-/// a few ulps off on scattered pixels. Compared exactly, it fails there: Pavement.fx tested <c>kind == KindBlastPad</c>
+/// A value that is constant over a triangle (a kind, flag, index or class packed into a vertex attribute) and is not
+/// declared <c>nointerpolation</c> reaches the pixel shader through perspective-correct interpolation and comes out a
+/// few ulps off on scattered pixels (the SM3 shaders, which had no <c>nointerpolation</c>, met this first). Compared exactly, it fails there: Pavement.fx tested <c>kind == KindBlastPad</c>
 /// on the raw interpolant and masked the blast-pad chevrons off in a maze of holes that moved with every TAA jitter
 /// offset (470–940 ppm of flickering pixel-frames on the start view; 53 once rounded). This scanner flags discrete
 /// uses of interpolants (members of the <c>*VSOut</c> structs, read directly or through a local initialised from
@@ -40,7 +40,12 @@ public sealed partial class ShaderInterpolantTests
             foreach (Match s in VsOutStructs().Matches(code))
             {
                 foreach (Match m in InterpolantMembers().Matches(s.Groups["body"].Value))
-                    members.Add(m.Groups["name"].Value);
+                {
+                    // A nointerpolation member is the same on every pixel of the triangle: exact comparisons are safe.
+                    int lineStart = s.Groups["body"].Value.LastIndexOf('\n', m.Index) + 1;
+                    if (!s.Groups["body"].Value[lineStart..m.Index].Contains("nointerpolation", StringComparison.Ordinal))
+                        members.Add(m.Groups["name"].Value);
+                }
             }
         }
         var problems = new List<string>();
@@ -122,13 +127,10 @@ public sealed partial class ShaderInterpolantTests
     [Fact]
     public void InterpolatedIdsAreRoundedBeforeDiscreteUse()
     {
-        string dir = ShaderLiteralTests.ShaderDirectory();
-        var files = Directory.EnumerateFiles(dir)
-            .Where(f => f.EndsWith(".fx", StringComparison.Ordinal) || f.EndsWith(".fxh", StringComparison.Ordinal))
-            .Select(f => (Path.GetFileName(f), File.ReadAllText(f)));
+        var files = ShaderSources.Files().Select(f => (Path.GetFileName(f), File.ReadAllText(f)));
         var problems = Scan(files);
         Assert.True(problems.Count == 0,
-            "Interpolants used as discrete values without rounding (floor(x + 0.5) first; ps_3_0 has no nointerpolation):\n" + string.Join('\n', problems));
+            "Interpolants used as discrete values without rounding (floor(x + 0.5) first, or declare them nointerpolation):\n" + string.Join('\n', problems));
     }
 
     private const string Struct = """
