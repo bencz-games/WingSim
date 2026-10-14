@@ -289,6 +289,11 @@ camadas andavam ao dobro do vento.
 - **Feito (marco 5 do Vulkan, research 12):** as bordas escuras e os traços sob as nuvens distantes eram a cor e a
   transmitância recortadas em caixas separadas na reconstrução temporal; recorte conjunto em 4D. O espalhamento
   múltiplo foi calibrado num deck de Sc (R + T ≈ 0,95).
+- **Anéis nos topos, elipses escuras no céu e ladrilhamento do campo: corrigidos** (research 12, 2026-10-14): os anéis
+  e as elipses eram cascas da grade de passos (bissecção da superfície); o campo se repetia numa rede de √2 ladrilhos
+  e agora usa cópias do volume por vértice de uma grade triangular, misturadas preservando a variância (pico de
+  autocorrelação 0,43 → 0,046). Em aberto: o custo do ladrilhamento (+0,8 a +2,1 ms de GPU nas nuvens, quadro do
+  scattered-approach 15,2 ms numa GTX 1050 Ti).
 - **Aparência.** A auditoria contra a receita Nubis (densidade em três níveis, erosão por detalhe, gradiente de altura
   por gênero, marcha de luz em cone, HG de dois lóbulos, pó, oitavas) não foi feita; fica para a reescrita. Já existem:
   oitavas (`OctaveParams`), pó só longe do sol (`LightParams.y` = 0,35), integração de Hillaire, perspectiva aérea na

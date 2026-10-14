@@ -20,6 +20,7 @@
 #include "../Core/Frame.hlsli"
 #include "../Atmosphere/SkyDecl.hlsli"
 #include "../Atmosphere/CloudShadowDecl.hlsli"
+#include "../Core/Hash.hlsli"
 
 static const float EarthRadius = 6360000.0;
 static const float LargeScale = 0.1731;          // CloudWeatherMap.LargeScale
@@ -59,7 +60,7 @@ cbuffer CloudConstants : register(b0)
     float4 MarchShape;           // erosion, cellularity, anvil, layer coverage (oktas/8)
     float4 MarchWeather;         // 1/tile size (m), field median, field gain, 1/shape scale (m)
     float4 MarchWeatherUv;       // xy small-scale uv at the camera, zw large-scale uv at the camera
-    float4 MarchShapeOffset;     // xyz rotated shape noise coordinate at the camera (tile units)
+    float4 MarchHex;             // xy the camera in the skewed tiling grid of the shape noise (modulo 1024), z seed
     float4 MarchDetail;          // xyz rotated detail noise coordinate at the camera, w 1/detail scale (m)
     float4 MarchWarp;            // xy wind shear of the top (render x/z, m), zw curl uv at the camera
     // ---- All layers (shadow map, near segment, environment)
@@ -68,12 +69,12 @@ cbuffer CloudConstants : register(b0)
     float4 LayerShape[MaxLayers];
     float4 LayerWeather[MaxLayers];
     float4 LayerWeatherUv[MaxLayers];
-    float4 LayerShapeOffset[MaxLayers];
+    float4 LayerHex[MaxLayers];
     float4 LayerDetail[MaxLayers];
     float4 LayerWarp[MaxLayers];
     // ---- Shape modelling
     float4 WarpParams;           // x curl warp amplitude (fraction of shape tile), y shape tile / curl tile, w curl change over the layer height
-    float4 CoverageLutParams;    // xy texel scale/offset of the coverage threshold table
+    float4 CoverageLutParams;    // xy texel scale/offset of the coverage threshold table, z mean base-cloud value
     // ---- Cirrus sheet
     float4 CirrusGeom;           // x altitude (m MSL), y vertical optical depth at full cover, z 1/scale (m), w coverage
     float4 CirrusUv;             // xy uv at the camera, zw streak direction (cos, sin)
@@ -224,7 +225,7 @@ struct Layer
     float4 Shape;
     float4 Weather;
     float4 WeatherUv;
-    float4 ShapeOffset;
+    float4 Hex;
     float4 Detail;
     float4 Warp;
 };
@@ -237,7 +238,7 @@ Layer SelectLayer(uint k)
     l.Shape = LayerShape[k];
     l.Weather = LayerWeather[k];
     l.WeatherUv = LayerWeatherUv[k];
-    l.ShapeOffset = LayerShapeOffset[k];
+    l.Hex = LayerHex[k];
     l.Detail = LayerDetail[k];
     l.Warp = LayerWarp[k];
     return l;
@@ -251,7 +252,7 @@ Layer MarchLayer()
     l.Shape = MarchShape;
     l.Weather = MarchWeather;
     l.WeatherUv = MarchWeatherUv;
-    l.ShapeOffset = MarchShapeOffset;
+    l.Hex = MarchHex;
     l.Detail = MarchDetail;
     l.Warp = MarchWarp;
     return l;
@@ -309,17 +310,141 @@ float4 ShapeNoise(float3 c, float lod)
     return lerp(ShapeTexture.SampleLevel(ShapeSampler, c, 0), ShapeLowTexture.SampleLevel(ShapeLowSampler, c, 0), lod - 1.0);
 }
 
-// Low-frequency shape (Schneider & Vos 2015): Perlin-Worley dilated by Worley fbm, times the type's height gradient,
-// then the coverage remap with the calibrated threshold. Density also grows with height (Nubis 2017): soft bases.
-float ShapeDensity(float3 q, float hn, float w, Layer l, float lod)
+// Non-repeating base-cloud field (Heitz & Neyret 2018, "High-Performance By-Example Noise using a
+// Histogram-Preserving Blending Operator"; Mikkelsen 2022, "Practical Real-Time Hex-Tiling"). A horizontal slice of the
+// tileable volume repeats exactly: the vertical sits on the lattice diagonal (ShapeRotation), so the plane holds the
+// lattice vectors (1,−1,0) and (0,1,−1), and the field showed rows and columns of identical clouds every √2 tiles
+// towards the horizon. Instead, each vertex of a triangle grid one tile apart reads the volume at its own random
+// offset, and the copies are blended over each triangle with sharpened barycentric weights (one copy over most of the
+// area, so one fetch). The offset also moves along the diagonal, i.e. through other horizontal slices, so the copies
+// hold different clouds, not the same ones shifted. The blend keeps the mean and variance of the base value, so the
+// coverage calibration (CoverageLutTexture) still holds where copies overlap.
+static const float TilingCutoff = 0.03;  // weights below it are dropped
+
+// The copies covering one point: their weights (0 = not read) and the point's noise coordinate in each.
+struct ShapeTiling
 {
-    float3 c = mul(ShapeRotation, q) * l.Weather.w + l.ShapeOffset.xyz;
-    float4 s = ShapeNoise(c, lod);
-    float fbm = dot(s.gba, float3(0.625, 0.25, 0.125));
-    float base = saturate(Remap(s.r, fbm - 1.0, 1.0, 0.0, 1.0)) * HeightProfile(hn, l.Profile);
-    float threshold = CoverageLutTexture.SampleLevel(CoverageLutSampler, float2(w * CoverageLutParams.x + CoverageLutParams.y, 0.5), 0).r;
+    float3 Weight;
+    float Gain;            // 1 / sqrt(Σ w²): restores the variance the blend averages away
+    float3 Coord[3];
+};
+
+ShapeTiling TilingAt(float3 q, Layer l)
+{
+    // Skewed coordinates of the triangle grid (Heitz & Neyret 2018, TriangleGrid); Hex.xy is the drifted camera in
+    // them, modulo the 1024-vertex period of the hash.
+    float2 g = q.xz * l.Weather.w;
+    float2 skewed = float2(g.x - 0.57735027 * g.y, 1.15470054 * g.y) + l.Hex.xy;
+    float2 cell = floor(skewed);
+    float2 f = skewed - cell;
+    float fz = 1.0 - f.x - f.y;
+    bool upper = fz < 0.0;
+    float s = upper ? 1.0 : 0.0;
+    float s2 = 2.0 * s - 1.0;
+    float3 w = max(float3(-fz * s2, s - f.y * s2, s - f.x * s2), 0.0);
+    w *= w;
+    w *= w;
+    w *= w;
+    w *= w;                    // sharpened weights: barycentric^16
+    w /= w.x + w.y + w.z;
+    w = select(w > TilingCutoff, w, 0.0);
+    w /= w.x + w.y + w.z;
+    // Noise coordinate of the point relative to the cell corner; each vertex subtracts its corner's (constant) image
+    // R·skew⁻¹(corner) and adds its random offset. Corners: (1,1) → (1.5, 0, 0.866), (1,0) → (1, 0, 0),
+    // (0,1) → (0.5, 0, 0.866).
+    float3 c0 = mul(ShapeRotation, float3(f.x + 0.5 * f.y, q.y * l.Weather.w, 0.8660254 * f.y));
+    float2 key = cell - 1024.0 * floor(cell * (1.0 / 1024.0)) + l.Hex.z * 1031.0;
+    float3 k11 = ShapeRotation._m00_m10_m20 * 1.5 + ShapeRotation._m02_m12_m22 * 0.8660254;
+    float3 k10 = ShapeRotation._m00_m10_m20;
+    float3 k01 = ShapeRotation._m00_m10_m20 * 0.5 + ShapeRotation._m02_m12_m22 * 0.8660254;
+    float3 kx = upper ? k11 : 0.0, ky = upper ? k10 : k01, kz = upper ? k01 : k10;
+    float2 ox = s, oy = float2(s, 1.0 - s), oz = float2(1.0 - s, s);
+    // The dominant copy goes first: it is always read, the others only where they can matter (TiledBase).
+    bool firstX = w.x >= w.y && w.x >= w.z;
+    bool firstY = !firstX && w.y >= w.z;
+    ShapeTiling t;
+    t.Weight = firstX ? w : (firstY ? w.yxz : w.zxy);
+    t.Gain = rsqrt(dot(w, w));
+    float3 k0 = firstX ? kx : (firstY ? ky : kz);
+    float3 k1 = firstX ? ky : kx;
+    float3 k2 = firstX || firstY ? kz : ky;
+    float2 o0 = firstX ? ox : (firstY ? oy : oz);
+    float2 o1 = firstX ? oy : ox;
+    float2 o2 = firstX || firstY ? oz : oy;
+    t.Coord[0] = c0 - k0 + Hash32(key + o0);
+    t.Coord[1] = 0.0;
+    t.Coord[2] = 0.0;
+    [branch] if (t.Weight.y > 0.0)
+        t.Coord[1] = c0 - k1 + Hash32(key + o1);
+    [branch] if (t.Weight.z > 0.0)
+        t.Coord[2] = c0 - k2 + Hash32(key + o2);
+    return t;
+}
+
+float CopyBase(float3 c, float lod)
+{
+    float4 n = ShapeNoise(c, lod);
+    float fbm = dot(n.gba, float3(0.625, 0.25, 0.125));
+    return saturate(Remap(n.r, fbm - 1.0, 1.0, 0.0, 1.0));
+}
+
+// Blended base-cloud value at noise-space displacement `delta` from the point the tiling was built for (the light march
+// reads its samples through the copies of the point it lights: the weights stay continuous, and no grid is rebuilt per
+// light sample). Where the dominant copy alone proves the result at or below `emptyBelow` (no cloud there) whatever
+// the others hold, they are not read: the second fetch of an overlap zone is paid only near cloud.
+float TiledBase(ShapeTiling t, float3 delta, float lod, float emptyBelow)
+{
+    float mean = CoverageLutParams.z;
+    float sum = t.Weight.x * (CopyBase(t.Coord[0] + delta, lod) - mean);
+    float rest = t.Weight.y + t.Weight.z;
+    [branch] if (rest > 0.0)
+    {
+        float bound = mean + (sum + rest * (1.0 - mean)) * t.Gain;
+        [branch] if (bound <= emptyBelow)
+            return bound;
+        sum += t.Weight.y * (CopyBase(t.Coord[1] + delta, lod) - mean);
+        [branch] if (t.Weight.z > 0.0)
+            sum += t.Weight.z * (CopyBase(t.Coord[2] + delta, lod) - mean);
+    }
+    return saturate(mean + sum * t.Gain);
+}
+
+// Noise-space displacement of a world-space one (render x/z, altitude in y; metres).
+float3 NoiseDelta(float3 shift, Layer l)
+{
+    return mul(ShapeRotation, shift) * l.Weather.w;
+}
+
+// Low-frequency shape (Schneider & Vos 2015): Perlin-Worley dilated by Worley fbm (TiledBase), times the type's height
+// gradient, then the coverage remap with the calibrated threshold. Density also grows with height (Nubis 2017): soft
+// bases.
+float CoverageThreshold(float w)
+{
+    return CoverageLutTexture.SampleLevel(CoverageLutSampler, float2(w * CoverageLutParams.x + CoverageLutParams.y, 0.5), 0).r;
+}
+
+// Base value at or below which the density is zero at height hn (≥ 1: no cloud possible, nothing to read).
+float EmptyBelow(float hn, float threshold, Layer l)
+{
+    return threshold / max(HeightProfile(hn, l.Profile), 1e-6);
+}
+
+float TiledDensity(ShapeTiling t, float3 delta, float lod, float hn, float threshold, Layer l)
+{
+    float emptyBelow = EmptyBelow(hn, threshold, l);
+    [branch] if (emptyBelow >= 1.0)
+        return 0.0;
+    float base = TiledBase(t, delta, lod, emptyBelow) * HeightProfile(hn, l.Profile);
     float density = saturate((base - threshold) / max(1.0 - threshold, 1e-3));
     return density * lerp(0.45, 1.0, smoothstep(0.0, 0.35, hn));
+}
+
+float ShapeDensity(float3 q, float hn, float w, Layer l, float lod)
+{
+    float threshold = CoverageThreshold(w);
+    [branch] if (EmptyBelow(hn, threshold, l) >= 1.0)
+        return 0.0;
+    return TiledDensity(TilingAt(q, l), 0.0, lod, hn, threshold, l);
 }
 
 // High-frequency Worley erosion of the edges: fbm (wispy) at the base, inverted fbm (billowy) higher up (HZD 2015);
@@ -389,7 +514,7 @@ float3 CloudAmbient(float hn)
 // sample a few tens of metres up, and the line where that sample left the dome showed as a hard ring parallel to its
 // outline. Four samples near the camera (≈ 25 m … 2 km), three beyond 3 km (≈ 100 m … 2.7 km); all read the coarse
 // 32³ volume.
-float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t, float jitter)
+float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float threshold0, Layer l, float t, float jitter)
 {
     bool far = t > 3000.0;
     uint count = far ? 3 : 4;
@@ -406,9 +531,9 @@ float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t, float ji
         float hnq = (hq - l.Geom.x) * l.Geom.z;
         if (hnq >= 0.0 && hnq <= 1.0)
         {
-            float wq = i >= 3 ? Coverage(pq, hnq, l) : w0;
+            float thq = i >= 3 ? CoverageThreshold(Coverage(pq, hnq, l)) : threshold0;
             // The warped position moves with the sample (no new curl lookup: optical depth is smooth).
-            od += Contrast(ShapeDensity(float3(q.x + offset.x, hq, q.z + offset.z), hnq, wq, l, 3.0)) * (dist - previous);
+            od += Contrast(TiledDensity(tiling, NoiseDelta(float3(offset.x, hq - h0, offset.z), l), 3.0, hnq, thq, l)) * (dist - previous);
         }
         previous = dist;
         dist *= growth;
@@ -418,7 +543,7 @@ float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t, float ji
     float hf = AltitudeAt(pf);
     float hnf = (hf - l.Geom.x) * l.Geom.z;
     if (hnf >= 0.0 && hnf <= 1.0)
-        od += Contrast(ShapeDensity(float3(q.x + off.x, hf, q.z + off.z), hnf, Coverage(pf, hnf, l), l, 3.0)) * 1500.0;
+        od += Contrast(TiledDensity(tiling, NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, CoverageThreshold(Coverage(pf, hnf, l)), l)) * 1500.0;
     return od * l.Geom.w;
 }
 
@@ -539,7 +664,14 @@ MarchOutput PS_MarchLayer(RayOut i)
             float detailFade = saturate(2.0 - footprint * l.Detail.w * 32.0 * 0.5);
             float w = Coverage(p, hn, l);
             float3 q = CloudPosition(p, h, hn, l);
-            float base = ShapeDensity(q, hn, w, l, mip);
+            float threshold = CoverageThreshold(w);
+            ShapeTiling tiling = (ShapeTiling)0;
+            float base = 0.0;
+            [branch] if (EmptyBelow(hn, threshold, l) < 1.0)
+            {
+                tiling = TilingAt(q, l);
+                base = TiledDensity(tiling, 0.0, mip, hn, threshold, l);
+            }
             if (base > 0.0 && wasEmpty)
             {
                 // Bisect the empty stride for the surface (density only).
@@ -575,7 +707,7 @@ MarchOutput PS_MarchLayer(RayOut i)
                 float sigma = base * l.Geom.w;
                 if (sigma > 1e-6)
                 {
-                    float tauL = LightOpticalDepth(p, q, w, l, t, frac(jitter + n * 0.618034));
+                    float tauL = LightOpticalDepth(p, h, tiling, threshold, l, t, frac(jitter + n * 0.618034));
                     float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), powderWeight);
                     float3 source = SunAt(h) * (MultipleScattering(phase, tauL) * powder) + CloudAmbient(hn);
                     // Energy-conserving integration over the step (Hillaire 2016), albedo ~ 1.

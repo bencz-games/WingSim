@@ -820,3 +820,41 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 - Observação para investigar: desenhar as luzes duas vezes na mesma passada deixava a segunda chamada sem a oclusão de
   duas luzes atrás da asa; a ordem atual põe a cópia do fotômetro em segundo (a imagem é idêntica à de uma chamada só,
   |Δ| 0,013), e a causa fica anotada.
+
+### Nuvens antes da troca: anéis, elipses escuras e ladrilhamento (2026-10-14)
+
+Os três defeitos das capturas do coordenador (Release, 1600×900, `--no-hud`; cruzeiro `--start cruise --weather
+scattered`, chão `--airport SBGR --runway 10L --weather scattered --orbit 160,8,60`).
+
+- **Anéis e crateras nos topos (c9ccc5a).** Eram cascas da grade de passos: a primeira amostra de nuvem depois de um
+  passo vazio caía em qualquer ponto até dois passos (100–200 m) abaixo da superfície, e a luz dela fixava o brilho do
+  topo; onde essa profundidade muda, as isodistâncias desenham anéis em cada domo. Com a profundidade óptica da luz
+  constante os anéis sumiam (não eram erosão, pó, a amostra de 3 km nem a LOD). Correção: bissecção do passo vazio
+  para achar a superfície, primeira amostra a no máximo 2/σmax abaixo dela, distâncias das amostras de luz deslizando
+  com o ruído azul por pixel. Linhas finas escuras no interior dos topos (DoG σ 1,5/4 px, p99 nos pixels de nuvem
+  clara, linhas 560–900 do cruzeiro): 2,13 → 1,68. Custo: 3,52 → 3,87 ms. Refinar com passos finos (+1,7 ms) ou ler o
+  volume de 128³ na luz custava mais e ganhava pouco.
+- **Elipses escuras no céu (vista do chão): a mesma causa.** A captura do coordenador se reproduz bit a bit com o
+  shader do 91e1a5e: as "lentes" cinzentas são os mesmos anéis na base plana de um cúmulo vista quase de lado, que a
+  perspectiva achata em elipses. Com a correção acima o mesmo campo não tem elipse: o perfil vertical na elipse central
+  (colunas 800–880, linhas 185–230) passa de um vale de 16 níveis (146 → 130 → 146) a uma rampa monótona (132 → 138);
+  curvatura máxima 2,8 → 1,1.
+- **Ladrilhamento (cruzeiro: linhas e colunas de nuvens iguais rumo ao horizonte).** A fatia horizontal do volume de
+  forma se repetia exatamente: a vertical vai para a diagonal (1,1,1) da rede (`ShapeRotation`, contra os terraços), e
+  o plano perpendicular contém os vetores (1,−1,0) e (0,1,−1), uma rede triangular de √2 ladrilhos (6,4 km no Cu).
+  Nenhuma rotação resolve: para qualquer vertical existe um vetor da rede de até 4,5 ladrilhos a menos de 0,05
+  ladrilho do plano (busca numérica), e a deformação por ruído suave só entorta a rede. Correção (Heitz & Neyret 2018;
+  Mikkelsen 2022): uma grade triangular de um ladrilho, cada vértice com a sua cópia do volume num deslocamento
+  aleatório (que também anda pela diagonal, isto é, por outras fatias: nuvens diferentes, não as mesmas deslocadas),
+  mistura com pesos baricêntricos^16 (uma cópia em ~83 % da área) que preserva média e variância
+  (`CloudNoise.BlendBase`, `BaseCloudMean`); a amostra de luz lê as cópias do ponto que ela ilumina. Medidas:
+  - autocorrelação de uma vista de cima do campo (`tools/parity/tiling.py`, 60 000 ft, fov 100): pico 0,43 no
+    período da rede → 0,046, o piso de ruído;
+  - fração coberta preservada: 0,757 → 0,751 na mesma vista; erro de cobertura onde as cópias se sobrepõem ≤ 0,008
+    (uma média simples erraria até 0,09; teste `CloudTests.BlendedCopiesKeepTheCalibratedCoverage`);
+  - custo (GPU das nuvens): cruzeiro espalhado 3,88 → 5,17 ms, broken-cruise 3,47 → 5,62 ms (quadro 11,1 → 13,3 ms),
+    scattered-approach 2,50 → 3,32 ms (quadro 14,4 → 15,2 ms, abaixo de 16,7). A montagem da grade custa ≈ 0,35–0,9
+    ms; o resto é a segunda leitura do volume nas zonas de mistura, que diverge em quase toda warp longe da câmera.
+    Medido sem ganho que valesse costuras mais duras: pesos^32 (−0,1 ms), corte 0,08 (−0,1), grade de dois ladrilhos
+    (−0,15), cópias menores no volume de 32³ (−0,08); pular a segunda cópia onde a primeira já prova ar limpo deu −0,7
+    ms e ficou.

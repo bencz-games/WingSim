@@ -114,6 +114,37 @@ public static class CloudNoise
     }
 
     /// <summary>
+    /// Mean base-cloud value of a shape volume (<see cref="BaseCloud"/>). The shader blends randomly offset copies of the
+    /// volume around this mean so the blend keeps the value distribution the coverage calibration was made for.
+    /// </summary>
+    public static float BaseCloudMean(ReadOnlySpan<byte> shape)
+    {
+        double sum = 0;
+        int n = shape.Length / 4;
+        for (int k = 0; k < n; k++)
+            sum += BaseCloud(shape[4 * k], shape[4 * k + 1], shape[4 * k + 2], shape[4 * k + 3]);
+        return (float)(sum / Math.Max(n, 1));
+    }
+
+    /// <summary>
+    /// Blend of base-cloud values read from independent copies of the shape volume, as Clouds.fx (TiledBase) blends the
+    /// copies of its non-repeating tiling: <c>mean + Σ wᵢ(vᵢ − mean) / √(Σ wᵢ²)</c>, clamped to [0, 1] (Heitz &amp;
+    /// Neyret 2018). Dividing by √(Σ wᵢ²) keeps the variance of the blend equal to that of one copy, so the coverage
+    /// thresholds still cover the requested fraction where copies overlap; a plain weighted mean would narrow the
+    /// distribution and thin or fill the clouds there. <paramref name="weights"/> sum to 1.
+    /// </summary>
+    public static float BlendBase(ReadOnlySpan<float> values, ReadOnlySpan<float> weights, float mean)
+    {
+        float sum = 0f, squares = 0f;
+        for (int i = 0; i < values.Length; i++)
+        {
+            sum += weights[i] * (values[i] - mean);
+            squares += weights[i] * weights[i];
+        }
+        return Math.Clamp(mean + sum / MathF.Sqrt(squares), 0f, 1f);
+    }
+
+    /// <summary>
     /// Coverage calibration: entry i is the base-cloud threshold above which a fraction i/(count−1) of the
     /// shape volume lies, i.e. <c>threshold(w) = Q(1 − w)</c>. Remapping the noise with this threshold makes
     /// the covered area equal the local coverage w of the weather model, so oktas mean what they say.

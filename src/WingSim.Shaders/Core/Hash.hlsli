@@ -17,4 +17,11 @@ float2 Hash22(float2 p)
     return frac((p3.xx + p3.yz) * p3.zy);
 }
 
+float3 Hash32(float2 p)
+{
+    float3 p3 = frac(p.xyx * float3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yxz + 33.33);
+    return frac((p3.xxy + p3.yzz) * p3.zyx);
+}
+
 #endif

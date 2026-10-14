@@ -111,6 +111,38 @@ public class CloudTests
     }
 
     [Fact]
+    public void BlendedCopiesKeepTheCalibratedCoverage()
+    {
+        // Where the shader's non-repeating tiling overlaps two or three independent copies of the shape volume, the
+        // variance-preserving blend must still put a fraction w of the area above threshold(w). Pairs and triples of
+        // independent texels stand for the copies (measured error ≤ 0.01; a plain weighted mean is off by up to 0.09).
+        var data = Shape.Value;
+        var thresholds = CloudNoise.CoverageThresholds(data, 33);
+        float mean = CloudNoise.BaseCloudMean(data);
+        int n = data.Length / 4;
+        float Base(int k) => CloudNoise.BaseCloud(data[4 * k], data[4 * k + 1], data[4 * k + 2], data[4 * k + 3]);
+        var rng = new Random(5);
+        const int Samples = 200_000;
+        Span<float> values = stackalloc float[3];
+        foreach (var weights in new[] { new[] { 0.5f, 0.5f, 0f }, new[] { 0.75f, 0.25f, 0f }, new[] { 1f / 3, 1f / 3, 1f / 3 } })
+        {
+            foreach (int i in new[] { 4, 8, 16, 24, 28 })
+            {
+                double w = i / 32.0;
+                int above = 0;
+                for (int s = 0; s < Samples; s++)
+                {
+                    for (int c = 0; c < 3; c++)
+                        values[c] = Base(rng.Next(n));
+                    if (CloudNoise.BlendBase(values, weights, mean) > thresholds[i])
+                        above++;
+                }
+                Assert.InRange(above / (double)Samples, w - 0.03, w + 0.03);
+            }
+        }
+    }
+
+    [Fact]
     public void CurlNoiseIsTileableAndCentred()
     {
         var curl = CloudNoise.GenerateCurl(32, 2);
