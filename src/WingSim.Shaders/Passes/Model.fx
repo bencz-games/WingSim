@@ -282,6 +282,25 @@ void AddClearCoat(float3 n, float3 v, float3 geometric, float a, float sunVisibi
     r.Specular = r.Specular * base + (coatSpecular + env) * ClearCoat.x;
 }
 
+// Hidden behind a surface the half-resolution depth pre-pass (the GTAO pre-pass, which draws the aircraft too) saw
+// clearly nearer at all four surrounding samples. The lit pass writes SV_Depth (logarithmic depth), so the GPU cannot
+// reject hidden fragments before shading them: on the A320 flight deck every layer behind the panels (structure, the
+// shell, the backs of instruments) was lit in full, 8.6 ms at 1920×1002 on the GTX 1050 Ti. A fragment more than 3 %
+// + 3 cm behind the farthest of the four samples is discarded before the lighting. Silhouettes and gaps keep a far
+// sample among the four, so they are never culled.
+bool ModelHiddenByPrepass(float3 rel, float depth)
+{
+    [branch] if (AoEnabled < 0.1)
+        return false;
+    float2 t = ScreenUv(rel) * AoParams.xy - 0.5;
+    float2 base = (floor(t) + 0.5) * AoParams.zw;
+    float d00 = AoMap.SampleLevel(AoSampler, base, 0).y;
+    float d10 = AoMap.SampleLevel(AoSampler, base + float2(AoParams.z, 0.0), 0).y;
+    float d01 = AoMap.SampleLevel(AoSampler, base + float2(0.0, AoParams.w), 0).y;
+    float d11 = AoMap.SampleLevel(AoSampler, base + AoParams.zw, 0).y;
+    return depth > max(max(d00, d10), max(d01, d11)) * 1.03 + 0.03;
+}
+
 PSOut PS_Lit(VSOut i)
 {
     float face = ViewerFace(i.WorldPos, i.Normal);
@@ -298,7 +317,11 @@ PSOut PS_Lit(VSOut i)
     // Coat normal and its specular AA (screen derivatives in uniform control flow).
     float3 coatNormal = normalize(i.Normal) * (DoubleSided > 0.5 ? face : 1.0);
     float coatAlpha = SpecularAntiAliasedAlpha(coatNormal, max(ClearCoat.y * ClearCoat.y, 0.002));
-    ShadingResult r = ShadeSurface(s.Albedo, s.Metallic, s.Roughness, s.Normal, v, lighting);
+    float baseAlpha = SpecularAntiAliasedAlpha(s.Normal, max(s.Roughness * s.Roughness, 0.002));
+    // Every screen-space derivative is taken above (uniform control flow); the lighting below has none.
+    [branch] if (ModelHiddenByPrepass(i.WorldPos, i.Depth))
+        discard;
+    ShadingResult r = ShadeSurfaceWithAlpha(s.Albedo, s.Metallic, s.Roughness, baseAlpha, s.Normal, v, lighting);
     [branch] if (ClearCoat.x > 0.0 && LightingDebug < 0.5)
         AddClearCoat(coatNormal, v, geometric, coatAlpha, r.SunVisibility, r);
     float3 hdr = ApplyAtmosphere(DebugAerialPerspectiveInput(r.Diffuse + r.Specular + s.Emissive * PreExposure), i.WorldPos);

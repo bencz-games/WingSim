@@ -104,6 +104,12 @@ public sealed class CommandLineOptions
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
     /// <summary>
+    /// <c>--head YAW,PITCH[,ZOOM]</c>: the cockpit camera's head pose, degrees (positive pitch looks up) and field-of-view
+    /// scale, for cockpit captures framed like a user's view (the panel, the windscreen).
+    /// </summary>
+    public (float YawDeg, float PitchDeg, float Zoom)? Head { get; private set; }
+
+    /// <summary>
     /// <c>--orbit-rate DEG_PER_S</c>: turns the orbit camera about the aircraft at this rate (sim time, so capture runs
     /// are reproducible): a moving-camera scene for the temporal checks (clouds and TAA under motion, --check-flicker).
     /// </summary>
@@ -198,6 +204,16 @@ public sealed class CommandLineOptions
 
     /// <summary>Hide the debug HUD (clean screenshots).</summary>
     public bool NoHud { get; private set; }
+
+    /// <summary>
+    /// <c>--hidden-window</c> / <c>--show-window</c>: whether the game window stays hidden. Captures and UI screenshots
+    /// (which render to off-screen targets) hide it by default, so automation never opens a window over the user's
+    /// desktop (the owner's video of 2026-10-14 showed an agent's capture window covering his game); other runs show it
+    /// unless <c>--hidden-window</c> is given. Needs the runtime fork (<c>MG_HIDDEN_WINDOW</c>, native/mgruntime change 18).
+    /// </summary>
+    public bool HiddenWindow => _hiddenWindow ?? (Capture || UiScreenshot is not null);
+
+    private bool? _hiddenWindow;
 
     /// <summary>
     /// Synchronise presentation with the display refresh (no tearing; caps the frame rate at the monitor's
@@ -443,6 +459,12 @@ public sealed class CommandLineOptions
                 case "--orbit-rate": o.OrbitRate = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--orbit-shake": o.OrbitShake = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--lamp-test": o.LampTest = true; break;
+                case "--head":
+                {
+                    var head = Next().Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    o.Head = (head[0], head[1], head.Length > 2 ? head[2] : 1f);
+                    break;
+                }
                 case "--orbit":
                     var parts = Next().Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     o.Orbit = (parts[0], parts[1], parts[2]);
@@ -482,6 +504,8 @@ public sealed class CommandLineOptions
                 case "--weather-change-at": o.WeatherChangeAt = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--weather-change-time": o.WeatherChangeDuration = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
+                case "--hidden-window": o._hiddenWindow = true; break;
+                case "--show-window": o._hiddenWindow = false; break;
                 case "--vsync":
                     string vsync = Next();
                     o.VSync = vsync.ToUpperInvariant() switch

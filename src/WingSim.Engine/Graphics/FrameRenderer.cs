@@ -525,6 +525,7 @@ public sealed class FrameRenderer : IDisposable
     private void BeginTemporalFrame(RenderContext ctx, bool taa)
     {
         ctx.HasPreviousFrame = _history.Valid;
+        ctx.TemporalAntiAliasing = taa;
         ctx.PreviousViewProjection = _history.Valid ? _history.PreviousViewProjection : ctx.UnjitteredViewProjection;
         ctx.PreviousCameraPosition = _history.Valid ? _history.PreviousCamera : ctx.CameraPosition;
         if (taa)

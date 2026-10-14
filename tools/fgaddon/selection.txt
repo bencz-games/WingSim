@@ -1,0 +1,53 @@
+# Aircraft fetched by `tools/fgaddon/fetch.sh tools/fgaddon/selection.txt`: chosen from the inventory
+# (docs/research/15-fgaddon-inventario.md) for what each one brings to WingSim's workstreams. One FGAddon folder name
+# per line; text after # is ignored.
+# Airliners and transports
+707                 # 19/20, JSBSim systems, the owner's favourite classic jet
+tu154b              # 20/20, JSBSim, three-engine classic
+787-8               # JSBSim, modern composite wide-body (flexible wing)
+757-200             # narrow-body
+DC-10               # FDM 5, three-engine wide-body
+CRJ700-family       # regional jet, systems 5
+Concorde            # supersonic: Mach, high altitude (sky darkening, E5)
+an24b               # turboprop airliner, FDM 5, JSBSim
+fokker50            # turboprop, model 5
+# Business
+Citation            # 19/20
+Falcon-50
+# General aviation
+c182s               # 20/20, JSBSim
+PA28                # 18, JSBSim
+J3Cub               # taildragger (ground loop), JSBSim
+Cessna-208B         # single turboprop
+extra500
+DR400-dauphin
+c210-family         # pressurised piston (cabin, F1)
+Diamond-Da42
+# Gliders (thermals, ridge and wave lift: B2, B3)
+ASK21
+LS8
+LS4
+# Electric propulsion (eVTOL groundwork, R1)
+Taurus
+# Rotorcraft (R1)
+ec130               # 17, model 5
+ec135               # cockpit 5, model 5
+ch53e               # cockpit 5, model 5
+Sikorsky-Erickson-S64
+R44
+bo105               # FDM 5
+UH-60               # GenHel public validation data exists for the type
+JT-5B               # autogyro
+# Military and aerobatic
+F-15
+f-14b
+f16
+A-10
+JA37
+# Historic
+Spitfire
+p51d
+wrightFlyer1903
+# Special
+HU-16A-Albatross    # amphibian (hydrodynamics, ditching)
+SpaceShuttle        # re-entry and upper atmosphere
