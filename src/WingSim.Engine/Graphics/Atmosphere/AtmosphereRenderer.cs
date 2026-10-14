@@ -222,17 +222,20 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             double tile = Settings.PatchTile;
             var cam = ctx.CameraPosition + (Clouds?.WeatherOrigin ?? default); // x east, z south; continuous across re-anchoring
             double u = (cam.X - f.DriftEast * Time) / tile, v = (-cam.Z - f.DriftNorth * Time) / tile;
-            p["FogParams"]?.SetValue(new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness));
+            _fogParams = new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness);
+            p["FogParams"]?.SetValue(_fogParams);
             p["FogPatch"]?.SetValue(new Vector4(Frac(u), Frac(v), (float)(1 / tile), f.Kind == FogKind.Mist ? 1 : 0));
         }
         else
         {
-            p["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
+            _fogParams = NoFog;
+            p["FogParams"]?.SetValue(_fogParams);
         }
         var pr = medium.Precipitation;
         bool showersOnly = pr is { Showers: true } && shafts;
-        p["PrecipParams"]?.SetValue(new Vector4(precip ? (float)pr!.Value.Extinction : 0, precip ? (float)pr!.Value.BaseMsl : -1e6f,
-            showersOnly ? 1 : 0, (float)medium.StationElevation));
+        _precipParams = new Vector4(precip ? (float)pr!.Value.Extinction : 0, precip ? (float)pr!.Value.BaseMsl : -1e6f,
+            showersOnly ? 1 : 0, (float)medium.StationElevation);
+        p["PrecipParams"]?.SetValue(_precipParams);
         p["ShaftLayer"]?.SetValue(shafts ? new Vector4(shaftWeather.X, shaftWeather.Y, shaftWeather.Z, 1) : Vector4.Zero);
         p["ShaftUv"]?.SetValue(shaftUv);
         // Showers at the station make the shafts denser (they are what falls on it).
@@ -310,6 +313,20 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     {
         // The medium casts no shadow map of its own; fog dims the sun on surfaces through the sky tables.
     }
+
+    /// <inheritdoc />
+    /// <remarks>The closed form only: the fog patches and the precipitation shafts are left out.</remarks>
+    public void ApplyTransmittanceParameters(Effect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var p = effect.Parameters;
+        p["FogParams"]?.SetValue(_active ? _fogParams : NoFog);
+        p["PrecipParams"]?.SetValue(_active ? _precipParams : NoPrecipitation);
+    }
+
+    private static readonly Vector4 NoFog = new(0, -1e6f, 1, 0);
+    private static readonly Vector4 NoPrecipitation = new(0, -1e6f, 0, 0);
+    private Vector4 _fogParams = NoFog, _precipParams = NoPrecipitation;
 
     // The brightest directional lights (landing, taxi, turnoff) as beams; pre-exposed intensities.
     private int SetLights(RenderContext ctx)

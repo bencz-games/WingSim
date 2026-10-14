@@ -742,3 +742,22 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   de uma nuvem anda uma fração de pixel por quadro), e desoclusão e objetos em movimento continuam tomando o quadro atual.
 - **Resultado:** cintilação 54 → 43–44 ppm (GL 47); fantasmas média 1,6–1,9 (GL 1,8, ruído entre execuções), máx. 7–8
   (GL 9); imagens: bench-clear 1,14, aircraft-close 0,88, scattered-approach 2,39 (sem mudança); GPU igual.
+
+### Luzes do aeroporto depois do TAA (2026-10-13)
+
+- Com TAA, os sprites das luzes do aeroporto são desenhados depois do resolve, sem jitter, como as lâmpadas da
+  aeronave: o filtro de reconstrução não amolece mais os núcleos. Como as nuvens e o meio meteorológico são compostos
+  antes do resolve, o shader aplica as transmitâncias deles (`Atmosphere/CloudTransmittance.hlsli`: segmento próximo
+  σ̄ e nuvens distantes só quando estão na frente da luz; `Atmosphere/Medium.hlsli`: a forma fechada do nevoeiro e da
+  precipitação, a mesma da física). A oclusão usa uma cópia da profundidade opaca (a profundidade linear já tem a das
+  nuvens para o TAA). Sem TAA, e no DesktopGL, nada muda.
+- Medido contra o SMAA da mesma build (luzes achadas no SMAA; pico no 3×3, energia no 9×9 acima da borda):
+
+  | cena | pico mediano | energia | antes (TAA no Vulkan) | DesktopGL TAA |
+  |---|---|---|---|---|
+  | noite (`night`) | 1,04 | 0,90 | 0,76 / 0,65 | 0,02 / 0,02 |
+  | noite com nevoeiro (`--benchmark fog --time 21:00`) | 1,05 | 1,03 | | 0,03 / 0,05 |
+  | noite, overcast | 1,04 | 0,91 | | 0,02 / 0,02 |
+
+  A energia que falta (≈ 10 %) é a do bloom: as luzes depois do resolve ficam fora dele, como as da aeronave (elas
+  trazem o próprio halo CIE 146). Camada de validação: zero erros (aproximação noturna com nuvens quebradas).

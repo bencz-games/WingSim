@@ -549,6 +549,18 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["CloudShadowParams"]?.SetValue(new Vector4(1f / _settings.ShadowExtent, _front.Start, ShadowValid ? 1f : 0f, 0f));
     }
 
+    /// <inheritdoc />
+    public void ApplyTransmittanceParameters(Effect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var p = effect.Parameters;
+        bool valid = _layers is { Volumetric.Length: > 0 } && Result is not null && ResultDepth is not null;
+        p["CloudFarTexture"]?.SetValue(valid ? Result : null);
+        p["CloudFarDepthTexture"]?.SetValue(valid ? ResultDepth : null);
+        p["CloudNearTexture"]?.SetValue(valid ? _nearResult ?? _nearMedium : null);
+        p["CloudTransmittanceParams"]?.SetValue(new Vector4(_settings.NearDistance, valid ? 1f : 0f, 0f, 0f));
+    }
+
     // ---- Passes --------------------------------------------------------------------------------------
 
     private void RenderShadowMap(RenderContext ctx)

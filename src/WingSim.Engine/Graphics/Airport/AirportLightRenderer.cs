@@ -68,6 +68,7 @@ public sealed class AirportLightRenderer
     private readonly EffectParameter? _planToRender;
     private readonly EffectParameter? _envProbe, _envMapSize, _envNear, _mirror, _glareScale, _glareCore, _glareDisplay;
     private readonly EffectTechnique _sprites, _environment, _mirrorTechnique;
+    private readonly EffectTechnique? _resolved;   // the SM 6.0 library only
 
     public AirportLightRenderer(GraphicsDevice device, Effect lightsEffect)
     {
@@ -92,6 +93,7 @@ public sealed class AirportLightRenderer
         _sprites = lightsEffect.Techniques["Lights"];
         _environment = lightsEffect.Techniques["Environment"];
         _mirrorTechnique = lightsEffect.Techniques["Mirror"];
+        _resolved = lightsEffect.Techniques["ResolvedLights"];
         _mirror = p["Mirror"];
         _glareScale = p["GlareScale"];
         _glareCore = p["GlareCoreShare"];
@@ -199,25 +201,61 @@ public sealed class AirportLightRenderer
         _effect.CurrentTechnique = _sprites;
     }
 
+    /// <summary>Whether the lights can be drawn after the TAA resolve (<see cref="DrawResolved"/>).</summary>
+    public bool CanDrawResolved => _resolved is not null;
+
     /// <summary>
     /// Draws the lights of <paramref name="airports"/> additively into the scene colour (binds it; the caller
-    /// rebinds what it needs). <paramref name="brightness"/> is the lighting panel step (0 = off).
+    /// rebinds what it needs), and their reflections in a wet pavement. <paramref name="brightness"/> is the lighting
+    /// panel step (0 = off). The sprites are left out when this frame draws them after the resolve
+    /// (<see cref="RenderContext.LightsAfterResolve"/>, <see cref="DrawResolved"/>).
     /// </summary>
     public void Draw(RenderContext ctx, HdrTargets targets, float brightness, IReadOnlyList<AirportGpu> airports)
     {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(targets);
         if (brightness <= 0 || airports.Count == 0)
             return;
         targets.BindScene();
-        _effect.CurrentTechnique = _sprites;
+        bool sprites = !(ctx.LightsAfterResolve && _resolved is not null);
+        DrawLights(ctx, sprites ? _sprites : null, ctx.ViewProjection, ctx.ViewportSize.X, ctx.ViewportSize.Y, targets.LinearDepth,
+            brightness, airports, mirror: true);
+    }
+
+    /// <summary>
+    /// The sprites after the TAA resolve, into the bound <paramref name="target"/> with the unjittered projection, their
+    /// occlusion tested against <paramref name="opaqueDepth"/>; <paramref name="applyTransmittance"/> sets the clouds'
+    /// and the weather medium's transmittance (composited before the resolve, so not over these lights).
+    /// </summary>
+    public void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, float brightness,
+        IReadOnlyList<AirportGpu> airports, Action<Effect> applyTransmittance)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(applyTransmittance);
+        if (_resolved is null || brightness <= 0 || airports.Count == 0)
+            return;
+        var p = _effect.Parameters;
+        p["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
+        p["PrecipParams"]?.SetValue(new Vector4(0, -1e6f, 0, 0));
+        p["CloudTransmittanceParams"]?.SetValue(Vector4.Zero);
+        applyTransmittance(_effect);
+        DrawLights(ctx, _resolved, ctx.UnjitteredViewProjection, target.Width, target.Height, opaqueDepth, brightness, airports, mirror: false);
+    }
+
+    private void DrawLights(RenderContext ctx, EffectTechnique? technique, Matrix viewProjection, int width, int height, Texture2D depth,
+        float brightness, IReadOnlyList<AirportGpu> airports, bool mirror)
+    {
         _uniforms.Apply(ctx);
-        _viewProj?.SetValue(ctx.ViewProjection);
-        _screen?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
-        float pixelAngle = ctx.PixelAngle;
+        _viewProj?.SetValue(viewProjection);
+        _screen?.SetValue(new Vector2(width, height));
+        // The target may be the TAA's upsampled output (render scale < 1): angles per pixel of that target.
+        float pixelAngle = ctx.PixelAngle * ctx.ViewportSize.X / width;
         _pixelSolidAngle?.SetValue(pixelAngle * pixelAngle);
         _pixelAngle?.SetValue(pixelAngle);
         _time?.SetValue(ctx.Time);
         _brightness?.SetValue(brightness);
-        _depth?.SetValue(targets.LinearDepth);
+        _depth?.SetValue(depth);
         float glareScale = (float)LightSpriteMath.GlareScale(Glare);
         _glareScale?.SetValue(glareScale);
         _glareCore?.SetValue((float)(1 - glareScale * LightSpriteMath.GlareShare));
@@ -238,14 +276,18 @@ public sealed class AirportLightRenderer
             _planToRender?.SetValue(plan);
             _device.SetVertexBuffer(airport.LightVertices);
             _device.Indices = airport.LightIndices;
-            foreach (var pass in _effect.CurrentTechnique.Passes)
+            if (technique is not null)
             {
-                pass.Apply();
-                _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
+                _effect.CurrentTechnique = technique;
+                foreach (var pass in _effect.CurrentTechnique.Passes)
+                {
+                    pass.Apply();
+                    _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
+                }
             }
             // On a wet airport every light is seen again in the water film.
             float wet = Math.Min(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness), 1f);
-            if (wet > 0.02f)
+            if (mirror && wet > 0.02f)
             {
                 _effect.CurrentTechnique = _mirrorTechnique;
                 _mirror?.SetValue(wet);
@@ -254,10 +296,9 @@ public sealed class AirportLightRenderer
                     pass.Apply();
                     _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
                 }
-                _effect.CurrentTechnique = _sprites;
             }
         }
-        // Unbind the depth texture: it is a render target again in the next passes.
+        // Unbind the depth and cloud textures: they are render targets again in the next passes.
         for (int i = 0; i < 4; i++)
             _device.Textures[i] = null;
         _device.BlendState = BlendState.Opaque;

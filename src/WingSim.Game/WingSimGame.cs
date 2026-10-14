@@ -601,6 +601,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                     _scenery.AddNearLights(_render, _frame.Lights, nearFocus.Center);
             }
             _frame.EnvironmentLights = _scenery;
+            _frame.ResolvedLights = _scenery; // with TAA the airport lights are drawn after the resolve
             ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
             if (_clouds is not null)
             {

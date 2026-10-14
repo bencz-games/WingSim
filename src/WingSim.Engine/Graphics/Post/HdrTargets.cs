@@ -33,6 +33,24 @@ public sealed class HdrTargets : IDisposable
     public RenderTarget2D LinearDepth { get; private set; } = null!;
 
     /// <summary>
+    /// Copy of <see cref="LinearDepth"/> taken after the opaque pass, before the clouds lower it to their own depth for the
+    /// TAA: what light sources drawn after the resolve test their occlusion against (they get the clouds' transmittance
+    /// instead). Created on first use (<see cref="EnsureOpaqueDepth"/>).
+    /// </summary>
+    public RenderTarget2D? OpaqueDepth { get; private set; }
+
+    /// <summary>Creates <see cref="OpaqueDepth"/> at the current size if needed and returns it.</summary>
+    public RenderTarget2D EnsureOpaqueDepth()
+    {
+        if (OpaqueDepth is null || OpaqueDepth.Width != Width || OpaqueDepth.Height != Height)
+        {
+            OpaqueDepth?.Dispose();
+            OpaqueDepth = new RenderTarget2D(_device, Width, Height, false, SurfaceFormat.Single, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        }
+        return OpaqueDepth;
+    }
+
+    /// <summary>
     /// Screen motion (UV of this frame − UV of the previous frame, unjittered) of moving objects, written
     /// by <see cref="IFrameScene.DrawMotionVectors"/>; <see cref="NoMotion"/> elsewhere. Only TAA uses it.
     /// It has its own depth buffer: the motion pass depth-tests the moving objects among themselves with
@@ -85,6 +103,7 @@ public sealed class HdrTargets : IDisposable
     {
         SceneColor?.Dispose();
         LinearDepth?.Dispose();
+        OpaqueDepth?.Dispose();
         Motion?.Dispose();
     }
 }

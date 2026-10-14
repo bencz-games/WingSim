@@ -210,6 +210,12 @@ Every frame `FrameRenderer.Lights` (`Graphics/Lights/FrameLights`) is filled bef
 
 The lamps themselves are drawn as sprites with CIE 146 glare: `Lights/LightSpriteRenderer` (aircraft) and
 `Airport/AirportLightRenderer` (airport). The latter also draws their wet-runway mirror (`AirportLights.fx` `Mirror`).
+With TAA (and the SM 6.0 library) the airport's sprites are drawn after the resolve, unjittered, so the reconstruction
+filter does not soften their cores: `FrameRenderer.ResolvedLights` (`IResolvedLightSource`, implemented by
+`AirportScenery`) draws them against a copy of the opaque depth (`HdrTargets.OpaqueDepth`, `HdrResampler.Copy`), dimmed
+by the clouds and the weather medium through `IVolumetricRenderer.ApplyTransmittanceParameters`
+(`Atmosphere/CloudTransmittance.hlsli`, `Atmosphere/Medium.hlsli`); `RenderContext.LightsAfterResolve` tells the opaque
+pass to leave them out.
 `AirportScenery.AeronauticalIlluminance` measures what the airport's lights deliver at a point; capture runs print it.
 
 ### Automation, capture and checks

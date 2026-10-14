@@ -18,6 +18,7 @@
 #include "../Core/Frame.hlsli"
 #include "../Atmosphere/SkyDecl.hlsli"
 #include "../Atmosphere/CloudShadowDecl.hlsli"
+#include "../Atmosphere/MediumDecl.hlsli"
 
 static const float LargeScale = 0.1731;          // CloudWeatherMap.LargeScale
 static const float LargeScaleAmplitude = 0.35;   // CloudWeatherMap.LargeScaleAmplitude
@@ -35,9 +36,8 @@ cbuffer AtmosphereConstants : register(b0)
     float MediumStart;           // m: no medium closer to the camera (the inside of the cockpit is not raining)
     float3 CornerBottomLeft;
     float3 CornerBottomRight;
-    float4 FogParams;            // x sigma at the ground (1/m), y knee altitude (m MSL), z 1 / scale height above the knee (1/m), w patchiness
+    MEDIUM_CONSTANTS
     float4 FogPatch;             // xy drift offset of the patch field (tile units), z 1 / patch tile (1/m), w mist (1) / fog (0)
-    float4 PrecipParams;         // x sigma below the base (1/m), y base (m MSL), z 1 = showers (shafts only), w ground (m MSL)
     float4 ShaftLayer;           // weather-map mapping of the precipitating convective layer: x 1/tile, y median, z gain, w enabled
     float4 ShaftUv;              // xy small-scale uv at the camera, zw large-scale uv at the camera
     float4 ShaftShape;           // x cellularity, y coverage, z shaft sigma (1/m), w layer base (m MSL)
@@ -70,6 +70,7 @@ SKY_RESOURCES(7, 8)
 
 #include "../Atmosphere/Sky.hlsli"
 #include "../Atmosphere/CloudShadow.hlsli"
+#include "../Atmosphere/Medium.hlsli"
 
 struct RayIn
 {
@@ -108,10 +109,7 @@ float FogPhase(float mu)
 }
 
 // ---- The medium ---------------------------------------------------------------------------------------------------
-float FogProfile(float h)
-{
-    return h <= FogParams.y ? 1.0 : exp(-(h - FogParams.y) * FogParams.z);
-}
+// FogProfile and MediumOpticalDepth: Atmosphere/Medium.hlsli.
 
 // Fog optical depth above height h, per unit area (sun through the fog over the point).
 float FogAbove(float h)
@@ -136,35 +134,6 @@ float ShaftCover(float3 p)
     float large = WeatherTexture.SampleLevel(WeatherSampler, xy * LargeScale + ShaftUv.zw, 0).b;
     float field = lerp(rg.r, rg.g, ShaftShape.x) + (large - 0.5) * LargeScaleAmplitude;
     return saturate(ShaftShape.y + (field - ShaftLayer.y) * ShaftLayer.z);
-}
-
-// Closed-form optical depth of fog + uniform precipitation along a straight ray (AtmosphericMedium.OpticalDepth).
-float MediumOpticalDepth(float3 dir, float dist)
-{
-    float h0 = CameraAltitude;
-    float h1 = CameraAltitude + dir.y * dist;
-    float lo = min(h0, h1), hi = max(h0, h1);
-    float dh = hi - lo;
-    float od = 0.0;
-    if (FogParams.x > 0.0)
-    {
-        if (dh < 0.01)
-            od += FogParams.x * FogProfile(lo) * dist;
-        else
-        {
-            float knee = FogParams.y;
-            float below = clamp(knee, lo, hi) - lo;
-            float a = max(lo, knee);
-            float above = hi > a ? (exp(-(a - knee) * FogParams.z) - exp(-(hi - knee) * FogParams.z)) / FogParams.z : 0.0;
-            od += FogParams.x * (dist / dh) * (below + above);
-        }
-    }
-    if (PrecipParams.x > 0.0 && PrecipParams.z < 0.5)
-    {
-        float fraction = dh < 0.01 ? (lo <= PrecipParams.y ? 1.0 : 0.0) : saturate((PrecipParams.y - lo) / dh);
-        od += PrecipParams.x * dist * fraction;
-    }
-    return od;
 }
 
 // Height of the medium's top: no fog or precipitation above it.

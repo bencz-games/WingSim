@@ -2,14 +2,21 @@
 // emitter delivers the illuminance E = I(θ, φ) · T(d) / d² at the eye (I from its beam pattern, T the atmospheric
 // transmittance along the path), split like the aircraft's lamps (Passes/Lights): a sharp image over a normalised
 // Gaussian footprint of ~2 pixels (or the lens's true angular size up close) and a glare halo with the CIE 146 shape
-// (Lighting/Glare), so what a light looks like emerges from the exposure. Drawn additively into the HDR colour target
-// after the opaque pass; occlusion is tested against the linear-depth target at the light's centre pixel.
-//  - Lights: the sprites.
+// (Lighting/Glare), so what a light looks like emerges from the exposure. Occlusion is tested against the opaque linear
+// depth at the light's centre pixel.
+//  - Lights: the sprites, drawn additively into the HDR colour after the opaque pass (the clouds and the weather medium
+//    composited later dim them), jittered with the scene.
+//  - ResolvedLights: the same sprites drawn after the anti-aliasing resolve with the unjittered projection, like the
+//    aircraft's lamps (Passes/Lights): the TAA reconstruction filter no longer softens their cores, and the
+//    transmittance of the clouds (Atmosphere/CloudTransmittance) and of the weather medium (Atmosphere/Medium), which
+//    are composited before the resolve, is applied here.
 //  - Environment: the same lights splatted into the octahedral environment source around the IBL probe.
 //  - Mirror: their reflections in the water film of a wet runway.
 #include "../Core/Common.hlsli"
 #include "../Core/Frame.hlsli"
 #include "../Atmosphere/SkyDecl.hlsli"
+#include "../Atmosphere/MediumDecl.hlsli"
+#include "../Atmosphere/CloudTransmittanceDecl.hlsli"
 #include "../Lighting/Glare.hlsli"
 
 // One cbuffer, read by both stages.
@@ -33,13 +40,19 @@ cbuffer AirportLightsConstants : register(b0)
     float EnvNearRadius;        // lights nearer the probe are local lights (AirportScenery.AddNearLights), not texels, m
     // Wet pavement mirror:
     float Mirror;               // wetness of the pavement (0 dry … 1 standing water)
+    // Resolved lights: the medium and the clouds in front of each light.
+    MEDIUM_CONSTANTS
+    CLOUD_TRANSMITTANCE_CONSTANTS
 };
 
 
 Texture2D<float4> SceneDepthTexture : register(t0);   // linear view depth, m
 SamplerState SceneDepthSampler : register(s0) = sampler_state { Texture = (SceneDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+CLOUD_TRANSMITTANCE_RESOURCES(1, 2, 3)
 
 #include "../Atmosphere/Transmittance.hlsli"
+#include "../Atmosphere/Medium.hlsli"
+#include "../Atmosphere/CloudTransmittance.hlsli"
 #include "../Lighting/Octahedral.hlsli"
 
 static const float Ln2 = 0.693147181;
@@ -128,7 +141,7 @@ struct LightOut
     nointerpolation float Reach : TEXCOORD3;       // radius of the glare halo, px (0 = none)
 };
 
-LightOut VS_Light(LightIn i)
+LightOut LightSprite(LightIn i, bool resolved)
 {
     LightOut o;
     float3 rel = PlanToRenderPoint(i.Position);
@@ -136,6 +149,13 @@ LightOut VS_Light(LightIn i)
     // Direction to the eye in the airport's plan axes (beams, the PAPI and the horizon are defined there).
     float3 intensity = IntensityToward(i, RenderToPlanDirection(-rel / max(dist, 1e-3)));
     float3 illuminance = intensity * Level(i) * PathTransmittance(rel) / max(dist * dist, 1.0);
+    float4 centreClip = mul(float4(rel, 1.0), ViewProj);
+    if (resolved)
+    {
+        // Composited before the resolve, so not over these sprites: the medium and the clouds in front of the light.
+        float2 uv = centreClip.xy / max(centreClip.w, 1e-3) * float2(0.5, -0.5) + 0.5;
+        illuminance *= exp(-MediumOpticalDepth(rel / max(dist, 1e-3), dist)) * CloudTransmittanceTo(uv, dist);
+    }
 
     // Footprint: the diffraction/seeing kernel (~1.5 px FWHM) or the lens disc when it is resolved.
     float lensPixels = i.Corner.z / max(dist, 1e-3) / PixelAngle;
@@ -156,7 +176,7 @@ LightOut VS_Light(LightIn i)
     bool box = IsFloodlight(i) && lensPixels > 2.0 && sigma <= sigmaLens;
     halfSize = box ? lensPixels + 1.0 : halfSize;
 
-    float4 clip = mul(float4(rel, 1.0), ViewProj);
+    float4 clip = centreClip;
     bool visible = dist > 2.0 && clip.w > 0.5 && dot(illuminance, float3(1.0, 1.0, 1.0)) * PreExposure > 0.0;
     float2 centreNdc = clip.xy / clip.w;
     clip.xy += i.Corner.xy * halfSize * 2.0 / ScreenSize * clip.w;
@@ -167,6 +187,9 @@ LightOut VS_Light(LightIn i)
     o.Reach = reach;
     return o;
 }
+
+LightOut VS_Light(LightIn i) { return LightSprite(i, false); }
+LightOut VS_ResolvedLight(LightIn i) { return LightSprite(i, true); }
 
 float4 PS_Light(LightOut i) : SV_Target0
 {
@@ -306,5 +329,6 @@ float4 PS_Mirror(MirrorOut i) : SV_Target0
 }
 
 technique Lights { pass P0 { VertexShader = compile vs_6_0 VS_Light(); PixelShader = compile ps_6_0 PS_Light(); } }
+technique ResolvedLights { pass P0 { VertexShader = compile vs_6_0 VS_ResolvedLight(); PixelShader = compile ps_6_0 PS_Light(); } }
 technique Environment { pass P0 { VertexShader = compile vs_6_0 VS_EnvironmentLight(); PixelShader = compile ps_6_0 PS_EnvironmentLight(); } }
 technique Mirror { pass P0 { VertexShader = compile vs_6_0 VS_Mirror(); PixelShader = compile ps_6_0 PS_Mirror(); } }
