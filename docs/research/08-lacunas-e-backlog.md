@@ -4,6 +4,9 @@ A especificação está no `CLAUDE.md`: simulador **realista, não arcade**, rea
 no visual, inclusive nas cores. Este documento compara essa meta com o que existe de fato e diz qual
 frente cuida de cada lacuna.
 
+O inventário completo da especificação ampla do dono (28 seções, de aerodinâmica a ATC) contra o estado atual, com os
+acréscimos de um simulador profissional e o plano de frentes, está em [13-requisitos-simulador-completo.md](13-requisitos-simulador-completo.md).
+
 - Revisar o documento a cada integração.
 - Nada sai de "faltando" sem um critério de aceite **medido**: dados publicados, referência
   colorimétrica, teste automatizado ou comparação de screenshots.

@@ -1,0 +1,995 @@
+# 13 — Requisitos de um simulador completo: lista do dono × estado do WingSim (2026-10-14)
+
+O dono escreveu uma especificação ampla, com 28 seções, de tudo que um simulador com realismo físico e ambiental
+precisa ter. Este documento faz três coisas:
+
+1. compara **cada item** da lista com o que o WingSim tem hoje (código, testes, documentos);
+2. **completa** a lista com o que um simulador profissional tem e ela não menciona (§29);
+3. propõe as **frentes de trabalho**, a ordem e o que pode correr em paralelo com a migração para Vulkan (§30).
+
+Complementa:
+- [08-lacunas-e-backlog.md](08-lacunas-e-backlog.md): backlog medido, revisado a cada integração;
+- [10-jsbsim-parity.md](10-jsbsim-parity.md): paridade com o JSBSim, com teste de aceite por item;
+- [11-msfs-visual-parity.md](11-msfs-visual-parity.md): paridade visual com o MSFS.
+
+Quando um item já tem critério de aceite num desses documentos, aqui só há a referência.
+
+**Legenda:**
+- ✅ feito e validado contra referência;
+- 🟡 parcial, ou feito sem validação objetiva;
+- 🔴 faltando;
+- ➖ fora de escopo, ou deliberadamente feito de outro jeito (a razão está na linha).
+
+## 0. Resumo
+
+A lista é boa e está alinhada com a arquitetura que o projeto já tem. A frase central dela ("as variáveis não podem ser
+efeitos independentes; uma cadeia física fechada da atmosfera às forças, ao movimento, aos instrumentos") é exatamente o
+desenho do WingSim:
+- um único estado de clima (`WeatherSnapshot`) serve à física e ao render;
+- a densidade local alimenta as faixas aerodinâmicas e o motor;
+- o movimento sai só da integração das forças.
+
+Contagem aproximada pelos itens da lista (≈ 330 linhas):
+
+| Grupo de seções | ✅ | 🟡 | 🔴 |
+|---|---|---|---|
+| Física do voo, massa, motores, comandos, trem (§1, 7–10) | maioria | ~20 % | sistemas, gelo, sensores |
+| Atmosfera, vento, geometria, solar (§2, 3, 12, 13) | coluna vertical completa | vento em altitude real | variação horizontal, efeitos locais |
+| Térmicas, nuvens, tempestades, gelo (§4–6) | nuvens e turbulência | precipitação | convecção física, ciclo de vida, gelo |
+| Instrumentos, automação, cabine, falhas, ATC (§15, 16, 18, 19) | dados de aeroporto | METAR/TAF | quase tudo |
+| Visibilidade, percepção (§14) | quase tudo | — | cockpit |
+| Validação, numérica, arquitetura (§22–26) | maioria | — | replay, cenários, QTG |
+
+**As quatro grandes lacunas estruturais** (o resto são itens dentro delas):
+
+1. **O último elo da cadeia: sensores, instrumentos e automação.**
+   - Os valores do barramento são perfeitos: não há pitot-estático, IRS, sensores de AoA, cockpit nem piloto
+     automático.
+   - A cadeia atmosfera → forças → movimento está fechada e validada. A parte movimento → instrumentos → piloto/automação
+     não existe.
+2. **A atmosfera é uma coluna vertical, não um campo 4D.**
+   - Temperatura, pressão, umidade e vento variam com a altitude (sondagens, inversões, camadas) e no tempo (transições).
+     Não variam na horizontal, exceto o campo de cobertura das nuvens e as *features* localizadas (microburst, rajadas).
+   - Por isso não existem frentes, brisas, ondas de montanha, térmicas nem ciclo diurno: todos precisam de variação
+     espacial e de uma superfície que troque calor.
+3. **Sistemas da aeronave e falhas.**
+   - Só o combustível existe. Faltam hidráulico, elétrico, pneumático/sangria, pressurização, APU, anti-gelo, injeção de
+     panes e os trims automáticos do 737 MAX (STS, Mach trim, MCAS).
+4. **Gelo e contaminação aerodinâmica:** inexistente (§6).
+
+O que a lista **não menciona** e um simulador profissional tem (§29) inclui:
+- o padrão de qualificação de simuladores (ICAO 9625 / FAA Part 60 / EASA CS-FSTD), que transforma "realista" em uma
+  lista de testes com tolerância;
+- áudio;
+- avisos (GPWS/EGPWS, TCAS, windshear);
+- radar meteorológico;
+- estação do instrutor;
+- *motion cueing*;
+- operações de solo;
+- *holdover* de degelo;
+- interferência em GNSS.
+
+**Paralelismo (§30):** quase tudo da lista vive abaixo do `Engine` (Environment, FlightDynamics, Sdk, Packages,
+Simulation, World) e não depende da migração para Vulkan. A restrição real é a máquina:
+- O PC do dono trava sob carga contínua (de novo hoje). A regra é **um agente pesado por vez**.
+- Em paralelo com o Vulkan, só trabalho sem compilação: especificações no formato da §28 da lista, levantamento de
+  dados e licenças.
+- A implementação entra em série quando a troca para Vulkan terminar, ou antes, se o dono aceitar duas frentes com
+  builds serializados pelo lock.
+
+---
+
+## 1. Física fundamental do voo
+
+### 1.1 Aerodinâmica
+
+| Item | Estado | Onde / evidência | Lacuna e critério |
+|---|---|---|---|
+| Sustentação, arrasto, momento; C_L, C_D, C_m | ✅ | teoria de faixas (`AeroSurfaceComponent`, `AirfoilModel`) + corpos de Munk (`AeroBodyComponent`); derivadas emergem e são medidas (`StabilityDerivativeTests`, `AeroProbe`) | — |
+| AoA e derrapagem | ✅ | `Auxiliary/AirData`, por faixa com rotação, downwash e sidewash | — |
+| Curvas por configuração | ✅ | flaps Fowler, slats, spoilers, trem | — |
+| Separação e estol | ✅ | Goman–Khrabrov com histerese; `B737FlightTests.StallSpeed` (VSR ±4 kt), *shaker* 25.207 | — |
+| Estol dinâmico e recuperação | 🟡 | histerese de recolamento ✅ | pós-estol profundo e regime de *upset* (α 20–40°, β grande) sem dados validados; a regra de 2016 da FAA (Part 60, UPRT) exige envelope estendido. Critério: modelo de α alto calibrado contra túnel publicado de asa enflechada (NASA TM de transportes genéricos, p. ex. GTM) e marcado como "fora da validação" no envelope |
+| Reynolds | 🔴 | polares independentes de Re | baixo peso no 737 em voo; pesa em aviões pequenos, no estol em baixa velocidade e no gelo. Critério: C_Lmax(Re) de NACA TR-824 para o perfil do pacote |
+| Mach | ✅ | polares com Mach, C_Lmax(M) | *buffet* 1,3 g não validado (doc 10 §3.6, P2) |
+| Distribuição ao longo da asa | 🟡 | carga por faixa (Schrenk + correção de linha sustentadora); alimenta a asa flexível | distribuição na corda (pressão) ➖: só seria necessária para o choque/*buffet*; usar a fronteira de *buffet* publicada |
+| Interferência asa/fuselagem/empenagem/naceles | 🟡 | downwash com atraso, sidewash do corpo, esteira da hélice | vórtice do *chine* da nacele e interferência nacele–asa no estol 🔴 (efeito conhecido do 737 MAX em α alto, motivação do MCAS) |
+| Arrasto induzido, parasita, de onda, de interferência | ✅ / 🟡 | induzido e parasita ✅; onda pelas polares com Mach 🟡; interferência agregada | validar o arrasto de onda contra a polar de cruzeiro publicada (doc 02) em M 0,74–0,82 |
+| Flap, slat, spoiler, trem, freio aerodinâmico | ✅ | `B737SpeedbrakeTests` (ΔCD 0,02) | incremento do trem baixado contra valor publicado (doc 10 P2-14) |
+| Vórtices de ponta e esteira | 🔴 | — | ver §3.3 (esteira de outras aeronaves) e §29.9 (visual) |
+| Efeito solo | ✅ | Wieselsberger + vórtice imagem na cauda; *flare* | — |
+| Momentos de charneira (forças de comando) | 🔴 | feel da coluna é tabela de script | doc 10 §3.6 |
+| Torção elástica → α local | 🔴 | flexão ✅ (`StructureBeamComponent`) | doc 10 §3.6; reversão de aileron |
+
+### 1.2 Dinâmica de voo
+
+| Item | Estado | Onde / evidência |
+|---|---|---|
+| Posição, velocidade, acelerações, taxas angulares | ✅ | RK4 em ECEF rotativo a 240 Hz (`RigidBodyIntegrator`) |
+| Tensor de inércia, produtos de inércia | ✅ | `MassModel` (massas pontuais; forma própria dos tanques 🔴, L) |
+| Gravidade local | ✅ | WGS-84 com J2 |
+| Forças, torques, acoplamento entre eixos, giroscópico | ✅ | `I ω̇ = M − ω × (Iω + h)`, h dos fans e hélices |
+| Estabilidade estática e dinâmica; Dutch roll, fugoide, período curto, espiral, rolamento | ✅ | `B737HandlingQualityTests`, `DynamicModesTests`, `PitchResponseTests` (MIL-F-8785C, comparação com o JSBSim 737) |
+| Assimetria de empuxo e sustentação | ✅ física / 🔴 entrada | o empuxo de cada motor age na sua posição (`B737EngineOutTests`); o jogo move todas as manetes juntas (doc 10 §2.1, P0) |
+| Transições para manobras e regimes extremos | 🟡 | curvas e puxadas ✅ (`ManeuverTests`); *upset* ver §1.1 |
+| Casos de verificação da NASA (TM-2015-218675) | 🔴 | doc 10 §3.2, P0 |
+
+### 1.3 Grandezas e referenciais
+
+| Item | Estado | Observação |
+|---|---|---|
+| CAS, EAS, TAS, Mach, GS | ✅ | `airdata.*`, `AirDataTests` |
+| IAS (com erro de instrumento e de posição) | 🔴 | o que o HUD chama de IAS é a CAS; depende do pitot-estático (§15.1) |
+| Altitude geométrica, geopotencial, de pressão, densidade | ✅ | US-1976, `EnvironmentEffectsTests` |
+| Altitude indicada (Kollsman) | 🟡 | publicada a partir do QNH do clima; falta o ajuste do altímetro pelo piloto (QNH/QFE/STD) |
+| VS, γ, rumo, energia | ✅ / 🟡 | γ e VS ✅; energia total e taxa de energia (TECS, vetor de trajetória, VNAV) 🟡: trivial, publicar quando o AP chegar |
+| Referenciais: ECEF, NED, corpo, inercial; geodésicas ↔ cartesianas | ✅ | `Core/Geodesy`, convenções do `CLAUDE.md` |
+| Movimento só por integração (sem animação) | ✅ | regra de arquitetura; colocação no ar por trim (`AircraftPlacement`) |
+
+## 2. Atmosfera e propriedades do ar
+
+| Variável | Estado | Observação |
+|---|---|---|
+| Temperatura, pressão, densidade | ✅ | `AtmosphereColumn` (qualquer sondagem, pressão integrada), US-1976 até 86 km |
+| Umidade e temperatura virtual | ✅ | `Humidity`, `Moisture` (LCL de Bolton); entra na densidade e no N1 corrigido |
+| Velocidade do som | ✅ | |
+| Viscosidade | 🟡 | Sutherland disponível; sem uso aerodinâmico (polares sem Re, §1.1) |
+| Compressibilidade | ✅ | Mach nas polares; pressão de impacto compressível |
+| Gravidade | ✅ | J2 na dinâmica; geopotencial na atmosfera |
+| Estratificação, inversões, tropopausa | ✅ | camadas da coluna; inversão vinda de sondagem ou cenário |
+| Composição | ✅ | ar seco padrão + vapor |
+| ISA e desvio ISA | ✅ | modo de referência reproduzível; os testes de desempenho rodam nele |
+| Atmosfera meteorológica | 🟡 | METAR (superfície) + ventos/temperaturas em altitude do Open-Meteo ou climatologia; **uma coluna só**, sem variação horizontal (ver §21) |
+| Nível de congelamento, transições de fase | 🟡 | sai da coluna (T); usado no tipo de precipitação e na neve; não alimenta gelo (§6) |
+| Mudanças bruscas entre massas de ar | 🔴 | precisa do campo 4D (§21) |
+
+## 3. Vento e massa de ar
+
+### 3.1 Grande escala
+
+| Item | Estado | Observação |
+|---|---|---|
+| Direção e velocidade por altitude | ✅ | `WindProfile` em camadas; camada limite log/potência com giro de Ekman |
+| Gradiente vertical | ✅ | cisalhamento entre camadas; CAT por Richardson |
+| Gradiente horizontal | 🔴 | campo 4D (§21) |
+| Jet streams | 🟡 | aparecem quando o vento em altitude real os tem; sem modelo sintético |
+| Frentes, advecção de massas de ar | 🔴 | §21 |
+| Variação diurna e sazonal | 🔴 | §12 (ciclo diurno da camada limite) |
+
+### 3.2 Vento local e relevo
+
+Tudo 🔴, exceto a rugosidade da camada limite, que vem do cenário e não do mapa de uso do solo:
+- brisa marítima e terrestre;
+- vale e montanha;
+- encostas e cristas (*ridge lift*);
+- ondas orográficas e rotor;
+- canalização;
+- abrigo;
+- obstáculos e prédios perto da pista.
+
+O relevo global já existe (Copernicus 30 m na física e no render), os prédios do OSM também (`CityObstacles`) e o uso
+do solo também (WorldCover). O que falta é a física do escoamento. Abordagem recomendada no §30, bloco B3:
+- ondas de montanha pela **teoria linear** (Smith 1980, solução por FFT do relevo com o perfil de Scorer da coluna),
+  rotor por critério de razão de amplitude;
+- *ridge lift* por escoamento potencial sobre a crista;
+- esteira de prédios por um modelo paramétrico de bloco (turbulência e déficit a sotavento), só perto das pistas.
+
+CFD em tempo real ➖ (a própria lista diz isso no §23.1).
+
+### 3.3 Variações rápidas
+
+| Item | Estado | Observação |
+|---|---|---|
+| Rajadas | ✅ | 1−cos temporal e espacial (`DiscreteGusts`); rajada do METAR |
+| Cisalhamento vertical e horizontal | ✅ / 🔴 | vertical ✅; horizontal só no microburst |
+| CAT, mecânica, convectiva | ✅ | `CloudTurbulence` (EDR por gênero, `σ_nz` medido), Richardson, rugosidade |
+| Ondas atmosféricas | 🔴 | §3.2 |
+| Microburst e windshear | ✅ física / 🟡 menu | Oseguera–Bowles + fator F; sem controle no menu e **não ligado a um Cb** (§5.3) |
+| Esteira de outras aeronaves | 🔴 | precisa de tráfego (§18); modelo de Burnham–Hallock com decaimento e deriva pelo vento, como `WindFeature` |
+| Turbulência variando ao longo do avião | 🔴 | `IWindField.SampleBatch` pronto para amostrar por faixa (doc 10 §3.5) |
+
+A distinção entre vento médio, turbulência e velocidade relativa ao ar já é a do código:
+- campo suave (`IWindField`);
+- turbulência por aeronave (Dryden);
+- vento removido da velocidade no `ComputeLoads`.
+
+## 4. Termodinâmica, térmicas e convecção
+
+| Item | Estado | Observação |
+|---|---|---|
+| LCL | ✅ | Bolton; base dos Cu |
+| Correntes dentro das nuvens convectivas | ✅ | `CloudTurbulence` (convectiva por gênero) |
+| Aquecimento solar, albedo, fluxos sensível e latente | 🔴 | o albedo existe só para o render |
+| Parcelas, flutuabilidade, gradientes adiabáticos | 🟡 | gradientes adiabáticos ✅ (`Moisture`); parcela 🔴 |
+| LFC, EL, CAPE, CIN | 🔴 | cálculo direto da coluna (parcela pseudo-adiabática); barato |
+| Altura da camada limite convectiva, ciclo diário | 🔴 | §12 |
+| Térmicas como fenômeno físico | 🔴 | modelo de Allen (NASA TM-2006-214382: distribuição de w(z/z_i), raio e espaçamento pela altura da CLP e pelo fluxo de calor) posicionado pelo albedo e pela classe do solo |
+| Cu, Cu congestus, Cb | 🟡 | todos os gêneros existem, mas **escolhidos pelo cenário**, não derivados da instabilidade |
+| Downdrafts, evaporação da precipitação | 🟡 | microburst cinemático; sem resfriamento evaporativo |
+| Interação térmicas × vento × relevo; ciclo de vida das células | 🔴 | §30, bloco B4 |
+
+Critérios de aceite propostos:
+- CAPE e CIN de sondagens publicadas (exemplos da Universidade de Wyoming) com erro ≤ 5 %;
+- térmicas: w médio e z_i contra observações de planadores (escala de Deardorff, w* ≈ 1–3 m/s em dia de verão
+  continental);
+- a base dos Cu do dia segue o LCL ao longo da tarde.
+
+## 5. Nuvens, umidade e precipitação
+
+### 5.1 Formação e estrutura
+
+| Item | Estado | Observação |
+|---|---|---|
+| UR, ponto de orvalho | ✅ | |
+| Condensação, evaporação, sublimação | 🟡 | saturação usada na base e na persistência de trilhas (gelo); sem microfísica |
+| Base, topo, espessura | ✅ | `CloudLayers` |
+| Estratiformes e convectivas | ✅ | todos os gêneros |
+| Orográficas e lenticulares | 🔴 | dependem do §3.2 |
+| Névoa, nevoeiro, névoa seca | ✅ | Koschmieder, Hänel; nevoeiro por *spread* |
+| Água super-resfriada × gelo nas nuvens | 🔴 | entra com o gelo (§6): LWC e MVD por gênero e temperatura |
+| Visibilidade dentro e fora | ✅ | `Visibility` compartilhada por física e render |
+| Distribuição espacial | ✅ | campo de cobertura com deriva integrada, igual na CPU e na GPU |
+| Evolução temporal (formação, dissipação) | 🔴 | só deriva com o vento |
+
+### 5.2 Precipitação
+
+| Item | Estado | Observação |
+|---|---|---|
+| Chuva, garoa, neve | ✅ | partículas, para-brisa, neve no solo |
+| Granizo | 🟡 | lido do METAR, visual; sem dano nem ingestão |
+| Graupel, cristais de gelo | 🔴 | cristais de gelo importam para pitot e motor (§6) |
+| Precipitação congelante | 🟡 | FZRA lido e desenhado; sem acúmulo de gelo |
+| Virga | 🟡 | `AtmosphericMedium.ReachesGround`; falta sob As/Ac em ar seco (doc 08 §3) |
+| Intensidade, efeitos na visibilidade | ✅ | |
+| Acúmulo em superfícies | 🟡 | pista pelo RWYCC do cenário; sem acúmulo ao longo do tempo (lâmina d'água por intensidade e drenagem) |
+| Contaminação de pistas | ✅ | RCAM/RWYCC, AC 25-32 (§10) |
+
+### 5.3 Tempestades
+
+| Item | Estado | Observação |
+|---|---|---|
+| Microburst, windshear | ✅ física | ligar ao Cb (fonte única, como a lista exige) |
+| Frente de rajada | 🔴 | `WindFeature` com densidade de corrente (fluxo de densidade), avançando a partir do Cb |
+| Raios | 🟡 | taxa visual no meio; sem descarga no avião, sem efeito em sistemas |
+| Turbulência severa | ✅ | EDR do Cb |
+| Gelo intenso | 🔴 | §6 |
+| Tornados, trombas | ➖ | baixo valor para o escopo; reavaliar depois do B4 |
+| Correntes extremas | 🟡 | turbulência por gênero; sem estrutura de célula (núcleo de updraft, downdraft) |
+| Ciclo de vida | 🔴 | §30, bloco B4 |
+
+Regra "o visual e o físico têm a mesma origem":
+- ✅ para cobertura, camadas e deriva;
+- 🟡 porque as formas individuais das nuvens vêm de ruído só na GPU. A física vê o campo de km, não cada nuvem
+  (doc 08 §7, "turbulência e a forma das nuvens"). Critério: o mesmo ruído na CPU e na GPU, e EDR alto dentro de cada
+  nuvem desenhada.
+
+## 6. Gelo e contaminação aerodinâmica
+
+Tudo 🔴. A única exceção é o anti-gelo do motor, que hoje só seleciona a marcha lenta de aproximação. Proposta (bloco C
+do §30):
+
+| Parte | Modelo | Referência / aceite |
+|---|---|---|
+| Condições | LWC, MVD e temperatura por gênero de nuvem e precipitação, dentro dos envelopes da 14 CFR 25 **Apêndice C** (gotículas) e **Apêndice O** (SLD/FZDZ/FZRA) e do **Apêndice D da Part 33** (cristais de gelo) | as tabelas dos apêndices |
+| Acréscimo | taxa = eficiência de coleta (por Stokes/MVD e raio do bordo de ataque) × LWC × V; gelo *rime* / *glaze* / misto pelo número de Messinger (fração de congelamento) | comparação com casos do LEWICE (NASA) em espessura e forma qualitativa |
+| Efeito aerodinâmico | incrementos por faixa: ΔC_Lmax, Δα_stall, ΔC_D, ΔC_m em função da altura do gelo/corda (Bragg, Broeren & Blumenthal 2005, *Iced-airfoil aerodynamics*); assimetria entre asas | estol antecipado e aumento de V_S nas faixas publicadas; o *shaker* do 737 não corrige gelo (o aviso dispara tarde: efeito real) |
+| Sensores | pitot bloqueado por gelo ou cristais (AF447): IAS falsa; tomada estática | §15.1, §19 |
+| Motores | ingestão de cristais (perda de potência, *rollback*), gelo no *spinner*/fan, carburador em pistão | |
+| Sistemas | anti-gelo de asa e motor por sangria (custo em N1/EGT, §8.4); degelo pneumático (*boots*) para turboélices | incrementos do FCOM |
+| Solo | geada e neve na asa (decolagem com contaminação: perda de C_Lmax de até ~30 %), degelo com fluidos tipo I/IV e **tempos de *holdover*** (tabelas FAA/Transport Canada) | §29.12 |
+| Visual | gelo no bordo de ataque, para-brisa embaçado/congelado (render, depois do Vulkan) | |
+
+## 7. Peso, balanceamento e massa
+
+| Item | Estado | Observação |
+|---|---|---|
+| Massa vazia, equipamentos, passageiros, carga, combustível por tanque | ✅ | `MassModel`, estações de *payload*, folha de carga no menu |
+| Fluidos hidráulicos, água potável | 🔴 | baixo peso; entram com os sistemas |
+| MTOW | 🟡 | usado no calculador de decolagem e nos limites do trem; sem verificação na folha de carga |
+| MLW, MZFW, limites por compartimento | 🔴 | aviso na folha de carga e no pouso (pouso acima do MLW → inspeção / `damage.*`) |
+| CG longitudinal, lateral, vertical | ✅ | |
+| Envelope de CG aprovado, CG em %MAC | 🔴 | doc 10 §3.10 (H): `mass.cg_pct_mac`, envelope do pacote, aviso |
+| Momentos, tensor | ✅ | |
+| CG movendo com o combustível | ✅ | |
+| Transferência entre tanques, deslocamento de carga | 🔴 | transferência no doc 10 §3.7; carga solta ➖ |
+| Limites estruturais de carga e manobra | ✅ | `damage.overstress` (viga), trem 25.473/25.493 |
+| Efeitos no voo | ✅ | todos emergentes (trim × CG validado, `TakeoffTrimFollowsTheCg`); nenhum multiplicador artificial, como a lista exige |
+
+## 8. Propulsão e sistemas de potência
+
+### 8.1 Pistão
+
+O R-4360 (pacote P-3/C-97) já tem:
+- MAP;
+- compressor de 2 velocidades;
+- turbocompressor;
+- mistura;
+- aquecimento do carburador;
+- magnetos.
+
+| Item | Estado |
+|---|---|
+| Potência × RPM × MAP, mistura, superalimentação | ✅ (`PistonEngineTests`) |
+| Temperaturas de óleo e cabeçote (CHT) | 🔴 |
+| Detonação, pré-ignição | 🔴 |
+| Partida a frio, aquecimento | 🔴 |
+| Gelo de carburador | 🔴 (o aquecimento existe, o gelo não) |
+| ADI, controle de boost real | 🟡 (doc 08 §6) |
+
+Um motor de aviação geral (Lycoming O-320 / IO-360) entra junto com o pacote `ga-trainer`. Referência: o modelo
+`FGPiston` do JSBSim e os dados de potência do fabricante.
+
+### 8.2 Turbinas
+
+Estado:
+- ✅ N1/N2/EGT, limites, EEC *flat-rated*, aceleração e desaceleração, partida, *windmill*, reacendimento e reversor;
+- ✅ apagamento por falta de combustível.
+
+Faltam (doc 10 §3.8):
+- 🔴 sangria e extração de potência (geradores, bombas);
+- 🔴 *surge*/estol de compressor;
+- 🔴 motor travado (*seize*), fogo;
+- 🔴 óleo (pressão, temperatura), vibração;
+- 🔴 ingestão de água/granizo/gelo/cinzas.
+
+Referência a acrescentar: o **ICAO Aircraft Engine Emissions Databank** traz o fluxo de combustível do LEAP-1B em 4
+regimes (7/30/85/100 %). É dado público e serve para validar o TSFC no solo.
+
+### 8.3 Hélices
+
+✅, melhor que o JSBSim:
+- BEMT;
+- governador;
+- passo beta e reverso;
+- embandeiramento;
+- fator P azimutal;
+- torque;
+- giroscópico;
+- esteira sobre as faixas.
+
+Falta a caixa de redução com limite de torque (🟡: o limite existe no turboélice).
+
+### 8.4 Sistemas de energia
+
+| Item | Estado |
+|---|---|
+| Combustível: bombas, crossfeed, sucção, inanição | ✅ |
+| Elétrico, baterias, geradores, APU | 🔴 (doc 10 §3.12, P1) |
+| Hidráulico | 🔴 (P1) |
+| Pneumático, pressurização, ar-condicionado | 🔴 |
+| Extração de potência pelos acessórios | 🔴 |
+| Degradação gradual do motor | 🔴 (margem de EGT, deterioração: entra com as panes) |
+
+## 9. Superfícies e comandos
+
+| Item | Estado | Observação |
+|---|---|---|
+| Aileron, profundor, leme, flaps, slats, spoilers, speedbrake, compensadores | ✅ | script `FlightControls.cs` do pacote |
+| Limites de deflexão e taxa | ✅ | no script; atraso de dispositivo na aerodinâmica |
+| Forças aerodinâmicas nas superfícies, autoridade × q | 🟡 / ✅ | autoridade emerge ✅; momento de charneira 🔴 |
+| Folgas, atrito, histerese | 🔴 | blocos existem em `Sdk/Control` (`ControlBlockTests`), scripts ainda não usam (doc 09 F2) |
+| Cabos, atuadores, servos; dependência hidráulica | 🔴 | doc 10 §2.6: taxa pela pressão hidráulica e pela carga |
+| Fly-by-wire, leis de controle, proteções | ➖ no 737 / 🔴 genérico | o 737 é convencional com reforço hidráulico; um FBW (A320, 787) precisa de leis em dados (doc 10 §3.11, FCS em JSON) |
+| *Feel* da coluna, EFS, limitador de leme | ✅ | `B737ColumnFeelTests` |
+| Falhas, assimetria, travamento | 🔴 | §19 |
+| Reversão de comando | 🔴 | precisa da torção (§1.1) |
+| **737 MAX: STS, Mach trim, MCAS (lógica pós-2020), auto-slat** | 🔴 | doc 10 P1-9 |
+| **Trim manual do estabilizador sob carga** (roda de trim, força na *jackscrew* × velocidade e profundor) | 🔴 | essencial para o procedimento de *runaway stabilizer*; momento de charneira do estabilizador × q |
+
+## 10. Trem de pouso, pista e contato
+
+É a área mais completa do simulador.
+
+| Item | Estado | Observação |
+|---|---|---|
+| Geometria, amortecedor (gás politrópico, orifício, pino dosador) | ✅ | `B737GearTests`, testes de queda do nariz |
+| Massa não suspensa | ✅ | `LandingGearComponent` |
+| Rigidez e amortecimento do pneu (Hunt–Crossley) | ✅ | |
+| Pressão e temperatura do pneu | 🟡 | calor do freio → *fuse plug* → pneu ✅; temperatura do pneu por rolamento 🔴 |
+| Atrito longitudinal e lateral (escorregamento combinado, relaxação) | ✅ | `TyreModel` |
+| Freios, anti-skid, autobrake, travamento de roda | ✅ | `BrakeModel`, `AntiSkid`; RTO |
+| Frenagem diferencial, direção do nariz | ✅ | `GroundOperationsTests` (raios de curva do APD) |
+| Shimmy | 🔴 | baixo peso no 737 (amortecedor de shimmy); importa em GA. Modelo: Pacejka/Somieski com relaxação já existente |
+| Colapso e falha | ✅ | nariz 25.493, *crash*, *tail strike* |
+| Vento cruzado no toque | ✅ | `CrosswindApproachTests` (carga lateral 191 kN contra limite 273 kN) |
+| Bounce, porpoising | ✅ emergente | sem teste dedicado. Critério: "toque com 12 ft/s e nariz baixo reproduz o *porpoise* descrito no FCTM" |
+| Aquaplanagem dinâmica / viscosa | ✅ / 🟡 | dinâmica (Horne, 9√p) ✅; viscosa e de borracha revertida 🟡 (só pelo RWYCC) |
+| Água, neve, gelo, borracha | ✅ | RWYCC do RCAM, AC 25-32 |
+| Aderência variável ao longo da pista | 🔴 | o RCAM reporta por terço da pista: `GroundSample.Rwycc` por terço |
+| Declividade longitudinal e transversal | 🟡 | colocação no solo respeita a inclinação; o perfil real da pista vem da W3 (`AirportElevationModel`); calculadora ainda sem inclinação (doc 08 §7) |
+| Irregularidades, emendas | ✅ | rugosidade de pista (World) |
+| Grama e terra; superfícies deformáveis | 🟡 / 🔴 | `SurfaceType` com atrito e rolamento; afundamento em solo mole 🔴 |
+| Drenagem (lâmina d'água por inclinação e *grooving*) | 🔴 | entra com o acúmulo do §5.2 |
+| Integração com o planejamento | ✅ / 🟡 | calculadora de decolagem ✅ (V1/VR/V2, temperatura assumida); pouso (distância requerida pelo RWYCC, *landing performance assessment* do FAA SAFO 15009) 🔴 |
+
+## 11. Terreno e superfície
+
+| Item | Estado | Observação |
+|---|---|---|
+| DEM, montanhas, vales | ✅ | Copernicus GLO-30/90 + ETOPO, física = render (< 1 cm) |
+| Costa, rios, lagos, oceano | ✅ | WorldCover/OSM, ondas de Tessendorf |
+| Rugosidade aerodinâmica | 🟡 | `z₀` da camada limite vem do cenário; deveria vir do WorldCover sob o avião (tabela de Wieringa por classe) |
+| Vegetação | 🔴 | 3D no render (doc 11 §7); na física, só via `z₀` |
+| Cidades, prédios altos | ✅ | OSM 3D, `CityObstacles` |
+| Uso do solo | ✅ | WorldCover 10 m |
+| Albedo, absorção | 🟡 | usado no render; sem balanço de energia |
+| Umidade do solo, temperatura da superfície, inércia térmica, evapotranspiração | 🔴 | bloco B2 (§30) |
+| Brisas, bloqueio orográfico, relevo × turbulência | 🔴 | §3.2 |
+| Relevo × visibilidade | ✅ | oclusão no render; névoa por altitude |
+
+Resolução por fenômeno, como a lista pede:
+- ondas de montanha: relevo filtrado a 1–2 km (o número de Scorer corta o resto);
+- *ridge lift*: 90–250 m;
+- prédios perto da pista: geometria OSM.
+
+## 12. Radiação solar e ciclo ambiental
+
+| Item | Estado | Observação |
+|---|---|---|
+| Hora local e UTC, data, estação, latitude | ✅ | |
+| Posição do sol (com refração), duração do dia | ✅ | `SunPosition`, `SolarDay`, `CelestialTests` |
+| Radiação direta e difusa | ✅ render | fotométrica (lux, cd/m²); a física não a usa |
+| Sombreamento por nuvens | ✅ render / 🔴 física | |
+| Aquecimento e resfriamento do solo, terra × água | 🔴 | bloco B2: balanço de energia de superfície (força-restauração de Deardorff 1978) por classe do WorldCover |
+| Ciclo diário da camada limite | 🔴 | crescimento da CLP convectiva (modelo de camada de mistura) de manhã; CLP estável e inversão de radiação à noite |
+| Formação e dissipação de nevoeiro | 🔴 | hoje o nevoeiro é estático pelo *spread*; nevoeiro de radiação a partir do resfriamento noturno |
+| Variação sazonal | 🟡 | neve e dados reais; sem vegetação sazonal |
+
+## 13. Geometria e escala
+
+| Item | Estado |
+|---|---|
+| Curvatura, rotação da Terra, geodésicas | ✅ (WGS-84, ECEF rotativo, horizonte de 400 km) |
+| Gravidade por latitude e altitude | ✅ (J2) |
+| Datum vertical | ✅ (EGM2008) |
+| Altitude geométrica × geopotencial | ✅ |
+| Projeções | ✅ (Mercator transversa) |
+| Coriolis na dinâmica | ✅ |
+| Coriolis na meteorologia | 🟡: giro de Ekman na camada limite; na escala sinótica virá pronto dos dados globais (§21), sem integrar equações de grande escala |
+| Referencial magnético | ✅ (WMM2025) |
+
+A recomendação da lista ("não confundir a física da aeronave com a da meteorologia de grande escala") já é a que o
+projeto segue.
+
+## 14. Visibilidade, iluminação e percepção
+
+| Item | Estado | Observação |
+|---|---|---|
+| Visibilidade predominante, RVR | ✅ | Koschmieder, Allard; `RunwayLightsDisappearAtTheRvr` |
+| Névoa, nevoeiro, chuva, neve | ✅ | |
+| Poeira, areia | 🔴 | METAR DU/SA/DS/SS: aerossol mineral (cor e espectro próprios) |
+| Bruma, aerossóis | ✅ | Hänel |
+| Visibilidade horizontal e vertical (oblíqua) | ✅ | meio integrado ao longo do raio |
+| Contraste à distância, dispersão, absorção | ✅ | Rayleigh, Mie, ozônio, multiespalhamento |
+| Sol, crepúsculo, noite | ✅ | escotópica, Purkinje |
+| Ofuscamento | ✅ | CIE 146 |
+| Reflexos, sombras | ✅ / 🟡 | CSM/PCSS, IBL; SSR 🔴 (doc 11) |
+| Luzes de pista, taxiway, aproximação | ✅ | ICAO; degrau noturno do ALS em aberto (doc 08 §4) |
+| Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6 |
+| Dentro das nuvens | ✅ | |
+| Ilusões visuais | ✅ emergente | sairão certas se geometria (inclinação da pista), luz e visibilidade estiverem certas; não se simula a ilusão em si |
+| Iluminação do cockpit | 🔴 | não há cockpit 3D (§29.3) |
+| Coerência clima × visual | ✅ | teste de RVR; mesmo `Visibility` |
+
+## 15. Instrumentos, sensores e navegação
+
+Quase tudo 🔴. É o maior bloco em falta para o "último elo".
+
+### 15.1 Sensores
+
+| Item | Estado | Proposta |
+|---|---|---|
+| Pitot-estático (3 sistemas no 737), erros de posição × α/β/Mach, atraso de linha, bloqueio, dreno | 🔴 | `Sdk/Control` sensor + componente `airdata.pitot_static`; erro de posição pelo AFM; pitot bloqueado se comporta como altímetro (teste) |
+| Altímetro com ajuste (QNH/QFE/STD) | 🔴 | ajuste no MCP/EFIS; a pressão estática vem do sensor |
+| Velocímetro, variômetro (IVSI com aceleração vertical) | 🔴 | |
+| ADIRU/IRS (alinhamento, deriva ~1–2 NM/h, modo ATT) | 🔴 | |
+| Giroscópios e acelerômetros | 🔴 | `motion.pilot.*` já dá a força específica no posto |
+| Magnetômetro, bússola (erros de curva e aceleração) | 🔴 | WMM2025 ✅ |
+| Sensores de temperatura (TAT com recuperação), pressão | 🟡 | TAT ideal ✅ |
+| AoA (2 palhetas no 737 MAX; AOA DISAGREE) | 🔴 | essencial para o MCAS e o *shaker* |
+| Atraso, ruído, resolução, calibração, falhas, congelamento | 🔴 | blocos `Sensor` (ruído, deriva, quantização, atraso) |
+
+### 15.2 Navegação
+
+| Item | Estado | Observação |
+|---|---|---|
+| GNSS (geometria dos satélites, RAIM, SBAS) | 🔴 | §29.14: interferência e *spoofing* |
+| VOR, DME, NDB, ILS (LOC/GS, sinal com linha de visada pelo relevo real) | 🔴 | frequências e auxílios: OurAirports `navaids.csv` (domínio público); antenas do ILS já existem como mobiliário |
+| Navegação inercial | 🔴 | |
+| Cartas, waypoints, rotas, procedimentos (SID/STAR/IAP) | 🔴 | dados ARINC 424: **FAA CIFP** (domínio público, EUA); Brasil: AIP do DECEA (verificar termos); não usar bases comerciais (Navigraph etc.) |
+| Variação magnética | ✅ | WMM |
+| QNH/QFE/STD, altitudes mínimas, restrições | 🔴 | |
+| LNAV/VNAV, integridade dos dados | 🔴 | FMS (§29.10) |
+
+### 15.3 Automação
+
+Tudo 🔴. Doc 10 P1-7 descreve o AP e o A/T sobre os blocos de PID e filtros:
+- piloto automático;
+- diretor de voo;
+- modos ALT, VS, LVL CHG, HDG, VOR/LOC, APP, LNAV, VNAV;
+- autothrottle (N1, SPD, RETARD);
+- captura de LOC/GS;
+- lógica de engajamento e desconexão;
+- resposta a dados inválidos.
+
+Critério: MCP segura ±20 ft / ±1° / ±2 kt em turbulência leve; captura sem *overshoot* acima do publicado. Valores
+FCOM para o *autoland* (CAT IIIa, desvio lateral no toque) ficam como fase 2.
+
+## 16. Pressurização, fisiologia e cabine
+
+Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os *packs*).
+
+| Item | Modelo proposto | Referência |
+|---|---|---|
+| Altitude de cabine, taxa, válvula de saída, alívio | volume da cabine + vazão de entrada dos *packs* − saída pela *outflow valve* (controlador do 737: programação pela altitude de cruzeiro selecionada) | programação de ΔP do FCOM (737: 8,35 psi máximo) |
+| Despressurização rápida e lenta | orifício equivalente (porta, janela, furo); névoa por expansão adiabática na cabine (visual) | tempo até a altitude de cabine × área do orifício |
+| Oxigênio, máscaras automáticas a 14 000 ft de cabine | | FCOM |
+| Hipóxia, TUC | tabela do FAA AC 61-107B (TUC × altitude); efeito no piloto do jogo: visão escurecendo/estreitando | |
+| Temperatura, ventilação, umidade da cabine | 🟡 baixo valor de voo; entra com os *packs* | |
+| Embaçamento e gelo no para-brisa, aquecimento | visual depois do Vulkan; aquecimento elétrico depende do elétrico | |
+| Ruído e vibração | §29.2 (áudio) | |
+
+## 17. Fenômenos elétricos e ópticos
+
+| Item | Estado | Observação |
+|---|---|---|
+| Raios (visual) | 🟡 | taxa no meio volumétrico; falta o canal do raio e a iluminação da nuvem |
+| Descarga no avião, EMI, estática, fogo de Santelmo | 🔴 | baixa prioridade; Santelmo é visual barato perto de Cb |
+| Refração atmosférica | ✅ / 🔴 | do sol ✅; do horizonte e do terreno distante 🔴 (o horizonte de 400 km já usa curvatura geométrica; refração padrão k ≈ 0,13 é uma linha) |
+| Miragens, distorção térmica (pista quente, exaustão) | 🔴 | doc 11 §9 |
+| Halos | ✅ | 22° no Cs |
+| Arco-íris, **glória** (vista de cima de nuvens de água, com a sombra do avião) | 🔴 | a glória é o que o piloto vê com frequência; Mie com distribuição de gotas do Sc/St |
+| Poeira e areia | 🔴 | §14 |
+| Fumaça e cinzas vulcânicas; efeito nos motores | 🔴 | baixo; cinzas: erosão, perda de empuxo, EGT alta, apagamento (casos BA009/KLM867) |
+| Clima espacial (GNSS) | 🔴 | §29.14 |
+| Radiação em altitude | ➖ | sem efeito no voo |
+
+## 18. Aeroportos e tráfego
+
+| Item | Estado | Observação |
+|---|---|---|
+| Elevação, coordenadas | ✅ | OurAirports + EGM2008 |
+| Pistas, taxiways, pátios | ✅ | OSM + `ApronInference` |
+| Declividade, comprimento, largura | ✅ / 🟡 | `AirportScaleTests`; perfil longitudinal pelo DEM, não pelo AIP |
+| Obstáculos, áreas de segurança | 🟡 | RESA e *strip* da Annex 14 na geometria; obstáculos fora do aeroporto 🔴 |
+| Sinalização horizontal e vertical | ✅ / 🟡 | doc 08 §5 (placas de saída e distância remanescente faltam) |
+| Luzes | ✅ | |
+| Frequências | ✅ dados | sem rádio |
+| Auxílios à navegação | 🟡 | só o mobiliário |
+| Procedimentos, cartas | 🔴 | §15.2 |
+| Tráfego, esteira, separação | 🔴 | §29.16 |
+| METAR, TAF | ✅ / 🟡 | METAR real com interpolação entre estações; TAF lido, **não vira linha do tempo** |
+| Observado × previsto × simulado | 🟡 | entidades separadas no código (`RealWeather`, `WeatherScenario`); falta a linha do tempo do TAF e o "simulado diverge do previsto" |
+| ATC | 🔴 | depois de navegação e tráfego; voz sintética local, sem serviço externo obrigatório |
+| Operações em baixa visibilidade | 🟡 | RVR e luzes ✅; procedimentos e *autoland* 🔴 |
+| VFR/IFR | 🔴 | regras e mínimos para o modo instrutor |
+
+## 19. Falhas, danos e degradação
+
+| Item | Estado |
+|---|---|
+| Motor: apagamento por combustível | ✅ |
+| Motor: corte, fogo, travamento, perda parcial, *surge* | 🔴 |
+| Elétrico, hidráulico, bombas, geradores | 🔴 |
+| Vazamentos de combustível e fluidos | 🔴 |
+| Sensores, pitot/estática bloqueados | 🔴 |
+| Aquecimento e degelo | 🔴 |
+| Atuadores e superfícies (travamento, *runaway*) | 🔴 |
+| Pressurização | 🔴 |
+| Fogo em compartimento | 🔴 |
+| Dano estrutural | ✅ (latches de sobrecarga, colapso de trem, *tail strike*) |
+| Fadiga | 🔴 (contador de ciclos ➖) |
+| Pneus, freios | ✅ (*fuse plug* → pneu) |
+| Trem travado | 🔴 |
+| Redundância e efeitos em cascata | 🔴 |
+
+Arquitetura proposta: as falhas são **estados dos componentes** (`FailureMode` nos blocos de atuador e sensor, e nos
+componentes de motor, bomba e gerador), nunca efeitos aplicados por fora. Isso garante o que a lista exige: o pitot
+bloqueado erra a leitura sem mudar a TAS.
+
+Acionamento:
+- menu do instrutor (§29.11);
+- cenários JSON com gatilhos (doc 10 §3.1);
+- falhas aleatórias por MTBF (opcional).
+
+## 20. Interação entre sistemas
+
+| Evento | Estado | Teste |
+|---|---|---|
+| Dia quente, aeroporto alto | ✅ | `EnvironmentEffectsTests`, matriz D6-38A004 |
+| Altitude → pressão, densidade, desempenho, instrumentos | ✅ / 🔴 | desempenho ✅; instrumentos 🔴 (§15) |
+| Rajada lateral → derrapagem, atitude, trajetória, cargas | ✅ | turbulência, `CrosswindApproachTests`, flexão da asa |
+| Térmica intensa | 🔴 | §4 |
+| Gelo na asa | 🔴 | §6 |
+| CG deslocado | ✅ | trim × CG, período curto × CG |
+| Chuva intensa → visibilidade, aderência | ✅ / 🟡 | visibilidade ✅; aderência pelo RWYCC do cenário, não pelo acúmulo |
+| Perda de potência | ✅ | `B737EngineOutTests` |
+| Pista contaminada | ✅ | `ContaminatedRunwayLengthensTheStop` |
+| Falha de sensor → automação | 🔴 | §15, §19 |
+
+Para os testes de integração faltantes, adotar o formato da tabela da lista. Cada linha vira um teste de ponta a ponta
+no `SimHarness`: causa injetada no ambiente ou num componente, efeitos medidos no barramento.
+
+## 21. Meteorologia em múltiplas escalas
+
+Hoje:
+
+| Escala | Estado |
+|---|---|
+| Global e sinótica | 🟡: ventos e temperaturas em altitude reais **num ponto** (Open-Meteo) ou climatologia; sem campo |
+| Mesoescala | 🔴 |
+| Microescala | ✅: turbulência, rajadas, microburst, CAT |
+| Aerodinâmica local | ✅: faixas, esteira da hélice, efeito solo |
+
+**Proposta (bloco B1): um campo meteorológico 4D**, com a interface atual preservada.
+
+- **Fonte global:**
+  - **NOAA GFS 0,25°** (domínio público; NOMADS ou AWS Open Data; 3 h de passo; T, u, v, w, umidade, nuvens por
+    nível);
+  - ou o **ECMWF Open Data** (IFS 0,25°, CC BY 4.0).
+  - O Open-Meteo continua como alternativa rápida. Atenção: a API gratuita dele é só para uso não comercial. O
+    projeto é GPL e não comercial, mas os dados brutos do GFS não têm essa restrição.
+  - Cache em `data/cache/weather`, com recorte da região do voo.
+  - Modo sem rede: o último campo baixado, congelado, ou um cenário sintético (exigência da lista, §25).
+- **Estrutura:**
+  - `WeatherField`: grade lat/lon/nível de pressão/tempo, interpolação trilinear no espaço e linear no tempo;
+  - `WeatherSnapshot` continua sendo a "fotografia" consumida pela física e pelo render. A coluna vira "a coluna do
+    campo no ponto do avião", recalculada quando o avião anda mais que uma fração da célula, com transição suave
+    (o `WeatherDirector` já faz isso).
+- **Correção de superfície:**
+  - os METARs ajustam a camada limite do campo perto das estações (análise por pesos de distância, como a interpolação
+    atual);
+  - o TAF entra como linha do tempo entre as horas do modelo.
+- **Mesoescala sintética, por cima do campo:**
+  - frentes, a partir de gradientes de θ_e do próprio campo;
+  - brisas, a partir do contraste terra–água do bloco B2;
+  - células convectivas, a partir de CAPE/CIN (bloco B4).
+- **Memória:** uma região de 1 000 × 1 000 km × 30 níveis × 2 tempos × 6 variáveis em `float` ≈ 30 MB. Sem problema.
+
+Critérios de aceite:
+- coluna interpolada contra a sondagem real do mesmo horário (Wyoming) com |ΔT| ≤ 2 K e |Δvento| ≤ 5 m/s abaixo de
+  FL300 (erro típico de análise);
+- voo de 1 000 km sem descontinuidade de T, p ou vento acima do ruído da interpolação (teste de continuidade como
+  `WeatherPhysicsTests.TransitionsAreContinuous`).
+
+## 22. Modelos matemáticos e numéricos
+
+| Item | Estado | Observação |
+|---|---|---|
+| Newton, Euler | ✅ | |
+| Conservação de massa (combustível) | ✅ | |
+| Conservação de energia | 🟡 | sem auditoria. Teste proposto: planeio sem empuxo em ar parado, energia total cai exatamente o trabalho do arrasto (±0,1 %) |
+| Equação de estado, ar úmido, adiabáticas | ✅ | |
+| Navier–Stokes | ➖ | em tempo real não; CFD offline só para gerar tabelas, se faltar dado publicado |
+| Turbulência | ✅ | Dryden com discretização exata |
+| Calor e massa | 🟡 | freios, EGT; combustível e superfície 🔴 |
+| Propulsão, contato, atrito, deformação | ✅ | |
+| Sensores | 🔴 | §15 |
+| Integrador temporal, passo fixo | ✅ | RK4, 240 Hz |
+| Subpassos para sistemas rápidos | 🟡 | forças do trem calculadas uma vez e mantidas nos estágios do RK. Critério: teste de convergência (240 × 480 × 960 Hz) no toque e na frenagem, diferença ≤ 1 % em carga e distância |
+| Taxas por módulo (*rate groups*) | 🔴 | doc 10 §3.1 (L) |
+| Interpolação de campos | ✅ | transições de clima |
+| Resolução variável | ✅ | terreno CDLOD; campo 4D no B1 |
+| Descontinuidades, limites físicos | ✅ | |
+| Reprodutibilidade | 🟡 | determinístico por construção (passo fixo, RNG por contador `CounterRng`); **sem teste** de repetição bit a bit (§26) |
+
+## 23. Arquitetura
+
+A arquitetura proposta na lista coincide com a do projeto (`docs/ARCHITECTURE.md`, doc 09):
+
+| Camada da lista | WingSim |
+|---|---|
+| Cenário e condições iniciais | menus (`Game/Menus`), `WeatherScenario`, folha de carga, `AircraftPlacement` |
+| Motor ambiental | `WingSim.Environment` + `WingSim.World` |
+| Motor físico | `WingSim.FlightDynamics` + `WingSim.Physics` |
+| Sistemas e instrumentação | scripts do pacote + `Sdk/Control` (instrumentos 🔴) |
+| Apresentação | `WingSim.Engine`/`Game` (áudio, tráfego e ATC 🔴) |
+
+Serviços transversais:
+
+| Serviço | Estado | Observação |
+|---|---|---|
+| Tempo de simulação | ✅ | `FixedStepClock` |
+| Unidades e referenciais | ✅ | `Core/Units`, convenções |
+| Cenários | 🟡 | menus ✅; cenários salvos/JSON 🔴 |
+| Dados de aeronaves | ✅ | pacotes |
+| Telemetria | 🟡 | `--trace`; falta gravador CSV de variáveis do barramento |
+| Replay | 🔴 | |
+| Persistência e carregamento de estado (*save/load*) | 🔴 | |
+| Diagnóstico de desempenho | ✅ GPU / 🟡 CPU | *benchmarks* de CPU adiados (doc 09 A4) |
+| Testes automatizados e validação | ✅ | 1 190 testes |
+
+## 24. Validação
+
+| Nível da lista | Estado |
+|---|---|
+| 1. Componentes | ✅ (US-1976, WGS-84, Dryden, pneu, hélice NACA TR-640, motores) |
+| 2. Integração | ✅ (ambiente → desempenho) |
+| 3. Desempenho de voo | ✅ (D6-38A004, FCOM/FCTM, AFM) |
+| 4. Meteorológico | 🟡 (atmosfera padrão, espectros; faltam sondagens reais, térmicas, ondas) |
+| 5. Cenários extremos | 🟡 (estol, OEI, vento cruzado ✅; gelo, windshear com manobra de escape, *upset* 🔴) |
+| Regressão | ✅ (suíte inteira a cada integração) |
+
+O que a lista não traz e muda o nível: o **QTG** (§29.1).
+
+## 25. Dados externos
+
+| Categoria | Em uso | A acrescentar |
+|---|---|---|
+| Atmosfera padrão | US-1976 (= ISA até 32 km) | — |
+| Meteorologia | aviationweather.gov (METAR/TAF), Open-Meteo | NOAA GFS / ECMWF Open Data (§21); REDEMET para METAR do Brasil, se o aviationweather.gov não cobrir alguma estação |
+| Sondagens | — | Universidade de Wyoming / IGRA (NOAA, domínio público) para validação |
+| Relevo | Copernicus GLO-30/90, ETOPO 2022, EGM2008 | — |
+| Aeródromos | OurAirports, OSM | FAA CIFP / AIP do DECEA para procedimentos |
+| Aerodinâmica | Boeing (APD, FCOM, FCTM), NASA, ESDU, JSBSim como comparação | dados de α alto da NASA |
+| Motores | TCDS, FCOM | ICAO Engine Emissions Databank |
+| Gelo e turbulência | MIL-HDBK-1797, ICAO EDR | 14 CFR 25 Ap. C/O, Part 33 Ap. D, NASA LEWICE, Bragg et al. |
+| Pistas | AC 25-32, RCAM/GRF | — |
+| Solo e energia | ESA WorldCover | MODIS albedo/umidade do solo (NASA, livre) para o B2 |
+
+Política de licença: igual à atual (CREDITS.md, nada NC, nada sem permissão de redistribuição; dados baixados em tempo
+de uso ficam em `data/cache`).
+
+## 26. Requisitos não funcionais
+
+| Item | Estado | Observação |
+|---|---|---|
+| Física determinística, independente do render | ✅ | |
+| Sincronização clima, aeronave, sensores | ✅ | snapshot lido nas bordas do passo |
+| Sem saltos de vento, T ou p | ✅ no tempo / 🔴 no espaço | o espaço só existe depois do B1 |
+| Resolução por região | ✅ | |
+| Memória dos campos 3D | — | B1 (~30 MB) |
+| Carregamento progressivo | ✅ | |
+| Precisão numérica | ✅ | `double` no estado, `float` só na borda do render |
+| Logs de forças, momentos, ambiente | 🟡 | `AeroProbe`, `--trace`; falta o gravador |
+| Repetir exatamente um cenário | 🟡 | teste proposto: um voo de 5 min com entradas gravadas reproduz o estado final bit a bit (doc 10 §3.1) |
+| Múltiplas aeronaves | 🟡 | `AircraftEntity` por aeronave, mas os acompanhantes no pátio são estáticos (`--parked`); tráfego simulado 🔴 |
+| Fidelidade por módulo | 🟡 | presets gráficos ✅; física sem níveis (desnecessário enquanto cabe no orçamento) |
+| Custo computacional monitorado | ✅ GPU / 🟡 CPU | |
+| Separação simulação × visual | ✅ | regra de dependências; `ArchitectureTests` |
+
+## 27. Ordem de implementação da lista × onde estamos
+
+| Fase da lista | Estado do WingSim |
+|---|---|
+| 1. Núcleo físico | ✅, validado acima do JSBSim nas partes que construiu |
+| 2. Atmosfera e vento | ✅ na vertical; 🔴 na horizontal (B1) |
+| 3. Meteorologia dinâmica | 🟡: nuvens, precipitação, cisalhamento ✅; térmicas, gelo, efeitos do terreno, ciclo de vida 🔴 |
+| 4. Aeronave completa | 🔴 na maior parte (sistemas, instrumentos, falhas, automação) |
+| 5. Validação profissional | 🟡 contínua; QTG 🔴 |
+
+## 28. Formato das especificações
+
+O formato que a lista propõe na §28 é bom e passa a ser o padrão para cada frente nova:
+- entradas e saídas, com variáveis do barramento e unidades SI;
+- modelo e equações, com referência;
+- referenciais;
+- dependências;
+- resolução e frequência;
+- fontes de dados e licença;
+- limites de validade;
+- critérios quantitativos de aceite;
+- testes;
+- prioridade e custo medido.
+
+Os documentos 08 e 10 já seguem quase isso; falta tornar explícitos os limites de validade e a frequência.
+
+---
+
+## 29. O que falta na lista (acréscimos de um simulador profissional)
+
+### 29.1 Padrão de qualificação: QTG (o "realismo" medido)
+
+Simuladores profissionais são qualificados por normas com **testes objetivos e tolerâncias**:
+- **ICAO Doc 9625**;
+- **FAA 14 CFR Part 60**, Apêndice A (FFS de avião);
+- **EASA CS-FSTD(A)**.
+
+As tolerâncias valem contra dados de ensaio em voo. A tabela de testes do Apêndice A cobre:
+- desempenho: decolagem, subida, cruzeiro, parada, motores;
+- qualidades de voo: estática, dinâmica, curto período, fugoide, Dutch roll, espiral, efeito solo, vento cruzado,
+  windshear;
+- sistema de movimento;
+- visual;
+- som (espectros por terço de oitava);
+- **atraso de transporte**: comando → resposta no visual ≤ 100 ms para FFS nível C/D.
+
+Proposta: um `QtgHarness` nos testes que organiza os testes existentes e os novos pela numeração do Apêndice A. Cada
+teste usa a tolerância da norma contra o dado publicado disponível. O pacote de dados de ensaio da Boeing é
+proprietário; usamos FCOM, AFM, APD e literatura e registramos a fonte de cada valor. Muitos testes já existem
+(decolagem, estol, modos dinâmicos, vento cruzado) e ganham a moldura. O atraso de transporte é novo: entrada
+injetada → primeiro quadro com a mudança, medido no `CaptureController`.
+
+### 29.2 Áudio físico
+
+Inexistente (doc 08 §1). Abrange:
+- motores por N1/N2 com diretividade (o ruído do fan vai para a frente, o do jato para trás) e Doppler;
+- ruído aerodinâmico × q;
+- trem e flaps;
+- chuva e granizo na fuselagem;
+- toque no solo, roletes, emendas da pista;
+- avisos: GPWS, *stall*, configuração, *overspeed clacker*, fogo;
+- rádio.
+
+Aceite pelo próprio QTG (níveis por terço de oitava em condições definidas). Depende do motor de áudio do backend
+(FAudio vem no runtime nativo); entra depois da troca para Vulkan.
+
+### 29.3 Cockpit 3D e displays
+
+PFD, ND, EICAS, MCP, overhead e iluminação do painel (doc 11 §5). A **lógica** dos displays (o que cada instrumento
+mostra, a partir dos sensores do §15) pode ser escrita e testada sem GPU. O **desenho** fica para depois do Vulkan.
+
+### 29.4 Avisos e alertas
+
+- GPWS/EGPWS: modos 1–7 + *terrain awareness*, que usa o DEM que já temos;
+- windshear reativo (o fator F já existe: `FFactorEstimator`) e preditivo (pelo radar, §29.5);
+- TCAS (com tráfego);
+- *overspeed*, configuração de pouso, *master caution*.
+
+Critérios: envelopes publicados (TSO-C151, DO-161A para os modos do GPWS).
+
+### 29.5 Radar meteorológico
+
+Refletividade (dBZ) a partir da precipitação do **mesmo** campo das nuvens. Abrange:
+- relação Z–R de Marshall–Palmer;
+- atenuação por chuva;
+- *tilt*/ganho;
+- eco de solo pelo DEM;
+- modo de turbulência (espalhamento Doppler).
+
+É a forma mais direta de cumprir a regra "visual e físico com a mesma origem": o piloto desvia de um Cb pelo radar e
+encontra a turbulência onde o radar mostrou.
+
+### 29.6 Radioaltímetro, sondas e antenas
+
+Leitura pelo terreno real sob a antena, com feixe (não um ponto). Dados prontos.
+
+### 29.7 Percepção vestibular e *motion cueing*
+
+Mesmo sem plataforma, o movimento da cabeça e da câmera sai da força específica no posto do piloto
+(`motion.pilot.*` já existe): vibração da pista, *buffet*, flexão da fuselagem. Com plataforma, filtros de *washout*
+clássicos.
+
+Liga-se ao item pendente "câmera do cockpit tremendo na pista": o tremor deve ser o espectro físico, não ruído
+inventado.
+
+### 29.8 Entrada e *force feel*
+
+- Manetes por motor (P0 do doc 10).
+- Pedais com freio de pé.
+- *Force feedback* com o gradiente do *feel* (o `FlightControls.cs` já calcula a força na coluna).
+- *Head tracking* e VR mais tarde.
+
+### 29.9 Visual de fenômenos físicos já simulados
+
+Esteira de vórtices visível na umidade, *vapor* sobre os flaps (condensação por queda de pressão), distorção do ar
+quente da exaustão. Render, depois do Vulkan.
+
+### 29.10 FMS e navdata
+
+FMC com base ARINC 424 (§15.2), rota, desempenho (VNAV, índice de custo), EFB de desempenho de pouso.
+
+### 29.11 Estação do instrutor (IOS)
+
+Num simulador profissional, o instrutor controla:
+- congelar posição, altitude ou combustível;
+- reposicionar (o menu de pausa já faz parte disso);
+- falhas;
+- clima em voo;
+- cenários;
+- *debrief* com gráficos.
+
+No WingSim isso vira um menu, não opções de linha de comando (memória "build the spec").
+
+### 29.12 Operações de solo e degelo
+
+- *Pushback* (forças externas, doc 10 §3.13);
+- APU e GPU;
+- portas;
+- calços;
+- *cold & dark*;
+- *jet blast* sobre objetos e veículos;
+- **degelo com tempos de *holdover*** (§6).
+
+### 29.13 Gravador de voo, *replay* e *debrief*
+
+Gravação das variáveis do barramento a taxa fixa, usando a lista de parâmetros do FDR (14 CFR 121, Apêndice M) como
+especificação mínima. *Replay* determinístico pela própria simulação (entradas gravadas), não por interpolação de
+poses.
+
+### 29.14 Ambiente de navegação degradado
+
+- Interferência e *spoofing* de GNSS: tema atual na aviação (Oriente Médio, Báltico; EASA SIB 2022-02R3).
+- Propagação de VOR/DME/ILS com sombra do relevo e *multipath*.
+- Clima espacial degradando a precisão do GNSS.
+
+### 29.15 Estrutura além da asa
+
+- Flexão da fuselagem (vibração no cockpit em turbulência).
+- Cargas de rajada (25.341) monitoradas.
+- *Flutter* ➖.
+- Cargas no trem já existem.
+
+### 29.16 Tráfego e multiaeronave
+
+- Aeronaves IA com o mesmo FDM simplificado ou por trajetória.
+- Esteira de turbulência real entre elas (RECAT).
+- Separação.
+- Base para TCAS e ATC.
+- *Multiplayer* mais tarde (L).
+
+### 29.17 Choques com o ambiente
+
+Colisão com pássaros (densidade por altitude e estação; ingestão no motor), FOD, granizo e raio com dano. Fazem parte
+da injeção de panes.
+
+### 29.18 Pouso na água
+
+Hidrodinâmica de *ditching*: casco e flutuadores, para hidroaviões. L.
+
+---
+
+## 30. Plano: frentes, ordem e paralelismo
+
+### 30.1 Restrições
+
+- **Máquina:** um agente pesado por vez. O PC travou de novo em 2026-10-14 com a frente Vulkan rodando. Builds e
+  testes sob `flock` com `-m:2`; nunca build e captura de GPU juntos.
+- **Vulkan:** a migração mexe só em `Engine`, `Game` e `Shaders`. Nenhuma frente abaixo do `Engine` conflita com ela.
+  As frentes visuais (cockpit, áudio, radar desenhado, gelo visual, vegetação) esperam a troca.
+- **Escolhas anteriores do dono** para a física: manetes por motor + falhas, blocos de controle + hidráulico, piloto
+  automático/autothrottle, *air data* + casos da NASA. Essa ordem é mantida.
+
+### 30.2 Frentes
+
+**Bloco A: aeronave completa (o último elo).** Em ordem:
+
+| # | Frente | Conteúdo | Aceite principal |
+|---|---|---|---|
+| A0 | Correção do núcleo | casos NASA TM-2015-218675 1–3; teste de energia; convergência do passo; repetição bit a bit | tabelas publicadas; ±0,1 %; ≤ 1 % |
+| A1 | Entrada e panes | manetes, reversores e alavancas por motor; `FailureMode` nos componentes; menu IOS de panes; cenários JSON | doc 10 §2.1, §3.1 |
+| A2 | Sistemas 737 | hidráulico A/B/standby (taxas dos atuadores pela pressão), elétrico (barras, IDGs, APU, bateria), pneumático/sangria (carga no motor), anti-gelo, pressurização | FCOM: taxas com um sistema, autonomia da bateria, programação de cabine, incrementos de N1/EGT |
+| A3 | Trims do 737 MAX | STS, Mach trim, MCAS pós-2020, 2 sensores de AoA, trim manual sob carga | FCOM / resumo FAA da recertificação |
+| A4 | Sensores e instrumentos (lógica) | pitot-estático com erros, ADIRU, radioaltímetro, magnetômetro, ajuste do altímetro | erros de posição do AFM; pitot bloqueado = altímetro |
+| A5 | Automação | AP/FD/A/T (MCP), depois FMS com navdata (CIFP) | ±20 ft / ±1° / ±2 kt; capturas |
+| A6 | Avisos | GPWS/EGPWS com o DEM, windshear reativo, configuração, *overspeed* | TSO-C151 / DO-161A |
+| A7 | Gravador, *replay*, *debrief* | gravação do barramento, *replay* determinístico | 5 min reproduzidos bit a bit |
+
+**Bloco B: atmosfera 4D e efeitos locais.**
+
+| # | Frente | Conteúdo | Aceite |
+|---|---|---|---|
+| B1 | Campo 4D | GFS/ECMWF, `WeatherField`, METAR como correção, TAF como linha do tempo, modo sem rede | sondagem real ±2 K / ±5 m/s; continuidade |
+| B2 | Superfície e camada limite | balanço de energia por classe do WorldCover, CLP diurna, `z₀` do mapa, térmicas (Allen), nevoeiro de radiação, brisas | w*, z_i, base do Cu = LCL ao longo do dia |
+| B3 | Relevo | ondas de montanha (Smith 1980), rotor, *ridge lift*, esteira de prédios perto da pista | caso publicado de onda (p. ex. T-REX, Sierra Nevada 2006) em comprimento de onda e w |
+| B4 | Convecção organizada | CAPE/CIN, células com ciclo de vida, updraft/downdraft, microburst e frente de rajada ligados ao Cb, granizo, raios; a mesma célula para o render e para o radar | estrutura e velocidades na faixa de observações (NEXRAD/TDWR, literatura) |
+| B5 | Vento no avião | amostragem por faixa (`IWindField.SampleBatch`), esteira de outras aeronaves | atraso Δx/V asa→cauda; resposta a 2 pontos |
+
+**Bloco C: gelo** (§6), depois de A2 (anti-gelo) e B1 (LWC, temperatura).
+
+**Bloco D: validação (QTG)**, contínua. Cada frente entrega os testes na numeração do Part 60 Apêndice A.
+
+**Bloco E: apresentação, depois da troca para Vulkan:**
+- cockpit 3D e displays (desenho da lógica do A4/A5);
+- áudio;
+- radar desenhado;
+- gelo e para-brisa;
+- vegetação (doc 11);
+- glória e arco-íris;
+- luzes de obstáculo.
+
+### 30.3 O que corre agora, em paralelo com o Vulkan
+
+Sem compilar nada, portanto sem carga na máquina:
+1. **Especificações** no formato da §28 para A0–A3 e B1: variáveis do barramento, equações, dados, aceite. O código
+   começa com elas prontas.
+2. **Levantamento de dados e licenças**: CIFP, GFS, valores do FCOM para A2/A3, tabelas dos Apêndices C/O, casos de
+   validação (sondagens, T-REX).
+
+A implementação começa, uma frente por vez, quando a troca para Vulkan terminar:
+- ordem: A0 → A1 → A2 → A3 → A4 → A5, com B1 intercalado depois de A2;
+- B2–B5 e C em seguida;
+- E depois da troca, conforme a lógica de A4/A5 fica pronta.
+
+Se o dono quiser começar a implementação antes do fim do Vulkan, o mínimo seguro é uma frente de física com os builds
+no mesmo lock (eles se revezam com os do Vulkan) e nada de captura de GPU. O risco é a máquina travar mais.
