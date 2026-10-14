@@ -51,9 +51,9 @@ public sealed partial class WingSimGame
                 {
                     if (!_glitchClock.IsRunning)
                         _glitchClock.Start();
-                    if (_glitchClock.Elapsed.TotalSeconds < 120)
+                    if (_glitchClock.Elapsed.TotalSeconds < 600)
                         return;
-                    Console.WriteLine("Glitch check: the scene did not settle within 120 s; recording anyway.");
+                    Console.WriteLine("Glitch check: the scene did not settle within 600 s; recording anyway.");
                 }
                 _glitchStage = 1;
                 _glitchClock.Restart();

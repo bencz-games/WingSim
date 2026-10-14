@@ -21,6 +21,7 @@ against the reference captures of the former DesktopGL build (`tools/parity`, `d
 | `SkyLighting`, `SkyRenderer`, `CelestialRenderer`, `SkyglowModel` | Sky radiance tables and drawing, stars and Moon, city skyglow. `SkyLighting.GeoidUndulation` (set by the game) makes `RenderContext.CameraAltitude` a height above MSL, the datum of the weather. |
 | `GpuProfiler`, `GpuSection`, `GpuTimestamps` | GPU time per frame section (`--gpu-timing`, benchmarks; timestamps in MonoGame's frame command buffer through the runtime fork `native/mgruntime`, unavailable on the official runtime), read back four frames late. |
 | `TemporalStability`, `GhostTrailCheck`, `HazeVeilCheck`, `NightColourCheck` | Capture-time image checks used by `--check-*` options. |
+| `AsyncFrameCapture`, `FrameGlitchCheck` | `--check-glitches`: presented frames read back without synchronising (the runtime fork's `MGG_FrameCapture_*`) and judged for black frames and regions that jump and come back. |
 
 **Subsystems**
 

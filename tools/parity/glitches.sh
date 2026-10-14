@@ -29,7 +29,7 @@ for scene in "${ORDER[@]}"; do
   if [ -z "$args" ]; then echo "unknown scene $scene" >&2; failed=$((failed + 1)); continue; fi
   rm -rf "${out:?}/$scene"; mkdir -p "$out/$scene"
   # shellcheck disable=SC2086
-  (cd "$bin" && timeout 900 flock /tmp/claude-1000/wingsim-build.lock flock /tmp/claude-1000/wingsim-gpu.lock \
+  (cd "$bin" && timeout 1500 flock /tmp/claude-1000/wingsim-build.lock flock /tmp/claude-1000/wingsim-gpu.lock \
     ./WingSim $args --glitch-dump "$out/$scene") > "$out/$scene.log" 2>&1
   status=$?
   echo "$scene: exit $status"

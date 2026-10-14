@@ -41,6 +41,22 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
   reference set holds the transient −6.3 of its 8-frame capture. Compare that scene in the steady state instead:
   `pair.sh OUT ncl -- <night-colour args> --frames 400` (both builds settle at EV100 0.24–0.33).
 
+## `glitches.sh`
+
+- `tools/parity/glitches.sh BIN OUTDIR [scene…]` runs `--check-glitches` on three scenes:
+  - the setup-screen preview zoomed in on the A320 (60 → 12 m);
+  - the same on the 737;
+  - the A320 flight deck in flight.
+- Each scene records 300–600 presented frames without synchronising (the runtime's asynchronous capture). The frames
+  in flight overlap as in normal play.
+- It fails on black or undrawn frames, and on regions (16 × 9 blocks) that jump by more than 8 levels and come back
+  within four frames.
+- The exit status is the number of failed scenes; frames are dumped as PPM under `OUTDIR/<scene>/`.
+- Why: every check above reads frames with `GetData`, which waits for each frame. The races of research 12
+  ("Corridas entre quadros em voo") showed only in normal play: the owner's video and the zoom runs.
+- Closer than about 10 m the fuselage lettering crosses a block in fewer than four frames and counts as an excursion.
+  The scenes stop at 12 m for that reason.
+
 ## Ad-hoc tools
 
 - `pair.sh OUTDIR NAME [validate] -- ARGS…`: one scene with any command line on the reference binaries and on the
