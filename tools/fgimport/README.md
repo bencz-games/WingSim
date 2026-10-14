@@ -27,7 +27,7 @@ write onto a property the map computes from WingSim, a bus-name collision).
 | `JsbsimImporter` | `JsbsimImporter.cs` | JSBSim XML → blocks, as `FGFCS::Load` and the component constructors read it (including what JSBSim silently ignores). |
 | `FgRuleImporter` | `FgRuleImporter.cs` | FlightGear rules → blocks, routed as FlightGear's `configure` chain routes each element. |
 | `PropertyListReader` | `PropertyList.cs` | FlightGear PropertyList reading (`include`, `n`, `type`) for initial values and the rule list. |
-| `PropertyMapDocument` | `PropertyMap.cs` | `import/fg-property-map.json`: inputs, outputs, constants, physics subtrees. |
+| `PropertyMapDocument` | `PropertyMap.cs` | `import/fg-property-map.json`: inputs, outputs (one FlightGear property may feed several WingSim variables, e.g. one flap actuator → `surfaces.flap.L.deg` and `.R.deg`; the model's surface and gear animations read these exports), constants, physics subtrees. |
 | `ImportReport` | `ImportReport.cs` | `IMPORT.md`. |
 | `WriterScan` | `AircraftImporter.cs` | Who wrote a pending input in FlightGear (Nasal `setprop`/node handles, cockpit XML, C++ instruments, core). |
 
@@ -36,3 +36,6 @@ Validation against JSBSim: `tools/validation/jsbsim/systems/run_jsbsim.py` (PyPI
 ## Dependencies
 
 `WingSim.Systems`. A tool, not part of the simulator; the tests reference it.
+
+The FlightGear **3D model** (AC3D, model XML, cockpit) has its own converter: `tools/blender/fgconvert`
+(`tools/blender/README.md`), which reads the same property names through the package's bus.

@@ -28,6 +28,8 @@ public sealed class A320GraphTests(ITestOutputHelper output)
         var bus = new VariableBus();
         foreach (var input in graph.Interface.Inputs)
             bus.Register(input.WingSim, "", 0, "test: A320 flight model");
+        foreach (var export in graph.Interface.Exports)
+            bus.Register(export.WingSim, "", 0, "test: A320 package (exported surface and gear positions)");
         graph.Register(bus);
         graph.Bind();
         bus.Freeze();

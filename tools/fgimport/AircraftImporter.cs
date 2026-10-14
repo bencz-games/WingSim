@@ -185,7 +185,8 @@ public static class AircraftImporter
     {
         var ctx = result.Context;
         var mapInputs = map.Inputs.ToDictionary(e => PropertyMapDocument.Canonical(e.Fg), StringComparer.Ordinal);
-        var mapOutputs = map.Outputs.ToDictionary(e => PropertyMapDocument.Canonical(e.Fg), StringComparer.Ordinal);
+        // One property may feed several WingSim variables (the A320's single flap position drives both wings' flaps).
+        var mapOutputs = map.Outputs.ToLookup(e => PropertyMapDocument.Canonical(e.Fg), StringComparer.Ordinal);
         var constants = map.Constants.ToDictionary(c => PropertyMapDocument.Canonical(c.Fg), StringComparer.Ordinal);
         var physics = map.PhysicsPrefixes.Select(p => FgPropertyPath.Parse(p, false).Canonical).ToList();
 
@@ -241,9 +242,12 @@ public static class AircraftImporter
                     iface.Inputs.Add(new InterfaceBinding { Var = use.BusName, WingSim = input.WingSim, Scale = input.Scale, Offset = input.Offset, Unit = FgPropertyPath.UnitOf(use.BusName), Source = Display(use.Path) });
                 continue;
             }
-            if (mapOutputs.TryGetValue(canonical, out var output) && written)
-                iface.Exports.Add(new InterfaceBinding { Var = use.BusName, WingSim = output.WingSim, Scale = output.Scale, Offset = output.Offset, Unit = FgPropertyPath.UnitOf(use.BusName), Source = Display(use.Path) });
-            if (written && physics.Any(p => canonical.StartsWith(p, StringComparison.Ordinal)) && !mapOutputs.ContainsKey(canonical))
+            if (written)
+            {
+                foreach (var output in mapOutputs[canonical])
+                    iface.Exports.Add(new InterfaceBinding { Var = use.BusName, WingSim = output.WingSim, Scale = output.Scale, Offset = output.Offset, Unit = FgPropertyPath.UnitOf(use.BusName), Source = Display(use.Path) });
+            }
+            if (written && physics.Any(p => canonical.StartsWith(p, StringComparison.Ordinal)) && !mapOutputs.Contains(canonical))
                 result.PhysicsWrites.Add(use);
             if (written || !read)
                 continue;

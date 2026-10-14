@@ -43,7 +43,35 @@
     { "fg": "/controls/gear/brake-right", "wingSim": "controls.brakes.right" },
     { "fg": "/controls/gear/brake-parking", "wingSim": "controls.parking_brake" }
   ],
-  "outputs": [],
+  // Surface and gear positions the FCS and gear systems compute, published under WingSim's names (research 14 E1 §4:
+  // the 3D model and, with the aero workstream, the aerodynamics read these). Signs follow WingSim (trailing edge down,
+  // rudder trailing edge right, spoilers up, leading-edge slats down positive); the converter checked each against the
+  // FlightGear model's own animation of the surface (tools/blender/a320, CONVERT.md "Signs").
+  "outputs": [
+    { "fg": "/systems/fcs/aileron-l/final-deg", "wingSim": "surfaces.aileron.L.deg" },
+    { "fg": "/systems/fcs/aileron-r/final-deg", "wingSim": "surfaces.aileron.R.deg" },
+    { "fg": "/systems/fcs/elevator-l/final-deg", "wingSim": "surfaces.elevator.L.deg" },
+    { "fg": "/systems/fcs/elevator-r/final-deg", "wingSim": "surfaces.elevator.R.deg" },
+    { "fg": "/systems/fcs/rudder/final-deg", "wingSim": "surfaces.rudder.deg" },
+    { "fg": "/systems/fcs/stabilizer/final-deg", "wingSim": "surfaces.stabilizer.deg", "note": "trailing edge down positive (nose-down trim)" },
+    { "fg": "/systems/fcs/spoiler-l1/final-deg", "wingSim": "surfaces.spoiler.L1.deg" },
+    { "fg": "/systems/fcs/spoiler-l2/final-deg", "wingSim": "surfaces.spoiler.L2.deg" },
+    { "fg": "/systems/fcs/spoiler-l3/final-deg", "wingSim": "surfaces.spoiler.L3.deg" },
+    { "fg": "/systems/fcs/spoiler-l4/final-deg", "wingSim": "surfaces.spoiler.L4.deg" },
+    { "fg": "/systems/fcs/spoiler-l5/final-deg", "wingSim": "surfaces.spoiler.L5.deg" },
+    { "fg": "/systems/fcs/spoiler-r1/final-deg", "wingSim": "surfaces.spoiler.R1.deg" },
+    { "fg": "/systems/fcs/spoiler-r2/final-deg", "wingSim": "surfaces.spoiler.R2.deg" },
+    { "fg": "/systems/fcs/spoiler-r3/final-deg", "wingSim": "surfaces.spoiler.R3.deg" },
+    { "fg": "/systems/fcs/spoiler-r4/final-deg", "wingSim": "surfaces.spoiler.R4.deg" },
+    { "fg": "/systems/fcs/spoiler-r5/final-deg", "wingSim": "surfaces.spoiler.R5.deg" },
+    { "fg": "/fdm/jsbsim/fcs/flap-pos-deg", "wingSim": "surfaces.flap.L.deg", "note": "one flap position drives both wings" },
+    { "fg": "/fdm/jsbsim/fcs/flap-pos-deg", "wingSim": "surfaces.flap.R.deg" },
+    { "fg": "/fdm/jsbsim/fcs/slat-pos-deg", "wingSim": "surfaces.slat.L.deg" },
+    { "fg": "/fdm/jsbsim/fcs/slat-pos-deg", "wingSim": "surfaces.slat.R.deg" },
+    { "fg": "/fdm/jsbsim/gear/unit[0]/pos-norm", "wingSim": "gear.nose.position", "note": "1 down and locked, 0 up; the gear strut's positionVar" },
+    { "fg": "/fdm/jsbsim/gear/unit[1]/pos-norm", "wingSim": "gear.main.L.position" },
+    { "fg": "/fdm/jsbsim/gear/unit[2]/pos-norm", "wingSim": "gear.main.R.position" }
+  ],
   "constants": [],
   "physicsPrefixes": [
     "/fdm/jsbsim/aero", "/fdm/jsbsim/propulsion", "/fdm/jsbsim/inertia", "/fdm/jsbsim/velocities", "/fdm/jsbsim/attitude",
