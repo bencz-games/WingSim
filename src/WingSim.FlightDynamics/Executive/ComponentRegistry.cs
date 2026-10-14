@@ -24,6 +24,14 @@ public sealed class ComponentRegistry
         r.Register("gear.strut", e => new GroundReactions.LandingGearComponent(Read(e, ctx.LandingGearDefinition)));
         r.Register("contact.points", e => new GroundReactions.ContactPointsComponent(Read(e, ctx.ContactPointsDefinition)));
         r.Register("structure.beam", e => new Structures.StructureBeamComponent(Read(e, ctx.StructureBeamDefinition)));
+        r.Register("sensor.pitot_static", e => new Sensors.PitotStaticComponent(Read(e, ctx.PitotStaticDefinition)));
+        r.Register("sensor.aoa_vane", e => new Sensors.AoaVaneComponent(Read(e, ctx.AoaVaneDefinition)));
+        r.Register("sensor.tat_probe", e => new Sensors.TatProbeComponent(Read(e, ctx.TatProbeDefinition)));
+        r.Register("sensor.inertial_unit", e => new Sensors.InertialUnitComponent(Read(e, ctx.InertialUnitDefinition)));
+        r.Register("sensor.radio_altimeter", e => new Sensors.RadioAltimeterComponent(Read(e, ctx.RadioAltimeterDefinition)));
+        r.Register("sensor.standby_compass", e => new Sensors.StandbyCompassComponent(Read(e, ctx.StandbyCompassDefinition)));
+        r.Register("sensor.magnetometer", e => new Sensors.MagnetometerComponent(Read(e, ctx.MagnetometerDefinition)));
+        r.Register("sensor.nav_receiver", e => new Sensors.NavReceiverComponent(Read(e, ctx.NavReceiverDefinition)));
         return r;
     }
 

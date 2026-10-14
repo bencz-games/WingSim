@@ -94,4 +94,12 @@ public sealed class TankDefinition
 [JsonSerializable(typeof(GroundReactions.LandingGearDefinition))]
 [JsonSerializable(typeof(GroundReactions.ContactPointsDefinition))]
 [JsonSerializable(typeof(Structures.StructureBeamDefinition))]
+[JsonSerializable(typeof(Sensors.PitotStaticDefinition))]
+[JsonSerializable(typeof(Sensors.AoaVaneDefinition))]
+[JsonSerializable(typeof(Sensors.TatProbeDefinition))]
+[JsonSerializable(typeof(Sensors.InertialUnitDefinition))]
+[JsonSerializable(typeof(Sensors.RadioAltimeterDefinition))]
+[JsonSerializable(typeof(Sensors.StandbyCompassDefinition))]
+[JsonSerializable(typeof(Sensors.MagnetometerDefinition))]
+[JsonSerializable(typeof(Sensors.NavReceiverDefinition))]
 internal sealed partial class FlightModelJsonContext : JsonSerializerContext;
