@@ -452,8 +452,9 @@ public sealed class BeamSide
         int bays = _def.Fuel.Count;
         for (int b = 0; b < bays; b++)
         {
+            double share = _def.Fuel[b].WingFuelShare ?? 1.0 / bays;
             for (int e = 0; e < _elements; e++)
-                perLength[e] += wingFuel / bays * _bayFraction[b * _elements + e] / _model.ElementLength(e);
+                perLength[e] += wingFuel * share * _bayFraction[b * _elements + e] / _model.ElementLength(e);
         }
     }
 

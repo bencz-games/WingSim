@@ -8,8 +8,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-files=(premake5.lua vulkan/MGG_Vulkan.cpp)
-mkdir -p "$tmp/a/native/monogame/vulkan" "$tmp/b/native/monogame/vulkan"
+files=(premake5.lua vulkan/MGG_Vulkan.cpp sdl/MGP_sdl.cpp)
+mkdir -p "$tmp/a/native/monogame/vulkan" "$tmp/b/native/monogame/vulkan" "$tmp/a/native/monogame/sdl" "$tmp/b/native/monogame/sdl"
 for f in "${files[@]}"; do
   git -C "$root" show "HEAD:native/mgruntime/src/$f" > "$tmp/a/native/monogame/$f"
   cp "$here/src/$f" "$tmp/b/native/monogame/$f"

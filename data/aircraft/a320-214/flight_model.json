@@ -35,22 +35,52 @@
       { "name": "cargo_aft", "mass": 1000, "position": [-23.5, 0, 1.3] },
       { "name": "cargo_bulk", "mass": 0,   "position": [-26.4, 0, 1.2] }
     ],
-    // Usable fuel, CFM engines [AC §2-1-1]: wings 15 959 L (7 979.5 L each: inner + outer cell), centre 8 250 L, at
-    // 0.785 kg/L → 6 264 kg per wing, 6 476 kg centre. Unusable [est] 20 kg per tank. Each wing is one tank here (the
-    // outer cell's transfer into the inner tank at 750 kg is A3's fuel system; the beam's fuel distribution below keeps
-    // the outer cell's fuel outboard). Feed simplified until the A320 fuel system (systems/a320-fuel.json) drives the
-    // pumps: the centre tank pumps out-pressure the wing pumps (FCOM DSC-28: centre first), each wing feeds its engine.
-    // Tank centroids [est]: wing box between the spars (15–60 % chord) at y ≈ 5.5 m; centre box in the wing centre
-    // section.
-    "crossfeedVar": "controls.fuel.crossfeed",
+    // Usable fuel, CFM engines [AC §2-1-1]: wings 15 959 L (7 979.5 L each), centre 8 250 L, at 0.785 kg/L → 6 264 kg
+    // per wing, 6 476 kg centre. Each wing is an inner tank and an outer cell [FCOM DSC-28-10]: the outer cell holds 880 L
+    // = 691 kg [FCOM DSC-28-10], the inner tank the rest of the wing (5 573 kg). Unusable [est]: 20 kg centre, 15 kg
+    // inner, 5 kg outer (the outer cell drains by gravity into the inner tank).
+    // Fuel system (scripts/FuelSystem.cs, the C# rewrite of FlightGear's fuel.nas + a320-fuel.xml logic, FCOM DSC-28-20):
+    // the outer cells feed no engine, they transfer into the inner tanks when an inner tank reaches 750 kg; the centre
+    // tank pumps out-pressure the wing pumps (centre fuel is used first while they run, in AUTO only with the slats
+    // retracted); two pumps per inner tank feed their engine, with gravity (suction) feed when both are off; the
+    // crossfeed valve joins the two sides. The script drives the pump and valve variables below.
+    // Tank centroids [est]: wing box between the spars (15–60 % chord). Outer cell between y ≈ 10.6 and 13.4 m (the
+    // beam's outer bay below) → (−19.0, ±11.9, 0.23); the inner tank keeps the earlier full-wing centroid (−16.3, ±5.5,
+    // 0.85) for full wings → (−15.96, ±4.70, 0.93). Centre box in the wing centre section.
+    "crossfeedVar": "fuel.valve.crossfeed",
     "tanks": [
-      { "name": "center", "capacity": 6496, "initial": 20, "unusable": 20, "position": [-14.6, 0, 1.6], "priority": 0,
-        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.ctr1"] },
-                   { "engine": 2, "pumps": ["controls.fuel.pump.ctr2"] } ] },
-      { "name": "left", "capacity": 6284, "initial": 4500, "unusable": 20, "position": [-16.3, -5.5, 0.85], "priority": 1,
-        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.l1", "controls.fuel.pump.l2"], "suction": true } ] },
-      { "name": "right", "capacity": 6284, "initial": 4500, "unusable": 20, "position": [-16.3, 5.5, 0.85], "priority": 1,
-        "feeds": [ { "engine": 2, "pumps": ["controls.fuel.pump.r1", "controls.fuel.pump.r2"], "suction": true } ] }
+      { "name": "left_outer", "label": "Left outer cell", "capacity": 696, "initial": 696, "unusable": 5, "position": [-19.0, -11.9, 0.23], "priority": 2 },
+      { "name": "left_inner", "label": "Left inner", "capacity": 5588, "initial": 3804, "unusable": 15, "position": [-15.96, -4.70, 0.93], "priority": 1,
+        "feeds": [ { "engine": 1, "pumps": ["fuel.pump.l1.running", "fuel.pump.l2.running"], "suction": true } ] },
+      { "name": "center", "label": "Center", "capacity": 6496, "initial": 20, "unusable": 20, "position": [-14.6, 0, 1.6], "priority": 0,
+        "feeds": [ { "engine": 1, "pumps": ["fuel.pump.ctr1.running"] },
+                   { "engine": 2, "pumps": ["fuel.pump.ctr2.running"] } ] },
+      { "name": "right_inner", "label": "Right inner", "capacity": 5588, "initial": 3804, "unusable": 15, "position": [-15.96, 4.70, 0.93], "priority": 1,
+        "feeds": [ { "engine": 2, "pumps": ["fuel.pump.r1.running", "fuel.pump.r2.running"], "suction": true } ] },
+      { "name": "right_outer", "label": "Right outer cell", "capacity": 696, "initial": 696, "unusable": 5, "position": [-19.0, 11.9, 0.23], "priority": 2 }
+    ],
+    // Load sheet:
+    // - Fill order [FCOM DSC-28-10, refuelling]: the outer cells first, which overflow into the inner tanks; the centre
+    //   tank last.
+    // - Imbalance [FCOM LIM-28 "fuel imbalance", as reproduced in public A320 training material; check against the
+    //   operator's FCOM]: inner tanks, by the fuel in the heavier inner tank: take-off 500 kg when full, 1 050 kg at
+    //   3 000 kg, 1 450 kg at 1 450 kg; flight and landing 1 500 kg when full, 1 600 kg at 4 300 kg, 2 250 kg at
+    //   2 250 kg (linear between). Outer cells: 690 kg.
+    // - Weight limits [AC §2-1-1, WV015]: maximum ramp 78 400 kg, MTOW 78 000 kg, MLW 64 500 kg, MZFW 61 000 kg.
+    // - CG envelope [est]: the A320 weight and balance manual is not public. Shape of the take-off/landing envelope in
+    //   public A320 training material: forward 15 % MAC up to 53 t moving to 17 % at 63 t and 25 % at the maximum ramp
+    //   mass; aft 40 % MAC up to 56 t moving to 36.5 % at the maximum ramp mass. Replace with the WBM figure (backlog 08).
+    "limits": { "maxTaxi": 78400, "maxTakeoff": 78000, "maxLanding": 64500, "maxZeroFuel": 61000 },
+    "cgEnvelope": {
+      "forward": [[37000, 15], [53000, 15], [63000, 17], [78400, 25]],
+      "aft":     [[37000, 40], [56000, 40], [78400, 36.5]]
+    },
+    "fillOrder": [["left_outer", "right_outer"], ["left_inner", "right_inner"], ["center"]],
+    "imbalance": [
+      { "name": "inner", "left": ["left_inner"], "right": ["right_inner"],
+        "limit": [[2250, 2250], [4300, 1600], [5588, 1500]],
+        "takeoffLimit": [[1450, 1450], [3000, 1050], [5588, 500]] },
+      { "name": "outer", "left": ["left_outer"], "right": ["right_outer"], "limit": [[0, 690]] }
     ]
   },
 
@@ -352,8 +382,14 @@
         // Wing-tip fence ≈ 30 kg [est].
         { "name": "fence", "mass": 30, "position": [-21.3, 16.95, -0.6] }
       ],
-      // Wing tank fuel per metre of the elastic axis ∝ chord² out to the outer cell's outer rib (y ≈ 13.4) [est].
-      "fuel": [ { "left": "left", "right": "right", "distribution": [1151, 870, 632, 490, 416, 345, 277, 220, 0] } ],
+      // Wing tank fuel per metre of the elastic axis ∝ chord² out to the outer cell's outer rib (y ≈ 13.4) [est]
+      // (1151, 870, 632, 490, 416, 345, 277, 220, 0 over the 9 elements); the outer cell is the outboard 691 kg of it
+      // (element 8 and 96 % of element 7), the inner tank the rest. Shares of a limit case's wing fuel: 3 915 / 4 401
+      // and 486 / 4 401 of those weights, the tanks' capacity ratio.
+      "fuel": [
+        { "left": "left_inner", "right": "right_inner", "distribution": [1151, 870, 632, 490, 416, 345, 11, 0, 0], "wingFuelShare": 0.8896 },
+        { "left": "left_outer", "right": "right_outer", "distribution": [0, 0, 0, 0, 0, 0, 266, 220, 0], "wingFuelShare": 0.1104 }
+      ],
       "modes": 6,
       "structuralDamping": 0.02,
       "aeroDampingLiftSlope": 2.0,

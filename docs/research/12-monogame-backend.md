@@ -1230,3 +1230,72 @@ Por isso as cenas de regressão param em 12 m.
 - zoom no A320;
 - zoom no 737;
 - cabine do A320 em voo.
+
+### Vídeo do dono: cabine do A320 sobre São Paulo (2026-10-14)
+
+**Cena e medida.**
+- O vídeo tem 21 s, com SMAA e VSync, e mostra a subida da cabine do A320 saindo de SBGR.
+- A cena reproduzida tem `--position -23.47,-46.56,3300,75 --camera cockpit --head 0,-26,0.8`, 250 KCAS e preset High,
+  em 1920×1002.
+- **Métrica de piscar:** pixels que mudam mais de 16 níveis de luma e voltam no quadro seguinte, em ppm de
+  pixel-quadros, em 60 quadros.
+
+| Região (SMAA) | Antes | Depois | TAA |
+|---|---|---|---|
+| Cidade pelo para-brisa | 5505 | **3108** | 10 |
+| Painel sob os displays | 1545 | **195** | 0–1 |
+| Console lateral esquerdo | 230 | **124** | 1 |
+| Quadro inteiro | 1756 | **1012** | 3 |
+
+**Causas.**
+1. **Acne de sombra no painel:** a cascata de foco não tinha normal offset suficiente.
+   - O painel do A320 do FG tem camadas coplanares (rótulos, molduras) milímetros à frente da superfície.
+   - O mapa segue o avião sem snap, então o hachurado da acne deslizava a cada mudança de atitude.
+   - Sem TAA, isso piscava; com TAA, era borrado.
+   - **Correção:** offset de 3 texels.
+   - **Descartado com medida:** PCF bilinear e um viés de inclinação maior não mudaram nada. Sem sombras, 96 ppm.
+2. **Dither da troca de nível da cidade, novo a cada quadro.** Ele foi feito para o TAA calcular a média.
+   - **Correção:** sem TAA, cada prédio troca de nível inteiro, numa profundidade própria dentro da faixa (semente do
+     prédio, limiares complementares), uma vez só.
+   - `RenderContext.TemporalAntiAliasing` informa os passes.
+3. **O resto da cidade é aliasing geométrico:** casas sub-pixel em movimento. Só um filtro temporal resolve isso
+   (TAA: 10 ppm).
+
+**TAA ou SMAA.**
+- Com o TAA, o quadro custa o mesmo (21,3 ms contra 21,5 ms com SMAA nesta vista) e quase nada pisca.
+- O TAA continua o padrão. O texto do item "Anti-aliasing" nos Settings agora recomenda o TAA e diz o que o SMAA/FXAA
+  não resolvem.
+- Os presets não mudam o AA, para não desfazer a escolha do usuário.
+
+**Desempenho na vista da cabine sobre a cidade** (TAA, escala 1, 1920×1002, `--gpu-timing`, 60 quadros):
+
+| Seção | ms | Observação |
+|---|---|---|
+| Quadro | 24,0 → **22,6** | |
+| Avião (opacos) | 8,63 → **7,11** | descarte antecipado pelo pré-passe |
+| AO + pré-passes (terreno 1,27, cidade 1,47) | 4,16 | |
+| Terreno | 2,70 | |
+| Cidade | 1,64 | |
+| Sombras | 1,47 | |
+| TAA + pós | 2,0 | |
+| Céu | 0,67 | |
+
+- **O avião é limitado por pixel:** cai de 8,63 para 2,67 ms em escala 0,5.
+- **O PCSS custa 2,2 ms** dele: 6,45 ms sem sombras.
+- **O resto não depende de IBL nem de luzes locais.** A malha da cabine é densa: 33,5 MB de buffers e 863 nós. A
+  hipótese é sobre-sombreamento por quads em triângulos pequenos (não medido diretamente).
+- **Descarte antecipado (`ModelHiddenByPrepass`):** o `PS_Lit` escreve `SV_Depth` e perde o early-Z. Agora ele descarta,
+  antes da iluminação, o fragmento que está 3 % + 3 cm atrás das quatro amostras do pré-passe de meia resolução (o do
+  GTAO, que já inclui o avião). Ganho: −1,5 ms.
+- **Profundidade conservadora não serve com profundidade log.** A corda da interpolação fica acima do log, e a tangente
+  é frouxa demais perto da câmera.
+
+**O que impede os 60 fps (16,7 ms):** faltam cerca de 6 ms.
+- Candidatos: o custo por pixel da cabine (decimar ou dar LOD à malha no conversor, ou usar 8 taps de PCSS na cabine);
+  os pré-passes de terreno e cidade atrás do painel; o GTAO.
+- Ficaram no backlog 08 §11 com estes números.
+
+**Janelas de automação.**
+- `--hidden-window`, o padrão para `--screenshot`, `--dump-frames` e `--ui-screenshot`, mantém a janela escondida
+  (runtime, mudança 18). `--show-window` mostra.
+- Os scripts de `tools/parity` usam as duas travas.

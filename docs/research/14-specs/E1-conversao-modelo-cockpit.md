@@ -293,3 +293,46 @@ garante que a reexportação mantém nós, rig e limites.
 | `src/WingSim.Sdk/Scripting` | ações de cabine: um script pode expor métodos chamados pelo `cockpit.json` (`[CockpitAction]`) |
 | `tools/blender/common/ac3d.py`, `tools/blender/fgconvert/`, `tools/blender/a320/` | novos |
 | documentos | `docs/AIRCRAFT_PACKAGES.md` (§4 animações, novos `model.json`/`cockpit.json`), `tools/blender/README.md`, `docs/CODEMAP.md`, `CREDITS.md` (A320 do FG: GPL-2.0, autores; fontes) |
+
+## 11. Fase 2: janelas da cabine e de passageiros vistas de fora
+
+**Relato do dono (2026-10-14):** vistas de fora, as janelas do A320 são transparentes: atravessa-se a fuselagem com
+o olhar. A fase 1 não cobre isso (os §3.1 e §3.2 só preveem a cabine de comando escondida por distância e um LOD1 de
+"vista da janela por fora").
+
+### 11.1 Causa (medida no código)
+
+- A cabine de comando só é desenhada com a câmera a até 25 m (`data/aircraft/a320-214/model/model.json`,
+  `"visible": { "cameraWithin": 25.0 }`; `Engine/Graphics/Models/ModelInstance.cs:105-118`, `UpdatePartVisibility`
+  esconde a parte inteira além da distância). Além de 25 m, pelas janelas da cabine vê-se o que está atrás.
+- O interior da fuselagem da célula é uma casca de face única: de dentro para fora a face é descartada, então pelas
+  janelas de passageiros vê-se o céu ou o chão do outro lado.
+- O vidro é *premultiplied* com opacidade mínima de 0,12 (`tools/blender/fgconvert/stage_materials.py:90-92`) e a
+  cobertura cresce com Fresnel (`src/WingSim.Shaders/Passes/Model.fx:313-338`, `PS_Glass`): o próprio comentário do
+  shader diz que `BaseColor.a` representa "o interior escuro não modelado atrás"; com 88 % de transmissão e nada
+  atrás, a janela fica transparente.
+
+### 11.2 Correção
+
+| Item | Solução | Orçamento |
+|---|---|---|
+| Cabine de comando além de 25 m | **LODs da cabine em vez de esconder**: LOD1 (5–60 m) com painéis, telas apagadas/acesas, assentos e pilotos como volumes simples, só o que se vê pelas janelas; LOD2 (60–300 m) casca escura do *cockpit* com a silhueta do painel; além de 300 m, o LOD2 da célula (§3.1) com o vidro opaco escuro. O `visible.cameraWithin` vira `lod: [{ beyondM: 5 }, { beyondM: 60 }, { beyondM: 300 }]` no `model.json` | LOD1 ≤ 8 mil triângulos, LOD2 ≤ 500; ≤ 4 *draws* |
+| Janelas de passageiros | **casca escura de cabine** atrás das janelas: um tubo interno de face dupla (ou de face voltada para fora) com material escuro de baixa refletância (albedo 0,05–0,1, rugoso) e, à noite, emissão de cabine iluminada pelo estado das luzes de cabine (`lights.cabin`, A3); opcional: cartão de interior com fileiras de assentos em paralaxe (*interior mapping*) na fase 3 | ≤ 1 *draw*, ≤ 2 mil triângulos |
+| Vidro | **Fresnel físico** (n = 1,52; reflexão de ~4 % na normal, total no rasante) + transmissão pelo que está atrás (agora sempre há algo atrás); a opacidade mínima de 0,12 do conversor sai: a "escuridão do interior" passa a ser geometria, não opacidade | sem custo novo |
+| Interior visto de perto (< 5 m, *walkaround*) | cabine completa (LOD0), como hoje | orçamento do §3.3 |
+
+### 11.3 Aceite
+
+| Teste | Aceite |
+|---|---|
+| `NoSeeThroughWindowsFromOutside` (captura, `tools/parity`) | vistas externas a 30, 60, 150 e 500 m, de lado, de frente e de 3/4 traseiro, dia e noite: nenhuma janela mostra céu ou chão do outro lado (máscara das janelas: luminância e cor iguais às da casca/painel esperados, sem pixels de céu; a comparação usa uma imagem com as janelas pintadas de opaco como referência de silhueta) |
+| `CockpitLodTransitionsAreInvisible` | sem salto visível na troca de LOD (métrica de pipoco do `TemporalStability` abaixo do limiar) a 5, 60 e 300 m |
+| `ExteriorGpuCost` | exterior a 50 m: ≤ 60 *draws* (orçamento do §3.3) e acréscimo de GPU ≤ 0,1 ms sobre a fase 1 (GTX 1050 Ti, High, 1600×900, `--gpu-timing`) |
+| `GlassFresnel` | reflexão do vidro na normal 4 % ±0,5 % e > 50 % a 80° de incidência (teste de shader/matemática) |
+
+### 11.4 Arquivos
+
+`tools/blender/fgconvert/` (LODs da cabine, casca interna gerada da seção da fuselagem, opacidade do vidro),
+`data/aircraft/a320-214/model/model.json` (LODs), `Engine/Graphics/Models/ModelComposer.cs`/`ModelInstance.cs` (LOD
+por parte em vez de visibilidade por distância), `src/WingSim.Shaders/Passes/Model.fx` (`PS_Glass` com Fresnel e sem a
+opacidade de interior), pesquisa 08 §11 (linha nova).

@@ -235,7 +235,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
     private Vec3d[] _sR = [], _sVp = [];
 
     // Outputs (recorded at the first RK stage).
-    private double _lift, _liftLeft, _liftRight, _cl, _stalledFraction, _separationMean;
+    private double _lift, _liftLeft, _liftRight, _cl, _stalledFraction, _separationMean, _qFree;
     private VarHandle _outLift, _outCl, _outStall, _outLiftG, _outLiftLeft, _outLiftRight, _outSeparation, _outBuffet;
     private double[] _stripNormalForce = [];
 
@@ -541,7 +541,26 @@ public sealed class AeroSurfaceComponent : FlightComponent
             _cl = qFree > 1.0 ? normalSum / (qFree * _areaTotal * eta) : 0;
             _stalledFraction = _pos.Length > 0 ? stalled / (double)_pos.Length : 0;
             _separationMean = areaSum > 0 ? sepSum / areaSum : 0;
+            _qFree = qFree;
         }
+    }
+
+    /// <summary>
+    /// Buffet intensity, 0..1 (1 = heavy buffet), felt by the crew: the separated flow's unsteady normal force is
+    /// ∝ q·S (Mabey, "Beyond the buffet boundary", Aeronautical Journal 77, 1973, and "Some aspects of aircraft dynamic
+    /// loads due to flow separation", Prog. Aerospace Sci. 26, 1989: Δn_rms = C_B·q·S/W with the buffet coefficient C_B of
+    /// the separated flow), so the airframe's acceleration scales with q·S/W, not with the
+    /// separated area alone. <paramref name="separation"/>: the separated share of the surface (felt from 2 %, full from
+    /// ≈ 22 %); <paramref name="loadRatio"/>: q·S/W. Normalised so that a 1 g stall at C_L ≈ 1.5 (q·S/W = 1/1.5, a jet
+    /// transport's clean stall) is heavy buffet [est]; flapped stalls, at higher C_L and lower q·S/W, buffet less, a
+    /// high-speed pull (n &gt; 1) more. Below ≈ 2 % of heavy buffet (the threshold of perception [est]) it is 0: a parked
+    /// aircraft in a tailwind (α ≈ 180°, fully "separated" at q ≈ 10 Pa) does not buffet.
+    /// </summary>
+    public static double BuffetIntensity(double separation, double loadRatio)
+    {
+        const double clReference = 1.5, perception = 0.02;
+        double raw = MathUtil.Clamp01((separation - 0.02) / 0.2) * MathUtil.Clamp01(clReference * Math.Max(loadRatio, 0));
+        return MathUtil.Clamp01((raw - perception) / (1 - perception));
     }
 
     public override void PostStep(StepContext env, in RigidBodyState state)
@@ -550,8 +569,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
         _bus[_outCl] = _cl;
         _bus[_outStall] = _stalledFraction;
         _bus[_outSeparation] = _separationMean;
-        // Buffet is felt from the first few percent of separated area and saturates around a quarter.
-        _bus[_outBuffet] = MathUtil.Clamp01((_separationMean - 0.02) / 0.2);
+        _bus[_outBuffet] = BuffetIntensity(_separationMean, _qFree * _areaTotal / (env.Mass * Core.Units.Units.StandardGravity));
         _bus[_outLiftG] = _lift / (env.Mass * Core.Units.Units.StandardGravity);
         if (_def.Mirror)
         {

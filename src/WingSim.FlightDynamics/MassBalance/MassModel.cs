@@ -38,6 +38,7 @@ public sealed class TankFeedDefinition
 public sealed class MassModel
 {
     private readonly MassDefinition _def;
+    private readonly LoadSheet _sheet;
     private readonly double[] _fuel;
     private readonly double[] _unusable;
     private readonly int[] _tankPriority;
@@ -55,6 +56,8 @@ public sealed class MassModel
     private VarHandle _crossfeed = VarHandle.Invalid;
     private VarHandle _outMass, _outCgX, _outCgY, _outFuel, _outUsable, _outCrossfeedOpen;
     private VarHandle _outCgMac = VarHandle.Invalid;
+    private VarHandle _outZeroFuel;
+    private VarHandle[] _imbalanceKg = [], _imbalanceLimit = [], _imbalanceExceeded = [];
     private double _lastBuiltFuel;
 
     private readonly record struct FeedLine(int Tank, int EngineSlot, int PumpStart, int PumpCount, bool Suction);
@@ -62,6 +65,7 @@ public sealed class MassModel
     public MassModel(MassDefinition def)
     {
         _def = def;
+        _sheet = new LoadSheet(def);
         _fuel = def.Tanks.Select(t => Math.Clamp(t.Initial, 0, t.Capacity)).ToArray();
         _unusable = def.Tanks.Select(t => Math.Max(0, t.Unusable)).ToArray();
         _tankPriority = def.Tanks.Select(t => t.Priority).ToArray();
@@ -85,6 +89,9 @@ public sealed class MassModel
     }
 
     public MassProperties Properties { get; private set; }
+
+    /// <summary>The load sheet of this mass definition (fill order, CG envelope, imbalance limits).</summary>
+    public LoadSheet Sheet => _sheet;
 
     /// <summary>Centre of gravity in datum coordinates.</summary>
     public Vec3d Cg { get; private set; }
@@ -116,6 +123,12 @@ public sealed class MassModel
     {
         _bus = bus;
         _fuelVars = _def.Tanks.Select((t, i) => bus.Register($"fuel.{t.Name}.kg", "kg", _fuel[i], "mass")).ToArray();
+        // Constants of each tank, for package scripts (the fuel system's levels and transfers) and the instructor station.
+        foreach (var t in _def.Tanks)
+        {
+            bus.Register($"fuel.{t.Name}.capacity_kg", "kg", t.Capacity, "mass", "Tank capacity including the unusable fuel");
+            bus.Register($"fuel.{t.Name}.unusable_kg", "kg", Math.Max(0, t.Unusable), "mass", "Fuel below the pump inlets, never delivered");
+        }
         _payloadVars = _def.Payload.Select(p => bus.Register($"payload.{p.Name}.kg", "kg", p.Mass, "mass")).ToArray();
         _pumpVars = _pumpNames.Select(n => bus.Register(n, "bool", 1)).ToArray();
         if (!string.IsNullOrEmpty(_def.CrossfeedVar))
@@ -130,7 +143,20 @@ public sealed class MassModel
         _outFuel = bus.Register("fuel.total_kg", "kg", TotalFuel, "mass");
         _outUsable = bus.Register("fuel.usable_kg", "kg", UsableFuel, "mass", "Fuel above the unusable level of each tank");
         _outCrossfeedOpen = bus.Register("fuel.crossfeed_open", "bool", 0, "mass");
+        _outZeroFuel = bus.Register("mass.zero_fuel_kg", "kg", Properties.Mass - TotalFuel, "mass", "Zero-fuel mass (total minus the fuel on board)");
+        int pairs = _sheet.PairCount;
+        _imbalanceKg = new VarHandle[pairs];
+        _imbalanceLimit = new VarHandle[pairs];
+        _imbalanceExceeded = new VarHandle[pairs];
+        for (int k = 0; k < pairs; k++)
+        {
+            string n = _sheet.PairName(k);
+            _imbalanceKg[k] = bus.Register($"fuel.imbalance.{n}.kg", "kg", 0, "mass", "Lateral fuel imbalance of the pair, right minus left");
+            _imbalanceLimit[k] = bus.Register($"fuel.imbalance.{n}.limit_kg", "kg", 0, "mass", "The manufacturer's in-flight imbalance limit at the heavier side's quantity");
+            _imbalanceExceeded[k] = bus.Register($"fuel.imbalance.{n}.exceeded", "bool", 0, "mass", "The imbalance exceeds the in-flight limit");
+        }
         UpdateFeedPressure();
+        PublishImbalance();
     }
 
     /// <summary>Reads payload/fuel edits made through the bus (UI, scripts, load sheet) and the pump switches.</summary>
@@ -188,40 +214,16 @@ public sealed class MassModel
     }
 
     /// <summary>
-    /// Sets the fuel load so the gross mass becomes <paramref name="grossMass"/> (payload unchanged): tanks are
-    /// filled in reverse burn order (main tanks before the centre tank), as a load sheet does. Returns the
-    /// gross mass achieved (limited by the tank capacities and the unusable fuel).
+    /// Sets the fuel load so the gross mass becomes <paramref name="grossMass"/> (payload unchanged), filling the tanks in
+    /// the package's standard order (<see cref="LoadSheet.StandardFill"/>: mains before the centre tank, as a load sheet
+    /// does). Returns the gross mass achieved (limited by the tank capacities and the unusable fuel).
     /// </summary>
     public double SetGrossMass(double grossMass)
     {
         double fixedMass = _def.EmptyMass;
         foreach (double p in _payload)
             fixedMass += p;
-        double fuel = grossMass - fixedMass;
-        for (int i = 0; i < _fuel.Length; i++)
-        {
-            _fuel[i] = _unusable[i];
-            fuel -= _unusable[i];
-        }
-        for (int k = _priorities.Length - 1; k >= 0 && fuel > 0; k--)
-        {
-            // Fill this priority level evenly (left/right main tanks stay balanced).
-            double room = 0;
-            for (int i = 0; i < _fuel.Length; i++)
-            {
-                if (_tankPriority[i] == _priorities[k])
-                    room += _def.Tanks[i].Capacity - _fuel[i];
-            }
-            double fill = Math.Min(1, room > 0 ? fuel / room : 0);
-            for (int i = 0; i < _fuel.Length; i++)
-            {
-                if (_tankPriority[i] != _priorities[k])
-                    continue;
-                double add = (_def.Tanks[i].Capacity - _fuel[i]) * fill;
-                _fuel[i] += add;
-                fuel -= add;
-            }
-        }
+        _sheet.StandardFill(grossMass - fixedMass, _fuel);
         Rebuild();
         if (_bus is not null)
         {
@@ -337,7 +339,21 @@ public sealed class MassModel
             _bus[_outCgMac] = CgPercentMac;
         _bus[_outFuel] = TotalFuel;
         _bus[_outUsable] = UsableFuel;
+        _bus[_outZeroFuel] = Properties.Mass - TotalFuel;
         UpdateFeedPressure();
+        PublishImbalance();
+    }
+
+    /// <summary>Lateral imbalance of each declared tank pair against the package's in-flight limit.</summary>
+    private void PublishImbalance()
+    {
+        for (int k = 0; k < _imbalanceKg.Length; k++)
+        {
+            var status = _sheet.Imbalance(k, _fuel);
+            _bus[_imbalanceKg[k]] = status.Imbalance;
+            _bus[_imbalanceLimit[k]] = status.Limit;
+            _bus[_imbalanceExceeded[k]] = status.Exceeded ? 1 : 0;
+        }
     }
 
     /// <summary>Recomputes mass, CG and inertia (allocation-free: runs during flight as fuel burns).</summary>

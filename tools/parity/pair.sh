@@ -16,11 +16,11 @@ gl="${WINGSIM_GL_BIN:-/home/bencz/programming/WingSim/data/cache/parity/desktopg
 vk="$root/src/WingSim.Game/bin/Release/net10.0"
 export WINGSIM_DATA_ROOT="${WINGSIM_DATA_ROOT:-$root/data}"
 mkdir -p "$out/gl" "$out/vk"
-(cd "$gl" && timeout 600 flock /tmp/claude-1000/wingsim-gpu.lock ./WingSim "$@" --screenshot "$out/gl/$name.png") > "$out/gl/$name.log" 2>&1
+(cd "$gl" && timeout 600 flock /tmp/claude-1000/wingsim-build.lock flock /tmp/claude-1000/wingsim-gpu.lock ./WingSim "$@" --screenshot "$out/gl/$name.png") > "$out/gl/$name.log" 2>&1
 echo "gl: $?"
 (
   [ -n "$val" ] && export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation
-  cd "$vk" && timeout 600 flock /tmp/claude-1000/wingsim-gpu.lock ./WingSim "$@" --screenshot "$out/vk/$name.png"
+  cd "$vk" && timeout 600 flock /tmp/claude-1000/wingsim-build.lock flock /tmp/claude-1000/wingsim-gpu.lock ./WingSim "$@" --screenshot "$out/vk/$name.png"
 ) > "$out/vk/$name.log" 2>&1
 echo "vk: $?"
 grep -o "VUID-[A-Za-z0-9_-]*" "$out/vk/$name.log" | sort | uniq -c

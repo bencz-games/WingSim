@@ -512,8 +512,9 @@ Seleção de aeronave: no **menu** (tela de configuração do voo → Aeronave, 
 A lista mostra todos os pacotes em `data/aircraft/`, validados como o simulador os carrega: um pacote inválido
 aparece com o erro e não pode ser escolhido. Para cada pacote a tela mostra nome, fabricante, categoria,
 versão, a linha de créditos (autor e licença lidos do `CREDITS.md`), a miniatura, a descrição e o editor de
-carga: combustível em % da capacidade (os tanques enchem na ordem inversa de consumo, como em
-`MassModel.SetGrossMass`) e a massa de cada estação de `mass.payload`, com ZFW, combustível, peso bruto e CG.
+carga: a massa de cada estação de `mass.payload`, o combustível tanque a tanque (total na ordem padrão do
+fabricante, `mass.fillOrder`, ou balanceado, ou personalizado) e o *load sheet* (seção 16): ZFW, TOW e LW com o CG em
+% MAC contra os limites e o envelope do pacote, e o desbalanceamento lateral de cada par contra o limite do fabricante.
 Campos opcionais do manifesto para essa tela:
 
 ```jsonc
@@ -918,3 +919,58 @@ fora (o nó fica na pose de repouso) e `model/CONVERT.md` a lista com a propried
 FlightGear que o `-set.xml` deixa sem valor (falso no FlightGear: HUD, EFB, transferência ECAM/ND) viram variáveis do
 pacote com o valor explícito do avião (`options.enable_hud = 0` no HB-JLS). As entradas pendentes do grafo de sistemas
 seguem a seção 14.3.
+
+## 16. Massa, tanques e *load sheet* (`flight_model.json` → `mass`)
+
+O bloco `mass` descreve a célula vazia, as estações de carga (`payload`), os tanques e, para o *load sheet* do menu e o
+instrutor, a ordem de abastecimento do fabricante, os limites de desbalanceamento lateral, os limites de peso e o
+envelope de CG aprovado. Nada disso é código do motor: cada pacote declara os seus (`MassModel`, `LoadSheet`).
+
+```jsonc
+"mass": {
+  "emptyMass": 45000, "emptyCg": [-18.45, 0, 0.6], "emptyInertia": [1.0e6, 2.8e6, 3.7e6, 1.0e5],
+  "payload": [ { "name": "cabin", "mass": 12000, "position": [-18.8, 0, 0.2] } ],
+  "crossfeedVar": "controls.fuel.crossfeed",
+  "tanks": [
+    { "name": "left", "label": "Main tank 1", "capacity": 3890, "initial": 3620, "unusable": 20,
+      "position": [-19.5, -5.5, 1.0], "priority": 1,
+      "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.l_fwd", "controls.fuel.pump.l_aft"], "suction": true } ] }
+  ],
+  "mac": { "lemac": -17.63, "length": 3.958 },
+  "limits": { "maxTaxi": 82644, "maxTakeoff": 82191, "maxLanding": 69309, "maxZeroFuel": 65952 },
+  "cgEnvelope": { "forward": [[40000, 7], [60000, 7], [82644, 13]], "aft": [[40000, 33], [65000, 33], [82644, 29]] },
+  "fillOrder": [["left", "right"], ["center"]],
+  "imbalance": [ { "name": "main", "left": ["left"], "right": ["right"], "limit": [[0, 453]] } ]
+}
+```
+
+| campo | significado |
+|---|---|
+| `tanks[].label` | nome do fabricante para o *load sheet* ("Main tank 1", "Left outer cell"); sem ele, o `name` |
+| `tanks[].position` | centroide do combustível (m, eixos do corpo): os tanques são massas pontuais no CG e na inércia, então combustível numa asa só desloca o CG lateralmente e a sustentação (na linha de centro) rola o avião para o lado pesado. Nenhum termo extra: o momento sai da física |
+| `tanks[].priority`, `feeds` | ordem de consumo e linhas de alimentação (bombas, sucção, *crossfeed*), seção do `MassModel` |
+| `mac` | LEMAC e MAC do *load sheet*: publica `mass.cg_pct_mac`; o `performance.json` deve usar os mesmos valores (teste `LoadSheetTests`) |
+| `limits` | MTW/MTOW/MLW/MZFW certificados (kg); o *load sheet* compara ZFW, TOW e LW |
+| `cgEnvelope` | limites dianteiro e traseiro em % MAC por massa (`[kg, %MAC]`, crescente); fora da faixa de massa o envelope não vale |
+| `fillOrder` | grupos de tanques enchidos um após o outro, os de um grupo por igual (o mesmo % do espaço livre). Sem o campo: ordem inversa de consumo. Tanques não citados entram por último. `MassModel.SetGrossMass` e o menu usam essa ordem |
+| `imbalance[]` | pares de lados com limite de desbalanceamento: `limit` (voo e pouso) e `takeoffLimit` (opcional) como `[combustível no lado mais pesado kg, desbalanceamento máximo kg]`, linear entre pontos e constante fora; um ponto = limite fixo |
+
+Saídas no barramento (além de `fuel.<tank>.kg`, `fuel.total_kg`, `fuel.usable_kg`, `mass.total_kg`, `mass.cg_x_m`,
+`mass.cg_y_m`, `mass.cg_pct_mac`): `fuel.<tank>.capacity_kg` e `fuel.<tank>.unusable_kg` (constantes, para scripts e o
+instrutor), `mass.zero_fuel_kg`, e por par `fuel.imbalance.<name>.kg` (direita − esquerda), `.limit_kg` (limite em voo na
+quantidade atual) e `.exceeded`. Os alertas da cabine são do pacote: o 737 tem `scripts/FuelIndication.cs` (IMBAL com a
+histerese do FCOM, LOW por tanque principal) e o A320 o `scripts/FuelSystem.cs` (`warnings.fuel_imbalance`,
+`warnings.fuel_mode_sel_fault`).
+
+Um script de sistema de combustível move combustível entre tanques escrevendo `fuel.<tank>.kg` (o `MassModel` lê as
+edições no início do passo) e liga as linhas de alimentação escrevendo as variáveis de bomba que elas citam. O A320
+(`scripts/FuelSystem.cs`) faz assim: células externas sem alimentação que transferem para os tanques internos a 750 kg,
+bombas do centro em AUTO/MAN, *crossfeed*, combustível usado por motor, e as entradas pendentes do grafo importado.
+
+Asas flexíveis com mais de um tanque por asa (`structure.beam` → `fuel[]`): uma baia por tanque, cada uma com a sua
+`distribution` e `wingFuelShare`, a fração do combustível de asa de um caso limite (`limitCases[].wingFuel`) que ela
+leva; sem o campo, o combustível de asa se divide por igual entre as baias.
+
+O menu (configuração do voo → Aeronave → Combustível e carga, e Esc → Combustível e carga, o instrutor) mostra cada
+tanque com nome, capacidade e quantidade, os *presets* (ordem padrão do fabricante, balanceado, personalizado), ZFW, TOW e
+LW com o CG em % MAC contra os limites e o envelope, e o desbalanceamento de cada par contra o limite do fabricante.

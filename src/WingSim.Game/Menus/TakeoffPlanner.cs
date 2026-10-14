@@ -27,7 +27,7 @@ public sealed class TakeoffPlanner
         ArgumentNullException.ThrowIfNull(setup);
         if (entry?.Takeoff is not { } model || setup.Runway is not { } runway)
             return null;
-        var (gross, _, cgX, _) = entry.Loading(setup.FuelFraction, setup.Payload);
+        var (gross, _, cgX, _) = entry.Loading(setup);
         var w = setup.Weather;
         var key = new Key(entry.Id, setup.Airport.Ident, runway.Designator, runway.Length, runway.Threshold.Height, Math.Round(gross), Math.Round(cgX, 3), w.SurfaceTemperatureC, w.QnhHpa, w.SurfaceWind.FromDirectionDeg, w.SurfaceWind.SpeedKt,
             w.RunwayCondition.Contaminant, w.RunwayCondition.DepthMm, setup.TakeoffFlaps);

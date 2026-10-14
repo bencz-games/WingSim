@@ -30,7 +30,7 @@ for scene in "${ORDER[@]}"; do
   rm -rf "${out:?}/$scene"; mkdir -p "$out/$scene"
   # shellcheck disable=SC2086
   (cd "$bin" && timeout 1500 flock /tmp/claude-1000/wingsim-build.lock flock /tmp/claude-1000/wingsim-gpu.lock \
-    ./WingSim $args --glitch-dump "$out/$scene") > "$out/$scene.log" 2>&1
+    ./WingSim $args --hidden-window --glitch-dump "$out/$scene") > "$out/$scene.log" 2>&1
   status=$?
   echo "$scene: exit $status"
   grep -A6 "Glitch check" "$out/$scene.log" | head -7

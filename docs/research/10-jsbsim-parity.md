@@ -260,10 +260,11 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Tanks with capacity, unusable fuel, priority | `FGTank` (`FGTank.h:292-316`) | ✅ `MassModel` tanks (`flight_model.json` `mass.tanks`) | — | — |
 | Feed per engine, pumps, crossfeed, suction feed | partial (feed lists) | ✅ better: pumps, crossfeed valve, suction feed, `engines.N.fuel_feed` | — | `FuelSystemTests` |
 | Fuel starvation → flame-out | `ConsumeFuel` | ✅ | — | — |
-| CG and inertia move with fuel | ✅ | ✅ point-mass tanks | — | — |
+| CG and inertia move with fuel | ✅ | ✅ point-mass tanks; a lateral imbalance rolls the aircraft through the lift's moment about the displaced CG | — | `FuelImbalanceTests` (453 kg: wheel 0.0192 vs analytic 0.0190, linear to 906 kg) |
+| Manufacturer's fill order, imbalance limits and alerts | ➖ (scripts) | ✅ per package: `mass.fillOrder`, `mass.imbalance` (`LoadSheet`), `fuel.imbalance.<pair>.*`; 737 IMBAL/LOW, A320 imbalance and MODE SEL FAULT in package scripts | — | `LoadSheetTests`, `FuelImbalanceTests`, `A320FuelSystemTests` |
 | Tank shape inertia (radius), standpipe, drain location | `FGTank` | 🔴 | L | — |
 | Fuel temperature, density vs temperature, freezing | `FGTank` temperature (`:277-336`) | 🔴 | M | fuel temperature after 6 h at FL370 vs published cooling rates; density used for kg/l |
-| Transfer, refuel, dump | `Transfer`, `DoRefuel`, `DumpFuel` (`FGPropulsion.h:165-167`) | 🔴 | M (737: no dump; refuel for tankers) | KC-135 boom transfer rate vs published; centre-tank scavenge |
+| Transfer, refuel, dump | `Transfer`, `DoRefuel`, `DumpFuel` (`FGPropulsion.h:165-167`) | 🟡 tank-to-tank transfer by package scripts writing `fuel.<tank>.kg` (A320 outer-to-inner at 750 kg, `scripts/FuelSystem.cs`); the instructor refuels per tank (pause menu); no dump, no boom transfer | M (737: no dump; refuel for tankers) | KC-135 boom transfer rate vs published; centre-tank scavenge |
 | Fuel freeze (infinite fuel) | `FuelFreeze` | 🔴 | L | — |
 | Engine-driven loads (generators, hydraulic pumps, bleed) | partial (`BleedDemand`) | 🔴 | M | bleed on/off changes EGT and N1 limit by published increments |
 
@@ -310,7 +311,8 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Empty mass, CG, inertia tensor | ✅ | ✅ `MassModel` | — | — |
 | Point masses (payload stations) | ✅ | ✅ `payload` stations, edited from the load sheet | — | — |
 | Point-mass shapes (tube, cylinder, sphere, ball) for own inertia | `FGMassBalance.h:64-99`, `.cpp:285-304` | 🔴 point masses only | L | — |
-| CG in %MAC published | via properties | 🔴 (`cg_pct_mac` suggested in doc 06 P1-11) | H (load sheet, trim) | `mass.cg_pct_mac` matches the load-sheet computation; take-off trim from it |
+| CG in %MAC published | via properties | ✅ `mass.cg_pct_mac` (737 and A320 declare `mass.mac`; `performance.json` uses the same MAC) | — | `LoadSheetTests.DefaultLoadIsLegalAndConsistent` (bus = load sheet = take-off page) |
+| Weight limits and approved CG envelope | ➖ | ✅ `mass.limits`, `mass.cgEnvelope` (737 and A320; the envelopes are [est] until the AFM/WBM figures), checked on the load sheet | — | `LoadSheetTests` |
 | Gas mass (buoyancy) | `GasMass` | ➖ | — | — |
 
 ### 3.11 `FGFCS` and control components

@@ -18,12 +18,21 @@ public sealed class AirDataPublisher
     private VariableBus _bus = null!;
     private VarHandle _tas, _ias, _mach, _alpha, _beta, _altFt, _altMsl, _agl, _vs, _oat, _qbar;
     private VarHandle _pitch, _roll, _heading, _track, _gs, _nz, _p, _q, _r, _lat, _lon, _baro, _groundSpeed;
-    private VarHandle _eas, _gamma, _alphaDot, _betaDot, _nx, _ny, _pilotNx, _pilotNy, _pilotNz;
+    private VarHandle _eas, _gamma, _alphaDot, _betaDot, _nx, _ny, _pilotNx, _pilotNy, _pilotNz, _alphaValid;
 
     // Derived-rate state: α and β of the previous step, body rate at the start of this step.
     private double _previousAlpha, _previousBeta;
     private bool _previousAirDataValid;
     private Vec3d _rateAtStepStart;
+
+    /// <summary>
+    /// Calibrated airspeed below which the measured angle of attack is invalid, kt. A vane needs airflow to align, and the
+    /// air data computers flag the AoA as not computed at low speed: on the Airbus fly-by-wire family, when the CAS of
+    /// all three ADRs is below 60 kt their angle-of-attack values are invalid and the stall warning is inhibited (BEA,
+    /// final report on the accident to the A330-203 F-GZCP, AF447, July 2012: the stall warning logic). Default 60 kt,
+    /// the Airbus threshold; [est] for other types, whose vanes have the same physics.
+    /// </summary>
+    public double AlphaValidMinimumCasKt { get; set; } = 60;
 
     /// <summary>Registers the standard outputs and the altimeter setting input.</summary>
     public void Bind(VariableBus bus)
@@ -35,6 +44,8 @@ public sealed class AirDataPublisher
         _mach = bus.Register("airdata.mach", "", 0, o);
         _alpha = bus.Register("airdata.alpha_deg", "deg", 0, o);
         _beta = bus.Register("airdata.beta_deg", "deg", 0, o);
+        _alphaValid = bus.Register("airdata.alpha_valid", "bool", 0, o,
+            "The measured angle of attack is valid (CAS above the air data computers' threshold); α itself is the true value");
         _altFt = bus.Register("airdata.altitude_ft", "ft", 0, o, "Indicated altitude for the altimeter setting");
         _altMsl = bus.Register("airdata.altitude_msl_m", "m", 0, o, "True altitude");
         _agl = bus.Register("airdata.height_agl_m", "m", 0, o);
@@ -97,6 +108,7 @@ public sealed class AirDataPublisher
         _bus[_mach] = mach;
         _bus[_alpha] = airData.Alpha * MathUtil.RadToDeg;
         _bus[_beta] = airData.Beta * MathUtil.RadToDeg;
+        _bus[_alphaValid] = airData.CalibratedAirspeed * Units.MpsToKnots >= AlphaValidMinimumCasKt ? 1 : 0;
         _bus[_altMsl] = geo.Height - step.GeoidUndulation; // orthometric, with N of the step start (it moves < 1 mm per step)
         _bus[_altFt] = AtmosphereModel.IndicatedAltitude(air.Pressure, _bus[_baro] * 100) * Units.MetersToFeet;
         _bus[_agl] = step.HeightAboveGround;

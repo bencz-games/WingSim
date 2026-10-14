@@ -87,6 +87,7 @@
     "scripts/ExteriorLights.cs",
     "scripts/StallWarning.cs",
     "scripts/TakeoffConfigWarning.cs",
-    "scripts/EngineFire.cs"
+    "scripts/EngineFire.cs",
+    "scripts/FuelIndication.cs"
   ]
 }

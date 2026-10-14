@@ -164,7 +164,10 @@ public sealed class AircraftEntity : IDisposable
     /// Starts in steady, wings-level flight trimmed on the full flight model: the cockpit controls (stabilizer
     /// trim, column, throttles) are set to the trimmed values through the package systems, the engines run at
     /// their steady N1 and the lagged component states are initialised, so the aircraft holds the condition
-    /// hands-off. The flaps follow the flaps lever already on the bus and are settled before trimming.
+    /// hands-off. The flaps follow the flaps lever already on the bus and are settled before trimming. When no steady
+    /// flight exists there (above the ceiling, below the stall speed) the aircraft is placed untrimmed at the nearest
+    /// condition the solver reached (requested speed, its best α, pitch trim and throttle, wings level) and the result
+    /// says why (<see cref="TrimResult.Message"/>); nothing non-finite reaches the bus.
     /// </summary>
     /// <param name="position">Latitude/longitude and altitude (m above the ellipsoid).</param>
     /// <param name="headingRad">True heading.</param>

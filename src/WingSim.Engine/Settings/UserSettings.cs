@@ -165,6 +165,12 @@ public sealed class FlightSetupMemory
     /// <summary>Fuel load, fraction of capacity (null = the package default).</summary>
     public double? FuelFraction { get; set; }
 
+    /// <summary>Custom fuel per tank, kg (tank name → content; empty = the standard order for the fraction).</summary>
+    public Dictionary<string, double> FuelTanks { get; set; } = [];
+
+    /// <summary>Planned trip fuel of the load sheet, kg (null = two thirds of the fuel load).</summary>
+    public double? TripFuel { get; set; }
+
     /// <summary>Payload per station, kg (station name → mass).</summary>
     public Dictionary<string, double> Payload { get; set; } = [];
 }

@@ -26,10 +26,22 @@ public sealed class FlightControlActuators : AircraftScript
     private static readonly bool[] SpeedbrakePanel = [false, true, true, true, false];
     private const double SpeedbrakeMax = 40, GroundSpoilerMax = 50, RollSpoilerMax = 35;
 
-    // Ground spoilers (FCOM DSC-27-40): extend at touchdown with the lever ARMED and both thrust levers at idle, or with
-    // reverse selected; on a rejected take-off above 72 kt with both levers at idle. Retract when a lever is advanced.
-    private const double LeverArmed = -0.5, IdleThrottle = 0.05, AdvancedThrottle = 0.2;
+    // Ground spoilers (FCOM DSC-27-10 "speedbrakes and ground spoilers", as the operators' training material quotes it):
+    //  - landing, full extension: both main gears on the ground and, ARMED, both thrust levers at or below idle, or
+    //    reverse selected on at least one engine (the other lever below MCT), armed or not;
+    //  - landing, partial extension (phase lift dumping): one main gear on the ground with the same lever conditions;
+    //  - rejected take-off: wheel speed above 72 kt and, ARMED, both levers at idle, or reverse selected on one engine
+    //    (the other at idle), armed or not;
+    //  - retraction: after a landing or a rejected take-off when the ground spoilers are disarmed (lever to RET, or the
+    //    reverse that extended them stowed); at a touch and go when a thrust lever is advanced beyond 20° of TLA.
+    // The landing case is the SEC's flight-to-ground transition: crews arm the ground spoilers at line-up with the levers
+    // at idle and they stay retracted, so the landing logic needs a previous flight. "Flight" here: both main gears
+    // extended for 3 s [est: rejects a strut topping out on a bump and a placement settling onto the gear]. Partial
+    // extension 10° [est].
+    private const double LeverArmed = -0.5, IdleThrottle = 0.05, BelowMct = 0.77;
+    private const double TouchAndGoThrottle = 20.0 / 45.0; // 20° of TLA on the 0–45° lever (package.json cockpit.thrustLevers)
     private const double RtoSpeed = 72 * 1852.0 / 3600.0; // m/s, wheel speed
+    private const double FlightConfirmSeconds = 3, PartialGroundSpoiler = 10, StoppedKt = 20;
 
     // SFCC (FCOM DSC-27-50): lever 0 / 1 / 2 / 3 / FULL → slats/flaps 0/0, 18/0 (CONF 1) or 18/10 (CONF 1+F), 22/15,
     // 22/20, 27/35 (CFM airplanes). Lever 1 gives 1+F when selected on the ground (take-off) and when coming down from
@@ -47,7 +59,12 @@ public sealed class FlightControlActuators : AircraftScript
     private readonly VarRef[] _spoilerL = new VarRef[5];
     private readonly VarRef[] _spoilerR = new VarRef[5];
     private int _lastLever = -1;
-    private bool _onePlusF, _groundSpoilers, _wasAirborne;
+    private bool _onePlusF, _wasAirborne;
+    private double _airborneTime;
+    private GroundSpoilerState _groundSpoilers;
+    private bool _extendedByReverse;
+
+    private enum GroundSpoilerState { Retracted, Partial, Full }
 
     public override void OnLoad()
     {
@@ -92,7 +109,9 @@ public sealed class FlightControlActuators : AircraftScript
 
     public override void OnReset()
     {
-        _onePlusF = _groundSpoilers = _wasAirborne = false;
+        _onePlusF = _wasAirborne = _extendedByReverse = false;
+        _airborneTime = 0;
+        _groundSpoilers = GroundSpoilerState.Retracted;
         _lastLever = -1; // the lever position found after a placement counts as a new selection
 
     }
@@ -126,26 +145,33 @@ public sealed class FlightControlActuators : AircraftScript
         _conf.Value = lever switch { 0 => 0, 1 => _onePlusF ? 2 : 1, _ => lever + 1 };
 
         // Ground spoilers.
-        bool bothIdle = _throttle1.Value <= IdleThrottle && _throttle2.Value <= IdleThrottle;
-        bool reverse = _reverser1.Value > 0.05 || _reverser2.Value > 0.05;
+        double t1 = _throttle1.Value, t2 = _throttle2.Value;
+        bool bothIdle = t1 <= IdleThrottle && t2 <= IdleThrottle;
+        bool rev1 = _reverser1.Value > 0.05, rev2 = _reverser2.Value > 0.05;
+        bool reverse = (rev1 && (rev2 || t2 < BelowMct)) || (rev2 && t1 < BelowMct);
         bool spunUp = Math.Max(_wheelL.Value, _wheelR.Value) > RtoSpeed;
         bool mainGround = _wowL.AsBool && _wowR.AsBool;
         bool armed = _speedbrakeLever.Value < LeverArmed;
-        if (!onGround)
+        _airborneTime = onGround ? 0 : _airborneTime + dt;
+        if (_airborneTime >= FlightConfirmSeconds)
             _wasAirborne = true;
-        if (!_groundSpoilers)
+        var demand = GroundSpoilerState.Retracted;
+        if (_wasAirborne && onGround && ((armed && bothIdle) || reverse))
+            demand = mainGround ? GroundSpoilerState.Full : GroundSpoilerState.Partial;
+        else if (!_wasAirborne && mainGround && spunUp && ((armed && bothIdle) || (reverse && BothIdleOrReverse(t1, t2, rev1, rev2))))
+            demand = GroundSpoilerState.Full;
+        if (demand > _groundSpoilers)
         {
-            bool landing = _wasAirborne && (mainGround || spunUp) && ((armed && bothIdle) || reverse);
-            bool rejected = !_wasAirborne && onGround && spunUp && (bothIdle || reverse) && (armed || reverse);
-            _groundSpoilers = landing || rejected;
+            _groundSpoilers = demand;
+            _extendedByReverse = !armed;
         }
-        else if (Math.Max(_throttle1.Value, _throttle2.Value) > AdvancedThrottle && !reverse)
-        {
-            _groundSpoilers = false;
-        }
-        if (onGround && !spunUp && _groundSpoilers && cas < 20)
+        bool disarmed = _extendedByReverse ? !rev1 && !rev2 : !armed;
+        if (_groundSpoilers != GroundSpoilerState.Retracted
+            && (disarmed || (!rev1 && !rev2 && Math.Max(t1, t2) > TouchAndGoThrottle) || !onGround))
+            _groundSpoilers = demand;
+        if (onGround && cas < StoppedKt && !spunUp)
             _wasAirborne = false; // stopped: the next run is a take-off
-        _groundSpoilersOut.AsBool = _groundSpoilers;
+        _groundSpoilersOut.AsBool = _groundSpoilers != GroundSpoilerState.Retracted;
 
         // Speedbrake (inhibited in CONF FULL) plus roll; the up-going wing's panels retract by the roll command.
         double speedbrake = lever == 4 ? 0 : Math.Clamp(_speedbrakeLever.Value, 0, 1) * SpeedbrakeMax;
@@ -159,14 +185,18 @@ public sealed class FlightControlActuators : AircraftScript
                 left = Math.Clamp(sb + rollL - rollR, 0, Math.Max(sb, RollSpoilerMax));
                 right = Math.Clamp(sb + rollR - rollL, 0, Math.Max(sb, RollSpoilerMax));
             }
-            if (_groundSpoilers)
-                left = right = GroundSpoilerMax;
-            double rate = _groundSpoilers || (sb > 0 && rollL == 0 && rollR == 0) ? SpeedbrakeRate : SpoilerRate;
+            if (_groundSpoilers != GroundSpoilerState.Retracted)
+                left = right = _groundSpoilers == GroundSpoilerState.Full ? GroundSpoilerMax : Math.Max(Math.Max(left, right), PartialGroundSpoiler);
+            double rate = _groundSpoilers != GroundSpoilerState.Retracted || (sb > 0 && rollL == 0 && rollR == 0) ? SpeedbrakeRate : SpoilerRate;
             Drive(_spoilerL[i], left, rate, dt);
             Drive(_spoilerR[i], right, rate, dt);
         }
         _speedbrakeDeg.Value = Math.Min(_spoilerL[2].Value, _spoilerR[2].Value);
     }
+
+    /// <summary>RTO with reverse: reverse on one engine, the other lever at idle (or in reverse too).</summary>
+    private static bool BothIdleOrReverse(double t1, double t2, bool rev1, bool rev2) =>
+        (rev1 || t1 <= IdleThrottle) && (rev2 || t2 <= IdleThrottle);
 
     private static void Drive(VarRef surface, double target, double rate, double dt)
     {

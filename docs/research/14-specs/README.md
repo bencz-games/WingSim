@@ -1,11 +1,14 @@
-# 14 — Especificações de engenharia das primeiras frentes
+# 14 — Especificações de engenharia das frentes
 
 As frentes do plano da [pesquisa 13 §30](../13-requisitos-simulador-completo.md), no formato da §28 daquele
 documento: entradas e saídas no barramento (SI), modelo e equações com referência, referenciais, dependências (grafo
 de projetos do `CLAUDE.md`), resolução e frequência, fontes e licenças, limites de validade, aceite quantitativo,
 testes, prioridade e custo, e os arquivos que mudam.
-- Escritas em 2026-10-14, em paralelo com a migração para Vulkan, sem compilar nada.
-- A implementação começa quando a troca terminar, uma frente por vez (pesquisa 13 §30.3).
+- Escritas a partir de 2026-10-14, em paralelo com a migração para Vulkan, sem compilar nada.
+- A implementação segue uma frente por vez (pesquisa 13 §30.3); o estado de cada uma está na coluna "Estado".
+- Régua de fidelidade (pesquisa 13 §0): realismo de estudo, física no nível do JSBSim, visual no nível do MSFS 2024,
+  toda afirmação medida. O WingSim **não é um dispositivo de treinamento certificado**; os critérios de FFS nível D são
+  a régua onde houver dado público (a [D](D-qtg.md) transcreve as tolerâncias).
 - Desde 2026-10-14 o avião principal é o **A320** da família do FlightGear (IDG/legoboyvdlp, GPL-2.0; variantes
   A320-214 CFM, -232 IAE, A320neo -251N LEAP-1A, -271N PW1100G):
   - a física é a do WingSim (`flight_model.json` próprio, validado contra Airbus/EASA);
@@ -16,24 +19,50 @@ testes, prioridade e custo, e os arquivos que mudam.
 
 ## Índice
 
-| Documento | Frente | Conteúdo |
-|---|---|---|
-| [A0-nucleo.md](A0-nucleo.md) | A0 | casos NASA TM-2015-218675 1–3 no kernel RK4/ECEF; auditoria de energia exata; convergência 240/480/960 Hz no toque e na frenagem; repetição bit a bit e fontes de não determinismo |
-| [A1-entrada-e-panes.md](A1-entrada-e-panes.md) | A1 | manetes, reversores e controles de partida por motor (2/3/4 motores; detentes do A320); contrato `failures.*`; panes nos blocos e componentes; agendador; cenários JSON; menu do instrutor |
-| [A2-importador-sistemas-jsbsim.md](A2-importador-sistemas-jsbsim.md) | A2 | importador de `<system>`/`<flight_control>` do JSBSim e regras de propriedade do FG para um grafo do WingSim; levantamento do A320 (≈ 2 590 componentes, 719 regras); validação contra o JSBSim. **Implementada 2026-10-14**: 2 549/2 549 componentes e 713/717 regras do A320, bit a bit com o JSBSim |
-| [A3-a320-fbw-e-sistemas.md](A3-a320-fbw-e-sistemas.md) | A3 | leis do A320 (C*, proteções, alternada, direta, reconfiguração), ELAC/SEC/FAC, atuadores físicos, hidráulico/elétrico/pneumático/cabine |
-| [A5-piloto-automatico-a320.md](A5-piloto-automatico-a320.md) | A5 | FMGC: guiagem importada do FG, modos em C#, cadeia ADIRU → FMGC → lei normal, re-sintonia, *rate group* de 60 Hz, FMA, fases 1 e 2 |
-| [S1-estrutura-a320.md](S1-estrutura-a320.md) | (A3/E1) | dados da asa flexível do A320 para o `StructureBeamComponent` e testes |
-| [B1-campo-4d.md](B1-campo-4d.md) | B1 | campo 4D (GFS 0,25° / ECMWF), decodificador GRIB2 próprio, coluna no avião com gradientes, METAR e TAF, modo sem rede, validação IGRA; correção de MSL pelo geoide. **Implementada 2026-10-14** (§9) |
-| [E1-conversao-modelo-cockpit.md](E1-conversao-modelo-cockpit.md) | E1 | AC3D + XML do FG → glTF por partes, `animations.json`, `cockpit.json` (interação, anunciadores, telas), orçamentos de desenho, rig de asa flexível, dimensões contra o AC da Airbus. **Fase 1 implementada 2026-10-14**: conversor reproduzível, pacote `a320-214` com partes, variantes de motor e cabine; dimensões a ±1 % exceto a altura (+1,6 %); GPU da cabine acima do orçamento (custo por pixel do `Model.fx`) |
-| [E2-audio.md](E2-audio.md) | E2 | mixer próprio, propagação física (ISO 9613-1, Doppler, atraso), fontes da simulação, importador do som do FG, EPNL de certificação |
-| [E3-displays.md](E3-displays.md) | E3 | telas de vidro: divisão Engine/Sdk/pacote, `ICanvas2D`, SVG retido, widgets compartilhados, composição emissiva física, orçamentos |
-| [E4-hud-externo.md](E4-hud-externo.md) | E4 | HUD da câmera externa: *layout* em dados, padrão gerado do avião, *scripts*, faixas pelos limites, estilo |
+Estado: **implementada** (no `main`, com os testes de aceite), **em andamento** (frente aberta), **especificada**
+(documento pronto, implementação não começou).
 
-Ainda sem especificação: A4 (sensores e instrumentos), A6 (avisos), A7 (gravador e *replay*), B2–B5, C (gelo), D (QTG)
-e o modelo de voo do A320 (`flight_model.json`).
-- A4 é pré-requisito da A3/A5 (o contrato está em A3 §2.6 e A1 §3.2).
-- A7 se apoia em A0 §5 e A1 §4.2.
+| Documento | Frente | Estado | Conteúdo |
+|---|---|---|---|
+| [A0-nucleo.md](A0-nucleo.md) | A0 | implementada | casos NASA TM-2015-218675 1–3 no kernel RK4/ECEF; auditoria de energia exata; convergência 240/480/960 Hz no toque e na frenagem; repetição bit a bit e fontes de não determinismo; geoide e J2 corrigidos |
+| [A1-entrada-e-panes.md](A1-entrada-e-panes.md) | A1 | implementada (pendências no documento) | manetes, reversores e controles de partida por motor; contrato `failures.*`; panes nos blocos e componentes; agendador; cenários JSON; menu do instrutor |
+| [A2-importador-sistemas-jsbsim.md](A2-importador-sistemas-jsbsim.md) | A2 | implementada | importador de `<system>`/`<flight_control>` do JSBSim e regras de propriedade do FG; A320: 2 549/2 549 componentes e 713/717 regras, bit a bit com o JSBSim |
+| [A3-a320-fbw-e-sistemas.md](A3-a320-fbw-e-sistemas.md) | A3 | especificada (lei direta temporária no pacote) | leis do A320 (C*, proteções, alternada, direta, reconfiguração), ELAC/SEC/FAC, atuadores físicos, hidráulico/elétrico/pneumático/cabine |
+| [A4-sensores-e-instrumentos.md](A4-sensores-e-instrumentos.md) | A4 | especificada | pitot-estático (erro de posição, linhas, dreno, bloqueio), ADIRU *strapdown* com alinhamento e ATT, radioaltímetro com feixe no DEM, bússola pendular, TAT, palhetas de α, ajuste QNH/QFE/STD e erro de frio, VOR/DME/ILS/NDB com linha de visada, GNSS com RAIM, interferência e *spoofing*, latência ARINC 429, ADR/IR/ISIS do A320; "simular, nunca emular" (ARINC 610) |
+| [A5-piloto-automatico-a320.md](A5-piloto-automatico-a320.md) | A5 | especificada | FMGC: guiagem importada do FG, modos em C#, cadeia ADIRU → FMGC → lei normal, *rate group* de 60 Hz, FMA, fases 1 e 2 |
+| [A6-avisos.md](A6-avisos.md) | A6 | especificada | GPWS/EGPWS modos 1–7 (envelopes como dados) e TAWS no nosso DEM, windshear reativo pelos sensores e preditivo pelo radar, configuração e sobrevelocidade, TCAS II v7.1, FWC/ECAM do A320 |
+| [A7-gravador-replay-debrief.md](A7-gravador-replay-debrief.md) | A7 | especificada | *replay* por re-simulação das escritas externas, salvar/carregar estado (`IStateful`; reset = avião novo), FDR pelo 14 CFR 121 Ap. M, eventos de *debrief*, "salvar como cenário" |
+| [A8-envelope-estendido-uprt.md](A8-envelope-estendido-uprt.md) | A8 | especificada | validade e política de extrapolação de toda tabela, indicador de envelope para o instrutor, α alto pelo NASA GTM, estol completo, *buffet* de Mach, *coffin corner*, *Mach tuck* |
+| [A9-interacoes-propulsivas.md](A9-interacoes-propulsivas.md) | A9 | especificada | *jet blast* e esteira de hélice sobre objetos e tráfego, efluxo do reverso no leme, distorção de entrada, momento da linha de tração (emergente) |
+| — (pesquisa 08 §12) | FDM-A320 | implementada | modelo de voo do A320-214 validado contra o AC da Airbus, os TCDS e o ICAO EEDB |
+| [S1-estrutura-a320.md](S1-estrutura-a320.md) | S1 | implementada (com a FDM-A320) | dados da asa flexível do A320 para o `StructureBeamComponent` e testes |
+| [S2-estrutura-dinamica.md](S2-estrutura-dinamica.md) | S2 | especificada | torção/flexão → α local (reversão de aileron, divergência), modos da fuselagem, fator de carga por estação, cargas por estação, LAF do A320, *flutter* como limite VD/MD |
+| — | FUEL | em andamento | combustível por tanque, folha de carga por pacote, desequilíbrio lateral, script do sistema do A320 |
+| [F1-combustivel-fisico.md](F1-combustivel-fisico.md) | F1 | especificada | densidade × temperatura e medição por volume, *cold soak*, *sloshing* (modelos de Abramson), superfície livre e bombas descobertas, água no combustível |
+| [B1-campo-4d.md](B1-campo-4d.md) | B1 | **implementada** 2026-10-14 (§9; correção do geoide feita na A0) | campo 4D (GFS 0,25° / ECMWF), decodificador GRIB2 próprio, coluna no avião com gradientes, METAR e TAF, modo sem rede, validação IGRA |
+| [B2-superficie-camada-limite-termicas.md](B2-superficie-camada-limite-termicas.md) | B2 | especificada | balanço de energia por classe do WorldCover (força-restauração), CLP diurna e noturna, térmicas de Allen ligadas aos Cu, nevoeiro de radiação, brisas, z₀ do mapa |
+| [B3-escoamento-sobre-relevo.md](B3-escoamento-sobre-relevo.md) | B3 | especificada | ondas de montanha lineares 3D por FFT e matriz de Scorer, *ridge lift*, regimes não lineares e rotor, canalização, abrigo, esteira de prédios (critérios do NLR), lenticulares |
+| [B4-conveccao-e-radar.md](B4-conveccao-e-radar.md) | B4 | especificada | CAPE/CIN, células com ciclo de vida compartilhadas por física, render e radar, microburst e frente de rajada da célula, granizo, raios, radar de bordo (Z–R, atenuação, eco de solo, Doppler) |
+| [B5-vento-no-aviao-e-esteira.md](B5-vento-no-aviao-e-esteira.md) | B5 | especificada | amostragem por ponto, campo de von Kármán (Dryden desligado com ele), Wagner/Küssner por faixa, esteira de vórtices (Burnham–Hallock, P2P, RECAT) |
+| [C-gelo.md](C-gelo.md) | C | especificada | condições dos Ap. C/O e Part 33 Ap. D, acréscimo (Langmuir–Blodgett, Messinger), efeito por faixa, sondas, *rollback* por cristais, carburador, anti-gelo com custo, geada e *holdover*, chuva forte, rugosidade, lama |
+| [D-qtg.md](D-qtg.md) | D | especificada | `QtgHarness` com a numeração e as tolerâncias transcritas da EASA CS-FSTD(A) Issue 2, atraso de transporte pela captura, roteiro de proveniência dos dados, *replay* de manobras, modelo de piloto, dados que temos e os que faltam |
+| [E1-conversao-modelo-cockpit.md](E1-conversao-modelo-cockpit.md) | E1 | fase 1 implementada; fase 2 especificada (§11) | AC3D + XML do FG → glTF por partes, `animations.json`, `cockpit.json`, orçamentos, rig de asa flexível; fase 2: LODs da cabine, casca escura de cabine, vidro com Fresnel (janelas transparentes vistas de fora) |
+| [E2-audio.md](E2-audio.md) | E2 | especificada | mixer próprio, propagação física (ISO 9613-1, Doppler, atraso), fontes da simulação, importador do som do FG, EPNL |
+| [E3-displays.md](E3-displays.md) | E3 | especificada | telas de vidro: divisão Engine/Sdk/pacote, `ICanvas2D`, SVG retido, widgets compartilhados, composição emissiva física |
+| [E4-hud-externo.md](E4-hud-externo.md) | E4 | especificada | HUD da câmera externa: *layout* em dados, padrão gerado do avião, *scripts*, faixas pelos limites |
+| [E5-aurora-e-ceu-em-altitude.md](E5-aurora-e-ceu-em-altitude.md) | E5 | especificada | aurora em três linhas no oval geomagnético com Kp/OVATION da NOAA (com modo offline), fotometria em rayleighs; céu com o perfil US-1976 validado contra o libRadtran até 100 km |
+| [E6-estimulos-ao-piloto.md](E6-estimulos-ao-piloto.md) | E6 | especificada | *washout* clássico e plataforma, *cue* vestibular na câmera, *G-seat*, *buffet* e vibração físicos, *control loading*, atraso de transporte por canal |
+| [R1-rotorcraft-tiltrotor-evtol.md](R1-rotorcraft-tiltrotor-evtol.md) | R1 | especificada | helicóptero (elementos de pá, Pitt–Peters, batimento, VRS, autorrotação, efeito solo, transmissão, AFCS/ADS-33, esquis), tiltrotor (XV-15), eVTOL (motores elétricos, bateria, alocação, transição), helipontos, modelos livres candidatos |
+| [T1-trafego-ia-e-veiculos-de-solo.md](T1-trafego-ia-e-veiculos-de-solo.md) | T1 | especificada | IA de massa pontual com troca para o FDM perto do usuário, grafo de táxi, tráfego real ao vivo plugável (provedores e termos), render com orçamento (1,0 ms / 150 *draws* para 100 aviões), veículos de solo e *turnaround*, *pushback* físico |
+| [T2-ats-controle-de-trafego.md](T2-ats-controle-de-trafego.md) | T2 | especificada | ATIS do METAR, autorização, solo, torre, APP, ACC; regras e fraseologia ICAO/FAA/DECEA (pt e en); rádios com linha de visada; TTS offline |
+
+Sem especificação própria (ficam nas pesquisas): os itens visuais da [pesquisa 11](../11-msfs-visual-parity.md)
+(vegetação, glória e arco-íris, luzes de obstáculo, SSR) e o pacote de aviação geral (`ga-trainer`, pesquisa 13 §8.1).
+Dependências principais:
+- A4 é pré-requisito da A3, da A5 e da A6 (o contrato está em A3 §2.6 e A1 §3.2);
+- A7 se apoia em A0 §5 e A1 §4.2; a D usa a A7 para o *replay* de ensaios;
+- B1 → B2–B4 e C; B2 → B4 (z_i, w*, fontes) e B5 (campos espaciais);
+- C depois da A2/A3 (anti-gelo) e da B1; T2 depois da T1; R1 por fases próprias.
 
 ## Grafo de projetos: arestas novas propostas
 

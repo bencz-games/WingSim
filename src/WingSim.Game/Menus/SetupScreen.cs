@@ -126,7 +126,7 @@ internal sealed class SetupScreen
         float y = inner.Y + 28;
 
         var entry = AircraftCatalog.Find(_shell.Aircraft, s.AircraftId);
-        var (gross, _, _, _) = entry?.Loading(s.FuelFraction, s.Payload) ?? default;
+        var (gross, _, _, _) = entry?.Loading(s) ?? default;
         Row(Icons.Flight, entry?.Name ?? s.AircraftId,
             entry is null ? "" : text.Concat(entry.CategoryLabel, "  ·  ", text.Number(units.ToDisplay(Quantity.Weight, gross) / 1000, "0.0", units.Settings.Weight == WeightUnit.Pounds ? "klb" : "t")));
         var runway = s.Runway;

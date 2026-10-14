@@ -117,8 +117,11 @@ public sealed partial class WingSimGame
         if (!automation)
         {
             _setup.FuelFraction = last.FuelFraction;
+            _setup.TripFuel = last.TripFuel;
             foreach (var (station, kg) in last.Payload)
                 _setup.Payload[station] = kg;
+            foreach (var (tank, kg) in last.FuelTanks)
+                _setup.FuelTanks[tank] = kg;
         }
 
         string? ident = _options.Airport ?? (automation ? null : last.Airport);
@@ -265,9 +268,13 @@ public sealed partial class WingSimGame
             _ => "off",
         };
         last.FuelFraction = _setup.FuelFraction;
+        last.TripFuel = _setup.TripFuel;
         last.Payload.Clear();
         foreach (var (k, v) in _setup.Payload)
             last.Payload[k] = v;
+        last.FuelTanks.Clear();
+        foreach (var (k, v) in _setup.FuelTanks)
+            last.FuelTanks[k] = v;
     }
 
     // ---- World -------------------------------------------------------------------------------------------------
@@ -577,7 +584,10 @@ public sealed partial class WingSimGame
         if (_options.Target is { } target)
             targetOffset += new Vec3d(target.X, target.Y, target.Z);
         orbit.TargetOffset = targetOffset;
-        _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), new CockpitCamera(geometry.CockpitEye), orbit];
+        var cockpit = new CockpitCamera(geometry.CockpitEye);
+        if (_options.Head is { } head)
+            cockpit.SetHead(MathHelper.ToRadians(head.YawDeg), MathHelper.ToRadians(head.PitchDeg), head.Zoom);
+        _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), cockpit, orbit];
         _camera = Math.Max(0, Array.FindIndex(_cameras, c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)));
     }
 
@@ -793,7 +803,7 @@ public sealed partial class WingSimGame
             if (v.TryResolve($"payload.{station.Name}.kg", out var h))
                 v[h] = kg;
         }
-        var fill = entry.TankFill(_setup.FuelFraction);
+        var fill = entry.TankFill(_setup);
         for (int i = 0; i < mass.Tanks.Count; i++)
         {
             if (v.TryResolve($"fuel.{mass.Tanks[i].Name}.kg", out var h))
@@ -806,7 +816,7 @@ public sealed partial class WingSimGame
     private static void Report(TrimResult result)
     {
         if (!result.Converged)
-            Console.WriteLine($"Trim did not converge: {result}");
+            Console.WriteLine($"Air start {result.Message}: alpha {result.AlphaRad * MathUtil.RadToDeg:0.0}°, M{result.Mach:0.00}. [{result}]");
     }
 
     /// <summary>Point <paramref name="along"/> metres along a true heading from a position, at a height.</summary>

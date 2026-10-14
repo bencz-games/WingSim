@@ -5,9 +5,14 @@ that adds, moves or removes a responsibility, project, public type or data file*
 Each project has a `README.md` with its main types (`src/*/README.md`, `tests/WingSim.Tests/README.md`).
 The organisation review and the proposed moves are in `docs/research/09-architecture-review.md`; physics gaps against
 JSBSim in `docs/research/10-jsbsim-parity.md`; the full requirements inventory (physics, weather, systems, instruments, validation)
-and the workstream plan in `docs/research/13-requisitos-simulador-completo.md`; the engineering specifications of the first
-workstreams (core checks, input and failures, JSBSim/FG systems importer, A320 fly-by-wire and systems, autoflight, 4D
-weather field, model/cockpit conversion, audio, displays, external HUD) in `docs/research/14-specs/`. The graphics backend (MonoGame 3.8.6, the move to Vulkan and the SM 6.0 shader
+and the workstream plan in `docs/research/13-requisitos-simulador-completo.md` (§30.5: where each plan lives; §32: the
+external reviews triaged); the engineering specification of every planned workstream, with its status (implemented, in
+progress, specified), in `docs/research/14-specs/` (index in its `README.md`): core checks, input and failures, systems
+importer, A320 fly-by-wire and systems, sensors and navigation, autoflight, warnings, recorder and replay, extended
+envelope, propulsive interactions, dynamic structure, fuel physics, 4D weather field, surface and boundary layer,
+terrain flow, convection and radar, wind along the airframe and wakes, icing, QTG, model/cockpit conversion, audio,
+displays, external HUD, aurora and high-altitude sky, pilot stimuli, rotorcraft, AI traffic and ground vehicles, air
+traffic services. The graphics backend (MonoGame 3.8.6, the move to Vulkan and the SM 6.0 shader
 library) is planned in `docs/research/12-monogame-backend.md`.
 
 ## Projects
@@ -34,6 +39,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tools/fgimport` | | `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
 | `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source), `weather/make_fixtures.py` (GFS subsets, packing variants with ecCodes reference values, IGRA soundings with the GFS crops: `tests/WingSim.Tests/Fixtures/Weather`). |
 | `.github/workflows` | | CI: `mgruntime.yml` (the runtime fork from source for Windows and a portable Linux build on Ubuntu 22.04 / glibc 2.35, on every change to `native/mgruntime`, on demand and from releases; the macOS job is disabled for now) and `release.yml` (on a published GitHub release tagged `vX.Y.Z`: self-contained `WingSim-<tag>-win-x64.zip` and `-linux-x64.zip` with the versioned `data/`, attached to the release; the Game's `WingSimForkedRuntimePublish` target puts the runtime fork in the publish root). |
+| `tools/fgaddon` | | FlightGear's FGAddon repository as an art source: `inventory.py` (ratings, FDM type, status of all 676 aircraft → `docs/research/data/fgaddon-inventory.csv`, summarised in research 15) and `fetch.sh` (resumable per-aircraft `svn export` into the git-ignored `assets/aircraft/FlightGear`, never overwriting the owner's copies). |
 | `tools/release` | | The README shipped in the release packages. |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
@@ -113,7 +119,8 @@ Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the fu
 velocity, with the formulas in `Environment/Atmosphere/AirDataRelations` (impact pressure, CAS ↔ Mach, EAS, TAT).
 Computed at the start of each step into `StepContext.AirData` (engines read Mach and q̄ from it) and after the step by
 `AirDataPublisher.Publish` (called by `FlightDynamicsModel.EndStep`): `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
-altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
+altitude, AGL, VS, OAT, TAT, q̄, density altitude; `airdata.alpha_valid`: the measured AoA is valid only above 60 kt CAS, which
+stall warnings and the HUD honour, while `alpha_deg` stays the true α), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
 nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
 `weather.*` (wind at the aircraft, F-factor, runway condition; the weather field's `source`, `field_age_h`, `field_stale`,
 ISA deviation and the local QNH). The lifting surfaces compute their local flow per strip
@@ -181,7 +188,11 @@ law from the surfaces: `scripts/FlightControlLaw.cs` (a temporary direct law, st
 limiter, yaw damper; the A3 fly-by-wire laws replace it) and `scripts/FlightControlActuators.cs` (`fctl.cmd.*` →
 `surfaces.*` rate-limited, speedbrake and ground spoilers, SFCC flaps/slats with CONF 1+F); its systems graph exports
 nothing to the physics yet (`import/fg-property-map.json`). Fuel system:
-`FlightDynamics/MassBalance/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
+`FlightDynamics/MassBalance/MassModel` (tanks as point masses, pumps, crossfeed, suction feed, starvation, the imbalance of
+each declared tank pair) and `MassBalance/LoadSheet` (the package's fill order, CG envelope, weight and imbalance limits,
+shared by the mass model and the menus); the aircraft's own logic is a package script: the A320's
+`data/aircraft/a320-214/scripts/FuelSystem.cs` (outer-cell transfer at 750 kg, centre pumps AUTO/MAN, crossfeed, fuel used,
+the systems graph's fuel inputs), the 737's `scripts/FuelIndication.cs` (IMBAL, LOW). There is no hydraulic,
 electrical, bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
 filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them yet (doc 09 step F2).
 
@@ -190,13 +201,15 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `Sdk/Variables/VariableBus`. Families and producers: `controls.*` (package `variables.json`, written by
 `Engine/Input/FlightInput` and menus), `surfaces.*`, `warnings.*`, `gear.position` (package scripts), `airdata.*`,
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
-and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`), `fuel.*`, `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
+and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`, `mass.zero_fuel_kg`), `fuel.*` (tanks, their capacity, `fuel.imbalance.<pair>.*`; the A320's pumps, valves and fuel used from its `FuelSystem.cs`), `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
 `damage.*` (gear, contact points, beam), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
 WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
 failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
-touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
+touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu). Fuel and payload are also written by
+the menus: the flight setup's load (`Game/WingSimGame.Session.ApplyLoad`: payload per station, fuel per tank from
+`FlightSetup.FuelTanks` or the standard order) and the pause menu's Fuel & load page (`Game/Menus/FuelPage`, the instructor).
 
 ### Packages: loading and runtime
 
@@ -286,8 +299,9 @@ pass to leave them out.
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
-`pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
-`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
+`pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
+`--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
@@ -309,6 +323,10 @@ black or undrawn frames, and regions that jump and come back within four frames.
 
 The regression set is `tools/parity/glitches.sh`.
 
+Automation windows: `--hidden-window` (default for `--screenshot`, `--dump-frames` and `--ui-screenshot`) keeps the window
+hidden through the runtime fork's `MG_HIDDEN_WINDOW` (`Game/NativeEnvironment` sets it before the device exists);
+`--show-window` overrides it.
+
 ### Tests
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
@@ -319,7 +337,8 @@ continuity/cost/allocation, `IgraValidationTests` against radiosondes, `MetarAna
 `Fixtures/Weather/{Gfs,Igra,Taf}` built by `tools/validation/weather/make_fixtures.py`. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
 TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
 `FlightValidation/StepConvergenceTests` (240/480/960 Hz), `DeterminismTests` (bit-identical repeat, interleaved
-aircraft, reset, deterministic ground). The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
+aircraft, reset, deterministic ground). Fuel and load: `FuelSystemTests`, `FuelImbalanceTests` (heavy wing → wheel vs an analytic
+moment balance), `LoadSheetTests`, `A320/A320FuelSystemTests`; air-start robustness: `PlacementRobustnessTests`. The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
 `A320Takeoff` = the A320's `TakeoffProfile` for `TakeoffHarness`; flight, engine, ground, take-off, engine-out, landing,
 climb/cruise/descent, handling-quality, wing-flex and performance tests against the Airbus AC, TCDS and ICAO EEDB; matrix
 in backlog 08 §12; `tools/validation/jsbsim/a320_sanity.py` is the FlightGear JSBSim sanity check). The converted A320

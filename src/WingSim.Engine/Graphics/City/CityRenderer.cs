@@ -737,7 +737,9 @@ public sealed class CityRenderer : IDisposable
         int shift = casters ? 4 : 0;
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(viewProjection);
-        _ditherFrame?.SetValue(ctx.Time * 60 % 64);
+        // With TAA the level cross-fade is a per-pixel dither that changes every frame and averages out; without TAA a
+        // negative value selects the per-building switch (City.fx LodClip), which is stable in time.
+        _ditherFrame?.SetValue(ctx.TemporalAntiAliasing ? ctx.Time * 60 % 64 : -1f);
         _distantDistance?.SetValue(FullShadingDistance);
         _groundLuminance?.SetValue((float)GroundLuminance);
         _cityLights?.SetValue(NightWindows.Uniform(LocalHour, SunElevation));

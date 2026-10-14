@@ -20,8 +20,8 @@ public readonly record struct AtmosphereLevel(double AltitudeMsl, double Tempera
 /// <c>FGStandardAtmosphere</c> recalculates them) makes each query one <c>Math.Pow</c>.
 /// </para>
 /// <para>
-/// Above the highest level the column continues as ISA shifted by the deviation of that level; below the
-/// lowest level the first layer's lapse rate is extrapolated. Humidity: the virtual-temperature profile
+/// Above the highest level the column continues as ISA shifted by the deviation of that level, with that level's
+/// water-vapour mixing ratio; below the lowest level the first layer's lapse rate is extrapolated. Humidity: the virtual-temperature profile
 /// used for the hydrostatics is linear between levels with T_v evaluated at each level (vapour pressure
 /// over pressure is computed from a dry first pass); the local density and speed of sound use the exact
 /// local T_v. The resulting pressure error is far below a metre of altitude.
@@ -81,7 +81,7 @@ public sealed class AtmosphereColumn
             double tb = StandardAtmosphere.TemperatureAtGeopotential(hb) + bias;
             z.Add(hb);
             t.Add(tb);
-            td.Add(tb - depression);
+            td.Add(tb - depression); // provisional (the dry pass ignores it): replaced by the mixing-ratio continuation below
         }
         if (z.Count == 1)
         {
@@ -115,6 +115,19 @@ public sealed class AtmosphereColumn
         Integrate(anchor);
         if (HasHumidity)
         {
+            // Above the sounding the air keeps the top level's water-vapour mixing ratio (e ∝ p): that is how the
+            // stratosphere holds its few ppm of water. Carrying the top level's dew-point depression up instead (the old
+            // continuation) followed the stratospheric warming to more vapour than air above ≈ 33 km (e > p): NaN
+            // pressure, density and speed of sound there, which reached the trim solver at 130 000 ft.
+            int topNode = levels.Length - 1;
+            if (!double.IsNaN(_td[topNode]))
+            {
+                double mixing = Humidity.SaturationVaporPressure(_td[topNode]) / _p[topNode];
+                for (int i = topNode + 1; i < n; i++)
+                    _td[i] = Math.Min(Humidity.DewPoint(mixing * _p[i]), _t[i]);
+                for (int i = topNode; i < n - 1; i++)
+                    _tdLapse[i] = (_td[i + 1] - _td[i]) / (_z[i + 1] - _z[i]);
+            }
             for (int i = 0; i < n; i++)
                 _tv[i] = Humidity.VirtualTemperature(_t[i], _p[i], VaporPressureAtNode(i));
             for (int i = 0; i < n - 1; i++)
