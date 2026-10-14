@@ -32,6 +32,20 @@ while read -r name; do
     echo "$(date +%T) [$n/$total] $name exists (owner's copy), kept" >> "$LOG"
     continue
   fi
+  # The owner may already have the same aircraft under another folder name (e.g. Boeing-707 for 707): skip it when one
+  # of the aircraft's *-set.xml files already exists in an owner folder (one that has no .complete marker).
+  have=""
+  for setf in $(curl -s "$BASE/$name/" | grep -o 'href="[^"/]*-set\.xml"' | sed 's/href="//; s/"$//'); do
+    for d in */; do
+      d=${d%/}
+      [ -f "$d/.complete" ] || [ "$d" = "$name" ] && continue
+      if [ -f "$d/$setf" ] || [ -n "$(find "$d" -maxdepth 2 -name "$setf" -print -quit 2>/dev/null)" ]; then have=$d; break 2; fi
+    done
+  done
+  if [ -n "$have" ]; then
+    echo "$(date +%T) [$n/$total] $name already here as $have, skipped" >> "$LOG"
+    continue
+  fi
   rm -rf "$name.partial"   # an interrupted earlier run
   for try in 1 2 3; do
     if nice -n 15 ionice -c3 svn export -q --non-interactive "$BASE/$name" "$name.partial" 2>>"$LOG"; then
