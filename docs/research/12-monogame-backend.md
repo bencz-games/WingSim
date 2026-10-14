@@ -782,3 +782,20 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   `VUID-vkCmdEndRenderPass-renderpass`). Era o "crash com `--size 6400x3600`" anotado no marco 4.
 - Agora os comandos gravados são submetidos antes (esperando a imagem do swapchain, se adquirida) e os alvos são
   religados. Os dois tamanhos rodam sem queda e sem erro de validação. Nota: `upstream/12-resize-mid-frame.md`.
+
+### Auditoria do visual das nuvens: energia do espalhamento múltiplo (2026-10-13)
+
+- **Medida física em vez de "parece certo"** (`tools/parity/cloudstats.py`, visão de medição: πL/E por pixel). Um
+  deck uniforme de estratocúmulo (1500–2500 m, 8/8, τ ≈ 30, sol 60° acima) visto de cima e de baixo deve refletir
+  R ≈ (1 − g)τ/(2 + (1 − g)τ) ≈ 0,70 e transmitir ≈ 0,25–0,30 (dois fluxos, g = 0,85), com R + T ≈ 1 para um
+  espalhador conservativo (albedo de topo de Sc medido por satélite: 0,6–0,75).
+- **Achado:** com `ScatteringScale` = 2 o deck refletia 0,37 e transmitia 0,18: 45 % da energia sumia. É a queixa do
+  dono ("nuvens cinzas, chapadas, de algodão"): sem a luz do sol espalhada muitas vezes, o termo ambiente azul do céu
+  dominava a cor (b/r 1,42 nos cúmulos contra ≈ 1,0–1,15 de uma nuvem branca), e as faces ao sol ficavam só 1,5× mais
+  claras que o céu.
+- **Correção:** `ScatteringScale` = 4 (calibrado nesse deck): topo 0,68, base 0,28, soma 0,95; cúmulos espalhados ao
+  meio-dia vistos do chão: faces ao sol 2,2× o céu (era 1,55), contraste p95/p5 2,1 (era 1,7), cor b/r 1,31 (era 1,42).
+  É uma mudança de aparência deliberada contra a referência GL (broken-cruise 22,7 níveis, overcast 6,3, rain 8,8,
+  scattered 6,1): as nuvens de cima ficam brancas como em foto de cruzeiro, em vez de pardas.
+- **Pendente na auditoria:** o restante azul dos cúmulos distantes (névoa no `FinishLayer`), as bases planas escuras
+  vistas de lado e os degraus da marcha perto do horizonte (research 08 §9.3).

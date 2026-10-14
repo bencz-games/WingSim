@@ -49,9 +49,13 @@ public sealed class CloudRendererSettings
 
     /// <summary>
     /// Scale of the multiple-scattering octaves. Three octaves of single-scattering-shaped lobes miss most of
-    /// the energy a thick cloud diffuses back (albedo ≈ 0.8 for τ ≫ 10), so they are boosted.
+    /// the energy a thick cloud diffuses back, so they are boosted. Calibrated on a uniform stratocumulus deck
+    /// (1 km, τ ≈ 30, sun 60° up; tools/parity/cloudstats, research 12): the two-stream reflectance
+    /// R = (1 − g)τ / (2 + (1 − g)τ) ≈ 0.70 and transmittance ≈ 0.25–0.30 (g = 0.85), R + T ≈ 1 for a conservative
+    /// scatterer. At 2 the deck reflected πL/E = 0.37 and transmitted 0.18 (45 % of the energy lost: grey clouds); at 4,
+    /// 0.68 and 0.28.
     /// </summary>
-    public float ScatteringScale { get; set; } = 2.0f;
+    public float ScatteringScale { get; set; } = 4.0f;
 
     /// <summary>
     /// Density contrast: the remapped noise density is multiplied by this before saturating (Clouds.fx
