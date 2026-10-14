@@ -200,6 +200,16 @@ public sealed class CommandLineOptions
     public bool NoHud { get; private set; }
 
     /// <summary>
+    /// <c>--hidden-window</c> / <c>--show-window</c>: whether the game window stays hidden. Captures and UI screenshots
+    /// (which render to off-screen targets) hide it by default, so automation never opens a window over the user's
+    /// desktop (the owner's video of 2026-10-14 showed an agent's capture window covering his game); other runs show it
+    /// unless <c>--hidden-window</c> is given. Needs the runtime fork (<c>MG_HIDDEN_WINDOW</c>, native/mgruntime change 18).
+    /// </summary>
+    public bool HiddenWindow => _hiddenWindow ?? (Capture || UiScreenshot is not null);
+
+    private bool? _hiddenWindow;
+
+    /// <summary>
     /// Synchronise presentation with the display refresh (no tearing; caps the frame rate at the monitor's
     /// rate, e.g. 60 fps). Physics runs at a fixed 240 Hz either way. Off with <c>--vsync off</c> or F11.
     /// </summary>
@@ -482,6 +492,8 @@ public sealed class CommandLineOptions
                 case "--weather-change-at": o.WeatherChangeAt = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--weather-change-time": o.WeatherChangeDuration = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--no-hud": o.NoHud = true; break;
+                case "--hidden-window": o._hiddenWindow = true; break;
+                case "--show-window": o._hiddenWindow = false; break;
                 case "--vsync":
                     string vsync = Next();
                     o.VSync = vsync.ToUpperInvariant() switch

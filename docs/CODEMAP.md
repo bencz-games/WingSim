@@ -293,6 +293,10 @@ black or undrawn frames, and regions that jump and come back within four frames.
 
 The regression set is `tools/parity/glitches.sh`.
 
+Automation windows: `--hidden-window` (default for `--screenshot`, `--dump-frames` and `--ui-screenshot`) keeps the window
+hidden through the runtime fork's `MG_HIDDEN_WINDOW` (`Game/NativeEnvironment` sets it before the device exists);
+`--show-window` overrides it.
+
 ### Tests
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,

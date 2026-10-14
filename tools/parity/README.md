@@ -14,8 +14,12 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 
 ## `capture.sh`
 
-- Runs each scene under the GPU lock and writes `<scene>.png` and `<scene>.log`, plus the frame dumps of the temporal
-  checks and the ColorChecker report.
+- Runs each scene under both locks (build and GPU) and writes `<scene>.png` and `<scene>.log`, plus the frame dumps
+  of the temporal checks and the ColorChecker report.
+- The Vulkan build keeps the window of every capture hidden (`--hidden-window` is the default for `--screenshot`,
+  `--dump-frames` and `--ui-screenshot`; `--show-window` shows it), so runs never open over the owner's desktop.
+  `glitches.sh` passes `--hidden-window` explicitly. The frozen DesktopGL reference binaries predate the flag and still
+  show their window.
 - The fixed date and `--no-hud` make runs comparable.
 - **Scenes:**
   - the benchmark views by day and in fog, each twice, to measure the run-to-run noise;

@@ -49,7 +49,7 @@ for entry in "${scenes[@]}"; do
   args="${args//\{out\}/$out}"
   start=$(date +%s)
   # shellcheck disable=SC2086  # the scene arguments are word-split on purpose
-  (cd "$bin" && flock /tmp/claude-1000/wingsim-gpu.lock "$exe" $args --screenshot "$out/$name.png") > "$out/$name.log" 2>&1
+  (cd "$bin" && flock /tmp/claude-1000/wingsim-build.lock flock /tmp/claude-1000/wingsim-gpu.lock "$exe" $args --screenshot "$out/$name.png") > "$out/$name.log" 2>&1
   code=$?
   echo "$name: exit $code, $(( $(date +%s) - start )) s"
 done

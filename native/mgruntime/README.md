@@ -105,6 +105,11 @@ and the top of the screen flickering.
       the default cannot be reached (`__assume(0)` / `__builtin_unreachable()`).
     - Falling off the end was undefined behaviour in release builds, and MSVC reported it as C4715.
 
+18. **Hidden window for automation** (`sdl/MGP_sdl.cpp`). With `MG_HIDDEN_WINDOW=1` in the environment, `Show` keeps
+    the SDL window hidden (WingSim sets it for captures and checks: `--hidden-window`), and the runtime still presents
+    to it. An agent's capture window covered the owner's game in his video of 2026-10-14. `regenpatch.sh` now covers
+    `sdl/MGP_sdl.cpp` too.
+
 The runtime also prints the swapchain image count and present mode, an early submission when the uniform buffer is
 full, and a warning when two resources of one shader share a binding.
 
