@@ -215,9 +215,28 @@ public sealed class TrimSolver
             _ => TasFromCas(c.Speed.Value * Core.Units.Units.KnotsToMps, air.Pressure, air.SpeedOfSound),
         };
 
-        double effectorGuess = _bus[_effector[0]];
-        var x = new Vec3d(Math.Clamp(alphaGuess, Rad(_options.AlphaMinDeg), Rad(_options.AlphaMaxDeg)),
-            Math.Clamp(effectorGuess, _options.EffectorMinDeg, _options.EffectorMaxDeg), Math.Clamp(throttleGuess, 0, 1));
+        double effectorGuess = double.IsFinite(_bus[_effector[0]]) ? _bus[_effector[0]] : 0;
+        var x = new Vec3d(Math.Clamp(double.IsFinite(alphaGuess) ? alphaGuess : 0, Rad(_options.AlphaMinDeg), Rad(_options.AlphaMaxDeg)),
+            Math.Clamp(effectorGuess, _options.EffectorMinDeg, _options.EffectorMaxDeg), Math.Clamp(double.IsFinite(throttleGuess) ? throttleGuess : 0.6, 0, 1));
+        if (!(double.IsFinite(tas) && tas > 0 && double.IsFinite(air.SpeedOfSound) && air.Density > 0))
+        {
+            // No usable air here (the atmosphere model answered with something non-physical): nothing to trim, and
+            // nothing may be written to the bus from it.
+            return new TrimResult
+            {
+                Converged = false,
+                State = probe,
+                AlphaRad = x.X,
+                PitchRad = x.X + c.FlightPathAngleRad,
+                StabilizerDeg = _options.Effector == TrimPitchEffector.Stabilizer ? x.Y : 0,
+                ElevatorDeg = _options.Effector == TrimPitchEffector.Elevator ? x.Y : 0,
+                Throttle = x.Z,
+                AlongPathResidual = double.NaN,
+                NormalResidual = double.NaN,
+                PitchAccelerationResidual = double.NaN,
+                Message = FormattableString.Invariant($"no air data at {c.Position.Height:0} m (density {air.Density}, speed of sound {air.SpeedOfSound})"),
+            };
+        }
         var lower = new Vec3d(Rad(_options.AlphaMinDeg), _options.EffectorMinDeg, 0);
         var upper = new Vec3d(Rad(_options.AlphaMaxDeg), _options.EffectorMaxDeg, 1);
         var step = new Vec3d(1e-4, 1e-3, 1e-4);         // finite-difference increments
@@ -227,8 +246,8 @@ public sealed class TrimSolver
         double norm = Norm(r);
         int iteration = 0;
         bool converged = IsConverged(r);
-        string message = "";
-        while (!converged && iteration < _options.MaxIterations)
+        string message = double.IsFinite(norm) ? "" : "the flight model gives no finite loads at this condition";
+        while (!converged && iteration < _options.MaxIterations && double.IsFinite(norm))
         {
             iteration++;
             // Forward-difference Jacobian, column by column.
@@ -236,12 +255,19 @@ public sealed class TrimSolver
             var j1 = (Evaluate(c, tas, wind, x + new Vec3d(0, step.Y, 0), time, out _) - r) / step.Y;
             var j2 = (Evaluate(c, tas, wind, x + new Vec3d(0, 0, step.Z), time, out _) - r) / step.Z;
             var jacobian = Mat3d.FromColumns(j0, j1, j2);
-            if (Math.Abs(Determinant(jacobian)) < 1e-14)
+            double determinant = Determinant(jacobian);
+            if (!(Math.Abs(determinant) >= 1e-14))
             {
-                message = "singular Jacobian";
+                // Also a NaN determinant: the controls have no grip on the residuals here (no air to act on).
+                message = "singular Jacobian (the controls cannot balance the forces at this condition)";
                 break;
             }
             var dx = -(jacobian.Inverted() * r);
+            if (!(double.IsFinite(dx.X) && double.IsFinite(dx.Y) && double.IsFinite(dx.Z)))
+            {
+                message = "non-finite Newton step";
+                break;
+            }
             double limit = Math.Max(Math.Max(Math.Abs(dx.X) / maxMove.X, Math.Abs(dx.Y) / maxMove.Y), Math.Abs(dx.Z) / maxMove.Z);
             if (limit > 1)
                 dx /= limit;
@@ -260,11 +286,14 @@ public sealed class TrimSolver
                 if (nc < norm)
                     break;
             }
-            if (nc >= norm && !IsConverged(rc))
+            if (!(nc < norm) && !IsConverged(rc))
             {
                 message = AtLimit(candidate, lower, upper) ? "control at its limit" : "no further progress";
-                x = candidate;
-                r = rc;
+                if (double.IsFinite(nc))
+                {
+                    x = candidate;
+                    r = rc;
+                }
                 break;
             }
             x = candidate;

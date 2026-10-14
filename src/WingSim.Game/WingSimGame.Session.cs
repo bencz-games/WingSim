@@ -792,7 +792,7 @@ public sealed partial class WingSimGame
     private static void Report(TrimResult result)
     {
         if (!result.Converged)
-            Console.WriteLine($"Trim did not converge: {result}");
+            Console.WriteLine($"Air start {result.Message}: alpha {result.AlphaRad * MathUtil.RadToDeg:0.0}°, M{result.Mach:0.00}. [{result}]");
     }
 
     /// <summary>Point <paramref name="along"/> metres along a true heading from a position, at a height.</summary>
