@@ -8,6 +8,71 @@ Substitui a antiga A2 ("sistemas do 737"), depois da decisão do dono de 2026-10
 Esta frente define como a lógica de sistemas escrita em XML do JSBSim e do FlightGear entra no WingSim sem rodar
 JSBSim nem Nasal, e como provar que o resultado é o mesmo.
 
+**Situação (2026-10-14): implementada, com as pendências abaixo.** Resultados medidos:
+- **Runtime** (`src/WingSim.Systems`, `Runtime/SystemGraph`): todo componente do `FGFCS` (switch, fcs_function, as
+  três formas de ganho, summer, deadband, os quatro filtros, pid/integrator, actuator, sensor, accelerometer, gyro,
+  magnetometer, kinematic, angle, distributor, waypoint_heading/distance, linear_actuator) e toda regra do FlightGear
+  usada (filter nos 13 tipos, flipflop RS/SR/JK/D/T/monostable, logic, pid-controller, pi-simple-controller,
+  predict-simple), com `<enable>`, `update-interval-secs`, `initialize-to`, `feedback-if-disabled`, valores condicionais
+  e expressões SGExpression. Blocos são `struct` num vetor, funções e condições *bytecode* de pilha (comparações do
+  JSBSim fundidas com o desvio), **0 byte alocado por passo** (`SystemGraphAllocatesNothing`, o A320 inteiro).
+- **Discretização e fases do JSBSim reproduzidas**: `RunIC` roda cada canal **duas vezes** (Initialize → Run, depois
+  Run) com `simulation/channel-dt` = 0; um canal com `execrate` r roda nos quadros r, 2r… (`FGFCSChannel::Execute`), com
+  dt = (1/120)·r; o filtro começa da entrada anterior (0), atuador e sensor deixam passar o primeiro quadro; tabelas com
+  a ordem de interpolação do `FGTable` (`Core/Mathematics/LookupTable2D`, `LookupTableNd`).
+- **Equivalência com o JSBSim** (JSBSim 1.3.2 do PyPI rodando os próprios XML do A320 num avião-esqueleto,
+  `tools/validation/jsbsim/systems/run_jsbsim.py`, entradas sintéticas): **bit a bit em todos os quadros**:
+  - `A320HydraulicMatchesJsbsimTrace` (77 saídas), `A320ElectricalMatchesJsbsimTrace` (228), `A320FadecLogicMatchesJsbsimTrace`
+    (CFM56, 120): 60 s a 120 Hz cada, traços versionados (< 1 MB) em `tests/WingSim.Tests/Data/A320Systems`;
+  - toda a parte JSBSim (25 arquivos, **2 394 saídas**): 300 s (36 000 quadros, semente 2) e 20 s (semente 1), erro
+    máximo 0 em todas.
+- **Cobertura do A320** (os 4 variantes importados): **27 arquivos `<system>`** (o 28º da contagem do §2 é
+  `a320-fbw-rules.xml`, um PropertyList), 146 canais, **2 549 de 2 549 componentes**; **713 de 717 regras do FG** em 14
+  arquivos (as 4 de fora comparam modos do FMGC com *strings*, "T/O CLB": o barramento não tem *strings*). Construções
+  que o JSBSim ignora são ignoradas e relatadas (3 `<defualt>`, 34 nomes de quantização com barra, que o JSBSim não liga).
+- **Pacote `data/aircraft/a320-214`** (A320-214 CFM; sem `package.json` ainda: o avião entra com o modelo de voo da A3):
+  `systems/` com 25 grafos JSBSim (2 294 blocos) + 12 de regras (497), `interface.json`, `IMPORT.md`; `import/fg-property-map.json`
+  com 35 entradas da física e dos controles; 3 653 propriedades; **729 entradas pendentes** (427 escritas pelo Nasal,
+  116 pela cabine, 63 por instrumentos C++ do FG, 56 pelo núcleo do FG, 31 constantes do `-set.xml`, 23 sem escritor
+  achado, 12 só lidas pelo Nasal, 1 XML); 28 escritas em subárvores de física do JSBSim, listadas para a A3 decidir
+  (exportar pelo mapa ou manter internas).
+- **Custo**: o A320 inteiro (2 791 blocos, ≈ 167 000 avaliações de bloco por segundo simulado: 60 canais a 120 Hz,
+  bem acima das ~25 000 estimadas no §5) custa **≈ 20 µs por passo de 240 Hz em Release (≈ 4,8 ms de CPU por segundo
+  simulado, ≈ 30 ns por bloco)**, a parte JSBSim ≈ 16 µs; ≈ 70 µs em Debug (`A320GraphTests.WholeA320SetCostPerSimulatedSecond`).
+- **Integração**: `package.json` `systems` (`files`, `interface`); `AircraftInstance` registra as saídas antes dos
+  scripts, resolve as entradas depois deles (um script pode produzir uma entrada pendente), roda as passagens de
+  condição inicial depois do congelamento, executa o grafo antes dos scripts e o reinicia com eles
+  (`PackageSystemsTests`). Aresta nova `Simulation → Systems` (`ArchitectureTests`, CODEMAP, READMEs).
+- **Testes**: `SystemGraphTests` (componentes contra as fórmulas do JSBSim e respostas analíticas, *rate groups*,
+  reset, erro de órfão), `PropertyRuleTests`, `PropertyMapTests`, `FgImportTests` (idempotência byte a byte, interface,
+  o que o JSBSim e o FG ignoram, erro de escrita numa entrada da física, e: a importação versionada do A320 é a atual
+  quando a fonte existe), `A320GraphTests`, `A320ImportValidationTests`.
+
+Diferenças em relação a este documento:
+- **Decisão 2 e §6 (`Sdk/Control`)**: os núcleos do runtime são os do JSBSim, escritos no `WingSim.Systems`, e não os
+  blocos de classe do `Sdk/Control` com uma opção "jsbsim". O comportamento bit a bit (fases da primeira execução,
+  coeficientes dinâmicos, ordem do atuador, o gatilho do PID) não cabe nos blocos do Sdk sem duplicá-los por dentro, e
+  o §3.2 pede `struct` num vetor. Os blocos do Sdk ficam como estão (discretização exata, para scripts); a opção
+  "jsbsim" neles não foi feita.
+- **Validação**: os scripts ficam em `tools/validation/jsbsim/systems/` (como os da A1), não em `tools/fgimport/validate/`.
+  As entradas são sintéticas (degraus aleatórios entre os limiares de cada entrada, só as entradas de que o sistema
+  depende): ainda não há voo de A320 no WingSim para gravar (fonte primária do §4.2, depois da A3).
+- **Regras do FG**: validadas só por testes unitários contra o código do FlightGear (não há FG rodando aqui); rodam num
+  grupo de 60 Hz.
+- **Órfãos**: uma entrada sem produtor continua erro de carga, salvo se o `interface.json` a declara `pending` com o
+  valor inicial do FG; é essa lista (gerada) que as frentes A3/A5/A6 esvaziam.
+
+Pendências:
+- produtores C# das 729 entradas pendentes (o Nasal, por arquivo e frente, em `systems/IMPORT.md`; a A3 começa pelos
+  painéis e pela lógica de `electrical.nas`, `hydraulics.nas`, `pneumatics.nas`, `fbw.nas`, `fuel.nas`, `fire.nas`,
+  `APU.nas`, `brakesystem.nas`, `fadec-*.nas` e `AircraftConfig/acconfig.nas`; a A5 pelo `FMGC/*`; a A6 pelo `ECAM/*`);
+- propriedades *string* do FG (modos do FMGC): as 4 regras de fora, e o que o Nasal guarda como texto;
+- tipos `int`/`bool` do FG: aplicados às comparações; uma escrita num nó `int` do FG trunca e aqui não;
+- as 28 escritas em subárvores de física (tanques, reverso, `inertia/*`): mapear com a A3;
+- execução opcional a 240 Hz (`execrate` convertido em segundos) e o custo de ~5 ms/s (um compilador para delegates
+  ou IL pode trazê-lo para perto de 1 ms/s se for preciso);
+- funções nomeadas, tabelas nomeadas e `<property apply=…>`/`#` (não usados pelo A320) não são publicados.
+
 ## 0. Decisões
 
 | # | Decisão | Por quê |

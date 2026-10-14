@@ -165,7 +165,7 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Capability | JSBSim | WingSim | Imp. | Acceptance test |
 |---|---|---|---|---|
 | Executive with fixed model order | `FGFDMExec` | ✅ `AircraftEntity.Step` + `AircraftFlightModel` (doc 09 §2) | — | — |
-| Per-model execution rate (rate groups) | `FGModel::SetRate` (`FGModel.h:101-104`), `FGFCSChannel` `execrate` (`FGFCSChannel.h:75-81`) | 🔴 everything runs at 240 Hz | L | a script/channel declared at 60 Hz runs every 4th step with dt = 4/240 (unit test) |
+| Per-model execution rate (rate groups) | `FGModel::SetRate` (`FGModel.h:101-104`), `FGFCSChannel` `execrate` (`FGFCSChannel.h:75-81`) | 🟡 2026-10-14 (A2): systems-graph channels run at their `execrate` with JSBSim's phase and dt, FlightGear rules in a 60 Hz group with `update-interval-secs`; scripts and FDM components still run at 240 Hz | L | ✅ `ExecRateGroupsRunAtTheirPeriod` (execrate 8 at 120 Hz: every 16 steps, dt = 1/15 s) |
 | Property tree (named, typed values) | `FGPropertyManager` | ✅ `VariableBus` with integer handles, frozen after load (`WS:WingSim.Sdk/Variables/VariableBus.cs`) | — | — |
 | Property units/ownership checks | partial (unit suffixes) | 🟡 unit conflict check on register; no owner check on write | L | Debug build throws on a write by a non-owner (unit test) |
 | Child FDMs (mated vehicles, e.g. tanker + receiver, carrier) | `FGFDMExec` child FDMs, `FGMassBalance.cpp:163-197` | 🔴 | L | — |
@@ -312,12 +312,12 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 
 | Capability | JSBSim | WingSim | Imp. | Acceptance test |
 |---|---|---|---|---|
-| Channels of blocks defined in data | `FGFCS`, `FGFCSChannel` | 🔴 FCS is C# script per package (`scripts/FlightControls.cs`) | H | one 737 FCS defined in JSON reproduces today's surface traces bit-for-bit on recorded inputs |
+| Channels of blocks defined in data | `FGFCS`, `FGFCSChannel` | ✅ 2026-10-14 (A2): `WingSim.Systems` runs a package's `systems/*.json` (imported from JSBSim `<system>`/`<flight_control>` files and FlightGear property rules by `tools/fgimport`) on the bus, every FGFCS component, JSBSim's discretisation and IC passes; the A320's 2 549 components import whole. The 737 FCS stays a script | H | ✅ `A320ImportValidationTests`: hydraulic, electrical and CFM FADEC traces of JSBSim 1.3.2 running the A320's XML replayed bit for bit; the whole JSBSim part (2 394 outputs) bit for bit over 300 s |
 | Actuator (rate limit ±, lag, hysteresis, deadband, bias, failures) | `FGActuator` | 🟡 `Sdk/Control/Actuator` has them all, with failures zero/hardover/stuck/floating/slow/oscillating read from the bus (A1); the package scripts still rate-limit by hand | H | analytic step/ramp responses; failure modes (`ControlBlockTests`) |
 | Kinematic (detents with transit times) | `FGKinemat` | 🟡 script (`FlapRateAt`, segment times) | M | flap 0→40 transit = 37 s (FCOM) through the block |
 | Filters: lag, lead-lag, washout, 2nd order, integrator | `FGFilter` (`FGFilter.h:235`) | 🟡 ad hoc (`MathUtil.FirstOrderLag`, yaw-damper washout in script) | M | Bode magnitude/phase at 3 frequencies vs analytic, any dt |
-| PID with anti-windup trigger | `FGPID` (`FGPID.h:67-149`) | 🔴 | H (autopilot) | step response overshoot/settling vs analytic second-order plant |
-| Switch, summer, gain, scheduled gain, aerosurface scale, deadband, distributor, angles, waypoint | `FGSwitch`, `FGSummer`, `FGGain`, `FGDeadBand`, `FGDistributor`, `FGAngles`, `FGWaypoint` | 🔴 (inline C#) | M | unit tests per block |
+| PID with anti-windup trigger | `FGPID` (`FGPID.h:67-149`) | 🟡 the systems graph has `FGPID` (rect/trap/ab2/ab3, trigger, pvdot, standard form) and FlightGear's `pid-controller`/`pi-simple-controller` (A2); `Sdk/Control/Pid` (derivative on the measurement) for scripts; no autopilot uses them yet | H (autopilot) | step response overshoot/settling vs analytic second-order plant |
+| Switch, summer, gain, scheduled gain, aerosurface scale, deadband, distributor, angles, waypoint | `FGSwitch`, `FGSummer`, `FGGain`, `FGDeadBand`, `FGDistributor`, `FGAngles`, `FGWaypoint` | ✅ 2026-10-14 in the systems graph (A2; waypoints in Vincenty instead of GeographicLib, < 1 mm); scripts still inline C# | M | ✅ `SystemGraphTests` |
 | Sensors: lag, noise, drift, quantisation, bias, delay; accelerometer, gyro, magnetometer | `FGSensor` (`FGSensor.h:63-88`), `FGAccelerometer`, `FGGyro`, `FGMagnetometer` | 🟡 `Sdk/Control/Sensor` (lag, delay, noise, drift, quantisation, failure modes and ARINC 429 validity); no accelerometer/gyro blocks; nothing reads air data through a sensor yet (A4) | M | sensor noise statistics; accelerometer at a body position reads specific force + ω×(ω×r) + ω̇×r |
 | Yaw damper | `737.xml` "Yaw Damper" scheduled gain | ✅ script (washout, authority by flap) | — | `B737HandlingQualityTests.DutchRoll` |
 | Rudder pressure limiter | 🔴 | ✅ script (blow-down ∝ 1/q) | — | — |
@@ -329,7 +329,7 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 
 | Capability | JSBSim | WingSim | Imp. | Acceptance test |
 |---|---|---|---|---|
-| Hydraulic systems A/B/standby (pressure, pumps, consumers) | by user systems | 🔴 | H | loss of A: published affected surfaces/rates; manual reversion forces |
+| Hydraulic systems A/B/standby (pressure, pumps, consumers) | by user systems | 🟡 the A320's JSBSim hydraulic, electrical, pneumatic, air-conditioning, fuel, APU, ignition and FADEC logic is imported (A2, `data/aircraft/a320-214/systems`); its coupling to the physics and the Nasal parts are the A3's; nothing for the 737 | H | loss of A: published affected surfaces/rates; manual reversion forces |
 | Electrical (buses, generators, battery, APU) | by user systems | 🔴 | H (cockpit, lights, starts) | battery-only endurance; bus shedding per FCOM |
 | Pneumatics/bleed, packs, pressurisation | by user systems | 🔴 | M | cabin altitude schedule vs aircraft altitude per FCOM |
 | APU (start air, generator) | — | 🔴 (`starterAirVar` hook exists) | M | APU start time and bleed for engine start |
@@ -428,7 +428,7 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 | # | Gap | Priority | Test that closes it |
 |---|---|---|---|
 | 1 | ~~Throttles move together; no per-engine input, start levers or failures in the game~~ done 2026-10-14 (A1) | done | `InputBindingsTests` + `HeadlessKeyboardRunAdvancesLeverTwoOnly` |
-| 2 | ~~No control-block library~~: `Sdk/Control` added 2026-10-13 (`ControlBlockTests`); still open: the scripts use it (F2) and a data-defined FCS (F3) | P0 → partly done | JSON FCS reproduces script traces |
+| 2 | ~~No control-block library~~: `Sdk/Control` added 2026-10-13 (`ControlBlockTests`); data-defined systems added 2026-10-14 (A2: `WingSim.Systems`, the A320's JSBSim systems bit for bit); still open: the 737 scripts use the blocks (F2) | P0 → mostly done | A320 traces (`A320ImportValidationTests`) |
 | 3 | No hydraulic system; actuator rates independent of hydraulic state | P1 | loss of system A: FCOM rates and roll performance |
 | 4 | No autopilot/autothrottle | P1 | MCP holds within ±20 ft / ±1° / ±2 kt |
 | 5 | Failure injection: engine cut/fire/seize/partial loss, actuator and sensor modes, scheduler and instructor page done 2026-10-14 (A1); hydraulic and electrical losses wait for those systems | P1 → partly done | scenario failures with FCOM-based outcomes |
@@ -439,6 +439,6 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 | 10 | No electrical system / APU | P1 | battery endurance, bus shedding |
 | 11 | No bleed/anti-ice/generator loads on the engines | P1 | published N1/EGT increments |
 | 12 | ~~No event-script scenarios~~ done 2026-10-14 (A1) | done | `ScenarioAndCSharpTestGiveTheSameTrace` |
-| 13 | No coefficient-table component or 2D/3D tables | P2 | gear-down ΔCD increment |
+| 13 | No coefficient-table component; 2D/3D tables exist since 2026-10-14 (`Core/Mathematics/LookupTable2D`, `LookupTableNd`, JSBSim's interpolation) | P2 | gear-down ΔCD increment |
 | 14 | Buffet-onset (1.3 g) margin not validated | P2 | 737 buffet boundary within 1 000 ft |
 | 15 | Fuel temperature/density, transfer/refuel; CG %MAC not published | P2 | fuel cooling at FL370; load-sheet %MAC |

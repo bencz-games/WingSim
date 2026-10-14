@@ -20,7 +20,7 @@ testes, prioridade e custo, e os arquivos que mudam.
 |---|---|---|
 | [A0-nucleo.md](A0-nucleo.md) | A0 | casos NASA TM-2015-218675 1–3 no kernel RK4/ECEF; auditoria de energia exata; convergência 240/480/960 Hz no toque e na frenagem; repetição bit a bit e fontes de não determinismo |
 | [A1-entrada-e-panes.md](A1-entrada-e-panes.md) | A1 | manetes, reversores e controles de partida por motor (2/3/4 motores; detentes do A320); contrato `failures.*`; panes nos blocos e componentes; agendador; cenários JSON; menu do instrutor |
-| [A2-importador-sistemas-jsbsim.md](A2-importador-sistemas-jsbsim.md) | A2 | importador de `<system>`/`<flight_control>` do JSBSim e regras de propriedade do FG para um grafo do WingSim; levantamento do A320 (≈ 2 590 componentes, 719 regras); validação contra o JSBSim |
+| [A2-importador-sistemas-jsbsim.md](A2-importador-sistemas-jsbsim.md) | A2 | importador de `<system>`/`<flight_control>` do JSBSim e regras de propriedade do FG para um grafo do WingSim; levantamento do A320 (≈ 2 590 componentes, 719 regras); validação contra o JSBSim. **Implementada 2026-10-14**: 2 549/2 549 componentes e 713/717 regras do A320, bit a bit com o JSBSim |
 | [A3-a320-fbw-e-sistemas.md](A3-a320-fbw-e-sistemas.md) | A3 | leis do A320 (C*, proteções, alternada, direta, reconfiguração), ELAC/SEC/FAC, atuadores físicos, hidráulico/elétrico/pneumático/cabine |
 | [A5-piloto-automatico-a320.md](A5-piloto-automatico-a320.md) | A5 | FMGC: guiagem importada do FG, modos em C#, cadeia ADIRU → FMGC → lei normal, re-sintonia, *rate group* de 60 Hz, FMA, fases 1 e 2 |
 | [S1-estrutura-a320.md](S1-estrutura-a320.md) | (A3/E1) | dados da asa flexível do A320 para o `StructureBeamComponent` e testes |
