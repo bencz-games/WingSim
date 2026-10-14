@@ -53,7 +53,7 @@ cbuffer CloudConstants : register(b0)
     float MarchDirection;        // +1: this draw handles upward rays, −1: downward rays (front-to-back order)
     float LayerCount;
     float NearDistance;          // m: cloud in front of nearer opaque surfaces is integrated per pixel (near pass)
-    float4 SunLutParams;         // x 1/max altitude (m), y scale to lux · PreExposure, zw texel scale/offset of the table
+    float4 SunLutParams;         // x 1/max altitude (m), y scale to lux · PreExposure (0: no sun on any cloud), zw texel scale/offset of the table
     // ---- The layer of the current march draw (one draw per layer)
     float4 MarchGeom;            // base, top, 1/thickness, sigma max
     float4 MarchProfile;         // smoothstep profile a, b, c, d
@@ -737,9 +737,14 @@ MarchOutput PS_MarchLayer(RayOut i)
                 float sigma = base * l.Geom.w;
                 if (sigma > 1e-6)
                 {
-                    float tauL = LightOpticalDepth(lightP, lightH, tiling, lightDelta, threshold, l, large, t, frac(jitter + n * 0.618034));
-                    float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), powderWeight);
-                    float3 source = SunAt(lightH) * (MultipleScattering(phase, tauL) * powder) + CloudAmbient(hn);
+                    // No sun on any cloud (night: SunLutParams.y = 0): no light march, only the ambient term.
+                    float3 source = CloudAmbient(hn);
+                    [branch] if (SunLutParams.y > 0.0)
+                    {
+                        float tauL = LightOpticalDepth(lightP, lightH, tiling, lightDelta, threshold, l, large, t, frac(jitter + n * 0.618034));
+                        float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), powderWeight);
+                        source += SunAt(lightH) * (MultipleScattering(phase, tauL) * powder);
+                    }
                     // Energy-conserving integration over the step (Hillaire 2016), albedo ~ 1.
                     float e = exp(-sigma * ds);
                     float weight = T * (1.0 - e);

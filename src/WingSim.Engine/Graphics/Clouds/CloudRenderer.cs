@@ -1020,7 +1020,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["DensityContrast"]?.SetValue(_settings.DensityContrast);
         // The sun table holds lux; the shader applies this frame's pre-exposure.
         p["SunLutTexture"]?.SetValue(_sunLut);
-        p["SunLutParams"]?.SetValue(new Vector4(1f / SunLutMaxAltitude, ctx.PreExposure * 1000f, (SunLutSize - 1f) / SunLutSize, 0.5f / SunLutSize));
+        p["SunLutParams"]?.SetValue(new Vector4(1f / SunLutMaxAltitude, _sunLit ? ctx.PreExposure * 1000f : 0f, (SunLutSize - 1f) / SunLutSize, 0.5f / SunLutSize));
 
         p["ShapeTexture"]?.SetValue(_shape);
         p["ShapeLowTexture"]?.SetValue(_shapeLow);
@@ -1150,7 +1150,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         }
     }
 
-    // Table of the direct sun per altitude in kilolux (half-float range); SunLutParams.y = 1000 · PreExposure.
+    // Table of the direct sun per altitude in kilolux (half-float range); SunLutParams.y = 1000 · PreExposure, or 0 when
+    // the sun lights no altitude of the table (below the horizon even from 20 km): the march then skips the light march.
+    private const float SunLitThreshold = 1e-6f;   // klux (1 mlx: far below moonlight)
+    private bool _sunLit = true;
+
     private void UpdateSunLut(RenderContext ctx)
     {
         double elevation = Math.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f));
@@ -1164,18 +1168,22 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             for (int i = 0; i < SunLutSize; i++)
                 _sunLutData[i] = new HalfVector4(lux.X * 1e-3f, lux.Y * 1e-3f, lux.Z * 1e-3f, 1);
             _sunLut.SetData(_sunLutData);
+            _sunLit = MathF.Max(lux.X, MathF.Max(lux.Y, lux.Z)) * 1e-3f > SunLitThreshold;
             return;
         }
         if (Math.Abs(elevation - _sunLutElevation) < 0.05 * Math.PI / 180)
             return;
         _sunLutElevation = elevation;
+        float maximum = 0f;
         for (int i = 0; i < SunLutSize; i++)
         {
             double altitude = i / (SunLutSize - 1.0) * SunLutMaxAltitude;
             var e = SunIlluminance(altitude, elevation) * 1e-3f;
             _sunLutData[i] = new HalfVector4(e.X, e.Y, e.Z, 1);
+            maximum = MathF.Max(maximum, MathF.Max(e.X, MathF.Max(e.Y, e.Z)));
         }
         _sunLut.SetData(_sunLutData);
+        _sunLit = maximum > SunLitThreshold;
     }
 
     // ---- Resources -----------------------------------------------------------------------------------
