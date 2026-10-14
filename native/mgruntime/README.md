@@ -100,6 +100,11 @@ and the top of the screen flickering.
       frames.
     - `--check-glitches` uses it.
 
+18. **Unreachable enum defaults** (`MGVK_UNREACHABLE`, `upstream/17-unreachable-defaults.md`).
+    - The 13 enum conversions that assert in their `default:` and fall off the end of the function tell the compiler
+      the default cannot be reached (`__assume(0)` / `__builtin_unreachable()`).
+    - Falling off the end was undefined behaviour in release builds, and MSVC reported it as C4715.
+
 The runtime also prints the swapchain image count and present mode, an early submission when the uniform buffer is
 full, and a warning when two resources of one shader share a binding.
 
@@ -111,6 +116,9 @@ A fresh clone needs no native build: `dotnet build src/WingSim.Game` copies `bin
 ```bash
 native/mgruntime/build.sh          # ≈ 1–2 min at JOBS=2 (fetches SDL2/FAudio the first time); holds the build lock
 ```
+
+`Directory.Build.props` in this folder stops MSBuild from importing the repository's C# settings (warnings as
+errors at level 9999, analyzers) into the C++ project premake generates for Windows.
 
 Linux needs cmake, make, a C++17 compiler, premake5 and git. macOS needs Xcode and the Vulkan SDK (MoltenVK), with
 `VULKAN_SDK` set. Windows builds in CI (premake `vs2022`, msbuild).

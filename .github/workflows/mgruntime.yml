@@ -39,10 +39,12 @@ jobs:
         run: |
           cd native/mgruntime/src
           cmake -S external/sdl2/sdl -B external/sdl2/sdl/build/x64 -A x64 -DSDL_STATIC=ON -DSDL_SHARED=OFF -DSDL_TEST=OFF \
-            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
           cmake --build external/sdl2/sdl/build/x64 --config Release
+          # CMP0091 NEW: FAudio's cmake_minimum_required predates it and would ignore CMAKE_MSVC_RUNTIME_LIBRARY (/MD
+          # FAudio against the /MT runtime: LNK4098/LNK4217).
           cmake -S external/faudio -B external/faudio/build/x64 -A x64 -DBUILD_SHARED_LIBS=OFF -DBUILD_SDL3=OFF \
-            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DCMAKE_C_STANDARD_INCLUDE_DIRECTORIES=$PWD/external/sdl2/sdl/include"
+            -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DCMAKE_C_STANDARD_INCLUDE_DIRECTORIES=$PWD/external/sdl2/sdl/include"
           cmake --build external/faudio/build/x64 --config Release
       - uses: microsoft/setup-msbuild@v2
       - name: premake

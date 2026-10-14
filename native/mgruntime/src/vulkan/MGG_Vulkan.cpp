@@ -14,6 +14,14 @@
 #include "SpriteEffect.vk.mgfxo.h"
 #include "mg_effect.h"
 
+// WingSim: the enum conversions return in every case and assert in the default; the compiler must also know the default
+// cannot fall off the end of the function (MSVC C4715, GCC/Clang -Wreturn-type), which would be undefined behaviour.
+#if defined(_MSC_VER)
+#define MGVK_UNREACHABLE() do { assert(0); __assume(0); } while (0)
+#else
+#define MGVK_UNREACHABLE() do { assert(0); __builtin_unreachable(); } while (0)
+#endif
+
 #include <unordered_map>
 #include <algorithm>
 #include <map>
@@ -719,7 +727,7 @@ static VkFormat ToVkFormat(MGSurfaceFormat format)
 	case MGSurfaceFormat::Dxt1a:
 		return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -770,7 +778,7 @@ static VkFormat ToVkFormat(MGVertexElementFormat format)
 	case MGVertexElementFormat::HalfVector4:
 		return VK_FORMAT_R16G16B16A16_SFLOAT;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -789,7 +797,7 @@ static VkPrimitiveTopology ToVkPrimitiveTopology(MGPrimitiveType type)
 	case MGPrimitiveType::PointList:
 		return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -804,7 +812,7 @@ static VkImageViewType ToVkImageViewType(MGTextureType type, int layerCount = 1)
 	case MGTextureType::Cube:
 		return VK_IMAGE_VIEW_TYPE_CUBE;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -819,7 +827,7 @@ static VkImageType ToVkImageType(MGTextureType type)
 	case MGTextureType::Cube:
 		return VK_IMAGE_TYPE_2D; // Cube maps are treated as 2D images with cube view.
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -1361,7 +1369,7 @@ static VkBufferUsageFlags ToUsage(MGBufferType type)
 		return VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
 		break;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -4794,7 +4802,7 @@ static VkBlendFactor ToVkBlendFactor(MGBlend mode)
 	case MGBlend::SourceAlphaSaturation:
 		return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -4813,7 +4821,7 @@ static VkBlendOp ToVkBlendOp(MGBlendFunction func)
 	case MGBlendFunction::Max:
 		return VK_BLEND_OP_MAX;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -4922,7 +4930,7 @@ static VkCompareOp ToVkCompareOp(MGCompareFunction func)
 	case MGCompareFunction::NotEqual:
 		return VK_COMPARE_OP_NOT_EQUAL;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -4947,7 +4955,7 @@ static VkStencilOp ToVkStencilOp(MGStencilOperation op)
 	case MGStencilOperation::Invert:
 		return VK_STENCIL_OP_INVERT;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -5037,7 +5045,7 @@ static VkPolygonMode ToVkPolygonMode(MGFillMode mode)
 	case MGFillMode::WireFrame:
 		return VK_POLYGON_MODE_LINE;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -5052,7 +5060,7 @@ static VkCullModeFlags ToVkCullModeFlags(MGCullMode mode)
 	case MGCullMode::CullCounterClockwiseFace:
 		return VK_CULL_MODE_BACK_BIT;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
@@ -5133,7 +5141,7 @@ static VkSamplerAddressMode ToVkSamplerAddressMode(MGTextureAddressMode mode)
 	case MGTextureAddressMode::Border:
 		return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
 	default:
-		assert(0);
+		MGVK_UNREACHABLE();
 	}
 }
 
