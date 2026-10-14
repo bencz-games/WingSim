@@ -205,7 +205,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                 {
                     Console.WriteLine(trace.Line(time));
                     if (_weather is not null)
-                        Console.WriteLine(trace.Weather(_session.Clock.Time, _aircraft!.FlightModel.Weather.Snapshot));
+                        Console.WriteLine(trace.Weather(_aircraft!.Time, _aircraft.FlightModel.Weather.Snapshot));
                     if (scripted)
                     {
                         Console.WriteLine(trace.Pitch(time));

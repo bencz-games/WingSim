@@ -70,6 +70,12 @@ public sealed partial class WingSimGame
         _ => null,
     };
 
+    /// <summary>
+    /// UTC at simulation time 0 of the weather field: the aircraft's own clock (its physics samples the field at its
+    /// <see cref="AircraftEntity.Time"/>), the session clock before an aircraft exists.
+    /// </summary>
+    private DateTime FieldEpoch => _utc.AddSeconds(-(_aircraft?.Time ?? _session.Clock.Time));
+
     /// <summary>The weather field in force for the menus: model, cycle, age, origin, credit (null without one).</summary>
     private string? WeatherFieldStatus
     {
@@ -143,7 +149,7 @@ public sealed partial class WingSimGame
         // The 4D field (research 14 B1): sampled by each aircraft at its position, corrected by the METARs around it.
         _weather.FieldSource = FieldSource;
         _weather.StationSource = RealWeatherSource;
-        _weather.EpochUtc = _utc.AddSeconds(-_session.Clock.Time);
+        _weather.EpochUtc = FieldEpoch;
         _weather.RequestField();
     }
 
@@ -163,7 +169,7 @@ public sealed partial class WingSimGame
         }
         if (_weather.RealWeatherSource is not null)
             _weather.RealWeatherPosition = RealWeatherPosition();
-        _weather.EpochUtc = _utc.AddSeconds(-_session.Clock.Time);
+        _weather.EpochUtc = FieldEpoch;
         _weather.Update(_session.Clock.Time);
     }
 
