@@ -189,6 +189,21 @@ public sealed class AtmosphereColumn
         return StandardAtmosphere.FromTemperaturePressure(t, p, e);
     }
 
+    /// <summary>
+    /// Temperature (K), pressure (Pa) and vapour pressure (Pa, 0 = dry) at a geometric altitude: the state
+    /// <see cref="Sample"/> derives density, speed of sound and viscosity from, for callers that correct it first (the
+    /// weather field's per-aircraft cache). Allocation free.
+    /// </summary>
+    public void State(double altitudeMsl, out double temperature, out double pressure, out double vaporPressure)
+    {
+        double z = StandardAtmosphere.GeometricToGeopotential(altitudeMsl);
+        int i = LayerOf(z);
+        double dz = z - _z[i];
+        temperature = _t[i] + _lapse[i] * dz;
+        pressure = LayerPressure(i, dz);
+        vaporPressure = double.IsNaN(_td[i]) ? 0 : Humidity.SaturationVaporPressure(Math.Min(_td[i] + _tdLapse[i] * dz, temperature));
+    }
+
     private double VaporPressureAtNode(int i) =>
         double.IsNaN(_td[i]) ? 0 : Humidity.SaturationVaporPressure(_td[i]);
 

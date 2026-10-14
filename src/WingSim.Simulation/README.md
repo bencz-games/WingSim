@@ -19,8 +19,10 @@ tests drive the same object, so what a step is and when the simulation holds sti
 | `ScenarioDocument` (+ events, conditions, actions) | `Scenarios/ScenarioDocument.cs` | `*.scenario.json` (`wingsim.scenario/1`, research 14 A1 §4.2), JSON source-generated. |
 | `ScenarioRunner` | `Scenarios/ScenarioRunner.cs` | Runs a scenario on the fixed step: rising-edge events, delays, repeats, set/ramp/random failure/repair, the recorded trace (CSV), end condition, expectations. |
 | `ScenarioCondition`, `VariablePattern` | `Scenarios/` | Conditions compiled to handle arrays (no lookups in the step); `*` patterns over variable names. |
-| `WeatherDirector` | `Weather/WeatherDirector.cs` | Owns the session's `WeatherSystem`; scenario transitions in sim time; real-weather polling. |
-| `AviationWeatherSource` | `Weather/AviationWeatherSource.cs` | `IRealWeatherSource` over aviationweather.gov (METAR/TAF, bulk CSV) and Open-Meteo winds aloft, with disk cache and rate limits. |
+| `WeatherDirector` | `Weather/WeatherDirector.cs` | Owns the session's `WeatherSystem`; scenario transitions in sim time; real-weather polling; the 4D weather field (region renewed ahead of the aircraft, METAR analysis refreshed every 10 min, the render column at the reference point with smooth transitions). |
+| `AviationWeatherSource` | `Weather/AviationWeatherSource.cs` | `IRealWeatherSource`/`IAreaWeatherSource`/`IStationSource` over aviationweather.gov (METAR/TAF, bulk CSV) and Open-Meteo winds aloft, with disk cache and rate limits. |
+| `GfsFieldSource`, `EcmwfFieldSource` | `Weather/` | `IWeatherFieldSource`s (research 14 B1): GFS 0.25° from the NOMADS grib filter (server-side subset) or AWS Open Data byte ranges; ECMWF IFS Open Data (CCSDS). Cached, offline fallback (cached cycle, held frozen), never throw. |
+| `WeatherFieldCache`, `FieldDownloader` (internal) | `Weather/` | `data/cache/weather/<model>/<cycle>/f<FFF>_<region>.(grib2\|wsf)`: covering lookup, offline search, trim by age (7 days) and size (500 MB); HTTP with byte ranges. |
 
 ## Dependencies
 

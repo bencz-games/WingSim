@@ -26,7 +26,7 @@ namespace WingSim.Simulation.Weather;
 /// User-Agent. Without network the cache is used however old it is, and with nothing at all the caller's fallback
 /// scenario. Never throws for network or data problems; all I/O is asynchronous.
 /// </summary>
-public sealed class AviationWeatherSource : IRealWeatherSource, IAreaWeatherSource, IDisposable
+public sealed class AviationWeatherSource : IRealWeatherSource, IAreaWeatherSource, IStationSource, IDisposable
 {
     /// <summary>Attribution shown with real weather.</summary>
     public const string MetarAttribution = "METAR/TAF: NOAA Aviation Weather Center (aviationweather.gov, public domain)";
@@ -161,6 +161,41 @@ public sealed class AviationWeatherSource : IRealWeatherSource, IAreaWeatherSour
         var scenario = StationInterpolation.Interpolate(lat, lon, scenarios) ?? scenarios[0].Item2;
         LastMessage = messages.Count > 0 ? string.Join("; ", messages) : null;
         return new RealWeatherResult(scenario, stations, fromCache ? RealWeatherOrigin.Cache : RealWeatherOrigin.Live, attribution, LastMessage);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<StationObservation>> FetchStationsAsync(double southDeg, double northDeg, double westDeg, double eastDeg,
+        CancellationToken cancellationToken = default)
+    {
+        var messages = new List<string>();
+        var (csv, _) = await GetCachedAsync(new Uri(BulkCacheUrl), "metars.cache.csv.gz", TimeSpan.FromMinutes(5), messages,
+            cancellationToken, gzip: true).ConfigureAwait(false);
+        if (csv is null)
+        {
+            LastMessage = messages.Count > 0 ? string.Join("; ", messages) : null;
+            return [];
+        }
+        double width = ((eastDeg - westDeg) % 360 + 360) % 360;
+        var stations = ParseBulkCsv(csv, messages);
+        stations.RemoveAll(st => st.LatitudeDeg < southDeg || st.LatitudeDeg > northDeg || ((st.LongitudeDeg - westDeg) % 360 + 360) % 360 > width);
+        if (stations.Count > 0)
+        {
+            // The TAF of the station nearest the centre (one request; the others' forecasts are not needed by the analysis).
+            double lat = 0.5 * (southDeg + northDeg), lon = westDeg + 0.5 * width;
+            int nearest = 0;
+            for (int i = 1; i < stations.Count; i++)
+            {
+                if (StationInterpolation.Distance(lat, lon, stations[i].LatitudeDeg, stations[i].LongitudeDeg)
+                    < StationInterpolation.Distance(lat, lon, stations[nearest].LatitudeDeg, stations[nearest].LongitudeDeg))
+                    nearest = i;
+            }
+            var s = stations[nearest];
+            var (taf, _) = await GetCachedAsync(new Uri($"{Api}taf?ids={s.Station}&format=raw"), $"taf_{s.Station}.txt", ForecastMaxAge,
+                messages, cancellationToken).ConfigureAwait(false);
+            stations[nearest] = s with { RawTaf = string.IsNullOrWhiteSpace(taf) ? null : taf.Trim() };
+        }
+        LastMessage = messages.Count > 0 ? string.Join("; ", messages) : null;
+        return stations;
     }
 
     private async Task<(IReadOnlyList<WindLayerSpec> Winds, double? UpperIceHumidityPct)?> WindsAloftAsync(double lat, double lon, DateTime utc,

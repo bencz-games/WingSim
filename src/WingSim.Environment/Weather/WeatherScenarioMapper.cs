@@ -37,12 +37,13 @@ public static class WeatherScenarioMapper
     /// <summary>
     /// The snapshot for <paramref name="scenario"/> at an aerodrome of elevation <paramref name="fieldElevation"/>
     /// (m MSL). <paramref name="cloudFrame"/> is the local tangent plane the cloud field is laid out in (the
-    /// world anchor); null leaves the clouds out of the physics queries.
+    /// world anchor); null leaves the clouds out of the physics queries. <paramref name="wind"/> replaces the scenario's
+    /// wind (the weather field's column, which then also drifts the clouds).
     /// </summary>
-    public static WeatherSnapshot Build(WeatherScenario scenario, double fieldElevation, LocalTangentFrame? cloudFrame = null)
+    public static WeatherSnapshot Build(WeatherScenario scenario, double fieldElevation, LocalTangentFrame? cloudFrame = null, WindProfile? wind = null)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        var wind = scenario.BuildWind();
+        wind ??= scenario.BuildWind();
         var clouds = BuildClouds(scenario, fieldElevation, wind);
         var medium = BuildMedium(scenario, fieldElevation, clouds);
         var column = BuildColumn(scenario, fieldElevation, clouds);

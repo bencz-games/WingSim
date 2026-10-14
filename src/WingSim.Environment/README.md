@@ -13,7 +13,8 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 |---|---|
 | `StandardAtmosphere`, `AtmosphereSample` | US-1976 to 86 km; one sample = T, p, ρ, a, humidity, density altitude, virtual temperature. |
 | `AtmosphereModel` | Mutable front end: QNH, ISA deviation or a sounding; `IndicatedAltitude`. |
-| `AtmosphereColumn` (`AtmosphereLevel`, `PressureAnchor`) | Arbitrary temperature/dew-point profile integrated hydrostatically, anchored at QNH. |
+| `AtmosphereColumn` (`AtmosphereLevel`, `PressureAnchor`) | Arbitrary temperature/dew-point profile integrated hydrostatically, anchored at QNH; `State` for callers that correct T, p, e first. |
+| `Geopotential` (`StandardGeometricConversion`) | Latitude-dependent geopotential height ↔ geometric height (Somigliana gravity, effective radius): model levels and radiosondes are in gpm. |
 | `Humidity` | Vapour pressure, dew point, RH, virtual temperature. |
 | `AirDataRelations` | Total air temperature, impact pressure, CAS ↔ Mach, EAS: the one place for air-data formulas. |
 | `Moisture`, `Visibility`, `Contrails` | LCL cloud base, haze/fog visibility (Koschmieder, Allard RVR), Schmidt–Appleman contrails. |
@@ -35,7 +36,20 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 | `Shear/OsegueraBowlesMicroburst`, `FFactorEstimator` | Microburst wind field; wind-shear F-factor. |
 | `CloudLayers`, `CloudWeatherMap`, `AtmosphericMedium` | Cloud layers and the 2D weather map shared with the renderer; fog and precipitation medium. |
 | `Metar/MetarParser`, `MetarReport`, `MetarScenarioBuilder` | METAR decoding and METAR → scenario. |
-| `RealWeather/*`, `IRealWeatherSource` | Station interpolation, winds-aloft climatology/Open-Meteo levels; the source contract (implemented in `WingSim.Simulation/Weather/AviationWeatherSource`). |
+| `RealWeather/*`, `IRealWeatherSource`, `IStationSource` | Station interpolation, winds-aloft climatology/Open-Meteo levels; the source contracts (implemented in `WingSim.Simulation/Weather/AviationWeatherSource`). |
+| `Metar/TafParser`, `TafReport`, `TafTimeline` | TAF decoding (METAR group grammar) and the forecast state at any instant: FM in 10 min, BECMG linear, TEMPO/PROB as deterministic spells, TX/TN curve. |
+| `Metar/MetarAnalysis` (`SurfaceIncrement`, `AnalysedStation`) | METAR/TAF surface analysis on the weather field: innovations at the stations, optimal interpolation (Gaussian, L = 75 km), age weighting. |
+
+**4D weather field** (`Weather/Field/`, research 14 B1)
+
+| Type | Role |
+|---|---|
+| `Grib2/Grib2Reader`, `Grib2Field`, `Grib2Unpacker`, `AecDecoder` | WingSim's own GRIB2 decoder: sections 0–8, grid 3.0, products 4.0/4.1/4.8/4.11, packing 5.0/5.2/5.3 and CCSDS 5.42 (ECMWF), bitmaps; rejects the rest by template number. |
+| `WeatherField`, `WeatherFieldBuilder` (`WeatherFieldRegion`), `WeatherFieldFile` | Immutable SoA field (lat/lon × isobaric levels × 2–3 times): build from GRIB2 (GFS, ECMWF; cropped to a region), merge hours, `.wsf` cache format; allocation-free bilinear/linear column queries. |
+| `FieldColumn`, `FieldColumnBuilder` | The column at a point: model levels above its ground, 2 m/10 m values, boundary layer (HPBL), METAR increments → `AtmosphereColumn` + `WindProfile` + vertical wind. |
+| `FieldColumnCache` (`FieldAir`) | Per aircraft: column + horizontal/time gradients rebuilt at ≤ 1 Hz (2 km / 30 s), first-order per step (0.5 µs, no allocation), blended at rebuild (2 s) and on a new field or analysis (120 s). |
+| `WeatherFieldState`, `FieldColumnBlend` | The field in the snapshot (field + analysis + epoch, staleness, age); the render column's transition. |
+| `IWeatherFieldSource` (`WeatherFieldRequest`, `WeatherFieldResult`) | The source contract (I/O lives in `WingSim.Simulation/Weather`: `GfsFieldSource`, `EcmwfFieldSource`). |
 
 **Other**
 
@@ -56,4 +70,5 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 `Weather/WeatherSnapshot.cs` (the state), `Weather/AircraftWindCoupling.cs` (what the aircraft feels), then
 `Atmosphere/StandardAtmosphere.cs`. Tests: `AtmosphereTests`, `AtmosphereColumnTests`, `DrydenTurbulenceTests`,
 `CloudTurbulenceTests`, `WindProfileTests`, `WindShearTests`, `WeatherScenarioTests`, `WeatherSnapshotTests`,
-`WeatherCouplingTests`, `WeatherPhysicsTests`, `MetarParserTests`, `CelestialTests`.
+`WeatherCouplingTests`, `WeatherPhysicsTests`, `MetarParserTests`, `CelestialTests`; the field in `Weather/` (`Grib2Tests`,
+`WeatherFieldTests`, `IgraValidationTests`, `MetarAnalysisTests`, `TafTests`, `FieldSourceTests`, `FieldFlightTests`).
