@@ -22,7 +22,7 @@ public sealed class FlightDataHud
     private readonly EngineItem[] _engineItems;
     private readonly VarHandle[] _n1, _throttles, _reversers, _fire;
     private readonly VarHandle _engineSelect;
-    private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
+    private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _alphaValid, _nz;
     private readonly VarHandle _flapLever, _flap, _slat, _gearPos, _sb, _trim;
     private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
     private readonly VarHandle _v1, _vr, _v2, _rudderTrim, _sbDeg, _columnInput;
@@ -42,7 +42,7 @@ public sealed class FlightDataHud
         _ias = R("airdata.ias_kt"); _mach = R("airdata.mach"); _gs = R("motion.groundspeed_kt");
         _alt = R("airdata.altitude_ft"); _vs = R("airdata.vs_fpm"); _agl = R("airdata.height_agl_m");
         _hdg = R("attitude.heading_deg"); _pitch = R("attitude.pitch_deg"); _roll = R("attitude.roll_deg");
-        _alpha = R("airdata.alpha_deg"); _nz = R("motion.load_factor");
+        _alpha = R("airdata.alpha_deg"); _alphaValid = O("airdata.alpha_valid"); _nz = R("motion.load_factor");
         _fuel = R("fuel.total_kg"); _mass = R("mass.total_kg");
         _flapLever = O("controls.flaps.lever"); _flap = O("surfaces.flap.L.deg"); _slat = O("surfaces.slat.L.pct");
         _gearPos = O("gear.position"); _sb = cockpit.HasSpeedbrake ? O("controls.speedbrake.lever") : VarHandle.Invalid;
@@ -101,7 +101,11 @@ public sealed class FlightDataHud
         AppendNumber(t.Append("HDG "), _bus[_hdg], "000", 3).Append("    PITCH ");
         AppendNumber(t, Clean(_bus[_pitch], 1), "+0.0;-0.0;0.0", 5).Append("   ROLL ");
         AppendNumber(t, Clean(_bus[_roll], 1), "+0.0;-0.0;0.0", 6).Append("   AOA ");
-        AppendNumber(t, _bus[_alpha], "0.0", 5).Append("   G ");
+        // The AoA as the air data computers give it: not computed below their airspeed threshold (vanes need airflow).
+        if (_alphaValid.IsValid && _bus[_alphaValid] < 0.5)
+            t.Append("  ---   G ");
+        else
+            AppendNumber(t, _bus[_alpha], "0.0", 5).Append("   G ");
         AppendNumber(t, _bus[_nz], "0.00").Append('\n');
         ComposeEngines(t);
         AppendNumber(t.Append("FUEL "), _bus[_fuel], "0", 6).Append(" kg   GW ");

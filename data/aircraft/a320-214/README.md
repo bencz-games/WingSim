@@ -17,7 +17,7 @@ the runway, an approach or cruise.
 | `flight_model.json` | Mass and tanks, the wing/THS/fin strips with slats, flaps, ailerons, spoilers, bodies, two CFM56-5B4/3, gear, contact points, the wing beam. Every value carries its source tag |
 | `performance.json` | The take-off "AFM" of the flight-setup calculator: per CONF 1+F/2/3, field length and second-segment models fitted to the simulator's own CS 25 take-offs, V-speeds, THS setting (`A320PerformanceTests`) |
 | `scripts/FlightControlLaw.cs` | TEMPORARY direct law: sidestick → `fctl.cmd.*` (elevator, ailerons with droop, roll spoilers, rudder through the FAC travel limiter, yaw damper), `fctl.law` |
-| `scripts/FlightControlActuators.cs` | `fctl.cmd.*` → surface positions (rate limits), speedbrake, ground spoilers, flaps/slats (CONF 1 vs 1+F), stays when A3 replaces the law |
+| `scripts/FlightControlActuators.cs` | `fctl.cmd.*` → surface positions (rate limits), speedbrake, ground spoilers (FCOM DSC-27-10 logic: landing after a flight, partial on one gear, RTO above 72 kt wheel speed, retraction on disarm or a lever beyond 20° TLA), flaps/slats (CONF 1 vs 1+F), stays when A3 replaces the law |
 | `scripts/LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs` | Gear lever sequencing, autobrake LO/MED/MAX (1.7/3 m/s², MAX on RTO), stall warning per CONF (α thresholds) |
 | `model/model.json` | The parted model: `airframe.glb` (wings skinned on the flexible-wing rig), `engine_<type>.glb` (CFM56, V2500, LEAP-1A, PW1100G; `package.json` `modelVariants` picks one), `flightdeck.glb` (drawn within 25 m) |
 | `animations.json`, `model/engine_<type>.animations.json` | Surfaces, gear, doors, lights, options and the cockpit's moving parts on bus variables |

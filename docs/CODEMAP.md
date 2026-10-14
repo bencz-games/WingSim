@@ -116,7 +116,8 @@ Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the fu
 velocity, with the formulas in `Environment/Atmosphere/AirDataRelations` (impact pressure, CAS ↔ Mach, EAS, TAT).
 Computed at the start of each step into `StepContext.AirData` (engines read Mach and q̄ from it) and after the step by
 `AirDataPublisher.Publish` (called by `FlightDynamicsModel.EndStep`): `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
-altitude, AGL, VS, OAT, TAT, q̄, density altitude), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
+altitude, AGL, VS, OAT, TAT, q̄, density altitude; `airdata.alpha_valid`: the measured AoA is valid only above 60 kt CAS, which
+stall warnings and the HUD honour, while `alpha_deg` stays the true α), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
 nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
 `weather.*` (wind at the aircraft, F-factor, runway condition). The lifting surfaces compute their local flow per strip
 and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.

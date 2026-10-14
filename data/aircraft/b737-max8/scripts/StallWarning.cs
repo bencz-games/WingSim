@@ -6,7 +6,8 @@ namespace B737Max8;
 /// Stick shaker. The stall management computers compare the AoA vanes with a flap-dependent onset set a
 /// few degrees below the stall (FAR 25.207: warning with enough margin to prevent an inadvertent stall).
 /// The onset angles are the package's measured stall angles (B737FlightTests.StallSpeed: clean 15.6°,
-/// flaps 5 16.5°, flaps 30 15.6°, flaps 40 15.2°) minus ~4.8° [est], which puts the onset 5–8 % above the stall speed; inhibited on the ground.
+/// flaps 5 16.5°, flaps 30 15.6°, flaps 40 15.2°) minus ~4.8° [est], which puts the onset 5–8 % above the stall speed; inhibited on the ground
+/// (the SMYD's air/ground logic) and while the vanes' angle of attack is invalid at low airspeed (<c>airdata.alpha_valid</c> [est]).
 /// </summary>
 public sealed class StallWarning : AircraftScript
 {
@@ -15,11 +16,12 @@ public sealed class StallWarning : AircraftScript
     private static readonly double[] OnsetDeg = [10.8, 11.4, 11.7, 11.4, 10.8, 10.4];
     private const double Hysteresis = 0.4;
 
-    private VarRef _alpha, _flap, _wowL, _wowR, _shaker, _margin;
+    private VarRef _alpha, _alphaValid, _flap, _wowL, _wowR, _shaker, _margin;
 
     public override void OnLoad()
     {
         _alpha = Context.GetVar("airdata.alpha_deg");
+        _alphaValid = Context.GetVar("airdata.alpha_valid");
         _flap = Context.GetVar("surfaces.flap.L.deg");
         _wowL = Context.GetVar("gear.main.L.wow");
         _wowR = Context.GetVar("gear.main.R.wow");
@@ -34,7 +36,7 @@ public sealed class StallWarning : AircraftScript
         _margin.Value = margin;
         bool airborne = !_wowL.AsBool && !_wowR.AsBool;
         bool active = _shaker.AsBool ? margin < Hysteresis : margin < 0;
-        _shaker.Value = airborne && active ? 1 : 0;
+        _shaker.Value = airborne && _alphaValid.AsBool && active ? 1 : 0;
     }
 
     private static double Onset(double flap)

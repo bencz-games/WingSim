@@ -39,7 +39,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 |---|---|---|
 | `AtmosphereCoupling` | `Atmosphere/` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`. |
 | `AirData` | `Auxiliary/` | Flight conditions at the CG (`FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
-| `AirDataPublisher` | `Auxiliary/` | Publishes `airdata.*`, `attitude.*`, `motion.*`, `position.*` after the step. |
+| `AirDataPublisher` | `Auxiliary/` | Publishes `airdata.*`, `attitude.*`, `motion.*`, `position.*` after the step; `airdata.alpha_valid` (AoA valid above `AlphaValidMinimumCasKt`, 60 kt: the Airbus ADR threshold). |
 | `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks; fuel feed (pumps, crossfeed, suction, starvation). |
 | `TrimSolver` (+ `TrimCondition`, `TrimSpeed`, `TrimOptions`, `TrimResult`, `ITrimmablePropulsion`) | `Initialization/` | Longitudinal trim on the full model (Newton: α, pitch effector, throttle). |
 
@@ -47,7 +47,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers, ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction. |
+| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers, ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction; `aero.<surface>.buffet` = separated share × q·S/W (`BuffetIntensity`, zero at rest). |
 | `AirfoilModel` (+ `AirfoilDefinition`, `SectionCoefficients`, `DeviceState`) | Section Cl/Cd/Cm with devices, compressibility, stall and separation. |
 | `AeroBodyComponent` | Fuselage and nacelles: axial drag, crossflow drag, Munk moment, normal force. |
 
