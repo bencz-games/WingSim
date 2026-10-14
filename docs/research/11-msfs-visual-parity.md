@@ -28,7 +28,15 @@ variantes só para caber). Ver a proposta de estudo do backend no fim.
 | Perspectiva aérea, névoa por umidade | ✅ | Koschmieder, crescimento higroscópico de Hänel |
 | Raios crepusculares | ✅ | `AtmosphereRenderer` |
 | Céu noturno, Via Láctea, poluição luminosa | ✅ | skyglow por VIIRS (`SkyglowModel`) |
-| Auroras | 🔴 | baixa prioridade |
+| Auroras | 🔴 | pedido do dono (2026-10-14). Modelo físico:
+- emissão de OI 557,7 nm (verde, 100–150 km), OI 630,0 nm (vermelho, > 200 km) e N₂⁺ 427,8 nm (base violeta);
+- oval auroral em coordenadas geomagnéticas (o WMM2025 já existe), com intensidade pelo Kp;
+- dados reais e grátis: NOAA SWPC, Kp e previsão OVATION, domínio público;
+- cortinas volumétricas alinhadas às linhas de campo;
+- fotometria em rayleighs → cd/m² (classes IBC I–IV ≈ 1–1 000 kR);
+- a mesma atividade degrada o GNSS (pesquisa 13 §29.14);
+- aceite contra fotos calibradas e o brilho de catálogo das classes IBC. |
+| Céu escurecendo com a altitude | 🟡 | modelo físico existe (atmosfera de 100 km, Rayleigh/Mie/ozônio). Topo da imagem medido em 2026-10-14: sRGB 26/52/89 a 35 000 ft, 11/27/51 a 65 000 ft. Falta validar a luminância e a cor do zênite × altitude contra uma referência medida (fotos calibradas de balão estratosférico/U-2) e cobrir 30–100 km |
 
 ## 3. Nuvens volumétricas
 | Recurso | Estado | Observação |
