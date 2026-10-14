@@ -22,33 +22,6 @@
    "part": "airframe"
   },
   {
-   "node": "door_rat_L",
-   "rotate": {
-    "var": "systems.hydraulic.sources.rat.door_position",
-    "scale": -105.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "door_rat_R",
-   "rotate": {
-    "var": "systems.hydraulic.sources.rat.door_position",
-    "scale": 135.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "rat",
-   "rotate": {
-    "var": "systems.hydraulic.sources.rat.arm_position",
-    "scale": -90.0,
-    "offset": 90.0
-   },
-   "part": "airframe"
-  },
-  {
    "node": "gear_nose",
    "keyframes": {
     "var": "gear.nose.position",
@@ -142,7 +115,7 @@
   {
    "node": "door_main_L",
    "keyframes": {
-    "var": "systems.hydraulic.gear.door_left",
+    "var": "gear.door.main.L.position",
     "keys": [
      {
       "at": 0.0,
@@ -227,7 +200,7 @@
   {
    "node": "door_main_R",
    "keyframes": {
-    "var": "systems.hydraulic.gear.door_right",
+    "var": "gear.door.main.R.position",
     "keys": [
      {
       "at": 0.0,
@@ -286,7 +259,7 @@
   {
    "node": "door_nose_fwd_L",
    "keyframes": {
-    "var": "systems.hydraulic.gear.door_nose",
+    "var": "gear.door.nose.position",
     "keys": [
      {
       "at": 0.0,
@@ -328,7 +301,7 @@
   {
    "node": "door_nose_fwd_R",
    "keyframes": {
-    "var": "systems.hydraulic.gear.door_nose",
+    "var": "gear.door.nose.position",
     "keys": [
      {
       "at": 0.0,
@@ -361,112 +334,28 @@
    "part": "airframe"
   },
   {
-   "node": "aileron_L",
-   "rotate": {
-    "var": "surfaces.aileron.L.deg",
-    "scale": 1.0,
-    "offset": -0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "aileron_R",
-   "rotate": {
-    "var": "surfaces.aileron.R.deg",
-    "scale": 1.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_L_in_track",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       -0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.178885,
-       -0.0,
-       0.0894427
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.268328,
-       -0.0,
-       0.134164
-      ]
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_L_out_track",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.140872,
-       0.0281744,
-       0.0704361
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.237722,
-       0.0475443,
-       0.118861
-      ]
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
    "node": "flap_fairing_L1",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.L.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": 0.0
      },
      {
-      "at": 0.25,
+      "at": 10.0,
       "rotate": 7.0
      },
      {
-      "at": 0.375,
+      "at": 15.0,
       "rotate": 9.5
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": 13.5
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": 22.5
      }
     ]
@@ -476,26 +365,26 @@
   {
    "node": "flap_fairing_L2",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.L.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": 0.0
      },
      {
-      "at": 0.2,
+      "at": 8.0,
       "rotate": 5.75
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": 11.75
      },
      {
-      "at": 0.75,
+      "at": 30.0,
       "rotate": 15.25
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": 19.0
      }
     ]
@@ -505,93 +394,27 @@
   {
    "node": "flap_fairing_L3",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.L.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": 0.0
      },
      {
-      "at": 0.2,
+      "at": 8.0,
       "rotate": 5.75
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": 11.75
      },
      {
-      "at": 0.75,
+      "at": 30.0,
       "rotate": 15.25
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": 19.0
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_R_in_track",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       -0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.178885,
-       -0.0,
-       0.0894427
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.268328,
-       -0.0,
-       0.134164
-      ]
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_R_out_track",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       -0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.140872,
-       -0.0281744,
-       0.0704361
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.237722,
-       -0.0475443,
-       0.118861
-      ]
      }
     ]
    },
@@ -600,26 +423,26 @@
   {
    "node": "flap_fairing_R1",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.R.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": -0.0
      },
      {
-      "at": 0.25,
+      "at": 10.0,
       "rotate": 7.0
      },
      {
-      "at": 0.375,
+      "at": 15.0,
       "rotate": 9.5
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": 13.5
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": 22.5
      }
     ]
@@ -629,26 +452,26 @@
   {
    "node": "flap_fairing_R2",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.R.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": -0.0
      },
      {
-      "at": 0.2,
+      "at": 8.0,
       "rotate": 5.75
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": 11.75
      },
      {
-      "at": 0.75,
+      "at": 30.0,
       "rotate": 15.25
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": 19.0
      }
     ]
@@ -658,65 +481,29 @@
   {
    "node": "flap_fairing_R3",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.R.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": -0.0
      },
      {
-      "at": 0.2,
+      "at": 8.0,
       "rotate": 5.75
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": 11.75
      },
      {
-      "at": 0.75,
+      "at": 30.0,
       "rotate": 15.25
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": 19.0
      }
     ]
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "slat_L1",
-   "rotate": {
-    "var": "fdm.fcs.slat_pos_norm",
-    "scale": 27.0,
-    "offset": -0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "slat_L2",
-   "rotate": {
-    "var": "fdm.fcs.slat_pos_norm",
-    "scale": 27.0,
-    "offset": -0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "slat_R1",
-   "rotate": {
-    "var": "fdm.fcs.slat_pos_norm",
-    "scale": 27.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "slat_R2",
-   "rotate": {
-    "var": "fdm.fcs.slat_pos_norm",
-    "scale": 27.0,
-    "offset": 0.0
    },
    "part": "airframe"
   },
@@ -1259,43 +1046,7 @@
    "part": "airframe"
   },
   {
-   "node": "outflow_valve_aft_flap",
-   "rotate": {
-    "var": "systems.pressurization.outflowpos_norm",
-    "scale": 75.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "outflow_valve_aft_flap_2",
-   "rotate": {
-    "var": "systems.pressurization.outflowpos_norm",
-    "scale": -75.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "wiper_L",
-   "rotate": {
-    "var": "fdm.fcs.left_wiper_pos_norm",
-    "scale": -56.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "wiper_R",
-   "rotate": {
-    "var": "fdm.fcs.right_wiper_pos_norm",
-    "scale": 56.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "sharklet_select",
+   "node": "sharklet_select_L",
    "visible": {
     "var": "options.sharklet",
     "min": 0.5
@@ -1303,7 +1054,7 @@
    "part": "airframe"
   },
   {
-   "node": "wingtip_fence_select",
+   "node": "wingtip_fence_select_L",
    "visible": {
     "var": "options.sharklet",
     "max": 0.5
@@ -1349,15 +1100,6 @@
      0.707107
     ],
     "scale": 0.025
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "rat_turbine",
-   "spin": {
-    "var": "systems.hydraulic.sources.rat.rat_speed_rpm",
-    "scale": 1.0,
-    "blades": 2
    },
    "part": "airframe"
   },
@@ -1752,7 +1494,7 @@
   {
    "node": "door_nose_fwd_L_slide",
    "keyframes": {
-    "var": "systems.hydraulic.gear.door_nose",
+    "var": "gear.door.nose.position",
     "keys": [
      {
       "at": 0.0,
@@ -1802,7 +1544,7 @@
   {
    "node": "door_nose_fwd_R_slide",
    "keyframes": {
-    "var": "systems.hydraulic.gear.door_nose",
+    "var": "gear.door.nose.position",
     "keys": [
      {
       "at": 0.0,
@@ -1839,42 +1581,6 @@
     "var": "surfaces.elevator.R.deg",
     "scale": 1.0,
     "offset": -0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_L_in",
-   "rotate": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "scale": 40.0,
-    "offset": -0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_L_out",
-   "rotate": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "scale": 40.0,
-    "offset": -0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_R_in",
-   "rotate": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "scale": 40.0,
-    "offset": 0.0
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_R_out",
-   "rotate": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "scale": 40.0,
-    "offset": 0.0
    },
    "part": "airframe"
   },
@@ -2899,138 +2605,6 @@
    "part": "airframe"
   },
   {
-   "node": "flap_L_in_track_2",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       -0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.178885,
-       -0.0,
-       0.0894427
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.268328,
-       -0.0,
-       0.134164
-      ]
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_L_out_track_2",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.140872,
-       0.0281744,
-       0.0704361
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.237722,
-       0.0475443,
-       0.118861
-      ]
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_R_in_track_2",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       -0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.178885,
-       -0.0,
-       0.0894427
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.268328,
-       -0.0,
-       0.134164
-      ]
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
-   "node": "flap_R_out_track_2",
-   "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
-    "keys": [
-     {
-      "at": 0.0,
-      "translate": [
-       -0.0,
-       -0.0,
-       0.0
-      ]
-     },
-     {
-      "at": 0.5,
-      "translate": [
-       -0.140872,
-       -0.0281744,
-       0.0704361
-      ]
-     },
-     {
-      "at": 1.0,
-      "translate": [
-       -0.237722,
-       -0.0475443,
-       0.118861
-      ]
-     }
-    ]
-   },
-   "part": "airframe"
-  },
-  {
    "node": "side_stay_l2_locked_track_2",
    "lookAt": {
     "target": "fuselage",
@@ -3079,6 +2653,1438 @@
    "spin": {
     "var": "gear.nose.wheel_speed_mps",
     "scale": 25.3633
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "wingtip_fence_select_R",
+   "visible": {
+    "var": "options.sharklet",
+    "max": 0.5
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "sharklet_select_R",
+   "visible": {
+    "var": "options.sharklet",
+    "min": 0.5
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "aileron_L_s1",
+   "rotate": {
+    "var": "surfaces.aileron.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "aileron_L_s2",
+   "rotate": {
+    "var": "surfaces.aileron.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_track_s1",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_track_s2",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_track_s3",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_s1",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_s2",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_s3",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_track_2_s1",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_track_2_s2",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_in_track_2_s3",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_s1",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_s2",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_s3",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_s4",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_s5",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_s1",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_s2",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_s3",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_s4",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_s5",
+   "rotate": {
+    "var": "surfaces.flap.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_2_s1",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_2_s2",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_2_s3",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_2_s4",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_L_out_track_2_s5",
+   "keyframes": {
+    "var": "surfaces.flap.L.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L1_s1",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L1_s2",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L1_s3",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L2_s1",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L2_s2",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L2_s3",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L2_s4",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L2_s5",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L2_s6",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_L2_s7",
+   "rotate": {
+    "var": "surfaces.slat.L.deg",
+    "scale": 1.0,
+    "offset": -0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "aileron_R_s1",
+   "rotate": {
+    "var": "surfaces.aileron.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "aileron_R_s2",
+   "rotate": {
+    "var": "surfaces.aileron.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_track_s1",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_track_s2",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_track_s3",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_s1",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_s2",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_s3",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_track_2_s1",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_track_2_s2",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_in_track_2_s3",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.178885,
+       -0.0,
+       0.0894427
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.268328,
+       -0.0,
+       0.134164
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_s1",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_s2",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_s3",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_s4",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_s5",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_s1",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_s2",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_s3",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_s4",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_s5",
+   "rotate": {
+    "var": "surfaces.flap.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_2_s1",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_2_s2",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_2_s3",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_2_s4",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "flap_R_out_track_2_s5",
+   "keyframes": {
+    "var": "surfaces.flap.R.deg",
+    "keys": [
+     {
+      "at": 0.0,
+      "translate": [
+       -0.0,
+       -0.0,
+       0.0
+      ]
+     },
+     {
+      "at": 20.0,
+      "translate": [
+       -0.140872,
+       -0.0281744,
+       0.0704361
+      ]
+     },
+     {
+      "at": 40.0,
+      "translate": [
+       -0.237722,
+       -0.0475443,
+       0.118861
+      ]
+     }
+    ]
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R1_s1",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R1_s2",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R1_s3",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R2_s1",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R2_s2",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R2_s3",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R2_s4",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R2_s5",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R2_s6",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "slat_R2_s7",
+   "rotate": {
+    "var": "surfaces.slat.R.deg",
+    "scale": 1.0,
+    "offset": 0.0
    },
    "part": "airframe"
   },
@@ -5055,8 +6061,8 @@
   {
    "node": "trim_1_knob",
    "rotate": {
-    "var": "controls.flight.elevator_trim",
-    "scale": 1000.0,
+    "var": "controls.stab_trim",
+    "scale": -74.0741,
     "offset": 0.0
    },
    "part": "flightdeck"
@@ -5064,7 +6070,7 @@
   {
    "node": "trim_2_lts",
    "rotate": {
-    "var": "systems.fcs.stabilizer.cmd_deg",
+    "var": "surfaces.stabilizer.deg",
     "scale": 15.55,
     "offset": 1.4
    },

@@ -81,6 +81,15 @@ public sealed class AircraftInstance : IDisposable
             var missing = package.AnimationVariables().Where(n => !bus.TryResolve(n, out _)).Distinct().ToList();
             if (missing.Count > 0)
                 throw new PackageException($"{package.Id}: animations reference undeclared variables: {string.Join(", ", missing)}");
+            // An exterior animation reads WingSim's variables, never an imported systems graph's own state: the graph's
+            // flap position, gear doors or wipers stand still when their FlightGear inputs are pending (Nasal), and the
+            // model would show it. The graph reaches WingSim through interface.json "exports".
+            var exterior = package.ExteriorAnimationVariables().ToHashSet(StringComparer.Ordinal);
+            var internals = bus.Variables
+                .Where(i => exterior.Contains(i.Name) && i.Owner.StartsWith(SystemsOwnerPrefix, StringComparison.Ordinal))
+                .Select(i => i.Name).ToList();
+            if (internals.Count > 0)
+                throw new PackageException($"{package.Id}: exterior animations read systems-graph variables WingSim does not produce: {string.Join(", ", internals)}");
             missing = package.Lights.Variables.Where(n => !bus.TryResolve(n, out _)).ToList();
             if (missing.Count > 0)
                 throw new PackageException($"{package.Id}: lights reference undeclared variables: {string.Join(", ", missing)}");
@@ -104,6 +113,9 @@ public sealed class AircraftInstance : IDisposable
         }
         return new AircraftInstance(package, bus, scripts, systems);
     }
+
+    /// <summary>Owner prefix of the variables a systems graph registers (<c>SystemGraphOptions.OwnerPrefix</c>).</summary>
+    private const string SystemsOwnerPrefix = "systems:";
 
     /// <summary>Selected thrust levers of the engine-select keys (bit n−1 = engine n, 0 = all).</summary>
     public const string EngineSelectVariable = "input.engine_select";

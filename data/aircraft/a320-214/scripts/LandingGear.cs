@@ -11,6 +11,11 @@ namespace A320;
 /// <c>gear.position</c> (0 up and locked, 1 down and locked: the least extended leg) is the overall indication; writing
 /// it from outside (a placement) puts every leg there at once.
 /// <para>
+/// Gear doors (<c>gear.door.*.position</c>, 0 closed .. 1 open, for the model): the hydraulically operated doors of
+/// each leg as the FlightGear model sequences them (Systems/core-rules.xml "Left Door"): open while the leg is between
+/// 19 % and 81 % of its travel, closed when it is up or down and locked, at most 0.6 per second.
+/// </para>
+/// <para>
 /// Ground interlock (FCOM DSC-32-30, the LGCIUs' flight/ground logic) [verify the lever baulk against an operator
 /// FCOM]: while a main shock absorber is compressed the gear cannot be selected UP (the lever goes back to DOWN) and the
 /// retraction is inhibited, so the airplane never retracts its gear standing on it. In flight the lever moves freely.
@@ -20,7 +25,8 @@ public sealed class LandingGear : AircraftScript
 {
     private const double NoseExtend = 12, NoseRetract = 10.5, MainExtend = 16, MainRetract = 9;
 
-    private VarRef _lever, _overall, _nose, _mainL, _mainR, _wowL, _wowR, _inhibited;
+    private VarRef _lever, _overall, _nose, _mainL, _mainR, _wowL, _wowR, _inhibited, _doorNose, _doorL, _doorR;
+    private const double DoorRate = 0.6;
     private double _published = 1;
 
     public override void OnLoad()
@@ -32,6 +38,9 @@ public sealed class LandingGear : AircraftScript
         _mainR = Context.DefineVar("gear.main.R.position", "ratio", 1, "Right main gear extension, 0 up .. 1 down and locked");
         _wowL = Context.GetVar("gear.main.L.wow");
         _wowR = Context.GetVar("gear.main.R.wow");
+        _doorNose = Context.DefineVar("gear.door.nose.position", "ratio", 0, "Nose gear doors, 0 closed .. 1 open");
+        _doorL = Context.DefineVar("gear.door.main.L.position", "ratio", 0, "Left main gear door, 0 closed .. 1 open");
+        _doorR = Context.DefineVar("gear.door.main.R.position", "ratio", 0, "Right main gear door, 0 closed .. 1 open");
         _inhibited = Context.DefineVar("gear.retraction_inhibited", "bool", 0, "LGCIU ground logic: a main shock absorber compressed, gear UP refused");
     }
 
@@ -49,6 +58,17 @@ public sealed class LandingGear : AircraftScript
         Move(_mainR, down, down ? MainExtend : MainRetract, dt);
         _published = Math.Min(_nose.Value, Math.Min(_mainL.Value, _mainR.Value));
         _overall.Value = _published;
+        Door(_doorNose, _nose.Value, dt);
+        Door(_doorL, _mainL.Value, dt);
+        Door(_doorR, _mainR.Value, dt);
+    }
+
+    private static void Door(VarRef door, double leg, double dt)
+    {
+        double target = leg <= 0 || leg >= 1 ? 0 : leg < 0.19 ? leg / 0.19 : leg > 0.81 ? (1 - leg) / 0.19 : 1;
+        double step = DoorRate * dt;
+        double now = door.Value;
+        door.Value = Math.Abs(target - now) <= step ? target : now + Math.Sign(target - now) * step;
     }
 
     private static void Move(VarRef leg, bool down, double time, double dt)

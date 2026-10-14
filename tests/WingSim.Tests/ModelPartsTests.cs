@@ -145,6 +145,39 @@ public sealed class ModelPartsTests
         Assert.False(instance.IsDrawn(2));
     }
 
+    /// <summary>
+    /// The flight deck and its far LOD hand over at one distance (E1 phase 2: hiding the deck beyond 25 m left the
+    /// windows see-through from every exterior view): at any camera distance exactly one of them is drawn, out to the far
+    /// LOD's own limit.
+    /// </summary>
+    [Fact]
+    public void FarLodTakesOverWhereTheDetailedPartStops()
+    {
+        var box = new BoundingBox(new Vector3(-1, 0, 0), new Vector3(1, 2, 3));
+        var data = Nodes(("deck", -1, Matrix.Identity), ("deck_far", -1, Matrix.Identity));
+        data = new ModelData
+        {
+            Nodes = data.Nodes, Meshes = [], Materials = [], Skins = [], TraversalOrder = data.TraversalOrder,
+            Bounds = box, OpaqueDraws = [], TransparentDraws = [],
+            Parts =
+            [
+                new ModelPart { Id = "deck", FirstNode = 0, NodeCount = 1, CameraWithin = 25, RestBounds = box },
+                new ModelPart { Id = "deck_far", FirstNode = 1, NodeCount = 1, CameraWithin = 400, CameraBeyond = 25, RestBounds = box },
+            ],
+        };
+        var instance = new ModelInstance(data);
+        foreach (float d in new[] { 0f, 10f, 24.9f, 25f, 25.1f, 60f, 150f, 399f, 401f })
+        {
+            instance.UpdatePartVisibility(new Vector3(1 + d, 1, 1));
+            bool near = instance.IsPartVisible(0), far = instance.IsPartVisible(1);
+            if (d <= 400)
+                Assert.True(near ^ far, $"{d} m: deck {near}, far LOD {far}");
+            else
+                Assert.False(near || far);
+            Assert.Equal(d <= 25, near);
+        }
+    }
+
     [Fact]
     public void BlockCompressionKeepsColourAndAlpha()
     {

@@ -430,6 +430,35 @@ class PartBuilder:
         self.report["nodes"] = len(self.info)
         return root
 
+    def interior_shell(self, patterns, name, albedo, roughness):
+        """A dark inner surface of the skin (research 14 E1 phase 2): the objects matching `patterns` copied with their
+        faces turned inward and one matt material. From outside, the far wall seen through a window is this shell, not
+        the sky behind the airplane; the outer skin culls its own back faces, the shell culls its own from outside, so
+        the two never fight. Window openings of the skin stay open."""
+        import bmesh
+        rx = [re.compile(p) for p in patterns]
+        ids = [i for i, n in self.nodes.items() if n["kind"] == "ac" and n.get("geometry") and any(r.search(n["name"]) for r in rx)]
+        counted = (self.report["objects"], self.report["polygons"])
+        me = self._mesh(name, ids)
+        self.report["objects"], self.report["polygons"] = counted
+        if me is None:
+            raise RuntimeError(f"interior shell: no geometry for {patterns}")
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.clear()
+        me.materials.append(_interior_material(f"{name}_interior", albedo, roughness))
+        for poly in me.polygons:
+            poly.material_index = 0
+        o = bpy.data.objects.new(self.unique(name), me)
+        bpy.context.scene.collection.objects.link(o)
+        lib.parent_keep_transform(o, self.root)
+        self.info.append({"node": o.name, "kind": "static", "objects": [self.nodes[i]["name"] for i in ids]})
+        print(f"STAGE3 interior shell {o.name}: {len(me.polygons)} faces from {len(ids)} objects")
+        return o
+
     def _controls(self):
         """Pick volumes of the part's pick, knob and slider animations (research 14 E1 §3.2): an oriented box around
         the clicked objects, in the frame of the node that moves them (so it follows the switch), 3 mm larger than the
@@ -635,6 +664,19 @@ def move_faces(source, target, predicate):
     bpy.context.view_layer.objects.active = target
     bpy.ops.object.join()
     return count
+
+
+def _interior_material(name, albedo, roughness):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    b = mat.node_tree.nodes.get("Principled BSDF")
+    b.inputs["Base Color"].default_value = (albedo, albedo, albedo, 1.0)
+    b.inputs["Roughness"].default_value = roughness
+    b.inputs["Metallic"].default_value = 0.0
+    mat.use_backface_culling = True
+    mat["wingsim_role"] = "interior"
+    mat["wingsim_alpha_mode"] = "OPAQUE"
+    return mat
 
 
 def split_by_side(obj, left_name, right_name):

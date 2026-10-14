@@ -84,14 +84,22 @@ Lamps left dark (their condition has no producer on the bus yet, or is not trans
 
 ## airframe (cfm56)
 
-- glb: `data/aircraft/a320-214/model/airframe.glb`, 10.0 MB; 166 AC3D objects, 46565 surfaces; 154 nodes; 146 bindings.
+- glb: `data/aircraft/a320-214/model/airframe.glb`, 10.8 MB; 166 AC3D objects, 46565 surfaces; 154 nodes; 194 bindings.
 - dropped objects: FlapMechanismL, MLGLockstayActuatorL1, MLGLockstayActuatorL2, MLGLockstayActuatorR1, MLGLockstayActuatorR2, NurbsPath.004, ULD45; corrected (moved) objects: 30.
 
 Animated nodes left at rest (no producer on the bus yet):
 
 | node | FlightGear property | bus variable | why |
 |---|---|---|---|
+| `door_rat_L` | `systems/hydraulic/sources/rat/door-position` | `systems.hydraulic.sources.rat.door_position` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
+| `door_rat_R` | `systems/hydraulic/sources/rat/door-position` | `systems.hydraulic.sources.rat.door_position` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
+| `rat` | `systems/hydraulic/sources/rat/arm-position` | `systems.hydraulic.sources.rat.arm_position` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
 | `apu_inlet_flap` | `/controls/apu/inlet-flap/position-norm` | `controls.apu.inlet_flap.position_norm` | no producer |
+| `outflow_valve_aft_flap` | `/systems/pressurization/outflowpos-norm` | `systems.pressurization.outflowpos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
+| `outflow_valve_aft_flap_2` | `/systems/pressurization/outflowpos-norm` | `systems.pressurization.outflowpos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
+| `wiper_L` | `/fdm/jsbsim/fcs/left-wiper-pos-norm` | `fdm.fcs.left_wiper_pos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
+| `wiper_R` | `/fdm/jsbsim/fcs/right-wiper-pos-norm` | `fdm.fcs.right_wiper_pos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
+| `rat_turbine` | `systems/hydraulic/sources/rat/rat-speed-rpm` | `systems.hydraulic.sources.rat.rat_speed_rpm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
 
 Variables:
 
@@ -106,18 +114,19 @@ Variables:
 | `doors.doorl4.position` | package variable | `sim/model/door-positions/doorl4/position-norm` | door opened by the crew or the ground staff (package variable) |
 | `doors.doorr1.position` | package variable | `sim/model/door-positions/doorr1/position-norm` | door opened by the crew or the ground staff (package variable) |
 | `doors.doorr4.position` | package variable | `sim/model/door-positions/doorr4/position-norm` | door opened by the crew or the ground staff (package variable) |
-| `fdm.fcs.flap_pos_norm` | systems graph | `/fdm/jsbsim/fcs/flap-pos-norm` | FlightGear name |
 | `fdm.fcs.left_wiper_pos_norm` | systems graph | `/fdm/jsbsim/fcs/left-wiper-pos-norm` | FlightGear name |
 | `fdm.fcs.right_wiper_pos_norm` | systems graph | `/fdm/jsbsim/fcs/right-wiper-pos-norm` | FlightGear name |
-| `fdm.fcs.slat_pos_norm` | systems graph | `/fdm/jsbsim/fcs/slat-pos-norm` | FlightGear name |
+| `gear.door.main.L.position` | package script | `/systems/hydraulic/gear/door-left` | property map (model) |
+| `gear.door.main.R.position` | package script | `/systems/hydraulic/gear/door-right` | property map (model) |
+| `gear.door.nose.position` | package script | `/systems/hydraulic/gear/door-nose` | property map (model) |
 | `gear.main.L.compression_m` | physics | `gear/gear[1]/compression-norm` | FlightGear's compression-norm is JSBSim's compression in feet |
-| `gear.main.L.position` | systems graph (export) | `gear/gear[1]/position-norm` | gear position (the systems graph exports the JSBSim unit's pos-norm, property map) |
+| `gear.main.L.position` | package script | `gear/gear[1]/position-norm` | gear leg position (scripts/LandingGear.cs) |
 | `gear.main.L.wheel_speed_mps` | physics | `gear/gear[1]/rollspeed-ms` | tyre model: wheel peripheral speed (FlightGear's factor is 60 / (2 pi r)) |
 | `gear.main.R.compression_m` | physics | `gear/gear[2]/compression-norm` | FlightGear's compression-norm is JSBSim's compression in feet |
-| `gear.main.R.position` | systems graph (export) | `gear/gear[2]/position-norm` | gear position (the systems graph exports the JSBSim unit's pos-norm, property map) |
+| `gear.main.R.position` | package script | `gear/gear[2]/position-norm` | gear leg position (scripts/LandingGear.cs) |
 | `gear.main.R.wheel_speed_mps` | physics | `gear/gear[2]/rollspeed-ms` | tyre model: wheel peripheral speed (FlightGear's factor is 60 / (2 pi r)) |
 | `gear.nose.compression_m` | physics | `gear/gear[0]/compression-norm` | FlightGear's compression-norm is JSBSim's compression in feet |
-| `gear.nose.position` | systems graph (export) | `gear/gear[0]/position-norm` | gear position (the systems graph exports the JSBSim unit's pos-norm, property map) |
+| `gear.nose.position` | package script | `gear/gear[0]/position-norm` | gear leg position (scripts/LandingGear.cs) |
 | `gear.nose.steering_deg` | physics | `/gear/gear[0]/steering-norm` | steering angle; FlightGear normalises by the 75 deg the animation multiplies back |
 | `gear.nose.wheel_speed_mps` | physics | `gear/gear[0]/rollspeed-ms` | tyre model: wheel peripheral speed (FlightGear's factor is 60 / (2 pi r)) |
 | `lights.landing.L` | package variable | `/controls/lighting/landing-light-pos-l` | the lamp extends with its switch |
@@ -125,25 +134,26 @@ Variables:
 | `options.sharklet` | package variable | `/options/model-options/sharklet` | model option of the variant (package variable) |
 | `options.wifi_aft` | package variable | `/options/model-options/wifi-aft` | model option of the variant (package variable) |
 | `options.wifi_fwd` | package variable | `/options/model-options/wifi-fwd` | model option of the variant (package variable) |
-| `surfaces.aileron.L.deg` | systems graph (export) | `/systems/fcs/aileron-l/final-deg` | property map output |
-| `surfaces.aileron.R.deg` | systems graph (export) | `/systems/fcs/aileron-r/final-deg` | property map output |
-| `surfaces.elevator.L.deg` | systems graph (export) | `/systems/fcs/elevator-l/final-deg` | property map output |
-| `surfaces.elevator.R.deg` | systems graph (export) | `/systems/fcs/elevator-r/final-deg` | property map output |
-| `surfaces.rudder.deg` | systems graph (export) | `/systems/fcs/rudder/final-deg` | property map output |
-| `surfaces.spoiler.L1.deg` | systems graph (export) | `systems/fcs/spoiler-l1/final-deg` | property map output |
-| `surfaces.spoiler.L2.deg` | systems graph (export) | `systems/fcs/spoiler-l2/final-deg` | property map output |
-| `surfaces.spoiler.L3.deg` | systems graph (export) | `systems/fcs/spoiler-l3/final-deg` | property map output |
-| `surfaces.spoiler.L4.deg` | systems graph (export) | `systems/fcs/spoiler-l4/final-deg` | property map output |
-| `surfaces.spoiler.L5.deg` | systems graph (export) | `systems/fcs/spoiler-l5/final-deg` | property map output |
-| `surfaces.spoiler.R1.deg` | systems graph (export) | `systems/fcs/spoiler-r1/final-deg` | property map output |
-| `surfaces.spoiler.R2.deg` | systems graph (export) | `systems/fcs/spoiler-r2/final-deg` | property map output |
-| `surfaces.spoiler.R3.deg` | systems graph (export) | `systems/fcs/spoiler-r3/final-deg` | property map output |
-| `surfaces.spoiler.R4.deg` | systems graph (export) | `systems/fcs/spoiler-r4/final-deg` | property map output |
-| `surfaces.spoiler.R5.deg` | systems graph (export) | `systems/fcs/spoiler-r5/final-deg` | property map output |
-| `surfaces.stabilizer.deg` | systems graph (export) | `/systems/fcs/stabilizer/final-deg` | property map output |
-| `systems.hydraulic.gear.door_left` | systems graph | `/systems/hydraulic/gear/door-left` | FlightGear name |
-| `systems.hydraulic.gear.door_nose` | systems graph | `/systems/hydraulic/gear/door-nose` | FlightGear name |
-| `systems.hydraulic.gear.door_right` | systems graph | `/systems/hydraulic/gear/door-right` | FlightGear name |
+| `surfaces.aileron.L.deg` | package script | `/systems/fcs/aileron-l/final-deg` | property map (model) |
+| `surfaces.aileron.R.deg` | package script | `/systems/fcs/aileron-r/final-deg` | property map (model) |
+| `surfaces.elevator.L.deg` | package script | `/systems/fcs/elevator-l/final-deg` | property map (model) |
+| `surfaces.elevator.R.deg` | package script | `/systems/fcs/elevator-r/final-deg` | property map (model) |
+| `surfaces.flap.L.deg` | package script | `/fdm/jsbsim/fcs/flap-pos-norm` | property map (model) |
+| `surfaces.flap.R.deg` | package script | `/fdm/jsbsim/fcs/flap-pos-norm` | property map (model) |
+| `surfaces.rudder.deg` | package script | `/systems/fcs/rudder/final-deg` | property map (model) |
+| `surfaces.slat.L.deg` | package script | `/fdm/jsbsim/fcs/slat-pos-norm` | property map (model) |
+| `surfaces.slat.R.deg` | package script | `/fdm/jsbsim/fcs/slat-pos-norm` | property map (model) |
+| `surfaces.spoiler.L1.deg` | package script | `systems/fcs/spoiler-l1/final-deg` | property map (model) |
+| `surfaces.spoiler.L2.deg` | package script | `systems/fcs/spoiler-l2/final-deg` | property map (model) |
+| `surfaces.spoiler.L3.deg` | package script | `systems/fcs/spoiler-l3/final-deg` | property map (model) |
+| `surfaces.spoiler.L4.deg` | package script | `systems/fcs/spoiler-l4/final-deg` | property map (model) |
+| `surfaces.spoiler.L5.deg` | package script | `systems/fcs/spoiler-l5/final-deg` | property map (model) |
+| `surfaces.spoiler.R1.deg` | package script | `systems/fcs/spoiler-r1/final-deg` | property map (model) |
+| `surfaces.spoiler.R2.deg` | package script | `systems/fcs/spoiler-r2/final-deg` | property map (model) |
+| `surfaces.spoiler.R3.deg` | package script | `systems/fcs/spoiler-r3/final-deg` | property map (model) |
+| `surfaces.spoiler.R4.deg` | package script | `systems/fcs/spoiler-r4/final-deg` | property map (model) |
+| `surfaces.spoiler.R5.deg` | package script | `systems/fcs/spoiler-r5/final-deg` | property map (model) |
+| `surfaces.stabilizer.deg` | package script | `/systems/fcs/stabilizer/final-deg` | property map (model) |
 | `systems.hydraulic.sources.rat.arm_position` | systems graph | `systems/hydraulic/sources/rat/arm-position` | FlightGear name |
 | `systems.hydraulic.sources.rat.door_position` | systems graph | `systems/hydraulic/sources/rat/door-position` | FlightGear name |
 | `systems.hydraulic.sources.rat.rat_speed_rpm` | systems graph | `systems/hydraulic/sources/rat/rat-speed-rpm` | FlightGear name |
@@ -158,18 +168,12 @@ Signs (positive = natural deployment; -1 = the FlightGear angle is negated):
 | `gear_main_R` | retract | +1 |
 | `rudder` | te_right | +1 |
 | `stabilizer` | te_down | +1 |
-| `aileron_L` | te_down | -1 |
-| `aileron_R` | te_down | +1 |
 | `flap_fairing_L1` | te_down | +1 |
 | `flap_fairing_L2` | te_down | +1 |
 | `flap_fairing_L3` | te_down | +1 |
 | `flap_fairing_R1` | te_down | -1 |
 | `flap_fairing_R2` | te_down | -1 |
 | `flap_fairing_R3` | te_down | -1 |
-| `slat_L1` | le_down | -1 |
-| `slat_L2` | le_down | -1 |
-| `slat_R1` | le_down | +1 |
-| `slat_R2` | le_down | +1 |
 | `spoiler_L1` | te_up | +1 |
 | `spoiler_L2` | te_up | +1 |
 | `spoiler_L3` | te_up | +1 |
@@ -182,10 +186,46 @@ Signs (positive = natural deployment; -1 = the FlightGear angle is negated):
 | `spoiler_R5` | te_up | +1 |
 | `elevator_L` | te_down | -1 |
 | `elevator_R` | te_down | -1 |
-| `flap_L_in` | te_down | -1 |
-| `flap_L_out` | te_down | -1 |
-| `flap_R_in` | te_down | +1 |
-| `flap_R_out` | te_down | +1 |
+| `aileron_L_s1` | te_down | -1 |
+| `aileron_L_s2` | te_down | -1 |
+| `flap_L_in_s1` | te_down | -1 |
+| `flap_L_in_s2` | te_down | -1 |
+| `flap_L_in_s3` | te_down | -1 |
+| `flap_L_out_s1` | te_down | -1 |
+| `flap_L_out_s2` | te_down | -1 |
+| `flap_L_out_s3` | te_down | -1 |
+| `flap_L_out_s4` | te_down | -1 |
+| `flap_L_out_s5` | te_down | -1 |
+| `slat_L1_s1` | le_down | -1 |
+| `slat_L1_s2` | le_down | -1 |
+| `slat_L1_s3` | le_down | -1 |
+| `slat_L2_s1` | le_down | -1 |
+| `slat_L2_s2` | le_down | -1 |
+| `slat_L2_s3` | le_down | -1 |
+| `slat_L2_s4` | le_down | -1 |
+| `slat_L2_s5` | le_down | -1 |
+| `slat_L2_s6` | le_down | -1 |
+| `slat_L2_s7` | le_down | -1 |
+| `aileron_R_s1` | te_down | +1 |
+| `aileron_R_s2` | te_down | +1 |
+| `flap_R_in_s1` | te_down | +1 |
+| `flap_R_in_s2` | te_down | +1 |
+| `flap_R_in_s3` | te_down | +1 |
+| `flap_R_out_s1` | te_down | +1 |
+| `flap_R_out_s2` | te_down | +1 |
+| `flap_R_out_s3` | te_down | +1 |
+| `flap_R_out_s4` | te_down | +1 |
+| `flap_R_out_s5` | te_down | +1 |
+| `slat_R1_s1` | le_down | +1 |
+| `slat_R1_s2` | le_down | +1 |
+| `slat_R1_s3` | le_down | +1 |
+| `slat_R2_s1` | le_down | +1 |
+| `slat_R2_s2` | le_down | +1 |
+| `slat_R2_s3` | le_down | +1 |
+| `slat_R2_s4` | le_down | +1 |
+| `slat_R2_s5` | le_down | +1 |
+| `slat_R2_s6` | le_down | +1 |
+| `slat_R2_s7` | le_down | +1 |
 
 ## engines (cfm56)
 
@@ -207,7 +247,8 @@ Variables:
 | `engines.1.reverser_pct` | physics | `engines/engine[0]/reverser-pos-norm` | engine component: reverser translation, % |
 | `engines.2.n1_pct` | physics | `engines/engine[4]/n1` | engine component N1 (FlightGear's display copy) |
 | `engines.2.reverser_pct` | physics | `engines/engine[1]/reverser-pos-norm` | engine component: reverser translation, % |
-| `fdm.fcs.flap_pos_norm` | systems graph | `/fdm/jsbsim/fcs/flap-pos-norm` | FlightGear name |
+| `surfaces.flap.L.deg` | package script | `/fdm/jsbsim/fcs/flap-pos-norm` | property map (model) |
+| `surfaces.flap.R.deg` | package script | `/fdm/jsbsim/fcs/flap-pos-norm` | property map (model) |
 
 ## engines (leap1a)
 
@@ -271,7 +312,8 @@ Variables:
 | `engines.1.reverser_pct` | physics | `engines/engine[0]/reverser-pos-norm` | engine component: reverser translation, % |
 | `engines.2.n1_pct` | physics | `engines/engine[4]/n1` | engine component N1 (FlightGear's display copy) |
 | `engines.2.reverser_pct` | physics | `engines/engine[1]/reverser-pos-norm` | engine component: reverser translation, % |
-| `fdm.fcs.flap_pos_norm` | systems graph | `/fdm/jsbsim/fcs/flap-pos-norm` | FlightGear name |
+| `surfaces.flap.L.deg` | package script | `/fdm/jsbsim/fcs/flap-pos-norm` | property map (model) |
+| `surfaces.flap.R.deg` | package script | `/fdm/jsbsim/fcs/flap-pos-norm` | property map (model) |
 
 ## flightdeck (cfm56)
 
@@ -1057,7 +1099,6 @@ Variables:
 | `controls.doors.doorc_switch_pos` | systems graph | `controls/doors/doorc-switch-pos` | FlightGear name |
 | `controls.electrical.switches.emer_elec_man_on` | cockpit control | `controls/electrical/switches/emer-elec-man-on` | FlightGear name |
 | `controls.electrical.switches.emer_gen_test` | cockpit control | `controls/electrical/switches/emer-gen-test` | FlightGear name |
-| `controls.flight.elevator_trim` | systems graph | `controls/flight/elevator-trim` | FlightGear name |
 | `controls.footrest_cpt` | **none** | `controls/footrest-cpt` | FlightGear name |
 | `controls.footrest_fo` | **none** | `controls/footrest-fo` | FlightGear name |
 | `controls.gear.nws_switch_pos` | systems graph | `controls/gear/nws-switch-pos` | FlightGear name |
@@ -1115,6 +1156,7 @@ Variables:
 | `controls.pneumatics.switches.x_bleed_pos` | systems graph | `controls/pneumatics/switches/x-bleed-pos` | FlightGear name |
 | `controls.radio.rmp.1.nav_protect_pos` | systems graph | `controls/radio/rmp[0]/nav-protect-pos` | FlightGear name |
 | `controls.radio.rmp.2.nav_protect_pos` | systems graph | `controls/radio/rmp[1]/nav-protect-pos` | FlightGear name |
+| `controls.stab_trim` | package variable | `controls/flight/elevator-trim` | property map (model) |
 | `controls.switches.annun_test_pos` | systems graph | `controls/switches/annun-test-pos` | FlightGear name |
 | `controls.switches.beacon_pos` | systems graph | `controls/switches/beacon-pos` | FlightGear name |
 | `controls.switches.emer_lights_pos` | systems graph | `controls/switches/emer-lights-pos` | FlightGear name |
@@ -1176,7 +1218,7 @@ Variables:
 | `modes.fo_du_xfr` | cockpit control | `modes/fo-du-xfr` | FlightGear name |
 | `options.enable_hud` | package variable | `options/enable-hud` | FlightGear name |
 | `orientation.heading_magnetic_deg` | **none** | `/orientation/heading-magnetic-deg` | FlightGear name |
-| `systems.fcs.stabilizer.cmd_deg` | systems graph | `systems/fcs/stabilizer/cmd-deg` | FlightGear name |
+| `surfaces.stabilizer.deg` | package script | `systems/fcs/stabilizer/cmd-deg` | property map (model) |
 | `systems.hydraulic.brakes.pressure_left_psi_output` | systems graph | `systems/hydraulic/brakes/pressure-left-psi-output` | FlightGear name |
 | `systems.hydraulic.brakes.pressure_right_psi_output` | systems graph | `systems/hydraulic/brakes/pressure-right-psi-output` | FlightGear name |
 | `systems.hydraulic.yellow_accumulator_psi_output` | systems graph | `systems/hydraulic/yellow-accumulator-psi-output` | FlightGear name |

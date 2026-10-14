@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import bpy  # noqa: E402
 
 from common import ac3d  # noqa: E402
-from fgconvert import stage_lod_export, stage_materials, stage_parts, stage_rig  # noqa: E402
+from fgconvert import stage_glass, stage_lod_export, stage_materials, stage_parts, stage_rig  # noqa: E402
 
 
 def load_config(path):
@@ -99,6 +99,11 @@ def main():
                     rec["parent"] = f"engine_{side}"
 
     stage_materials.finalize(cfg)
+    if part == "airframe":
+        stage_glass.apply(cfg)
+    shell = getattr(cfg, "INTERIOR_SHELL", {}).get(part)
+    if shell:
+        builder.interior_shell(shell["objects"], shell["name"], shell["albedo"], shell["roughness"])
     stage_lod_export.strip()
     work_blend = os.path.join(os.path.dirname(scene_path), f"{part}_{variant}.blend")
     bpy.ops.wm.save_as_mainfile(filepath=work_blend, compress=True)
@@ -108,8 +113,14 @@ def main():
     out = {"schema": "wingsim.fgconvert-part/1", "part": part, "variant": variant, "datum_fg": list(datum),
            "glb": os.path.relpath(out_glb, cfg.ROOT), "bytes": size, "post": post, "nodes": builder.info,
            "report": builder.report, "rig": rig_info, "light_ids": {"ids": light_ids.get("ids", {}), "lamp_selects": light_ids.get("lamp_selects", [])},
-           "controls": getattr(builder, "controls", []),
+           "controls": getattr(builder, "controls", []), "far": None,
            "materials": sorted({m.name for m in bpy.data.materials if "wingsim_role" in m})}
+    far = getattr(cfg, "FAR_LOD", {}).get(part)
+    if far:
+        far_raw = os.path.join(os.path.dirname(scene_path), f"{part}_{variant}_far.raw.glb")
+        far_glb = os.path.join(os.path.dirname(out_glb), f"{part}_far.glb")
+        info = stage_lod_export.export_far_lod(far_raw, far_glb, far["triangles"])
+        out["far"] = {"glb": os.path.basename(far_glb), "bytes": info["bytes"], "triangles": info["triangles"]}
     stage_parts.write_json(out_json, out)
     print(f"STAGE5 {part}/{variant} done in {time.time() - t0:.0f} s")
 

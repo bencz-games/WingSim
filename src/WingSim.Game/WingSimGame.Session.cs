@@ -475,7 +475,7 @@ public sealed partial class WingSimGame
             model = modelOverride is not null
                 ? GltfModelLoader.Load(GraphicsDevice, modelOverride, options)
                 : ModelComposer.Compose(GraphicsDevice,
-                    package.ModelParts.Select(p => new ComposerPart(p.Id, p.GlbPath, p.Attach, p.CameraWithin, p.Batch)).ToList(), options);
+                    package.ModelParts.Select(p => new ComposerPart(p.Id, p.GlbPath, p.Attach, p.CameraWithin, p.Batch, p.CameraBeyond)).ToList(), options);
             ReportModelLoad(package.Id, model, loadClock.Elapsed);
             cancellation.ThrowIfCancellationRequested();
             report?.Invoke("Rigging animations and lights", 0.70);

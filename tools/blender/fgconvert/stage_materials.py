@@ -89,6 +89,11 @@ def finalize(cfg):
         alpha_mode = "OPAQUE"
         if role == "glass":
             alpha = max(0.12, 1.0 - float(mat.get("ac_trans", 0.0)))
+            glass = next((g for rx, g in getattr(cfg, "GLASS_MATERIALS", {}).items()
+                          if re.search(rx, mat.get("ac_material", ""))), None)
+            if glass is not None:
+                alpha = glass["alpha"]
+                b.inputs["Roughness"].default_value = glass["roughness"]
             b.inputs["Alpha"].default_value = alpha
             alpha_mode = "BLEND"
             mat.blend_method = 'BLEND'
