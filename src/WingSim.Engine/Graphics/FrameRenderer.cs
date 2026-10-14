@@ -84,6 +84,12 @@ public readonly record struct VolumetricFrameInputs(RenderContext Context, Textu
     /// without TAA: the clouds write their own motion (camera and wind) where they hide the scene.
     /// </summary>
     public RenderTarget2D? Motion { get; init; }
+
+    /// <summary>
+    /// The HDR scene colour the composite blends onto (bound when <see cref="IVolumetricRenderer.Composite"/> runs), so
+    /// a renderer can bind it together with <see cref="Motion"/> and write both in one pass.
+    /// </summary>
+    public RenderTarget2D? SceneColor { get; init; }
 }
 
 /// <summary>
@@ -394,7 +400,7 @@ public sealed class FrameRenderer : IDisposable
         if (Volumetrics is { } volumetrics)
         {
             profiler?.Begin(GpuSection.Clouds);
-            var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt) { Motion = taa ? _targets.Motion : null };
+            var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt) { Motion = taa ? _targets.Motion : null, SceneColor = _targets.SceneColor };
             volumetrics.Render(inputs);
             _targets.BindScene();
             volumetrics.Composite(inputs);

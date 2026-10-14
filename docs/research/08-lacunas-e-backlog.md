@@ -295,8 +295,14 @@ camadas andavam ao dobro do vento.
 - **Anéis nos topos, elipses escuras no céu e ladrilhamento do campo: corrigidos** (research 12, 2026-10-14): os anéis
   e as elipses eram cascas da grade de passos (bissecção da superfície); o campo se repetia numa rede de √2 ladrilhos
   e agora usa cópias do volume por vértice de uma grade triangular, misturadas preservando a variância (pico de
-  autocorrelação 0,43 → 0,046). Em aberto: o custo do ladrilhamento (+0,8 a +2,1 ms de GPU nas nuvens, quadro do
-  scattered-approach 15,2 ms numa GTX 1050 Ti).
+  autocorrelação 0,43 → 0,046). O custo voltou ao nível do GL (research 12, "custo de GPU no nível do GL": seção Clouds
+  entre −0,40 e +0,12 ms do GL em todas as cenas com nuvem).
+- **Em aberto (aparência, depois da troca):**
+  - relevo dos topos de Cu: no cruzeiro, o contraste dentro das nuvens (p95/p5) é 1,39, contra 1,59 na foto de
+    referência. Pede a erosão de detalhe à distância e luz de longo alcance pelo mapa de sombra, que levou o
+    broken-cruise de 1,27 a 1,67 num teste, sem ganho de custo;
+  - ambiente da base (`SkyAmbient·0,3 + GroundAmbient·0,6`): bases de Cu mediocris claras demais contra a foto do
+    Corfidi.
 - **Aparência.** A auditoria contra a receita Nubis (densidade em três níveis, erosão por detalhe, gradiente de altura
   por gênero, marcha de luz em cone, HG de dois lóbulos, pó, oitavas) não foi feita; fica para a reescrita. Já existem:
   oitavas (`OctaveParams`), pó só longe do sol (`LightParams.y` = 0,35), integração de Hillaire, perspectiva aérea na

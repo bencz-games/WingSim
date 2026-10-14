@@ -34,9 +34,10 @@ public sealed class CloudRendererSettings
 
     /// <summary>
     /// The shadow map is rebuilt in this many horizontal bands, one per frame, into a back buffer that
-    /// replaces the visible map when complete (amortises its cost; clouds and sun move slowly).
+    /// replaces the visible map when complete (amortises its cost; clouds and sun move slowly). Eight bands: a map
+    /// 133 ms old at 60 fps (9 m of approach at 70 m/s against 130 m texels) for half the GPU time of four.
     /// </summary>
-    public int ShadowBands { get; set; } = 4;
+    public int ShadowBands { get; set; } = 8;
 
     /// <summary>Droplet diameter for the HG + Draine phase function, µm (Jendersie &amp; d'Eon 2023: 5–50).</summary>
     public double DropletDiameter { get; set; } = 15;
@@ -53,9 +54,10 @@ public sealed class CloudRendererSettings
     /// (1 km, τ ≈ 30, sun 60° up; tools/parity/cloudstats, research 12): the two-stream reflectance
     /// R = (1 − g)τ / (2 + (1 − g)τ) ≈ 0.70 and transmittance ≈ 0.25–0.30 (g = 0.85), R + T ≈ 1 for a conservative
     /// scatterer. At 2 the deck reflected πL/E = 0.37 and transmitted 0.18 (45 % of the energy lost: grey clouds); at 4,
-    /// 0.68 and 0.28.
+    /// 0.68 and 0.28. Lighting each cloud entry from just under its surface (no step shells) then darkened the base to
+    /// 0.14: the deepest octave now diffuses (<see cref="OctaveDiffusion"/>), and at 3.7 the deck gives ≈ 0.68 / 0.28.
     /// </summary>
-    public float ScatteringScale { get; set; } = 4.0f;
+    public float ScatteringScale { get; set; } = 3.7f;
 
     /// <summary>
     /// Density contrast: the remapped noise density is multiplied by this before saturating (Clouds.fx
@@ -72,6 +74,12 @@ public sealed class CloudRendererSettings
 
     /// <summary>Octave anisotropy factor c: deeper octaves are more isotropic.</summary>
     public float OctaveAnisotropy { get; set; } = 0.45f;
+
+    /// <summary>
+    /// Diffusion coefficient of the deepest octave, k in 1 / (1 + k·τ) (two-stream transmittance, ¾(1 − g)): it carries
+    /// the light diffused through a thick cloud to its base (SM 6.0 library; the DesktopGL shader keeps e^(−b²τ)).
+    /// </summary>
+    public float OctaveDiffusion { get; set; } = 0.14f;
 
     /// <summary>
     /// Reconstruction pixels (half resolution) per march sample along each axis: 1 marches every pixel each
@@ -178,6 +186,32 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         AlphaDestinationBlend = Blend.One,
     };
 
+    // Composite onto the scene colour (target 0) and the clouds' motion into the TAA motion target (target 1), written
+    // where the shader's alpha is 1 and kept where it is 0.
+    private static readonly BlendState CompositeMotionBlend = CreateCompositeMotionBlend();
+
+    private static BlendState CreateCompositeMotionBlend()
+    {
+        var blend = new BlendState
+        {
+            Name = "CloudCompositeMotion",
+            IndependentBlendEnable = true,
+            ColorSourceBlend = Blend.One,
+            ColorDestinationBlend = Blend.SourceAlpha,
+            AlphaSourceBlend = Blend.Zero,
+            AlphaDestinationBlend = Blend.One,
+        };
+        var motion = blend[1];
+        motion.ColorSourceBlend = Blend.SourceAlpha;
+        motion.ColorDestinationBlend = Blend.InverseSourceAlpha;
+        motion.AlphaSourceBlend = Blend.Zero;
+        motion.AlphaDestinationBlend = Blend.One;
+        motion.ColorWriteChannels = ColorWriteChannels.All;
+        return blend;
+    }
+
+    private readonly RenderTargetBinding[] _compositeTargets = new RenderTargetBinding[2];
+
     private static readonly BlendState MinBlend = new()
     {
         Name = "CloudDepthMin",
@@ -209,6 +243,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Texture2D _curl;
     private readonly Texture2D _coverageLut;
     private readonly float _baseCloudMean;
+    private readonly Vector4[] _coverageThresholds = new Vector4[CoverageLutSize / 4];
     private readonly Texture2D _sunLut;
     private readonly HalfVector4[] _sunLutData = new HalfVector4[SunLutSize];
     private readonly RenderTarget2D[] _shadowMaps = new RenderTarget2D[2];
@@ -241,6 +276,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     // Near medium accumulated over frames (Clouds.fx PS_NearTemporal), ping-pong; _nearResult is this frame's.
     private readonly RenderTarget2D?[] _nearHistory = new RenderTarget2D?[2];
     private RenderTarget2D? _nearResult;
+    // Stands for the near medium when no view ray reaches a layer within NearDistance (cruise above the clouds, a
+    // deck high above the runway): the near passes are skipped and their readers see clear air.
+    private readonly Texture2D _nearClear;
+    private bool _nearSkipped;
+    private Rectangle _nearScissor;
+    private static readonly RasterizerState ScissorRasterizer = new() { Name = "CloudNearBand", CullMode = CullMode.None, ScissorTestEnable = true };
     private int _nearIndex;
     private bool _nearHistoryValid;
 
@@ -318,10 +359,14 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _curl.SetData(CloudNoise.GenerateCurl(CurlSize, _settings.NoiseSeed));
         var thresholds = CloudNoise.CoverageThresholds(shape, CoverageLutSize);
         _baseCloudMean = CloudNoise.BaseCloudMean(shape);
+        for (int i = 0; i < _coverageThresholds.Length; i++)
+            _coverageThresholds[i] = new Vector4(thresholds[4 * i], thresholds[4 * i + 1], thresholds[4 * i + 2], thresholds[4 * i + 3]);
         var lut = new HalfVector4[CoverageLutSize];
         for (int i = 0; i < lut.Length; i++)
             lut[i] = new HalfVector4(thresholds[i], 0, 0, 1);
         _skyDepth = new Texture2D(device, 1, 1, false, SurfaceFormat.Single);
+        _nearClear = new Texture2D(device, 1, 1, false, SurfaceFormat.HalfVector4);
+        _nearClear.SetData([new HalfVector4(0, 0, 0, 0)]);
         _skyDepth.SetData([1e9f]);
         _coverageLut = new Texture2D(device, CoverageLutSize, 1, false, SurfaceFormat.HalfVector4);
         _coverageLut.SetData(lut);
@@ -431,6 +476,9 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         return true;
     }
 
+    /// <summary>Times the cloud passes when set (<c>--gpu-timing</c>, see <see cref="GpuProfiler"/>).</summary>
+    public GpuProfiler? Profiler { get; set; }
+
     /// <inheritdoc />
     public void Render(in VolumetricFrameInputs inputs)
     {
@@ -443,6 +491,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         var ctx = inputs.Context;
         if (Result is null || _layers is null)
             return;
+        Profiler?.Begin(GpuSection.CloudComposite);
         var rasterizer = _device.RasterizerState;
         _device.RasterizerState = RasterizerState.CullNone;
         _device.DepthStencilState = DepthStencilState.None;
@@ -465,23 +514,30 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["TargetSize"]?.SetValue(new Vector4(target.Width, target.Height, 1f / target.Width, 1f / target.Height));
         p["NearParams"]?.SetValue(new Vector4(_settings.NearSteps, _settings.EdgeMaxDistance,
             inputs.Width / (float)BlueNoiseSize, inputs.Height / (float)BlueNoiseSize));
-        p["NearMediumTexture"]?.SetValue(_nearResult ?? _nearMedium);
+        p["NearMediumTexture"]?.SetValue(NearTexture);
         // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass.
         ApplyShadowParameters(_effect);
-        _device.BlendState = CompositeBlend;
-        Draw("Composite");
-        if (_layers.Volumetric.Length > 0)
-            Draw("EdgeMarch");
-
-        // The clouds' own screen motion (camera and wind) where they hide the scene, for the TAA, which otherwise
-        // reprojects them as static at their depth and smears them as they drift (research 08 9.3). Before the depth
-        // merge: the pass compares with the opaque depth. SM 6.0 library only (the technique is absent on DesktopGL).
-        if (WriteDepthForTaa && inputs.Motion is { } motion && _effect.Techniques["MotionVectors"] is not null)
+        // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass; the SM 6.0 library also
+        // marches the edge pixels there and, with the TAA, writes the clouds' own screen motion (camera and wind) where
+        // they hide the scene into the motion target in the same pass (the TAA otherwise reprojects them as static at
+        // their depth and smears them as they drift, research 08 9.3). DesktopGL: separate EdgeMarch pass, no motion.
+        bool merged = WriteDepthForTaa && inputs.Motion is not null && inputs.SceneColor is not null
+            && _effect.Techniques["CompositeMotion"] is not null;
+        if (merged)
         {
-            _device.SetRenderTarget(motion);
-            _device.BlendState = BlendState.Opaque;
-            Draw("MotionVectors");
+            _compositeTargets[0] = new RenderTargetBinding(inputs.SceneColor);
+            _compositeTargets[1] = new RenderTargetBinding(inputs.Motion);
+            _device.SetRenderTargets(_compositeTargets);
+            _device.BlendState = CompositeMotionBlend;
+            Draw("CompositeMotion");
         }
+        else
+        {
+            _device.BlendState = CompositeBlend;
+            Draw("Composite");
+        }
+        if (_layers.Volumetric.Length > 0 && _effect.Techniques["EdgeMarch"] is not null)
+            Draw("EdgeMarch");
 
         // Representative cloud depth (from the reconstruction) into the frame's linear depth, for the TAA
         // resolve's reprojection. The frame rebinds its colour target afterwards.
@@ -489,11 +545,14 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         {
             _device.SetRenderTarget(linearDepth);
             _device.BlendState = MinBlend;
+            Profiler?.Begin(GpuSection.CloudDepthMerge);
             Draw("DepthMerge");
+            Profiler?.End(GpuSection.CloudDepthMerge);
         }
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = rasterizer;
+        Profiler?.End(GpuSection.CloudComposite);
     }
 
     /// <summary>
@@ -527,13 +586,26 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _device.RasterizerState = RasterizerState.CullNone;
         _device.DepthStencilState = DepthStencilState.None;
 
+        var profiler = Profiler;
+        profiler?.Begin(GpuSection.CloudShadowMap);
         RenderShadowMap(ctx);
+        profiler?.End(GpuSection.CloudShadowMap);
         // Near segment first: the far march skips pixels it already makes opaque.
+        profiler?.Begin(GpuSection.CloudNear);
         RenderNearMedium(ctx);
+        profiler?.End(GpuSection.CloudNear);
+        profiler?.Begin(GpuSection.CloudMarch);
         RenderMarch(ctx);
+        profiler?.End(GpuSection.CloudMarch);
+        profiler?.Begin(GpuSection.CloudReconstruction);
         RenderTemporal(ctx);
+        profiler?.End(GpuSection.CloudReconstruction);
         if (_frame % EnvironmentInterval == 0)
+        {
+            profiler?.Begin(GpuSection.CloudEnvironment);
             RenderEnvironment(ctx);
+            profiler?.End(GpuSection.CloudEnvironment);
+        }
 
         _device.SetRenderTarget(null);
         _device.RasterizerState = rasterizer;
@@ -574,7 +646,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         bool valid = _layers is { Volumetric.Length: > 0 } && Result is not null && ResultDepth is not null;
         p["CloudFarTexture"]?.SetValue(valid ? Result : null);
         p["CloudFarDepthTexture"]?.SetValue(valid ? ResultDepth : null);
-        p["CloudNearTexture"]?.SetValue(valid ? _nearResult ?? _nearMedium : null);
+        p["CloudNearTexture"]?.SetValue(valid ? NearTexture : null);
         p["CloudTransmittanceParams"]?.SetValue(new Vector4(_settings.NearDistance, valid ? 1f : 0f, 0f, 0f));
     }
 
@@ -715,10 +787,78 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _historyValid = true;
     }
 
+    private Texture2D? NearTexture => _nearSkipped ? _nearClear : _nearResult ?? _nearMedium;
+
+    // The bound near target: cleared to clear air and scissored to the band of rows that can see a layer (NearRows).
+    private void BeginNearBand(bool band)
+    {
+        if (!band)
+            return;
+        _device.Clear(Color.Transparent);
+        _device.ScissorRectangle = _nearScissor;
+        _device.RasterizerState = ScissorRasterizer;
+    }
+
+    // The screen rows (0 = top … 1 = bottom) whose rays can reach a volumetric layer within NearDistance, or false when
+    // none can. Each of 33 rows is tested at 5 points across the screen: the ray's vertical component bounds how far the
+    // near segment climbs or descends (Earth's curvature over 600 m, 3 cm, is far inside the 5 % margin); the band is
+    // widened by one row on each side.
+    private bool NearRows(RenderContext ctx, out float top, out float bottom)
+    {
+        const int Rows = 32;
+        float ty = MathF.Tan(ctx.FieldOfView * 0.5f);
+        float tx = ty * ctx.AspectRatio;
+        var cameraToWorld = Matrix.Transpose(ctx.View);
+        float reach = _settings.NearDistance * 1.05f;
+        int first = -1, last = -1;
+        for (int j = 0; j <= Rows; j++)
+        {
+            bool needed = false;
+            for (int i = 0; i <= 4 && !needed; i++)
+            {
+                var r = Vector3.Normalize(Vector3.TransformNormal(new Vector3(tx * (i * 0.5f - 1f), ty * (1f - 2f * j / Rows), -1f), cameraToWorld));
+                float end = ctx.CameraAltitude + reach * r.Y;
+                float lowest = MathF.Min(ctx.CameraAltitude, end), highest = MathF.Max(ctx.CameraAltitude, end);
+                foreach (var layer in _layers!.Volumetric)
+                {
+                    if (highest > layer.BaseMsl && lowest < layer.TopMsl)
+                    {
+                        needed = true;
+                        break;
+                    }
+                }
+            }
+            if (needed)
+            {
+                if (first < 0)
+                    first = j;
+                last = j;
+            }
+        }
+        top = Math.Max(first - 1, 0) / (float)Rows;
+        bottom = Math.Min(last + 1, Rows) / (float)Rows;
+        return first >= 0;
+    }
+
     private void RenderNearMedium(RenderContext ctx)
     {
         if (_layers!.Volumetric.Length == 0)
             return;
+        _nearSkipped = !NearRows(ctx, out float bandTop, out float bandBottom);
+        if (_nearSkipped)
+        {
+            _nearHistoryValid = false;
+            _effect.Parameters["NearMediumTexture"]?.SetValue(_nearClear);
+            return;
+        }
+        // Only the rows whose rays can reach a layer are drawn (a deck above the runway touches the top of the view):
+        // the targets are cleared to clear air and the passes are scissored to the band.
+        bool band = bandTop > 0f || bandBottom < 1f;
+        if (band)
+        {
+            int y0 = (int)MathF.Floor(bandTop * _nearMedium!.Height), y1 = (int)MathF.Ceiling(bandBottom * _nearMedium.Height);
+            _nearScissor = new Rectangle(0, y0, _nearMedium.Width, Math.Max(y1 - y0, 1));
+        }
         var p = _effect.Parameters;
         SetCorners(ctx, Vector2.Zero);
         ApplyShadowParameters(_effect);
@@ -726,16 +866,21 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _nearMedium!.Width / (float)BlueNoiseSize, _nearMedium.Height / (float)BlueNoiseSize));
         _device.SetRenderTarget(_nearMedium);
         _device.BlendState = BlendState.Opaque;
+        BeginNearBand(band);
         Draw("NearMedium");
         // Denoise (see Clouds.fx PS_NearBlur): horizontal into _nearBlur, vertical back into _nearMedium.
+        Profiler?.Begin(GpuSection.CloudNearBlur);
         p["NearBlurInput"]?.SetValue(_nearMedium);
         p["NearBlurStep"]?.SetValue(new Vector2(1f / _nearMedium!.Width, 0f));
         _device.SetRenderTarget(_nearBlur);
+        BeginNearBand(band);
         Draw("NearBlur");
         p["NearBlurInput"]?.SetValue(_nearBlur);
         p["NearBlurStep"]?.SetValue(new Vector2(0f, 1f / _nearMedium!.Height));
         _device.SetRenderTarget(_nearMedium);
+        BeginNearBand(band);
         Draw("NearBlur");
+        Profiler?.End(GpuSection.CloudNearBlur);
 
         // Accumulate (see Clouds.fx PS_NearTemporal), reprojecting with last frame's camera and scene depth.
         int previous = _nearIndex;
@@ -755,7 +900,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["NearTemporalParams"]?.SetValue(new Vector4(valid ? 1f : 0f, NearTemporalBlend, NearBoxWidening, 0f));
         _nearResult = _nearHistory[_nearIndex];
         _device.SetRenderTarget(_nearResult);
+        BeginNearBand(band);
+        Profiler?.Begin(GpuSection.CloudNearTemporal);
         Draw("NearTemporal");
+        Profiler?.End(GpuSection.CloudNearTemporal);
+        _device.RasterizerState = RasterizerState.CullNone;
         _nearHistoryValid = true;
         p["NearMediumTexture"]?.SetValue(_nearResult);
     }
@@ -868,11 +1017,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
         p["PhaseParams"]?.SetValue(PhaseParameters(_settings.DropletDiameter));
         p["LightParams"]?.SetValue(new Vector4(_settings.AmbientScale, _settings.PowderStrength, _settings.ScatteringScale, 1f));
-        p["OctaveParams"]?.SetValue(new Vector4(_settings.OctaveWeight, _settings.OctaveExtinction, _settings.OctaveAnisotropy, 0));
+        p["OctaveParams"]?.SetValue(new Vector4(_settings.OctaveWeight, _settings.OctaveExtinction, _settings.OctaveAnisotropy, _settings.OctaveDiffusion));
         p["DensityContrast"]?.SetValue(_settings.DensityContrast);
         // The sun table holds lux; the shader applies this frame's pre-exposure.
         p["SunLutTexture"]?.SetValue(_sunLut);
-        p["SunLutParams"]?.SetValue(new Vector4(1f / SunLutMaxAltitude, ctx.PreExposure * 1000f, (SunLutSize - 1f) / SunLutSize, 0.5f / SunLutSize));
+        p["SunLutParams"]?.SetValue(new Vector4(1f / SunLutMaxAltitude, _sunLit ? ctx.PreExposure * 1000f : 0f, (SunLutSize - 1f) / SunLutSize, 0.5f / SunLutSize));
 
         p["ShapeTexture"]?.SetValue(_shape);
         p["ShapeLowTexture"]?.SetValue(_shapeLow);
@@ -881,6 +1030,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["BlueNoiseTexture"]?.SetValue(_blueNoise);
         p["CurlTexture"]?.SetValue(_curl);
         p["CoverageLutTexture"]?.SetValue(_coverageLut);
+        p["CoverageThresholds"]?.SetValue(_coverageThresholds);
         p["CoverageLutParams"]?.SetValue(new Vector4((CoverageLutSize - 1f) / CoverageLutSize, 0.5f / CoverageLutSize, _baseCloudMean, 0));
         p["WarpParams"]?.SetValue(new Vector4(_settings.WarpAmplitude, _settings.CurlRatio, 0, _settings.CurlHeightShift));
     }
@@ -1001,7 +1151,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         }
     }
 
-    // Table of the direct sun per altitude in kilolux (half-float range); SunLutParams.y = 1000 · PreExposure.
+    // Table of the direct sun per altitude in kilolux (half-float range); SunLutParams.y = 1000 · PreExposure, or 0 when
+    // the sun lights no altitude of the table (below the horizon even from 20 km): the march then skips the light march.
+    private const float SunLitThreshold = 1e-6f;   // klux (1 mlx: far below moonlight)
+    private bool _sunLit = true;
+
     private void UpdateSunLut(RenderContext ctx)
     {
         double elevation = Math.Asin(Math.Clamp(ctx.SunDirection.Y, -1f, 1f));
@@ -1015,18 +1169,22 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             for (int i = 0; i < SunLutSize; i++)
                 _sunLutData[i] = new HalfVector4(lux.X * 1e-3f, lux.Y * 1e-3f, lux.Z * 1e-3f, 1);
             _sunLut.SetData(_sunLutData);
+            _sunLit = MathF.Max(lux.X, MathF.Max(lux.Y, lux.Z)) * 1e-3f > SunLitThreshold;
             return;
         }
         if (Math.Abs(elevation - _sunLutElevation) < 0.05 * Math.PI / 180)
             return;
         _sunLutElevation = elevation;
+        float maximum = 0f;
         for (int i = 0; i < SunLutSize; i++)
         {
             double altitude = i / (SunLutSize - 1.0) * SunLutMaxAltitude;
             var e = SunIlluminance(altitude, elevation) * 1e-3f;
             _sunLutData[i] = new HalfVector4(e.X, e.Y, e.Z, 1);
+            maximum = MathF.Max(maximum, MathF.Max(e.X, MathF.Max(e.Y, e.Z)));
         }
         _sunLut.SetData(_sunLutData);
+        _sunLit = maximum > SunLitThreshold;
     }
 
     // ---- Resources -----------------------------------------------------------------------------------
@@ -1118,6 +1276,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _blueNoise.Dispose();
         _curl.Dispose();
         _coverageLut.Dispose();
+        _nearClear.Dispose();
         _skyDepth.Dispose();
         _sunLut.Dispose();
         _shadowMaps[0].Dispose();
