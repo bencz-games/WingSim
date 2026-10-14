@@ -117,8 +117,11 @@ public sealed partial class WingSimGame
         if (!automation)
         {
             _setup.FuelFraction = last.FuelFraction;
+            _setup.TripFuel = last.TripFuel;
             foreach (var (station, kg) in last.Payload)
                 _setup.Payload[station] = kg;
+            foreach (var (tank, kg) in last.FuelTanks)
+                _setup.FuelTanks[tank] = kg;
         }
 
         string? ident = _options.Airport ?? (automation ? null : last.Airport);
@@ -251,9 +254,13 @@ public sealed partial class WingSimGame
         last.WeatherPreset = _setup.WeatherPresetId;
         last.Weather = _setup.WeatherCustomised ? WeatherPresets.Serialize(_setup.Weather) : null;
         last.FuelFraction = _setup.FuelFraction;
+        last.TripFuel = _setup.TripFuel;
         last.Payload.Clear();
         foreach (var (k, v) in _setup.Payload)
             last.Payload[k] = v;
+        last.FuelTanks.Clear();
+        foreach (var (k, v) in _setup.FuelTanks)
+            last.FuelTanks[k] = v;
     }
 
     // ---- World -------------------------------------------------------------------------------------------------
@@ -779,7 +786,7 @@ public sealed partial class WingSimGame
             if (v.TryResolve($"payload.{station.Name}.kg", out var h))
                 v[h] = kg;
         }
-        var fill = entry.TankFill(_setup.FuelFraction);
+        var fill = entry.TankFill(_setup);
         for (int i = 0; i < mass.Tanks.Count; i++)
         {
             if (v.TryResolve($"fuel.{mass.Tanks[i].Name}.kg", out var h))

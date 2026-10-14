@@ -31,8 +31,29 @@ public sealed class FlightSetup
 {
     public string AircraftId { get; set; } = "b737-max8";
 
-    /// <summary>Fuel load as a fraction of tank capacity (null = the package's initial fuel).</summary>
+    /// <summary>
+    /// Fuel load as a fraction of tank capacity, loaded in the manufacturer's standard order (null = the package's initial
+    /// fuel). <see cref="FuelTanks"/> overrides it tank by tank.
+    /// </summary>
     public double? FuelFraction { get; set; }
+
+    /// <summary>
+    /// Custom fuel per tank, kg (tank name → content): the load sheet's balanced or custom distributions. Empty: the
+    /// standard order for <see cref="FuelFraction"/>.
+    /// </summary>
+    public Dictionary<string, double> FuelTanks { get; } = [];
+
+    /// <summary>Planned trip fuel for the landing weight on the load sheet, kg (null = two thirds of the fuel load).</summary>
+    public double? TripFuel { get; set; }
+
+    /// <summary>Back to the package's default load (aircraft change, "package default load").</summary>
+    public void ResetLoad()
+    {
+        Payload.Clear();
+        FuelTanks.Clear();
+        FuelFraction = null;
+        TripFuel = null;
+    }
 
     /// <summary>Payload per station, kg (stations missing here keep the package value).</summary>
     public Dictionary<string, double> Payload { get; } = [];

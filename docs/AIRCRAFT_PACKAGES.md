@@ -512,8 +512,9 @@ Seleção de aeronave: no **menu** (tela de configuração do voo → Aeronave, 
 A lista mostra todos os pacotes em `data/aircraft/`, validados como o simulador os carrega: um pacote inválido
 aparece com o erro e não pode ser escolhido. Para cada pacote a tela mostra nome, fabricante, categoria,
 versão, a linha de créditos (autor e licença lidos do `CREDITS.md`), a miniatura, a descrição e o editor de
-carga: combustível em % da capacidade (os tanques enchem na ordem inversa de consumo, como em
-`MassModel.SetGrossMass`) e a massa de cada estação de `mass.payload`, com ZFW, combustível, peso bruto e CG.
+carga: a massa de cada estação de `mass.payload`, o combustível tanque a tanque (total na ordem padrão do
+fabricante, `mass.fillOrder`, ou balanceado, ou personalizado) e o *load sheet* (seção 16): ZFW, TOW e LW com o CG em
+% MAC contra os limites e o envelope do pacote, e o desbalanceamento lateral de cada par contra o limite do fabricante.
 Campos opcionais do manifesto para essa tela:
 
 ```jsonc

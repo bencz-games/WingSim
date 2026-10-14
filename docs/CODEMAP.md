@@ -184,7 +184,9 @@ and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
 WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
 failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
-touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
+touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu). Fuel and payload are also written by
+the menus: the flight setup's load (`Game/WingSimGame.Session.ApplyLoad`: payload per station, fuel per tank from
+`FlightSetup.FuelTanks` or the standard order) and the pause menu's Fuel & load page (`Game/Menus/FuelPage`, the instructor).
 
 ### Packages: loading and runtime
 
@@ -274,7 +276,7 @@ pass to leave them out.
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
-`pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`; capture runs also print

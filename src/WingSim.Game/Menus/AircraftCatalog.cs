@@ -13,7 +13,7 @@ namespace WingSim.Game.Menus;
 public sealed class AircraftEntry
 {
     private readonly MassDefinition? _mass;
-    private int[] _fillOrder = [];
+    private string[] _tankLabels = [];
 
     public required string Id { get; init; }
     public required string Name { get; init; }
@@ -36,11 +36,15 @@ public sealed class AircraftEntry
             _mass = value;
             if (value is null)
                 return;
+            Sheet = new LoadSheet(value);
             FuelCapacity = value.Tanks.Sum(t => t.Capacity);
             DefaultFuel = value.Tanks.Sum(t => Math.Min(t.Initial, t.Capacity));
-            _fillOrder = value.Tanks.Select(t => t.Priority).Distinct().OrderDescending().ToArray();
+            _tankLabels = value.Tanks.Select(t => t.Label.Length > 0 ? t.Label : MenuLookup.Title(t.Name)).ToArray();
         }
     }
+
+    /// <summary>The package's load sheet (fill order, CG envelope, weight and imbalance limits), null without a mass model.</summary>
+    public LoadSheet? Sheet { get; private set; }
 
     /// <summary>Take-off performance calculator (package <c>performance.json</c> + its engines), or null without data.</summary>
     public TakeoffPerformanceModel? Takeoff { get; init; }
@@ -55,6 +59,9 @@ public sealed class AircraftEntry
 
     /// <summary>Package fuel load (the tanks' initial contents), kg.</summary>
     public double DefaultFuel { get; private set; }
+
+    /// <summary>The manufacturer's name of tank <paramref name="index"/> (its <c>label</c>, or its name as a title).</summary>
+    public string TankLabel(int index) => _tankLabels[index];
 
     /// <summary>Category as a title ("airliner" → "Airliner", "awacs" → "AWACS"), computed once.</summary>
     public string CategoryLabel => _categoryLabel ??= LabelOf(Category);
@@ -71,79 +78,80 @@ public sealed class AircraftEntry
         _ => char.ToUpperInvariant(category[0]) + category[1..],
     };
 
-    /// <summary>
-    /// Gross mass and CG (body x, y; m) for a fuel fraction and payload, with the tanks filled in reverse burn
-    /// order like <see cref="MassModel.SetGrossMass"/> (mains before the centre tank). Allocation free.
-    /// </summary>
-    public (double Gross, double Fuel, double CgX, double CgY) Loading(double? fuelFraction, IReadOnlyDictionary<string, double> payload)
+    /// <summary>Gross mass, fuel and CG (body x, y; m) of the set-up's load. Allocation free.</summary>
+    public (double Gross, double Fuel, double CgX, double CgY) Loading(FlightSetup setup)
     {
-        if (_mass is not { } m)
+        if (Sheet is not { } sheet)
             return (0, 0, 0, 0);
-        double mass = m.EmptyMass, mx = m.EmptyMass * m.EmptyCg[0], my = m.EmptyMass * m.EmptyCg[1];
-        foreach (var p in m.Payload)
-        {
-            double kg = payload.TryGetValue(p.Name, out double v) ? v : p.Mass;
-            mass += kg;
-            mx += kg * p.Position[0];
-            my += kg * p.Position[1];
-        }
-        Span<double> fill = stackalloc double[m.Tanks.Count];
-        TankFill(fuelFraction, fill);
+        Span<double> payload = stackalloc double[sheet.Definition.Payload.Count];
+        Span<double> fill = stackalloc double[sheet.TankCount];
+        PayloadOf(setup, payload);
+        TankFill(setup, fill);
+        var c = sheet.Condition(payload, fill);
         double fuel = 0;
-        for (int i = 0; i < m.Tanks.Count; i++)
-        {
-            fuel += fill[i];
-            mass += fill[i];
-            mx += fill[i] * m.Tanks[i].Position[0];
-            my += fill[i] * m.Tanks[i].Position[1];
-        }
-        return (mass, fuel, mx / mass, my / mass);
+        foreach (double f in fill)
+            fuel += f;
+        return (c.Mass, fuel, c.CgX, c.CgY);
     }
 
-    /// <summary>Content of each tank, kg, for a fuel fraction of total capacity (null = package initial fuel).</summary>
-    public double[] TankFill(double? fuelFraction)
+    /// <summary>Payload per station (<c>mass.payload</c> order) of the set-up: its edits, else the package's.</summary>
+    public void PayloadOf(FlightSetup setup, Span<double> payload)
     {
-        var fill = new double[_mass?.Tanks.Count ?? 0];
-        TankFill(fuelFraction, fill);
-        return fill;
-    }
-
-    /// <summary>Tank contents into <paramref name="fill"/> (one entry per tank). Allocation free.</summary>
-    public void TankFill(double? fuelFraction, Span<double> fill)
-    {
+        ArgumentNullException.ThrowIfNull(setup);
         if (_mass is not { } m)
             return;
+        for (int i = 0; i < m.Payload.Count; i++)
+            payload[i] = setup.Payload.TryGetValue(m.Payload[i].Name, out double v) ? v : m.Payload[i].Mass;
+    }
+
+    /// <summary>
+    /// Content of each tank, kg, for the set-up: the package's initial fuel, or the standard fill order for the set-up's
+    /// fraction of the capacity, with the set-up's custom tank values on top. Allocation free.
+    /// </summary>
+    public void TankFill(FlightSetup setup, Span<double> fill)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        if (_mass is not { } m || Sheet is not { } sheet)
+            return;
         var tanks = m.Tanks;
-        if (fuelFraction is not { } f)
+        if (setup.FuelFraction is { } f)
+        {
+            sheet.StandardFill(Math.Clamp(f, 0, 1) * FuelCapacity, fill);
+        }
+        else
         {
             for (int i = 0; i < tanks.Count; i++)
                 fill[i] = Math.Min(tanks[i].Initial, tanks[i].Capacity);
-            return;
         }
-        double fuel = Math.Clamp(f, 0, 1) * FuelCapacity;
+        if (setup.FuelTanks.Count == 0)
+            return;
         for (int i = 0; i < tanks.Count; i++)
         {
-            fill[i] = Math.Min(tanks[i].Unusable, tanks[i].Capacity);
-            fuel -= fill[i];
+            if (setup.FuelTanks.TryGetValue(tanks[i].Name, out double kg))
+                fill[i] = Math.Clamp(kg, 0, tanks[i].Capacity);
         }
-        foreach (int priority in _fillOrder)
+    }
+
+    /// <summary>Content of each tank for the set-up (a new array: load time only).</summary>
+    public double[] TankFill(FlightSetup setup)
+    {
+        var fill = new double[_mass?.Tanks.Count ?? 0];
+        TankFill(setup, fill);
+        return fill;
+    }
+
+    /// <summary>Trip fuel of the load sheet: <paramref name="planned"/>, else two thirds of the fuel load (a typical trip share of the block fuel [est]), at most the usable fuel.</summary>
+    public double TripFuel(double? planned, ReadOnlySpan<double> fill)
+    {
+        if (_mass is not { } m)
+            return 0;
+        double total = 0, usable = 0;
+        for (int i = 0; i < m.Tanks.Count; i++)
         {
-            double room = 0;
-            for (int i = 0; i < tanks.Count; i++)
-            {
-                if (tanks[i].Priority == priority)
-                    room += tanks[i].Capacity - fill[i];
-            }
-            double share = room > 0 ? Math.Clamp(fuel / room, 0, 1) : 0;
-            for (int i = 0; i < tanks.Count; i++)
-            {
-                if (tanks[i].Priority != priority)
-                    continue;
-                double add = (tanks[i].Capacity - fill[i]) * share;
-                fill[i] += add;
-                fuel -= add;
-            }
+            total += fill[i];
+            usable += Math.Max(0, fill[i] - m.Tanks[i].Unusable);
         }
+        return Math.Clamp(planned ?? 2.0 / 3.0 * total, 0, usable);
     }
 }
 
