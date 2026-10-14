@@ -27,9 +27,14 @@ public sealed class FlightControlActuators : AircraftScript
     private const double SpeedbrakeMax = 40, GroundSpoilerMax = 50, RollSpoilerMax = 35;
 
     // Ground spoilers (FCOM DSC-27-40): extend at touchdown with the lever ARMED and both thrust levers at idle, or with
-    // reverse selected; on a rejected take-off above 72 kt with both levers at idle. Retract when a lever is advanced.
+    // reverse selected; on a rejected take-off above 72 kt with both levers at idle. Retract when a thrust lever is
+    // advanced, or when the lever is disarmed (pushed down) with no reverse selected.
+    // "Touchdown" needs a flight first: the main gear off the ground for AirborneSeconds (the LGCIU's flight/ground
+    // logic). A placement drops the airplane a few centimetres onto its struts; that settle is not a landing (with the
+    // spoilers armed for take-off it deployed them on the runway).
     private const double LeverArmed = -0.5, IdleThrottle = 0.05, AdvancedThrottle = 0.2;
     private const double RtoSpeed = 72 * 1852.0 / 3600.0; // m/s, wheel speed
+    private const double AirborneSeconds = 1.0;
 
     // SFCC (FCOM DSC-27-50): lever 0 / 1 / 2 / 3 / FULL → slats/flaps 0/0, 18/0 (CONF 1) or 18/10 (CONF 1+F), 22/15,
     // 22/20, 27/35 (CFM airplanes). Lever 1 gives 1+F when selected on the ground (take-off) and when coming down from
@@ -48,6 +53,7 @@ public sealed class FlightControlActuators : AircraftScript
     private readonly VarRef[] _spoilerR = new VarRef[5];
     private int _lastLever = -1;
     private bool _onePlusF, _groundSpoilers, _wasAirborne;
+    private double _airborneTime;
 
     public override void OnLoad()
     {
@@ -93,6 +99,7 @@ public sealed class FlightControlActuators : AircraftScript
     public override void OnReset()
     {
         _onePlusF = _groundSpoilers = _wasAirborne = false;
+        _airborneTime = 0;
         _lastLever = -1; // the lever position found after a placement counts as a new selection
 
     }
@@ -131,7 +138,8 @@ public sealed class FlightControlActuators : AircraftScript
         bool spunUp = Math.Max(_wheelL.Value, _wheelR.Value) > RtoSpeed;
         bool mainGround = _wowL.AsBool && _wowR.AsBool;
         bool armed = _speedbrakeLever.Value < LeverArmed;
-        if (!onGround)
+        _airborneTime = onGround ? 0 : _airborneTime + dt;
+        if (_airborneTime >= AirborneSeconds)
             _wasAirborne = true;
         if (!_groundSpoilers)
         {
@@ -139,7 +147,7 @@ public sealed class FlightControlActuators : AircraftScript
             bool rejected = !_wasAirborne && onGround && spunUp && (bothIdle || reverse) && (armed || reverse);
             _groundSpoilers = landing || rejected;
         }
-        else if (Math.Max(_throttle1.Value, _throttle2.Value) > AdvancedThrottle && !reverse)
+        else if (!reverse && (Math.Max(_throttle1.Value, _throttle2.Value) > AdvancedThrottle || !armed))
         {
             _groundSpoilers = false;
         }
