@@ -881,3 +881,16 @@ Comparação indicativa (luz linear, pixels de nuvem = acima do 40º percentil d
 - Cu mediocris do chão (foto do Corfidi contra a vista do chão do SBGR): contraste p95/p5 4,1 contra 2,2. A foto tem
   bases muito mais escuras que o céu ao lado; parte é o filme (curva de contraste alta), parte é a base clara demais
   já anotada (ambiente da base `SkyAmbient·0,3 + GroundAmbient·0,6`, research 08 §9.3).
+
+Varredura de paridade depois das três correções (77050c6, contra a referência GL): EV igual em todas as cenas,
+ColorChecker 1,16 ΔE00 (GL 1,16), cintilação 43 ppm (GL 47), fantasmas 1,8 / 9 (GL 1,8 / 9), névoa 0,5 % (GL 0,5).
+**Bloqueio da troca:** o tempo de GPU das nuvens passou o do GL nas cenas com nuvem (seção Clouds: scattered-approach
++1,45 ms, broken-cruise +3,0 ms, overcast +1,06, bench-fog +0,9; quadro: scattered-approach 13,45 → 15,21 ms,
+broken-cruise 9,95 → 13,21 ms; nas demais o quadro do Vulkan é 1,6 a 10,9 ms mais rápido). Antes desta sessão as
+nuvens já custavam +0,4 ms no broken-cruise; a correção dos anéis somou ≈ 0,5 ms e o ladrilhamento ≈ 2 ms. Pela regra
+do §9.3 (nenhuma outra métrica piora) a troca espera a otimização da marcha das nuvens ou a aceitação do custo pelo
+dono (o quadro do scattered-approach, 15,2 ms, cabe nos 16,7 ms da meta de 60 fps na GTX 1050 Ti). Também anotado:
+com TAA, o night-colour mede 2653 K no Vulkan contra 3171 K no GL (com SMAA 3014 contra 3036 K). É a correção do
+canal saturado do TAA no marco 2 (o TAA do GL cortava o vermelho), e não vem das nuvens (sem nuvens: 2613 contra
+3232 K), do TAA longe em repouso (desligado: 2761 K) nem das luzes depois do TAA (de volta dentro dele: 2660 K). O TAA
+do Vulkan ainda sai 360 K mais quente que o SMAA: fica para investigar.
