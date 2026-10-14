@@ -34,6 +34,8 @@ public sealed class PrecipitationRenderer : ISceneOverlay, IDisposable
     private readonly IndexBuffer _indices;
     private readonly Post.FullScreenTriangle _triangle;
     private readonly EffectParameter?[][] _lightParams = new EffectParameter?[2][];
+    // SM 6.0 library (Vulkan): the two beams as arrays (DesktopGL: numbered Light0…/Light1… parameters).
+    private readonly Vector4[] _beamPosition = new Vector4[2], _beamAxis = new Vector4[2], _beamColor = new Vector4[2], _beamLobe = new Vector4[2];
     private readonly int[] _selected = new int[8];
     private RenderTarget2D? _copy;
 
@@ -205,15 +207,25 @@ public sealed class PrecipitationRenderer : ISceneOverlay, IDisposable
                 ref readonly var l = ref lights[_selected[k]];
                 if (l.CosCutoff < 0.3f)
                     continue;
-                var ps = _lightParams[count++];
+                var ps = _lightParams[count];
                 var c = l.Color * ctx.PreExposure;
-                ps[0]?.SetValue(new Vector4(l.Position, MathF.Max(l.SourceRadius, 0.3f)));
-                ps[1]?.SetValue(new Vector4(l.Axis, l.CosCutoff));
-                ps[2]?.SetValue(new Vector4(c, l.CutoffFade));
-                ps[3]?.SetValue(new Vector4(l.CoreSharpness, l.CoreWeight, l.SpillSharpness, l.SpillWeight));
+                _beamPosition[count] = new Vector4(l.Position, MathF.Max(l.SourceRadius, 0.3f));
+                _beamAxis[count] = new Vector4(l.Axis, l.CosCutoff);
+                _beamColor[count] = new Vector4(c, l.CutoffFade);
+                _beamLobe[count] = new Vector4(l.CoreSharpness, l.CoreWeight, l.SpillSharpness, l.SpillWeight);
+                ps[0]?.SetValue(_beamPosition[count]);
+                ps[1]?.SetValue(_beamAxis[count]);
+                ps[2]?.SetValue(_beamColor[count]);
+                ps[3]?.SetValue(_beamLobe[count]);
+                count++;
             }
         }
         p["LightCount"]?.SetValue((float)count);
+        p["BeamCount"]?.SetValue((float)count);
+        p["BeamPosition"]?.SetValue(_beamPosition);
+        p["BeamAxis"]?.SetValue(_beamAxis);
+        p["BeamColor"]?.SetValue(_beamColor);
+        p["BeamLobe"]?.SetValue(_beamLobe);
     }
 
     private static float Frac(double v) => (float)(v - Math.Floor(v));

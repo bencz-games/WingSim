@@ -16,6 +16,7 @@ public sealed class HdrResampler : IDisposable
     private readonly Effect _effect;
     private readonly EffectParameter? _source, _sourceSize, _axis, _kernel;
     private readonly EffectTechnique _down, _up;
+    private readonly EffectTechnique? _copy;
     private RenderTarget2D? _horizontal, _output;
 
     public HdrResampler(GraphicsDevice device, FullScreenTriangle triangle, Effect resampleEffect)
@@ -30,6 +31,26 @@ public sealed class HdrResampler : IDisposable
         _kernel = p["KernelParams"];
         _down = resampleEffect.Techniques["Resample"];
         _up = resampleEffect.Techniques["Upsample"];
+        _copy = resampleEffect.Techniques["Copy"];   // the SM 6.0 library only
+    }
+
+    /// <summary>Whether <see cref="Copy"/> is available (the effect has a <c>Copy</c> technique).</summary>
+    public bool CanCopy => _copy is not null;
+
+    /// <summary>Copies <paramref name="source"/> texel for texel into <paramref name="target"/> (same size; binds it).</summary>
+    public void Copy(Texture2D source, RenderTarget2D target)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (_copy is null)
+            throw new InvalidOperationException("The resample effect has no Copy technique.");
+        _device.SetRenderTarget(target);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _source?.SetValue(source);
+        _effect.CurrentTechnique = _copy;
+        _triangle.Draw(_effect);
+        _device.DepthStencilState = DepthStencilState.Default;
     }
 
     /// <summary>Resamples <paramref name="source"/> to <paramref name="width"/>×<paramref name="height"/> and returns the result.</summary>

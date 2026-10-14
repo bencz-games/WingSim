@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Repro of the runtime's state-cache defects (native/mgruntime/README.md, change 6). Draws into a small render target
-    with blend states and checks every pixel against the blend equation computed on the CPU. Not part of the solution.
+    Repro of the runtime's defects (native/mgruntime/README.md, changes 6 to 11). Draws into a small render target and
+    checks the pixels against values computed on the CPU (the blend equation, the colour of each band, the last draw's
+    colour). Program.cs lists the tests. Not part of the solution.
 
       dotnet run -c Release (project native/mgruntime/repro/StateCacheRepro)                  WingSim's fork
       the same with the property WingSimFork=false                                           official runtime
@@ -11,12 +12,15 @@
     <OutputType>Exe</OutputType>
     <RollForward>Major</RollForward>
     <WingSimFork Condition="'$(WingSimFork)' == ''">true</WingSimFork>
+    <!-- Content/Content.mgcb: the effect of test 5, built with DXC like the game's Vulkan shaders. -->
+    <MonoGamePlatform>DesktopVK</MonoGamePlatform>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.Native" />
     <PackageReference Include="MonoGame.Runtime.Linux.Vulkan" />
     <PackageReference Include="MonoGame.Runtime.Windows.Vulkan" />
     <PackageReference Include="MonoGame.Runtime.Mac.Vulkan" />
+    <PackageReference Include="MonoGame.Content.Builder.Task" />
   </ItemGroup>
 
   <PropertyGroup>

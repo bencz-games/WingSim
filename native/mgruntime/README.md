@@ -14,10 +14,10 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 | `src/` | MonoGame v3.8.6's `native/monogame` with WingSim's changes applied: `common/`, `include/`, `sdl/`, `vulkan/` (with the stock effects compiled for Vulkan, `*.vk.mgfxo.h`, so no shader tool is needed), `faudio/` and `premake5.lua`. Only the Vulkan runtime (`desktopvk`) is built, so MonoGame's `opengl/`, `directx12/` and `xaudio/` are left out. |
 | `src/external/` | Vendored, with their licences: volk (`volk.h`, `volk.c`), VulkanMemoryAllocator (`vk_mem_alloc.h`), the Vulkan C headers, stb (`stb_image.h`, `stb_image_write.h`). Fetched by `build.sh` (git-ignored): `sdl2/sdl`, `faudio`. |
 | `externals.txt` | Every dependency pinned by commit (the commits of MonoGame v3.8.6's submodules), with its licence and whether it is vendored or fetched. |
-| `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua` and `vulkan/MGG_Vulkan.cpp`). |
+| `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua` and `vulkan/MGG_Vulkan.cpp`), rewritten by `regenpatch.sh` after a change to `src/`. |
 | `bin/<rid>/` | **Committed** built libraries. `linux-x64` is built here; `win-x64` and `osx` come from the CI workflow (`.github/workflows/mgruntime.yml`, not run yet) and are committed the same way. `WingSim.Game.Vulkan` copies the one for its platform over the package's library. |
 | `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`. |
-| `repro/` | `StateCacheRepro`: a stress test of the state caches (change 6) and of render-target read-back (change 7) that checks every pixel against the blend equation; it runs on the fork or, with the property `WingSimFork=false`, on the official runtime. Not part of the solution. |
+| `repro/` | `StateCacheRepro`: a stress test of the state caches (change 6) and of render-target read-back (change 7) that checks every pixel against the blend equation, plus a banded target (change 8), 80 000 draws before one `Present` (change 9) and draws that change only a pixel-shader constant (change 11, `Content/PixelConstants.fx`); it runs on the fork or, with the property `WingSimFork=false`, on the official runtime. Not part of the solution. |
 | `upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. `05-effect-array-elements.md` is about MonoGame's C# (worked around in WingSim, not part of the patch). MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
 | `LICENSE-MonoGame.txt`, `CREDITS.md` | MonoGame's licence (MS-PL) and the credits of the vendored and fetched code. |
 
@@ -58,7 +58,22 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 7. **`GetData` of a render target written this frame.** The flush before the copy checked only whether the target had
    been sampled this frame. A target drawn into and read back without being sampled was copied before its commands
    were submitted, so the read returned the previous frame's pixels.
-8. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
+8. **Viewport and scissor set after `SetRenderTarget`.** The render pass begins lazily at the next draw, and it reset
+   the viewport and scissor rectangle to the full target, so a band or tile chosen in between was lost: the banded
+   cloud shadow map was overwritten by its last band and the cloud shadow vanished. The full-target defaults now apply
+   only where the application set nothing after binding the targets.
+9. **Uniform buffer full before `Present`.** Every draw appends its constants to the frame's 32 MB uniform buffer,
+   which starts over only at `Present`. Rendering the scene several times before one `Present` (the ColorChecker
+   capture: 8 frames per display transform) ran past its end, and in release the constants were silently not written
+   (every measurement black). With less than 1 MB left, the commands so far are now submitted and the buffer starts over.
+10. **Exact-match descriptor set cache.** The descriptor sets were cached by a 32-bit hash of the bound texture and
+    sampler ids alone, like the state caches of change 6: a collision bound another draw's textures. Each set now keeps
+    its full key, and the lookup compares it.
+11. **Pixel-shader constants.** A change of constants was marked with one bit per shader stage and tested against the
+    shader's mask of buffer slots, which matched only the vertex stage: a pixel shader's new constants were ignored
+    unless a texture or the vertex shader's constants changed too. The GGX prefilter of the environment map drew every
+    roughness level with the first level's roughness. The test now uses the stage's bit.
+12. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
 
 ## Building
 

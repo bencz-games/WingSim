@@ -35,3 +35,10 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - **The noise floor** is the reference against itself (`bench-clear` vs `bench-clear-2`): a difference below it is "the
   same". Reference set of 2026-10-13: mean 0.66 level, p99 2.
 - **The menu scenes animate** (clouds, the local clock), so they are compared by inspection.
+
+## Ad-hoc tools
+
+- `pair.sh OUTDIR NAME [validate] -- ARGS…`: one scene with any command line on the reference binaries and on the
+  Vulkan build of this checkout (`validate`: under the Khronos validation layers, VUIDs listed).
+- `flickmap.py REF_FRAMES CAND_FRAMES [map.png]`: where a candidate flickers more than the reference (per band, block
+  and row), from the frame dumps of two `--check-flicker` runs.

@@ -159,7 +159,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Atmosphere.fx;Shaders/Atmosphere.fx
+/build:../../WingSim.Shaders/Passes/Atmosphere.fx;Shaders/Atmosphere.fx
 
 #begin Shaders/Celestial.fx
 /importer:EffectImporter
@@ -177,7 +177,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Clouds.fx;Shaders/Clouds.fx
+/build:../../WingSim.Shaders/Passes/Clouds.fx;Shaders/Clouds.fx
 
 #begin Shaders/Ground.fx
 /importer:EffectImporter
@@ -261,7 +261,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Precipitation.fx;Shaders/Precipitation.fx
+/build:../../WingSim.Shaders/Passes/Precipitation.fx;Shaders/Precipitation.fx
 
 #begin Shaders/Sky.fx
 /importer:EffectImporter
@@ -279,7 +279,7 @@
 /importer:EffectImporter
 /processor:EffectProcessor
 /processorParam:DebugMode=Auto
-/build:../../WingSim.Shaders/Placeholders/Trails.fx;Shaders/Trails.fx
+/build:../../WingSim.Shaders/Passes/Trails.fx;Shaders/Trails.fx
 
 #begin Shaders/Ui.fx
 /importer:EffectImporter

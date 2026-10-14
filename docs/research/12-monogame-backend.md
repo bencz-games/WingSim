@@ -645,3 +645,119 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 - WingSim não muda: benchmark 1,04 nível contra o GL, cintilação e fantasmas iguais (56 ppm, a regressão aberta do marco 4
   segue).
 - Notas para o dono: `native/mgruntime/upstream/06-state-caches.md` e `07-target-readback.md`.
+
+### Runtime: viewport escolhido depois de `SetRenderTarget` (mudança 8, 2026-10-13)
+
+- **Achado no porte das nuvens:** o render pass começa só no próximo draw (`MGVK_UpdateRenderPass`), e ali o runtime
+  repunha viewport e scissor no alvo inteiro. Um viewport escolhido entre `SetRenderTarget` e o draw (a ordem normal do
+  XNA) se perdia.
+- O mapa de sombra das nuvens é feito em quatro faixas, uma por quadro. Cada faixa cobria o mapa inteiro, e a última
+  sobrescrevia as outras. As profundidades de entrada iam a 8,7–19 km, além do chão (5,4 km): a sombra das nuvens sumia.
+  Leitura do mapa por `GetData`: GL e Vulkan com uma faixa iguais (frente no centro 4,27 km); Vulkan com quatro faixas
+  12,4 km.
+- **Correção:** `SetViewport`/`SetScissorRectangle` marcam o valor como escolhido, `SetRenderTargets` limpa a marca, e
+  o render pass só aplica o alvo inteiro onde nada foi escolhido.
+- Efeito, nuvens SM 6.0 contra a referência GL (diferença média em níveis de 8 bits; EV100 medido):
+
+  | cena | antes | depois | EV100 GL → VK antes → depois |
+  |---|---|---|---|
+  | overcast | 52,7 | 2,45 | 13,46 → 15,47 → 13,46 |
+  | rain | 54,8 | 0,74 | 13,06 → 15,40 → 13,06 |
+  | bench-fog | 35,9 | 3,60 | 13,38 → 14,64 → 13,39 |
+  | scattered-approach | 38,4 | 2,59 | 13,58 → 14,98 → 13,58 |
+  | broken-cruise | 2,39 | 1,56 | 15,59 → 15,59 → 15,59 |
+
+- Nota para o dono: `native/mgruntime/upstream/08-viewport-after-set-render-targets.md`. O patch agora é regenerado por
+  `native/mgruntime/regenpatch.sh`.
+
+### Runtime: buffer de constantes cheio e cache de descriptor sets (mudanças 9 e 10, 2026-10-13)
+
+- **Mudança 9, achada pela captura ColorChecker:** cada draw acrescenta suas constantes ao buffer de uniformes do
+  quadro (32 MB), que só recomeça no `Present`. A captura renderiza a cena 8 vezes por transformação de tela antes de
+  um `Present`. O buffer estourava, e em release as constantes não eram escritas (VUID
+  `vkCmdBindDescriptorSets-pDescriptorSets-01979`, 20 por execução). Toda medição saía preta: ΔE00 médio 47,6 contra
+  1,16 no GL. Agora, com menos de 1 MB livre, os comandos já gravados são submetidos e o buffer recomeça.
+  Resultado: ΔE00 1,19 (GL 1,16), as outras cinco transformações iguais ao GL em ±0,03, zero erros de validação.
+- **Mudança 10, achada lendo o mesmo caminho:** o cache de descriptor sets procurava só pelo hash FNV-1a de 32 bits
+  dos ids de textura e sampler, o mesmo defeito dos caches de estado (mudança 6). Uma colisão ligava as texturas de
+  outro draw. Cada set agora guarda a chave inteira, comparada na busca.
+- **Repro** (`native/mgruntime/repro/StateCacheRepro`): ganhou o alvo em faixas (mudança 8) e 80 000 draws antes de um
+  `Present` (mudança 9). O runtime anterior falha nos dois (as faixas saem todas da cor da última; cor errada depois do
+  estouro). Com o fork, 0 falhas em 1500 quadros.
+- Notas para o dono: `native/mgruntime/upstream/09-uniform-buffer-overflow.md` e `10-descriptor-set-cache.md`.
+
+### Runtime: constantes do pixel shader (mudança 11) e marco 5 em andamento (2026-10-13)
+
+- **Mudança 11, achada na noite da cidade:** `SetConstantBuffer` marca um bit por estágio, e `UpdateDescriptors`
+  testava esse bit contra a máscara de slots do shader, que só coincide no vertex shader. Constantes novas só do pixel
+  shader eram ignoradas quando nenhuma textura e nenhuma constante do vertex shader mudavam junto: o draw lia as do
+  draw anterior.
+  - Efeito medido: o pré-filtro GGX do IBL desenhava todo nível com a rugosidade do primeiro (lido do alvo: 0,25,
+    0,25, 0,25, 0,25 em vez de 0,25, 0,5, 0,75, 1,0). À noite os reflexos rugosos perdiam o brilho da cidade e o chão
+    saía 25 % mais escuro (o "chão escuro mais escuro no Vulkan" do marco 4).
+  - Repro: teste 5 do `StateCacheRepro` (`Content/PixelConstants.fx`). Nota: `upstream/11-pixel-shader-constants.md`.
+- **Nuvens SM 6.0** (`Passes/Clouds.fx`): porte fiel, com as camadas indexadas em arrays (o `SELECT` do ps_3_0 saiu),
+  a matriz do clip anterior inteira e os grupos de texturas de march e de reconstrução sobrepostos nos registradores
+  0–4 (a profundidade da reconstrução fica no 13, porque o `EdgeMarch` lê os dois grupos).
+- **Deriva integrada** das camadas, compartilhada pela física e pelo render (`CloudLayers.FieldOffset`,
+  `ContinueDrift`; research 08 §9.3).
+- Captura completa contra a referência GL depois das mudanças 8–11 (diferença média em níveis de 8 bits; ruído da
+  referência contra ela mesma: 0,66 / 0,70):
+
+  | cena | antes (só o porte) | agora | checagens |
+  |---|---|---|---|
+  | bench-fog | 35,9 | 0,98 | EV100 13,38 → 13,38 |
+  | overcast | 52,7 | 1,47 | EV100 13,46 → 13,45 |
+  | rain | 54,8 | 0,58 | |
+  | scattered-approach | 38,4 | 2,37 | as bordas das nuvens (amostras do march) e os prédios da cidade (normais corretas no Vulkan, marco 4) |
+  | broken-cruise | 2,39 | 1,80 | |
+  | night-smaa | 1,43 | 0,89 | |
+  | colorchecker | 47,6 ΔE00 | 1,16 ΔE00 (GL 1,16) | as seis transformações iguais em ±0,03 |
+  | ui-aircraft / ui-pause | 2,36 / 3,69 | 0,74 / 0,66 | |
+  | ghosts | | média 1,9 (GL 1,8), máx. 7 (GL 9) | |
+  | flicker | | 54 ppm (GL 47) | **regressão aberta** |
+
+  `night`, `aircraft-night-close` e `night-colour` com TAA seguem a correção do TAA do marco 2 (com SMAA: 0,89 e
+  3037 K contra 3042 K). GPU das nuvens: +0,2 a +0,27 ms contra o GL (2,14 contra 1,86 ms no scattered-approach), para
+  a varredura final.
+
+### Regressão de cintilação do marco 4 (linha 302): causa e correção (2026-10-13)
+
+- **Onde:** toda a diferença de `--check-flicker` estava na linha 302, a aresta do telhado do terminal a ~1 km (1160
+  contra 367 mudanças > 8 níveis); no resto da imagem o Vulkan cintilava menos que o GL.
+- **Causa:** a filtragem anisotrópica do driver da NVIDIA difere entre OpenGL e Vulkan com os mesmos estados (16×,
+  trilinear). Medido com o GL e o Vulkan deste checkout:
+
+  | texturas dos modelos | GL | Vulkan |
+  |---|---|---|
+  | anisotrópica 16× | 44 ppm | 54 ppm |
+  | trilinear | 56 ppm | 56 ppm (imagens idênticas na linha) |
+
+  Contra uma referência supersampleada 4× sem AA, o Vulkan fica mais perto (|Δ| médio na fachada 7,45 contra 8,6 do GL):
+  não é um erro do porte. A linha é um detalhe subpixel; as amostras com jitter dela se repetem a cada 8 quadros, e o
+  histórico exponencial (α = 0,04 em repouso) guarda uma ondulação de α × a dispersão delas: 106–118 no Vulkan,
+  124–132 no GL.
+- **Correção** (`PostTemporal.fx`, `FarRestScale`): pixels estáticos, reprojetados exatamente, em repouso e a mais de
+  ~500 m usam metade do peso do quadro corrente (50 quadros de memória em vez de 25). Ali a luz muda devagar (a sombra
+  de uma nuvem anda uma fração de pixel por quadro), e desoclusão e objetos em movimento continuam tomando o quadro atual.
+- **Resultado:** cintilação 54 → 43–44 ppm (GL 47); fantasmas média 1,6–1,9 (GL 1,8, ruído entre execuções), máx. 7–8
+  (GL 9); imagens: bench-clear 1,14, aircraft-close 0,88, scattered-approach 2,39 (sem mudança); GPU igual.
+
+### Luzes do aeroporto depois do TAA (2026-10-13)
+
+- Com TAA, os sprites das luzes do aeroporto são desenhados depois do resolve, sem jitter, como as lâmpadas da
+  aeronave: o filtro de reconstrução não amolece mais os núcleos. Como as nuvens e o meio meteorológico são compostos
+  antes do resolve, o shader aplica as transmitâncias deles (`Atmosphere/CloudTransmittance.hlsli`: segmento próximo
+  σ̄ e nuvens distantes só quando estão na frente da luz; `Atmosphere/Medium.hlsli`: a forma fechada do nevoeiro e da
+  precipitação, a mesma da física). A oclusão usa uma cópia da profundidade opaca (a profundidade linear já tem a das
+  nuvens para o TAA). Sem TAA, e no DesktopGL, nada muda.
+- Medido contra o SMAA da mesma build (luzes achadas no SMAA; pico no 3×3, energia no 9×9 acima da borda):
+
+  | cena | pico mediano | energia | antes (TAA no Vulkan) | DesktopGL TAA |
+  |---|---|---|---|---|
+  | noite (`night`) | 1,04 | 0,90 | 0,76 / 0,65 | 0,02 / 0,02 |
+  | noite com nevoeiro (`--benchmark fog --time 21:00`) | 1,05 | 1,03 | | 0,03 / 0,05 |
+  | noite, overcast | 1,04 | 0,91 | | 0,02 / 0,02 |
+
+  A energia que falta (≈ 10 %) é a do bloom: as luzes depois do resolve ficam fora dele, como as da aeronave (elas
+  trazem o próprio halo CIE 146). Camada de validação: zero erros (aproximação noturna com nuvens quebradas).

@@ -73,5 +73,13 @@ float4 PS_Upsample(FullscreenOut i) : SV_Target0
     return Resample(i.Uv, UpTaps);
 }
 
+// Point copy at the same size (HdrResampler.Copy): the opaque linear depth kept for passes after the AA resolve, before
+// the clouds lower it to their own depth for the TAA (FrameRenderer).
+float4 PS_Copy(FullscreenOut i) : SV_Target0
+{
+    return Source.SampleLevel(SourceSampler, i.Uv, 0);
+}
+
 technique Resample { pass P0 { VertexShader = compile vs_6_0 VS_Fullscreen(); PixelShader = compile ps_6_0 PS_Resample(); } }
 technique Upsample { pass P0 { VertexShader = compile vs_6_0 VS_Fullscreen(); PixelShader = compile ps_6_0 PS_Upsample(); } }
+technique Copy { pass P0 { VertexShader = compile vs_6_0 VS_Fullscreen(); PixelShader = compile ps_6_0 PS_Copy(); } }

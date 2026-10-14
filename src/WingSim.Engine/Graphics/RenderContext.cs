@@ -189,6 +189,12 @@ public sealed class RenderContext
     // ---- Temporal anti-aliasing (set by FrameRenderer) -------------------------------------------------
 
     /// <summary>
+    /// True when this frame draws the airport's light sources after the TAA resolve (<see cref="IResolvedLightSource"/>):
+    /// the opaque pass then leaves them out. Set by <see cref="FrameRenderer"/> before the scene passes.
+    /// </summary>
+    public bool LightsAfterResolve { get; set; }
+
+    /// <summary>
     /// This frame's sub-pixel projection offset in NDC (x right, y up); zero unless TAA is on. A pixel at
     /// screen NDC s shows what the unjittered camera sees at s − Jitter. Full-screen passes that build
     /// view rays from the frustum (sky) shift their rays by it; the volumetric clouds may ignore it (their

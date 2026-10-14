@@ -16,7 +16,7 @@ namespace WingSim.Engine.Graphics.Airport;
 /// frame in <see cref="Update"/>, so loading never stalls the frame; then draws pavements, buildings and
 /// lights of every airport with one shared renderer each.
 /// </summary>
-public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighting.IEnvironmentLights
+public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighting.IEnvironmentLights, IResolvedLightSource
 {
     private readonly GraphicsDevice _device;
     private readonly RenderSpace _space;
@@ -466,8 +466,24 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
     public void DrawEnvironmentLights(RenderContext ctx, Vector3 probe, int mapSize) =>
         _lights.DrawEnvironment(ctx, probe, mapSize, LightBrightness, _airports, NearLightRadius);
 
-    /// <summary>Aeronautical ground lights of every airport (binds the colour target alone).</summary>
-    public void DrawLights(RenderContext ctx, HdrTargets targets, float brightness) => _lights.Draw(ctx, targets, brightness, _airports);
+    /// <summary>
+    /// Aeronautical ground lights of every airport (binds the colour target alone); with TAA their sprites are drawn after
+    /// the resolve instead (<see cref="DrawResolved"/>), at this brightness.
+    /// </summary>
+    public void DrawLights(RenderContext ctx, HdrTargets targets, float brightness)
+    {
+        _drawnBrightness = brightness;
+        _lights.Draw(ctx, targets, brightness, _airports);
+    }
+
+    private float _drawnBrightness;
+
+    /// <inheritdoc />
+    public bool CanDrawResolved => _lights.CanDrawResolved;
+
+    /// <inheritdoc />
+    public void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, Action<Effect> applyTransmittance) =>
+        _lights.DrawResolved(ctx, target, opaqueDepth, _drawnBrightness, _airports, applyTransmittance);
 
     /// <summary>Re-places every airport after the render anchor moved.</summary>
     public void Replace()

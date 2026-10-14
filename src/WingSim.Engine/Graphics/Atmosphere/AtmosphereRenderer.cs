@@ -80,6 +80,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     private readonly Texture2D _blueNoise;
     private readonly RenderTargetBinding[] _bindings = new RenderTargetBinding[2];
     private readonly EffectParameter?[][] _lightParams = new EffectParameter?[MaxBeams][];
+    private readonly Vector4[] _beamPosition = new Vector4[MaxBeams], _beamAxis = new Vector4[MaxBeams], _beamColor = new Vector4[MaxBeams], _beamLobe = new Vector4[MaxBeams];
     private readonly int[] _selected = new int[16];
     private RenderTarget2D? _march, _marchDepth, _blurred;
     private bool _active;
@@ -221,17 +222,20 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             double tile = Settings.PatchTile;
             var cam = ctx.CameraPosition + (Clouds?.WeatherOrigin ?? default); // x east, z south; continuous across re-anchoring
             double u = (cam.X - f.DriftEast * Time) / tile, v = (-cam.Z - f.DriftNorth * Time) / tile;
-            p["FogParams"]?.SetValue(new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness));
+            _fogParams = new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness);
+            p["FogParams"]?.SetValue(_fogParams);
             p["FogPatch"]?.SetValue(new Vector4(Frac(u), Frac(v), (float)(1 / tile), f.Kind == FogKind.Mist ? 1 : 0));
         }
         else
         {
-            p["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
+            _fogParams = NoFog;
+            p["FogParams"]?.SetValue(_fogParams);
         }
         var pr = medium.Precipitation;
         bool showersOnly = pr is { Showers: true } && shafts;
-        p["PrecipParams"]?.SetValue(new Vector4(precip ? (float)pr!.Value.Extinction : 0, precip ? (float)pr!.Value.BaseMsl : -1e6f,
-            showersOnly ? 1 : 0, (float)medium.StationElevation));
+        _precipParams = new Vector4(precip ? (float)pr!.Value.Extinction : 0, precip ? (float)pr!.Value.BaseMsl : -1e6f,
+            showersOnly ? 1 : 0, (float)medium.StationElevation);
+        p["PrecipParams"]?.SetValue(_precipParams);
         p["ShaftLayer"]?.SetValue(shafts ? new Vector4(shaftWeather.X, shaftWeather.Y, shaftWeather.Z, 1) : Vector4.Zero);
         p["ShaftUv"]?.SetValue(shaftUv);
         // Showers at the station make the shafts denser (they are what falls on it).
@@ -310,6 +314,20 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         // The medium casts no shadow map of its own; fog dims the sun on surfaces through the sky tables.
     }
 
+    /// <inheritdoc />
+    /// <remarks>The closed form only: the fog patches and the precipitation shafts are left out.</remarks>
+    public void ApplyTransmittanceParameters(Effect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var p = effect.Parameters;
+        p["FogParams"]?.SetValue(_active ? _fogParams : NoFog);
+        p["PrecipParams"]?.SetValue(_active ? _precipParams : NoPrecipitation);
+    }
+
+    private static readonly Vector4 NoFog = new(0, -1e6f, 1, 0);
+    private static readonly Vector4 NoPrecipitation = new(0, -1e6f, 0, 0);
+    private Vector4 _fogParams = NoFog, _precipParams = NoPrecipitation;
+
     // The brightest directional lights (landing, taxi, turnoff) as beams; pre-exposed intensities.
     private int SetLights(RenderContext ctx)
     {
@@ -325,12 +343,22 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
                 continue; // omnidirectional lamps (nav, beacon) light the fog around them, not a beam
             var ps = _lightParams[beams];
             var color = l.Color * ctx.PreExposure;
-            ps[0]?.SetValue(new Vector4(l.Position.X, l.Position.Y, l.Position.Z, MathF.Max(l.SourceRadius, 0.3f)));
-            ps[1]?.SetValue(new Vector4(l.Axis.X, l.Axis.Y, l.Axis.Z, l.CosCutoff));
-            ps[2]?.SetValue(new Vector4(color.X, color.Y, color.Z, l.CutoffFade));
-            ps[3]?.SetValue(new Vector4(l.CoreSharpness, l.CoreWeight, l.SpillSharpness, l.SpillWeight));
+            _beamPosition[beams] = new Vector4(l.Position.X, l.Position.Y, l.Position.Z, MathF.Max(l.SourceRadius, 0.3f));
+            _beamAxis[beams] = new Vector4(l.Axis.X, l.Axis.Y, l.Axis.Z, l.CosCutoff);
+            _beamColor[beams] = new Vector4(color.X, color.Y, color.Z, l.CutoffFade);
+            _beamLobe[beams] = new Vector4(l.CoreSharpness, l.CoreWeight, l.SpillSharpness, l.SpillWeight);
+            ps[0]?.SetValue(_beamPosition[beams]);
+            ps[1]?.SetValue(_beamAxis[beams]);
+            ps[2]?.SetValue(_beamColor[beams]);
+            ps[3]?.SetValue(_beamLobe[beams]);
             beams++;
         }
+        // SM 6.0 library (Vulkan): the beams as arrays (DesktopGL: four named sets).
+        var p = _effect.Parameters;
+        p["BeamPosition"]?.SetValue(_beamPosition);
+        p["BeamAxis"]?.SetValue(_beamAxis);
+        p["BeamColor"]?.SetValue(_beamColor);
+        p["BeamLobe"]?.SetValue(_beamLobe);
         return beams;
     }
 

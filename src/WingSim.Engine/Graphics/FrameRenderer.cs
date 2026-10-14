@@ -53,6 +53,24 @@ public interface IFrameScene
     }
 }
 
+/// <summary>
+/// Light sources drawn over the resolved HDR scene after the TAA resolve, unjittered (the airport's lights): the
+/// reconstruction filter would soften their sub-pixel cores. They are composited after the clouds and the weather medium,
+/// so they apply those transmittances themselves (<see cref="IVolumetricRenderer.ApplyTransmittanceParameters"/>), and
+/// they test occlusion against the opaque depth (the frame's linear depth by then holds the clouds' depth).
+/// </summary>
+public interface IResolvedLightSource
+{
+    /// <summary>Whether the sources can be drawn after the resolve (the effect has the technique).</summary>
+    bool CanDrawResolved { get; }
+
+    /// <summary>
+    /// Draws into the bound <paramref name="target"/> (pre-exposed radiance, additive). <paramref name="applyTransmittance"/>
+    /// sets the clouds' and the medium's transmittance parameters on an effect.
+    /// </summary>
+    void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, Action<Effect> applyTransmittance);
+}
+
 /// <summary>What a volumetric renderer receives each frame (see <see cref="IVolumetricRenderer"/>).</summary>
 /// <param name="Context">Camera, matrices and pre-exposed lighting (sun, ambient, sky tables, PreExposure).</param>
 /// <param name="LinearDepth">R32F view depth of the opaque scene in metres (1e9 = sky); not bound while the hook runs.</param>
@@ -87,6 +105,16 @@ public interface IVolumetricRenderer
     /// shaders multiply the direct sun by the cloud transmittance (the map of the previous frame).
     /// </summary>
     void ApplyShadowParameters(Effect effect);
+
+    /// <summary>
+    /// Sets this renderer's share of the transmittance from the camera to a light source on an effect that draws
+    /// after the anti-aliasing resolve, where the composite no longer covers it: the clouds' <c>CloudTransmittance*</c>
+    /// (Atmosphere/CloudTransmittance.hlsli), the medium's <c>FogParams</c>/<c>PrecipParams</c> (Atmosphere/Medium.hlsli).
+    /// Valid after this frame's <see cref="Render"/>; does nothing by default.
+    /// </summary>
+    void ApplyTransmittanceParameters(Effect effect)
+    {
+    }
 
     /// <summary>
     /// Clouds around the camera as an octahedral map for the image-based lighting (rgb: pre-exposed radiance,
@@ -140,6 +168,7 @@ public interface ISceneOverlay
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
 /// 6 TAA resolve  history + resolved HDR (TAA only)                          (TemporalAntiAliasing)
 /// 7 Light sources additive         lamp sprites, unjittered, depth-tested   (LightSpriteRenderer, FrameLights)
+///                                  airport lights with TAA, through clouds  (IResolvedLightSource, opaque depth copy)
 ///   Overlays     weather particles, smoke, windscreen rain, unjittered      (ISceneOverlay)
 ///   Lens flare   visibility 1×1 + glare/ghost sprites                       (LensFlare)
 /// 8 Render scale HDR resample to the output size (scale ≠ 1)                (HdrResampler)
@@ -184,6 +213,16 @@ public sealed class FrameRenderer : IDisposable
         _sprites = new LightSpriteRenderer(device, loadEffect("Lights"));
         _taa = new TemporalAntiAliasing(device, _triangle, loadEffect("PostTemporal"));
         _resampler = new HdrResampler(device, _triangle, loadEffect("PostResample"));
+        _applyTransmittance = ApplyTransmittance;
+    }
+
+    private readonly Action<Effect> _applyTransmittance;   // cached: no delegate allocation per frame
+
+    // The clouds' and then the medium's share of the transmittance to a light source (IResolvedLightSource).
+    private void ApplyTransmittance(Effect effect)
+    {
+        Volumetrics?.ApplyTransmittanceParameters(effect);
+        Atmosphere?.ApplyTransmittanceParameters(effect);
     }
 
     public PostSettings Settings { get; } = new();
@@ -202,6 +241,13 @@ public sealed class FrameRenderer : IDisposable
 
     /// <summary>Post-resolve overlays (precipitation particles, smoke, windscreen), drawn in order.</summary>
     public List<ISceneOverlay> Overlays { get; } = [];
+
+    /// <summary>
+    /// Light sources drawn after the TAA resolve (the airport's lights), or null. Used with TAA when the effects support it
+    /// (<see cref="IResolvedLightSource.CanDrawResolved"/> and the depth copy); the frame then sets
+    /// <see cref="RenderContext.LightsAfterResolve"/> and the opaque pass leaves them out.
+    /// </summary>
+    public IResolvedLightSource? ResolvedLights { get; set; }
 
     public HdrTargets Targets => _targets;
 
@@ -287,6 +333,7 @@ public sealed class FrameRenderer : IDisposable
         _lastMode = mode;
         ctx.ViewportSize = new Point(width, height);
         BeginTemporalFrame(ctx, taa);
+        ctx.LightsAfterResolve = taa && ResolvedLights is { CanDrawResolved: true } && _resampler.CanCopy;
         var profiler = Profiler;
         profiler?.BeginFrame();
         profiler?.Begin(GpuSection.Frame);
@@ -331,6 +378,10 @@ public sealed class FrameRenderer : IDisposable
             _device.BlendState = BlendState.Opaque;
             _device.DepthStencilState = DepthStencilState.Default;
         }
+
+        // 3c. The opaque depth for the light sources drawn after the resolve (the clouds lower the linear depth next).
+        if (ctx.LightsAfterResolve)
+            _resampler.Copy(_targets.LinearDepth, _targets.EnsureOpaqueDepth());
 
         // 4. Volumetric clouds hook.
         if (Volumetrics is { } volumetrics)
@@ -391,6 +442,11 @@ public sealed class FrameRenderer : IDisposable
         _post.CaptureBloomSource(hdr, outputWidth, outputHeight);
         _device.SetRenderTarget(hdr);
         _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth, _post.AdaptedEv, Settings.ExposureBias);
+        if (ctx.LightsAfterResolve && ResolvedLights is { } resolvedLights)
+        {
+            _device.SetRenderTarget(hdr);
+            resolvedLights.DrawResolved(ctx, hdr, _targets.OpaqueDepth!, _applyTransmittance);
+        }
         if (Overlays.Count > 0)
         {
             profiler?.Begin(GpuSection.WeatherOverlays);

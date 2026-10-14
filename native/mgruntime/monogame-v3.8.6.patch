@@ -99,16 +99,18 @@
 -end
 --- a/native/monogame/vulkan/MGG_Vulkan.cpp
 +++ b/native/monogame/vulkan/MGG_Vulkan.cpp
-@@ -14,6 +14,8 @@
+@@ -14,6 +14,10 @@
  #include "SpriteEffect.vk.mgfxo.h"
  #include "mg_effect.h"
  
 +#include <unordered_map>
++#include <algorithm>
++#include <map>
 +
  #define VULKAN_HPP_DISPATCH_LOADER_DYNAMIC 1
  #define VULKAN_HPP_NO_EXCEPTIONS
  #define VULKAN_HPP_TYPESAFE_CONVERSION 1
-@@ -139,6 +141,7 @@
+@@ -139,6 +143,7 @@
  struct MGVK_TargetSetCache
  {
  	MGVK_TargetSet set;
@@ -116,7 +118,7 @@
  
  	int width = 0;
  	int height = 0;
-@@ -167,8 +170,34 @@
+@@ -167,8 +172,34 @@
  	VkPipeline cache = VK_NULL_HANDLE;
  };
  
@@ -151,7 +153,19 @@
  	MGG_Shader* vertex;
  	MGG_Shader* pixel;
  	VkPipelineLayout layout;
-@@ -313,14 +342,18 @@
+@@ -280,6 +311,11 @@
+ 	VkRect2D scissor = { 0 };
+ 	bool scissorDirty = false;
+ 
++	// WingSim: set when the application chose the viewport / scissor rectangle after the last SetRenderTargets. The
++	// render pass begins lazily at the next draw, and its full-target defaults must not replace what was chosen.
++	bool viewportSet = false;
++	bool scissorSet = false;
++
+ #if defined(MG_SDL2)
+ 	SDL_Window* window = nullptr;
+ #else
+@@ -313,14 +349,18 @@
  	std::vector<MGG_Shader*> all_shaders;
  
  	VkPipelineCache pipelineCache = VK_NULL_HANDLE;
@@ -175,7 +189,7 @@
  
  
  	//
-@@ -395,6 +428,7 @@
+@@ -395,6 +435,7 @@
  
  struct MGG_InputLayout
  {
@@ -183,7 +197,13 @@
  	std::vector<VkVertexInputAttributeDescription> attributes;
  	std::vector<VkVertexInputBindingDescription> bindings;
  };
-@@ -406,12 +440,23 @@
+@@ -403,15 +444,29 @@
+ {
+ 	FrameCounter frame;
+ 	VkDescriptorSet set;
++	// WingSim fork: what the set was written for (frame index, slot masks, texture and sampler ids per used slot), so a
++	// lookup compares the full key and a 32-bit hash collision cannot hand back a set with another draw's textures.
++	std::vector<uint64_t> key;
  };
  
  
@@ -207,7 +227,16 @@
  	VkShaderModule module;
  	VkDescriptorSetLayout setLayout;
  
-@@ -446,6 +491,8 @@
+@@ -430,7 +485,7 @@
+ 	VkDescriptorPool pool;
+ 
+ 	std::queue<MGVK_DescriptorInfo*> freeSets;
+-	std::map<uint32_t, MGVK_DescriptorInfo*> usedSets;
++	std::multimap<uint32_t, MGVK_DescriptorInfo*> usedSets;   // WingSim fork: hash → sets, key compared in full
+ };
+ 
+ struct MGVK_BindingInfo
+@@ -446,6 +501,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -216,7 +245,7 @@
  	VkPipelineColorBlendStateCreateInfo info;
  	VkPipelineColorBlendAttachmentState attachments[4];
  };
-@@ -455,6 +502,8 @@
+@@ -455,6 +512,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -225,7 +254,7 @@
  	VkPipelineDepthStencilStateCreateInfo info;
  };
  
-@@ -463,6 +512,8 @@
+@@ -463,6 +522,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -234,7 +263,7 @@
  	VkPipelineRasterizationStateCreateInfo info;
  	mgbool scissorTestEnable;
  	mgbool multiSampleAntiAlias;
-@@ -1403,6 +1454,11 @@
+@@ -1403,6 +1464,11 @@
  	{
  		enabledFeatures.samplerAnisotropy = VK_TRUE;
  	}
@@ -246,7 +275,7 @@
  
  	VkDeviceCreateInfo deviceCreateInfo = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
  	deviceCreateInfo.queueCreateInfoCount = 1;
-@@ -2410,6 +2466,75 @@
+@@ -2410,6 +2476,75 @@
  	device->pipelineState.targets = nullptr;
  }
  
@@ -322,7 +351,7 @@
  static void MGVK_DestroyPipelines(MGG_GraphicsDevice* device, std::function<bool(const MGVK_PipelineState&)> compare)
  {
  	auto& pipelines = device->pipelines;
-@@ -2514,6 +2639,13 @@
+@@ -2514,6 +2649,13 @@
  			device->destroyBlendStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.blendState == state; });
@@ -336,7 +365,7 @@
  			delete state;
  		}
  
-@@ -2527,6 +2659,13 @@
+@@ -2527,6 +2669,13 @@
  			device->destroyRasterizerStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.rasterizerState == state; });
@@ -350,7 +379,7 @@
  			delete state;
  		}
  
-@@ -2540,6 +2679,13 @@
+@@ -2540,6 +2689,13 @@
  			device->destroyDepthStencilStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.depthStencilState == state; });
@@ -364,7 +393,32 @@
  			delete state;
  		}
  
-@@ -3145,20 +3291,31 @@
+@@ -2787,6 +2943,7 @@
+ 	viewport.height = height;
+ 	viewport.minDepth = minDepth;
+ 	viewport.maxDepth = maxDepth;
++	device->viewportSet = true;
+ 
+ 	auto& frame = device->frames[device->frameIndex];
+ 	assert(frame.is_recording);
+@@ -2804,6 +2961,7 @@
+ 	scissor.extent.width = width;
+ 	scissor.extent.height = height;
+ 	device->scissorDirty = true;
++	device->scissorSet = true;
+ }
+ 
+ void MGG_GraphicsDevice_SetRenderTargets(MGG_GraphicsDevice* device, MGG_Texture** targets, mgint* arraySlices, mgint count)
+@@ -2846,6 +3004,8 @@
+ 
+ 	device->pipelineStateDirty = true;
+ 	device->renderTargetDirty = true;
++	device->viewportSet = false;
++	device->scissorSet = false;
+ }
+ 
+ void MGG_GraphicsDevice_SetConstantBuffer(MGG_GraphicsDevice* device, MGShaderStage stage, mgint slot, MGG_Buffer* buffer)
+@@ -3145,20 +3305,31 @@
  			continue;
  		}
  
@@ -399,7 +453,7 @@
  
  		auto first = cached->set.targets[0];
  		assert(first);
-@@ -3386,7 +3543,7 @@
+@@ -3386,7 +3557,7 @@
  			VK_SET_OBJECT_NAME(device->device, cached->framebuffer, VK_OBJECT_TYPE_FRAMEBUFFER, "MGVK_TargetSetCache.framebuffer (hash: %u)", hash);
  		}
  
@@ -408,7 +462,103 @@
  	}
  
  	// Track our layout changes.
-@@ -3634,6 +3791,7 @@
+@@ -3402,9 +3573,19 @@
+ 	// Set the cache for the changed pipeline state.
+ 	device->pipelineState.targets = cached;
+ 
+-	// Set default viewport and scissor.
+-	MGG_GraphicsDevice_SetViewport(device, 0, 0, cached->width, cached->height, 0, 1);
+-	MGG_GraphicsDevice_SetScissorRectangle(device, 0, 0, cached->width, cached->height);
++	// Default viewport and scissor: the full target, unless the application set them after binding the targets (a
++	// band of a shadow map, a tile of an atlas). Those stay; the flags keep them for later render passes on the same
++	// targets.
++	if (!device->viewportSet)
++	{
++		MGG_GraphicsDevice_SetViewport(device, 0, 0, cached->width, cached->height, 0, 1);
++		device->viewportSet = false;
++	}
++	if (!device->scissorSet)
++	{
++		MGG_GraphicsDevice_SetScissorRectangle(device, 0, 0, cached->width, cached->height);
++		device->scissorSet = false;
++	}
+ 
+ 	// Setup the render pass and pipeline.
+ 	VkRect2D render_area;
+@@ -3468,8 +3649,12 @@
+ 
+ static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter currentFrame, MGG_Shader* shader, VkDescriptorSet* current, uint32_t* dynamicOffset)
+ {
+-	// If nothing is dirty then skip the update.
+-	if ((device->uniformsDirty & shader->uniformSlots) == 0 &&
++	// If nothing is dirty then skip the update. (WingSim fork: uniformsDirty has one bit per shader stage, set by
++	// MGG_GraphicsDevice_SetConstantBuffer, while uniformSlots is the shader's mask of constant-buffer slots. Masking one
++	// with the other matched only the vertex stage (bit 0, slot 0): a pixel shader's new constants were ignored whenever
++	// no texture or vertex-shader constant changed too, and the draw read the previous draw's values.)
++	bool uniformsChanged = shader->uniformSlots != 0 && (device->uniformsDirty & (1u << (int)shader->stage)) != 0;
++	if (!uniformsChanged &&
+ 		(device->textureSamplerDirty & shader->textureSlots) == 0 &&
+ 		(device->textureSamplerDirty & shader->samplerSlots) == 0)
+ 		return;
+@@ -3488,7 +3673,12 @@
+ 
+ 	MGVK_DescriptorInfo* info;
+ 
+-	// First generate a hash of the new state.
++	// First generate a hash of the new state, and the full key it stands for (WingSim fork).
++	uint64_t key[3 + 2 * MAX_TEXTURE_SLOTS];
++	int keyLength = 0;
++	key[keyLength++] = (uint64_t)device->frameIndex;
++	key[keyLength++] = shader->uniformSlots;
++	key[keyLength++] = shader->textureSlots;
+ 	uint32_t hash = MG_ComputeHash(shader->uniformSlots);
+ 	hash = MG_ComputeHash(shader->textureSlots, hash);
+ 	uint32_t dirty = shader->textureSlots;
+@@ -3506,10 +3696,12 @@
+ 			tex->frame = currentFrame;
+ 			hash = MG_ComputeHash(tex->id, hash);
+ 		}
++		key[keyLength++] = tex ? (uint64_t)tex->id : 0;
+ 
+ 		auto sampler = device->samplers[(mgint)shader->stage][i];
+ 		if (sampler)
+ 			hash = MG_ComputeHash(sampler->id, hash);
++		key[keyLength++] = sampler ? (uint64_t)sampler->id : 0;
+ 
+ 		// Early out if there are no more used slots.
+ 		dirty &= ~mask;
+@@ -3527,8 +3719,18 @@
+ 	// that we don't create twice as much descriptor due to this.
+ 	hash = MG_ComputeHash(device->frameIndex, hash);
+ 
+-	// Do we have this same descriptor cached?
+-	info = shader->usedSets[hash];
++	// Do we have this same descriptor cached? (WingSim fork: the hash only narrows the search; the key decides.)
++	info = nullptr;
++	auto range = shader->usedSets.equal_range(hash);
++	for (auto it = range.first; it != range.second; ++it)
++	{
++		auto& k = it->second->key;
++		if ((int)k.size() == keyLength && std::equal(k.begin(), k.end(), key))
++		{
++			info = it->second;
++			break;
++		}
++	}
+ 	if (!info)
+ 	{
+ 		// The descriptor wasn't cached... so we need to
+@@ -3545,7 +3747,8 @@
+ 		shader->freeSets.pop();
+ 
+ 		// Cache the new or recycled set for later use.
+-		shader->usedSets[hash] = info;
++		info->key.assign(key, key + keyLength);
++		shader->usedSets.emplace(hash, info);
+ 
+ 		for (int i = 0; i < shader->bindings.size(); i++)
+ 		{
+@@ -3634,6 +3837,7 @@
  		return program;
  
  	program = new MGVK_Program();
@@ -416,7 +566,7 @@
  	program->vertex = vertexShaderData;
  	program->pixel = pixelShaderData;
  
-@@ -3661,13 +3819,11 @@
+@@ -3661,13 +3865,11 @@
  
  static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
  {
@@ -435,7 +585,7 @@
  	if (itr != device->pipelines.end())
  		return itr->second.cache;
  
-@@ -3784,7 +3940,7 @@
+@@ -3784,7 +3986,7 @@
  	VK_CHECK_RESULT(res);
  	VK_SET_OBJECT_NAME(device->device, pipeline.cache, VK_OBJECT_TYPE_PIPELINE, "MGVK_PipelineCache.cache (hash: %u)", hash);
  
@@ -444,7 +594,7 @@
  
  	return pipeline.cache;
  }
-@@ -3793,10 +3949,15 @@
+@@ -3793,10 +3995,15 @@
  {
  	assert(device);
  
@@ -464,7 +614,56 @@
  
  	// Update the shader program.
  	if (device->shaderDirty)
-@@ -4473,7 +4634,7 @@
+@@ -3953,6 +4160,24 @@
+ 	}
+ }
+ 
++// WingSim fork: every draw appends its constants to the frame's uniform buffer (32 MB), which only starts over at Present.
++// Rendering several frames' worth of draws before one Present (a capture that renders the scene repeatedly into an
++// off-screen target) ran past its end: the constants were not written and the dynamic offsets pointed beyond the buffer
++// (VUID-vkCmdBindDescriptorSets-pDescriptorSets-01979). When less than a draw's worth is left, the commands recorded so
++// far are submitted and waited for, and the buffer starts over; the next draw rebinds everything.
++static void MGVK_EnsureUniformSpace(MGG_GraphicsDevice* device, MGVK_Frame& frame)
++{
++	const mgint reserve = 1024 * 1024;
++	if (frame.uniforms == nullptr || (mgint)frame.uniformOffset + reserve <= frame.uniforms->dataSize)
++		return;
++
++	MGVK_FlushCommands(device, frame);
++	MGVK_BeginCommandBuffer(frame.commandBuffer);
++	frame.uniformOffset = 0;
++	device->renderTargetDirty = true;
++	device->pipelineStateDirty = true;
++}
++
+ void MGG_GraphicsDevice_Draw(MGG_GraphicsDevice* device, MGPrimitiveType primitiveType, mgint vertexStart, mgint vertexCount)
+ {
+ 	assert(device != nullptr);
+@@ -3964,6 +4189,7 @@
+ 	auto& frame = device->frames[device->frameIndex];
+ 	assert(frame.is_recording);
+ 
++	MGVK_EnsureUniformSpace(device, frame);
+ 	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
+ 
+ 	auto topology = ToVkPrimitiveTopology(primitiveType);
+@@ -3991,6 +4217,7 @@
+ 	auto& frame = device->frames[device->frameIndex];
+ 	assert(frame.is_recording);
+ 
++	MGVK_EnsureUniformSpace(device, frame);
+ 	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
+ 
+ 	auto topology = ToVkPrimitiveTopology(primitiveType);
+@@ -4034,6 +4261,7 @@
+ 	auto& frame = device->frames[device->frameIndex];
+ 	assert(frame.is_recording);
+ 
++	MGVK_EnsureUniformSpace(device, frame);
+ 	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
+ 
+ 	auto topology = ToVkPrimitiveTopology(primitiveType);
+@@ -4473,7 +4701,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)infos, sizeof(MGG_BlendState_Info) * 4);
@@ -473,7 +672,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4499,8 +4660,10 @@
+@@ -4499,8 +4727,10 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -485,7 +684,7 @@
  
  	return state;
  
-@@ -4521,7 +4684,7 @@
+@@ -4521,7 +4751,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyBlendStates.push(state);
@@ -494,7 +693,7 @@
  }
  
  static VkCompareOp ToVkCompareOp(MGCompareFunction func)
-@@ -4581,7 +4744,7 @@
+@@ -4581,7 +4811,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_DepthStencilState_Info));
@@ -503,7 +702,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4626,7 +4789,9 @@
+@@ -4626,7 +4856,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -514,7 +713,7 @@
  
  	return state;
  }
-@@ -4646,7 +4811,7 @@
+@@ -4646,7 +4878,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyDepthStencilStates.push(state);
@@ -523,7 +722,7 @@
  }
  
  static VkPolygonMode ToVkPolygonMode(MGFillMode mode)
-@@ -4685,7 +4850,7 @@
+@@ -4685,7 +4917,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_RasterizerState_Info));
@@ -532,7 +731,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4716,7 +4881,9 @@
+@@ -4716,7 +4948,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -543,7 +742,7 @@
  
  	return state;
  }
-@@ -4736,7 +4903,7 @@
+@@ -4736,7 +4970,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyRasterizerStates.push(state);
@@ -552,7 +751,7 @@
  }
  
  static VkSamplerAddressMode ToVkSamplerAddressMode(MGTextureAddressMode mode)
-@@ -5291,7 +5458,10 @@
+@@ -5291,7 +5525,10 @@
  		create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
  		create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
  
@@ -564,7 +763,7 @@
  		mggCreateImage(device, &create_info, texture);
  		VK_SET_OBJECT_NAME(device->device, texture->image, VK_OBJECT_TYPE_IMAGE, "MGG_Texture.image (RenderTarget id: %llu)", texture->id);
  
-@@ -5556,7 +5726,10 @@
+@@ -5556,7 +5793,10 @@
  
  	if (texture->isTarget)
  	{
@@ -576,7 +775,7 @@
  		{
  			MGVK_FlushCommands(device, frame);
  			restart_frame = true;
-@@ -5587,6 +5760,127 @@
+@@ -5587,6 +5827,127 @@
  		MGVK_BeginCommandBuffer(frame.commandBuffer);
  }
  
@@ -704,7 +903,7 @@
  MGG_InputLayout* MGG_InputLayout_Create(
  	MGG_GraphicsDevice* device,
  	MGG_Shader* vertexShader,
-@@ -5603,6 +5897,7 @@
+@@ -5603,6 +5964,7 @@
  	assert(elementCount >= 0);
  
  	auto layout = new MGG_InputLayout();
@@ -712,7 +911,7 @@
  
  	layout->bindings.resize(streamCount);
  	for (int i = 0; i < streamCount; i++)
-@@ -5619,7 +5914,11 @@
+@@ -5619,7 +5981,11 @@
  		const auto element = elements[i];
  		auto& attrib = layout->attributes[i];
  
@@ -725,7 +924,7 @@
  		attrib.binding = element.VertexBufferSlot;
  		attrib.format = ToVkFormat(element.Format);
  		attrib.offset = element.AlignedByteOffset;
-@@ -5642,6 +5941,12 @@
+@@ -5642,6 +6008,12 @@
  	if (layout == nullptr)
  		return;
  
@@ -738,7 +937,7 @@
  	delete layout;
  }
  
-@@ -5676,6 +5981,9 @@
+@@ -5676,6 +6048,9 @@
  		sizeInBytes -= sizeof(VkDescriptorSetLayoutBinding) * count;
  	}
  
@@ -748,7 +947,7 @@
  	VkShaderModuleCreateInfo create_info = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
  	create_info.codeSize = sizeInBytes;
  	create_info.pCode = (uint32_t*)bytecode;
-@@ -6107,3 +6415,63 @@
+@@ -6107,3 +6482,63 @@
  	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
  	handles->QueueIndex       = 0;
  }
