@@ -80,6 +80,8 @@ jobs:
             libudev-dev libasound2-dev libpulse-dev
           curl -sSL https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-linux.tar.gz \
             | sudo tar -xz -C /usr/local/bin premake5
+          # The release tarball stores premake5 without the executable bit.
+          sudo chmod +x /usr/local/bin/premake5
       - name: Build (native/mgruntime/build.sh)
         run: JOBS=4 native/mgruntime/build.sh
       - name: glibc baseline
@@ -96,7 +98,10 @@ jobs:
   macos:
     # On push and workflow_dispatch the inputs context is empty: !null is true, so macOS builds. (`inputs.macos != false`
     # skipped it: GitHub expressions compare null and false as equal.)
-    if: ${{ !inputs.skip_macos }}
+    # Disabled for now (owner's decision, 2026-10-14): the universal (x86_64 + arm64) link misses SDL2's symbols for
+    # x86_64, after the MoltenVK/SDK fix. Re-enable by restoring the condition below.
+    # if: ${{ !inputs.skip_macos }}
+    if: false
     # macOS 15 SDK: the Vulkan SDK's static MoltenVK references Metal residency sets (MTLResidencySetDescriptor), which
     # the macOS 14 SDK of the macos-14 runner lacks (undefined symbol at link time).
     runs-on: macos-15
