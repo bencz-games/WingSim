@@ -272,6 +272,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     // deck high above the runway): the near passes are skipped and their readers see clear air.
     private readonly Texture2D _nearClear;
     private bool _nearSkipped;
+    private Rectangle _nearScissor;
+    private static readonly RasterizerState ScissorRasterizer = new() { Name = "CloudNearBand", CullMode = CullMode.None, ScissorTestEnable = true };
     private int _nearIndex;
     private bool _nearHistoryValid;
 
@@ -779,43 +781,75 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     private Texture2D? NearTexture => _nearSkipped ? _nearClear : _nearResult ?? _nearMedium;
 
-    // True when a view ray reaches a volumetric layer within NearDistance. The view's steepest up and down rays
-    // (a 5×5 grid over the frustum, the vertical component of the unit ray) bound how far the near segment climbs
-    // or descends; Earth's curvature over 600 m (3 cm) is far inside the 5 % margin.
-    private bool NearSegmentNeeded(RenderContext ctx)
+    // The bound near target: cleared to clear air and scissored to the band of rows that can see a layer (NearRows).
+    private void BeginNearBand(bool band)
     {
+        if (!band)
+            return;
+        _device.Clear(Color.Transparent);
+        _device.ScissorRectangle = _nearScissor;
+        _device.RasterizerState = ScissorRasterizer;
+    }
+
+    // The screen rows (0 = top … 1 = bottom) whose rays can reach a volumetric layer within NearDistance, or false when
+    // none can. Each of 33 rows is tested at 5 points across the screen: the ray's vertical component bounds how far the
+    // near segment climbs or descends (Earth's curvature over 600 m, 3 cm, is far inside the 5 % margin); the band is
+    // widened by one row on each side.
+    private bool NearRows(RenderContext ctx, out float top, out float bottom)
+    {
+        const int Rows = 32;
         float ty = MathF.Tan(ctx.FieldOfView * 0.5f);
         float tx = ty * ctx.AspectRatio;
         var cameraToWorld = Matrix.Transpose(ctx.View);
-        float up = -1f, down = 1f;
-        for (int j = 0; j <= 4; j++)
-        for (int i = 0; i <= 4; i++)
-        {
-            var r = Vector3.Normalize(Vector3.TransformNormal(new Vector3(tx * (i * 0.5f - 1f), ty * (j * 0.5f - 1f), -1f), cameraToWorld));
-            up = MathF.Max(up, r.Y);
-            down = MathF.Min(down, r.Y);
-        }
         float reach = _settings.NearDistance * 1.05f;
-        float highest = ctx.CameraAltitude + reach * MathF.Max(up, 0f);
-        float lowest = ctx.CameraAltitude + reach * MathF.Min(down, 0f);
-        foreach (var layer in _layers!.Volumetric)
+        int first = -1, last = -1;
+        for (int j = 0; j <= Rows; j++)
         {
-            if (highest > layer.BaseMsl && lowest < layer.TopMsl)
-                return true;
+            bool needed = false;
+            for (int i = 0; i <= 4 && !needed; i++)
+            {
+                var r = Vector3.Normalize(Vector3.TransformNormal(new Vector3(tx * (i * 0.5f - 1f), ty * (1f - 2f * j / Rows), -1f), cameraToWorld));
+                float end = ctx.CameraAltitude + reach * r.Y;
+                float lowest = MathF.Min(ctx.CameraAltitude, end), highest = MathF.Max(ctx.CameraAltitude, end);
+                foreach (var layer in _layers!.Volumetric)
+                {
+                    if (highest > layer.BaseMsl && lowest < layer.TopMsl)
+                    {
+                        needed = true;
+                        break;
+                    }
+                }
+            }
+            if (needed)
+            {
+                if (first < 0)
+                    first = j;
+                last = j;
+            }
         }
-        return false;
+        top = Math.Max(first - 1, 0) / (float)Rows;
+        bottom = Math.Min(last + 1, Rows) / (float)Rows;
+        return first >= 0;
     }
 
     private void RenderNearMedium(RenderContext ctx)
     {
         if (_layers!.Volumetric.Length == 0)
             return;
-        _nearSkipped = !NearSegmentNeeded(ctx);
+        _nearSkipped = !NearRows(ctx, out float bandTop, out float bandBottom);
         if (_nearSkipped)
         {
             _nearHistoryValid = false;
             _effect.Parameters["NearMediumTexture"]?.SetValue(_nearClear);
             return;
+        }
+        // Only the rows whose rays can reach a layer are drawn (a deck above the runway touches the top of the view):
+        // the targets are cleared to clear air and the passes are scissored to the band.
+        bool band = bandTop > 0f || bandBottom < 1f;
+        if (band)
+        {
+            int y0 = (int)MathF.Floor(bandTop * _nearMedium!.Height), y1 = (int)MathF.Ceiling(bandBottom * _nearMedium.Height);
+            _nearScissor = new Rectangle(0, y0, _nearMedium.Width, Math.Max(y1 - y0, 1));
         }
         var p = _effect.Parameters;
         SetCorners(ctx, Vector2.Zero);
@@ -824,16 +858,19 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _nearMedium!.Width / (float)BlueNoiseSize, _nearMedium.Height / (float)BlueNoiseSize));
         _device.SetRenderTarget(_nearMedium);
         _device.BlendState = BlendState.Opaque;
+        BeginNearBand(band);
         Draw("NearMedium");
         // Denoise (see Clouds.fx PS_NearBlur): horizontal into _nearBlur, vertical back into _nearMedium.
         Profiler?.Begin(GpuSection.CloudNearBlur);
         p["NearBlurInput"]?.SetValue(_nearMedium);
         p["NearBlurStep"]?.SetValue(new Vector2(1f / _nearMedium!.Width, 0f));
         _device.SetRenderTarget(_nearBlur);
+        BeginNearBand(band);
         Draw("NearBlur");
         p["NearBlurInput"]?.SetValue(_nearBlur);
         p["NearBlurStep"]?.SetValue(new Vector2(0f, 1f / _nearMedium!.Height));
         _device.SetRenderTarget(_nearMedium);
+        BeginNearBand(band);
         Draw("NearBlur");
         Profiler?.End(GpuSection.CloudNearBlur);
 
@@ -855,9 +892,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["NearTemporalParams"]?.SetValue(new Vector4(valid ? 1f : 0f, NearTemporalBlend, NearBoxWidening, 0f));
         _nearResult = _nearHistory[_nearIndex];
         _device.SetRenderTarget(_nearResult);
+        BeginNearBand(band);
         Profiler?.Begin(GpuSection.CloudNearTemporal);
         Draw("NearTemporal");
         Profiler?.End(GpuSection.CloudNearTemporal);
+        _device.RasterizerState = RasterizerState.CullNone;
         _nearHistoryValid = true;
         p["NearMediumTexture"]?.SetValue(_nearResult);
     }

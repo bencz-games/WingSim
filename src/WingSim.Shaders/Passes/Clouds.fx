@@ -1213,7 +1213,10 @@ CompositeMotionOut PS_CompositeMotion(RayOut i)
 // Lowers the frame's linear depth to the clouds' TAA depth (blend Min keeps whichever is nearer).
 float4 PS_DepthMerge(RayOut i) : SV_Target0
 {
-    return float4(HistoryDepthTexture.SampleLevel(HistoryDepthSampler, i.Uv, 0).b, 0.0, 0.0, 1.0);
+    float depth = HistoryDepthTexture.SampleLevel(HistoryDepthSampler, i.Uv, 0).b;
+    if (depth > 1.0e8)
+        discard;   // no cloud hides the scene here: the min blend would keep the scene's depth anyway
+    return float4(depth, 0.0, 0.0, 1.0);
 }
 
 // ---- Pass 4: Beer shadow map --------------------------------------------------------------------------------------
