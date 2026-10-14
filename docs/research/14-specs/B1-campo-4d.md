@@ -319,3 +319,17 @@ Medidas (todos os números vêm dos testes em `tests/WingSim.Tests/Weather`):
 | TAF | FM em 10 min, BECMG linear, TEMPO em blocos de 20–40 min ≤ 50 % da janela, iguais em duas execuções; TX/TN |
 | sem rede | cache usado, tempo congelado, `weather.field_stale = 1` no barramento; sem cache: nada (fica o cenário) |
 | 737 com o campo ligado (`FieldFlightTests`) | decolagem na orografia do GFS perto de SBGR (717 m), 21 h locais: OAT 20,7 °C contra 10,3 °C ISA, σ 0,895 contra 0,933, vento de proa 3,2 kt: VR a 1 180 m contra 1 158 m (σ e vento preveem 1 156 m). Cruzeiro M 0,79 a 10 668 m: SAT −38,5 °C (ISA +12, normal nos trópicos), TAS 242,6 contra 234,3 m/s (= √T), N1 86,7 contra 85,5 %, α 2,41° contra 2,81°, vento 49 kt. Com o campo desligado nada muda: os testes do 737 e do A320 continuam iguais |
+
+Verificação no jogo (2026-10-14, `--real-weather --weather-field gfs`, 737 MAX 8, SBGR, 17:30 locais; ciclo GFS
+2026-10-14 18Z baixado do NOMADS e depois servido pelo cache, 34 METARs analisados). A linha `wx` do `--trace` compara
+o ar que a física usou com a coluna do campo recalculada do zero no mesmo ponto e instante:
+
+| Voo | Física × coluna do GFS |
+|---|---|
+| cruzeiro FL350 a partir de SBGR, 600 s, ~140 km | T igual a 0,01 K e vento a 0,1 kt em toda a perna (SAT −41,3 °C, ISA +9,5, vento 275/57 kt de cauda; o altímetro mostra 33 389 ft a 35 000 ft geométricos, como num dia quente) |
+| perna a 4 000 ft a leste de SBGR, 300 s, dentro e acima da CLP | ≤ 0,07 K e ≤ 0,1 kt depois de 30 s; 0,23 K e 1,1 kt nos primeiros segundos após o posicionamento (o *blend* da reconstrução) |
+| aproximação e corrida no solo em SBGR | ≤ 0,11 K perto do chão (a linearização em 2 km dentro da camada limite) e vento a ≤ 0,7 kt (a altura AGL real × a do modelo) |
+| mesma aproximação com o campo desligado | coluna do METAR: 21,3 °C e 309/7 kt a 122 m contra 23,2 °C e 293/14 kt do campo (o METAR das 22Z, 1,4 h depois do horário da sessão, pesa 64 %) |
+
+O início "approach" do 737 em SBGR posiciona o avião a 2,6 km e 122 m AGL e, sem piloto, ele toca sem arredondar,
+com ou sem o campo: não é efeito do clima.
