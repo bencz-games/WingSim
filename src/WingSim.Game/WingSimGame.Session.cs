@@ -563,7 +563,10 @@ public sealed partial class WingSimGame
         if (_options.Target is { } target)
             targetOffset += new Vec3d(target.X, target.Y, target.Z);
         orbit.TargetOffset = targetOffset;
-        _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), new CockpitCamera(geometry.CockpitEye), orbit];
+        var cockpit = new CockpitCamera(geometry.CockpitEye);
+        if (_options.Head is { } head)
+            cockpit.SetHead(MathHelper.ToRadians(head.YawDeg), MathHelper.ToRadians(head.PitchDeg), head.Zoom);
+        _cameras = [new ChaseCamera(geometry), new TailCamera(geometry), cockpit, orbit];
         _camera = Math.Max(0, Array.FindIndex(_cameras, c => c.Name.Equals(selected, StringComparison.OrdinalIgnoreCase)));
     }
 

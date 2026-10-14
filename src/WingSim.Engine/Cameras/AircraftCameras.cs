@@ -127,6 +127,14 @@ public sealed class CockpitCamera(Vec3d eyeDatum) : IAircraftCamera
 
     public void Zoom(float factor) => _fovScale = Math.Clamp(_fovScale * factor, 0.35f, 1.4f);
 
+    /// <summary>Sets the head pose: yaw and pitch (radians, positive pitch looks up) and the field-of-view scale.</summary>
+    public void SetHead(float yaw, float pitch, float fovScale)
+    {
+        _headYaw = Math.Clamp(yaw, -2.6f, 2.6f);
+        _headPitch = Math.Clamp(pitch, -1.2f, 1.2f);
+        _fovScale = Math.Clamp(fovScale, 0.35f, 1.4f);
+    }
+
     public void Apply(RenderContext ctx)
     {
         // Head rotation in body axes (yaw about body Z, pitch about body Y), then into render space.

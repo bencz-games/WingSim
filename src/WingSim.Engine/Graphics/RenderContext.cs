@@ -195,6 +195,13 @@ public sealed class RenderContext
     public bool LightsAfterResolve { get; set; }
 
     /// <summary>
+    /// True when this frame is resolved by TAA. Passes that use a stochastic per-pixel pattern varying from frame to frame
+    /// (dithered level cross-fades) need TAA to average it; without TAA they must use a pattern stable in time, or the
+    /// pattern itself flickers (SMAA/FXAA have no temporal component). Set by <see cref="FrameRenderer"/>.
+    /// </summary>
+    public bool TemporalAntiAliasing { get; set; }
+
+    /// <summary>
     /// This frame's sub-pixel projection offset in NDC (x right, y up); zero unless TAA is on. A pixel at
     /// screen NDC s shows what the unjittered camera sees at s − Jitter. Full-screen passes that build
     /// view rays from the frustum (sky) shift their rays by it; the volumetric clouds may ignore it (their

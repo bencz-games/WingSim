@@ -104,6 +104,12 @@ public sealed class CommandLineOptions
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
     /// <summary>
+    /// <c>--head YAW,PITCH[,ZOOM]</c>: the cockpit camera's head pose, degrees (positive pitch looks up) and field-of-view
+    /// scale, for cockpit captures framed like a user's view (the panel, the windscreen).
+    /// </summary>
+    public (float YawDeg, float PitchDeg, float Zoom)? Head { get; private set; }
+
+    /// <summary>
     /// <c>--orbit-rate DEG_PER_S</c>: turns the orbit camera about the aircraft at this rate (sim time, so capture runs
     /// are reproducible): a moving-camera scene for the temporal checks (clouds and TAA under motion, --check-flicker).
     /// </summary>
@@ -453,6 +459,12 @@ public sealed class CommandLineOptions
                 case "--orbit-rate": o.OrbitRate = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--orbit-shake": o.OrbitShake = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--lamp-test": o.LampTest = true; break;
+                case "--head":
+                {
+                    var head = Next().Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+                    o.Head = (head[0], head[1], head.Length > 2 ? head[2] : 1f);
+                    break;
+                }
                 case "--orbit":
                     var parts = Next().Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     o.Orbit = (parts[0], parts[1], parts[2]);
