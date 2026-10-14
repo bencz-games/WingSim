@@ -5,7 +5,9 @@ that adds, moves or removes a responsibility, project, public type or data file*
 Each project has a `README.md` with its main types (`src/*/README.md`, `tests/WingSim.Tests/README.md`).
 The organisation review and the proposed moves are in `docs/research/09-architecture-review.md`; physics gaps against
 JSBSim in `docs/research/10-jsbsim-parity.md`; the full requirements inventory (physics, weather, systems, instruments, validation)
-and the workstream plan in `docs/research/13-requisitos-simulador-completo.md`. The graphics backend (MonoGame 3.8.6, the move to Vulkan and the SM 6.0 shader
+and the workstream plan in `docs/research/13-requisitos-simulador-completo.md`; the engineering specifications of the first
+workstreams (core checks, input and failures, JSBSim/FG systems importer, A320 fly-by-wire and systems, autoflight, 4D
+weather field, model/cockpit conversion, audio, displays, external HUD) in `docs/research/14-specs/`. The graphics backend (MonoGame 3.8.6, the move to Vulkan and the SM 6.0 shader
 library) is planned in `docs/research/12-monogame-backend.md`.
 
 ## Projects

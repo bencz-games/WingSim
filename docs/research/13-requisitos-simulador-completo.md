@@ -993,3 +993,37 @@ A implementação começa, uma frente por vez, quando a troca para Vulkan termin
 
 Se o dono quiser começar a implementação antes do fim do Vulkan, o mínimo seguro é uma frente de física com os builds
 no mesmo lock (eles se revezam com os do Vulkan) e nada de captura de GPU. O risco é a máquina travar mais.
+
+As especificações do item 1 estão em [14-specs/](14-specs/README.md). São elas:
+- A0 (núcleo);
+- A1 (entrada e panes);
+- A2 (importador de sistemas JSBSim/FG);
+- A3 (FBW e sistemas do A320);
+- A5 (piloto automático do A320);
+- S1 (estrutura do A320);
+- B1 (campo 4D);
+- E1 (conversão de modelo e cabine);
+- E2 (áudio);
+- E3 (telas);
+- E4 (HUD externo).
+
+### 30.4 Decisão de 2026-10-14: o A320 vira o avião principal
+
+O dono escolheu a **família A320 do FlightGear** (IDG/legoboyvdlp, GPL-2.0; A320-214 CFM, -232 IAE, A320neo -251N
+LEAP-1A, -271N PW1100G) como avião principal no lugar do 737 MAX. Ela abre caminho para os outros aviões do FG
+(MD-11, MD-80, 777).
+- **Física continua do WingSim:**
+  - `flight_model.json` próprio (faixas), validado contra dados públicos da Airbus e da EASA;
+  - as tabelas aerodinâmicas do FG/JSBSim servem só de comparação.
+- **Sistemas e cabine** rodam como scripts C# do pacote e no barramento:
+  - o XML de sistemas do JSBSim é importado (A2);
+  - o Nasal é reescrito em C# (nada roda Nasal);
+  - a arte GPL (SVG, fontes, texturas, sons) é reaproveitada com créditos.
+- **O que muda nas frentes da §30.2:**
+  - A2 vira o importador de sistemas;
+  - A3 vira FBW e sistemas do A320 (as leis C* e a reconfiguração substituem STS/MCAS);
+  - a A5 ganha a especificação do FMGC;
+  - entram S1 (estrutura) e E1–E4 (conversão de modelo e cabine, áudio, telas, HUD externo).
+- As linhas específicas do 737 MAX nesta pesquisa (STS, MCAS, roda de trim, sistemas do 737) ficam como registro.
+  Os dados levantados estão arquivados em [14-specs/README.md](14-specs/README.md#dados-do-737-max-arquivados).
+  O pacote `b737-max8` continua no repositório e nos testes.
