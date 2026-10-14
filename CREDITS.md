@@ -1,8 +1,8 @@
 # Credits
 
-WingSim's own code, tools, shaders and data are licensed under the **GNU General Public License, version 2 or
-(at your option) any later version** (`GPL-2.0-or-later`, see `LICENSE`). Third-party assets and data keep
-their own licences, listed below; they are distributed alongside WingSim, not relicensed.
+WingSim is a private project: its own code, tools, shaders and data are all rights reserved (see `LICENSE`) and are
+not distributed. Third-party assets, libraries and data keep their own licences, listed below. They are used
+privately, and this list is what must be checked before any build is ever shared.
 
 Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md` next to the source files.
 
@@ -77,8 +77,8 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   textures with the SWISS HB-JLS livery, animations and cockpit) converted by `tools/blender/fgconvert` into
   `data/aircraft/a320-214/model/`, `animations.json` and `cockpit.json` (research 14 E1; modified: re-framed, merged by
   material, PBR, wing rig, light IDs, pick volumes). Airline marks in the liveries belong to their owners. The derived
-  files keep GPL-2.0-only; a WingSim distribution
-  that includes them is, in practice, under GPL-2.0 (allowed by WingSim's "or later"). See
+  files keep GPL-2.0-only: sharing a build that includes them would require offering them (and their sources) under
+  GPL-2.0. See
   `data/aircraft/a320-214/CREDITS.md`.
 - **JSBSim** (JSBSim-Team, LGPL-2.1, https://github.com/JSBSim-Team/jsbsim): the reference for the flight model and
   the systems runtime. Its algorithms are re-implemented, never copied (`docs/research/06-jsbsim-referencia.md` §6);
