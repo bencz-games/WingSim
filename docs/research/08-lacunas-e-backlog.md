@@ -325,3 +325,10 @@ camadas andavam ao dobro do vento.
 | A física usa a altura elipsoidal como MSL (`AirDataPublisher.cs:100`, e a atmosfera no mesmo ponto): erro igual à ondulação do geoide (≈ −5 m no Rio, até ±100 m no mundo) na pressão, na densidade e na altitude indicada | 🔴 | correção pelo EGM2008 (B1); teste: num ponto com N conhecido, a pressão estática é a da altitude ortométrica |
 | `Wgs84.J2` não é o valor do WGS-84 | 🔴 (efeito desprezível) | constante do NGA TR8350.2; casos NASA (A0) |
 | O chão que a física vê depende de quais tiles já carregaram (`GlobalWorld`): quebra o determinismo | 🔴 | modo determinístico (A0): mesma entrada → mesmo estado bit a bit |
+
+### 9.5 Faixas residuais no céu (integração de 2026-10-14)
+
+Na vista do solo de SBGR (`cr/ground2.png` do MG, recorte ampliado das linhas 0–260), os topos das nuvens próximas ainda
+mostram **faixas onduladas finas e paralelas**: vestígios das cascas do march, reduzidas mas não eliminadas pela correção
+dos anéis. Critério para a varredura final: energia da banda de frequência dessas faixas (FFT radial do recorte, período
+de 3–8 px) no nível da captura de referência do DesktopGL ou abaixo, e nenhuma faixa visível no recorte ampliado 2×.
