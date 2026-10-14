@@ -894,3 +894,71 @@ com TAA, o night-colour mede 2653 K no Vulkan contra 3171 K no GL (com SMAA 3014
 canal saturado do TAA no marco 2 (o TAA do GL cortava o vermelho), e não vem das nuvens (sem nuvens: 2613 contra
 3232 K), do TAA longe em repouso (desligado: 2761 K) nem das luzes depois do TAA (de volta dentro dele: 2660 K). O TAA
 do Vulkan ainda sai 360 K mais quente que o SMAA: fica para investigar.
+
+### Nuvens: custo de GPU no nível do GL (2026-10-14)
+
+Decisão do coordenador: otimizar a marcha antes da troca. Alvo: a seção Clouds ≤ GL + 0,2 ms em cada cena com nuvem,
+mantendo a autocorrelação do ladrilhamento ≤ 0,06, sem anéis nem elipses, cintilação e fantasmas iguais ou melhores.
+Para saber onde ia o tempo, a seção Clouds ganhou subseções no `--gpu-timing` (`CloudShadowMap`, `CloudNear`,
+`CloudMarch`, `CloudReconstruction`, `CloudEnvironment`, `CloudComposite`, `CloudDepthMerge`, `CloudNearBlur`,
+`CloudNearTemporal`). Cada passo foi medido no broken-cruise (marcha de 3,86 ms no início):
+
+- **As sondas da superfície (correção dos anéis) custavam 1,7 ms.** A bissecção avaliava três densidades completas
+  (cobertura, curl, grade do ladrilhamento) e recomeçava a amostra. Agora a amostra fica onde está e só a luz é lida
+  logo abaixo da superfície. Três sondas independentes (uma latência) leem a cópia dominante do ladrilhamento da
+  própria amostra, só na primeira entrada com T > 0,5 e a menos de 15 km. Marcha 3,86 → 2,26 ms, sem anéis nem elipses.
+- **O segmento próximo é pulado quando nenhum raio da vista chega a uma camada em 600 m** (cruzeiro, deck alto sobre a
+  pista): −0,55 ms. Quando chega, só as linhas da tela que podem chegar são desenhadas (tesoura, com os alvos limpos
+  como ar limpo): bench-fog 0,65 → 0,37 ms, night-colour 0,61 → 0,32 ms.
+- **Ladrilhamento sem desvio.** Os desvios por cópia custavam mais que a leitura, porque mantinham vivos os
+  registradores de três cópias. Agora são duas cópias, com pesos (b − b_min)^16 contínuos, e as duas sempre lidas;
+  onde a menor não pesa, todos os pixels leem o mesmo texel (acerto de cache). Marcha −0,25 ms.
+  - Descartado: um volume com mips, uma leitura trilinear por cópia, ficou mais lento (marcha +0,7 ms, mapa de sombra
+    ×4).
+  - Descartado: a luz de longe pelo mapa de sombra de Beer. Sem ganho, porque o mapa (50 km) não cobre as nuvens do
+    horizonte.
+- **Leituras mais baratas na marcha** (juntas, −0,3 ms):
+  - o campo de grande escala é lido uma vez por raio;
+  - os limiares de cobertura viraram constantes, sem textura;
+  - a luz usa três, duas ou uma amostras de cone, e a última cobre o alcance das quatro antigas;
+  - a amostra a 3 km usa a cobertura do ponto iluminado (as células têm ≈ 5 km).
+- **Composição:**
+  - a marcha das bordas e os vetores de movimento das nuvens entram na passada de composição (MRT com mistura
+    independente: a cor sobre a cena, o movimento onde alfa = 1);
+  - as quatro profundidades vêm de um `GatherGreen`;
+  - a fusão de profundidade descarta os pixels sem nuvem;
+  - o desfoque do segmento próximo usa cinco amostras lineares por eixo (Rákos 2010).
+  - Resultado: composição 0,72 → 0,40 ms.
+- **Outros cortes:** à noite (o sol não ilumina nenhuma altitude da tabela) não há marcha de luz (night-colour, marcha
+  −0,14 ms). O mapa de sombra é refeito em oito quadros em vez de quatro: 133 ms de idade, metade do custo.
+- **Calibração do deck refeita.** Iluminar cada entrada logo abaixo da superfície (sem as cascas) escureceu a base do
+  deck de Sc de 0,27 para 0,14, e o topo foi a 0,70. Já era assim desde c9ccc5a: a calibração de `ScatteringScale` = 4
+  dependia da amostra funda.
+  - A oitava mais funda passa a difundir como a transmitância de dois fluxos, 1/(1 + kτ) com k = ¾(1 − g) ≈ 0,14
+    (Bohren 1987), em vez de e^(−b²τ).
+  - Com `ScatteringScale` = 3,7: topo 0,675, base 0,283, soma 0,958 (alvo 0,68 / 0,28).
+
+GPU da seção Clouds (ms; GTX 1050 Ti, 1600×900, `tools/parity/capture.sh`, Release):
+
+| Cena | GL | Vulkan antes | Vulkan agora | Δ contra GL | quadro GL → Vulkan |
+|---|---|---|---|---|---|
+| bench-fog | 1,608 | 2,541 | 1,725 | +0,12 | 16,14 → 12,68 |
+| bench-fog-2 | 1,671 | 2,519 | 1,721 | +0,05 | 16,63 → 12,67 |
+| broken-cruise | 2,593 | 5,602 | 2,625 | +0,03 | 9,95 → 10,27 |
+| overcast | 1,668 | 2,725 | 1,331 | −0,34 | 16,25 → 12,04 |
+| rain | 1,486 | 2,133 | 1,132 | −0,35 | 16,19 → 12,14 |
+| scattered-approach | 1,864 | 3,344 | 1,463 | −0,40 | 13,45 → 12,72 |
+| night-colour | 2,007 | 3,452 | 1,936 | −0,07 | 14,41 → 15,66 |
+
+- Repetições da mesma build variam ±0,1 ms (o night-colour, com o avião sobre a cidade, ±0,2).
+- O quadro do night-colour oscila entre 14,4 e 15,7 ms entre execuções sem mudar a seção Clouds: fica para a
+  varredura.
+- Medidas de imagem:
+  - ladrilhamento: pico de autocorrelação 0,044 (vista de cima, `tools/parity/tiling.py`);
+  - anéis e elipses: ausentes nas vistas do coordenador;
+  - cintilação: 43 ppm (GL 47); com cúmulos espalhados, 51 ppm (GL 54);
+  - fantasmas: 1,9 / 7 (GL 1,8 / 9);
+  - EV e ColorChecker iguais à referência;
+  - deck: 0,675 / 0,283;
+  - contraste dentro das nuvens no cruzeiro: p95/p5 1,39 (antes 1,42; a foto de referência dá 1,59). O relevo dos
+    topos fica com o item aberto da erosão de detalhe.
