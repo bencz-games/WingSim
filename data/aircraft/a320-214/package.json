@@ -1,0 +1,67 @@
+{
+  "id": "a320-214",
+  "name": "Airbus A320-214",
+  "category": "airliner",
+  "version": "0.1.0",
+  "manufacturer": "Airbus",
+  "description": "Narrow-body twinjet, two CFM56-5B4. Converted from the FlightGear A320 family with its systems; flight model in progress (it does not fly yet).",
+  "credits": "CREDITS.md",
+  // The 3D model as glTF parts (model/model.json): airframe, the engine variant chosen below, flight deck.
+  "model": "model/model.json",
+  "modelVariants": { "engine": "cfm56" },
+  "variables": "variables.json",
+  "animations": "animations.json",
+  "flightModel": "flight_model.json",
+  "lights": "lights.json",
+  // The clickable flight deck: controls with pick volumes, lamps by light ID, display surfaces, eye points.
+  "flightDeck": "cockpit.json",
+  // Systems imported from the FlightGear A320-family's JSBSim and property-rule files (research 14 A2), in the import's
+  // order (systems/IMPORT.md); their interface maps them to the WingSim physics and controls.
+  "systems": {
+    "files": [
+      "systems/a320-core.json", "systems/glass-effect.json", "systems/a320-fbw.json", "systems/a320-fcs.json",
+      "systems/a320-cfm56-5b4-engine-fadec.json", "systems/a320-fuel.json", "systems/a320-fwc.json",
+      "systems/a320-fwc-phases.json", "systems/a320-spoilers.json", "systems/a320-electrical.json",
+      "systems/a320-hydraulic.json", "systems/a320-pneumatic.json", "systems/a320-aircond.json",
+      "systems/a320-ignition.json", "systems/a320-lights.json", "systems/a320-indicators.json",
+      "systems/a320-engine-fire.json", "systems/a320-adr.json", "systems/a320-apu.json", "systems/a320-oxygen.json",
+      "systems/a320-fmgc.json", "systems/a320-misc.json", "systems/a320-audio.json", "systems/a320-draims.json",
+      "systems/a320-cockpit.json",
+      "systems/a320-fbw-rules.json", "systems/fmgc-drivers.json", "systems/fmgc-roll-yaw.json", "systems/fmgc-pitch.json",
+      "systems/fmgc-thrust.json", "systems/core-rules.json", "systems/upper-ecam.json", "systems/lower-ecam.json",
+      "systems/pfd.json", "systems/cfm56-sound.json", "systems/sound-common.json", "systems/ecam-proprules.json"
+    ],
+    "interface": "systems/interface.json"
+  },
+  // Generic cockpit input: two thrust levers with the A320 detents (TLA 0/22.5/35/45 deg over 0..45 deg). The flap and
+  // speedbrake levers, trims and the rest of the panel come with the A320 systems' cockpit producers (workstream A3).
+  "cockpit": {
+    "engines": 2,
+    "speedbrake": false,
+    "thrustLevers": {
+      "tlaRange": [0, 45], "reverseTlaRange": [0, -20],
+      "detents": [ { "name": "IDLE", "at": 0.0 }, { "name": "CL", "at": 0.5 }, { "name": "FLX/MCT", "at": 0.778 }, { "name": "TOGA", "at": 1.0 } ],
+      "detentCapture": 0.02, "reverseRequiresIdle": true, "autothrottle": "fixed"
+    },
+    "engineControls": [
+      { "var": "controls.engine.{n}.master", "kind": "toggle", "labels": ["OFF", "ON"], "label": "ENG MASTER {n}" }
+    ]
+  },
+  // Published overall dimensions (m; height on the ground at rest): tests/WingSim.Tests/AircraftScaleTests.cs measures the
+  // rendered model against them (±1 %), and the gear track and wheelbase too (A320 AC §2-1-1: 7.59 m, 12.64 m).
+  "dimensions": { "span": 34.10, "length": 37.57, "height": 11.76, "track": 7.59, "wheelbase": 12.64,
+    "source": "Airbus A320 Aircraft Characteristics - Airport and Maintenance Planning, §2-1-1 (A320, wing-tip fences): span 34.10 m, length 37.57 m, height 11.76 m, wheel track 7.59 m, wheelbase 12.64 m" },
+  "cameras": {
+    // Captain's eye: the FlightGear cockpit view (A320-200-*-set.xml view 0) through the converter's datum.
+    "cockpitEye": [-2.610, -0.45, -0.753]
+  },
+  "hud": [
+    { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },
+    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+  ],
+  "startStates": {
+    "runway": { "controls.throttle.1": 0, "controls.throttle.2": 0, "controls.parking_brake": 1 },
+    "approach": { },
+    "cruise": { }
+  }
+}

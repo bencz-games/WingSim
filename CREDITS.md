@@ -73,7 +73,11 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   Jonathan Redpath, merspieler, Matthew Maring, Thorsten Herrmann, Semir Gebran), licensed under the **GNU GPL
   version 2 only** (no "or later"): its JSBSim system files and FlightGear property rules, translated by
   `tools/fgimport` into `data/aircraft/a320-214/systems/` and the validation data of
-  `tests/WingSim.Tests/Data/A320Systems/` (research 14 A2). The derived files keep GPL-2.0-only; a WingSim distribution
+  `tests/WingSim.Tests/Data/A320Systems/` (research 14 A2), and its 3D model (airframe, four engine types, flight deck,
+  textures with the SWISS HB-JLS livery, animations and cockpit) converted by `tools/blender/fgconvert` into
+  `data/aircraft/a320-214/model/`, `animations.json` and `cockpit.json` (research 14 E1; modified: re-framed, merged by
+  material, PBR, wing rig, light IDs, pick volumes). Airline marks in the liveries belong to their owners. The derived
+  files keep GPL-2.0-only; a WingSim distribution
   that includes them is, in practice, under GPL-2.0 (allowed by WingSim's "or later"). See
   `data/aircraft/a320-214/CREDITS.md`.
 - **JSBSim** (JSBSim-Team, LGPL-2.1, https://github.com/JSBSim-Team/jsbsim): the reference for the flight model and
