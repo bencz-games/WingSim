@@ -183,8 +183,9 @@ checks); thumbnails: `Game/ThumbnailService`. Background GPU uploads: `Game/Main
 `Engine/Graphics/FrameRenderer.Render`: lighting setup (shadow cascades, IBL, GTAO) → sky → stars → opaque scene
 (pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`) → motion
 vectors → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
-transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale → post (`Graphics/Post`:
-bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
+transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale (`HdrResampler`; below 1,
+TAAU inside the TAA resolve or AMD FSR 1 in `FsrUpscaler`, chosen by `PostSettings.Upscaler` / `Upscalers.Effective`)
+→ post (`Graphics/Post`: bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
 `src/WingSim.Shaders` (SM 6.0; see its README).
 
 ### Night lighting (local lights, reflections, shadows)
@@ -217,10 +218,12 @@ pass to leave them out.
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--ui-screenshot`, `--dump-frames`,
-`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`…), `Game/FlightTrace`,
+`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
+`Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`. GPU timestamps:
-`Engine/Graphics/GpuTimestamps.cs` (the runtime fork's timestamp pool; the Clouds section has sub-sections). Every
-capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
+`Engine/Graphics/GpuTimestamps.cs` (the runtime fork's timestamp pool; the Clouds section has sub-sections, Opaque has Buildings and
+AirportLights). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
+(`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
 regressions: `tools/parity` against the reference set under `data/cache/parity/desktopgl-reference`.
 
 ### Tests

@@ -2,8 +2,8 @@
 
 `AreaTex.r8g8.gz` (160×560, R8G8) and `SearchTex.r8.gz` (64×16, R8) are the precomputed area and search
 textures of SMAA, converted byte for byte from `Textures/AreaTex.h` and `Textures/SearchTex.h` of
-https://github.com/iryoku/smaa (raw bytes, gzip-compressed). `Shaders/PostSmaa.fx` adapts `SMAA.hlsl` from
-the same repository to shader model 3.
+https://github.com/iryoku/smaa (raw bytes, gzip-compressed). `src/WingSim.Shaders/Passes/PostSmaa.fx` adapts
+`SMAA.hlsl` from the same repository to shader model 6.0.
 
 Jimenez, Echevarria, Sousa, Gutierrez, "SMAA: Enhanced Subpixel Morphological Antialiasing",
 Computer Graphics Forum (Eurographics 2012). http://www.iryoku.com/smaa/

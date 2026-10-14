@@ -239,6 +239,12 @@
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostLensFlare.fx;Shaders/PostLensFlare.fx
 
+#begin Shaders/PostFsr.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/PostFsr.fx;Shaders/PostFsr.fx
+
 #begin Shaders/PostResample.fx
 /importer:EffectImporter
 /processor:EffectProcessor

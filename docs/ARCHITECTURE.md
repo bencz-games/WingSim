@@ -262,7 +262,10 @@ para capturas de referência 4×4 com `--aa off`); ver `FrameRenderer`.
 - **SMAA 1x** (`Post/Smaa`, `PostSmaa.fx`, preset HIGH; Jimenez et al. 2012, MIT) e **FXAA 3.11** rodam
   na imagem tonemapeada de 8 bits.
 - **Render scale:** reamostragem separável em HDR (Mitchell-Netravali para reduzir, Catmull-Rom para
-  ampliar, no espaço c/(1+Y)) antes do bloom (`Post/HdrResampler`).
+  ampliar, no espaço c/(1+Y)) antes do bloom (`Post/HdrResampler`). Abaixo de 1 o upscaler é escolhido em
+  Configurações (`PostSettings.Upscaler`, `--upscaler auto|taau|fsr1`): TAAU (o próprio resolve TAA escreve a
+  resolução de saída) ou AMD FSR 1 (`Post/FsrUpscaler`, `PostFsr.fx`: EASU + RCAS no espaço reversível
+  c/(1+max)); Auto = TAAU com TAA, FSR 1 sem TAA (matriz medida, pesquisa 12, varredura final, item e).
 - **Custo** (GTX 1050 Ti, 1600×900, `--gpu-timing`, timestamps de GPU): resolve TAA 0,54–0,60 ms, passe de
   vetores de movimento ≈0,25 ms (196 draw calls; limitado pela submissão), CAS ≈0,19 ms; SMAA ≈0,5 ms,
   FXAA ≈0,26 ms; render scale 1,5 ≈1,1 ms de reamostragem além da cena maior.

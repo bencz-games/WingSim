@@ -699,6 +699,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         t.Append(CultureInfo.InvariantCulture, $"AA {AntiAliasingModes.Label(post.AntiAliasing)}");
         if (post.RenderScale != 1f)
             t.Append(CultureInfo.InvariantCulture, $" x{post.RenderScale:0.##}");
+        if (post.RenderScale < 1f)
+            t.Append(CultureInfo.InvariantCulture, $" {Upscalers.Label(Upscalers.Effective(post.Upscaler, post.AntiAliasing))}");
         t.Append(CultureInfo.InvariantCulture, $"  {_frame.Settings.Tonemapper}  VSync {(_graphics.SynchronizeWithVerticalRetrace ? "on" : "off")}  airport lights {_airportLighting}\n");
         if (_gameWorld.Globe is { } globe && _gameWorld.Terrain is { } terrain) // W1: terrain streaming
             t.Append(CultureInfo.InvariantCulture,

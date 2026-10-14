@@ -41,7 +41,10 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - SMAA area and search textures and shader (Jimenez, Echevarria, Sousa, Gutierrez, "SMAA: Enhanced
   Subpixel Morphological Antialiasing", 2012), MIT licence — https://github.com/iryoku/smaa; tables in
   `src/WingSim.Engine/Graphics/Post/Smaa/` (see its `CREDITS.md`), shader adapted in
-  `src/WingSim.Game/Content/Shaders/PostSmaa.fx`.
+  `src/WingSim.Shaders/Passes/PostSmaa.fx`.
+- **AMD FidelityFX Super Resolution 1** (EASU and RCAS, Timothy Lottes, Advanced Micro Devices, 2021), MIT licence —
+  https://github.com/GPUOpen-Effects/FidelityFX-FSR (`ffx-fsr/ffx_fsr1.h`); ported to SM 6.0 in
+  `src/WingSim.Shaders/Passes/PostFsr.fx` (see `src/WingSim.Shaders/CREDITS.md`).
 - Airports, runways, navaids and frequencies from **OurAirports** (https://ourairports.com,
   https://davidmegginson.github.io/ourairports-data/), released into the public domain. Downloaded at run
   time into the user data directory and compiled into `airports.wsad`; a small extract is the test fixture
