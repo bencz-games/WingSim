@@ -89,11 +89,11 @@
     },
     "approach": {
       "controls.flaps.lever": 4, "surfaces.flap.L.deg": 35, "surfaces.flap.R.deg": 35, "surfaces.slat.L.deg": 27, "surfaces.slat.R.deg": 27,
-      "controls.autobrake": 1, "controls.speedbrake.lever": -1
+      "controls.autobrake": 1, "controls.speedbrake.lever": -1, "controls.parking_brake": 0
     },
     "cruise": {
       "controls.flaps.lever": 0, "surfaces.flap.L.deg": 0, "surfaces.flap.R.deg": 0, "surfaces.slat.L.deg": 0, "surfaces.slat.R.deg": 0,
-      "controls.autobrake": 0, "controls.speedbrake.lever": 0
+      "controls.autobrake": 0, "controls.speedbrake.lever": 0, "controls.parking_brake": 0
     }
   },
   // Executed in this order every simulation step: the law writes fctl.cmd.*, the actuators move the surfaces.

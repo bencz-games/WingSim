@@ -366,9 +366,9 @@ Pacote `data/aircraft/a320-214` com o modelo, as animações e a cabine converti
 
 | Item | Estado | Critério / frente |
 |---|---|---|
-| **Modelo de voo**: `flight_model.json` é um esqueleto (massa e tanques do JSBSim do FG, trem e pontos de contato do modelo, turbofans CFM56-5B4 provisórios, viga da asa reamostrada do 737, **sem aerodinâmica**): o avião carrega e assenta no trem, não voa | 🔴 | A3 (aerodinâmica, motores, FADEC) e S1 (viga calibrada); fora dos testes de validação de voo até lá |
-| Altura no solo 11,95–12,02 m (63–55 t) contra 11,76 m do AC da Airbus (+1,6 %) | 🔴 | o trem do JSBSim do FG dá a mesma altura: deriva ≈ 0,2 m longa ou pernas do trem longas; decidir com o AC §2-3 (alturas por peso e CG). Dispensa `a320-214/height` em `AircraftScaleTests.KnownDeviations` |
-| Distância entre eixos 12,525 m contra 12,64 m (−0,9 %, dentro de ±1 %) e raio do pneu principal ≈ 7 % pequeno | 🟡 | conferir contra o AC §2-1-1 / dados do pneu (H44.5×16.5-21) quando o trem for recalibrado (A3) |
+| **Modelo de voo**: era um esqueleto sem aerodinâmica | ✅ | FDM-A320 (2026-10-14): voa, validado contra o AC da Airbus, o TCDS e o ICAO EEDB; matriz na seção 12 |
+| Altura no solo: os "11,76 m" citados **não estão no AC** (Rev. 44); o AC §2-3-0 dá a altura do topo da deriva por peso e CG: 12,078 m (41,2 t, 26,5 %), 11,996 m (73,9 t, 17 %), 11,805 m (73,9 t, 40 %), 11,832 m (78,4 t, 36,8 %) | 🟡 | com o trem calibrado nas portas e naceles do AC (D1/D4/N1 a ±5 cm, arfagem a ±0,2°, `A320GroundTests`) a deriva fica 0,13–0,18 m alta: é a arte do modelo (a deriva convertida é alta), E1 fase 2. O desvio `a320-214/height` saiu de `AircraftScaleTests.KnownDeviations` (`dimensions.height` agora é a do AC, 12,08 m a 41,2 t, dentro de ±1 %) |
+| Distância entre eixos 12,525 m contra 12,64 m (−0,9 %, dentro de ±1 %); pneu principal desenhado com raio 0,544 m contra 0,584 m do 46×17 R20 (AC §2-14-0) | 🟡 | a física usa o pneu do AC (0,584 m) com o contato 0,20 m abaixo da roda desenhada (perna estendida do AC); redesenhar o pneu na E1 fase 2 |
 | Olho do piloto: o da vista do FlightGear (−2,610; ∓0,45; −0,753 m), não o *design eye position* da Airbus | 🟡 | ±2 cm do DEP do AC/FCOM quando houver a cota; hoje o teste confere só a coerência cabine/câmera e que o olho está dentro da cabine |
 | **GPU na vista da cabine: 3,75 ms (opacos) + 0,94 ms (vidros)** contra o orçamento de 1,5 ms (GTX 1050 Ti, High, 1600×900) | 🔴 | não é a geometria (0,6 ms; 1,56 ms a 800×450): é o custo por pixel do `Model.fx`, ≈ 4 ms para cobrir a tela, o mesmo do 737 (4,8 ms no mesmo enquadramento externo, 4,07 ms o A320). O `PS_Lit` escreve `SV_Depth` (profundidade logarítmica): **sem early-Z**, toda sobreposição é sombreada. Caminhos: profundidade conservadora (`SV_DepthGreaterEqual`) com o z do VS abaixo do log, ou pré-passe de profundidade em resolução cheia para a cabine; e desenhar a cabine antes do terreno (hoje o terreno e o pavimento atrás do painel são sombreados e cobertos) |
 | *Draw calls*: cabine 84 opacos + 10 vidros por passe (356 somando pré-passe, sombra e vetores de movimento); exterior a 50 m 27 + 6 (120 no total) | 🟡 | dentro dos orçamentos (300 / 60) contados por passe; somando todos os passes a cabine passa (356). Reduzir as sombras da cabine (só a cascata 0) e o pré-passe dela |
@@ -382,3 +382,67 @@ Pacote `data/aircraft/a320-214` com o modelo, as animações e a cabine converti
 | Pinturas: só a SWISS HB-JLS (e as texturas de motor SAS/DLH das variantes); troca de pintura e de material, `uvOffset`, animação `material` | 🔴 | E1 fase 2 |
 | Cabine de passageiros, serviços de solo e efeitos do FG não convertidos | 🔴 | E1 fase 2 |
 
+
+## 12. Matriz de validação do A320-214 (frente FDM-A320, 2026-10-14)
+
+Pacote `data/aircraft/a320-214`, testes em `tests/WingSim.Tests/A320`. Referências: Airbus *Aircraft Characteristics –
+Airport and Maintenance Planning* (AC) Rev. 44 (jun/2024), EASA TCDS A.064 e E.003 (CFM56-5B4/3), ICAO Engine Emissions
+Databank (UID 01P08CM105), tabela de VS1g do FMGC do FlightGear (derivada do FCOM, conferida contra a velocidade de
+aproximação final do AC §3-5-0), garantias de *specific range* dos contratos de compra da Airbus (públicas pela SEC),
+MIL-F-8785C e CS-25. O JSBSim do A320 do FlightGear entra **só** como comparação de sanidade
+(`tools/validation/jsbsim/a320_sanity.py`), nunca como fonte de dado. ✅ dentro do critério; 🟡 coberto, referência
+fraca ou desvio explicado; 🔴 falta.
+
+| Item | Estado | Teste | Medido × publicado (critério) |
+|---|---|---|---|
+| VS1g por CONF (0, 1, 1+F, 2, 3, FULL), CLmax trimado | ✅ | `A320FlightTests.Vs1gFromTrimmedMaximumLift` | −0,8 … +1,7 % da tabela FCOM (±3 %) |
+| Estol voado por CONF, aviso | ✅ | `A320FlightTests.StallSpeedsPerConf` | mínima ±2 % de VS1g (±5 %); aviso 5–15 % acima (CS 25.207) |
+| Atitude de cruzeiro FL350 M0,78 64 t | ✅ | `A320FlightTests.CruiseAttitudeAtFl350Mach078` | 1,9° (1,5–3,0°; JSBSim FG 2,9°) |
+| Atitude de aproximação CONF FULL | ✅ | `A320FlightTests.ApproachAttitudeConfFull` | 3,2° (2,0–4,0°, FCTM; JSBSim FG 4,3°) |
+| *Specific range* FL350 / FL370 M0,78 | ✅ | `A320ClimbCruiseDescentTests.SpecificRangeMeetsTheGuarantee` | +6,4 % / +6,6 % da garantia 0,0783 / 0,0839 NM/lb (0,97–1,10: garantia é o mínimo contratual) |
+| Subida com CL: FL100 250 kt 70 t, FL370 M0,78 66 t | ✅ | `A320ClimbCruiseDescentTests.ClimbRateWithClimbThrust` | 2 651 ft/min (2 000–3 500); 315 ft/min (300–1 200: 300 ft/min é o teto de serviço) |
+| Descida em idle | ✅ | `IdleDescentGradient` | 3,15 NM/1 000 ft (2,6–3,6, regra 3:1 do FCTM) |
+| Tração TOGA plana até 30 °C | ✅ | `A320EngineTests.TogaThrustIsTheTcdsRatingFlatTo30C` | 120,1 kN ±1 % até ISA+15, lapso 0,6–1,2 %/K acima (TCDS E.003) |
+| Detentes CL / FLX / MCT | ✅ | `LeverDetentsSelectClimbFlexAndMaxContinuous` | MCT 108,7 kN (108,4 ±2 %); FLX 40 °C = tração real a 40 °C (±2 %) |
+| Consumo nos 4 pontos LTO | ✅ | `IcaoLtoFuelFlow` | −0,2 / +1,6 / +0,6 / −0,1 % (EEDB) |
+| TSFC de cruzeiro | ✅ | `CruiseTsfc` | 0,546 lb/(lbf·h) (0,53–0,58, CFM56-5B4 em M0,8 FL350); FF 2 276 kg/h a 64 t |
+| Aceleração dos motores | ✅ | `SpoolUpFromGroundIdleAndFlightIdle` | 6,67 s do idle de solo (5–8), 4,46 s do idle de voo (≤ 5 s, 14 CFR 33.73) |
+| Reverso máximo | ✅ | `MaximumReverseThrust` | −18,2 kN/motor a 130 kt (15–35 % do estático) |
+| Folgas no solo (portas D1/D4, nacele, deriva) a 3 pesos | ✅ | `A320GroundTests.GroundClearancesMatchTheAircraftCharacteristics` | D1/D4/N1 ±5 cm, arfagem ±0,2° (AC §2-3-0); deriva +0,13…0,18 m (arte, seção 11) |
+| Cargas estáticas do trem | ✅ | `StaticGearLoadsMatchThePavementLoadTable` | nariz +3,3 %, principal −0,5 % (AC §7-3-0, ±4 %) |
+| Ângulos de *tail strike* | ✅ | `TailStrikeAttitudes` | 13,66° / 11,5° (FCOM 13,5° / 11,7°) |
+| Distância de decolagem FAR (8 pontos dos gráficos do AC, ISA e ISA+15, SL a 8 000 ft) | 🟡 | `A320TakeoffFieldLengthTests.FieldLengthMatchesTheAirbusTakeoffChart` | +1,7 / −4,0 / −12,6 / −4,8 / +6,6 / −12,1 / −1,9 / +3,4 % (±13 %; mediana −3 %). Os dois curtos são os pesados ao nível do mar (78 t ISA, 74 t ISA+15): ver lacunas |
+| Atitude e velocidade na rotação | ✅ | `AllEnginesTakeoffLiftoffAttitude` | sem *tail strike*, arfagem máxima no solo 7–11,5°, tração na soltura 120,1 kN ±2 % |
+| Dia quente (mesma tração, só densidade) | 🟡 | `HotDayLengthensTheRunAtTheSameThrust` | × 1,043 contra × 1,089 do AC (1,03–1,10) |
+| VMCA (CONF 1+F, leve, CG traseiro, 5° de inclinação) | ✅ | `A320EngineOutTests.AirMinimumControlSpeed` | 112 KCAS com leme 25° (100–115; publicado ≈ 106–111 kt) |
+| Gradiente de 2º segmento (CS 25.121(b)) | ✅ | `SecondSegmentGradient` | 8 000 ft ISA+15 76,7 t (limite de subida do AC), V2 de subida melhorada: 2,51 % (2,0–3,0 %); SL MTOW ≥ 2,4 % |
+| Calculadora de decolagem (sem voo) × gráficos do AC | ✅ | `A320PerformanceTests.CalculatorMatchesTheAirbusCharts` | ±13 %, V1/VR/V2 e CONF escolhidos |
+| FLEX em pista longa | ✅ | `FlexTemperatureOnALongRunway` | temperatura assumida acima do *corner*, redução ≤ 25 % (AC 25-13), nenhuma no molhado |
+| Coeficientes do `performance.json` × *harness* | ✅ | `PackageCoefficientsReproduceTheHarness` | 30 pontos (3 CONF × 10 condições) ±5 % / ±0,7 pp |
+| THS de decolagem × CG | ✅ | `TakeoffTrimMatchesTheTrimSolver` | ±0,3° do *trim solver* em 20/28/35 % MAC |
+| Distância de pouso demonstrada (AC §3-4-1 × 0,6) | ✅ | `A320LandingTests.DemonstratedLandingDistanceMatchesTheAirbusChart` | 55 / 60 / 64,5 t SL, 60 t 4 000 ft: +8,6 / +5,1 / +0,4 / +2,5 % (±10 %); desaceleração 0,52 g |
+| Autobrake MED | ✅ | `AutobrakeMediumHoldsItsDeceleration` | 3,1 m/s² (3,0, FCOM DSC-32-30) |
+| Período curto | ✅ | `A320HandlingQualityTests.ShortPeriod` | ζ 0,53, ωn 1,58 rad/s (MIL-F-8785C: ζ 0,35–1,3) |
+| Fugoide | ✅ | `Phugoid` | 69 s, ζ 0,030 (Lanchester ±; ζ 0,005–0,08) |
+| Dutch roll sem/com yaw damper | ✅ | `DutchRoll` | ζ 0,20 / 0,48 (≥ 0,08 e ζωn ≥ 0,15 / ≥ 0,19) |
+| Modo de rolamento, desempenho | ✅ | `RollModeTimeConstant`, `RollPerformance` | τR 0,50 s (≤ 1,4); 30° em 1,59 s, 32,6°/s (≤ 2,0 s, classe III); CONF FULL 140 kt 2,19 s (≤ 2,5 s) |
+| Espiral | ✅ | `SpiralStability` | estável (dobrar ≥ 20 s) |
+| Asa flexível: f1, torção | ✅ | `A320WingFlexTests.FirstBendingFrequencyInRangeAndTorsionAboveIt` | f1 2,05 Hz cheia / 3,08 vazia (2,0–2,8 Hz, S1 §2); torção 2,9 × f1 |
+| Asa flexível: cruzeiro, solo, carga limite e última | ✅ | `CruiseOneGDeflectionAndStripCoupling`, `GroundDroopAndOneGDeflection`, `LimitLoadIsCarriedUltimateBreaks` | ponta 0,53 m em cruzeiro (0,5–0,9), 0,49 m 1 g MTOW, −0,13 m no solo; momento das faixas ±3 % |
+| Motor mais pesado (LEAP-1A) e chicote no toque | 🟡 | `HeavierEngineLowersTheFirstBendingMode`, `FirmTouchdownWhipsTheWingTipsDownThenDecays` | −0,1 % em f1 (a expectativa de 2–5 % da S1 superestimava: o motor está a 5,6 m da raiz, perto do nó); chicote 13–19 cm |
+| Sanidade × JSBSim FG | 🟡 | `a320_sanity.py` | cruzeiro FL350 M0,78 64 t: α 2,90°, N1 83,2 %, 41,3 kN (nosso: α 1,9°, N1 88,8 %); FULL 135 KCAS 60 t: θ 4,3° (nosso 3,2°) |
+
+**Lacunas abertas desta frente**, com critério de aceite:
+
+| Item | Estado | Critério / frente |
+|---|---|---|
+| Arrasto de perfil dos flaps por CONF não calibrado: decolagens pesadas ao nível do mar 12 % curtas (78 t ISA, 74 t ISA+15), CONF 3 ainda faz 2,4 % em MTOW | 🔴 | ΔCD0 por CONF contra o gradiente de 2º segmento publicado (AFM/FCOM PER-TOF) e a distância dos gráficos do AC a ±5 % |
+| Efeito da densidade no dia quente fraco (× 1,043 × 1,089 do AC) | 🔴 | rever a dependência de σ da corrida (velocidades verdadeiras, tração com o Mach) até ±2 % do fator do AC |
+| Distância aérea do pouso ≈ 310 m em todos os pesos (o AC encurta com VREF): 55 t +8,6 % | 🟡 | técnica de *flare* por VREF/peso (A5: *flare law* do FBW) até ±5 % em todos os pesos |
+| Leme calibrado com eficácia 2,1 sobre o Δα₀ de placa fina | 🟡 | modelo de leme com folga de dobradiça e efeito de placa de extremidade; VMCG voado no solo (CS 25.149(e)) |
+| N1 de CLB alto em altitude e N1 de cruzeiro 88,8 % contra ≈ 83–85 % (JSBSim FG 83,2 %) | 🟡 | tabela de N1 corrigido por Mach/altitude da CFM (deck CFM56-5B) para a FADEC; manter SR ±5 % |
+| Inércias e OEW estimados ([est]) | 🟡 | dados de peso e balanceamento da Airbus quando disponíveis |
+| Hidráulica, trem e SFCC do grafo importado não comandam a física (os scripts do pacote o fazem) | 🔴 | A3: reescrever a hidráulica e exportar trem/SFCC/freios do grafo |
+| Leis de voo: direct law temporária (`fctl.cmd.*`) | 🔴 | A3: normal law C*, proteções, alternate/direct, ELAC/SEC/FAC |
+| Autothrust, FMGC (sem A/THR: manetes manuais nos detentes) | 🔴 | A5: A/THR por `ThrottleForN1`/`leverDetents`, FMGC, VLS/F/S nas telas |
+| Sistema de combustível (transferência das células externas, centro primeiro) simplificado | 🟡 | A3: `systems/a320-fuel.json` comandando as bombas |

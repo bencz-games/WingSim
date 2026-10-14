@@ -11,7 +11,12 @@
 - Modelo e cabine do A320 (pesquisa 14 E1, fase 1): conversor reproduzível do FlightGear (`tools/blender/fgconvert`) →
   glTF em partes (célula com asa flexível, motores CFM56/V2500/LEAP-1A/PW1100G, cabine de comando), `animations.json`
   nas variáveis do barramento, `cockpit.json` (598 controles com volumes de seleção, 314 anunciadores por light ID);
-  runtime com partes, variantes, lotes por material, compressão BC e lâmpadas da cabine. Modelo de voo ainda esqueleto (A3).
+  runtime com partes, variantes, lotes por material, compressão BC e lâmpadas da cabine.
+- Modelo de voo do A320-214 (pesquisa 14 FDM-A320 e S1): aerodinâmica por faixas calibrada por VS1g de cada CONF,
+  CFM56-5B4/3 (TCDS E.003, ICAO EEDB, detentes CL/FLX/MCT/TOGA), trem calibrado nas folgas e cargas do AC da Airbus,
+  asa flexível com 1ª flexão de 2,05 Hz, `performance.json` com FLEX e V1/VR/V2; validado contra o AC (decolagem,
+  pouso), garantias de *specific range*, MIL-F-8785C e CS-25 (matriz no backlog 08 §12). Comandos de voo em lei
+  direta temporária até a A3 (FBW) e sem autothrust até a A5.
 - Menus: configuração do voo (aeronave e carga, aeroporto e partida, data/hora/estação, clima completo em
   `WeatherScenario`), carregamento sem travar, menu de pausa, configurações persistentes (gráficos, controles
   com editor de bindings e eixos, unidades, interface); UI própria em SDF, sem alocação por quadro.

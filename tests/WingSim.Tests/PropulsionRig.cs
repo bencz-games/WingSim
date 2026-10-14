@@ -19,6 +19,7 @@ public sealed class PropulsionRig
 {
     public const double Dt = 1.0 / 240.0;
     private readonly FlightDynamicsModel _model;
+    private readonly List<string> _standIns = [];
     private double _time;
 
     /// <param name="package">Aircraft package folder name under data/aircraft.</param>
@@ -44,7 +45,15 @@ public sealed class PropulsionRig
                 continue;
             int index = c.TryGetProperty("index", out var i) ? i.GetInt32() : 1;
             if (engines is null || engines.Contains(index))
+            {
                 components.Add(c.Clone());
+                // Inputs other aircraft systems produce (flaps, slats, gear, anti-ice…): stand-ins at 0 on the rig.
+                foreach (var p in c.EnumerateObject())
+                {
+                    if (p.Name.EndsWith("Var", StringComparison.Ordinal) && p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > 0 } v)
+                        _standIns.Add(v);
+                }
+            }
         }
         using (var wow = JsonDocument.Parse("{ \"type\": \"test.ground\", \"name\": \"wow\" }"))
             components.Add(wow.RootElement.Clone());
@@ -58,7 +67,7 @@ public sealed class PropulsionRig
             Components = components,
         };
         var registry = ComponentRegistry.CreateDefault();
-        registry.Register("test.ground", _ => new GroundSwitch(onGround));
+        registry.Register("test.ground", _ => new GroundSwitch(onGround, _standIns));
         World = new FlatAirportWorld(SimHarness.Airport, 0);
         _model = new FlightDynamicsModel(document, registry) { Ground = World };
         Bus = new VariableBus();
@@ -116,12 +125,15 @@ public sealed class PropulsionRig
     }
 
     /// <summary>A stand-in for the landing gear's weight-on-wheels output.</summary>
-    private sealed class GroundSwitch(bool onGround) : FlightComponent("ground")
+    private sealed class GroundSwitch(bool onGround, List<string> standIns) : FlightComponent("ground")
     {
         public override void Bind(VariableBus bus)
         {
             bus.Register("gear.main.L.wow", "bool", onGround ? 1 : 0, "ground");
             bus.Register("gear.main.R.wow", "bool", onGround ? 1 : 0, "ground");
+            // Registered after the engines: a name an engine registered keeps its value; only the missing ones appear.
+            foreach (string name in standIns)
+                bus.Register(name);
         }
 
         public override void AddLoads(in LoadContext ctx, ref Wrench loads, bool isFirstStage)

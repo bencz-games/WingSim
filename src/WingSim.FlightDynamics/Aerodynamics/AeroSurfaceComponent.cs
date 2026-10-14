@@ -153,7 +153,9 @@ public sealed class DeviceDefinition
     /// Trailing-edge flaps: share of the flap's lift increment (at constant α) that also raises the section's maximum
     /// lift, ΔCLmax/ΔCL. 0.6 (the default) moves the stall to a lower α, as on a wing without leading-edge devices
     /// (DATCOM 6.1.4.3, slotted flaps 0.5–0.7). Behind slats the stall angle barely moves with the flaps (A320: α max
-    /// 15.0° with slats alone, 14.5° at flaps 15, FBW α-max tables), i.e. ≈ 0.9–1.0.
+    /// 15.0° with slats alone, 14.5° at flaps 15, FBW α-max tables), i.e. ≈ 0.9–1.0 for the physical deflection. With an
+    /// equivalent-deflection <see cref="DeflectionSchedule"/> the two are calibrated together against VS1g and the approach
+    /// attitude (A320: 0.45 on deflections of 3.5–12°).
     /// </summary>
     public double ClMaxRatio { get; set; } = 0.6;
 }

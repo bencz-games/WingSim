@@ -94,8 +94,8 @@
         { "kind": "slat", "from": 6.07, "to": 16.26, "var": "surfaces.slat.{side}.deg", "clMax": 0.93, "deflectionSchedule": [[0, 0], [18, 0.70], [22, 0.82], [27, 1.0]] },
         // Single-slotted Fowler flaps [model spans: inboard y 1.96–6.39, outboard 6.39–13.18], angles 0/10/15/20/35°
         // (CONF 1+F/2/3/FULL; CFM airplanes have FULL = 35°, FCOM DSC-27-50). Chord 28 % and Fowler growth [est];
-        // deflectionSchedule = the equivalent single-element deflection per flap angle [cal: VS1g of CONF 1+F, 2, 3
-        // and FULL, see A320FlightTests.StallSpeedsPerConf].
+        // deflectionSchedule = the equivalent single-element deflection per flap angle and clMaxRatio 0.45 [cal together:
+        // VS1g of CONF 1+F, 2, 3 and FULL (A320FlightTests.StallSpeedsPerConf) and the CONF FULL approach attitude].
         { "kind": "flap", "from": 1.96, "to": 6.39, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.28, "fowlerExtension": 0.22,
           "fowlerSchedule": [[0, 0.0], [10, 0.60], [15, 0.75], [20, 0.85], [35, 1.0], [40, 1.0]],
           "deflectionSchedule": [[0, 0], [10, 3.5], [15, 6.5], [20, 8.5], [35, 12], [40, 14]], "clMaxRatio": 0.45 },
@@ -146,8 +146,10 @@
     // ---- Fin and rudder ----------------------------------------------------------------------------------------------
     // [model] root chord 5.51 m at the fuselage (z = −2.2), tip 2.21 m at the top (z = −8.03); 22.5 m² (21.5 m²
     // published). Rudder ±25° at low speed, travel limited with speed by the FAC (scripts/FlightControls.cs), chord 32 %
-    // [model]. Effective aspect ratio: geometric 1.51 × ≈ 1.7 end-plate factor (fuselage, low stabilizer) [est, DATCOM
-    // 5.3.1.1 as for the 737].
+    // [model; 35 % with the hinge-line gap]. Effective aspect ratio: geometric 1.51 × ≈ 1.7 end-plate factor (fuselage,
+    // low stabilizer) [est, DATCOM 5.3.1.1 as for the 737]. Rudder effectiveness 2.1 (× the thin-airfoil Δα₀ of a plain
+    // flap) [cal: VMCA, CONF 1+F light and aft, 105–111 KCAS (FCOM-derived ≈ 106–111 kt), A320EngineOutTests]; the
+    // strip model's plain-flap Δα₀ under-predicts the A320's large, unbalanced rudder (a gap in backlog 08 §12).
     {
       "type": "aero.surface",
       "name": "fin",
@@ -164,7 +166,7 @@
         { "le": [-34.84, 0, -8.03], "chord": 2.21 }
       ],
       "devices": [
-        { "kind": "plain", "from": 2.3, "to": 7.9, "var": "surfaces.rudder.deg", "chordFraction": 0.32 }
+        { "kind": "plain", "from": 2.3, "to": 7.9, "var": "surfaces.rudder.deg", "chordFraction": 0.35, "effectiveness": 2.1 }
       ]
     },
 
@@ -190,7 +192,10 @@
     // Ratings (TurbofanRatingDefinition): the take-off corrected N1 is the rated thrust (100); maximum continuous 96.6 %
     // (= 108.4/120.1 of the take-off thrust through the thrust law); maximum climb 93.5 % [est: ≈ 0.82 of the take-off
     // thrust at SL static, CFM56-5B4 climb/take-off ratio]. The levers are the A320's (FCOM DSC-70): CL = 0.5, FLX/MCT =
-    // 0.778, TOGA = 1 (package.json cockpit.thrustLevers); FLX from fmc.takeoff.assumed_temp_c.
+    // 0.778, TOGA = 1 (package.json cockpit.thrustLevers); FLX from fmc.takeoff.assumed_temp_c. Corrected N1 rise with
+    // pressure altitude 0.6 %/1000 ft and fan limit 107 % [cal: the take-off weight the AC charts give at 4 000 and
+    // 8 000 ft (A320TakeoffFieldLengthTests) and the climb to FL370 at 66 t (A320ClimbCruiseDescentTests); the CFM56-5B
+    // lapses less with altitude than the 0.25 %/1000 ft default].
     // Spool, start and idle schedule [est]: as the CFM56-7B-like 737 values, with the A320 auto-start sequence (fuel at
     // 22 % N2, starter cut-out at 50 % N2, FCOM DSC-70-80) and ground idle N1 19.5 % (CFM56-5B, ECAM ground idle ≈ 19–20 %);
     // N2 working line through ground idle (19.5, 59.4) [FlightGear deck, sanity] and take-off (≈ 100, 97.8) [est].
@@ -211,7 +216,7 @@
       "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1",
       "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.master",
       "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
-                  "continuousCorrectedN1": 96.6, "climbCorrectedN1": 93.5, "correctedN1PerKft": 0.25, "maxCorrectedN1": 103 },
+                  "continuousCorrectedN1": 96.6, "climbCorrectedN1": 93.5, "correctedN1PerKft": 0.6, "maxCorrectedN1": 107 },
       "leverDetents": { "climb": 0.5, "flexContinuous": 0.778 },
       "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c",
       "groundVar": "gear.main.L.wow", "flapVar": "surfaces.slat.L.deg", "gearVar": "gear.main.L.position" },
@@ -232,7 +237,7 @@
       "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2",
       "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.master",
       "rating": { "flatRatedIsaDeviation": 15, "hotDayThrustLapse": 0.01, "takeoffCorrectedN1": 100,
-                  "continuousCorrectedN1": 96.6, "climbCorrectedN1": 93.5, "correctedN1PerKft": 0.25, "maxCorrectedN1": 103 },
+                  "continuousCorrectedN1": 96.6, "climbCorrectedN1": 93.5, "correctedN1PerKft": 0.6, "maxCorrectedN1": 107 },
       "leverDetents": { "climb": 0.5, "flexContinuous": 0.778 },
       "assumedTemperatureVar": "fmc.takeoff.assumed_temp_c",
       "groundVar": "gear.main.R.wow", "flapVar": "surfaces.slat.R.deg", "gearVar": "gear.main.R.position" },
@@ -249,7 +254,9 @@
     // 0.526 m at 73.9 t aft CG; the main air spring is fitted to them (tyres 1.7 MN/m [est: ≈ 32 % deflection at the
     // 46 × 17 R20's rated load]). The tail strike attitudes this geometry gives — 13.66° on extended main struts and
     // 11.5° compressed — are the FCOM's 13.5° and 11.7° (A320GroundTests.TailStrikeAttitudes). The nose gear is drawn
-    // extended (the AC's static pitch at the three loads fits it within 0.2°); its spring is fitted to the AC pitch.
+    // extended (the AC's static pitch at the three loads fits it within 0.2°); its spring and tyre (1.2 MN/m) are fitted
+    // to the AC pitch and nose clearance. Brakes 60 kN·m per wheel [cal: maximum manual braking against the AC §3-4-1
+    // demonstrated landing distances (A320LandingTests); carbon brakes, anti-skid at 10 % slip].
     // Damping, metering pin and limit loads [est] as the 737's (Currey); main gear limit load = the 25.473 10 ft/s
     // landing at MLW. Steering: handwheel ±75°, pedals ±6° [FCOM DSC-32-20].
     { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-5.148, 0, 4.156],
@@ -258,7 +265,7 @@
       "meteringPin": [[0, 1], [0.5, 1], [0.8, 2.5], [1.0, 5]],
       "modelCompression": 0, "unsprungMass": 90,
       "wheels": [ { "y": -0.25 }, { "y": 0.25 } ],
-      "tyre": { "radius": 0.381, "rollingRadius": 0.37, "verticalStiffness": 1.0e6, "rimDeflection": 0.10,
+      "tyre": { "radius": 0.381, "rollingRadius": 0.37, "verticalStiffness": 1.2e6, "rimDeflection": 0.10,
                 "pressurePsi": 180, "inertia": 4, "relaxationLongitudinal": 0.25, "relaxationLateral": 0.4,
                 "bearingTorque": 20 },
       "tillerVar": "controls.tiller", "pedalVar": "controls.pedals.pos", "tillerAngle": 75, "pedalAngle": 6, "steeringRate": 20,
@@ -271,7 +278,7 @@
       "wheels": [ { "y": -0.4636 }, { "y": 0.4636 } ],
       "tyre": { "radius": 0.584, "rollingRadius": 0.56, "verticalStiffness": 1.7e6, "rimDeflection": 0.20,
                 "pressurePsi": 200, "inertia": 30 },
-      "brake": { "maxTorque": 45000 },
+      "brake": { "maxTorque": 60000 },
       "antiSkid": { "targetSlip": 0.10 },
       "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
       "positionVar": "gear.main.L.position",
@@ -283,7 +290,7 @@
       "wheels": [ { "y": -0.4636 }, { "y": 0.4636 } ],
       "tyre": { "radius": 0.584, "rollingRadius": 0.56, "verticalStiffness": 1.7e6, "rimDeflection": 0.20,
                 "pressurePsi": 200, "inertia": 30 },
-      "brake": { "maxTorque": 45000 },
+      "brake": { "maxTorque": 60000 },
       "antiSkid": { "targetSlip": 0.10 },
       "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
       "positionVar": "gear.main.R.position",
@@ -318,8 +325,8 @@
     // Drives the converted model's wing rig (10 bones per side; the beam's nine elements end at the last bone's head;
     // the tip bone with the fence is rigid). Elastic axis = the rig's straight axis at 40 % chord [est, S1 §3]. Chords at
     // the nodes from the planform above. EI, GJ and mass per length [cal]: the 737 shapes (EI ∝ c³, GJ and mass ∝ c²,
-    // S1 §3) scaled so the first symmetric bending mode is in 2.0–2.8 Hz at MTOW with the wings full and the 1 g cruise
-    // tip deflection 0.5–0.9 m over the jig shape (S1 §2; A320WingFlexTests). Structural wing mass 2 × 3.9 t [est,
+    // S1 §3; mass shifted inboard where the box is deepest) scaled so the first symmetric bending mode is in 2.0–2.8 Hz
+    // at MTOW with the wings full and the 1 g cruise tip deflection 0.5–0.9 m over the jig shape (S1 §2; A320WingFlexTests). Structural wing mass 2 × 3.9 t [est,
     // Torenbeek class II: 8–9 t with the centre box]. Engine: CFM56-5B dry 2 455 kg [TCDS E.003] + nacelle, reverser
     // and pylon ≈ 1.45 t [est] at the engine's CG ahead of and below the axis; pitch inertia m·(0.7 m)² [est, S1 §3].
     {
@@ -331,9 +338,9 @@
       "elasticAxisRoot": [-14.607, 2.0, 1.205],
       "elasticAxisTip": [-19.995, 14.825, -0.371],
       "chords": [6.06, 5.33, 4.59, 3.87, 3.57, 3.26, 2.96, 2.65, 2.34, 2.04],
-      "bendingStiffness": [3.62e8, 2.74e8, 1.96e8, 1.38e8, 9.57e7, 6.24e7, 3.78e7, 2.11e7, 1.11e7],
-      "torsionStiffness": [2.52e8, 1.76e8, 1.27e8, 8.43e7, 5.41e7, 3.26e7, 1.89e7, 9.73e6, 4.36e6],
-      "massPerLength":    [410, 359, 311, 265, 223, 182, 146, 111, 81],
+      "bendingStiffness": [2.24e+08, 1.7e+08, 1.22e+08, 8.56e+07, 5.93e+07, 3.87e+07, 2.34e+07, 1.31e+07, 6.88e+06],
+      "torsionStiffness": [1.89e+08, 1.32e+08, 9.52e+07, 6.32e+07, 4.06e+07, 2.44e+07, 1.42e+07, 7.3e+06, 3.27e+06],
+      "massPerLength":    [480, 399, 326, 262, 207, 158, 118, 83, 55],
       "torsionGyrationRatio": 0.25,
       "aerodynamicCentreOffset": 0.15,
       "pitchingMoment": -0.08,

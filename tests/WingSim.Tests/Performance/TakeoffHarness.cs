@@ -76,6 +76,83 @@ public readonly record struct TakeoffSpeeds(double Vsr, double Vr, double V2)
     }
 }
 
+/// <summary>
+/// What the take-off harness needs to know about an aircraft: its package, where its main wheels are (the 35 ft screen),
+/// the AFM-style speeds and VMCG, how the load sheet, flaps and trim are set, how an engine fails and how the ground
+/// spoilers are deployed on a rejected take-off, the rotation technique. <see cref="B737"/> is the default.
+/// </summary>
+public sealed class TakeoffProfile
+{
+    public required string PackageId { get; init; }
+
+    /// <summary>Centre of the main-gear axle line at the tyre bottom (fully extended struts), body axes, m.</summary>
+    public required Vec3d MainGearCentre { get; init; }
+
+    /// <summary>V-speeds (KCAS) for a mass and a flap setting.</summary>
+    public required Func<double, int, TakeoffSpeeds> Speeds { get; init; }
+
+    /// <summary>VMCG, KCAS: the lowest V1.</summary>
+    public required double Vmcg { get; init; }
+
+    /// <summary>Load sheet (payload and fuel to the conditions' gross mass) on the parked aircraft's bus, before the placement.</summary>
+    public required Action<SimHarness, TakeoffConditions> Load { get; init; }
+
+    /// <summary>Flap lever and take-off trim for the conditions (the systems then run until the flaps have travelled).</summary>
+    public required Action<SimHarness, TakeoffConditions> Configure { get; init; }
+
+    /// <summary>Sudden failure of engine 1 (the left one).</summary>
+    public required Action<SimHarness> FailEngine1 { get; init; }
+
+    /// <summary>The crew's rejected take-off action on the spoilers (the 737's lever to UP; automatic on the A320).</summary>
+    public required Action<SimHarness> RejectSpoilers { get; init; }
+
+    /// <summary>Gear retraction after the screen.</summary>
+    public Action<SimHarness> GearUp { get; init; } = sim => sim["controls.gear.lever"] = 0;
+
+    /// <summary>Overall gear position (0 up).</summary>
+    public string GearPositionVar { get; init; } = "gear.position";
+
+    /// <summary>Pitch attitude targets of the rotation (deg) with all engines and one engine out, and the rotation rate (deg/s).</summary>
+    public double RotationTargetAeo { get; init; } = 15.0;
+
+    public double RotationTargetOei { get; init; } = 12.5;
+
+    public double RotationRate { get; init; } = 2.5;
+
+    /// <summary>Gross mass above which the aircraft is parked lighter and fuelled up gradually (the step load at placement), kg.</summary>
+    public double ParkMass { get; init; } = 72000;
+
+    /// <summary>Simultaneous take-offs a field-length computation flies (−1: unbounded).</summary>
+    public int MaxParallelism { get; init; } = -1;
+
+    private static readonly int[] B737FlapDetents = [0, 1, 2, 5, 10, 15, 25, 30, 40];
+
+    /// <summary>The 737 MAX 8 (the harness's original aircraft).</summary>
+    public static readonly TakeoffProfile B737 = new()
+    {
+        PackageId = SimHarness.DefaultPackage,
+        MainGearCentre = new Vec3d(-19.745, 0, 3.98),
+        Speeds = TakeoffSpeeds.For,
+        Vmcg = TakeoffSpeeds.Vmcg,
+        Load = (sim, c) =>
+        {
+            // Load sheet: fuel for the trip, the rest payload (cabin/cargo 85/15), gross mass exact.
+            double fuel = Math.Clamp(c.MassKg - 45000 - 6000, 6000, 15000);
+            double payload = Math.Max(0, c.MassKg - 45000 - fuel);
+            sim["payload.cabin.kg"] = 0.85 * payload;
+            sim["payload.cargo.kg"] = 0.15 * payload;
+        },
+        Configure = (sim, c) =>
+        {
+            sim["controls.flaps.lever"] = Array.IndexOf(B737FlapDetents, c.FlapsDeg);
+            sim["controls.stab_trim"] = 5.0;
+        },
+        FailEngine1 = sim => sim["controls.engine.1.fuel_control"] = 0,
+        RejectSpoilers = sim => sim["controls.speedbrake.lever"] = 1.2,
+    };
+
+}
+
 /// <summary>Result of one simulated take-off segment.</summary>
 public sealed class TakeoffRunResult
 {
@@ -142,11 +219,11 @@ public static class TakeoffHarness
 {
     private const double Dt = SimHarness.Dt;
     private const double ScreenHeight = 35 * Units.FeetToMeters;
-    private static readonly Vec3d MainGearCentre = new(-19.745, 0, 3.98);
 
     /// <summary>Builds a harness at the field with the given weather and loading, parked with flaps set.</summary>
-    public static SimHarness Prepare(TakeoffConditions c, Action<SimHarness>? setup = null)
+    public static SimHarness Prepare(TakeoffConditions c, Action<SimHarness>? setup = null, TakeoffProfile? profile = null)
     {
+        profile ??= TakeoffProfile.B737;
         var atmosphere = new AtmosphereModel();
         double oat = c.OatC + Units.CelsiusToKelvinOffset;
         double dew = double.IsNaN(c.DewPointC) ? double.NaN : c.DewPointC + Units.CelsiusToKelvinOffset;
@@ -161,16 +238,12 @@ public static class TakeoffHarness
             wind.BoundaryLayer = BoundaryLayer.Default with { Height = 0 };
             wind.SetLayers([new WindLayer(0, MathUtil.Wrap2Pi(from), speed)]);
         }
-        var sim = new SimHarness(c.FieldElevation, atmosphere, wind);
+        var sim = new SimHarness(SimHarness.Airport, Math.PI / 2, c.FieldElevation, atmosphere, wind, 6000, 240, profile.PackageId);
         setup?.Invoke(sim);
         if (c.Slope != 0)
             sim.World.SetGradient(Math.PI / 2, c.Slope);
 
-        // Load sheet: fuel for the trip, the rest payload (cabin/cargo 85/15), gross mass exact.
-        double fuel = Math.Clamp(c.MassKg - 45000 - 6000, 6000, 15000);
-        double payload = Math.Max(0, c.MassKg - 45000 - fuel);
-        sim["payload.cabin.kg"] = 0.85 * payload;
-        sim["payload.cargo.kg"] = 0.15 * payload;
+        profile.Load(sim, c);
         var mass = sim.Aircraft.FlightModel.Mass;
         mass.SyncFromBus();
 
@@ -178,7 +251,7 @@ public static class TakeoffHarness
         sim["runway.contaminant_depth_mm"] = c.ContaminantDepthMm;
         // PlaceOnGround drops the aircraft onto extended struts: above ~75 t the step load overshoots the main-gear
         // ultimate load and collapses a leg. Park lighter and fuel up gradually, as a real load-up happens.
-        const double ParkMass = 72000;
+        double ParkMass = profile.ParkMass;
         mass.SetGrossMass(Math.Min(c.MassKg, ParkMass));
         sim.Aircraft.PlaceOnGround(SimHarness.Airport with { Height = c.FieldElevation }, Math.PI / 2);
         if (c.MassKg > ParkMass)
@@ -190,8 +263,7 @@ public static class TakeoffHarness
                 sim.Run(0.1);
             }
         }
-        sim["controls.flaps.lever"] = Array.IndexOf(FlapDetents, c.FlapsDeg);
-        sim["controls.stab_trim"] = 5.0;
+        profile.Configure(sim, c);
         sim["controls.parking_brake"] = 1;
         // Flap travel (≤ 22 s to F25) through the package systems alone, then a short settle of the whole aircraft.
         for (int i = 0; i < 25 * 240; i++)
@@ -199,8 +271,6 @@ public static class TakeoffHarness
         sim.Run(1);
         return sim;
     }
-
-    private static readonly int[] FlapDetents = [0, 1, 2, 5, 10, 15, 25, 30, 40];
 
     /// <summary>Kind of take-off run.</summary>
     public enum RunKind
@@ -216,10 +286,12 @@ public static class TakeoffHarness
     /// second-segment gradient.
     /// </summary>
     public static TakeoffRunResult Run(TakeoffConditions c, RunKind kind, double vEfKcas = double.NaN, bool secondSegment = false,
-        TakeoffSpeeds? speedsOverride = null, Action<SimHarness, double>? trace = null, Action<SimHarness>? setup = null)
+        TakeoffSpeeds? speedsOverride = null, Action<SimHarness, double>? trace = null, Action<SimHarness>? setup = null,
+        TakeoffProfile? profile = null)
     {
-        using var sim = Prepare(c, setup);
-        var speeds = speedsOverride ?? TakeoffSpeeds.For(c.MassKg, c.FlapsDeg);
+        profile ??= TakeoffProfile.B737;
+        using var sim = Prepare(c, setup, profile);
+        var speeds = speedsOverride ?? profile.Speeds(c.MassKg, c.FlapsDeg);
         var r = new TakeoffRunResult();
         var engines = sim.Aircraft.FlightModel.Components.OfType<TurbofanComponent>().ToArray();
 
@@ -251,7 +323,7 @@ public static class TakeoffHarness
             {
                 failed = true;
                 failTime = t;
-                sim["controls.engine.1.fuel_control"] = 0; // sudden failure of the left engine
+                profile.FailEngine1(sim); // sudden failure of the left engine
             }
             if (failed && double.IsNaN(v1Time) && t >= failTime + 1.0)
             {
@@ -263,7 +335,7 @@ public static class TakeoffHarness
                     rejected = true;
                     sim["controls.throttle.1"] = sim["controls.throttle.2"] = 0;
                     sim["controls.brakes.left"] = sim["controls.brakes.right"] = 1;
-                    sim["controls.speedbrake.lever"] = 1.2;
+                    profile.RejectSpoilers(sim);
                     r.Distance = 2.0 * sim["motion.groundspeed_kt"] * Units.KnotsToMps; // 25.109(a): 2 s at V1
                 }
             }
@@ -312,12 +384,12 @@ public static class TakeoffHarness
             }
             if (!double.IsNaN(vrTime))
             {
-                double target = failed ? 12.5 : 15.0;
+                double target = failed ? profile.RotationTargetOei : profile.RotationTargetAeo;
                 // Rotation, then the attitude is held until the 35 ft screen (FCTM: one engine out ≈ 12.5°); only
                 // then does the pitch fly the climb speed.
                 if (double.IsNaN(liftoffTime) || t < liftoffTime + 3 || double.IsNaN(r.Distance))
                 {
-                    sim.Rotate(Math.Min(target, 2.5 * (t - vrTime)));
+                    sim.Rotate(Math.Min(target, profile.RotationRate * (t - vrTime)));
                 }
                 else
                 {
@@ -363,7 +435,7 @@ public static class TakeoffHarness
                 r.LiftoffKcas = ias;
                 r.LiftoffKtas = sim["airdata.tas_mps"] * Units.MpsToKnots;
             }
-            if (!rejected && double.IsNaN(r.Distance) && !double.IsNaN(liftoffTime) && MainGearHeight(sim) >= ScreenHeight)
+            if (!rejected && double.IsNaN(r.Distance) && !double.IsNaN(liftoffTime) && MainGearHeight(sim, profile) >= ScreenHeight)
             {
                 r.Distance = dist;
                 r.ScreenKcas = ias;
@@ -376,9 +448,9 @@ public static class TakeoffHarness
                 if (!gearUp)
                 {
                     gearUp = true;
-                    sim["controls.gear.lever"] = 0;
+                    profile.GearUp(sim);
                 }
-                if (double.IsNaN(gearUpTime) && sim["gear.position"] < 0.01)
+                if (double.IsNaN(gearUpTime) && sim[profile.GearPositionVar] < 0.01)
                     gearUpTime = t;
                 if (!double.IsNaN(gearUpTime) && double.IsNaN(segStartH) && t >= gearUpTime + 8)
                 {
@@ -388,14 +460,14 @@ public static class TakeoffHarness
                     segStartS = dist;
                 }
                 // Gradient over 30 s (about a phugoid period), from 8 s after the gear is up (or until a climb-limited aircraft sinks back to 5 m), energy corrected.
-                if (!double.IsNaN(segStartH) && (t >= gearUpTime + 38 || MainGearHeight(sim) < 5))
+                if (!double.IsNaN(segStartH) && (t >= gearUpTime + 38 || MainGearHeight(sim, profile) < 5))
                 {
                     double tas = sim["airdata.tas_mps"];
                     double energy = sim["airdata.altitude_msl_m"] - segStartH + tas * tas / (2 * Units.StandardGravity) - segStartE;
                     r.SecondSegmentGradient = energy / Math.Max(1, dist - segStartS);
                     return r;
                 }
-                if (double.IsNaN(segStartH) && MainGearHeight(sim) < 2)
+                if (double.IsNaN(segStartH) && MainGearHeight(sim, profile) < 2)
                 {
                     r.SecondSegmentGradient = -0.01; // sank back to the runway before the gear was up
                     return r;
@@ -408,7 +480,7 @@ public static class TakeoffHarness
             t += Dt;
         }
         throw new InvalidOperationException(FormattableString.Invariant(
-            $"take-off did not complete: {c} {kind} V_EF {vEfKcas:0}: IAS {sim["airdata.ias_kt"]:0} kt, gear height {MainGearHeight(sim):0.0} m, ") +
+            $"take-off did not complete: {c} {kind} V_EF {vEfKcas:0}: IAS {sim["airdata.ias_kt"]:0} kt, gear height {MainGearHeight(sim, profile):0.0} m, ") +
             FormattableString.Invariant($"pitch {sim["attitude.pitch_deg"]:0.0}°, liftoff t {liftoffTime:0.0} s, VR t {vrTime:0.0} s, VS {sim["airdata.vs_fpm"]:0} fpm, along {AlongTrack(sim) - start:0} m"));
     }
 
@@ -430,10 +502,10 @@ public static class TakeoffHarness
         sim.World.TryLocate(sim.Aircraft.State.PositionEcef, out var loc) ? loc.AlongTrack : double.NaN;
 
     /// <summary>Height of the main-gear wheels (centre of the axle line, tyre bottom) above the runway, m.</summary>
-    private static double MainGearHeight(SimHarness sim)
+    private static double MainGearHeight(SimHarness sim, TakeoffProfile profile)
     {
         var s = sim.Aircraft.State;
-        var offset = MainGearCentre - sim.Aircraft.FlightModel.Mass.Cg;
+        var offset = profile.MainGearCentre - sim.Aircraft.FlightModel.Mass.Cg;
         var point = s.PositionEcef + s.BodyToEcef.Rotate(offset);
         return sim.World.Query(point).HeightAboveGround;
     }
@@ -442,23 +514,26 @@ public static class TakeoffHarness
     /// The FAR take-off field length: AEO distance, then the balanced V1 by a secant search on V_EF of
     /// (continued − rejected) distance, with V1 limited to [VMCG, VR].
     /// </summary>
-    public static FieldLength FieldLength(TakeoffConditions c)
+    public static FieldLength FieldLength(TakeoffConditions c, TakeoffProfile? profile = null)
     {
-        var speeds = TakeoffSpeeds.For(c.MassKg, c.FlapsDeg);
+        profile ??= TakeoffProfile.B737;
+        var p = profile;
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = p.MaxParallelism };
+        var speeds = p.Speeds(c.MassKg, c.FlapsDeg);
         TakeoffRunResult aeo = null!, goLow = null!, goHigh = null!, stopLow = null!, stopHigh = null!;
         double vLow = 0, vHigh = 0;
         for (int pass = 0; pass < 3; pass++)
         {
             var s = speeds;
-            vLow = Math.Max(TakeoffSpeeds.Vmcg - 3, s.Vr - 22);
+            vLow = Math.Max(p.Vmcg - 3, s.Vr - 22);
             vHigh = s.Vr - 6;
             double lo = vLow, hi = vHigh;
-            Parallel.Invoke(
-                () => aeo = Run(c, RunKind.AllEngines, speedsOverride: s),
-                () => goLow = Run(c, RunKind.Continued, lo, speedsOverride: s),
-                () => goHigh = Run(c, RunKind.Continued, hi, speedsOverride: s),
-                () => stopLow = Run(c, RunKind.Rejected, lo, speedsOverride: s),
-                () => stopHigh = Run(c, RunKind.Rejected, hi, speedsOverride: s));
+            Parallel.Invoke(parallel,
+                () => aeo = Run(c, RunKind.AllEngines, speedsOverride: s, profile: p),
+                () => goLow = Run(c, RunKind.Continued, lo, speedsOverride: s, profile: p),
+                () => goHigh = Run(c, RunKind.Continued, hi, speedsOverride: s, profile: p),
+                () => stopLow = Run(c, RunKind.Rejected, lo, speedsOverride: s, profile: p),
+                () => stopHigh = Run(c, RunKind.Rejected, hi, speedsOverride: s, profile: p));
             // 25.107(e): VR must give V2 by the screen with an engine out; raise it when the continued take-off
             // reaches 35 ft slower (hot and high, where the one-engine acceleration is low).
             double deficit = s.V2 - Math.Min(goLow.FailedToClimb ? double.PositiveInfinity : goLow.ScreenKcas,
@@ -477,12 +552,12 @@ public static class TakeoffHarness
         }
         double fLow = goLow.Distance - stopLow.Distance, fHigh = goHigh.Distance - stopHigh.Distance;
         double vEf = goLow.FailedToClimb || fLow == fHigh ? vHigh : vLow - fLow * (vHigh - vLow) / (fHigh - fLow);
-        vEf = Math.Clamp(vEf, TakeoffSpeeds.Vmcg - 3, speeds.Vr - 4);
+        vEf = Math.Clamp(vEf, p.Vmcg - 3, speeds.Vr - 4);
         TakeoffRunResult go = null!, stop = null!;
         var sp = speeds;
-        Parallel.Invoke(
-            () => go = Run(c, RunKind.Continued, vEf, secondSegment: true, speedsOverride: sp),
-            () => stop = Run(c, RunKind.Rejected, vEf, speedsOverride: sp));
+        Parallel.Invoke(parallel,
+            () => go = Run(c, RunKind.Continued, vEf, secondSegment: true, speedsOverride: sp, profile: p),
+            () => stop = Run(c, RunKind.Rejected, vEf, speedsOverride: sp, profile: p));
         return new FieldLength(c, speeds, stop.V1Kcas, aeo.Distance, go.Distance, stop.Distance, go.SecondSegmentGradient, aeo);
     }
 
@@ -491,10 +566,11 @@ public static class TakeoffHarness
     /// the airport-planning charts use the optimum flap setting; if every setting is climb limited, the one with
     /// the best gradient (flagged by <see cref="FieldLength.ClimbLimited"/>).
     /// </summary>
-    public static FieldLength OptimumFieldLength(TakeoffConditions c, IReadOnlyList<int> flaps)
+    public static FieldLength OptimumFieldLength(TakeoffConditions c, IReadOnlyList<int> flaps, TakeoffProfile? profile = null)
     {
         var results = new FieldLength[flaps.Count];
-        Parallel.For(0, flaps.Count, i => results[i] = FieldLength(c with { FlapsDeg = flaps[i] }));
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = (profile ?? TakeoffProfile.B737).MaxParallelism };
+        Parallel.For(0, flaps.Count, parallel, i => results[i] = FieldLength(c with { FlapsDeg = flaps[i] }, profile));
         FieldLength? best = null;
         foreach (var r in results)
         {
