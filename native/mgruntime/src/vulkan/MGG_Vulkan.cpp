@@ -2247,6 +2247,40 @@ mgbyte MGG_GraphicsDevice_ResizeSwapchain(
 	bool isSwapchainBound = device->targets.targets[0] != nullptr &&
 		device->targets.targets[0]->isSwapchain;
 
+	// WingSim fork: the window manager resizes the window in the middle of a frame (a window taller than the work area).
+	// The frame's command buffer was then begun again by MGVK_PrepareFrame while a render pass was open in it and the
+	// current target set had been destroyed with the swapchain: the next Clear found no render pass to begin
+	// (inRenderPass still set) and dereferenced a null target set (crash in vkCmdClearAttachments). The commands recorded
+	// so far are submitted first (waiting on the swapchain image they may draw to), and the next draw begins a new render
+	// pass for the targets still bound.
+	if (device->swapchain != VK_NULL_HANDLE && device->frameIndex < device->frames.size() && device->frames[device->frameIndex].is_recording)
+	{
+		auto& frame = device->frames[device->frameIndex];
+		MGVK_EndRenderPass(device, frame.commandBuffer);
+		VkResult res = vkEndCommandBuffer(frame.commandBuffer);
+		VK_CHECK_RESULT(res);
+
+		VkFence fence;
+		VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+		vkCreateFence(device->device, &fenceInfo, nullptr, &fence);
+		VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		VkSubmitInfo submitInfo = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+		submitInfo.waitSemaphoreCount = frame.image_index != (uint32_t)-1 ? 1 : 0;
+		submitInfo.pWaitSemaphores = &frame.imageAcquiredSemaphore;
+		submitInfo.pWaitDstStageMask = &waitStage;
+		submitInfo.commandBufferCount = 1;
+		submitInfo.pCommandBuffers = &frame.commandBuffer;
+		{
+			std::lock_guard lock(device->queueMutex);
+			vkQueueSubmit(device->queue, 1, &submitInfo, fence);
+		}
+		vkWaitForFences(device->device, 1, &fence, VK_TRUE, UINT64_MAX);
+		vkDestroyFence(device->device, fence, nullptr);
+		frame.is_recording = false;
+	}
+	device->renderTargetDirty = true;
+	device->pipelineStateDirty = true;
+
 	MGVK_RecreateSwapChain(device, nativeWindowHandle, width, height, vkColor, vkDepth, multiSampleCount, syncInterval);
 
 	MGVK_PrepareFrame(device);

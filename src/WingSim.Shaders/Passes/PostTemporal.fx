@@ -44,6 +44,7 @@ SamplerState HistorySampler : register(s3) = sampler_state { Texture = (History)
 
 static const float SkyDepth = 1.0e8;          // linear depth at or above this is sky (written as 1e9)
 static const float NoMotionThreshold = 3.0;   // HdrTargets.NoMotionThreshold
+static const float CloudMotionTag = 16.0;     // added to y by the clouds' motion (Clouds.fx PS_MotionVectors)
 static const float InverseDepthScale = 1000.0;
 static const float FarRestScale = 0.5;      // current-frame weight scale for far static pixels at rest (see the resolve)
 static const float2 Diagonals[4] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
@@ -183,6 +184,11 @@ ResolveOut PS_Resolve(FullscreenOut i)
     }
 
     float2 motion = Motion.SampleLevel(MotionSampler, closestUv, 0).rg;
+    // The clouds' own motion (camera and wind drift): exact like the static world's reprojection, so these pixels keep
+    // the wide box of still pixels (a strict box let the clouds' reconstruction noise through near the horizon), but
+    // they skip the depth test and are not moving objects for the history.
+    bool cloud = motion.y > CloudMotionTag * 0.5;
+    motion.y -= cloud ? CloudMotionTag : 0.0;
     float2 previousUv;
     bool checkDepth = false;
     float expectedInverse = 0.0;
@@ -228,7 +234,7 @@ ResolveOut PS_Resolve(FullscreenOut i)
     // box is widened (ClipParams.w) and not cut to the neighbourhood's min/max, fading with the screen speed:
     // 1 / (1 + (v / 1.5 px)²). A pixel reprojected with a moving object's motion keeps the strict ramp, gone at ¼ px,
     // or the aircraft's colour survives in the wide box and trails behind a rolling wing.
-    float still = checkDepth ? 1.0 / (1.0 + speed * speed * 0.444) : 1.0 - saturate(speed * 4.0);
+    float still = checkDepth || cloud ? 1.0 / (1.0 + speed * speed * 0.444) : 1.0 - saturate(speed * 4.0);
     float gamma = ClipParams.x * lerp(1.0, ClipParams.w, still);
     // Far static geometry at rest: a sub-pixel feature at the same depth as its surroundings is absent from the whole
     // neighbourhood in the frames that miss it, so the spread is ~0 and any box erases its accumulated coverage.
@@ -265,7 +271,7 @@ ResolveOut PS_Resolve(FullscreenOut i)
                   : disoccluded ? filtered : lerp(clipped, filtered, currentWeight);
 
     ResolveOut o;
-    bool moving = motion.x < NoMotionThreshold;
+    bool moving = motion.x < NoMotionThreshold && !cloud;
     float inverseDepth = InverseDepthScale / max(depth, 0.1);
     // In the compressed space the luminance is below 1 but a saturated channel is not: a sodium-lit night sky has a red
     // channel several times its luminance (pre-exposed R ≈ 5, Y ≈ 1.8 gives a compressed R of 1.8). The DesktopGL

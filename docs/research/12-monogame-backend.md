@@ -761,3 +761,62 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 
   A energia que falta (≈ 10 %) é a do bloom: as luzes depois do resolve ficam fora dele, como as da aeronave (elas
   trazem o próprio halo CIE 146). Camada de validação: zero erros (aproximação noturna com nuvens quebradas).
+
+### Vetores de movimento das nuvens (2026-10-13)
+
+- As nuvens escrevem o próprio movimento no alvo de movimento do TAA onde a profundidade delas fica na frente da cena:
+  o ponto na profundidade de TAA, recuado pela câmera e pela deriva integrada do vento (`Clouds.fx` `MotionVectors`,
+  antes da fusão de profundidade). Antes o resolve as reprojetava como mundo estático e as arrastava com o vento.
+- A reprojeção delas é exata, então o resolve mantém para elas a caixa larga dos pixels parados (y marcado com +16,
+  `CloudMotionTag`), sem o teste de profundidade e sem o histórico de objeto em movimento. Com a caixa estrita dos
+  objetos em movimento, o ruído da reconstrução das nuvens passava perto do horizonte (66 → 78 ppm).
+- Medido (vento forte, nuvens espalhadas, câmera parada): |TAA − SMAA| no céu 1,24 → 0,82 (menos arrasto), cintilação
+  66 → 42 ppm. Captura padrão: flicker 43 ppm (GL 47), fantasmas média 1,5 / máx. 6 (GL 1,8 / 9), broken-cruise
+  > 8 níveis 2,2 → 1,2 %; demais cenas iguais. Camada de validação: zero erros.
+
+### Runtime: redimensionamento no meio do quadro (mudança 12, 2026-10-13)
+
+- A janela maior que a área útil (1920×1048 numa tela de 1080 linhas, 6400×3600) é redimensionada pelo gerenciador
+  de janelas enquanto o quadro grava. A reconstrução do swapchain recomeçava o command buffer com um render pass ainda
+  marcado como aberto e sem conjunto de alvos, e o `Clear` seguinte caía (segfault; validação:
+  `VUID-vkCmdEndRenderPass-renderpass`). Era o "crash com `--size 6400x3600`" anotado no marco 4.
+- Agora os comandos gravados são submetidos antes (esperando a imagem do swapchain, se adquirida) e os alvos são
+  religados. Os dois tamanhos rodam sem queda e sem erro de validação. Nota: `upstream/12-resize-mid-frame.md`.
+
+### Auditoria do visual das nuvens: energia do espalhamento múltiplo (2026-10-13)
+
+- **Medida física em vez de "parece certo"** (`tools/parity/cloudstats.py`, visão de medição: πL/E por pixel). Um
+  deck uniforme de estratocúmulo (1500–2500 m, 8/8, τ ≈ 30, sol 60° acima) visto de cima e de baixo deve refletir
+  R ≈ (1 − g)τ/(2 + (1 − g)τ) ≈ 0,70 e transmitir ≈ 0,25–0,30 (dois fluxos, g = 0,85), com R + T ≈ 1 para um
+  espalhador conservativo (albedo de topo de Sc medido por satélite: 0,6–0,75).
+- **Achado:** com `ScatteringScale` = 2 o deck refletia 0,37 e transmitia 0,18: 45 % da energia sumia. É a queixa do
+  dono ("nuvens cinzas, chapadas, de algodão"): sem a luz do sol espalhada muitas vezes, o termo ambiente azul do céu
+  dominava a cor (b/r 1,42 nos cúmulos contra ≈ 1,0–1,15 de uma nuvem branca), e as faces ao sol ficavam só 1,5× mais
+  claras que o céu.
+- **Correção:** `ScatteringScale` = 4 (calibrado nesse deck): topo 0,68, base 0,28, soma 0,95; cúmulos espalhados ao
+  meio-dia vistos do chão: faces ao sol 2,2× o céu (era 1,55), contraste p95/p5 2,1 (era 1,7), cor b/r 1,31 (era 1,42).
+  É uma mudança de aparência deliberada contra a referência GL (broken-cruise 22,7 níveis, overcast 6,3, rain 8,8,
+  scattered 6,1): as nuvens de cima ficam brancas como em foto de cruzeiro, em vez de pardas.
+- **Bordas escuras e linha tracejada sob as nuvens distantes (research 08 §9.3): causa achada e corrigida.** A linha
+  escura (mínimo/céu abaixo 0,83 na mediana das colunas, 25 % mais escura que o céu e que a nuvem) persistia com a
+  radiância da nuvem trocada pela da névoa, e sumia sem a composição: não era iluminação. Lendo a reconstrução, a cor e
+  a transmitância saíam deslocadas uma linha: o recorte do histórico prendia a cor (YCoCg) e a transmitância em caixas
+  separadas, a cor encaixava nas amostras novas e a transmitância (caixa mais larga) ficava para trás, e rgb / (1 − T)
+  caía muito abaixo da radiância da nuvem. Agora um recorte só em 4D (rumo ao centro, pelo eixo mais violado): a linha
+  vai a 0,98 e as bordas escuras dos cúmulos somem. A névoa sobre as nuvens também passa a usar a extinção do ar da
+  cena (aerossol + Rayleigh por canal, `Transmittance.hlsli`). Cintilação 42 ppm, fantasmas 1,8 / 9 (GL 1,8 / 9).
+- **Pendente na auditoria:** nuvens moles demais nas bordas (pouca erosão de detalhe à distância), a cor ainda azulada
+  dos cúmulos distantes (b/r 1,29) e fotos de referência com EXIF para comparar com o mesmo EV.
+
+### Luzes do aeroporto depois do TAA: fotômetro e bloom (2026-10-13)
+
+- Fora da cena, as luzes do aeroporto saíam do fotômetro e do bloom: à noite o fotômetro media 1 EV a menos
+  (night 2,38 → 1,41, dusk 2,87 → 2,30). Agora elas entram nos dois como quando faziam parte da cena: desenhadas no
+  quadro resolvido antes do bloom, e somadas ao quadro com jitter (que o resolve já leu) para o fotômetro, que continua
+  lendo esse quadro porque o resolve tiraria a energia das lâmpadas emissivas da cidade (ler o quadro resolvido levava
+  night-colour de EV −6,33 a −4,63).
+- Resultado: EV igual à referência em todas as cenas (night 2,38, dusk 2,87, aircraft-night-close 1,94, night-colour
+  −6,33); núcleos das luzes contra o SMAA: energia 0,95, pico mediano 1,00.
+- Observação para investigar: desenhar as luzes duas vezes na mesma passada deixava a segunda chamada sem a oclusão de
+  duas luzes atrás da asa; a ordem atual põe a cópia do fotômetro em segundo (a imagem é idêntica à de uma chamada só,
+  |Δ| 0,013), e a causa fica anotada.

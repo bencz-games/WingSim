@@ -270,7 +270,8 @@ camadas andavam ao dobro do vento.
   reprojeção usa a variação da deriva integrada. Teste: `CloudTests.DriftCarriesOnAcrossAWindChange`.
 - **Pisos de variância da reconstrução e do TAA** (5daef6b, cdf82a6): seguram o histórico quando a reprojeção erra
   (nuvem se movendo; pixel de nuvem tratado como mundo estático no TAA). Na reescrita:
-  - os pixels de nuvem devem ter vetor de movimento próprio (vento + câmera) e o box estrito;
+  - os pixels de nuvem devem ter vetor de movimento próprio (vento + câmera) e o box estrito; **feito** (research 12,
+    vetores de movimento das nuvens; a caixa ficou a larga dos pixels parados, porque a reprojeção é exata);
   - o piso só deve valer onde a reprojeção é exata.
 - **Traços escuros na faixa distante e bordas escuras.** Repro: `cloudrep.sh` com `SCENE=ground Q=ultra SIZE=1920x1048
   WX="--weather gusty-crosswind" EXTRA="--aa smaa"`, linhas 280–360. São as **bases planas e escuras das nuvens vistas
@@ -285,6 +286,9 @@ camadas andavam ao dobro do vento.
   - uma iluminação da base mais fiel (luz do chão e do céu; hoje o ambiente na base é
     `SkyAmbient·0,3 + GroundAmbient·0,6`);
   - perspectiva aérea forte o bastante na distância.
+- **Feito (marco 5 do Vulkan, research 12):** as bordas escuras e os traços sob as nuvens distantes eram a cor e a
+  transmitância recortadas em caixas separadas na reconstrução temporal; recorte conjunto em 4D. O espalhamento
+  múltiplo foi calibrado num deck de Sc (R + T ≈ 0,95).
 - **Aparência.** A auditoria contra a receita Nubis (densidade em três níveis, erosão por detalhe, gradiente de altura
   por gênero, marcha de luz em cone, HG de dois lóbulos, pó, oitavas) não foi feita; fica para a reescrita. Já existem:
   oitavas (`OctaveParams`), pó só longe do sol (`LightParams.y` = 0,35), integração de Hillaire, perspectiva aérea na

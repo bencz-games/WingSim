@@ -139,6 +139,7 @@ SKY_RESOURCES(11, 12)
 
 #include "../Atmosphere/Sky.hlsli"
 #include "../Atmosphere/CloudShadow.hlsli"
+#include "../Atmosphere/Transmittance.hlsli"
 
 // ---- Full-screen triangle -----------------------------------------------------------------------------------------
 struct RayIn
@@ -423,14 +424,12 @@ float3 SunAt(float h)
     return SunLutTexture.SampleLevel(SunLutSampler, float2(u, 0.5), 0).rgb * SunLutParams.y;
 }
 
-// Aerial perspective on the clouds: the exponential haze and sky-view table of the opaque scene, at the cloud's
-// transmittance-weighted mean depth.
-float HazeTransmittance(float3 dir, float dist)
+// Aerial perspective on the clouds: the extinction of the opaque scene's air (aerosol and Rayleigh, per channel:
+// Atmosphere/Transmittance, as ApplyAtmosphere) at the cloud's transmittance-weighted mean depth. The aerosol alone
+// left out the Rayleigh optical depth (≈ 0.7 in green over 50 km near the ground) and the per-channel reddening.
+float3 HazeTransmittance(float3 dir, float dist)
 {
-    float k = FogDensity * exp(-max(CameraAltitude, 0.0) / FogHeight);
-    float dy = dir.y * dist / FogHeight;
-    float od = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
-    return exp(-od);
+    return exp(-AerialOpticalDepth(dir, dist, max(CameraAltitude, 0.0)));
 }
 
 float SceneViewDepth(float2 uv)
@@ -465,7 +464,7 @@ float RayLimitFrom(float tLimit, float b, float rayLength, float2 uv)
 MarchOutput FinishLayer(float3 rd, float3 L, float T, float depthSum, float depthWeight)
 {
     float depth = depthWeight > 1e-4 ? depthSum / depthWeight : MaxDistance;
-    float tap = HazeTransmittance(rd, depth);
+    float3 tap = HazeTransmittance(rd, depth);
     float3 haze = SkySample(normalize(float3(rd.x, max(rd.y, -0.02), rd.z)));
     MarchOutput o;
     o.Color = float4((L * tap + haze * (1.0 - T) * (1.0 - tap)) * LightParams.w, T);
@@ -737,8 +736,18 @@ TemporalOutput PS_Temporal(RayOut i)
         float floorShare = saturate(1.0 - motion * 0.25);
         sigma = max(sigma, (0.2 * floorShare) * abs(mean.x));
         sigmaT = max(sigmaT, 0.15 * floorShare);
-        float3 y = clamp(RgbToYCoCg(history.rgb), mean - gamma * sigma, mean + gamma * sigma);
-        history = float4(YCoCgToRgb(y), clamp(history.a, meanT - gamma * sigmaT, meanT + gamma * sigmaT));
+        // One clip for colour and transmittance together: towards the box centre along the line to the history, by
+        // the factor of the most violated axis (Salvi's clip, in four dimensions). Clamping them apart broke the
+        // premultiplied pair: at a drifting cloud edge the colour snapped to the fresh samples while the
+        // transmittance (wider box) lagged, so rgb / (1 − T) fell far below the cloud's radiance: dark rims along
+        // cloud edges and a dark dashed line under distant cloud fields (research 08 §9.3).
+        float4 centre = float4(mean, meanT);
+        float4 extent = max(float4(gamma * sigma, gamma * sigmaT), 1e-5);
+        float4 offset = float4(RgbToYCoCg(history.rgb), history.a) - centre;
+        float4 ratio = abs(offset) / extent;
+        float excess = max(max(ratio.x, ratio.y), max(ratio.z, ratio.w));
+        float4 clipped = excess > 1.0 ? centre + offset / excess : centre + offset;
+        history = float4(YCoCgToRgb(clipped.xyz), clipped.w);
         // Fresh samples blend in at α (halved at rest); interpolated ones only as fast as the image moves. Right after
         // a cut or a disocclusion the history is a single interpolated frame, so fresh samples average in at 1/(n+1).
         float alpha = fresh ? TemporalParams.w * (1.0 - 0.5 * still) : 0.0;
@@ -981,6 +990,23 @@ float4 PS_EdgeMarch(RayOut i) : SV_Target0
     return MarchSegment(rd, min(min(sceneDepth * rayLength, NearParams.y), RayLimitFrom(MaxDistance, b, rayLength, i.Uv)), jitter);
 }
 
+// The clouds' screen motion for the frame's TAA (HdrTargets.Motion: current − previous uv), written where their TAA depth
+// lies in front of the opaque scene (the depth merge below then makes them the surface the resolve reprojects): the
+// point at that depth, moved back by the camera and by the wind's drift of the cloud field. Elsewhere the motion of the
+// moving objects (or none) stays. y carries +16 (PostTemporal.fx CloudMotionTag): their reprojection is exact, so the
+// resolve keeps the wide variance box of still pixels for them, without the depth test and the moving-object history.
+float4 PS_MotionVectors(RayOut i) : SV_Target0
+{
+    float taaDepth = HistoryDepthTexture.SampleLevel(HistoryDepthSampler, i.Uv, 0).b;
+    if (taaDepth > 1.0e8 || taaDepth >= SceneViewDepth(i.Uv) * 0.98)
+        discard;
+    float prevW;
+    float2 puv = PreviousUv(i.Ray * taaDepth, prevW);
+    if (prevW <= 0.0)
+        discard;
+    return float4(i.Uv - puv + float2(0.0, 16.0), 0.0, 1.0);
+}
+
 // Lowers the frame's linear depth to the clouds' TAA depth (blend Min keeps whichever is nearer).
 float4 PS_DepthMerge(RayOut i) : SV_Target0
 {
@@ -1060,6 +1086,7 @@ CLOUD_TECHNIQUE(Temporal, PS_Temporal)
 CLOUD_TECHNIQUE(Composite, PS_Composite)
 CLOUD_TECHNIQUE(EdgeMarch, PS_EdgeMarch)
 CLOUD_TECHNIQUE(DepthMerge, PS_DepthMerge)
+CLOUD_TECHNIQUE(MotionVectors, PS_MotionVectors)
 CLOUD_TECHNIQUE(NearMedium, PS_NearMedium)
 CLOUD_TECHNIQUE(NearBlur, PS_NearBlur)
 CLOUD_TECHNIQUE(NearTemporal, PS_NearTemporal)

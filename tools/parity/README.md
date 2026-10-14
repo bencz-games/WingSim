@@ -42,3 +42,8 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
   Vulkan build of this checkout (`validate`: under the Khronos validation layers, VUIDs listed).
 - `flickmap.py REF_FRAMES CAND_FRAMES [map.png]`: where a candidate flickers more than the reference (per band, block
   and row), from the frame dumps of two `--check-flicker` runs.
+- `crop.py PAIR_DIR NAME X0 Y0 X1 Y1 [SCALE]`: a region of a `pair.sh` scene enlarged, DesktopGL over Vulkan over their
+  signed difference.
+- `cloudstats.py IMAGE BIAS [ROW0 ROW1]`: apparent reflectance πL/E of clouds and clear sky in a measurement-view
+  screenshot (`--tonemap measurement --white-balance illuminant --exposure EV`): percentiles of the cloud pixels and
+  their colour, for the cloud look audit (research 12).

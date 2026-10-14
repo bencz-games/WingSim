@@ -73,7 +73,10 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
     shader's mask of buffer slots, which matched only the vertex stage: a pixel shader's new constants were ignored
     unless a texture or the vertex shader's constants changed too. The GGX prefilter of the environment map drew every
     roughness level with the first level's roughness. The test now uses the stage's bit.
-12. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
+12. **Resize in the middle of a frame.** A window larger than the work area is resized by the window manager while a
+    frame records; the swapchain rebuild restarted the frame's command buffer with a render pass still marked open and
+    no target set, and the next `Clear` crashed. The commands so far are now submitted first and the targets rebound.
+13. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
 
 ## Building
 

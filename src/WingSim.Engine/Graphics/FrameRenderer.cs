@@ -77,7 +77,14 @@ public interface IResolvedLightSource
 /// <param name="Width">Scene width in pixels.</param>
 /// <param name="Height">Scene height in pixels.</param>
 /// <param name="DeltaTime">Frame time, s (temporal reprojection).</param>
-public readonly record struct VolumetricFrameInputs(RenderContext Context, Texture2D LinearDepth, int Width, int Height, float DeltaTime);
+public readonly record struct VolumetricFrameInputs(RenderContext Context, Texture2D LinearDepth, int Width, int Height, float DeltaTime)
+{
+    /// <summary>
+    /// The TAA's motion target (screen motion of moving objects, <see cref="HdrTargets.NoMotion"/> elsewhere), or null
+    /// without TAA: the clouds write their own motion (camera and wind) where they hide the scene.
+    /// </summary>
+    public RenderTarget2D? Motion { get; init; }
+}
 
 /// <summary>
 /// Hook for the volumetric cloud renderer (workstream E, <c>Graphics/Clouds</c>). The frame calls
@@ -387,7 +394,7 @@ public sealed class FrameRenderer : IDisposable
         if (Volumetrics is { } volumetrics)
         {
             profiler?.Begin(GpuSection.Clouds);
-            var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt);
+            var inputs = new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt) { Motion = taa ? _targets.Motion : null };
             volumetrics.Render(inputs);
             _targets.BindScene();
             volumetrics.Composite(inputs);
@@ -423,8 +430,10 @@ public sealed class FrameRenderer : IDisposable
         if (taa)
         {
             // The exposure meter reads the jittered frame (see PostProcessor.CaptureMeterSource), the image the resolve
-            // would otherwise rob of the lamps' energy.
-            _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
+            // would otherwise rob of the lamps' energy; with the airport's lights drawn after the resolve it reads it
+            // once they are added to it (below).
+            if (!ctx.LightsAfterResolve)
+                _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
             profiler?.Begin(GpuSection.TaaResolve);
             var toPrevious = TemporalMath.CurrentToPreviousClip(ctx.PreviousViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreviousCameraPosition);
             // Below render scale 1 the resolve upsamples to the output itself (TAAU); above 1 it resolves at the
@@ -438,15 +447,22 @@ public sealed class FrameRenderer : IDisposable
         // 7. Light sources (after the clouds: a lamp in front of a cloud must not be dimmed by it) and the
         // lens flare (measures sun visibility from the finished scene): unjittered overlays.
         profiler?.Begin(GpuSection.Overlays);
-        // Bloom and the exposure meter read the scene before the lamps: the sprites carry their own glare.
-        _post.CaptureBloomSource(hdr, outputWidth, outputHeight);
-        _device.SetRenderTarget(hdr);
-        _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth, _post.AdaptedEv, Settings.ExposureBias);
+        // The airport's lights first when they are drawn after the resolve, so the exposure meter and the bloom see
+        // them as when they were part of the scene. The meter reads the jittered frame (the resolve would rob the city's
+        // emissive lamps of their energy), which the resolve no longer needs: the lights are added to it for the meter,
+        // then drawn into the resolved image.
         if (ctx.LightsAfterResolve && ResolvedLights is { } resolvedLights)
         {
             _device.SetRenderTarget(hdr);
             resolvedLights.DrawResolved(ctx, hdr, _targets.OpaqueDepth!, _applyTransmittance);
+            _device.SetRenderTarget(_targets.SceneColor);
+            resolvedLights.DrawResolved(ctx, _targets.SceneColor, _targets.OpaqueDepth!, _applyTransmittance);
+            _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
         }
+        // Bloom and the exposure meter read the scene before the lamp sprites: those carry their own glare.
+        _post.CaptureBloomSource(hdr, outputWidth, outputHeight);
+        _device.SetRenderTarget(hdr);
+        _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth, _post.AdaptedEv, Settings.ExposureBias);
         if (Overlays.Count > 0)
         {
             profiler?.Begin(GpuSection.WeatherOverlays);
