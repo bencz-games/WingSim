@@ -381,6 +381,7 @@ Pacote `data/aircraft/a320-214` com o modelo, as animações e a cabine converti
 | Telas: superfícies nomeadas apagadas (*placeholders*) | 🔴 | E3 (render targets, fontes do FG com licença conferida) |
 | Pinturas: só a SWISS HB-JLS (e as texturas de motor SAS/DLH das variantes); troca de pintura e de material, `uvOffset`, animação `material` | 🔴 | E1 fase 2 |
 | Cabine de passageiros, serviços de solo e efeitos do FG não convertidos | 🔴 | E1 fase 2 |
+| **Janelas transparentes vistas de fora** (relato do dono, 2026-10-14): a cabine de comando some além de 25 m (`model.json` `cameraWithin`), o interior da fuselagem é de face única e o vidro tem 88 % de transmissão (`stage_materials.py`, `PS_Glass`) | 🔴 | E1 §11 (fase 2): LODs da cabine, casca escura atrás das janelas de passageiros, vidro com Fresnel; aceite por capturas a 30/60/150/500 m sem janela transparente e ≤ 0,1 ms de GPU a mais |
 
 
 ### 9.7 Corridas entre quadros em voo (2026-10-14, pesquisa 12)
