@@ -416,10 +416,10 @@ fraca ou desvio explicado; 🔴 falta.
 | Dia quente (mesma tração, só densidade) | 🟡 | `HotDayLengthensTheRunAtTheSameThrust` | × 1,043 contra × 1,089 do AC (1,03–1,10) |
 | VMCA (CONF 1+F, leve, CG traseiro, 5° de inclinação) | ✅ | `A320EngineOutTests.AirMinimumControlSpeed` | 112 KCAS com leme 25° (100–115; publicado ≈ 106–111 kt) |
 | Gradiente de 2º segmento (CS 25.121(b)) | ✅ | `SecondSegmentGradient` | 8 000 ft ISA+15 76,7 t (limite de subida do AC), V2 de subida melhorada: 2,51 % (2,0–3,0 %); SL MTOW ≥ 2,4 % |
-| Calculadora de decolagem (sem voo) × gráficos do AC | ✅ | `A320PerformanceTests.CalculatorMatchesTheAirbusCharts` | ±13 %, V1/VR/V2 e CONF escolhidos |
-| FLEX em pista longa | ✅ | `FlexTemperatureOnALongRunway` | temperatura assumida acima do *corner*, redução ≤ 25 % (AC 25-13), nenhuma no molhado |
-| Coeficientes do `performance.json` × *harness* | ✅ | `PackageCoefficientsReproduceTheHarness` | 30 pontos (3 CONF × 10 condições) ±5 % / ±0,7 pp |
-| THS de decolagem × CG | ✅ | `TakeoffTrimMatchesTheTrimSolver` | ±0,3° do *trim solver* em 20/28/35 % MAC |
+| Calculadora de decolagem (sem voo) × gráficos do AC | ✅ | `A320PerformanceTests.CalculatorMatchesTheAirbusCharts` | +1,6 / −3,9 / −12,4 / −4,7 / +0,1 / −11,5 / −1,6 / +2,4 % (±13 %), com V1/VR/V2 e a CONF escolhida (CONF 3, ou 2 nos pesados) |
+| FLEX em pista longa | ✅ | `FlexTemperatureOnALongRunway` | 3 500 m, SL, 15 °C, 66 t: FLEX 52 °C, CONF 1+F, V1/VR/V2 133/135/140 (acima do *corner*, redução ≤ 25 %, AC 25-13); nenhuma no molhado |
+| Coeficientes do `performance.json` × *harness* | ✅ | `PackageCoefficientsReproduceTheHarness` | 30 pontos (3 CONF × 10 condições, SL–8 000 ft, ISA–ISA+25, 60–78 t): −1,8 … +0,8 % e ±0,2 pp (±5 % / ±0,7 pp) |
+| THS de decolagem × CG | ✅ | `TakeoffTrimMatchesTheTrimSolver` | ±0,05° do *trim solver* (±0,3°) em 20/28/35 % MAC, 66 t: CONF 1+F 2,1° UP / 0,1° UP / 1,6° DN (≈ 0,26° por % MAC) |
 | Distância de pouso demonstrada (AC §3-4-1 × 0,6) | ✅ | `A320LandingTests.DemonstratedLandingDistanceMatchesTheAirbusChart` | 55 / 60 / 64,5 t SL, 60 t 4 000 ft: +8,6 / +5,1 / +0,4 / +2,5 % (±10 %); desaceleração 0,52 g |
 | Autobrake MED | ✅ | `AutobrakeMediumHoldsItsDeceleration` | 3,1 m/s² (3,0, FCOM DSC-32-30) |
 | Período curto | ✅ | `A320HandlingQualityTests.ShortPeriod` | ζ 0,53, ωn 1,58 rad/s (MIL-F-8785C: ζ 0,35–1,3) |
@@ -441,6 +441,7 @@ fraca ou desvio explicado; 🔴 falta.
 | Distância aérea do pouso ≈ 310 m em todos os pesos (o AC encurta com VREF): 55 t +8,6 % | 🟡 | técnica de *flare* por VREF/peso (A5: *flare law* do FBW) até ±5 % em todos os pesos |
 | Leme calibrado com eficácia 2,1 sobre o Δα₀ de placa fina | 🟡 | modelo de leme com folga de dobradiça e efeito de placa de extremidade; VMCG voado no solo (CS 25.149(e)) |
 | N1 de CLB alto em altitude e N1 de cruzeiro 88,8 % contra ≈ 83–85 % (JSBSim FG 83,2 %) | 🟡 | tabela de N1 corrigido por Mach/altitude da CFM (deck CFM56-5B) para a FADEC; manter SR ±5 % |
+| THS de decolagem depende da CONF no modelo (CONF 3 pede 1,7° mais *nose down* que 1+F; a 35 % MAC chega a 3,6° DN, perto do batente de 4°); o A320 real tem uma tabela só por CG | 🟡 | revisar o momento de arfagem dos flaps e o *downwash* na empenagem com a CONF contra a tabela de THS do FCOM (PER-TOF) |
 | Inércias e OEW estimados ([est]) | 🟡 | dados de peso e balanceamento da Airbus quando disponíveis |
 | Hidráulica, trem e SFCC do grafo importado não comandam a física (os scripts do pacote o fazem) | 🔴 | A3: reescrever a hidráulica e exportar trem/SFCC/freios do grafo |
 | Leis de voo: direct law temporária (`fctl.cmd.*`) | 🔴 | A3: normal law C*, proteções, alternate/direct, ELAC/SEC/FAC |

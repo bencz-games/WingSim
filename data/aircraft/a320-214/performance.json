@@ -1,29 +1,44 @@
-// A320-214 take-off performance: PROVISIONAL, refitted from the FAR/CS 25 take-off harness below.
+// A320-214 take-off performance (the "AFM" of the simulated airplane, used by the flight-setup take-off calculator; see
+// src/WingSim.FlightDynamics/Performance and docs/AIRCRAFT_PACKAGES.md §11).
+// Field length and second-segment gradient: least-squares fits of the simulator's own CS 25 take-offs
+// (tests/WingSim.Tests/Performance/TakeoffHarness.cs with the A320 profile, tests/WingSim.Tests/A320/A320Takeoff.cs:
+// balanced V1, one engine out at V_EF, 35 ft screen, accelerate-stop without reverse credit, CG 28 % MAC) over 10
+// conditions per CONF (SL–8 000 ft, ISA to ISA+25, 60–78 t), which agree with the Airbus AC take-off charts §3-3-1/§3-3-2
+// within ±13 % (backlog 08 §12). Re-flown with WINGSIM_A320_PERFORMANCE=1 and checked by A320PerformanceTests (every
+// harness point within ±5 %; the calculator against the AC charts).
+// Speeds: VSR = VS1g of the CONF (the FCOM-derived table of A320FlightTests, at 60 t, ∝ √W) at the reference mass,
+// V2 = 1.13 VS1g (CS 25.107, the 1g stall of a fly-by-wire Airbus), VR = V2 − 7 kt at 50 t to 4 kt at 78 t [est],
+// V1 = VR − 2 kt (the harness's balanced V1 is VR − 1…3 kt); VMCG 107, VMCA 109 KCAS [est: FCOM-derived 106–111 kt;
+// VMCA checked by A320EngineOutTests].
+// Take-off THS (degrees nose up, the A320's trim wheel): the THS that holds the initial climb at V2 + 15 kt with TOGA,
+// gear down, flown by the TrimSolver at 20, 28 and 35 % MAC (66 t): degrees at the reference CG (28 % MAC) and the change
+// per metre of CG travel. Checked by A320PerformanceTests.TakeoffTrimMatchesTheTrimSolver.
+// Wet runway factor [est]: the 737's harness factor (×1.12–1.15), not flown for the A320.
 {
-  "source": "provisional",
+  "source": "WingSim CS 25 take-off harness, A320 profile, fitted 2026-10-14",
   "takeoff": {
     "referenceMass": 78000,
-    "maximumMass": 78000,
+    "maximumMass": 78000,             // MTOW, weight variant WV015 [AC §2-1-1]
     "v2OverVsr": 1.13,
-    "vmcg": 109,
-    "vmca": 111,
-    "rotationSpread": [[50000, 8], [78000, 6]],
+    "vmcg": 107,
+    "vmca": 109,
+    "rotationSpread": [[50000, 7], [78000, 4]],
     "minimumSecondSegmentGradient": 0.024,
     "headwindFactor": 0.5,
     "tailwindFactor": 1.5,
     "uphillPerPercent": 0.046,
     "downhillPerPercent": 0.044,
     "wetFactor": 1.13,
-    "maxThrustReduction": 0.25,
-    "lemac": -15.224, "mac": 4.1935,
-    "trimRange": [-4, 13.5],
-    "trimReferenceCg": -16.27,
+    "maxThrustReduction": 0.25,       // AC 25-13 (FLEX)
+    "lemac": -15.224, "mac": 4.1935,  // m, body x of the LEMAC and the MAC (flight_model.json mass.mac)
+    "trimRange": [-4, 13.5],          // THS 4° nose down .. 13.5° nose up [FCOM DSC-27-20]
+    "trimReferenceCg": -16.398,       // 28 % MAC
     "flaps": [
-      { "name": "1+F", "vsr": 136.5, "fieldLengthK": 2000, "fieldLengthC": 100, "climbA": 0.42, "climbB": 0.09, "v1BelowVr": 2, "trim": 0.5, "trimPerMetre": 2.0,
+      { "name": "1+F", "vsr": 134.5, "fieldLengthK": 1890.0, "fieldLengthC": 220.3, "climbA": 0.4762, "climbB": 0.1135, "v1BelowVr": 2, "trim": 0.11, "trimPerMetre": 5.87,
         "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.deg": 18, "surfaces.slat.R.deg": 18 } },
-      { "name": "2", "vsr": 128.4, "fieldLengthK": 1900, "fieldLengthC": 100, "climbA": 0.44, "climbB": 0.10, "v1BelowVr": 2, "trim": 0.5, "trimPerMetre": 2.0,
+      { "name": "2", "vsr": 126.5, "fieldLengthK": 1728.2, "fieldLengthC": 214.5, "climbA": 0.4894, "climbB": 0.1256, "v1BelowVr": 2, "trim": -0.93, "trimPerMetre": 6.56,
         "state": { "controls.flaps.lever": 2, "surfaces.flap.L.deg": 15, "surfaces.flap.R.deg": 15, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } },
-      { "name": "3", "vsr": 126.3, "fieldLengthK": 1850, "fieldLengthC": 100, "climbA": 0.45, "climbB": 0.11, "v1BelowVr": 2, "trim": 0.5, "trimPerMetre": 2.0,
+      { "name": "3", "vsr": 124.4, "fieldLengthK": 1638.0, "fieldLengthC": 189.7, "climbA": 0.4785, "climbB": 0.1261, "v1BelowVr": 2, "trim": -1.64, "trimPerMetre": 6.62,
         "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 20, "surfaces.flap.R.deg": 20, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } }
     ]
   }

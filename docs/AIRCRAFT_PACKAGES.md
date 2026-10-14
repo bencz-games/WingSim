@@ -133,6 +133,23 @@ fica livre e embandeira pelo NTS), a perda parcial reduz a potência no eixo, o 
 ao TIT indicado. Um motor a jato publica também o torque de reação da aceleração do fan (`SpoolReactionTorque`,
 −dh/dt), que fecha a lacuna do doc 10 §2.4.
 
+### 2.2 Campos do A320 (FDM-A320): detentes Airbus, TSFC em potência parcial, hipersustentadores e MAC
+
+Todos opcionais; sem eles o comportamento é o anterior (737 inalterado).
+
+| bloco / campo | significado |
+|---|---|
+| turbofan `leverDetents: { climb, flexContinuous, capture }` | manete Airbus: a posição da manete **seleciona o rating** em vez de ir da marcha lenta à tração plena. No detente CL (0,5) = CLB, em FLX/MCT (0,778) = FLX (com `assumedTemperatureVar`) ou MCT, em 1 = TOGA, com interpolação linear entre eles (contínua e monotônica, para o *trim solver* e o *autothrust*: a captura mecânica dos detentes é da camada de entrada, `cockpit.thrustLevers`). `TurbofanComponent.ThrottleForN1` é a inversa. `capture` (0,02) é a janela do detente FLX/MCT para a trava do FLX (armada no solo com temperatura assumida acima da OAT, solta em CL ou TOGA, como a FADEC). Sem o bloco: manete à Boeing |
+| turbofan `tsfcThrustSlope` | TSFC em potência parcial: × (1 + slope·(F/(δ·T₀) − 1)). O A320 usa 0,10, o ajuste dos 4 pontos LTO do ICAO EEDB (0,336 → 0,310 lb/(lbf·h) de 100 % a 30 %). 0 = TSFC constante |
+| `aero.surface` device `deflectionSchedule` num **slat** | mapeia o valor publicado (ângulo do slat em graus: 0/18/22/27) para a abertura efetiva 0..1, no lugar de `scale`: a primeira posição dá a maior parte do ganho de CLmax |
+| device flap `clMaxRatio` | parcela do ΔCL do flap que também sobe o CLmax da seção (0,6 padrão, DATCOM 6.1.4.3). Calibrada junto com a deflexão equivalente (`deflectionSchedule`) contra VS1g e a atitude de aproximação |
+| device `effectiveness` (plain) | multiplica o Δα₀ de placa fina do flap simples; só como calibração explícita ([cal], ex.: leme do A320 contra VMCA) |
+| `mass.mac: { lemac, length }` | LEMAC (x de corpo, m) e MAC do *load sheet*: o `MassModel` publica `mass.cg_pct_mac`, o CG em % MAC como os documentos do fabricante |
+
+`performance.json` (seção 11) ganhou, para pacotes com THS em graus: `lemac`/`mac` (a página mostra o CG em % MAC),
+`trimRange` (limites do compensador de decolagem nas unidades do pacote; A320 [−4, 13,5]: 4° DN a 13,5° UP) e, por
+flap, `trim` + `trimPerMetre` em graus de THS no CG `trimReferenceCg`.
+
 ## 3. Scripts (C# por pacote)
 
 - Os arquivos `scripts/*.cs` são compilados **na carga** com Roslyn, num `AssemblyLoadContext`
@@ -580,8 +597,9 @@ partir do ponto de alinhamento, 60 m do fim), altitude-pressão (elevação + QN
 RWYCC e o peso da carga, ele dá por posição de flap a distância FAR requerida, o gradiente de 2º segmento
 com um motor, os pesos-limite de pista e de subida, V1/VR/V2 e a temperatura assumida possível. "Auto"
 escolhe o menor flap que permite o peso; acima do limite aparece o aviso e um botão que reduz a carga paga.
-Na partida, o flap escolhido (`state` do flap) e os *bugs* `fmc.takeoff.v1_kt/vr_kt/v2_kt` vão para o
-barramento (o HUD os mostra).
+Na partida, o flap escolhido (`state` do flap), os *bugs* `fmc.takeoff.v1_kt/vr_kt/v2_kt` (o HUD os mostra), o THS
+e a temperatura assumida (`fmc.takeoff.assumed_temp_c`, −99 = tração plena; a do motor com `assumedTemperatureVar`)
+vão para o barramento.
 
 ```jsonc
 "takeoff": {
