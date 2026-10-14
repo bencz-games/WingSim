@@ -761,3 +761,15 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 
   A energia que falta (≈ 10 %) é a do bloom: as luzes depois do resolve ficam fora dele, como as da aeronave (elas
   trazem o próprio halo CIE 146). Camada de validação: zero erros (aproximação noturna com nuvens quebradas).
+
+### Vetores de movimento das nuvens (2026-10-13)
+
+- As nuvens escrevem o próprio movimento no alvo de movimento do TAA onde a profundidade delas fica na frente da cena:
+  o ponto na profundidade de TAA, recuado pela câmera e pela deriva integrada do vento (`Clouds.fx` `MotionVectors`,
+  antes da fusão de profundidade). Antes o resolve as reprojetava como mundo estático e as arrastava com o vento.
+- A reprojeção delas é exata, então o resolve mantém para elas a caixa larga dos pixels parados (y marcado com +16,
+  `CloudMotionTag`), sem o teste de profundidade e sem o histórico de objeto em movimento. Com a caixa estrita dos
+  objetos em movimento, o ruído da reconstrução das nuvens passava perto do horizonte (66 → 78 ppm).
+- Medido (vento forte, nuvens espalhadas, câmera parada): |TAA − SMAA| no céu 1,24 → 0,82 (menos arrasto), cintilação
+  66 → 42 ppm. Captura padrão: flicker 43 ppm (GL 47), fantasmas média 1,5 / máx. 6 (GL 1,8 / 9), broken-cruise
+  > 8 níveis 2,2 → 1,2 %; demais cenas iguais. Camada de validação: zero erros.

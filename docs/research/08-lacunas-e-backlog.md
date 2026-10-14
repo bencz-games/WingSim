@@ -270,7 +270,8 @@ camadas andavam ao dobro do vento.
   reprojeção usa a variação da deriva integrada. Teste: `CloudTests.DriftCarriesOnAcrossAWindChange`.
 - **Pisos de variância da reconstrução e do TAA** (5daef6b, cdf82a6): seguram o histórico quando a reprojeção erra
   (nuvem se movendo; pixel de nuvem tratado como mundo estático no TAA). Na reescrita:
-  - os pixels de nuvem devem ter vetor de movimento próprio (vento + câmera) e o box estrito;
+  - os pixels de nuvem devem ter vetor de movimento próprio (vento + câmera) e o box estrito; **feito** (research 12,
+    vetores de movimento das nuvens; a caixa ficou a larga dos pixels parados, porque a reprojeção é exata);
   - o piso só deve valer onde a reprojeção é exata.
 - **Traços escuros na faixa distante e bordas escuras.** Repro: `cloudrep.sh` com `SCENE=ground Q=ultra SIZE=1920x1048
   WX="--weather gusty-crosswind" EXTRA="--aa smaa"`, linhas 280–360. São as **bases planas e escuras das nuvens vistas
