@@ -807,3 +807,16 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
   cena (aerossol + Rayleigh por canal, `Transmittance.hlsli`). Cintilação 42 ppm, fantasmas 1,8 / 9 (GL 1,8 / 9).
 - **Pendente na auditoria:** nuvens moles demais nas bordas (pouca erosão de detalhe à distância), a cor ainda azulada
   dos cúmulos distantes (b/r 1,29) e fotos de referência com EXIF para comparar com o mesmo EV.
+
+### Luzes do aeroporto depois do TAA: fotômetro e bloom (2026-10-13)
+
+- Fora da cena, as luzes do aeroporto saíam do fotômetro e do bloom: à noite o fotômetro media 1 EV a menos
+  (night 2,38 → 1,41, dusk 2,87 → 2,30). Agora elas entram nos dois como quando faziam parte da cena: desenhadas no
+  quadro resolvido antes do bloom, e somadas ao quadro com jitter (que o resolve já leu) para o fotômetro, que continua
+  lendo esse quadro porque o resolve tiraria a energia das lâmpadas emissivas da cidade (ler o quadro resolvido levava
+  night-colour de EV −6,33 a −4,63).
+- Resultado: EV igual à referência em todas as cenas (night 2,38, dusk 2,87, aircraft-night-close 1,94, night-colour
+  −6,33); núcleos das luzes contra o SMAA: energia 0,95, pico mediano 1,00.
+- Observação para investigar: desenhar as luzes duas vezes na mesma passada deixava a segunda chamada sem a oclusão de
+  duas luzes atrás da asa; a ordem atual põe a cópia do fotômetro em segundo (a imagem é idêntica à de uma chamada só,
+  |Δ| 0,013), e a causa fica anotada.
