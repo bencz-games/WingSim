@@ -311,3 +311,11 @@ camadas andavam ao dobro do vento.
 - `--orbit-rate DEG/s` e `--orbit-shake DEG`: câmera orbital girando e tremendo em tempo de simulação, reproduzível.
 - `--check-flicker ppm`.
 - Scripts de bancada (scratchpad do RQ): `cloudrep.sh`, `night.sh`, `stairs.py` e `nightvals.py`.
+
+## 10. Defeitos encontrados pelas especificações (pesquisa 14, 2026-10-14)
+
+| Item | Estado | Critério |
+|---|---|---|
+| A física usa a altura elipsoidal como MSL (`AirDataPublisher.cs:100`, e a atmosfera no mesmo ponto): erro igual à ondulação do geoide (≈ −5 m no Rio, até ±100 m no mundo) na pressão, na densidade e na altitude indicada | 🔴 | correção pelo EGM2008 (B1); teste: num ponto com N conhecido, a pressão estática é a da altitude ortométrica |
+| `Wgs84.J2` não é o valor do WGS-84 | 🔴 (efeito desprezível) | constante do NGA TR8350.2; casos NASA (A0) |
+| O chão que a física vê depende de quais tiles já carregaram (`GlobalWorld`): quebra o determinismo | 🔴 | modo determinístico (A0): mesma entrada → mesmo estado bit a bit |
