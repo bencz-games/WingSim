@@ -1,0 +1,678 @@
+name,total,FDM,systems,cockpit,model,fdm_type,status,variants,description,authors,licence_file
+A320-family,20,5,5,5,5,jsb,Pre V1.0,4,Airbus A320-214 (CFM56-5B4),"Josh Davidson/Octal450 (Flight Dynamics, Systems, Instruments), Jonathan Redpath/legoboyvdlp, merspieler, Matthew Maring",LICENSE
+F-15,20,5,5,5,5,"jsb,null",production,3,F-15C,"Richard Harrison, Anders Gidenstam, Alexis Bory; Richard Harrison, Enrique Laso, Nikolai V. Chr., Joshua Davidson; Backs",
+Hurricane,20,5,5,5,5,yasim,production,1,Hawker Hurricane IIb (Rembrandt),Vivian Meazza; Port; Stbd; Reserve; 1; Ctrl-B; &lt;; &gt;; D; d; CTRL D; Ctrl-F; Ctrl-L; F; f; H; h; k; K; CTRL-U; U; u;,
+MD-11,20,5,5,5,5,jsb,Pre V1.0,5,"McDonnell Douglas KMD-11 (PW4462, Fictional)","Josh Davidson/Octal450 (Flight Dynamics, Systems, Instruments), Semir Gebran/CaptB, John Williams/tikibar, and Jormapaap",LICENSE
+Spitfire,20,5,5,5,5,yasim,production,3,Supermarine Seafire MkIIIc,Vivian Meazza; Upper; Lower; 1; Ctrl-B; space bar; &lt;; &gt;; D; d; CTRL D; Ctrl-F; Ctrl-L; F; f; H; h; k; K; M; m; CTR,
+c182s,20,5,5,5,5,"jsb,null",,3,Cessna 182S (1996; Copilot for dual-control),"; CoPilot View; Pilot View; Y; Heiko Schulz; Gilberto Agostinho; Benedikt Hallinger; ""onox""; Wayne Bragg; Ron Jensen; St",LICENSE
+f-14b,20,5,5,5,5,"jsb,null",production,3,Grumman F-14A,"Anders Gidenstam, Alexis Bory, Enrique Laso, Richard Harrison; Richard Harrison, Enrique Laso, Alexis Bory, Nikolai V. C",
+ogel,20,5,5,5,5,jsb,early-production,1,ogeL experimental for JSBSim 2.x (fg after 0.9.9),Torsten Dreyer; Space,
+sopwithCamel,20,5,5,5,5,"larcsim,yasim",advanced production,3,Sopwith Camel 1F.1 (YASim),"AJ MacLeod, Vivian Meazza; AJ MacLeod, Vivian Meazza, Michael Selig(FDM); Michael Selig, Scrubby PC; Main; Ground Crew V",
+tu154b,20,5,5,5,5,jsb,advanced production,1,Tupolev Tu-154b airliner,Yurik V. Nikiforoff aka Yurik_nsk; s; d/D/Ctrl+D; N/n/Ctrl+N/*; j/k; F2; Delete; pushback; Captain View; Copilot View; N,
+707,19,4,5,5,5,"jsb,null",2.2.7,4,Boeing 707 Passenger,Lake of Constance Hangar; Lake of Constance Hangar [Original from Innis Cunningham]; Passengers View; pushback; L; Ctrl ,LICENSE
+Citation,19,5,4,5,5,yasim,production,2,Cessna 550 Citation II Sierra / 551 Citation II/SP Sierra [YaSim],Curt Olson - Syd Adams - Ludovic Brenta - chris_blues - Sascha Reißner; Captain; Passenger 1; Passenger 2; Copilot; Cent,COPYING
+ercoupe,19,5,4,5,5,jsb,production,1,Ercoupe,"Erik Hofman, Ron Jensen (FDM and 3d Model), pab (3d Model), Harald Johnsen (Cockpit); Ctrl+b; Passenger View; Landing Ge",
+Cap10B,18,4,5,5,4,"jsb,null",production,2,Cap10B Copilot (JSBSim),"Flavien BLANC, PAF team; Tail Camera View; Default; S; Pilot; Copilot; s; Preflight Inspection; Seats, Seat Belts, Shoul",COPYING
+Cap10C,18,4,5,5,4,"jsb,null",production,2,Cap10C Copilot (JSBSim),"Flavien BLANC, PAF team; Tail Camera View; Default; S; Pilot; Copilot; s; Preflight Inspection; Seats, Seat Belts, Shoul",COPYING
+Jaguar-GR1,18,5,4,4,5,jsb,production,1,SEPECAT Jaguar GR1,"Emmanuel Baranger, Steve Brown, Gary Brown, Jonathan Redpath, StuartC, NC-687, Nikolai V. Chr., Joshua Davidson, Richard",COPYING
+MD-80,18,5,5,4,4,jsb,Pre V1.0,4,McDonnell Douglas MD-81 (JT8D-217),"Josh Davidson/Octal450 (Flight Dynamics, Systems, Instruments), Gary Neely/Buckaroo (3D, Textures); ; Aux Not Installed;",LICENSE
+PA28,18,5,5,4,4,jsb,Stable,2,Piper PA28-161 Warrior II (160hp),"Josh Davidson/Octal450 (FDM, Systems), Niels Krenz/Knüppelrührer (FDM), Bea Wolf/D-ECHO (FDM, 3D, Textures), Sascha Reiß",LICENSE
+SpaceShuttle,18,4,5,5,4,jsb,O,7,NASA Space Shuttle Atlantis on TAEM,"Thorsten Renk (flight dynamics), Richard Harrison (cockpit and avionics), Gijs de Rooy (avionics), Chris Kuhn (cockpit),",
+Supermarine-Swift,18,5,3,5,5,jsb,V1.0,1,Supermarine Swift FR.5,"Virtavia, StuartC, Avionyx, Richard Harrison; Right Wing; Left Wing; Rear; Center; Front; }; c",
+bluebird,18,4,4,5,5,ufo,early-production,1,Bluebird Explorer Hovercraft,S Andreason; W; o; j; k; L; l; Ctrl-Y; Ctrl-U; Left Side Door; Right Side Door; Inside cockpit door; Door to the Head; I,
+fkdr1,18,5,3,5,5,"jsb,larcsim",production,2,Fokker Dr.1 (JSBSim),"Michael Selig (FDM) Erik Hofman (FDM) Ron Jensen (FDM), Erik Hofman (3D model); Michael Selig (FDM), Erik Hofman (3D mod",
+p51d,18,5,4,4,5,jsb,production,1,North American Aviation P-51D-25-NA,"Jim Wilson, Jon Berndt, Hal V. Engel, and onox; Main Left Wing; Main Right Wing; Fuselage; Combat Tank Left; Combat Tank",COPYING
+wrightFlyer1903,18,5,3,5,5,"jsb,larcsim",production,3,1903 Wright Flyer I (JSBSim),"Jim Wilson (3D), Michael Selig, PhD (FDM), Erik Hofman (ported to JSSBim); Jim Wilson (3D), Michael Selig, PhD (FDM); L;",
+A-10,17,4,5,4,4,yasim,production,1,Fairchild A-10,Lee Elliott - Alexis Bory - David Bastien; Cockpit View; Internal Nose UC; Pylon 0; none; AN-ALQ-131; dual-AIM-9; single,COPYING
+DR400-dauphin,17,4,4,5,4,jsb,production,1,Robin DR400-dauphin (JSBSim),"Bertrand AUGRAS (3D), Daniel DUBREUIL (FDM), Clement de l'Hamaide (3D, Systems, Adaptation), PAF team; d; s; =; Ctrl-c; ",COPYING
+ERCO-Ercoupe,17,3,4,5,5,yasim,production,2,ERCO Ercoupe (Yasim),"; Erik Hofman, Ron Jensen, pab (3d Model); Harald Johnsen (Cockpit); BARANGER Emmanuel (FDM / global revision); VonS (FD",COPYING
+Icaro_MRX13,17,5,5,3,4,jsb,early production,1,Icaro Laminar 13 MRX,D-NXKT; Harness View; Keel View; Right Wingtip View; Left Wingtip View; Nose View; set view-target-offset to current C.G,
+LS4,17,3,5,4,5,jsb,early production,2,Rolladen Schneider LS4a,"Bea Wolf (D-ECHO), based on ASK13 by Patrice Poly; wing flexer property rule; helpers; sound-sys; Wingflex View Position",COPYING
+LS8,17,3,5,4,5,jsb,early production,2,DG/Rolladen-Schneider LS8e neo,Benedikt Wolf (D-ECHO); wing flexer property rule; sound-sys; Wingflex View Position; Ctrl-w; u; W; w; Ctrl-o; o; O; q; ,
+PC-9M,17,4,4,4,5,jsb,production,7,Pilatus PC-21,"Erik Hofman, Petar Jedvaj, Ernest Teuscher, David Culp, Johan G, Gary Brown and FlightGear UK; pitot; static; Instructor",
+SenecaII,17,5,5,4,3,jsb,production,2,"PA34-200T Seneca II (no 3d model, 2d panel only)",Torsten Dreyer; Panel; StraightAhead; Wing; Stabilizer; Propeller; Windshield; Fuselage; Pitot tube; Left Rear Pax View;,
+TL96,17,4,5,4,4,jsb,,2,TL96 Star (Passenger/Instructor),Thilo (thilo2707@gmail.com); Pilot; Passenger; Instructor; Copilot; O,LICENSE
+bf109,17,4,4,5,4,yasim,production,1,Messerschmitt BF-109 G14,"Detlef Faber, Marco Schüle; Engine Filters; FlightGear; Pilot Cam; l; C; Ctrl-p; n/N; ctrl-d; q/Q; e; E; ctrl-e; f; F; c",
+ec130,17,4,4,4,5,yasim,production,2,Eurocopter EC130 B4,"Heiko Schulz, Melchior Franz (Nasal), Michael Habarta (Model-Details, Animations, Liveries); Heiko Schulz (FDM, Model, S",COPYING
+extra500,17,4,5,4,4,jsb,production,1,Extra 500,"Dirk Dittmann, Eric van den Berg, Thomas Grossberger; D-EKEW, D-LEON, D-STHO; extra 500; Ctrl-E; Ctrl-F; W; R; S; D; C; ",
+f16,17,5,4,4,4,jsb,production,11,General Dynamics YF-16,"Erik Hofman, Martin ""Pegasus"" Schmitt, Pensacola, Nikolai V. Chr., J Maverick 16, Richard Harrison, Josh Davidson, Marti",LICENSE
+paraglider,17,5,4,4,4,jsb,release,1,paraglider,"Erik hofman, David Culp (FDM), Capt. Slug (3D); animation; s; d; {; }; w; W",
+777,16,4,4,4,4,yasim,production,6,Boeing 777-200,"Justin Smithies, Syd Adams, Thorsten Brehm, Arminair, Hyde Yamakawa, Juigi Zollo, Jean-Yves Lebleu, Isaak Dieleman, Josh",LICENSE
+787-8,16,4,4,4,4,jsb,,1,Boeing 787-8,"Omega95, Redneck, Jentron, Scotth1, Bicyus, Awexome, Hooray, Zan, Nicky, Thorsten, Oliver T, Joshua W, Makoto Sakaguchi,",COPYING
+ASK21,16,4,4,4,4,"jsb,null,yasim",production,5,Schleicher ASK 21 Glider JSB,"Heiko Schulz, AJ MacLeod, with help by Detlef Faber, ""refurbished"" by Thomas Polzer, Viktor Radnai, Bea Wolf, Gilberto A",COPYING
+B-25,16,4,4,4,4,"null,yasim",,4,North-American B-25 Mitchell (YASim),; Baranger Emmanuel (3D/FDM); JC_SV (Cockpit/FDM); Gary Neely (FDM); Ludovic Brenta (Turret system),COPYING
+CRJ700-family,16,3,5,4,4,"null,yasim",production,12,Bombardier CRJ1000 EuroLite,"Ryan Miller, Henning S.; Ryan Miller (3d), Ryan Miller (FDM); PAX; Main Cargo; Aft Cargo; Flight control system (copilot",LICENSE
+Cessna-208B,16,4,4,4,4,jsb,Heavy Development,2,Cessna 208B Grand Caravan (G1000 panel),; KFC225-control; NAV-selector; KFC225-autopilot; Bea Wolf (D-ECHO); ePilot; Bea Wolf; Tail Camera View; Wing Camera; Ca,COPYING
+Cessna337,16,3,3,5,5,jsb,early-production,1,Cessna 337G Skymaster,"Fernando Espinosa, Pavel Cueto; Copilot view; Passenger view; UTILITY VIEW; Instrument-Filter; d; c; C; Pilot; Passenger",COPYING
+Dragonfly,16,4,4,5,3,jsb,early production,1,Moyes Dragonfly,"Torsten Dreyer, D-NXKT, Bea Wolf; aircraft-keys; Back Seat View; Mirror View; Hook View; ?; M; m; o; O; R; ]; [; ; Pilot",
+HU-16A-Albatross,16,5,4,4,3,jsb,Heavy Development,1,Grumman HU-16A Albatross,ePilot; Pilot; Overhead; Co-Pilot; Full Cockpit; Cabin Forward; Cabin Mid; Cabin Aft; Wing Camera; Tail Camera; NoseWhee,COPYING
+J3Cub,16,4,4,4,4,jsb,advanced production,12,"Piper J-3 Cub (J3C-65, FG1000 Glass Cockpit) (JSBSim)","Original: David Megginson (3D, FDM), Jim Wilson (Instruments), Don Lavelle (3D remodel, instrument mods, pilot mods, eff",
+JA37,16,4,4,4,4,jsb,Early production,2,Saab AJS-37 Viggen,"Anders Lejczak (Orig 3D Model and Textures), Justin Nicholson (Lots of Modeling, Testing and Misc.), Enrico Castaldi (Li",LICENSE
+JT-5B,16,5,3,4,4,yasim,Beta 0.90,1,JT-5B Autogyro (YASim),Edin Hozic aka Mr_No,
+MiG-15,16,4,4,4,4,jsb,advanced production,1,MiG-15bis,; Negative-g compartment; Tank No.1; Tank No.2; Left drop tank; Right drop tank; Ludovic Brenta; Lee Elliott; Victor Sla,COPYING
+Taurus,16,4,4,4,4,jsb,production,1,Pipistrel Taurus Electro G2.5,Benedikt Wolf (Echo); Cockpit View; wing flexer property rule; Pilot; Copilot; Baggage; Trim Water Ballast,COPYING
+Vostok-1,16,3,3,5,5,jsb,beta,2,Vostok-1 in orbit,"Victor Slavutinsky, Thorsten Renk; pass-through; R; C; O; S; F; G; Shift-F; Shift-S; H; Shift-H; U; Shift-U; B; M; L; [;",
+ZivkoEdge,16,5,2,5,4,jsb,beta,1,Zivko EDGE 540,"Torsten Dreyer (3D, FDM) Ron Jensen (FDM); Cockpit; Tail Camera View; Wing Camera View; RBAR EFIS/Peripheral Vision Indi",
+an24b,16,5,4,4,3,jsb,production,1,Antonov An-24B,"Michael Soitanen (FDM, Systems), Adrian (3D, Systems); ; Adrian aka Maerchenprinz; Michael Soitanen; L. Brenta; Adrian; ",
+c210-family,16,4,4,4,4,jsb,alpha,2,Cessna P210N Pressurized Centurion (JSBsim),; P210N specific instrument indications; P210N specific controls (mostly animations); Silver eagle specific instrument i,LICENSE
+ch53e,16,4,2,5,5,yasim,1.5,1,Sikorsky CH-53E Super Stallion (Yasim),"Pierre Duval, Josh Babcok, StuartC; Pilot; Co-Pilot; AirCrewMan1; AirCrewMan2; Utility Hoist; Internal; Fore Hook; Cente",COPYING
+dhc6,16,2,4,5,5,"jsb,yasim",advanced production,7,"de Havilland Canada DHC-6-300 Twin Otter (PT6A-27), Wheels","Syd Adams (Initial model), Christian Thiriot (3D, Textures), Bo Lan (Nasal, FDM, Systems), Jonathan Schellhase (3D, Nasa",
+757-200,15,3,4,4,4,"null,yasim",early production,6,Boeing 757-200 (Pratt and Whitney),"Juuso Tapaninen, John Williams; original 757-200 authors Liam Gathercole, Skyop, Isais Prestes; Juuso Tapaninen; John Wi",LICENSE
+Concorde,15,4,5,2,4,jsb,early-production,1,Concorde,Payload; =; [ ]; left/right; up/down; ctrl up/down; page up/down; F8; F12; ctrl-A; ctrl-B; ctrl-D; ctrl-E; ctrl-F; ctrl-,
+DO-X,15,3,4,4,4,"null,yasim",Alpha,2,Dornier Do X - Copilot,; Emmanuel BARANGER  (3D/FDM/Systems); Marc KRAUS (Interior 3D/Multiplayer); Pierre GEOFFROY (FDM),COPYING
+DR400,15,3,4,4,4,yasim,early production,2,Robin DR400-120 (YASim),; BARANGER Emmanuel (3D/FDM/System); Laurent WROMMAN (FDM); Laurent HAYVEL (texture); F-JJTH (System),COPYING
+F-86,15,4,3,4,4,yasim,early production,3,F-86F Sabre,"Detlef Faber; USAF, 39th FIS (McConnell); Pilot Cam; Ctrl+b; d/D; e; E; outer left Wing; none; Droptank; Bomb 500 lbs; B",
+Jaguar,15,3,4,4,4,yasim,Alpha,2,Jaguar (YASim),; BARANGER Emmanuel (3D/FDM); StuartC; Armchair Ace,COPYING
+Ka6,15,3,4,4,4,jsb,early production,1,"Schleicher Ka6(CR) ""Rhoensegler""",Bea Wolf (based on ASK13 by Patrice Poly); Pilot; wing flexer property rule; Wingflex View; Sound; Ctrl-w; W; w; Ctrl-o;,COPYING
+Katana,15,3,4,4,4,yasim,Alpha,1,Diamond DA 20 Katana (YASim),"; BARANGER Emmanuel (3D,FDM); Sascha Rei&#xdf;ner (KAP140 and more)",COPYING
+Lockheed1049h,15,4,3,4,4,"jsb,null",,2,Lockheed 1049H Engineer,"Gary Neely, Marc Kraus, Ludovic Brenta, Richard Senior; Engineer View; pushback; Pilot view; Main Cabin A; Main Cabin B;",
+MC-15,15,3,4,4,4,jsb,early production,2,MC-15 Cri-Cri JET,; Bea Wolf; rudolf339; Sound; Default; Right Wingtip Camera; Tail Camera; Pilot; Parachute; Baggage,
+Mirage-2000,15,4,4,3,4,null,production,4,Mirage 2000-5,"Helijah (3D), 5H1N0B1 (Weapons, Systems), Richard Harrison (FDM), Leto, Josh Davidson (FCS/FBW/Autopilot), hardball, Dom",COPYING
+Parachutist,15,4,4,3,4,jsb,beta,3,Parachutist: No equipment.,"Creare, Richard Kaszeta, Curtis Olson; Creare, Richard Kaszeta, Curtis Olson (Skydiver), Erik Hofman (Parachute FDM and ",COPYING
+Sikorsky-Erickson-S64,15,4,3,4,4,yasim,alpha,2,Sikorsky Erickson S-64E 9000x2 AirCrane (Yasim),; BARANGER Emmanuel (3D/FDM); Wayne Bragg (Utility/3D/Systems/Effects); Heiko Schulz (FDM),COPYING
+Starck-AS-37,15,3,4,4,4,yasim,early production,1,Starck AS-37 (YASim),; BARANGER Emmanuel (3D/FDM/System),COPYING
+Tecnam-P92,15,3,4,4,4,yasim,early production,2,Tecnam P92 Echo Wheels (YASim),; BARANGER Emmanuel (3D/FDM/Systems); BACON Guillaume (Sounds); DE L'HAMAIDE Clement (Systems),COPYING
+ec135,15,4,1,5,5,yasim,early production,1,Eurocopter EC135 P2,"Heiko Schulz (FDM, 3d-Models, Animations, Textures, config), Maik Justus (FDM), Melchior Franz (Nasal), Oliver Thurau (P",LICENSE
+flash2a,15,3,4,4,4,jsb,beta,1,Mainair Flash 2 Alpha,"Stuart Buchanan, D-NXKT; ] / [; O; Keel View; Right Wing View; Left Wing View; Pilot View Animated; ]; [",
+miniLAK,15,3,4,4,4,jsb,early production,1,miniLAK FES (LAK-17B FES mini),Benedikt Wolf (D-ECHO); Ctrl-w; u; W; w; Ctrl-o; o; q; Q; wing flexer property rule; Wingflex View Position; Default; Le,
+747-8i,14,4,4,3,3,yasim,beta,2,Boeing 747-8 Freighter,"John Williams, Grupo FGBr; Delete; g/G; Ctrl+B; b; Shift+b; pgup/pgdn; [/]; l; pushback; Crew; Cargo; Passengers/Baggage",LICENSE
+A-26-Invader,14,4,2,4,4,yasim,Alpha,1,Douglas A 26 Invader (YASim),; Baranger Emmanuel (3D/FDM); JC_SV (panel/Interior),COPYING
+ASW28,14,4,4,4,2,jsb,early production,1,Alexander Schleicher Flugzeugbau ASW 28,; Bea Wolf; wing flexer property rule; Sound; Wingflex View Position; Ctrl-w; u; W; w; Ctrl-o; o; q; Default; Left Below,
+Aero-Commander,14,4,2,4,4,yasim,Alpha,1,Aero Commander 500 (YASim),; BARANGER Emmanuel (3D/FDM); Samaliet (Panel),COPYING
+Aquila-A210,14,3,3,4,4,yasim,Alpha,1,Aquila A210 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+B-1B,14,3,3,4,4,yasim,beta,1,Rockwell B-1B Lancer,"Markus Zojer, Paul Jay Schrenker, Ludovic Brenta (systems), Andreas Spiekermann (livery); DSO/OSO centered view; OSO vie",COPYING
+DC-10,14,5,3,3,3,jsb,Pre V1.0,7,McDonnell Douglas DC-10-10 (CF6-6D),"Josh Davidson/Octal450 (Flight Dynamics, Systems, Instruments), Ryan Miller/Skyop and Jormapaappa1235 (3D, Textures); ; ",LICENSE
+DG-101G,14,3,4,3,4,jsb,development,1,Glaser-Dirks DG-101G (JSBSIM),Nikolaus Kerner; Pilot; 101; 102; Ctrl-w; w; W; Ctrl-o; o; O; Ctrl-d; d; D; Ctrl-t; T; t,
+Diamond-Da42,14,3,3,4,4,yasim,Beta,1,Diamond DA 42-VI (YASim),; BARANGER Emmanuel (3D/FDM); OO ZVY (FDM); Jeep (System); MrZac (VI); LBrenta,COPYING
+Falcon-50,14,4,3,3,4,yasim,development,1,Dassault Falcon 50 (YASim),"; BARANGER Emmanuel (3D,FDM); OO-ZVY (System); AMOROSO Paolo (3D additions)",COPYING
+Grob-G115,14,3,3,4,4,yasim,Alpha,1,Grob G115 (YASim),"; BARANGER Emmanuel (3D,FDM, Panel, texture); Jon Stockill (FDM, Panel, texture)",COPYING
+HawkT1,14,4,3,3,4,yasim,Alpha,1,BAe Hawk T1,"; BARANGER Emmanuel (3D,FDM); OrbitalMartian (HawkT1 conversion)",COPYING
+LS1-c,14,4,4,4,2,jsb,early production,1,Rolladen-Schneider LS1-C,; Benedikt Wolf; Julius Schieck; wing flexer property rule; Sound; Wingflex View Position; Ctrl-w; u; W; w; Ctrl-o; o; q,
+Lancair-235,14,3,3,4,4,yasim,Alpha,1,Lancair 235 (YASim),; BARANGER Emmanuel (3D/FDM); Philippe BROCORENS (Panel),COPYING
+Lightning,14,2,4,5,3,jsb,early production,1,English Electric Lightning F.1A,AJ MacLeod; Gun Camera View; d; ctrl-b; ctrl-s; Ctrl-j; l; R; u/U; =; Ctrl-J; r; Ctrl-B; U; u,
+Lionceau,14,3,3,4,4,yasim,Alpha,1,Lionceau APM20 (YASim),; Emmanuel BARANGER (3D/FDM); Sebastien MARQUE (Instruments); Laurent HAYVEL (Texture),COPYING
+Northrop-xb35,14,3,3,4,4,yasim,Alpha,1,Northrop XB 35 (YASim),; BARANGER Emmanuel (3D/FDM); NOVOTNY Adrian (Instruments/System),COPYING
+Northrop-yb49,14,3,3,4,4,yasim,Alpha,1,Northrop YB 49 (YASim),; BARANGER Emmanuel (3D/FDM/System); NOVOTNY Adrian (Instruments/System),COPYING
+PAC-CT4,14,3,3,4,4,yasim,0.2 Alpha,1,PAC CT/4 Airtrainer (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+PC-6,14,3,4,4,3,yasim,early production,1,Pilatus PC-6 Turbo Porter B2H4,"Detlef Faber - JeeP Cheney; Copilot View; Siege Video View; ""La cave"" View; Milieu de banquette View; Ctrl-l; Pilot; Co ",
+Pilatus-PC-7,14,3,3,4,4,yasim,0.1 Alpha,1,Pilatus Pc 7 Mk I (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Piper-PA-28,14,3,3,4,4,yasim,Beta,2,Piper PA 28 B 150 HP (YASim),; BARANGER Emmanuel (3D/FDM); 5H1N0B1 (System); VonS (Hard FDM),COPYING
+Polikarpov-I16,14,3,3,4,4,yasim,beta production,1,Polikarpov I16 (YASim),"; BARANGER Emmanuel (3D,FDM); M.Kraus (Panel/System)",COPYING
+R44,14,3,3,4,4,yasim,Alpha,2,Robinson R44 Clipper (YASim),; BARANGER Emmanuel (3D/FDM); BACON Guillaume (Sounds and Simulation Config); paju1986 (Addons),COPYING
+Ryan-Navion,14,3,3,4,4,yasim,Alpha,2,Ryan Navion (YASim),"; BARANGER Emmanuel (3D,FDM); Samaliet (Panel/System); Sascha Rei&#223;ner (KAP140 and more)",COPYING
+SG38,14,3,5,3,3,jsb,early production,1,Schulgleiter SG38,Benedikt Wolf (D-ECHO) based on ASK13 by Patrice Poly; Instruments; Pilot; Ctrl-w; u; W; w; Ctrl-o; o; O; q; Q; Default;,COPYING
+SaabJ35F,14,3,3,4,4,jsb,beta,1,Saab J35F Draken,Anders M; Instrument View; Nav View; Radio View; Ctrl+D; e; Shift+J; Shift+P; Ctrl+A; Ctrl+T; Z; z; Drakens's Flight Rec,LICENSE
+Socata-ST10,14,3,3,4,4,yasim,Alpha,1,Socata ST 10 Diplomate (YASim),"; BARANGER Emmanuel (3D,FDM); Samaliet (Panel)",COPYING
+Vans-RV8,14,4,2,4,4,yasim,early production,2,Van's RV-8 (YASim),; Emmanuel BARANGER (3D/FDM),COPYING
+Zlin-50lx,14,4,2,4,4,yasim,early production,1,Zlin 50 lx (YASim),; Emmanuel BARANGER (3D/FDM); Pierre GEOFFROY (FDM); Sebastien MARQUE (Panel); Laurent HAYVEL (Texture),COPYING
+b29,14,3,2,5,4,"jsb,ufo,yasim",alpha,5,Boeing B-29 Superfortress - JSBSim,"Joshua Babcock; Joshua Babcock, Vivian Meazza; Ctrl-D; Ctrl-F; Ctrl-B; j; Model Cockpit View",LICENSE
+bocian,14,2,4,5,3,yasim,early production,1,Bocian 1E,AJ MacLeod; throttle; Ctrl-w; w; W; Ctrl-o; O; o,
+c152,14,3,3,4,4,jsb,beta,1,Cessna 152 (1978),"awall86 (Adrian Fernandez Gomez), gsagostinho (Gilberto Agostinho), wlbragg (Wayne Bragg)
+        A special thanks to O",LICENSE
+fokker50,14,4,2,3,5,jsb,early development,4,Fokker F.27 mk200 Frienship,Erik Hofman / Charlie Andrews / The FlightGear community; Pilot View; Copilot View; Panel View; Overhead Panel View; S; ,
+rah-66,14,4,2,3,5,yasim,1.7.1,1,Boeing-Sikorsky RAH-66 Comanche,"Petar Jedvaj, Edin Hozic, Stephen Madeira and Gary Brown; My Aircraft's Flight Recorder; Pilot; Gun; Gunner; Pilot cam; ",
+seahawk,14,3,2,4,5,yasim,production,4,Hawker Seahawk FGA6 (2 Tanks),"Lee Elliott, Vivian Meazza; Ctrl-B; C; f/F; Ctrl-F; Ctrl-J; L; o/O; u/U; Ctrl-U; Fwd; Aft; Saddle; Droptank Stbd; Dropta",
+spitfireIX,14,4,3,3,4,yasim,,1,Supermarine Spitfire Mk IX,Detlef Faber; Control Heaviness filter; Pilot Cam; left Wing; Select Loadout via the Payload Dialog; Center; none; Dropt,
+737-300,13,4,3,3,3,jsb,Heavy Development,1,Boeing 737-300,"Original by David Culp (FDM), Innis Cunningham(3d), Heiko Schulz (3D and Panel), Emmanuel Baranger(3d) - Current Version",LICENSE
+747-400,13,4,3,3,3,jsb,early production,1,Boeing 747-400,; Gijs de Rooy; Jonathan Redpath; Ivan Ngeow; Markus Bulik; Alexander Barrett; Ron Jensen; Primary Autopilot; Autobrake ,COPYING
+ASK21-MI,13,3,3,3,4,yasim,beta production,1,Schleicher ASK 21 mi (YASim),BARANGER Emmanuel,COPYING
+Aermacchi-MB-339,13,3,2,4,4,"null,yasim",alpha,2,Aermacchi MB 339 Copilot (YASim),"; BARANGER Emmanuel (3D/FDM); Paolo AMOROSO (Weapons, HUD...)",COPYING
+Alphajet,13,3,3,3,4,yasim,Alpha,2,Dassault/Dornier Alphajet (YASim),; BARANGER Emmanuel (3D/FDM); NISHIOKA Tatsuhiro and F-GTUX (FDM),COPYING
+Antonov-An-12,13,3,3,3,4,yasim,Beta,1,Antonov An 12 (YASim),; BARANGER Emmanuel (3D/FDM); Firefly (3D Improvment); HerbyW (Instrumentation),COPYING
+DR400-Ecoflyer,13,3,4,3,3,jsb,early production,1,Robin DR400-135cdi (JSBSim),; Bea Wolf; PAF Team; Guillaume CHAUVAT; Daniel DUBREUIL; Laurent HAYVEL; Christian THIRIOT; Emmanuel BARANGER; d; pushb,COPYING
+Diamond-Da40,13,3,3,3,4,"null,yasim",Alpha,2,Diamond DA 40  Copilot (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Dromader,13,3,2,4,4,jsb,early-production,1,PZL M18B Dromader,"Pavel Cueto, Fernando Espinosa; e; { }; S; d; D; Ctrl-D; Pilot; Baggage; Water-Pesticide; ,; .",
+F-106-dart,13,2,3,4,4,yasim,Alpha,1,Convair F106 Delta Dart (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+F4U,13,3,3,3,4,yasim,beta,1,Vought F4U-1 Corsair,Detlef Faber; Skull; C; Ctrl+D; e; f/F; Ctrl+F; o/O; Alt+Q; Alt+S; Ctrl+W; Center; none; Droptank; 500 lbs Bomb; 1000 lb,
+Grob-G109,13,3,3,3,4,yasim,Alpha,1,Grob G109 (YASim),"; BARANGER Emmanuel (3D/FDM/System); Jon STOCKIL (Panel, FDM)",COPYING
+Harrier-GR1,13,4,1,3,5,yasim,3.0.4,1,Hawker Siddeley Harrier GR.1,"Petar Jedvaj, Andy Ross, Gary Brown, StuartC, Raptor and Brendan Black; Camera pod; m/M; j/k; h; f; e; c; }; q; Left Out",
+Harrier-GR3,13,4,1,3,5,yasim,beta,1,Hawker Siddeley Harrier GR3,"Petar Jedvaj, Andy Ross, Gary Brown, StuartC, Raptor, Brendan Black, Julian Smith, Ludovic Brenta; Camera pod; m/M; Alt-",
+Junkers-F13,13,3,3,3,4,yasim,Alpha,2,Junkers F13 (YASim),"; BARANGER Emmanuel (3D,FDM); Karl Reisman (Interior/Panel)",COPYING
+Long-EZ,13,3,3,3,4,yasim,early production,1,Long EZ (YASim),"Emmanuel BARANGER (3D/FDM), Daniel MORTARA (FDM), Victhor FOSTER (Panel)",COPYING
+McDonnell-Douglas-T-45-Goshawk,13,3,3,3,4,yasim,Alpha,1,McDonnell-Douglas T45 Goshawk (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+MiG-21bis,13,3,2,3,5,"jsb,yasim",1.4.3,2,Mikoyan-Gurevich MiG-21bis JSBSim,"Petar Jedvaj, David Culp, Raptor, Stuart Cassie, Gary Brown, Brendan Black, bugman and Tomaskom; s; Shift-q; Ctrl-b; d; ",
+Mil-Mi-24,13,4,2,3,4,yasim,alpha,2,Mil Mi 24V Hind-E (Yasim),"; BARANGER Emmanuel (3D/FDM); Sergei ""Skydive"" Solyshko (Panels); Zel (FDM), Raptor (Guns system); Andreas GREIF (Inform",COPYING
+Northrop-T38-Talon,13,3,3,3,4,yasim,Alpha,1,Northrop T38 Talon (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+R22,13,3,2,4,4,yasim,,1,Robinson R22 Beta II,"Syd Adams, Maik Justus, Heiko Schulz; Panel View; Pax; Pilot; y; {; }; s; N; Ctrl A; Main; Auxilary",
+SIAI-Marchetti-SF.260,13,3,3,3,4,yasim,Alpha,1,SIAI-Marchetti SF.260 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+SuperGuepard912,13,3,2,4,4,yasim,Alpha,1,Super Guepard 912 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Tecnam-P2010,13,3,3,3,4,yasim,Alpha,1,Tecnam P2010 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Yak-18T,13,3,3,3,4,yasim,Alpha,1,Yak 18 T (YASim),; BARANGER Emmanuel (3D/FDM); Samaliet (System/Instruments),COPYING
+Yak-36,13,3,3,3,4,yasim,Alpha,1,Yakovlev Yak-36 (YASim),; Pierre Duval (3D/Systems); BARANGER Emmanuel (FDM),COPYING
+Yak-52,13,3,3,3,4,yasim,Alpha,1,Yak 52 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+airwaveXtreme150,13,4,3,2,4,"jsb,larcsim",beta,3,Airwave Xtreme 150 hang glider (JSBSim),"Michael Selig, Captain Slug, D-NXKT; Michael Selig, Captain Slug; Keel View; Right Wingtip View; Left Wingtip View; Harn",
+asw20,13,4,4,2,3,"jsb,larcsim",beta,3,ASW-20 sailplane (JSBSim),"; Michael Selig, Roland Stuck (3D); Michael Selig; Roland Stuck; D-NXKT; Bea Wolf; wing flexer property rule; Right Wing",
+b26,13,3,3,3,4,yasim,pre-production,1,B-26 Marauder,Detlef Faber; Nose Gun; Turret; rear Gun; left Waist Gun; F/f; lower left Bomb Rail; none; 1000 lbs Bomb; 500 lbs Bomb; ,
+dhc2,13,3,2,4,4,jsb,,2,de Havilland Beaver - Floats,"Syd Adams,Tom Haigh (bumpmap); Syd Adams; l; w; W; Pilot; Right Seat; Seating Frt; Seating Rear; Baggage; G; g; O; Frt S",
+dhc3,13,3,3,3,4,yasim,Alpha,4,DHC 3 Otter Amphibius (YASim),; BARANGER Emmanuel (3D/FDM/System); Laurent HAYVEL (texture); Bret HARRISON (texture); Robert MAHEU (texture),COPYING
+followme,13,4,2,3,4,jsb,early production,1,Follow Me,Gijs de Rooy; m; [; ],
+ju52,13,3,3,3,4,yasim,beta,2,Junkers Ju-52-3m,Detlef Faber; Turret; l; C; D; j; Cargo; none; 2500 lbs Load; 5000 lbs Load; 7500 lbs Load; 10000 lbs Load; Fuse View; G,
+rallye-MS893,13,3,3,3,4,yasim,early production,1,Socata Rallye MS893E,"Patrice Poly ""WooT"" (3D, FDM) Beber (Sounds); Default; Cockpit; o; O; d; f; D; Crew; Pax/Baggage",COPYING
+vulcanb2,13,1,4,4,4,jsb,beta,1,Avro Vulcan B.2,Stuart Buchanan; C; D; E; J; j/k; =; Co-pilot View; tacan,
+737-800,12,4,1,3,4,jsb,early-production,1,Boeing 737-800,"David Culp (FDM), Syd Adams(glass instruments), Innis Cunningham (3D and Panel), Michael Soitanen (current development);",LICENSE
+767-300,12,2,4,4,2,yasim,alpha,2,Boeing 767-300,"Liam Gathercole and Isaias V. Prestes (model, animations), Juuso Tapaninen (cockpit), John Williams (FDM, systems); Pass",
+A22-Foxbat,12,4,2,2,4,yasim,Alpha,2,A22 Foxbat (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+AR-234,12,3,2,3,4,yasim,alpha,3,Arado Ar 234 C (4 engines - YASim),Emmanuel BARANGER (3D/FDM),COPYING
+ASG29,12,2,5,3,2,jsb,early production,1,Alexander Schleicher ASG29 (JSBSim),"Bea Wolf, based on ASK13 by Patrice Poly; wing flexer property rule; helpers; Ctrl-w; u; W; w; Ctrl-o; o; O; q; Q; Defau",COPYING
+Aichi-D3A,12,3,2,3,4,yasim,devel,1,Aichi D3A (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Aichi-M6A,12,3,2,3,4,yasim,beta production,2,Aichi M6A1 K Nanzan (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Alouette-III,12,3,3,3,3,jsb,,1,Alouette-III,"Gerard Robin,  David, Josh (FDM), Thorsten Renk; Rescued_View; Wide-cockpit_View; Close_To_Panel_View; Rotor brake; Batt",COPYING
+BV-170,12,3,2,3,4,yasim,Alpha,1,Blohm und Voss BV170 (YASim),; BARANGER Emmanuel (3D/FDM); Tobias HENKEL (Texture); LAWDOG (Engines sounds),COPYING
+Beechcraft-C18S,12,3,2,3,4,yasim,Alpha,2,Beechcraft C18 S (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Beechcraft-King-Air,12,3,2,3,4,yasim,Alpha,1,Beechcraft Super King Air (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Beechcraft-Staggerwing,12,4,2,2,4,yasim,Alpha,1,Beechcraft Staggerwing (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Beechcraft-T6-Texan-II,12,3,2,3,4,yasim,Alpha,1,Beechcraft T6 Texan II (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Birdy,12,2,3,3,4,jsb,early production,1,Klenhart Design Birdy,Bea Wolf; wing flexer property rule; Wingflex View Position; Default; Left Below-Wing-Camera View; Right Winglet Camera ,
+Boeing-P26,12,3,2,3,4,yasim,Alpha,1,Boeing P 26 Peashooter (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+C-160-Transall,12,4,2,2,4,yasim,Alpha,3,C 160 Transall (YASim),BARANGER Emmanuel (3D/FDM); BARANGER Emmanuel; ; Emmanuel BARANGER (3D/FDM); AMOROSO Paolo (Addon/Liveries),COPYING
+Campini-Caproni-N1,12,3,2,3,4,yasim,Alpha,1,Campini Caproni N-1 (YASim),Emmanuel BARANGER (3D/FDM) / Buckaroo (FDM),COPYING
+Caproni-C22J,12,3,2,3,4,yasim,Alpha,1,Caproni C.22J (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Carreidas,12,2,3,3,4,yasim,development,1,Carreidas 160 (YASim),; Emmanuel BARANGER (3D/FDM/Panel); Victhor FOSTER (Panel/FDM),COPYING
+Cessna-180,12,3,2,3,4,yasim,beta,3,Cessna 180 Skywagon with floats (YASim),; BARANGER Emmanuel (3D/FDM); VonS (FDM),COPYING
+Cessna-195,12,3,2,3,4,yasim,beta,2,Cessna 195 Businessliner with floats (YASim),; BARANGER Emmanuel (3D/FDM); VonS (FDM adjustments),COPYING
+Cessna-208-Caravan,12,3,2,3,4,yasim,beta,2,Cessna 208 Caravan Amphibian (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Cessna-210,12,3,2,3,4,yasim,beta,2,Cessna 210 (YASim),; BARANGER Emmanuel (3D/FDM),COPYING
+Cirrus-SR22,12,3,2,3,4,yasim,Alpha,2,Cirrus SR 22 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Convair-CV880,12,3,1,4,4,yasim,Alpha,1,Convair CV 880 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+D510,12,3,2,3,4,yasim,Alpha,1,Dewoitine D 510 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+DG-300,12,4,2,3,3,jsb,early production,1,Glaser-Dirks DG-300 Elan,Bea Wolf (D-ECHO); Ctrl-w; u; W; w; Ctrl-o; o; q; Q; wing flexer property rule; Wingflex View Position; Default; Left Be,
+DG-505,12,4,2,3,3,jsb,early production,1,DG Flugzeugbau DG-505 Elan Orion,; Jonathan Schellhase; Benedikt Wolf; wing flexer property rule; Wingflex View Position; Properties for weight and balan,COPYING
+DO-28,12,4,1,3,4,yasim,Alpha,1,Dornier Do 28 Skyservant (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+DR221,12,3,2,3,4,yasim,Alpha,1,Robin DR221 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+DaSH,12,4,3,1,4,jsb,development,1,DaSH v5 human-powered airplane,"Marshall Gusman (FDM), Wayne Bragg (3D, power curves, effects); DaSH Flight Recorder; Pilot Weight; 3; 9; PageUp; PageDo",LICENSE
+Douglas-Dc5,12,3,2,3,4,yasim,Alpha,1,Douglas Dc 5 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Etrich-Taube,12,3,2,3,4,yasim,Alpha,1,Etrich Taube (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Fiat-G55,12,3,2,3,4,yasim,Alpha,1,Fiat G55 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Fokker-Eindecker-EIII,12,3,2,3,4,yasim,Alpha,2,Fokker E.II Mid-Production Batch (YASim),; Emmanuel BARANGER (3D/FDM); BARANGER Emmanuel (3D/FDM); VonS (EII 105 FDM),COPYING
+Fw200,12,3,2,3,4,yasim,Alpha,1,Focke-Wulf Fw 200 (YASim),; BARANGER Emmanuel (3D/FDM); FrankG (FDM/Liveries),COPYING
+G91-R,12,3,4,1,4,jsb,in_progress,1,G91-R (JSBSim),"; Massimiliano Cuccarano (3D Artist), Adriano Bassignana (FDM JSBSim and historical research), Joshua Davidson (Flight C",
+Gloster-Gladiator,12,3,2,3,4,yasim,Alpha,1,Gloster Gladiator (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Grob-Gf200,12,3,2,3,4,yasim,Alpha,1,Grob Gf 200 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Grumman-American-AA1,12,3,2,3,4,yasim,Alpha,3,Grumman American AA1 110 Hp (YASim),; Emmanuel BARANGER (3D/FDM); BARANGER Emmanuel (3D/FDM); VonS (FDM),COPYING
+Horten-Ho-IX,12,3,2,3,4,yasim,alpha,1,Horten Ho IX/Gotha Go 229 V3 (YASim),; BARANGER Emmanuel; voodoo; Cpt Goosen; Cpt Haddock,COPYING
+Jodel-D112,12,3,2,3,4,yasim,Alpha,1,Jodel D112 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Jodel-D140,12,3,2,3,4,yasim,Alpha,1,Jodel D140 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Ju-87,12,3,2,3,4,yasim,devel,1,Junker Ju 87 Stuka (Yasim),Emmanuel BARANGER (3D/FDM),COPYING
+Kawasaki-Ki-61-Hien,12,3,2,3,4,yasim,Alpha,1,Kawasaki Ki-61 Hien (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+LATE-29,12,2,2,4,4,yasim,Alpha,2,Latecoere 290 (Floats) (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Let-L410,12,3,2,3,4,yasim,in progress,1,Let L410 (YASim),; Jiri and Jiri Javurek (3D); Emmanuel BARANGER (3D/FDM); Skydive (textures),COPYING
+Lockheed-P38,12,3,2,3,4,yasim,Alpha,1,Lockheed P 38 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+MD-312-Flamant,12,3,2,3,4,yasim,Alpha,1,Dassault MD 312 Flamant (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+ME-262,12,3,2,3,4,yasim,alpha,1,Messerschmitt Me-262 (YASim),; BARANGER Emmanuel (3D/FDM); Michael KOEHNE (FDM); Laurent HAYVEL/Richard PATERSON (Texture),COPYING
+ME-262HGIII,12,3,2,3,4,yasim,alpha,1,Messerschmitt Me-262 HG III (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+MS-760,12,3,2,3,4,yasim,alpha,1,Morane-Saulnier MS.760 Paris (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Macchi-M33,12,3,2,3,4,yasim,Alpha,1,Macchi M33 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+McDonnell-F-4-Phantom,12,3,2,3,4,yasim,Alpha,1,McDonnell-Douglas F-4 Phantom II (YASim),; BARANGER Emmanuel (3D/FDM); AMOROSO Paolo (Upgrades/Liveries); Manuel ACE (Upgrades/Liveries),COPYING
+Messerschmitt-BF110,12,2,3,3,4,yasim,Alpha,1,Messerschmitt BF 110 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Millesime,12,4,3,1,4,jsb,development,2,Millesime1 Human Powered Airplane,"David Reungoat, Wayne Bragg (3D, effects), Aaron Bragg  power curves; Millesime1 Flight Recorder; Pilot Weight",LICENSE
+MirageG8,12,3,2,3,4,yasim,Alpha,2,Mirage G8-01 (2 seat) Istres 1971 (YASim),; BARANGER Emmanuel (3D/FDM); Manuel ACE (Upgrades/Liveries),COPYING
+MirageIII,12,3,2,3,4,yasim,Alpha,3,Mirage III (YASim),; BARANGER Emmanuel (3D/FDM); Manuel ACE (Upgrades/Liveries); Paolo AMOROSO (New radar),COPYING
+Mooney-M-20,12,3,2,3,4,yasim,early production,1,Mooney M20M (YASim),"; BARANGER Emmanuel (3D,FDM)",COPYING
+North-American-RA-5C-Vigilante,12,3,1,4,4,yasim,alpha,1,"North American RA 5C ""Vigilante"" (YASim)","; BARANGER Emmanuel (3D,FDM); Paolo AMOROSO (3D/Effects); Lionel aka F-GTUX (Textures)",COPYING
+North-American-T28D-Trojan,12,3,2,3,4,yasim,Alpha,1,North American T28D Trojan (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+North-American-T6-Texan,12,3,2,3,4,yasim,devel,1,North American T6 Texan (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+OH-58D,12,3,2,3,4,yasim,0.5.2,1,Bell OH-58D Kiowa Warrior,"Petar Jedvaj, Stuart Cassie, Gary Brown and Tomaskom; pilot's door; copilot's door; right backdoor; left backdoor; Pilot",
+P130UL,12,1,3,4,4,jsb,early production,1,3D Model (from their X-Plane aircraft),; Olivier Faivre; Jonathan Redpath; Benedikt Wolf; Pilot; Copilot,COPYING
+PBY-Catalina,12,3,3,3,3,jsb,"alpha, ""GPL V2 Copyright""",1,Catalina PBY,"was Gerard Robin , was Ron Jensen (engine and propeller) entire update grtux hangar team https://sites.google.com/site/g",COPYING
+Partenavia-P68,12,3,2,3,4,yasim,Alpha,3,Partenavia P 68 R (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Pilatus-PC-12,12,3,2,3,4,yasim,early production,1,Pilatus PC12/47 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Piper-PA-23,12,3,2,3,4,yasim,Alpha,2,Piper Pa 23 Apache (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Piper-PA-32,12,3,2,3,4,yasim,early production,2,Piper PA 32 (YASim),"; BARANGER Emmanuel (3D,FDM); Archibald VALAFENN (panel)",COPYING
+Piper-PA-47,12,3,2,3,4,yasim,early production,1,Piper PA 47 PiperJet (YASim),"; BARANGER Emmanuel (3D,FDM)",COPYING
+Potez-630,12,3,2,3,4,yasim,Alpha,1,Potez 630,BARANGER Emmanuel (3D),COPYING
+Quickie,12,3,2,3,4,yasim,Alpha,2,Rutan Quickie II tail dragger (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Rutan-Defiant,12,3,2,3,4,yasim,Alpha,2,Rutan Model 40 Defiant (YASim),; BARANGER Emmanuel (3D/FDM),
+Ryan-PT22,12,4,1,3,4,yasim,Alpha,1,Ryan PT 22 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+SF-1_Archon,12,3,2,3,4,yasim,Alpha,1,SF 1 Archon (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+SIAI-Marchetti-S.205R,12,3,2,3,4,yasim,Alpha,2,SIAI Marchetti S.205 (YASim),Emmanuel BARANGER (3D/FDM); ; BARANGER Emmanuel (3D/FDM); VonS (S-220 FDM),COPYING
+SUHPA-Lazarus,12,4,3,1,4,jsb,development,1,SUHPA-Lazarus MK2 human-powered airplane,"Wayne Bragg (3D, power curves, effects); SUHPA-Lazarus Flight Recorder; Pilot Weight; 3; 9; PageUp; PageDown",LICENSE
+SUMPAC,12,4,3,1,4,jsb,development,1,SUMPAC human-powered airplane,"Marshall Gusman (DaSH FDM), Wayne Bragg (3D, power curves, effects); SUMPAC Flight Recorder; Pilot; r; 3; 9; PageUp; Pag",LICENSE
+Sikorsky-S38,12,2,3,3,4,yasim,Alpha,1,Sikorsky S38 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Sikorsky-S58,12,3,2,3,4,yasim,alpha,1,Sikorsky S58 (Yasim),; BARANGER Emmanuel (3D/FDM); Reagan Thomas; Maik Justus (FDM); Slowmans (instruments/FDM),COPYING
+Silence-Twister,12,3,2,3,4,yasim,early production,1,Silence Twister (YASim),Emmanuel BARANGER (3D)),COPYING
+Sky-sportster,12,3,2,3,4,yasim,beta production,1,Stemme Sky Sportster S6 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Skyranger,12,4,2,2,4,yasim,Alpha,1,Skyranger (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Starship,12,3,2,3,4,yasim,Alpha,1,Beechcraft Starship I (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Stearman,12,3,2,3,4,yasim,Alpha,1,Boeing PT 17 Stearman (YASim),"Emmanuel BARANGER (3D,FDM)",COPYING
+Su-25,12,3,2,2,5,yasim,1.3.1,1,Sukhoi Su-25,"Petar Jedvaj, Stuart Cassie, Raptor and Gary Brown; Pylon 1 L; none; R-60 missile; Pylon 2 L; UB-32 rocket pod; FAB-500 ",
+Tecnam-P2002-Sierra,12,3,2,3,4,yasim,Alpha,1,Tecnam P2002 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Tecnam-P2006T,12,3,2,3,4,yasim,Alpha,1,Tecnam P2006T (YASim),; BARANGER Emmanuel (3D/FDM); AMOROSO Paolo (addon),COPYING
+Westland-Whirlwind,12,3,2,3,4,yasim,Alpha,1,Westland Whirlwind (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+XP-67,12,3,2,3,4,yasim,Alpha,1,Mc Donnell XP 67 Bat (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Yak-130,12,3,1,3,5,yasim,1.0.2,1,Yakovlev Yak-130,"pjedvaj, StuartC and Tomaskom; Co Pilot view; Pilot cam; Over the shoulder; }; c; N/n; f; e; q; Pylon.8; none; ECM pod r",
+b1900d,12,3,3,3,3,"jsb,yasim",developement,2,Beechcraft 1900D - JSBSim,Syd Adams (3d model/FDM) - Jean-Yves Lefort (MKVIII gpws); Pilot; Copilot; Passengers; Baggage 1; Baggage 2; Baggage 3; ,
+bleriot-XI,12,3,2,3,4,yasim,Alpha,2,Bleriot XI Hard FDM (YASim),; BARANGER Emmanuel (3D/FDM); VonS (Hard FDM),COPYING
+c150,12,2,3,4,3,jsb,beta,2,Cessna 150L / Reims Cessna F-150L,Harald Johnsen; ; Gilberto Agostinho; Bea Wolf; pilot's door; copilot's door; pilot's window; copilot's window; Cockpit ,
+c310-family,12,3,2,3,4,jsb,early-production,2,Cessna 310A (JSBsim),; Time properties; Instrument indications; Lights; Electrical system; Vacuum system; Effects; Miscellaneous systems; Lef,LICENSE
+dhc1,12,3,2,3,4,yasim,Alpha,1,DHC 1 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+fokker100,12,3,2,2,5,jsb,Beta 0.8,3,Fokker 100 (F-28-0100),"Erik Hofman, Isaias Prestes, Michel Maia, Thomas Ito-Haigh; Erik Hofman; Erik Hofman, Michel Maia, Thomas Ito-Haigh; TAM",
+mosquito,12,3,3,3,3,yasim,,2,de Havilland Mosquito FB Mk VI,"Ludovic Brenta, Detlef Faber.; Detlef Faber, Ludovic Brenta; FlightGear; Bomb aiming view; Center left; Center right; In",
+737-100,11,3,2,2,4,yasim,Alpha,1,Boeing 737-100 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+A36-Vulcan,11,3,2,2,4,yasim,Alpha,1,A 36 Vulcan (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Aero-L-29,11,3,2,2,4,yasim,alpha,1,Aero L 29 Delfin (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Airco-DH2,11,3,2,2,4,yasim,Alpha,1,AIRCO D.H.2 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Alouette-II,11,3,2,2,4,yasim,alpha,2,Alouette II (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+Ansaldo-SVA5,11,3,2,2,4,yasim,Alpha,1,Ansaldo SVA 5 (YASim),Emmanuel BARANGER (3D/FDM),
+Arsenal-Delanne-10,11,3,2,2,4,yasim,0.2 Alpha,1,Arsenal Delanne 10 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Avro-Arrow,11,2,2,3,4,yasim,0.6 Alpha,1,Avro CF 105 Arrow (YASim),"BARANGER Emmanuel (3D/FDM), StuartC (FDM/Panel), N-SCOT ( Liveries )",COPYING
+B-17,11,3,2,2,4,yasim,Alpha,1,Boeing B 17 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+BAe-125,11,3,2,2,4,yasim,development,1,BAe 125 (YASim),; Emmanuel BARANGER (3D/FDM/Panel); Gary BROWN (Liveries); Paolo AMOROSO (Liveries),COPYING
+Beechcraft-T34A-Mentor,11,3,2,2,4,yasim,early production,1,Beechcraft T34A Mentor (YASim),; BARANGER Emmanuel (3D/FDM); Manuel ACE (Upgrades/Liveries),COPYING
+Bell-206-JetRanger,11,3,2,2,4,yasim,0.5,1,Bell 206 JetRanger (Yasim),; MOJO (3D); BARANGER Emmanuel (3D/FDM),COPYING
+Bell-XFL-1,11,3,2,2,4,yasim,alpha,1,Bell XFL-1 Airabonita (YASim),"; BARANGER Emmanuel (3D,FDM); Tomcatter (3D)",COPYING
+Bergfalke,11,3,1,3,4,jsb,beta,1,Scheibe Bergfalke II/55,Bea Wolf (D-ECHO) based on ASK13 by Patrice Poly; wing flexer property rule; Wingflex View; Pilot; Copilot; Ctrl-w; W; w,COPYING
+Boomerang,11,3,2,2,4,yasim,Alpha,1,Rutan Boomerang (Yasim),Emmanuel BARANGER (3D/FDM),COPYING
+Br-761,11,3,1,3,4,yasim,Alpha,1,"Breguet Br 761 ""Deux Ponts"" (YASim)",; BARANGER Emmanuel (3D/FDM); LesterBoffo (FDM); TEAM88 (Panel),COPYING
+Breguet-Bre-482,11,3,2,2,4,yasim,Alpha,1,Breguet Bre 482 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Burnelli-CBY-3,11,3,1,3,4,yasim,Alpha,1,"Burnelli CBY 3 ""Loadmaster"" (Yasim)",BARANGER Emmanuel (3D/FDM),COPYING
+CH650,11,1,3,4,3,jsb,early production,1,3D Model (from their X-Plane aircraft),hydroz.net (3D model); Bea Wolf (D-ECHO) (adapted for fg) and more (see README); ; Olivier Faivre; Bea Wolf; Pilot; Copi,COPYING
+CH750STOL,11,1,3,4,3,jsb,early production,1,3D Model (from their X-Plane aircraft),; Olivier Faivre; Bea Wolf; model; Passenger Seat View; Tail Camera View; Right Wing Camera View; Pilot; Copilot/Passeng,COPYING
+Caproni-Ca161,11,3,2,2,4,yasim,Alpha,2,Caproni Ca 161 (YASim),Emmanuel BARANGER (3D/FDM),
+Caproni-Stipa,11,3,2,2,4,yasim,Alpha,1,Caproni Stipa (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Casa-212,11,3,2,2,4,yasim,Alpha,1,CASA 212 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Cessna-421-Golden-Eagle,11,2,2,3,4,yasim,Alpha,1,Cessna 421 Golden Eagle (YASim),"; BARANGER Emmanuel (3D,FDM); Philippe BROCORENS (Panel)",COPYING
+Cessna-A37-Dragonfly,11,3,2,2,4,yasim,alpha,1,Cessna A37 Dragonfly (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Cessna-L19,11,3,1,3,4,yasim,Alpha,2,Cessna L19 / O1 Floats version (YASim),; BARANGER Emmanuel (3D/FDM); Manuel ACE (Weapons/Additions/textures),COPYING
+Commonwealth-Ca-12,11,3,2,2,4,yasim,Alpha,1,"Commonwealth CA 12 ""Boomerang"" (YASim)",Emmanuel BARANGER (3D/FDM),COPYING
+Convair-C-131,11,3,1,3,4,yasim,Alpha,2,Convair C 131 Samaritan (YASim),BARANGER Emmanuel,COPYING
+Curtiss-Jenny,11,3,2,2,4,yasim,Alpha,1,"Curtiss JN-4 ""Jenny"" (YASim)",Emmanuel BARANGER (3D/FDM),COPYING
+Curtiss-P40,11,3,2,2,4,yasim,Alpha,1,Curtiss P 40 (YASim),"Emmanuel BARANGER (3D/FDM), Tomcatter (Instruments)",COPYING
+DA40,11,2,2,3,4,jsb,Alpha,2,Diamond DA40 NG Club (JSBSim),; NAV-selector; KAP140-autopilot; KAP140-control; KI206 Rules; D; c; Bea Wolf; Sascha Reiszner; Joshua Davidson; Emmanue,COPYING
+DH-106,11,3,2,2,4,yasim,Alpha,1,de Havilland DH.106 Comet 4,"; BARANGER Emmanuel (3D,FDM); AMOROSO Paolo (Radar)",COPYING
+DH-88,11,3,1,3,4,yasim,Alpha,1,De Havilland DH 88 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+DH-89,11,3,1,3,4,yasim,Alpha,1,De Havilland DH 89 Dragon Rapide (YASim),"; BARANGER Emmanuel (FDM, 3D, Texture); FABER Detlef (FDM, 3D panel, Texture)",COPYING
+DO-228,11,3,2,2,4,yasim,Alpha,1,Dornier Do 228 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Douglas-TBD-Devastator,11,3,2,2,4,yasim,devel,1,Douglas TBD Devastator (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Draco-Wilga,11,3,2,2,4,yasim,beta,1,PZL 104 wilga 2000 Draco (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Embraer-ERJ-145,11,3,2,2,4,yasim,Alpha,1,Embraer ERJ 145 (YASim),; Emmanuel BARANGER (3D/FDM/System 2024); 'Buckaroo' (FDM Updates 2015); Jonathan REDPATH (Updates 2016),COPYING
+F4F-Wildcat,11,3,2,2,4,yasim,Alpha,1,GRUMANN F4F Wildcat (YASim),; BARANGER Emmanuel (3D/FDM); VonS (FDM); HARRISON Brett (liveries),COPYING
+F6F-Hellcat,11,3,2,2,4,yasim,Alpha,1,GRUMANN F6F Hellcat (YASim),; BARANGER Emmanuel (3D/FDM); FGUK (FDM); Brent HUGH / Emanuele ABATINI (Ammo re-load),COPYING
+F7F-Tigercat,11,3,1,3,4,yasim,Alpha,1,Grumman F7F Tigercat (YASim),BARANGER Emmanuel,COPYING
+FK9MK2,11,2,2,3,4,yasim,Alpha,1,FK 9 Mark 2 (YASim),"; BARANGER Emmanuel (3D,FDM); Maik Justus (FDM)",COPYING
+FMA-IA36-Condor,11,3,1,3,4,yasim,Alpha,1,FMA-IA36 Condor (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Fairchild-C119,11,3,2,2,4,yasim,Alpha,1,Fairchild C119 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Fairchild-Metroliner,11,2,2,3,4,yasim,Alpha,1,Fairchild Metroliner (YASim),; BARANGER Emmanuel (3D/FDM); Armchair Ace (Panel/Textures),COPYING
+Farman-III,11,4,2,1,4,yasim,beta,1,Farman Boxkite (Early 1911 model),"LesterBoffo (FDM, 3D objects and animation coding); Pilot",
+Fiat-G91,11,3,2,2,4,yasim,alpha,1,Fiat G91 (YASim),; BARANGER Emmanuel (3D/FDM); AMOROSO Paolo (instruments),COPYING
+Fokker-S-11,11,2,2,3,4,yasim,Alpha,1,Fokker S 11 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Fokker-T5,11,3,2,2,4,yasim,Alpha,1,Fokker T5 Bomber (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Fouga-Magister,11,3,2,2,4,yasim,alpha,1,Fouga Magister (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+GAL49-Hamilcar,11,3,2,2,4,yasim,Alpha,2,GAL 49 Hamilcar (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Gee-Bee,11,3,2,2,4,yasim,Alpha,1,Granville Gee Bee Racer (YASim),"; Baranger Emmanuel (3D/FDM); BACON Guillaume (Sounds,Electrical)",COPYING
+Gloster-Meteor,11,3,1,3,4,yasim,alpha,1,Gloster Meteor (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Gloster-Whittle,11,3,2,2,4,yasim,alpha,1,Gloster E28/39 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Grumman-EA-6B-Prowler,11,3,2,2,4,yasim,alpha,1,Grumman EA-6B Prowler (YASim),"; BARANGER Emmanuel (3D,FDM); Paolo AMOROSO (additions)",COPYING
+Hawker-Tempest-V,11,3,1,3,4,yasim,Alpha,1,Hawker Tempest V (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+He-111,11,3,2,3,3,yasim,beta,1,He-111 H,Detlef Faber; Walk View; Nose Gun; Turret; rear Gun; left Waist Gun; F/f; lower left Bomb Rail; none; 1000 lbs Bomb; 500,
+Lockheed-NF104,11,3,0,3,5,jsb,,1,Lockheed F-104,"Erik Hofman (FDM), Emmanuel BARANGER, Kent Esbenshade (3D)",
+Lockheed-S3-Viking,11,3,1,3,4,yasim,alpha,2,Lockheed ES-3A Shadow,; BARANGER Emmanuel (3D/FDM); Paolo AMOROSO (Instruments/3D/Effects),COPYING
+Lockheed-U-2S,11,2,2,3,4,yasim,alpha,1,Lockheed U 2S (YASim),; Cem AYDIN (3D/FDM/System); Emmanuel BARANGER (3D/FDM); Patrizio MELIS (3D/Textures); Paolo AMOROSO (Panel/Upgrades),COPYING
+Lockheed-Vega,11,3,2,2,4,yasim,Alpha,2,Lockheed Vega (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+ME-209-V1,11,3,2,2,4,yasim,Alpha,1,Messerschmitt Me 209 V1 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Messerschmitt-Libelle,11,3,2,2,4,yasim,alpha,1,Messerschmitt Libelle (YASim),; BARANGER Emmanuel (3D/FDM); VooDoo (FDM),COPYING
+Mig-3,11,3,1,3,4,yasim,Alpha,1,Mikoyan-Gourevitch MiG-3 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+MirageIIIE,11,3,1,3,4,yasim,0.1 Alpha,1,Mirage IIIE,Manuel ACE (Based on Baranger's Mirage III),COPYING
+Moynet-360-Jupiter,11,3,2,2,4,yasim,Alpha,1,Moyent 360 Jupiter (Yasim),Emmanuel BARANGER (3D/FDM),COPYING
+Nord-2502,11,3,2,2,4,yasim,Alpha,3,Noratlas Nord 2501 (YASim),; BARANGER Emmanuel (3D/FDM/System); Slowman; AMOROSO Paolo (Addon/Liveries),COPYING
+Northrop-P61,11,3,2,2,4,yasim,Alpha,1,Northrop P 61 Black Widow (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+PC-21,11,1,2,3,5,jsb,1.5.2,1,Pilatus PC-21,"Petar Jedvaj, Ernest Teuscher, Rob Dosogne, Johan G, Erik Hofman, David Culp and Gary Brown; pitot; static; Instructor; ",
+PE-8,11,3,1,3,4,yasim,Alpha,1,Petliakov Pe-8 (Ant-42/TB-7) (YASim),BARANGER Emmanuel,COPYING
+Percival-Mew-Gull,11,3,1,3,4,yasim,Alpha,1,Percival Mew Gull (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Piaggio-P166,11,3,1,3,4,yasim,Alpha,1,Piaggio P.166 Albatross (YASim),; BARANGER Emmanuel (3D/FDM); AMOROSO Paolo (Radar/3D/Liveries),COPYING
+Piaggio-Pegna-Pc-7,11,2,2,3,4,yasim,Alpha,1,Piaggio Pegna Pc 7 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Ryan-SoSL,11,3,1,3,4,yasim,Alpha,1,"Ryan NYP ""Spirit of St Louis"" (YASim)","Emmanuel BARANGER (3D/FDM), Pierre GEOFFROY (FDM), Laurent HAYVEL (Texture)",COPYING
+SM-65,11,3,2,2,4,yasim,Alpha,1,Savoia-Marchetti S.65 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Saunders-Roe-Princess,11,4,1,2,4,yasim,Dev,1,Saunders Roe Princess (YASim),; BARANGER Emmanuel (3D/FDM); Buckaroo (FDM),COPYING
+Savoia-Marchetti-SM-79,11,3,2,2,4,yasim,0.7,1,Savoia-Marchetti SM.79 Sparviero (YASim),"; BARANGER Emmanuel (3D/FDM); PESCUCCI Paolo (Documentation); AMOROSO Paolo (Upgrades, Weapons); ACENA Manuel (Liveries)",COPYING
+Short-Stirling,11,3,2,2,4,yasim,Alpha,1,Short Stirling (YASim),"BARANGER Emmanuel (3D/FDM), StuartC (FDM/System)",COPYING
+Short_Empire,11,3,2,3,3,jsb,beta,1,Short S.23 'C'-class Empire flying boat.,Anders Gidenstam; Copilot View; b/B; w; s; a; d,
+Sikorsky-CH-37B-Mojave,11,4,1,2,4,yasim,alpha,1,Sikorsky CH-37 Mojave (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+Song-120,11,2,3,3,3,jsb,beta,1,Song 120 Electro LW,Bea Wolf (D-ECHO); wing flexer property rule; Wingflex View Position; k/j; Shift-B; Default; Left Below-Wing-Camera View,
+Stampe-SV4,11,3,1,3,4,yasim,Alpha,1,Stampe SV 4 Br (YASim),; BARANGER Emmanuel (3D/FDM); Laurent HAYVEL (Livery),COPYING
+Stiletto,11,3,1,3,4,yasim,Alpha,1,Douglas X 3 Stiletto (YASim),"BARANGER Emmanuel (3D/FDM), AJ (FDM)",COPYING
+Submarine_Scout,11,2,3,3,3,"jsb,null",beta,2,Submarine Scout Zero airship multiplayer observer,Anders Gidenstam; W/T operator; Pilot; Mechanic; Ballast; Bomb; W/T Operator; W; w; d; D; F; f; R; q; Q; Ctrl-Q; a; A; C,COPYING
+Sud-Aviation-SA342,11,3,2,2,4,yasim,0.5,1,Sud-Aviation SA.342 Gazelle (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+Sukhoi-Su-33,11,3,2,2,4,yasim,alpha,1,Sukhoi Su 33 Flanker D (YASim),; BARANGER Emmanuel (3D/FDM),COPYING
+Swan,11,2,3,3,3,jsb,beta,1,Electric Swan 120 (Swan E115-22),Benedikt Wolf (D-ECHO); wing flexer property rule; Wingflex View Position; Default; Left Below-Wing-Camera View; Right W,
+T-50,11,3,2,2,4,"jsb,yasim",1.6,2,Sukhoi T-50 PAK FA JSBSim,"Petar Jedvaj, Ummon Karpe, StuartC; Petar Jedvaj, Vodoun da Vinci, StuartC; Pilot cam; Over the shoulder cam; Ctrl+b; d;",
+TBM-930,11,3,2,2,4,yasim,early production,1,Daher TBM 930 (YASim),; BARANGER Emmanuel (3D/FDM); Paolo AMOROSO (Upgrades),COPYING
+TBM-Avenger,11,3,2,2,4,yasim,devel,1,GRUMANN TBM/TBF Avenger (Yasim),BARANGER Emmanuel,COPYING
+Tigre,11,3,2,3,3,yasim,0.9,1,Eurocopter EC 665 (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+Tu-134,11,4,1,2,4,yasim,Alpha,1,Tu 134 (YASim),; Emmanuel BARANGER (3D/FDM); Artem Kovalchuk (FDM); Gary Buckaroo (FDM),COPYING
+Tupolev-TB-1,11,3,1,3,4,yasim,Alpha,2,Tupolev TB 1 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+UH-1,11,3,2,2,4,yasim,alpha,3,"Bell 212 ""TwinHuey""",; BARANGER Emmanuel (3D/FDM); StuartC (Twin version); Simon Lister (3D); Maik Justus (3D/sound),COPYING
+UH-60,11,3,2,2,4,yasim,alpha,1,Sikorsky UH60 BlackHawk,; BARANGER Emmanuel (3D/FDM); BARANGER Emmanuel/Zel (FDM),COPYING
+Velocity-V-Twin,11,2,2,3,4,yasim,Alpha,1,Velocity V Twin (YASim),; BARANGER Emmanuel (3D/FDM),
+Velocity-XL,11,2,2,3,4,yasim,Alpha,1,Velocity XL (YASim),; BARANGER Emmanuel (3D/FDM); Brian GLADDEN (3D); Gary R. NEELY and John LICHTENBERGER (FDM),
+Waco-CG4,11,3,2,2,4,yasim,Alpha,2,Northwestern XPG 1 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+XB-70,11,3,2,2,4,yasim,Alpha,1,North American Valkyrie (YASim),; Pierre Duval (3D); Lionel ADAM (FDM); BARANGER Emmanuel (FDM/3D),COPYING
+ZF_Navy_free_balloon,11,3,2,3,3,jsb,beta,1,US Navy ZF free gas balloon,Anders Gidenstam; static; Pilot; Payload; Ballast; D; M; d; F; f; R; W; w,COPYING
+ZLT-NT,11,2,3,3,3,"jsb,null",beta,2,Zeppelin NT07 multiplayer copilot,Anders Gidenstam; Copilot View; Pilot View; Passenger View; pitot; static; vacuum; Pilot (left); Pilot (right); Cabin pa,
+bo105,11,5,1,2,3,yasim,beta,1,Eurocopter Bo105 CBS,"Melchior Franz (3d, nasal scripts, configs), Maik Justus (FDM); Yellow MedEvac; pilot's door; copilot's door; right back",COPYING
+dhc4,11,3,1,3,4,yasim,Alpha,1,De Havilland Canada DHC-4 Caribou (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+fw189,11,3,2,2,4,yasim,Alpha,1,Focke-Wulf Fw 189 Uhu (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+pa22,11,2,2,4,3,yasim,beta,1,PA-22-160,"Robert Leda (3D), Pawel Luchowski (Nasal); pilot's door; passenger's door; pilot window; baggage door; vent 1; vent 2; v",COPYING
+737-200,10,3,1,2,4,yasim,Alpha,1,Boeing 737-200 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+A24-Viking,10,3,1,2,4,yasim,Alpha,1,A 24 Viking (YASim),"; BARANGER Emmanuel (3D,FDM); Laurent HAYVEL (Livery)",COPYING
+Airspeed-AS57-Ambassador2,10,3,1,2,4,yasim,Alpha,1,Airspeed A.S.57 Ambassador 2 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Airspeed-Horsa,10,2,2,2,4,yasim,Alpha,1,AirSpeed Horsa (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Albatros-BII,10,3,2,1,4,yasim,Alpha,2,Albatros B.I (YASim),; Emmanuel BARANGER (3D/FDM) / LesterBoffo (FDM); Baranger Emmanuel (3D/FDM); VonS (FDM),COPYING
+Arsenal-VG33,10,3,1,2,4,yasim,Alpha,1,Arsenal VG 33 (YASim),; BARANGER Emmanuel (3D/FDM); Laurent HAYVEL (Texture),COPYING
+Avro-Lancaster,10,3,1,2,4,yasim,Alpha,1,Avro Lancaster (YASim),BARANGER Emmanuel,COPYING
+B-24-Liberator,10,3,1,2,4,yasim,Alpha,1,B 24 Liberator (YASim),; BARANGER Emmanuel (3D/FDM); StuartC (FDM),COPYING
+B-36D-Peacemaker,10,3,1,2,4,yasim,Alpha,1,Convair B36 D Peacemaker (YASim),BARANGER Emmanuel (3D/Fdm),COPYING
+B-52F,10,3,2,2,3,yasim,beta,1,Boeing B-52 F in Arclight colour scheme,Lee Elliott; Ron Horn; Tail Gunner View; Drop View; Ctrl-z/Ctrl-\ or Ctrl-y; Shift-D; j/k; K; U; CTRL-z; CTRL-\; CTRL-y;,COPYING
+BAe-146,10,3,1,2,4,yasim,Alpha,1,BAe 146 100 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+BV-141,10,3,1,2,4,yasim,Alpha,1,Blohm und Voss BV141 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+BV-238,10,3,1,2,4,yasim,Alpha,1,Blohm und Voss BV 238 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Bernard-HV220,10,3,1,2,4,yasim,Alpha,1,Bernard HV 220 (YASim),"Emmanuel BARANGER (3D), Pierre GEOFFROY (FDM)",COPYING
+Bleriot-SPAD-S.510,10,3,1,2,4,yasim,Alpha,1,Bleriot SPAD S.510 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Boeing-247,10,3,1,2,4,yasim,Alpha,2,Boeing 247 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Bombardier-415,10,3,1,2,4,yasim,Alpha,1,Bombardier 415 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Brabazon,10,3,1,2,4,yasim,Alpha,1,Bristol 167 Brabazon (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Breda-B.Z.308,10,3,1,2,4,yasim,Alpha,1,Breda-Zappata B.Z. 308 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Breguet-Alize,10,3,1,2,4,yasim,Alpha,1,Breguet BR 1050 Alize (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Bugatti,10,3,2,1,4,yasim,Alpha,1,Bugatti model 100P (YASim),; BARANGER Emmanuel (3D/FDM); OO ZVY (FDM/System),COPYING
+C-2A,10,2,2,2,4,yasim,alpha,2,Grumman C 2A (YASim),BARANGER Emmanuel (3D/FDM) / Paolo ROTA (Panel),COPYING
+C130,10,2,2,2,4,yasim,Alpha,4,AC-130 (YASim),; BARANGER Emmanuel (3D/FDM); FABERT Didier (texture); Jettoo (FDM); Jack Mermod (3D/AC-130 Transition),COPYING
+C460,10,3,1,2,4,yasim,Alpha,1,Caudron C 460 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+C561,10,2,1,3,4,yasim,Alpha,1,Caudron C 561 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+CAB-G.Y.30,10,3,1,2,4,yasim,Alpha,1,CAB G.Y.30 Supercab (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Caproni-Ca3,10,3,1,2,4,yasim,Alpha,1,Caproni Ca 3 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Caravelle,10,3,1,2,4,yasim,Alpha,1,Sud-Aviation SA.210 Caravelle IV-N,"; BARANGER Emmanuel (3D/FDM); Paolo AMOROSO (Radar, Liveries)",COPYING
+Curtiss-Model-F,10,3,1,2,4,yasim,Alpha,1,Curtiss Model F (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+D520,10,3,1,2,4,yasim,Alpha,1,Dewoitine D 520 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+DH-91,10,3,1,2,4,yasim,Alpha,1,DH 91 Albatros (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+DO-335,10,2,2,2,4,yasim,Alpha,1,Dornier Do 335 (Yasim),Emmanuel BARANGER (3D/FDM),COPYING
+Dassault-Mystere-IV,10,2,2,2,4,yasim,alpha,1,Dassault Myst&#xE8;re IV (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Deperdussin,10,2,2,2,4,yasim,Alpha,1,Deperdussin Monocoque (YASim),Emmanuel BARANGER (3D/FDM/Texture),COPYING
+Douglas-Dolphin,10,3,1,2,4,yasim,Alpha,1,Douglas Dolphin (YASim),; BARANGER Emmanuel (3D/FDM/System),COPYING
+Douglas-XB19,10,3,1,2,4,yasim,Alpha,1,Douglas XB19 (YASim),BARANGER Emmanuel,COPYING
+EADS-HC-144,10,3,1,2,4,yasim,Alpha,2,CASA CN-235,"; BARANGER Emmanuel (3D/FDM); Paolo AMOROSO (3D, Upgrades)",COPYING
+F-35B,10,1,2,2,5,"jsb,yasim",0.4.6,2,Lockheed Martin F-35B Lightning II (JSBSim),"Petar Jedvaj, Detlef Faber, F-GTUX, Stuart Cassie and Gary Brown; Station1; none; AIM-9; Station2; 2xAGM-65; 2xMK-82; St",
+F11-Tiger,10,3,1,2,4,yasim,Alpha,1,Grumman F11 Tiger (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+F9F-Panther,10,3,1,2,4,yasim,Alpha,1,Grumman F9F Panther (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Fairey-Gannet,10,3,1,2,4,yasim,Alpha,1,Fairey Gannet (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Focke-Wulf-Ta.154,10,3,1,2,4,yasim,Alpha,1,Focke Wulf Ta.154 (YASim),Baranger Emmanuel (3D/FDM),COPYING
+Fokker-F.27,10,3,1,2,4,yasim,Alpha,1,Fokker F.27 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Fokker-G1,10,2,2,2,4,yasim,Alpha,1,Fokker G1 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Ford-Trimotor,10,2,2,2,4,yasim,Alpha,2,Ford 4.AT Trimotor (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Grob-Astir,10,2,2,2,4,yasim,Alpha,1,Grob 102 Jean's ASTIR (YASim),BARANGER Emmanuel (3D) / OO ZVY (FDM),COPYING
+H1-Racer,10,3,1,2,4,yasim,Alpha,1,Hughes H1 Racer (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+HM-14,10,2,2,2,4,yasim,Alpha,1,HM 14 Pou du Ciel (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+HS-42,10,2,2,3,3,yasim,beta,1,Hispano Suiza HS.42 (E.6),Manuel ACE (3D/FDM); Based in T-6 Texan from Helijah,
+HS-P-75,10,3,1,2,4,yasim,Alpha,1,Henschel Hs P 75 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Handley-Page-HP-42,10,3,1,2,4,yasim,Dev,1,Handley Page H.P.42 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Handley-Page-Halifax,10,3,2,1,4,yasim,Alpha,1,Handley Page halifax (YASim),"BARANGER Emmanuel, StuartC",COPYING
+Handley-Page-O-400,10,3,1,2,4,yasim,Alpha,1,Handley Page O/400 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Hansajet,10,2,3,3,2,jsb,beta,1,Hamburger Flugzeugbau HFB Hansajet,Torsten Dreyer; Cockpit Left Seat; Cockpit Right Seat; Fuel&amp;Hydraulics Panel; Overhead Panel; a; Ctrl-A; 1; 2; Ctrl-,LICENSE
+Heinkel-He-111,10,3,1,2,4,yasim,Alpha,1,Heinkel He 111 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Heinkel-He-111Z,10,3,1,2,4,yasim,Alpha,1,Heinkel He 111Z Zwilling (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Heinkel-He-177,10,3,1,2,4,yasim,Alpha,1,Heinkel He 177 Greif (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Heinkel-He-178,10,2,2,2,4,yasim,alpha,1,Heinkel He 178 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Heinkel-He-280,10,3,1,2,4,yasim,alpha,1,Heinkel He 280 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Heston-Type5,10,3,1,2,4,yasim,Alpha,1,Heston Type 5 Racer (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+IL-2,10,3,1,2,4,yasim,Alpha,1,Ilyoushin Il-2 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+IL-76,10,3,1,2,4,yasim,Alpha,1,Ilyushin Il-76 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Jodel-D9-Bebe,10,3,1,2,4,yasim,early production,1,Jodel D9 Bebe (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Junkers-G.38ce,10,3,1,2,4,yasim,Alpha,1,Junkers G.38ce (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Junkers-Ju-252,10,3,2,2,3,yasim,Beta,1,Junkers Ju 252 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Junkers-Ju-390,10,3,1,2,4,yasim,Alpha,1,Junkers Ju 390 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+K-7,10,3,1,2,4,yasim,Alpha,1,Kalinin K7 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Ka-50,10,3,1,2,4,yasim,alpha,1,Kamov Ka 50 Black Shark (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+Late-523,10,2,2,2,4,yasim,Alpha,1,Latecoere 523 (YASim),BARANGER Emmanuel,COPYING
+Liore-et-Olivier-LeO-H46,10,3,1,2,4,yasim,Alpha,1,Liore et Olivier LeO H46 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Lockheed-NF104A,10,3,1,2,4,yasim,Alpha,3,Lockheed F 104 Starfighter (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Lockheed-P-2-Neptune,10,3,1,2,4,yasim,Alpha,1,Lockheed P-2 Neptune (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Loockheed-P-2-Neptune,10,3,1,2,4,yasim,Alpha,1,Loockheed P-2 Neptune (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+MQ-9,10,3,1,1,5,jsb,Alpha,2,General Atomics MQ-9 Reaper bombable,Petar Jedvaj; Sensor View; 1/2/3/4/5/6; d; f; 1; 2; 3; 4; 5; 6,
+MS-406,10,2,2,2,4,yasim,Alpha,2,Morane-Saulnier MS.405 (YASim),; BARANGER Emmanuel (3D/FDM); VonS (FDM/Texture); VonS (FDM),COPYING
+Martin-Baker-MB5,10,3,1,2,4,yasim,Alpha,1,Martin Baker MB 5 (Yasim),Emmanuel BARANGER (3D/FDM),COPYING
+Mitsubishi-J2M,10,3,1,2,4,yasim,Alpha,2,Mitsubishi J2M 'Raiden' (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Nieuport-11,10,2,2,2,4,yasim,Alpha,1,Nieuport 11 bebe (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Nord-1405-Gerfaut-II,10,3,1,2,4,yasim,alpha,1,Nord 1405 Gerfaut II (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Nord-262,10,3,1,2,4,yasim,Alpha,1,Nord-Aviation N262 (YASim),"BARANGER Emmanuel (3D/FDM), Paolo AMOROSO (Addon)",COPYING
+Nordstern,10,2,2,3,3,jsb,beta,1,"Zeppelin LZ 121 ""Nordstern"" airship",Anders Gidenstam; Watch Officer View; Rigger View; Steward View; Elevatorman; Helmsman; pitot; static; vacuum; W; w; e; ,
+PZL-230F,10,3,1,2,4,yasim,alpha,1,PZL 230 F Skorpion (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+PZL-P37,10,3,1,2,4,yasim,Alpha,2,PZL P.37 A Los (YASim),BARANGER Emmanuel (3D),COPYING
+Performance-Turbine-Legend,10,3,1,2,4,yasim,early production,1,Performance Turbine Legend (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Pilatus-PC-24,10,3,1,2,4,yasim,development,1,Pilatus PC 24 (YASim),"; BARANGER Emmanuel (3D,FDM); AMOROSO Paolo (Interior design)",COPYING
+Pioneer-200,10,3,1,2,4,yasim,early production,2,Alpi Pioneer 200 (YASim),BARANGER Emmanuel (3D/FDM); ; VonS (FDM),COPYING
+Pond-Racer,10,3,1,2,4,yasim,0.1 Alpha,1,Rutan Pond Racer (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+RAF-S-E-5,10,3,1,2,4,yasim,Alpha,1,RAF S.E.5 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+SIAI-Marchetti-S.16,10,3,2,2,3,yasim,Alpha,1,SIAI Marchetti S.16 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+SM-55,10,3,1,2,4,yasim,Alpha,1,Savoia Marchetti S55 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Sikorsky-S92,10,3,1,2,4,yasim,alpha,1,Sikorsky S92,; BARANGER Emmanuel (3D/FDM),COPYING
+SkyCar,10,3,1,2,4,yasim,Alpha,1,SkyCar,Emmanuel BARANGER (3D/FDM),COPYING
+Skyvan,10,3,1,2,4,yasim,Alpha,1,Short SC.7 Skyvan (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Super-Etendard,10,3,1,2,4,yasim,Alpha,1,Dassault Super Etendard (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Supermarine-S.6B,10,3,1,2,4,yasim,Alpha,1,Supermarine S6B (Yasim),"Emmanuel BARANGER (3D/FDM), Pierre GEOFFROY (FDM)",COPYING
+T37,10,3,2,1,4,jsb,beta,1,Cessna T-37,"Erik Hofman, Paul Richter; e",COPYING
+Tu-SB2bis-M103,10,3,1,2,4,yasim,Alpha,2,Avia B.71 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+V22-Osprey,10,3,2,2,3,yasim,alpha,1,Bell Boeing V22 Osprey (Yasim),; BARANGER Emmanuel (3D/FDM/System); Maik Justus (FDM); Oliver Thurau (3D and FDM upgrade); Paolo AMOROSO (Add 3D detail,COPYING
+Vickers-Vanguard,10,2,2,2,4,yasim,Alpha,1,Vickers Vanguard (YASim),; BARANGER Emmanuel (3D/FDM); AMOROSO Paolo (Radar),COPYING
+Vickers-Vimy,10,3,1,2,4,yasim,Alpha,1,Vickers Vimy (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Westwind-II,10,3,1,2,4,yasim,Alpha,1,WestWind II (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Yak-23,10,3,1,2,4,yasim,alpha,1,Yakovlev Yak-23 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+an2,10,1,2,4,3,jsb,early-production,1,Legendary Russian AN-2 v2.0,Yurik V. Nikiforoff aka Yurik_nsk; Yemelianov A.V. aka Dust (www.airwar.ru/other/3m.html) - new 3D model; 1. Startup; Pn,
+c182rg,10,3,1,2,4,jsb,alpha,1,Cessna 182RG,Stuart Buchanan; n/N; Y; L,
+couzinet70,10,3,1,2,4,yasim,0.4,1,Couzinet 70 - Arc en Ciel,Emmanuel BARANGER (3D/FDM),COPYING
+dhc7,10,2,2,2,4,yasim,Dev,1,de Havilland Canada Dash 7 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+A-6E,9,3,1,2,3,jsb,beta,1,"FDM, systems, maintainter",; Jüttner Domokos; Alexis Bory; Richard Harrison; Cockpit View; Navigator View; c; k/j; ctrl+Y; Y; n; o/O; L; C; N; l; i,COPYING
+ANT-20,9,3,1,1,4,yasim,Alpha,1,Tupolev ANT 20 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Allegro-2000,9,2,1,2,4,yasim,Alpha,2,Allegro 2000 (Float),Emmanuel BARANGER (3D/FDM),COPYING
+Antoinette,9,3,1,1,4,yasim,Alpha,1,Levavasseur Antoinette IV (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Antonov-An-22,9,3,1,1,4,yasim,Alpha,1,Antonov An 22 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Arcus,9,2,2,2,3,jsb,beta,2,Schempp-Hirth Arcus S,"Bea Wolf (D-ECHO), Sven Seipp (D-SVEN), based on ASK21; s; Ctrl-e; Shift-E; }; {; e; helpers; Wingflex View Position; wi",COPYING
+Bell-222X,9,3,1,2,3,yasim,alpha,1,Bell 222 X (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+Bell-P-39,9,2,1,2,4,yasim,alpha,1,Bell P39 Airacobra (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Bell-P-59,9,3,1,1,4,yasim,alpha,1,Bell P 59 Airacomet (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Bleriot-125,9,2,1,2,4,yasim,Alpha,1,Bleriot 125 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Bleriot-5190,9,3,1,2,3,yasim,Alpha,1,Bleriot 5190 Santos Dumont (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Breguet-14,9,3,1,1,4,yasim,Alpha,1,Breguet 14 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Breguet-Atlantic,9,2,1,2,4,yasim,Alpha,1,Breguet BR.1150 Atlantic,; BARANGER Emmanuel (3D/FDM); AMOROSO Paolo (Upgrades/Liveries),COPYING
+Breguet-XIX,9,3,1,1,4,yasim,Alpha,1,"Breguet XIX ""Point d'Interrogation"" (YASim)",Emmanuel BARANGER (3D/FDM),COPYING
+Caudron-G3,9,3,1,1,4,yasim,Alpha,1,Caudron G.III  (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Caudron-G4,9,3,1,1,4,yasim,Alpha,1,Caudron G.IV  (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Curtiss-Wright-X-19,9,2,1,2,4,yasim,alpha,1,Curtiss-Wright X-19 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Dauphin,9,3,1,2,3,yasim,alpha,1,Sud-Aviation SA.365 Dauphin (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+Farman-IV,9,3,1,1,4,yasim,Alpha,1,Farman IV (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Gotha-G-V,9,2,1,2,4,yasim,beta,1,Gotha G V (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Hawker-Siddeley-Nimrod,9,2,1,2,4,yasim,Alpha,1,Hawker Siddeley Nimrod (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Hornet,9,2,1,2,4,yasim,early-production,1,Autogiro Hornet (YASim),; Emmanuel BARANGER (3D/FDM); Don SHOEBRIDGE (3D); Maik JUSTUS (FDM),COPYING
+Hughes-XF11,9,2,1,2,4,yasim,Alpha,1,Hughes XF 11,BARANGER Emmanuel (3D/FDM),COPYING
+Junkers-W34,9,2,2,2,3,yasim,beta,2,Junkers W34 (YASim),Emmanuel BARANGER (3D/FDM) Cpt Goosnen (Cockpit/textures etc.),COPYING
+L-1011-500,9,3,2,0,4,jsb,beta,1,Lockheed L-1011-500 TriStar,"Gijs de Rooy, Tiago Gusmo (3D), Jentron (FDM); First Observer; Second Observer; Flight Enginer; Co-pilot; Ctrl-b; Delete",
+La-5,9,2,1,2,4,yasim,Alpha,1,Lavochkin La 5 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Late-631,9,3,1,1,4,yasim,Alpha,1,Latecoere 631 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Lockheed-SR71,9,2,1,2,4,yasim,alpha,1,Lockheed SR 71 Blackbird (YASim),; Emmanuel BARANGER  (3D/FDM/Systems); F-GTUX (Nasal/FDM); BITW (FDM); Paolo AMOROSO (Upgrades),COPYING
+M-4-Bison-A,9,2,1,2,4,yasim,Alpha,1,Myasishev M4 bison (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Macchi-Castoldi-MC72,9,2,1,2,4,yasim,Alpha,1,Macchi Castoldi M.C. 72 (YASim),; BARANGER Emmanuel (3D/FDM),COPYING
+Mil-Mi-2,9,2,1,2,4,yasim,alpha,1,"Mil Mi 2 ""Hoplite"" (Yasim)",BARANGER Emmanuel (3D/FDM),COPYING
+Nakajima-B5N,9,2,1,2,4,yasim,Alpha,1,Nakajima-B5N Kate (Yasim),Emmanuel BARANGER (3D/FDM),COPYING
+Nikitin-Shevchenko-IS1,9,2,1,2,4,yasim,Alpha,1,Nikitin-Shevchenko IS1 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Piper-PA-18,9,2,1,2,4,yasim,early production,3,Piper PA 18 125 hp (YASim),; Emmanuel BARANGER (3D/FDM); VonS (FDM),COPYING
+Polikarpov-I5,9,3,1,1,4,yasim,Alpha,1,Polikarpov I-5 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+SM-64,9,2,1,2,4,yasim,early production,1,Savoia Marchetti S.64 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+T7-RedHawk,9,3,1,2,3,yasim,Alpha,1,Boeing-SAAB T7 Red Hawk (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Tu-22-Blinder,9,2,1,2,4,yasim,Alpha,1,Tupolev Tu-22 Blinder (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Tupolev-I-4,9,3,1,1,4,yasim,Alpha,1,Tupolev I-4/Ant 5 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+pittss1c,9,1,1,3,4,yasim,beta,1,Pitts S1C,"Stuart Buchanan, Dave Perry; S; l",
+sf25b,9,3,1,2,3,yasim,beta,2,Scheibe SF-25B Falke,"A. Goritsas, V. Radnai; C; j / k; j; k",
+14bis,8,1,1,2,4,yasim,0.1 Alpha,1,14bis Santos DUMONT (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+21,8,2,1,1,4,yasim,Alpha,1,Santos Dumont N 21 Demoiselle (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+4cv,8,2,1,1,4,yasim,Alpha,3,4 CV Renault (YASim),BARANGER Emmanuel (3D/FDM),
+727-230,8,2,1,2,3,yasim,alpha,1,Boeing 727-230,"Heiko Schulz (fuselage, wings), Emmanuel Barranger (Instruments); pushback; Lufthansa; interior view; 156 PAX; pilots; m",
+A300-600,8,1,0,3,4,jsb,alpha,2,Airbus A300-600F,"Models: Toryx, Airbus330, Pierre Duval; Flightdeck: Pierre Duval, C-FWES; Passengers and crew; Cargo; Forward Cargo; Aft",
+Arup-S2,8,2,1,2,3,yasim,Alpha,1,Arup S2 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+BN-2,8,1,2,3,2,jsb,alpha,1,Britten-Norman BN-2A-26 Islander,; Bea Wolf; Tobias Dammers; Wing; Stabilizer; Propeller; Windshield; Fuselage; Pitot tube; Stall Warning; Static; Cockpi,
+Beagle-Pup,8,2,2,2,2,jsb,,3,Beagle Pup 100,Richard Senior; Default; Baggage; Rear Seat; Manifold; Left Wing; Right Wing; Pilot; Co-Pilot,
+DO-26,8,3,1,1,3,yasim,Alpha,1,Dornier Do 26 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Dunne-D.5,8,2,1,1,4,yasim,Alpha,1,Dunne D.5 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+H4-Hercules,8,2,1,1,4,yasim,Dev,1,Hughes H4 Hercules (YASim),; BARANGER Emmanuel (3D/FDM); Benjamin DELRUE (3D),COPYING
+Italia,8,2,1,2,3,yasim,Alpha,2,Italia N.4 (YASim),; BARANGER Emmanuel (3D/FDM); Paolo PESCUCCI (Documentation),COPYING
+KM,8,2,1,1,4,yasim,Alpha,1,Caspian Sea Monster (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Leduc-022,8,1,1,2,4,yasim,0.1 Alpha,1,Leduc 022 (YASim),Emmanuel BARANGER (3D/FDM); BARANGER Emmanuel; Crew,COPYING
+Messerschmitt-P1101,8,2,1,1,4,yasim,,1,Messerschmitt Me P1101 (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+Mil-Mi-12,8,2,1,1,4,yasim,alpha,1,Mil Mi 12 (Yasim),BARANGER Emmanuel (3D/FDM),COPYING
+MirageIV,8,1,1,2,4,yasim,0Alpha,1,Mirage IV (YASim),; BARANGER Emmanuel (3D/FDM); Flavien BLANC (FDM),COPYING
+P47,8,2,1,2,3,yasim,,1,P47D,Syd Adams; w; W,
+SPAD-VII,8,2,1,1,4,yasim,Alpha,2,S.P.A.D. VII 140 Hp (YASim),; Emmanuel BARANGER (3D/FDM); BARANGER Emmanuel (3D/FDM); VonS (FDM),COPYING
+Super-Frelon,8,2,1,1,4,yasim,alpha,1,SA.321 Super Frelon (Yasim),"; Emmanuel BARANGER (3D/FDM); Reagan Thomas, Maik Justus (FDM)",COPYING
+Vought-XF5U,8,2,1,2,3,yasim,Alpha,1,Vought XF5U (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+c310,8,3,1,2,2,"jsb,yasim",production,3,Cessna 310 (civilian) with 3D cockpit,David Megginson (maintained by Stuart Buchanan),
+c310u3a,8,3,1,2,2,,,4,Cessna 310 with IFR panel,"Chris Lampard (3D), Jim Wilson (3D, Panel), John Check (Panel), David Megginson (FDM), Tony Peden (FDM)",
+jetman,8,3,1,2,2,jsb,alpha,1,Jetman,Gijs de Rooy; W; Throttle; Flight controls,
+l39,8,2,1,2,3,yasim,alpha,1,Aero Vodochody L-39 Albatros,Fabrice KAUFFMANN; ,COPYING
+payen-pa100,8,2,1,1,4,yasim,0.1 Alpha,1,PAYEN Pa 100 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+payen-pa350cd,8,2,1,1,4,yasim,0.1 Alpha,1,PAYEN Pa 350cd (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+pushback,8,3,1,2,2,yasim,alpha,1,Pushback,"Gijs de Rooy; ,; .; M; m",
+A380,7,2,1,2,2,jsb,production,1,Airbus A380,"Ampere.K, I.Cunningham, F.Dalvi, S.Hamilton, et al; A380 custom; A380 custom V2; ecs; autobrake; helper; Captain Cockpit",
+AVRO-IV-Triplane,7,2,1,1,3,yasim,alpha,1,AVRO-IV (1910-11 model at Brooklands),"LesterBoffo (FDM, 3D objects and animation coding); Pilot",
+BAC-167-Strikemaster,7,2,1,1,3,yasim,alpha,1,BAC 167 Strikemaster (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Bell-X1,7,2,1,1,3,yasim,0.3 Alpha,1,Bell X1 (Yasim),Emmanuel BARANGER (3D/FDM) / Toan PHUC (FDM); Crew,COPYING
+CanberraBI8,7,2,1,2,2,yasim,alpha,1,English Electric Canberra B(I)8 (YASim FDM),"Lee Elliott, Josh Babcock; Bomb Aimer View; Drop View; C; D; E; J; K; U",COPYING
+Convair-XFY-1-Pogo,7,2,1,1,3,yasim,Alpha,1,Convair XFY 1 Pogo (YASim),; BARANGER Emmanuel (3D/FDM); JUSTUS Maik (FDM),COPYING
+Deuche,7,2,1,1,3,yasim,0.5 Alpha,1,2 Cv Citroen (YASim),BARANGER Emmanuel,
+E-2C,7,2,0,2,3,yasim,alpha,1,Grumman E-2C (YASim FDM),Alexis Bory; Cockpit View; Navigator View; c; C; k/j; L; o/O; f/F; Ctrl-b; Ctrl-n; CTRL-b; CTRL-n,COPYING
+Focke-Wulf-F19-ente,7,2,1,1,3,yasim,Alpha,1,Focke Wulf F19 Ente(YASim),BARANGER Emmanuel (3D/FDM),COPYING
+Fokker-Spin,7,2,1,1,3,yasim,alpha,1,Fokker Spin (1911 at Haarlem),"LesterBoffo (FDM, 3D objects and animation coding); Pilot",
+a4,7,2,1,2,2,"larcsim,yasim",early-production,4,Douglas A4 Skyhawk (YASim),"Lewis Magruder, Dean Baunton, Jim Wilson, Andy Ross; Michael Selig (FDM); Lewis Magruder, Dean Baunton, Jim Wilson, Andy",
+c140,7,2,1,1,3,jsb,beta,1,Cessna 140,; Bea Wolf; TheEagle; Cockpit View; Copilot View; Tail Camera View; Left Wing Camera View; y; Pilot; Co-Pilot; Baggage,
+cri-cri,7,1,1,3,2,yasim,Alpha,1,Colomban MC-15 Cri-Cri (YASim),"Guillaume CHAUVAT, Emmanuel BARANGER; d; Pilot",COPYING
+eastbourne_mono,7,2,1,1,3,yasim,alpha,1,Eastbourne monoplane,LesterBoffo (FDM and 3D Models); Pilot,
+Aerocar,6,2,1,1,2,jsb,alpha,1,Aerocar I,Gijs de Rooy; Driver; Cruise speed; Landing speed; Top road speed; Passenger,
+Coanda-1910,6,2,0,0,4,yasim,Alpha,1,Coanda 1910 (YASim),BARANGER Emmanuel (3D/FDM); Pilot; Pax; Baggage,COPYING
+F-117,6,2,1,1,2,jsb,alpha,1,Lockheed F-117 Nighthawk,Gijs de Rooy; C; Ctrl-b; Ctrl-d; j; J; S,
+JAS39-Gripen,6,2,0,1,3,yasim,Alpha,1,SAAB Jas 39 Gripen (YASim),Emmanuel BARANGER (3D/FDM),COPYING
+MD-12,6,2,0,2,2,jsb,Pre V1.0,1,"McDonnell Douglas MD-12 (Fictional, CF6-80C2D1F)","Josh Davidson/Octal450 (Flight Dynamics, Systems, 3D, Instruments), Isaias Prestes (3D, Textures); ; Josh Davidson; Isai",LICENSE
+MFI-9,6,1,1,2,2,jsb,alpha,1,MFI-9B aircraft.,Anders Gidenstam; Copilot View; Pilot (left); Pilot (right); Luggage; C,COPYING
+Pterosaur,6,2,2,0,2,jsb,alpha,2,Scales the Dragon,"Erik Hofman; Erik Hofman, Cadnav (3d model); animation; PageUp; PageDown; f; w",
+T38,6,3,1,0,2,jsb,early production,1,Northrop T-38,"David Culp (FDM), Erik Hofman/Innis Cunningham/Capt. Slug (3D); Shift-Q",
+dc2,6,2,1,0,3,jsb,alpha,1,Douglas DC-2,"Gijs de Rooy, Jentron; Passenger; Pilot; Co-Pilot; Fwd. Cargo Area; Aft. Cargo Area",
+BristolFreighter,5,1,1,1,2,yasim,alpha,1,Bristol 170 Freighter Mk.31,Owen Smith; Pilot View; Tail Camera View; d; l,LICENSE
+TU-95,5,1,1,0,3,yasim,Alpha,1,Tupolev Tu-95 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+ComperSwift,4,2,0,0,2,yasim,beta,1,Comper Swift,Lee Elliott; Drop View; K; U; [ ]; [; ],
+RainbowRacer71,4,1,1,1,1,yasim,alpha,1,Rainbow Racer 71 (YASim),BARANGER Emmanuel (3D/FDM),COPYING
+SR22T,4,1,1,1,1,jsb,alpha,1,Cirrus SR22T (JSBSim),Benedikt Wolf (D-ECHO); d; D; pushback; Pilot; Co-Pilot; Left Passenger; Center Passenger; Right Passenger; Baggage; Lef,COPYING
+cassut,4,1,1,1,1,jsb,,1,Cassut III,; Thilo; Pilot View; Shift-S; Rear Payload,
+717,,,,,,yasim,beta,2,Boeing 717-200 (Basic Gross Weight),"Gary Neely (3d, cockpit shell), Skyop (3d, FDM, systems, etc.); Autopilot; Autopilot helpers; Autobrake; Pushback; Pilot",LICENSE
+737NG,,,,,,jsb,early-production,5,Boeing 737-600,"David Culp (FDM), Syd Adams(glass instruments),Innis Cunningham (3D and Panel); pushback; helvetica_bold.txf",
+747,,,,,,"jsb,yasim",,2,Boeing 747-100 (JSBSim),"Jim Wilson (3D), Andy Ross (FDM); j/k",
+747-200,,,,,,jsb,early-production,1,Boeing 747-200,Payload; =; left/right; up/down; ctrl up/down; page up/down; F8; F12; ctrl-A; ctrl-D; ctrl-E; ctrl-G; ctrl-H; j/k; ctrl-,
+A340-600,,,,,,yasim,Development,1,Airbus A340-600,Liam Gathercole; Pilot View; Wing View; Jump seat; Tail view; Economy class view; Gear view; w/W; Delete; g/G; B (shift ,
+A6M2,,,,,,"jsb,yasim",development,2,A6M2 Zero (JSBSim),Syd Adams - Tatsuhiro Nishioka - Ron Jensen; Syd Adams - Tatsuhiro Nishioka; Ctrl-B; Ctrl-D; Ctrl-E/Ctrl-F; Ctrl-Shift-E,
+AG-14,,,,,,yasim,,1,Anderson Greenwood AG-14,Fernando Espinosa; Copilot view; d,COPYING
+AN-225,,,,,,yasim,beta,1,Antonov AN-225 heavy/outsize cargo aircraft (YASim fdm),Lee Elliott; Drop View; d/f; j/k; K; U; d; f,COPYING
+ASK13,,,,,,"jsb,null",early-production,2,Schleicher ASK13 Passenger View,"Benedikt Wolf (D-ECHO), Patrice Poly; Benedikt Wolf, Patrice Poly; Copilot View; Pilot View; Pilot; Trim Weight; Copilot",COPYING
+ATC-ML,,,,,,null,production,1,ATC - Multilingual,"Joe Emmerich, Rob Shearman, Syd Adams, Csaba Halasz; ATC View; FIXED_8x13; Ctrl-F; Shift-P; Ctrl-A; Ctrl-Z; GREEN BUTTON",
+ATI-Resolution,,,,,,"jsb,yasim",,2,Malolo1(R/C),"Innis Cunningham, Josh Wilson; Curtis Olson, Copyright ATI, Inc.; Gyro Camera; Pan/Tilt View; Ctrl-I; l",
+ATR-72-500,,,,,,yasim,beta,1,ATR 72-500,"Ryan Miller (3d), Ryan Miller (FDM); Autopilot helpers; Autopilot; Pushback; Pilot View; Cabin View; Copilot View; Crew;",
+Aerostar-700,,,,,,yasim,development,1,Aerostar Super 700,Syd Adams; Cockpit; Pass-RR; Pass-LR; Pass-RF; Pass-LF; Copilot; Crew; Pax/Baggage; q; e; typewriter.txf; F11; Ctrl-D; [,
+AlphaElectro,,,,,,jsb,development,2,Pipistrel Alpha Electro,"Bea Wolf (D-ECHO), Sven Seipp (D-SVEN), Carsten Vogel (TeXnicer); PUBLISHED WITH NO OFFICIAL ENDORSEMENT BY PIPISTREL; A",COPYING
+B-2,,,,,,yasim,alpha,1,Northrop B-2 Spirit,Markus Zojer; j/k; o; O; Ctrl d; Ctrl-J; Ctrl-D,
+BAC-TSR2,,,,,,yasim,alpha,1,BAC TSR2 Prototype (YASim FDM),Lee Elliott; Rear Cockpit View; Drop View; j/k; K; U,COPYING
+Boeing314,,,,,,jsb,early-production,1,Boeing 314-A,Boat (takeoff); Boat (landing); Dock; =; left/right; up/down; ctrl up/down; page up/down; shift-F12; a/A; b/B; q; S; ctr,
+Buccaneer,,,,,,"null,yasim",alpha,3,Blackburn Buccaneer S2(Observer),"Vivian Meazza, Anders Gidenstam; Vivian Meazza, AJ MacLeod. Melchior Franz; Back Seat View; Gun Camera View; Ctrl-V; CTR",
+C684,,,,,,jsb,early-production (0.4.13),1,Caudron C.684 Super Rafale,"Guillaume Chauvat, Laurent Hayvel (texture); g; G; !; $; Passenger View; s; d; D; Pilot; Passenger",COPYING
+CRJ-200,,,,,,yasim,Front Page Release,1,Bombardier CRJ-200,Joshua Wilson/Nick I; pushback; lights; Cockpit; Cabin View; Copilot; Crew; Passengers; Baggage; Delete; Ctrl-b; k; j; =,
+Citation-Bravo,,,,,,yasim,development,1,Cessna 550B - Citation-Bravo,Syd Adams; Cockpit; Copilot; NavPanel; Keypad Delete; Control B; Control D; Crew; Passengers; Front Baggage; Rear Baggag,
+CitationX,,,,,,yasim,devel,1,Cessna Citation-X,Syd Adams; Pilot; Passenger 1; Passenger 2; Copilot; Panel; Crew; Passengers; Keypad Delete; Control B; LH tank; RH tank,
+DG-1000,,,,,,jsb,,1,DG Flugzeugbau DG-1000S,; Benedikt Wolf; wing flexer property rule; Wingflex View Position; Properties for weight and balance dialog; Default; L,
+DHC-8,,,,,,jsb,,5,De Havilland Canada DHC-8-102 (JSB),Cockpit; Cabin View; Tail Camera View; Copilot View; Cockpit Crew; PAX Front (18 seats); PAX Rear (18 seats); Cargo; PAX,COPYING
+DerKleineUhu,,,,,,jsb,alpha,1,Der Kleine UHU (model glider),Torsten Dreyer; Ctrl-w; w,
+Douglas-Dc3,,,,,,null,,7,Douglas DC-3/C-47 copilot (YASim),"; BARANGER Emmanuel (3D/FDM); PAF Team (Systems,3D); Buckaroo (FDM)",COPYING
+E3B,,,,,,jsb,early production,1,Boeing E-3B,"Innis Cunningham, Vivian Meazza, David Culp and Julien Pierru; Radar View",
+F-8E-Crusader,,,,,,jsb,Production,1,Crusader F-8E-Crusader,"from Gerard Robin, ALVA and grthteam (maintain)",COPYING
+F80C,,,,,,jsb,production,1,Lockheed F-80C Shooting Star,"David Culp (FDM), Massimo Taccoli, David Culp(3D); Shift-Q",
+Fw61,,,,,,yasim,early production,1,Focke Wulf FW61 (YASIM),Oliver Predelli,
+G-164,,,,,,jsb,alpha (0.2.2),1,Grumman G-164A Ag-Cat,Guillaume Chauvat; e; i; s; Pilot; Hopper,COPYING
+G103,,,,,,jsb,,1,Grob G103 Twin Astir II,; Pilot; Copilot; Bea Wolf; mpcopilot; Sound Property Rules; Instrument Systems; Move View according to wingflex; wing f,
+H-21C-Shawnee,,,,,,yasim,"alpha, ""GPL Copyright""",1,Piasecki_H-21C_Helicopter,Gerard Robin; Pilots; Troop,COPYING
+HK36,0,0,0,0,0,jsb,alpha,2,Diamond HK36 TC Super Dimona,Bea Wolf (D-ECHO); Cockpit View; Copilot View; Electrical Outputs Management; F; f; o; Pilot; Copilot; Baggage,
+HUP-Retriever,,,,,,yasim,"alpha, ""GPL Copyright""",1,Piasecki_HUP_Helicopter,Gerard Robin; Pilots; Pasengers,COPYING
+He162,,,,,,yasim,,1,Heinkel 162 - Salamander alias Volksjaeger,Michael Koehne; ctrl-d; ctrl-u; ctrl-a; ctrl-s; ctrl-h; ctrl-f,
+Horsa,,,,,,yasim,beta,1,Horsa Assault Glider,Detlef Faber; Walk View; F/f; lower left Bomb Rail; none; 1000 lbs Bomb; 500 lbs Bomb; 300 lbs Bomb; 100 lbs Bomb; lower,
+Hunter,,,,,,yasim,early-production,2,Hawker Hunter GA11 (2 Tanks),Vivian Meazza; Port; Stbd; Port Drop; Stbd Drop; Ctrl-B; Ctrl-F; O; o; F; f; k; CTRL-U; U; u; [; ]; J; j; Ctrl-J; f/F; u,
+Ju-88,,,,,,yasim,beta,1,Junkers Ju-88 A4,Detlef Faber; interior view; C; Ctrl-B; Ctrl-L; d/D; Ctrl-e; E; Ctrl-G; Center; none; Torpedo; Left Wing; Rockets; Right,
+K5Y1,,,,,,yasim,development,1,K5Y1 Aka Tombo (Type 93 Intermediate Trainig Airplane by Japanese Navy),Tatsuhiro Nishioka; Pilot; Trainer; Front Cockpit; Rear Cockpit; Ctrl-L,
+KC135,,,,,,jsb,early production,1,Boeing KC-135E,; Innis Cunningham; Vivian Meazza; David Culp; Julien Pierru; Boomer View,
+Ki-84,,,,,,yasim,development,1,Ki-84 Hayate,Tat Nishioka; CTRL-D; CTRL-B; Shift-n; n; Ctrl-B; Ctrl-D; Ctrl-L,
+Libelle,,,,,,jsb,early-production,1,Glasfluegel H201B Standard Libelle,Bea Wolf (D-ECHO); wing flexer property rule; wing flexer view; Ctrl-w; W; w; Ctrl-o; o; O; Default; Left Below-Wing-Cam,COPYING
+Lockheed-Martin-FA-22A-Raptor,,,,,,"jsb,yasim",alpha,2,f22-jsbsim,Fabrizio Fracaroli; Home; End; ]; [; B; g; G; ctrl+b; x5; Cockpit View; Instuments view; FWD fuselage; AFT fuselage; L w,
+Lockheed1049,,,,,,jsb,early-production,1,Lockheed 1049 Super Constellation,=; left/right; up/down; ctrl up/down; page up/down; F12; a/A; f; q; S; ctrl-A; ctrl-E; ctrl-F; ctrl-H / ctrl-P; ctrl-K; ,
+Lynx-WG13,,,,,,yasim,"alpha, ""GPL Copyright""",1,Lynx-WG13_Helicopter,Gerard Robin; Pilot+copilot+passengers,COPYING
+M-XE,,,,,,yasim,alpha 0.85,1,Mosquito XE,Edin Hozic AKA Mr_No; My Aircraft's Flight Recorder; Pilot; Internal_LF; Internal_LR; Internal_RF; Internal_RR; Internal,
+MB326,,,,,,yasim,Release candidate,1,Aermacchi MB326G Armada,Charles INGELS; reticule; Right outboard; Right external fuel tank; Left outboard; Left external fuel tank,
+MPCarrier,,,,,,null,experimental,4,Multiplayer carrier Clemenceau - Other pilots can land on it.,"Anders Gidenstam; Anders Gidenstam, Vivian Meazza; typewriter.txf; Ctrl-V; Ctrl-A; PageDown; PageUp; Left; Right",
+MRJ,,,,,,jsb,development,1,MRJ90-STD (JSBSim),Tatsuhiro Nishioka; Cockpit View; Cabin View; Rear Cabin View; Passenger Seat View; Ctrl-Shift-M; Ctrl-D; Pilot; Co pilo,
+Mig-29,,,,,,yasim,,1,MiG-29 Fulcrum,,
+Mirage_F1,,,,,,yasim,early production,1,Mirage F1,"Charles INGELS(FDM), Alexis LAILLE (3D)",
+NTPS,,,,,,yasim,beta,5,NTPS Engineering Panel,Lee Elliott; d/f; j/k; d; f,
+Noratlas,,,,,,jsb,"alpha, ""GPL Copyright""",2,Nord-2501  Noratlas,Gerard ROBIN,COPYING
+OH-1,,,,,,yasim,development,1,Kawasaki OH-1 Ninja,Tatsuhiro Nishioka; Cockpit; Pilot; Co-Pilot; Right Passenger; Middle Passenger; Left Passenger; Load; l; N; Ctrl-d; Ctr,
+OV10,,,,,,jsb,beta,4,North American OV-10A Black Pony Bronco,"David Culp (FDM), Jens Thoms Toerring/Capt. Slug/David Culp (3D); Cockpit View; GPS Panel View; Engine Start Panel View;",
+P-38-Lightning,,,,,,jsb,"alpha, ""GPL Copyright""",2,F-5B_Lightning,Gerard ROBIN,COPYING
+P180,,,,,,yasim,alpha,1,Piaggio P180 Avanti II (YASim),Guillaume Chauvat; Cockpit; CTRL-A; d; Crew; Pax/Baggage; Ctrl-A,COPYING
+PaperAirplane,,,,,,yasim,production,1,Paper airplane,"Skyop (3d), Patrice Poly (Schleicher ASK 13 FDM)",
+Phoenix,,,,,,jsb,,1,PureAir U-15E Electric Phoenix,wing flexer property rule; Pilot,
+Pterodactyl,,,,,,yasim,,1,Westland Pterodactyl,Emmanuel BARANGER (3D/FDM),COPYING
+RR-ACCEL,,,,,,jsb,,1,Rolls-Royce ACCEL - Spirit of Innovation,Marc Kraus; Official; main; secondary; third; middlecamera; leftcamera; rightcamera; Pilot; Co-Pilot,LICENSE
+RV-6A,,,,,,yasim,development,1,RV-6A (YASim),"K.T (Panel/Texture), tetsu (3D Model), Tatsuhiro Nishioka(FDM, nasal, etc); Pilot; Copilot; Bagages",
+Rascal,,,,,,jsb,,1,Rascal 110 (R/C),Lee Elliot (3D) Dave Culp (JSBsim dynamics) and Curt Olson; News Camera; Camera View; =; S,
+S-51-Dragonfly,,,,,,yasim,"alpha, ""GPL Copyright""",1,Sikorsky-S51_Helicopter,Gerard Robin and Maik Justus (FDM); Pilot+passengers,COPYING
+S-75,,,,,,null,alpha,1,S-75,"pinto, Leto, J Maverick 16; Follow; enemies",
+SF25C,0,0,0,0,0,jsb,alpha,1,Scheibe Falke SF 25-C,Bea Wolf (D-ECHO); Cockpit View; Copilot View; Tail Camera View; Left Wing Camera View; Right Wing Camera View; Electric,
+SR71-BlackBird,,,,,,jsb,"alpha, ""GPL Copyright""",2,SR-71A BlackBird,"was Gerard ROBIN, updated by grtux hangar team https://sites.google.com/site/grtuxhangar/; Cockpit View",COPYING
+SU-37,,,,,,yasim,experimental,1,Sukoi SU-37 type aircraft (YASim FDM),Lee Elliott; Drop View; Ctrl-z; Ctrl-\; d/f; j/k; K; U; Ctrl-k; CTRL-k; CTRL-y; CTRL-z; CTRL-\; d; f,COPYING
+SeaVixen,,,,,,yasim,beta,1,de Havilland SeaVixen FAW2 (YASim),Vivian Meazza; Ctrl-B; Ctrl-F; Ctrl-S; F; f; k; CTRL-U; U; u; [; ]; J; j; Ctrl-J; f/F; u/U; Ctrl-U; o/O,
+Sikorsky-76C,,,,,,yasim,,1,Sikorsky S76C++,"Syd Adams(Model), Maik Justus (FDM); Panel View; Passenger View; Crew; Payload; o; O; Fuel Tank; helvetica_bold.txf",
+Silent2Electro,,,,,,jsb,alpha,1,Alisport Silent2Electro,Benedikt Wolf (D-ECHO); Ctrl-w; W; w; Ctrl-o; o; wing flexer property rule; view move with wing flex; Default; Left Belo,COPYING
+SpaceShip-One,,,,,,yasim,,2,SpaceShipOne/White Knight,"Emmanuel BARANGER (3D/FDM); Emmanuel BARANGER (3D), Nguyen Tri Toan Phuc (FDM)",COPYING
+Stieglitz,,,,,,yasim,production,1,Focke Wulf FW44 Stiegltz (YASIM),Oliver Predelli,
+Storch,,,,,,"jsb,null",alpha,3,Fi-156 Storch with German Instruments,Ron Jensen; Anders Gidenstam; f; !; @; #; $; %; ^; Ctrl-w; W; Pilot; Center Passenger; Rear Passenger; Copilot View; Pil,
+Superwal,,,,,,yasim,production,1,Dornier Superwal (YASIM),Oliver Predelli,
+T-4,,,,,,"jsb,yasim",development,2,"Kawasaki T-4 ""Blue Impulse"" (JSBSim)",Tatsuhiro Nishioka; Cockpit View; Trainer View; Ctrl-B; Ctrl-D,
+TU-114,,,,,,yasim,development,1,TU-114 Airliner (YASim FDM),Lee Elliott; Navigator View; Drop View; j/k; K; U,COPYING
+VMX22-Osprey,,,,,,yasim,alpha,1,Bell Boeing VMX22 Osprey (Yasim),"BARANGER Emmanuel (3D), Maik Justus (FDM), Oliver Thurau (3D upgrade and FDM / XML upgrade); Pilot; Co-Pilot; Right Pass",COPYING
+X15,,,,,,jsb,,2,North American X-15,"Mike Hill, Jon S. Berndt (FDM), John Check; Shift-r; Shift-f",
+YF-23,,,,,,yasim,beta,2,Northrop/McDonnell Douglas YF-23 ATF prototype (YASim FDM),Lee Elliott; d/f; j/k; d; f,COPYING
+YS-11,,,,,,"jsb,yasim",development,2,YS-11 (JSBSim),Tatsuhiro Nishioka; Pilot; Trainer; Cockpit; Ctrl-L,
+YardStik,,,,,,jsb,,1,Yard Stik (R/C),Innis Cunningham,
+apache,,,,,,yasim,"alpha, ""GPL Copyright""",1,Apache AH64 D Longbow,maverickalex; Gunner View; Pilot+copilot; J,
+as332,,,,,,yasim,development,1,Aerospatiale AS-332 L1,"HB-GRAL (AS-332), Melchior Franz (XML/NASAL from BO105), Maik Justus (FDM); Belly View; Pilot; Co-Pilot; Load; { }; i; m",
+beaufighter,,,,,,yasim,beta,1,Beaufighter,Detlef Faber; FlightGear; interior view; C; Ctrl-B; Ctrl-L; d/D; Ctrl-e; E; Ctrl-G; Center; none; Torpedo; Left Wing; Ro,
+beech99,,,,,,"larcsim,yasim",Development,2,Beech 99,"Chuck Dome, Michael Selig (FDM); Cockpit",
+c172r,,,,,,jsb,early-production,1,Cessna 172R,"Tony Peden (FDM), David Megginson (3D Models), John Check (2D Instruments)",
+ch47,,,,,,yasim,alpha,1,CH-47 Chinook,"Melchior Franz, Maik Justus (FDM),Syd Adams (3D),AndersG; Pilot View; Copilot View; Pilot; Co-Pilot; Cargo; N; Ctrl-o; o",
+colditz,,,,,,jsb,false,1,Colditz Escape Glider,"Steve Hosgood, Josh Babcock",
+daher-tbm-family,0,0,0,0,0,jsb,alpha,1,Daher TBM 900,,LICENSE
+dc6,,,,,,"jsb,yasim",,2,Douglas DC-6B,Syd Adams.Ron Jensen; Engineer View; Crew; Pax/Baggage; #1 Main; #2 Main; #1 Alt; #2 Alt; #3 Alt; #4 Alt; #3 Main; #4 Ma,
+dc8-63,,,,,,jsb,alpha,1,Douglas DC-8-63,"Bob Faulkner, Isaias Prestes; Cockpit View; Good runway angle; Left Wing; Right Turbofan; Landing Gear; Cabin; Copilot; ",
+dc8-73,,,,,,jsb,Beta,1,Douglas DC-8-73,"Bob Faulkner, Thomas Haigh, Isaias V. Prestes; Cockpit View; Crew; Cargo; Delete",
+do228,0,0,0,0,0,jsb,alpha,1,Dornier DO 228-212 NG,"Bea Wolf (D-ECHO), Kamoro; Dornier DO228 Flight Recorder; EFI-890R Property Rules; Lights Property Rules; KFC250 Autopil",
+eurofighter,,,,,,yasim,development,3,EFA Typhoon: AP 2.Git compatible,Maverick Alex and others; N; n; L; C; O; f - d; Delete; Ctrl + d; l; Pylon left 1; none; AIM-9 Sidewinder; Pylon left 2;,
+f18,,,,,,jsb,Early production,2,F-18 Hornet Royal Canadian Air Force,Fabrice Kauffmann,
+fa223,,,,,,yasim,beta,1,FA-223,Detlef Faber; Ctrl-c; Ctrl-f; o/O; C/c; F/f; d/D; e; Center; none; Droptank; 500 lbs Bomb; 1000 lbs Bomb; left Wing; rig,
+fw190,,,,,,yasim,beta,1,Focke-Wulf FW-190 A8,Detlef Faber; C; N; n; l; ctrl-d; m/M; e; E; ctrl-e; H; Fuselage; none; Droptank; SC250 Bomb; left Wing; MG 151 Machine ,
+harrier,,,,,,yasim,,1,British Aerospace Harrier (YASim),"Andy Ross(FDM), Steve Havlir(3d Model, Panel); m/M; j/k; Left Outboard; none; AIM-9L Sidewinder; 2x AIM-9L Sidewinder; A",
+j22,,,,,,yasim,,1,Soko J-22 Orao / IAR-93,Matevz Jekovec; j/k,
+j7w,,,,,,yasim,development,2,J7W Shinden,Tat Nishioka; Ctrl-D; D; F; d; f; Shift-d; Shift-e; e; Shift-f; Shift-n; n; E,
+jeep,,,,,,yasim,alpha,2,GPA amphibious Jeep,"Detlef Faber; Walk View; ,; .; o; w; M; m; O; US Army green; Browning Gunner; Browning Front; c; Mouse; Engine; Weapons;",
+kodiak,,,,,,yasim,early-developement,1,Quest Aircraft Kodiak 100,Aimo Graf; Cockpit; Crew; Pax/Baggage; Front Tank; Rear Tank,
+me163,,,,,,yasim,beta,1,Me 163 Komet,Detlef Faber,
+me323,,,,,,yasim,,1,Messerschmitt Me323-D,Detlef Faber; C; D; forward cargo; none; Truck; middle cargo; self propelled Gun; rear cargo; Ctrl-L; j,
+mirage2000,,,,,,jsb,Early development,1,Mirage 2000C/RDI,Fabrice Kauffmann,
+pa24-250,,,,,,yasim,production,2,"Piper Comanche 250, CIIB autopilot",Dave Perry; autopilot helpers; FiltersOnly; s; f; !; @; &lt;; &gt;; $; %; ^; *; (; ); H; ctrl-P; B; Pilot; Copilot; Left,
+pa28-161,,,,,,yasim,,1,Piper Cherokee Warrior II (1979 model),David Megginson; autopilot helpers; FiltersOnly; Pilot; Copilot; Left Passenger; Right Passenger; Baggage; Left; Right; ,
+pc-12,0,0,0,0,0,jsb,alpha,1,Pilatus PC-12/45,Bea Wolf (D-ECHO); Pilatus PC-12 Flight Recorder; Lights Property Rules; KFC250 Autopilot; Cockpit View; Delete,
+santa,,,,,,ufo,,1,Santa Claus (3d cockpit),,
+sgs233,,,,,,jsb,true,1,Schweizer 2-33,"David Culp, Captain Slug (3D); j/k; throttle; Ctrl-w; w; W; Ctrl-o; o; O",
+shuttle,,,,,,jsb,,2,Space Shuttle,Jon S. Berndt,
+sm79,,,,,,yasim,beta,1,SM-79,Detlef Faber; Ctrl-l; C; D; j; Cargo; none; 2500 lbs Load; 5000 lbs Load; 7500 lbs Load; 10000 lbs Load; Ctrl-L,
+snowplow,,,,,,yasim,alpha,1,Snow Plow,"Detlef Faber; ,; .; =; M; m",
+superguppySGT,,,,,,yasim,,1,NASAsuperguppySGT,Pierre Duval,COPYING
+tu134,,,,,,,,0,,,
+victor,,,,,,jsb,alpha,1,Handley Page Victor,Alex Park; C; D; E; J; O; j/k; =; tacan,
+x24b,,,,,,jsb,,3,Alias for x24b.,Jon S. Berndt,
+yak3,,,,,,yasim,,1,Yakovlev Yak-3,Detlef Faber; Ctrl-l; C; D; o/O; m/M; e; Fuselage; none; Droptank; SC250 Bomb; left Wing; MG 151 Machine gun; WGr 21 Roc,
