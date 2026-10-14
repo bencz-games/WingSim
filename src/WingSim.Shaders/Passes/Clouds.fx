@@ -383,16 +383,21 @@ float3 CloudAmbient(float hn)
 }
 
 // ---- Light march (shape only, coarse volume) ----------------------------------------------------------------------
-// Three cone samples at growing distances (50 m … 800 m) plus one at 3 km for the shadow of towers (HZD 2015); beyond
-// 3 km two coarser ones. The near samples reuse the coverage of the lit sample; all read the coarse 32³ volume.
-float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t)
+// Cone samples towards the sun at distances growing geometrically (HZD 2015, Nubis), each standing for the segment since
+// the previous one, plus one at 3 km for the shadow of towers. The distances slide with a per-pixel blue-noise jitter
+// (varying per frame and resolved by the reconstruction): with fixed distances a cloud top's light came from one
+// sample a few tens of metres up, and the line where that sample left the dome showed as a hard ring parallel to its
+// outline. Four samples near the camera (≈ 25 m … 2 km), three beyond 3 km (≈ 100 m … 2.7 km); all read the coarse
+// 32³ volume.
+float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t, float jitter)
 {
     bool far = t > 3000.0;
-    uint count = far ? 2 : 3;
-    float growth = far ? 5.0 : 4.0;   // 120 m, 600 m (far) or 50, 200, 800 m (near), then 3 km
+    uint count = far ? 3 : 4;
+    float growth = 3.0;
+    float first = far ? 100.0 : 25.0;
     float od = 0.0;
     float previous = 0.0;
-    float dist = far ? 120.0 : 50.0;
+    float dist = first * pow(growth, jitter);
     [loop] for (uint i = 0; i < count; i++)
     {
         float3 offset = (SunDirection + float3(sin(i * 2.3 + 1.0), cos(i * 3.1 + 2.0), sin(i * 4.7 + 3.0)) * 0.3) * dist;
@@ -401,7 +406,7 @@ float LightOpticalDepth(float3 p, float3 q, float w0, Layer l, float t)
         float hnq = (hq - l.Geom.x) * l.Geom.z;
         if (hnq >= 0.0 && hnq <= 1.0)
         {
-            float wq = i >= 2 ? Coverage(pq, hnq, l) : w0;
+            float wq = i >= 3 ? Coverage(pq, hnq, l) : w0;
             // The warped position moves with the sample (no new curl lookup: optical depth is smooth).
             od += Contrast(ShapeDensity(float3(q.x + offset.x, hq, q.z + offset.z), hnq, wq, l, 3.0)) * (dist - previous);
         }
@@ -511,6 +516,12 @@ MarchOutput PS_MarchLayer(RayOut i)
     float dsSegment = (t1 - t0) / MarchParams.y;
     float ds = clamp(dsSegment, MarchParams.z + t0 * 0.004, MarchParams.z + t0 * MarchParams.w);
     float t = t0 + ds * jitter;
+    // Surface refinement: the first cloud sample after an empty stride lies anywhere up to two strides inside the
+    // cloud. Lit from there, a top's brightness followed the depth of that sample below the surface, which repeats along
+    // spherical shells of the step grid around the camera: rings at every step crossing on each dome (rim-and-hollow
+    // "craters" seen from above; steps are 100–200 m at cruise distances). On a hit the march bisects the empty stride
+    // for the surface and resumes just under it.
+    bool wasEmpty = false;
     [loop] for (uint n = 0; n < 200; n++)
     {
         if (t >= t1 || T < 0.01)
@@ -529,6 +540,29 @@ MarchOutput PS_MarchLayer(RayOut i)
             float w = Coverage(p, hn, l);
             float3 q = CloudPosition(p, h, hn, l);
             float base = ShapeDensity(q, hn, w, l, mip);
+            if (base > 0.0 && wasEmpty)
+            {
+                // Bisect the empty stride for the surface (density only).
+                float lo = max(t - 2.0 * ds, t0), hi = t;
+                [unroll] for (uint k = 0; k < 3; k++)
+                {
+                    float mid = 0.5 * (lo + hi);
+                    float3 pm = rd * mid;
+                    float hm = AltitudeAt(pm);
+                    float hnm = (hm - l.Geom.x) * l.Geom.z;
+                    bool inside = hnm >= 0.0 && hnm <= 1.0
+                        && ShapeDensity(CloudPosition(pm, hm, hnm, l), hnm, Coverage(pm, hnm, l), l, mip) > 0.0;
+                    hi = inside ? mid : hi;
+                    lo = inside ? lo : mid;
+                }
+                // A dense cloud is seen through its first optical depth (≈ 1/σmax, 15–50 m), far less than a step at
+                // cruise distances (100–200 m): the first sample sits within that depth below the surface, so the
+                // brightness of a top is the light just under it, the same on every pixel.
+                t = hi + min(ds, 2.0 / max(l.Geom.w, 1e-3)) * frac(jitter + 0.5 * n);
+                wasEmpty = false;
+                continue;
+            }
+            wasEmpty = base <= 0.0;
             if (base > 0.0)
             {
                 stepScale = 1.0;
@@ -541,7 +575,7 @@ MarchOutput PS_MarchLayer(RayOut i)
                 float sigma = base * l.Geom.w;
                 if (sigma > 1e-6)
                 {
-                    float tauL = LightOpticalDepth(p, q, w, l, t);
+                    float tauL = LightOpticalDepth(p, q, w, l, t, frac(jitter + n * 0.618034));
                     float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), powderWeight);
                     float3 source = SunAt(h) * (MultipleScattering(phase, tauL) * powder) + CloudAmbient(hn);
                     // Energy-conserving integration over the step (Hillaire 2016), albedo ~ 1.
@@ -553,6 +587,10 @@ MarchOutput PS_MarchLayer(RayOut i)
                     T *= e;
                 }
             }
+        }
+        else
+        {
+            wasEmpty = true;
         }
         t += ds * stepScale;
         ds = clamp(dsSegment, MarchParams.z, MarchParams.z + t * MarchParams.w);
