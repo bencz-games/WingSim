@@ -1,0 +1,56 @@
+using WingSim.Sdk.Scripting;
+
+namespace A320;
+
+/// <summary>
+/// Aural stall warning ("STALL STALL", cricket) of the A320 outside the normal law (FCOM DSC-22_30 / DSC-27-20: in
+/// alternate and direct law the FWC warns at an angle of attack that depends on the configuration). With the temporary
+/// direct law this is the airplane's stall warning. Onset angles [cal]: the measured stall angles per configuration
+/// (A320FlightTests.StallSpeedsPerConf) minus a margin that puts the warning 5–8 % above VS1g (CS 25.207: a warning
+/// with enough margin to prevent an inadvertent stall). Inhibited on the ground.
+/// </summary>
+public sealed class StallWarning : AircraftScript
+{
+    // Flap surface angle (deg) → warning onset AoA (deg), with the slats: clean, CONF 1 (slats only) is handled by the
+    // slat column below.
+    private static readonly double[] FlapDeg = [0, 10, 15, 20, 35];
+    private static readonly double[] OnsetSlatsOutDeg = [15.0, 14.3, 14.0, 13.7, 13.9];
+    private const double OnsetCleanDeg = 10.2;
+    private const double Hysteresis = 0.4;
+
+    private VarRef _alpha, _flap, _slat, _wowL, _wowR, _warning, _margin;
+
+    public override void OnLoad()
+    {
+        _alpha = Context.GetVar("airdata.alpha_deg");
+        _flap = Context.GetVar("surfaces.flap.L.deg");
+        _slat = Context.GetVar("surfaces.slat.L.deg");
+        _wowL = Context.GetVar("gear.main.L.wow");
+        _wowR = Context.GetVar("gear.main.R.wow");
+        _warning = Context.DefineVar("warnings.stall", "bool", 0, "Aural stall warning (alternate/direct law)");
+        _margin = Context.DefineVar("warnings.stall_margin_deg", "deg", 0, "Warning onset AoA minus current AoA");
+    }
+
+    public override void OnSimulate(double dt)
+    {
+        double slats = Math.Clamp(_slat.Value / 18.0, 0, 1);
+        double onset = OnsetCleanDeg + (Interpolate(FlapDeg, OnsetSlatsOutDeg, _flap.Value) - OnsetCleanDeg) * slats;
+        double margin = onset - _alpha.Value;
+        _margin.Value = margin;
+        bool airborne = !_wowL.AsBool && !_wowR.AsBool;
+        bool active = _warning.AsBool ? margin < Hysteresis : margin < 0;
+        _warning.Value = airborne && active ? 1 : 0;
+    }
+
+    private static double Interpolate(double[] x, double[] y, double v)
+    {
+        if (v <= x[0])
+            return y[0];
+        for (int i = 1; i < x.Length; i++)
+        {
+            if (v <= x[i])
+                return y[i - 1] + (y[i] - y[i - 1]) * (v - x[i - 1]) / (x[i] - x[i - 1]);
+        }
+        return y[^1];
+    }
+}

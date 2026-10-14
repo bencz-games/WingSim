@@ -140,12 +140,22 @@ public sealed class DeviceDefinition
     /// <summary>
     /// Aerodynamic deflection (deg) of the main flap element versus the commanded position (flap lever
     /// units): [[units, deg], …]. Lets a multi-element flap whose indicator is in "units" be represented by
-    /// the single equivalent deflection the strip model needs (doc 01 P1-8).
+    /// the single equivalent deflection the strip model needs (doc 01 P1-8). On a leading-edge device it maps the
+    /// published value (e.g. the slat angle in degrees) to the effective deployment 0..1 instead of <see cref="Scale"/>:
+    /// a slat's first position gives most of its CLmax gain, the landing position little more.
     /// </summary>
     public List<double[]>? DeflectionSchedule { get; set; }
 
     /// <summary>Leading-edge devices: CLmax increment at full deployment (variable 0..100 %).</summary>
     public double ClMax { get; set; } = 0.6;
+
+    /// <summary>
+    /// Trailing-edge flaps: share of the flap's lift increment (at constant α) that also raises the section's maximum
+    /// lift, ΔCLmax/ΔCL. 0.6 (the default) moves the stall to a lower α, as on a wing without leading-edge devices
+    /// (DATCOM 6.1.4.3, slotted flaps 0.5–0.7). Behind slats the stall angle barely moves with the flaps (A320: α max
+    /// 15.0° with slats alone, 14.5° at flaps 15, FBW α-max tables), i.e. ≈ 0.9–1.0.
+    /// </summary>
+    public double ClMaxRatio { get; set; } = 0.6;
 }
 
 public sealed class DownwashDefinition
@@ -302,8 +312,10 @@ public sealed class AeroSurfaceComponent : FlightComponent
         _bus = bus;
         foreach (var d in _def.Devices)
         {
+            // A leading-edge device reads its variable as a deployment percentage after its scale (a package may publish
+            // slat angles in degrees and scale them, the A320's 27° = 100 %): its producer declares the unit.
             VarHandle Resolve(string side) => bus.Register(d.Var.Replace("{side}", side, StringComparison.Ordinal),
-                d.Kind is "slat" ? "%" : "deg");
+                d.Kind is "slat" ? "" : "deg");
             _devices.Add((d, _def.Mirror ? Resolve("L") : VarHandle.Invalid, Resolve("R")));
         }
         _deviceLeft = new double[_devices.Count];
@@ -333,6 +345,12 @@ public sealed class AeroSurfaceComponent : FlightComponent
     private void ReadDeviceTargets(int i, out double left, out double right)
     {
         var (d, l, r) = _devices[i];
+        if (d.Kind == "slat" && _deflectionSchedules[i] is { } deployment)
+        {
+            right = deployment.Evaluate(_bus[r]);
+            left = l.IsValid ? deployment.Evaluate(_bus[l]) : right;
+            return;
+        }
         double scale = d.Kind == "slat" ? d.Scale / 100.0 : d.Scale * MathUtil.DegToRad;
         right = _bus[r] * scale;
         left = l.IsValid ? _bus[l] * scale : right;
@@ -544,7 +562,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
 
     private DeviceState DevicesFor(int i)
     {
-        var s = new DeviceState { FlapChordFraction = 0.25, FlapEffectiveness = 1, SpoilerEffectiveness = 1 };
+        var s = new DeviceState { FlapChordFraction = 0.25, FlapEffectiveness = 1, SpoilerEffectiveness = 1, FlapClMaxRatio = 0.6 };
         if (_teDevice[i] >= 0)
         {
             var d = _devices[_teDevice[i]].Def;
@@ -553,6 +571,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 ? deflection.Evaluate(delta * MathUtil.RadToDeg) * MathUtil.DegToRad
                 : delta;
             s.FlapChordFraction = d.ChordFraction;
+            s.FlapClMaxRatio = d.ClMaxRatio;
             // A trailing-edge control works through its hinge line: ΔCL ∝ τ·δ·cosΛ_HL (DATCOM 6.1.4.1), while
             // the strip applies its quarter-chord sweep; correct by the ratio.
             s.FlapEffectiveness = _deviceEffectiveness[_teDevice[i]] * _hingeRatio[i];

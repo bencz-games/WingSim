@@ -113,11 +113,6 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         // proportions were never corrected (only length, span, rotodome and propellers were). No three-view with
         // the pylon or gear heights to decide which part is tall; see the E-2D README.
         "e2d/height",
-        // Converted FlightGear A320: parked 11.95 m (default load) .. 12.02 m (empty) against the published 11.76 m (+1.6 %).
-        // The struts are not the cause: FlightGear's own JSBSim gear (64 532 lbf/ft per main leg) parks the same model at
-        // the same height, ≈ 0.30 m of main-gear compression. Either the fin is drawn ≈ 0.2 m tall or the gear legs ≈ 0.2 m
-        // long; the AC's ground-clearance figure (§2-3) decides which (docs/research/08-lacunas-e-backlog.md, E1).
-        "a320-214/height",
     };
 
     [Theory]
@@ -140,7 +135,8 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         // one (±1 %) somewhere between the default load (heaviest) and the operating empty weight (highest).
         double loaded = HeightOnGround(id, harness, points, null);
         double empty = HeightOnGround(id, harness, points, harness.Aircraft.FlightModel.Document.Mass.EmptyMass);
-        double height = Math.Clamp(dim.Height, loaded, empty);
+        // (The lighter load is usually the taller, but a CG that moves aft as the payload goes can pitch the fin down.)
+        double height = Math.Clamp(dim.Height, Math.Min(loaded, empty), Math.Max(loaded, empty));
         output.WriteLine($"{id,-10} height on the ground {loaded:0.000} m (default load) .. {empty:0.000} m (empty)");
         Check(id, "height", height, dim.Height);
 

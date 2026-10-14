@@ -84,6 +84,9 @@ public struct DeviceState
     /// <summary>Multiplier on the flap lift increment (partial-span losses, gaps, calibration).</summary>
     public double FlapEffectiveness { get; set; }
 
+    /// <summary>Share of the flap lift increment that raises the maximum lift (ΔCLmax/ΔCL; 0.6 for a plain wing).</summary>
+    public double FlapClMaxRatio { get; set; }
+
     /// <summary>Chord growth from Fowler motion, c'/c − 1.</summary>
     public double FowlerExtension { get; set; }
 
@@ -230,11 +233,13 @@ public static class AirfoilModel
         // Section CLmax data are free-stream values; simple sweep theory would cap the 3D lift at
         // clmax·cos²Λ, while swept wings reach ≈0.9·clmax·cosΛ (Raymer §12.4): the normal-plane limit is
         // therefore clmax/cosΛ.
-        // Trailing-edge flaps raise CLmax by only ~60 % of their lift increment at constant α (the
-        // stall moves to a lower α; DATCOM 6.1.4.3 slotted-flap ΔCLmax/ΔCL ratios ≈ 0.5–0.7).
+        // Trailing-edge flaps raise CLmax by only part of their lift increment at constant α (the stall moves to a
+        // lower α; DATCOM 6.1.4.3 slotted-flap ΔCLmax/ΔCL ratios ≈ 0.5–0.7, the device's ClMaxRatio; behind slats the
+        // stall angle hardly moves, ≈ 0.9–1.0).
         double invCos = 1 / Math.Max(sweepCos, 0.3);
-        double clMax = (foil.ClMax * clMaxFactor + 0.6 * Math.Max(flapClIncompressible, 0) + dev.LeadingEdge * dev.LeadingEdgeClMax) * chordGrowth * invCos;
-        double clMin = (foil.ClMin * clMaxFactor + 0.6 * Math.Min(flapClIncompressible, 0)) * chordGrowth * invCos;
+        double clMaxRatio = dev.FlapClMaxRatio;
+        double clMax = (foil.ClMax * clMaxFactor + clMaxRatio * Math.Max(flapClIncompressible, 0) + dev.LeadingEdge * dev.LeadingEdgeClMax) * chordGrowth * invCos;
+        double clMin = (foil.ClMin * clMaxFactor + clMaxRatio * Math.Min(flapClIncompressible, 0)) * chordGrowth * invCos;
         double slopeC = slope * chordGrowth;
 
         // --- Attached flow with a soft knee: linear to StallKnee·CLmax, then a parabola reaching CLmax

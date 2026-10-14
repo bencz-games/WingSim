@@ -1,0 +1,30 @@
+// A320-214 take-off performance: PROVISIONAL, refitted from the FAR/CS 25 take-off harness below.
+{
+  "source": "provisional",
+  "takeoff": {
+    "referenceMass": 78000,
+    "maximumMass": 78000,
+    "v2OverVsr": 1.13,
+    "vmcg": 109,
+    "vmca": 111,
+    "rotationSpread": [[50000, 8], [78000, 6]],
+    "minimumSecondSegmentGradient": 0.024,
+    "headwindFactor": 0.5,
+    "tailwindFactor": 1.5,
+    "uphillPerPercent": 0.046,
+    "downhillPerPercent": 0.044,
+    "wetFactor": 1.13,
+    "maxThrustReduction": 0.25,
+    "lemac": -15.224, "mac": 4.1935,
+    "trimRange": [-4, 13.5],
+    "trimReferenceCg": -16.27,
+    "flaps": [
+      { "name": "1+F", "vsr": 136.5, "fieldLengthK": 2000, "fieldLengthC": 100, "climbA": 0.42, "climbB": 0.09, "v1BelowVr": 2, "trim": 0.5, "trimPerMetre": 2.0,
+        "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.deg": 18, "surfaces.slat.R.deg": 18 } },
+      { "name": "2", "vsr": 128.4, "fieldLengthK": 1900, "fieldLengthC": 100, "climbA": 0.44, "climbB": 0.10, "v1BelowVr": 2, "trim": 0.5, "trimPerMetre": 2.0,
+        "state": { "controls.flaps.lever": 2, "surfaces.flap.L.deg": 15, "surfaces.flap.R.deg": 15, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } },
+      { "name": "3", "vsr": 126.3, "fieldLengthK": 1850, "fieldLengthC": 100, "climbA": 0.45, "climbB": 0.11, "v1BelowVr": 2, "trim": 0.5, "trimPerMetre": 2.0,
+        "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 20, "surfaces.flap.R.deg": 20, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } }
+    ]
+  }
+}

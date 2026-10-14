@@ -17,11 +17,11 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | FlightGear rules not imported | 4 |
 | non-rule elements in rule files (instruments, recorder) | 0 |
 | distinct properties | 3 653 |
-| inputs from WingSim (map) | 35 |
-| exports to WingSim (map) | 23 |
-| pending inputs (no producer yet) | 729 |
-| of which written by Nasal | 427 |
-| graph writes into JSBSim physics subtrees | 25 |
+| inputs from WingSim (map) | 36 |
+| exports to WingSim (map) | 0 |
+| pending inputs (no producer yet) | 728 |
+| of which written by Nasal | 426 |
+| graph writes into JSBSim physics subtrees | 28 |
 | errors | 0 |
 
 ## Files
@@ -193,6 +193,7 @@ Inputs (the property is computed from the WingSim variable before every step):
 | `/controls/gear/brake-left` | `controls.gear.brake_left` | `controls.brakes.left` | 1 | 0 |
 | `/controls/gear/brake-parking` | `controls.gear.brake_parking` | `controls.parking_brake` | 1 | 0 |
 | `/controls/gear/brake-right` | `controls.gear.brake_right` | `controls.brakes.right` | 1 | 0 |
+| `/controls/gear/lever-cockpit` | `controls.gear.lever_cockpit` | `controls.gear.lever` | 3 | 0 |
 | `/engines/engine/fuel-flow_pph` | `engines.1.fuel_flow_pph` | `engines.1.ff_kgph` | 2.2046226218487757 | 0 |
 | `/engines/engine/n1` | `engines.1.n1` | `engines.1.n1_pct` | 1 | 0 |
 | `/engines/engine/n2` | `engines.1.n2` | `engines.1.n2_pct` | 1 | 0 |
@@ -219,34 +220,6 @@ Inputs (the property is computed from the WingSim variable before every step):
 | `/fdm/jsbsim/velocities/r-rad_sec` | `fdm.velocities.r_rad_sec` | `motion.r_dps` | 0.017453292519943295 | 0 |
 | `/fdm/jsbsim/velocities/vc-kts` | `fdm.velocities.vc_kts` | `airdata.ias_kt` | 1 | 0 |
 
-Exports (the WingSim variable is computed from the property after every step):
-
-| Property | Bus variable | WingSim | Scale | Offset |
-|---|---|---|---|---|
-| `/fdm/jsbsim/fcs/flap-pos-deg` | `fdm.fcs.flap_pos_deg` | `surfaces.flap.L.deg` | 1 | 0 |
-| `/fdm/jsbsim/fcs/flap-pos-deg` | `fdm.fcs.flap_pos_deg` | `surfaces.flap.R.deg` | 1 | 0 |
-| `/fdm/jsbsim/fcs/slat-pos-deg` | `fdm.fcs.slat_pos_deg` | `surfaces.slat.L.deg` | 1 | 0 |
-| `/fdm/jsbsim/fcs/slat-pos-deg` | `fdm.fcs.slat_pos_deg` | `surfaces.slat.R.deg` | 1 | 0 |
-| `/fdm/jsbsim/gear/unit/pos-norm` | `fdm.gear.unit.1.pos_norm` | `gear.nose.position` | 1 | 0 |
-| `/fdm/jsbsim/gear/unit[1]/pos-norm` | `fdm.gear.unit.2.pos_norm` | `gear.main.L.position` | 1 | 0 |
-| `/fdm/jsbsim/gear/unit[2]/pos-norm` | `fdm.gear.unit.3.pos_norm` | `gear.main.R.position` | 1 | 0 |
-| `/systems/fcs/aileron-l/final-deg` | `systems.fcs.aileron_l.final_deg` | `surfaces.aileron.L.deg` | 1 | 0 |
-| `/systems/fcs/aileron-r/final-deg` | `systems.fcs.aileron_r.final_deg` | `surfaces.aileron.R.deg` | 1 | 0 |
-| `/systems/fcs/elevator-l/final-deg` | `systems.fcs.elevator_l.final_deg` | `surfaces.elevator.L.deg` | 1 | 0 |
-| `/systems/fcs/elevator-r/final-deg` | `systems.fcs.elevator_r.final_deg` | `surfaces.elevator.R.deg` | 1 | 0 |
-| `/systems/fcs/rudder/final-deg` | `systems.fcs.rudder.final_deg` | `surfaces.rudder.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-l1/final-deg` | `systems.fcs.spoiler_l1.final_deg` | `surfaces.spoiler.L1.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-l2/final-deg` | `systems.fcs.spoiler_l2.final_deg` | `surfaces.spoiler.L2.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-l3/final-deg` | `systems.fcs.spoiler_l3.final_deg` | `surfaces.spoiler.L3.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-l4/final-deg` | `systems.fcs.spoiler_l4.final_deg` | `surfaces.spoiler.L4.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-l5/final-deg` | `systems.fcs.spoiler_l5.final_deg` | `surfaces.spoiler.L5.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-r1/final-deg` | `systems.fcs.spoiler_r1.final_deg` | `surfaces.spoiler.R1.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-r2/final-deg` | `systems.fcs.spoiler_r2.final_deg` | `surfaces.spoiler.R2.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-r3/final-deg` | `systems.fcs.spoiler_r3.final_deg` | `surfaces.spoiler.R3.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-r4/final-deg` | `systems.fcs.spoiler_r4.final_deg` | `surfaces.spoiler.R4.deg` | 1 | 0 |
-| `/systems/fcs/spoiler-r5/final-deg` | `systems.fcs.spoiler_r5.final_deg` | `surfaces.spoiler.R5.deg` | 1 | 0 |
-| `/systems/fcs/stabilizer/final-deg` | `systems.fcs.stabilizer.final_deg` | `surfaces.stabilizer.deg` | 1 | 0 |
-
 Graph writes into JSBSim's physics subtrees (in FlightGear the FDM reads them; in WingSim the graph keeps them as
 `fdm.*` variables that the physics does not read until the property map exports them):
 
@@ -255,6 +228,9 @@ Graph writes into JSBSim's physics subtrees (in FlightGear the FDM reads them; i
 | `/fdm/jsbsim/aero/alpha-deg-corrected` | `fdm.aero.alpha_deg_corrected` | `a320-adr.xml` |
 | `/fdm/jsbsim/aero/alpha-deg-damped` | `fdm.aero.alpha_deg_damped` | `a320-core.xml` |
 | `/fdm/jsbsim/aero/alpha-deg-fixed` | `fdm.aero.alpha_deg_fixed` | `a320-core.xml` |
+| `/fdm/jsbsim/gear/unit/pos-norm` | `fdm.gear.unit.1.pos_norm` | `a320-fcs.xml` |
+| `/fdm/jsbsim/gear/unit[1]/pos-norm` | `fdm.gear.unit.2.pos_norm` | `a320-fcs.xml` |
+| `/fdm/jsbsim/gear/unit[2]/pos-norm` | `fdm.gear.unit.3.pos_norm` | `a320-fcs.xml` |
 | `/fdm/jsbsim/inertia/cg-percent-mac` | `fdm.inertia.cg_percent_mac` | `a320-core.xml` |
 | `/fdm/jsbsim/inertia/weight-kg` | `fdm.inertia.weight_kg` | `a320-core.xml` |
 | `/fdm/jsbsim/inertia/zfwcg-percent-mac` | `fdm.inertia.zfwcg_percent_mac` | `a320-core.xml` |
@@ -285,7 +261,7 @@ FlightGear initial value until a C# script produces it (`interface.json` `pendin
 
 | Writer | Count |
 |---|---|
-| nasal | 427 |
+| nasal | 426 |
 | cockpit | 116 |
 | fg-instrument | 63 |
 | fg-core | 56 |
@@ -319,7 +295,7 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | A3/E3 · cockpit panels | `Nasal/Panels/rmp.nas` | 2 | `/controls/radio/rmp/on`, `/controls/radio/rmp[1]/on` |
 | A3/E1 · cockpit buttons | `Nasal/buttons.nas` | 2 | `/controls/switches/emerCallLtC`, `/controls/switches/emerCallLtO` |
 | A3 · engines (start, ignition) | `Nasal/Systems/engines.nas` | 1 | `/controls/ignition/start-sw` |
-| A2 · initial values (constants) | `Nasal/property-tree-setup.nas` | 67 | `/ECAM/warning-phase`, `/accelerations/pilot-gdamped`, `/controls/engines/engine/fire-btn`, `/controls/engines/engine[1]/fire-btn` |
+| A2 · initial values (constants) | `Nasal/property-tree-setup.nas` | 66 | `/ECAM/warning-phase`, `/accelerations/pilot-gdamped`, `/controls/engines/engine/fire-btn`, `/controls/engines/engine[1]/fire-btn` |
 | A5 · FMGC | `Nasal/FMGC/FMGC-b.nas` | 41 | `/controls/flight/aileron[1]`, `/controls/flight/elevator[1]`, `/controls/flight/rudder[1]`, `/gear/gear/wow` |
 | A5 · FMGC | `Nasal/FMGC/FMGC.nas` | 14 | `/FMGC/internal/cost-index`, `/FMGC/internal/lw`, `/FMGC/internal/phase`, `/FMGC/internal/tow` |
 | A5 · FMGC | `Nasal/FMGC/FCU.nas` | 7 | `/FMGC/FCU-working`, `/FMGC/active-fmgc-channel`, `/instrumentation/pfd/logic/autoland/ap-disc-ft`, `/it-autoflight/config/altitude-dial-mode` |
@@ -501,7 +477,6 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/controls/fuel/switches/pump-right-1` | `controls.fuel.switches.pump_right_1` | nasal | 0 | `Nasal/Systems/fuel.nas` |
 | `/controls/fuel/switches/pump-right-2` | `controls.fuel.switches.pump_right_2` | nasal | 0 | `Nasal/Systems/fuel.nas` |
 | `/controls/gear/brake-fans` | `controls.gear.brake_fans` | nasal | 0 | `Nasal/Systems/brakesystem.nas` |
-| `/controls/gear/lever-cockpit` | `controls.gear.lever_cockpit` | nasal | 3 | `Nasal/property-tree-setup.nas` |
 | `/controls/gear/nws-switch` | `controls.gear.nws_switch` | nasal | 1 | `Nasal/Systems/hydraulics.nas` |
 | `/controls/gear/pedal-disc` | `controls.gear.pedal_disc` | cockpit | 0 | `Models/FlightDeck/a320.flightdeck.xml` |
 | `/controls/gear/steering` | `controls.gear.steering` | none | 0 |  |

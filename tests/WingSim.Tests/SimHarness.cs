@@ -9,12 +9,15 @@ using WingSim.World;
 
 namespace WingSim.Tests;
 
-/// <summary>Creates a 737 MAX 8 on a flat airport and runs it with optional simple autopilot loops.</summary>
+/// <summary>
+/// Creates an aircraft (the 737 MAX 8 unless a package id is given) on a flat airport and runs it with optional simple
+/// autopilot loops.
+/// </summary>
 public sealed class SimHarness : IDisposable
 {
     public const double Dt = 1.0 / 240.0;
     public static readonly GeodeticPosition Airport = GeodeticPosition.FromDegrees(-23.0, -47.0, 0);
-    private static readonly string PackageDir = Path.Combine(AppContext.BaseDirectory, "data", "aircraft", "b737-max8");
+    public const string DefaultPackage = "b737-max8";
 
     public SimHarness() : this(0, new AtmosphereModel(), new WindModel(), 3000)
     {
@@ -39,7 +42,7 @@ public sealed class SimHarness : IDisposable
     /// origin and runs along the true heading <paramref name="runwayHeadingRad"/>.
     /// </summary>
     public SimHarness(GeodeticPosition origin, double runwayHeadingRad, double fieldElevation, AtmosphereModel atmosphere, WindModel wind,
-        double runwayLength = 6000, int stepHz = 240)
+        double runwayLength = 6000, int stepHz = 240, string packageId = DefaultPackage)
     {
         StepSeconds = 1.0 / stepHz;
         Origin = origin with { Height = fieldElevation };
@@ -47,11 +50,26 @@ public sealed class SimHarness : IDisposable
         World.AddRunway(new Runway("RW", Origin, runwayHeadingRad, runwayLength, 45));
         Atmosphere = atmosphere;
         Wind = wind;
-        Aircraft = AircraftEntity.Create(AircraftPackage.Load(PackageDir), World, atmosphere, wind);
+        var package = AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", packageId));
+        Aircraft = AircraftEntity.Create(package, World, atmosphere, wind);
+        if (package.Manifest.Cockpit?.TrimRange is [var lo, var hi])
+            (TrimMin, TrimMax) = (lo, hi);
         // The harness autopilot drives the column like an autopilot servo (position), not through the
         // pilot's force feel; tests of the feel system switch it back on.
-        this["controls.column_feel"] = 0;
+        if (Aircraft.Instance.Variables.TryResolve("controls.column_feel", out _))
+            this["controls.column_feel"] = 0;
     }
+
+    /// <summary>
+    /// <paramref name="packageId"/> at the default flat airport (sea level, ISA, calm, 6 km runway), stepped at 240 Hz.
+    /// </summary>
+    public static SimHarness ForPackage(string packageId, double fieldElevation = 0, AtmosphereModel? atmosphere = null, WindModel? wind = null) =>
+        new(Airport, Math.PI / 2, fieldElevation, atmosphere ?? new AtmosphereModel(), wind ?? new WindModel(), 6000, 240, packageId);
+
+    /// <summary>Pitch trim travel of the package (<c>cockpit.trimRange</c>; the 737's 0–17 units by default).</summary>
+    public double TrimMin { get; }
+
+    public double TrimMax { get; } = 17;
 
     /// <summary>The fixed physics step of this harness, s (<see cref="Dt"/> unless built with another rate).</summary>
     public double StepSeconds { get; }
@@ -120,8 +138,13 @@ public sealed class SimHarness : IDisposable
         double cmd = Math.Clamp(0.08 * pitchErr - 0.15 * q, -1, 1);
         this["controls.pitch"] = cmd;
         // Auto trim: run the stabiliser so the column returns to neutral (as the 737 autopilot does).
-        this["controls.stab_trim"] = Math.Clamp(this["controls.stab_trim"] + cmd * 0.25 * StepSeconds, 0, 17);
-        // Wings level.
+        this["controls.stab_trim"] = Math.Clamp(this["controls.stab_trim"] + cmd * 0.25 * StepSeconds, TrimMin, TrimMax);
+        HoldWingsLevel();
+    }
+
+    /// <summary>Wings level on the roll control (proportional on bank, damped by the roll rate).</summary>
+    public void HoldWingsLevel()
+    {
         double roll = this["attitude.roll_deg"];
         this["controls.roll"] = Math.Clamp(-0.05 * roll - 0.08 * this["motion.p_dps"], -1, 1);
     }

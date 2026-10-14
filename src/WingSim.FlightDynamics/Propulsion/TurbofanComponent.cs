@@ -109,6 +109,9 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
 
     // EEC rating outputs of the last step (physical N1, %): full-forward thrust lever and the selected rating.
     private double _idleTarget, _n1Max, _n1Limit, _n1Corrected;
+    // Airbus lever detents (LeverDetents): the N1 of the CL and FLX/MCT detents, and whether FLX is selected.
+    private double _n1Climb, _n1FlexContinuous;
+    private bool _flexLatched;
     private ThrustRatingMode _ratingModeNow;
 
     public TurbofanComponent(TurbofanDefinition def) : base(def.Name)
@@ -120,7 +123,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _groundIdleN2 = N2FromN1(def.IdleN1);
         _n2 = _groundIdleN2;
         _groundTimer = def.GroundIdleDelay;
-        _n1Max = _n1Limit = def.MaxN1;
+        _n1Max = _n1Limit = _n1Climb = _n1FlexContinuous = def.MaxN1;
         _idleTarget = def.IdleN1;
     }
 
@@ -148,8 +151,38 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     /// Thrust lever position (0..1) that makes the EEC command <paramref name="n1"/> at the conditions of the last
     /// step — what an autothrottle does to fly the N1 reference.
     /// </summary>
-    public double ThrottleForN1(double n1) =>
-        _n1Max - _idleTarget < 1e-6 ? 1 : Math.Clamp((n1 - _idleTarget) / (_n1Max - _idleTarget), 0, 1);
+    public double ThrottleForN1(double n1)
+    {
+        if (_def.LeverDetents is not { } d)
+            return _n1Max - _idleTarget < 1e-6 ? 1 : Math.Clamp((n1 - _idleTarget) / (_n1Max - _idleTarget), 0, 1);
+        // Inverse of LeverN1, segment by segment (each is linear and the N1 rises along the lever).
+        if (n1 <= _n1Climb)
+            return _n1Climb - _idleTarget < 1e-6 ? d.Climb : Math.Clamp(d.Climb * (n1 - _idleTarget) / (_n1Climb - _idleTarget), 0, d.Climb);
+        if (n1 <= _n1FlexContinuous)
+        {
+            double span = _n1FlexContinuous - _n1Climb;
+            return span < 1e-6 ? d.FlexContinuous : d.Climb + (d.FlexContinuous - d.Climb) * (n1 - _n1Climb) / span;
+        }
+        double top = _n1Max - _n1FlexContinuous;
+        return top < 1e-6 ? 1 : Math.Clamp(d.FlexContinuous + (1 - d.FlexContinuous) * (n1 - _n1FlexContinuous) / top, d.FlexContinuous, 1);
+    }
+
+    /// <summary>
+    /// N1 the EEC commands for a thrust lever position: idle to the full take-off rating linearly, or, with Airbus
+    /// lever detents, the rating of each detent with linear interpolation between them (continuous and monotonic: the
+    /// detents' mechanical capture is the input layer's, so a trim solver or an autothrottle sees no flat spots).
+    /// </summary>
+    private double LeverN1(double lever)
+    {
+        lever = Math.Clamp(lever, 0, 1);
+        if (_def.LeverDetents is not { } d)
+            return _idleTarget + (_n1Max - _idleTarget) * lever;
+        if (lever < d.Climb)
+            return _idleTarget + (_n1Climb - _idleTarget) * lever / d.Climb;
+        if (lever < d.FlexContinuous)
+            return _n1Climb + (_n1FlexContinuous - _n1Climb) * (lever - d.Climb) / (d.FlexContinuous - d.Climb);
+        return _n1FlexContinuous + (_n1Max - _n1FlexContinuous) * (lever - d.FlexContinuous) / (1 - d.FlexContinuous);
+    }
     public override double FuelFlow => _fuelFlow;
 
     /// <summary>Combustion is established (starting, relighting or running).</summary>
@@ -464,7 +497,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
 
         double target = reverseCmd > 0.05
             ? idle + (_def.ReverserMaxN1 - idle) * Math.Clamp((reverseCmd - 0.05) / 0.95, 0, 1) * _reverser
-            : idle + (_n1Max - idle) * Math.Clamp(_bus[_throttle], 0, 1);
+            : LeverN1(_bus[_throttle]);
         // Partial power loss: the EEC can no longer reach the top of the range.
         double loss = _failures.ThrustLoss;
         if (loss > 0)
@@ -500,8 +533,9 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _thrust = gross * reverseFactor;
 
         double theta = air.Temperature / StandardAtmosphere.SeaLevelTemperature;
-        double tsfc = (_def.TsfcBase + _def.TsfcMach * mach) * Math.Sqrt(theta) * LbPerLbfHourToKgPerNs;
         double delta = air.Pressure / StandardAtmosphere.SeaLevelPressure;
+        double partPower = 1 + _def.TsfcThrustSlope * (Math.Clamp(gross / (delta * _def.RatedThrust), 0, 1.2) - 1);
+        double tsfc = (_def.TsfcBase + _def.TsfcMach * mach) * Math.Sqrt(theta) * partPower * LbPerLbfHourToKgPerNs;
         _fuelFlow = Math.Max(tsfc * gross, _def.IdleFuelFlow / 3600 * delta);
     }
 
@@ -676,7 +710,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _ratingModeNow = selected is >= 0 and <= 3 ? (ThrustRatingMode)selected : onGround ? ThrustRatingMode.Takeoff : ThrustRatingMode.Climb;
         if (_def.Rating is not { } r)
         {
-            _n1Max = _n1Limit = _def.MaxN1;
+            _n1Max = _n1Limit = _n1Climb = _n1FlexContinuous = _def.MaxN1;
             return;
         }
 
@@ -720,6 +754,53 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
             }
         }
         _n1Limit = Math.Min(limit, _n1Max);
+        if (_def.LeverDetents is { } detents)
+            UpdateLeverRatings(r, detents, onGround, pressureAltitudeFt, oat, cornerTemperature, ram);
+    }
+
+    /// <summary>
+    /// Airbus FADEC: the N1 of the CL and FLX/MCT detents and the thrust limit of the lever's range (A320 FCOM DSC-70:
+    /// the A/THR limit and the manual-thrust rating is that of the detent at or above the lever). FLX is selected when an
+    /// assumed temperature above the OAT is set and the lever enters the FLX/MCT detent on the ground; it stays selected
+    /// (also after lift-off) until the lever leaves the detent for CL or TOGA, then the detent means MCT.
+    /// </summary>
+    private void UpdateLeverRatings(TurbofanRatingDefinition r, TurbofanLeverDetentsDefinition d, bool onGround,
+        double pressureAltitudeFt, double oat, double cornerTemperature, double ram)
+    {
+        _n1Climb = Math.Min(RatedN1(r, r.ClimbCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0), _n1Max);
+        double mct = Math.Min(RatedN1(r, r.ContinuousCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0), _n1Max);
+        double lever = _throttle.IsValid ? _bus[_throttle] : 0;
+        bool inDetent = Math.Abs(lever - d.FlexContinuous) <= d.Capture;
+        double assumed = _assumedTemp.IsValid ? _bus[_assumedTemp] + CelsiusOffset : 0;
+        bool flexSet = assumed > oat && r.HotDayThrustLapse > 0;
+        if (!inDetent && (lever <= d.Climb + d.Capture || lever >= 1 - d.Capture))
+            _flexLatched = false;
+        else if (inDetent && onGround && flexSet)
+            _flexLatched = true;
+        double flex = mct;
+        if (_flexLatched && flexSet)
+        {
+            double actualHot = Math.Max(0.3, 1 - r.HotDayThrustLapse * Math.Max(0, oat - cornerTemperature));
+            double assumedHot = Math.Max(1 - r.MaxAssumedTemperatureReduction, 1 - r.HotDayThrustLapse * Math.Max(0, assumed - cornerTemperature));
+            double factor = assumedHot < actualHot ? assumedHot / actualHot : 1;
+            flex = Math.Min(RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, factor), _n1Max);
+        }
+        _n1FlexContinuous = Math.Max(flex, _n1Climb);
+        if (lever > d.FlexContinuous + d.Capture)
+        {
+            _n1Limit = _n1Max;
+            _ratingModeNow = onGround ? ThrustRatingMode.Takeoff : ThrustRatingMode.GoAround;
+        }
+        else if (lever > d.Climb + d.Capture)
+        {
+            _n1Limit = _n1FlexContinuous;
+            _ratingModeNow = _flexLatched && flexSet ? ThrustRatingMode.Takeoff : ThrustRatingMode.Continuous;
+        }
+        else
+        {
+            _n1Limit = _n1Climb;
+            _ratingModeNow = ThrustRatingMode.Climb;
+        }
     }
 
     /// <summary>Physical N1 (%) of a rating whose sea-level corrected N1 is <paramref name="seaLevelN1c"/>, at static temperature <paramref name="temperature"/>.</summary>

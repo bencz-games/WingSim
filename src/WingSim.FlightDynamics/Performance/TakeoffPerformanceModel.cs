@@ -192,7 +192,7 @@ public sealed class TakeoffPerformanceModel
     }
 
     /// <summary>
-    /// Take-off stabilizer trim (cockpit units, clamped to 0–17) of a flap setting for a CG (body x, m; NaN = the
+    /// Take-off stabilizer trim (cockpit units, clamped to the package's trim range) of a flap setting for a CG (body x, m; NaN = the
     /// reference CG): the trim that holds the initial climb at V2 + 15 kt with take-off thrust. NaN without data.
     /// </summary>
     public double StabTrim(TakeoffFlapDefinition flap, double cgX)
@@ -201,7 +201,8 @@ public sealed class TakeoffPerformanceModel
         if (flap.Trim is not { } trim)
             return double.NaN;
         double dx = double.IsNaN(cgX) ? 0 : cgX - Definition.TrimReferenceCg;
-        return Math.Clamp(trim + flap.TrimPerMetre * dx, 0, 17);
+        var (lo, hi) = Definition.TrimRange is [var a, var b] ? (a, b) : (0.0, 17.0);
+        return Math.Clamp(trim + flap.TrimPerMetre * dx, lo, hi);
     }
 
     private TakeoffFlapResult Evaluate(TakeoffFlapDefinition flap, TakeoffInput input, double thrust, double sigma)

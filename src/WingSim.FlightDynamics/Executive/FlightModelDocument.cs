@@ -37,6 +37,22 @@ public sealed class MassDefinition
 
     /// <summary>Crossfeed valve (bool variable): joins the engine feed manifolds. Empty: no crossfeed.</summary>
     public string CrossfeedVar { get; set; } = "";
+
+    /// <summary>
+    /// The mean aerodynamic chord the load sheet refers the CG to. Null: the CG is published in metres only; set: also
+    /// as <c>mass.cg_pct_mac</c> = 100·(LEMAC − x_cg)/MAC (aft stations have negative x).
+    /// </summary>
+    public MeanAerodynamicChordDefinition? Mac { get; set; }
+}
+
+/// <summary>Reference mean aerodynamic chord of the load and trim sheet (the manufacturer's, not the strip model's).</summary>
+public sealed class MeanAerodynamicChordDefinition
+{
+    /// <summary>Body x of the leading edge of the MAC, m (datum: nose tip; aft is negative).</summary>
+    public double Lemac { get; set; }
+
+    /// <summary>Length of the MAC, m.</summary>
+    public double Length { get; set; }
 }
 
 public sealed class PointMassDefinition

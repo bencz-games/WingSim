@@ -41,36 +41,17 @@
     { "fg": "/controls/engines/engine[1]/cutoff-switch", "wingSim": "controls.engine.2.master", "scale": -1, "offset": 1, "note": "FlightGear cutoff 1 = fuel off; WingSim master 1 = on" },
     { "fg": "/controls/gear/brake-left", "wingSim": "controls.brakes.left" },
     { "fg": "/controls/gear/brake-right", "wingSim": "controls.brakes.right" },
-    { "fg": "/controls/gear/brake-parking", "wingSim": "controls.parking_brake" }
+    { "fg": "/controls/gear/brake-parking", "wingSim": "controls.parking_brake" },
+    { "fg": "/controls/gear/lever-cockpit", "wingSim": "controls.gear.lever", "scale": 3, "note": "FlightGear 3 = DOWN, 0 = UP (1 and 2 in transit); WingSim 1 = down, 0 = up" }
   ],
-  // Surface and gear positions the FCS and gear systems compute, published under WingSim's names (research 14 E1 §4:
-  // the 3D model and, with the aero workstream, the aerodynamics read these). Signs follow WingSim (trailing edge down,
-  // rudder trailing edge right, spoilers up, leading-edge slats down positive); the converter checked each against the
-  // FlightGear model's own animation of the surface (tools/blender/a320, CONVERT.md "Signs").
+  // Nothing is exported to the physics yet. The FlightGear FCS surface positions (ailerons, elevators, rudder, THS,
+  // spoilers, flaps, slats) and gear positions stay inside the graph (for its ECAM and FWC): the WingSim flight controls
+  // own the surfaces (scripts/FlightControlLaw.cs, a temporary direct law until the A320 laws of research 14 A3, and
+  // scripts/FlightControlActuators.cs) and scripts/LandingGear.cs owns the gear. The graph's gear and SFCC need the
+  // hydraulic system, whose pump switches, reservoir quantities and N2 feed FlightGear's Nasal produced (pending inputs,
+  // IMPORT.md); when A3 rewrites them the gear and the SFCC can come back from the graph. The FlightGear gains are tuned
+  // to JSBSim's tabulated aerodynamics (A3 decision 1), so the FCS surfaces will not.
   "outputs": [
-    { "fg": "/systems/fcs/aileron-l/final-deg", "wingSim": "surfaces.aileron.L.deg" },
-    { "fg": "/systems/fcs/aileron-r/final-deg", "wingSim": "surfaces.aileron.R.deg" },
-    { "fg": "/systems/fcs/elevator-l/final-deg", "wingSim": "surfaces.elevator.L.deg" },
-    { "fg": "/systems/fcs/elevator-r/final-deg", "wingSim": "surfaces.elevator.R.deg" },
-    { "fg": "/systems/fcs/rudder/final-deg", "wingSim": "surfaces.rudder.deg" },
-    { "fg": "/systems/fcs/stabilizer/final-deg", "wingSim": "surfaces.stabilizer.deg", "note": "trailing edge down positive (nose-down trim)" },
-    { "fg": "/systems/fcs/spoiler-l1/final-deg", "wingSim": "surfaces.spoiler.L1.deg" },
-    { "fg": "/systems/fcs/spoiler-l2/final-deg", "wingSim": "surfaces.spoiler.L2.deg" },
-    { "fg": "/systems/fcs/spoiler-l3/final-deg", "wingSim": "surfaces.spoiler.L3.deg" },
-    { "fg": "/systems/fcs/spoiler-l4/final-deg", "wingSim": "surfaces.spoiler.L4.deg" },
-    { "fg": "/systems/fcs/spoiler-l5/final-deg", "wingSim": "surfaces.spoiler.L5.deg" },
-    { "fg": "/systems/fcs/spoiler-r1/final-deg", "wingSim": "surfaces.spoiler.R1.deg" },
-    { "fg": "/systems/fcs/spoiler-r2/final-deg", "wingSim": "surfaces.spoiler.R2.deg" },
-    { "fg": "/systems/fcs/spoiler-r3/final-deg", "wingSim": "surfaces.spoiler.R3.deg" },
-    { "fg": "/systems/fcs/spoiler-r4/final-deg", "wingSim": "surfaces.spoiler.R4.deg" },
-    { "fg": "/systems/fcs/spoiler-r5/final-deg", "wingSim": "surfaces.spoiler.R5.deg" },
-    { "fg": "/fdm/jsbsim/fcs/flap-pos-deg", "wingSim": "surfaces.flap.L.deg", "note": "one flap position drives both wings" },
-    { "fg": "/fdm/jsbsim/fcs/flap-pos-deg", "wingSim": "surfaces.flap.R.deg" },
-    { "fg": "/fdm/jsbsim/fcs/slat-pos-deg", "wingSim": "surfaces.slat.L.deg" },
-    { "fg": "/fdm/jsbsim/fcs/slat-pos-deg", "wingSim": "surfaces.slat.R.deg" },
-    { "fg": "/fdm/jsbsim/gear/unit[0]/pos-norm", "wingSim": "gear.nose.position", "note": "1 down and locked, 0 up; the gear strut's positionVar" },
-    { "fg": "/fdm/jsbsim/gear/unit[1]/pos-norm", "wingSim": "gear.main.L.position" },
-    { "fg": "/fdm/jsbsim/gear/unit[2]/pos-norm", "wingSim": "gear.main.R.position" }
   ],
   "constants": [],
   "physicsPrefixes": [

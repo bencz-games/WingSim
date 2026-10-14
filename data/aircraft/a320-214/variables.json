@@ -12,6 +12,18 @@
   { "name": "controls.reverser.1",       "unit": "ratio",  "description": "Reverse range of thrust lever 1, 0 .. 1 MAX REV" },
   { "name": "controls.reverser.2",       "unit": "ratio" },
   { "name": "controls.tiller",           "unit": "ratio",  "description": "Nose-wheel steering handwheel, -1 left .. +1 right" },
+  { "name": "controls.flaps.lever",      "unit": "detent", "description": "FLAPS lever: 0 = 0, 1 = 1 (CONF 1+F on the ground and below 100 kt, CONF 1 in flight), 2, 3, 4 = FULL" },
+  { "name": "controls.speedbrake.lever", "unit": "ratio",  "description": "SPEED BRAKE lever: -1 ARMED (ground spoilers), 0 RET .. 1 FULL" },
+  { "name": "controls.gear.lever",       "unit": "bool",   "initial": 1, "description": "Landing gear lever: 0 UP, 1 DOWN (mapped to the systems graph's lever)" },
+  { "name": "controls.stab_trim",        "unit": "deg",    "description": "Pitch trim wheel: THS angle, nose up positive, -4 (DN) .. +13.5 (UP); the direct law's manual trim" },
+  { "name": "controls.rudder_trim",      "unit": "deg",    "description": "RUD TRIM: rudder trim, -20 (L) .. +20 (R) degrees of rudder; moves the pedals" },
+  { "name": "controls.autobrake",        "unit": "detent", "description": "AUTO/BRK: 0 OFF, 1 LO, 2 MED, 3 MAX" },
+  { "name": "controls.yaw_damper",       "unit": "bool",   "initial": 1, "description": "FAC yaw damper engaged (the FAC 1/2 pushbuttons)" },
+  { "name": "fmc.takeoff.v1_kt",         "unit": "kt",     "description": "Take-off decision speed from the performance calculation (0 = not set)" },
+  { "name": "fmc.takeoff.vr_kt",         "unit": "kt",     "description": "Rotation speed" },
+  { "name": "fmc.takeoff.v2_kt",         "unit": "kt",     "description": "Take-off safety speed" },
+  { "name": "fmc.takeoff.stab_trim",     "unit": "deg",    "initial": -99, "description": "Take-off THS setting from the performance calculation (-99 = not entered)" },
+  { "name": "fmc.takeoff.assumed_temp_c","unit": "°C",     "initial": -99, "description": "FLEX temperature from the performance calculation (-99 = none: TOGA)" },
   { "name": "controls.brakes.left",      "unit": "ratio" },
   { "name": "controls.brakes.right",     "unit": "ratio" },
   { "name": "controls.parking_brake",    "unit": "bool",   "initial": 1 },
@@ -62,28 +74,5 @@
   // Flight-deck items FlightGear leaves unset (false) until the crew shows them; written by the cockpit in phase 2.
   { "name": "controls.cockpit.show_efb_cpt", "unit": "bool", "initial": 0, "description": "Captain's electronic flight bag shown" },
   { "name": "controls.cockpit.show_efb_fo",  "unit": "bool", "initial": 0, "description": "First officer's electronic flight bag shown" },
-  { "name": "modes.ecam_du_xfr", "unit": "bool", "initial": 0, "description": "ECAM display transferred to the ND (switching panel ECAM/ND XFR; A320-main.xml default 0)" },
-
-  // Surface positions, exported by the systems graph from the FCS actuators (import/fg-property-map.json "outputs"):
-  // degrees, WingSim signs (trailing edge down, rudder trailing edge right, spoilers up, slats down positive).
-  { "name": "surfaces.aileron.L.deg",   "unit": "deg" },
-  { "name": "surfaces.aileron.R.deg",   "unit": "deg" },
-  { "name": "surfaces.elevator.L.deg",  "unit": "deg" },
-  { "name": "surfaces.elevator.R.deg",  "unit": "deg" },
-  { "name": "surfaces.rudder.deg",      "unit": "deg" },
-  { "name": "surfaces.stabilizer.deg",  "unit": "deg", "description": "Trimmable horizontal stabilizer, trailing edge down positive (nose-down trim)" },
-  { "name": "surfaces.spoiler.L1.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.L2.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.L3.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.L4.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.L5.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.R1.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.R2.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.R3.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.R4.deg",  "unit": "deg" },
-  { "name": "surfaces.spoiler.R5.deg",  "unit": "deg" },
-  { "name": "surfaces.flap.L.deg",      "unit": "deg" },
-  { "name": "surfaces.flap.R.deg",      "unit": "deg" },
-  { "name": "surfaces.slat.L.deg",      "unit": "deg" },
-  { "name": "surfaces.slat.R.deg",      "unit": "deg" }
+  { "name": "modes.ecam_du_xfr", "unit": "bool", "initial": 0, "description": "ECAM display transferred to the ND (switching panel ECAM/ND XFR; A320-main.xml default 0)" }
 ]

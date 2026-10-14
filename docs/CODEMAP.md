@@ -133,6 +133,9 @@ publishes `engines.N.*` (N1, N2, EGT, thrust, fuel flow, state, limits). The inp
 moves the **selected** levers (E, then 1..4; `input.engine_select`) or one lever (per-lever actions and axes), with the
 package's detents and reverse interlock (`cockpit.thrustLevers`, `Engine/Input/ThrustLeverLayout`) and the start
 controls of `cockpit.engineControls` (`Engine/Input/EngineControl`; the pause menu's Engines page).
+A Boeing lever spans idle to the full take-off rating; an Airbus lever (`leverDetents` on the turbofan, the A320) selects
+the rating by detent (CL, FLX/MCT, TOGA) in `TurbofanComponent` (`UpdateLeverRatings`, `LeverN1`), with FLX from
+`fmc.takeoff.assumed_temp_c`.
 
 ### Failures and scenarios
 
@@ -155,7 +158,11 @@ JSBSim system files and property rules by `tools/fgimport` (the A320's: `data/ai
 cockpit is `systems/interface.json`, generated from the package's `import/fg-property-map.json`.
 Package scripts, not engine code: `data/aircraft/<id>/scripts/FlightControls.cs` (column feel, surface travel and rate
 limits, roll spoilers, speedbrake and auto-speedbrake, stabiliser trim, rudder limiter, yaw damper, flaps/slats),
-`LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. Fuel system:
+`LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. The A320 splits the
+law from the surfaces: `scripts/FlightControlLaw.cs` (a temporary direct law, stick → `fctl.cmd.*`, rudder travel
+limiter, yaw damper; the A3 fly-by-wire laws replace it) and `scripts/FlightControlActuators.cs` (`fctl.cmd.*` →
+`surfaces.*` rate-limited, speedbrake and ground spoilers, SFCC flaps/slats with CONF 1+F); its systems graph exports
+nothing to the physics yet (`import/fg-property-map.json`). Fuel system:
 `FlightDynamics/MassBalance/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
 electrical, bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
 filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them yet (doc 09 step F2).
@@ -165,7 +172,7 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `Sdk/Variables/VariableBus`. Families and producers: `controls.*` (package `variables.json`, written by
 `Engine/Input/FlightInput` and menus), `surfaces.*`, `warnings.*`, `gear.position` (package scripts), `airdata.*`,
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
-and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
+and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`), `fuel.*`, `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
 `damage.*` (gear, contact points, beam), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
