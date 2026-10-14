@@ -194,6 +194,8 @@ public sealed partial class SystemGraph
         _v = bus.FrozenStorage;
         Array.Copy(_stateInitial, _state, _state.Length);
         Array.Copy(_rngInitial, _rng, _rng.Length);
+        foreach (var rule in _rules)
+            Array.Clear(rule.Buffer);   // moving-average queues (a new flight; the coherent-noise table is redrawn on enable)
         _program.ResetRandom();
         _simTime = 0;
         for (int d = 0; d < _docs.Length; d++)

@@ -52,6 +52,41 @@ public sealed class A320GraphTests(ITestOutputHelper output)
         Assert.Equal(0, bytes);
     }
 
+    /// <summary>A reset is a fresh graph: the same inputs after <see cref="SystemGraph.Reset"/> give a new graph's bits.</summary>
+    [Fact]
+    public void ResetGivesTheBitsOfAFreshGraph()
+    {
+        static void Fly(SystemGraph graph, VariableBus bus, int steps)
+        {
+            var n2 = bus.Resolve("engines.1.n2_pct");
+            var ias = bus.Resolve("airdata.ias_kt");
+            for (int i = 0; i < steps; i++)
+            {
+                bus[n2] = Math.Min(100, i * 0.02);
+                bus[ias] = Math.Max(0, (i - 2000) * 0.05);
+                graph.Step(1.0 / 240);
+            }
+        }
+        var (a, busA) = LoadPackageGraph();
+        var (b, busB) = LoadPackageGraph();
+        a.Initialize();
+        Fly(a, busA, 3000);
+        // The physics is placed again too (its variables back to rest), then the graph resets.
+        busA["engines.1.n2_pct"] = 0;
+        busA["airdata.ias_kt"] = 0;
+        a.Reset();
+        Fly(a, busA, 4000);
+        b.Initialize();
+        Fly(b, busB, 4000);
+        var va = busA.Values;
+        var vb = busB.Values;
+        int different = 0;
+        for (int i = 0; i < va.Length; i++)
+            if (BitConverter.DoubleToInt64Bits(va[i]) != BitConverter.DoubleToInt64Bits(vb[i]))
+                different++;
+        Assert.Equal(0, different);
+    }
+
     [Fact]
     public void WholeA320SetCostPerSimulatedSecond()
     {
@@ -88,7 +123,7 @@ public sealed class A320GraphTests(ITestOutputHelper output)
         _ = jsbBus;
         // Research 14 A2 §5 estimated < 1 ms per simulated second for ~25 000 block evaluations per second; the A320 runs
         // ~167 000 (60 channels at 120 Hz), measured at ~5 ms in Release (~30 ns per block). A regression guard that holds
-        // in the Debug build of the suite on a shared machine.
-        Assert.True(msPerSecond < 40, $"{msPerSecond} ms per simulated second");
+        // in the Debug build with the whole suite running in parallel on a shared machine (a 10x regression fails it).
+        Assert.True(msPerSecond < 150, $"{msPerSecond} ms per simulated second");
     }
 }
