@@ -1,0 +1,104 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-core",
+  "source": "A320-family/Systems/a320-core.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "FDM Rate",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "aero/alpha-deg-fixed",
+          "out": ["fdm.aero.alpha_deg_fixed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "fdm.aero.alpha_deg",
+              "condition": "fdm.gear.unit.1.wow eq 0"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "aero/alpha-deg-damped",
+          "out": ["fdm.aero.alpha_deg_damped"],
+          "in": ["fdm.aero.alpha_deg_fixed"],
+          "c1": 10
+        },
+        {
+          "op": "switch",
+          "name": "position/wow",
+          "out": ["fdm.position.wow"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.gear.unit.1.wow eq 1","fdm.gear.unit.2.wow eq 1","fdm.gear.unit.3.wow eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "position/gear-agl-ft",
+          "out": ["position.gear_agl_ft","fdm.position.gear_agl_ft"],
+          "function": ["difference","position.altitude_agl_ft",17.3]
+        },
+        {
+          "op": "pure_gain",
+          "name": "inertia/weight-kg",
+          "out": ["fdm.inertia.weight_kg"],
+          "in": ["fdm.inertia.weight_lbs"],
+          "gain": 0.45359237
+        },
+        {
+          "op": "fcs_function",
+          "name": "inertia/cg-percent-mac",
+          "out": ["fdm.inertia.cg_percent_mac"],
+          "function": ["product",["quotient",["difference",["product","fdm.inertia.cg_x_in",0.0254],-3.62865],4.1935],100]
+        },
+        {
+          "op": "fcs_function",
+          "name": "inertia/zfwcg-x-in",
+          "out": ["fdm.inertia.zfwcg_x_in"],
+          "function": ["quotient",["sum",["product","fdm.inertia.empty_weight_lbs","fdm.inertia.empty_weight_x_in"],["product","fdm.inertia.pointmass_weight_lbs.1","fdm.inertia.pointmass_location_x_inches.1"],["product","fdm.inertia.pointmass_weight_lbs.2","fdm.inertia.pointmass_location_x_inches.2"],["product","fdm.inertia.pointmass_weight_lbs.3","fdm.inertia.pointmass_location_x_inches.3"],["product","fdm.inertia.pointmass_weight_lbs.4","fdm.inertia.pointmass_location_x_inches.4"],["product","fdm.inertia.pointmass_weight_lbs.5","fdm.inertia.pointmass_location_x_inches.5"],["product","fdm.inertia.pointmass_weight_lbs.6","fdm.inertia.pointmass_location_x_inches.6"]],["sum","fdm.inertia.empty_weight_lbs","fdm.inertia.pointmass_weight_lbs.1","fdm.inertia.pointmass_weight_lbs.2","fdm.inertia.pointmass_weight_lbs.3","fdm.inertia.pointmass_weight_lbs.4","fdm.inertia.pointmass_weight_lbs.5","fdm.inertia.pointmass_weight_lbs.6"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "inertia/zfwcg-percent-mac",
+          "out": ["fdm.inertia.zfwcg_percent_mac"],
+          "function": ["product",["quotient",["difference",["product","fdm.inertia.zfwcg_x_in",0.0254],-3.62865],4.1935],100]
+        }
+      ]
+    },
+    {
+      "name": "Execrate 8",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "core/multi-engine-out",
+          "out": ["fdm.core.multi_engine_out"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.1.state ne 3","engines.2.state ne 3"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "core/dbmr",
+          "out": ["sim.menubar.default.menu.4.enabled","fdm.core.dbmr"],
+          "default": 0,
+          "tests": []
+        }
+      ]
+    }
+  ]
+}

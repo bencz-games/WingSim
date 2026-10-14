@@ -1,0 +1,1001 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "core-rules",
+  "source": "A320-family/Systems/core-rules.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [
+    {
+      "name": "controls.engines.1.cutoff",
+      "initial": 1,
+      "source": "-set.xml /controls/engines/engine/cutoff"
+    },
+    {
+      "name": "controls.engines.2.cutoff",
+      "initial": 1,
+      "source": "-set.xml /controls/engines/engine[1]/cutoff"
+    },
+    {
+      "name": "instrumentation.pfd.minimums",
+      "initial": 99999,
+      "source": "-set.xml /instrumentation/pfd/minimums"
+    },
+    {
+      "name": "systems.fadec.epr.c1",
+      "initial": 1,
+      "source": "-set.xml /systems/fadec/epr/c1"
+    },
+    {
+      "name": "systems.fadec.epr.c2",
+      "initial": 1,
+      "source": "-set.xml /systems/fadec/epr/c2"
+    },
+    {
+      "name": "systems.pressurization.cabinpsi",
+      "initial": 14.7,
+      "source": "-set.xml /systems/pressurization/cabinpsi"
+    }
+  ],
+  "channels": [
+    {
+      "name": "core-rules",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_filter",
+          "name": "EPR C1",
+          "out": ["systems.fadec.epr.c1"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":["product","position.altitude_ft",{"interp":{"input":"fdm.velocities.mach","x":[0.1,0.15],"y":[0.1,1]}}],"x":[0,45000],"y":[0.6183,1.1172]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "EPR C2",
+          "out": ["systems.fadec.epr.c2_raw"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":["product","fdm.velocities.mach",{"interp":{"input":"position.altitude_ft","x":[0,45000],"y":[0.5,1]}}],"x":[0.01,1],"y":[0.9861,0.6801]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "EPR Scale 2 Sum/Difference Exponential",
+          "out": ["systems.fadec.epr.c2"],
+          "type": "exponential",
+          "inputs": ["systems.fadec.epr.c2_raw"
+          ],
+          "params": {
+            "gain": [1
+            ],
+            "filter-time": [0.32
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Groundspeed Meters Per Second",
+          "out": ["velocities.groundspeed_mps"],
+          "type": "gain",
+          "inputs": ["velocities.groundspeed_kt"
+          ],
+          "min": [0
+          ],
+          "max": [1000
+          ],
+          "params": {
+            "gain": [0.5144444444444
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "Groundspeed Meters Per Second Ahead",
+          "out": ["velocities.groundspeed_mps_ahead"],
+          "inputs": ["velocities.groundspeed_mps"
+          ],
+          "params": {
+            "seconds": [1.5
+            ],
+            "filter-gain": [0
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading Rate Degrees Per Second",
+          "out": ["fdm.velocities.r_aero_deg_sec"],
+          "type": "gain",
+          "inputs": ["fdm.velocities.r_aero_rad_sec"
+          ],
+          "params": {
+            "gain": [57.2957795131
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "Gear AGL Altitude",
+          "out": ["position.gear_agl_ft_2_sec"],
+          "inputs": ["position.gear_agl_ft"
+          ],
+          "params": {
+            "seconds": [2
+            ],
+            "filter-gain": [0
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Engine 1 Cutoff",
+          "out": ["controls.engines.1.cutoff"],
+          "type": "gain",
+          "inputs": ["systems.ignition.cutoff_jsb_1"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Engine 2 Cutoff",
+          "out": ["controls.engines.2.cutoff"],
+          "type": "gain",
+          "inputs": ["systems.ignition.cutoff_jsb_2"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Engine 1 Starter",
+          "out": ["controls.engines.1.starter"],
+          "type": "gain",
+          "inputs": ["systems.ignition.starter_jsb_1"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Engine 2 Starter",
+          "out": ["controls.engines.2.starter"],
+          "type": "gain",
+          "inputs": ["systems.ignition.starter_jsb_2"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude PFD",
+          "out": ["instrumentation.altimeter.1.indicated_altitude_ft_pfd"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["fg_div",["abs","instrumentation.altimeter.1.indicated_altitude_ft"],100]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude PFD",
+          "out": ["instrumentation.altimeter.2.indicated_altitude_ft_pfd"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["fg_div",["abs","instrumentation.altimeter.2.indicated_altitude_ft"],100]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude PFD",
+          "out": ["instrumentation.altimeter.3.indicated_altitude_ft_pfd"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["fg_div",["abs","instrumentation.altimeter.3.indicated_altitude_ft"],100]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude PFD",
+          "out": ["instrumentation.altimeter.4.indicated_altitude_ft_pfd"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["fg_div",["abs","instrumentation.altimeter.4.indicated_altitude_ft"],100]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude PFD",
+          "out": ["instrumentation.altimeter.5.indicated_altitude_ft_pfd"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["fg_div",["abs","instrumentation.altimeter.5.indicated_altitude_ft"],100]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude PFD",
+          "out": ["instrumentation.altimeter.6.indicated_altitude_ft_pfd"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["fg_div",["abs","instrumentation.altimeter.6.indicated_altitude_ft"],100]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude PFD",
+          "out": ["instrumentation.altimeter.7.indicated_altitude_ft_pfd"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["fg_div",["abs","instrumentation.altimeter.7.indicated_altitude_ft"],100]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "V/S PFD",
+          "out": ["it_autoflight.internal.vert_speed_fpm_pfd"],
+          "type": "noise-spike",
+          "inputs": [{"expression":["floor",["fg_div",["abs","it_autoflight.internal.vert_speed_fpm"],100]]}
+          ],
+          "min": [0
+          ],
+          "max": [99
+          ],
+          "params": {
+            "max-rate-of-change": [50
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Target Pressurize Altitude CMD",
+          "out": ["systems.pressurization.targetalt_cmd"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"instrumentation.altimeter.1.indicated_altitude_ft","x":[0,1000,5000,20000,30000,30000,40500],"y":[0,500,1100,5200,6700,7900,8000]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Target Pressurize Altitude",
+          "out": ["systems.pressurization.targetalt"],
+          "type": "gain",
+          "inputs": [{"condition":{"or":[{"eq":["gear.gear.2.wow",1]},{"lt":["systems.pressurization.targetalt_cmd","systems.pressurization.cabinalt_norm"]}]},"var":"systems.pressurization.cabinalt_norm"},{"condition":{"not":{"var":"gear.gear.2.wow"}},"var":"systems.pressurization.targetalt_cmd"}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Cabin PSI target",
+          "out": ["systems.pressurization.cabinpsi_target"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"systems.pressurization.cabinalt_norm","x":[-1000,0,0,1000,2000,3000,4000,5000,6000,7000,8000],"y":[16.5,14.7,14.7,14.2,13.6,13.2,12.7,12.2,11.7,11.3,10.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "VS-target",
+          "out": ["systems.pressurization.cabinpsi"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["gear.gear.2.wow",1]},"var":"systems.pressurization.ambientpsi"},{"condition":{"not":{"var":"gear.gear.2.wow"}},"var":"systems.pressurization.cabinpsi_target"}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Ambient PSI (ICAO std)",
+          "out": ["systems.pressurization.ambientpsi"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"instrumentation.altimeter.1.indicated_altitude_ft","x":[-1000,0,1000,2000,3000,4000,5000,6000,7000,8000,9000,10000,11000,12000,13000,14000,15000,16000,17000,18000,19000,20000,22000,24000,26000,28000,30000,32000,34000,36000,38000,39000,40000,41000,42000],"y":[16.5,14.7,14.2,13.6,13.2,12.7,12.2,11.7,11.3,10.9,10.5,10.1,9.7,9.3,9,8.6,8.3,8,7.6,7.3,7,6.8,6.2,5.7,5.2,4.7,4.4,4,3.6,3.3,3,2.9,2.7,2.6,2.5]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Outflow Valve",
+          "out": ["systems.pressurization.outflowpos_norm"],
+          "type": "noise-spike",
+          "inputs": ["systems.pressurization.outflowpos"
+          ],
+          "params": {
+            "max-rate-of-change": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Outflow logic",
+          "out": ["systems.pressurization.outflowpos_norm"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["systems.pressurization.auto",0]},"var":"systems.pressurization.outflowpos_man"},{"condition":{"eq":["systems.pressurization.auto",1]},"var":"systems.pressurization.outflowpos_norm_cmd"}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Cabin VS",
+          "out": ["systems.pressurization.vs_norm"],
+          "type": "noise-spike",
+          "inputs": ["systems.pressurization.vs"
+          ],
+          "params": {
+            "max-rate-of-change": [500
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Cabin Differential",
+          "out": ["systems.pressurization.deltap_norm"],
+          "type": "noise-spike",
+          "inputs": ["systems.pressurization.deltap"
+          ],
+          "params": {
+            "max-rate-of-change": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Cabin Alt",
+          "out": ["systems.pressurization.cabinalt_norm"],
+          "type": "noise-spike",
+          "inputs": ["systems.pressurization.cabinalt"
+          ],
+          "params": {
+            "max-rate-of-change": [40500
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "VS-target-cmd",
+          "out": ["systems.pressurization.targetvs_cmd"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"it_autoflight.internal.vert_speed_fpm","x":[-50000,-2000,-1000,0,1000,2000,3000,4000,5000,10000,50000],"y":[-750,-750,-250,0,810,1640,2100,2440,3000,5000,50000]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "VS-target-cmd-man",
+          "out": ["systems.pressurization.manvs_cmd"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"systems.pressurization.outflowpos_man","x":[0,0.5,1],"y":[-1000,0,2500]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "VS-target",
+          "out": ["systems.pressurization.targetvs"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["gear.gear.2.wow",1]},"value":0},{"condition":{"not":{"var":"gear.gear.2.wow"}},"var":"systems.pressurization.targetvs_cmd"}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "optalt",
+          "out": ["fmgc.internal.optalt"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"fdm.inertia.weight_kg","x":[160000,165000,170000,175000,180000,185000,190000,195000,200000,205000,210000,215000,220000,225000,230000,235000,240000],"y":[40500,40000,39500,39000,38000,37800,37500,36800,36400,35800,35200,34800,34100,33500,33100,32700,32400]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Ambient Temp (ICAO std)",
+          "out": ["fmgc.internal.isatemp"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"instrumentation.altimeter.1.indicated_altitude_ft","x":[-1000,0,1000,2000,3000,4000,5000,6000,7000,8000,9000,10000,11000,12000,13000,14000,15000,16000,17000,18000,19000,20000,22000,24000,26000,28000,30000,32000,34000,36000,38000,39000,40000,41000,42000],"y":[21.5,15,8.5,2,-4.5,-11,-17.5,-24,-30.5,-37,-43,-50,-56.5,-56.5,-56.5,-56.5,-56.5,-56.5,-56.5,-56.5,-56.5,-56.5,-54.5,-52.5,-50.5,-48.5,-46.5,-44.5,-38.9,-33.3,-27.7,-24.9,-22.1,-19.3,-16.5]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Difference to ISA Temp (Actual - ISA)",
+          "out": ["fmgc.internal.difftoisa"],
+          "type": "gain",
+          "inputs": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Force Auto Coordination Off",
+          "out": ["controls.flight.auto_coordination"],
+          "type": "gain",
+          "inputs": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"var":"controls.flight.aileron_drives_tiller"}
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Left Door",
+          "out": ["systems.hydraulic.gear.door_left"],
+          "type": "noise-spike",
+          "inputs": [{"expression":["max","controls.hydraulic.switches.gear_gravity_ext",{"interp":{"input":"gear.gear.2.position_norm","x":[0,0.19,0.81,1],"y":[0,1,1,0]}}]}
+          ],
+          "params": {
+            "max-rate-of-change": [0.6
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Left Door Conversion to Degrees",
+          "out": ["ecam.lower.door_left"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"systems.hydraulic.gear.door_left","x":[0,1],"y":[0,-100]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Right Door",
+          "out": ["systems.hydraulic.gear.door_right"],
+          "type": "noise-spike",
+          "inputs": [{"expression":["max","controls.hydraulic.switches.gear_gravity_ext",{"interp":{"input":"gear.gear.3.position_norm","x":[0,0.19,0.81,1],"y":[0,1,1,0]}}]}
+          ],
+          "params": {
+            "max-rate-of-change": [0.6
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Right Door Conversion to Degrees",
+          "out": ["ecam.lower.door_right"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"systems.hydraulic.gear.door_right","x":[0,1],"y":[0,100]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Nose Door",
+          "out": ["systems.hydraulic.gear.door_nose"],
+          "type": "noise-spike",
+          "inputs": [{"expression":["max","controls.hydraulic.switches.gear_gravity_ext",{"interp":{"input":"gear.gear.1.position_norm","x":[0,0.19,0.81,1],"y":[0,1,1,0]}}]}
+          ],
+          "params": {
+            "max-rate-of-change": [0.6
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "NLG Left Door Conversion to Degrees",
+          "out": ["ecam.lower.door_nose_left"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"systems.hydraulic.gear.door_nose","x":[0,1],"y":[0,95]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "NLG Right Door Conversion to Degrees",
+          "out": ["ecam.lower.door_nose_right"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"systems.hydraulic.gear.door_nose","x":[0,1],"y":[0,-95]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Autobrake Decel Error",
+          "out": ["controls.autobrake.decel_error"],
+          "type": "gain",
+          "inputs": [{"expression":["difference","velocities.groundspeed_mps","velocities.groundspeed_mps_ahead"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_pi_simple",
+          "name": "IT-CONTROLLER: AUTOBRAKE DECEL",
+          "out": ["controls.autobrake.brake_left","controls.autobrake.brake_right"],
+          "inputs": ["controls.autobrake.decel_error"
+          ],
+          "reference": ["controls.autobrake.decel_rate"
+          ],
+          "min": [0
+          ],
+          "max": [1
+          ],
+          "params": {
+            "Kp": [0.45
+            ],
+            "Ki": [0.25
+            ]
+          },
+          "enable": {
+            "condition": {"eq":[["nq","controls.autobrake.active",0],["nq",1,0]]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: Heading",
+          "out": ["instrumentation.ddrmi.heading"],
+          "type": "gain",
+          "inputs": ["orientation.heading_magnetic_deg"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: VOR 1 Error",
+          "out": ["instrumentation.ddrmi.vor_1_error"],
+          "type": "gain",
+          "inputs": [{"var":"instrumentation.nav.3.heading_deg","offset":{"var":"orientation.heading_deg","scale":-1}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: Needle 1",
+          "out": ["instrumentation.ddrmi.needle_1"],
+          "type": "gain",
+          "inputs": [{"condition":{"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"eq":[["integer","instrumentation.ddrmi.vor_adf_1"],["integer",1]]},{"eq":["instrumentation.nav.3.in_range",1]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]}]},"var":"instrumentation.ddrmi.vor_1_error","scale":-1},{"condition":{"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"eq":[["integer","instrumentation.ddrmi.vor_adf_1"],["integer",0]]},{"eq":["instrumentation.adf.1.in_range",1]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]}]},"var":"instrumentation.adf.1.indicated_bearing_deg","scale":-1},"instrumentation.ddrmi.needle_1"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: VOR 2 Error",
+          "out": ["instrumentation.ddrmi.vor_2_error"],
+          "type": "gain",
+          "inputs": [{"var":"instrumentation.nav.4.heading_deg","offset":{"var":"orientation.heading_deg","scale":-1}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: Needle 2",
+          "out": ["instrumentation.ddrmi.needle_2"],
+          "type": "gain",
+          "inputs": [{"condition":{"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"eq":[["integer","instrumentation.ddrmi.vor_adf_2"],["integer",1]]},{"eq":["instrumentation.nav.4.in_range",1]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]}]},"var":"instrumentation.ddrmi.vor_2_error","scale":-1},{"condition":{"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"eq":[["integer","instrumentation.ddrmi.vor_adf_2"],["integer",0]]},{"eq":["instrumentation.adf.2.in_range",1]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]}]},"var":"instrumentation.adf.2.indicated_bearing_deg","scale":-1},"instrumentation.ddrmi.needle_2"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: FLAG HDG",
+          "out": ["instrumentation.ddrmi.flag_hdg"],
+          "type": "exponential",
+          "inputs": [{"condition":{"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]}]},"value":0},1
+          ],
+          "params": {
+            "filter-time": [0.1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: FLAG 1",
+          "out": ["instrumentation.ddrmi.flag_1"],
+          "type": "exponential",
+          "inputs": [{"condition":{"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]},{"or":[{"and":[{"eq":[["integer","instrumentation.ddrmi.vor_adf_1"],["integer",1]]},{"eq":["instrumentation.nav.3.in_range",1]}]},{"and":[{"eq":[["integer","instrumentation.ddrmi.vor_adf_1"],["integer",0]]},{"eq":["instrumentation.adf.1.in_range",1]}]}]}]},"value":0},1
+          ],
+          "params": {
+            "filter-time": [0.64
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DDRMI: FLAG 2",
+          "out": ["instrumentation.ddrmi.flag_2"],
+          "type": "exponential",
+          "inputs": [{"condition":{"and":[{"ge":["systems.electrical.bus.ac_ess",110]},{"or":[{"and":[{"var":"systems.navigation.aligned_1"},{"not":{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}}]},{"and":[{"var":"systems.navigation.aligned_3"},{"eq":[["integer","controls.navigation.switching.att_hdg"],["integer",-1]]}]}]},{"or":[{"and":[{"eq":[["integer","instrumentation.ddrmi.vor_adf_2"],["integer",1]]},{"eq":["instrumentation.nav.4.in_range",1]}]},{"and":[{"eq":[["integer","instrumentation.ddrmi.vor_adf_2"],["integer",0]]},{"eq":["instrumentation.adf.2.in_range",1]}]}]}]},"value":0},1
+          ],
+          "params": {
+            "filter-time": [0.64
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Minimums Selector",
+          "out": ["instrumentation.pfd.minimums_ref_alt"],
+          "type": "gain",
+          "inputs": [{"condition":{"ne":["fmgc.internal.baro",99999]},"var":"instrumentation.altimeter.1.indicated_altitude_ft"},"position.gear_agl_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Minimums Selector",
+          "out": ["instrumentation.pfd.minimums_no_gpws_alt"],
+          "type": "gain",
+          "inputs": [{"condition":{"ne":["fmgc.internal.radio",99999]},"var":"fmgc.internal.radio"},{"condition":{"ne":["fmgc.internal.baro",99999]},"expression":["product",["floor",["sum",["fg_div",["sum",["difference","position.gear_agl_ft","instrumentation.altimeter.1.indicated_altitude_ft"],"fmgc.internal.baro"],25],0.5]],25]},99999
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Minimums Selector",
+          "out": ["instrumentation.pfd.minimums"],
+          "type": "gain",
+          "inputs": [{"condition":{"ne":["fmgc.internal.radio",99999]},"var":"fmgc.internal.radio"},{"condition":{"ne":["fmgc.internal.baro",99999]},"var":"fmgc.internal.baro"},99999
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Minimums Minus 50",
+          "out": ["instrumentation.pfd.minimums_minus_50"],
+          "type": "gain",
+          "inputs": [{"expression":["difference","instrumentation.pfd.minimums",50]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Minimums Plus 50",
+          "out": ["instrumentation.pfd.minimums_plus_50"],
+          "type": "gain",
+          "inputs": [{"expression":["sum","instrumentation.pfd.minimums",50]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_filter",
+          "name": "Minimums Plus 100",
+          "out": ["instrumentation.pfd.minimums_plus_100"],
+          "type": "gain",
+          "inputs": [{"expression":["sum","instrumentation.pfd.minimums",100]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.1
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[59]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"or":[{"lt":["controls.flight.flaps_input",3]},{"and":[{"lt":["controls.flight.flaps_input",4]},{"ne":["instrumentation.mk_viii.inputs.discretes.momentary_flap_3_override",1]}]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "instrumentation.mk_viii.inputs.discretes.landing_flaps"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "OIL PSI 1",
+          "out": ["engines.1.oil_psi_actual"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"engines.1.n2_actual","x":[11,58],"y":[2,48]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "OIL PSI 2",
+          "out": ["engines.2.oil_psi_actual"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"engines.2.n2_actual","x":[11,58],"y":[2,48]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "DU1 LCD Contrast",
+          "out": ["instrumentation.du.du1_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.du.du1_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DU2 LCD Contrast",
+          "out": ["instrumentation.du.du2_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.du.du2_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DU3 LCD Contrast",
+          "out": ["instrumentation.du.du3_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.du.du3_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DU4 LCD Contrast",
+          "out": ["instrumentation.du.du4_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.du.du4_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DU5 LCD Contrast",
+          "out": ["instrumentation.du.du5_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.du.du5_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DU6 LCD Contrast",
+          "out": ["instrumentation.du.du6_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.du.du6_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IESI LCD Contrast",
+          "out": ["instrumentation.iesi.lcd_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.iesi.lcd_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "MCDU1 LCD Contrast",
+          "out": ["instrumentation.mcdu.mcdu1_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.mcdu.mcdu1_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "MCDU2 LCD Contrast",
+          "out": ["instrumentation.mcdu.mcdu2_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.mcdu.mcdu2_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "DCDU LCD Contrast",
+          "out": ["instrumentation.dcdu.lcd_contrast"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"instrumentation.du.dcdu_on"}},"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.97,0.98]}}},{"expression":{"interp":{"input":"rendering.scene.diffuse.red","x":[0.8,0],"y":[0.95,0.9]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "FBW Pitch IAS Predictor",
+          "out": ["systems.fbw.pitch.ias_predict"],
+          "inputs": ["instrumentation.airspeed_indicator.1.indicated_speed_kt"
+          ],
+          "params": {
+            "seconds": [1
+            ],
+            "filter-gain": [0
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

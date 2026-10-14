@@ -1,0 +1,830 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-hydraulic",
+  "source": "A320-family/Systems/a320-hydraulic.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.hydraulic.sys_incr_rate",
+      "initial": 500,
+      "source": "/systems/hydraulic/sys-incr-rate"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Reservoir Quantity",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/blue-qty-cmd",
+          "out": ["systems.hydraulic.blue_qty_cmd"],
+          "default": "systems.hydraulic.blue_qty_input",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.hydraulic.blue_leak eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/blue-qty-decr-rate",
+          "out": ["systems.hydraulic.blue_qty_decr_rate"],
+          "default": 100,
+          "tests": [
+            {
+              "value": 0.25,
+              "condition": "systems.failures.hydraulic.blue_leak eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/blue-qty",
+          "out": ["systems.hydraulic.blue_qty"],
+          "in": ["systems.hydraulic.blue_qty_cmd"],
+          "rateUp": 100,
+          "rateDown": "systems.hydraulic.blue_qty_decr_rate"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/green-qty-cmd-cmd",
+          "out": ["systems.hydraulic.green_qty_cmd_cmd"],
+          "default": "systems.hydraulic.green_qty_input",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.hydraulic.green_leak eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/green-qty-cmd",
+          "out": ["systems.hydraulic.green_qty_cmd"],
+          "function": ["sum","systems.hydraulic.green_qty_cmd_cmd",["product",2.1,"gear.gear.1.position_norm"]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/green-qty-decr-rate",
+          "out": ["systems.hydraulic.green_qty_decr_rate"],
+          "default": 100,
+          "tests": [
+            {
+              "value": 0.25,
+              "condition": "systems.failures.hydraulic.green_leak eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/green-qty",
+          "out": ["systems.hydraulic.green_qty"],
+          "in": ["systems.hydraulic.green_qty_cmd"],
+          "rateUp": 100,
+          "rateDown": "systems.hydraulic.green_qty_decr_rate"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/yellow-qty-cmd",
+          "out": ["systems.hydraulic.yellow_qty_cmd"],
+          "default": "systems.hydraulic.yellow_qty_input",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.hydraulic.yellow_leak eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/yellow-qty-decr-rate",
+          "out": ["systems.hydraulic.yellow_qty_decr_rate"],
+          "default": 100,
+          "tests": [
+            {
+              "value": 0.25,
+              "condition": "systems.failures.hydraulic.yellow_leak eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/yellow-qty",
+          "out": ["systems.hydraulic.yellow_qty"],
+          "in": ["systems.hydraulic.yellow_qty_cmd"],
+          "rateUp": 100,
+          "rateDown": "systems.hydraulic.yellow_qty_decr_rate"
+        }
+      ]
+    },
+    {
+      "name": "Sources",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sys-decr-rate",
+          "out": ["systems.hydraulic.sys_decr_rate"],
+          "default": 150,
+          "tests": [
+            {
+              "value": 500,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            }
+          ]
+        },
+        {
+          "op": "kinematic",
+          "name": "/systems/hydraulic/sources/rat/position",
+          "out": ["systems.hydraulic.sources.rat.position"],
+          "in": ["systems.electrical.some_electric_thingie.rat_deploy"],
+          "detents": [0,1],
+          "times": [0,2.5]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/rat/door-position",
+          "out": ["systems.hydraulic.sources.rat.door_position"],
+          "function": ["product",5,"systems.hydraulic.sources.rat.position"],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/rat/arm-position",
+          "out": ["systems.hydraulic.sources.rat.arm_position"],
+          "function": ["sum",-0.2,["product","systems.hydraulic.sources.rat.position",1.25]],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "scheduled_gain",
+          "name": "/systems/hydraulic/sources/rat/rat-airspeed-cmd",
+          "out": ["systems.hydraulic.sources.rat.rat_airspeed_cmd"],
+          "in": ["fdm.velocities.vc_kts"],
+          "table": {"axes":["fdm.aero.alpha_deg_fixed"],"rows":[-60,0,60],"values":[0,1,0]}
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/hydraulic/sources/rat/rat-airspeed",
+          "out": ["systems.hydraulic.sources.rat.rat_airspeed"],
+          "in": ["systems.hydraulic.sources.rat.rat_airspeed_cmd"],
+          "c1": 10
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/rat/rat-speed-rpm",
+          "out": ["systems.hydraulic.sources.rat.rat_speed_rpm"],
+          "function": {"table":{"axes":["systems.hydraulic.sources.rat.rat_airspeed"],"rows":[50,85,90,100,350],"values":[0,150,2500,4800,6540]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/rat/source-psi",
+          "out": ["systems.hydraulic.sources.rat.source_psi"],
+          "function": ["ifthen",["eq","systems.hydraulic.sources.rat.position",1],{"table":{"axes":["systems.hydraulic.sources.rat.rat_airspeed"],"rows":[90,100],"values":[0,2500]}},0]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/rat/output-psi",
+          "out": ["systems.hydraulic.sources.rat.output_psi"],
+          "default": "systems.hydraulic.sources.rat.source_psi",
+          "tests": []
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/blue-elec/pump-operate",
+          "out": ["systems.hydraulic.sources.blue_elec.pump_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.hydraulic.switches.blue_elec_ovrd eq 1","controls.hydraulic.switches.blue_elec eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.hydraulic.switches.blue_elec_ovrd eq 1","controls.hydraulic.switches.blue_elec eq 1"]},{"or":["engines.1.state eq 3","engines.2.state eq 3"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110","systems.electrical.relay.apu_glc.contact_pos eq 1","systems.hydraulic.sources.blue_elec.pump_operate_apu_timer ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/blue-elec/pump-operate-apu",
+          "out": ["systems.hydraulic.sources.blue_elec.pump_operate_apu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fdm.gear.unit.1.wow eq 0","systems.electrical.bus.ac_1 ge 110","systems.electrical.relay.apu_glc.contact_pos eq 1",{"or":["engines.1.state ne 3","engines.2.state ne 3"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/sources/blue-elec/pump-operate-apu-timer",
+          "out": ["systems.hydraulic.sources.blue_elec.pump_operate_apu_timer"],
+          "in": ["systems.hydraulic.sources.blue_elec.pump_operate_apu"],
+          "rateUp": 100,
+          "rateDown": 0.0083333
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/blue-elec/source-psi",
+          "out": ["systems.hydraulic.sources.blue_elec.source_psi"],
+          "function": ["ifthen",["nq","systems.failures.hydraulic.blue_elec",1],{"table":{"axes":["systems.hydraulic.sources.blue_elec.pump_operate"],"rows":[0,1],"values":[0,3000]}},0]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/blue-elec/output-psi",
+          "out": ["systems.hydraulic.sources.blue_elec.output_psi"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.sources.blue_elec.source_psi",
+              "condition": "systems.failures.hydraulic.blue_elec eq 0"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/green-edp/source-psi",
+          "out": ["systems.hydraulic.sources.green_edp.source_psi"],
+          "function": ["ifthen",["nq","systems.failures.hydraulic.green_edp",1],{"table":{"axes":["engines.1.n2_actual"],"rows":[40,45],"values":[0,3000]}},0]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/sources/green-edp/fire-valve",
+          "out": ["systems.hydraulic.sources.green_edp.fire_valve"],
+          "in": ["controls.engines.1.fire_btn"],
+          "rateUp": 0.25,
+          "rateDown": 0.25
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/green-edp/output-psi",
+          "out": ["systems.hydraulic.sources.green_edp.output_psi"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.sources.green_edp.source_psi",
+              "condition": "controls.hydraulic.switches.green_edp eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/yellow-elec/pump-operate",
+          "out": ["systems.hydraulic.sources.yellow_elec.pump_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.hydraulic.switches.yellow_elec eq 1","systems.failures.hydraulic.yellow_elec ne 1",{"or":["systems.electrical.relay.ext_epc.output ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/yellow-elec/source-psi",
+          "out": ["systems.hydraulic.sources.yellow_elec.source_psi"],
+          "function": {"table":{"axes":["systems.hydraulic.sources.yellow_elec.pump_operate"],"rows":[0,1],"values":[0,3000]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/yellow-elec/output-psi",
+          "out": ["systems.hydraulic.sources.yellow_elec.output_psi"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.sources.yellow_elec.source_psi",
+              "condition": "systems.failures.hydraulic.yellow_elec eq 0"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/sources/yellow-edp/source-psi",
+          "out": ["systems.hydraulic.sources.yellow_edp.source_psi"],
+          "function": ["ifthen",["nq","systems.failures.hydraulic.yellow_edp",1],{"table":{"axes":["engines.2.n2_actual"],"rows":[40,45],"values":[0,3000]}},0]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/sources/yellow-edp/fire-valve",
+          "out": ["systems.hydraulic.sources.yellow_edp.fire_valve"],
+          "in": ["controls.engines.2.fire_btn"],
+          "rateUp": 0.25,
+          "rateDown": 0.25
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/yellow-edp/output-psi",
+          "out": ["systems.hydraulic.sources.yellow_edp.output_psi"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.sources.yellow_edp.source_psi",
+              "condition": "controls.hydraulic.switches.yellow_edp eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pressure Totals",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/blue-psi-cmd",
+          "out": ["systems.hydraulic.blue_psi_cmd"],
+          "function": ["ifthen",["ge","systems.hydraulic.blue_qty",1],["max","systems.hydraulic.sources.blue_elec.output_psi","systems.hydraulic.sources.rat.output_psi"],0]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/blue-psi",
+          "out": ["systems.hydraulic.blue_psi"],
+          "in": ["systems.hydraulic.blue_psi_cmd"],
+          "rateUp": "systems.hydraulic.sys_incr_rate",
+          "rateDown": "systems.hydraulic.sys_decr_rate"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/green-psi-cmd-pump",
+          "out": ["systems.hydraulic.green_psi_cmd_pump"],
+          "function": ["ifthen",["ge","systems.hydraulic.green_qty",1],"systems.hydraulic.sources.green_edp.output_psi",0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/green-psi-cmd",
+          "out": ["systems.hydraulic.green_psi_cmd"],
+          "function": ["product",["ifthen",["ge","systems.hydraulic.green_qty",1],["max","systems.hydraulic.green_psi_cmd_pump","systems.hydraulic.sources.ptu.yellow_green"],0],["difference",1,"systems.hydraulic.sources.green_edp.fire_valve"]]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/green-psi",
+          "out": ["systems.hydraulic.green_psi"],
+          "in": ["systems.hydraulic.green_psi_cmd"],
+          "rateUp": "systems.hydraulic.sys_incr_rate",
+          "rateDown": "systems.hydraulic.sys_decr_rate"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/hydraulic/green-psi-ptu",
+          "out": ["systems.hydraulic.green_psi_ptu"],
+          "in": ["systems.hydraulic.green_psi"],
+          "gain": 0.9
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/yellow-psi-cmd-pump",
+          "out": ["systems.hydraulic.yellow_psi_cmd_pump"],
+          "function": ["ifthen",["ge","systems.hydraulic.yellow_qty",1],["max","systems.hydraulic.sources.yellow_edp.output_psi","systems.hydraulic.sources.yellow_elec.output_psi"],0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/yellow-psi-cmd",
+          "out": ["systems.hydraulic.yellow_psi_cmd"],
+          "function": ["product",["ifthen",["ge","systems.hydraulic.yellow_qty",1],["max","systems.hydraulic.yellow_psi_cmd_pump","systems.hydraulic.sources.ptu.green_yellow"],0],["difference",1,"systems.hydraulic.sources.yellow_edp.fire_valve"]]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/yellow-psi",
+          "out": ["systems.hydraulic.yellow_psi"],
+          "in": ["systems.hydraulic.yellow_psi_cmd"],
+          "rateUp": "systems.hydraulic.sys_incr_rate",
+          "rateDown": "systems.hydraulic.sys_decr_rate"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/hydraulic/yellow-psi-ptu",
+          "out": ["systems.hydraulic.yellow_psi_ptu"],
+          "in": ["systems.hydraulic.yellow_psi"],
+          "gain": 0.9
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/yellow-accumulator-psi-cmd",
+          "out": ["systems.hydraulic.yellow_accumulator_psi_cmd"],
+          "function": ["ifthen",["and",["ge","systems.hydraulic.yellow_psi",0],["ge","systems.hydraulic.yellow_psi","systems.hydraulic.yellow_accumulator_psi_cmd"]],["max","systems.hydraulic.yellow_psi","systems.hydraulic.yellow_accumulator_psi_cmd"],"systems.hydraulic.yellow_accumulator_psi_cmd"]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/yellow-accumulator-psi",
+          "out": ["systems.hydraulic.yellow_accumulator_psi"],
+          "in": ["systems.hydraulic.yellow_accumulator_psi_cmd"],
+          "rateUp": "systems.hydraulic.sys_incr_rate",
+          "rateDown": "systems.hydraulic.sys_decr_rate"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/hydraulic/yellow-psi-diff",
+          "out": ["systems.hydraulic.yellow_psi_diff"],
+          "function": ["difference","systems.hydraulic.yellow_psi","systems.hydraulic.green_psi"]
+        }
+      ]
+    },
+    {
+      "name": "Power Transfer Unit",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/ptu/ptu-inhibited",
+          "out": ["systems.hydraulic.sources.ptu.ptu_inhibited"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_service_bus ge 25","gear.gear.1.compression_norm ne 0",{"or":["controls.gear.brake_parking eq 1",{"and":["sim.model.autopush.enabled eq 1","controls.gear.brake_parking eq 0"]}]},{"or":[{"and":["controls.engines.1.cutoff_switch eq 0","controls.engines.2.cutoff_switch eq 1"]},{"and":["controls.engines.1.cutoff_switch eq 1","controls.engines.2.cutoff_switch eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/ptu/ptu-hydraulic-condition",
+          "out": ["systems.hydraulic.sources.ptu.ptu_hydraulic_condition"],
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.hydraulic.yellow_psi_diff gt -250","systems.hydraulic.yellow_psi_diff lt 250","systems.hydraulic.sources.ptu.ptu_hydraulic_condition eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.sources.ptu.ptu_hydraulic_condition eq 1",{"or":["systems.hydraulic.yellow_psi_diff ge 250","systems.hydraulic.yellow_psi_diff le -250"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.sources.ptu.ptu_hydraulic_condition eq 0",{"or":["systems.hydraulic.yellow_psi_diff gt 500","systems.hydraulic.yellow_psi_diff lt -500"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/ptu/green-yellow",
+          "out": ["systems.hydraulic.sources.ptu.green_yellow"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.green_psi_ptu",
+              "condition": {"and":["systems.electrical.bus.dc_service_bus ge 25","controls.hydraulic.switches.ptu eq 1","systems.hydraulic.sources.ptu.ptu_hydraulic_condition eq 1","systems.hydraulic.sources.ptu.ptu_inhibited eq 0","systems.failures.hydraulic.ptu ne 1",{"or":["position.altitude_ft ge 1500","gear.gear.1.compression_norm ne 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/ptu/yellow-green",
+          "out": ["systems.hydraulic.sources.ptu.yellow_green"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.yellow_psi_ptu",
+              "condition": {"and":["systems.electrical.bus.dc_service_bus ge 25","controls.hydraulic.switches.ptu eq 1","systems.hydraulic.sources.ptu.ptu_hydraulic_condition eq 1","systems.hydraulic.sources.ptu.ptu_inhibited eq 0","systems.failures.hydraulic.ptu ne 1",{"or":["position.gear_agl_ft ge 1500","gear.gear.1.compression_norm ne 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/sources/ptu/ptu-loop-sound-cmd",
+          "out": ["systems.hydraulic.sources.ptu.ptu_loop_sound_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.sources.ptu.yellow_green ne 0","systems.hydraulic.sources.ptu.green_yellow ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/hydraulic/sources/ptu/ptu-loop-sound",
+          "out": ["systems.hydraulic.sources.ptu.ptu_loop_sound"],
+          "in": ["systems.hydraulic.sources.ptu.ptu_loop_sound_cmd"],
+          "rateUp": 1,
+          "rateDown": 120
+        }
+      ]
+    },
+    {
+      "name": "Brakes",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/brakes/mode",
+          "out": ["systems.hydraulic.brakes.mode"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.gear.brake_parking ne 1","controls.gear.nws_switch eq 1","systems.hydraulic.green_psi ge 2500"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["controls.gear.brake_parking ne 1","controls.gear.nws_switch eq 1","systems.hydraulic.yellow_psi ge 2500"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["controls.gear.brake_parking ne 1","systems.hydraulic.yellow_accumulator_psi_cmd ge 0"]}
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/hydraulic/yellow-accumulator-psi-output-filter",
+          "out": ["systems.hydraulic.yellow_accumulator_psi_output_filter"],
+          "in": ["systems.hydraulic.yellow_accumulator_psi"],
+          "c1": 9
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/yellow-accumulator-psi-output",
+          "out": ["systems.hydraulic.yellow_accumulator_psi_output"],
+          "default": "systems.hydraulic.yellow_accumulator_psi_output_filter",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.electrical.bus.dc_ess lt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/brakes/pressure-left-psi-input",
+          "out": ["systems.hydraulic.brakes.pressure_left_psi_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.brakes.pressure_left_psi",
+              "condition": "systems.hydraulic.brakes.mode ne 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/brakes/pressure-right-psi-input",
+          "out": ["systems.hydraulic.brakes.pressure_right_psi_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.hydraulic.brakes.pressure_right_psi",
+              "condition": "systems.hydraulic.brakes.mode ne 1"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/hydraulic/brakes/pressure-left-psi-output-filter",
+          "out": ["systems.hydraulic.brakes.pressure_left_psi_output_filter"],
+          "in": ["systems.hydraulic.brakes.pressure_left_psi_input"],
+          "c1": 9
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/brakes/pressure-left-psi-output",
+          "out": ["systems.hydraulic.brakes.pressure_left_psi_output"],
+          "default": "systems.hydraulic.brakes.pressure_left_psi_output_filter",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.electrical.bus.dc_ess lt 25"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/hydraulic/brakes/pressure-right-psi-output-filter",
+          "out": ["systems.hydraulic.brakes.pressure_right_psi_output_filter"],
+          "in": ["systems.hydraulic.brakes.pressure_right_psi_input"],
+          "c1": 9
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/brakes/pressure-right-psi-output",
+          "out": ["systems.hydraulic.brakes.pressure_right_psi_output"],
+          "default": "systems.hydraulic.brakes.pressure_right_psi_output_filter",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.electrical.bus.dc_ess lt 25"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Relays for Warnings",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/blue-reservoir-low-qty-switch",
+          "out": ["systems.hydraulic.relays.blue_reservoir_low_qty_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_1 ge 25","systems.hydraulic.blue_qty lt 2.2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/green-reservoir-low-qty-switch",
+          "out": ["systems.hydraulic.relays.green_reservoir_low_qty_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_1 ge 25","systems.hydraulic.green_qty lt 3.0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/yellow-reservoir-low-qty-switch",
+          "out": ["systems.hydraulic.relays.yellow_reservoir_low_qty_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_1 ge 25","systems.hydraulic.yellow_qty lt 3.0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/green-reservoir-low-qty-air-press-fault",
+          "out": ["systems.hydraulic.relays.green_reservoir_low_qty_air_press_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_1 ge 25",{"or":["systems.hydraulic.relays.green_reservoir_low_qty_switch eq 1","systems.failures.hydraulic.green_reservoir_air_press_lo eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/yellow-reservoir-low-qty-air-press-fault",
+          "out": ["systems.hydraulic.relays.yellow_reservoir_low_qty_air_press_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["systems.hydraulic.relays.yellow_reservoir_low_qty_switch eq 1","systems.failures.hydraulic.yellow_reservoir_air_press_lo eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/blue-reservoir-overheat",
+          "out": ["systems.hydraulic.relays.blue_reservoir_overheat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess ge 25","systems.failures.hydraulic.blue_reservoir_ovht eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/green-reservoir-overheat",
+          "out": ["systems.hydraulic.relays.green_reservoir_overheat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_1 ge 25","systems.failures.hydraulic.green_reservoir_ovht eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/relays/yellow-reservoir-overheat",
+          "out": ["systems.hydraulic.relays.yellow_reservoir_overheat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25","systems.failures.hydraulic.yellow_reservoir_ovht eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/warnings/blue-lo-pr",
+          "out": ["systems.hydraulic.warnings.blue_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.blue_psi lt 1450",{"and":["systems.hydraulic.blue_psi lt 1750","systems.hydraulic.warnings.blue_lo_pr eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/warnings/green-lo-pr",
+          "out": ["systems.hydraulic.warnings.green_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.green_psi lt 1450",{"and":["systems.hydraulic.green_psi lt 1750","systems.hydraulic.warnings.green_lo_pr eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/warnings/yellow-lo-pr",
+          "out": ["systems.hydraulic.warnings.yellow_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.yellow_psi lt 1450",{"and":["systems.hydraulic.yellow_psi lt 1750","systems.hydraulic.warnings.yellow_lo_pr eq 1"]}]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lights",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/lights/ptu-fault",
+          "out": ["systems.hydraulic.lights.ptu_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["systems.hydraulic.relays.yellow_reservoir_overheat eq 1","systems.hydraulic.relays.green_reservoir_overheat eq 1",{"and":["controls.hydraulic.switches.ptu eq 1",{"or":["systems.hydraulic.relays.green_reservoir_low_qty_air_press_fault eq 1","systems.hydraulic.relays.yellow_reservoir_low_qty_air_press_fault eq 1"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/lights/green-edp-fault",
+          "out": ["systems.hydraulic.lights.green_edp_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_1 ge 25",{"or":["systems.hydraulic.relays.green_reservoir_overheat eq 1",{"and":["controls.hydraulic.switches.green_edp eq 1",{"or":["systems.hydraulic.relays.green_reservoir_low_qty_air_press_fault eq 1",{"and":["systems.hydraulic.sources.green_edp.output_psi le 1750","engines.1.state eq 3"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/lights/yellow-edp-fault",
+          "out": ["systems.hydraulic.lights.yellow_edp_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["systems.hydraulic.relays.yellow_reservoir_overheat eq 1",{"and":["controls.hydraulic.switches.yellow_edp eq 1",{"or":["systems.hydraulic.relays.yellow_reservoir_low_qty_air_press_fault eq 1",{"and":["systems.hydraulic.sources.yellow_edp.output_psi le 1750","engines.2.state eq 3"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/lights/blue-elec-fault",
+          "out": ["systems.hydraulic.lights.blue_elec_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.relays.blue_reservoir_overheat eq 1","systems.failures.hydraulic.blue_elec_ovht eq 1",{"and":["controls.hydraulic.switches.blue_elec eq 1",{"or":["systems.hydraulic.relays.blue_reservoir_low_qty_switch eq 1","systems.failures.hydraulic.blue_reservoir_air_press_lo eq 1",{"and":["systems.hydraulic.sources.blue_elec.output_psi le 1450",{"or":["engines.1.state eq 3","engines.2.state eq 3","controls.hydraulic.switches.blue_elec_ovrd eq 1"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/hydraulic/lights/yellow-elec-fault",
+          "out": ["systems.hydraulic.lights.yellow_elec_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.relays.yellow_reservoir_overheat eq 1","systems.failures.hydraulic.yellow_elec_ovht eq 1",{"and":["controls.hydraulic.switches.yellow_elec eq 1",{"or":["systems.hydraulic.relays.yellow_reservoir_low_qty_switch eq 1","systems.failures.hydraulic.yellow_reservoir_air_press_lo eq 1","systems.hydraulic.sources.yellow_elec.output_psi le 1450"]}]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

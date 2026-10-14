@@ -1,0 +1,113 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "upper-ecam",
+  "source": "A320-family/Systems/upper-ecam.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "upper-ecam",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_filter",
+          "name": "Flap Indicator",
+          "out": ["ecam.upper.flapx"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":[["integer","options.maxflap"],["integer",35]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,35],"y":[-192,-135,-89,-43,0]}}},{"condition":{"eq":[["integer","options.maxflap"],["integer",40]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,40],"y":[-192,-135,-89,-43,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Flap Indicator",
+          "out": ["ecam.upper.flapy"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":[["integer","options.maxflap"],["integer",35]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,35],"y":[-47,-33,-21,-10,0]}}},{"condition":{"eq":[["integer","options.maxflap"],["integer",40]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,40],"y":[-47,-33,-21,-10,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Flap Indicator",
+          "out": ["ecam.upper.flapxtrans"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":[["integer","options.maxflap"],["integer",35]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,35],"y":[-200,-135,-95,-48.5,0]}}},{"condition":{"eq":[["integer","options.maxflap"],["integer",40]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,40],"y":[-200,-135,-95,-48.5,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Flap Indicator",
+          "out": ["ecam.upper.flapytrans"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":[["integer","options.maxflap"],["integer",35]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,35],"y":[-49,-33,-23,-11.25,0]}}},{"condition":{"eq":[["integer","options.maxflap"],["integer",40]]},"expression":{"interp":{"input":"fdm.fcs.flap_pos_deg","x":[0,10,15,20,40],"y":[-49,-33,-23,-11.25,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Slat Indicator",
+          "out": ["ecam.upper.slatx"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"fdm.fcs.slat_pos_deg","x":[0,18,22,27],"y":[131,92,46,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Slat Indicator",
+          "out": ["ecam.upper.slaty"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"fdm.fcs.slat_pos_deg","x":[0,18,22,27],"y":[-42,-28,-14,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Slat Indicator",
+          "out": ["ecam.upper.slatxtrans"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"fdm.fcs.slat_pos_deg","x":[0,18,22,27],"y":[135,95,50,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Slat Indicator",
+          "out": ["ecam.upper.slatytrans"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"fdm.fcs.slat_pos_deg","x":[0,18,22,27],"y":[-43,-29,-15,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

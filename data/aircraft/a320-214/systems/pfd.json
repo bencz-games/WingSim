@@ -1,0 +1,549 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "pfd",
+  "source": "A320-family/Systems/pfd.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "pfd",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_filter",
+          "name": "Ground level diff",
+          "out": ["instrumentation.pfd.ground_level_diff"],
+          "type": "gain",
+          "inputs": ["position.altitude_agl_ft"
+          ],
+          "reference": ["instrumentation.altimeter.1.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Target alt diff (selected)",
+          "out": ["instrumentation.pfd.sel_alt_diff"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.alt"
+          ],
+          "reference": ["instrumentation.altimeter.1.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Target alt diff (managed)",
+          "out": ["instrumentation.pfd.mng_alt_diff"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.mng_alt"
+          ],
+          "reference": ["instrumentation.altimeter.1.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Track heading diff",
+          "out": ["instrumentation.pfd.track_diff"],
+          "type": "gain",
+          "inputs": ["orientation.track_deg"
+          ],
+          "reference": ["instrumentation.pfd.heading_deg"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading scale",
+          "out": ["instrumentation.pfd.heading_scale"],
+          "type": "gain",
+          "inputs": ["instrumentation.pfd.heading_deg"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading bug diff",
+          "out": ["instrumentation.pfd.hdg_diff"],
+          "type": "gain",
+          "inputs": [{"var":"it_autoflight.input.hdg","period":{"min":-180,"max":180}}
+          ],
+          "reference": [{"var":"instrumentation.pfd.heading_scale","period":{"min":-180,"max":180}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Track bug diff",
+          "out": ["instrumentation.pfd.track_hdg_diff_cmd"],
+          "type": "gain",
+          "inputs": [{"var":"instrumentation.pfd.track_deg","period":{"min":-180,"max":180}}
+          ],
+          "reference": [{"var":"instrumentation.pfd.heading_deg","period":{"min":-180,"max":180}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Track bug diff smoothed",
+          "out": ["instrumentation.pfd.track_hdg_diff"],
+          "type": "exponential",
+          "inputs": ["instrumentation.pfd.track_hdg_diff_cmd"
+          ],
+          "params": {
+            "filter-time": [0.16
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude bug diff",
+          "out": ["instrumentation.pfd.alt_diff.1"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.alt"
+          ],
+          "reference": ["instrumentation.altimeter.1.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude bug diff",
+          "out": ["instrumentation.pfd.alt_diff.2"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.alt"
+          ],
+          "reference": ["instrumentation.altimeter.2.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude bug diff",
+          "out": ["instrumentation.pfd.alt_diff.3"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.alt"
+          ],
+          "reference": ["instrumentation.altimeter.3.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude bug diff",
+          "out": ["instrumentation.pfd.alt_diff.4"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.alt"
+          ],
+          "reference": ["instrumentation.altimeter.4.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude bug diff",
+          "out": ["instrumentation.pfd.alt_diff.5"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.alt"
+          ],
+          "reference": ["instrumentation.altimeter.5.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude bug diff",
+          "out": ["instrumentation.pfd.alt_diff.6"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.alt"
+          ],
+          "reference": ["instrumentation.altimeter.6.indicated_altitude_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Localizer course diff",
+          "out": ["instrumentation.pfd.loc_crs_diff"],
+          "type": "gain",
+          "inputs": [{"var":"instrumentation.nav.1.radials.selected_deg","period":{"min":-180,"max":180}}
+          ],
+          "reference": [{"var":"instrumentation.pfd.heading_deg","period":{"min":-180,"max":180}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          },
+          "interval": 0.05
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed Predictor Input",
+          "out": ["instrumentation.pfd.speed_minus_30_1"],
+          "type": "gain",
+          "inputs": [{"expression":["difference","systems.navigation.adr.output.cas_1",30]}
+          ],
+          "min": [0
+          ],
+          "max": [390
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed Predictor Input",
+          "out": ["instrumentation.pfd.speed_minus_30_2"],
+          "type": "gain",
+          "inputs": [{"expression":["difference","systems.navigation.adr.output.cas_2",30]}
+          ],
+          "min": [0
+          ],
+          "max": [390
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed Predictor Input",
+          "out": ["instrumentation.pfd.speed_minus_30_3"],
+          "type": "gain",
+          "inputs": [{"expression":["difference","systems.navigation.adr.output.cas_3",30]}
+          ],
+          "min": [0
+          ],
+          "max": [390
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "Speed Predictor (Smoothed)",
+          "out": ["instrumentation.pfd.speed_lookahead_cmd"],
+          "inputs": ["instrumentation.pfd.speed_minus_30"
+          ],
+          "params": {
+            "seconds": [10
+            ],
+            "filter-gain": [0.01
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "Speed Predictor (Smoothed)",
+          "out": ["instrumentation.pfd.speed_lookahead_cmd_1"],
+          "inputs": ["instrumentation.pfd.speed_minus_30_1"
+          ],
+          "params": {
+            "seconds": [10
+            ],
+            "filter-gain": [0.01
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "Speed Predictor (Smoothed)",
+          "out": ["instrumentation.pfd.speed_lookahead_cmd_2"],
+          "inputs": ["instrumentation.pfd.speed_minus_30_2"
+          ],
+          "params": {
+            "seconds": [10
+            ],
+            "filter-gain": [0.01
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "Speed Predictor (Smoothed)",
+          "out": ["instrumentation.pfd.speed_lookahead_cmd_3"],
+          "inputs": ["instrumentation.pfd.speed_minus_30_3"
+          ],
+          "params": {
+            "seconds": [10
+            ],
+            "filter-gain": [0.01
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed Predictor Exponential",
+          "out": ["instrumentation.pfd.speed_lookahead_1"],
+          "type": "exponential",
+          "inputs": ["instrumentation.pfd.speed_lookahead_cmd_1"
+          ],
+          "params": {
+            "filter-time": [0.32
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed Predictor Exponential",
+          "out": ["instrumentation.pfd.speed_lookahead_2"],
+          "type": "exponential",
+          "inputs": ["instrumentation.pfd.speed_lookahead_cmd_2"
+          ],
+          "params": {
+            "filter-time": [0.32
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed Predictor Exponential",
+          "out": ["instrumentation.pfd.speed_lookahead_3"],
+          "type": "exponential",
+          "inputs": ["instrumentation.pfd.speed_lookahead_cmd_3"
+          ],
+          "params": {
+            "filter-time": [0.32
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Pitch PFD",
+          "out": ["instrumentation.pfd.pitch_deg_non_linear"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"orientation.pitch_deg","x":[-90,-80,-50,-30,-20,-15,-10,0,27.5,30,50,80,90],"y":[-57.5,-47.5,-32.5,-22.5,-17.5,-13.75,-10,0,27.5,28.75,38.75,53.75,63.75]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Ground Horizon",
+          "out": ["instrumentation.pfd.horizon_ground"],
+          "type": "gain",
+          "inputs": [{"condition":{"and":[{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"expression":["difference",{"interp":{"input":"position.gear_agl_ft","x":[1,150],"y":[0,17.35]}},{"interp":{"input":"instrumentation.pfd.pitch_deg_non_linear","x":[0,17.35],"y":[0,-17.35]}}]},{"condition":{"or":[{"eq":["gear.gear.2.wow",1]},{"eq":["gear.gear.3.wow",1]}]},"expression":["difference",{"interp":{"input":"position.gear_agl_ft","x":[1,150],"y":[0,17.35]}},{"interp":{"input":"instrumentation.pfd.pitch_deg_non_linear","x":[-17.35,0,17.35],"y":[17.35,0,-17.35]}}]}
+          ],
+          "min": [-17.35
+          ],
+          "max": [17.35
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Horizon Heading Pitch",
+          "out": ["instrumentation.pfd.horizon_pitch"],
+          "type": "gain",
+          "inputs": ["instrumentation.pfd.pitch_deg_non_linear"
+          ],
+          "min": [-17.35
+          ],
+          "max": [17.35
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Vertical Speed Needle",
+          "out": ["instrumentation.pfd.vs_needle"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"it_autoflight.internal.vert_speed_fpm","x":[-6000,-4000,-2000,-1500,-1000,-750,-500,-250,0,250,500,750,1000,1500,2000,4000,6000],"y":[-76.6,-74.8,-73,-70.2,-66.5,-59.8,-49,-30.1,0,30.1,49,59.8,66.5,70.2,73,74.8,76.6]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Vertical Speed Digit Translate",
+          "out": ["instrumentation.pfd.vs_digit_trans"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"it_autoflight.internal.vert_speed_fpm","x":[-6000,-4000,-2000,-1500,-1000,-500,-200,0,200,500,1000,1500,2000,4000,6000],"y":[340,302,269,230,197,110,61,0,-61,-110,-197,-230,-269,-302,-340]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Slip/Skid Indicator",
+          "out": ["instrumentation.pfd.slip_skid"],
+          "type": "exponential",
+          "inputs": [{"condition":{"var":"fdm.position.wow"},"expression":["product","fdm.accelerations.ny",-25]},"fdm.aero.beta_deg"
+          ],
+          "params": {
+            "filter-time": [0.16
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IESI Slip/Skid Indicator",
+          "out": ["instrumentation.iesi.slip_skid"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"fdm.accelerations.ny","x":[-0.2,-0.01,0,0.01,0.2],"y":[-85,0,0,0,85]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IESI Pitch",
+          "out": ["instrumentation.iesi.pitch_deg"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"orientation.pitch_deg","x":[-80,-50,0,50,80],"y":[-65,-50,0,50,65]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Wind East",
+          "out": ["instrumentation.pfd.wind_speed_east"],
+          "type": "gain",
+          "inputs": [{"expression":["difference",["product","velocities.speed_east_fps",0.592484],["product",["cos",["toradians","orientation.pitch_deg"]],["sin",["toradians","orientation.heading_deg"]],"systems.navigation.adr.output.tas_3"]]}
+          ],
+          "min": [-4096
+          ],
+          "max": [4096
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Wind North",
+          "out": ["instrumentation.pfd.wind_speed_north"],
+          "type": "gain",
+          "inputs": [{"expression":["difference",["product","velocities.speed_north_fps",0.592484],["product",["cos",["toradians","orientation.pitch_deg"]],["cos",["toradians","orientation.heading_deg"]],"systems.navigation.adr.output.tas_3"]]}
+          ],
+          "min": [-4096
+          ],
+          "max": [4096
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Wind Direction",
+          "out": ["instrumentation.pfd.wind_direction"],
+          "type": "exponential",
+          "inputs": [{"expression":["sum",["todegrees",["atan2","instrumentation.pfd.wind_speed_east","instrumentation.pfd.wind_speed_north"]],180]}
+          ],
+          "period": {
+            "min": 0,
+            "max": 360
+          },
+          "params": {
+            "filter-time": [1.28
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Wind Speed",
+          "out": ["instrumentation.pfd.wind_speed"],
+          "type": "exponential",
+          "inputs": [{"expression":["fg_sqrt",["sum",["pow","instrumentation.pfd.wind_speed_east",2],["pow","instrumentation.pfd.wind_speed_north",2]]]}
+          ],
+          "min": [0
+          ],
+          "max": [256
+          ],
+          "params": {
+            "filter-time": [1.28
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

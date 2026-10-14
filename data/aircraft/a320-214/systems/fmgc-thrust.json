@@ -1,0 +1,193 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "fmgc-thrust",
+  "source": "A320-family/Systems/fmgc-thrust.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "fmgc-thrust",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_filter",
+          "name": "A/THR Knots Lag",
+          "out": ["it_autoflight.internal.athr_kts_input_lag"],
+          "type": "exponential",
+          "inputs": ["it_autoflight.internal.current_speed_input"
+          ],
+          "params": {
+            "filter-time": [0.04
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "A/THR Knots Input Gain",
+          "out": ["it_autoflight.internal.athr_kts_cmd"],
+          "type": "gain",
+          "inputs": [{"expression":["max",["min","it_autoflight.input.kts","fmgc.internal.vmax"],"fmgc.internal.vls"]}
+          ],
+          "min": [{"expression":["difference","it_autoflight.internal.athr_kts_input_lag",25]}
+          ],
+          "max": [{"expression":["sum","it_autoflight.internal.athr_kts_input_lag",25]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "A/THR Knots Input Filter",
+          "out": ["it_autoflight.internal.athr_kts"],
+          "type": "noise-spike",
+          "inputs": ["it_autoflight.internal.athr_kts_cmd"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"and":[{"eq":["systems.fadec.athr.active",1]},{"eq":["it_autoflight.output.thr_mode",0]},{"eq":["it_autoflight.input.kts_mach",0]},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"value":10},200
+            ]
+          },
+          "initializeTo": "output"
+        },
+        {
+          "op": "fg_filter",
+          "name": "A/THR Mach Lag",
+          "out": ["it_autoflight.internal.athr_mach_input_lag"],
+          "type": "exponential",
+          "inputs": ["it_autoflight.internal.current_mach_input"
+          ],
+          "params": {
+            "filter-time": [0.04
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "A/THR Mach Input Gain",
+          "out": ["it_autoflight.internal.athr_mach_cmd"],
+          "type": "gain",
+          "inputs": [{"expression":["max",["min","it_autoflight.input.mach","fmgc.internal.vmax_mach"],"fmgc.internal.vls_mach"]}
+          ],
+          "min": [{"expression":["difference","it_autoflight.internal.athr_mach_input_lag",0.045]}
+          ],
+          "max": [{"expression":["sum","it_autoflight.internal.athr_mach_input_lag",0.045]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "A/THR Mach Input Filter",
+          "out": ["it_autoflight.internal.athr_mach"],
+          "type": "noise-spike",
+          "inputs": ["it_autoflight.internal.athr_mach_cmd"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"and":[{"eq":["systems.fadec.athr.active",1]},{"eq":["it_autoflight.output.thr_mode",0]},{"eq":["it_autoflight.input.kts_mach",1]},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"value":0.08},2
+            ]
+          },
+          "feedbackIfDisabled": true,
+          "initializeTo": "output"
+        },
+        {
+          "op": "fg_pid",
+          "name": "IT-CONTROLLER: Knots",
+          "out": ["systems.fadec.athr.cmd"],
+          "inputs": ["it_autoflight.internal.athr_kts_input_lag"
+          ],
+          "reference": ["it_autoflight.internal.athr_kts"
+          ],
+          "min": ["systems.fadec.limit.idle_norm"
+          ],
+          "max": ["systems.fadec.athr.max"
+          ],
+          "params": {
+            "Kp": [{"condition":{"and":[{"lt":["position.gear_agl_ft",3200]},{"ge":["controls.flight.flaps_input",1]}]},"value":0.06},0.055
+            ],
+            "Ti": [9
+            ],
+            "Td": [1E-05
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"eq":["systems.fadec.athr.active",1]},{"eq":["it_autoflight.input.kts_mach",0]},{"eq":["it_autoflight.output.thr_mode",0]}]}
+          }
+        },
+        {
+          "op": "fg_pid",
+          "name": "IT-CONTROLLER: Mach",
+          "out": ["systems.fadec.athr.cmd"],
+          "inputs": [{"var":"it_autoflight.internal.athr_mach_input_lag","scale":1000}
+          ],
+          "reference": [{"var":"it_autoflight.internal.athr_mach","scale":1000}
+          ],
+          "min": ["systems.fadec.limit.idle_norm"
+          ],
+          "max": ["systems.fadec.athr.max"
+          ],
+          "params": {
+            "Kp": [{"condition":{"and":[{"lt":["position.gear_agl_ft",3200]},{"ge":["controls.flight.flaps_input",1]}]},"value":0.06},0.055
+            ],
+            "Ti": [9
+            ],
+            "Td": [1E-05
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"eq":["systems.fadec.athr.active",1]},{"eq":["it_autoflight.input.kts_mach",1]},{"eq":["it_autoflight.output.thr_mode",0]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Idle Limit",
+          "out": ["systems.fadec.athr.cmd"],
+          "type": "gain",
+          "inputs": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"eq":["systems.fadec.athr.active",1]},{"eq":["it_autoflight.output.thr_mode",1]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Thrust Limit",
+          "out": ["systems.fadec.athr.cmd"],
+          "type": "gain",
+          "inputs": [1
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"eq":["systems.fadec.athr.active",1]},{"eq":["it_autoflight.output.thr_mode",2]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Throttle Inactive Sync",
+          "out": ["systems.fadec.athr.cmd"],
+          "type": "gain",
+          "inputs": ["systems.fadec.athr.max"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"ne":["systems.fadec.athr.active",1]}
+          }
+        }
+      ]
+    }
+  ]
+}

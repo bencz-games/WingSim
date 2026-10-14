@@ -1,0 +1,773 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-misc",
+  "source": "A320-family/Systems/a320-misc.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "instrumentation.mk_viii.speaker.volume",
+      "initial": 2,
+      "source": "-set.xml /instrumentation/mk-viii/speaker/volume"
+    }
+  ],
+  "channels": [
+    {
+      "name": "CVR",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/controls/CVR/power",
+          "out": ["controls.cvr.power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess ge 110",{"or":["gear.gear.2.wow eq 1","gear.gear.3.wow eq 1"]},{"or":["controls.cvr.gndctl eq 1","engines.1.state eq 3","engines.2.state eq 3"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess ge 110","gear.gear.2.wow eq 0","gear.gear.3.wow eq 0"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ADF",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[0]/power-supply",
+          "out": ["instrumentation.adf.1.power_supply"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_ess_shed ge 110"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/adf[0]/power-supply-bite-enable",
+          "out": ["instrumentation.adf.1.power_supply_bite_enable"],
+          "in": ["instrumentation.adf.1.power_supply"],
+          "rateUp": 100,
+          "rateDown": 0.5
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/adf[0]/power-supply-bite-timer",
+          "out": ["instrumentation.adf.1.power_supply_bite_timer"],
+          "in": ["instrumentation.adf.1.power_supply"],
+          "rateUp": 0.5,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[0]/power-supply-was-off",
+          "out": ["instrumentation.adf.1.power_supply_was_off"],
+          "default": "instrumentation.adf.1.power_supply_was_off",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "instrumentation.adf.1.power_supply_bite_timer eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "instrumentation.adf.1.power_supply_bite_enable eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[0]/power-supply-node",
+          "out": ["instrumentation.adf.1.power_supply_node"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_ess_shed",
+              "condition": {"or":["instrumentation.adf.1.power_supply_was_off eq 0","instrumentation.adf.1.power_supply_bite_timer eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[1]/power-supply",
+          "out": ["instrumentation.adf.2.power_supply"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_2 ge 110"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/adf[1]/power-supply-bite-enable",
+          "out": ["instrumentation.adf.2.power_supply_bite_enable"],
+          "in": ["instrumentation.adf.2.power_supply"],
+          "rateUp": 100,
+          "rateDown": 0.5
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/adf[1]/power-supply-bite-timer",
+          "out": ["instrumentation.adf.2.power_supply_bite_timer"],
+          "in": ["instrumentation.adf.2.power_supply"],
+          "rateUp": 0.5,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[1]/power-supply-was-off",
+          "out": ["instrumentation.adf.2.power_supply_was_off"],
+          "default": "instrumentation.adf.2.power_supply_was_off",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "instrumentation.adf.2.power_supply_bite_timer eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "instrumentation.adf.2.power_supply_bite_enable eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[1]/power-supply-node",
+          "out": ["instrumentation.adf.2.power_supply_node"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_2",
+              "condition": {"or":["instrumentation.adf.2.power_supply_was_off eq 0","instrumentation.adf.2.power_supply_bite_timer eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "VOR",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[2]/power-supply",
+          "out": ["instrumentation.nav.3.power_supply"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_ess ge 110"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/nav[2]/power-supply-bite-enable",
+          "out": ["instrumentation.nav.3.power_supply_bite_enable"],
+          "in": ["instrumentation.nav.3.power_supply"],
+          "rateUp": 100,
+          "rateDown": 0.333
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/nav[2]/power-supply-bite-timer",
+          "out": ["instrumentation.nav.3.power_supply_bite_timer"],
+          "in": ["instrumentation.nav.3.power_supply"],
+          "rateUp": 0.333,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[2]/power-supply-was-off",
+          "out": ["instrumentation.nav.3.power_supply_was_off"],
+          "default": "instrumentation.nav.3.power_supply_was_off",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "instrumentation.nav.3.power_supply_bite_timer eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "instrumentation.nav.3.power_supply_bite_enable eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[2]/power-supply-node",
+          "out": ["instrumentation.nav.3.power_supply_node"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_ess",
+              "condition": {"or":["instrumentation.nav.3.power_supply_was_off eq 0","instrumentation.nav.3.power_supply_bite_timer eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[3]/power-supply",
+          "out": ["instrumentation.nav.4.power_supply"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_2 ge 110"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/nav[3]/power-supply-bite-enable",
+          "out": ["instrumentation.nav.4.power_supply_bite_enable"],
+          "in": ["instrumentation.nav.4.power_supply"],
+          "rateUp": 100,
+          "rateDown": 0.333
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/nav[3]/power-supply-bite-timer",
+          "out": ["instrumentation.nav.4.power_supply_bite_timer"],
+          "in": ["instrumentation.nav.4.power_supply"],
+          "rateUp": 0.333,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[3]/power-supply-was-off",
+          "out": ["instrumentation.nav.4.power_supply_was_off"],
+          "default": "instrumentation.nav.4.power_supply_was_off",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "instrumentation.nav.4.power_supply_bite_timer eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "instrumentation.nav.4.power_supply_bite_enable eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[3]/power-supply-node",
+          "out": ["instrumentation.nav.4.power_supply_node"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_2",
+              "condition": {"or":["instrumentation.nav.4.power_supply_was_off eq 0","instrumentation.nav.4.power_supply_bite_timer eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DME",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/instrumentation/dme[0]/power-supply",
+          "out": ["instrumentation.dme.1.power_supply"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_ess_shed ge 110"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/dme[0]/power-supply-bite-enable",
+          "out": ["instrumentation.dme.1.power_supply_bite_enable"],
+          "in": ["instrumentation.dme.1.power_supply"],
+          "rateUp": 100,
+          "rateDown": 0.5
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/dme[0]/power-supply-bite-timer",
+          "out": ["instrumentation.dme.1.power_supply_bite_timer"],
+          "in": ["instrumentation.dme.1.power_supply"],
+          "rateUp": 0.5,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/dme[0]/power-supply-was-off",
+          "out": ["instrumentation.dme.1.power_supply_was_off"],
+          "default": "instrumentation.dme.1.power_supply_was_off",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "instrumentation.dme.1.power_supply_bite_timer eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "instrumentation.dme.1.power_supply_bite_enable eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/dme[0]/power-supply-node",
+          "out": ["instrumentation.dme.1.power_supply_node"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_ess_shed",
+              "condition": {"or":["instrumentation.dme.1.power_supply_was_off eq 0","instrumentation.dme.1.power_supply_bite_timer eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/dme[1]/power-supply",
+          "out": ["instrumentation.dme.2.power_supply"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_2 ge 110"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/dme[1]/power-supply-bite-enable",
+          "out": ["instrumentation.dme.2.power_supply_bite_enable"],
+          "in": ["instrumentation.dme.2.power_supply"],
+          "rateUp": 100,
+          "rateDown": 0.5
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/dme[1]/power-supply-bite-timer",
+          "out": ["instrumentation.dme.2.power_supply_bite_timer"],
+          "in": ["instrumentation.dme.2.power_supply"],
+          "rateUp": 0.5,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/dme[1]/power-supply-was-off",
+          "out": ["instrumentation.dme.2.power_supply_was_off"],
+          "default": "instrumentation.dme.2.power_supply_was_off",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "instrumentation.dme.2.power_supply_bite_timer eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "instrumentation.dme.2.power_supply_bite_enable eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/dme[1]/power-supply-node",
+          "out": ["instrumentation.dme.2.power_supply_node"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_2",
+              "condition": {"or":["instrumentation.dme.2.power_supply_was_off eq 0","instrumentation.dme.2.power_supply_bite_timer eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GPWS",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/instrumentation/mk-viii/inputs/discretes/momentary-flap-override",
+          "out": ["instrumentation.mk_viii.inputs.discretes.momentary_flap_override"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["instrumentation.mk_viii.inputs.discretes.momentary_flap_all_override eq 1",{"and":["instrumentation.mk_viii.inputs.discretes.momentary_flap_3_override eq 1","controls.flight.flaps_pos ge 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/mk-viii/speaker/volume",
+          "out": ["instrumentation.mk_viii.speaker.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 2,
+              "condition": {"or":["instrumentation.mk_viii.inputs.discretes.gpws_inhibit eq 0"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "System Display",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/Lower/g-force-display-cmd",
+          "out": ["ecam.lower.g_force_display_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase ge 4",{"or":["accelerations.pilot_gdamped lt 0.7","accelerations.pilot_gdamped gt 1.4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/Lower/g-force-display",
+          "out": ["ecam.lower.g_force_display"],
+          "in": ["ecam.lower.g_force_display_cmd"],
+          "rateUp": 0.5,
+          "rateDown": 0.2
+        }
+      ]
+    },
+    {
+      "name": "Shake",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/shake/effect",
+          "out": ["systems.shake.effect"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["velocities.groundspeed_kt ge 15",{"or":["gear.gear.1.compression_norm gt 0","gear.gear.2.compression_norm gt 0","gear.gear.3.compression_norm gt 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/engines/ready",
+          "out": ["engines.ready"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.1.state eq 3","engines.2.state eq 3"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PFD BUSS",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/pfd/buss/translate",
+          "out": ["instrumentation.pfd.buss.translate"],
+          "function": ["ifthen",["lt","fdm.fcs.slat_pos_deg",15],{"table":{"axes":["fdm.aero.alpha_deg_corrected"],"rows":[-1.5,0,3,6.5,8],"values":[136.409,53.447,0,-53.447,-136.409]}},{"table":{"axes":["fdm.aero.alpha_deg_corrected"],"rows":[-1.5,0,3,12.5,14],"values":[136.409,53.447,0,-53.447,-136.409]}}]
+        }
+      ]
+    },
+    {
+      "name": "FMGC",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/kts-to-mach-factor",
+          "out": ["fmgc.internal.kts_to_mach_factor"],
+          "function": ["quotient","instrumentation.airspeed_indicator.1.indicated_mach","instrumentation.airspeed_indicator.1.indicated_speed_kt"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/mach-to-kts-factor",
+          "out": ["fmgc.internal.mach_to_kts_factor"],
+          "function": ["quotient","instrumentation.airspeed_indicator.1.indicated_speed_kt","instrumentation.airspeed_indicator.1.indicated_mach"]
+        }
+      ]
+    },
+    {
+      "name": "IESI",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "actuator",
+          "name": "/instrumentation/iesi/att-reset",
+          "out": ["instrumentation.iesi.att_reset"],
+          "in": ["instrumentation.iesi.att_reset_cmd"],
+          "rateUp": 0.5,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/iesi/display/show-mach",
+          "out": ["instrumentation.iesi.display.show_mach"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["instrumentation.airspeed_indicator.1.indicated_mach ge 0.5"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["instrumentation.airspeed_indicator.1.indicated_mach ge 0.45","instrumentation.iesi.display.show_mach eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/iesi/power/power-command",
+          "out": ["instrumentation.iesi.power.power_command"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess ge 25",{"and":["systems.electrical.sources.si_1.inverter_control.relay_7xb ne 0","systems.electrical.bus.sub_bus.dc_hot_1_703 ge 25"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/iesi/power/power-transient-timer",
+          "out": ["instrumentation.iesi.power.power_transient_timer"],
+          "in": ["instrumentation.iesi.power.power_command"],
+          "rateUp": 100,
+          "rateDown": 5
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/iesi/power/power-on",
+          "out": ["instrumentation.iesi.power.power_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["instrumentation.iesi.power.power_transient_timer ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/iesi/power/power-consumption-w",
+          "out": ["instrumentation.iesi.power.power_consumption_w"],
+          "function": ["sum",["product",16,"instrumentation.iesi.power.power_on"],["product",4,"controls.lighting.du.iesi","instrumentation.iesi.power.power_on"]]
+        }
+      ]
+    },
+    {
+      "name": "ELT",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "actuator",
+          "name": "/systems/elt/elt-test-switch",
+          "out": ["systems.elt.elt_test_switch"],
+          "in": ["controls.elt.elt_test_reset"],
+          "rateUp": 1,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/systems/elt/elt-test-cmd",
+          "out": ["systems.elt.elt_test_cmd"],
+          "default": "systems.elt.elt_test_cmd",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.elt.elt_operating ne 1","systems.elt.elt_test_switch eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.elt.elt_test eq 1.0","systems.elt.elt_operating eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/elt/elt-test",
+          "out": ["systems.elt.elt_test"],
+          "in": ["systems.elt.elt_test_cmd"],
+          "rateUp": 0.1,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/systems/elt/elt-operating",
+          "out": ["systems.elt.elt_operating"],
+          "default": "systems.elt.elt_operating",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.elt.elt_switch eq 1",{"and":["accelerations.pilot_gdamped gt 5.0","controls.elt.elt_switch eq 0"]}]}
+            },
+            {
+              "value": 0,
+              "condition": {"or":["controls.elt.elt_test_reset eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/elt/elt-horn-cmd",
+          "out": ["systems.elt.elt_horn_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.elt.elt_operating eq 1",{"and":["systems.elt.elt_test ge 0.3","systems.elt.elt_test lt 0.5"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/elt/elt-horn",
+          "out": ["systems.elt.elt_horn"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.elt.elt_horn_cmd eq 1","instrumentation.comm.1.frequencies.selected_mhz eq 121.5",{"or":["controls.audio.acp.1.vhf1_receive eq 1","controls.audio.acp.2.vhf1_receive eq 1","controls.audio.acp.3.vhf1_receive eq 1"]}]},{"and":["systems.elt.elt_horn_cmd eq 1","instrumentation.comm.2.frequencies.selected_mhz eq 121.5",{"or":["controls.audio.acp.1.vhf2_receive eq 1","controls.audio.acp.2.vhf2_receive eq 1","controls.audio.acp.3.vhf2_receive eq 1"]}]},{"and":["systems.elt.elt_horn_cmd eq 1","instrumentation.comm.3.frequencies.selected_mhz eq 121.5",{"or":["controls.audio.acp.1.vhf3_receive eq 1","controls.audio.acp.2.vhf3_receive eq 1","controls.audio.acp.3.vhf3_receive eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/elt/light-on",
+          "out": ["systems.elt.light_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.elt.elt_operating eq 1",{"and":["systems.elt.elt_test gt 0.0","systems.elt.elt_test lt 0.5"]},{"and":["systems.elt.elt_test ge 0.9","systems.elt.elt_test lt 1.0"]}]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DU Power",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/instrumentation/displays/du3/power-command",
+          "out": ["instrumentation.displays.du3.power_command"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess ge 110","controls.lighting.du.du3 ge 0.01"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/displays/du3/power-transient-timer",
+          "out": ["instrumentation.displays.du3.power_transient_timer"],
+          "in": ["instrumentation.displays.du3.power_command"],
+          "rateUp": 100,
+          "rateDown": 5
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/displays/du3/power-on",
+          "out": ["instrumentation.displays.du3.power_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["instrumentation.displays.du3.power_transient_timer ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/displays/du3/test-sum",
+          "out": ["instrumentation.displays.du3.test_sum"],
+          "function": ["sum","instrumentation.du.du3_test_amount","instrumentation.du.du3_test_time"]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/displays/du3/test-active",
+          "out": ["instrumentation.displays.du3.test_active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["instrumentation.displays.du3.test_sum ge sim.time.elapsed_sec"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/displays/du4/power-command",
+          "out": ["instrumentation.displays.du4.power_command"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110","controls.lighting.du.du4 ge 0.01"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/instrumentation/displays/du4/power-transient-timer",
+          "out": ["instrumentation.displays.du4.power_transient_timer"],
+          "in": ["instrumentation.displays.du4.power_command"],
+          "rateUp": 100,
+          "rateDown": 5
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/displays/du4/power-on",
+          "out": ["instrumentation.displays.du4.power_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["instrumentation.displays.du4.power_transient_timer ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/displays/du4/test-sum",
+          "out": ["instrumentation.displays.du4.test_sum"],
+          "function": ["sum","instrumentation.du.du4_test_amount","instrumentation.du.du4_test_time"]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/displays/du4/test-active",
+          "out": ["instrumentation.displays.du4.test_active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["instrumentation.displays.du4.test_sum ge sim.time.elapsed_sec"]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

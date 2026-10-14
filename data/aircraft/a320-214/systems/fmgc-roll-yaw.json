@@ -1,0 +1,246 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "fmgc-roll-yaw",
+  "source": "A320-family/Systems/fmgc-roll-yaw.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "fmgc-roll-yaw",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Heading/LNAV",
+          "out": ["it_autoflight.internal.target_roll_deg"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.heading_error_deg"
+          ],
+          "reference": [0
+          ],
+          "min": [{"var":"it_autoflight.internal.bank_limit","scale":-1}
+          ],
+          "max": ["it_autoflight.internal.bank_limit"
+          ],
+          "params": {
+            "gain": [{"expression":{"interp":{"input":"velocities.airspeed_kt","x":[140,360],"y":[1.6,3.1]}},"value":1}
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"var":"it_autoflight.output.apfd_on"},{"or":[{"eq":[["integer","it_autoflight.output.lat"],["integer",0]]},{"eq":[["integer","it_autoflight.output.lat"],["integer",1]]}]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: VOR/LOC",
+          "out": ["it_autoflight.internal.target_roll_deg"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.nav_heading_error_deg"
+          ],
+          "reference": [0
+          ],
+          "min": [{"var":"it_autoflight.internal.bank_limit","scale":-1}
+          ],
+          "max": ["it_autoflight.internal.bank_limit"
+          ],
+          "params": {
+            "gain": [{"expression":{"interp":{"input":"velocities.airspeed_kt","x":[140,360],"y":[1.6,2.6]}},"value":1}
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"var":"it_autoflight.output.apfd_on"},{"eq":[["integer","it_autoflight.output.lat"],["integer",2]]}]}
+          }
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[2]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"and":[{"var":"it_autoflight.output.ap_on"},{"eq":[["integer","it_autoflight.output.lat"],["integer",4]]},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.internal.align_roll_mode"
+            }
+          ]
+        },
+        {
+          "op": "fg_pid",
+          "name": "IT-CONTROLLER: Align Roll",
+          "out": ["it_autoflight.internal.target_roll_deg"],
+          "inputs": ["it_autoflight.internal.nav_heading_error_deg"
+          ],
+          "reference": [0
+          ],
+          "min": [{"expression":{"interp":{"input":"position.gear_agl_ft","x":[50,5],"y":[-10,0]}}}
+          ],
+          "max": [{"expression":{"interp":{"input":"position.gear_agl_ft","x":[50,5],"y":[10,0]}}}
+          ],
+          "params": {
+            "Kp": [{"expression":{"interp":{"input":"velocities.airspeed_kt","x":[140,360],"y":[-1.6,-2.6]}}}
+            ],
+            "Ti": [5
+            ],
+            "Td": [0.001
+            ]
+          },
+          "enable": {
+            "condition": {"eq":["it_autoflight.internal.align_roll_mode",1]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Rollout/Takeoff",
+          "out": ["it_autoflight.internal.target_roll_deg"],
+          "type": "gain",
+          "inputs": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"or":[{"and":[{"eq":[["integer","it_autoflight.output.lat"],["integer",4]]},{"eq":["it_autoflight.internal.align_roll_mode",0]}]},{"eq":[["integer","it_autoflight.output.lat"],["integer",5]]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Target Roll Inactive Sync",
+          "out": ["it_autoflight.internal.target_roll_deg"],
+          "type": "gain",
+          "inputs": ["orientation.roll_deg"
+          ],
+          "min": [{"var":"it_autoflight.internal.bank_limit","scale":-1}
+          ],
+          "max": ["it_autoflight.internal.bank_limit"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"or":[{"not":{"var":"it_autoflight.output.apfd_on"}},{"eq":[["integer","it_autoflight.output.lat"],["integer",9]]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Target Roll Filter",
+          "out": ["it_autoflight.internal.target_roll"],
+          "type": "noise-spike",
+          "inputs": ["it_autoflight.internal.target_roll_deg"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"or":[{"not":{"var":"it_autoflight.output.apfd_on"}},{"eq":[["integer","it_autoflight.output.lat"],["integer",9]]}]},"value":1000},{"condition":{"not":{"var":"it_autoflight.output.ap_on"}},"value":15},5
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Target Roll Rate",
+          "out": ["systems.fbw.fmgc.roll_cmd"],
+          "type": "gain",
+          "inputs": ["orientation.roll_deg"
+          ],
+          "reference": ["it_autoflight.internal.target_roll"
+          ],
+          "min": [-0.33
+          ],
+          "max": [0.33
+          ],
+          "params": {
+            "gain": [-0.06
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Aileron Rollout",
+          "out": ["it_autoflight.internal.aileron_rollout"],
+          "type": "gain",
+          "inputs": [{"expression":["sum",["max",["min",["product","orientation.roll_deg",-0.2,{"interp":{"input":"velocities.airspeed_kt","x":[80,140],"y":[0.1,1]}}],0.5],-0.5],["product","it_autoflight.internal.rudder_cmd",-0.5,{"interp":{"input":"velocities.airspeed_kt","x":[80,140],"y":[0.1,1]}}]]}
+          ],
+          "min": [-1
+          ],
+          "max": [1
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Align/Rollout Target Yaw Rate",
+          "out": ["it_autoflight.internal.yaw_rate"],
+          "type": "gain",
+          "inputs": [{"condition":{"or":[{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"expression":["sum",["product",{"interp":{"input":"position.gear_agl_ft","x":[50,20],"y":[1,0]}},"it_autoflight.internal.nav_heading_error_deg"],["product",{"interp":{"input":"position.gear_agl_ft","x":[50,20],"y":[0,1]}},"it_autoflight.internal.nav_course_heading_error_deg"]]},{"expression":["sum","it_autoflight.internal.nav_course_heading_error_deg",["product","it_autoflight.internal.nav_deflection_norm",15]]}
+          ],
+          "min": [{"condition":{"and":[{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"value":-5},-2
+          ],
+          "max": [{"condition":{"and":[{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"value":5},2
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Align/Rollout Yaw Inactive Centering",
+          "out": ["it_autoflight.internal.rudder_cmd"],
+          "type": "gain",
+          "inputs": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"not":{"and":[{"var":"it_autoflight.output.ap_on"},{"eq":[["integer","it_autoflight.output.lat"],["integer",4]]},{"ge":["velocities.groundspeed_kt",1]}]}}
+          }
+        },
+        {
+          "op": "fg_pid",
+          "name": "IT-CONTROLLER: Align/Rollout Yaw",
+          "out": ["it_autoflight.internal.rudder_cmd"],
+          "inputs": ["orientation.yaw_rate_degps"
+          ],
+          "reference": ["it_autoflight.internal.yaw_rate"
+          ],
+          "min": [-1
+          ],
+          "max": [1
+          ],
+          "params": {
+            "Kp": [{"expression":["product",{"interp":{"input":"velocities.airspeed_kt","x":[140,200],"y":[0.27,0.21]}},{"interp":{"input":"gear.gear.1.wow","x":[0,1],"y":[1,0.8]}}]}
+            ],
+            "Ti": [1.5
+            ],
+            "Td": [0.001
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"var":"it_autoflight.output.ap_on"},{"eq":[["integer","it_autoflight.output.lat"],["integer",4]]},{"ge":["velocities.groundspeed_kt",1]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Rudder",
+          "out": ["systems.fbw.fmgc.yaw_cmd"],
+          "type": "noise-spike",
+          "inputs": [{"condition":{"and":[{"var":"it_autoflight.output.ap_on"},{"eq":[["integer","it_autoflight.output.lat"],["integer",4]]}]},"var":"it_autoflight.internal.rudder_cmd"},0
+          ],
+          "params": {
+            "max-rate-of-change": [1.2
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

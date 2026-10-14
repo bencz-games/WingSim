@@ -20,6 +20,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
 | `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`), `AircraftScript`/`IAircraftContext`/`VarRef` and the control blocks (`Control/`: actuators, sensors and switchable sources with their failure modes, filters, PID, kinematics). |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
+| `src/WingSim.Systems` | ~3 k | **Data-defined systems** (research 14 A2): the `wingsim.systems/1` graph format of a package's `systems/*.json` (`Document/`), imported from JSBSim system files and FlightGear property rules, and `Runtime/SystemGraph`, which runs it on the bus at the fixed step with JSBSim's and FlightGear's discrete laws (bit-identical to JSBSim on the A320), rate groups per channel, zero allocation; `Naming/FgPropertyPath` (FlightGear path → bus name, shared by every FlightGear converter). |
 | `src/WingSim.Packages` | ~1.6 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
 | `src/WingSim.Simulation` | ~2.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source. |
@@ -30,6 +31,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
+| `tools/fgimport` | | `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
 | `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`). |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
@@ -39,6 +41,7 @@ Project references (the real graph, from the `csproj` files; it is a DAG, not a 
 Core ← Physics ← World
 Core ← Environment
 Core ← Sdk ← Scripting
+Core, Sdk ← Systems
 Core, Environment ← Packages
 Core, Physics, Environment, Sdk, Packages ← FlightDynamics
 Core, Physics, Environment, World, FlightDynamics, Packages, Sdk, Scripting ← Simulation

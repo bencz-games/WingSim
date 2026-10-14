@@ -1,0 +1,908 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-fuel",
+  "source": "A320-family/Systems/a320-fuel.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "Fuel Pumps and Valves",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/apu-operate",
+          "out": ["systems.fuel.pumps.apu_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.pumps.all_eng_pump_off eq 1",{"or":["systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_si_bus ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/wing-pump-left-1-operate",
+          "out": ["systems.fuel.pumps.wing_pump_left_1_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fuel.switches.pump_left_1 eq 1","systems.failures.fuel.left_tank_pump_1 ne 1",{"or":["systems.electrical.bus.ac_1 ge 110",{"and":["systems.electrical.sources.idg_1.pmg_volt ge 110","controls.electrical.switches.gen_1_line_contactor eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/wing-pump-left-2-operate",
+          "out": ["systems.fuel.pumps.wing_pump_left_2_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.fuel.left_tank_pump_2 ne 1","controls.fuel.switches.pump_left_2 eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/wing-pump-right-1-operate",
+          "out": ["systems.fuel.pumps.wing_pump_right_1_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fuel.switches.pump_right_1 eq 1","systems.failures.fuel.right_tank_pump_1 ne 1",{"or":["systems.electrical.bus.ac_1 ge 110",{"and":["systems.electrical.sources.idg_1.pmg_volt ge 110","controls.electrical.switches.gen_1_line_contactor eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/wing-pump-right-2-operate",
+          "out": ["systems.fuel.pumps.wing_pump_right_2_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.fuel.right_tank_pump_2 ne 1","controls.fuel.switches.pump_right_2 eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fuel/internal/left-inner-tank-underfull-level",
+          "out": ["systems.fuel.internal.left_inner_tank_underfull_level"],
+          "function": ["difference","consumables.fuel.tank.2.capacity_gal_us",106.197]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fuel/internal/right-inner-tank-underfull-level",
+          "out": ["systems.fuel.internal.right_inner_tank_underfull_level"],
+          "function": ["difference","consumables.fuel.tank.4.capacity_gal_us",106.197]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/left-inner-full",
+          "out": ["systems.fuel.left_inner_full"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.left_inner_full eq 1","consumables.fuel.tank.2.level_norm lt 0.999","consumables.fuel.tank.2.level_gal_us ge systems.fuel.internal.left_inner_tank_underfull_level"]}
+            },
+            {
+              "value": 1,
+              "condition": "consumables.fuel.tank.2.level_norm gt 0.999"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/right-inner-full",
+          "out": ["systems.fuel.right_inner_full"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.right_inner_full eq 1","consumables.fuel.tank.4.level_norm lt 0.999","consumables.fuel.tank.4.level_gal_us ge systems.fuel.internal.right_inner_tank_underfull_level"]}
+            },
+            {
+              "value": 1,
+              "condition": "consumables.fuel.tank.4.level_norm gt 0.999"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/center-pump-1-operate",
+          "out": ["systems.fuel.pumps.center_pump_1_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.fuel.center_tank_pump_1 ne 1","controls.fuel.switches.pump_center_1 eq 1","systems.electrical.bus.ac_1 ge 110",{"or":["controls.fuel.switches.center_mode eq 0",{"and":["systems.fuel.pumps.center_control_low_level ne 1",{"or":["systems.fuel.ctr_pump_cmd_on_eng_start eq 1",{"and":["fdm.fcs.slat_pos_deg lt 16","systems.fuel.left_inner_full ne 1"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/center-pump-2-operate",
+          "out": ["systems.fuel.pumps.center_pump_2_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fuel.switches.pump_center_2 eq 1","systems.failures.fuel.center_tank_pump_2 ne 1","systems.electrical.bus.ac_2 ge 110",{"or":["controls.fuel.switches.center_mode eq 0",{"and":["systems.fuel.pumps.center_control_low_level ne 1",{"or":["systems.fuel.ctr_pump_cmd_on_eng_start eq 1",{"and":["fdm.fcs.slat_pos_deg lt 16","systems.fuel.left_inner_full ne 1"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/pumps/all-eng-pump-off",
+          "out": ["systems.fuel.pumps.all_eng_pump_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.pumps.wing_pump_left_1_operate eq 0","systems.fuel.pumps.wing_pump_left_2_operate eq 0","systems.fuel.pumps.wing_pump_right_1_operate eq 0","systems.fuel.pumps.wing_pump_right_2_operate eq 0","systems.fuel.pumps.center_pump_1_operate eq 0","systems.fuel.pumps.center_pump_2_operate eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/quantity/left-wing-inner-low",
+          "out": ["systems.fuel.quantity.left_wing_inner_low"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "fdm.propulsion.tank.2.contents_lbs le 1650"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/quantity/center-low",
+          "out": ["systems.fuel.quantity.center_low"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "fdm.propulsion.tank.3.contents_lbs le 220"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/quantity/right-wing-inner-low",
+          "out": ["systems.fuel.quantity.right_wing_inner_low"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "fdm.propulsion.tank.4.contents_lbs le 1650"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/center-control-low-level",
+          "out": ["systems.fuel.pumps.center_control_low_level"],
+          "in": ["systems.fuel.quantity.center_low"],
+          "rateUp": 0.00333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/outer-inner-transfer-valve-1-cmd",
+          "out": ["systems.fuel.valves.outer_inner_transfer_valve_1_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_1_cmd eq 1","systems.fuel.refuel.refuelling eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_1_power ne 0","systems.fuel.refuel.refuelling eq 0",{"or":["systems.fuel.quantity.left_wing_inner_low eq 1","systems.fuel.quantity.right_wing_inner_low eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/outer-inner-transfer-valve-1-power",
+          "out": ["systems.fuel.valves.outer_inner_transfer_valve_1_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.333,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/valves/outer-inner-transfer-valve-1",
+          "out": ["systems.fuel.valves.outer_inner_transfer_valve_1"],
+          "in": ["systems.fuel.valves.outer_inner_transfer_valve_1_cmd"],
+          "rateUp": "systems.fuel.valves.outer_inner_transfer_valve_1_power",
+          "rateDown": "systems.fuel.valves.outer_inner_transfer_valve_1_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/outer-inner-transfer-valve-2-cmd",
+          "out": ["systems.fuel.valves.outer_inner_transfer_valve_2_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_2_cmd eq 1","systems.fuel.refuel.refuelling eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_2_power ne 0","systems.fuel.refuel.refuelling eq 0",{"or":["systems.fuel.quantity.left_wing_inner_low eq 1","systems.fuel.quantity.right_wing_inner_low eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/outer-inner-transfer-valve-2-power",
+          "out": ["systems.fuel.valves.outer_inner_transfer_valve_2_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.333,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/valves/outer-inner-transfer-valve-2",
+          "out": ["systems.fuel.valves.outer_inner_transfer_valve_2"],
+          "in": ["systems.fuel.valves.outer_inner_transfer_valve_2_cmd"],
+          "rateUp": "systems.fuel.valves.outer_inner_transfer_valve_2_power",
+          "rateDown": "systems.fuel.valves.outer_inner_transfer_valve_2_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/crossfeed-valve-cmd",
+          "out": ["systems.fuel.valves.crossfeed_valve_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.fuel.switches.crossfeed eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/crossfeed-valve-power",
+          "out": ["systems.fuel.valves.crossfeed_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.5,
+              "condition": {"or":["systems.electrical.bus.dc_2 ge 25","systems.electrical.bus.dc_ess_shed ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/valves/crossfeed-valve",
+          "out": ["systems.fuel.valves.crossfeed_valve"],
+          "in": ["systems.fuel.valves.crossfeed_valve_cmd"],
+          "rateUp": "systems.fuel.valves.crossfeed_valve_power",
+          "rateDown": "systems.fuel.valves.crossfeed_valve_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/engine-1-lp-valve-cmd",
+          "out": ["systems.fuel.valves.engine_1_lp_valve_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.engines.1.fire_btn eq 0","engines.1.state ge 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/engine-1-lp-valve-power",
+          "out": ["systems.fuel.valves.engine_1_lp_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/valves/engine-1-lp-valve",
+          "out": ["systems.fuel.valves.engine_1_lp_valve"],
+          "in": ["systems.fuel.valves.engine_1_lp_valve_cmd"],
+          "rateUp": "systems.fuel.valves.engine_1_lp_valve_power",
+          "rateDown": "systems.fuel.valves.engine_1_lp_valve_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/engine-2-lp-valve-cmd",
+          "out": ["systems.fuel.valves.engine_2_lp_valve_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.engines.2.fire_btn eq 0","engines.2.state ge 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/engine-2-lp-valve-power",
+          "out": ["systems.fuel.valves.engine_2_lp_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/valves/engine-2-lp-valve",
+          "out": ["systems.fuel.valves.engine_2_lp_valve"],
+          "in": ["systems.fuel.valves.engine_2_lp_valve_cmd"],
+          "rateUp": "systems.fuel.valves.engine_2_lp_valve_power",
+          "rateDown": "systems.fuel.valves.engine_2_lp_valve_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/valves/apu-lp-valve-power",
+          "out": ["systems.fuel.valves.apu_lp_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_bat ge 25","systems.electrical.bus.dc_hot_1 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/valves/apu-lp-valve",
+          "out": ["systems.fuel.valves.apu_lp_valve"],
+          "in": ["systems.fuel.valves.apu_lp_valve_cmd"],
+          "rateUp": "systems.fuel.valves.apu_lp_valve_power",
+          "rateDown": "systems.fuel.valves.apu_lp_valve_power"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fuel/pumps/apu-psi-cmd",
+          "out": ["systems.fuel.pumps.apu_psi_cmd"],
+          "in": ["systems.fuel.pumps.apu_operate"],
+          "gain": 25.3
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/apu-psi",
+          "out": ["systems.fuel.pumps.apu_psi"],
+          "in": ["systems.fuel.pumps.apu_psi_cmd"],
+          "rateUp": 5,
+          "rateDown": 10
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fuel/pumps/wing-pump-left-1-psi-cmd",
+          "out": ["systems.fuel.pumps.wing_pump_left_1_psi_cmd"],
+          "in": ["systems.fuel.pumps.wing_pump_left_1_operate"],
+          "gain": 25.3
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/wing-pump-left-1-psi",
+          "out": ["systems.fuel.pumps.wing_pump_left_1_psi"],
+          "in": ["systems.fuel.pumps.wing_pump_left_1_psi_cmd"],
+          "rateUp": 5,
+          "rateDown": 10
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fuel/pumps/wing-pump-left-2-psi-cmd",
+          "out": ["systems.fuel.pumps.wing_pump_left_2_psi_cmd"],
+          "in": ["systems.fuel.pumps.wing_pump_left_2_operate"],
+          "gain": 25.3
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/wing-pump-left-2-psi",
+          "out": ["systems.fuel.pumps.wing_pump_left_2_psi"],
+          "in": ["systems.fuel.pumps.wing_pump_left_2_psi_cmd"],
+          "rateUp": 5,
+          "rateDown": 10
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fuel/pumps/center-pump-1-psi-cmd",
+          "out": ["systems.fuel.pumps.center_pump_1_psi_cmd"],
+          "in": ["systems.fuel.pumps.center_pump_1_operate"],
+          "gain": 30
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/center-pump-1-psi",
+          "out": ["systems.fuel.pumps.center_pump_1_psi"],
+          "in": ["systems.fuel.pumps.center_pump_1_psi_cmd"],
+          "rateUp": 5,
+          "rateDown": 10
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fuel/pumps/center-pump-2-psi-cmd",
+          "out": ["systems.fuel.pumps.center_pump_2_psi_cmd"],
+          "in": ["systems.fuel.pumps.center_pump_2_operate"],
+          "gain": 30
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/center-pump-2-psi",
+          "out": ["systems.fuel.pumps.center_pump_2_psi"],
+          "in": ["systems.fuel.pumps.center_pump_2_psi_cmd"],
+          "rateUp": 5,
+          "rateDown": 10
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fuel/pumps/wing-pump-right-1-psi-cmd",
+          "out": ["systems.fuel.pumps.wing_pump_right_1_psi_cmd"],
+          "in": ["systems.fuel.pumps.wing_pump_right_1_operate"],
+          "gain": 25.3
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/wing-pump-right-1-psi",
+          "out": ["systems.fuel.pumps.wing_pump_right_1_psi"],
+          "in": ["systems.fuel.pumps.wing_pump_right_1_psi_cmd"],
+          "rateUp": 5,
+          "rateDown": 10
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fuel/pumps/wing-pump-right-2-psi-cmd",
+          "out": ["systems.fuel.pumps.wing_pump_right_2_psi_cmd"],
+          "in": ["systems.fuel.pumps.wing_pump_right_2_operate"],
+          "gain": 25.3
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fuel/pumps/wing-pump-right-2-psi",
+          "out": ["systems.fuel.pumps.wing_pump_right_2_psi"],
+          "in": ["systems.fuel.pumps.wing_pump_right_2_psi_cmd"],
+          "rateUp": 5,
+          "rateDown": 10
+        }
+      ]
+    },
+    {
+      "name": "Flow Rates",
+      "execrate": 2,
+      "blocks": [
+        {
+          "op": "summer",
+          "name": "/systems/fuel/fuel-used-1",
+          "out": ["systems.fuel.fuel_used_1"],
+          "in": ["systems.fuel.offset_left","fdm.propulsion.engine.1.fuel_used_lbs"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/fuel-used-2",
+          "out": ["systems.fuel.fuel_used_2"],
+          "in": ["systems.fuel.offset_right","fdm.propulsion.engine.2.fuel_used_lbs"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/feed-left-inner",
+          "out": ["systems.fuel.feed_left_inner"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fuel.pumps.wing_pump_left_1_operate eq 1","systems.fuel.pumps.wing_pump_left_2_operate eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.fuel.valves.crossfeed_valve eq 1",{"or":["systems.fuel.pumps.wing_pump_right_1_operate eq 1","systems.fuel.pumps.wing_pump_right_2_operate eq 1"]}]}
+            },
+            {
+              "value": 1,
+              "condition": "accelerations.pilot_gdamped ge 0.5"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/feed-right-inner",
+          "out": ["systems.fuel.feed_right_inner"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fuel.pumps.wing_pump_right_1_operate eq 1","systems.fuel.pumps.wing_pump_right_2_operate eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.fuel.valves.crossfeed_valve eq 1",{"or":["systems.fuel.pumps.wing_pump_left_1_operate eq 1","systems.fuel.pumps.wing_pump_left_2_operate eq 1"]}]}
+            },
+            {
+              "value": 1,
+              "condition": "accelerations.pilot_gdamped ge 0.5"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/feed-center-1",
+          "out": ["systems.fuel.feed_center_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fuel.pumps.center_pump_1_operate eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/feed-center-2",
+          "out": ["systems.fuel.feed_center_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fuel.pumps.center_pump_2_operate eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/apu-feed-pump",
+          "out": ["systems.fuel.apu_feed_pump"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.pumps.apu_operate eq 1","systems.fuel.valves.apu_lp_valve eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/left-outer-wing-tank-refuel",
+          "out": ["systems.fuel.internal.left_outer_wing_tank_refuel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 16.615,
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","systems.fuel.refuel.left_valve eq 1","systems.fuel.refuel.center_valve eq 0"]}
+            },
+            {
+              "value": 11.076,
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","systems.fuel.refuel.left_valve eq 1","systems.fuel.refuel.center_valve eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/left-inner-wing-tank-refuel",
+          "out": ["systems.fuel.internal.left_inner_wing_tank_refuel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fuel.internal.left_outer_wing_tank_refuel",
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","fdm.propulsion.tank.1.pct_full ge 99.9"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/center-tank-refuel",
+          "out": ["systems.fuel.internal.center_tank_refuel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 33.23,
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","systems.fuel.refuel.right_valve eq 0","systems.fuel.refuel.center_valve eq 1"]}
+            },
+            {
+              "value": 16.615,
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","systems.fuel.refuel.center_valve eq 1",{"or":[{"and":["systems.fuel.refuel.left_valve eq 1","systems.fuel.refuel.right_valve eq 0"]},{"and":["systems.fuel.refuel.left_valve eq 0","systems.fuel.refuel.right_valve eq 1"]}]}]}
+            },
+            {
+              "value": 11.076,
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","systems.fuel.refuel.left_valve eq 1","systems.fuel.refuel.right_valve eq 1","systems.fuel.refuel.center_valve eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/right-outer-wing-tank-refuel",
+          "out": ["systems.fuel.internal.right_outer_wing_tank_refuel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 16.615,
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","systems.fuel.refuel.right_valve eq 1","systems.fuel.refuel.center_valve eq 0"]}
+            },
+            {
+              "value": 11.076,
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","systems.fuel.refuel.right_valve eq 1","systems.fuel.refuel.center_valve eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/right-inner-wing-tank-refuel",
+          "out": ["systems.fuel.internal.right_inner_wing_tank_refuel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fuel.internal.right_outer_wing_tank_refuel",
+              "condition": {"and":["systems.fuel.refuel.refuelling eq 1","fdm.propulsion.tank.5.pct_full ge 99.9"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/apu-source",
+          "out": ["systems.fuel.internal.apu_source"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 2,
+              "condition": {"and":["systems.fuel.apu_feed_pump eq 1","consumables.fuel.tank.3.level_gal_us gt consumables.fuel.tank.3.unusable_gal_us"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.apu_feed_pump eq 1","consumables.fuel.tank.2.level_gal_us gt consumables.fuel.tank.2.unusable_gal_us"]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["systems.fuel.apu_feed_pump eq 1","systems.fuel.valves.crossfeed_valve eq 1","consumables.fuel.tank.4.level_gal_us gt consumables.fuel.tank.4.unusable_gal_us"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/left-wing-tank-eng-1",
+          "out": ["systems.fuel.internal.left_wing_tank_eng_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["systems.fuel.feed_left_inner eq 1","consumables.fuel.tank.2.level_gal_us gt consumables.fuel.tank.2.unusable_gal_us","fdm.propulsion.tank.6.contents_lbs lt 9",{"or":["systems.fuel.quantity.center_low eq 1","systems.fuel.feed_center_1 eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/center-tank-eng-1",
+          "out": ["systems.fuel.internal.center_tank_eng_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["consumables.fuel.tank.3.level_gal_us gt consumables.fuel.tank.3.unusable_gal_us","fdm.propulsion.tank.6.contents_lbs lt 9",{"or":["systems.fuel.feed_center_1 eq 1",{"and":["systems.fuel.feed_center_2 eq 1","systems.fuel.valves.crossfeed_valve eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/right-wing-tank-eng-1",
+          "out": ["systems.fuel.internal.right_wing_tank_eng_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["systems.fuel.feed_right_inner eq 1","systems.fuel.valves.crossfeed_valve eq 1","consumables.fuel.tank.4.level_gal_us gt consumables.fuel.tank.4.unusable_gal_us","fdm.propulsion.tank.6.contents_lbs lt 9",{"or":["systems.fuel.quantity.center_low eq 1","systems.fuel.feed_center_2 eq 0"]},{"or":["systems.fuel.feed_left_inner eq 0","consumables.fuel.tank.2.level_gal_us le consumables.fuel.tank.2.unusable_gal_us"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/left-wing-tank-eng-2",
+          "out": ["systems.fuel.internal.left_wing_tank_eng_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["systems.fuel.feed_left_inner eq 1","systems.fuel.valves.crossfeed_valve eq 1","consumables.fuel.tank.2.level_gal_us gt consumables.fuel.tank.2.unusable_gal_us","fdm.propulsion.tank.7.contents_lbs lt 9",{"or":["systems.fuel.quantity.center_low eq 1","systems.fuel.feed_center_1 eq 0"]},{"or":["systems.fuel.feed_right_inner eq 0","consumables.fuel.tank.4.level_gal_us le consumables.fuel.tank.4.unusable_gal_us"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/center-tank-eng-2",
+          "out": ["systems.fuel.internal.center_tank_eng_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["consumables.fuel.tank.3.level_gal_us gt consumables.fuel.tank.3.unusable_gal_us","fdm.propulsion.tank.7.contents_lbs lt 9",{"or":["systems.fuel.feed_center_2 eq 1",{"and":["systems.fuel.feed_center_1 eq 1","systems.fuel.valves.crossfeed_valve eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/right-wing-tank-eng-2",
+          "out": ["systems.fuel.internal.right_wing_tank_eng_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["systems.fuel.feed_right_inner eq 1","consumables.fuel.tank.4.level_gal_us gt consumables.fuel.tank.4.unusable_gal_us","fdm.propulsion.tank.7.contents_lbs lt 9",{"or":["systems.fuel.quantity.center_low eq 1","systems.fuel.feed_center_2 eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/left-wing-tank-apu",
+          "out": ["systems.fuel.internal.left_wing_tank_apu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["consumables.fuel.tank.2.level_gal_us gt consumables.fuel.tank.2.unusable_gal_us","fdm.propulsion.tank.8.contents_lbs lt 9",{"or":["systems.fuel.quantity.center_low eq 1","systems.fuel.feed_center_1 eq 0"]},{"or":["systems.fuel.pumps.wing_pump_left_1_operate eq 1","systems.fuel.pumps.wing_pump_left_2_operate eq 1","systems.fuel.internal.apu_source eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/center-tank-apu",
+          "out": ["systems.fuel.internal.center_tank_apu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["consumables.fuel.tank.3.level_gal_us gt consumables.fuel.tank.3.unusable_gal_us","fdm.propulsion.tank.8.contents_lbs lt 9",{"or":["systems.fuel.feed_center_1 eq 1","systems.fuel.internal.apu_source eq 2",{"and":["systems.fuel.feed_center_2 eq 1","systems.fuel.valves.crossfeed_valve eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/right-wing-tank-apu",
+          "out": ["systems.fuel.internal.right_wing_tank_apu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 9,
+              "condition": {"and":["systems.fuel.valves.crossfeed_valve eq 1","consumables.fuel.tank.4.level_gal_us gt consumables.fuel.tank.4.unusable_gal_us","fdm.propulsion.tank.8.contents_lbs lt 9",{"or":["systems.fuel.quantity.center_low eq 1","systems.fuel.feed_center_1 eq 0"]},{"or":["systems.fuel.pumps.wing_pump_right_1_operate eq 1","systems.fuel.pumps.wing_pump_right_2_operate eq 1","systems.fuel.internal.apu_source eq 3"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/left-wing-outer-to-inner-tank",
+          "out": ["systems.fuel.internal.left_wing_outer_to_inner_tank"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fuel.internal.left_outer_wing_tank_refuel",
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_1 eq 1","accelerations.pilot_gdamped ge 0.5","consumables.fuel.tank.1.level_gal_us gt consumables.fuel.tank.1.unusable_gal_us","consumables.fuel.tank.2.level_norm lt 0.9999","systems.fuel.refuel.refuelling eq 1"]}
+            },
+            {
+              "value": 9,
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_1 eq 1","accelerations.pilot_gdamped ge 0.5","consumables.fuel.tank.1.level_gal_us gt consumables.fuel.tank.1.unusable_gal_us","consumables.fuel.tank.2.level_norm lt 0.9999"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/internal/right-wing-outer-to-inner-tank",
+          "out": ["systems.fuel.internal.right_wing_outer_to_inner_tank"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fuel.internal.right_outer_wing_tank_refuel",
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_2 eq 1","accelerations.pilot_gdamped ge 0.5","consumables.fuel.tank.5.level_gal_us gt consumables.fuel.tank.1.unusable_gal_us","consumables.fuel.tank.4.level_norm lt 0.9999","systems.fuel.refuel.refuelling eq 1"]}
+            },
+            {
+              "value": 9,
+              "condition": {"and":["systems.fuel.valves.outer_inner_transfer_valve_2 eq 1","accelerations.pilot_gdamped ge 0.5","consumables.fuel.tank.5.level_gal_us gt consumables.fuel.tank.5.unusable_gal_us","consumables.fuel.tank.4.level_norm lt 0.9999"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Final Flow Rates",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/left-outer-flow-rate",
+          "out": ["fdm.propulsion.tank.1.external_flow_rate_pps","systems.fuel.internal.left_outer_flow_rate"],
+          "in": ["systems.fuel.internal.left_outer_wing_tank_refuel","-systems.fuel.internal.left_wing_outer_to_inner_tank"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/left-inner-flow-rate",
+          "out": ["fdm.propulsion.tank.2.external_flow_rate_pps","systems.fuel.internal.left_inner_flow_rate"],
+          "in": ["systems.fuel.internal.left_wing_outer_to_inner_tank","systems.fuel.internal.left_inner_wing_tank_refuel","-systems.fuel.internal.left_wing_tank_eng_1","-systems.fuel.internal.left_wing_tank_eng_2","-systems.fuel.internal.left_wing_tank_apu"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/center-flow-rate",
+          "out": ["fdm.propulsion.tank.3.external_flow_rate_pps","systems.fuel.internal.center_flow_rate"],
+          "in": ["systems.fuel.internal.center_tank_refuel","-systems.fuel.internal.center_tank_eng_1","-systems.fuel.internal.center_tank_eng_2","-systems.fuel.internal.center_tank_apu"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/right-inner-flow-rate",
+          "out": ["fdm.propulsion.tank.4.external_flow_rate_pps","systems.fuel.internal.right_inner_flow_rate"],
+          "in": ["systems.fuel.internal.right_wing_outer_to_inner_tank","systems.fuel.internal.right_inner_wing_tank_refuel","-systems.fuel.internal.right_wing_tank_eng_1","-systems.fuel.internal.right_wing_tank_eng_2","-systems.fuel.internal.right_wing_tank_apu"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/right-outer-flow-rate",
+          "out": ["fdm.propulsion.tank.5.external_flow_rate_pps","systems.fuel.internal.right_outer_flow_rate"],
+          "in": ["systems.fuel.internal.right_outer_wing_tank_refuel","-systems.fuel.internal.right_wing_outer_to_inner_tank"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/eng-1-flow-rate",
+          "out": ["fdm.propulsion.tank.6.external_flow_rate_pps","systems.fuel.internal.eng_1_flow_rate"],
+          "in": ["systems.fuel.internal.left_wing_tank_eng_1","systems.fuel.internal.right_wing_tank_eng_1","systems.fuel.internal.center_tank_eng_1"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/eng-2-flow-rate",
+          "out": ["fdm.propulsion.tank.7.external_flow_rate_pps","systems.fuel.internal.eng_2_flow_rate"],
+          "in": ["systems.fuel.internal.left_wing_tank_eng_2","systems.fuel.internal.right_wing_tank_eng_2","systems.fuel.internal.center_tank_eng_2"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/internal/apu-flow-rate",
+          "out": ["fdm.propulsion.tank.8.external_flow_rate_pps","systems.fuel.internal.apu_flow_rate"],
+          "in": ["systems.fuel.internal.left_wing_tank_apu","systems.fuel.internal.center_tank_apu","systems.fuel.internal.right_wing_tank_apu"]
+        }
+      ]
+    },
+    {
+      "name": "Warnings",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "summer",
+          "name": "/systems/fuel/quantity/left-wing-kg",
+          "out": ["systems.fuel.quantity.left_wing_kg"],
+          "in": ["consumables.fuel.tank.1.level_kg","consumables.fuel.tank.2.level_kg"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fuel/quantity/right-wing-kg",
+          "out": ["systems.fuel.quantity.right_wing_kg"],
+          "in": ["consumables.fuel.tank.4.level_kg","consumables.fuel.tank.5.level_kg"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fuel/mode-fault",
+          "out": ["systems.fuel.mode_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["consumables.fuel.tank.3.level_kg ge 250",{"or":["systems.fuel.quantity.left_wing_kg lt 5000","systems.fuel.quantity.right_wing_kg lt 5000"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

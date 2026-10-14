@@ -1,0 +1,1122 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-cfm56-5b4-engine-fadec",
+  "source": "A320-family/Systems/a320-cfm56-5b4-engine-fadec.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.fadec.control_1.n1_mode",
+      "initial": 0,
+      "source": "/systems/fadec/control-1/n1-mode"
+    },
+    {
+      "name": "systems.fadec.control_2.n1_mode",
+      "initial": 0,
+      "source": "/systems/fadec/control-2/n1-mode"
+    },
+    {
+      "name": "systems.fadec.inhibit_alpha_floor",
+      "initial": 0,
+      "source": "/systems/fadec/inhibit-alpha-floor"
+    },
+    {
+      "name": "systems.fadec.limit.active_epr",
+      "initial": 1,
+      "source": "/systems/fadec/limit/active-epr"
+    },
+    {
+      "name": "systems.fadec.limit.flex_rated_temp",
+      "initial": 30,
+      "source": "/systems/fadec/limit/flex-rated-temp"
+    },
+    {
+      "name": "systems.fadec.limit.max_n1",
+      "initial": 104,
+      "source": "/systems/fadec/limit/max-n1"
+    },
+    {
+      "name": "systems.fadec.limit.min_n1",
+      "initial": 18.9,
+      "source": "/systems/fadec/limit/min-n1"
+    },
+    {
+      "name": "systems.fadec.limit.rated_temp",
+      "initial": 45,
+      "source": "/systems/fadec/limit/rated-temp"
+    },
+    {
+      "name": "systems.fadec.limit.rated_thrust",
+      "initial": 27000,
+      "source": "/systems/fadec/limit/rated-thrust"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Thrust Limits",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/rated-thrust-n1",
+          "out": ["systems.fadec.limit.rated_thrust_n1"],
+          "function": {"table":{"axes":["position.altitude_ft","fdm.propulsion.tat_c"],"rows":[-2000,0,10000,45000],"columns":[-45,-15,15,45,75],"values":[76.8,81.6,86.2,90.7,95.2,79.5,84.5,89.2,93.8,98.4,84.7,88.2,92.8,95.8,99.8,81.8,85.4,90.4,95,99.2]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/milthrust-no-density",
+          "out": ["systems.fadec.limit.milthrust_no_density"],
+          "function": {"table":{"axes":["fdm.velocities.mach","position.altitude_ft"],"rows":[0,0.2,0.4,0.6,0.8,0.9,1,1.2],"columns":[-10000,0,10000,20000,30000,45000,52000],"values":[1.21,1,0.74,0.532,0.334,0.221,0,1.171,0.974,0.709,0.504,0.309,0.204,0,1.15,0.957,0.692,0.494,0.311,0.209,0,1.164,0.941,0.714,0.494,0.309,0.208,0,1.189,0.971,0.735,0.507,0.306,0.207,0,1.192,0.976,0.732,0.501,0.293,0.194,0,1.181,0.951,0.702,0.459,0.243,0.156,0,0,0,0,0,0,0,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/milthrust-density",
+          "out": ["systems.fadec.limit.milthrust_density"],
+          "function": {"table":{"axes":["fdm.velocities.mach","fdm.atmosphere.density_altitude"],"rows":[0,0.2,0.4,0.6,0.8,0.9,1,1.2],"columns":[-10000,0,10000,20000,30000,45000,52000],"values":[1.21,1,0.74,0.532,0.334,0.221,0,1.171,0.974,0.709,0.504,0.309,0.204,0,1.15,0.957,0.692,0.494,0.311,0.209,0,1.164,0.941,0.714,0.494,0.309,0.208,0,1.189,0.971,0.735,0.507,0.306,0.207,0,1.192,0.976,0.732,0.501,0.293,0.194,0,1.181,0.951,0.702,0.459,0.243,0.156,0,0,0,0,0,0,0,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/rated-thrust-target",
+          "out": ["systems.fadec.limit.rated_thrust_target"],
+          "function": ["sum",["product","fdm.propulsion.engine.1.idlethrust","systems.fadec.limit.rated_thrust"],["product",["difference","systems.fadec.limit.rated_thrust",["product","fdm.propulsion.engine.1.idlethrust","systems.fadec.limit.rated_thrust"]],"systems.fadec.limit.milthrust_no_density"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/rated-thrust-actual",
+          "out": ["systems.fadec.limit.rated_thrust_actual"],
+          "function": ["sum",["product","fdm.propulsion.engine.1.idlethrust","systems.fadec.limit.rated_thrust"],["product",["product",["difference","systems.fadec.limit.rated_thrust",["product","fdm.propulsion.engine.1.idlethrust","systems.fadec.limit.rated_thrust"]],"systems.fadec.limit.milthrust_density"],["pow",["quotient",["difference","systems.fadec.limit.rated_thrust_n1",18.9],85.1],2]]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/rated-thrust-factor",
+          "out": ["systems.fadec.limit.rated_thrust_factor"],
+          "function": ["ifthen",["eq","systems.acconfig.autoconfig_running",1],0,["ifthen",["nq","systems.fadec.limit.rated_thrust_actual",0],["quotient","systems.fadec.limit.rated_thrust_target","systems.fadec.limit.rated_thrust_actual"],1]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/toga-table",
+          "out": ["systems.fadec.limit.toga_table"],
+          "function": {"table":{"axes":["position.altitude_ft","fdm.propulsion.tat_c"],"rows":[-2000,-1000,0,1000,2000,3000,4000,5000,6000,7000,8000,9000,10000,11000,12000,13000,14000],"columns":[-45,-35,-25,-15,-5,5,15,25,35,45,55,65,75],"values":[76.8,78.4,80.1,81.6,83.2,84.7,86.2,87.7,89.2,90.7,90.7,89.3,88.2,78.1,79.8,81.4,83,84.7,86.2,87.7,89.3,90.7,92.2,91.5,90,88.7,79.5,81.2,82.9,84.5,86.1,87.6,89.2,90.7,92.2,93.8,92.1,90.6,89.1,80.1,81.9,83.5,85.2,86.8,88.3,89.9,91.4,92.9,93.8,92.2,90.4,89.2,80.7,82.5,84.2,85.8,87.4,88.9,90.5,92,93.6,93.8,92.1,90.4,89.3,81.3,83.1,84.7,86.4,88.1,89.6,91.1,92.7,94.2,93.8,92,90.4,89.3,82,83.7,85.4,87,88.7,90.2,91.7,93.3,94.8,93.8,91.8,90.5,89.4,82.7,84.4,86.1,87.7,89.3,90.9,92.3,93.9,95.4,93.7,91.6,90.5,89.4,83.2,84.9,86.6,88.2,89.9,91.4,92.8,94.4,95.4,93.7,91.6,90.5,89.3,83.9,85.7,87.3,89,90.6,92.2,93.7,95.2,95.5,93.5,91.6,90.6,89.8,84.6,86.4,88.1,89.8,91.4,93,94.5,96.1,95.3,93.3,91.7,90.6,90.6,85,86.8,88.5,90.2,91.8,93.4,95,96.5,95.2,93.3,91.8,90.8,90.8,85.3,87.1,88.9,90.6,92.2,93.9,95.4,96.8,95,93.3,92,90.9,90.9,86,87.8,89.5,91.2,92.9,94.5,96.1,97,95,93.3,92.1,92.1,92.1,86.6,88.4,90.2,91.9,93.6,95.2,96.7,96.9,94.9,93.3,92.3,92.3,92.3,87,88.8,90.6,92.3,94,95.6,97.2,96.7,94.9,93.3,92.4,92.4,92.4,87.4,89.3,91,92.7,94.4,96.1,97.6,96.6,94.9,93.4,92.5,92.5,92.5]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/toga",
+          "out": ["systems.fadec.limit.toga"],
+          "function": ["quotient",["floor",["sum",["product","systems.fadec.limit.toga_table",10],0.5]],10]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/toga-norm",
+          "out": ["systems.fadec.limit.toga_norm"],
+          "function": {"table":{"axes":["systems.fadec.limit.toga"],"rows":[18.9,104],"values":[0,1]}}
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fadec/limit/flex-temp-input",
+          "out": ["systems.fadec.limit.flex_temp_input"],
+          "in": ["systems.fadec.limit.flex_rated_temp","-systems.fadec.limit.flex_temp","fdm.propulsion.tat_c"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/flex-table",
+          "out": ["systems.fadec.limit.flex_table"],
+          "function": ["min","systems.fadec.limit.toga_table",{"table":{"axes":["position.altitude_ft","systems.fadec.limit.flex_temp_input"],"rows":[-2000,-1000,0,1000,2000,3000,4000,5000,6000,7000,8000,9000,10000,11000,12000,13000,14000],"columns":[-45,-35,-25,-15,-5,5,15,25,35,45,55,65,75],"values":[76.8,78.4,80.1,81.6,83.2,84.7,86.2,87.7,89.2,90.7,90.7,89.3,88.2,78.1,79.8,81.4,83,84.7,86.2,87.7,89.3,90.7,92.2,91.5,90,88.7,79.5,81.2,82.9,84.5,86.1,87.6,89.2,90.7,92.2,93.8,92.1,90.6,89.1,80.1,81.9,83.5,85.2,86.8,88.3,89.9,91.4,92.9,93.8,92.2,90.4,89.2,80.7,82.5,84.2,85.8,87.4,88.9,90.5,92,93.6,93.8,92.1,90.4,89.3,81.3,83.1,84.7,86.4,88.1,89.6,91.1,92.7,94.2,93.8,92,90.4,89.3,82,83.7,85.4,87,88.7,90.2,91.7,93.3,94.8,93.8,91.8,90.5,89.4,82.7,84.4,86.1,87.7,89.3,90.9,92.3,93.9,95.4,93.7,91.6,90.5,89.4,83.2,84.9,86.6,88.2,89.9,91.4,92.8,94.4,95.4,93.7,91.6,90.5,89.3,83.9,85.7,87.3,89,90.6,92.2,93.7,95.2,95.5,93.5,91.6,90.6,89.8,84.6,86.4,88.1,89.8,91.4,93,94.5,96.1,95.3,93.3,91.7,90.6,90.6,85,86.8,88.5,90.2,91.8,93.4,95,96.5,95.2,93.3,91.8,90.8,90.8,85.3,87.1,88.9,90.6,92.2,93.9,95.4,96.8,95,93.3,92,90.9,90.9,86,87.8,89.5,91.2,92.9,94.5,96.1,97,95,93.3,92.1,92.1,92.1,86.6,88.4,90.2,91.9,93.6,95.2,96.7,96.9,94.9,93.3,92.3,92.3,92.3,87,88.8,90.6,92.3,94,95.6,97.2,96.7,94.9,93.3,92.4,92.4,92.4,87.4,89.3,91,92.7,94.4,96.1,97.6,96.6,94.9,93.4,92.5,92.5,92.5]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/mct-table",
+          "out": ["systems.fadec.limit.mct_table"],
+          "function": {"table":{"axes":["position.altitude_ft","fdm.propulsion.tat_c","fdm.velocities.mach"],"breakpoints":[0.3,0.4,0.5,0.6,0.7,0.8],"tables":[{"rows":[0,5000,10000,15000],"columns":[-65,-35,-5,25,55],"values":[73.3,78.1,82.6,87.1,84.1,76.3,81.3,85.8,87.4,86.3,80.5,85.4,90,88.5,89.4,83,87.8,92.3,88,91.8]},{"rows":[0,5000,10000,15000,20000],"columns":[-65,-35,-5,25,55],"values":[72.8,77.5,82,86.3,84.3,75.7,80.5,85,87.8,85.6,79.6,84.5,89,88.8,88.4,83.4,88.3,91.8,89.3,92.1,84.8,89.9,92.8,89.8,92.1]},{"rows":[0,5000,10000,15000,20000,25000],"columns":[-65,-35,-5,25,55],"values":[72.1,76.8,81.3,85.5,84.8,74.8,79.7,84.2,88.4,84.9,78.8,83.6,88.2,89.3,87.5,81.5,86.3,90.7,88.8,90.1,82.5,87.6,90.9,87.7,91.5,84.1,89,89.9,89.6,93.4]},{"rows":[5000,10000,15000,20000,25000],"columns":[-65,-35,-5,25,55],"values":[73.8,78.5,83,87.3,85.1,77.3,82.1,86.6,89.3,85.9,79.9,84.7,89.1,88.9,89.3,81.8,86.8,89.8,88.8,90.4,82.1,87,89.3,87.5,91.3]},{"rows":[15000,20000,25000,35000,39000,45000],"columns":[-65,-35,-5,25,55],"values":[77.7,82.3,86.7,88.5,85.9,79.8,84.8,88.5,88.8,88.3,79.8,84.7,89.1,88.2,88.9,83.4,88.3,86.7,87.8,90.5,83.3,88.1,85.8,87.7,90.3,84.3,88.2,85.3,87.3,89.8]},{"rows":[20000,25000,35000,39000,45000],"columns":[-65,-35,-5,25,55],"values":[77.6,82.5,87,87.5,86,79.6,82.8,86.3,85.5,86.1,80.7,85.5,86.3,84.9,88.8,80.6,85.3,85.3,84.8,88.7,81.6,86.3,84.9,84.3,88.2]}]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/limit/mct-flex-table",
+          "out": ["systems.fadec.limit.mct_flex_table"],
+          "default": "systems.fadec.limit.mct_table",
+          "tests": [
+            {
+              "value": "systems.fadec.limit.flex_table",
+              "condition": "systems.fadec.limit.flex_active eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/mct",
+          "out": ["systems.fadec.limit.mct"],
+          "function": ["quotient",["floor",["sum",["product","systems.fadec.limit.mct_flex_table",10],0.5]],10]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/mct-norm",
+          "out": ["systems.fadec.limit.mct_norm"],
+          "function": {"table":{"axes":["systems.fadec.limit.mct"],"rows":[18.9,104],"values":[0,1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/climb-table",
+          "out": ["systems.fadec.limit.climb_table"],
+          "function": {"table":{"axes":["position.altitude_ft","fdm.propulsion.tat_c","fdm.velocities.mach"],"breakpoints":[0.4,0.6,0.8,0.85],"tables":[{"rows":[5000,8000,10000,14000],"columns":[-65,-35,-5,25,55],"values":[71.5,76.2,80.6,83.5,81.5,73.7,78.4,82.8,84.1,83.5,75.6,80.3,84.7,85.1,84.6,78.3,83.1,87.6,85.9,86.4]},{"rows":[5000,10000,14000,20000,25000],"columns":[-65,-35,-5,25,55],"values":[69.7,74.2,78.6,82.7,81,72.9,77.4,81.7,84.8,82.5,74.7,79.5,83.9,84.8,84.2,78.7,83.4,87.8,85.6,86.9,81,85.8,88.1,86.4,88.4]},{"rows":[20000,25000,35000,39000,45000],"columns":[-65,-35,-5,25,55],"values":[74.5,79.2,83.5,84.6,83.6,76,80.8,85.1,83.5,84.9,79.6,84.3,85.1,83.7,85.9,79.5,84.2,84.2,83.7,85.8,80.5,85.1,83.3,83.2,85.5]},{"rows":[25000,35000,39000,45000],"columns":[-65,-35,-5,25,55],"values":[75.2,79.9,84.2,83.5,84,78.1,83.6,85,82.2,83.8,77.9,83.5,84,82.1,83.7,79.2,83.8,83.7,81.7,83.6]}]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/climb",
+          "out": ["systems.fadec.limit.climb"],
+          "function": ["quotient",["floor",["sum",["product","systems.fadec.limit.climb_table",10],0.5]],10]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/climb-norm",
+          "out": ["systems.fadec.limit.climb_norm"],
+          "function": {"table":{"axes":["systems.fadec.limit.climb"],"rows":[18.9,104],"values":[0,1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/idle-table",
+          "out": ["systems.fadec.limit.idle_table"],
+          "function": ["ifthen",["eq","fdm.gear.unit.1.wow",0],{"table":{"axes":["fdm.velocities.mach","controls.flight.flaps_input"],"rows":[0.08,0.21,0.5,0.7,0.9],"columns":[0,1],"values":[18.9,18.9,24.9,28.5,31.1,35.9,33.5,38,34.8,39]}},0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/idle",
+          "out": ["systems.fadec.limit.idle"],
+          "function": ["quotient",["floor",["sum",["product","systems.fadec.limit.idle_table",10],0.5]],10]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/idle-norm",
+          "out": ["systems.fadec.limit.idle_norm"],
+          "function": {"table":{"axes":["systems.fadec.limit.idle"],"rows":[18.9,104],"values":[0,1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/mrev-table",
+          "out": ["systems.fadec.limit.mrev_table"],
+          "function": {"table":{"axes":["position.altitude_ft","fdm.propulsion.tat_c"],"rows":[0,10000],"columns":[-65,-35,-5,25,55],"values":[62.4,66.2,69.9,73.5,72.2,70.6,74.2,77.6,80.2,79.7]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/mrev",
+          "out": ["systems.fadec.limit.mrev"],
+          "function": ["quotient",["floor",["sum",["product","systems.fadec.limit.mrev_table",10],0.5]],10]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/limit/mrev-norm",
+          "out": ["systems.fadec.limit.mrev_norm"],
+          "function": {"table":{"axes":["systems.fadec.limit.mrev"],"rows":[18.9,104],"values":[0,1]}}
+        }
+      ]
+    },
+    {
+      "name": "Reversers",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fadec/reverse-1/position-cmd",
+          "out": ["systems.fadec.reverse_1.position_cmd_out","systems.fadec.reverse_1.position_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fadec.reverse_1.engage eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/reverse-1/position-rate",
+          "out": ["systems.fadec.reverse_1.position_rate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.green_psi ge 1500","systems.acconfig.autoconfig_running eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fadec/reverse-1/position-norm",
+          "out": ["engines.1.reverser_pos_norm","systems.fadec.reverse_1.position_norm"],
+          "in": ["systems.fadec.reverse_1.position_cmd"],
+          "rateUp": "systems.fadec.reverse_1.position_rate",
+          "rateDown": "systems.fadec.reverse_1.position_rate"
+        },
+        {
+          "op": "pure_gain",
+          "name": "propulsion/engine[0]/reverser-angle-rad",
+          "out": ["fdm.propulsion.engine.1.reverser_angle_rad"],
+          "in": ["systems.fadec.reverse_1.position_norm"],
+          "gain": 3.14
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/reverse-1/throttle-rev-cmd",
+          "out": ["systems.fadec.reverse_1.throttle_rev_cmd"],
+          "function": ["ifthen",["eq","systems.fadec.reverse_1.position_norm",1],{"table":{"axes":["controls.engines.1.throttle"],"rows":[0.05,1],"values":[0,1]}},0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/reverse-1/throttle-rev",
+          "out": ["systems.fadec.reverse_1.throttle_rev"],
+          "function": ["ifthen",["eq","systems.fadec.reverse_1.engage",1],["product","systems.fadec.reverse_1.throttle_rev_cmd","systems.fadec.limit.mrev_norm"],0],
+          "clip": {
+            "min": 0,
+            "max": "systems.fadec.limit.mrev_norm"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/reverse-1/throttle-lever",
+          "out": ["systems.fadec.reverse_1.throttle_lever"],
+          "function": ["product","systems.fadec.reverse_1.engage",{"table":{"axes":["controls.engines.1.throttle"],"rows":[0,1],"values":[0.25,1]}}]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/reverse-1/active",
+          "out": ["systems.fadec.reverse_1.active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fadec.reverse_1.position_cmd eq 1","systems.fadec.reverse_1.position_norm ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/reverse-2/position-cmd",
+          "out": ["systems.fadec.reverse_2.position_cmd_out","systems.fadec.reverse_2.position_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fadec.reverse_2.engage eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/reverse-2/position-rate",
+          "out": ["systems.fadec.reverse_2.position_rate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.yellow_psi ge 1500","systems.acconfig.autoconfig_running eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fadec/reverse-2/position-norm",
+          "out": ["engines.2.reverser_pos_norm","systems.fadec.reverse_2.position_norm"],
+          "in": ["systems.fadec.reverse_2.position_cmd"],
+          "rateUp": "systems.fadec.reverse_2.position_rate",
+          "rateDown": "systems.fadec.reverse_2.position_rate"
+        },
+        {
+          "op": "pure_gain",
+          "name": "propulsion/engine[1]/reverser-angle-rad",
+          "out": ["fdm.propulsion.engine.2.reverser_angle_rad"],
+          "in": ["systems.fadec.reverse_2.position_norm"],
+          "gain": 3.14
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/reverse-2/throttle-rev-cmd",
+          "out": ["systems.fadec.reverse_2.throttle_rev_cmd"],
+          "function": ["ifthen",["eq","systems.fadec.reverse_2.position_norm",1],{"table":{"axes":["controls.engines.2.throttle"],"rows":[0.05,1],"values":[0,1]}},0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/reverse-2/throttle-rev",
+          "out": ["systems.fadec.reverse_2.throttle_rev"],
+          "function": ["ifthen",["eq","systems.fadec.reverse_2.engage",1],["product","systems.fadec.reverse_2.throttle_rev_cmd","systems.fadec.limit.mrev_norm"],0],
+          "clip": {
+            "min": 0,
+            "max": "systems.fadec.limit.mrev_norm"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/reverse-2/throttle-lever",
+          "out": ["systems.fadec.reverse_2.throttle_lever"],
+          "function": ["product","systems.fadec.reverse_2.engage",{"table":{"axes":["controls.engines.2.throttle"],"rows":[0,1],"values":[0.25,1]}}]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/reverse-2/active",
+          "out": ["systems.fadec.reverse_2.active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fadec.reverse_2.position_cmd eq 1","systems.fadec.reverse_2.position_norm ne 0"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Engine Control",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-1/throttle-pos",
+          "out": ["systems.fadec.control_1.throttle_pos"],
+          "default": "controls.engines.1.throttle",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.fadec.reverse_1.active eq 1"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/control-1/throttle-lag",
+          "out": ["systems.fadec.control_1.throttle_lag"],
+          "in": ["systems.fadec.control_1.throttle_pos"],
+          "c1": 20
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-1/idle-climb-n1",
+          "out": ["systems.fadec.control_1.idle_climb_n1"],
+          "function": ["sum","systems.fadec.limit.min_n1",["product",["difference","systems.fadec.control_1.throttle_lag","systems.acconfig.options.fadec.idle_t"],["quotient",["difference","systems.fadec.limit.climb","systems.fadec.limit.min_n1"],["difference","systems.acconfig.options.fadec.climb_b","systems.acconfig.options.fadec.idle_t"]]]],
+          "clip": {
+            "min": "systems.fadec.limit.min_n1",
+            "max": "systems.fadec.limit.climb"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-1/climb-mct-n1",
+          "out": ["systems.fadec.control_1.climb_mct_n1"],
+          "function": ["sum","systems.fadec.limit.climb",["product",["difference","systems.fadec.control_1.throttle_lag","systems.acconfig.options.fadec.climb_t"],["quotient",["difference","systems.fadec.limit.mct","systems.fadec.limit.climb"],["difference","systems.acconfig.options.fadec.mct_b","systems.acconfig.options.fadec.climb_t"]]]],
+          "clip": {
+            "min": "systems.fadec.limit.climb",
+            "max": "systems.fadec.limit.mct"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-1/mct-toga-n1",
+          "out": ["systems.fadec.control_1.mct_toga_n1"],
+          "function": ["sum","systems.fadec.limit.mct",["product",["difference","systems.fadec.control_1.throttle_lag","systems.acconfig.options.fadec.mct_t"],["quotient",["difference","systems.fadec.limit.toga","systems.fadec.limit.mct"],["difference","systems.acconfig.options.fadec.toga_b","systems.acconfig.options.fadec.mct_t"]]]],
+          "clip": {
+            "min": "systems.fadec.limit.mct",
+            "max": "systems.fadec.limit.toga"
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-1/lever-n1",
+          "out": ["systems.fadec.control_1.lever_n1"],
+          "default": "systems.fadec.control_1.idle_climb_n1",
+          "tests": [
+            {
+              "value": "systems.fadec.control_1.mct_toga_n1",
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.mct_t"
+            },
+            {
+              "value": "systems.fadec.control_1.climb_mct_n1",
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.climb_t"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-1/lever-norm",
+          "out": ["systems.fadec.control_1.lever_norm"],
+          "function": {"table":{"axes":["systems.fadec.control_1.lever_n1"],"rows":[18.9,104],"values":[0,1]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-1/detent",
+          "out": ["systems.fbw.detent_1_feedback","systems.fadec.control_1.detent"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 6,
+              "condition": "systems.fadec.control_1.throttle_lag ge systems.acconfig.options.fadec.toga_b"
+            },
+            {
+              "value": 5,
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.mct_t"
+            },
+            {
+              "value": 4,
+              "condition": "systems.fadec.control_1.throttle_lag ge systems.acconfig.options.fadec.mct_b"
+            },
+            {
+              "value": 3,
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.climb_t"
+            },
+            {
+              "value": 2,
+              "condition": "systems.fadec.control_1.throttle_lag ge systems.acconfig.options.fadec.climb_b"
+            },
+            {
+              "value": 1,
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.idle_t"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-1/lever/idle-climb",
+          "out": ["systems.fadec.control_1.lever.idle_climb"],
+          "function": ["sum",2,["product",["difference","systems.fadec.control_1.throttle_lag","systems.acconfig.options.fadec.idle_t"],["quotient",["difference",23,2],["difference","systems.acconfig.options.fadec.climb_b","systems.acconfig.options.fadec.idle_t"]]]],
+          "clip": {
+            "min": 2,
+            "max": 23
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-1/lever/climb-mct",
+          "out": ["systems.fadec.control_1.lever.climb_mct"],
+          "function": ["sum",27,["product",["difference","systems.fadec.control_1.throttle_lag","systems.acconfig.options.fadec.climb_t"],["quotient",["difference",33,27],["difference","systems.acconfig.options.fadec.mct_b","systems.acconfig.options.fadec.climb_t"]]]],
+          "clip": {
+            "min": 27,
+            "max": 33
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-1/lever/mct-toga",
+          "out": ["systems.fadec.control_1.lever.mct_toga"],
+          "function": ["sum",37,["product",["difference","systems.fadec.control_1.throttle_lag","systems.acconfig.options.fadec.mct_t"],["quotient",["difference",43,37],["difference","systems.acconfig.options.fadec.toga_b","systems.acconfig.options.fadec.mct_t"]]]],
+          "clip": {
+            "min": 37,
+            "max": 43
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-1/lever/angle",
+          "out": ["systems.fadec.control_1.lever.angle"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 45,
+              "condition": "systems.fadec.control_1.throttle_lag ge systems.acconfig.options.fadec.toga_b"
+            },
+            {
+              "value": "systems.fadec.control_1.lever.mct_toga",
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.mct_t"
+            },
+            {
+              "value": 35,
+              "condition": "systems.fadec.control_1.throttle_lag ge systems.acconfig.options.fadec.mct_b"
+            },
+            {
+              "value": "systems.fadec.control_1.lever.climb_mct",
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.climb_t"
+            },
+            {
+              "value": 25,
+              "condition": "systems.fadec.control_1.throttle_lag ge systems.acconfig.options.fadec.climb_b"
+            },
+            {
+              "value": "systems.fadec.control_1.lever.idle_climb",
+              "condition": "systems.fadec.control_1.throttle_lag gt systems.acconfig.options.fadec.idle_t"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-2/throttle-pos",
+          "out": ["systems.fadec.control_2.throttle_pos"],
+          "default": "controls.engines.2.throttle",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.fadec.reverse_2.active eq 1"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/control-2/throttle-lag",
+          "out": ["systems.fadec.control_2.throttle_lag"],
+          "in": ["systems.fadec.control_2.throttle_pos"],
+          "c1": 20
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-2/idle-climb-n1",
+          "out": ["systems.fadec.control_2.idle_climb_n1"],
+          "function": ["sum","systems.fadec.limit.min_n1",["product",["difference","systems.fadec.control_2.throttle_lag","systems.acconfig.options.fadec.idle_t"],["quotient",["difference","systems.fadec.limit.climb","systems.fadec.limit.min_n1"],["difference","systems.acconfig.options.fadec.climb_b","systems.acconfig.options.fadec.idle_t"]]]],
+          "clip": {
+            "min": "systems.fadec.limit.min_n1",
+            "max": "systems.fadec.limit.climb"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-2/climb-mct-n1",
+          "out": ["systems.fadec.control_2.climb_mct_n1"],
+          "function": ["sum","systems.fadec.limit.climb",["product",["difference","systems.fadec.control_2.throttle_lag","systems.acconfig.options.fadec.climb_t"],["quotient",["difference","systems.fadec.limit.mct","systems.fadec.limit.climb"],["difference","systems.acconfig.options.fadec.mct_b","systems.acconfig.options.fadec.climb_t"]]]],
+          "clip": {
+            "min": "systems.fadec.limit.climb",
+            "max": "systems.fadec.limit.mct"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-2/mct-toga-n1",
+          "out": ["systems.fadec.control_2.mct_toga_n1"],
+          "function": ["sum","systems.fadec.limit.mct",["product",["difference","systems.fadec.control_2.throttle_lag","systems.acconfig.options.fadec.mct_t"],["quotient",["difference","systems.fadec.limit.toga","systems.fadec.limit.mct"],["difference","systems.acconfig.options.fadec.toga_b","systems.acconfig.options.fadec.mct_t"]]]],
+          "clip": {
+            "min": "systems.fadec.limit.mct",
+            "max": "systems.fadec.limit.toga"
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-2/lever-n1",
+          "out": ["systems.fadec.control_2.lever_n1"],
+          "default": "systems.fadec.control_2.idle_climb_n1",
+          "tests": [
+            {
+              "value": "systems.fadec.control_2.mct_toga_n1",
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.mct_t"
+            },
+            {
+              "value": "systems.fadec.control_2.climb_mct_n1",
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.climb_t"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-2/lever-norm",
+          "out": ["systems.fadec.control_2.lever_norm"],
+          "function": {"table":{"axes":["systems.fadec.control_2.lever_n1"],"rows":[18.9,104],"values":[0,1]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-2/detent",
+          "out": ["systems.fbw.detent_2_feedback","systems.fadec.control_2.detent"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 6,
+              "condition": "systems.fadec.control_2.throttle_lag ge systems.acconfig.options.fadec.toga_b"
+            },
+            {
+              "value": 5,
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.mct_t"
+            },
+            {
+              "value": 4,
+              "condition": "systems.fadec.control_2.throttle_lag ge systems.acconfig.options.fadec.mct_b"
+            },
+            {
+              "value": 3,
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.climb_t"
+            },
+            {
+              "value": 2,
+              "condition": "systems.fadec.control_2.throttle_lag ge systems.acconfig.options.fadec.climb_b"
+            },
+            {
+              "value": 1,
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.idle_t"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-2/lever/idle-climb",
+          "out": ["systems.fadec.control_2.lever.idle_climb"],
+          "function": ["sum",2,["product",["difference","systems.fadec.control_2.throttle_lag","systems.acconfig.options.fadec.idle_t"],["quotient",["difference",23,2],["difference","systems.acconfig.options.fadec.climb_b","systems.acconfig.options.fadec.idle_t"]]]],
+          "clip": {
+            "min": 2,
+            "max": 23
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-2/lever/climb-mct",
+          "out": ["systems.fadec.control_2.lever.climb_mct"],
+          "function": ["sum",27,["product",["difference","systems.fadec.control_2.throttle_lag","systems.acconfig.options.fadec.climb_t"],["quotient",["difference",33,27],["difference","systems.acconfig.options.fadec.mct_b","systems.acconfig.options.fadec.climb_t"]]]],
+          "clip": {
+            "min": 27,
+            "max": 33
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/control-2/lever/mct-toga",
+          "out": ["systems.fadec.control_2.lever.mct_toga"],
+          "function": ["sum",37,["product",["difference","systems.fadec.control_2.throttle_lag","systems.acconfig.options.fadec.mct_t"],["quotient",["difference",43,37],["difference","systems.acconfig.options.fadec.toga_b","systems.acconfig.options.fadec.mct_t"]]]],
+          "clip": {
+            "min": 37,
+            "max": 43
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-2/lever/angle",
+          "out": ["systems.fadec.control_2.lever.angle"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 45,
+              "condition": "systems.fadec.control_2.throttle_lag ge systems.acconfig.options.fadec.toga_b"
+            },
+            {
+              "value": "systems.fadec.control_2.lever.mct_toga",
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.mct_t"
+            },
+            {
+              "value": 35,
+              "condition": "systems.fadec.control_2.throttle_lag ge systems.acconfig.options.fadec.mct_b"
+            },
+            {
+              "value": "systems.fadec.control_2.lever.climb_mct",
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.climb_t"
+            },
+            {
+              "value": 25,
+              "condition": "systems.fadec.control_2.throttle_lag ge systems.acconfig.options.fadec.climb_b"
+            },
+            {
+              "value": "systems.fadec.control_2.lever.idle_climb",
+              "condition": "systems.fadec.control_2.throttle_lag gt systems.acconfig.options.fadec.idle_t"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/alpha-floor-engage",
+          "out": ["systems.fadec.alpha_floor_engage"],
+          "default": 9.5,
+          "tests": [
+            {
+              "value": 15,
+              "condition": {"or":["controls.flight.flaps_pos eq 1","controls.flight.flaps_pos eq 2","controls.flight.flaps_pos eq 3"]}
+            },
+            {
+              "value": 14,
+              "condition": "controls.flight.flaps_pos eq 4"
+            },
+            {
+              "value": 13,
+              "condition": "controls.flight.flaps_pos eq 5"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/alpha-floor-switch",
+          "out": ["systems.fadec.alpha_floor_switch"],
+          "default": "systems.fadec.alpha_floor_switch",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["fdm.position.wow eq 1","it_fbw.law ne 0","systems.fadec.inhibit_alpha_floor eq 1","fmgc.fcu_working eq 0","fdm.position.gear_agl_ft lt 100"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.fadec.eng_out eq 1","controls.flight.flaps_pos ne 0"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.fadec.alpha_floor_switch eq 1","it_autoflight.output.athr eq 0"]}
+            },
+            {
+              "value": 2,
+              "condition": {"or":["systems.fbw.protections.alpha_input gt systems.fadec.alpha_floor_engage",{"and":["systems.fbw.protections.alpha eq 1","systems.fbw.pitch.e_i_n lt -0.5"]},{"and":["systems.fbw.pitch.e_i_min ge -0.1","systems.fbw.pitch.e_i_n lt -0.5"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fadec.alpha_floor_switch eq 2","systems.fbw.protections.alpha_input lt systems.fbw.alpha_prot_deg"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/alpha-floor",
+          "out": ["systems.fadec.alpha_floor"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fadec.alpha_floor_switch eq 2"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/toga-lk",
+          "out": ["systems.fadec.toga_lk"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fadec.alpha_floor_switch eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/both-at-idle",
+          "out": ["systems.fadec.both_at_idle"],
+          "function": ["ifthen",["le",["difference",["max","engines.1.n1_actual","engines.2.n1_actual"],0.2],"systems.fadec.limit.idle"],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/max-detent",
+          "out": ["systems.fadec.max_detent"],
+          "function": ["max","systems.fadec.control_1.detent","systems.fadec.control_2.detent"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/limit/eng-off-wow-switch",
+          "out": ["systems.fadec.limit.eng_off_wow_switch"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["engines.1.state ne 3","engines.2.state ne 3"]}
+            },
+            {
+              "value": 0,
+              "condition": "fdm.position.wow eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/limit/active-mode-int",
+          "out": ["systems.fadec.limit.active_mode_int"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 4,
+              "condition": {"or":["systems.fadec.reverse_1.position_cmd_out eq 1","systems.fadec.reverse_2.position_cmd_out eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.fadec.alpha_floor_switch gt 0"
+            },
+            {
+              "value": 2,
+              "condition": {"and":["systems.fadec.max_detent le 2","systems.fadec.limit.eng_off_wow_switch eq 0"]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["systems.fadec.max_detent eq 4","systems.fadec.limit.flex_active eq 1","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["systems.fadec.max_detent le 4","systems.fadec.limit.flex_active eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fadec.max_detent le 4","systems.fadec.limit.flex_active ne 1","systems.fadec.limit.eng_off_wow_switch eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/limit/active-n1",
+          "out": ["systems.fadec.limit.active_n1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fadec.limit.mrev",
+              "condition": "systems.fadec.limit.active_mode_int eq 4"
+            },
+            {
+              "value": "systems.fadec.limit.toga",
+              "condition": "systems.fadec.limit.active_mode_int eq 0"
+            },
+            {
+              "value": "systems.fadec.limit.mct",
+              "condition": {"or":["systems.fadec.limit.active_mode_int eq 1","systems.fadec.limit.active_mode_int eq 3"]}
+            },
+            {
+              "value": "systems.fadec.limit.climb",
+              "condition": "systems.fadec.limit.active_mode_int eq 2"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/athr/max-clamp",
+          "out": ["systems.fadec.athr.max_clamp"],
+          "default": "systems.fadec.limit.climb_norm",
+          "tests": [
+            {
+              "value": "systems.fadec.limit.mct_norm",
+              "condition": "systems.fadec.eng_out eq 1"
+            }
+          ],
+          "clip": {
+            "min": "systems.fadec.limit.idle_norm",
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/athr/max",
+          "out": ["systems.fadec.athr.max"],
+          "function": ["max","systems.fadec.control_1.lever_norm","systems.fadec.control_2.lever_norm"],
+          "clip": {
+            "min": "systems.fadec.limit.idle_norm",
+            "max": "systems.fadec.athr.max_clamp"
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/athr/active",
+          "out": ["systems.fadec.athr.active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.fadec.alpha_floor_switch gt 0"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["it_autoflight.output.athr eq 1","systems.fadec.eng_out eq 1","systems.fadec.max_detent le 4","systems.fadec.max_detent ge 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["it_autoflight.output.athr eq 1","systems.fadec.max_detent eq 2"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["it_autoflight.output.athr eq 1","systems.fadec.max_detent eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fadec/athr/output",
+          "out": ["systems.fadec.athr.output"],
+          "in": ["systems.fadec.athr.cmd"],
+          "clip": {
+            "min": "systems.fadec.limit.idle_norm",
+            "max": "systems.fadec.athr.max"
+          },
+          "gain": 1
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/thr-locked-n1",
+          "out": ["systems.fadec.thr_locked_n1"],
+          "function": ["ifthen",["eq","systems.fadec.thr_locked",1],"systems.fadec.thr_locked_n1",["max","engines.1.n1_actual","engines.2.n1_actual"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/thr-locked-norm",
+          "out": ["systems.fadec.thr_locked_norm"],
+          "function": {"table":{"axes":["systems.fadec.thr_locked_n1"],"rows":[18.9,104],"values":[0,1]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-1/throttle-output",
+          "out": ["systems.fadec.control_1.throttle_output"],
+          "default": "systems.fadec.control_1.lever_norm",
+          "tests": [
+            {
+              "value": "systems.fadec.reverse_1.throttle_rev",
+              "condition": "systems.fadec.reverse_1.active eq 1"
+            },
+            {
+              "value": "systems.fadec.limit.toga_norm",
+              "condition": "systems.fadec.alpha_floor_switch gt 0"
+            },
+            {
+              "value": "systems.fadec.thr_locked_norm",
+              "condition": "systems.fadec.thr_locked eq 1"
+            },
+            {
+              "value": "systems.fadec.athr.output",
+              "condition": "systems.fadec.athr.active eq 1"
+            }
+          ],
+          "clip": {
+            "min": "systems.fadec.limit.idle_norm",
+            "max": 1
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/control-1/throttle-fdm",
+          "out": ["fdm.fcs.throttle_pos_norm.1","systems.fadec.control_1.throttle_fdm"],
+          "in": ["systems.fadec.control_1.throttle_output"],
+          "c1": 0.75
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fadec/control-2/throttle-output",
+          "out": ["systems.fadec.control_2.throttle_output"],
+          "default": "systems.fadec.control_2.lever_norm",
+          "tests": [
+            {
+              "value": "systems.fadec.reverse_2.throttle_rev",
+              "condition": "systems.fadec.reverse_2.active eq 1"
+            },
+            {
+              "value": "systems.fadec.limit.toga_norm",
+              "condition": "systems.fadec.alpha_floor_switch gt 0"
+            },
+            {
+              "value": "systems.fadec.thr_locked_norm",
+              "condition": "systems.fadec.thr_locked eq 1"
+            },
+            {
+              "value": "systems.fadec.athr.output",
+              "condition": "systems.fadec.athr.active eq 1"
+            }
+          ],
+          "clip": {
+            "min": "systems.fadec.limit.idle_norm",
+            "max": 1
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/control-2/throttle-fdm",
+          "out": ["fdm.fcs.throttle_pos_norm.2","systems.fadec.control_2.throttle_fdm"],
+          "in": ["systems.fadec.control_2.throttle_output"],
+          "c1": 0.75
+        }
+      ]
+    },
+    {
+      "name": "Engine Parameters",
+      "execrate": 2,
+      "blocks": [
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/n1-actual-1",
+          "out": ["engines.1.n1_actual","engines.4.n1","systems.fadec.n1_actual_1"],
+          "in": ["engines.1.n1"],
+          "c1": 2.25
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/n1-actual-2",
+          "out": ["engines.2.n1_actual","engines.5.n1","systems.fadec.n1_actual_2"],
+          "in": ["engines.2.n1"],
+          "c1": 2.25
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/egt-cmd-1",
+          "out": ["systems.fadec.egt_cmd_1"],
+          "function": ["sum","fdm.propulsion.tat_c",{"table":{"axes":["engines.1.n2","fdm.atmosphere.density_altitude","controls.engines.1.cutoff"],"breakpoints":[0,1],"tables":[{"rows":[10,45,50,59.4,105],"columns":[0,50000],"values":[0,0,390,345,385,340,330,290,650,550]},{"rows":[30,59.4,105],"columns":[0,50000],"values":[0,0,330,290,650,550]}]}}]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/egt-actual-1",
+          "out": ["engines.1.egt_actual","systems.fadec.egt_actual_1"],
+          "in": ["systems.fadec.egt_cmd_1"],
+          "c1": 0.35
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fadec/egt-cmd-2",
+          "out": ["systems.fadec.egt_cmd_2"],
+          "function": ["sum","fdm.propulsion.tat_c",{"table":{"axes":["engines.2.n2","fdm.atmosphere.density_altitude","controls.engines.2.cutoff"],"breakpoints":[0,1],"tables":[{"rows":[10,45,50,59.4,105],"columns":[0,50000],"values":[0,0,390,345,385,340,330,290,650,550]},{"rows":[30,59.4,105],"columns":[0,50000],"values":[0,0,330,290,650,550]}]}}]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/egt-actual-2",
+          "out": ["engines.2.egt_actual","systems.fadec.egt_actual_2"],
+          "in": ["systems.fadec.egt_cmd_2"],
+          "c1": 0.35
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/n2-actual-1",
+          "out": ["engines.1.n2_actual","engines.4.n2","systems.fadec.n2_actual_1"],
+          "in": ["engines.1.n2"],
+          "c1": 2.25
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/n2-actual-2",
+          "out": ["engines.2.n2_actual","engines.5.n2","systems.fadec.n2_actual_2"],
+          "in": ["engines.2.n2"],
+          "c1": 2.25
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/ff-actual-1",
+          "out": ["engines.1.ff_actual","systems.fadec.ff_actual_1"],
+          "in": ["engines.1.fuel_flow_pph"],
+          "c1": 3
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fadec/ff-actual-2",
+          "out": ["engines.2.ff_actual","systems.fadec.ff_actual_2"],
+          "in": ["engines.2.fuel_flow_pph"],
+          "c1": 3
+        }
+      ]
+    },
+    {
+      "name": "Upper ECAM Needles",
+      "execrate": 4,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/upper-ecam/n1[0]",
+          "out": ["instrumentation.upper_ecam.n1.1"],
+          "function": {"table":{"axes":["engines.1.n1_actual"],"rows":[20,50,100,110],"values":[-131,-64,48,65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/upper-ecam/n1[1]",
+          "out": ["instrumentation.upper_ecam.n1.2"],
+          "function": {"table":{"axes":["engines.2.n1_actual"],"rows":[20,50,100,110],"values":[-131,-64,48,65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/upper-ecam/n1-thr[0]",
+          "out": ["instrumentation.upper_ecam.n1_thr.1"],
+          "function": {"table":{"axes":["systems.fadec.control_1.lever_n1"],"rows":[20,50,100,110],"values":[-131,-64,48,65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/upper-ecam/n1-thr[1]",
+          "out": ["instrumentation.upper_ecam.n1_thr.2"],
+          "function": {"table":{"axes":["systems.fadec.control_2.lever_n1"],"rows":[20,50,100,110],"values":[-131,-64,48,65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/upper-ecam/n1-limit",
+          "out": ["instrumentation.upper_ecam.n1_limit"],
+          "function": {"table":{"axes":["systems.fadec.limit.toga"],"rows":[20,50,100,110],"values":[-131,-64,48,65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/upper-ecam/egt[0]",
+          "out": ["instrumentation.upper_ecam.egt.1"],
+          "function": {"table":{"axes":["engines.1.egt_actual"],"rows":[0,500,1000],"values":[-90,0,90]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/upper-ecam/egt[1]",
+          "out": ["instrumentation.upper_ecam.egt.2"],
+          "function": {"table":{"axes":["engines.2.egt_actual"],"rows":[0,500,1000],"values":[-90,0,90]}}
+        }
+      ]
+    }
+  ]
+}

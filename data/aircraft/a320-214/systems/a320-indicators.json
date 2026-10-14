@@ -1,0 +1,2977 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-indicators",
+  "source": "A320-family/Systems/a320-indicators.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "Signs",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ac-ess-feed-alt",
+          "out": ["controls.indicators.ac_ess_feed_alt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.electrical.switches.ac_ess_feed eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ac-ess-feed-fault",
+          "out": ["controls.indicators.ac_ess_feed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["systems.electrical.light.ac_ess_feed_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/adr1-off",
+          "out": ["controls.indicators.adr1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.adr_1_off eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/adr1-fault",
+          "out": ["controls.indicators.adr1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.adr_1_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/adr2-off",
+          "out": ["controls.indicators.adr2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.adr_2_off eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/adr2-fault",
+          "out": ["controls.indicators.adr2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.adr_2_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/adr3-off",
+          "out": ["controls.indicators.adr3_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.adr_3_off eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/adr3-fault",
+          "out": ["controls.indicators.adr3_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.adr_3_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/aft-cargo-iso-off",
+          "out": ["controls.indicators.aft_cargo_iso_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/aft-cargo-iso-fault",
+          "out": ["controls.indicators.aft_cargo_iso_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-bleed-on",
+          "out": ["controls.indicators.apu_bleed_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.pneumatics.switches.apu eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-bleed-fault",
+          "out": ["controls.indicators.apu_bleed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-gen-off",
+          "out": ["controls.indicators.apu_gen_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.electrical.switches.apu eq 0","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-gen-fault",
+          "out": ["controls.indicators.apu_gen_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1",{"and":["systems.electrical.light.apu_fault eq 1","controls.electrical.switches.apu eq 1"]}]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-master-fault",
+          "out": ["controls.indicators.apu_master_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.apu.fault eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-master-on",
+          "out": ["controls.indicators.apu_master_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.apu.master eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-start-avail",
+          "out": ["controls.indicators.apu_start_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.apu.available eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/apu-start-on",
+          "out": ["controls.indicators.apu_start_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.apu.start eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/autobrake-low-decel",
+          "out": ["controls.indicators.autobrake_low_decel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["controls.autobrake.mode eq 1","controls.autobrake.active eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/autobrake-low-on",
+          "out": ["controls.indicators.autobrake_low_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.autobrake.mode eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/autobrake-med-decel",
+          "out": ["controls.indicators.autobrake_med_decel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["controls.autobrake.mode eq 2","controls.autobrake.active eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/autobrake-med-on",
+          "out": ["controls.indicators.autobrake_med_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.autobrake.mode eq 2","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/autobrake-max-decel",
+          "out": ["controls.indicators.autobrake_max_decel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["controls.autobrake.mode eq 3","controls.autobrake.active eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/autobrake-max-on",
+          "out": ["controls.indicators.autobrake_max_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.autobrake.mode eq 3","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/autoland",
+          "out": ["controls.indicators.autoland"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["instrumentation.pfd.lights.autoland_on eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/atc-msg",
+          "out": ["controls.indicators.atc_msg"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["network.cpdlc.new_message_light eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/bat1-off",
+          "out": ["controls.indicators.bat1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_bat ge 25",{"or":["controls.electrical.switches.bat_1 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/bat1-fault",
+          "out": ["controls.indicators.bat1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1",{"and":["systems.electrical.light.bat_1_fault eq 1","controls.electrical.switches.bat_1 eq 1"]}]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/bat2-off",
+          "out": ["controls.indicators.bat2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_bat ge 25",{"or":["controls.electrical.switches.bat_2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/bat2-fault",
+          "out": ["controls.indicators.bat2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1",{"and":["systems.electrical.light.bat_2_fault eq 1","controls.electrical.switches.bat_2 eq 1"]}]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/brake-hot",
+          "out": ["controls.indicators.brake_hot"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["gear.gear.2.l1brake_temp_degc ge 300","gear.gear.2.l2brake_temp_degc ge 300","gear.gear.3.r3brake_temp_degc ge 300","gear.gear.3.r4brake_temp_degc ge 300","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/brake-fan-on",
+          "out": ["controls.indicators.brake_fan_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.gear.brake_fans eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/bustie-off",
+          "out": ["controls.indicators.bustie_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.electrical.switches.bus_tie ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/cabin-press-fault",
+          "out": ["controls.indicators.cabin_press_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.failures.pneumatics.pack_2_valve eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/cabin-press-man",
+          "out": ["controls.indicators.cabin_press_man"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.pressurization.auto ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/cargo-hot-air-off",
+          "out": ["controls.indicators.cargo_hot_air_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/cargo-hot-air-fault",
+          "out": ["controls.indicators.cargo_hot_air_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/commercial-off",
+          "out": ["controls.indicators.commercial_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/crew-oxy",
+          "out": ["controls.indicators.crew_oxy"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.oxygen.cockpit_oxygen_supply_pb ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ditch-on",
+          "out": ["controls.indicators.ditch_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.pressurization.ditchingpb eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/door-fault",
+          "out": ["controls.indicators.door_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["sim.model.door_positions.doorc.lock_status eq -9","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/door-open",
+          "out": ["controls.indicators.door_open"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["sim.model.door_positions.doorc.lock_status ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/door-video-off",
+          "out": ["controls.indicators.door_video_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-apu",
+          "out": ["controls.indicators.ecam_apu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.apu eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-bleed",
+          "out": ["controls.indicators.ecam_bleed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.bleed eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-clr",
+          "out": ["controls.indicators.ecam_clr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.clr eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-cond",
+          "out": ["controls.indicators.ecam_cond"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.cond eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-door",
+          "out": ["controls.indicators.ecam_door"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.door eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-elec",
+          "out": ["controls.indicators.ecam_elec"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.elec eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-eng",
+          "out": ["controls.indicators.ecam_eng"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.eng eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-fctl",
+          "out": ["controls.indicators.ecam_fctl"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.fctl eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-fuel",
+          "out": ["controls.indicators.ecam_fuel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.fuel eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-hyd",
+          "out": ["controls.indicators.ecam_hyd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.hyd eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-press",
+          "out": ["controls.indicators.ecam_press"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.press eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-sts",
+          "out": ["controls.indicators.ecam_sts"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.sts eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ecam-wheel",
+          "out": ["controls.indicators.ecam_wheel"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["ecam.lower.light.wheel eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-arpt",
+          "out": ["controls.indicators.efis_capt_arpt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.arpt eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-cstr",
+          "out": ["controls.indicators.efis_capt_cstr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.cstr eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-fd",
+          "out": ["controls.indicators.efis_capt_fd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.output.fd1 eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-ls",
+          "out": ["controls.indicators.efis_capt_ls"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["modes.pfd.ils1 eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-ndb",
+          "out": ["controls.indicators.efis_capt_ndb"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.ndb eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-vord",
+          "out": ["controls.indicators.efis_capt_vord"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.vord eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-wpt",
+          "out": ["controls.indicators.efis_capt_wpt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.wpt eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-range-zoom",
+          "out": ["controls.indicators.efis_capt_range_zoom"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-range-10",
+          "out": ["controls.indicators.efis_capt_range_10"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.range_nm eq 10","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-range-20",
+          "out": ["controls.indicators.efis_capt_range_20"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.range_nm eq 20","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-range-40",
+          "out": ["controls.indicators.efis_capt_range_40"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.range_nm eq 40","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-range-80",
+          "out": ["controls.indicators.efis_capt_range_80"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.range_nm eq 80","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-range-160",
+          "out": ["controls.indicators.efis_capt_range_160"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.range_nm eq 160","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-capt-range-320",
+          "out": ["controls.indicators.efis_capt_range_320"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.1.inputs.range_nm eq 320","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-arpt",
+          "out": ["controls.indicators.efis_fo_arpt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.arpt eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-cstr",
+          "out": ["controls.indicators.efis_fo_cstr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.cstr eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-fd",
+          "out": ["controls.indicators.efis_fo_fd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.output.fd2 eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-ls",
+          "out": ["controls.indicators.efis_fo_ls"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["modes.pfd.ils2 eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-ndb",
+          "out": ["controls.indicators.efis_fo_ndb"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.ndb eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-vord",
+          "out": ["controls.indicators.efis_fo_vord"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.vord eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-wpt",
+          "out": ["controls.indicators.efis_fo_wpt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.wpt eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-range-zoom",
+          "out": ["controls.indicators.efis_fo_range_zoom"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-range-10",
+          "out": ["controls.indicators.efis_fo_range_10"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.range_nm eq 10","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-range-20",
+          "out": ["controls.indicators.efis_fo_range_20"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.range_nm eq 20","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-range-40",
+          "out": ["controls.indicators.efis_fo_range_40"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.range_nm eq 40","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-range-80",
+          "out": ["controls.indicators.efis_fo_range_80"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.range_nm eq 80","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-range-160",
+          "out": ["controls.indicators.efis_fo_range_160"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.range_nm eq 160","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/efis-fo-range-320",
+          "out": ["controls.indicators.efis_fo_range_320"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["instrumentation.efis.2.inputs.range_nm eq 320","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/elac1-off",
+          "out": ["controls.indicators.elac1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.fctl.switches.elac1 ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/elac1-fault",
+          "out": ["controls.indicators.elac1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1",{"and":["systems.fctl.lights.elac1_fault eq 1","controls.fctl.switches.elac1 eq 1"]}]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/elac2-off",
+          "out": ["controls.indicators.elac2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.fctl.switches.elac2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/elac2-fault",
+          "out": ["controls.indicators.elac2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.fctl.lights.elac2_fault eq 1","controls.fctl.switches.elac2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/emer-call-call",
+          "out": ["controls.indicators.emer_call_call"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.emercallltc eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/emer-call-on",
+          "out": ["controls.indicators.emer_call_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.emercalllto eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/emer-exit-off",
+          "out": ["controls.indicators.emer_exit_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.emer_lights eq 0","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/emer-gen-fault",
+          "out": ["controls.indicators.emer_gen_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-1-anti-ice-fault",
+          "out": ["controls.indicators.engine_1_anti_ice_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.ice_protection.lengfault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-1-anti-ice-on",
+          "out": ["controls.indicators.engine_1_anti_ice_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.ice_protection.leng eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-2-anti-ice-fault",
+          "out": ["controls.indicators.engine_2_anti_ice_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.ice_protection.rengfault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-2-anti-ice-on",
+          "out": ["controls.indicators.engine_2_anti_ice_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.ice_protection.reng eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-1-bleed-off",
+          "out": ["controls.indicators.engine_1_bleed_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.pneumatics.switches.bleed_1 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-1-bleed-fault",
+          "out": ["controls.indicators.engine_1_bleed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.pneumatics.warnings.bleed1_fault eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-2-bleed-off",
+          "out": ["controls.indicators.engine_2_bleed_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.pneumatics.switches.bleed_2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-2-bleed-fault",
+          "out": ["controls.indicators.engine_2_bleed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.pneumatics.warnings.bleed2_fault eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-1-fault",
+          "out": ["controls.indicators.engine_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-2-fault",
+          "out": ["controls.indicators.engine_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-1-fire",
+          "out": ["controls.indicators.engine_1_fire"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine1.warning_active eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/engine-2-fire",
+          "out": ["controls.indicators.engine_2_fire"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine2.warning_active eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/evac-on",
+          "out": ["controls.indicators.evac_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/evac-evac",
+          "out": ["controls.indicators.evac_evac"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ext-pwr-avail",
+          "out": ["controls.indicators.ext_pwr_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.switches.annun_test eq 1",{"and":["controls.electrical.switches.ground_cart eq 1","controls.electrical.switches.ext_pwr ne 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ext-pwr-on",
+          "out": ["controls.indicators.ext_pwr_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.electrical.relay.ext_epc.contact_pos eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_ess ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fac1-off",
+          "out": ["controls.indicators.fac1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.fctl.switches.fac1 ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fac1-fault",
+          "out": ["controls.indicators.fac1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1",{"and":["controls.fctl.switches.fac1 eq 1","systems.fctl.lights.fac1_fault eq 1"]}]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fac2-off",
+          "out": ["controls.indicators.fac2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.fctl.switches.fac2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fac2-fault",
+          "out": ["controls.indicators.fac2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["controls.fctl.switches.fac2 eq 1","systems.fctl.lights.fac2_fault eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-alt",
+          "out": ["controls.indicators.fcu_alt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_ess_shed ge 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-alt-mgt",
+          "out": ["controls.indicators.fcu_alt_mgt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.internal.managed_mode_on eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-ap1",
+          "out": ["controls.indicators.fcu_ap1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.output.ap1 eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-ap2",
+          "out": ["controls.indicators.fcu_ap2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.output.ap2 eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-appr",
+          "out": ["controls.indicators.fcu_appr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.output.gs_arm eq 1","it_autoflight.output.vert eq 2","it_autoflight.output.vert eq 6","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-athr",
+          "out": ["controls.indicators.fcu_athr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.output.athr eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-exped",
+          "out": ["controls.indicators.fcu_exped"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-hdg-vs",
+          "out": ["controls.indicators.fcu_hdg_vs"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["fmgc.fcu_working ne 1","it_autoflight.custom.trk_fpa ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-lat",
+          "out": ["controls.indicators.fcu_lat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.output.lnav_arm eq 1","it_autoflight.output.lat eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-lat-dash",
+          "out": ["controls.indicators.fcu_lat_dash"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["it_autoflight.custom.show_hdg ne 1","it_autoflight.output.lat ne 0","controls.switches.annun_test ne 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-loc",
+          "out": ["controls.indicators.fcu_loc"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["it_autoflight.output.gs_arm ne 1","it_autoflight.output.vert ne 2","it_autoflight.output.vert ne 6",{"or":["it_autoflight.output.lat eq 2","it_autoflight.output.loc_arm eq 1"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-lvlch",
+          "out": ["controls.indicators.fcu_lvlch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_ess_shed ge 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-mach",
+          "out": ["controls.indicators.fcu_mach"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.input.kts_mach eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-spd",
+          "out": ["controls.indicators.fcu_spd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.input.kts_mach ne 1","fmgc.fcu_working ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-spd-dash",
+          "out": ["controls.indicators.fcu_spd_dash"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["it_autoflight.custom.show_spd ne 1","controls.switches.annun_test ne 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-spd-mgt",
+          "out": ["controls.indicators.fcu_spd_mgt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["it_autoflight.input.spd_managed eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/it-autoflight/input/kts-display",
+          "out": ["it_autoflight.input.kts_display"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "it_autoflight.input.kts_preview",
+              "condition": "it_autoflight.input.spd_managed eq 1"
+            },
+            {
+              "value": "it_autoflight.input.kts",
+              "condition": "it_autoflight.input.spd_managed ne 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/it-autoflight/input/mach-display",
+          "out": ["it_autoflight.input.mach_display"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "it_autoflight.input.mach_preview",
+              "condition": "it_autoflight.input.spd_managed eq 1"
+            },
+            {
+              "value": "it_autoflight.input.mach",
+              "condition": "it_autoflight.input.spd_managed ne 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-trk-fpa",
+          "out": ["controls.indicators.fcu_trk_fpa"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["fmgc.fcu_working ne 1","it_autoflight.custom.trk_fpa eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fcu-vs-dash",
+          "out": ["controls.indicators.fcu_vs_dash"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fmgc.fcu_working eq 1","it_autoflight.output.vert ne 1","it_autoflight.output.vert ne 5","controls.switches.annun_test ne 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-apu-agent-disch",
+          "out": ["controls.indicators.fire_apu_agent_disch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.apu.disch eq 1","controls.fire.apu_test_btn eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-apu-agent-squib",
+          "out": ["controls.indicators.fire_apu_agent_squib"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.apu.fire_btn eq 1","controls.fire.apu_test_btn eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-apu-button",
+          "out": ["controls.indicators.fire_apu_button"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.apu.warning_active eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_1 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-1-agent-1-disch",
+          "out": ["controls.indicators.fire_eng_1_agent_1_disch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine1.disch1 eq 1","controls.fire.test_btn_1 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-1-agent-1-squib",
+          "out": ["controls.indicators.fire_eng_1_agent_1_squib"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.engines.1.fire_btn eq 1","controls.fire.test_btn_1 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-1-agent-2-disch",
+          "out": ["controls.indicators.fire_eng_1_agent_2_disch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine1.disch2 eq 1","controls.fire.test_btn_1 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-1-agent-2-squib",
+          "out": ["controls.indicators.fire_eng_1_agent_2_squib"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.engines.1.fire_btn eq 1","controls.fire.test_btn_1 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-1-button",
+          "out": ["controls.indicators.fire_eng_1_button"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine1.warning_active eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_1 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-2-agent-1-disch",
+          "out": ["controls.indicators.fire_eng_2_agent_1_disch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine2.disch1 eq 1","controls.fire.test_btn_2 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-2-agent-1-squib",
+          "out": ["controls.indicators.fire_eng_2_agent_1_squib"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.engines.2.fire_btn eq 1","controls.fire.test_btn_2 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-2-agent-2-disch",
+          "out": ["controls.indicators.fire_eng_2_agent_2_disch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine2.disch2 eq 1","controls.fire.test_btn_2 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-2-agent-2-squib",
+          "out": ["controls.indicators.fire_eng_2_agent_2_squib"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.engines.2.fire_btn eq 1","controls.fire.test_btn_2 eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fire-eng-2-button",
+          "out": ["controls.indicators.fire_eng_2_button"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fire.engine2.warning_active eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_1 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-mode-fault",
+          "out": ["controls.indicators.fuel_mode_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.fuel.mode_fault eq 1","controls.fuel.switches.center_mode eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-mode-man",
+          "out": ["controls.indicators.fuel_mode_man"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.fuel.switches.center_mode ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-cl-off",
+          "out": ["controls.indicators.fuel_tank_cl_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.fuel.switches.pump_center_1 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-cl-fault",
+          "out": ["controls.indicators.fuel_tank_cl_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.failures.fuel.center_tank_pump_1 eq 1","controls.fuel.switches.pump_center_1 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-cr-off",
+          "out": ["controls.indicators.fuel_tank_cr_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.fuel.switches.pump_center_2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-cr-fault",
+          "out": ["controls.indicators.fuel_tank_cr_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.failures.fuel.center_tank_pump_2 eq 1","controls.fuel.switches.pump_center_2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-r1-off",
+          "out": ["controls.indicators.fuel_tank_r1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.fuel.switches.pump_right_1 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-r1-fault",
+          "out": ["controls.indicators.fuel_tank_r1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.failures.fuel.right_tank_pump_1 eq 1","controls.fuel.switches.pump_right_1 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-r2-off",
+          "out": ["controls.indicators.fuel_tank_r2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.fuel.switches.pump_right_2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-r2-fault",
+          "out": ["controls.indicators.fuel_tank_r2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.failures.fuel.right_tank_pump_2 eq 1","controls.fuel.switches.pump_right_2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-l1-off",
+          "out": ["controls.indicators.fuel_tank_l1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.fuel.switches.pump_left_1 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-l1-fault",
+          "out": ["controls.indicators.fuel_tank_l1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.failures.fuel.left_tank_pump_1 eq 1","controls.fuel.switches.pump_left_1 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-l2-off",
+          "out": ["controls.indicators.fuel_tank_l2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.fuel.switches.pump_left_2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-tank-l2-fault",
+          "out": ["controls.indicators.fuel_tank_l2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.failures.fuel.left_tank_pump_2 eq 1","controls.fuel.switches.pump_left_2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-x-feed-on",
+          "out": ["controls.indicators.fuel_x_feed_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.fuel.switches.crossfeed eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/fuel-x-feed-open",
+          "out": ["controls.indicators.fuel_x_feed_open"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["systems.fuel.valves.crossfeed_valve eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/galley-fault",
+          "out": ["controls.indicators.galley_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.electrical.light.galley_fault eq 1","controls.electrical.switches.galley eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/galley-off",
+          "out": ["controls.indicators.galley_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.electrical.switches.galley ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gear-left-down",
+          "out": ["controls.indicators.gear_left_down"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.gear.unit.2.status eq 2","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gear-left-unlocked",
+          "out": ["controls.indicators.gear_left_unlocked"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.gear.unit.2.status eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gear-nose-down",
+          "out": ["controls.indicators.gear_nose_down"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.gear.unit.1.status eq 2","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gear-nose-unlocked",
+          "out": ["controls.indicators.gear_nose_unlocked"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.gear.unit.1.status eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gear-right-down",
+          "out": ["controls.indicators.gear_right_down"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.gear.unit.3.status eq 2","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gear-right-unlocked",
+          "out": ["controls.indicators.gear_right_unlocked"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.gear.unit.3.status eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gear-warning-arrow",
+          "out": ["controls.indicators.gear_warning_arrow"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["ecam.warnings.landing_gear_warning_light eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gen1-off",
+          "out": ["controls.indicators.gen1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.electrical.switches.gen_1 ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gen1-fault",
+          "out": ["controls.indicators.gen1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.idg_1.gcu_1_powered eq 1",{"or":["systems.electrical.light.gen_1_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gen2-off",
+          "out": ["controls.indicators.gen2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.electrical.switches.gen_2 ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gen2-fault",
+          "out": ["controls.indicators.gen2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.idg_2.gcu_2_powered eq 1",{"or":["systems.electrical.light.gen_2_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gen1-line-off",
+          "out": ["controls.indicators.gen1_line_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.electrical.switches.gen_1_line_contactor eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gen1-line-smoke",
+          "out": ["controls.indicators.gen1_line_smoke"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gpws-flaps-off",
+          "out": ["controls.indicators.gpws_flaps_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["instrumentation.mk_viii.inputs.discretes.momentary_flap_all_override eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gpws-flaps-3",
+          "out": ["controls.indicators.gpws_flaps_3"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["instrumentation.mk_viii.inputs.discretes.momentary_flap_3_override eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gpws-gs-off",
+          "out": ["controls.indicators.gpws_gs_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["instrumentation.mk_viii.inputs.discretes.glideslope_inhibit eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gpws-sys-off",
+          "out": ["controls.indicators.gpws_sys_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["instrumentation.mk_viii.inputs.discretes.gpws_inhibit eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gpws-sys-fault",
+          "out": ["controls.indicators.gpws_sys_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["instrumentation.mk_viii.serviceable ne 1","instrumentation.mk_viii.inputs.discretes.gpws_inhibit ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gpws-terr-off",
+          "out": ["controls.indicators.gpws_terr_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["instrumentation.mk_viii.inputs.discretes.ta_tcf_inhibit eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/gpws-terr-fault",
+          "out": ["controls.indicators.gpws_terr_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["instrumentation.mk_viii.serviceable ne 1","instrumentation.mk_viii.inputs.discretes.ta_tcf_inhibit ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-blue-elec-pump-off",
+          "out": ["controls.indicators.hyd_blue_elec_pump_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.hydraulic.switches.blue_elec ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-blue-elec-pump-fault",
+          "out": ["controls.indicators.hyd_blue_elec_pump_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["systems.hydraulic.lights.blue_elec_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-green-eng-pump-fault",
+          "out": ["controls.indicators.hyd_green_eng_pump_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["systems.hydraulic.lights.green_edp_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-green-eng-pump-off",
+          "out": ["controls.indicators.hyd_green_eng_pump_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.hydraulic.switches.green_edp ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-ptu-fault",
+          "out": ["controls.indicators.hyd_ptu_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["systems.hydraulic.lights.ptu_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-ptu-off",
+          "out": ["controls.indicators.hyd_ptu_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.hydraulic.switches.ptu ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-yellow-elec-pump-fault",
+          "out": ["controls.indicators.hyd_yellow_elec_pump_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["systems.hydraulic.lights.yellow_elec_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-yellow-elec-pump-on",
+          "out": ["controls.indicators.hyd_yellow_elec_pump_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.hydraulic.switches.yellow_elec eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-yellow-eng-pump-fault",
+          "out": ["controls.indicators.hyd_yellow_eng_pump_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["systems.hydraulic.lights.yellow_edp_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hyd-yellow-eng-pump-off",
+          "out": ["controls.indicators.hyd_yellow_eng_pump_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.hydraulic.switches.yellow_edp ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ir1-off",
+          "out": ["controls.indicators.ir1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.ir_1_off eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ir1-fault",
+          "out": ["controls.indicators.ir1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.ir_1_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ir2-off",
+          "out": ["controls.indicators.ir2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.ir_2_off eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ir2-fault",
+          "out": ["controls.indicators.ir2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.ir_2_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ir3-off",
+          "out": ["controls.indicators.ir3_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.ir_3_off eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ir3-fault",
+          "out": ["controls.indicators.ir3_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.navigation.adirscp.lights.ir_3_fault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/irs-on-bat",
+          "out": ["controls.indicators.irs_on_bat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.navigation.adirscp.lights.on_bat eq 1","controls.switches.annun_test eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/master-caut",
+          "out": ["controls.indicators.master_caut"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["ecam.warnings.master_caution_light eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hot-air-off",
+          "out": ["controls.indicators.hot_air_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.pneumatics.switches.hot_air ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/hot-air-fault",
+          "out": ["controls.indicators.hot_air_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/idg1-fault",
+          "out": ["controls.indicators.idg1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.electrical.light.idg_1_fault eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/idg2-fault",
+          "out": ["controls.indicators.idg2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.electrical.light.idg_2_fault eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/master-warn",
+          "out": ["controls.indicators.master_warn"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["ecam.warnings.master_warning_flash eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-msg",
+          "out": ["controls.indicators.mcdu_capt_ann_msg"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-dash",
+          "out": ["controls.indicators.mcdu_capt_ann_dash"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-fail",
+          "out": ["controls.indicators.mcdu_capt_ann_fail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-fm",
+          "out": ["controls.indicators.mcdu_capt_ann_fm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-fm1",
+          "out": ["controls.indicators.mcdu_capt_ann_fm1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-fm2",
+          "out": ["controls.indicators.mcdu_capt_ann_fm2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-ind",
+          "out": ["controls.indicators.mcdu_capt_ann_ind"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-capt-ann-rdy",
+          "out": ["controls.indicators.mcdu_capt_ann_rdy"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-msg",
+          "out": ["controls.indicators.mcdu_fo_ann_msg"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-dash",
+          "out": ["controls.indicators.mcdu_fo_ann_dash"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-fail",
+          "out": ["controls.indicators.mcdu_fo_ann_fail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-fm",
+          "out": ["controls.indicators.mcdu_fo_ann_fm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-fm1",
+          "out": ["controls.indicators.mcdu_fo_ann_fm1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-fm2",
+          "out": ["controls.indicators.mcdu_fo_ann_fm2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-ind",
+          "out": ["controls.indicators.mcdu_fo_ann_ind"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/mcdu-fo-ann-rdy",
+          "out": ["controls.indicators.mcdu_fo_ann_rdy"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.annun_test eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/pa",
+          "out": ["controls.indicators.pa"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["systems.audio.acp.1.pa eq 1","systems.audio.acp.2.pa eq 1","systems.audio.acp.3.pa eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/pack1-off",
+          "out": ["controls.indicators.pack1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.pneumatics.switches.pack_1 ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/pack1-fault",
+          "out": ["controls.indicators.pack1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.air_conditioning.warnings.pack_1_fault_light eq 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/pack2-off",
+          "out": ["controls.indicators.pack2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.pneumatics.switches.pack_2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/pack2-fault",
+          "out": ["controls.indicators.pack2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["systems.air_conditioning.warnings.pack_2_fault_light eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/pax-oxy",
+          "out": ["controls.indicators.pax_oxy"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["systems.oxygen.passenger_oxygen.sys_on_light eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/ram-air-on",
+          "out": ["controls.indicators.ram_air_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.pneumatics.switches.ram_air eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/rcdr-ground-control",
+          "out": ["controls.indicators.rcdr_ground_control"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.cvr.gndctl eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sec1-off",
+          "out": ["controls.indicators.sec1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.fctl.switches.sec1 ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sec1-fault",
+          "out": ["controls.indicators.sec1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1",{"and":["systems.fctl.lights.sec1_fault eq 1","controls.fctl.switches.sec1 eq 1"]}]},{"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sec2-off",
+          "out": ["controls.indicators.sec2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.fctl.switches.sec2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sec2-fault",
+          "out": ["controls.indicators.sec2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.fctl.lights.sec2_fault eq 1","controls.fctl.switches.sec2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sec3-off",
+          "out": ["controls.indicators.sec3_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.fctl.switches.sec3 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sec3-fault",
+          "out": ["controls.indicators.sec3_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.fctl.lights.sec3_fault eq 1","controls.fctl.switches.sec3 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sidestick-prio-capt-arrow",
+          "out": ["controls.indicators.sidestick_prio_capt_arrow"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.fbw.sidestick.active.1 ne 1","controls.switches.annun_test eq 1"]},{"or":["systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_1 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sidestick-prio-capt-capt",
+          "out": ["controls.indicators.sidestick_prio_capt_capt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.switches.annun_test eq 1",{"and":["systems.fbw.sidestick.active.2 ne 1",{"or":["controls.flight.aileron.2 ge 0.1","controls.flight.aileron.2 le -0.1","controls.flight.elevator.2 ge 0.1","controls.flight.elevator.2 le -0.1"]}]},{"and":[{"and":["systems.fbw.sidestick.active.1 eq 1","systems.fbw.sidestick.active.2 eq 1"]},{"or":["controls.flight.aileron.1 ge 0.1","controls.flight.aileron.1 le -0.1","controls.flight.elevator.1 ge 0.1","controls.flight.elevator.1 le -0.1"]},{"or":["controls.flight.aileron.2 ge 0.1","controls.flight.aileron.2 le -0.1","controls.flight.elevator.2 ge 0.1","controls.flight.elevator.2 le -0.1"]}]}]},{"or":["systems.electrical.bus.ac_ess_shed ge 110","systems.electrical.bus.ac_1 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sidestick-prio-fo-arrow",
+          "out": ["controls.indicators.sidestick_prio_fo_arrow"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["systems.fbw.sidestick.active.2 ne 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/sidestick-prio-fo-fo",
+          "out": ["controls.indicators.sidestick_prio_fo_fo"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.switches.annun_test eq 1",{"and":["systems.fbw.sidestick.active.1 ne 1",{"or":["controls.flight.aileron.1 ge 0.1","controls.flight.aileron.1 le -0.1","controls.flight.elevator.1 ge 0.1","controls.flight.elevator.1 le -0.1"]}]},{"and":[{"and":["systems.fbw.sidestick.active.1 eq 1","systems.fbw.sidestick.active.2 eq 1"]},{"or":["controls.flight.aileron.1 ge 0.1","controls.flight.aileron.1 le -0.1","controls.flight.elevator.1 ge 0.1","controls.flight.elevator.1 le -0.1"]},{"or":["controls.flight.aileron.2 ge 0.1","controls.flight.aileron.2 le -0.1","controls.flight.elevator.2 ge 0.1","controls.flight.elevator.2 le -0.1"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/terr-on-nd-capt",
+          "out": ["controls.indicators.terr_on_nd_capt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess ge 25",{"or":["controls.switches.terr_on_nd_l eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/terr-on-nd-fo",
+          "out": ["controls.indicators.terr_on_nd_fo"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess ge 25",{"or":["controls.switches.terr_on_nd_r eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/toilet-occu",
+          "out": ["controls.indicators.toilet_occu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/window-heat-on",
+          "out": ["controls.indicators.window_heat_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110",{"or":["controls.ice_protection.windowprobeheat eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/wing-anti-ice-fault",
+          "out": ["controls.indicators.wing_anti_ice_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.ice_protection.wingfault eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/indicators/wing-anti-ice-on",
+          "out": ["controls.indicators.wing_anti_ice_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed ge 110",{"or":["controls.ice_protection.wing eq 1","controls.switches.annun_test eq 1"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

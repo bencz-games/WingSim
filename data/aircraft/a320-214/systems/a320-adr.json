@@ -1,0 +1,1037 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-adr",
+  "source": "A320-family/Systems/a320-adr.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "ADR Align Fault",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "lag_filter",
+          "name": "velocities/r-aero-deg_sec_filter",
+          "out": ["fdm.velocities.r_aero_deg_sec_filter"],
+          "in": ["fdm.velocities.r_aero_deg_sec"],
+          "c1": 1
+        },
+        {
+          "op": "lag_filter",
+          "name": "velocities/v-north-fps_filter",
+          "out": ["fdm.velocities.v_north_fps_filter"],
+          "in": ["fdm.velocities.v_north_fps"],
+          "c1": 1
+        },
+        {
+          "op": "lag_filter",
+          "name": "velocities/v-east-fps_filter",
+          "out": ["fdm.velocities.v_east_fps_filter"],
+          "in": ["fdm.velocities.v_east_fps"],
+          "c1": 1
+        },
+        {
+          "op": "switch",
+          "name": "/systems/navigation/align-fault",
+          "out": ["systems.navigation.align_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.velocities.r_aero_deg_sec_filter ge 2","fdm.velocities.v_north_fps_filter ge 0.5","fdm.velocities.v_east_fps_filter ge 0.5","fdm.velocities.v_north_fps_filter le -0.5","fdm.velocities.v_east_fps_filter le -0.5"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ADR Inputs",
+      "execrate": 2,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "aero/alpha-deg-corrected",
+          "out": ["fdm.aero.alpha_deg_corrected"],
+          "function": ["product","fdm.aero.alpha_deg",{"table":{"axes":["velocities.airspeed_kt"],"rows":[0,59.99,60],"values":[0,0,1]}}]
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/aoa-1",
+          "out": ["systems.navigation.probes.aoa_1"],
+          "in": ["fdm.aero.alpha_deg_fixed"],
+          "quantization": {
+            "bits": 12,
+            "min": -180,
+            "max": 180
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/navigation/adr/output/aoa-1-damped",
+          "out": ["systems.navigation.adr.output.aoa_1_damped"],
+          "in": ["systems.navigation.adr.output.aoa_1"],
+          "c1": 10
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/aoa-2",
+          "out": ["systems.navigation.probes.aoa_2"],
+          "in": ["fdm.aero.alpha_deg_fixed"],
+          "quantization": {
+            "bits": 12,
+            "min": -180,
+            "max": 180
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/navigation/adr/output/aoa-2-damped",
+          "out": ["systems.navigation.adr.output.aoa_2_damped"],
+          "in": ["systems.navigation.adr.output.aoa_2"],
+          "c1": 10
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/aoa-3",
+          "out": ["systems.navigation.probes.aoa_3"],
+          "in": ["fdm.aero.alpha_deg_fixed"],
+          "quantization": {
+            "bits": 12,
+            "min": -180,
+            "max": 180
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/navigation/adr/output/aoa-3-damped",
+          "out": ["systems.navigation.adr.output.aoa_3_damped"],
+          "in": ["systems.navigation.adr.output.aoa_3"],
+          "c1": 10
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/pitot-1",
+          "out": ["systems.navigation.probes.pitot_1"],
+          "in": ["systems.pitot.1.measured_total_pressure_inhg"],
+          "quantization": {
+            "bits": 18,
+            "min": 2.953,
+            "max": 41.34
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/pitot-2",
+          "out": ["systems.navigation.probes.pitot_2"],
+          "in": ["systems.pitot.2.measured_total_pressure_inhg"],
+          "quantization": {
+            "bits": 18,
+            "min": 2.953,
+            "max": 41.34
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/pitot-3",
+          "out": ["systems.navigation.probes.pitot_3"],
+          "in": ["systems.pitot.3.measured_total_pressure_inhg"],
+          "quantization": {
+            "bits": 18,
+            "min": 2.953,
+            "max": 41.34
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/static-1",
+          "out": ["systems.navigation.probes.static_1"],
+          "in": ["systems.static.1.pressure_inhg"],
+          "quantization": {
+            "bits": 18,
+            "min": 2.953,
+            "max": 32.48
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/static-2",
+          "out": ["systems.navigation.probes.static_2"],
+          "in": ["systems.static.2.pressure_inhg"],
+          "quantization": {
+            "bits": 18,
+            "min": 2.953,
+            "max": 32.48
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/static-3",
+          "out": ["systems.navigation.probes.static_3"],
+          "in": ["systems.static.3.pressure_inhg"],
+          "quantization": {
+            "bits": 18,
+            "min": 2.953,
+            "max": 32.48
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/probes/tat-1/compute-tat",
+          "out": ["systems.navigation.probes.tat_1.compute_tat"],
+          "function": ["product",0.995,"fdm.propulsion.tat_c"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/probes/tat-2/compute-tat",
+          "out": ["systems.navigation.probes.tat_2.compute_tat"],
+          "function": ["product",0.996,"fdm.propulsion.tat_c"]
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/tat-1/tat",
+          "out": ["systems.navigation.probes.tat_1.tat"],
+          "in": ["systems.navigation.probes.tat_1.compute_tat"],
+          "quantization": {
+            "bits": 11,
+            "min": -60,
+            "max": 99
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/probes/tat-2/tat",
+          "out": ["systems.navigation.probes.tat_2.tat"],
+          "in": ["systems.navigation.probes.tat_2.compute_tat"],
+          "quantization": {
+            "bits": 11,
+            "min": -60,
+            "max": 99
+          }
+        }
+      ]
+    },
+    {
+      "name": "ADR Computation",
+      "execrate": 2,
+      "blocks": [
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-1-capt",
+          "out": ["systems.navigation.adr.computation.baro_alt_1_capt"],
+          "in": ["instrumentation.altimeter.1.pressure_alt_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-2-capt",
+          "out": ["systems.navigation.adr.computation.baro_alt_2_capt"],
+          "in": ["instrumentation.altimeter.2.pressure_alt_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-3-capt",
+          "out": ["systems.navigation.adr.computation.baro_alt_3_capt"],
+          "in": ["instrumentation.altimeter.3.pressure_alt_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-1-fo",
+          "out": ["systems.navigation.adr.computation.baro_alt_1_fo"],
+          "in": ["instrumentation.altimeter.4.pressure_alt_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-2-fo",
+          "out": ["systems.navigation.adr.computation.baro_alt_2_fo"],
+          "in": ["instrumentation.altimeter.5.pressure_alt_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-3-fo",
+          "out": ["systems.navigation.adr.computation.baro_alt_3_fo"],
+          "in": ["instrumentation.altimeter.6.pressure_alt_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-corrected-1-capt",
+          "out": ["systems.navigation.adr.computation.baro_alt_corrected_1_capt"],
+          "in": ["instrumentation.altimeter.1.indicated_altitude_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-corrected-2-capt",
+          "out": ["systems.navigation.adr.computation.baro_alt_corrected_2_capt"],
+          "in": ["instrumentation.altimeter.2.indicated_altitude_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-corrected-3-capt",
+          "out": ["systems.navigation.adr.computation.baro_alt_corrected_3_capt"],
+          "in": ["instrumentation.altimeter.3.indicated_altitude_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-corrected-1-fo",
+          "out": ["systems.navigation.adr.computation.baro_alt_corrected_1_fo"],
+          "in": ["instrumentation.altimeter.4.indicated_altitude_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-corrected-2-fo",
+          "out": ["systems.navigation.adr.computation.baro_alt_corrected_2_fo"],
+          "in": ["instrumentation.altimeter.5.indicated_altitude_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/baro-alt-corrected-3-fo",
+          "out": ["systems.navigation.adr.computation.baro_alt_corrected_3_fo"],
+          "in": ["instrumentation.altimeter.6.indicated_altitude_ft"],
+          "quantization": {
+            "bits": 17,
+            "min": -2000,
+            "max": 50000
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/cas-1-product",
+          "out": ["systems.navigation.adr.computation.cas_1_product"],
+          "function": ["product",5,["difference",["pow",["sum",["quotient",["difference","systems.navigation.probes.pitot_1","systems.navigation.probes.static_1"],29.9212553],1],["quotient",2,7]],1]],
+          "clip": {
+            "min": 0,
+            "max": 10000000000000000
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/cas-1-compute",
+          "out": ["systems.navigation.adr.computation.cas_1_compute"],
+          "function": ["product",661.4746,["pow","systems.navigation.adr.computation.cas_1_product",0.5]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/cas-2-product",
+          "out": ["systems.navigation.adr.computation.cas_2_product"],
+          "function": ["product",5,["difference",["pow",["sum",["quotient",["difference","systems.navigation.probes.pitot_2","systems.navigation.probes.static_2"],29.9212553],1],["quotient",2,7]],1]],
+          "clip": {
+            "min": 0,
+            "max": 10000000000000000
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/cas-2-compute",
+          "out": ["systems.navigation.adr.computation.cas_2_compute"],
+          "function": ["product",661.4746,["pow","systems.navigation.adr.computation.cas_2_product",0.5]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/cas-3-product",
+          "out": ["systems.navigation.adr.computation.cas_3_product"],
+          "function": ["product",5,["difference",["pow",["sum",["quotient",["difference","systems.navigation.probes.pitot_3","systems.navigation.probes.static_3"],29.9212553],1],["quotient",2,7]],1]],
+          "clip": {
+            "min": 0,
+            "max": 10000000000000000
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/cas-3-compute",
+          "out": ["systems.navigation.adr.computation.cas_3_compute"],
+          "function": ["product",661.4746,["pow","systems.navigation.adr.computation.cas_3_product",0.5]]
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/cas-1",
+          "out": ["systems.navigation.adr.computation.cas_1"],
+          "in": ["systems.navigation.adr.computation.cas_1_compute"],
+          "quantization": {
+            "bits": 14,
+            "min": 0,
+            "max": 450
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/cas-2",
+          "out": ["systems.navigation.adr.computation.cas_2"],
+          "in": ["systems.navigation.adr.computation.cas_2_compute"],
+          "quantization": {
+            "bits": 14,
+            "min": 0,
+            "max": 450
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/cas-3",
+          "out": ["systems.navigation.adr.computation.cas_3"],
+          "in": ["systems.navigation.adr.computation.cas_3_compute"],
+          "quantization": {
+            "bits": 14,
+            "min": 0,
+            "max": 450
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/mach-1-product",
+          "out": ["systems.navigation.adr.computation.mach_1_product"],
+          "function": ["product",5,["difference",["pow",["sum",["quotient",["difference","systems.navigation.probes.pitot_1","systems.navigation.probes.static_1"],"systems.navigation.probes.static_1"],1],["quotient",2,7]],1]],
+          "clip": {
+            "min": 0,
+            "max": 999999999999
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/mach-1-compute",
+          "out": ["systems.navigation.adr.computation.mach_1_compute"],
+          "function": ["pow","systems.navigation.adr.computation.mach_1_product",0.5]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/mach-2-product",
+          "out": ["systems.navigation.adr.computation.mach_2_product"],
+          "function": ["product",5,["difference",["pow",["sum",["quotient",["difference","systems.navigation.probes.pitot_2","systems.navigation.probes.static_2"],"systems.navigation.probes.static_2"],1],["quotient",2,7]],1]],
+          "clip": {
+            "min": 0,
+            "max": 999999999999
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/mach-2-compute",
+          "out": ["systems.navigation.adr.computation.mach_2_compute"],
+          "function": ["pow","systems.navigation.adr.computation.mach_2_product",0.5]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/mach-3-product",
+          "out": ["systems.navigation.adr.computation.mach_3_product"],
+          "function": ["product",5,["difference",["pow",["sum",["quotient",["difference","systems.navigation.probes.pitot_3","systems.navigation.probes.static_3"],"systems.navigation.probes.static_3"],1],["quotient",2,7]],1]],
+          "clip": {
+            "min": 0,
+            "max": 999999999999
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/mach-3-compute",
+          "out": ["systems.navigation.adr.computation.mach_3_compute"],
+          "function": ["pow","systems.navigation.adr.computation.mach_3_product",0.5]
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/mach-1",
+          "out": ["systems.navigation.adr.computation.mach_1"],
+          "in": ["systems.navigation.adr.computation.mach_1_compute"],
+          "quantization": {
+            "bits": 16,
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/mach-2",
+          "out": ["systems.navigation.adr.computation.mach_2"],
+          "in": ["systems.navigation.adr.computation.mach_2_compute"],
+          "quantization": {
+            "bits": 16,
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/mach-3",
+          "out": ["systems.navigation.adr.computation.mach_3"],
+          "in": ["systems.navigation.adr.computation.mach_3_compute"],
+          "quantization": {
+            "bits": 16,
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/sat-1",
+          "out": ["systems.navigation.adr.computation.sat_1"],
+          "in": ["environment.temperature_degc"],
+          "quantization": {
+            "bits": 11,
+            "min": -99,
+            "max": 80
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/sat-2",
+          "out": ["systems.navigation.adr.computation.sat_2"],
+          "in": ["environment.temperature_degc"],
+          "quantization": {
+            "bits": 11,
+            "min": -99,
+            "max": 80
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/tas-1-compute",
+          "out": ["systems.navigation.adr.computation.tas_1_compute"],
+          "function": ["product",38.96695,"systems.navigation.adr.computation.mach_1",["pow",["sum","systems.navigation.adr.computation.sat_1",273.15],0.5]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/tas-2-compute",
+          "out": ["systems.navigation.adr.computation.tas_2_compute"],
+          "function": ["product",38.96695,"systems.navigation.adr.computation.mach_2",["pow",["sum","systems.navigation.adr.computation.sat_2",273.15],0.5]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/tas-3-compute",
+          "out": ["systems.navigation.adr.computation.tas_3_compute"],
+          "function": ["product",38.96695,"systems.navigation.adr.computation.mach_3",["pow",["sum","systems.navigation.adr.computation.sat_1",273.15],0.5]]
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/tas-1",
+          "out": ["systems.navigation.adr.computation.tas_1"],
+          "in": ["systems.navigation.adr.computation.tas_1_compute"],
+          "quantization": {
+            "bits": 15,
+            "min": 0,
+            "max": 599
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/tas-2",
+          "out": ["systems.navigation.adr.computation.tas_2"],
+          "in": ["systems.navigation.adr.computation.tas_2_compute"],
+          "quantization": {
+            "bits": 15,
+            "min": 0,
+            "max": 599
+          }
+        },
+        {
+          "op": "sensor",
+          "name": "/systems/navigation/adr/computation/tas-3",
+          "out": ["systems.navigation.adr.computation.tas_3"],
+          "in": ["systems.navigation.adr.computation.tas_3_compute"],
+          "quantization": {
+            "bits": 15,
+            "min": 0,
+            "max": 599
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/overspeed-vmo",
+          "out": ["systems.navigation.adr.computation.overspeed_vmo"],
+          "function": ["ifthen",["gt",["max","systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"],354],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/overspeed-mmo",
+          "out": ["systems.navigation.adr.computation.overspeed_mmo"],
+          "function": ["ifthen",["gt",["max","systems.navigation.adr.output.mach_1","systems.navigation.adr.output.mach_2","systems.navigation.adr.output.mach_3"],0.826],1,0]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/navigation/adr/computation/overspeed-vle",
+          "out": ["systems.navigation.adr.computation.overspeed_vle"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.computation.overspeed_vle_speed eq 1",{"or":["ecam.lower.door_left ne 0","ecam.lower.door_right ne 0","ecam.lower.door_nose_left ne 0","ecam.lower.door_nose_right ne 0","gear.gear.1.position_norm ne 0","gear.gear.2.position_norm ne 0","gear.gear.3.position_norm ne 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/overspeed-vle-speed",
+          "out": ["systems.navigation.adr.computation.overspeed_vle_speed"],
+          "function": ["ifthen",["gt",["max","systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"],284],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/overspeed-vfe",
+          "out": ["systems.navigation.adr.computation.overspeed_vfe"],
+          "function": ["ifthen",["gt",["max","systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"],"systems.navigation.adr.computation.overspeed_vfe_spd"],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/overspeed",
+          "out": ["systems.navigation.adr.computation.overspeed"],
+          "function": ["max","systems.navigation.adr.computation.overspeed_vmo","systems.navigation.adr.computation.overspeed_mmo","systems.navigation.adr.computation.overspeed_vle","systems.navigation.adr.computation.overspeed_vfe"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/underspeed-difference",
+          "out": ["systems.navigation.adr.computation.underspeed_difference"],
+          "function": ["sum",2,["product","controls.flight.speedbrake",17]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/computation/underspeed",
+          "out": ["systems.navigation.adr.computation.underspeed"],
+          "function": ["ifthen",["lt",["max","systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"],["difference","fmgc.internal.vls","systems.navigation.adr.computation.underspeed_difference"]],1,0]
+        }
+      ]
+    },
+    {
+      "name": "ADR Output",
+      "execrate": 2,
+      "blocks": [
+        {
+          "op": "pure_gain",
+          "name": "/instrumentation/altimeter[1]/setting-inhg",
+          "out": ["instrumentation.altimeter.2.setting_inhg"],
+          "in": ["instrumentation.altimeter.1.setting_inhg"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/instrumentation/altimeter[2]/setting-inhg",
+          "out": ["instrumentation.altimeter.3.setting_inhg"],
+          "in": ["instrumentation.altimeter.1.setting_inhg"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/instrumentation/altimeter[3]/setting-inhg",
+          "out": ["instrumentation.altimeter.4.setting_inhg"],
+          "in": ["instrumentation.altimeter.1.setting_inhg"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/instrumentation/altimeter[4]/setting-inhg",
+          "out": ["instrumentation.altimeter.5.setting_inhg"],
+          "in": ["instrumentation.altimeter.1.setting_inhg"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/instrumentation/altimeter[5]/setting-inhg",
+          "out": ["instrumentation.altimeter.6.setting_inhg"],
+          "in": ["instrumentation.altimeter.1.setting_inhg"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/aoa-1",
+          "out": ["systems.navigation.adr.output.aoa_1"],
+          "in": ["systems.navigation.probes.aoa_1"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/aoa-2",
+          "out": ["systems.navigation.adr.output.aoa_2"],
+          "in": ["systems.navigation.probes.aoa_2"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/aoa-3",
+          "out": ["systems.navigation.adr.output.aoa_3"],
+          "in": ["systems.navigation.probes.aoa_3"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-1-capt",
+          "out": ["systems.navigation.adr.output.baro_alt_1_capt"],
+          "in": ["systems.navigation.adr.computation.baro_alt_1_capt"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-2-capt",
+          "out": ["systems.navigation.adr.output.baro_alt_2_capt"],
+          "in": ["systems.navigation.adr.computation.baro_alt_2_capt"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-3-capt",
+          "out": ["systems.navigation.adr.output.baro_alt_3_capt"],
+          "in": ["systems.navigation.adr.computation.baro_alt_3_capt"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-1-fo",
+          "out": ["systems.navigation.adr.output.baro_alt_1_fo"],
+          "in": ["systems.navigation.adr.computation.baro_alt_1_fo"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-2-fo",
+          "out": ["systems.navigation.adr.output.baro_alt_2_fo"],
+          "in": ["systems.navigation.adr.computation.baro_alt_2_fo"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-3-fo",
+          "out": ["systems.navigation.adr.output.baro_alt_3_fo"],
+          "in": ["systems.navigation.adr.computation.baro_alt_3_fo"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-corrected-1-capt",
+          "out": ["systems.navigation.adr.output.baro_alt_corrected_1_capt"],
+          "in": ["systems.navigation.adr.computation.baro_alt_corrected_1_capt"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-corrected-2-capt",
+          "out": ["systems.navigation.adr.output.baro_alt_corrected_2_capt"],
+          "in": ["systems.navigation.adr.computation.baro_alt_corrected_2_capt"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-corrected-3-capt",
+          "out": ["systems.navigation.adr.output.baro_alt_corrected_3_capt"],
+          "in": ["systems.navigation.adr.computation.baro_alt_corrected_3_capt"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-corrected-1-fo",
+          "out": ["systems.navigation.adr.output.baro_alt_corrected_1_fo"],
+          "in": ["systems.navigation.adr.computation.baro_alt_corrected_1_fo"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-corrected-2-fo",
+          "out": ["systems.navigation.adr.output.baro_alt_corrected_2_fo"],
+          "in": ["systems.navigation.adr.computation.baro_alt_corrected_2_fo"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/baro-alt-corrected-3-fo",
+          "out": ["systems.navigation.adr.output.baro_alt_corrected_3_fo"],
+          "in": ["systems.navigation.adr.computation.baro_alt_corrected_3_fo"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/cas-1",
+          "out": ["systems.navigation.adr.output.cas_1"],
+          "in": ["systems.navigation.adr.computation.cas_1"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/cas-2",
+          "out": ["systems.navigation.adr.output.cas_2"],
+          "in": ["systems.navigation.adr.computation.cas_2"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/cas-3",
+          "out": ["systems.navigation.adr.output.cas_3"],
+          "in": ["systems.navigation.adr.computation.cas_3"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/mach-1",
+          "out": ["systems.navigation.adr.output.mach_1"],
+          "in": ["systems.navigation.adr.computation.mach_1"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/mach-2",
+          "out": ["systems.navigation.adr.output.mach_2"],
+          "in": ["systems.navigation.adr.computation.mach_2"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/mach-3",
+          "out": ["systems.navigation.adr.output.mach_3"],
+          "in": ["systems.navigation.adr.computation.mach_3"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/sat-1",
+          "out": ["systems.navigation.adr.output.sat_1"],
+          "in": ["systems.navigation.adr.computation.sat_1"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/sat-2",
+          "out": ["systems.navigation.adr.output.sat_2"],
+          "in": ["systems.navigation.adr.computation.sat_2"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/sat-3",
+          "out": ["systems.navigation.adr.output.sat_3"],
+          "in": ["systems.navigation.adr.computation.sat_1"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/tas-1",
+          "out": ["systems.navigation.adr.output.tas_1"],
+          "in": ["systems.navigation.adr.computation.tas_1"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/tas-2",
+          "out": ["systems.navigation.adr.output.tas_2"],
+          "in": ["systems.navigation.adr.computation.tas_2"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/tas-3",
+          "out": ["systems.navigation.adr.output.tas_3"],
+          "in": ["systems.navigation.adr.computation.tas_3"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/tat-1",
+          "out": ["systems.navigation.adr.output.tat_1"],
+          "in": ["systems.navigation.probes.tat_1.tat"],
+          "gain": "systems.navigation.adr.operating_1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/tat-2",
+          "out": ["systems.navigation.adr.output.tat_2"],
+          "in": ["systems.navigation.probes.tat_2.tat"],
+          "gain": "systems.navigation.adr.operating_2"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/tat-3",
+          "out": ["systems.navigation.adr.output.tat_3"],
+          "in": ["systems.navigation.probes.tat_1.tat"],
+          "gain": "systems.navigation.adr.operating_3"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/navigation/adr/any-adr-on",
+          "out": ["systems.navigation.adr.any_adr_on"],
+          "function": ["max","systems.navigation.adr.operating_1","systems.navigation.adr.operating_2","systems.navigation.adr.operating_3"]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/overspeed",
+          "out": ["systems.navigation.adr.output.overspeed"],
+          "in": ["systems.navigation.adr.computation.overspeed"],
+          "gain": "systems.navigation.adr.any_adr_on"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/navigation/adr/output/underspeed",
+          "out": ["systems.navigation.adr.output.underspeed"],
+          "in": ["systems.navigation.adr.computation.underspeed"],
+          "gain": "systems.navigation.adr.any_adr_on"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/instrumentation/radar-altimeter[0]/radar-altitude-ft-corrected",
+          "out": ["instrumentation.radar_altimeter.1.radar_altitude_ft_corrected"],
+          "in": ["instrumentation.radar_altimeter.1.radar_altitude_ft"],
+          "clip": {
+            "min": 0,
+            "max": 5000
+          },
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/instrumentation/radar-altimeter[1]/radar-altitude-ft-corrected",
+          "out": ["instrumentation.radar_altimeter.2.radar_altitude_ft_corrected"],
+          "in": ["instrumentation.radar_altimeter.2.radar_altitude_ft"],
+          "clip": {
+            "min": 0,
+            "max": 5000
+          },
+          "gain": 1
+        },
+        {
+          "op": "fcs_function",
+          "name": "/instrumentation/radar-altimeter-difference-ft",
+          "out": ["instrumentation.radar_altimeter_difference_ft"],
+          "function": ["abs",["difference","instrumentation.radar_altimeter.1.radar_altitude_ft_corrected","instrumentation.radar_altimeter.2.radar_altitude_ft_corrected"]]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/transponder/altimeter-input/mode-c-alt-ft",
+          "out": ["instrumentation.transponder.altimeter_input.mode_c_alt_ft"],
+          "tests": [
+            {
+              "value": "instrumentation.altimeter.1.mode_c_alt_ft",
+              "condition": "instrumentation.transponder.altimeter_input_src eq 1"
+            },
+            {
+              "value": "instrumentation.altimeter.2.mode_c_alt_ft",
+              "condition": "instrumentation.transponder.altimeter_input_src eq 2"
+            },
+            {
+              "value": "instrumentation.altimeter.3.mode_c_alt_ft",
+              "condition": "instrumentation.transponder.altimeter_input_src eq 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/transponder/altimeter-input/mode-s-alt-ft",
+          "out": ["instrumentation.transponder.altimeter_input.mode_s_alt_ft"],
+          "tests": [
+            {
+              "value": "instrumentation.altimeter.1.mode_s_alt_ft",
+              "condition": "instrumentation.transponder.altimeter_input_src eq 1"
+            },
+            {
+              "value": "instrumentation.altimeter.2.mode_s_alt_ft",
+              "condition": "instrumentation.transponder.altimeter_input_src eq 2"
+            },
+            {
+              "value": "instrumentation.altimeter.3.mode_s_alt_ft",
+              "condition": "instrumentation.transponder.altimeter_input_src eq 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/transponder/airspeed-input",
+          "out": ["instrumentation.transponder.airspeed_input"],
+          "tests": [
+            {
+              "value": "systems.navigation.adr.output.cas_1",
+              "condition": "instrumentation.transponder.airspeed_input_src eq 1"
+            },
+            {
+              "value": "systems.navigation.adr.output.cas_2",
+              "condition": "instrumentation.transponder.airspeed_input_src eq 2"
+            },
+            {
+              "value": "systems.navigation.adr.output.cas_3",
+              "condition": "instrumentation.transponder.airspeed_input_src eq 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/it-autoflight/internal/current-mach-input",
+          "out": ["it_autoflight.internal.current_mach_input"],
+          "tests": [
+            {
+              "value": "systems.navigation.adr.output.mach_1",
+              "condition": {"and":["fmgc.active_fmgc_channel eq 1","systems.fmgc.cas_compare.cas_reject_1 eq 0"]}
+            },
+            {
+              "value": "systems.navigation.adr.output.mach_2",
+              "condition": {"and":["fmgc.active_fmgc_channel eq 2","systems.fmgc.cas_compare.cas_reject_2 eq 0"]}
+            },
+            {
+              "value": "systems.navigation.adr.output.mach_3",
+              "condition": {"or":["systems.fmgc.cas_compare.cas_reject_1 eq 1","systems.fmgc.cas_compare.cas_reject_2 eq 1","systems.fmgc.cas_compare.cas_reject_3 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/it-autoflight/internal/current-speed-input",
+          "out": ["it_autoflight.internal.current_speed_input"],
+          "tests": [
+            {
+              "value": "systems.navigation.adr.output.cas_1",
+              "condition": {"and":["fmgc.active_fmgc_channel eq 1","systems.fmgc.cas_compare.cas_reject_1 eq 0"]}
+            },
+            {
+              "value": "systems.navigation.adr.output.cas_2",
+              "condition": {"and":["fmgc.active_fmgc_channel eq 2","systems.fmgc.cas_compare.cas_reject_2 eq 0"]}
+            },
+            {
+              "value": "systems.navigation.adr.output.cas_3",
+              "condition": {"or":["systems.fmgc.cas_compare.cas_reject_1 eq 1","systems.fmgc.cas_compare.cas_reject_2 eq 1","systems.fmgc.cas_compare.cas_reject_3 eq 0"]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

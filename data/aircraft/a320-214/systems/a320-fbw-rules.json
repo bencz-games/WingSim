@@ -1,0 +1,36 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-fbw-rules",
+  "source": "A320-family/Systems/a320-fbw-rules.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "a320-fbw-rules",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_pi_simple",
+          "name": "System Command: Load Factor",
+          "out": ["systems.fbw.pitch.load_factor_pi"],
+          "inputs": ["systems.fbw.pitch.load_factor_error"
+          ],
+          "reference": [0
+          ],
+          "min": [{"condition":{"lt":["systems.fbw.pitch.e_i_sum",0]},"var":"systems.fbw.pitch.e_i_sum"},0
+          ],
+          "max": [{"condition":{"gt":["systems.fbw.pitch.e_i_sum",0]},"var":"systems.fbw.pitch.e_i_sum"},0
+          ],
+          "params": {
+            "Kp": [{"expression":{"interp":{"input":"fdm.velocities.vc_kts","x":[140,350],"y":[-1,-0.5]}}}
+            ],
+            "Ki": [{"condition":{"and":[{"eq":["fdm.position.wow",0]},{"or":[{"eq":[["integer","it_fbw.law"],["integer",0]]},{"eq":[["integer","it_fbw.law"],["integer",1]]}]}]},"expression":{"interp":{"input":"fdm.velocities.vc_kts","x":[140,350],"y":[-1.2,-0.7]}}},0
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

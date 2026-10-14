@@ -1,0 +1,215 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-audio",
+  "source": "A320-family/Systems/a320-audio.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.draims.rmp.1.audionavselected",
+      "initial": 0,
+      "source": "/systems/draims/rmp[0]/audioNavSelected"
+    },
+    {
+      "name": "systems.draims.rmp.2.audionavselected",
+      "initial": 0,
+      "source": "/systems/draims/rmp[1]/audioNavSelected"
+    },
+    {
+      "name": "systems.draims.rmp.3.audionavselected",
+      "initial": 0,
+      "source": "/systems/draims/rmp[2]/audioNavSelected"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Audio Channels",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/instrumentation/comm[0]/volume",
+          "out": ["instrumentation.comm.1.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.vhf1_volume",
+              "condition": {"and":["options.system.fo_view eq 0","controls.audio.acp.1.vhf1_receive eq 1"]}
+            },
+            {
+              "value": "controls.audio.acp.2.vhf1_volume",
+              "condition": {"and":["options.system.fo_view eq 1","controls.audio.acp.2.vhf1_receive eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/comm[1]/volume",
+          "out": ["instrumentation.comm.2.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.vhf2_volume",
+              "condition": {"and":["options.system.fo_view eq 0","controls.audio.acp.1.vhf2_receive eq 1"]}
+            },
+            {
+              "value": "controls.audio.acp.2.vhf2_volume",
+              "condition": {"and":["options.system.fo_view eq 1","controls.audio.acp.2.vhf2_receive eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/comm[2]/volume",
+          "out": ["instrumentation.comm.3.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.vhf3_volume",
+              "condition": {"and":["options.system.fo_view eq 0","controls.audio.acp.1.vhf3_receive eq 1"]}
+            },
+            {
+              "value": "controls.audio.acp.2.vhf3_volume",
+              "condition": {"and":["options.system.fo_view eq 1","controls.audio.acp.2.vhf3_receive eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ACP",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[0]/volume-norm",
+          "out": ["instrumentation.adf.1.volume_norm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.adf1_volume",
+              "condition": {"and":["controls.audio.acp.1.adf1_receive eq 1",{"or":["controls.audio.acp.2.adf1_receive eq 0","controls.audio.acp.1.adf1_volume ge controls.audio.acp.2.adf1_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.adf1_volume",
+              "condition": {"and":["controls.audio.acp.2.adf1_receive eq 1",{"or":["controls.audio.acp.1.adf1_receive eq 0","controls.audio.acp.1.adf1_volume lt controls.audio.acp.2.adf1_volume"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/adf[1]/volume-norm",
+          "out": ["instrumentation.adf.2.volume_norm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.adf2_volume",
+              "condition": {"and":["controls.audio.acp.1.adf2_receive eq 1",{"or":["controls.audio.acp.2.adf2_receive eq 0","controls.audio.acp.1.adf2_volume ge controls.audio.acp.2.adf2_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.adf2_volume",
+              "condition": {"and":["controls.audio.acp.2.adf2_receive eq 1",{"or":["controls.audio.acp.1.adf2_receive eq 0","controls.audio.acp.1.adf2_volume lt controls.audio.acp.2.adf2_volume"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/marker-beacon/volume",
+          "out": ["instrumentation.marker_beacon.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.mkr_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.1.mkr_receive eq 1",{"or":["controls.audio.acp.2.mkr_receive eq 0","controls.audio.acp.1.mkr_volume ge controls.audio.acp.2.mkr_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.mkr_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.2.mkr_receive eq 1",{"or":["controls.audio.acp.1.mkr_receive eq 0","controls.audio.acp.1.mkr_volume lt controls.audio.acp.2.mkr_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.1.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.1.audionavselected eq 1","controls.audio.acp.1.nav_receive eq 1",{"or":["controls.audio.acp.2.nav_receive eq 0","controls.audio.acp.1.nav_volume ge controls.audio.acp.2.nav_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.2.audionavselected eq 1","controls.audio.acp.2.nav_receive eq 1",{"or":["controls.audio.acp.1.nav_receive eq 0","controls.audio.acp.1.nav_volume lt controls.audio.acp.2.nav_volume"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[0]/volume",
+          "out": ["instrumentation.nav.1.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.ils_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.1.ils_receive eq 1",{"or":["controls.audio.acp.2.ils_receive eq 0","controls.audio.acp.1.ils_volume ge controls.audio.acp.2.ils_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.ils_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.2.ils_receive eq 1",{"or":["controls.audio.acp.1.ils_receive eq 0","controls.audio.acp.1.ils_volume lt controls.audio.acp.2.ils_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.1.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.1.audionavselected eq 0","controls.audio.acp.1.nav_receive eq 1",{"or":["controls.audio.acp.2.nav_receive eq 0","controls.audio.acp.1.nav_volume ge controls.audio.acp.2.nav_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.2.audionavselected eq 0","controls.audio.acp.2.nav_receive eq 1",{"or":["controls.audio.acp.1.nav_receive eq 0","controls.audio.acp.1.nav_volume lt controls.audio.acp.2.nav_volume"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[2]/volume",
+          "out": ["instrumentation.nav.3.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.vor1_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.1.vor1_receive eq 1",{"or":["controls.audio.acp.2.vor1_receive eq 0","controls.audio.acp.1.vor1_volume ge controls.audio.acp.2.vor1_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.vor1_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.2.vor1_receive eq 1",{"or":["controls.audio.acp.1.vor1_receive eq 0","controls.audio.acp.1.vor1_volume lt controls.audio.acp.2.vor1_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.1.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.1.audionavselected eq 2","controls.audio.acp.1.nav_receive eq 1",{"or":["controls.audio.acp.2.nav_receive eq 0","controls.audio.acp.1.nav_volume ge controls.audio.acp.2.nav_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.2.audionavselected eq 2","controls.audio.acp.2.nav_receive eq 1",{"or":["controls.audio.acp.1.nav_receive eq 0","controls.audio.acp.1.nav_volume lt controls.audio.acp.2.nav_volume"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/nav[3]/volume",
+          "out": ["instrumentation.nav.4.volume"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.audio.acp.1.vor2_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.1.vor2_receive eq 1",{"or":["controls.audio.acp.2.vor2_receive eq 0","controls.audio.acp.1.vor2_volume ge controls.audio.acp.2.vor2_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.vor2_volume",
+              "condition": {"and":["controls.draims.enabled ne 1","controls.audio.acp.2.vor2_receive eq 1",{"or":["controls.audio.acp.1.vor2_receive eq 0","controls.audio.acp.1.vor2_volume lt controls.audio.acp.2.vor2_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.1.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.1.audionavselected eq 3","controls.audio.acp.1.nav_receive eq 1",{"or":["controls.audio.acp.2.nav_receive eq 0","controls.audio.acp.1.nav_volume ge controls.audio.acp.2.nav_volume"]}]}
+            },
+            {
+              "value": "controls.audio.acp.2.nav_volume",
+              "condition": {"and":["controls.draims.enabled eq 1","systems.draims.rmp.2.audionavselected eq 3","controls.audio.acp.2.nav_receive eq 1",{"or":["controls.audio.acp.1.nav_receive eq 0","controls.audio.acp.1.nav_volume lt controls.audio.acp.2.nav_volume"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

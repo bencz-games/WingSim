@@ -1,0 +1,692 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "fmgc-drivers",
+  "source": "A320-family/Systems/fmgc-drivers.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [
+    {
+      "name": "it_autoflight.input.kts",
+      "initial": 100,
+      "source": "-set.xml /it-autoflight/input/kts"
+    },
+    {
+      "name": "it_autoflight.settings.accel_ft",
+      "initial": 1500,
+      "source": "-set.xml /it-autoflight/settings/accel-ft"
+    }
+  ],
+  "channels": [
+    {
+      "name": "fmgc-drivers",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_logic",
+          "name": "logic[0]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"or":[{"eq":[["nq","it_autoflight.output.ap1",0],["nq",1,0]]},{"eq":[["nq","it_autoflight.output.ap2",0],["nq",1,0]]},{"eq":["it_autoflight.output.fd1",1]},{"eq":["it_autoflight.output.fd2",1]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.output.apfd_on"
+            }
+          ]
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[1]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"or":[{"eq":[["nq","it_autoflight.output.ap1",0],["nq",1,0]]},{"eq":[["nq","it_autoflight.output.ap2",0],["nq",1,0]]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.output.ap_on"
+            }
+          ]
+        },
+        {
+          "op": "fg_predict",
+          "name": "IAS 5 Second Predictor",
+          "out": ["it_autoflight.internal.kts_predicted_5"],
+          "inputs": ["instrumentation.airspeed_indicator.1.indicated_speed_kt"
+          ],
+          "params": {
+            "seconds": [5
+            ],
+            "filter-gain": [0
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "MACH 5 Second Predictor",
+          "out": ["it_autoflight.internal.mach_predicted_5"],
+          "inputs": ["instrumentation.airspeed_indicator.1.indicated_mach"
+          ],
+          "params": {
+            "seconds": [5
+            ],
+            "filter-gain": [0
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "IAS 15 Second Predictor",
+          "out": ["it_autoflight.internal.kts_predicted_15"],
+          "inputs": ["instrumentation.airspeed_indicator.1.indicated_speed_kt"
+          ],
+          "params": {
+            "seconds": [15
+            ],
+            "filter-gain": [0
+            ]
+          }
+        },
+        {
+          "op": "fg_predict",
+          "name": "MACH 15 Second Predictor",
+          "out": ["it_autoflight.internal.mach_predicted_15"],
+          "inputs": ["instrumentation.airspeed_indicator.1.indicated_mach"
+          ],
+          "params": {
+            "seconds": [15
+            ],
+            "filter-gain": [0
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Auto Bank Limit",
+          "out": ["it_autoflight.internal.bank_limit"],
+          "type": "gain",
+          "inputs": [{"expression":{"interp":{"input":"velocities.mach","x":[0.55,0.8,0.9],"y":[25,20,10]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FMGC Managed Knots",
+          "out": ["fmgc.internal.mng_alt_spd"],
+          "type": "gain",
+          "inputs": [{"expression":["product",266,{"interp":{"input":"fmgc.internal.cost_index","x":[0,120],"y":[1,1.19]}}]}
+          ],
+          "min": [250
+          ],
+          "max": [345
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FMGC Managed Mach",
+          "out": ["fmgc.internal.mng_alt_mach"],
+          "type": "gain",
+          "inputs": [{"expression":["product",{"interp":{"input":"instrumentation.altimeter.1.indicated_altitude_ft","x":[20000,42000],"y":[0.625,0.805]}},{"interp":{"input":"fmgc.internal.cost_index","x":[0,120],"y":[0.97,1.05]}}]}
+          ],
+          "min": [0.5
+          ],
+          "max": [0.815
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FMGC Target Knots PFD",
+          "out": ["fmgc.internal.target_ias_pfd"],
+          "type": "gain",
+          "inputs": [{"condition":{"and":[{"eq":["it_autoflight.input.kts_mach",0]},{"eq":["it_autoflight.input.idle_descent",0]}]},"var":"it_autoflight.input.kts"},{"condition":{"and":[{"eq":["it_autoflight.input.kts_mach",0]},{"eq":["it_autoflight.input.idle_descent",1]}]},"var":"it_autoflight.input.kts_show"},{"condition":{"and":[{"eq":["it_autoflight.input.kts_mach",1]},{"eq":["it_autoflight.input.idle_descent",0]}]},"expression":["product",["fg_div","instrumentation.airspeed_indicator.1.indicated_speed_kt","instrumentation.airspeed_indicator.1.indicated_mach"],"it_autoflight.input.mach"]},{"condition":{"and":[{"eq":["it_autoflight.input.kts_mach",1]},{"eq":["it_autoflight.input.idle_descent",1]}]},"expression":["product",["fg_div","instrumentation.airspeed_indicator.1.indicated_speed_kt","instrumentation.airspeed_indicator.1.indicated_mach"],"it_autoflight.input.mach_show"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Knots Sync",
+          "out": ["it_autoflight.input.kts"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["sum","instrumentation.airspeed_indicator.1.indicated_speed_kt",0.5]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"eq":["it_autoflight.input.kts_mach",1]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Mach Sync",
+          "out": ["it_autoflight.input.mach"],
+          "type": "gain",
+          "inputs": [{"expression":["fg_div",["floor",["sum",["product","instrumentation.airspeed_indicator.1.indicated_mach",1000],0.5]],1000]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"eq":["it_autoflight.input.kts_mach",0]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Knots ASI Lag",
+          "out": ["it_autoflight.internal.kts_asi_lag"],
+          "type": "exponential",
+          "inputs": ["instrumentation.airspeed_indicator.1.indicated_speed_kt"
+          ],
+          "params": {
+            "filter-time": [0.04
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Mach ASI Lag",
+          "out": ["it_autoflight.internal.mach_asi_lag"],
+          "type": "exponential",
+          "inputs": ["instrumentation.airspeed_indicator.1.indicated_mach"
+          ],
+          "params": {
+            "filter-time": [0.04
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Knots Average",
+          "out": ["it_autoflight.internal.kts_input_avg"],
+          "type": "moving-average",
+          "inputs": ["velocities.airspeed_kt"
+          ],
+          "params": {
+            "samples": [60
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Knots Lag",
+          "out": ["it_autoflight.internal.kts_input_lag"],
+          "type": "exponential",
+          "inputs": ["it_autoflight.internal.kts_input_avg"
+          ],
+          "params": {
+            "filter-time": [0.04
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Knots Rate",
+          "out": ["it_autoflight.internal.kts_rate_raw"],
+          "type": "derivative",
+          "inputs": ["it_autoflight.internal.kts_input_lag"
+          ],
+          "params": {
+            "filter-time": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Mach Average",
+          "out": ["it_autoflight.internal.mach_input_avg"],
+          "type": "moving-average",
+          "inputs": ["velocities.mach"
+          ],
+          "params": {
+            "samples": [60
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Mach Lag",
+          "out": ["it_autoflight.internal.mach_input_lag"],
+          "type": "exponential",
+          "inputs": ["it_autoflight.internal.mach_input_avg"
+          ],
+          "params": {
+            "filter-time": [0.04
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Mach Rate",
+          "out": ["it_autoflight.internal.mach_rate_raw"],
+          "type": "derivative",
+          "inputs": ["it_autoflight.internal.mach_input_lag"
+          ],
+          "params": {
+            "filter-time": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Flch Knots Rate Filter",
+          "out": ["it_autoflight.internal.flch_kts_error"],
+          "type": "noise-spike",
+          "inputs": ["it_autoflight.internal.flch_kts_error_cmd"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"and":[{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",4]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",7]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},{"var":"it_autoflight.output.apfd_on"},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"value":1.5},100
+            ]
+          },
+          "feedbackIfDisabled": true,
+          "initializeTo": "output"
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading Deg",
+          "out": ["it_autoflight.internal.heading_deg","instrumentation.pfd.heading_deg"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"instrumentation.efis.1.mfd.true_north"},"var":"orientation.heading_deg"},"orientation.heading_magnetic_deg"
+          ],
+          "reference": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Track Deg",
+          "out": ["it_autoflight.internal.track_deg","instrumentation.pfd.track_deg"],
+          "type": "gain",
+          "inputs": [{"condition":{"and":[{"var":"instrumentation.efis.1.mfd.true_north"},{"ge":["velocities.groundspeed_kt",1]}]},"var":"orientation.track_deg"},{"condition":{"and":[{"not":{"var":"instrumentation.efis.1.mfd.true_north"}},{"ge":["velocities.groundspeed_kt",1]}]},"var":"orientation.track_magnetic_deg"},"it_autoflight.internal.heading_deg"
+          ],
+          "reference": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading/Track Deg",
+          "out": ["it_autoflight.internal.heading"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["it_autoflight.input.trk",1]},"var":"it_autoflight.internal.track_deg"},"it_autoflight.internal.heading_deg"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Drift Angle",
+          "out": ["it_autoflight.internal.drift_angle_deg"],
+          "type": "gain",
+          "inputs": [{"condition":{"lt":["velocities.groundspeed_kt",1]},"var":"orientation.heading_deg"},"orientation.track_deg"
+          ],
+          "reference": ["orientation.heading_deg"
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "LNAV Course Correction",
+          "out": ["it_autoflight.internal.course_error_deg"],
+          "type": "gain",
+          "inputs": ["instrumentation.gps.wp.wp.2.course_error_nm"
+          ],
+          "min": [-45
+          ],
+          "max": [45
+          ],
+          "params": {
+            "gain": [{"expression":{"interp":{"input":"fdm.velocities.vc_kts","x":[140,360],"y":[40,20]}},"value":1}
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading Error Deg",
+          "out": ["it_autoflight.internal.heading_error_deg"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":[["integer","it_autoflight.output.lat"],["integer",0]]},"var":"it_autoflight.input.hdg","offset":{"var":"it_autoflight.internal.heading","scale":-1}},{"condition":{"eq":[["integer","it_autoflight.output.lat"],["integer",1]]},"expression":["sum","instrumentation.gps.wp.leg_true_course_deg","it_autoflight.internal.course_error_deg",["product","it_autoflight.internal.drift_angle_deg",-1],["product","orientation.heading_deg",-1]]},0
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Vertical Speed Sync",
+          "out": ["it_autoflight.input.vs"],
+          "type": "gain",
+          "inputs": [{"expression":["floor",["sum","it_autoflight.internal.vert_speed_fpm",0.5]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"and":[{"ne":[["integer","it_autoflight.output.vert"],["integer",1]]},{"ne":[["integer","it_autoflight.output.vert"],["integer",8]]}]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "VS Abs",
+          "out": ["it_autoflight.input.vs_abs"],
+          "type": "gain",
+          "inputs": [{"expression":["abs","it_autoflight.input.vs"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FPA Abs",
+          "out": ["it_autoflight.input.fpa_abs"],
+          "type": "gain",
+          "inputs": [{"expression":["abs","it_autoflight.input.fpa"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Nav Error Deg",
+          "out": ["it_autoflight.internal.nav_heading_error_deg"],
+          "type": "gain",
+          "inputs": [{"var":"instrumentation.nav.1.radials.target_auto_hdg_deg","offset":{"var":"orientation.heading_deg","scale":-1}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Nav Deflection",
+          "out": ["it_autoflight.internal.nav_deflection_norm"],
+          "type": "gain",
+          "inputs": ["instrumentation.nav.1.heading_needle_deflection_norm"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Nav Course Track Error Deg",
+          "out": ["it_autoflight.internal.nav_course_track_error_deg"],
+          "type": "gain",
+          "inputs": [{"var":"instrumentation.nav.1.radials.selected_deg","offset":{"var":"orientation.track_magnetic_deg","scale":-1}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Nav Course Heading Error Deg",
+          "out": ["it_autoflight.internal.nav_course_heading_error_deg"],
+          "type": "gain",
+          "inputs": [{"var":"instrumentation.nav.1.radials.selected_deg","offset":{"var":"orientation.heading_magnetic_deg","scale":-1}}
+          ],
+          "period": {
+            "min": -180,
+            "max": 180
+          },
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Internal Vertical Speed",
+          "out": ["it_autoflight.internal.vert_speed_fpm"],
+          "type": "gain",
+          "inputs": ["instrumentation.gps.indicated_vertical_speed"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Flare Entry Max Descent Rate",
+          "out": ["it_autoflight.internal.flare_entry_max_descent_rate"],
+          "type": "gain",
+          "inputs": [{"expression":["sum",["difference","it_autoflight.internal.vert_speed_fpm",["product","velocities.vertical_speed_fps",60]],["product","instrumentation.airspeed_indicator.1.true_speed_kt",-0.05233595624294,101.26859142607174]]}
+          ],
+          "min": [-1500
+          ],
+          "max": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Nav G/S FPM Calc",
+          "out": ["it_autoflight.internal.nav_rate_of_climb_fpm"],
+          "type": "gain",
+          "inputs": [{"condition":{"and":[{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",2]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",6]]}]},{"le":["position.gear_agl_ft",120]}]},"expression":["min",["max","it_autoflight.internal.nav_rate_of_climb_fpm","it_autoflight.internal.flare_entry_max_descent_rate"],-500]},"instrumentation.nav.1.gs_rate_of_climb_fpm"
+          ],
+          "min": [-1500
+          ],
+          "max": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading Predictor Stage 1",
+          "out": ["it_autoflight.internal.heading_predicted_cmd"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["it_autoflight.input.trk",0]},"expression":["sum",["fg_div","orientation.roll_deg",{"interp":{"input":"velocities.airspeed_kt","x":[140,360],"y":[1.8,2.8]}}],"it_autoflight.internal.heading_deg"]},{"condition":{"eq":["it_autoflight.input.trk",1]},"expression":["sum",["fg_div","orientation.roll_deg",{"interp":{"input":"velocities.airspeed_kt","x":[140,360],"y":[1.8,2.8]}}],"it_autoflight.internal.track_deg"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Heading Predictor Stage 2",
+          "out": ["it_autoflight.internal.heading_predicted"],
+          "type": "gain",
+          "inputs": [{"condition":{"ge":["it_autoflight.internal.heading_predicted_cmd",360.5]},"expression":["difference","it_autoflight.internal.heading_predicted_cmd",360]},{"condition":{"lt":["it_autoflight.internal.heading_predicted_cmd",0.5]},"expression":["sum","it_autoflight.internal.heading_predicted_cmd",360]},"it_autoflight.internal.heading_predicted_cmd"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Altitude Predictor",
+          "out": ["it_autoflight.internal.altitude_predicted"],
+          "type": "gain",
+          "inputs": [{"expression":["sum",["fg_div","it_autoflight.internal.vert_speed_fpm",5],"instrumentation.altimeter.1.indicated_altitude_ft"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Internal FPA Computer",
+          "out": ["it_autoflight.internal.fpa"],
+          "type": "gain",
+          "inputs": [{"expression":["difference","orientation.pitch_deg","orientation.alpha_deg"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FPA Sync",
+          "out": ["it_autoflight.input.fpa"],
+          "type": "gain",
+          "inputs": [{"expression":["fg_div",["floor",["sum",["product","it_autoflight.internal.fpa",10],0.5]],10]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"ne":[["integer","it_autoflight.output.vert"],["integer",5]]}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Accel Altitude",
+          "out": ["it_autoflight.settings.accel_ft"],
+          "type": "gain",
+          "inputs": ["fmgc.internal.accel_agl_ft"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FD Target Roll Filter",
+          "out": ["it_autoflight.internal.target_roll_fd"],
+          "type": "noise-spike",
+          "inputs": ["it_autoflight.internal.target_roll_deg"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"and":[{"ne":["it_autoflight.output.fd1",1]},{"ne":["it_autoflight.output.fd1",1]}]},"value":1000},15
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FD Roll",
+          "out": ["it_autoflight.fd.roll_bar"],
+          "type": "noise-spike",
+          "inputs": [{"expression":["difference","it_autoflight.internal.target_roll_fd","orientation.roll_deg"]}
+          ],
+          "min": [-30
+          ],
+          "max": [30
+          ],
+          "params": {
+            "max-rate-of-change": [20
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FD Pitch Takeoff Schedule",
+          "out": ["it_autoflight.fd.pitch_bar_mixer"],
+          "type": "noise-spike",
+          "inputs": [{"expression":["product",{"interp":{"input":"orientation.pitch_deg","x":[1,10],"y":[1,0]}},{"interp":{"input":"position.gear_agl_ft","x":[5,25],"y":[1,0]}}]}
+          ],
+          "params": {
+            "max-rate-of-change": [2
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FD Pitch Takeoff",
+          "out": ["it_autoflight.fd.pitch_bar_takeoff"],
+          "type": "gain",
+          "inputs": [{"condition":{"and":[{"eq":["gear.gear.1.wow",0]},{"gt":["it_autoflight.fd.pitch_bar_mixer",0]}]},"var":"it_autoflight.fd.pitch_bar_takeoff"},{"expression":["difference",{"interp":{"input":"it_autoflight.internal.kts_rate","x":[0,4],"y":[1,9]}},"orientation.pitch_deg"]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FD Pitch Command",
+          "out": ["it_autoflight.fd.pitch_bar_cmd"],
+          "type": "gain",
+          "inputs": [{"expression":["todegrees",["asin",["fg_div",["difference","it_autoflight.internal.target_common_fpm","it_autoflight.internal.vert_speed_fpm"],["product",["max","instrumentation.airspeed_indicator.1.true_speed_kt",100],151.9028871391076]]]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FPD Pitch Command",
+          "out": ["it_autoflight.fd.fpd_pitch_cmd"],
+          "type": "gain",
+          "inputs": [{"expression":["difference","orientation.pitch_deg",["todegrees",["asin",["fg_div","it_autoflight.internal.target_common_fpm",["product",["max","instrumentation.airspeed_indicator.1.true_speed_kt",100],101.26859142607174]]]]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

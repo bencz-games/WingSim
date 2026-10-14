@@ -1,0 +1,6659 @@
+{
+  "schema": "wingsim.systems-interface/1",
+  "source": "A320-family @ 2509, map fg-property-map.json",
+  "inputs": [
+    {
+      "var": "controls.engines.1.cutoff_switch",
+      "wingSim": "controls.engine.1.master",
+      "scale": -1,
+      "offset": 1,
+      "unit": "",
+      "source": "/controls/engines/engine/cutoff-switch"
+    },
+    {
+      "var": "controls.engines.1.throttle",
+      "wingSim": "controls.throttle.1",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/engines/engine/throttle"
+    },
+    {
+      "var": "controls.engines.2.cutoff_switch",
+      "wingSim": "controls.engine.2.master",
+      "scale": -1,
+      "offset": 1,
+      "unit": "",
+      "source": "/controls/engines/engine[1]/cutoff-switch"
+    },
+    {
+      "var": "controls.engines.2.throttle",
+      "wingSim": "controls.throttle.2",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/engines/engine[1]/throttle"
+    },
+    {
+      "var": "controls.flight.aileron.1",
+      "wingSim": "controls.roll",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/flight/aileron"
+    },
+    {
+      "var": "controls.flight.elevator.1",
+      "wingSim": "controls.pitch",
+      "scale": -1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/flight/elevator"
+    },
+    {
+      "var": "controls.flight.rudder.1",
+      "wingSim": "controls.yaw",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/flight/rudder"
+    },
+    {
+      "var": "controls.gear.brake_left",
+      "wingSim": "controls.brakes.left",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/gear/brake-left"
+    },
+    {
+      "var": "controls.gear.brake_parking",
+      "wingSim": "controls.parking_brake",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/gear/brake-parking"
+    },
+    {
+      "var": "controls.gear.brake_right",
+      "wingSim": "controls.brakes.right",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/gear/brake-right"
+    },
+    {
+      "var": "engines.1.fuel_flow_pph",
+      "wingSim": "engines.1.ff_kgph",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "lb/h",
+      "source": "/engines/engine/fuel-flow_pph"
+    },
+    {
+      "var": "engines.1.n1",
+      "wingSim": "engines.1.n1_pct",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/engines/engine/n1"
+    },
+    {
+      "var": "engines.1.n2",
+      "wingSim": "engines.1.n2_pct",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/engines/engine/n2"
+    },
+    {
+      "var": "engines.2.fuel_flow_pph",
+      "wingSim": "engines.2.ff_kgph",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "lb/h",
+      "source": "/engines/engine[1]/fuel-flow_pph"
+    },
+    {
+      "var": "engines.2.n1",
+      "wingSim": "engines.2.n1_pct",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/engines/engine[1]/n1"
+    },
+    {
+      "var": "engines.2.n2",
+      "wingSim": "engines.2.n2_pct",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/engines/engine[1]/n2"
+    },
+    {
+      "var": "fdm.aero.alpha_deg",
+      "wingSim": "airdata.alpha_deg",
+      "scale": 1,
+      "offset": 0,
+      "unit": "deg",
+      "source": "/fdm/jsbsim/aero/alpha-deg"
+    },
+    {
+      "var": "fdm.aero.alpha_rad",
+      "wingSim": "airdata.alpha_deg",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad",
+      "source": "/fdm/jsbsim/aero/alpha-rad"
+    },
+    {
+      "var": "fdm.aero.beta_deg",
+      "wingSim": "airdata.beta_deg",
+      "scale": 1,
+      "offset": 0,
+      "unit": "deg",
+      "source": "/fdm/jsbsim/aero/beta-deg"
+    },
+    {
+      "var": "fdm.aero.beta_rad",
+      "wingSim": "airdata.beta_deg",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad",
+      "source": "/fdm/jsbsim/aero/beta-rad"
+    },
+    {
+      "var": "fdm.aero.qbar_psf",
+      "wingSim": "airdata.qbar_pa",
+      "scale": 0.020885434233150126,
+      "offset": 0,
+      "unit": "psf",
+      "source": "/fdm/jsbsim/aero/qbar-psf"
+    },
+    {
+      "var": "fdm.attitude.phi_rad",
+      "wingSim": "attitude.roll_deg",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad",
+      "source": "/fdm/jsbsim/attitude/phi-rad"
+    },
+    {
+      "var": "fdm.attitude.pitch_rad",
+      "wingSim": "attitude.pitch_deg",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad",
+      "source": "/fdm/jsbsim/attitude/pitch-rad"
+    },
+    {
+      "var": "fdm.attitude.roll_rad",
+      "wingSim": "attitude.roll_deg",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad",
+      "source": "/fdm/jsbsim/attitude/roll-rad"
+    },
+    {
+      "var": "fdm.attitude.theta_rad",
+      "wingSim": "attitude.pitch_deg",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad",
+      "source": "/fdm/jsbsim/attitude/theta-rad"
+    },
+    {
+      "var": "fdm.gear.unit.1.wow",
+      "wingSim": "gear.nose.wow",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/gear/unit/WOW"
+    },
+    {
+      "var": "fdm.gear.unit.2.wow",
+      "wingSim": "gear.main.L.wow",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/gear/unit[1]/WOW"
+    },
+    {
+      "var": "fdm.gear.unit.3.wow",
+      "wingSim": "gear.main.R.wow",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/gear/unit[2]/WOW"
+    },
+    {
+      "var": "fdm.inertia.weight_lbs",
+      "wingSim": "mass.total_kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "lb",
+      "source": "/fdm/jsbsim/inertia/weight-lbs"
+    },
+    {
+      "var": "fdm.velocities.mach",
+      "wingSim": "airdata.mach",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/velocities/mach"
+    },
+    {
+      "var": "fdm.velocities.p_rad_sec",
+      "wingSim": "motion.p_dps",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad/s",
+      "source": "/fdm/jsbsim/velocities/p-rad_sec"
+    },
+    {
+      "var": "fdm.velocities.q_rad_sec",
+      "wingSim": "motion.q_dps",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad/s",
+      "source": "/fdm/jsbsim/velocities/q-rad_sec"
+    },
+    {
+      "var": "fdm.velocities.r_aero_rad_sec",
+      "wingSim": "motion.r_dps",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad/s",
+      "source": "/fdm/jsbsim/velocities/r-aero-rad_sec"
+    },
+    {
+      "var": "fdm.velocities.r_rad_sec",
+      "wingSim": "motion.r_dps",
+      "scale": 0.017453292519943295,
+      "offset": 0,
+      "unit": "rad/s",
+      "source": "/fdm/jsbsim/velocities/r-rad_sec"
+    },
+    {
+      "var": "fdm.velocities.vc_kts",
+      "wingSim": "airdata.ias_kt",
+      "scale": 1,
+      "offset": 0,
+      "unit": "kt",
+      "source": "/fdm/jsbsim/velocities/vc-kts"
+    }
+  ],
+  "exports": [],
+  "pending": [
+    {
+      "var": "accelerations.pilot_g",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/accelerations/pilot-g"
+    },
+    {
+      "var": "accelerations.pilot_gdamped",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/accelerations/pilot-gdamped",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM.nas"
+      ]
+    },
+    {
+      "var": "consumables.fuel.tank.1.level_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank/level-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.1.level_kg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank/level-kg"
+    },
+    {
+      "var": "consumables.fuel.tank.1.unusable_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank/unusable-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.2.capacity_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[1]/capacity-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.2.level_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[1]/level-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.2.level_kg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[1]/level-kg"
+    },
+    {
+      "var": "consumables.fuel.tank.2.level_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/consumables/fuel/tank[1]/level-norm",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "consumables.fuel.tank.2.unusable_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[1]/unusable-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.3.level_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[2]/level-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.3.level_kg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[2]/level-kg"
+    },
+    {
+      "var": "consumables.fuel.tank.3.unusable_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[2]/unusable-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.4.capacity_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[3]/capacity-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.4.level_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[3]/level-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.4.level_kg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[3]/level-kg"
+    },
+    {
+      "var": "consumables.fuel.tank.4.level_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/consumables/fuel/tank[3]/level-norm",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "consumables.fuel.tank.4.unusable_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[3]/unusable-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.5.level_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[4]/level-gal_us"
+    },
+    {
+      "var": "consumables.fuel.tank.5.level_kg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[4]/level-kg"
+    },
+    {
+      "var": "consumables.fuel.tank.5.unusable_gal_us",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/consumables/fuel/tank[4]/unusable-gal_us"
+    },
+    {
+      "var": "controls.apu.fire_btn",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/apu/fire-btn",
+      "files": [
+        "Nasal/Systems/APU.nas",
+        "Nasal/Systems/fire.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+      ]
+    },
+    {
+      "var": "controls.apu.fire_btn_cover",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/apu/fire-btn-cover",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.apu.master",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/apu/master",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/APU.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas",
+        "Nasal/buttons.nas"
+      ]
+    },
+    {
+      "var": "controls.atc.abv_blw",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/atc/abv-blw",
+      "files": [
+        "Nasal/Displays/traffic.nas",
+        "Nasal/Panels/draims.nas"
+      ]
+    },
+    {
+      "var": "controls.atc.mode_knob",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/atc/mode-knob",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Panels/draims.nas"
+      ]
+    },
+    {
+      "var": "controls.atc.system_knob",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/atc/system-knob",
+      "files": [
+        "Nasal/Panels/draims.nas"
+      ]
+    },
+    {
+      "var": "controls.atc.thrt_all",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/atc/thrt-all",
+      "files": [
+        "Nasal/Displays/traffic.nas",
+        "Nasal/Panels/draims.nas"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.adf1_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/adf1-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.adf1_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/adf1-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.adf2_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/adf2-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.adf2_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/adf2-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.ils_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/ils-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.ils_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/ils-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.int_rad",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/int-rad",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.mkr_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/mkr-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.mkr_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/mkr-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.nav_receive",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/audio/acp/nav-receive"
+    },
+    {
+      "var": "controls.audio.acp.1.nav_volume",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/audio/acp/nav-volume"
+    },
+    {
+      "var": "controls.audio.acp.1.vhf1_receive",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/audio/acp/vhf1-receive"
+    },
+    {
+      "var": "controls.audio.acp.1.vhf1_volume",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/vhf1-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.vhf2_receive",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/audio/acp/vhf2-receive"
+    },
+    {
+      "var": "controls.audio.acp.1.vhf2_volume",
+      "initial": 0.5,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/vhf2-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.vhf3_receive",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/audio/acp/vhf3-receive"
+    },
+    {
+      "var": "controls.audio.acp.1.vhf3_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/vhf3-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.vor1_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/vor1-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.vor1_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/vor1-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.vor2_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/vor2-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.1.vor2_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp/vor2-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.adf1_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/adf1-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.adf1_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/adf1-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.adf2_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/adf2-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.adf2_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/adf2-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.ils_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/ils-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.ils_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/ils-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.int_rad",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/int-rad",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.mkr_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/mkr-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.mkr_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/mkr-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.nav_receive",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/audio/acp[1]/nav-receive"
+    },
+    {
+      "var": "controls.audio.acp.2.nav_volume",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/audio/acp[1]/nav-volume"
+    },
+    {
+      "var": "controls.audio.acp.2.vhf1_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vhf1-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vhf1_volume",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vhf1-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vhf2_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vhf2-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vhf2_volume",
+      "initial": 0.5,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vhf2-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vhf3_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vhf3-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vhf3_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vhf3-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vor1_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vor1-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vor1_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vor1-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vor2_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vor2-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.2.vor2_volume",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[1]/vor2-volume",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.3.int_rad",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[2]/int-rad",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.3.vhf1_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[2]/vhf1-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.3.vhf2_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[2]/vhf2-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.audio.acp.3.vhf3_receive",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/audio/acp[2]/vhf3-receive",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.autobrake.active",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/autobrake/active",
+      "files": [
+        "Nasal/Systems/brakesystem.nas"
+      ]
+    },
+    {
+      "var": "controls.autobrake.decel_rate",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/autobrake/decel-rate",
+      "files": [
+        "Nasal/Systems/brakesystem.nas"
+      ]
+    },
+    {
+      "var": "controls.autobrake.mode",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/autobrake/mode",
+      "files": [
+        "Nasal/Systems/brakesystem.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "controls.cabin.footwarmer_cpt",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cabin/footwarmer-cpt",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cabin.footwarmer_fo",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cabin/footwarmer-fo",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.blue_ovrd_guard",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/blue-ovrd-guard",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.captain_visor",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/captain-visor",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.emer_canc_cover",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/emer-canc-cover",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.engine_cutoff_translate_cmd.1",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/engine-cutoff-translate-cmd",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.engine_cutoff_translate_cmd.2",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/engine-cutoff-translate-cmd[1]",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.evac_capt_purs",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/evac-capt-purs",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.fadec_gnd_pwr_1_guard",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/fadec-gnd-pwr-1-guard",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.fadec_gnd_pwr_2_guard",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/fadec-gnd-pwr-2-guard",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.flaps_lever_translate",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/flaps-lever-translate",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.fo_visor",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/fo-visor",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.oxygen_mask_cockpit_door_cpt",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/oxygen-mask-cockpit-door-cpt",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.oxygen_mask_cockpit_door_fo",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/oxygen-mask-cockpit-door-fo",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.park_brk_translate",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/park-brk-translate",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cockpit.stby_compass",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/cockpit/stby-compass",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.cvr.gndctl",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/CVR/gndctl",
+      "files": [
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.doors.doorc_switch",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/doors/doorc-switch",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.draims.enabled",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/draims/enabled",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "controls.draims.rmp.1.brightness_knob",
+      "initial": 1,
+      "writer": "fg-config",
+      "source": "/controls/draims/rmp/brightness-knob"
+    },
+    {
+      "var": "controls.draims.rmp.2.brightness_knob",
+      "initial": 1,
+      "writer": "fg-config",
+      "source": "/controls/draims/rmp[1]/brightness-knob"
+    },
+    {
+      "var": "controls.draims.rmp.3.brightness_knob",
+      "initial": 1,
+      "writer": "fg-config",
+      "source": "/controls/draims/rmp[2]/brightness-knob"
+    },
+    {
+      "var": "controls.electrical.switches.ac_ess_feed",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/ac-ess-feed",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.apu",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/apu",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.bat_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/bat-1",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.bat_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/bat-2",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.bus_tie",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/bus-tie",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.emer_elec_man_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/emer-elec-man-on",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.emer_gen_test",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/emer-gen-test",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.ext_pwr",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/ext-pwr",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.galley",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/galley",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.gen_1",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/gen-1",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.gen_1_line_contactor",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/gen-1-line-contactor",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.gen_2",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/gen-2",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.ground_cart",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/ground-cart",
+      "files": [
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.idg_1_disc",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/idg-1-disc",
+      "files": [
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.idg_1_disc_momentary",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/electrical/switches/idg-1-disc-momentary",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.idg_2_disc",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/electrical/switches/idg-2-disc",
+      "files": [
+        "Nasal/Systems/electrical.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+      ]
+    },
+    {
+      "var": "controls.electrical.switches.idg_2_disc_momentary",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/electrical/switches/idg-2-disc-momentary",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.elt.elt_switch",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/elt/elt-switch",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.elt.elt_switch_guard",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/elt/elt-switch-guard",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.elt.elt_test_reset",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/elt/elt-test-reset",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.engines.1.fire_btn",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/engines/engine/fire-btn",
+      "files": [
+        "Nasal/Systems/fire.nas",
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.engines.1.fire_btn_cover",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/engines/engine/fire-btn-cover",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.engines.2.fire_btn",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/engines/engine[1]/fire-btn",
+      "files": [
+        "Nasal/Systems/fire.nas",
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.engines.2.fire_btn_cover",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/engines/engine[1]/fire-btn-cover",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.fctl.switches.elac1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fctl/switches/elac1",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "controls.fctl.switches.elac2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fctl/switches/elac2",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "controls.fctl.switches.fac1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fctl/switches/fac1",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "controls.fctl.switches.fac2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fctl/switches/fac2",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "controls.fctl.switches.sec1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fctl/switches/sec1",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "controls.fctl.switches.sec2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fctl/switches/sec2",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "controls.fctl.switches.sec3",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fctl/switches/sec3",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "controls.fire.apu_test_btn",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fire/apu-test-btn",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "controls.fire.test_btn_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fire/test-btn-1",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "controls.fire.test_btn_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fire/test-btn-2",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "controls.flight.aileron.2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/flight/aileron[1]",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "controls.flight.aileron_drives_tiller",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/flight/aileron-drives-tiller",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.flight.elevator.2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/flight/elevator[1]",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "controls.flight.flaps",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/flight/flaps",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.flight.rudder.2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/flight/rudder[1]",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "controls.flight.rudder_trim",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/flight/rudder-trim",
+      "files": [
+        "Nasal/cockpit.nas",
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.flight.speedbrake",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/flight/speedbrake",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/property-tree-setup.nas",
+        "Nasal/sounds.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.center_mode",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/center-mode",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.crossfeed",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/crossfeed",
+      "files": [
+        "Nasal/Systems/fuel.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.pump_center_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/pump-center-1",
+      "files": [
+        "Nasal/Systems/fuel.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.pump_center_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/pump-center-2",
+      "files": [
+        "Nasal/Systems/fuel.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.pump_left_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/pump-left-1",
+      "files": [
+        "Nasal/Systems/fuel.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.pump_left_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/pump-left-2",
+      "files": [
+        "Nasal/Systems/fuel.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.pump_right_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/pump-right-1",
+      "files": [
+        "Nasal/Systems/fuel.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.fuel.switches.pump_right_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/fuel/switches/pump-right-2",
+      "files": [
+        "Nasal/Systems/fuel.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+      ]
+    },
+    {
+      "var": "controls.gear.brake_fans",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/gear/brake-fans",
+      "files": [
+        "Nasal/Systems/brakesystem.nas"
+      ]
+    },
+    {
+      "var": "controls.gear.lever_cockpit",
+      "initial": 3,
+      "writer": "nasal",
+      "source": "/controls/gear/lever-cockpit",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.gear.nws_switch",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/gear/nws-switch",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "controls.gear.pedal_disc",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/gear/pedal-disc",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.gear.steering",
+      "initial": 0,
+      "writer": "none",
+      "source": "/controls/gear/steering"
+    },
+    {
+      "var": "controls.hydraulic.switches.blue_elec",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/hydraulic/switches/blue-elec",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "controls.hydraulic.switches.blue_elec_ovrd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/hydraulic/switches/blue-elec-ovrd",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "controls.hydraulic.switches.gear_gravity_ext",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/hydraulic/switches/gear-gravity-ext"
+    },
+    {
+      "var": "controls.hydraulic.switches.green_edp",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/hydraulic/switches/green-edp",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "controls.hydraulic.switches.ptu",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/hydraulic/switches/ptu",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "controls.hydraulic.switches.rat_man",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/hydraulic/switches/rat-man",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "controls.hydraulic.switches.yellow_edp",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/hydraulic/switches/yellow-edp",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "controls.hydraulic.switches.yellow_elec",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/hydraulic/switches/yellow-elec",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "controls.ice_protection.leng",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/ice-protection/leng",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.ice_protection.reng",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/ice-protection/reng",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.ice_protection.windowprobeheat",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/ice-protection/windowprobeheat",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.ice_protection.wing",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/ice-protection/wing",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+      ]
+    },
+    {
+      "var": "controls.ignition.start_sw",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/ignition/start-sw",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/engines.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.console_floor_light_sw",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/lighting/console-floor-light-sw",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.console_floor_light_sw_right",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/lighting/console-floor-light-sw-right",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.dome_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/lighting/dome-norm",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.du.du3",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/lighting/DU/du3",
+      "files": [
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-base.nas",
+        "Models/Instruments/Upper-ECAM/Upper-ECAM.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.du.du4",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/lighting/DU/du4",
+      "files": [
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-base.nas",
+        "Nasal/ECAM/ECAM-main.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.du.iesi",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/lighting/DU/iesi",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml",
+        "Models/Instruments/BatteryVoltage/BatteryVoltage.xml",
+        "Models/Instruments/IESI/IESI.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.fcu_digit_knb",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/controls/lighting/fcu-digit-knb",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.fcu_panel_knb",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/lighting/fcu-panel-knb",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.main_flood_knb",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/lighting/main-flood-knb",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.main_panel_knb",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/lighting/main-panel-knb",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.map_light_left_knb",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/lighting/map-light-left-knb"
+    },
+    {
+      "var": "controls.lighting.map_light_right_knb",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/lighting/map-light-right-knb"
+    },
+    {
+      "var": "controls.lighting.nav_lights_switch",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/lighting/nav-lights-switch",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.overhead_panel_knb",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/lighting/overhead-panel-knb",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.ped_flood_knb",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/lighting/ped-flood-knb",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.reading_light_left_knb",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/lighting/reading-light-left-knb",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.reading_light_right_knb",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/lighting/reading-light-right-knb",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.stby_compass_switch",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/lighting/stby-compass-switch",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.lighting.taxi_light_switch",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/lighting/taxi-light-switch",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.lighting.turnoff_light_switch",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/lighting/turnoff-light-switch",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.adr_1_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/adr-1-fault",
+      "files": [
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.adr_1_off",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/adr-1-off",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.adr_2_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/adr-2-fault",
+      "files": [
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.adr_2_off",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/adr-2-off",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.adr_3_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/adr-3-fault",
+      "files": [
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.adr_3_off",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/adr-3-off",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.ir_1_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/ir-1-fault",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.ir_1_off",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/ir-1-off",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.ir_2_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/ir-2-fault",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.ir_2_off",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/ir-2-off",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.ir_3_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/ir-3-fault",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.ir_3_off",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/ir-3-off",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.lights.on_bat",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/lights/on-bat",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.switches.ir_1_mode",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/switches/ir-1-mode",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.switches.ir_2_mode",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/switches/ir-2-mode",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.adirscp.switches.ir_3_mode",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/adirscp/switches/ir-3-mode",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.switching.air_data",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/switching/air-data",
+      "files": [
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/Panels/SwitchingPanel.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.switching.att_hdg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/switching/att-hdg",
+      "files": [
+        "Models/Instruments/ND/canvas/style.nas",
+        "Nasal/Panels/SwitchingPanel.nas",
+        "Nasal/cockpit.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "controls.navigation.switching.audio",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/navigation/switching/audio",
+      "files": [
+        "Nasal/Panels/SwitchingPanel.nas"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.aftdisch",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/OH/protectors/aftdisch",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.blueelec",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/blueelec",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.ditching",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/ditching",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.elecratman",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/elecratman",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.emercall",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/emercall",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.emergentest",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/emergentest",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.eng1_manstart",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/eng1-manstart",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.eng1_n1mode",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/eng1-n1mode",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.eng2_manstart",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/eng2-manstart",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.eng2_n1mode",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/eng2-n1mode",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.evac",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/evac",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.fwddisch",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/OH/protectors/fwddisch",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.idg1",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/idg1",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.idg2",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/idg2",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.maskman",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/maskman",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.ramair",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/ramair",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oh.protectors.ratman",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/OH/protectors/ratman",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_1_on",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-1-on"
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_1_selector",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-1-selector"
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_2_on",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-2-on"
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_2_selector",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-2-selector"
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_3_on",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-3-on"
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_3_selector",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-3-selector"
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_4_on",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-4-on"
+    },
+    {
+      "var": "controls.oxygen.cockpit_mask_4_selector",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/controls/oxygen/cockpit-mask-4-selector"
+    },
+    {
+      "var": "controls.oxygen.cockpit_oxygen_supply_pb",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/oxygen/cockpit-oxygen-supply-pb",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-door.nas"
+      ]
+    },
+    {
+      "var": "controls.oxygen.passenger_mask_deploy_man",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/oxygen/passenger-mask-deploy-man",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.oxygen.passenger_mask_reset",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/oxygen/passenger-mask-reset",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.apu",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/apu",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/ECAM/ECAM-logic.nas",
+        "Nasal/Systems/APU.nas",
+        "Nasal/Systems/pneumatics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.bleed_1",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/bleed-1",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/pneumatics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.bleed_2",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/bleed-2",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/pneumatics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.cabin_fans",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/cabin-fans",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.ground_air",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/ground-air",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.hot_air",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/hot-air",
+      "files": [
+        "Nasal/Systems/pneumatics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-cond.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.pack_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/pack-1",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/pneumatics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.pack_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/pack-2",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/pneumatics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.pack_flow",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/pack-flow",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.ram_air",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/ram-air",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.temp_cabin_aft",
+      "initial": 0.5,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/temp-cabin-aft",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.temp_cabin_fwd",
+      "initial": 0.5,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/temp-cabin-fwd",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.temp_cockpit",
+      "initial": 0.5,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/temp-cockpit",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.pneumatics.switches.x_bleed",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/pneumatics/switches/x-bleed",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "controls.radio.rmp.1.nav_protect",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/radio/rmp/nav-protect",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.radio.rmp.1.on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/radio/rmp/on",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Panels/rmp.nas",
+        "Nasal/Systems/save.nas"
+      ]
+    },
+    {
+      "var": "controls.radio.rmp.2.nav_protect",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/radio/rmp[1]/nav-protect",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.radio.rmp.2.on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/radio/rmp[1]/on",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Panels/rmp.nas",
+        "Nasal/Systems/save.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.annun_test",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/annun-test",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Nasal/Panels/clock.nas",
+        "Nasal/core.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.beacon",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/beacon",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.emer_lights",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/emer-lights",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.emercallltc",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/emerCallLtC",
+      "files": [
+        "Nasal/buttons.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.emercalllto",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/emerCallLtO",
+      "files": [
+        "Nasal/buttons.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.landing_lights_l",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/landing-lights-l",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.landing_lights_r",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/landing-lights-r",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.loudspeaker_l",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/switches/loudspeaker-l",
+      "files": [
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.loudspeaker_r",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/controls/switches/loudspeaker-r",
+      "files": [
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.no_smoking_sign",
+      "initial": 0.5,
+      "writer": "nasal",
+      "source": "/controls/switches/no-smoking-sign",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.rudder_trim",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/controls/switches/rudder-trim",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "controls.switches.seatbelt_sign",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/seatbelt-sign",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.strobe",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/strobe",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.terr_on_nd_l",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/terr_on_nd_l",
+      "files": [
+        "Nasal/core.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.terr_on_nd_r",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/terr_on_nd_r",
+      "files": [
+        "Nasal/core.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.wing_lights",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/wing-lights",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.wiperlspd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/wiperLspd",
+      "files": [
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "controls.switches.wiperrspd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/controls/switches/wiperRspd",
+      "files": [
+        "Nasal/cockpit.nas"
+      ]
+    },
+    {
+      "var": "ecam.buttons.clear_btn",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/buttons/clear-btn",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.buttons.recall_status_normal",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/buttons/recall-status-normal",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.flipflop.recall_reset",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/flipflop/recall-reset",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.flipflop.recall_set",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/flipflop/recall-set",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.irs_in_align",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/irs-in-align",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.ldg_memo_2200_reset",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/ldg-memo-2200-reset",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.ldg_memo_2200_set",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/ldg-memo-2200-set",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.ldg_memo_reset",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/ldg-memo-reset",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.ldg_memo_set",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/ldg-memo-set",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.apu",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/apu",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.bleed",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/bleed",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.clr",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/clr",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.cond",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/cond",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.door",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/door",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.elec",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/elec",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.eng",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/eng",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.fctl",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/fctl",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.fuel",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/fuel",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.hyd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/hyd",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.press",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/press",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.sts",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/sts",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.lower.light.wheel",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/Lower/light/wheel",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.phases.timer.ldg_inhibit",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/phases/timer/ldg-inhibit",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.phases.timer.to_inhibit",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/phases/timer/to-inhibit",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.to_config_reset",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/to-config-reset",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.to_config_set",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/to-config-set",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.to_memo_reset",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/to-memo-reset",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.to_memo_set",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/to-memo-set",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "ecam.warning_phase",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/warning-phase",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Nasal/ECAM/SystemDisplay.nas",
+        "Nasal/emesary/exec.nas"
+      ]
+    },
+    {
+      "var": "ecam.warnings.landing_gear_warning_light",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/warnings/landing-gear-warning-light",
+      "files": [
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.warnings.logic.phase_2_pulse_input",
+      "initial": 0,
+      "writer": "none",
+      "source": "/ECAM/warnings/logic/phase-2-pulse-input"
+    },
+    {
+      "var": "ecam.warnings.master_caution_light",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/warnings/master-caution-light",
+      "files": [
+        "Nasal/ECAM/ECAM-controller.nas",
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "ecam.warnings.master_warning_flash",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/warnings/master-warning-flash",
+      "files": [
+        "Nasal/ECAM/ECAM-controller.nas"
+      ]
+    },
+    {
+      "var": "ecam.warnings.timer.bleed_1_and_2_low_temp",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/warnings/timer/bleed-1-and-2-low-temp",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.warnings.timer.bleed_1_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/warnings/timer/bleed-1-fault",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "ecam.warnings.timer.bleed_2_fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/ECAM/warnings/timer/bleed-2-fault",
+      "files": [
+        "Nasal/ECAM/ECAM-nodes.nas"
+      ]
+    },
+    {
+      "var": "engines.1.oil_qt_actual",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/engines/engine/oil-qt-actual",
+      "files": [
+        "Nasal/core.nas",
+        "Nasal/property-tree-setup.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-eng.nas"
+      ]
+    },
+    {
+      "var": "engines.2.oil_qt_actual",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/engines/engine[1]/oil-qt-actual",
+      "files": [
+        "Nasal/core.nas",
+        "Nasal/property-tree-setup.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-eng.nas"
+      ]
+    },
+    {
+      "var": "engines.3.n1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/engines/engine[2]/n1",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "AircraftConfig/acconfig.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+      ]
+    },
+    {
+      "var": "environment.temperature_degc",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/environment/temperature-degc",
+      "files": [
+        "Nasal/Effects/icing.nas",
+        "Nasal/property-tree-setup.nas",
+        "Nasal/Effects/thunder-effects.nas"
+      ]
+    },
+    {
+      "var": "environment.wind_from_heading_deg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/environment/wind-from-heading-deg",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "environment.wind_speed_kt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/environment/wind-speed-kt",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.accelerations.ny",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/accelerations/Ny"
+    },
+    {
+      "var": "fdm.accelerations.wdot_ft_sec2",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/accelerations/wdot-ft_sec2"
+    },
+    {
+      "var": "fdm.atmosphere.density_altitude",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/atmosphere/density-altitude"
+    },
+    {
+      "var": "fdm.forces.fbx_prop_lbs",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/forces/fbx-prop-lbs"
+    },
+    {
+      "var": "fdm.forces.fwx_aero_lbs",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/forces/fwx-aero-lbs"
+    },
+    {
+      "var": "fdm.inertia.cg_x_in",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/cg-x-in"
+    },
+    {
+      "var": "fdm.inertia.empty_weight_lbs",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/empty-weight-lbs"
+    },
+    {
+      "var": "fdm.inertia.empty_weight_x_in",
+      "initial": -95.807087,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/empty-weight-x-in"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.1",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.2",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[1]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.3",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[2]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.4",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[3]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.5",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[4]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.6",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[5]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[1]",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.3",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[2]",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.4",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[3]",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.5",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[4]",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.6",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[5]",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.engine.1.fuel_used_lbs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/engine/fuel-used-lbs",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.engine.1.idlethrust",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/propulsion/engine/IdleThrust"
+    },
+    {
+      "var": "fdm.propulsion.engine.2.fuel_used_lbs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/engine[1]/fuel-used-lbs",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.tank.1.pct_full",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/propulsion/tank/pct-full"
+    },
+    {
+      "var": "fdm.propulsion.tank.2.contents_lbs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/tank[1]/contents-lbs",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.tank.3.contents_lbs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/tank[2]/contents-lbs",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.tank.4.contents_lbs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/tank[3]/contents-lbs",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.tank.5.pct_full",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/propulsion/tank[4]/pct-full"
+    },
+    {
+      "var": "fdm.propulsion.tank.6.contents_lbs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/tank[5]/contents-lbs",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.tank.7.contents_lbs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/tank[6]/contents-lbs",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.propulsion.tank.8.contents_lbs",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/propulsion/tank[7]/contents-lbs"
+    },
+    {
+      "var": "fdm.propulsion.tat_c",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/fdm/jsbsim/propulsion/tat-c",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "fdm.simulation.channel_dt",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/simulation/channel-dt"
+    },
+    {
+      "var": "fdm.velocities.u_aero_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/velocities/u-aero-fps"
+    },
+    {
+      "var": "fdm.velocities.u_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/velocities/u-fps"
+    },
+    {
+      "var": "fdm.velocities.v_aero_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/velocities/v-aero-fps"
+    },
+    {
+      "var": "fdm.velocities.v_east_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/velocities/v-east-fps"
+    },
+    {
+      "var": "fdm.velocities.v_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/velocities/v-fps"
+    },
+    {
+      "var": "fdm.velocities.v_north_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/fdm/jsbsim/velocities/v-north-fps"
+    },
+    {
+      "var": "fdm.zero",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/fdm/jsbsim/zero",
+      "files": [
+        "Models/Fuselage/fuselage.xml"
+      ]
+    },
+    {
+      "var": "fmgc.active_fmgc_channel",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/active-fmgc-channel",
+      "files": [
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "fmgc.fcu_working",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/FCU-working",
+      "files": [
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.accel_agl_ft",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/accel-agl-ft",
+      "files": [
+        "Models/Instruments/MCDU/MCDU.nas",
+        "Nasal/MCDU/MCDU.nas",
+        "Nasal/MCDU/PERFGA.nas",
+        "Nasal/MCDU/PERFTO.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.baro",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/baro",
+      "files": [
+        "Models/Instruments/MCDU/MCDU.nas",
+        "Nasal/MCDU/ARRIVAL.nas",
+        "Nasal/MCDU/MCDU.nas",
+        "Nasal/MCDU/PERFAPPR.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.cost_index",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/cost-index",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.lw",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/lw",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.phase",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/phase",
+      "files": [
+        "Nasal/FMGC/FMGC.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.radio",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/radio",
+      "files": [
+        "Models/Instruments/MCDU/MCDU.nas",
+        "Nasal/MCDU/ARRIVAL.nas",
+        "Nasal/MCDU/MCDU.nas",
+        "Nasal/MCDU/PERFAPPR.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.tow",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/tow",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.vapp",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/vapp",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.vapp_predicted",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/vapp-predicted",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.vapp_set",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/FMGC/internal/vapp-set",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.vmax",
+      "initial": 350,
+      "writer": "nasal",
+      "source": "/FMGC/internal/vmax",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "fmgc.internal.vmo_kts",
+      "initial": 0,
+      "writer": "none",
+      "source": "/FMGC/internal/vmo-kts"
+    },
+    {
+      "var": "gear.gear.1.compression_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear/compression-norm",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.1.position_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear/position-norm",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Nasal/Effects/tyresmoke.nas",
+        "Nasal/core.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.1.wow",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear/wow",
+      "files": [
+        "Models/Instruments/MCDU/MCDU.nas",
+        "Models/Instruments/ND/canvas/ND.nas",
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/property-tree-setup.nas",
+        "AircraftConfig/acconfig.nas",
+        "AircraftConfig/main.xml",
+        "Nasal/Autopush/autopush.nas",
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/emesary/exec.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.2.compression_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear[1]/compression-norm",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.2.l1brake_temp_degc",
+      "initial": 15,
+      "writer": "nasal",
+      "source": "/gear/gear[1]/L1brake-temp-degc",
+      "files": [
+        "Nasal/Systems/brakesystem.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.2.l2brake_temp_degc",
+      "initial": 15,
+      "writer": "nasal",
+      "source": "/gear/gear[1]/L2brake-temp-degc",
+      "files": [
+        "Nasal/Systems/brakesystem.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.2.position_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear[1]/position-norm",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Nasal/Effects/tyresmoke.nas",
+        "Nasal/core.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.2.rollspeed_ms",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear[1]/rollspeed-ms",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.2.wow",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear[1]/wow",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/property-tree-setup.nas",
+        "AircraftConfig/main.xml",
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/emesary/exec.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.3.compression_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear[2]/compression-norm",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.3.position_norm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear[2]/position-norm",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Nasal/Effects/tyresmoke.nas",
+        "Nasal/core.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.3.r3brake_temp_degc",
+      "initial": 15,
+      "writer": "nasal",
+      "source": "/gear/gear[2]/R3brake-temp-degc",
+      "files": [
+        "Nasal/Systems/brakesystem.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.3.r4brake_temp_degc",
+      "initial": 15,
+      "writer": "nasal",
+      "source": "/gear/gear[2]/R4brake-temp-degc",
+      "files": [
+        "Nasal/Systems/brakesystem.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "gear.gear.3.wow",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/gear/gear[2]/wow",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/property-tree-setup.nas",
+        "AircraftConfig/main.xml",
+        "Nasal/emesary/exec.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.adf.1.in_range",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/adf/in-range"
+    },
+    {
+      "var": "instrumentation.adf.1.indicated_bearing_deg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/adf/indicated-bearing-deg"
+    },
+    {
+      "var": "instrumentation.adf.2.in_range",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/adf[1]/in-range"
+    },
+    {
+      "var": "instrumentation.adf.2.indicated_bearing_deg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/adf[1]/indicated-bearing-deg"
+    },
+    {
+      "var": "instrumentation.airspeed_indicator.1.indicated_mach",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/airspeed-indicator/indicated-mach"
+    },
+    {
+      "var": "instrumentation.airspeed_indicator.1.indicated_speed_kt",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/airspeed-indicator/indicated-speed-kt",
+      "files": [
+        "Sounds/A320-common-sound.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.airspeed_indicator.1.true_speed_kt",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/airspeed-indicator/true-speed-kt"
+    },
+    {
+      "var": "instrumentation.altimeter.1.indicated_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/indicated-altitude-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.1.inhg_left",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/inhg-left",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.altimeter.1.inhg_right",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/inhg-right",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.altimeter.1.mode_c_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/mode-c-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.1.mode_s_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/mode-s-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.1.pressure_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/pressure-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.1.setting_inhg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/setting-inhg",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.altimeter.1.std",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter/std",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.altimeter.2.indicated_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[1]/indicated-altitude-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.2.mode_c_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[1]/mode-c-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.2.mode_s_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[1]/mode-s-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.2.pressure_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[1]/pressure-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.3.indicated_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[2]/indicated-altitude-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.3.mode_c_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[2]/mode-c-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.3.mode_s_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[2]/mode-s-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.3.pressure_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[2]/pressure-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.4.indicated_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[3]/indicated-altitude-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.4.pressure_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[3]/pressure-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.5.indicated_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[4]/indicated-altitude-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.5.pressure_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[4]/pressure-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.6.indicated_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[5]/indicated-altitude-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.6.pressure_alt_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[5]/pressure-alt-ft"
+    },
+    {
+      "var": "instrumentation.altimeter.7.indicated_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/altimeter[6]/indicated-altitude-ft"
+    },
+    {
+      "var": "instrumentation.clock.et.et_selector",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/clock/et/et-selector",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.clock.utc_selector",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/clock/utc-selector",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.comm.1.frequencies.selected_mhz",
+      "initial": 121.4,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/comm/frequencies/selected-mhz"
+    },
+    {
+      "var": "instrumentation.comm.2.frequencies.selected_mhz",
+      "initial": 119.4,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/comm[1]/frequencies/selected-mhz"
+    },
+    {
+      "var": "instrumentation.comm.3.frequencies.selected_mhz",
+      "initial": 121.5,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/comm[2]/frequencies/selected-mhz"
+    },
+    {
+      "var": "instrumentation.ddrmi.vor_adf_1",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/instrumentation/ddrmi/vor-adf-1",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.ddrmi.vor_adf_2",
+      "initial": 1,
+      "writer": "cockpit",
+      "source": "/instrumentation/ddrmi/vor-adf-2",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.du.dcdu_on",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/instrumentation/du/dcdu-on"
+    },
+    {
+      "var": "instrumentation.du.du1_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du1-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du2_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du2-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du3_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du3-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du3_test_amount",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du3-test-amount",
+      "files": [
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-base.nas",
+        "Models/Instruments/Upper-ECAM/Upper-ECAM.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du3_test_time",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du3-test-time",
+      "files": [
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-base.nas",
+        "Models/Instruments/Upper-ECAM/Upper-ECAM.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du4_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du4-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du4_test_amount",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du4-test-amount",
+      "files": [
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-base.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du4_test_time",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du4-test-time",
+      "files": [
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-base.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du5_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du5-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.du.du6_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/du/du6-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.input.lh_vor_adf",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis/input/lh-vor-adf",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.input.rh_vor_adf",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis/input/rh-vor-adf",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.inputs.arpt",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis/inputs/arpt",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.inputs.cstr",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis/inputs/CSTR",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.inputs.ndb",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis/inputs/NDB",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.inputs.range_nm",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/instrumentation/efis/inputs/range-nm"
+    },
+    {
+      "var": "instrumentation.efis.1.inputs.vord",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis/inputs/VORD",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.inputs.wpt",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis/inputs/wpt",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.1.mfd.pnl_mode_num",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/instrumentation/efis/mfd/pnl_mode-num"
+    },
+    {
+      "var": "instrumentation.efis.1.mfd.true_north",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/instrumentation/efis/mfd/true-north"
+    },
+    {
+      "var": "instrumentation.efis.2.input.lh_vor_adf",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis[1]/input/lh-vor-adf",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.input.rh_vor_adf",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/efis[1]/input/rh-vor-adf",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.inputs.arpt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/efis[1]/inputs/arpt",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.inputs.cstr",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/efis[1]/inputs/CSTR",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.inputs.ndb",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/efis[1]/inputs/NDB",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.inputs.range_nm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/efis[1]/inputs/range-nm",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Models/Instruments/ND/canvas/ND.nas",
+        "Nasal/Systems/save.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.inputs.vord",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/efis[1]/inputs/VORD",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.inputs.wpt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/efis[1]/inputs/wpt",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.efis.2.mfd.pnl_mode_num",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/efis[1]/mfd/pnl_mode-num",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Nasal/Systems/save.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.gps.indicated_vertical_speed",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/gps/indicated-vertical-speed"
+    },
+    {
+      "var": "instrumentation.gps.wp.leg_true_course_deg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/gps/wp/leg-true-course-deg"
+    },
+    {
+      "var": "instrumentation.gps.wp.wp.2.course_error_nm",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/gps/wp/wp[1]/course-error-nm"
+    },
+    {
+      "var": "instrumentation.iesi.att_reset_cmd",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/iesi/att-reset-cmd",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.iesi.lcd_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/iesi/lcd-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.mcdu.mcdu1_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/mcdu/mcdu1-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.mcdu.mcdu2_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/mcdu/mcdu2-on",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.mk_viii.inputs.discretes.glideslope_inhibit",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/mk-viii/inputs/discretes/glideslope-inhibit",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.mk_viii.inputs.discretes.gpws_inhibit",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/mk-viii/inputs/discretes/gpws-inhibit",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml",
+        "Sounds/A320-common-sound.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.mk_viii.inputs.discretes.momentary_flap_3_override",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/mk-viii/inputs/discretes/momentary-flap-3-override",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.mk_viii.inputs.discretes.momentary_flap_all_override",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/mk-viii/inputs/discretes/momentary-flap-all-override",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.mk_viii.inputs.discretes.ta_tcf_inhibit",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/mk-viii/inputs/discretes/ta-tcf-inhibit",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.mk_viii.serviceable",
+      "initial": 1,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/mk-viii/serviceable"
+    },
+    {
+      "var": "instrumentation.nav.1.gs_needle_deflection_norm",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav/gs-needle-deflection-norm"
+    },
+    {
+      "var": "instrumentation.nav.1.gs_rate_of_climb_fpm",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav/gs-rate-of-climb-fpm"
+    },
+    {
+      "var": "instrumentation.nav.1.heading_needle_deflection_norm",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav/heading-needle-deflection-norm"
+    },
+    {
+      "var": "instrumentation.nav.1.radials.selected_deg",
+      "initial": 360,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav/radials/selected-deg",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "instrumentation.nav.1.radials.target_auto_hdg_deg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav/radials/target-auto-hdg-deg"
+    },
+    {
+      "var": "instrumentation.nav.3.heading_deg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav[2]/heading-deg"
+    },
+    {
+      "var": "instrumentation.nav.3.in_range",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav[2]/in-range"
+    },
+    {
+      "var": "instrumentation.nav.4.heading_deg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav[3]/heading-deg"
+    },
+    {
+      "var": "instrumentation.nav.4.in_range",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/nav[3]/in-range"
+    },
+    {
+      "var": "instrumentation.pfd.logic.autoland.ap_disc_ft",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/pfd/logic/autoland/ap-disc-ft",
+      "files": [
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.pfd.logic.autoland.autoland_sw_pulse",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/pfd/logic/autoland/autoland-sw-pulse",
+      "files": [
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.pfd.logic.autoland.pitch_land",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/instrumentation/pfd/logic/autoland/pitch-land",
+      "files": [
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "instrumentation.pfd.speed_minus_30",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/instrumentation/pfd/speed-minus-30"
+    },
+    {
+      "var": "instrumentation.radar_altimeter.1.radar_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/radar-altimeter/radar-altitude-ft"
+    },
+    {
+      "var": "instrumentation.radar_altimeter.2.radar_altitude_ft",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/radar-altimeter[1]/radar-altitude-ft"
+    },
+    {
+      "var": "instrumentation.transponder.airspeed_input_src",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/transponder/airspeed-input-src"
+    },
+    {
+      "var": "instrumentation.transponder.altimeter_input_src",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/instrumentation/transponder/altimeter-input-src"
+    },
+    {
+      "var": "instrumentation.wxr.enabled",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/instrumentation/wxr/enabled",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "it_autoflight.config.altitude_dial_mode",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/config/altitude-dial-mode",
+      "files": [
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.custom.show_hdg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/custom/show-hdg",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.custom.show_spd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/custom/show-spd",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.custom.trk_fpa",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/custom/trk-fpa",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/ND/canvas/framework/navdisplay.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.alt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/alt",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/MCDU/PROG.nas",
+        "Models/Instruments/MCDU/MCDU.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.hdg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/hdg",
+      "files": [
+        "Models/Instruments/ND/canvas/style.nas",
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.idle_descent",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/idle-descent",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.kts_mach",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/kts-mach",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.kts_preview",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/kts-preview",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.kts_show",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/kts-show",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.mach_preview",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/mach-preview",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.mach_show",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/mach-show",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.spd_managed",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/spd-managed",
+      "files": [
+        "Models/Instruments/MCDU/MCDU.nas",
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/ND/canvas/style.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.input.trk",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/input/trk",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.internal.alt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/internal/alt",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.internal.flch_kts_error_cmd",
+      "initial": 0,
+      "writer": "none",
+      "source": "/it-autoflight/internal/flch-kts-error-cmd"
+    },
+    {
+      "var": "it_autoflight.internal.flch_rate_cmd_raw",
+      "initial": 0,
+      "writer": "none",
+      "source": "/it-autoflight/internal/flch-rate-cmd-raw"
+    },
+    {
+      "var": "it_autoflight.internal.kts_rate",
+      "initial": 0,
+      "writer": "none",
+      "source": "/it-autoflight/internal/kts-rate"
+    },
+    {
+      "var": "it_autoflight.internal.managed_mode_on",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/internal/managed-mode-on",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.internal.max_vs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/internal/max-vs",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.internal.min_vs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/internal/min-vs",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.internal.mng_alt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/internal/mng-alt",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.ap1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/ap1",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/ND/canvas/style.nas",
+        "Nasal/ECAM/ECAM-main.nas",
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.ap2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/ap2",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/ND/canvas/style.nas",
+        "Nasal/ECAM/ECAM-main.nas",
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.ap_warning",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/ap-warning",
+      "files": [
+        "Nasal/ECAM/ECAM-logic.nas",
+        "Nasal/ECAM/ECAM-main.nas",
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.athr",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/athr",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/ND/canvas/style.nas",
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/ECAM/ECAM-logic.nas",
+        "Nasal/ECAM/ECAM-main.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.fd1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/fd1",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.fd2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/fd2",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/FMGC/FCU.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.gs_arm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/gs-arm",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.lat",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/lat",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/ND/canvas/style.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.lnav_arm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/lnav-arm",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.loc_arm",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/loc-arm",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.thr_mode",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/thr-mode",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.output.vert",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/output/vert",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Models/Instruments/ND/canvas/style.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.text.vert",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/text/vert",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas"
+      ]
+    },
+    {
+      "var": "it_fbw.law",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-fbw/law",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/PFD/PFD.nas"
+      ]
+    },
+    {
+      "var": "it_fbw.roll_back",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/it-fbw/roll-back"
+    },
+    {
+      "var": "it_fbw.yaw_law",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/it-fbw/yaw-law",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "modes.pfd.ils1",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/modes/pfd/ILS1",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "modes.pfd.ils2",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/modes/pfd/ILS2",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "network.cpdlc.new_message_light",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/network/cpdlc/new-message-light",
+      "files": [
+        "Nasal/Systems/Comm/CPDLC.nas"
+      ]
+    },
+    {
+      "var": "options.eng_int",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/options/eng-int"
+    },
+    {
+      "var": "options.ign_run_n2",
+      "initial": 58,
+      "writer": "fg-config",
+      "source": "/options/ign-run-n2"
+    },
+    {
+      "var": "options.maxflap",
+      "initial": 35,
+      "writer": "fg-config",
+      "source": "/options/maxflap"
+    },
+    {
+      "var": "options.model_options.sharklet",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/options/model-options/sharklet",
+      "files": [
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "options.neo",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/options/neo"
+    },
+    {
+      "var": "options.system.fo_view",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/options/system/fo-view",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "A320-main.xml",
+        "AircraftConfig/main.xml"
+      ]
+    },
+    {
+      "var": "orientation.alpha_deg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/orientation/alpha-deg"
+    },
+    {
+      "var": "orientation.heading_deg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/orientation/heading-deg",
+      "files": [
+        "Nasal/FMGC/flightplan.nas",
+        "Nasal/property-tree-setup.nas",
+        "Models/Instruments/ND/canvas/framework/navdisplay.nas",
+        "Nasal/Autopush/driver.nas"
+      ]
+    },
+    {
+      "var": "orientation.heading_magnetic_deg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/orientation/heading-magnetic-deg",
+      "files": [
+        "Nasal/FMGC/flightplan.nas"
+      ]
+    },
+    {
+      "var": "orientation.pitch_deg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/orientation/pitch-deg",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "orientation.pitch_rate_degps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/orientation/pitch-rate-degps"
+    },
+    {
+      "var": "orientation.roll_deg",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/orientation/roll-deg",
+      "files": [
+        "Nasal/property-tree-setup.nas",
+        "Models/Instruments/IESI/IESI.nas"
+      ]
+    },
+    {
+      "var": "orientation.roll_rate_degps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/orientation/roll-rate-degps"
+    },
+    {
+      "var": "orientation.track_deg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/orientation/track-deg"
+    },
+    {
+      "var": "orientation.track_magnetic_deg",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/orientation/track-magnetic-deg",
+      "files": [
+        "Nasal/FMGC/flightplan.nas"
+      ]
+    },
+    {
+      "var": "orientation.yaw_rate_degps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/orientation/yaw-rate-degps"
+    },
+    {
+      "var": "position.altitude_agl_ft",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/position/altitude-agl-ft",
+      "files": [
+        "Models/Effects/Particles/wing-condensation-L.xml",
+        "Models/Effects/Particles/wing-condensation-R.xml",
+        "Models/Fuselage/a320.cfm.leap.xml",
+        "Models/Fuselage/a320.cfm.xml",
+        "Models/Fuselage/a320.pw.xml",
+        "Models/Fuselage/a320.v2500.xml"
+      ]
+    },
+    {
+      "var": "position.altitude_ft",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/position/altitude-ft",
+      "files": [
+        "Nasal/Displays/traffic.nas",
+        "Nasal/property-tree-setup.nas",
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "rendering.scene.diffuse.red",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/rendering/scene/diffuse/red",
+      "files": [
+        "Models/Effects/Particles/Moisture-neo.xml",
+        "Models/Effects/Particles/Moisture.xml",
+        "Models/Effects/Particles/brake-smoke-left.xml",
+        "Models/Effects/Particles/brake-smoke-right.xml",
+        "Models/Effects/Particles/contrail.xml",
+        "Models/Effects/Particles/engine-spray-reverse.xml",
+        "Models/Effects/Particles/engine-spray.xml",
+        "Models/Effects/Particles/wing-condensation-L.xml",
+        "Models/Effects/Particles/wing-condensation-R.xml"
+      ]
+    },
+    {
+      "var": "services.chocks.enable",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/services/chocks/enable",
+      "files": [
+        "A320-main.xml",
+        "AircraftConfig/acconfig.nas",
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "sim.current_view.internal",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/sim/current-view/internal",
+      "files": [
+        "Nasal/core.nas",
+        "Nasal/Effects/thunder-effects.nas"
+      ]
+    },
+    {
+      "var": "sim.current_view.view_number",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/sim/current-view/view-number",
+      "files": [
+        "Nasal/Autopush/route.nas",
+        "Nasal/property-tree-setup.nas",
+        "A320-main.xml"
+      ]
+    },
+    {
+      "var": "sim.current_view.z_offset_m",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/sim/current-view/z-offset-m",
+      "files": [
+        "Nasal/Autopush/route.nas",
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "sim.model.autopush.connected",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/sim/model/autopush/connected",
+      "files": [
+        "Nasal/Autopush/autopush.nas",
+        "Nasal/Autopush/driver.nas"
+      ]
+    },
+    {
+      "var": "sim.model.autopush.enabled",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/sim/model/autopush/enabled",
+      "files": [
+        "Nasal/Autopush/autopush.nas",
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "sim.model.door_positions.doorc.lock_status",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/sim/model/door-positions/doorc/lock-status",
+      "files": [
+        "Nasal/core.nas",
+        "Nasal/sounds.nas"
+      ]
+    },
+    {
+      "var": "sim.time.elapsed_sec",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/sim/time/elapsed-sec",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/Systems/fire.nas",
+        "Nasal/property-tree-setup.nas",
+        "Models/Instruments/ND/canvas/ND.nas",
+        "Nasal/Autopush/autopush.nas",
+        "Nasal/Autopush/driver.nas",
+        "Nasal/MCDU/FLIGHTLOG.nas",
+        "Nasal/Panels/clock.nas",
+        "Nasal/emesary/exec.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.autoconfig_running",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/acconfig/autoconfig-running",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Models/Instruments/DCDU/DCDU.nas",
+        "Models/Instruments/PFD/PFD.nas",
+        "Models/Instruments/Upper-ECAM/Upper-ECAM.nas",
+        "Nasal/property-tree-setup.nas",
+        "AircraftConfig/main.xml",
+        "Models/Instruments/IESI/IESI.nas",
+        "Models/Instruments/ND/canvas/ND.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.fadec.climb_b",
+      "initial": 0.6,
+      "writer": "nasal-read",
+      "source": "/systems/acconfig/options/fadec/climb-b",
+      "files": [
+        "Nasal/Systems/engines.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.fadec.climb_t",
+      "initial": 0.65,
+      "writer": "nasal-read",
+      "source": "/systems/acconfig/options/fadec/climb-t",
+      "files": [
+        "Nasal/Systems/engines.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.fadec.idle_t",
+      "initial": 0.01,
+      "writer": "nasal-read",
+      "source": "/systems/acconfig/options/fadec/idle-t",
+      "files": [
+        "Nasal/Systems/engines.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.fadec.mct_b",
+      "initial": 0.78,
+      "writer": "nasal-read",
+      "source": "/systems/acconfig/options/fadec/mct-b",
+      "files": [
+        "Nasal/Systems/engines.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.fadec.mct_t",
+      "initial": 0.83,
+      "writer": "nasal-read",
+      "source": "/systems/acconfig/options/fadec/mct-t",
+      "files": [
+        "Nasal/Systems/engines.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.fadec.toga_b",
+      "initial": 0.95,
+      "writer": "nasal-read",
+      "source": "/systems/acconfig/options/fadec/toga-b",
+      "files": [
+        "Nasal/Systems/engines.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.igniter_select_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/acconfig/options/igniter-select-1",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.igniter_select_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/acconfig/options/igniter-select-2",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "systems.acconfig.options.separate_tiller_axis",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/acconfig/options/separate-tiller-axis",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "AircraftConfig/main.xml"
+      ]
+    },
+    {
+      "var": "systems.air_conditioning.temperatures.cabin_overall_temp_kelvin",
+      "initial": 297,
+      "writer": "fg-config",
+      "source": "/systems/air-conditioning/temperatures/cabin-overall-temp-kelvin"
+    },
+    {
+      "var": "systems.apu.available",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/apu/available",
+      "files": [
+        "Nasal/Systems/APU.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+      ]
+    },
+    {
+      "var": "systems.apu.dc_bat_three_minutes",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/apu/dc-bat-three-minutes",
+      "files": [
+        "Nasal/Systems/APU.nas"
+      ]
+    },
+    {
+      "var": "systems.apu.fault",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/apu/fault",
+      "files": [
+        "Nasal/Systems/APU.nas"
+      ]
+    },
+    {
+      "var": "systems.apu.oil.allow_oil_consumption",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/systems/apu/oil/allow-oil-consumption",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "AircraftConfig/main.xml"
+      ]
+    },
+    {
+      "var": "systems.apu.start",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/apu/start",
+      "files": [
+        "Nasal/Systems/APU.nas"
+      ]
+    },
+    {
+      "var": "systems.audio.acp.1.pa",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/systems/audio/acp/pa",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "systems.audio.acp.2.pa",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/systems/audio/acp[1]/pa",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "systems.audio.acp.3.pa",
+      "initial": 0,
+      "writer": "cockpit",
+      "source": "/systems/audio/acp[2]/pa",
+      "files": [
+        "Models/FlightDeck/a320.flightdeck.xml"
+      ]
+    },
+    {
+      "var": "systems.draims.rmp.1.audionavselected",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/draims/rmp/audioNavSelected"
+    },
+    {
+      "var": "systems.draims.rmp.2.audionavselected",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/draims/rmp[1]/audioNavSelected"
+    },
+    {
+      "var": "systems.fadec.eng_out",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fadec/eng-out",
+      "files": [
+        "Nasal/Systems/fadec-common.nas",
+        "Models/Instruments/PFD/PFD.nas",
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "systems.fadec.inhibit_alpha_floor",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/fadec/inhibit-alpha-floor"
+    },
+    {
+      "var": "systems.fadec.limit.flex_active",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fadec/limit/flex-active",
+      "files": [
+        "Nasal/Systems/fadec-common.nas"
+      ]
+    },
+    {
+      "var": "systems.fadec.limit.flex_rated_temp",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/fadec/limit/flex-rated-temp"
+    },
+    {
+      "var": "systems.fadec.limit.flex_temp",
+      "initial": 30,
+      "writer": "nasal",
+      "source": "/systems/fadec/limit/flex-temp",
+      "files": [
+        "Models/Instruments/MCDU/MCDU.nas",
+        "Nasal/MCDU/MCDU.nas",
+        "Nasal/Systems/fadec-common.nas",
+        "Models/Instruments/Upper-ECAM/Upper-ECAM.nas"
+      ]
+    },
+    {
+      "var": "systems.fadec.limit.min_n1",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/fadec/limit/min-n1"
+    },
+    {
+      "var": "systems.fadec.limit.rated_thrust",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/fadec/limit/rated-thrust"
+    },
+    {
+      "var": "systems.fadec.reverse_1.engage",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fadec/reverse-1/engage",
+      "files": [
+        "Nasal/Systems/fadec-common.nas"
+      ]
+    },
+    {
+      "var": "systems.fadec.reverse_2.engage",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fadec/reverse-2/engage",
+      "files": [
+        "Nasal/Systems/fadec-common.nas"
+      ]
+    },
+    {
+      "var": "systems.fadec.thr_locked",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fadec/thr-locked",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/Systems/fadec-common.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.aileron_left",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/aileron-left",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.aileron_right",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/aileron-right",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.ac_1_bus",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/ac-1-bus",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.ac_2_bus",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/ac-2-bus",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.ac_ess_bus",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/ac-ess-bus",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.apu",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/apu",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.dc_1_bus",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/dc-1-bus",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.dc_2_bus",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/dc-2-bus",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.dc_bat_bus",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/dc-bat-bus",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.dc_ess_bus",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/dc-ess-bus",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.emer_gen",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/emer-gen",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.ess_tr",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/ess-tr",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.gen_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/gen-1",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.gen_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/gen-2",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.idg_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/idg-1",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.idg_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/idg-2",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.stat_inv",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/stat-inv",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.tr_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/tr-1",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.electrical.tr_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/electrical/tr-2",
+      "files": [
+        "Nasal/Systems/electrical.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.elevator_left",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/elevator-left",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.elevator_right",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/elevator-right",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.elac1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/elac1",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.elac2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/elac2",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.fac1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/fac1",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.fac2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/fac2",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.rtlu_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/rtlu-1",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.rtlu_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/rtlu-2",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.sec1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/sec1",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.sec2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/sec2",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.sec3",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/sec3",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.ths_jam",
+      "initial": 0,
+      "writer": "nasal-read",
+      "source": "/systems/failures/fctl/ths-jam",
+      "files": [
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas",
+        "AircraftConfig/fail.xml"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.yaw_damper_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/yaw-damper-1",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fctl.yaw_damper_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fctl/yaw-damper-2",
+      "files": [
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fire.apu_fire",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fire/apu-fire",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fire.cargo_aft_fire",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fire/cargo-aft-fire",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fire.cargo_fwd_fire",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fire/cargo-fwd-fire",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fire.engine_left_fire",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fire/engine-left-fire",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fire.engine_right_fire",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fire/engine-right-fire",
+      "files": [
+        "AircraftConfig/acconfig.nas",
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fire.lavatory_fire",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fire/lavatory-fire",
+      "files": [
+        "AircraftConfig/acconfig.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fuel.center_tank_pump_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fuel/center-tank-pump-1",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fuel.center_tank_pump_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fuel/center-tank-pump-2",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fuel.left_tank_pump_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fuel/left-tank-pump-1",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fuel.left_tank_pump_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fuel/left-tank-pump-2",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fuel.right_tank_pump_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fuel/right-tank-pump-1",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.fuel.right_tank_pump_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/fuel/right-tank-pump-2",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.gear.left_actuator",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/systems/failures/gear/left-actuator"
+    },
+    {
+      "var": "systems.failures.gear.nose_actuator",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/systems/failures/gear/nose-actuator"
+    },
+    {
+      "var": "systems.failures.gear.right_actuator",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/systems/failures/gear/right-actuator"
+    },
+    {
+      "var": "systems.failures.hydraulic.blue_elec",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/blue-elec",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.blue_elec_ovht",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/blue-elec-ovht",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.blue_leak",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/blue-leak",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.blue_reservoir_air_press_lo",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/blue-reservoir-air-press-lo",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.blue_reservoir_ovht",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/blue-reservoir-ovht",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.green_edp",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/green-edp",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.green_leak",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/green-leak",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.green_reservoir_air_press_lo",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/green-reservoir-air-press-lo",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.green_reservoir_ovht",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/green-reservoir-ovht",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.ptu",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/ptu",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.yellow_edp",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/yellow-edp",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.yellow_elec",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/yellow-elec",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.yellow_elec_ovht",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/yellow-elec-ovht",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.yellow_leak",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/yellow-leak",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.yellow_reservoir_air_press_lo",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/yellow-reservoir-air-press-lo",
+      "files": [
+        "Nasal/Systems/hydraulics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.hydraulic.yellow_reservoir_ovht",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/hydraulic/yellow-reservoir-ovht",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.icing.engine_left_valve",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/systems/failures/icing/engine-left-valve"
+    },
+    {
+      "var": "systems.failures.icing.engine_right_valve",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/systems/failures/icing/engine-right-valve"
+    },
+    {
+      "var": "systems.failures.icing.wing_left_valve",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/systems/failures/icing/wing-left-valve"
+    },
+    {
+      "var": "systems.failures.icing.wing_right_valve",
+      "initial": 0,
+      "writer": "fg-config",
+      "source": "/systems/failures/icing/wing-right-valve"
+    },
+    {
+      "var": "systems.failures.pneumatics.apu_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/apu-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.bleed_1_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/bleed-1-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.bleed_2_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/bleed-2-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.bmc_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/bmc-1",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.bmc_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/bmc-2",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.cabin_fans",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/cabin-fans",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.hot_air_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/hot-air-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.hp_1_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/hp-1-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.hp_2_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/hp-2-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.pack_1_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/pack-1-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.pack_2_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/pack-2-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.trim_valve_cabin_aft",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/trim-valve-cabin-aft",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.trim_valve_cabin_fwd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/trim-valve-cabin-fwd",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.trim_valve_cockpit",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/trim-valve-cockpit",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.pneumatics.x_bleed_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/pneumatics/x-bleed-valve",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_l1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-l1",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_l2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-l2",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_l3",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-l3",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_l4",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-l4",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_l5",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-l5",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_r1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-r1",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_r2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-r2",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_r3",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-r3",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_r4",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-r4",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.failures.spoilers.spoiler_r5",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/failures/spoilers/spoiler-r5",
+      "files": [
+        "Nasal/Systems/fbw.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+      ]
+    },
+    {
+      "var": "systems.fbw.pitch.alpha.d_gain",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/fbw/pitch/alpha/d-gain"
+    },
+    {
+      "var": "systems.fbw.pitch.alpha.p_gain",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/fbw/pitch/alpha/p-gain"
+    },
+    {
+      "var": "systems.fbw.rate_c1",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/fbw/rate-c1"
+    },
+    {
+      "var": "systems.fbw.sidestick.active.1",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/systems/fbw/sidestick/active",
+      "files": [
+        "Nasal/FMGC/FCU.nas",
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "systems.fbw.sidestick.active.2",
+      "initial": 1,
+      "writer": "nasal",
+      "source": "/systems/fbw/sidestick/active[1]",
+      "files": [
+        "Nasal/FMGC/FCU.nas",
+        "Nasal/Systems/fbw.nas"
+      ]
+    },
+    {
+      "var": "systems.fcs.tiller.autopush_cmd",
+      "initial": 0,
+      "writer": "xml",
+      "source": "/systems/fcs/tiller/autopush-cmd",
+      "files": [
+        "AircraftConfig/autopush-config.xml"
+      ]
+    },
+    {
+      "var": "systems.fire.apu.disch",
+      "initial": 0,
+      "writer": "nasal-read",
+      "source": "/systems/fire/apu/disch",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.fire.apu.warning_active",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fire/apu/warning-active",
+      "files": [
+        "Nasal/Systems/fire.nas",
+        "Nasal/ECAM/ECAM-logic.nas"
+      ]
+    },
+    {
+      "var": "systems.fire.engine1.disch1",
+      "initial": 0,
+      "writer": "nasal-read",
+      "source": "/systems/fire/engine1/disch1",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.fire.engine1.disch2",
+      "initial": 0,
+      "writer": "nasal-read",
+      "source": "/systems/fire/engine1/disch2",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.fire.engine1.warning_active",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fire/engine1/warning-active",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.fire.engine2.disch1",
+      "initial": 0,
+      "writer": "nasal-read",
+      "source": "/systems/fire/engine2/disch1",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.fire.engine2.disch2",
+      "initial": 0,
+      "writer": "nasal-read",
+      "source": "/systems/fire/engine2/disch2",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.fire.engine2.warning_active",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fire/engine2/warning-active",
+      "files": [
+        "Nasal/Systems/fire.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.ctr_pump_cmd_on_eng_start",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/ctr-pump-cmd-on-eng-start",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.offset_left",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/offset-left",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.offset_right",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/offset-right",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.refuel.center_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/refuel/center-valve",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.refuel.left_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/refuel/left-valve",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.refuel.refuelling",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/refuel/refuelling",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.refuel.right_valve",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/refuel/right-valve",
+      "files": [
+        "Nasal/Systems/fuel.nas"
+      ]
+    },
+    {
+      "var": "systems.fuel.valves.apu_lp_valve_cmd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/fuel/valves/apu-lp-valve-cmd",
+      "files": [
+        "Nasal/Systems/APU.nas"
+      ]
+    },
+    {
+      "var": "systems.hydraulic.blue_qty_input",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/hydraulic/blue-qty-input",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.hydraulic.brakes.pressure_left_psi",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/hydraulic/brakes/pressure-left-psi",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.hydraulic.brakes.pressure_right_psi",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/hydraulic/brakes/pressure-right-psi",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.hydraulic.green_qty_input",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/hydraulic/green-qty-input",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.hydraulic.sys_incr_rate",
+      "initial": 0,
+      "writer": "none",
+      "source": "/systems/hydraulic/sys-incr-rate"
+    },
+    {
+      "var": "systems.hydraulic.yellow_qty_input",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/hydraulic/yellow-qty-input",
+      "files": [
+        "Nasal/Systems/hydraulics.nas"
+      ]
+    },
+    {
+      "var": "systems.ignition.starter_cutoff_n2",
+      "initial": 50,
+      "writer": "fg-config",
+      "source": "/systems/ignition/starter-cutoff-n2"
+    },
+    {
+      "var": "systems.ignition.starter_engage_n2",
+      "initial": 16,
+      "writer": "fg-config",
+      "source": "/systems/ignition/starter-engage-n2"
+    },
+    {
+      "var": "systems.navigation.adr.computation.overspeed_vfe_spd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/navigation/adr/computation/overspeed-vfe-spd",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "systems.navigation.adr.operating_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/navigation/adr/operating-1",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas",
+        "Nasal/ECAM/ECAM-logic.nas",
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Panels/atc.nas"
+      ]
+    },
+    {
+      "var": "systems.navigation.adr.operating_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/navigation/adr/operating-2",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas",
+        "Nasal/ECAM/ECAM-logic.nas",
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Panels/atc.nas"
+      ]
+    },
+    {
+      "var": "systems.navigation.adr.operating_3",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/navigation/adr/operating-3",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas",
+        "Nasal/ECAM/ECAM-logic.nas",
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Panels/atc.nas"
+      ]
+    },
+    {
+      "var": "systems.navigation.aligned_1",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/navigation/aligned-1",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "systems.navigation.aligned_2",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/navigation/aligned-2",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "systems.navigation.aligned_3",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/navigation/aligned-3",
+      "files": [
+        "Nasal/Systems/ADIRS/ADR.nas"
+      ]
+    },
+    {
+      "var": "systems.pitot.1.measured_total_pressure_inhg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/systems/pitot/measured-total-pressure-inhg"
+    },
+    {
+      "var": "systems.pitot.2.measured_total_pressure_inhg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/systems/pitot[1]/measured-total-pressure-inhg"
+    },
+    {
+      "var": "systems.pitot.3.measured_total_pressure_inhg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/systems/pitot[2]/measured-total-pressure-inhg"
+    },
+    {
+      "var": "systems.pneumatics.egt_1_factor",
+      "initial": 0.36,
+      "writer": "fg-config",
+      "source": "/systems/pneumatics/egt-1-factor"
+    },
+    {
+      "var": "systems.pneumatics.egt_2_factor",
+      "initial": 0.36,
+      "writer": "fg-config",
+      "source": "/systems/pneumatics/egt-2-factor"
+    },
+    {
+      "var": "systems.pressurization.auto",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/auto",
+      "files": [
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Systems/pneumatics.nas",
+        "Models/Instruments/Lower-ECAM/Lower-ECAM-press.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.cabinalt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/cabinalt",
+      "files": [
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.deltap",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/deltap",
+      "files": [
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.ditchingpb",
+      "initial": 14.7,
+      "writer": "nasal",
+      "source": "/systems/pressurization/ditchingpb",
+      "files": [
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.outflowpos",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/outflowpos",
+      "files": [
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.outflowpos_man",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/outflowpos-man",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.outflowpos_man_sw",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/outflowpos-man-sw",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.outflowpos_norm_cmd",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/outflowpos-norm-cmd",
+      "files": [
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.pressurization.vs",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/systems/pressurization/vs",
+      "files": [
+        "Nasal/FMGC/FMGC.nas",
+        "Nasal/Systems/pneumatics.nas"
+      ]
+    },
+    {
+      "var": "systems.static.1.pressure_inhg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/systems/static/pressure-inhg"
+    },
+    {
+      "var": "systems.static.2.pressure_inhg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/systems/static[1]/pressure-inhg"
+    },
+    {
+      "var": "systems.static.3.pressure_inhg",
+      "initial": 0,
+      "writer": "fg-instrument",
+      "source": "/systems/static[2]/pressure-inhg"
+    },
+    {
+      "var": "velocities.airspeed_kt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/velocities/airspeed-kt",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/property-tree-setup.nas",
+        "Nasal/emesary/exec.nas"
+      ]
+    },
+    {
+      "var": "velocities.groundspeed_kt",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/velocities/groundspeed-kt",
+      "files": [
+        "Nasal/FMGC/FMGC-b.nas",
+        "Nasal/property-tree-setup.nas",
+        "Nasal/Systems/pneumatics.nas",
+        "Nasal/emesary/exec.nas"
+      ]
+    },
+    {
+      "var": "velocities.mach",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/velocities/mach",
+      "files": [
+        "Nasal/property-tree-setup.nas"
+      ]
+    },
+    {
+      "var": "velocities.speed_east_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/velocities/speed-east-fps"
+    },
+    {
+      "var": "velocities.speed_north_fps",
+      "initial": 0,
+      "writer": "fg-core",
+      "source": "/velocities/speed-north-fps"
+    },
+    {
+      "var": "velocities.vertical_speed_fps",
+      "initial": 0,
+      "writer": "nasal",
+      "source": "/velocities/vertical-speed-fps",
+      "files": [
+        "Nasal/Displays/traffic.nas"
+      ]
+    }
+  ]
+}
