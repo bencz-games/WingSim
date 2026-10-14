@@ -1,4 +1,4 @@
-# WingSim's MonoGame native runtime fork (native/mgruntime) for the platforms not built on the owner's Linux machine.
+# WingSim's MonoGame native runtime fork (native/mgruntime) for Windows, macOS and a portable Linux build.
 # Runs on every push that changes the runtime fork or this file, and on demand. The libraries come out as workflow
 # artifacts, to be committed in native/mgruntime/bin/<rid>/ (win-x64, osx) like the linux-x64 one. Builds the vendored
 # source (native/mgruntime/src); SDL2 and FAudio at the commits of native/mgruntime/externals.txt.
@@ -63,6 +63,33 @@ jobs:
         with:
           name: mgruntime-win-x64
           path: native/mgruntime/build/desktopvk/windows/x64/Release/mgruntime.dll
+          if-no-files-found: error
+
+  linux:
+    # Built on the oldest Ubuntu runner, so the library loads on any distribution with glibc >= 2.35. The one committed
+    # in native/mgruntime/bin/linux-x64 is built on the owner's Fedora and needs glibc 2.43; release.yml ships this one.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tools and SDL2's video/audio backends (X11, Wayland, ALSA, PulseAudio)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake make g++ libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxinerama-dev libxss-dev libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libdbus-1-dev \
+            libudev-dev libasound2-dev libpulse-dev
+          curl -sSL https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-linux.tar.gz \
+            | sudo tar -xz -C /usr/local/bin premake5
+      - name: Build (native/mgruntime/build.sh)
+        run: JOBS=4 native/mgruntime/build.sh
+      - name: glibc baseline
+        run: |
+          need=$(objdump -T native/mgruntime/bin/linux-x64/libmgruntime.so | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+          echo "libmgruntime.so needs $need"
+          [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35 ] || { echo "needs more than glibc 2.35" >&2; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mgruntime-linux-x64
+          path: native/mgruntime/bin/linux-x64/libmgruntime.so
           if-no-files-found: error
 
   macos:

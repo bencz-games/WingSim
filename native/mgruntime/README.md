@@ -123,6 +123,9 @@ errors at level 9999, analyzers) into the C++ project premake generates for Wind
 Linux needs cmake, make, a C++17 compiler, premake5 and git. macOS needs Xcode and the Vulkan SDK (MoltenVK), with
 `VULKAN_SDK` set. Windows builds in CI (premake `vs2022`, msbuild).
 
+The committed `bin/linux-x64` library is built on the owner's Fedora and needs glibc 2.43. CI also builds a portable
+one on Ubuntu 22.04 (glibc 2.35, checked in the job), and the release packages ship that one.
+
 ## Updating MonoGame
 
 1. Replace `src/` with the new tag's `native/monogame` (same subset).
