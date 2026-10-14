@@ -7,14 +7,21 @@
 #     A320 package is converted from) and is never overwritten;
 #   - low CPU and I/O priority (the owner's machine freezes under sustained load).
 #
-#   tools/fgaddon/fetch.sh            # progress in assets/aircraft/FlightGear/_fgaddon_fetch.log
+#   tools/fgaddon/fetch.sh [LIST]     # LIST: a file of FGAddon folder names (e.g. tools/fgaddon/selection.txt);
+#                                     # without it, every aircraft. Progress in assets/aircraft/FlightGear/_fgaddon_fetch.log
 set -u
 BASE=https://svn.code.sf.net/p/flightgear/fgaddon/trunk/Aircraft
+LIST="${1:-}"
+[ -n "$LIST" ] && LIST="$(cd "$(dirname "$LIST")" && pwd)/$(basename "$LIST")"
 OUT="$(cd "$(dirname "$0")/../.." && pwd)/assets/aircraft/FlightGear"
 LOG=$OUT/_fgaddon_fetch.log
 mkdir -p "$OUT"
 cd "$OUT"
-curl -s "$BASE/" | grep -o 'href="[^"./][^"]*/"' | sed 's/href="//; s/\/"$//' > _fgaddon_list.txt
+if [ -n "$LIST" ]; then
+  sed 's/#.*//; s/[[:space:]]*$//; /^$/d' "$LIST" > _fgaddon_list.txt
+else
+  curl -s "$BASE/" | grep -o 'href="[^"./][^"]*/"' | sed 's/href="//; s/\/"$//' > _fgaddon_list.txt
+fi
 total=$(wc -l < _fgaddon_list.txt)
 n=0
 echo "$(date) start: $total aircraft" >> "$LOG"
