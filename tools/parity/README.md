@@ -51,3 +51,6 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - `tiling.py IMAGE [X0 Y0 X1 Y1] [MIN_LAG]`: repetition in a cloud field, the strongest autocorrelation peak of a
   straight-down view beyond one cloud (the command line is in the script): ≈ 0.43 with the old repeating shape
   lattice, ≈ 0.04 (noise floor) for a non-repeating field.
+- `banding.py IMAGE X0 Y0 X1 Y1 [PERIOD_MIN PERIOD_MAX]`: fine banding in a region, the RMS of the luminance in the
+  band of periods 3–8 px (radial FFT) and its share of the variance; compare the same region of the same scene
+  between a candidate and the reference capture (backlog 08 §9.5: thin parallel bands on near cloud tops).
