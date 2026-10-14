@@ -145,7 +145,10 @@ public sealed partial class WingSimGame
                 _skyLighting.VisibilityM = visibility; // the tables rebuild off-thread; not every frame of a transition
         }
         if (_clouds is not null)
+        {
             _clouds.Layers = wx.Clouds;
+            _clouds.Profiler = _frame.Profiler;
+        }
         _atmosphere.Medium = wx.Medium;
         _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
         _atmosphere.Time = _session.Clock.Time;

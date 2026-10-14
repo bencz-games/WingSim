@@ -51,6 +51,28 @@ public enum GpuSection
     CityPrepass,
     /// <summary>City buildings in the view shadow cascades (inside Shadows).</summary>
     CityShadows,
+    /// <summary>Cloud shadow map band (inside Clouds).</summary>
+    CloudShadowMap,
+    /// <summary>Clouds: full-resolution near segment, blur and its temporal pass (inside Clouds).</summary>
+    CloudNear,
+    /// <summary>Clouds: the quarter-resolution march of every layer (inside Clouds).</summary>
+    CloudMarch,
+    /// <summary>Clouds: half-resolution temporal reconstruction (inside Clouds).</summary>
+    CloudReconstruction,
+    /// <summary>Clouds: environment map for the IBL, every few frames (inside Clouds).</summary>
+    CloudEnvironment,
+    /// <summary>Clouds: composite, edge march, motion vectors and depth merge (inside Clouds).</summary>
+    CloudComposite,
+    /// <summary>TEMP</summary>
+    CloudEdge,
+    /// <summary>TEMP</summary>
+    CloudMotion,
+    /// <summary>TEMP</summary>
+    CloudDepthMerge,
+    /// <summary>TEMP</summary>
+    CloudNearBlur,
+    /// <summary>TEMP</summary>
+    CloudNearTemporal,
 }
 
 /// <summary>
