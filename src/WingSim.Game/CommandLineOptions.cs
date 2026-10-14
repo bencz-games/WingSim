@@ -54,7 +54,7 @@ public sealed class CommandLineOptions
     /// Automation run (<c>--fly</c>, captures, UI screenshots): user settings are neither read nor written, so results
     /// do not depend on the machine's saved preferences.
     /// </summary>
-    public bool Automation => Fly || Capture || UiScreenshot is not null;
+    public bool Automation => Fly || Capture || UiScreenshot is not null || (CheckGlitches > 0 && !GlitchAsUser);
 
     /// <summary><c>--list-aircraft</c>: print the installed packages and exit.</summary>
     public bool ListAircraft { get; private set; }
@@ -258,6 +258,34 @@ public sealed class CommandLineOptions
     /// fixed 50.
     /// </summary>
     public double? CheckFlicker { get; private set; }
+
+    /// <summary>
+    /// <c>--check-glitches N</c>: records N presented frames without synchronising (the runtime's asynchronous frame
+    /// capture, <see cref="WingSim.Engine.Graphics.AsyncFrameCapture"/>) once the scene has settled, on the flight-setup
+    /// screen or, with <c>--fly</c>, in flight, and fails on black frames and on regions that jump and come back
+    /// (<see cref="WingSim.Engine.Graphics.FrameGlitchCheck"/>). The game runs as in normal play: the back buffer, vsync
+    /// and the frames in flight as configured, no fixed capture step.
+    /// </summary>
+    public int CheckGlitches { get; private set; }
+
+    /// <summary>
+    /// <c>--glitch-as-user</c>: <c>--check-glitches</c> runs with the user's saved settings and everything a normal session
+    /// does (aircraft thumbnails captured on the setup screen, the saved window size), to reproduce what the user sees.
+    /// </summary>
+    public bool GlitchAsUser { get; private set; }
+
+    /// <summary>
+    /// <c>--glitch-zoom FAR,NEAR</c>: during <c>--check-glitches</c> the setup screen's orbit camera sweeps from FAR to
+    /// NEAR metres and back (geometrically) over the recorded frames: what switches on near the aircraft (the flight
+    /// deck, local lights, finer levels of detail) is exercised the way a user zooming in does.
+    /// </summary>
+    public (float Far, float Near)? GlitchZoom { get; private set; }
+
+    /// <summary><c>--glitch-dump DIR</c>: also writes the frames of <c>--check-glitches</c> as DIR/frame_NNNN.ppm.</summary>
+    public string? GlitchDumpPath { get; private set; }
+
+    /// <summary><c>--glitch-wait S</c>: seconds between the scene settling and the first recorded frame (default 2; negative: record from the first frame).</summary>
+    public double GlitchWait { get; private set; } = 2;
 
     /// <summary>
     /// <c>--check-night-colour maxKelvin</c>: after the capture, the colour temperature of the lit pixels below the
@@ -551,6 +579,16 @@ public sealed class CommandLineOptions
                 case "--check-night-colour": o.CheckNightColour = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-ghosts": o.CheckGhosts = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-flicker": o.CheckFlicker = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--check-glitches": o.CheckGlitches = Math.Max(3, int.Parse(Next(), CultureInfo.InvariantCulture)); break;
+                case "--glitch-dump": o.GlitchDumpPath = Next(); break;
+                case "--glitch-as-user": o.GlitchAsUser = true; break;
+                case "--glitch-zoom":
+                    {
+                        var zoom = Next().Split(',');
+                        o.GlitchZoom = (float.Parse(zoom[0], CultureInfo.InvariantCulture), float.Parse(zoom[1], CultureInfo.InvariantCulture));
+                        break;
+                    }
+                case "--glitch-wait": o.GlitchWait = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-exposure":
                     {
                         var r = Next().Split(':');

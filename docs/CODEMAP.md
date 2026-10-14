@@ -272,6 +272,18 @@ AirportLights). With `--gpu-timing` a capture holds 150 warm-up frames after the
 (`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
 regressions: `tools/parity` against the reference set under `data/cache/parity/desktopgl-reference`.
 
+Those read-backs (`GetData`) submit and wait for the frame, so frames never overlap in a capture and CPU–GPU races cannot
+show. `--check-glitches N` (`Game/WingSimGame.GlitchCheck.cs`) runs the game as in normal play: back buffer, vsync,
+frames in flight. It reads the presented frames through the runtime fork's asynchronous capture
+(`Engine/Graphics/AsyncFrameCapture`, `MGG_FrameCapture_*`) and judges them with `Engine/Graphics/FrameGlitchCheck`:
+black or undrawn frames, and regions that jump and come back within four frames. Options:
+- `--glitch-zoom FAR,NEAR` sweeps the setup screen's orbit camera;
+- `--glitch-dump DIR` writes the frames;
+- `--glitch-as-user` uses the saved settings;
+- keyboard and mouse are ignored during the check.
+
+The regression set is `tools/parity/glitches.sh`.
+
 ### Tests
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,

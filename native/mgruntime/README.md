@@ -78,6 +78,31 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
     no target set, and the next `Clear` crashed. The commands so far are now submitted first and the targets rebound.
 13. **Build:** `premake5.lua` builds only the Vulkan runtime, with the vendored stb, and writes to `../build`.
 
+Changes 14–17 came from frames-in-flight races that the capture checks could not see, because `GetData` serialises the
+frames. The owner's video showed the setup-screen preview with black frames, the pavement darkening for single frames
+and the top of the screen flickering.
+
+14. **Buffers read by frames in flight** (`upstream/13-frames-in-flight-buffers.md`).
+    - Draws stamp their vertex and index buffers.
+    - Discarded buffers are reused only after `swapchainCount` frames, not after two (three swapchain images here).
+    - `SetData` without `Discard` on a buffer still read by a frame renames it instead of writing the mapped memory in
+      place.
+15. **Texture uploads in frame order** (`upstream/14-texture-upload-order.md`).
+    - `Texture.SetData` on the render thread goes into the frame's command buffer, ordered with the draws as in OpenGL.
+    - Upstream submitted it ahead of the whole frame.
+    - Uploaded textures are visible to vertex shaders too.
+16. **A mid-frame submission waits for the swapchain image** (`upstream/15-flush-without-acquire.md`).
+    - A flush, the resize path and `Present` all wait for the image acquisition, but only once per frame.
+17. **Asynchronous frame capture** (`MGG_FrameCapture_*`, `upstream/16-async-frame-capture.md`).
+    - Each `Present` copies the presented image into a host buffer of its frame slot, inside the frame's command
+      buffer.
+    - The copy is read when the slot's fence has been waited anyway, so capturing does not change the overlap of the
+      frames.
+    - `--check-glitches` uses it.
+
+The runtime also prints the swapchain image count and present mode, an early submission when the uniform buffer is
+full, and a warning when two resources of one shader share a binding.
+
 ## Building
 
 A fresh clone needs no native build: `dotnet build src/WingSim.Game` copies `bin/linux-x64/libmgruntime.so`

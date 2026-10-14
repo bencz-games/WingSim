@@ -277,13 +277,14 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
     {
         _updateTimer.Restart();
         double dt = _capture.FrameStep(gameTime);
-        var keyboard = Keyboard.GetState();
+        var keyboard = GlitchInputFrozen ? default : Keyboard.GetState();
         _input.Update(keyboard, _options.Automation ? -1 : _settings.Controls.Joystick);
 
         // The frame's GPU work point, before anything is drawn: background-load uploads and disposals, installs
         // and world builds, thumbnail loads and read-backs. The device cache is reset at the end of Update so the
         // draw passes rebind what they use (these steps bind GL objects behind MonoGame's state tracking).
         _uploadsThisFrame = _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
+        UpdateGlitchCheck();
         ProcessMenuCommands();
         PollBackgroundWork();
         PollWorldTask();
@@ -485,7 +486,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 
     private void UpdateMouseCamera()
     {
-        var mouse = Mouse.GetState();
+        var mouse = GlitchInputFrozen ? _previousMouse : Mouse.GetState();
         if (IsActive && (mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed))
             _cameras[_camera].Look((mouse.X - _previousMouse.X) * 0.005f, (mouse.Y - _previousMouse.Y) * 0.005f);
         int wheel = mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue;
@@ -497,7 +498,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
     /// <summary>Flight setup: a slow cinematic orbit; drag on the scene (not on a panel) turns it, the wheel zooms.</summary>
     private void UpdateMenuCamera(float dt)
     {
-        var mouse = Mouse.GetState();
+        var mouse = GlitchInputFrozen ? _previousMouse : Mouse.GetState();
         bool overUi = _ui is not null && _ui.MouseCaptured;
         bool dragging = IsActive && !overUi && (mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed)
                         && (_previousMouse.LeftButton == ButtonState.Pressed || _previousMouse.RightButton == ButtonState.Pressed);

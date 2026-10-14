@@ -382,3 +382,17 @@ Pacote `data/aircraft/a320-214` com o modelo, as animações e a cabine converti
 | Pinturas: só a SWISS HB-JLS (e as texturas de motor SAS/DLH das variantes); troca de pintura e de material, `uvOffset`, animação `material` | 🔴 | E1 fase 2 |
 | Cabine de passageiros, serviços de solo e efeitos do FG não convertidos | 🔴 | E1 fase 2 |
 
+
+### 9.7 Corridas entre quadros em voo (2026-10-14, pesquisa 12)
+
+- **Corrigido no runtime (mudanças 14–16):**
+  - buffers reaproveitados ou reescritos com quadros em voo;
+  - uploads de textura fora da ordem do quadro;
+  - flush sem esperar a imagem da swapchain.
+- **Corrigido no shader:** curl e histórico das nuvens no mesmo registrador.
+- **Verificação:** `tools/parity/glitches.sh` (leitura assíncrona, sem sincronizar).
+- **Aberto:**
+  - os quadros pretos do vídeo do dono não foram reproduzidos; falta confirmar que a correção 16 os elimina na
+    máquina dele;
+  - o detector confunde com excursão o movimento muito rápido perto do avião (< 10 m): um critério com compensação de
+    movimento deixaria a varredura chegar a 6 m.

@@ -1155,3 +1155,78 @@ há `gh`).
 - **Quadro de GPU:** mais rápido que o GL em todas as cenas, menos broken-cruise (+0,4 ms). Nesta varredura
   night-colour ficou igual ao GL (−0,05 ms).
 - **Testes:** 1187 aprovados.
+
+### Corridas entre quadros em voo (vídeo do dono, 2026-10-14)
+
+**Sintomas.** O vídeo do dono (tela de configuração do voo, preview do A320 em SBGL, 1920×1024, 53 quadros) mostrava
+três defeitos:
+1. quadros inteiramente pretos, incluindo a UI (2 de 53);
+2. o pavimento escurecendo em quadros isolados (média da região 92 → 55 em 5 quadros);
+3. a faixa superior alternando entre dois brilhos em cerca de 40 % dos quadros.
+
+Segundo o dono, a cintilação começa quando a câmera se aproxima do avião.
+
+**Por que as capturas não pegavam.**
+- Toda captura (`--screenshot`, `--dump-frames`, `--check-flicker`) lê o quadro com `GetData`, que submete o quadro e
+  espera por ele.
+- Nunca há dois quadros em voo, e as corridas entre CPU e GPU somem.
+- **Hipótese confirmada:** com a leitura assíncrona (abaixo), o mesmo cenário falha; com leitura síncrona, passa.
+
+**Medição sem sincronizar.**
+- O runtime ganhou uma captura assíncrona (mudança 17, `MGG_FrameCapture_*`). Cada `Present` copia a imagem
+  apresentada, reduzida a ½, para um buffer do slot do quadro, dentro do próprio command buffer.
+- A cópia é lida quando o runtime já esperou a fence do slot. A leitura não acrescenta sincronização.
+- **`--check-glitches N`** roda o jogo como em uso normal (back buffer, vsync, 3 imagens de swapchain em FIFO) e avalia
+  os quadros com `FrameGlitchCheck`:
+  - falha em quadros pretos ou não desenhados;
+  - falha em blocos (16 × 9) que saltam mais de 8 níveis e voltam em até 4 quadros.
+- `--glitch-zoom` reproduz o zoom do dono com uma varredura de distância roteirizada. Teclado e mouse ficam ignorados,
+  porque a janela abre na área de trabalho do dono e o ponteiro dele contaminou as primeiras medições.
+
+**Causas** (runtime, `native/mgruntime`, mudanças 14–16, notas em `upstream/13`–`15`):
+1. **Buffers reaproveitados cedo demais.**
+   - Um vertex buffer descartado (`SetDataOptions.Discard`, usado pela UI e pelos sprites a cada flush) voltava à
+     lista livre dois `Present` depois.
+   - Com 3 imagens de swapchain, o quadro que o usava ainda podia estar na GPU.
+   - `SetData` sem `Discard` escrevia a memória mapeada que a GPU estava lendo.
+2. **Uploads de textura fora de ordem.**
+   - `Texture.SetData` era submetido na hora, à frente do quadro inteiro em gravação.
+   - Todos os draws do quadro viam o último upload.
+   - O A320 reescreve texturas pequenas por instância e parte a cada pose (paletas dos nós em lote do E1) e a tabela
+     de lâmpadas. Isso explica por que só o A320 cintila: o 737 passa limpo antes e depois.
+3. **Flush no meio do quadro sem esperar a imagem da swapchain.**
+   - A submissão antecipada (read-back, buffer de uniformes cheio) não esperava o semáforo de aquisição.
+   - O caminho de redimensionamento esperava o semáforo pela segunda vez: `VUID-vkQueueSubmit-pWaitSemaphores-03238`.
+   - É o candidato para os quadros pretos, que não reproduzi (ver abaixo).
+4. **Shader.** Em `Clouds.fx` o ruído curl e o histórico dividiam o registrador t2, e um dos dois ficava sem binding
+   (`VUID-VkDescriptorSetLayoutCreateInfo-binding-00279`, os 4 avisos antigos). O curl foi para t3.
+
+**Antes/depois sem sincronizar** (Release, GTX 1050 Ti, SMAA, Ultra, 600 quadros por cena; "topo" = linhas 0–1 dos
+blocos, "solo" = linhas 5–8):
+
+| Cena | Antes: quadros com excursão (topo / solo), máx. | Depois |
+|---|---|---|
+| Setup, A320, zoom 60 → 12 m | 9 (9 / 0), 45 níveis | **0** |
+| Setup, A320, zoom 60 → 6 m | 143 (131 / 79), 85 níveis | 18 (3 / 2), 16 níveis* |
+| Setup, configurações do dono, zoom 60 → 8 m | 20 em 115 quadros (0 / 20), 24 níveis (17 %; limite de tempo) | 2 em 600 (0 / 2), 20 níveis* (0,3 %) |
+| Setup, 737, zoom 60 → 12 m | 0 | 0 |
+| Em voo, A320, cabine | 0 | 0 |
+| Quadros pretos ou não desenhados | 0 em todas | 0 em todas |
+| Validação Khronos (com validação de sincronização) | 6 erros (03238 ×2, 00279 ×4) | **0** |
+
+\* Os resíduos marcados não são corridas, segundo os recortes:
+- perto de 6–8 m, as letras da fuselagem e a borda da asa atravessam um bloco em menos de 4 quadros;
+- na volta da varredura de zoom, o conteúdo retorna ao estado anterior.
+
+Por isso as cenas de regressão param em 12 m.
+
+**Limites e honestidade.**
+- **Quadros pretos:** não reproduzi nenhum, nem antes nem depois, em todas as execuções. A correção 3 é a causa
+  plausível, mas não está demonstrada.
+- **Validação de sincronização:** ativada por variável de ambiente e por arquivo de settings, não acusou nenhum hazard
+  nem antes. As corridas eram de memória do host e de ordem de submissão, que o syncval não rastreia.
+
+**Verificação permanente.** `tools/parity/glitches.sh` roda três cenas e falha em quadro preto ou excursão:
+- zoom no A320;
+- zoom no 737;
+- cabine do A320 em voo.
