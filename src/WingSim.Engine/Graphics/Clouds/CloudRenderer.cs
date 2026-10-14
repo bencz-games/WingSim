@@ -34,9 +34,10 @@ public sealed class CloudRendererSettings
 
     /// <summary>
     /// The shadow map is rebuilt in this many horizontal bands, one per frame, into a back buffer that
-    /// replaces the visible map when complete (amortises its cost; clouds and sun move slowly).
+    /// replaces the visible map when complete (amortises its cost; clouds and sun move slowly). Eight bands: a map
+    /// 133 ms old at 60 fps (9 m of approach at 70 m/s against 130 m texels) for half the GPU time of four.
     /// </summary>
-    public int ShadowBands { get; set; } = 4;
+    public int ShadowBands { get; set; } = 8;
 
     /// <summary>Droplet diameter for the HG + Draine phase function, µm (Jendersie &amp; d'Eon 2023: 5–50).</summary>
     public double DropletDiameter { get; set; } = 15;
