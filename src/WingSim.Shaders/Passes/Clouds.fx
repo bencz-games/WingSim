@@ -454,14 +454,17 @@ float ShapeDensity(float3 q, float hn, float w, Layer l, float lod)
 }
 
 // High-frequency Worley erosion of the edges: fbm (wispy) at the base, inverted fbm (billowy) higher up (HZD 2015);
-// strongest at the base (ragged bottoms) and again towards the top (cauliflower).
+// strongest towards the top (cauliflower) and weakest at the base. A cumulus base is the flat condensation level
+// (photographs: smooth, dark, level bases). Eroded hardest there, the density ramp at the base broke into thin
+// layered sheets, and the sunlight through them drew fine parallel bands on near bases seen from below (research
+// 08 §9.5).
 float Erode(float density, float3 q, float hn, Layer l, float fade)
 {
     float3 c = mul(DetailRotation, q) * l.Detail.w + l.Detail.xyz;
     float3 d = DetailTexture.SampleLevel(DetailSampler, c, 0).rgb;
     float hf = dot(d, float3(0.625, 0.25, 0.125));
     hf = lerp(hf, 1.0 - hf, saturate(hn * 4.0));
-    float strength = fade * l.Shape.x * (1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.3, hn)) + 0.3 * smoothstep(0.55, 1.0, hn));
+    float strength = fade * l.Shape.x * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.3, hn)) + 0.3 * smoothstep(0.55, 1.0, hn));
     return saturate(Remap(density, hf * strength, 1.0, 0.0, 1.0));
 }
 
