@@ -41,6 +41,9 @@
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">linux-arm64</WingSimRuntimeRid>
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</WingSimRuntimeRid>
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-x64</WingSimRuntimeRid>
+    <!-- A RID-specific build or publish (the release packages) targets that RID, not the host's. -->
+    <WingSimRuntimeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</WingSimRuntimeRid>
+    <WingSimRuntimeRid Condition="$(RuntimeIdentifier.StartsWith('osx'))">osx</WingSimRuntimeRid>
     <WingSimRuntimeDir>$(MSBuildThisFileDirectory)../../native/mgruntime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
   </PropertyGroup>
   <Target Name="WingSimForkedRuntime" AfterTargets="Build" Condition="'$(WingSimRuntimeRid)' != '' And Exists('$(WingSimRuntimeDir)')">
@@ -49,5 +52,16 @@
     </ItemGroup>
     <Copy SourceFiles="@(WingSimRuntimeFile)" DestinationFolder="$(OutDir)runtimes/$(WingSimRuntimeRid)/native/" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="WingSim runtime fork: @(WingSimRuntimeFile->'%(Filename)%(Extension)') -> $(OutDir)runtimes/$(WingSimRuntimeRid)/native/" />
+  </Target>
+  <!--
+    A RID-specific publish (.github/workflows/release.yml) flattens the package's native library into the publish root,
+    so the fork has to replace it there.
+  -->
+  <Target Name="WingSimForkedRuntimePublish" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' And Exists('$(WingSimRuntimeDir)')">
+    <ItemGroup>
+      <WingSimRuntimePublishFile Include="$(WingSimRuntimeDir)*mgruntime*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WingSimRuntimePublishFile)" DestinationFolder="$(PublishDir)" />
+    <Message Importance="high" Text="WingSim runtime fork: @(WingSimRuntimePublishFile->'%(Filename)%(Extension)') -> $(PublishDir)" />
   </Target>
 </Project>

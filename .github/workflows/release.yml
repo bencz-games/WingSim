@@ -1,0 +1,89 @@
+# Packages WingSim for Windows and Linux when a GitHub release is published with a version tag vX.Y.Z, and attaches
+# WingSim-<tag>-win-x64.zip and WingSim-<tag>-linux-x64.zip to that release. Nothing else triggers it.
+#
+# Each zip is a self-contained .NET publish of src/WingSim.Game (no .NET install needed) with WingSim's runtime fork
+# (native/mgruntime: committed for linux-x64, built here for win-x64 by mgruntime.yml) and the versioned content of
+# data/ (aircraft, airports, weather, scenarios, landmarks). The generated scenery (data/world, gigabytes) is not
+# included: it is rebuilt with tools/worldgen (docs/WORLD_DATA.md).
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        name: The tag must be vX.Y.Z
+        run: |
+          tag='${{ github.event.release.tag_name }}'
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release tag '$tag' is not vX.Y.Z: nothing to package" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  runtime:
+    needs: version
+    uses: ./.github/workflows/mgruntime.yml
+    with:
+      macos: false
+
+  package:
+    needs: [version, runtime]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            rid: win-x64
+          - os: ubuntu-24.04
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      PKG: WingSim-${{ needs.version.outputs.tag }}-${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows runtime fork (built by mgruntime.yml)
+        if: matrix.rid == 'win-x64'
+        uses: actions/download-artifact@v4
+        with:
+          name: mgruntime-win-x64
+          path: native/mgruntime/bin/win-x64
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Tools (MGCB with DXC for the SM 6.0 shaders)
+        run: dotnet tool restore
+      - name: Publish (self-contained)
+        shell: bash
+        run: |
+          dotnet publish src/WingSim.Game/WingSim.Game.csproj -c Release -r ${{ matrix.rid }} --self-contained true \
+            -p:Version="${TAG#v}" -o "out/$PKG"
+          ls "out/$PKG" | grep -i mgruntime
+      - name: Content, licence and credits
+        shell: bash
+        run: |
+          # Only the versioned data: generated scenery and caches are git-ignored and stay out.
+          git archive HEAD data | tar -x -C "out/$PKG"
+          cp LICENSE CREDITS.md tools/release/README.md "out/$PKG/"
+      - name: Zip (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: Compress-Archive -Path "out/$env:PKG" -DestinationPath "$env:PKG.zip"
+      - name: Zip (Linux, keeps the executable bit)
+        if: matrix.rid == 'linux-x64'
+        run: cd out && zip -qr "../$PKG.zip" "$PKG"
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$PKG.zip" --clobber --repo "${{ github.repository }}"

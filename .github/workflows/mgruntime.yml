@@ -10,6 +10,12 @@ on:
       - 'native/mgruntime/**'
       - '.github/workflows/mgruntime.yml'
   workflow_dispatch:
+  # Called by release.yml, which needs the Windows library to package the game (macOS is not released yet).
+  workflow_call:
+    inputs:
+      macos:
+        type: boolean
+        default: true
 
 jobs:
   windows:
@@ -39,20 +45,26 @@ jobs:
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DCMAKE_C_STANDARD_INCLUDE_DIRECTORIES=$PWD/external/sdl2/sdl/include"
           cmake --build external/faudio/build/x64 --config Release
       - uses: microsoft/setup-msbuild@v2
-      - name: premake and the runtime
+      - name: premake
         shell: bash
         run: |
           curl -sSL -o premake.zip https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-windows.zip
           unzip -q premake.zip -d premake
           cd native/mgruntime/src
           VULKAN_SDK="$PWD/external/vulkan-headers" ../../../premake/premake5.exe vs2022
-          msbuild monogame.sln /p:Configuration=Release /p:Platform=x64 /t:desktopvk
+      # setup-msbuild puts MSBuild on the PATH of PowerShell steps; Git Bash does not see it.
+      - name: The runtime (MSBuild)
+        shell: pwsh
+        working-directory: native/mgruntime/src
+        run: msbuild monogame.sln /p:Configuration=Release /p:Platform=x64 /t:desktopvk /m:2
       - uses: actions/upload-artifact@v4
         with:
           name: mgruntime-win-x64
           path: native/mgruntime/build/desktopvk/windows/x64/Release/mgruntime.dll
+          if-no-files-found: error
 
   macos:
+    if: ${{ inputs.macos != false }}
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
@@ -61,8 +73,11 @@ jobs:
           brew install premake cmake
           curl -sSL -o vulkansdk.zip https://sdk.lunarg.com/sdk/download/latest/mac/vulkan_sdk.zip
           unzip -q vulkansdk.zip -d vulkansdk
-          app=$(find vulkansdk -name "InstallVulkan*.app" -maxdepth 2 | head -1)
-          sudo "$app/Contents/MacOS/$(basename "$app" .app)" --root "$HOME/VulkanSDK" --accept-licenses --default-answer --confirm-command install
+          # The installer app's name changes between SDK releases (InstallVulkan-<v>.app, vulkansdk-macOS-<v>.app).
+          app=$(find vulkansdk -maxdepth 2 -name "*.app" | head -1)
+          exe=$(find "$app/Contents/MacOS" -maxdepth 1 -type f -perm -u+x | head -1)
+          [ -n "$exe" ] || { echo "no Vulkan SDK installer found in the download" >&2; find vulkansdk -maxdepth 3; exit 1; }
+          sudo "$exe" --root "$HOME/VulkanSDK" --accept-licenses --default-answer --confirm-command install
           echo "VULKAN_SDK=$HOME/VulkanSDK/macOS" >> "$GITHUB_ENV"
       - name: Build (native/mgruntime/build.sh)
         run: JOBS=4 native/mgruntime/build.sh
@@ -70,3 +85,4 @@ jobs:
         with:
           name: mgruntime-osx
           path: native/mgruntime/bin/osx/libmgruntime.dylib
+          if-no-files-found: error
