@@ -171,7 +171,11 @@ law from the surfaces: `scripts/FlightControlLaw.cs` (a temporary direct law, st
 limiter, yaw damper; the A3 fly-by-wire laws replace it) and `scripts/FlightControlActuators.cs` (`fctl.cmd.*` →
 `surfaces.*` rate-limited, speedbrake and ground spoilers, SFCC flaps/slats with CONF 1+F); its systems graph exports
 nothing to the physics yet (`import/fg-property-map.json`). Fuel system:
-`FlightDynamics/MassBalance/MassModel` (tanks, pumps, crossfeed, suction feed, starvation). There is no hydraulic,
+`FlightDynamics/MassBalance/MassModel` (tanks as point masses, pumps, crossfeed, suction feed, starvation, the imbalance of
+each declared tank pair) and `MassBalance/LoadSheet` (the package's fill order, CG envelope, weight and imbalance limits,
+shared by the mass model and the menus); the aircraft's own logic is a package script: the A320's
+`data/aircraft/a320-214/scripts/FuelSystem.cs` (outer-cell transfer at 750 kg, centre pumps AUTO/MAN, crossfeed, fuel used,
+the systems graph's fuel inputs), the 737's `scripts/FuelIndication.cs` (IMBAL, LOW). There is no hydraulic,
 electrical, bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
 filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them yet (doc 09 step F2).
 
@@ -180,13 +184,15 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `Sdk/Variables/VariableBus`. Families and producers: `controls.*` (package `variables.json`, written by
 `Engine/Input/FlightInput` and menus), `surfaces.*`, `warnings.*`, `gear.position` (package scripts), `airdata.*`,
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
-and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`), `fuel.*`, `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
+and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`, `mass.zero_fuel_kg`), `fuel.*` (tanks, their capacity, `fuel.imbalance.<pair>.*`; the A320's pumps, valves and fuel used from its `FuelSystem.cs`), `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
 `damage.*` (gear, contact points, beam), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
 WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
 failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
-touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
+touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu). Fuel and payload are also written by
+the menus: the flight setup's load (`Game/WingSimGame.Session.ApplyLoad`: payload per station, fuel per tank from
+`FlightSetup.FuelTanks` or the standard order) and the pause menu's Fuel & load page (`Game/Menus/FuelPage`, the instructor).
 
 ### Packages: loading and runtime
 
@@ -276,7 +282,7 @@ pass to leave them out.
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
-`pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`; capture runs also print
@@ -306,7 +312,8 @@ The regression set is `tools/parity/glitches.sh`.
 rendering maths. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
 TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
 `FlightValidation/StepConvergenceTests` (240/480/960 Hz), `DeterminismTests` (bit-identical repeat, interleaved
-aircraft, reset, deterministic ground). The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
+aircraft, reset, deterministic ground). Fuel and load: `FuelSystemTests`, `FuelImbalanceTests` (heavy wing → wheel vs an analytic
+moment balance), `LoadSheetTests`, `A320/A320FuelSystemTests`; air-start robustness: `PlacementRobustnessTests`. The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
 `A320Takeoff` = the A320's `TakeoffProfile` for `TakeoffHarness`; flight, engine, ground, take-off, engine-out, landing,
 climb/cruise/descent, handling-quality, wing-flex and performance tests against the Airbus AC, TCDS and ICAO EEDB; matrix
 in backlog 08 §12; `tools/validation/jsbsim/a320_sanity.py` is the FlightGear JSBSim sanity check). The converted A320

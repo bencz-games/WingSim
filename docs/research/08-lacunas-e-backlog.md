@@ -462,4 +462,20 @@ fraca ou desvio explicado; 🔴 falta.
 | Hidráulica, trem e SFCC do grafo importado não comandam a física (os scripts do pacote o fazem) | 🔴 | A3: reescrever a hidráulica e exportar trem/SFCC/freios do grafo |
 | Leis de voo: direct law temporária (`fctl.cmd.*`) | 🔴 | A3: normal law C*, proteções, alternate/direct, ELAC/SEC/FAC |
 | Autothrust, FMGC (sem A/THR: manetes manuais nos detentes) | 🔴 | A5: A/THR por `ThrottleForN1`/`leverDetents`, FMGC, VLS/F/S nas telas |
-| Sistema de combustível (transferência das células externas, centro primeiro) simplificado | 🟡 | A3: `systems/a320-fuel.json` comandando as bombas |
+| Sistema de combustível (transferência das células externas, centro primeiro) | ✅ | `scripts/FuelSystem.cs` (FCOM DSC-28): células externas → internas a 750 kg, bombas do centro AUTO/MAN, *crossfeed*, combustível usado por motor, entradas do grafo; `A320FuelSystemTests`. Falta: energia elétrica real das bombas (A3 elétrico), retorno de combustível do IDG, APU, reabastecimento pelo painel |
+
+## 13. Combustível por tanque, *load sheet* e partida em altitude impossível (frente FUEL, 2026-10-14)
+
+| Item | Estado | Critério / frente |
+|---|---|---|
+| Menu só controlava o combustível total | ✅ | configuração do voo → Aeronave → Combustível e *load sheet* e Esc → Combustível e carga (instrutor): cada tanque do pacote, *presets* Standard/Balanced/Custom, ZFW/TOW/LW com CG em % MAC contra limites e envelope, desbalanceamento contra o limite do fabricante (`FuelLoadView`, `LoadSheet`); capturas `--ui-screenshot setup-fuel|setup-loadsheet|pause-fuel|pause-loadsheet` |
+| Desbalanceamento lateral físico | ✅ | massas pontuais deslocam o CG lateral e a sustentação rola o avião: 737 com 453 kg pede 0,0192 de manche contra 0,0190 do balanço de momentos analítico, linear até 906 kg (`FuelImbalanceTests`) |
+| `mass.cg_pct_mac` no 737 | ✅ | MAC publicada (155,81 in, TCDS A16WE); LEMAC [est] pelo quarto de corda da MAC geométrica das faixas; o `performance.json` usa a mesma MAC |
+| Envelope de CG do 737-8 e do A320-214 | 🟡 [est] | substituir pela figura do AFM (737-8) e do WBM (A320 WV015) quando disponíveis; `LoadSheetTests` cobre a forma |
+| Limites de desbalanceamento do A320 (FCOM LIM-28) a partir de cópias públicas de treinamento | 🟡 | conferir contra um FCOM de operador |
+| Partida no ar em condição impossível (`--position …,130000,…`) derrubava o jogo com `Math.Sign(NaN)` no compensador do 737 | ✅ | causa: a coluna de atmosfera levava a depressão do ponto de orvalho do nível mais alto para a estratosfera; acima de ≈ 33 km a pressão de vapor passava a pressão do ar (NaN em p, ρ, a); agora razão de mistura constante acima da sondagem. `TrimSolver` e `AircraftPlacement` nunca escrevem não-finitos; partida sem equilíbrio fica "placed untrimmed" na condição mais próxima, com a mensagem (`PlacementRobustnessTests`) |
+| O grafo importado do A320 sobrescreve `engines.N.state` (a ignição do FlightGear escreve `/engines/engine[n]/state`, que o nome traduz para a variável do turbofan do WingSim) | 🔴 | A2/A3: o mapa de importação deve renomear as saídas do grafo que colidem com variáveis do WingSim (ou o `SystemGraph` recusar a colisão); até lá scripts leem `engines.N.running`/`.starter` |
+| Grafo do A320 com divisões por zero (`fdm.inertia.zfwcg_*` = Σm·x/Σm com Σm = 0; `fmgc.internal.kts_to_mach_factor` com IAS 0) → +∞ (o `HUGE_VAL` do JSBSim) | 🟡 | alimentar `inertia/empty-weight-lbs` e os *pointmass* do grafo a partir do `MassModel` (A3) |
+| Bombas e válvulas de combustível sem energia elétrica real | 🔴 | A3 elétrico: ligar as barras AC1/AC2/DC2/DC ESS SHED do grafo às bombas e válvulas do `FuelSystem.cs` |
+| Retorno de combustível do IDG às células, APU, reabastecimento pelo painel, alijamento | 🔴 | A3; KC-135 transferência por *boom* (doc 10 §3.7) |
+| Mensagem de partida sem equilíbrio só no console | 🟡 | aviso na tela (HUD ou menu) quando houver um canal de notificações |

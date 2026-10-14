@@ -136,7 +136,7 @@ internal sealed class AircraftPlacement(AircraftEntity aircraft)
         double time = aircraft.Time;
         var result = solver.Solve(condition, alphaGuessRad, throttleGuess, time);
         if (!result.Converged)
-            return result;
+            return PlaceUntrimmed(result, opts, time);
 
         // The solver moves the surface directly; find the cockpit control that holds it there through the
         // package's own control law (e.g. stabilizer trim units → stabilizer angle), then re-solve α and throttle
@@ -161,21 +161,98 @@ internal sealed class AircraftPlacement(AircraftEntity aircraft)
                 }
                 result = solver.Solve(condition, result.AlphaRad, result.Throttle, time);
                 if (!result.Converged)
-                    return result;
+                    return PlaceUntrimmed(result, opts, time);
             }
         }
 
-        // Publish the trimmed condition (air data, engine outputs) without advancing time.
+        Publish(result.State, time);
+        return result;
+    }
+
+    /// <summary>
+    /// No steady flight exists for the requested condition (above the ceiling, below the stall speed, no air): the
+    /// aircraft is placed at the nearest condition the solver reached (the requested speed and attitude, its best
+    /// angle of attack, pitch effector and throttle), wings level and untrimmed, with the cockpit pitch trim set to
+    /// hold that effector where the package's trim travel allows. Nothing non-finite is written: a value the solver
+    /// could not give keeps what the bus held. The result says why, for the host to show.
+    /// </summary>
+    private TrimResult PlaceUntrimmed(TrimResult result, TrimOptions options, double time)
+    {
+        var bus = Bus;
+        var s = result.State;
+        static bool Finite(Vec3d v) => double.IsFinite(v.X) && double.IsFinite(v.Y) && double.IsFinite(v.Z);
+        var q = s.BodyToEcef;
+        bool finiteState = Finite(s.PositionEcef) && Finite(s.VelocityEcef) && Finite(s.AngularVelocityBody) &&
+                           double.IsFinite(q.W) && double.IsFinite(q.X) && double.IsFinite(q.Y) && double.IsFinite(q.Z) &&
+                           s.VelocityEcef.Length > 0;
+        bool stab = options.Effector == TrimPitchEffector.Stabilizer;
+        double effector = stab ? result.StabilizerDeg : result.ElevatorDeg;
+        string surface = stab ? options.StabilizerSurfaces[0] : options.ElevatorSurfaces[0];
+        if (double.IsFinite(effector) && bus.TryResolve(StabTrimControl, out var trim) && bus.TryResolve(surface, out var surfaceHandle)
+            && (stab || TrimMovesSurface(surface)))
+        {
+            // Best effort: the trim wheel that holds the solver's effector, or the end of its travel.
+            double before = bus[trim];
+            if (!InvertControl(trim, surfaceHandle, effector) && !double.IsFinite(bus[trim]))
+                bus[trim] = before;
+            if (aircraft.Package.Manifest.Cockpit?.TrimRange is [var lo, var hi])
+                bus[trim] = Math.Clamp(bus[trim], lo, hi);
+            SettleSurface(trim, surfaceHandle, bus[trim]);
+        }
+        foreach (var engine in FlightModel.Components.OfType<ITrimmablePropulsion>())
+        {
+            if (engine.ThrottleHandle.IsValid && double.IsFinite(result.Throttle))
+                bus[engine.ThrottleHandle] = Math.Clamp(result.Throttle, 0, 1);
+        }
+        SanitiseSurfaces(options);
+        if (finiteState)
+            Publish(s, time);
+        return new TrimResult
+        {
+            Converged = false,
+            Iterations = result.Iterations,
+            State = finiteState ? s : aircraft.State,
+            AlphaRad = result.AlphaRad,
+            PitchRad = result.PitchRad,
+            TrueAirspeed = result.TrueAirspeed,
+            Mach = result.Mach,
+            StabilizerDeg = result.StabilizerDeg,
+            ElevatorDeg = result.ElevatorDeg,
+            Throttle = result.Throttle,
+            N1 = result.N1,
+            AlongPathResidual = result.AlongPathResidual,
+            NormalResidual = result.NormalResidual,
+            PitchAccelerationResidual = result.PitchAccelerationResidual,
+            Message = "placed untrimmed: no steady flight here (" + result.Message + ")",
+        };
+    }
+
+    /// <summary>The pitch surfaces the solver wrote: a non-finite value (no air to solve in) goes back to neutral.</summary>
+    private void SanitiseSurfaces(TrimOptions options)
+    {
+        var bus = Bus;
+        foreach (var list in (IReadOnlyList<string>[])[options.StabilizerSurfaces, options.ElevatorSurfaces])
+        {
+            foreach (string name in list)
+            {
+                if (bus.TryResolve(name, out var h) && !double.IsFinite(bus[h]))
+                    bus[h] = 0;
+            }
+        }
+    }
+
+    /// <summary>Publishes a condition (air data, engine outputs) without advancing time and makes it the aircraft's state.</summary>
+    private void Publish(RigidBodyState state, double time)
+    {
         var engines = FlightModel.Components.OfType<ITrimmablePropulsion>().ToArray();
         foreach (var e in engines)
             e.HoldSteadyState = true;
-        FlightModel.BeginStep(result.State, time, 1.0);
-        FlightModel.ComputeLoads(result.State, time, true);
-        FlightModel.EndStep(result.State, 0);
+        FlightModel.BeginStep(state, time, 1.0);
+        FlightModel.ComputeLoads(state, time, true);
+        FlightModel.EndStep(state, 0);
         foreach (var e in engines)
             e.HoldSteadyState = false;
-        aircraft.SetState(result.State);
-        return result;
+        aircraft.SetState(state);
     }
 
     /// <summary>See <see cref="AircraftEntity.SetColdAndDark"/>.</summary>
@@ -224,6 +301,8 @@ internal sealed class AircraftPlacement(AircraftEntity aircraft)
             if (Math.Abs(s1 - s0) < 1e-12)
                 return false; // the control is saturated
             double u2 = u1 + (target - s1) * (u1 - u0) / (s1 - s0);
+            if (!double.IsFinite(u2))
+                return false; // a nearly flat control law (saturated): never write an infinite or NaN control
             (u0, s0) = (u1, s1);
             u1 = u2;
             s1 = SettleSurface(control, surface, u1);
