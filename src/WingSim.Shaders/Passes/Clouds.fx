@@ -103,12 +103,13 @@ cbuffer CloudConstants : register(b0)
     float4 ShadowUvRect;         // band being rendered: xy offset, zw scale of the map uv
 };
 
-// Textures. The march group (noise volumes, curl, coverage table) and the reconstruction group (march output, histories)
-// are read by different pixel shaders and share registers 0–4; the edge march reads both, so the reconstruction depth
-// it tests has a register of its own.
+// Textures. The march group (noise volumes, coverage table) and the reconstruction group (march output, histories)
+// are read by different pixel shaders and share registers 0, 1, 2 and 4; the edge march reads both, so the
+// reconstruction depth it tests and the curl noise have registers of their own (curl shared t2 with the history: two
+// combined image samplers on one binding, VUID-VkDescriptorSetLayoutCreateInfo-binding-00279, one of them unbound).
 Texture3D<float4> ShapeTexture : register(t0);
 Texture3D<float4> ShapeLowTexture : register(t1);
-Texture2D<float4> CurlTexture : register(t2);
+Texture2D<float4> CurlTexture : register(t3);
 Texture3D<float4> DetailTexture : register(t4);
 Texture2D<float4> MarchTexture : register(t0);
 Texture2D<float4> MarchDepthTexture : register(t1);
@@ -122,7 +123,7 @@ Texture2D<float4> SceneDepthTexture : register(t8);
 Texture2D<float4> NearMediumTexture : register(t9);
 SamplerState ShapeSampler : register(s0) = sampler_state { Texture = (ShapeTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; AddressW = Wrap; };
 SamplerState ShapeLowSampler : register(s1) = sampler_state { Texture = (ShapeLowTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; AddressW = Wrap; };
-SamplerState CurlSampler : register(s2) = sampler_state { Texture = (CurlTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
+SamplerState CurlSampler : register(s3) = sampler_state { Texture = (CurlTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 SamplerState DetailSampler : register(s4) = sampler_state { Texture = (DetailTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; AddressW = Wrap; };
 SamplerState MarchSampler : register(s0) = sampler_state { Texture = (MarchTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState MarchDepthSampler : register(s1) = sampler_state { Texture = (MarchDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };

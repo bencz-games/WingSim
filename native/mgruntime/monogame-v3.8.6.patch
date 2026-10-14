@@ -99,18 +99,21 @@
 -end
 --- a/native/monogame/vulkan/MGG_Vulkan.cpp
 +++ b/native/monogame/vulkan/MGG_Vulkan.cpp
-@@ -14,6 +14,10 @@
+@@ -14,6 +14,13 @@
  #include "SpriteEffect.vk.mgfxo.h"
  #include "mg_effect.h"
  
 +#include <unordered_map>
 +#include <algorithm>
 +#include <map>
++#include <deque>
++#include <vector>
++#include <thread>
 +
  #define VULKAN_HPP_DISPATCH_LOADER_DYNAMIC 1
  #define VULKAN_HPP_NO_EXCEPTIONS
  #define VULKAN_HPP_TYPESAFE_CONVERSION 1
-@@ -139,6 +143,7 @@
+@@ -139,6 +146,7 @@
  struct MGVK_TargetSetCache
  {
  	MGVK_TargetSet set;
@@ -118,7 +121,7 @@
  
  	int width = 0;
  	int height = 0;
-@@ -167,8 +172,34 @@
+@@ -167,8 +175,34 @@
  	VkPipeline cache = VK_NULL_HANDLE;
  };
  
@@ -153,7 +156,60 @@
  	MGG_Shader* vertex;
  	MGG_Shader* pixel;
  	VkPipelineLayout layout;
-@@ -280,6 +311,11 @@
+@@ -184,6 +218,9 @@
+ 	VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
+ 	VkSemaphore imageAcquiredSemaphore = VK_NULL_HANDLE;
+ 	VkFence completedFence = VK_NULL_HANDLE;
++	// WingSim fork: a submission of this frame's commands before Present (MGVK_FlushCommands) already waited for the
++	// image acquisition; Present must not wait for the semaphore again.
++	bool acquireWaited = false;
+ };
+ 
+ struct MGVK_Swapchain
+@@ -223,6 +260,9 @@
+ 	VmaAllocation allocation = VK_NULL_HANDLE;
+ 
+ 	uint8_t* mapped = nullptr;
++
++	// WingSim fork: set once a draw has read the buffer; `frame` is then the last frame that did.
++	bool used = false;
+ };
+ 
+ struct MGVK_Transfer
+@@ -236,6 +276,32 @@
+ 
+ const int MAX_TEXTURE_SLOTS = 16;
+ 
++// WingSim fork: asynchronous frame capture (MGG_FrameCapture_*). Each swapchain frame slot copies its presented image
++// (downscaled by a blit) into its own host buffer inside the frame's command buffer; the copy is read when the slot's
++// fence has already been waited for reuse, so capturing adds no synchronisation of its own.
++struct MGVK_CaptureSlot
++{
++	VkImage image = VK_NULL_HANDLE;
++	VmaAllocation imageAllocation = VK_NULL_HANDLE;
++	VkBuffer buffer = VK_NULL_HANDLE;
++	VmaAllocation bufferAllocation = VK_NULL_HANDLE;
++	void* mapped = nullptr;
++	uint32_t width = 0;
++	uint32_t height = 0;
++	bool pending = false;
++	bool drawn = false;
++	uint64_t frame = 0;
++};
++
++struct MGVK_CapturedFrame
++{
++	uint64_t frame = 0;
++	uint32_t width = 0;
++	uint32_t height = 0;
++	bool drawn = false;
++	std::vector<uint8_t> rgba;
++};
++
+ struct MGG_GraphicsDevice
+ {
+ 	VkInstance instance = VK_NULL_HANDLE;
+@@ -280,6 +346,11 @@
  	VkRect2D scissor = { 0 };
  	bool scissorDirty = false;
  
@@ -165,7 +221,7 @@
  #if defined(MG_SDL2)
  	SDL_Window* window = nullptr;
  #else
-@@ -313,14 +349,18 @@
+@@ -313,14 +384,18 @@
  	std::vector<MGG_Shader*> all_shaders;
  
  	VkPipelineCache pipelineCache = VK_NULL_HANDLE;
@@ -189,7 +245,34 @@
  
  
  	//
-@@ -395,6 +435,7 @@
+@@ -351,12 +426,26 @@
+ 	std::vector<MGG_Texture*> all_textures;
+ 
+ 	std::vector<MGG_OcclusionQuery*> deferredOcclusionQueries;
++
++	// WingSim fork: staging buffers of texture uploads recorded in a frame's command buffer, freed once that frame is done.
++	std::vector<std::pair<FrameCounter, MGG_Buffer>> frameStaging;
++	std::thread::id renderThread;
++
++	// WingSim fork: asynchronous frame capture.
++	bool captureEnabled = false;
++	int captureDownscale = 1;
++	size_t captureMaxQueued = 0;
++	uint64_t captureDropped = 0;
++	std::vector<MGVK_CaptureSlot> captureSlots;
++	std::deque<MGVK_CapturedFrame> captureReady;
+ };
+ 
+ struct MGG_Texture
+ {
+ 	FrameCounter writeFrame = -1;
+ 	FrameCounter frame = 0;
++	// WingSim fork: the frame whose command buffer holds an upload into this texture (MGG_Texture_SetData), -1 if none.
++	FrameCounter uploadFrame = -1;
+ 
+ 	MGTextureType type = MGTextureType::_2D;
+ 	MGSurfaceFormat format = MGSurfaceFormat::Color;
+@@ -395,6 +484,7 @@
  
  struct MGG_InputLayout
  {
@@ -197,7 +280,7 @@
  	std::vector<VkVertexInputAttributeDescription> attributes;
  	std::vector<VkVertexInputBindingDescription> bindings;
  };
-@@ -403,15 +444,29 @@
+@@ -403,15 +493,29 @@
  {
  	FrameCounter frame;
  	VkDescriptorSet set;
@@ -227,7 +310,7 @@
  	VkShaderModule module;
  	VkDescriptorSetLayout setLayout;
  
-@@ -430,7 +485,7 @@
+@@ -430,7 +534,7 @@
  	VkDescriptorPool pool;
  
  	std::queue<MGVK_DescriptorInfo*> freeSets;
@@ -236,7 +319,7 @@
  };
  
  struct MGVK_BindingInfo
-@@ -446,6 +501,8 @@
+@@ -446,6 +550,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -245,7 +328,7 @@
  	VkPipelineColorBlendStateCreateInfo info;
  	VkPipelineColorBlendAttachmentState attachments[4];
  };
-@@ -455,6 +512,8 @@
+@@ -455,6 +561,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -254,7 +337,7 @@
  	VkPipelineDepthStencilStateCreateInfo info;
  };
  
-@@ -463,6 +522,8 @@
+@@ -463,6 +571,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -263,7 +346,44 @@
  	VkPipelineRasterizationStateCreateInfo info;
  	mgbool scissorTestEnable;
  	mgbool multiSampleAntiAlias;
-@@ -1403,6 +1464,11 @@
+@@ -515,6 +625,10 @@
+ static void MGVK_PrepareFrame(MGG_GraphicsDevice* device);
+ static void MGVK_CleanupPendingTransfers(MGG_GraphicsDevice* device);
+ static void MGVK_WaitPendingTransfers(MGG_GraphicsDevice* device, MGG_Texture* texture);
++static void MGVK_RecordFrameCapture(MGG_GraphicsDevice* device, MGVK_Frame& frame, size_t slot);
++static void MGVK_RecycleDiscardedBuffers(MGG_GraphicsDevice* device);
++static void MGVK_CollectFrameCapture(MGG_GraphicsDevice* device, size_t slot);
++static void MGVK_ReleaseCaptureSlot(MGG_GraphicsDevice* device, MGVK_CaptureSlot& slot);
+ 
+ 
+ static VkSampleCountFlagBits ToVkSampleCount(mgint multiSampleCount)
+@@ -1198,6 +1312,17 @@
+ 	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+ 	submitInfo.commandBufferCount = 1;
+ 	submitInfo.pCommandBuffers = &frame.commandBuffer;
++	// WingSim fork: these commands may already draw into the frame's swapchain image (the UI before a read-back), which
++	// is only usable once its acquisition has signalled: the first submission of the frame waits for it, and Present then
++	// does not wait again. Upstream submitted without the wait, drawing into an image the presentation engine still owned.
++	VkPipelineStageFlags acquireStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
++	if (frame.image_index != (uint32_t)-1 && !frame.acquireWaited)
++	{
++		submitInfo.waitSemaphoreCount = 1;
++		submitInfo.pWaitSemaphores = &frame.imageAcquiredSemaphore;
++		submitInfo.pWaitDstStageMask = &acquireStage;
++		frame.acquireWaited = true;
++	}
+ 	{
+ 		std::lock_guard lock(device->queueMutex);
+ 		vkQueueSubmit(device->queue, 1, &submitInfo, renderFence);
+@@ -1298,6 +1423,7 @@
+ 	assert(adapter != nullptr);
+ 
+ 	auto device = new MGG_GraphicsDevice();
++	device->renderThread = std::this_thread::get_id(); // WingSim fork: in-frame texture uploads (MGG_Texture_SetData)
+ 
+ 	device->instance = system->instance;
+ 	device->physicalDevice = adapter->device;
+@@ -1403,6 +1529,11 @@
  	{
  		enabledFeatures.samplerAnisotropy = VK_TRUE;
  	}
@@ -275,7 +395,30 @@
  
  	VkDeviceCreateInfo deviceCreateInfo = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
  	deviceCreateInfo.queueCreateInfoCount = 1;
-@@ -2181,6 +2247,40 @@
+@@ -1645,6 +1776,14 @@
+ 
+ 	MGVK_CleanupPendingTransfers(device);
+ 
++	// WingSim fork: staging buffers of in-frame uploads and the frame capture's copies.
++	for (auto& staged : device->frameStaging)
++		vmaDestroyBuffer(device->allocator, staged.second.buffer, staged.second.allocation);
++	device->frameStaging.clear();
++	for (auto& slot : device->captureSlots)
++		MGVK_ReleaseCaptureSlot(device, slot);
++	device->captureSlots.clear();
++
+ 	MGVK_CleanupSwapChain(device);
+ 
+ 	for (auto pair : device->shader_programs)
+@@ -1959,6 +2098,7 @@
+ 	uint32_t swapchainCount = 0;
+ 	res = vkGetSwapchainImagesKHR(device->device, device->swapchain, &swapchainCount, NULL);
+ 	VK_CHECK_RESULT(res);
++	printf("Swapchain: %u images of %ux%u, present mode %d\n", swapchainCount, extent.width, extent.height, (int)selectedPresentMode);
+ 
+ 	// Do we need to change the number of swapchain images?  This can happen for various reasons
+ 	// including display changes and refresh rates.
+@@ -2181,6 +2321,41 @@
  	bool isSwapchainBound = device->targets.targets[0] != nullptr &&
  		device->targets.targets[0]->isSwapchain;
  
@@ -297,7 +440,8 @@
 +		vkCreateFence(device->device, &fenceInfo, nullptr, &fence);
 +		VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 +		VkSubmitInfo submitInfo = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
-+		submitInfo.waitSemaphoreCount = frame.image_index != (uint32_t)-1 ? 1 : 0;
++		submitInfo.waitSemaphoreCount = frame.image_index != (uint32_t)-1 && !frame.acquireWaited ? 1 : 0;
++		frame.acquireWaited = frame.acquireWaited || frame.image_index != (uint32_t)-1;
 +		submitInfo.pWaitSemaphores = &frame.imageAcquiredSemaphore;
 +		submitInfo.pWaitDstStageMask = &waitStage;
 +		submitInfo.commandBufferCount = 1;
@@ -316,7 +460,45 @@
  	MGVK_RecreateSwapChain(device, nativeWindowHandle, width, height, vkColor, vkDepth, multiSampleCount, syncInterval);
  
  	MGVK_PrepareFrame(device);
-@@ -2410,6 +2510,75 @@
+@@ -2254,6 +2429,7 @@
+ 		res = vkWaitForFences(device->device, 1, &frame.completedFence, VK_TRUE, UINT64_MAX);
+ 		VK_CHECK_RESULT(res);
+ 		frame.is_rendering = false;
++		MGVK_CollectFrameCapture(device, device->frameIndex);
+ 	}
+ 
+ 	// Do we need to get the next swapchain image?
+@@ -2262,6 +2438,7 @@
+ 		res = vkAcquireNextImageKHR(device->device, device->swapchain, UINT64_MAX,
+ 			frame.imageAcquiredSemaphore, VK_NULL_HANDLE, &frame.image_index);
+ 		VK_CHECK_RESULT(res);
++		frame.acquireWaited = false;
+ 	}
+ 
+ 	// This should be cleared by now.
+@@ -2279,6 +2456,21 @@
+ 
+ 	// Cleanup resources from the last time this frame was rendered.
+ 	MGVK_ProcessDescriptorCaches(device, device->frame);
++	MGVK_RecycleDiscardedBuffers(device);
++
++	// WingSim fork: staging buffers of in-frame texture uploads, once their frame is complete.
++	for (size_t i = 0; i < device->frameStaging.size();)
++	{
++		auto& staged = device->frameStaging[i];
++		if (staged.first + device->swapchainCount > device->frame)
++		{
++			i++;
++			continue;
++		}
++		vmaDestroyBuffer(device->allocator, staged.second.buffer, staged.second.allocation);
++		staged = device->frameStaging.back();
++		device->frameStaging.pop_back();
++	}
+ 
+ 	// MGVK_DestroyFrameResources uses currentFrame and device->freeFrames to calculate age.
+ 	// We should pass the device->frame rather than swapchain_image_index.
+@@ -2410,6 +2602,75 @@
  	device->pipelineState.targets = nullptr;
  }
  
@@ -392,7 +574,7 @@
  static void MGVK_DestroyPipelines(MGG_GraphicsDevice* device, std::function<bool(const MGVK_PipelineState&)> compare)
  {
  	auto& pipelines = device->pipelines;
-@@ -2514,6 +2683,13 @@
+@@ -2514,6 +2775,13 @@
  			device->destroyBlendStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.blendState == state; });
@@ -406,7 +588,7 @@
  			delete state;
  		}
  
-@@ -2527,6 +2703,13 @@
+@@ -2527,6 +2795,13 @@
  			device->destroyRasterizerStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.rasterizerState == state; });
@@ -420,7 +602,7 @@
  			delete state;
  		}
  
-@@ -2540,6 +2723,13 @@
+@@ -2540,6 +2815,13 @@
  			device->destroyDepthStencilStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.depthStencilState == state; });
@@ -434,7 +616,68 @@
  			delete state;
  		}
  
-@@ -2787,6 +2977,7 @@
+@@ -2622,6 +2904,7 @@
+ 	auto& swap = device->swapchains[frame.image_index];
+ 
+ 	MGVK_EndRenderPass(device, frame.commandBuffer);
++	MGVK_RecordFrameCapture(device, frame, device->frameIndex);
+ 
+ 	VkResult res;
+ 
+@@ -2633,11 +2916,11 @@
+ 		frame.is_recording = false;
+ 
+ 		VkSemaphore waits[] = { frame.imageAcquiredSemaphore };
+-		VkPipelineStageFlags waitFlags[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
++		VkPipelineStageFlags waitFlags[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT };
+ 
+ 		VkSubmitInfo submitInfo = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
+ 		submitInfo.pNext = nullptr;
+-		submitInfo.waitSemaphoreCount = 1;
++		submitInfo.waitSemaphoreCount = frame.acquireWaited ? 0 : 1;
+ 		submitInfo.pWaitSemaphores = waits;
+ 		submitInfo.pWaitDstStageMask = waitFlags;
+ 		submitInfo.commandBufferCount = 1;
+@@ -2686,28 +2969,18 @@
+ 	frame.image_index = -1;
+ 	frame.is_rendering = true;
+ 
+-	// Move the pending buffers to the free list
+-	// for reuse on the next frame.
+-	if (device->pending != nullptr)
+-	{
+-		auto last = device->pending;
+-		while (true)
+-		{
+-			if (last->next == nullptr)
+-				break;
+-			last = last->next;
+-		}
+-
+-		last->next = device->free;
+-		device->free = device->pending;
+-		device->pending = nullptr;
++	// WingSim fork: buffers discarded this frame wait in the pending list until no frame in flight can read them
++	// (MGVK_RecycleDiscardedBuffers). Upstream moved them to the free list one Present later, while with three or more
++	// swapchain images the frame that discarded them could still be on the GPU: a later frame's SetData overwrote vertices
++	// it was drawing (UI quads and light sprites missing or misplaced for a frame).
++	while (device->discarded != nullptr)
++	{
++		auto buffer = device->discarded;
++		device->discarded = buffer->next;
++		buffer->next = device->pending;
++		device->pending = buffer;
+ 	}
+ 
+-	// Buffers discarded this frame can be moved
+-	// into the pending list for a future frame.
+-	device->pending = device->discarded;
+-	device->discarded = nullptr;
+-
+ 	{
+ 		std::lock_guard lock(device->queueMutex);
+ 
+@@ -2787,6 +3060,7 @@
  	viewport.height = height;
  	viewport.minDepth = minDepth;
  	viewport.maxDepth = maxDepth;
@@ -442,7 +685,7 @@
  
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
-@@ -2804,6 +2995,7 @@
+@@ -2804,6 +3078,7 @@
  	scissor.extent.width = width;
  	scissor.extent.height = height;
  	device->scissorDirty = true;
@@ -450,7 +693,7 @@
  }
  
  void MGG_GraphicsDevice_SetRenderTargets(MGG_GraphicsDevice* device, MGG_Texture** targets, mgint* arraySlices, mgint count)
-@@ -2846,6 +3038,8 @@
+@@ -2846,6 +3121,8 @@
  
  	device->pipelineStateDirty = true;
  	device->renderTargetDirty = true;
@@ -459,7 +702,20 @@
  }
  
  void MGG_GraphicsDevice_SetConstantBuffer(MGG_GraphicsDevice* device, MGShaderStage stage, mgint slot, MGG_Buffer* buffer)
-@@ -3145,20 +3339,31 @@
+@@ -2955,10 +3232,11 @@
+ 	}
+ 	else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+ 	{
++		// WingSim fork: vertex shaders read uploaded textures too (terrain heights); upstream waited for the fragment stage only.
+ 		srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+ 		dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+ 		sourceStage |= VK_PIPELINE_STAGE_TRANSFER_BIT;
+-		destinationStage |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
++		destinationStage |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+ 	}
+ 	else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+ 	{
+@@ -3145,20 +3423,31 @@
  			continue;
  		}
  
@@ -494,7 +750,7 @@
  
  		auto first = cached->set.targets[0];
  		assert(first);
-@@ -3386,7 +3591,7 @@
+@@ -3386,7 +3675,7 @@
  			VK_SET_OBJECT_NAME(device->device, cached->framebuffer, VK_OBJECT_TYPE_FRAMEBUFFER, "MGVK_TargetSetCache.framebuffer (hash: %u)", hash);
  		}
  
@@ -503,7 +759,7 @@
  	}
  
  	// Track our layout changes.
-@@ -3402,9 +3607,19 @@
+@@ -3402,9 +3691,19 @@
  	// Set the cache for the changed pipeline state.
  	device->pipelineState.targets = cached;
  
@@ -526,7 +782,7 @@
  
  	// Setup the render pass and pipeline.
  	VkRect2D render_area;
-@@ -3468,8 +3683,12 @@
+@@ -3468,8 +3767,12 @@
  
  static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter currentFrame, MGG_Shader* shader, VkDescriptorSet* current, uint32_t* dynamicOffset)
  {
@@ -541,7 +797,7 @@
  		(device->textureSamplerDirty & shader->textureSlots) == 0 &&
  		(device->textureSamplerDirty & shader->samplerSlots) == 0)
  		return;
-@@ -3488,7 +3707,12 @@
+@@ -3488,7 +3791,12 @@
  
  	MGVK_DescriptorInfo* info;
  
@@ -555,7 +811,7 @@
  	uint32_t hash = MG_ComputeHash(shader->uniformSlots);
  	hash = MG_ComputeHash(shader->textureSlots, hash);
  	uint32_t dirty = shader->textureSlots;
-@@ -3506,10 +3730,12 @@
+@@ -3506,10 +3814,12 @@
  			tex->frame = currentFrame;
  			hash = MG_ComputeHash(tex->id, hash);
  		}
@@ -568,7 +824,7 @@
  
  		// Early out if there are no more used slots.
  		dirty &= ~mask;
-@@ -3527,8 +3753,18 @@
+@@ -3527,8 +3837,18 @@
  	// that we don't create twice as much descriptor due to this.
  	hash = MG_ComputeHash(device->frameIndex, hash);
  
@@ -589,7 +845,7 @@
  	if (!info)
  	{
  		// The descriptor wasn't cached... so we need to
-@@ -3545,7 +3781,8 @@
+@@ -3545,7 +3865,8 @@
  		shader->freeSets.pop();
  
  		// Cache the new or recycled set for later use.
@@ -599,7 +855,7 @@
  
  		for (int i = 0; i < shader->bindings.size(); i++)
  		{
-@@ -3634,6 +3871,7 @@
+@@ -3634,6 +3955,7 @@
  		return program;
  
  	program = new MGVK_Program();
@@ -607,7 +863,7 @@
  	program->vertex = vertexShaderData;
  	program->pixel = pixelShaderData;
  
-@@ -3661,13 +3899,11 @@
+@@ -3661,13 +3983,11 @@
  
  static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
  {
@@ -626,7 +882,7 @@
  	if (itr != device->pipelines.end())
  		return itr->second.cache;
  
-@@ -3784,7 +4020,7 @@
+@@ -3784,7 +4104,7 @@
  	VK_CHECK_RESULT(res);
  	VK_SET_OBJECT_NAME(device->device, pipeline.cache, VK_OBJECT_TYPE_PIPELINE, "MGVK_PipelineCache.cache (hash: %u)", hash);
  
@@ -635,7 +891,7 @@
  
  	return pipeline.cache;
  }
-@@ -3793,10 +4029,15 @@
+@@ -3793,10 +4113,15 @@
  {
  	assert(device);
  
@@ -655,7 +911,7 @@
  
  	// Update the shader program.
  	if (device->shaderDirty)
-@@ -3953,6 +4194,24 @@
+@@ -3953,6 +4278,50 @@
  	}
  }
  
@@ -670,6 +926,12 @@
 +	if (frame.uniforms == nullptr || (mgint)frame.uniformOffset + reserve <= frame.uniforms->dataSize)
 +		return;
 +
++	static int reported = 0;
++	if (reported < 5)
++	{
++		reported++;
++		printf("Uniform buffer full in frame %llu: the commands so far are submitted early\n", (unsigned long long)device->frame);
++	}
 +	MGVK_FlushCommands(device, frame);
 +	MGVK_BeginCommandBuffer(frame.commandBuffer);
 +	frame.uniformOffset = 0;
@@ -677,10 +939,30 @@
 +	device->pipelineStateDirty = true;
 +}
 +
++// WingSim fork: every buffer a draw reads carries the frame number, so a later SetData can tell whether a frame still on
++// the GPU reads it (MGG_Buffer_SetData) and a discarded or destroyed buffer is reused or freed only after that frame.
++// Upstream stamped vertex buffers only when they were rebound and index buffers never.
++static void MGVK_StampDrawBuffers(MGG_GraphicsDevice* device, bool indexed)
++{
++	for (int i = 0; i < 8; i++)
++	{
++		if (auto buffer = device->vertexBuffers[i])
++		{
++			buffer->frame = device->frame;
++			buffer->used = true;
++		}
++	}
++	if (indexed && device->indexBuffer != nullptr)
++	{
++		device->indexBuffer->frame = device->frame;
++		device->indexBuffer->used = true;
++	}
++}
++
  void MGG_GraphicsDevice_Draw(MGG_GraphicsDevice* device, MGPrimitiveType primitiveType, mgint vertexStart, mgint vertexCount)
  {
  	assert(device != nullptr);
-@@ -3964,6 +4223,7 @@
+@@ -3964,6 +4333,7 @@
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
  
@@ -688,7 +970,15 @@
  	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
  
  	auto topology = ToVkPrimitiveTopology(primitiveType);
-@@ -3991,6 +4251,7 @@
+@@ -3974,6 +4344,7 @@
+ 	}
+ 
+ 	MGVK_UpdatePipeline(device, frame.commandBuffer, device->frame);
++	MGVK_StampDrawBuffers(device, false);
+ 
+ 	vkCmdDraw(frame.commandBuffer, vertexCount, 1, vertexStart, 0);
+ }
+@@ -3991,6 +4362,7 @@
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
  
@@ -696,7 +986,15 @@
  	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
  
  	auto topology = ToVkPrimitiveTopology(primitiveType);
-@@ -4034,6 +4295,7 @@
+@@ -4001,6 +4373,7 @@
+ 	}
+ 
+ 	MGVK_UpdatePipeline(device, frame.commandBuffer, device->frame);
++	MGVK_StampDrawBuffers(device, true);
+ 
+ 	auto indexBuffer = device->indexBuffer;
+ 	assert(indexBuffer != nullptr);
+@@ -4034,6 +4407,7 @@
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
  
@@ -704,7 +1002,15 @@
  	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
  
  	auto topology = ToVkPrimitiveTopology(primitiveType);
-@@ -4473,7 +4735,7 @@
+@@ -4044,6 +4418,7 @@
+ 	}
+ 
+ 	MGVK_UpdatePipeline(device, frame.commandBuffer, device->frame);
++	MGVK_StampDrawBuffers(device, true);
+ 
+ 	auto indexBuffer = device->indexBuffer;
+ 	assert(indexBuffer != nullptr);
+@@ -4473,7 +4848,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)infos, sizeof(MGG_BlendState_Info) * 4);
@@ -713,7 +1019,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4499,8 +4761,10 @@
+@@ -4499,8 +4874,10 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -725,7 +1031,7 @@
  
  	return state;
  
-@@ -4521,7 +4785,7 @@
+@@ -4521,7 +4898,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyBlendStates.push(state);
@@ -734,7 +1040,7 @@
  }
  
  static VkCompareOp ToVkCompareOp(MGCompareFunction func)
-@@ -4581,7 +4845,7 @@
+@@ -4581,7 +4958,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_DepthStencilState_Info));
@@ -743,7 +1049,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4626,7 +4890,9 @@
+@@ -4626,7 +5003,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -754,7 +1060,7 @@
  
  	return state;
  }
-@@ -4646,7 +4912,7 @@
+@@ -4646,7 +5025,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyDepthStencilStates.push(state);
@@ -763,7 +1069,7 @@
  }
  
  static VkPolygonMode ToVkPolygonMode(MGFillMode mode)
-@@ -4685,7 +4951,7 @@
+@@ -4685,7 +5064,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_RasterizerState_Info));
@@ -772,7 +1078,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4716,7 +4982,9 @@
+@@ -4716,7 +5095,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -783,7 +1089,7 @@
  
  	return state;
  }
-@@ -4736,7 +5004,7 @@
+@@ -4736,7 +5117,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyRasterizerStates.push(state);
@@ -792,7 +1098,70 @@
  }
  
  static VkSamplerAddressMode ToVkSamplerAddressMode(MGTextureAddressMode mode)
-@@ -5291,7 +5559,10 @@
+@@ -4880,6 +5261,26 @@
+ 	device->destroySamplers.push(state);
+ }
+ 
++// WingSim fork: moves the discarded buffers that no frame in flight reads any more to the free list. Called when a frame
++// slot is about to record again, after its fence was waited: frame F's work is complete once frame F + swapchainCount
++// begins (in-order submission on one queue).
++static void MGVK_RecycleDiscardedBuffers(MGG_GraphicsDevice* device)
++{
++	MGG_Buffer** link = &device->pending;
++	while (*link != nullptr)
++	{
++		auto buffer = *link;
++		if (buffer->used && buffer->frame + device->swapchainCount > device->frame)
++		{
++			link = &buffer->next;
++			continue;
++		}
++		*link = buffer->next;
++		buffer->next = device->free;
++		device->free = buffer;
++	}
++}
++
+ static MGG_Buffer* MGVK_BufferDiscard(MGG_GraphicsDevice* device, MGG_Buffer* buffer)
+ {
+ 	// Get the info we need to find/allocate a new buffer.
+@@ -4922,6 +5323,7 @@
+ 		*best = buffer->next;
+ 		buffer->next = nullptr;
+ 		buffer->dataSize = dataSize;
++		buffer->used = false;
+ 		//buffer->dirtyMin = 0;
+ 		//buffer->dirtyMax = 0;
+ 		return buffer;
+@@ -5091,14 +5493,25 @@
+ 		return;
+ 	}
+ 
+-	// TODO: Force discard here if we find we're
+-	// copying over data still in use.  See NX.
++	// WingSim fork: a buffer that a frame still in flight (or a draw already recorded in this one) reads is not written in
++	// place: those draws must keep the old content, as in OpenGL, where SetData is ordered with the draws. The update goes
++	// to a renamed buffer that starts as a copy of the old one (a partial update keeps the rest). Upstream wrote the
++	// persistently mapped memory the GPU was reading.
++	bool inFlight = buffer->used && buffer->frame + device->swapchainCount > device->frame;
++	mgbyte* previous = nullptr;
++	if (!discard && inFlight)
++	{
++		previous = buffer->mapped;
++		discard = true;
++	}
+ 
+ 	if (discard)
+ 	{
+ 		auto last = buffer;
+ 
+ 		buffer = MGVK_BufferDiscard(device, buffer);
++		if (previous != nullptr && buffer->mapped != nullptr)
++			memcpy(buffer->mapped, previous, std::min(last->dataSize, buffer->dataSize));
+ 
+ 		// Fix any active mapping of the buffer that
+ 		// was just discarded for another.
+@@ -5291,7 +5704,10 @@
  		create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
  		create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
  
@@ -804,7 +1173,35 @@
  		mggCreateImage(device, &create_info, texture);
  		VK_SET_OBJECT_NAME(device->device, texture->image, VK_OBJECT_TYPE_IMAGE, "MGG_Texture.image (RenderTarget id: %llu)", texture->id);
  
-@@ -5556,7 +5827,10 @@
+@@ -5496,6 +5912,27 @@
+ 	memcpy(dest, data, dataBytes);
+ 	vmaUnmapMemory(device->allocator, buffer.allocation);
+ 
++	// WingSim fork: on the render thread, while a frame records, the upload goes into the frame's own command buffer, so
++	// it is ordered with the draws as in OpenGL: draws recorded before SetData read the old texels, draws after it the new
++	// ones. Upstream submitted it at once on its own, ahead of the whole frame being recorded: every draw of that frame
++	// read the last upload, so a texture updated twice in a frame (once per view) showed only the second content, and the
++	// image depended on how far the previous frames had got on the GPU. Other threads keep the immediate submission.
++	if (std::this_thread::get_id() == device->renderThread && device->frameIndex < device->frames.size()
++		&& device->frames[device->frameIndex].is_recording)
++	{
++		auto& frame = device->frames[device->frameIndex];
++		auto cmd = frame.commandBuffer;
++		MGVK_EndRenderPass(device, cmd);
++		device->renderTargetDirty = true;
++		MGVK_CmdTransitionImageLayout(cmd, texture->image, texture->layouts[level], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT, level, 1, slice, 1);
++		MGVK_CmdCopyBufferToImage(cmd, buffer.buffer, texture->image, x, y, z, level, slice, width, height, depth);
++		MGVK_CmdTransitionImageLayout(cmd, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, texture->optimal_layout, VK_IMAGE_ASPECT_COLOR_BIT, level, 1, slice, 1);
++		texture->layouts[level] = texture->optimal_layout;
++		texture->uploadFrame = device->frame;
++		device->frameStaging.push_back({ device->frame, buffer });
++		return;
++	}
++
+ 	// Get a command buffer and fill it... only one thread at a time
+ 	// can do this.  Eventually we could have multiple transfer pools.
+ 	MGVK_Transfer transfer;
+@@ -5556,12 +5993,21 @@
  
  	if (texture->isTarget)
  	{
@@ -816,7 +1213,18 @@
  		{
  			MGVK_FlushCommands(device, frame);
  			restart_frame = true;
-@@ -5587,6 +5861,127 @@
+ 		}
+ 	}
++	else if (frame.is_recording && texture->uploadFrame == device->frame)
++	{
++		// WingSim fork: its upload is in the frame's command buffer, not submitted yet.
++		MGVK_FlushCommands(device, frame);
++		restart_frame = true;
++	}
+ 
+ 	MGG_Buffer buffer;
+ 	MGVK_BufferCreate(device, dataBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VMA_MEMORY_USAGE_CPU_ONLY, &buffer);
+@@ -5587,6 +6033,127 @@
  		MGVK_BeginCommandBuffer(frame.commandBuffer);
  }
  
@@ -944,7 +1352,7 @@
  MGG_InputLayout* MGG_InputLayout_Create(
  	MGG_GraphicsDevice* device,
  	MGG_Shader* vertexShader,
-@@ -5603,6 +5998,7 @@
+@@ -5603,6 +6170,7 @@
  	assert(elementCount >= 0);
  
  	auto layout = new MGG_InputLayout();
@@ -952,7 +1360,7 @@
  
  	layout->bindings.resize(streamCount);
  	for (int i = 0; i < streamCount; i++)
-@@ -5619,7 +6015,11 @@
+@@ -5619,7 +6187,11 @@
  		const auto element = elements[i];
  		auto& attrib = layout->attributes[i];
  
@@ -965,7 +1373,7 @@
  		attrib.binding = element.VertexBufferSlot;
  		attrib.format = ToVkFormat(element.Format);
  		attrib.offset = element.AlignedByteOffset;
-@@ -5642,6 +6042,12 @@
+@@ -5642,6 +6214,12 @@
  	if (layout == nullptr)
  		return;
  
@@ -978,7 +1386,7 @@
  	delete layout;
  }
  
-@@ -5676,6 +6082,9 @@
+@@ -5676,6 +6254,9 @@
  		sizeInBytes -= sizeof(VkDescriptorSetLayoutBinding) * count;
  	}
  
@@ -988,7 +1396,22 @@
  	VkShaderModuleCreateInfo create_info = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
  	create_info.codeSize = sizeInBytes;
  	create_info.pCode = (uint32_t*)bytecode;
-@@ -6107,3 +6516,63 @@
+@@ -5706,6 +6287,14 @@
+ 		return shader;
+ 	}
+ 
++	// WingSim fork: two resources of one shader on the same register give a layout with a duplicated binding
++	// (VUID-VkDescriptorSetLayoutCreateInfo-binding-00279): only one of them is bound. Said once per shader.
++	for (size_t a = 0; a < layoutBindings.size(); a++)
++		for (size_t b = a + 1; b < layoutBindings.size(); b++)
++			if (layoutBindings[a].binding == layoutBindings[b].binding)
++				printf("Shader %u (stage %d): two resources share binding %u; give them separate registers\n",
++					shader->id, (int)stage, layoutBindings[a].binding);
++
+ 	VkDescriptorSetLayoutCreateInfo layoutInfo;
+ 	memset(&layoutInfo, 0, sizeof(layoutInfo));
+ 	layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+@@ -6107,3 +6696,258 @@
  	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
  	handles->QueueIndex       = 0;
  }
@@ -1051,4 +1474,199 @@
 +{
 +	assert(device != nullptr);
 +	return device->deviceProperties.limits.timestampPeriod;
++}
++
++
++// WingSim fork: asynchronous frame capture. MGG_FrameCapture_Start makes every Present copy the image it presents,
++// downscaled by an integer factor, into a host buffer of its frame slot (commands recorded in the frame's own command
++// buffer). When the slot's fence is waited before the slot is reused (MGVK_TryAcquireSwap), the copy is moved to a
++// queue that MGG_FrameCapture_Pop drains. Nothing waits for the GPU beyond what the runtime already waits for, so the
++// frames in flight overlap exactly as without capturing: synchronisation hazards and races stay visible.
++
++static void MGVK_ReleaseCaptureSlot(MGG_GraphicsDevice* device, MGVK_CaptureSlot& slot)
++{
++	if (slot.buffer != VK_NULL_HANDLE)
++		vmaDestroyBuffer(device->allocator, slot.buffer, slot.bufferAllocation);
++	if (slot.image != VK_NULL_HANDLE)
++		vmaDestroyImage(device->allocator, slot.image, slot.imageAllocation);
++	slot = MGVK_CaptureSlot();
++}
++
++static bool MGVK_EnsureCaptureSlot(MGG_GraphicsDevice* device, MGVK_CaptureSlot& slot, uint32_t width, uint32_t height)
++{
++	if (slot.image != VK_NULL_HANDLE && slot.width == width && slot.height == height)
++		return true;
++	// The slot's previous copy belongs to a frame whose fence has been waited: nothing on the GPU uses it any more.
++	MGVK_ReleaseCaptureSlot(device, slot);
++
++	VkImageCreateInfo imageInfo = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
++	imageInfo.imageType = VK_IMAGE_TYPE_2D;
++	imageInfo.format = VK_FORMAT_R8G8B8A8_UNORM;
++	imageInfo.extent = { width, height, 1 };
++	imageInfo.mipLevels = 1;
++	imageInfo.arrayLayers = 1;
++	imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
++	imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
++	imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++	imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++	VmaAllocationCreateInfo imageAlloc = {};
++	imageAlloc.usage = VMA_MEMORY_USAGE_GPU_ONLY;
++	if (vmaCreateImage(device->allocator, &imageInfo, &imageAlloc, &slot.image, &slot.imageAllocation, nullptr) != VK_SUCCESS)
++		return false;
++
++	VkBufferCreateInfo bufferInfo = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
++	bufferInfo.size = (VkDeviceSize)width * height * 4;
++	bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++	VmaAllocationCreateInfo bufferAlloc = {};
++	bufferAlloc.usage = VMA_MEMORY_USAGE_GPU_TO_CPU;
++	bufferAlloc.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
++	VmaAllocationInfo info = {};
++	if (vmaCreateBuffer(device->allocator, &bufferInfo, &bufferAlloc, &slot.buffer, &slot.bufferAllocation, &info) != VK_SUCCESS)
++	{
++		MGVK_ReleaseCaptureSlot(device, slot);
++		return false;
++	}
++	slot.mapped = info.pMappedData;
++	slot.width = width;
++	slot.height = height;
++	return true;
++}
++
++static void MGVK_RecordFrameCapture(MGG_GraphicsDevice* device, MGVK_Frame& frame, size_t slotIndex)
++{
++	if (!device->captureEnabled || frame.image_index == (uint32_t)-1 || device->swapchains.empty())
++		return;
++	if (device->captureSlots.size() < device->frames.size())
++		device->captureSlots.resize(device->frames.size());
++	auto& slot = device->captureSlots[slotIndex];
++	auto texture = device->swapchains[frame.image_index].texture;
++	uint32_t width = std::max(1u, device->swapchainWidth / (uint32_t)device->captureDownscale);
++	uint32_t height = std::max(1u, device->swapchainHeight / (uint32_t)device->captureDownscale);
++	if (!MGVK_EnsureCaptureSlot(device, slot, width, height))
++		return;
++
++	auto cmd = frame.commandBuffer;
++	slot.pending = true;
++	slot.frame = device->frame;
++	// Whether a render pass drew into the presented image this frame (an image presented without being drawn is black
++	// or stale: a defect in itself, reported as such).
++	slot.drawn = texture->writeFrame == device->frame && texture->layouts[0] == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++
++	VkBufferMemoryBarrier hostBarrier = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
++	hostBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++	hostBarrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
++	hostBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	hostBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	hostBarrier.buffer = slot.buffer;
++	hostBarrier.offset = 0;
++	hostBarrier.size = VK_WHOLE_SIZE;
++
++	if (!slot.drawn)
++	{
++		vkCmdFillBuffer(cmd, slot.buffer, 0, VK_WHOLE_SIZE, 0);
++		vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &hostBarrier, 0, nullptr);
++		return;
++	}
++
++	auto srcImage = texture->image;
++	MGVK_CmdTransitionImageLayout(cmd, srcImage, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT);
++	MGVK_CmdTransitionImageLayout(cmd, slot.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT);
++
++	VkImageBlit blit = {};
++	blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++	blit.srcSubresource.layerCount = 1;
++	blit.srcOffsets[0] = { 0, 0, 0 };
++	blit.srcOffsets[1] = { (int32_t)(width * device->captureDownscale), (int32_t)(height * device->captureDownscale), 1 };
++	blit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++	blit.dstSubresource.layerCount = 1;
++	blit.dstOffsets[0] = { 0, 0, 0 };
++	blit.dstOffsets[1] = { (int32_t)width, (int32_t)height, 1 };
++	vkCmdBlitImage(cmd, srcImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, slot.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
++		device->captureDownscale > 1 ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
++
++	MGVK_CmdTransitionImageLayout(cmd, slot.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_ASPECT_COLOR_BIT);
++	MGVK_CmdTransitionImageLayout(cmd, srcImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_ASPECT_COLOR_BIT);
++	MGVK_CmdCopyImageToBuffer(cmd, slot.image, slot.buffer, 0, 0, 0, 0, 0, width, height, 1, VK_IMAGE_ASPECT_COLOR_BIT);
++	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &hostBarrier, 0, nullptr);
++}
++
++static void MGVK_CollectFrameCapture(MGG_GraphicsDevice* device, size_t slotIndex)
++{
++	if (slotIndex >= device->captureSlots.size())
++		return;
++	auto& slot = device->captureSlots[slotIndex];
++	if (!slot.pending)
++		return;
++	slot.pending = false;
++	if (!device->captureEnabled)
++		return;
++	if (device->captureReady.size() >= device->captureMaxQueued)
++	{
++		device->captureDropped++;
++		return;
++	}
++	vmaInvalidateAllocation(device->allocator, slot.bufferAllocation, 0, VK_WHOLE_SIZE);
++	MGVK_CapturedFrame captured;
++	captured.frame = slot.frame;
++	captured.width = slot.width;
++	captured.height = slot.height;
++	captured.drawn = slot.drawn;
++	size_t bytes = (size_t)slot.width * slot.height * 4;
++	captured.rgba.resize(bytes);
++	memcpy(captured.rgba.data(), slot.mapped, bytes);
++	device->captureReady.push_back(std::move(captured));
++}
++
++MG_EXPORT mgbool MGG_FrameCapture_Start(MGG_GraphicsDevice* device, mgint downscale, mgint maxQueued)
++{
++	assert(device != nullptr);
++	if (device->swapchain == VK_NULL_HANDLE || downscale < 1 || maxQueued < 1)
++		return false;
++	// The presented image is read with a blit: the swapchain format must support it.
++	VkFormatProperties props = {};
++	vkGetPhysicalDeviceFormatProperties(device->physicalDevice, device->colorFormat, &props);
++	if ((props.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT) == 0)
++		return false;
++	device->captureDownscale = downscale;
++	device->captureMaxQueued = (size_t)maxQueued;
++	device->captureDropped = 0;
++	device->captureReady.clear();
++	device->captureEnabled = true;
++	return true;
++}
++
++MG_EXPORT void MGG_FrameCapture_Stop(MGG_GraphicsDevice* device)
++{
++	assert(device != nullptr);
++	device->captureEnabled = false;
++	vkDeviceWaitIdle(device->device);
++	for (auto& slot : device->captureSlots)
++		MGVK_ReleaseCaptureSlot(device, slot);
++	device->captureSlots.clear();
++	device->captureReady.clear();
++}
++
++// Copies the oldest captured frame (RGBA8, width × height × 4 bytes) into data and removes it. False when no frame is
++// ready, or when data is too small (then nothing is removed; width and height give the size needed).
++MG_EXPORT mgbool MGG_FrameCapture_Pop(MGG_GraphicsDevice* device, mgbyte* data, mgint dataBytes, mgint* width, mgint* height, mgulong* frame, mgbool* drawn)
++{
++	assert(device != nullptr);
++	if (device->captureReady.empty())
++		return false;
++	auto& front = device->captureReady.front();
++	*width = (mgint)front.width;
++	*height = (mgint)front.height;
++	*frame = (mgulong)front.frame;
++	*drawn = front.drawn;
++	if (data == nullptr || (size_t)dataBytes < front.rgba.size())
++		return false;
++	memcpy(data, front.rgba.data(), front.rgba.size());
++	device->captureReady.pop_front();
++	return true;
++}
++
++MG_EXPORT mgulong MGG_FrameCapture_Dropped(MGG_GraphicsDevice* device)
++{
++	assert(device != nullptr);
++	return (mgulong)device->captureDropped;
 +}

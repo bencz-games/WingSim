@@ -78,7 +78,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         _uiTimer.Restart();
         GraphicsDevice.SetRenderTarget(_offscreen);
         _uiBatch.Begin(OutputWidth, OutputHeight, UiScale(OutputHeight), _backdrop.Blurred);
-        _ui.BeginFrame(dt, _input.Keyboard, IsActive);
+        _ui.BeginFrame(dt, _input.Keyboard, IsActive && !GlitchInputFrozen);
         long afterInput = GC.GetAllocatedBytesForCurrentThread();
         _menus.Draw();
         _ui.EndFrame();
