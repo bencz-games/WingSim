@@ -3,26 +3,30 @@
 
 JSBSim (the PyPI package, LGPL-2.1, used offline as a reference, never shipped) runs the A320's own <system> files
 (FlightGear A320-family, GPL-2.0-only) in a skeleton aircraft with no aerodynamics, engines or gear, at 120 Hz. Every
-property the systems read but do not write is forced each frame from a deterministic stimulus; every property they write
-is recorded. The C# test replays the same inputs into the imported graph (data/aircraft/a320-214/systems) and compares.
+property the systems read but do not write is forced each frame from a deterministic stimulus; the properties they
+write are recorded. The C# test replays the same inputs into the imported graph (data/aircraft/a320-214/systems) and
+compares.
 
 The manifest (tests/WingSim.Tests/Data/A320Systems/manifest.json, written by tools/fgimport) lists the files, inputs and
 outputs with their JSBSim spellings and bus names. JSBSim's own properties that the systems read (velocities/vc-kts,
 aero/qbar-psf…) are tied to JSBSim's models and cannot be forced, so the copy of the system files given to JSBSim reads
-them from untied mirrors (wsin/velocities/vc-kts…), which the stimulus drives.
+them from untied mirrors (wsin/velocities/vc-kts…), which the stimulus drives. FlightGear creates every property before
+the FDM loads (from the -set.xml and Nasal), so the harness creates them too, at their initial values.
 
-Stimulus: each input holds a value and jumps at random times (mean 4 s) to a value drawn from those that matter to the
-logic: the constants it is compared with in the switch tests (and just above and below them), 0 and 1, and its
-FlightGear initial value; inputs never compared drift as smooth random ramps. Seeded: the same seed, the same trace.
+Stimulus: each input holds a value and jumps at random times (mean 4 s) to a value that matters to the logic: the
+constants it is compared with in the switch tests (and just above and below them), 0 and 1, and its FlightGear initial
+value; inputs used as booleans in functions take 0 or 1; inputs never compared move in random steps at 10 Hz.
+--system NAME records the outputs of that system only and moves only the inputs it depends on (through every other
+system's blocks); the other inputs hold their initial values. Seeded: the same arguments give the same trace.
 
 Usage:
     python3 -m venv /tmp/jsb && /tmp/jsb/bin/pip install jsbsim==1.3.2
     /tmp/jsb/bin/python -I tools/validation/jsbsim/systems/run_jsbsim.py \\
         assets/aircraft/FlightGear/A320-family data/aircraft/a320-214/systems \\
-        tests/WingSim.Tests/Data/A320Systems/manifest.json OUT.trace.gz --seconds 120 --seed 1 [--systems hydraulic,...]
+        tests/WingSim.Tests/Data/A320Systems/manifest.json OUT.trace.gz --seconds 60 --seed 1 [--system a320-hydraulic]
 
 Trace format (gzip text, one record per line): '# ...' comments; 'I frame var value' input events; 'O frame var value'
-output records; 'A var every' marks an analog output recorded every `every` frames (all others are change events and
+output records; 'A var every' marks an analog output recorded every `every` frames (the others are change events and
 hold between records). Frame 0 is the state after JSBSim's RunIC; frame k after the k-th run().
 """
 import argparse
@@ -32,7 +36,6 @@ import math
 import pathlib
 import random
 import re
-import shutil
 import sys
 import tempfile
 
@@ -61,6 +64,7 @@ SKELETON = """<?xml version="1.0"?>
 """
 
 SPECIAL = {"simulation/channel-dt"}  # computed by JSBSim itself (and by the WingSim graph)
+VARIABLE = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)+")
 
 
 def number(text):
@@ -100,8 +104,49 @@ def thresholds(systems_dir, manifest):
     return found, booleans
 
 
-def stimulus(manifest, compared, booleans, seconds, seed, rate=120):
-    """Input events: {frame: [(var, value)]}, deterministic."""
+def variables(node, into):
+    """Every bus variable named anywhere in a block (inputs, conditions, functions, tables, parameters)."""
+    if isinstance(node, str):
+        for token in node.split():
+            token = token.lstrip("-")
+            if VARIABLE.fullmatch(token):
+                into.add(token)
+    elif isinstance(node, list):
+        for v in node:
+            variables(v, into)
+    elif isinstance(node, dict):
+        for key, v in node.items():
+            if key not in ("op", "name", "out", "integrator", "type", "unit"):
+                variables(v, into)
+
+
+def dependencies(systems_dir, manifest, names):
+    """The outputs of the named systems, and every forced input they depend on through all the systems' blocks."""
+    writers = {}
+    outputs = set()
+    for entry in manifest["systems"]:
+        doc = json.loads((systems_dir / entry["json"]).read_text())
+        for channel in doc["channels"]:
+            for block in channel["blocks"]:
+                reads = set()
+                variables({k: v for k, v in block.items() if k != "out"}, reads)
+                if channel.get("enable"):
+                    reads.add(channel["enable"])
+                for out in block.get("out", []):
+                    writers.setdefault(out, []).append(reads)
+                    if doc["name"] in names:
+                        outputs.add(out)
+    closure, todo = set(outputs), list(outputs)
+    while todo:
+        for reads in writers.get(todo.pop(), []):
+            for r in reads - closure:
+                closure.add(r)
+                todo.append(r)
+    return outputs, {i["var"] for i in manifest["inputs"]} & closure
+
+
+def stimulus(manifest, compared, booleans, seconds, seed, active=None, rate=120):
+    """Input events {frame: [(var, value)]}, deterministic. Inputs outside `active` hold their initial value."""
     rng = random.Random(seed)
     frames = int(seconds * rate)
     events = {}
@@ -110,9 +155,11 @@ def stimulus(manifest, compared, booleans, seconds, seed, rate=120):
         if inp["property"] in SPECIAL:
             continue
         initial = inp["initial"]
+        events.setdefault(0, []).append((var, initial))
+        if active is not None and var not in active:
+            continue
         consts = sorted(compared.get(var, ()))
         if var in booleans or (consts and set(consts) <= {0.0, 1.0}):
-            consts = [0.0, 1.0]
             values = [0.0, 1.0]
         elif consts:
             values = {initial, 0.0, 1.0}
@@ -120,26 +167,23 @@ def stimulus(manifest, compared, booleans, seconds, seed, rate=120):
                 d = 1.0 if c == round(c) and abs(c) < 100 else max(abs(c) * 0.05, 1e-3)
                 values.update((c, c - d, c + d))
             values = sorted(values)
-        if consts:
+        else:
+            values = None
+        if values is not None:
             t = 0
-            value = initial
-            events.setdefault(0, []).append((var, value))
             while True:
                 t += max(1, int(rng.expovariate(1 / 4.0) * rate))
                 if t >= frames:
                     break
-                value = rng.choice(values)
-                events.setdefault(t, []).append((var, value))
+                events.setdefault(t, []).append((var, rng.choice(values)))
         else:
-            # Smooth ramps between random levels around the initial value (arithmetic-only inputs).
+            # Steps along random ramps around the initial value (arithmetic-only inputs), every 12 frames.
             scale = max(1.0, abs(initial))
             level, t = initial, 0
-            events.setdefault(0, []).append((var, level))
             while t < frames:
                 span = max(rate, int(rng.uniform(1, 6) * rate))
                 target = initial + rng.uniform(-1.5, 1.5) * scale
-                step_every = 4  # change every 4 frames (30 Hz) to keep the trace small
-                for k in range(step_every, span + 1, step_every):
+                for k in range(12, span + 1, 12):
                     if t + k >= frames:
                         break
                     events.setdefault(t + k, []).append((var, level + (target - level) * k / span))
@@ -190,34 +234,37 @@ def main():
     ap.add_argument("out", type=pathlib.Path)
     ap.add_argument("--seconds", type=float, default=120)
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--outputs", default="", help="comma-separated bus-name prefixes to record (default: all)")
+    ap.add_argument("--system", action="append", default=[],
+                    help="record the outputs of this system (JSON name, e.g. a320-hydraulic) and move only its inputs")
     ap.add_argument("--analog-every", type=int, default=8, help="record analog outputs every N frames")
     args = ap.parse_args()
 
     manifest = json.loads(args.manifest.read_text())
     compared, booleans = thresholds(args.systems, manifest)
-    frames, events = stimulus(manifest, compared, booleans, args.seconds, args.seed)
-    prefixes = [p for p in args.outputs.split(",") if p]
-    outputs = [o for o in manifest["outputs"] if not prefixes or any(o["var"].startswith(p) for p in prefixes)]
+    selected, active = (dependencies(args.systems, manifest, set(args.system)) if args.system else (None, None))
+    frames, events = stimulus(manifest, compared, booleans, args.seconds, args.seed, active)
+    outputs = [o for o in manifest["outputs"] if selected is None or o["var"] in selected]
 
     with tempfile.TemporaryDirectory() as tmp:
         root = build_root(args.aircraft, manifest, pathlib.Path(tmp))
         fdm = jsbsim.FGFDMExec(str(root))
         fdm.set_debug_level(0)
         fdm.set_dt(1.0 / 120.0)
-        # FlightGear loads the -set.xml (and its Nasal creates nodes) before the FDM: every property exists, the graph's
-        # own at their initial values (a channel's execute= property must exist at load).
-        for o in manifest["outputs"]:
-            fdm[jsb_name(o, False)] = o["initial"]
         by_var = {i["var"]: i for i in manifest["inputs"]}
-        for var, value in events.get(0, []):
-            fdm[jsb_name(by_var[var])] = value
+
+        def preset():
+            for o in manifest["outputs"]:
+                fdm[jsb_name(o, False)] = o["initial"]
+            for var, value in events.get(0, []):
+                fdm[jsb_name(by_var[var])] = value
+
+        # Every property exists in FlightGear before the FDM loads (a channel's execute= property must): the graph's
+        # own at their initial values, the inputs at their frame-0 values. Again after loading, for the properties
+        # JSBSim only creates while loading (a <property> declaration does not override an existing value).
+        preset()
         if not fdm.load_model("skel"):
             sys.exit("JSBSim could not load the skeleton")
-        # Inputs again after loading (a <property> declaration does not override an existing value, but be explicit).
-        for var, value in events.get(0, []):
-            fdm[jsb_name(by_var[var])] = value
-        fdm["ic/h-sl-ft"] = 30000
+        preset()
         fdm.run_ic()
 
         names = [(o["var"], jsb_name(o, False)) for o in outputs]
@@ -238,7 +285,8 @@ def main():
         f.write("# wingsim.jsbsim-trace/1\n")
         f.write(f"# JSBSim {jsbsim.__version__} (PyPI, LGPL-2.1) running the FlightGear A320-family systems "
                 "(GPL-2.0-only); written by tools/validation/jsbsim/systems/run_jsbsim.py\n")
-        f.write(f"# frames {frames} dt 1/120 seed {args.seed} seconds {args.seconds}\n")
+        f.write(f"# frames {frames} dt 1/120 seed {args.seed} seconds {args.seconds}"
+                f"{' systems ' + ','.join(args.system) if args.system else ''}\n")
         for frame in sorted(events):
             for var, value in events[frame]:
                 f.write(f"I {frame} {var} {fmt(value)}\n")
@@ -256,7 +304,9 @@ def main():
                     if prev is None or (v != prev and not (math.isnan(v) and math.isnan(prev))):
                         f.write(f"O {k} {var} {fmt(v)}\n")
                     prev = v
-    print(f"{frames} frames, {sum(len(v) for v in events.values())} input events, {len(names)} outputs ({analog} analog) -> {args.out}")
+    moved = len(active) if active is not None else len(manifest["inputs"])
+    print(f"{frames} frames, {moved} inputs moved, {sum(len(v) for v in events.values())} input events, "
+          f"{len(names)} outputs ({analog} analog) -> {args.out}")
 
 
 if __name__ == "__main__":

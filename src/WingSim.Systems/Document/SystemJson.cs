@@ -61,6 +61,11 @@ public static class SystemJson
 
     // ---- compact writers ------------------------------------------------------------------------------------------
 
+    /// <summary>Writes one value compactly (on one line) inside an indented writer: tables and records stay readable.</summary>
+    /// <param name="writer">The (indented) writer.</param>
+    /// <param name="write">Writes the value to a compact writer.</param>
+    public static void WriteRawLine(Utf8JsonWriter writer, Action<Utf8JsonWriter> write) => WriteRaw(writer, write);
+
     internal static void WriteRaw(Utf8JsonWriter writer, Action<Utf8JsonWriter> write)
     {
         var buffer = new ArrayBufferWriter<byte>();

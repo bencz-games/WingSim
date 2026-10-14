@@ -72,6 +72,21 @@ internal enum ExprOp
     VarBool,        // bus index
     BoolNot,
     Random,         // rng slot, k(a), k(b), gaussian
+    CmpVarConst,    // cmp, var, negate, k → 0/1
+    CmpVarVar,      // cmp, var, negate, var2, negate2 → 0/1
+    CmpVarConstJump, // cmp, var, negate, k, jump-when (0/1), target
+    CmpVarVarJump,  // cmp, var, negate, var2, negate2, jump-when, target
+}
+
+/// <summary>JSBSim's comparisons (<c>FGCondition</c>), fused into the compare opcodes.</summary>
+internal enum JsbCompare
+{
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
 }
 
 /// <summary>
@@ -180,6 +195,54 @@ internal sealed class ExpressionProgram
         set => _depth = value;
     }
 
+    /// <summary>A JSBSim leaf comparison pushing 0/1 (one dispatch instead of three).</summary>
+    public void EmitCompareLeaf(JsbCompare cmp, int left, bool negateLeft, int right, bool negateRight, bool rightIsVar, double constant)
+    {
+        if (rightIsVar)
+        {
+            _code.Add((int)ExprOp.CmpVarVar);
+            _code.Add((int)cmp);
+            _code.Add(left);
+            _code.Add(negateLeft ? 1 : 0);
+            _code.Add(right);
+            _code.Add(negateRight ? 1 : 0);
+        }
+        else
+        {
+            _code.Add((int)ExprOp.CmpVarConst);
+            _code.Add((int)cmp);
+            _code.Add(left);
+            _code.Add(negateLeft ? 1 : 0);
+            _code.Add(AddConstant(constant));
+        }
+        Push(1);
+    }
+
+    /// <summary>A JSBSim leaf comparison that jumps when its result equals <paramref name="jumpWhen"/>; returns the slot to patch.</summary>
+    public int EmitCompareLeafJump(JsbCompare cmp, int left, bool negateLeft, int right, bool negateRight, bool rightIsVar, double constant, bool jumpWhen)
+    {
+        if (rightIsVar)
+        {
+            _code.Add((int)ExprOp.CmpVarVarJump);
+            _code.Add((int)cmp);
+            _code.Add(left);
+            _code.Add(negateLeft ? 1 : 0);
+            _code.Add(right);
+            _code.Add(negateRight ? 1 : 0);
+        }
+        else
+        {
+            _code.Add((int)ExprOp.CmpVarConstJump);
+            _code.Add((int)cmp);
+            _code.Add(left);
+            _code.Add(negateLeft ? 1 : 0);
+            _code.Add(AddConstant(constant));
+        }
+        _code.Add(jumpWhen ? 1 : 0);
+        _code.Add(-1);
+        return _code.Count - 1;
+    }
+
     public void EmitTable(CompiledTable table)
     {
         _code.Add((int)ExprOp.Table);
@@ -257,7 +320,7 @@ internal sealed class ExpressionProgram
     // ---- evaluation ---------------------------------------------------------------------------------------------------
 
     /// <summary>Evaluates the expression at <paramref name="entry"/>. Allocation-free.</summary>
-    public double Evaluate(int entry, VariableBus bus)
+    public double Evaluate(int entry, double[] v)
     {
         int[] code = _codeArray;
         double[] k = _k;
@@ -275,13 +338,13 @@ internal sealed class ExpressionProgram
                     s[sp++] = k[code[pc++]];
                     break;
                 case ExprOp.Var:
-                    s[sp++] = bus[new VarHandle(code[pc++])];
+                    s[sp++] = v[code[pc++]];
                     break;
                 case ExprOp.NegVar:
-                    s[sp++] = bus[new VarHandle(code[pc++])] * -1.0;
+                    s[sp++] = v[code[pc++]] * -1.0;
                     break;
                 case ExprOp.VarBool:
-                    s[sp++] = bus[new VarHandle(code[pc++])] != 0 ? 1.0 : 0.0;
+                    s[sp++] = v[code[pc++]] != 0 ? 1.0 : 0.0;
                     break;
                 case ExprOp.Sum:
                 {
@@ -535,9 +598,9 @@ internal sealed class ExpressionProgram
                     int i = index < 0.0 ? 0 : (int)(index + 0.5);
                     if (i >= n)
                         i = n - 1;
-                    double v = s[b + 1 + i];
+                    double selected = s[b + 1 + i];
                     sp = b;
-                    s[sp++] = v;
+                    s[sp++] = selected;
                     break;
                 }
                 case ExprOp.Interpolate1D:
@@ -551,7 +614,7 @@ internal sealed class ExpressionProgram
                 case ExprOp.Table:
                 {
                     var t = _tableArray[code[pc++]];
-                    s[sp++] = t.Evaluate(bus, _keys);
+                    s[sp++] = t.Evaluate(v, _keys);
                     break;
                 }
                 case ExprOp.FgInterp:
@@ -615,11 +678,56 @@ internal sealed class ExpressionProgram
                     s[sp++] = gaussian ? NextGaussian(ref _rng[slot]) * b + a : NextUniform(ref _rng[slot]) * 0.5 * (b - a) + 0.5 * (b + a);
                     break;
                 }
+                case ExprOp.CmpVarConst:
+                {
+                    var cmp = (JsbCompare)code[pc];
+                    double a = code[pc + 2] != 0 ? v[code[pc + 1]] * -1.0 : v[code[pc + 1]];
+                    s[sp++] = Compare(cmp, a, k[code[pc + 3]]) ? 1.0 : 0.0;
+                    pc += 4;
+                    break;
+                }
+                case ExprOp.CmpVarVar:
+                {
+                    var cmp = (JsbCompare)code[pc];
+                    double a = code[pc + 2] != 0 ? v[code[pc + 1]] * -1.0 : v[code[pc + 1]];
+                    double b = code[pc + 4] != 0 ? v[code[pc + 3]] * -1.0 : v[code[pc + 3]];
+                    s[sp++] = Compare(cmp, a, b) ? 1.0 : 0.0;
+                    pc += 5;
+                    break;
+                }
+                case ExprOp.CmpVarConstJump:
+                {
+                    var cmp = (JsbCompare)code[pc];
+                    double a = code[pc + 2] != 0 ? v[code[pc + 1]] * -1.0 : v[code[pc + 1]];
+                    bool result = Compare(cmp, a, k[code[pc + 3]]);
+                    pc = result == (code[pc + 4] != 0) ? code[pc + 5] : pc + 6;
+                    break;
+                }
+                case ExprOp.CmpVarVarJump:
+                {
+                    var cmp = (JsbCompare)code[pc];
+                    double a = code[pc + 2] != 0 ? v[code[pc + 1]] * -1.0 : v[code[pc + 1]];
+                    double b = code[pc + 4] != 0 ? v[code[pc + 3]] * -1.0 : v[code[pc + 3]];
+                    bool result = Compare(cmp, a, b);
+                    pc = result == (code[pc + 5] != 0) ? code[pc + 6] : pc + 7;
+                    break;
+                }
                 default:
                     throw new InvalidOperationException($"Bad opcode {op} at {pc - 1}.");
             }
         }
     }
+
+    /// <summary>FGCondition::Evaluate's comparisons (IEEE: any comparison with NaN is false except ne).</summary>
+    private static bool Compare(JsbCompare cmp, double a, double b) => cmp switch
+    {
+        JsbCompare.Eq => a == b,
+        JsbCompare.Ne => a != b,
+        JsbCompare.Lt => a < b,
+        JsbCompare.Le => a <= b,
+        JsbCompare.Gt => a > b,
+        _ => a >= b,
+    };
 
     /// <summary>JSBSim <c>interpolate1d</c>: x, then (x, y) pairs; held at the ends; bisection like JSBSim's.</summary>
     private static double Interpolate1D(double[] s, int b, int n)
@@ -733,15 +841,15 @@ internal sealed class CompiledTable
     /// <summary>Sign of each key (JSBSim's <c>-property</c>).</summary>
     public double[] Signs { get; }
 
-    public double Evaluate(VariableBus bus, double[] keys)
+    public double Evaluate(double[] v, double[] keys)
     {
         if (_flat is { } flat)
         {
-            double row = bus[new VarHandle(Axes[0])] * Signs[0];
-            return flat.IsOneDimensional || Axes.Length < 2 ? flat.Evaluate(row) : flat.Evaluate(row, bus[new VarHandle(Axes[1])] * Signs[1]);
+            double row = v[Axes[0]] * Signs[0];
+            return flat.IsOneDimensional || Axes.Length < 2 ? flat.Evaluate(row) : flat.Evaluate(row, v[Axes[1]] * Signs[1]);
         }
         for (int i = 0; i < Axes.Length; i++)
-            keys[i] = bus[new VarHandle(Axes[i])] * Signs[i];
+            keys[i] = v[Axes[i]] * Signs[i];
         return _nested!.Evaluate(keys.AsSpan(0, Axes.Length));
     }
 }

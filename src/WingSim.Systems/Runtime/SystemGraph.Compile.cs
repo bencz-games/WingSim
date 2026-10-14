@@ -286,31 +286,8 @@ public sealed partial class SystemGraph
         {
             if (c.Text is { } text)
             {
-                string[] parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length != 3)
-                    throw new InvalidDataException($"{Context}: condition '{text}' must be 'property op value'.");
-                var (li, ls) = Resolve(parts[0]);
-                program.EmitVar(li, ls < 0);
-                var right = Document.Param.Parse(parts[2]);
-                if (right.IsVariable)
-                {
-                    var (ri, rs) = Resolve(right.Var!);
-                    program.EmitVar(ri, rs < 0);
-                }
-                else
-                {
-                    program.EmitConst(right.Constant);
-                }
-                program.EmitBinary(parts[1] switch
-                {
-                    "eq" or "EQ" or "==" => ExprOp.Eq,
-                    "ne" or "NE" or "!=" => ExprOp.Ne,
-                    "lt" or "LT" or "<" => ExprOp.Lt,
-                    "le" or "LE" or "<=" => ExprOp.Le,
-                    "gt" or "GT" or ">" => ExprOp.Gt,
-                    "ge" or "GE" or ">=" => ExprOp.Ge,
-                    _ => throw new InvalidDataException($"{Context}: unknown comparison '{parts[1]}' in '{text}'."),
-                });
+                var leaf = Leaf(text);
+                program.EmitCompareLeaf(leaf.Cmp, leaf.Left, leaf.NegLeft, leaf.Right, leaf.NegRight, leaf.RightIsVar, leaf.Constant);
                 return;
             }
             if (c.Children.Count == 0)
@@ -319,6 +296,13 @@ public sealed partial class SystemGraph
             var exits = new List<int>();
             foreach (var child in c.Children)
             {
+                if (child.Text is { } childText)
+                {
+                    // A leaf in a group: compare and branch in one operation.
+                    var leaf = Leaf(childText);
+                    exits.Add(program.EmitCompareLeafJump(leaf.Cmp, leaf.Left, leaf.NegLeft, leaf.Right, leaf.NegRight, leaf.RightIsVar, leaf.Constant, c.Or));
+                    continue;
+                }
                 EmitJsbCondition(child);
                 exits.Add(program.EmitJump(c.Or ? ExprOp.JumpIfTrue : ExprOp.JumpIfFalse));
             }
@@ -329,6 +313,31 @@ public sealed partial class SystemGraph
             program.Depth = d0;
             program.EmitConst(c.Or ? 1.0 : 0.0);
             program.Patch(toEnd);
+        }
+
+        private (JsbCompare Cmp, int Left, bool NegLeft, int Right, bool NegRight, bool RightIsVar, double Constant) Leaf(string text)
+        {
+            string[] parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 3)
+                throw new InvalidDataException($"{Context}: condition '{text}' must be 'property op value'.");
+            var (li, ls) = Resolve(parts[0]);
+            var cmp = parts[1] switch
+            {
+                "eq" or "EQ" or "==" => JsbCompare.Eq,
+                "ne" or "NE" or "!=" => JsbCompare.Ne,
+                "lt" or "LT" or "<" => JsbCompare.Lt,
+                "le" or "LE" or "<=" => JsbCompare.Le,
+                "gt" or "GT" or ">" => JsbCompare.Gt,
+                "ge" or "GE" or ">=" => JsbCompare.Ge,
+                _ => throw new InvalidDataException($"{Context}: unknown comparison '{parts[1]}' in '{text}'."),
+            };
+            var right = Document.Param.Parse(parts[2]);
+            if (right.IsVariable)
+            {
+                var (ri, rs) = Resolve(right.Var!);
+                return (cmp, li, ls < 0, ri, rs < 0, true, 0);
+            }
+            return (cmp, li, ls < 0, 0, false, false, right.Constant);
         }
 
         private void EmitFgCondition(FgCondition c)
@@ -591,6 +600,9 @@ public sealed partial class SystemGraph
         _rngInitial = [.. b.Rng];
         _rng = [.. b.Rng];
         _side = b.Side;
+        _switches = [.. b.Side.Switches];
+        _tables = [.. b.Side.Tables];
+        _rules = [.. b.Side.Rules];
         _inputs = [.. inputs];
         _exports = [.. exports];
     }

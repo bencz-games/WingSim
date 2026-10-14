@@ -294,7 +294,7 @@ public sealed partial class SystemGraph
     private double GetValue(VariableBus bus, int slot)
     {
         ref var v = ref _values[slot];
-        double value = v.Expression >= 0 ? _program.Evaluate(v.Expression, bus) : v.Var >= 0 ? bus[new VarHandle(v.Var)] : v.Constant;
+        double value = v.Expression >= 0 ? _program.Evaluate(v.Expression, _v) : v.Var >= 0 ? _v[v.Var] : v.Constant;
         if (v.Scale >= 0)
             value *= GetValue(bus, v.Scale);
         if (v.Offset >= 0)
@@ -321,7 +321,7 @@ public sealed partial class SystemGraph
         foreach (int item in list.Items)
         {
             int c = _values[item].Condition;
-            if (c < 0 || _program.Evaluate(c, bus) != 0.0)
+            if (c < 0 || _program.Evaluate(c, _v) != 0.0)
                 return item;
         }
         return -1;
@@ -368,18 +368,18 @@ public sealed partial class SystemGraph
     {
         value = ClampOutput(bus, d, value);
         foreach (int o in d.Outputs)
-            bus[new VarHandle(o)] = value;
+            _v[o] = value;
     }
 
     private double GetAnalogOutput(VariableBus bus, FgRuleData d) =>
-        d.Outputs.Length == 0 ? 0.0 : ClampOutput(bus, d, bus[new VarHandle(d.Outputs[0])]);
+        d.Outputs.Length == 0 ? 0.0 : ClampOutput(bus, d, _v[d.Outputs[0]]);
 
     private void RunRules(VariableBus bus, ref ChannelRun ch, double dt)
     {
         for (int i = ch.FirstBlock; i < ch.FirstBlock + ch.BlockCount; i++)
         {
             ref var b = ref _blocks[i];
-            var d = _side.Rules[b.Aux];
+            var d = _rules[b.Aux];
             int s = b.S;
             // SGSubsystemGroup: the rule runs once its update interval has accumulated, with the accumulated time.
             _state[s + RElapsed] += dt;
@@ -413,7 +413,7 @@ public sealed partial class SystemGraph
                     RunFlipFlop(bus, in b, d, ruleDt);
                     break;
                 case BlockKind.FgLogic:
-                    SetDigital(bus, d, d.LogicInput >= 0 && _program.Evaluate(d.LogicInput, bus) != 0.0);
+                    SetDigital(bus, d, d.LogicInput >= 0 && _program.Evaluate(d.LogicInput, _v) != 0.0);
                     break;
                 case BlockKind.FgPid:
                     RunFgPid(bus, in b, d, firstTime, ruleDt);
@@ -431,10 +431,10 @@ public sealed partial class SystemGraph
     private bool IsEnabled(VariableBus bus, FgRuleData d)
     {
         if (d.EnableCondition >= 0)
-            return _program.Evaluate(d.EnableCondition, bus) != 0.0;
+            return _program.Evaluate(d.EnableCondition, _v) != 0.0;
         if (d.EnableVar >= 0)
         {
-            double v = bus[new VarHandle(d.EnableVar)];
+            double v = _v[d.EnableVar];
             // FlightGear compares the property's string with the value's; numerically equal here.
             return d.EnableValue is { } expected ? v == expected : v != 0.0;
         }
@@ -454,8 +454,8 @@ public sealed partial class SystemGraph
             return;
         double scale = v.Scale >= 0 ? GetValue(bus, v.Scale) : 1.0;
         double offset = v.Offset >= 0 ? GetValue(bus, v.Offset) : 0.0;
-        double output = bus[new VarHandle(d.Outputs[0])];
-        bus[new VarHandle(v.Var)] = scale != 0 ? (output - offset) / scale : 0;
+        double output = _v[d.Outputs[0]];
+        _v[v.Var] = scale != 0 ? (output - offset) / scale : 0;
     }
 
     /// <summary>DigitalFilter::update with the implementations of digitalfilter.cxx.</summary>
@@ -668,21 +668,21 @@ public sealed partial class SystemGraph
         return output;
     }
 
-    private static bool GetDigital(VariableBus bus, FgRuleData d)
+    private bool GetDigital(VariableBus bus, FgRuleData d)
     {
-        bool q = d.DigitalVars.Length > 0 && (bus[new VarHandle(d.DigitalVars[0])] != 0.0) != d.DigitalInverted[0];
+        bool q = d.DigitalVars.Length > 0 && (_v[d.DigitalVars[0]] != 0.0) != d.DigitalInverted[0];
         return d.Inverted ? !q : q;
     }
 
-    private static void SetDigital(VariableBus bus, FgRuleData d, bool value)
+    private void SetDigital(VariableBus bus, FgRuleData d, bool value)
     {
         if (d.Inverted)
             value = !value;
         for (int i = 0; i < d.DigitalVars.Length; i++)
-            bus[new VarHandle(d.DigitalVars[i])] = value != d.DigitalInverted[i] ? 1.0 : 0.0;
+            _v[d.DigitalVars[i]] = value != d.DigitalInverted[i] ? 1.0 : 0.0;
     }
 
-    private bool Test(VariableBus bus, int condition) => condition >= 0 && _program.Evaluate(condition, bus) != 0.0;
+    private bool Test(VariableBus bus, int condition) => condition >= 0 && _program.Evaluate(condition, _v) != 0.0;
 
     /// <summary>FlipFlop::update with the RS/SR/JK/D/T/monostable implementations.</summary>
     private void RunFlipFlop(VariableBus bus, in Block b, FgRuleData d, double dt)

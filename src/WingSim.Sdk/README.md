@@ -9,7 +9,7 @@ input binding talks through, and the base class of package scripts. Keep it smal
 | Type | File | Role |
 |---|---|---|
 | `VariableBus` | `Variables/VariableBus.cs` | Named `double` variables with unit, owner and description. Register during load, `Freeze`, then read/write by handle (array index, no dictionary, no allocation). The equivalent of the JSBSim property tree / MSFS SimVars / X-Plane datarefs. |
-| `VarHandle`, `VariableInfo` | `Variables/VariableBus.cs` | Resolved index; metadata. |
+| `VarHandle`, `VariableInfo` | `Variables/VariableBus.cs` | Resolved index; metadata. The frozen storage is visible to `WingSim.Systems` only (`InternalsVisibleTo`), whose graph indexes it directly. |
 | `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnReset` (placed for a new flight: internal states back to a fresh aircraft's), `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
 | `IAircraftContext` | `Scripting/AircraftScript.cs` | What a script gets: `PackageId`, `Variables`, `DefineVar`, `GetVar`, `Log`. |
 | `VarRef` | `Scripting/AircraftScript.cs` | Resolved variable for scripts: `.Value`, `.AsBool`. |

@@ -438,16 +438,16 @@ public sealed partial class SystemGraph
     private double P(VariableBus bus, int slot)
     {
         int v = _pVar[slot];
-        return v < 0 ? _pConst[slot] : bus[new VarHandle(v)] * _pSign[slot];
+        return v < 0 ? _pConst[slot] : _v[v] * _pSign[slot];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private double In(VariableBus bus, in Block b, int i) => bus[new VarHandle(_inVar[b.In + i])] * _inSign[b.In + i];
+    private double In(VariableBus bus, in Block b, int i) => _v[_inVar[b.In + i]] * _inSign[b.In + i];
 
     private void SetOutput(VariableBus bus, in Block b, double value)
     {
         for (int i = b.Out; i < b.Out + b.OutCount; i++)
-            bus[new VarHandle(_outs[i])] = value;
+            _v[_outs[i]] = value;
     }
 
     /// <summary>FGFCSComponent::Clip.</summary>
@@ -497,7 +497,7 @@ public sealed partial class SystemGraph
                 break;
             case BlockKind.Function:
             {
-                double output = _program.Evaluate(b.Aux, bus);
+                double output = _program.Evaluate(b.Aux, _v);
                 if ((b.Flags & FlagHasInput) != 0)
                     output *= In(bus, b, 0);
                 SetOutput(bus, b, Clip(bus, b, output));
@@ -509,7 +509,7 @@ public sealed partial class SystemGraph
             case BlockKind.ScheduledGain:
             {
                 double input = In(bus, b, 0);
-                double scheduled = _side.Tables[b.Aux].Evaluate(bus, _tableKeys);
+                double scheduled = _tables[b.Aux].Evaluate(_v, _tableKeys);
                 SetOutput(bus, b, Clip(bus, b, P(bus, b.P) * scheduled * input));
                 break;
             }
@@ -580,13 +580,13 @@ public sealed partial class SystemGraph
     /// <summary>FGSwitch::Run.</summary>
     private void RunSwitch(VariableBus bus, in Block b)
     {
-        var data = _side.Switches[b.Aux];
+        var data = _switches[b.Aux];
         double defaultOutput = data.DefaultSlot >= 0 ? P(bus, data.DefaultSlot) : 0.0;
         double output = defaultOutput;
         var conditions = data.Conditions;
         for (int i = 0; i < conditions.Length; i++)
         {
-            if (_program.Evaluate(conditions[i], bus) != 0.0)
+            if (_program.Evaluate(conditions[i], _v) != 0.0)
             {
                 output = P(bus, data.Values[i]);
                 break;
@@ -666,8 +666,8 @@ public sealed partial class SystemGraph
         int s = b.S;
         double[] st = _state;
         double input = In(bus, b, 0);
-        double dval = b.A2 >= 0 ? bus[new VarHandle(b.A2)] * b.A2Sign : (input - st[s + PInputPrev]) / b.Dt;
-        double test = b.A1 >= 0 ? bus[new VarHandle(b.A1)] * b.A1Sign : 0.0;
+        double dval = b.A2 >= 0 ? _v[b.A2] * b.A2Sign : (input - st[s + PInputPrev]) / b.Dt;
+        double test = b.A1 >= 0 ? _v[b.A1] * b.A1Sign : 0.0;
         double delta = 0.0;
         if (Math.Abs(test) < 0.000001)
         {
@@ -698,7 +698,7 @@ public sealed partial class SystemGraph
         int s = b.S;
         double[] st = _state;
         double input = In(bus, b, 0);
-        int failure = b.Failure >= 0 ? (int)Math.Round(bus[new VarHandle(b.Failure)]) : 0;
+        int failure = b.Failure >= 0 ? (int)Math.Round(_v[b.Failure]) : 0;
         if (failure == 1)
             input = 0;
         if (failure == 2)
@@ -798,7 +798,7 @@ public sealed partial class SystemGraph
     {
         int s = b.S;
         double[] st = _state;
-        int failure = b.Failure >= 0 ? (int)Math.Round(bus[new VarHandle(b.Failure)]) : 0;
+        int failure = b.Failure >= 0 ? (int)Math.Round(_v[b.Failure]) : 0;
         if (failure != 1)
         {
             double output = input;
@@ -847,7 +847,7 @@ public sealed partial class SystemGraph
                 int quantized = (int)(portion / granularity);
                 output = quantized * granularity + min;
                 if (b.A2 >= 0)
-                    bus[new VarHandle(b.A2)] = quantized;
+                    _v[b.A2] = quantized;
             }
             st[s + SOutput] = Clip(bus, b, output);
         }
@@ -902,7 +902,7 @@ public sealed partial class SystemGraph
         double input = In(bus, b, 0);
         if ((b.Flags & FlagNoScale) == 0)
             input *= detents[n - 1];
-        double output = b.OutCount > 0 ? bus[new VarHandle(_outs[b.Out])] : 0.0;
+        double output = b.OutCount > 0 ? _v[_outs[b.Out]] : 0.0;
         input = Constrain(detents[0], input, detents[n - 1]);
         while (dt0 > 0.0 && !EqualToRoundoff(input, output))
         {
@@ -957,7 +957,7 @@ public sealed partial class SystemGraph
             int test = data.Tests[c];
             if (test >= 0)
             {
-                if (_program.Evaluate(test, bus) != 0.0 && !(data.Exclusive && completed))
+                if (_program.Evaluate(test, _v) != 0.0 && !(data.Exclusive && completed))
                 {
                     Assign(bus, data, c);
                     completed = true;
@@ -975,7 +975,7 @@ public sealed partial class SystemGraph
         int[] targets = data.Targets[c];
         int[] values = data.Values[c];
         for (int i = 0; i < targets.Length; i++)
-            bus[new VarHandle(targets[i])] = P(bus, values[i]);
+            _v[targets[i]] = P(bus, values[i]);
     }
 
     /// <summary>FGWaypoint::Run on the WGS-84 ellipsoid (Vincenty's inverse; JSBSim uses GeographicLib, agreeing to well under a millimetre).</summary>

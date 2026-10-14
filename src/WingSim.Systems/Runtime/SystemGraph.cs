@@ -53,6 +53,7 @@ public sealed partial class SystemGraph
     private readonly Dictionary<string, double> _declaredInitial = new(StringComparer.Ordinal);
     private readonly List<(int Index, double Initial)> _owned = [];
     private VariableBus? _bus;
+    private double[] _v = [];
     private bool _bound, _initialised;
 
     // Compiled program.
@@ -71,6 +72,9 @@ public sealed partial class SystemGraph
     private ulong[] _rng = [];
     private ulong[] _rngInitial = [];
     private SideData _side = new();
+    private SwitchData[] _switches = [];
+    private CompiledTable[] _tables = [];
+    private FgRuleData[] _rules = [];
     private (int Target, int Source, double Scale, double Offset)[] _inputs = [];
     private (int Target, int Source, double Scale, double Offset)[] _exports = [];
     private int _channelDtVar = -1, _simTimeVar = -1, _simDtVar = -1;
@@ -186,6 +190,8 @@ public sealed partial class SystemGraph
     public void Initialize()
     {
         var bus = RequireBound();
+        // Blocks index the frozen storage directly (one array load per access).
+        _v = bus.FrozenStorage;
         Array.Copy(_stateInitial, _state, _state.Length);
         Array.Copy(_rngInitial, _rng, _rng.Length);
         _program.ResetRandom();
@@ -198,9 +204,9 @@ public sealed partial class SystemGraph
                 _channels[c].Counter = _channels[c].Execrate;
         }
         if (_simDtVar >= 0)
-            bus[new VarHandle(_simDtVar)] = 0;
+            _v[_simDtVar] = 0;
         if (_simTimeVar >= 0)
-            bus[new VarHandle(_simTimeVar)] = 0;
+            _v[_simTimeVar] = 0;
         ApplyInputs(bus);
         // FGFDMExec::RunIC runs the models twice with the integration suspended (Initialize → Run, then Run).
         for (int pass = 0; pass < 2; pass++)
@@ -212,16 +218,16 @@ public sealed partial class SystemGraph
                 for (int c = _docs[d].FirstChannel; c < _docs[d].FirstChannel + _docs[d].ChannelCount; c++)
                 {
                     ref var ch = ref _channels[c];
-                    if (ch.Enable >= 0 && bus[new VarHandle(ch.Enable)] == 0)
+                    if (ch.Enable >= 0 && _v[ch.Enable] == 0)
                         continue;
                     if (_channelDtVar >= 0)
-                        bus[new VarHandle(_channelDtVar)] = 0;
+                        _v[_channelDtVar] = 0;
                     RunChannel(bus, ref ch);
                 }
             }
         }
         if (_channelDtVar >= 0)
-            bus[new VarHandle(_channelDtVar)] = 0;
+            _v[_channelDtVar] = 0;
         ApplyExports(bus);
         _initialised = true;
     }
@@ -251,9 +257,9 @@ public sealed partial class SystemGraph
                 continue;
             doc.StepCounter = 0;
             if (_simDtVar >= 0)
-                bus[new VarHandle(_simDtVar)] = doc.BaseDt;
+                _v[_simDtVar] = doc.BaseDt;
             if (_simTimeVar >= 0)
-                bus[new VarHandle(_simTimeVar)] = _simTime;
+                _v[_simTimeVar] = _simTime;
             for (int c = doc.FirstChannel; c < doc.FirstChannel + doc.ChannelCount; c++)
             {
                 ref var ch = ref _channels[c];
@@ -262,7 +268,7 @@ public sealed partial class SystemGraph
                     RunRules(bus, ref ch, doc.BaseDt);
                     continue;
                 }
-                if (ch.Enable >= 0 && bus[new VarHandle(ch.Enable)] == 0)
+                if (ch.Enable >= 0 && _v[ch.Enable] == 0)
                     continue;
                 // FGFCSChannel::Execute: the counter wraps at the rate, then counts this frame.
                 if (ch.Counter >= ch.Execrate)
@@ -271,11 +277,11 @@ public sealed partial class SystemGraph
                 if (ch.Counter < ch.Execrate)
                     continue;
                 if (_channelDtVar >= 0)
-                    bus[new VarHandle(_channelDtVar)] = ch.Dt;
+                    _v[_channelDtVar] = ch.Dt;
                 RunChannel(bus, ref ch);
             }
             if (_channelDtVar >= 0)
-                bus[new VarHandle(_channelDtVar)] = doc.BaseDt;
+                _v[_channelDtVar] = doc.BaseDt;
         }
         ApplyExports(bus);
     }
@@ -286,13 +292,13 @@ public sealed partial class SystemGraph
     private void ApplyInputs(VariableBus bus)
     {
         foreach (var (target, source, scale, offset) in _inputs)
-            bus[new VarHandle(target)] = bus[new VarHandle(source)] * scale + offset;
+            _v[target] = _v[source] * scale + offset;
     }
 
     private void ApplyExports(VariableBus bus)
     {
         foreach (var (target, source, scale, offset) in _exports)
-            bus[new VarHandle(target)] = bus[new VarHandle(source)] * scale + offset;
+            _v[target] = _v[source] * scale + offset;
     }
 
     private void RunChannel(VariableBus bus, ref ChannelRun ch)

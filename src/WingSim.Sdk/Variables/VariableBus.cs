@@ -117,6 +117,13 @@ public sealed class VariableBus
         set => _values[Resolve(name).Index] = value;
     }
 
+    /// <summary>
+    /// The storage of a frozen bus, for an engine that runs thousands of blocks per step (the systems graph): one array
+    /// load per access instead of a field load and a call. Fixed after <see cref="Freeze"/>, so a reference stays valid.
+    /// </summary>
+    internal double[] FrozenStorage =>
+        IsFrozen ? _values : throw new InvalidOperationException("The bus must be frozen before its storage is indexed directly.");
+
     /// <summary>All values, indexed by <see cref="VarHandle.Index"/> (for inspectors and snapshots).</summary>
     public ReadOnlySpan<double> Values => _values.AsSpan(0, _infos.Count);
 

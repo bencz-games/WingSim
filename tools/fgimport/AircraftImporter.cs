@@ -362,21 +362,28 @@ public static class AircraftImporter
 
     private static void WriteProps(Utf8JsonWriter w, string name, IEnumerable<PropertyUse> uses, Dictionary<string, double> initial)
     {
+        bool inputs = name == "inputs";
         w.WriteStartArray(name);
         foreach (var u in uses.OrderBy(u => u.BusName, StringComparer.Ordinal))
         {
-            w.WriteStartObject();
-            w.WriteString("var", u.BusName);
-            w.WriteString("fg", Display(u.Path));
             bool relative = u.Path.Segments.Count > 2 && u.Path.Segments[0].Name == "fdm" && u.Path.Segments[1].Name == "jsbsim";
-            w.WriteBoolean("jsbsimRelative", relative);
-            w.WriteString("property", relative ? Display(u.Path)["/fdm/jsbsim/".Length..] : Display(u.Path));
-            w.WriteStartArray("spellings");
-            foreach (string s in u.Spellings.Where(s => s.StartsWith("j:", StringComparison.Ordinal)))
-                w.WriteStringValue(s[2..]);
-            w.WriteEndArray();
-            w.WriteNumber("initial", initial.GetValueOrDefault(u.BusName));
-            w.WriteEndObject();
+            SystemJson.WriteRawLine(w, c =>
+            {
+                c.WriteStartObject();
+                c.WriteString("var", u.BusName);
+                c.WriteBoolean("jsbsimRelative", relative);
+                c.WriteString("property", relative ? Display(u.Path)["/fdm/jsbsim/".Length..] : Display(u.Path));
+                // Inputs among JSBSim's own properties are renamed in the harness's copy of the XML: every spelling.
+                if (inputs && relative)
+                {
+                    c.WriteStartArray("spellings");
+                    foreach (string s in u.Spellings.Where(s => s.StartsWith("j:", StringComparison.Ordinal)))
+                        c.WriteStringValue(s[2..]);
+                    c.WriteEndArray();
+                }
+                c.WriteNumber("initial", initial.GetValueOrDefault(u.BusName));
+                c.WriteEndObject();
+            });
         }
         w.WriteEndArray();
     }
