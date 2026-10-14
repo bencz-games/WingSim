@@ -13,12 +13,22 @@ public sealed class ModelInstance
     private readonly Matrix[][] _palettes;
     private readonly Matrix[] _previousWorld;
     private readonly Matrix[][] _previousPalettes;
+    private readonly bool[] _hidden;
+    private readonly bool[] _drawn;
+    private readonly bool[] _partHidden;
+    private readonly int[] _nodePart;
 
     public ModelInstance(ModelData data)
     {
         Data = data;
         _local = new Matrix[data.Nodes.Count];
         _world = new Matrix[data.Nodes.Count];
+        _hidden = new bool[data.Nodes.Count];
+        _drawn = new bool[data.Nodes.Count];
+        _partHidden = new bool[Math.Max(1, data.Parts.Count)];
+        _nodePart = new int[data.Nodes.Count];
+        for (int n = 0; n < _nodePart.Length; n++)
+            _nodePart[n] = data.PartOf(n);
         _palettes = data.Skins.Select(s => new Matrix[s.Joints.Length]).ToArray();
         _previousWorld = new Matrix[data.Nodes.Count];
         _previousPalettes = data.Skins.Select(s => new Matrix[s.Joints.Length]).ToArray();
@@ -28,6 +38,12 @@ public sealed class ModelInstance
     }
 
     public ModelData Data { get; }
+
+    /// <summary>
+    /// Incremented whenever the pose, the drawn flags or the previous pose change (renderers cache per-pose data, such as
+    /// the batch palettes, and rebuild it when this moves).
+    /// </summary>
+    public int PoseVersion { get; private set; }
 
     /// <summary>Local transform of each node (start from rest, then animate).</summary>
     public Span<Matrix> Local => _local;
@@ -52,6 +68,7 @@ public sealed class ModelInstance
     /// </summary>
     public void CapturePreviousPose()
     {
+        PoseVersion++;
         _world.CopyTo(_previousWorld, 0);
         for (int s = 0; s < _palettes.Length; s++)
             _palettes[s].CopyTo(_previousPalettes[s], 0);
@@ -69,13 +86,58 @@ public sealed class ModelInstance
             _local[i] = Data.Nodes[i].RestLocal;
     }
 
-    /// <summary>Resolves the hierarchy and rebuilds skin palettes (row-vector: v * IBM * JointWorld).</summary>
+    /// <summary>
+    /// Per-node visibility switches (animation <c>visible</c> bindings): a hidden node and its whole subtree are not
+    /// drawn. Applied by <see cref="UpdateTransforms"/>.
+    /// </summary>
+    public Span<bool> Hidden => _hidden;
+
+    /// <summary>Whether a node is drawn this frame (itself, its ancestors and its part visible), after <see cref="UpdateTransforms"/>.</summary>
+    public bool IsDrawn(int node) => _drawn[node];
+
+    /// <summary>Whether a model part (<see cref="ModelData.Parts"/>) is drawn (the flight deck only near the cockpit).</summary>
+    public bool IsPartVisible(int part) => !_partHidden[part];
+
+    /// <summary>Shows or hides a whole part; applied by <see cref="UpdateTransforms"/>.</summary>
+    public void SetPartVisible(int part, bool visible) => _partHidden[part] = !visible;
+
+    /// <summary>
+    /// Shows each part with a <see cref="ModelPart.CameraWithin"/> rule only while the camera (model space) is within that
+    /// distance of the part's rest bounds.
+    /// </summary>
+    public void UpdatePartVisibility(Vector3 cameraModel)
+    {
+        for (int p = 0; p < Data.Parts.Count; p++)
+        {
+            if (Data.Parts[p].CameraWithin is not { } within)
+                continue;
+            var b = Data.Parts[p].RestBounds;
+            var nearest = Vector3.Clamp(cameraModel, b.Min, b.Max);
+            _partHidden[p] = Vector3.Distance(nearest, cameraModel) > within;
+        }
+        UpdateVisibility();
+    }
+
+    /// <summary>Recomputes the drawn flags alone (after a visibility change; <see cref="UpdateTransforms"/> also does it).</summary>
+    public void UpdateVisibility()
+    {
+        PoseVersion++;
+        foreach (int i in Data.TraversalOrder)
+        {
+            int parent = Data.Nodes[i].Parent;
+            _drawn[i] = !_hidden[i] && !_partHidden[_nodePart[i]] && (parent < 0 || _drawn[parent]);
+        }
+    }
+
+    /// <summary>Resolves the hierarchy, the drawn flags and the skin palettes (row-vector: v * IBM * JointWorld).</summary>
     public void UpdateTransforms()
     {
+        PoseVersion++;
         foreach (int i in Data.TraversalOrder)
         {
             int parent = Data.Nodes[i].Parent;
             _world[i] = parent >= 0 ? _local[i] * _world[parent] : _local[i];
+            _drawn[i] = !_hidden[i] && !_partHidden[_nodePart[i]] && (parent < 0 || _drawn[parent]);
         }
         for (int s = 0; s < _palettes.Length; s++)
         {

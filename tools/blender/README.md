@@ -22,10 +22,15 @@ tools/blender/
 │   ├── export.py        glTF export settings
 │   ├── glb_compare.py   plain-Python check that a re-export keeps nodes, rig and bounds
 │   ├── render.py        headless Workbench verification renders, per-part debug colours
-│   └── lookdev.py       Cycles look-dev renders: physical sky + sun, ground, ACES tone map
+│   ├── lookdev.py       Cycles look-dev renders: physical sky + sun, ground, ACES tone map
+│   ├── ac3d.py          AC3D (.ac) reader and Blender mesh builder (crease smoothing, UVs, extra vertex attributes)
+│   ├── glb_post.py      glb post-processing: alpha modes from material extras, JPEG colour textures, extras stripped
+│   └── pose.py          evaluates a package's animations.json in Blender as the runtime does (verification poses)
 ├── b737max/             Boeing 737 MAX 8 (SketchUp-derived source, one object per part)
 ├── kc135r/              Boeing KC-135R (Sketchfab source merged by material)
-└── e3a/                 Boeing E-3A Sentry (same author and structure as the KC-135R)
+├── e3a/                 Boeing E-3A Sentry (same author and structure as the KC-135R)
+├── fgconvert/           FlightGear model converter (AC3D + model XML -> glTF parts, animations, cockpit.json)
+└── a320/                its configuration for the FlightGear A320 family (-> data/aircraft/a320-214)
 ```
 
 Each aircraft folder holds `build.sh` (runs every stage), the stage scripts, a part configuration
@@ -114,6 +119,35 @@ nudges coincident double-sided skins apart and lets rays pass culled back faces 
 the wing rig) exactly as `animations.json` would, and renders fixed views. **Look at the PNGs**:
 wrong signs and pivots are obvious there and nowhere else. `common/render.color_parts()` paints
 each movable part in its own colour to check what a region captured.
+
+## FlightGear models (`fgconvert/`, the A320 family)
+
+A FlightGear aircraft is not source art to carve: its AC3D objects are already the parts, and its model XML says how
+each moves. `fgconvert` converts both, reproducibly, into a WingSim parted model (research 14 E1;
+`docs/AIRCRAFT_PACKAGES.md` "Model parts", "Flight deck"). The FlightGear sources stay outside git
+(`assets/aircraft/FlightGear/A320-family`, revision in `data/aircraft/a320-214/import/A320-family.revision`).
+
+```bash
+tools/blender/a320/build.sh                         # every part and engine variant (Blender -t 4, one part at a time)
+PARTS="engines" VARIANTS="cfm56" tools/blender/a320/build.sh   # one part; PARTS=none = stage 0 + assemble only
+PREVIEW=1 tools/blender/a320/build.sh               # + pose renders in assets/aircraft/a320/work/preview_*.png
+```
+
+| Stage | Script | What it does |
+|---|---|---|
+| 0 | `fg_xml.py` (plain Python) | Reads the model XML as simgear does (PropertyList includes, `<offsets>`, sub-models, `<path>` resolution, aliases from the FDM's `-main.xml`) into a scene tree of AC3D objects under animation nodes, in FlightGear's model frame (x aft, y right, z up; rotations right-handed about the axis). Untyped animations are groups; `locked-track` slaves become their own entries. |
+| 2 | `stage_parts.py` (`run_part.py`, Blender) | Builds one part: the datum (nose tip and centre line from an exact fuselage section), static geometry merged per material, a node per animated object with its hinge frame (local X = rotation axis, positive = the configured deployment: TE/LE points decide the sign), display surfaces as named nodes, lamp objects tagged with a light ID per vertex (`_LIGHTID`), and the cockpit's pick volumes (oriented boxes from the clustered control geometry). |
+| 3 | `stage_materials.py` | AC3D Phong + FlightGear effects → glTF PBR (roles: livery, metal, rubber, glass, lens, display placeholder); normal maps where the effect has one. |
+| 4 | `stage_rig.py` | The flexible-wing rig of `common/rig.py` (straight elastic axis option), wing objects skinned, engines and pylons attached to their wing bone. |
+| 5 | `stage_lod_export.py` | glTF export with tangents, `glb_post.py`. |
+| 5b | `assemble.py`, `cockpit.py`, `cockpit_doc.py` (plain Python) | `animations.json` (FlightGear properties → bus variables through the package's map and `FgPropertyPath`, with unit factors; every binding has a producer or is reported), `model/engine_<variant>.animations.json`, `model/model.json`, `cockpit.json` (controls by interaction kind, annunciators by light ID with their FlightGear conditions and emission colour, displays, eye points) and `model/CONVERT.md`, the report of everything left at rest or not converted. |
+
+The aircraft configuration (`a320/config.py`) holds what the XML does not say: the datum section, part membership,
+names (`NAME_MAP`), deployment signs (`POSITIVE`), the rig stations, display objects and resolutions, the eye point,
+objects to drop, and the corrections measured against the Airbus documents (main gear track). A rebuild with the same
+sources is byte-identical (checked on `engine_cfm56.glb` with `sha256sum`). `preview_pose.py` poses the exported parts
+with the package's own bindings through `common/pose.py`: every surface at both extremes, gear up/transit/down and
+compressed, reversers open, doors open.
 
 ## Adding a new aircraft
 

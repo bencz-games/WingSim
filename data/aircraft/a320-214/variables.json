@@ -1,0 +1,89 @@
+[
+  // Airbus A320-214 package variables (research 14 E1 phase 1). The systems graph (systems/*.json) registers its own
+  // outputs and pending inputs; the flight model registers the physics; these are the pilot's and the ground's inputs,
+  // the model options of the variant, and the surface positions the graph exports (systems/interface.json "exports").
+
+  // Pilot / input layer (written by Engine/Input/FlightInput and the menus).
+  { "name": "controls.pitch",            "unit": "ratio",  "description": "Sidestick pitch, -1 push .. +1 pull" },
+  { "name": "controls.roll",             "unit": "ratio",  "description": "Sidestick roll, -1 left .. +1 right" },
+  { "name": "controls.yaw",              "unit": "ratio",  "description": "Rudder pedals, -1 left .. +1 right" },
+  { "name": "controls.throttle.1",       "unit": "ratio",  "description": "Thrust lever 1, 0 IDLE .. 1 TOGA (detents in package.json)" },
+  { "name": "controls.throttle.2",       "unit": "ratio" },
+  { "name": "controls.reverser.1",       "unit": "ratio",  "description": "Reverse range of thrust lever 1, 0 .. 1 MAX REV" },
+  { "name": "controls.reverser.2",       "unit": "ratio" },
+  { "name": "controls.tiller",           "unit": "ratio",  "description": "Nose-wheel steering handwheel, -1 left .. +1 right" },
+  { "name": "controls.brakes.left",      "unit": "ratio" },
+  { "name": "controls.brakes.right",     "unit": "ratio" },
+  { "name": "controls.parking_brake",    "unit": "bool",   "initial": 1 },
+  { "name": "controls.engine.1.master",  "unit": "enum",   "initial": 1, "description": "ENG MASTER 1, 0 OFF (fuel shut-off) .. 1 ON" },
+  { "name": "controls.engine.2.master",  "unit": "enum",   "initial": 1 },
+  { "name": "controls.engine.1.start_switch", "unit": "enum", "initial": 1, "description": "Placeholder engine start control (737 semantics, 0 GND 1 OFF 2 CONT 3 FLT) until the A320 FADEC script maps ENG MODE (workstream A3)" },
+  { "name": "controls.engine.2.start_switch", "unit": "enum", "initial": 1 },
+
+  // Fuel pumps and crossfeed of the simplified feed in flight_model.json (placeholder until the A320 fuel system drives
+  // the tanks, workstream A3).
+  { "name": "controls.fuel.crossfeed",  "unit": "bool" },
+  { "name": "controls.fuel.pump.ctr1",  "unit": "bool", "initial": 1 },
+  { "name": "controls.fuel.pump.ctr2",  "unit": "bool", "initial": 1 },
+  { "name": "controls.fuel.pump.l1",    "unit": "bool", "initial": 1 },
+  { "name": "controls.fuel.pump.l2",    "unit": "bool", "initial": 1 },
+  { "name": "controls.fuel.pump.r1",    "unit": "bool", "initial": 1 },
+  { "name": "controls.fuel.pump.r2",    "unit": "bool", "initial": 1 },
+
+  // Exterior light switches (ExteriorLightSwitches; the keyboard and the start presets).
+  { "name": "lights.nav",        "unit": "ratio" },
+  { "name": "lights.strobe",     "unit": "ratio" },
+  { "name": "lights.beacon",     "unit": "ratio" },
+  { "name": "lights.landing.L",  "unit": "ratio", "description": "Left landing light; the lamp extends from the wing with the switch" },
+  { "name": "lights.landing.R",  "unit": "ratio" },
+  { "name": "lights.turnoff.L",  "unit": "ratio" },
+  { "name": "lights.turnoff.R",  "unit": "ratio" },
+  { "name": "lights.taxi",       "unit": "ratio" },
+  { "name": "lights.logo",       "unit": "ratio" },
+  { "name": "lights.wing",       "unit": "ratio" },
+
+  // Doors, opened by the crew or the ground staff (0 closed .. 1 open; the 3D model's door sequence).
+  { "name": "doors.doorl1.position",    "unit": "ratio", "description": "Forward left passenger door (L1)" },
+  { "name": "doors.doorr1.position",    "unit": "ratio", "description": "Forward right service door (R1)" },
+  { "name": "doors.doorl4.position",    "unit": "ratio", "description": "Aft left passenger door (L4)" },
+  { "name": "doors.doorr4.position",    "unit": "ratio", "description": "Aft right service door (R4)" },
+  { "name": "doors.cargofwd.position",  "unit": "ratio", "description": "Forward cargo door" },
+  { "name": "doors.cargoaft.position",  "unit": "ratio", "description": "Aft cargo door" },
+  { "name": "doors.cargobulk.position", "unit": "ratio", "description": "Bulk cargo door" },
+  { "name": "doors.windowleft.position",  "unit": "ratio", "description": "Captain's sliding cockpit window" },
+  { "name": "doors.windowright.position", "unit": "ratio", "description": "First officer's sliding cockpit window" },
+
+  // Model options of this variant (FlightGear's -set options; the A320-214 HB-JLS has wing-tip fences, no Wi-Fi radomes).
+  { "name": "options.sharklet", "unit": "bool", "initial": 0, "description": "Sharklets (1) or wing-tip fences (0)" },
+  { "name": "options.wifi_fwd", "unit": "bool", "initial": 0, "description": "Forward satcom radome" },
+  { "name": "options.wifi_aft", "unit": "bool", "initial": 0, "description": "Aft satcom radome" },
+  { "name": "options.enable_hud", "unit": "bool", "initial": 0, "description": "Head-up display installed (FlightGear option, unset there: no HUD, the captain's sun visor instead)" },
+
+  // Flight-deck items FlightGear leaves unset (false) until the crew shows them; written by the cockpit in phase 2.
+  { "name": "controls.cockpit.show_efb_cpt", "unit": "bool", "initial": 0, "description": "Captain's electronic flight bag shown" },
+  { "name": "controls.cockpit.show_efb_fo",  "unit": "bool", "initial": 0, "description": "First officer's electronic flight bag shown" },
+  { "name": "modes.ecam_du_xfr", "unit": "bool", "initial": 0, "description": "ECAM display transferred to the ND (switching panel ECAM/ND XFR; A320-main.xml default 0)" },
+
+  // Surface positions, exported by the systems graph from the FCS actuators (import/fg-property-map.json "outputs"):
+  // degrees, WingSim signs (trailing edge down, rudder trailing edge right, spoilers up, slats down positive).
+  { "name": "surfaces.aileron.L.deg",   "unit": "deg" },
+  { "name": "surfaces.aileron.R.deg",   "unit": "deg" },
+  { "name": "surfaces.elevator.L.deg",  "unit": "deg" },
+  { "name": "surfaces.elevator.R.deg",  "unit": "deg" },
+  { "name": "surfaces.rudder.deg",      "unit": "deg" },
+  { "name": "surfaces.stabilizer.deg",  "unit": "deg", "description": "Trimmable horizontal stabilizer, trailing edge down positive (nose-down trim)" },
+  { "name": "surfaces.spoiler.L1.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.L2.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.L3.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.L4.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.L5.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.R1.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.R2.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.R3.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.R4.deg",  "unit": "deg" },
+  { "name": "surfaces.spoiler.R5.deg",  "unit": "deg" },
+  { "name": "surfaces.flap.L.deg",      "unit": "deg" },
+  { "name": "surfaces.flap.R.deg",      "unit": "deg" },
+  { "name": "surfaces.slat.L.deg",      "unit": "deg" },
+  { "name": "surfaces.slat.R.deg",      "unit": "deg" }
+]

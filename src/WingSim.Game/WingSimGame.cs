@@ -567,6 +567,13 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                 if (!_hasPreviousModelToRender)
                     _previousModelToRender = _modelToRender;
                 UpdateCompanionTransforms();
+                // Parts drawn only near the camera (the flight deck, research 14 E1 §3.1): the camera is at the render origin.
+                _instance?.UpdatePartVisibility(Vector3.Transform(Vector3.Zero, Matrix.Invert(_modelToRender)));
+            }
+            if (_cockpitLamps is not null)
+            {
+                _cockpitLamps.Update(test: _options.LampTest);
+                _modelRenderer.SetLamps(_cockpitLamps.Values);
             }
 
             // Lens ghosts belong to cameras, not to the pilot's eye.

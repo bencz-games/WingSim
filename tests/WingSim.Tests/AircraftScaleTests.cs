@@ -30,13 +30,50 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
 
     public static TheoryData<string> Packages() => new(PackageIds());
 
-    /// <summary>The model's rest-pose vertices in body axes from the nose datum (X fwd, Y right, Z down).</summary>
-    private static List<Vector3> BodyVertices(string modelPath)
+    /// <summary>
+    /// The model's rest-pose vertices in body axes from the nose datum (X fwd, Y right, Z down): every glTF part of the
+    /// package (<see cref="WingSim.Packages.AircraftPackage.ModelParts"/>, the package's engine variant), which share the
+    /// model space at rest (an attached part follows its target only from the target's rest pose).
+    /// </summary>
+    private static List<Vector3> BodyVertices(WingSim.Packages.AircraftPackage package)
     {
-        var root = ModelRoot.Load(modelPath);
-        var pose = GltfRestPose.From(root);
+        // Variant geometry switched off by a `visible` binding at the package's initial values (the A320-214's sharklets,
+        // which share the airframe glb with its wing-tip fences) is not drawn, so it is not measured.
+        var initial = package.Variables.ToDictionary(v => v.Name, v => v.Initial, StringComparer.Ordinal);
         var points = new List<Vector3>();
-        pose.ForEachVertex(root, (_, p) => points.Add(Vector3.Transform(p, Frames.ModelToBody)));
+        foreach (var part in package.ModelParts)
+        {
+            var root = ModelRoot.Load(part.GlbPath);
+            var pose = GltfRestPose.From(root);
+            var hidden = new HashSet<int>();
+            foreach (var (doc, docPart) in package.AnimationDocuments())
+            {
+                foreach (var b in doc.Bindings)
+                {
+                    if (b.Visible is not { } v || (b.Part ?? docPart ?? part.Id) != part.Id)
+                        continue;
+                    double x = initial.GetValueOrDefault(v.Var);
+                    if (x >= (v.Min ?? double.NegativeInfinity) && x <= (v.Max ?? double.PositiveInfinity))
+                        continue;
+                    foreach (string name in b.TargetNodes)
+                        hidden.Add(pose.Nodes.ToList().FindIndex(n => n.Name == name));
+                }
+            }
+            bool Drawn(int node)
+            {
+                for (int n = node; n >= 0; n = pose.Nodes[n].Parent)
+                {
+                    if (hidden.Contains(n))
+                        return false;
+                }
+                return true;
+            }
+            pose.ForEachVertex(root, (node, p) =>
+            {
+                if (node < 0 || Drawn(node))
+                    points.Add(Vector3.Transform(p, Frames.ModelToBody));
+            });
+        }
         return points;
     }
 
@@ -76,6 +113,11 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         // proportions were never corrected (only length, span, rotodome and propellers were). No three-view with
         // the pylon or gear heights to decide which part is tall; see the E-2D README.
         "e2d/height",
+        // Converted FlightGear A320: parked 11.95 m (default load) .. 12.02 m (empty) against the published 11.76 m (+1.6 %).
+        // The struts are not the cause: FlightGear's own JSBSim gear (64 532 lbf/ft per main leg) parks the same model at
+        // the same height, ≈ 0.30 m of main-gear compression. Either the fin is drawn ≈ 0.2 m tall or the gear legs ≈ 0.2 m
+        // long; the AC's ground-clearance figure (§2-3) decides which (docs/research/08-lacunas-e-backlog.md, E1).
+        "a320-214/height",
     };
 
     [Theory]
@@ -87,10 +129,11 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         var dim = package.Manifest.Dimensions;
         Assert.True(dim is not null, $"{id}: package.json needs a 'dimensions' block (published span, length, height on the ground; see docs/AIRCRAFT_PACKAGES.md).");
 
-        var points = BodyVertices(Path.Combine(package.Directory, package.Manifest.Model));
+        var points = BodyVertices(package);
         var (min, max) = Extents(points);
         Check(id, "span", max.Y - min.Y, dim.Span);
         Check(id, "length", max.X - min.X, dim.Length);
+        CheckGear(id, harness, points, dim);
 
         // A published height holds for some weight and CG the fact sheets rarely state, and the struts and tyres take
         // 0.2–0.4 m between the empty and the loaded aircraft. The rendered height must therefore reach the published
@@ -110,6 +153,46 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
             _failures.RemoveAt(index);
         }
         AssertChecks();
+    }
+
+    /// <summary>
+    /// Gear track and wheelbase (when the package publishes them): measured between the physics' gear contacts (main
+    /// struts: the track between the two main legs; wheelbase: nose contact to the mean of the mains), each of which must
+    /// sit under a drawn tyre (model vertices within 5 cm of the contact point less the drawn compression).
+    /// </summary>
+    private void CheckGear(string id, PackageHarness harness, List<Vector3> points, WingSim.Packages.DimensionsSection dim)
+    {
+        if (dim.Track is null && dim.Wheelbase is null)
+            return;
+        var struts = new List<(string Name, Vec3d Contact)>();
+        foreach (var e in harness.Aircraft.FlightModel.Document.Components)
+        {
+            if (e.GetProperty("type").GetString() != "gear.strut")
+                continue;
+            var c = e.GetProperty("contact");
+            double compression = e.TryGetProperty("modelCompression", out var mc) ? mc.GetDouble() : 0;
+            var contact = new Vec3d(c[0].GetDouble(), c[1].GetDouble(), c[2].GetDouble() - compression);
+            struts.Add((e.GetProperty("name").GetString()!, contact));
+            var wheels = e.TryGetProperty("wheels", out var w) ? w.EnumerateArray().Select(x => x.GetProperty("y").GetDouble()).ToList() : [0.0];
+            foreach (double dy in wheels)
+            {
+                // The tyre's footprint: drawn vertices in the lowest 3 cm under the contact, within 10 cm in plan (a low-poly
+                // tyre has its bottom vertices a segment apart).
+                var tyre = contact + new Vec3d(0, dy, 0);
+                double nearest = points.Where(p => p.Z >= tyre.Z - 0.03 && p.Z <= tyre.Z + 0.03)
+                                       .Select(p => Math.Sqrt((p.X - tyre.X) * (p.X - tyre.X) + (p.Y - tyre.Y) * (p.Y - tyre.Y)))
+                                       .DefaultIfEmpty(double.MaxValue).Min();
+                output.WriteLine($"{id,-10} gear {struts[^1].Name} tyre at y {tyre.Y:+0.000;-0.000}: nearest drawn footprint vertex {nearest:0.000} m");
+                Assert.True(nearest < 0.10, $"{id}: gear {struts[^1].Name} tyre contact {tyre} is {nearest:0.000} m from the drawn tyre footprint.");
+            }
+        }
+        var mains = struts.Where(s => Math.Abs(s.Contact.Y) > 0.5).ToList();
+        var nose = struts.Where(s => Math.Abs(s.Contact.Y) <= 0.5).ToList();
+        Assert.True(mains.Count == 2 && nose.Count == 1, $"{id}: track and wheelbase need one nose and two main struts.");
+        if (dim.Track is { } track)
+            Check(id, "track", Math.Abs(mains[0].Contact.Y - mains[1].Contact.Y), track);
+        if (dim.Wheelbase is { } wheelbase)
+            Check(id, "wheelbase", nose[0].Contact.X - 0.5 * (mains[0].Contact.X + mains[1].Contact.X), wheelbase);
     }
 
     /// <summary>
@@ -154,7 +237,7 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         using var harness = new PackageHarness(id);
         var package = harness.Package;
         var doc = harness.Aircraft.FlightModel.Document;
-        var (min, max) = Extents(BodyVertices(Path.Combine(package.Directory, package.Manifest.Model)));
+        var (min, max) = Extents(BodyVertices(package));
 
         if (package.Manifest.Dimensions is { } dim)
             Check(id, "ref.span", doc.Reference.Span, dim.Span);
@@ -205,7 +288,7 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
         foreach (string id in PackageIds())
         {
             var package = WingSim.Packages.AircraftPackage.Load(Path.Combine(AppContext.BaseDirectory, "data", "aircraft", id));
-            var (min, max) = Extents(BodyVertices(Path.Combine(package.Directory, package.Manifest.Model)));
+            var (min, max) = Extents(BodyVertices(package));
             var view = AircraftViewGeometry.From(package.Manifest.Cameras, Bounds(min, max));
             sizes.Add((id, view.Radius, view.ChaseDistance, view.OrbitDistance));
             output.WriteLine($"{id,-10} radius {view.Radius,5:0.0} m  chase {view.ChaseDistance,5:0.0} m  orbit {view.OrbitDistance,5:0.0} m  "

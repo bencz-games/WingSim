@@ -1,0 +1,185 @@
+using Microsoft.Xna.Framework;
+using WingSim.Engine.Animation;
+using WingSim.Engine.Graphics;
+using WingSim.Engine.Graphics.Models;
+using WingSim.Packages;
+using WingSim.Sdk.Variables;
+
+namespace WingSim.Tests;
+
+/// <summary>
+/// The runtime side of research 14 E1 that needs no GPU: the animator's <c>visible</c> and <c>lookAt</c> behaviours
+/// (FlightGear's select and locked-track, the gear linkages of converted models) on synthetic node trees, and the
+/// load-time block compressor.
+/// </summary>
+public sealed class ModelPartsTests
+{
+    /// <summary>A node tree without meshes (the animator and the instance only need nodes).</summary>
+    private static ModelData Nodes(params (string Name, int Parent, Matrix RestLocal)[] nodes)
+    {
+        var list = nodes.Select(n => new ModelNode { Name = n.Name, Parent = n.Parent, RestLocal = n.RestLocal }).ToList();
+        return new ModelData
+        {
+            Nodes = list, Meshes = [], Materials = [], Skins = [],
+            TraversalOrder = Enumerable.Range(0, list.Count).ToArray(),
+            Bounds = new BoundingBox(Vector3.Zero, Vector3.One), OpaqueDraws = [], TransparentDraws = [],
+        };
+    }
+
+    /// <summary>Frame at a body-axis point with local X along a body-axis direction (the converter's hinge frame).</summary>
+    private static Matrix Hinge(Vector3 bodyOrigin, Vector3 bodyAxis)
+    {
+        var x = Vector3.Normalize(Frames.BodyToModel(bodyAxis.X, bodyAxis.Y, bodyAxis.Z));
+        var up = Math.Abs(x.Y) < 0.9f ? Vector3.UnitY : Vector3.UnitZ;
+        var z = Vector3.Normalize(Vector3.Cross(x, up));
+        var y = Vector3.Cross(z, x);
+        var m = new Matrix(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1);
+        m.Translation = Frames.BodyToModel(bodyOrigin.X, bodyOrigin.Y, bodyOrigin.Z);
+        return m;
+    }
+
+    private static Vector3 Body(Vector3 model) => Vector3.Transform(model, Frames.ModelToBody);
+
+    private static VariableBus Bus(params string[] names)
+    {
+        var bus = new VariableBus();
+        foreach (string n in names)
+            bus.Register(n, "");
+        return bus;
+    }
+
+    [Fact]
+    public void LookAtKeepsTheTrackAxisOnTheTarget()
+    {
+        // A link hinged on the body Y axis at the origin, tracking a point 1 m ahead on a node that moves down.
+        var data = Nodes(("target", -1, Matrix.Identity), ("link", -1, Hinge(Vector3.Zero, Vector3.UnitY)));
+        var instance = new ModelInstance(data);
+        var bus = Bus("drop");
+        var doc = new AnimationDocument
+        {
+            Bindings =
+            [
+                new AnimationBinding { Node = "target", Translate = new TranslateBehaviour { Var = "drop", Axis = [0, 0, 1] } },
+                new AnimationBinding { Node = "link", LookAt = new LookAtBehaviour { Target = "target", TargetPoint = [1, 0, 0], TrackAxis = [1, 0, 0] } },
+            ],
+        };
+        var animator = new PackageAnimator(instance, doc, bus);
+        // The track axis in the link's own frame (as modelled at rest).
+        var trackLocal = Vector3.TransformNormal(Frames.BodyToModel(1, 0, 0), Matrix.Invert(data.Nodes[1].RestLocal));
+        foreach (double drop in new[] { 0.0, 0.3, -0.5, 1.2 })
+        {
+            bus["drop"] = drop;
+            animator.Apply(0);
+            instance.UpdateTransforms();
+            var track = Vector3.Normalize(Body(Vector3.TransformNormal(trackLocal, instance.World[1])));
+            var want = Vector3.Normalize(new Vector3(1, 0, (float)drop));
+            Assert.True(Vector3.Distance(track, want) < 1e-5f, $"drop {drop}: track {track}, want {want}");
+        }
+    }
+
+    [Fact]
+    public void TwoLinkChainReachesTheMovingTarget()
+    {
+        // Upper link hinged at the origin about body Y, elbow at (1, 0, −0.3), lower link (slave) from the elbow to the
+        // target point (2, 0, 0) on a node that slides aft and down: the chain's end must stay on the point.
+        var elbow = new Vector3(1, 0, -0.3f);
+        var data = Nodes(("target", -1, Matrix.Identity), ("upper", -1, Hinge(Vector3.Zero, Vector3.UnitY)),
+                         ("lower", 1, Hinge(elbow, Vector3.UnitY) * Matrix.Invert(Hinge(Vector3.Zero, Vector3.UnitY))));
+        var instance = new ModelInstance(data);
+        var bus = Bus("slide");
+        var doc = new AnimationDocument
+        {
+            Bindings =
+            [
+                new AnimationBinding { Node = "target", Translate = new TranslateBehaviour { Var = "slide", Axis = [-0.6, 0, 0.8] } },
+                new AnimationBinding
+                {
+                    Node = "upper",
+                    LookAt = new LookAtBehaviour { Target = "target", TargetPoint = [2, 0, 0], TrackAxis = [1, 0, 0], Elbow = [1, 0, -0.3], Slave = "lower" },
+                },
+            ],
+        };
+        var animator = new PackageAnimator(instance, doc, bus);
+        instance.ResetPose();
+        instance.UpdateTransforms();
+        var restLower = instance.World[2];
+        var tipRest = Frames.BodyToModel(2, 0, 0);
+        foreach (double slide in new[] { 0.0, 0.2, 0.5 })
+        {
+            bus["slide"] = slide;
+            animator.Apply(0);
+            instance.UpdateTransforms();
+            var tip = Body(Vector3.Transform(tipRest, Matrix.Invert(restLower) * instance.World[2]));
+            var want = new Vector3(2, 0, 0) + (float)slide * new Vector3(-0.6f, 0, 0.8f);
+            Assert.True(Vector3.Distance(tip, want) < 1e-3f, $"slide {slide}: chain end {tip}, target {want}");
+            // The links keep their lengths (rigid nodes) and the elbow stays above the target line, as modelled.
+            var elbowNow = Body(Vector3.Transform(Frames.BodyToModel(elbow.X, elbow.Y, elbow.Z), Matrix.Invert(Hinge(elbow, Vector3.UnitY)) * instance.World[2]));
+            Assert.True(elbowNow.Z < want.Z * elbowNow.X / want.X, $"slide {slide}: elbow {elbowNow} flipped below the target line");
+        }
+    }
+
+    [Fact]
+    public void VisibleBindingHidesTheSubtree()
+    {
+        var data = Nodes(("sharklet", -1, Matrix.Identity), ("lens", 0, Matrix.Identity), ("fence", -1, Matrix.Identity));
+        var instance = new ModelInstance(data);
+        var bus = Bus("options.sharklet");
+        var doc = new AnimationDocument
+        {
+            Bindings =
+            [
+                new AnimationBinding { Node = "sharklet", Visible = new VisibleBehaviour { Var = "options.sharklet", Min = 0.5 } },
+                new AnimationBinding { Node = "fence", Visible = new VisibleBehaviour { Var = "options.sharklet", Max = 0.5 } },
+            ],
+        };
+        var animator = new PackageAnimator(instance, doc, bus);
+        animator.Apply(0);
+        instance.UpdateTransforms();
+        Assert.False(instance.IsDrawn(0));
+        Assert.False(instance.IsDrawn(1));   // the child follows its parent
+        Assert.True(instance.IsDrawn(2));
+        bus["options.sharklet"] = 1;
+        animator.Apply(0);
+        instance.UpdateTransforms();
+        Assert.True(instance.IsDrawn(0) && instance.IsDrawn(1));
+        Assert.False(instance.IsDrawn(2));
+    }
+
+    [Fact]
+    public void BlockCompressionKeepsColourAndAlpha()
+    {
+        // A smooth colour gradient with a soft alpha ramp and a hard edge: BC1/BC3 must stay within a few levels.
+        const int size = 64;
+        var rgba = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                int o = (y * size + x) * 4;
+                rgba[o] = (byte)(x * 4);
+                rgba[o + 1] = (byte)(y * 4);
+                rgba[o + 2] = (byte)(x < 32 ? 40 : 200);
+                rgba[o + 3] = (byte)((x + y) * 2);
+            }
+        }
+        var level = new MipLevel(size, size, rgba);
+        foreach (bool alpha in new[] { false, true })
+        {
+            var blocks = BlockCompressor.Encode(level, alpha);
+            Assert.Equal((size / 4) * (size / 4) * (alpha ? 16 : 8), blocks.Length);
+            var back = BlockCompressor.Decode(blocks, size, size, alpha);
+            double colourError = 0, alphaError = 0;
+            for (int i = 0; i < size * size; i++)
+            {
+                for (int c = 0; c < 3; c++)
+                    colourError += Math.Pow(back[4 * i + c] - rgba[4 * i + c], 2);
+                if (alpha)
+                    alphaError += Math.Pow(back[4 * i + 3] - rgba[4 * i + 3], 2);
+            }
+            double colourRmse = Math.Sqrt(colourError / (3.0 * size * size));
+            double alphaRmse = Math.Sqrt(alphaError / (size * size));
+            Assert.True(colourRmse < 4.0, $"BC{(alpha ? 3 : 1)} colour RMSE {colourRmse:0.00} levels");
+            Assert.True(alphaRmse < 2.0, $"BC3 alpha RMSE {alphaRmse:0.00} levels");
+        }
+    }
+}

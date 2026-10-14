@@ -28,9 +28,10 @@ against the reference captures of the former DesktopGL build (`tools/parity`, `d
 |---|---|---|
 | `Graphics/Lighting` | `SceneLighting`, `ShadowCascades`, `LocalShadows`, `EnvironmentLighting`, `IEnvironmentLights`, `AmbientOcclusion`, `SphericalHarmonics`, `Octahedral`, `LightingSettings` | CSM/PCSS sun shadows, IBL (SH irradiance + prefiltered octahedral atlas; at night a second atlas for the aircraft with the lamp pools and the airport lights beyond 60 m), GTAO, local-light shadows. |
 | `Graphics/Lights` | `FrameLights`, `ExteriorLights`, `LocalLightBudget`, `LightSpriteRenderer`, `LightSpriteMath`, `LightGlare` | Aircraft exterior lights from `lights.json`, the per-frame local-light budget, photometric sprites with CIE glare. |
-| `Graphics/Models` | `GltfModelLoader`, `ModelData`, `ModelInstance`, `MaterialOverrides`, `GltfRestPose`, `TangentGenerator`, `MipChainBuilder` | glTF 2.0 loading (SharpGLTF), materials, skinning data. |
-| `Graphics` | `ModelRenderer` | Draws models (opaque, glass, shadows, motion vectors, depth pre-pass). |
-| `Animation` | `PackageAnimator` | `animations.json` bindings: node rotate/translate/spin, clips scrubbed by variables, beam bones. |
+| `Graphics/Models` | `GltfModelLoader`, `ModelComposer`, `ModelData`, `ModelBatch`, `ModelPart`, `ModelInstance`, `BlockCompressor`, `MaterialOverrides`, `GltfRestPose`, `TangentGenerator`, `MipChainBuilder` | glTF 2.0 loading (SharpGLTF), materials, skinning data; parted models (`model.json`: parts composed into one node tree, attachments, per-part visibility by camera distance), rigid nodes batched per material and part (`VertexModelBatched`: node index and light ID per vertex), BC1/BC3 texture compression at load. |
+| `Graphics` | `ModelRenderer` | Draws models (opaque, glass, shadows, motion vectors, depth pre-pass); batched parts read their node palette (a texture per instance and part) and the cockpit lamp buffer; counts its draw calls by pass (`DrawCalls`). |
+| `Graphics/Cockpit` | `CockpitLamps` | The flight deck's annunciators (`cockpit.json`): show conditions and brightness evaluated on the bus each frame into the lamp buffer by light ID (`--lamp-test` lights them all). |
+| `Animation` | `PackageAnimator` | `animations.json` bindings: node rotate/translate/spin, clips scrubbed by variables, beam bones, visibility, look-at (one- and two-link, with slaves); part-scoped bindings for parted models. |
 | `Graphics/Terrain` | `GlobeTerrainRenderer`, `TerrainLod`, `TerrainMeshBuilder`, `TerrainMeshCache`, `TerrainLayerTextures`, `OceanWaves`, `TerrainRenderer` (flat world) | CDLOD globe terrain from `World` tiles, surface layers, ocean. |
 | `Graphics/Airport` | `AirportScenery`, `AirportGpu`, `PavementRenderer`, `AirportLightRenderer`, `FurnitureRenderer`, `RunwayMarkingAtlas` | Airports from `World/Airports`: pavement with markings, ground lights (sprites with CIE glare, wet-runway mirror, IBL layer; the ones within 60 m of the aircraft as local lights), furniture, buildings. |
 | `Graphics/City` | `CityRenderer`, `CityMeshBuilder`, `CityLodRanges`, `NightWindows` | City tiles with LOD and night windows. |
@@ -45,11 +46,11 @@ against the reference captures of the former DesktopGL build (`tools/parity`, `d
 ## Dependencies
 
 `WingSim.Core`, `Physics`, `Environment`, `World`, `Packages` (the package format; never the FDM directly),
-`Simulation`, `Sdk`; MonoGame.Framework.DesktopGL, SharpGLTF.Core, StbImageSharp, StbTrueTypeSharp.
+`Simulation`, `Sdk`; MonoGame.Framework.Native, SharpGLTF.Core, StbImageSharp, StbTrueTypeSharp.
 
 ## Where to start reading
 
 `Graphics/FrameRenderer.cs` (the pass list), then `Graphics/RenderContext.cs` and the subsystem you need. Lighting
 and colour design: `docs/ARCHITECTURE.md`. Tests (render math, shaders, capture checks): `SceneLightingMathTests`,
 `TemporalAntiAliasingMathTests`, `ColorPipelineTests`, `ShaderInterpolantTests`, `EffectConstantBufferTests`,
-`GltfMaterialTests`, `InputBindingsTests`, `CockpitLayoutTests`, `UiTextTests`.
+`GltfMaterialTests`, `InputBindingsTests`, `CockpitLayoutTests`, `UiTextTests`, `ModelPartsTests`, `A320/A320ModelTests`.

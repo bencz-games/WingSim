@@ -28,6 +28,46 @@ public sealed class ModelData : IDisposable
     /// <summary>Alpha-blended draws (glass pass), sorted by material.</summary>
     public required ModelDrawItem[] TransparentDraws { get; init; }
 
+    /// <summary>
+    /// Batched rigid primitives (opaque and alpha-tested): one draw per material and part, node transforms from the part's
+    /// palette (<see cref="ModelBatch"/>). Their nodes' primitives are not in <see cref="OpaqueDraws"/>.
+    /// </summary>
+    public ModelBatch[] OpaqueBatches { get; init; } = [];
+
+    /// <summary>Batched alpha-blended primitives (glass pass).</summary>
+    public ModelBatch[] TransparentBatches { get; init; } = [];
+
+    /// <summary>
+    /// The glTF parts the model was composed from (research 14 E1 §3.1): node ranges, visibility rule, rest bounds. A model
+    /// loaded from one glb has one part.
+    /// </summary>
+    public IReadOnlyList<ModelPart> Parts { get; init; } = [];
+
+    /// <summary>Index of the part that owns <paramref name="node"/>.</summary>
+    public int PartOf(int node)
+    {
+        for (int p = 0; p < Parts.Count; p++)
+        {
+            if (node >= Parts[p].FirstNode && node < Parts[p].FirstNode + Parts[p].NodeCount)
+                return p;
+        }
+        return 0;
+    }
+
+    /// <summary>Index of the node named <paramref name="name"/> inside part <paramref name="part"/>, or −1.</summary>
+    public int FindNode(string name, int part)
+    {
+        if (part < 0 || part >= Parts.Count)
+            return FindNode(name);
+        var p = Parts[part];
+        for (int i = p.FirstNode; i < p.FirstNode + p.NodeCount; i++)
+        {
+            if (string.Equals(Nodes[i].Name, name, StringComparison.Ordinal))
+                return i;
+        }
+        return -1;
+    }
+
     public int FindNode(string name)
     {
         for (int i = 0; i < Nodes.Count; i++)
@@ -48,9 +88,56 @@ public sealed class ModelData : IDisposable
                 p.Indices.Dispose();
             }
         }
+        foreach (var b in OpaqueBatches.Concat(TransparentBatches))
+        {
+            b.Vertices.Dispose();
+            b.Indices.Dispose();
+        }
         foreach (var texture in Textures)
             texture.Dispose();
     }
+}
+
+/// <summary>
+/// Every rigid primitive of one material in one part's batched nodes, in one vertex and index buffer: vertices in their
+/// node's space with the node's palette index (<see cref="VertexModelBatched"/>). Drawn with the part's palette of node
+/// transforms, so a cockpit's 800 switches cost one draw per material.
+/// </summary>
+public sealed class ModelBatch
+{
+    public required VertexBuffer Vertices { get; init; }
+    public required IndexBuffer Indices { get; init; }
+    public required int PrimitiveCount { get; init; }
+    public required int Material { get; init; }
+
+    /// <summary>The part this batch belongs to (<see cref="ModelData.Parts"/>).</summary>
+    public required int Part { get; init; }
+
+    /// <summary>Model node of palette entry 0 (palette entry i = node <c>FirstNode + i</c>).</summary>
+    public required int FirstNode { get; init; }
+
+    /// <summary>Palette length (the part's node count).</summary>
+    public required int NodeCount { get; init; }
+}
+
+/// <summary>A glTF part of a composed model (<see cref="ModelData.Parts"/>).</summary>
+public sealed class ModelPart
+{
+    public required string Id { get; init; }
+    public required int FirstNode { get; init; }
+    public required int NodeCount { get; init; }
+
+    /// <summary>Drawn only with the camera within this distance (m) of <see cref="RestBounds"/>; null = always.</summary>
+    public double? CameraWithin { get; init; }
+
+    /// <summary>Model-space bounds of the part at rest.</summary>
+    public BoundingBox RestBounds { get; init; }
+
+    /// <summary>GPU memory of the part's textures with their mips, bytes (load report, research 14 E1 §3.3).</summary>
+    public long TextureBytes { get; init; }
+
+    /// <summary>GPU memory of the part's vertex and index buffers, bytes.</summary>
+    public long BufferBytes { get; init; }
 }
 
 public sealed class ModelNode

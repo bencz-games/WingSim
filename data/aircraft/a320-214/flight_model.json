@@ -1,0 +1,194 @@
+// Airbus A320-214 flight model — SKELETON (research 14 E1 phase 1).
+// It carries only what the package needs to load, stand on its own landing gear with the converted model's geometry and
+// drive the flexible-wing rig: mass and balance, fuel tanks, the three gear struts, airframe contact points, two engines
+// and a provisional wing beam. It has NO aerodynamic surfaces: the airplane cannot fly. The engines and the beam are
+// PLACEHOLDERS (marked below) so the systems graph and the animations have their physics producers. The aerodynamics,
+// the CFM56-5B4 engine model and the calibrated A320 beam are the next workstreams (A3 flight model, S1 structure); this
+// file is kept out of every flight validation test.
+// Positions: metres, body axes (X fwd, Y right, Z down) from the model datum (nose tip, fuselage centre line), measured
+// on the converted 3D model (tools/blender/a320, model/CONVERT.md).
+// Sources: [pub] published; [FG] the FlightGear A320-family JSBSim model (FDE/A320-200-CFM.xml, GPL-2.0-only), in its
+// structural frame (= the 3D model's AC3D frame: body x = −(x + 18.8029), z = −(z + 0.181)); [est] estimate.
+{
+  // Wing reference area 122.6 m², span 34.10 m (wing-tip fences), MAC 4.19 m [pub, A320 AC §2-1-1 / Jane's].
+  "reference": { "wingArea": 122.6, "span": 34.10, "chord": 4.19 },
+
+  "mass": {
+    "emptyMass": 43277,           // [FG] 95 409.5 lb (A320-200 OEW ≈ 42.6–43.3 t, Airbus typical [pub])
+    "emptyCg": [-16.369, 0, 0.753], // [FG] x = 28.5 % MAC; z from the JSBSim CG height [FG, est]
+    // [FG] ixx 709 691, iyy 1 837 076, izz 1 392 122 slug·ft² (×1.35582); ixz 0. To be rebuilt with the A3 mass model.
+    "emptyInertia": [962200, 2490800, 1887500, 0],
+    "payload": [
+      { "name": "cabin_fwd", "mass": 2674, "position": [-8.0, 0, -0.571] },   // [FG] forward cabin 5 896 lb
+      { "name": "cabin_mid", "mass": 3291, "position": [-15.5, 0, -0.571] },  // [FG] centre cabin 7 256 lb
+      { "name": "cabin_aft", "mass": 3017, "position": [-23.7, 0, -0.571] },  // [FG] aft cabin 6 651 lb
+      { "name": "cargo_fwd", "mass": 1361, "position": [-12.0, 0, 0.819] },   // [FG] 3 000 lb
+      { "name": "cargo_aft", "mass": 1361, "position": [-23.0, 0, 0.819] }    // [FG] 3 000 lb
+    ],
+    // Tanks [pub, FCOM DSC-28]: per wing inner 6 924 L + outer 880 L, centre 8 250 L; Jet A-1 0.785 kg/L. Unusable fuel
+    // [est] 20 kg per tank. Feed simplified until the A320 fuel system (a320-fuel.json) drives the pumps (A3): the
+    // centre tank feeds first, each wing feeds its own engine, suction feed possible.
+    "crossfeedVar": "controls.fuel.crossfeed",
+    "tanks": [
+      { "name": "center", "capacity": 6476, "initial": 20, "unusable": 20, "position": [-15.4, 0, 1.6], "priority": 0,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.ctr1"] },
+                   { "engine": 2, "pumps": ["controls.fuel.pump.ctr2"] } ] },
+      { "name": "left", "capacity": 6126, "initial": 4000, "unusable": 20, "position": [-16.8, -5.5, 0.6], "priority": 1,
+        "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.l1", "controls.fuel.pump.l2"], "suction": true } ] },
+      { "name": "right", "capacity": 6126, "initial": 4000, "unusable": 20, "position": [-16.8, 5.5, 0.6], "priority": 1,
+        "feeds": [ { "engine": 2, "pumps": ["controls.fuel.pump.r1", "controls.fuel.pump.r2"], "suction": true } ] }
+    ]
+  },
+
+  "components": [
+    // ---- Engines: PLACEHOLDER --------------------------------------------------------------------------------------
+    // The 737 MAX's LEAP-1B parameter set with the CFM56-5B4/P's published rating (27 000 lbf = 120.1 kN take-off thrust,
+    // flat rated to ISA+15 [pub, CFM]; N1 100 % = 5 000 rpm, N2 100 % = 14 460 rpm [pub, EASA TCDS E.067]) at the
+    // converted nacelles' position. It exists so N1, N2, fuel flow and the reversers have their physics producer (the
+    // systems graph inputs, the fan and reverser animations). The CFM56-5B4 model and its FADEC are workstream A3.
+    { "type": "propulsion.turbofan", "name": "engine1", "index": 1, "position": [-14.5, -5.63, 2.09], "direction": [1, 0, 0],
+      "ratedThrust": 120100, "n1Rpm100": 5000, "n2Rpm100": 14460,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 104,
+      "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
+      "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
+      "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.33, "tsfcMach": 0.42,
+      "idleFuelFlow": 300, "spoolInertia": 100,
+      "starterMaxN2": 28, "starterTau": 8, "starterCutoutN2": 56, "lightOffMinN2": 20, "lightOffDelay": 2.5,
+      "startAccelRate": 1.3, "startAccelRateWindmill": 0.9, "windmillN1PerMach": 32, "windmillN2PerMach": 30,
+      "relightMaxAltitude": 9144, "windmillRelightMinN2": 11, "autoRelight": true,
+      "egtBase": 300, "egtPerN1": 5.2, "egtStartPeak": 250, "egtStartLimit": 725, "egtTakeoffLimit": 950, "egtContinuousLimit": 915,
+      "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1",
+      "startSwitchVar": "controls.engine.1.start_switch", "fuelControlVar": "controls.engine.1.master",
+      "rating": { "flatRatedIsaDeviation": 15 },
+      "groundVar": "gear.main.L.wow", "flapVar": "surfaces.flap.L.deg", "gearVar": "gear.main.L.position" },
+    { "type": "propulsion.turbofan", "name": "engine2", "index": 2, "position": [-14.5, 5.63, 2.09], "direction": [1, 0, 0],
+      "ratedThrust": 120100, "n1Rpm100": 5000, "n2Rpm100": 14460,
+      "idleN1": 21, "flightIdleN1": 25, "approachIdleN1": 31, "idleN1PerTenKm": 8, "maxN1": 104,
+      "approachIdleFlapDeg": 15, "groundIdleDelay": 4,
+      "spoolAccelMax": 40, "spoolAccelLowSpeed": 100, "spoolAccelExponent": 8, "spoolAccelAltitude": 1.0,
+      "spoolGovernorTau": 0.5, "spoolDecelMax": 15, "spoolDecelTau": 1.2,
+      "densityExponent": 1.16, "machLinear": 1.08, "machQuadratic": 1.06, "tsfcBase": 0.33, "tsfcMach": 0.42,
+      "idleFuelFlow": 300, "spoolInertia": 100,
+      "starterMaxN2": 28, "starterTau": 8, "starterCutoutN2": 56, "lightOffMinN2": 20, "lightOffDelay": 2.5,
+      "startAccelRate": 1.3, "startAccelRateWindmill": 0.9, "windmillN1PerMach": 32, "windmillN2PerMach": 30,
+      "relightMaxAltitude": 9144, "windmillRelightMinN2": 11, "autoRelight": true,
+      "egtBase": 300, "egtPerN1": 5.2, "egtStartPeak": 250, "egtStartLimit": 725, "egtTakeoffLimit": 950, "egtContinuousLimit": 915,
+      "throttleVar": "controls.throttle.2", "reverserVar": "controls.reverser.2",
+      "startSwitchVar": "controls.engine.2.start_switch", "fuelControlVar": "controls.engine.2.master",
+      "rating": { "flatRatedIsaDeviation": 15 },
+      "groundVar": "gear.main.R.wow", "flapVar": "surfaces.flap.R.deg", "gearVar": "gear.main.R.position" },
+
+    // ---- Landing gear --------------------------------------------------------------------------------------------
+    // Geometry from the converted model, which draws the gear fully extended (FlightGear compresses it by animation):
+    // contact = the bottom of the drawn tyres, modelCompression 0. Track 7.588 m (strut centre lines; published 7.59 m),
+    // wheelbase 12.525 m (published 12.64 m, −0.9 %: model/CONVERT.md). Tyre radii as modelled: main 0.544 m (the
+    // 46×17R20 is 0.584 m [pub]: the FlightGear wheels are 7 % small), nose 0.376 m (30×8.8R15: 0.381 m [pub]).
+    // Struts [est] after Currey's ratios like the 737's (no A320 oleo data is public), the main stroke 0.47 m and the
+    // nose 0.40 m; tuned so the parked aircraft stands at the published 11.76 m (AircraftScaleTests).
+    // Steering: handwheel ±75°, pedals ±6° [pub, FCOM DSC-32]. Positions follow the systems graph's gear (property map
+    // outputs gear.*.position).
+    { "type": "gear.strut", "name": "nose", "variables": "gear.nose", "contact": [-5.148, 0, 4.156],
+      "stroke": 0.40, "gasLength": 0.42, "extendedForce": 13000, "polytropicExponent": 1.1,
+      "dampingCompression": 40000, "dampingRebound": 100000, "dampingLinear": 20000,
+      "meteringPin": [[0, 1], [0.5, 1], [0.8, 2.5], [1.0, 5]],
+      "modelCompression": 0, "unsprungMass": 90,
+      "wheels": [ { "y": -0.25 }, { "y": 0.25 } ],
+      "tyre": { "radius": 0.376, "rollingRadius": 0.365, "verticalStiffness": 1.0e6, "rimDeflection": 0.10,
+                "pressurePsi": 180, "inertia": 4, "relaxationLongitudinal": 0.25, "relaxationLateral": 0.4,
+                "bearingTorque": 20 },
+      "tillerVar": "controls.tiller", "pedalVar": "controls.yaw", "tillerAngle": 75, "pedalAngle": 6, "steeringRate": 20,
+      "positionVar": "gear.nose.position",
+      "dragArea": 0.4, "retractionTorque": 300, "limitLoad": 250000, "sideUltimateLoad": 150000 },
+    { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-17.673, -3.794, 4.209],
+      "stroke": 0.47, "gasLength": 0.50, "extendedForce": 101000, "polytropicExponent": 1.1,
+      "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
+      "modelCompression": 0, "unsprungMass": 520,
+      "wheels": [ { "y": -0.4625 }, { "y": 0.4625 } ],
+      "tyre": { "radius": 0.544, "rollingRadius": 0.52, "verticalStiffness": 2.2e6, "rimDeflection": 0.18,
+                "pressurePsi": 200, "inertia": 30 },
+      "brake": { "maxTorque": 45000 },
+      "antiSkid": { "targetSlip": 0.10 },
+      "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake",
+      "positionVar": "gear.main.L.position",
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 500000, "sideUltimateLoad": 400000 },
+    { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-17.673, 3.794, 4.209],
+      "stroke": 0.47, "gasLength": 0.50, "extendedForce": 101000, "polytropicExponent": 1.1,
+      "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
+      "modelCompression": 0, "unsprungMass": 520,
+      "wheels": [ { "y": -0.4625 }, { "y": 0.4625 } ],
+      "tyre": { "radius": 0.544, "rollingRadius": 0.52, "verticalStiffness": 2.2e6, "rimDeflection": 0.18,
+                "pressurePsi": 200, "inertia": 30 },
+      "brake": { "maxTorque": 45000 },
+      "antiSkid": { "targetSlip": 0.10 },
+      "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake",
+      "positionVar": "gear.main.R.position",
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 500000, "sideUltimateLoad": 400000 },
+
+    {
+      "type": "contact.points",
+      "name": "airframe",
+      // Touchdown report: MLW 64.5 t, MTOW 78 t [pub, EASA TCDS A.064, A320-214 basic weight variant].
+      "touchdown": { "mainGear": ["gear.main.L", "gear.main.R"], "referencePoint": [-17.673, 0, 4.209],
+                     "designLandingMass": 64500, "designTakeoffMass": 78000, "hardLandingLoadFactor": 2.0 },
+      // Points on the converted model's skin (lowest point of the section, model/CONVERT.md tools).
+      "points": [
+        { "name": "tail",        "position": [-31.0, 0, 0.88],     "damageSpeed": 0.2, "crashSpeed": 6 },
+        { "name": "nose",        "position": [-0.5, 0, 1.36],      "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_fwd",   "position": [-6.0, 0, 2.10],      "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_mid",   "position": [-12.0, 0, 2.10],     "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "fairing",     "position": [-17.0, 0, 2.47],     "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "belly_aft",   "position": [-26.0, 0, 1.95],     "damageSpeed": 0.5, "crashSpeed": 4 },
+        { "name": "nacelle_L",   "position": [-13.0, -5.63, 3.26], "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "nacelle_R",   "position": [-13.0, 5.63, 3.26],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "wingtip_L",   "position": [-21.6, -17.0, -0.7], "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "wingtip_R",   "position": [-21.6, 17.0, -0.7],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "stab_tip_L",  "position": [-34.6, -6.3, -2.0],  "damageSpeed": 0.2, "crashSpeed": 5 },
+        { "name": "stab_tip_R",  "position": [-34.6, 6.3, -2.0],   "damageSpeed": 0.2, "crashSpeed": 5 }
+      ]
+    },
+
+    // ---- Flexible wing: PROVISIONAL -------------------------------------------------------------------------------
+    // Drives the converted model's wing rig (10 bones per side; the beam's nine elements end at the last bone's head).
+    // Elastic axis = the rig's straight axis at 40 % chord (tools/blender/a320 rig). The distributions are the 737 MAX
+    // beam's (data/aircraft/b737-max8) resampled by fraction of the structural semi-span (16.3 m here, 16.95 m there),
+    // the fuel rescaled to the A320's 6 126 kg per wing; chords from a planform estimate (5.8 m at the side of body,
+    // 3.7 m at the kink, 1.55 m at the tip). No aerodynamic load yet ("surface" empty: inertia, gear and fuel only).
+    // Workstream S1 (research 14 S1) replaces every value with the calibrated A320 beam.
+    {
+      "type": "structure.beam",
+      "name": "wing",
+      "surface": "",
+      "variables": "structure.wing",
+      "mirror": true,
+      "elasticAxisRoot": [-14.607, 2.0, 1.205],
+      "elasticAxisTip": [-19.995, 14.825, -0.371],
+      "chords": [5.80, 5.10, 4.41, 3.71, 3.40, 3.09, 2.79, 2.48, 2.17, 1.87],
+      "bendingStiffness": [3.62e8, 2.74e8, 1.96e8, 1.38e8, 9.57e7, 6.24e7, 3.78e7, 2.11e7, 1.11e7],
+      "torsionStiffness": [2.52e8, 1.76e8, 1.27e8, 8.43e7, 5.41e7, 3.26e7, 1.89e7, 9.73e6, 4.36e6],
+      "massPerLength":    [410, 359, 311, 265, 223, 182, 146, 111, 81],
+      "torsionGyrationRatio": 0.25,
+      "aerodynamicCentreOffset": 0.13,
+      "pitchingMoment": -0.07,
+      "pointMasses": [
+        // CFM56-5B4 dry 2 381 kg [pub, EASA TCDS E.067] + nacelle, reverser and pylon ≈ 1.3 t [est].
+        { "name": "engine", "mass": 3700, "position": [-14.5, 5.63, 2.09], "pitchInertia": 1813 },
+        // Main gear ≈ 1 t per leg [est]; its strut load enters here (reference: parked at the default load).
+        { "name": "main_gear", "mass": 1000, "position": [-17.12, 3.79, 2.0], "loadVar": "gear.main.{side}.load_n", "referenceLoad": 285000 },
+        // Wing-tip fence ≈ 30 kg [est].
+        { "name": "fence", "mass": 30, "position": [-21.3, 16.6, -0.6] }
+      ],
+      "fuel": [ { "left": "left", "right": "right", "distribution": [969, 821, 685, 562, 451, 352, 265, 191, 3] } ],
+      "modes": 6,
+      "structuralDamping": 0.02,
+      "aeroDampingLiftSlope": 2.0,
+      "limitLoadFactor": 2.5,
+      "negativeLimitLoadFactor": -1.0,
+      "ultimateFactor": 1.5,
+      "limitCases": [
+        { "name": "MTOW, wing tanks full", "mass": 78000, "wingFuel": 6126 },
+        { "name": "MZFW, wing tanks empty", "mass": 62500, "wingFuel": 0 }
+      ]
+    }
+  ]
+}

@@ -4,6 +4,32 @@ Frente do bloco E (apresentação, depois da troca para Vulkan). Começa pelo A3
 depois a MD-11, MD-80 e 777. A ferramenta roda **no Blender headless**, com as convenções de `tools/blender/README.md`.
 Incorpora as decisões de organização de modelo do dono de 2026-10-14 (§1) e o requisito de asa flexível (§5).
 
+**Situação (2026-10-14): fase 1 implementada (conversor, formato, runtime, pacote); fase 2 e modelo de voo pendentes.**
+Resultados medidos:
+- **Conversor** (`tools/blender/fgconvert`, `tools/blender/a320`, `common/ac3d.py`): AC3D + XML do FG → `airframe.glb`
+  (10,0 MB; 166 objetos AC, 46 565 superfícies, 154 nós), um glb por motor (CFM56 4,4 MB, V2500 5,1, LEAP-1A 2,7,
+  PW1100G 2,0), `flightdeck.glb` (30,2 MB; 1 224 objetos, 219 956 superfícies, 862 nós, 439 mil triângulos), 54,5 MB de
+  glb no total; `animations.json` (669 ligações), `cockpit.json` (598 controles, 314 anunciadores, 14 telas),
+  `model/CONVERT.md` (o que ficou em repouso e por quê). Reconversão **byte a byte idêntica** (`sha256sum` de todos os glb,
+  `animations.json`; a célula e os motores também depois da correção do `loc` dos objetos AC).
+- **Escala** (`AircraftScaleTests`, pose de repouso do glb): envergadura 34,099 m (−0,00 %), comprimento 37,606 m
+  (+0,10 %), bitola 7,588 m (−0,03 %), entre-eixos 12,525 m (−0,91 %); **altura 11,95–12,02 m contra 11,76 m (+1,6 %,
+  dispensa conhecida**, backlog 08 §11). Olho = o da vista do FG (o DEP da Airbus fica pendente).
+- **Formato e runtime**: `model.json` (partes, variantes, `attach` no bone da asa, `visible.cameraWithin`, lotes,
+  `textureCompression: "bc"`), `cockpit.json` (§4.1, com `colour` nas lâmpadas), `visible`/`lookAt`/`part` nas animações,
+  `ModelComposer`, lotes por material com paleta de nós em textura, `_LIGHTID` + buffer de 512 lâmpadas
+  (`CockpitLamps`, `--lamp-test`), compressão BC1/BC3 na carga, cabine só a até 25 m.
+- **Orçamentos** (GTX 1050 Ti, High, 1600×900, `--gpu-timing`): cabine **84 draws opacos + 10 de vidro por passe**
+  (356 somando pré-passe, sombra e vetores) e **3,75 ms de GPU (opacos) + 0,94 ms (vidros) — acima de 1,5 ms**: custo por
+  pixel do `Model.fx` sem early-Z (escreve `SV_Depth`), o mesmo do 737 (backlog 08 §11); exterior a 50 m **27 + 6 draws**
+  (120 no total), 0,39 ms. Carga 2,9–3,1 s, **VRAM 233,6 MB** (texturas 190,8 MB, buffers 42,8 MB).
+- **Testes**: `A320ModelTests` (partes e variantes, todo nó ligado existe e tem produtor, volumes de seleção com teto de
+  110 sobreposições, light IDs únicos e presentes na geometria, *rig* = viga, olho), `ModelPartsTests` (look-at, duas
+  barras, visibilidade, compressão BC), `AircraftScaleTests` (5 dimensões).
+- **Fase 2 / outras frentes**: LODs e quantização, *picking* no runtime e ações C# (478 controles chamam Nasal), telas (E3),
+  pinturas e materiais, cabine de passageiros e serviços, aerodinâmica e motores (A3), viga calibrada (S1). Lista medida no
+  backlog 08 §11.
+
 ## 0. Decisões
 
 | # | Decisão | Por quê |

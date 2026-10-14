@@ -18,10 +18,10 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | non-rule elements in rule files (instruments, recorder) | 0 |
 | distinct properties | 3 653 |
 | inputs from WingSim (map) | 35 |
-| exports to WingSim (map) | 0 |
+| exports to WingSim (map) | 23 |
 | pending inputs (no producer yet) | 729 |
 | of which written by Nasal | 427 |
-| graph writes into JSBSim physics subtrees | 28 |
+| graph writes into JSBSim physics subtrees | 25 |
 | errors | 0 |
 
 ## Files
@@ -219,6 +219,34 @@ Inputs (the property is computed from the WingSim variable before every step):
 | `/fdm/jsbsim/velocities/r-rad_sec` | `fdm.velocities.r_rad_sec` | `motion.r_dps` | 0.017453292519943295 | 0 |
 | `/fdm/jsbsim/velocities/vc-kts` | `fdm.velocities.vc_kts` | `airdata.ias_kt` | 1 | 0 |
 
+Exports (the WingSim variable is computed from the property after every step):
+
+| Property | Bus variable | WingSim | Scale | Offset |
+|---|---|---|---|---|
+| `/fdm/jsbsim/fcs/flap-pos-deg` | `fdm.fcs.flap_pos_deg` | `surfaces.flap.L.deg` | 1 | 0 |
+| `/fdm/jsbsim/fcs/flap-pos-deg` | `fdm.fcs.flap_pos_deg` | `surfaces.flap.R.deg` | 1 | 0 |
+| `/fdm/jsbsim/fcs/slat-pos-deg` | `fdm.fcs.slat_pos_deg` | `surfaces.slat.L.deg` | 1 | 0 |
+| `/fdm/jsbsim/fcs/slat-pos-deg` | `fdm.fcs.slat_pos_deg` | `surfaces.slat.R.deg` | 1 | 0 |
+| `/fdm/jsbsim/gear/unit/pos-norm` | `fdm.gear.unit.1.pos_norm` | `gear.nose.position` | 1 | 0 |
+| `/fdm/jsbsim/gear/unit[1]/pos-norm` | `fdm.gear.unit.2.pos_norm` | `gear.main.L.position` | 1 | 0 |
+| `/fdm/jsbsim/gear/unit[2]/pos-norm` | `fdm.gear.unit.3.pos_norm` | `gear.main.R.position` | 1 | 0 |
+| `/systems/fcs/aileron-l/final-deg` | `systems.fcs.aileron_l.final_deg` | `surfaces.aileron.L.deg` | 1 | 0 |
+| `/systems/fcs/aileron-r/final-deg` | `systems.fcs.aileron_r.final_deg` | `surfaces.aileron.R.deg` | 1 | 0 |
+| `/systems/fcs/elevator-l/final-deg` | `systems.fcs.elevator_l.final_deg` | `surfaces.elevator.L.deg` | 1 | 0 |
+| `/systems/fcs/elevator-r/final-deg` | `systems.fcs.elevator_r.final_deg` | `surfaces.elevator.R.deg` | 1 | 0 |
+| `/systems/fcs/rudder/final-deg` | `systems.fcs.rudder.final_deg` | `surfaces.rudder.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-l1/final-deg` | `systems.fcs.spoiler_l1.final_deg` | `surfaces.spoiler.L1.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-l2/final-deg` | `systems.fcs.spoiler_l2.final_deg` | `surfaces.spoiler.L2.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-l3/final-deg` | `systems.fcs.spoiler_l3.final_deg` | `surfaces.spoiler.L3.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-l4/final-deg` | `systems.fcs.spoiler_l4.final_deg` | `surfaces.spoiler.L4.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-l5/final-deg` | `systems.fcs.spoiler_l5.final_deg` | `surfaces.spoiler.L5.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-r1/final-deg` | `systems.fcs.spoiler_r1.final_deg` | `surfaces.spoiler.R1.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-r2/final-deg` | `systems.fcs.spoiler_r2.final_deg` | `surfaces.spoiler.R2.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-r3/final-deg` | `systems.fcs.spoiler_r3.final_deg` | `surfaces.spoiler.R3.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-r4/final-deg` | `systems.fcs.spoiler_r4.final_deg` | `surfaces.spoiler.R4.deg` | 1 | 0 |
+| `/systems/fcs/spoiler-r5/final-deg` | `systems.fcs.spoiler_r5.final_deg` | `surfaces.spoiler.R5.deg` | 1 | 0 |
+| `/systems/fcs/stabilizer/final-deg` | `systems.fcs.stabilizer.final_deg` | `surfaces.stabilizer.deg` | 1 | 0 |
+
 Graph writes into JSBSim's physics subtrees (in FlightGear the FDM reads them; in WingSim the graph keeps them as
 `fdm.*` variables that the physics does not read until the property map exports them):
 
@@ -227,9 +255,6 @@ Graph writes into JSBSim's physics subtrees (in FlightGear the FDM reads them; i
 | `/fdm/jsbsim/aero/alpha-deg-corrected` | `fdm.aero.alpha_deg_corrected` | `a320-adr.xml` |
 | `/fdm/jsbsim/aero/alpha-deg-damped` | `fdm.aero.alpha_deg_damped` | `a320-core.xml` |
 | `/fdm/jsbsim/aero/alpha-deg-fixed` | `fdm.aero.alpha_deg_fixed` | `a320-core.xml` |
-| `/fdm/jsbsim/gear/unit/pos-norm` | `fdm.gear.unit.1.pos_norm` | `a320-fcs.xml` |
-| `/fdm/jsbsim/gear/unit[1]/pos-norm` | `fdm.gear.unit.2.pos_norm` | `a320-fcs.xml` |
-| `/fdm/jsbsim/gear/unit[2]/pos-norm` | `fdm.gear.unit.3.pos_norm` | `a320-fcs.xml` |
 | `/fdm/jsbsim/inertia/cg-percent-mac` | `fdm.inertia.cg_percent_mac` | `a320-core.xml` |
 | `/fdm/jsbsim/inertia/weight-kg` | `fdm.inertia.weight_kg` | `a320-core.xml` |
 | `/fdm/jsbsim/inertia/zfwcg-percent-mac` | `fdm.inertia.zfwcg_percent_mac` | `a320-core.xml` |

@@ -43,6 +43,8 @@ public sealed class AircraftInstance : IDisposable
         var bus = new VariableBus();
         foreach (var v in package.Variables)
             bus.Register(v.Name, v.Unit, v.Initial, "package", v.Description);
+        foreach (var v in package.FlightDeck?.Variables ?? [])
+            bus.Register(v.Name, v.Unit, v.Initial, "cockpit", v.Description);
         // Host-standard variables every aircraft has (the input layer writes them; HUD and tests read them).
         bus.Register(EngineSelectVariable, "mask", 0, "host",
             "Thrust levers the engine-select keys act on: bit n-1 = engine n; 0 = all (research 14 A1 §2.2)");
@@ -88,6 +90,9 @@ public sealed class AircraftInstance : IDisposable
             missing = package.Failures.Variables.Where(n => !bus.TryResolve(n, out _)).ToList();
             if (missing.Count > 0)
                 throw new PackageException($"{package.Id}: failures.json names failures nobody registers: {string.Join(", ", missing)}");
+            missing = package.FlightDeckVariables().Where(n => !bus.TryResolve(n, out _)).Distinct().ToList();
+            if (missing.Count > 0)
+                throw new PackageException($"{package.Id}: {package.Manifest.FlightDeck} references undeclared variables: {string.Join(", ", missing)}");
             bus.Freeze();
             systems?.Initialize();
             scripts.Start();

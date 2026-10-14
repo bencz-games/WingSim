@@ -8,6 +8,7 @@ using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics.Airport;
 using WingSim.Engine.Graphics.Clouds;
+using WingSim.Engine.Graphics.Cockpit;
 using WingSim.Engine.Graphics.Lights;
 using WingSim.Engine.Graphics.Models;
 using WingSim.Engine.Graphics.Terrain;
@@ -33,7 +34,7 @@ public sealed partial class WingSimGame
 {
     /// <summary>Everything that belongs to one loaded aircraft; swapped as a unit when the aircraft changes.</summary>
     private sealed record LoadedAircraft(AircraftEntity Entity, ModelData Model, ModelInstance Instance,
-        PackageAnimator? Animator, ExteriorLights? Lights, FlightDataHud FlightHud, FlightInput Input) : IDisposable
+        PackageAnimator? Animator, ExteriorLights? Lights, FlightDataHud FlightHud, FlightInput Input, CockpitLamps? Lamps) : IDisposable
     {
         public void Dispose()
         {
@@ -77,6 +78,7 @@ public sealed partial class WingSimGame
     private ModelInstance? _instance;
     private PackageAnimator? _animator;
     private ExteriorLights? _exteriorLights;
+    private CockpitLamps? _cockpitLamps;
     private FlightDataHud? _flightHud;
     private FlightInput? _flightInput;
     private string? _aircraftError;
@@ -463,15 +465,27 @@ public sealed partial class WingSimGame
         {
             cancellation.ThrowIfCancellationRequested();
             report?.Invoke("Loading 3D model and textures", 0.35);
-            model = GltfModelLoader.Load(GraphicsDevice, modelOverride ?? package.ModelPath, new GltfLoadOptions { RunOnGraphicsThread = _mainThread.Run });
+            var loadClock = System.Diagnostics.Stopwatch.StartNew();
+            var options = new GltfLoadOptions
+            {
+                RunOnGraphicsThread = _mainThread.Run,
+                CompressTextures = modelOverride is null && package.ModelManifest?.TextureCompression == "bc",
+            };
+            // The model's glTF parts (research 14 E1 §3.1): airframe, the package's engine variant, flight deck.
+            model = modelOverride is not null
+                ? GltfModelLoader.Load(GraphicsDevice, modelOverride, options)
+                : ModelComposer.Compose(GraphicsDevice,
+                    package.ModelParts.Select(p => new ComposerPart(p.Id, p.GlbPath, p.Attach, p.CameraWithin, p.Batch)).ToList(), options);
+            ReportModelLoad(package.Id, model, loadClock.Elapsed);
             cancellation.ThrowIfCancellationRequested();
             report?.Invoke("Rigging animations and lights", 0.70);
             var instance = new ModelInstance(model);
             var bus = entity.Instance.Variables;
-            var animator = modelOverride is null ? new PackageAnimator(instance, package.Animations, bus) : null;
+            var animator = modelOverride is null ? new PackageAnimator(instance, package.AnimationDocuments(), bus) : null;
             var lights = modelOverride is null ? new ExteriorLights(package.Lights, instance, bus, msg => Console.WriteLine(msg)) : null;
+            var lamps = modelOverride is null && package.FlightDeck is { } flightDeck ? new CockpitLamps(flightDeck, bus) : null;
             var cockpit = CockpitLayout.Create(package.Manifest, bus);
-            return new LoadedAircraft(entity, model, instance, animator, lights, new FlightDataHud(bus, cockpit), new FlightInput(bus, cockpit));
+            return new LoadedAircraft(entity, model, instance, animator, lights, new FlightDataHud(bus, cockpit), new FlightInput(bus, cockpit), lamps);
         }
         catch
         {
@@ -480,6 +494,19 @@ public sealed partial class WingSimGame
             entity.Dispose();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Console record of a model load (research 14 E1 §3.3: load time and the VRAM of each part): wall time, then per part
+    /// the GPU bytes of its textures (with mips, compressed or not) and of its vertex and index buffers.
+    /// </summary>
+    private static void ReportModelLoad(string id, ModelData model, TimeSpan elapsed)
+    {
+        long total = model.Parts.Sum(p => p.TextureBytes + p.BufferBytes);
+        Console.WriteLine($"MODEL {id}: loaded in {elapsed.TotalSeconds:0.00} s, {model.Parts.Count} part(s), GPU {total / 1048576.0:0.0} MB, "
+                          + $"{model.OpaqueDraws.Length + model.TransparentDraws.Length} node draws + {model.OpaqueBatches.Length + model.TransparentBatches.Length} batches");
+        foreach (var p in model.Parts)
+            Console.WriteLine($"MODEL   part {p.Id,-12} textures {p.TextureBytes / 1048576.0,7:0.0} MB  buffers {p.BufferBytes / 1048576.0,6:0.0} MB  nodes {p.NodeCount}");
     }
 
     /// <summary>Makes <paramref name="next"/> the current aircraft and disposes the previous one (runtime, model, textures).</summary>
@@ -493,12 +520,16 @@ public sealed partial class WingSimGame
         _instance = next.Instance;
         _animator = next.Animator;
         _exteriorLights = next.Lights;
+        _cockpitLamps = next.Lamps;
         _flightHud = next.FlightHud;
         _flightInput = next.Input;
         _hasPreviousModelToRender = false;
         _aircraftError = null;
-        if (!ReferenceEquals(previous, next))
-            previous?.Dispose();
+        if (!ReferenceEquals(previous, next) && previous is not null)
+        {
+            _modelRenderer.Forget(previous.Instance);
+            previous.Dispose();
+        }
         var geometry = ViewGeometry;
         var orbit = _menuCamera?.Orbit;
         _menuCamera = new AircraftOrbitCamera(geometry);

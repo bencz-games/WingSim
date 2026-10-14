@@ -32,6 +32,10 @@ class WingRig:
     # Optional extra bone (e.g. a winglet): f(wing, pts) -> tail point or None.
     tip_bone: Optional[Callable] = None
     wing_names: dict = field(default_factory=lambda: {"L": "wing_L", "R": "wing_R"})
+    # Straight elastic axis: the stations are a least-squares line through the section points (the root station, biased
+    # by a wing-to-body fairing, left out of the fit), so the bone joints are the nodes of a straight beam
+    # (StructureBeamDefinition: elastic axis from root to tip).
+    straight_axis: bool = False
 
 
 def elastic_axis_point(wing, abs_x, cfg):
@@ -64,6 +68,16 @@ def build_rig(cfg):
         xs = [cfg.side_of_body + (cfg.tip_station - cfg.side_of_body) * k / cfg.segments
               for k in range(cfg.segments + 1)]
         pts = [elastic_axis_point(wing, x, cfg) for x in xs]
+        if cfg.straight_axis and len(pts) > 3:
+            fit = pts[1:]
+            n = len(fit)
+            mx = sum(abs(p.x) for p in fit) / n
+            my = sum(p.y for p in fit) / n
+            mz = sum(p.z for p in fit) / n
+            sxx = sum((abs(p.x) - mx) ** 2 for p in fit)
+            ky = sum((abs(p.x) - mx) * (p.y - my) for p in fit) / sxx
+            kz = sum((abs(p.x) - mx) * (p.z - mz) for p in fit) / sxx
+            pts = [mathutils.Vector((p.x, my + ky * (abs(p.x) - mx), mz + kz * (abs(p.x) - mx))) for p in pts]
         if cfg.tip_bone is not None:
             extra = cfg.tip_bone(wing, pts)
             if extra is not None:
