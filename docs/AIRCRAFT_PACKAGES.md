@@ -148,7 +148,8 @@ Todos opcionais; sem eles o comportamento é o anterior (737 inalterado).
 
 `performance.json` (seção 11) ganhou, para pacotes com THS em graus: `lemac`/`mac` (a página mostra o CG em % MAC),
 `trimRange` (limites do compensador de decolagem nas unidades do pacote; A320 [−4, 13,5]: 4° DN a 13,5° UP) e, por
-flap, `trim` + `trimPerMetre` em graus de THS no CG `trimReferenceCg`.
+flap, `trim` + `trimPerMetre` em graus de THS no CG `trimReferenceCg`; `trimUnit: "deg"` faz a página mostrar o THS em
+graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidades do compensador da Boeing).
 
 ## 3. Scripts (C# por pacote)
 

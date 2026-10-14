@@ -32,6 +32,7 @@
     "maxThrustReduction": 0.25,       // AC 25-13 (FLEX)
     "lemac": -15.224, "mac": 4.1935,  // m, body x of the LEMAC and the MAC (flight_model.json mass.mac)
     "trimRange": [-4, 13.5],          // THS 4° nose down .. 13.5° nose up [FCOM DSC-27-20]
+    "trimUnit": "deg",                // shown as UP/DN degrees
     "trimReferenceCg": -16.398,       // 28 % MAC
     "flaps": [
       { "name": "1+F", "vsr": 134.5, "fieldLengthK": 1890.0, "fieldLengthC": 220.3, "climbA": 0.4762, "climbB": 0.1135, "v1BelowVr": 2, "trim": 0.11, "trimPerMetre": 5.87,

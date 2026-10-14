@@ -36,6 +36,7 @@ calibrated in the simulator against the published value named; **[est]** estimat
 |---|---|---|
 | MTOW / MLW / MZFW | 78 000 / 64 500 / 61 000 kg | [AC §2-1-1, weight variant WV015] |
 | OEW, empty CG | 42 400 kg, 26.5 % MAC | [est] airline dry operating weight; CG [AC §2-3-0] light-weight reference |
+| Default load | 150 passengers, 3.5 t cargo, 9 t fuel: 69.1 t, CG 30.6 % MAC | [est] a mid-range airline take-off (MZFW 61 t) |
 | Inertia | Ixx 0.95, Iyy 2.45, Izz 3.30 Mkg·m² (empty) | [est] scaled from the 737 package |
 | Reference wing, MAC, LEMAC | 122.6 m², 4.1935 m, x = −15.224 m | [AC]; LEMAC from the main gear at 58.40 % MAC [AC §2-9-0] |
 | Usable fuel | 6 264 kg per wing, 6 476 kg centre | [AC §2-1-1] 15 959 + 8 250 L at 0.785 kg/L |
