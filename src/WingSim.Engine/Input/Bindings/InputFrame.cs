@@ -47,6 +47,7 @@ public sealed class InputFrame
         _suppressed = false;
         Array.Copy(_buttons, _previousButtons, MaxButtons);
         Array.Copy(_axes, _previousAxes, MaxAxes);
+        bool wasConnected = JoystickConnected;
         JoystickConnected = false;
         _buttonCount = _axisCount = 0;
         if (joystickIndex < 0)
@@ -64,6 +65,33 @@ public sealed class InputFrame
             _buttons[i] = _joystick.Buttons![i] == ButtonState.Pressed;
         for (int i = 0; i < _axisCount; i++)
             _axes[i] = Math.Clamp(_joystick.Axes![i] / 32768.0, -1, 1);
+        if (!wasConnected)
+            Array.Copy(_axes, _previousAxes, MaxAxes); // the first reading is where the axes rest, not a movement
+    }
+
+    /// <summary>
+    /// Reads a scripted device instead of the real joystick: <paramref name="axes"/> are raw axis values −1…1 (as a
+    /// joystick reports them) and <paramref name="buttons"/> the pressed buttons. Headless runs and tests drive the
+    /// whole input path (bindings, takeover, calibration) with it.
+    /// </summary>
+    public void UpdateScripted(KeyboardState keyboard, ReadOnlySpan<double> axes, ReadOnlySpan<bool> buttons = default)
+    {
+        _previousKeys = _keys;
+        _keys = keyboard;
+        _mods = InputBinding.ModifiersOf(keyboard);
+        _suppressed = false;
+        Array.Copy(_buttons, _previousButtons, MaxButtons);
+        Array.Copy(_axes, _previousAxes, MaxAxes);
+        bool wasConnected = JoystickConnected;
+        JoystickConnected = true;
+        _axisCount = Math.Min(axes.Length, MaxAxes);
+        _buttonCount = Math.Min(buttons.Length, MaxButtons);
+        for (int i = 0; i < _axisCount; i++)
+            _axes[i] = Math.Clamp(axes[i], -1, 1);
+        if (!wasConnected)
+            Array.Copy(_axes, _previousAxes, MaxAxes);
+        for (int i = 0; i < _buttonCount; i++)
+            _buttons[i] = buttons[i];
     }
 
     /// <summary>

@@ -34,6 +34,13 @@ public sealed class PackageManifest
     /// <summary>Operational performance data (<c>performance.json</c>, optional; see <see cref="Performance.PerformanceDocument"/>).</summary>
     public string? Performance { get; set; }
 
+    /// <summary>
+    /// Failure catalogue for the instructor station, scenarios and tests (<c>failures.json</c>, optional; see
+    /// <see cref="Failures.FailureCatalogDocument"/>). The failures themselves are bus variables registered by whoever
+    /// implements them (components, scripts).
+    /// </summary>
+    public string? Failures { get; set; }
+
     /// <summary>C# script files, compiled together, executed in this order.</summary>
     public List<string> Scripts { get; set; } = [];
 
@@ -114,6 +121,79 @@ public sealed class CockpitSection
 
     /// <summary>Rudder trim speed while the knob is held, units/s.</summary>
     public double RudderTrimRate { get; set; } = 1.0;
+
+    /// <summary>
+    /// Thrust lever quadrant (optional): TLA range, detents (A320 IDLE/CL/FLX-MCT/TOGA), reverse interlock and how the
+    /// autothrottle uses the levers. Absent: free levers, no detents, reverse needs idle, autothrottle drives the levers.
+    /// </summary>
+    public ThrustLeverSection? ThrustLevers { get; set; }
+
+    /// <summary>
+    /// Engine start and fuel controls the generic input and the Engines menu offer (start levers, ENG MASTER,
+    /// condition levers, start switches, ENG MODE). Variables may contain <c>{n}</c>, the engine number.
+    /// </summary>
+    public List<EngineControlDefinition>? EngineControls { get; set; }
+}
+
+/// <summary>
+/// <c>package.json</c> <c>cockpit.thrustLevers</c>. The bus keeps <c>controls.throttle.N</c> (0..1 over the forward
+/// range) and <c>controls.reverser.N</c> (0..1 over the reverse range); the detents are positions on that 0..1 scale.
+/// </summary>
+public sealed class ThrustLeverSection
+{
+    /// <summary>Thrust lever angle at 0 and at 1 of the forward range, degrees (display; e.g. A320 [0, 45]).</summary>
+    public double[]? TlaRange { get; set; }
+
+    /// <summary>Thrust lever angle at 0 and at 1 of the reverse range, degrees (e.g. A320 [0, −20]).</summary>
+    public double[]? ReverseTlaRange { get; set; }
+
+    /// <summary>Detents of the forward range in increasing order (none: a free lever, e.g. 737).</summary>
+    public List<ThrustLeverDetent>? Detents { get; set; }
+
+    /// <summary>Capture zone either side of a detent, fraction of the forward range: a lever left inside it drops into the detent.</summary>
+    public double DetentCapture { get; set; } = 0.02;
+
+    /// <summary>The reverse range can only be entered from forward idle (the reverser interlock).</summary>
+    public bool ReverseRequiresIdle { get; set; } = true;
+
+    /// <summary>
+    /// <c>"driven"</c>: the autothrottle moves the levers and the pilot overrides by moving them (Boeing); <c>"fixed"</c>:
+    /// the levers stay where the pilot put them and the autothrust commands thrust elsewhere (Airbus).
+    /// </summary>
+    public string Autothrottle { get; set; } = "driven";
+}
+
+/// <summary>One named detent of the thrust levers.</summary>
+public sealed class ThrustLeverDetent
+{
+    /// <summary>Detent name as engraved on the quadrant (IDLE, CL, FLX/MCT, TOGA).</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>Lever position, 0..1 of the forward range.</summary>
+    public double At { get; set; }
+}
+
+/// <summary>
+/// <c>package.json</c> <c>cockpit.engineControls</c> item: one engine start or fuel control. <see cref="Kind"/> is
+/// <c>toggle</c> (two positions), <c>selector</c> (several positions, values 0..labels−1) or <c>momentary</c> (a
+/// button held in, value 1 while pressed; the package's systems release it).
+/// </summary>
+public sealed class EngineControlDefinition
+{
+    /// <summary>Bus variable; <c>{n}</c> is the engine number when <see cref="PerEngine"/>.</summary>
+    public string Var { get; set; } = "";
+
+    /// <summary><c>toggle</c>, <c>selector</c> or <c>momentary</c>.</summary>
+    public string Kind { get; set; } = "toggle";
+
+    /// <summary>Position names in value order (value = index).</summary>
+    public List<string> Labels { get; set; } = [];
+
+    /// <summary>Control name shown in the Engines menu; <c>{n}</c> is the engine number.</summary>
+    public string Label { get; set; } = "";
+
+    /// <summary>One control per engine (default) or one for the aircraft.</summary>
+    public bool PerEngine { get; set; } = true;
 }
 
 /// <summary><c>package.json</c> <c>cameras</c>. Distances in metres; the eye in body axes from the nose datum.</summary>
@@ -297,4 +377,5 @@ public sealed class BeamBehaviour
 [JsonSerializable(typeof(AnimationDocument))]
 [JsonSerializable(typeof(Lighting.LightsDocument))]
 [JsonSerializable(typeof(Performance.PerformanceDocument))]
+[JsonSerializable(typeof(Failures.FailureCatalogDocument))]
 internal sealed partial class PackageJsonContext : JsonSerializerContext;

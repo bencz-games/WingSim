@@ -11,6 +11,7 @@
   "variables": "variables.json",
   "animations": "animations.json",
   "flightModel": "flight_model.json",
+  "failures": "failures.json",
   "lights": "lights.json",
   // Four thrust levers; flap lever detents 0/20/30/40/50° (KC-135 flap lever); spoiler lever; stabilizer trim
   // in units (0–17, ≈1°/unit, main electric trim ≈0.5°/s [est]).
@@ -20,7 +21,13 @@
     "speedbrake": true,
     "trimUnit": "u",
     "trimRange": [0, 17],
-    "trimRate": 0.5
+    "trimRate": 0.5,
+    // Free thrust levers; start levers and engine start switches for the Engines page of the pause menu.
+    "thrustLevers": { "reverseRequiresIdle": true, "autothrottle": "driven" },
+    "engineControls": [
+      { "var": "controls.engine.{n}.fuel_control", "kind": "toggle", "labels": ["CUTOFF", "IDLE"], "label": "Start lever {n}" },
+      { "var": "controls.engine.{n}.start_switch", "kind": "selector", "labels": ["GND", "OFF", "CONT", "FLT"], "label": "ENG {n} START" }
+    ]
   },
   // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
   // measures the rendered model against them (±1 %).

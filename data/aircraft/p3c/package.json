@@ -11,6 +11,7 @@
   "variables": "variables.json",
   "animations": "animations.json",
   "flightModel": "flight_model.json",
+  "failures": "failures.json",
   "lights": "lights.json",
   // Four power levers (flight range 0 = flight idle .. 1 = take-off; F2 = ground range to max reverse), the four
   // flap positions of the P-3 flap lever (UP 0 %, MANEUVER 39 %, TAKEOFF/APPROACH 78 %, LAND 100 % [NATOPS]),
@@ -21,7 +22,14 @@
     "speedbrake": false,
     "trimUnit": "°",
     "trimRange": [-10, 10],
-    "trimRate": 0.6
+    "trimRate": 0.6,
+    // Power levers: flight range on controls.throttle.N, ground range (beta/reverse) on controls.reverser.N, entered
+    // only from flight idle. Condition levers and start buttons for the Engines page of the pause menu.
+    "thrustLevers": { "reverseRequiresIdle": true, "autothrottle": "driven" },
+    "engineControls": [
+      { "var": "controls.engine.{n}.condition", "kind": "selector", "labels": ["FEATHER", "GND STOP", "RUN", "AIR START"], "label": "Condition lever {n}" },
+      { "var": "controls.engine.{n}.start", "kind": "momentary", "labels": ["START"], "label": "Engine {n} start button" }
+    ]
   },
   // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
   // measures the rendered model against them (±1 %).

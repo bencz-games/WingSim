@@ -128,6 +128,23 @@ public sealed class TurbofanDefinition
     public double WindmillN2PerMach { get; set; } = 30;
     public double WindmillDragArea { get; set; } = 0.6;
 
+    // ---------------------------------------------------------------- Failures (failures.engine.N.*, research 14 A1 §3.3)
+
+    /// <summary>
+    /// Drag area of a seized fan relative to a windmilling one (<see cref="WindmillDragArea"/>). A locked disc blocks
+    /// the bypass duct; ≈ 2 [est] (ESDU 81009 gives the windmilling drag; the locked-rotor ratio is to be checked).
+    /// </summary>
+    public double SeizedDragFactor { get; set; } = 2.0;
+
+    /// <summary>Time constant of the rotors stopping after a seizure, s: N1 below 1 % within ≈ 2 s [est].</summary>
+    public double SeizeTau { get; set; } = 0.4;
+
+    /// <summary>EGT rise while a nacelle fire burns, °C [est].</summary>
+    public double FireEgtRise { get; set; } = 80;
+
+    /// <summary>EGT rise for the same N1 at a total loss of the power range (a degraded core), °C [est].</summary>
+    public double DegradedEgtRise { get; set; } = 150;
+
     /// <summary>In-flight start envelope: maximum altitude (m) and minimum windmill N2 for a relight, %.</summary>
     public double RelightMaxAltitude { get; set; } = 9144;
     public double WindmillRelightMinN2 { get; set; } = 11;
@@ -183,6 +200,12 @@ public sealed class TurbofanDefinition
 
     /// <summary>Ignition select: 0 = IGN L, 1 = BOTH, 2 = IGN R. Empty: BOTH.</summary>
     public string IgnitionSelectVar { get; set; } = "";
+
+    /// <summary>
+    /// Engine fuel shutoff valve closed when ≥ 0.5 (the engine fire switch pulled on a 737, the ENG FIRE pushbutton on an
+    /// A320): no fuel reaches the engine whatever the start lever says. Empty: the valve is always open.
+    /// </summary>
+    public string FuelShutoffVar { get; set; } = "";
 
     /// <summary>Starter air available (duct pressure from APU, cross-bleed or ground cart). Empty: always available.</summary>
     public string StarterAirVar { get; set; } = "";

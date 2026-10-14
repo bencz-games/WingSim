@@ -29,6 +29,7 @@ data/aircraft/b737-max8/
 ├── animations.json       ligação nó/clip ← expressão de variáveis
 ├── lights.json           (opcional) luzes externas: posição, cor, candelas, distribuição, flash (seção 7)
 ├── performance.json      (opcional) dados de desempenho de decolagem do "AFM" (seção 11)
+├── failures.json         (opcional) catálogo de panes para o instrutor (IOS), cenários e testes (seção 12)
 ├── scripts/*.cs          sistemas: flaps, hidráulica, elétrica, FBW, autopiloto…
 ├── sounds/  panels/  liveries/
 └── CREDITS.md
@@ -111,6 +112,23 @@ descrito em **parâmetros corrigidos** e a FADEC/EEC calcula o N1 como na aerona
 
 Os valores do 737 MAX 8 e a validação contra a Boeing estão em `docs/research/07-desempenho.md`.
 
+**Válvula de corte de combustível e panes (pesquisa 14 A1 §3.3).** `fuelShutoffVar` (opcional) é a válvula de corte
+do motor comandada pela manopla de fogo (737: `controls.engine.N.fire_handle`; A320: ENG FIRE pushbutton): com o
+valor ≥ 0,5 o combustível não chega ao motor, qualquer que seja a alavanca de partida. Todo motor (turbofan,
+turboélice) registra as suas panes no barramento, com os mesmos nomes para qualquer tipo:
+
+| variável | tipo | efeito |
+|---|---|---|
+| `failures.engine.N.flameout` | bool | a combustão não se sustenta: o motor apaga (estado 5), desacelera e fica em moinho; a ignição automática tenta, e o motor reacende quando a pane é reparada, dentro do envelope de partida |
+| `failures.engine.N.seize` | bool | rotores travados (estado 8): N1 e N2 a zero em ≈ 2 s (`seizeTau` 0,4 s [est]), fan travado com `seizedDragFactor` × o arrasto de moinho (2 [est]); o momento angular do rotor passa à célula (torque de reação −dh/dt) |
+| `failures.engine.N.fire` | bool | fogo na nacele: EGT + `fireEgtRise` (80 °C [est]); o motor continua até o corte de combustível. Detecção, aviso e extintores são do pacote (737: `scripts/EngineFire.cs`), que zera a variável quando o agente apaga o fogo |
+| `failures.engine.N.thrust_loss` | razão 0..1 | perda parcial: a fração da faixa acima da marcha lenta que o EEC não alcança, com EGT + `degradedEgtRise` × perda (150 °C [est]) |
+
+Turboélices (`propulsion.turboshaft`): o travamento solta o acoplamento de segurança da caixa de redução (a hélice
+fica livre e embandeira pelo NTS), a perda parcial reduz a potência no eixo, o fogo soma `fireTitRise` (50 °C [est])
+ao TIT indicado. Um motor a jato publica também o torque de reação da aceleração do fan (`SpoolReactionTorque`,
+−dh/dt), que fecha a lacuna do doc 10 §2.4.
+
 ## 3. Scripts (C# por pacote)
 
 - Os arquivos `scripts/*.cs` são compilados **na carga** com Roslyn, num `AssemblyLoadContext`
@@ -137,8 +155,18 @@ Os valores do 737 MAX 8 e a validação contra a Boeing estão em `docs/research
   }
   ```
 - Ciclo de vida (`WingSim.Sdk/Scripting/AircraftScript.cs`): `OnLoad` (registrar e resolver variáveis),
-  `OnStart` (barramento congelado), `OnSimulate(dt)` (passo fixo, antes da física) e `OnFrame(dt)` (taxa de
-  render: só efeitos visuais). Não há `OnEvent`: botões e comandos chegam como variáveis.
+  `OnStart` (barramento congelado), `OnReset` (o avião foi recolocado para um novo voo: estados internos de volta aos
+  de um avião recém-carregado, para que um reset repita um voo novo bit a bit), `OnSimulate(dt)` (passo fixo, antes da
+  física) e `OnFrame(dt)` (taxa de render: só efeitos visuais). Não há `OnEvent`: botões e comandos chegam como
+  variáveis.
+- **Panes nos scripts:** um sistema registra as suas panes com `Context.DefineVar("failures.<sistema>.<item>.<modo>",
+  …)` e as lista no `failures.json`. Os blocos de `WingSim.Sdk.Control` leem a pane direto do barramento:
+  `actuator.BindFailure(Context.DefineVar("failures.fctl.elevator.L.mode", "enum"))` (`ActuatorFailure`: 1 zero,
+  2 *hardover*, 3 travado, 4 flutuando sem pressão em `FloatPosition`, 5 taxa reduzida por `SlowRateFactor`,
+  6 oscilando), `sensor.BindFailure(...)` (`SensorFailure`: 1 congelado, 2 *bias*, 3 deriva, 4 ruído, 5 fim de
+  escala, 6 errático, 7 inválido; `Sensor.Validity` = Normal / NoComputedData / FailureWarning como o SSM do
+  ARINC 429) e `Switchable.BindFailure(...)` (fonte ou consumidor elétrico/hidráulico: a pane em razão 0..1 é a
+  fração perdida, 1 = desligado).
 - **Por que C# e não Lua:** mesma linguagem do motor, sem fronteira de interop, tipagem e
   ferramentas completas. O custo é não ter sandbox. Pacotes são código confiável, assim como plugins
   do X-Plane e WASM do MSFS.
@@ -352,7 +380,20 @@ manifesto), assim como valores inválidos (`AircraftPackage.ValidateManifest`).
   "trimRange": [0, 17],            // (extra, opcional) batentes do compensador nas teclas Home/End
   "trimRate": 0.3,                 // (extra, opcional) velocidade do compensador, unidades/s
   "rudderTrimRange": 16,           // (opcional) trim de leme ±16 unidades (controls.rudder_trim); Ctrl+Z/Ctrl+X, Ctrl+C centra
-  "rudderTrimRate": 2.0            // (opcional) unidades/s com a tecla segurada
+  "rudderTrimRate": 2.0,           // (opcional) unidades/s com a tecla segurada
+  "thrustLevers": {                // (opcional) quadrante das manetes; A320 como exemplo (o 737 não tem detentes)
+    "tlaRange": [0, 45], "reverseTlaRange": [0, -20],          // TLA em graus nas pontas das faixas (exibição)
+    "detents": [ { "name": "IDLE", "at": 0.0 }, { "name": "CL", "at": 0.556 },
+                 { "name": "FLX/MCT", "at": 0.778 }, { "name": "TOGA", "at": 1.0 } ],   // posições 0..1 de controls.throttle.N
+    "detentCapture": 0.02,         // ±2 % da faixa: a alavanca solta perto de um detente cai nele
+    "reverseRequiresIdle": true,   // o reverso só sobe com a manete em marcha lenta (e a trava a manete enquanto está fora)
+    "autothrottle": "fixed"        // "fixed" (Airbus: as manetes não se movem sozinhas) | "driven" (Boeing: o A/T move as manetes)
+  },
+  "engineControls": [              // (opcional) controles de partida e combustível, por motor ({n}) ou únicos
+    { "var": "controls.engine.{n}.fuel_control", "kind": "toggle",   "labels": ["CUTOFF", "IDLE"], "label": "Start lever {n}" },
+    { "var": "controls.engine.{n}.start_switch", "kind": "selector", "labels": ["GND", "OFF", "CONT", "FLT"], "label": "ENG {n} START" },
+    { "var": "controls.fire.bell_cutout",        "kind": "momentary","labels": ["BELL CUTOUT"], "label": "Bell cutout", "perEngine": false }
+  ]
 },
 "dimensions": {                    // dimensões publicadas, m (obrigatório para os testes de escala, seção 10)
   "span": 35.92, "length": 39.52, "height": 12.29,
@@ -376,9 +417,24 @@ manifesto), assim como valores inválidos (`AircraftPackage.ValidateManifest`).
 
 Padrões e regras:
 
-- **`cockpit.engines`** ausente: conta `controls.throttle.1`, `.2`… existentes no barramento. As teclas
-  de potência movem todas as manetes juntas; F2 (segurar) comanda todos os reversores que existirem
-  (pacotes sem reverso simplesmente não declaram `controls.reverser.N`).
+- **`cockpit.engines`** ausente: conta `controls.throttle.1`, `.2`… existentes no barramento.
+- **Manetes por motor (pesquisa 14 A1 §2):** as teclas de potência (Page Up/Down, F1 idle, F4 TO/GA, Shift+Page
+  Up/Down de detente em detente) e o eixo comum `Throttle` agem nas manetes **selecionadas**: E e, em até 1 s, 1…4
+  (mais dígitos somam motores) seleciona; E, E volta a todas. A seleção vai para `input.engine_select` (máscara de
+  bits; 0 = todas) e aparece no HUD. Ações por manete (`Throttle1Increase`…, `Reverse1..4`) e eixos por manete
+  (`Throttle1..4`, `Reverser1..4`, quadrantes como o Airbus TCA) movem uma só; o último que se moveu manda. Uma manete
+  só é escrita quando o piloto a move, então um A/T `driven` a mantém. F2 (segurar) levanta o reverso das
+  selecionadas a 1/s e o recolhe a 2/s (pacotes sem reverso não declaram `controls.reverser.N`); com
+  `reverseRequiresIdle` ele não sobe fora da marcha lenta e a manete fica em idle enquanto ele está fora.
+- **`thrustLevers.detents`:** a manete movida pelo teclado e solta dentro da zona de captura cai no detente; um eixo
+  não calibrado também; um eixo **calibrado** (Configurações → Controles → Joystick axes → *Detents*: o usuário põe a
+  alavanca física em cada detente e grava) usa o mapa linear por partes entre as posições gravadas e as do pacote,
+  sem captura. A calibração vale para pacotes com os mesmos nomes de detente.
+- **`engineControls`:** `toggle` (duas posições), `selector` (valores 0..labels−1) ou `momentary` (botão: o menu
+  escreve 1 e o sistema do pacote solta). O menu de pausa → **Motores** mostra todos, por motor; as ações
+  `EngineControlToggleN` (primeiro `toggle`: alavanca de partida, ENG MASTER) e `EngineControlNext/PrevN` (primeiro
+  `selector`: chave de partida, alavanca de condição) servem botões de quadrante. Toda variável citada deve existir
+  no barramento (erro de carga, como nas animações).
 - **`flapDetents`** ausente: alavanca de duas posições (`UP`, `DOWN`). 1/2 ou F6/F7 movem um detent,
   F5 recolhe, F8 vai ao último (`detents − 1`). O HUD mostra o nome do detent e, se existirem,
   `surfaces.flap.L.deg` e `surfaces.slat.L.pct`.
@@ -527,3 +583,67 @@ decolagem **dos próprios motores do pacote** (`TurbofanComponent.StaticTakeoffT
 quente, altitude). O 737 MAX 8 tem os coeficientes ajustados às decolagens FAR 25 do próprio simulador
 (`TakeoffHarness`), todos os 41 pontos dentro de ±1,6 % (`TakeoffPerformanceFitTests`). Pistas contaminadas
 (RWYCC ≤ 4) não têm dados: a página avisa. Sem `performance.json` a página diz que a aeronave não tem dados.
+
+## 12. Panes (`failures.json`)
+
+Uma pane é **estado do componente ou script que a sofre**, publicada e comandada no barramento como
+`failures.<sistema>.<item>.<modo>` (0 = sem pane; um modo de severidade contínua usa 0..1). Quem implementa registra
+a variável (componente C#: `failures.engine.N.*`, seção 2.1; script: `Context.DefineVar`) e produz o efeito; o
+instrutor (menu de pausa → **Failures**), os cenários e os testes só escrevem a variável. O catálogo diz como
+apresentá-las:
+
+```jsonc
+{
+  "schema": "wingsim.failures/1",
+  "groups": [
+    { "ata": "26", "label": "Fire protection", "failures": [
+        { "var": "failures.engine.{n}.fire", "perEngine": true, "label": "Engine {n} fire", "kind": "bool",
+          "cockpit": "ENG {n} fire switch light, FIRE WARN, bell", "repairable": false } ] },
+    { "ata": "72", "label": "Engine", "failures": [
+        { "var": "failures.engine.{n}.thrust_loss", "perEngine": true, "label": "Engine {n} partial power loss",
+          "kind": "ratio", "values": [ { "value": 0.5, "label": "50 % lost" }, { "value": 1.0, "label": "Idle only" } ] } ] }
+  ]
+}
+```
+
+- `kind`: `bool` (1 = falhado), `enum` (os `values` são os modos) ou `ratio` (os `values` são severidades 0..1
+  oferecidas). 0 nunca é um modo. `perEngine` expande `{n}` em `var`, `label` e `cockpit` para 1..`cockpit.engines`.
+- `cockpit`: o que a tripulação vê e ouve; `repairable`: a tripulação recupera em voo (o IOS oferece Reparar).
+- Validação: toda variável do catálogo deve estar registrada (erro de carga em `AircraftInstance.Create`); toda
+  `failures.*` registrada deve ter entrada (aviso: `FailureCatalogMatchesTheBus`).
+- Um reposicionamento (reset, troca de partida) repara todas as panes e limpa as armadas.
+
+## 13. Cenários (`data/scenarios/*.scenario.json`)
+
+Roteiros no estilo do `FGScript` do JSBSim, com os nomes do WingSim (pesquisa 14 A1 §4.2), executados no passo fixo
+por `Simulation/Scenarios/ScenarioRunner` (antes do agendador de panes e dos scripts): o mesmo arquivo roda num teste
+e, quando houver o menu Cenários, no jogo. Exemplo: `data/scenarios/b737-max8-v1-cut.scenario.json`.
+
+```jsonc
+{
+  "schema": "wingsim.scenario/1", "name": "V1 cut", "aircraft": "b737-max8",
+  "start": { "state": "runway" },           // startStates do pacote (ScenarioRunner.ApplyStartState); airport/runway/utc pelo host
+  "seed": 42,                               // toda escolha aleatória do cenário
+  "events": [
+    { "id": "release", "do": [ { "set": "controls.throttle.*", "value": 0.95 } ] },              // sem when/after: no início
+    { "id": "cut", "when": { "all": [ { "var": "airdata.ias_kt", "ge": 120 }, { "var": "gear.main.L.wow", "eq": 1 } ] },
+      "do": [ { "set": "failures.engine.1.flameout", "value": 1 } ] },                           // borda de subida
+    { "id": "pf", "after": { "event": "cut", "seconds": 2 }, "do": [ { "ramp": "controls.yaw", "to": 0.6, "seconds": 1.5 } ] },
+    { "id": "gusts", "when": { "time": 30 }, "repeat": { "every": 20, "times": 3 }, "do": [ ... ] },
+    { "id": "random", "do": [ { "randomFailure": { "pool": ["failures.engine.*"], "within": [60, 600] } } ] }
+  ],
+  "record": { "rateHz": 20, "vars": ["airdata.ias_kt", "engines.*.n1_pct"] },   // traço (CSV: ScenarioRunner.WriteCsv)
+  "end": { "when": { "any": [ { "var": "airdata.ias_kt", "le": 5 }, { "time": 900 } ] } },
+  "expect": [ { "var": "engines.2.n1_pct", "within": [90, 106], "at": "end" } ]            // usado pelos testes
+}
+```
+
+- Condições: exatamente um de `all`, `any`, `var` (com um de `eq ne lt le gt ge`) ou `time` (tempo do cenário ≥, s).
+- `when` dispara na borda de subida; `repeat.every` repete a cada N s, `repeat` sem `every` rearma na borda de
+  descida; `repeat.times` limita os disparos (o primeiro incluído). `after` dispara N s depois de cada disparo do
+  evento citado.
+- Ações: `set` (padrões `*` permitidos), `ramp` (linear no passo fixo a partir do valor no disparo, primeiro
+  incremento no próprio passo), `randomFailure` (sorteia uma variável do `pool` e um instante na janela, com a
+  semente, e arma no agendador de panes), `repair` (escreve 0). Uma ação desconhecida (p. ex. `weather`) é erro de
+  carga: rajadas e METAR por cenário ainda não existem.
+- `*` casa qualquer sequência (pontos incluídos); os padrões viram listas de handles na carga.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using WingSim.Packages.Failures;
 using WingSim.Packages.Lighting;
 
 namespace WingSim.Packages;
@@ -42,6 +43,9 @@ public sealed class AircraftPackage
 
     /// <summary>Operational performance data (take-off), or null when the package has none.</summary>
     public Performance.PerformanceDocument? Performance { get; private set; }
+
+    /// <summary>The failure catalogue (<c>failures.json</c>), empty when the package has none.</summary>
+    public FailureCatalog Failures { get; private set; } = FailureCatalog.Empty;
 
     public string Id => Manifest.Id;
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
@@ -100,6 +104,18 @@ public sealed class AircraftPackage
         var package = new AircraftPackage(directory, manifest, variables, animations, lights);
         if (manifest.Performance is { } performanceFile)
             package.Performance = Read(Path.Combine(directory, performanceFile), PackageJsonContext.Default.PerformanceDocument);
+        if (manifest.Failures is { } failuresFile)
+        {
+            string path = Path.Combine(directory, failuresFile);
+            try
+            {
+                package.Failures = FailureCatalog.Compile(Read(path, PackageJsonContext.Default.FailureCatalogDocument), manifest.Cockpit?.Engines ?? 0);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new PackageException($"{path}: {ex.Message}", ex);
+            }
+        }
         return package;
     }
 
@@ -135,6 +151,28 @@ public sealed class AircraftPackage
                 throw new PackageException($"{path}: cockpit.trimRange must be [min, max] with min < max.");
             if (!(c.TrimRate > 0))
                 throw new PackageException($"{path}: cockpit.trimRate must be positive.");
+            if (c.ThrustLevers is { } t)
+                ValidateThrustLevers(t, path);
+            if (c.EngineControls is { } controls)
+            {
+                for (int i = 0; i < controls.Count; i++)
+                {
+                    var e = controls[i];
+                    if (string.IsNullOrWhiteSpace(e.Var) || string.IsNullOrWhiteSpace(e.Label))
+                        throw new PackageException($"{path}: cockpit.engineControls #{i} needs a var and a label.");
+                    int minLabels = e.Kind switch
+                    {
+                        "toggle" => 2,
+                        "selector" => 2,
+                        "momentary" => 1,
+                        _ => throw new PackageException($"{path}: cockpit.engineControls #{i}: kind must be toggle, selector or momentary (is '{e.Kind}')."),
+                    };
+                    if (e.Labels.Count < minLabels || (e.Kind == "toggle" && e.Labels.Count != 2))
+                        throw new PackageException($"{path}: cockpit.engineControls #{i} ({e.Var}): a {e.Kind} needs {(e.Kind == "toggle" ? "exactly 2" : $"at least {minLabels}")} labels.");
+                    if (e.PerEngine && !e.Var.Contains("{n}", StringComparison.Ordinal))
+                        throw new PackageException($"{path}: cockpit.engineControls #{i} ({e.Var}): a per-engine control names its variable with {{n}}.");
+                }
+            }
         }
         if (manifest.Cameras is { } cam)
         {
@@ -168,6 +206,47 @@ public sealed class AircraftPackage
                 throw new PackageException($"{path}: startConditions.approach needs kcas > 0, distanceNm > 0 and a glide path of 0–10°.");
             if (s.Cruise is { } cr && (cr.Mach is <= 0 || cr.Kcas is <= 0 || !(cr.AltitudeFt > 0)))
                 throw new PackageException($"{path}: startConditions.cruise needs a positive altitudeFt, mach and kcas.");
+        }
+    }
+
+    private static void ValidateThrustLevers(ThrustLeverSection t, string path)
+    {
+        if (t.TlaRange is { Length: not 2 } || t.ReverseTlaRange is { Length: not 2 })
+            throw new PackageException($"{path}: cockpit.thrustLevers tlaRange and reverseTlaRange are [at 0, at 1] in degrees.");
+        if (t.DetentCapture is < 0 or > 0.1)
+            throw new PackageException($"{path}: cockpit.thrustLevers.detentCapture must be 0..0.1 of the lever range.");
+        if (t.Autothrottle is not ("driven" or "fixed"))
+            throw new PackageException($"{path}: cockpit.thrustLevers.autothrottle must be 'driven' or 'fixed' (is '{t.Autothrottle}').");
+        if (t.Detents is { } d)
+        {
+            for (int i = 0; i < d.Count; i++)
+            {
+                if (string.IsNullOrWhiteSpace(d[i].Name) || d[i].At is < 0 or > 1)
+                    throw new PackageException($"{path}: cockpit.thrustLevers detent #{i} needs a name and a position 0..1.");
+                if (i > 0 && !(d[i].At > d[i - 1].At + 2 * t.DetentCapture))
+                    throw new PackageException($"{path}: cockpit.thrustLevers detents must increase and be more than two capture zones apart.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every bus variable the cockpit section names for the engine controls, expanded per engine (validated against the
+    /// bus when the aircraft is built, like the animation variables).
+    /// </summary>
+    public IEnumerable<string> EngineControlVariables()
+    {
+        if (Manifest.Cockpit?.EngineControls is not { } controls)
+            yield break;
+        int engines = Manifest.Cockpit.Engines ?? 1;
+        foreach (var c in controls)
+        {
+            if (!c.PerEngine)
+            {
+                yield return c.Var;
+                continue;
+            }
+            for (int n = 1; n <= engines; n++)
+                yield return FailureCatalog.Expand(c.Var, n);
         }
     }
 

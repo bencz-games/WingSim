@@ -11,7 +11,7 @@ public static class InputHelp
             ("pitch", [InputAction.PitchDown, InputAction.PitchUp]), ("roll", [InputAction.RollLeft, InputAction.RollRight]),
             ("rudder", [InputAction.YawLeft, InputAction.YawRight]), ("tiller", [InputAction.TillerLeft, InputAction.TillerRight]),
             ("thrust", [InputAction.ThrottleIncrease, InputAction.ThrottleDecrease]), ("idle", [InputAction.ThrottleIdle]),
-            ("TOGA", [InputAction.ThrottleToga]), ("reverse", [InputAction.Reverse]),
+            ("TOGA", [InputAction.ThrottleToga]), ("reverse", [InputAction.Reverse]), ("engine select (+1-4)", [InputAction.EngineSelect]),
         ],
         [
             ("flaps", [InputAction.FlapsRetractStep, InputAction.FlapsExtendStep]), ("flaps up", [InputAction.FlapsUp]),

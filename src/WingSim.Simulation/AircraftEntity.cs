@@ -7,6 +7,8 @@ using WingSim.FlightDynamics.Initialization;
 using WingSim.Packages;
 using WingSim.Physics.Contact;
 using WingSim.Physics.RigidBody;
+using WingSim.Simulation.Failures;
+using WingSim.Simulation.Scenarios;
 
 namespace WingSim.Simulation;
 
@@ -20,13 +22,24 @@ public sealed class AircraftEntity : IDisposable
 {
     private readonly AircraftPlacement _placement;
     private double _time;
+    private bool _placing;
 
     private AircraftEntity(AircraftInstance instance, FlightDynamicsModel flightModel)
     {
         Instance = instance;
         FlightModel = flightModel;
         _placement = new AircraftPlacement(this);
+        Failures = new FailureScheduler(instance.Variables);
     }
+
+    /// <summary>
+    /// The failure scheduler (instructor station, scenarios, tests): armed failures and their triggers, evaluated at the
+    /// start of every step. A placement repairs every failure and clears it.
+    /// </summary>
+    public FailureScheduler Failures { get; }
+
+    /// <summary>The scenario running on this aircraft, or null. It steps first in <see cref="Step"/>.</summary>
+    public ScenarioRunner? Scenario { get; set; }
 
     /// <summary>Package runtime: variable bus and scripts.</summary>
     public AircraftInstance Instance { get; }
@@ -68,9 +81,17 @@ public sealed class AircraftEntity : IDisposable
         return new AircraftEntity(instance, fm);
     }
 
-    /// <summary>One fixed simulation step.</summary>
+    /// <summary>
+    /// One fixed simulation step: the scenario's events and the failure scheduler (not while the aircraft is being
+    /// placed), the package scripts, the flight model's environment and slow dynamics, the RK4 integration, the outputs.
+    /// </summary>
     public void Step(double dt)
     {
+        if (!_placing)
+        {
+            Scenario?.Step(dt);
+            Failures.Step(dt);
+        }
         Instance.Simulate(dt);
         var s = State;
         FlightModel.BeginStep(s, _time, dt);
@@ -95,8 +116,30 @@ public sealed class AircraftEntity : IDisposable
     /// struts settle so the first rendered frame is already in static equilibrium. Engines are running at
     /// ground idle unless <paramref name="coldAndDark"/> is set.
     /// </summary>
-    public void PlaceOnGround(GeodeticPosition position, double headingRad, double settleSeconds = 6.0, bool coldAndDark = false) =>
-        _placement.OnGround(position, headingRad, settleSeconds, coldAndDark);
+    public void PlaceOnGround(GeodeticPosition position, double headingRad, double settleSeconds = 6.0, bool coldAndDark = false)
+    {
+        BeginPlacement();
+        try
+        {
+            _placement.OnGround(position, headingRad, settleSeconds, coldAndDark);
+        }
+        finally
+        {
+            _placing = false;
+        }
+    }
+
+    /// <summary>
+    /// A placement starts a new flight: every failure repaired and nothing armed (<see cref="FailureScheduler.Reset"/>),
+    /// the package scripts' internal states reset (<c>OnReset</c>); the scenario and the scheduler hold still while the
+    /// placement settles the aircraft.
+    /// </summary>
+    private void BeginPlacement()
+    {
+        _placing = true;
+        Failures.Reset();
+        Instance.Reset();
+    }
 
     /// <summary>
     /// Starts in level flight at <paramref name="trueAirspeed"/>, wings level, gear up, trimmed with the
@@ -104,8 +147,18 @@ public sealed class AircraftEntity : IDisposable
     /// and <paramref name="n1"/> are the initial guesses, and the placement used as is when no trim exists for
     /// the condition (e.g. below the stall speed).
     /// </summary>
-    public void PlaceInAir(GeodeticPosition position, double headingRad, double trueAirspeed, double pitchRad, double n1) =>
-        _placement.InAirLegacy(position, headingRad, trueAirspeed, pitchRad, n1);
+    public void PlaceInAir(GeodeticPosition position, double headingRad, double trueAirspeed, double pitchRad, double n1)
+    {
+        BeginPlacement();
+        try
+        {
+            _placement.InAirLegacy(position, headingRad, trueAirspeed, pitchRad, n1);
+        }
+        finally
+        {
+            _placing = false;
+        }
+    }
 
     /// <summary>
     /// Starts in steady, wings-level flight trimmed on the full flight model: the cockpit controls (stabilizer
@@ -125,8 +178,18 @@ public sealed class AircraftEntity : IDisposable
     /// <returns>The trim result (converged or the reason it did not).</returns>
     public TrimResult PlaceInAir(GeodeticPosition position, double headingRad, TrimSpeed speed, double flightPathAngleRad = 0,
         bool gearDown = false, double? grossMassKg = null, double alphaGuessRad = 0.04, double throttleGuess = 0.6,
-        TrimOptions? options = null) =>
-        _placement.InAir(position, headingRad, speed, flightPathAngleRad, gearDown, grossMassKg, alphaGuessRad, throttleGuess, options);
+        TrimOptions? options = null)
+    {
+        BeginPlacement();
+        try
+        {
+            return _placement.InAir(position, headingRad, speed, flightPathAngleRad, gearDown, grossMassKg, alphaGuessRad, throttleGuess, options);
+        }
+        finally
+        {
+            _placing = false;
+        }
+    }
 
     /// <summary>
     /// Cold and dark: every engine stopped with its fuel control at CUTOFF and its start switch OFF (the

@@ -214,4 +214,151 @@ public sealed class ControlBlockTests
         for (int i = 0; i < 100; i++)
             Assert.Equal(replay1.Update(0, Dt), replay2.Update(0, Dt));
     }
+
+    /// <summary>
+    /// Research 14 A1 §3.2: each <see cref="SensorFailure"/> mode against its analytic response, read from a bus variable
+    /// through <see cref="Sensor.BindFailure"/>, with a validity that tells a detected failure (railed: failure warning;
+    /// invalid: no computed data) from a reading that is valid but wrong (frozen, bias, drift, noise, erratic).
+    /// </summary>
+    [Fact]
+    public void SensorFailureModes()
+    {
+        var bus = new WingSim.Sdk.Variables.VariableBus();
+        var failure = new WingSim.Sdk.Scripting.VarRef(bus, bus.Register("failures.airdata.pitot.mode", "enum"));
+        bus.Freeze();
+        var s = new Sensor(seed: 7) { Minimum = 0, Maximum = 400, FailureBias = 12, FailureDriftRate = 2, FailureNoiseSigma = 3, ErraticJump = 40, ErraticRate = 2 };
+        s.BindFailure(failure);
+        double t = 0;
+        double True(double time) => 150 + 5 * time; // a steady acceleration, kt
+        void Run(double seconds)
+        {
+            for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
+            {
+                t += Dt;
+                s.Update(True(t), Dt);
+            }
+        }
+        Run(1);
+        Assert.Equal(True(t), s.Output, 1e-9);
+        Assert.Equal(SensorValidity.Normal, s.Validity);
+
+        failure.Value = (double)SensorFailure.Frozen;
+        double last = s.Output;
+        Run(2);
+        Assert.Equal(last, s.Output);                                   // held at the last good reading
+        Assert.Equal(SensorValidity.Normal, s.Validity);                // valid, but wrong
+
+        failure.Value = (double)SensorFailure.Bias;
+        Run(1);
+        Assert.Equal(True(t) + 12, s.Output, 1e-9);
+
+        failure.Value = (double)SensorFailure.Drift;
+        Run(3);
+        Assert.Equal(True(t) + 2 * 3, s.Output, 1e-6);                 // the ramp starts at the onset
+
+        failure.Value = (double)SensorFailure.Noise;
+        double sum = 0, sumSq = 0;
+        const int n = 100_000;
+        for (int i = 0; i < n; i++)
+        {
+            double e = s.Update(200, Dt) - 200;
+            sum += e;
+            sumSq += e * e;
+        }
+        Assert.Equal(3, Math.Sqrt(sumSq / n - sum * sum / n / n), 0.06);
+
+        failure.Value = (double)SensorFailure.Railed;
+        s.Update(200, Dt);
+        Assert.Equal(400, s.Output);
+        Assert.Equal(SensorValidity.FailureWarning, s.Validity);         // the range monitor trips
+
+        failure.Value = (double)SensorFailure.Erratic;
+        int jumps = 0;
+        double previousOffset = double.NaN;
+        var offsets = new HashSet<double>();
+        s.FailureNoiseSigma = 0;
+        for (int i = 0; i < 240 * 60; i++)
+        {
+            double offset = s.Update(200, Dt) - 200;
+            Assert.InRange(offset, -40, 40);
+            if (!double.IsNaN(previousOffset) && offset != previousOffset)
+                jumps++;
+            previousOffset = offset;
+            offsets.Add(offset);
+        }
+        Assert.InRange(jumps, 90, 150);                                  // Poisson, 2 per second for 60 s: 120 ± 3σ
+
+        failure.Value = (double)SensorFailure.Invalid;
+        s.Update(250, Dt);
+        Assert.Equal(SensorValidity.NoComputedData, s.Validity);
+
+        failure.Value = 0;                                              // repaired: the healthy chain kept running
+        s.Update(260, Dt);
+        Assert.Equal(260, s.Output, 1e-9);
+        Assert.Equal(SensorValidity.Normal, s.Validity);
+    }
+
+    /// <summary>The actuator failure modes added for A1 (floating, slow rate, oscillating) and the bus-bound failure.</summary>
+    [Fact]
+    public void ActuatorFloatingSlowAndOscillatingFailures()
+    {
+        var bus = new WingSim.Sdk.Variables.VariableBus();
+        var mode = new WingSim.Sdk.Scripting.VarRef(bus, bus.Register("failures.fctl.elevator.L.mode", "enum"));
+        bus.Freeze();
+        var a = new Actuator(rate: 40, minimum: -20, maximum: 20) { FloatPosition = -8, FloatTimeConstant = 0.5 };
+        a.BindFailure(mode);
+        a.Reset(10);
+
+        mode.Value = (double)ActuatorFailure.Floating;                 // no pressure: trails to −8° with τ = 0.5 s
+        for (int i = 0; i < 120; i++)
+            a.Update(10, Dt);
+        Assert.Equal(-8 + 18 * Math.Exp(-1), a.Output, 1e-9);
+
+        mode.Value = (double)ActuatorFailure.SlowRate;                 // a quarter of the rate: 10 °/s
+        double start = a.Output;
+        for (int i = 0; i < 24; i++)
+            a.Update(20, Dt);
+        Assert.Equal(start + 1.0, a.Output, 1e-9);
+
+        mode.Value = (double)ActuatorFailure.Oscillating;
+        a.OscillationAmplitude = 3;
+        a.OscillationFrequency = 2;
+        a.Reset(0);
+        double max = double.MinValue, min = double.MaxValue;
+        for (int i = 0; i < 240; i++)
+        {
+            double y = a.Update(0, Dt);
+            max = Math.Max(max, y);
+            min = Math.Min(min, y);
+        }
+        Assert.Equal(3, max, 0.01);
+        Assert.Equal(-3, min, 0.01);
+
+        mode.Value = 0;                                                  // repaired: back on the command
+        for (int i = 0; i < 240; i++)
+            a.Update(5, Dt);
+        Assert.Equal(5, a.Output, 1e-9);
+        Assert.Equal(ActuatorFailure.None, a.Failure);
+    }
+
+    /// <summary>A switchable source: off, degraded by the severity variable (fraction lost), switched off by its switch.</summary>
+    [Fact]
+    public void SwitchableSourceFailsOffOrDegraded()
+    {
+        var bus = new WingSim.Sdk.Variables.VariableBus();
+        var loss = new WingSim.Sdk.Scripting.VarRef(bus, bus.Register("failures.elec.gen.1.loss", "ratio"));
+        bus.Freeze();
+        var generator = new Switchable();
+        generator.BindFailure(loss);
+        Assert.Equal(115, generator.Update(115));
+        loss.Value = 0.25;
+        Assert.Equal(115 * 0.75, generator.Update(115), 1e-12);
+        Assert.Equal(SwitchableFailure.Degraded, generator.Failure);
+        loss.Value = 1;
+        Assert.Equal(0, generator.Update(115));
+        Assert.False(generator.Available);
+        loss.Value = 0;
+        generator.On = false;
+        Assert.Equal(0, generator.Update(115));
+    }
 }

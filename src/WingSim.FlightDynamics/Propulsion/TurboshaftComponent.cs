@@ -67,6 +67,7 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
     private bool _inputsResolved;
 
     private TurboshaftState _state = TurboshaftState.Running;
+    private EngineFailures _failures;
     private double _tit;                   // true TIT, K (lit) — follows the command at the slew limits
     private double _titIndicated = double.NaN;
     private double _governorIntegral;
@@ -140,6 +141,7 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
 
         string p = $"engines.{n}.";
         _feed = bus.Register(p + "fuel_feed", "bool", 1);
+        _failures.Bind(bus, n, Name);
         _outState = bus.Register(p + "state", "enum", (double)_state, Name,
             "0 off, 1 cranking, 2 starting, 3 running, 4 shutdown, 5 flame-out, 6 windmilling, 7 relight");
         _outRunning = bus.Register(p + "running", "bool", 1, Name, "Combustion at or above the running speed");
@@ -211,6 +213,7 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
     {
         _decoupled = false;
         _autofeathered = false;
+        _failures.Repair();
     }
 
     // ------------------------------------------------------------------ simulation
@@ -239,6 +242,12 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
         bool fuelLever = condition >= 2;                      // RUN or AIR START
         bool fed = env.FuelAvailable && _bus[_feed] >= 0.5;
         _starved = fuelLever && !fed;
+        // Failures (research 14 A1 §3.3): a seized core releases the reduction-gear safety coupling (the propeller is
+        // free and the protection feathers it); a flame-out failure starves the combustion.
+        bool seized = _failures.Seized;
+        if (seized)
+            _decoupled = true;
+        bool combustible = fed && !seized && !_failures.Flameout;
 
         // Power lever → coordinator angle (flight idle gate in the air).
         double thr = Math.Clamp(_bus[_throttle], 0, 1);
@@ -257,7 +266,7 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
             rpmPct = setPct;
 
         var previous = _state;
-        UpdateStartAndState(condition, fuelLever, fed, onGround, env.AltitudeMsl, rpmPct, dt);
+        UpdateStartAndState(condition, fuelLever, combustible, onGround, env.AltitudeMsl, rpmPct, dt);
         if (previous != _state && _state is TurboshaftState.Starting or TurboshaftState.Relight)
             _startTit = air.Temperature + 400;   // light-off
 
@@ -309,6 +318,9 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
 
         // Engine shaft torque (plus the starter) through the reduction gear to the propeller shaft.
         double omegaEngine = Math.Max(rpmPct / 100 * _ratedOmega, 0.02 * _ratedOmega);
+        // Partial power loss: the fraction of the shaft power the damaged engine no longer delivers.
+        if (enginePower > 0)
+            enginePower *= 1 - _failures.ThrustLoss;
         double net = enginePower - GearboxLoss(enginePower, rpmPct / 100);
         double starterTorque = _starter ? _def.StarterTorque * Math.Max(0, 1 - rpmPct / _def.StarterFreeRpm) : 0;
         double engineTorque = net / omegaEngine + starterTorque;
@@ -328,7 +340,8 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
         _bus[_shaft.BetaCommand] = _betaSchedule.Evaluate(Math.Min(_pla, _def.FlightIdleCoordinator));
 
         // Thermocouple lag; time at the higher ratings.
-        _titIndicated = hold ? _tit - CelsiusOffset : MathUtil.FirstOrderLag(_titIndicated, _tit - CelsiusOffset, _def.IndicatedTitTau, dt);
+        double fireRise = _failures.Fire && IsLit ? _def.FireTitRise : 0;
+        _titIndicated = hold ? _tit - CelsiusOffset + fireRise : MathUtil.FirstOrderLag(_titIndicated, _tit - CelsiusOffset + fireRise, _def.IndicatedTitTau, dt);
         if (!IsLit && _titIndicated < oat)
             _titIndicated = oat;
         _bus[_outFf] = _fuelFlow * 3600;

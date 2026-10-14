@@ -10,7 +10,7 @@ input binding talks through, and the base class of package scripts. Keep it smal
 |---|---|---|
 | `VariableBus` | `Variables/VariableBus.cs` | Named `double` variables with unit, owner and description. Register during load, `Freeze`, then read/write by handle (array index, no dictionary, no allocation). The equivalent of the JSBSim property tree / MSFS SimVars / X-Plane datarefs. |
 | `VarHandle`, `VariableInfo` | `Variables/VariableBus.cs` | Resolved index; metadata. |
-| `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
+| `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnReset` (placed for a new flight: internal states back to a fresh aircraft's), `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
 | `IAircraftContext` | `Scripting/AircraftScript.cs` | What a script gets: `PackageId`, `Variables`, `DefineVar`, `GetVar`, `Log`. |
 | `VarRef` | `Scripting/AircraftScript.cs` | Resolved variable for scripts: `.Value`, `.AsBool`. |
 | `ExteriorLightSwitches`, `LightingPhase` | `Variables/ExteriorLightSwitches.cs` | Standard exterior-light switch names (`lights.*`) shared by input, start-up presets and packages, with per-phase defaults. |
@@ -20,15 +20,19 @@ data-defined systems; all allocation-free and tested against analytic responses 
 
 | Type | Role |
 |---|---|
-| `Actuator`, `ActuatorFailure` | Servo: exact first-order lag, separate extend/retract rate limits, deadband, hysteresis (backlash), bias, travel limits, saturation flag; failures zero / hardover / stuck. A pure rate limiter equals `MathUtil.MoveTowards` bit for bit. |
+| `Actuator`, `ActuatorFailure` | Servo: exact first-order lag, separate extend/retract rate limits, deadband, hysteresis (backlash), bias, travel limits, saturation flag; failures zero / hardover / stuck / floating (trails to `FloatPosition`) / slow rate / oscillating, read from a `failures.*` variable with `BindFailure`. A pure rate limiter equals `MathUtil.MoveTowards` bit for bit. |
 | `Kinematic` | Device moving between detents in published per-segment transit times (flaps, slats, gear). |
 | `LagFilter`, `WashoutFilter`, `FirstOrderFilter` (lead-lag, Tustin), `SecondOrderFilter`, `Integrator` | Filters; the lags are discretised exactly, the integrator is limited with a hold input. |
 | `Pid` | PID with derivative on the measurement, trapezoidal integrator, limits and anti-windup. |
-| `Sensor` | Measurement chain: lag, delay, gain, bias, drift, deterministic Gaussian noise, quantisation, range. |
+| `Sensor`, `SensorFailure`, `SensorValidity` | Measurement chain: lag, delay, gain, bias, drift, deterministic Gaussian noise, quantisation, range; failures frozen / bias / drift / noise / railed / erratic / invalid (`BindFailure`) and an ARINC 429-like validity (normal, no computed data, failure warning) to tell "detected failed" from "valid but wrong". |
+| `Switchable`, `SwitchableFailure` | Electrical or hydraulic source/consumer: switch, off / degraded failure (a severity variable: fraction lost), output = supply × availability. |
 | `SurfaceDrive.DriveTowards` | Stateless rate limit of a bus variable (follows writes by others, e.g. the trim solver). |
 
+Failures are bus variables `failures.<system>.<item>.<mode>` registered by whoever implements them (research 14 A1
+§3); the blocks above read theirs with `BindFailure`.
+
 Standard variable names (`controls.*`, `airdata.*`, `attitude.*`, `motion.*`, `engines.N.*`, `gear.*`, `surfaces.*`,
-`weather.*`, `damage.*`) are registered by their producers (see `docs/CODEMAP.md` "Variable bus"); there is no central
+`weather.*`, `damage.*`, `failures.*`) are registered by their producers (see `docs/CODEMAP.md` "Variable bus"); there is no central
 catalogue yet (proposed in `docs/research/09-architecture-review.md` step C3).
 
 ## Dependencies

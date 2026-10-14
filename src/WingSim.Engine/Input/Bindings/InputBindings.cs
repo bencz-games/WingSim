@@ -37,9 +37,11 @@ public sealed class InputBindings
     public List<InputAction> Conflicts(InputBinding binding, InputAction except)
     {
         var list = new List<InputAction>();
+        bool second = InputActions.IsChordSecond(except);
         foreach (var action in InputActions.Values)
         {
-            if (action != except && Array.IndexOf(_actions[(int)action], binding) >= 0)
+            // The engine-select chord's second keys only act after its first key: they conflict among themselves only.
+            if (action != except && InputActions.IsChordSecond(action) == second && Array.IndexOf(_actions[(int)action], binding) >= 0)
                 list.Add(action);
         }
         return list;
@@ -68,9 +70,19 @@ public sealed class InputBindings
         K(InputAction.TillerRight, Key(Keys.OemCloseBrackets));
         K(InputAction.ThrottleIncrease, Key(Keys.PageUp), Key(Keys.OemPlus), Key(Keys.Add));
         K(InputAction.ThrottleDecrease, Key(Keys.PageDown), Key(Keys.OemMinus), Key(Keys.Subtract));
-        K(InputAction.ThrottleIdle, Key(Keys.F1), Key(Keys.Back), Key(Keys.PageDown, shift));
-        K(InputAction.ThrottleToga, Key(Keys.F4), Key(Keys.PageUp, shift));
+        K(InputAction.ThrottleIdle, Key(Keys.F1), Key(Keys.Back));
+        K(InputAction.ThrottleToga, Key(Keys.F4));
+        // Shift+PageUp/PageDown step through the package's thrust lever detents; without detents they are TO/GA and idle.
+        K(InputAction.ThrottleDetentUp, Key(Keys.PageUp, shift));
+        K(InputAction.ThrottleDetentDown, Key(Keys.PageDown, shift));
         K(InputAction.Reverse, Key(Keys.F2));
+        // Engine selection like MSFS/X-Plane: E, then 1..4 within a second (more digits add engines), E again for all.
+        K(InputAction.EngineSelect, Key(Keys.E));
+        K(InputAction.EngineSelect1, Key(Keys.D1));
+        K(InputAction.EngineSelect2, Key(Keys.D2));
+        K(InputAction.EngineSelect3, Key(Keys.D3));
+        K(InputAction.EngineSelect4, Key(Keys.D4));
+        K(InputAction.EngineSelectAll, Key(Keys.E));
         K(InputAction.FlapsUp, Key(Keys.F5));
         K(InputAction.FlapsRetractStep, Key(Keys.F6), Key(Keys.D1));
         K(InputAction.FlapsExtendStep, Key(Keys.F7), Key(Keys.D2));
@@ -120,6 +132,7 @@ public sealed class InputBindings
         axes[(int)FlightAxis.Pitch] = new AxisBinding { Axis = 1, Invert = true, Deadzone = 0.04, Expo = 0.5 };
         axes[(int)FlightAxis.Throttle] = new AxisBinding { Axis = 2, Invert = true };
         axes[(int)FlightAxis.Yaw] = new AxisBinding { Axis = 3, Deadzone = 0.04 };
+        // Per-lever quadrant axes (Throttle1..4, Reverser1..4) are unbound until the user maps a quadrant.
         return new InputBindings(a, axes);
     }
 

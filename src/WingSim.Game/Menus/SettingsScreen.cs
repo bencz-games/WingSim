@@ -36,11 +36,11 @@ internal sealed class SettingsScreen
     private static readonly string[] TemperatureNames = ["°C", "°F"];
     private static readonly string[] WeightNames = ["kg", "lb"];
     private static readonly string[] DistanceNames = ["NM", "km"];
-    private static readonly string[] AxisNames = ["Roll (ailerons)", "Pitch (elevator)", "Yaw (rudder)", "Throttle", "Nose-wheel tiller", "Left toe brake", "Right toe brake"];
     private static readonly string[] AxisIndexNames = ["None", "Axis 1", "Axis 2", "Axis 3", "Axis 4", "Axis 5", "Axis 6", "Axis 7", "Axis 8",
         "Axis 9", "Axis 10", "Axis 11", "Axis 12", "Axis 13", "Axis 14", "Axis 15", "Axis 16"];
     private static readonly int ScrollId = UiContext.Id("settings.scroll");
     private static readonly FlightAxis[] AllAxes = Enum.GetValues<FlightAxis>();
+    private static readonly string[] AxisNames = AllAxes.Select(FlightAxes.Label).ToArray();
 
     private readonly ISimulatorShell _shell;
     private readonly UiContext _ui;

@@ -67,6 +67,28 @@ public sealed class CockpitLayout
     /// <summary>Rudder trim speed while held, units/s.</summary>
     public double RudderTrimRate { get; private init; } = 1.0;
 
+    /// <summary>The thrust lever quadrant: detents, capture, reverse interlock, autothrottle style.</summary>
+    public ThrustLeverLayout ThrustLevers { get; private init; } = ThrustLeverLayout.Free;
+
+    /// <summary>Engine start and fuel controls of the package (start levers, masters, start switches, condition levers).</summary>
+    public IReadOnlyList<EngineControl> EngineControls { get; private init; } = [];
+
+    /// <summary>The first two-position control (start lever / ENG MASTER), or null: what <c>EngineControlToggleN</c> moves.</summary>
+    public EngineControl? PrimaryToggle => FirstOf(EngineControlKind.Toggle);
+
+    /// <summary>The first multi-position control (start switch / condition lever), or null: what <c>EngineControlNext/PrevN</c> move.</summary>
+    public EngineControl? PrimarySelector => FirstOf(EngineControlKind.Selector);
+
+    private EngineControl? FirstOf(EngineControlKind kind)
+    {
+        foreach (var c in EngineControls)
+        {
+            if (c.Kind == kind)
+                return c;
+        }
+        return null;
+    }
+
     public IReadOnlyList<HudItem> Hud { get; }
 
     /// <summary>Resolves the layout for a package whose variables are on <paramref name="bus"/>.</summary>
@@ -86,7 +108,33 @@ public sealed class CockpitLayout
         {
             RudderTrimRange = rudderTrim ? c!.RudderTrimRange : 0,
             RudderTrimRate = c?.RudderTrimRate ?? 1.0,
+            ThrustLevers = ThrustLeverLayout.From(c?.ThrustLevers),
+            EngineControls = ResolveEngineControls(c?.EngineControls, engines, bus),
         };
+    }
+
+    /// <summary>The package's engine controls whose variables exist on the bus (all of them after the load-time check).</summary>
+    private static EngineControl[] ResolveEngineControls(List<EngineControlDefinition>? definitions, int engines, VariableBus bus)
+    {
+        if (definitions is null)
+            return [];
+        var list = new List<EngineControl>();
+        foreach (var d in definitions)
+        {
+            int count = d.PerEngine ? Math.Max(1, engines) : 1;
+            var handles = new VarHandle[count];
+            var labels = new string[count];
+            bool complete = true;
+            for (int i = 0; i < count; i++)
+            {
+                string name = d.PerEngine ? EngineVariable(d.Var, i + 1) : d.Var;
+                complete &= bus.TryResolve(name, out handles[i]);
+                labels[i] = d.PerEngine ? EngineVariable(d.Label, i + 1) : d.Label;
+            }
+            if (complete)
+                list.Add(new EngineControl(d, handles, labels));
+        }
+        return [.. list];
     }
 
     /// <summary>Consecutive thrust levers on the bus: <c>controls.throttle.1</c>, <c>.2</c>…</summary>

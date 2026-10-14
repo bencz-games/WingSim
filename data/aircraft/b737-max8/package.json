@@ -13,6 +13,7 @@
   "flightModel": "flight_model.json",
   "lights": "lights.json",
   "performance": "performance.json",
+  "failures": "failures.json",
   // Generic cockpit input and HUD: two thrust levers, the nine 737 flap detents, stabilizer trim 0–17 units
   // moved by the main electric trim at 0.3 units/s (FCOM: 0.2 flaps up – 0.4 flaps down).
   "cockpit": {
@@ -25,7 +26,19 @@
     "trimRate": 0.3,
     // Rudder trim knob: ±16 units on the indicator, ≈ 1° of rudder per unit [est]; ≈ 2 units/s while held [est].
     "rudderTrimRange": 16,
-    "rudderTrimRate": 2.0
+    "rudderTrimRate": 2.0,
+    // Free thrust levers (no detents); the reverse levers lift only with the thrust levers at idle; the autothrottle
+    // moves the levers and the pilot overrides by moving them (Boeing).
+    "thrustLevers": { "reverseRequiresIdle": true, "autothrottle": "driven" },
+    // Start levers, engine start switches and the engine fire switches (pull, then rotate to discharge a bottle):
+    // the Engines page of the pause menu and the EngineControl* bindings use these.
+    "engineControls": [
+      { "var": "controls.engine.{n}.fuel_control", "kind": "toggle", "labels": ["CUTOFF", "IDLE"], "label": "Start lever {n}" },
+      { "var": "controls.engine.{n}.start_switch", "kind": "selector", "labels": ["GND", "OFF", "CONT", "FLT"], "label": "ENG {n} START" },
+      { "var": "controls.engine.{n}.fire_handle", "kind": "toggle", "labels": ["IN", "PULLED"], "label": "ENG {n} FIRE switch" },
+      { "var": "controls.engine.{n}.fire_discharge", "kind": "selector", "labels": ["CENTRE", "DISCH L", "DISCH R"], "label": "ENG {n} FIRE switch rotate" },
+      { "var": "controls.fire.bell_cutout", "kind": "momentary", "labels": ["BELL CUTOUT"], "label": "FIRE WARN / bell cutout", "perEngine": false }
+    ]
   },
   // Published overall dimensions (m; height on the ground at rest). tests/WingSim.Tests/AircraftScaleTests.cs
   // measures the rendered model against them (±1 %).
@@ -73,6 +86,7 @@
     "scripts/AutoBrake.cs",
     "scripts/ExteriorLights.cs",
     "scripts/StallWarning.cs",
-    "scripts/TakeoffConfigWarning.cs"
+    "scripts/TakeoffConfigWarning.cs",
+    "scripts/EngineFire.cs"
   ]
 }

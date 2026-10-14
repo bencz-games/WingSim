@@ -254,4 +254,147 @@ public sealed class B737EngineTests(ITestOutputHelper output) : IDisposable
         Assert.True(relight > 0, "auto-relight with the crossfeed open");
         Assert.Equal(1.0, _sim["engines.1.fuel_feed"]);
     }
+
+    // ---- Failures (research 14 A1 §3.3; failures.engine.N.*) -------------------------------------------------------------
+
+    /// <summary>
+    /// A seizure stops the rotors (N1 below 1 % within 3 s), the locked fan drags more than a windmilling one at the same
+    /// dynamic pressure, and the spool's angular momentum goes into the airframe: the reaction torque −dh/dt integrated
+    /// over the stop equals the momentum h₀ the spool had (doc 10 §2.4, within 5 %).
+    /// </summary>
+    [Fact]
+    public void SeizedEngineStopsAndDragsMoreThanWindmilling()
+    {
+        _sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = 3000 }, Math.PI / 2, TrimSpeed.Kcas(250));
+        _sim["controls.engine.2.fuel_control"] = 0;                       // the reference: a windmilling engine
+        _sim.Run(60, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        Assert.Equal((double)TurbofanState.Windmilling, State(2));
+
+        var engine = _sim.Aircraft.FlightModel.Components.OfType<TurbofanComponent>().First(e => e.Definition.Index == 1);
+        var h0 = engine.AngularMomentumBody;
+        _sim["failures.engine.1.seize"] = 1;
+        var impulse = WingSim.Core.Mathematics.Vec3d.Zero;
+        double stopTime = double.NaN;
+        for (int i = 0; i < 4 * 240; i++)
+        {
+            _sim.HoldAltitudeAndSpeed(3000, 250);
+            _sim.Aircraft.Step(SimHarness.Dt);
+            impulse += engine.SpoolReactionTorque * SimHarness.Dt;
+            if (double.IsNaN(stopTime) && _sim["engines.1.n1_pct"] < 1)
+                stopTime = i * SimHarness.Dt;
+        }
+        double windmill = _sim["engines.2.thrust_n"], seized = _sim["engines.1.thrust_n"];
+        output.WriteLine($"seizure: N1 < 1 % after {stopTime:0.00} s; drag {-seized / 1000:0.00} kN seized vs {-windmill / 1000:0.00} kN windmilling; " +
+                         $"h0 {h0.Length:0} N·m·s, ∫−dh/dt dt {impulse.Length:0} N·m·s");
+        Assert.Equal((double)TurbofanState.Seized, State(1));
+        Assert.InRange(stopTime, 0, 3);
+        Assert.Equal(0.0, _sim["engines.1.n2_pct"]);
+        Assert.True(seized < windmill && windmill < 0, "a locked fan is more drag than a windmilling one");
+        Assert.Equal(1.0, impulse.Length / h0.Length, 0.05);
+        Assert.True(WingSim.Core.Mathematics.Vec3d.Dot(impulse, h0) > 0, "the airframe takes the spool's momentum in its direction");
+    }
+
+    /// <summary>
+    /// A flame-out failure: combustion stops with the start lever at IDLE (state FLAME-OUT, the EEC fires the igniters),
+    /// the engine runs down and windmills; once repaired the auto-relight brings it back inside the start envelope.
+    /// </summary>
+    [Fact]
+    public void FlameoutFailureWindmillsAndRelightsOnceRepaired()
+    {
+        _sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = 3000 }, Math.PI / 2, TrimSpeed.Kcas(250));
+        _sim["failures.engine.1.flameout"] = 1;
+        _sim.Run(20, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        Assert.Equal((double)TurbofanState.FlameOut, State(1));
+        Assert.Equal(1.0, _sim["engines.1.ignition"]);                  // auto-relight tries, but nothing burns
+        Assert.True(_sim["engines.1.n2_pct"] < 45, $"N2 {_sim["engines.1.n2_pct"]:0.0} % runs down");
+        Assert.Equal((double)TurbofanState.Running, State(2));
+
+        _sim["failures.engine.1.flameout"] = 0;
+        double relight = -1;
+        for (double t = 0; t < 90 && relight < 0; t += 0.1)
+        {
+            _sim.Run(0.1, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+            if (State(1) == (double)TurbofanState.Running)
+                relight = t;
+        }
+        output.WriteLine($"flame-out repaired: running again after {relight:0.0} s");
+        Assert.InRange(relight, 1, 70);
+    }
+
+    /// <summary>
+    /// Partial power loss: with 50 % of the range above idle lost, full thrust lever gives the N1 half-way between idle and
+    /// the EEC maximum, with a hotter EGT than a healthy engine would show at that N1.
+    /// </summary>
+    [Fact]
+    public void PartialPowerLossCapsN1AndRaisesEgt()
+    {
+        _sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        _sim["controls.parking_brake"] = 1;
+        _sim["failures.engine.1.thrust_loss"] = 0.5;
+        _sim["controls.throttle.1"] = _sim["controls.throttle.2"] = 1;
+        _sim.Run(25);
+        double n1Max = _sim["engines.1.n1_max_pct"], idle = 21;
+        double n1 = _sim["engines.1.n1_pct"], healthy = _sim["engines.2.n1_pct"];
+        output.WriteLine($"thrust loss 50 %: N1 {n1:0.0} % (healthy {healthy:0.0} %), EGT {_sim["engines.1.egt_c"]:0} °C vs {_sim["engines.2.egt_c"]:0} °C, " +
+                         $"thrust {_sim["engines.1.thrust_n"] / 1000:0.0} / {_sim["engines.2.thrust_n"] / 1000:0.0} kN");
+        Assert.InRange(n1, idle + 0.45 * (n1Max - idle), idle + 0.55 * (n1Max - idle));
+        Assert.InRange(healthy, 99.5, 100.5);
+        // The healthy engine's EGT taken down the working line (5.2 °C per % N1) to engine 1's N1, plus the degradation.
+        double healthyAtN1 = _sim["engines.2.egt_c"] - 5.2 * (healthy - n1);
+        Assert.InRange(_sim["engines.1.egt_c"] - healthyAtN1, 60, 90);   // 150 °C × 0.5 [est]
+        Assert.True(_sim["engines.1.thrust_n"] < 0.6 * _sim["engines.2.thrust_n"]);
+    }
+
+    /// <summary>
+    /// Engine fire and the fire protection script (737 FCOM 8.20): warning after the detection delay, bell, the engine
+    /// keeps running until the fire switch is pulled (fuel shutoff), a bottle discharged into the nacelle puts the fire
+    /// out (a seeded draw per bottle; the second one if the warning persists), the warning goes out and the bottles show
+    /// discharged.
+    /// </summary>
+    [Fact]
+    public void EngineFireWarnsShutsOffWithTheFireSwitchAndTheBottlePutsItOut()
+    {
+        _sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = 3000 }, Math.PI / 2, TrimSpeed.Kcas(250));
+        double egtBefore = _sim["engines.2.egt_c"];
+        _sim["failures.engine.2.fire"] = 1;
+        _sim.Run(0.5, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        Assert.Equal(0.0, _sim["warnings.engine.2.fire"]);              // the loop needs a second to respond
+        _sim.Run(1, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        Assert.Equal(1.0, _sim["warnings.engine.2.fire"]);
+        Assert.Equal(1.0, _sim["warnings.fire_bell"]);
+        Assert.Equal(0.0, _sim["warnings.engine.1.fire"]);
+        _sim["controls.fire.bell_cutout"] = 1;
+        _sim.Run(10, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        Assert.Equal(0.0, _sim["warnings.fire_bell"]);                  // silenced, the light stays
+        Assert.Equal(1.0, _sim["warnings.engine.2.fire"]);
+        Assert.Equal((double)TurbofanState.Running, State(2));          // a fire does not stop the engine by itself
+        Assert.True(_sim["engines.2.egt_c"] > egtBefore + 50);
+
+        // Fire switch pulled: the fuel shutoff valve closes and the engine runs down; then rotate to discharge bottle L.
+        _sim["controls.engine.2.fire_handle"] = 1;
+        _sim.Run(2, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        Assert.Equal((double)TurbofanState.Shutdown, State(2));
+        _sim["controls.engine.2.fire_discharge"] = 1;
+        _sim.Run(3, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        Assert.Equal(0.0, _sim["controls.engine.2.fire_discharge"]);    // the switch springs back
+        Assert.Equal(1.0, _sim["fire.bottle.L.discharged"]);
+        Assert.Equal(0.0, _sim["fire.bottle.R.discharged"]);
+        // FCOM: if the warning persists after 30 s, rotate to the other bottle (each succeeds with p = 0.9, fuel off [est]).
+        _sim.Run(30, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+        bool firstBottle = _sim["warnings.engine.2.fire"] == 0;
+        if (!firstBottle)
+        {
+            _sim["controls.engine.2.fire_discharge"] = 2;
+            _sim.Run(3, () => _sim.HoldAltitudeAndSpeed(3000, 250));
+            Assert.Equal(1.0, _sim["fire.bottle.R.discharged"]);
+        }
+        output.WriteLine($"engine 2 fire out with the {(firstBottle ? "first" : "second")} bottle (seeded draw)");
+        Assert.Equal(0.0, _sim["failures.engine.2.fire"]);
+        Assert.Equal(0.0, _sim["warnings.engine.2.fire"]);
+
+        // A reset is a new aircraft: switches in, bottles recharged.
+        _sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = 3000 }, Math.PI / 2, TrimSpeed.Kcas(250));
+        Assert.Equal(0.0, _sim["fire.bottle.L.discharged"]);
+        Assert.Equal(0.0, _sim["controls.engine.2.fire_handle"]);
+    }
 }
