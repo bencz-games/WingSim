@@ -504,9 +504,13 @@ float3 OctavePhases(float mu)
                   CloudPhase(mu, OctaveParams.z * OctaveParams.z) * OctaveParams.x * OctaveParams.x * LightParams.z);
 }
 
+// The deepest octave stands for the light diffused through the whole cloud. Exponential octaves (Wrenninge 2017) die
+// out like e^(−b²τ) inside a thick cloud, while diffusion through a slab falls off like the two-stream transmittance
+// 1 / (1 + ¾(1 − g)τ) (Bohren 1987): the base of a τ ≈ 30 deck transmits ≈ 0.25 of the sunlight, not e^(−4.8).
+// OctaveParams.w = ¾(1 − g) of that octave's (more isotropic) phase.
 float MultipleScattering(float3 phase, float tauL)
 {
-    return phase.x * exp(-tauL) + phase.y * exp(-OctaveParams.y * tauL) + phase.z * exp(-OctaveParams.y * OctaveParams.y * tauL);
+    return phase.x * exp(-tauL) + phase.y * exp(-OctaveParams.y * tauL) + phase.z / (1.0 + OctaveParams.w * tauL);
 }
 
 // Ambient: sky light from above, occluded towards the base (dark, flat Cu bases), plus light bounced off the ground.

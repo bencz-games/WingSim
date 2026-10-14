@@ -53,9 +53,10 @@ public sealed class CloudRendererSettings
     /// (1 km, τ ≈ 30, sun 60° up; tools/parity/cloudstats, research 12): the two-stream reflectance
     /// R = (1 − g)τ / (2 + (1 − g)τ) ≈ 0.70 and transmittance ≈ 0.25–0.30 (g = 0.85), R + T ≈ 1 for a conservative
     /// scatterer. At 2 the deck reflected πL/E = 0.37 and transmitted 0.18 (45 % of the energy lost: grey clouds); at 4,
-    /// 0.68 and 0.28.
+    /// 0.68 and 0.28. Lighting each cloud entry from just under its surface (no step shells) then darkened the base to
+    /// 0.14: the deepest octave now diffuses (<see cref="OctaveDiffusion"/>), and at 3.7 the deck gives ≈ 0.68 / 0.28.
     /// </summary>
-    public float ScatteringScale { get; set; } = 4.0f;
+    public float ScatteringScale { get; set; } = 3.7f;
 
     /// <summary>
     /// Density contrast: the remapped noise density is multiplied by this before saturating (Clouds.fx
@@ -72,6 +73,12 @@ public sealed class CloudRendererSettings
 
     /// <summary>Octave anisotropy factor c: deeper octaves are more isotropic.</summary>
     public float OctaveAnisotropy { get; set; } = 0.45f;
+
+    /// <summary>
+    /// Diffusion coefficient of the deepest octave, k in 1 / (1 + k·τ) (two-stream transmittance, ¾(1 − g)): it carries
+    /// the light diffused through a thick cloud to its base (SM 6.0 library; the DesktopGL shader keeps e^(−b²τ)).
+    /// </summary>
+    public float OctaveDiffusion { get; set; } = 0.14f;
 
     /// <summary>
     /// Reconstruction pixels (half resolution) per march sample along each axis: 1 marches every pixel each
@@ -1009,7 +1016,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
         p["PhaseParams"]?.SetValue(PhaseParameters(_settings.DropletDiameter));
         p["LightParams"]?.SetValue(new Vector4(_settings.AmbientScale, _settings.PowderStrength, _settings.ScatteringScale, 1f));
-        p["OctaveParams"]?.SetValue(new Vector4(_settings.OctaveWeight, _settings.OctaveExtinction, _settings.OctaveAnisotropy, 0));
+        p["OctaveParams"]?.SetValue(new Vector4(_settings.OctaveWeight, _settings.OctaveExtinction, _settings.OctaveAnisotropy, _settings.OctaveDiffusion));
         p["DensityContrast"]?.SetValue(_settings.DensityContrast);
         // The sun table holds lux; the shader applies this frame's pre-exposure.
         p["SunLutTexture"]?.SetValue(_sunLut);

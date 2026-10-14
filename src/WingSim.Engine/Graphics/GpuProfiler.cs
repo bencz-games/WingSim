@@ -61,17 +61,13 @@ public enum GpuSection
     CloudReconstruction,
     /// <summary>Clouds: environment map for the IBL, every few frames (inside Clouds).</summary>
     CloudEnvironment,
-    /// <summary>Clouds: composite, edge march, motion vectors and depth merge (inside Clouds).</summary>
+    /// <summary>Clouds: composite with the edge march and the clouds' motion vectors, and the depth merge (inside Clouds).</summary>
     CloudComposite,
-    /// <summary>TEMP</summary>
-    CloudEdge,
-    /// <summary>TEMP</summary>
-    CloudMotion,
-    /// <summary>TEMP</summary>
+    /// <summary>Clouds: cloud depth merged into the linear depth for the TAA (inside CloudComposite).</summary>
     CloudDepthMerge,
-    /// <summary>TEMP</summary>
+    /// <summary>Clouds: the near segment's denoise blur (inside CloudNear).</summary>
     CloudNearBlur,
-    /// <summary>TEMP</summary>
+    /// <summary>Clouds: the near segment's temporal accumulation (inside CloudNear).</summary>
     CloudNearTemporal,
 }
 
