@@ -381,6 +381,7 @@ Pacote `data/aircraft/a320-214` com o modelo, as animações e a cabine converti
 | Telas: superfícies nomeadas apagadas (*placeholders*) | 🔴 | E3 (render targets, fontes do FG com licença conferida) |
 | Pinturas: só a SWISS HB-JLS (e as texturas de motor SAS/DLH das variantes); troca de pintura e de material, `uvOffset`, animação `material` | 🔴 | E1 fase 2 |
 | Cabine de passageiros, serviços de solo e efeitos do FG não convertidos | 🔴 | E1 fase 2 |
+| **Janelas transparentes vistas de fora** (relato do dono, 2026-10-14): a cabine de comando some além de 25 m (`model.json` `cameraWithin`), o interior da fuselagem é de face única e o vidro tem 88 % de transmissão (`stage_materials.py`, `PS_Glass`) | 🔴 | E1 §11 (fase 2): LODs da cabine, casca escura atrás das janelas de passageiros, vidro com Fresnel; aceite por capturas a 30/60/150/500 m sem janela transparente e ≤ 0,1 ms de GPU a mais |
 
 
 ### 9.7 Corridas entre quadros em voo (2026-10-14, pesquisa 12)
@@ -444,6 +445,7 @@ fraca ou desvio explicado; 🔴 falta.
 | Asa flexível: f1, torção | ✅ | `A320WingFlexTests.FirstBendingFrequencyInRangeAndTorsionAboveIt` | f1 2,05 Hz cheia / 3,08 vazia (2,0–2,8 Hz, S1 §2); torção 2,9 × f1 |
 | Asa flexível: cruzeiro, solo, carga limite e última | ✅ | `CruiseOneGDeflectionAndStripCoupling`, `GroundDroopAndOneGDeflection`, `LimitLoadIsCarriedUltimateBreaks` | ponta 0,53 m em cruzeiro (0,5–0,9), 0,49 m 1 g MTOW, −0,13 m no solo; momento das faixas ±3 % |
 | Motor mais pesado (LEAP-1A) e chicote no toque | 🟡 | `HeavierEngineLowersTheFirstBendingMode`, `FirmTouchdownWhipsTheWingTipsDownThenDecays` | −0,1 % em f1 (a expectativa de 2–5 % da S1 superestimava: o motor está a 5,6 m da raiz, perto do nó); chicote 13–19 cm |
+| Parado com vento de cauda; ground spoilers (relato do dono, 2026-10-14: AOA −175°, "SPDBRK ARM 50°" e a vista da cabine tremendo parado em SBGR 10L) | ✅ | `ParkedInTailwindTests`, `A320GroundSpoilerTests` | buffet = parcela separada × q·S/W (Mabey): zero em repouso (antes saturava com α ≈ 180°); AoA inválido abaixo de 60 kt CAS (ADR Airbus, relatório do BEA sobre o AF447) e alerta de estol só com AoA válido; ground spoilers pela lógica do FCOM DSC-27-10 (pouso só após voo, RTO acima de 72 kt de roda, recolhem ao desarmar ou com manete além de 20° de TLA). Imagem da cabine parada (vento de cauda de 10 kt, 800×450): deslocamento entre quadros máx. 11,9 px / rms 6,2 px → 0,00 px |
 | Sanidade × JSBSim FG | 🟡 | `a320_sanity.py` | cruzeiro FL350 M0,78 64 t: α 2,90°, N1 83,2 %, 41,3 kN (nosso: α 1,9°, N1 88,8 %); FULL 135 KCAS 60 t: θ 4,3° (nosso 3,2°) |
 
 **Lacunas abertas desta frente**, com critério de aceite:
@@ -460,4 +462,20 @@ fraca ou desvio explicado; 🔴 falta.
 | Hidráulica, trem e SFCC do grafo importado não comandam a física (os scripts do pacote o fazem) | 🔴 | A3: reescrever a hidráulica e exportar trem/SFCC/freios do grafo |
 | Leis de voo: direct law temporária (`fctl.cmd.*`) | 🔴 | A3: normal law C*, proteções, alternate/direct, ELAC/SEC/FAC |
 | Autothrust, FMGC (sem A/THR: manetes manuais nos detentes) | 🔴 | A5: A/THR por `ThrottleForN1`/`leverDetents`, FMGC, VLS/F/S nas telas |
-| Sistema de combustível (transferência das células externas, centro primeiro) simplificado | 🟡 | A3: `systems/a320-fuel.json` comandando as bombas |
+| Sistema de combustível (transferência das células externas, centro primeiro) | ✅ | `scripts/FuelSystem.cs` (FCOM DSC-28): células externas → internas a 750 kg, bombas do centro AUTO/MAN, *crossfeed*, combustível usado por motor, entradas do grafo; `A320FuelSystemTests`. Falta: energia elétrica real das bombas (A3 elétrico), retorno de combustível do IDG, APU, reabastecimento pelo painel |
+
+## 13. Combustível por tanque, *load sheet* e partida em altitude impossível (frente FUEL, 2026-10-14)
+
+| Item | Estado | Critério / frente |
+|---|---|---|
+| Menu só controlava o combustível total | ✅ | configuração do voo → Aeronave → Combustível e *load sheet* e Esc → Combustível e carga (instrutor): cada tanque do pacote, *presets* Standard/Balanced/Custom, ZFW/TOW/LW com CG em % MAC contra limites e envelope, desbalanceamento contra o limite do fabricante (`FuelLoadView`, `LoadSheet`); capturas `--ui-screenshot setup-fuel|setup-loadsheet|pause-fuel|pause-loadsheet` |
+| Desbalanceamento lateral físico | ✅ | massas pontuais deslocam o CG lateral e a sustentação rola o avião: 737 com 453 kg pede 0,0192 de manche contra 0,0190 do balanço de momentos analítico, linear até 906 kg (`FuelImbalanceTests`) |
+| `mass.cg_pct_mac` no 737 | ✅ | MAC publicada (155,81 in, TCDS A16WE); LEMAC [est] pelo quarto de corda da MAC geométrica das faixas; o `performance.json` usa a mesma MAC |
+| Envelope de CG do 737-8 e do A320-214 | 🟡 [est] | substituir pela figura do AFM (737-8) e do WBM (A320 WV015) quando disponíveis; `LoadSheetTests` cobre a forma |
+| Limites de desbalanceamento do A320 (FCOM LIM-28) a partir de cópias públicas de treinamento | 🟡 | conferir contra um FCOM de operador |
+| Partida no ar em condição impossível (`--position …,130000,…`) derrubava o jogo com `Math.Sign(NaN)` no compensador do 737 | ✅ | causa: a coluna de atmosfera levava a depressão do ponto de orvalho do nível mais alto para a estratosfera; acima de ≈ 33 km a pressão de vapor passava a pressão do ar (NaN em p, ρ, a); agora razão de mistura constante acima da sondagem. `TrimSolver` e `AircraftPlacement` nunca escrevem não-finitos; partida sem equilíbrio fica "placed untrimmed" na condição mais próxima, com a mensagem (`PlacementRobustnessTests`) |
+| O grafo importado do A320 sobrescreve `engines.N.state` (a ignição do FlightGear escreve `/engines/engine[n]/state`, que o nome traduz para a variável do turbofan do WingSim) | 🔴 | A2/A3: o mapa de importação deve renomear as saídas do grafo que colidem com variáveis do WingSim (ou o `SystemGraph` recusar a colisão); até lá scripts leem `engines.N.running`/`.starter` |
+| Grafo do A320 com divisões por zero (`fdm.inertia.zfwcg_*` = Σm·x/Σm com Σm = 0; `fmgc.internal.kts_to_mach_factor` com IAS 0) → +∞ (o `HUGE_VAL` do JSBSim) | 🟡 | alimentar `inertia/empty-weight-lbs` e os *pointmass* do grafo a partir do `MassModel` (A3) |
+| Bombas e válvulas de combustível sem energia elétrica real | 🔴 | A3 elétrico: ligar as barras AC1/AC2/DC2/DC ESS SHED do grafo às bombas e válvulas do `FuelSystem.cs` |
+| Retorno de combustível do IDG às células, APU, reabastecimento pelo painel, alijamento | 🔴 | A3; KC-135 transferência por *boom* (doc 10 §3.7) |
+| Mensagem de partida sem equilíbrio só no console | 🟡 | aviso na tela (HUD ou menu) quando houver um canal de notificações |

@@ -69,6 +69,12 @@ O que a lista **não menciona** e um simulador profissional tem (§29) inclui:
 - *holdover* de degelo;
 - interferência em GNSS.
 
+**Propósito e régua de fidelidade.** O objetivo do dono (`CLAUDE.md`) é realismo de estudo: física no nível do
+JSBSim, visual no nível do MSFS 2024, toda afirmação medida. O WingSim **não é um dispositivo de treinamento
+certificado** e não busca qualificação. Onde houver dado público, a régua são os critérios de um FFS **nível D**
+(ICAO 9625 / 14 CFR 60 / EASA CS-FSTD(A)), com as tolerâncias transcritas na
+[especificação D](14-specs/D-qtg.md); onde não houver, o teste declara a fonte e a incerteza do dado usado.
+
 **Paralelismo (§30):** quase tudo da lista vive abaixo do `Engine` (Environment, FlightDynamics, Sdk, Packages,
 Simulation, World) e não depende da migração para Vulkan. A restrição real é a máquina:
 - O PC do dono trava sob carga contínua (de novo hoje). A regra é **um agente pesado por vez**.
@@ -994,18 +1000,8 @@ A implementação começa, uma frente por vez, quando a troca para Vulkan termin
 Se o dono quiser começar a implementação antes do fim do Vulkan, o mínimo seguro é uma frente de física com os builds
 no mesmo lock (eles se revezam com os do Vulkan) e nada de captura de GPU. O risco é a máquina travar mais.
 
-As especificações do item 1 estão em [14-specs/](14-specs/README.md). São elas:
-- A0 (núcleo);
-- A1 (entrada e panes);
-- A2 (importador de sistemas JSBSim/FG);
-- A3 (FBW e sistemas do A320);
-- A5 (piloto automático do A320);
-- S1 (estrutura do A320);
-- B1 (campo 4D);
-- E1 (conversão de modelo e cabine);
-- E2 (áudio);
-- E3 (telas);
-- E4 (HUD externo).
+As especificações do item 1 estão em [14-specs/](14-specs/README.md): desde 2026-10-14 **toda frente planejada tem a
+sua** (tabela do §30.5).
 
 ### 30.4 Decisão de 2026-10-14: o A320 vira o avião principal
 
@@ -1033,3 +1029,140 @@ separada do exterior (`Models/FlightDeck`, 1 444 objetos, ≈ 220 mil polígonos
 1 900 animações declarativas. A asa flexível não existe no FG: o rig e a viga entram pela conversão (E1) e pela S1.
 A frente E entra depois da troca para Vulkan; o importador de sistemas, a lógica das telas e o modelo de voo do A320
 não dependem do render.
+
+### 30.5 Onde vive cada plano
+
+Toda frente planejada tem uma especificação em [14-specs/](14-specs/README.md) (o índice de lá traz o estado de cada
+uma: implementada, em andamento ou especificada).
+
+| Frente | O quê | Especificação |
+|---|---|---|
+| A0 | correção do núcleo | [A0-nucleo.md](14-specs/A0-nucleo.md) |
+| A1 | entrada por motor, panes, cenários, IOS de panes | [A1-entrada-e-panes.md](14-specs/A1-entrada-e-panes.md) |
+| A2 | importador de sistemas JSBSim/FG | [A2-importador-sistemas-jsbsim.md](14-specs/A2-importador-sistemas-jsbsim.md) |
+| A3 | FBW e sistemas do A320 | [A3-a320-fbw-e-sistemas.md](14-specs/A3-a320-fbw-e-sistemas.md) |
+| A4 | sensores, instrumentos, navegação, GNSS | [A4-sensores-e-instrumentos.md](14-specs/A4-sensores-e-instrumentos.md) |
+| A5 | piloto automático e FMGC | [A5-piloto-automatico-a320.md](14-specs/A5-piloto-automatico-a320.md) |
+| A6 | avisos (GPWS/TAWS, windshear, TCAS, FWC) | [A6-avisos.md](14-specs/A6-avisos.md) |
+| A7 | gravador, *replay*, estado, *debrief* | [A7-gravador-replay-debrief.md](14-specs/A7-gravador-replay-debrief.md) |
+| A8 | envelope estendido, UPRT, extrapolação | [A8-envelope-estendido-uprt.md](14-specs/A8-envelope-estendido-uprt.md) |
+| A9 | interações propulsivas-aerodinâmicas | [A9-interacoes-propulsivas.md](14-specs/A9-interacoes-propulsivas.md) |
+| FDM-A320 | modelo de voo do A320 | implementado; matriz na [pesquisa 08 §12](08-lacunas-e-backlog.md) |
+| S1 | asa flexível do A320 | [S1-estrutura-a320.md](14-specs/S1-estrutura-a320.md) |
+| S2 | estrutura dinâmica | [S2-estrutura-dinamica.md](14-specs/S2-estrutura-dinamica.md) |
+| FUEL / F1 | combustível por tanque (em andamento) / combustível físico | [F1-combustivel-fisico.md](14-specs/F1-combustivel-fisico.md) |
+| B1 | campo meteorológico 4D | [B1-campo-4d.md](14-specs/B1-campo-4d.md) |
+| B2 | superfície, camada limite, térmicas | [B2-superficie-camada-limite-termicas.md](14-specs/B2-superficie-camada-limite-termicas.md) |
+| B3 | escoamento sobre o relevo | [B3-escoamento-sobre-relevo.md](14-specs/B3-escoamento-sobre-relevo.md) |
+| B4 | convecção e radar | [B4-conveccao-e-radar.md](14-specs/B4-conveccao-e-radar.md) |
+| B5 | vento ao longo do avião, esteira | [B5-vento-no-aviao-e-esteira.md](14-specs/B5-vento-no-aviao-e-esteira.md) |
+| C | gelo e contaminação | [C-gelo.md](14-specs/C-gelo.md) |
+| D | QTG e validação | [D-qtg.md](14-specs/D-qtg.md) |
+| E1 | conversão de modelo e cabine (fase 2: janelas) | [E1-conversao-modelo-cockpit.md](14-specs/E1-conversao-modelo-cockpit.md) |
+| E2 | áudio | [E2-audio.md](14-specs/E2-audio.md) |
+| E3 | telas | [E3-displays.md](14-specs/E3-displays.md) |
+| E4 | HUD externo | [E4-hud-externo.md](14-specs/E4-hud-externo.md) |
+| E5 | aurora e céu em altitude | [E5-aurora-e-ceu-em-altitude.md](14-specs/E5-aurora-e-ceu-em-altitude.md) |
+| E6 | estímulos ao piloto | [E6-estimulos-ao-piloto.md](14-specs/E6-estimulos-ao-piloto.md) |
+| R1 | helicóptero, tiltrotor, eVTOL | [R1-rotorcraft-tiltrotor-evtol.md](14-specs/R1-rotorcraft-tiltrotor-evtol.md) |
+| T1 | tráfego IA, tráfego ao vivo, veículos de solo, *pushback* | [T1-trafego-ia-e-veiculos-de-solo.md](14-specs/T1-trafego-ia-e-veiculos-de-solo.md) |
+| T2 | serviços de tráfego aéreo (ATC) | [T2-ats-controle-de-trafego.md](14-specs/T2-ats-controle-de-trafego.md) |
+| Visual (pesquisa 11) | vegetação, glória, luzes de obstáculo, SSR… | [11-msfs-visual-parity.md](11-msfs-visual-parity.md) (sem especificação própria) |
+
+---
+
+## 31. Decisões do dono depois da análise (2026-10-14)
+
+- **Asas rotativas entram no plano**: helicópteros, tiltrotores e eVTOL (antes registrados como fora de escopo); o dono
+  fornecerá modelos livres. Especificação R1.
+- **Tráfego IA, veículos de solo, *pushback* e ATC são requisitos ("SUMA importância")**: especificações T1 e T2.
+- **Tráfego real ao vivo é recurso planejado**, com camada de fontes plugável; o dono confere as licenças dos provedores
+  (OpenSky e outros) antes de ativar (T1 §4).
+- **Tráfego barato na GPU**: orçamento de ≤ 1,0 ms e ≤ 150 *draws* para 100 aviões IA na GTX 1050 Ti (T1 §3).
+
+## 32. Revisões externas (2026-10-14): o que já existe, o que entra e onde
+
+O dono pediu a dois revisores externos (Grok e outro Claude) uma revisão da lista de 28 seções. A coordenação fez a
+triagem dos pontos contra o código e esta pesquisa; os ✅ abaixo foram conferidos no código antes de escritos. A
+triagem não separou os pontos por revisor: a coluna "Revisor" diz "externo" porque a origem de cada ponto não foi
+registrada.
+
+| Ponto | Revisor | Estado no WingSim (evidência) | Frente / especificação |
+|---|---|---|---|
+| Aeroelasticidade: viga modal carregada pelas faixas | externo | ✅ `Structures/StructureBeamComponent.cs` (forças normais das faixas), `B737WingFlexTests`, `A320/A320WingFlexTests` | — (torção → α: S2) |
+| Torção elástica → α local, perda e reversão de aileron | externo | 🔴 a viga tem torção (`BeamSide.cs:173`) e o contrato de realimentação está desenhado (`StructureBeamComponent.cs:40-60`), mas `aeroFeedback` é recusado na carga (`:82-83`) | [S2](14-specs/S2-estrutura-dinamica.md) |
+| Modos de flexão da fuselagem (vibração na cabine) | externo | 🔴 | S2 |
+| Fator de carga local em qualquer estação | externo | 🟡 só no olho do piloto (`AirDataPublisher.cs:63-65`) | S2 |
+| Cargas por estação e alívio ativo de carga (LAF do A320) | externo | 🟡 só o momento na raiz (`structure.*.root_moment_*`) | S2 |
+| *Flutter*/divergência só como limite (VD/MD) | externo | 🔴 | S2 |
+| Atitude por quaternion no ECEF | externo | ✅ `Physics/RigidBody/RigidBodyIntegrator.cs:68, 75` (quaternion combinado e normalizado), `RigidBodyState` | — |
+| Precisão `double` e origem de render relativa à câmera | externo | ✅ convenção do `CLAUDE.md` ("Precision"; "Render space = ENU of an anchor, camera at the origin") | — |
+| RK4 a 240 Hz com teste de convergência | externo | ✅ `FlightValidation/StepConvergenceTests` (toque: carga +0,06 %, n_z −0,07 %; frenagem: distância −0,04 %) | A0 |
+| Histerese de estol de Goman–Khrabrov | externo | ✅ `Aerodynamics/AirfoilModel.cs:69, 118` | — |
+| Atraso de *downwash* (Cmα̇) | externo | ✅ atraso de transporte na cauda (doc 10 §3.6; `DownwashDefinition` no `AeroSurfaceComponent`) | — |
+| Derivadas de amortecimento emergentes e validadas | externo | ✅ `StabilityDerivativeTests`, `DynamicModesTests`, `B737HandlingQualityTests`, `A320HandlingQualityTests` | — |
+| Respostas indiciais de Wagner/Küssner por faixa | externo | 🔴 | [B5](14-specs/B5-vento-no-aviao-e-esteira.md) |
+| Espectros de von Kármán ao lado do Dryden | externo | 🟡 o σ pela EDR usa a escala de von Kármán (`TurbulenceIntensity.cs:137`); os filtros são de Dryden | B5 |
+| Acoplamento giroscópico | externo | ✅ `IForceModel.InternalAngularMomentumBody` no integrador (`I ω̇ = M − ω × (Iω + h)`) | — |
+| Esteira de hélice e fator P | externo | ✅ `PropellerComponent`, `PropellerSlipstream`, `PropellerPerformance` (fator P azimutal) | — |
+| Relaxação do pneu, escorregamento combinado com RWYCC/GRF | externo | ✅ `GroundReactions/TyreModel.cs`, `SurfaceFriction.cs` (RCAM) | — |
+| Aquaplanagem dinâmica (Horne) | externo | ✅ `TyreModel.cs`, `BrakeModel.cs` | — |
+| Calor do freio e *fuse plugs* | externo | ✅ `BrakeModel.cs`, `LandingGearComponent.cs` | — |
+| Dryden com discretização exata | externo | ✅ `Weather/Turbulence/DrydenTurbulence.cs` | — |
+| EDR por gênero de nuvem | externo | ✅ `Weather/Turbulence/CloudTurbulence.cs:48-60` | — |
+| Microburst de Oseguera–Bowles e fator F | externo | ✅ `Weather/Shear/OsegueraBowlesMicroburst.cs`, `FFactorEstimator.cs` | (ligar ao Cb: B4) |
+| WMM2025 | externo | ✅ `Core/Geodesy/WorldMagneticModel.cs` | — |
+| Geoide × elipsoide | externo | ✅ A0 (`IGroundProvider.GeoidUndulation`, `AltitudeMslUsesTheGeoid`) | — |
+| TAT | externo | ✅ ideal (recuperação 1, `AtmosphereCoupling.cs:100`); sonda com recuperação e atraso: A4 | A4 |
+| V1/VR/V2, FLEX/*derate*, calculadora de decolagem | externo | ✅ `FlightDynamics/Performance/TakeoffPerformanceModel.cs`, `A320PerformanceTests.FlexTemperatureOnALongRunway`, `Performance/TakeoffPerformanceCalculatorTests` | — |
+| VMCA e 2º segmento OEI | externo | ✅ `A320EngineOutTests.AirMinimumControlSpeed`, `SecondSegmentGradient`; `B737EngineOutTests` | — |
+| RNG por contador reprodutível e repetição bit a bit | externo | ✅ `Environment/Stochastic/CounterRng.cs`, `DeterminismTests` | — |
+| Panes pelo IOS | externo | ✅ A1 (`Game/Menus/FailuresPage`, `FailureScheduler`) | — |
+| Combustível por tanque | externo | 🟡 em andamento (frente FUEL) | FUEL |
+| Densidade × temperatura, *cold soak*, congelamento | externo | 🔴 | [F1](14-specs/F1-combustivel-fisico.md) |
+| *Sloshing* (CG e inércia em manobra) | externo | 🔴 | F1 |
+| Bombas descobertas em atitudes anormais; água no combustível | externo | 🔴 (só inanição por nível: `MassModel`) | F1 |
+| Envelope estendido UPRT/estol completo; dados de α alto (NASA GTM) | externo | 🟡 pós-estol de placa plana (`AirfoilModel.cs:71, 283`) sem calibração de α alto | [A8](14-specs/A8-envelope-estendido-uprt.md) |
+| Indicador de envelope validado no IOS | externo | 🔴 | A8 |
+| Política explícita de extrapolação de tabelas e polares | externo | 🔴 | A8 |
+| *Buffet* de Mach, *coffin corner*, *Mach tuck* | externo | 🟡 *Mach tuck* no `AirfoilModel` (`:37-44`); *buffet* de 1,3 g sem validação (doc 10 §3.6) | A8 |
+| *Jet blast* e esteira de hélice sobre objetos e solo | externo | 🔴 | [A9](14-specs/A9-interacoes-propulsivas.md) |
+| Efluxo do reverso sobre o leme | externo | 🔴 | A9 |
+| Momento de arfagem da linha de tração | externo | ✅ emergente (empuxo na posição e na linha de cada motor, CODEMAP "Engines") | A9 (teste) |
+| Distorção de entrada (vento cruzado, α alto); esteira de hélice com efeito solo | externo | 🔴 | A9 |
+| Chuva forte (dados da NASA) | externo | 🔴 | [C](14-specs/C-gelo.md) |
+| Insetos, sujeira, erosão do bordo de ataque | externo | 🔴 | C |
+| Arrasto de lama/neve molhada na corrida (CS 25.1591) | externo | 🟡 atrito e aquaplanagem ✅; arrasto de deslocamento 🔴 | C |
+| Latência de barramento (ARINC 429, AFDX) | externo | 🔴 | [A4](14-specs/A4-sensores-e-instrumentos.md) |
+| Cadeias de pane correlacionadas (gelo no pitot + aquecimento → ADR → lei) | externo | 🔴 | A4 (teste de cenário), C, A3 |
+| Erros de ADF (efeito noturno, refração costeira, trovoada) | externo | 🔴 | A4 |
+| DME por distância oblíqua; *bends* e *multipath* do ILS | externo | 🔴 | A4 |
+| Erro de altímetro em temperatura fria e tabelas de correção | externo | 🔴 (emerge com a coluna; falta o altímetro da A4) | A4 |
+| EVS (infravermelho pela temperatura de superfície da B2) e SVS | externo | 🔴 depois | B2 + E3 (registrado) |
+| *Transponder* e ADS-B com TCAS | externo | 🔴 | A4, A6, T1 |
+| ARINC 424 e ciclo AIRAC de 28 dias (CIFP) | externo | 🔴 | A4, A5 |
+| Estratégia de aviônica: simular, nunca emular (ARINC 610) | externo | ✅ decisão registrada | A4 §0 |
+| *Motion cueing* (*washout*, coordenação de inclinação, 6 DOF) e *cue* vestibular na câmera | externo | 🔴 | [E6](14-specs/E6-estimulos-ao-piloto.md) |
+| *G-seat* | externo | 🔴 | E6 |
+| *Buffet* e vibração como saídas físicas | externo | 🔴 | E6 (+ S2, A8) |
+| *Control loading* (*breakout*, gradiente, atrito, detentes, trim, charneira, *shaker*/*pusher*, *backdrive*, FFB) | externo | 🟡 sensação da coluna do 737 por script (`B737ColumnFeelTests`) | E6 (+ A3 §3.3) |
+| Atraso de transporte de ponta a ponta por canal | externo | 🔴 | E6, [D](14-specs/D-qtg.md) §4: EASA (texto lido) 150 ms para FFS C/D e 300 ms para A/B; FAA 100/300 ms a confirmar (tabela em imagem no eCFR); meta do WingSim 100 ms |
+| Roteiro de dados de validação (proveniência → teste) | externo | 🟡 etiquetas [pub]/[est]/[cal] nos pacotes, sem sistema | D §5 |
+| Incerteza do dado-fonte por modelo | externo | 🔴 | D §5 |
+| Comparação automática por *replay* de manobra de ensaio | externo | 🔴 | D §6 + A7 |
+| Modelo de piloto (McRuer) para testes em malha fechada | externo | 🔴 (o `SimHarness` tem um AP simples) | D §6 |
+| Modos mais rápidos que o tempo real e alta fidelidade offline | externo | 🟡 execuções *headless* existem (`SimHarness`, `SimulationSession.StepOnce`) | D §6 |
+| SIL/HIL | externo | 🔴 (L) | D §6 |
+| DAVE-ML (ANSI/AIAA S-119) | externo | 🔴 (L) | D §6 |
+| *Pushback*, reboque, limites da roda do nariz | externo | 🔴 (forças externas: doc 10 §3.13) | [T1](14-specs/T1-trafego-ia-e-veiculos-de-solo.md) §7 |
+| Cata-vento estacionado | externo | 🟡 emerge na corrida (`TakeoffRollTrackingTests`: com pedais neutros o nariz vai ao vento); estacionado sem teste | T1 (teste) |
+| *Ground loop* de trem convencional | externo | 🔴 sem pacote de trem convencional para testar | pacote `ga-trainer` (pesquisa 13 §8.1) |
+| Colisão com pássaros, FOD, fumaça na cabine | externo | 🔴 (ingestão pendente na A1) | A1 (pendências), pesquisa 13 §29.17 |
+| *Ditching* | externo | 🔴 (L) | pesquisa 13 §29.18 |
+| Efeito aerodinâmico do fluido de degelo na rotação | externo | 🔴 | C §7 |
+| Helicópteros, tiltrotores, eVTOL | externo | 🔴 **no plano por decisão do dono (§31)** | [R1](14-specs/R1-rotorcraft-tiltrotor-evtol.md) |
+| HLA/DIS (simulação distribuída) | externo | ➖ por ora (L) | — |
+| OGC CDB | externo | ➖ temos formato próprio de tiles (`World/Terrain`) | — |
+| Convenções de eixos | externo | ✅ documentadas no `CLAUDE.md`; corpo X à frente, Y à direita, Z para baixo = eixos do corpo da ISO 1151-1 e do ANSI/AIAA R-004-1992 | — |
+| Propósito e régua de fidelidade | externo | ✅ escrito no §0: realismo de estudo, não certificado; FFS nível D como régua onde houver dado | §0, D |
+| Tráfego IA, veículos de solo, *pushback*, ATC | dono | 🔴 requisito "SUMA importância" (§31) | T1, [T2](14-specs/T2-ats-controle-de-trafego.md) |

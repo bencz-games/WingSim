@@ -1,7 +1,7 @@
 # WingSim
 
 A realistic flight simulator: flight physics on par with JSBSim, rendering on Vulkan.
-Source: https://github.com/bencz-games/WingSim (GPL-2.0-or-later, see LICENSE; third-party credits in CREDITS.md).
+A private build of WingSim (all rights reserved, see LICENSE). Third-party licences and credits: CREDITS.md.
 
 ## Running
 

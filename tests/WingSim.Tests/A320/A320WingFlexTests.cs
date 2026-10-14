@@ -36,8 +36,12 @@ public sealed class A320WingFlexTests(ITestOutputHelper output)
             var beam = FlightDynamicsModel.Load(file).Component<StructureBeamComponent>("wing");
             beam.DetachLoadSource();
             var bus = new VariableBus();
-            bus.Register("fuel.left.kg", "kg", wingFuel);
-            bus.Register("fuel.right.kg", "kg", wingFuel);
+            // The wing fuel split between the inner tank and the outer cell as the beam's bays share a limit case's (flight_model.json).
+            foreach (string side in (string[])["left", "right"])
+            {
+                bus.Register($"fuel.{side}_inner.kg", "kg", wingFuel * 0.8896);
+                bus.Register($"fuel.{side}_outer.kg", "kg", wingFuel * 0.1104);
+            }
             bus.Register("motion.load_factor", "g", 1.0);
             beam.Bind(bus);
             bus.Freeze();
@@ -122,7 +126,7 @@ public sealed class A320WingFlexTests(ITestOutputHelper output)
             if (wing.StripIsLeft[i] && span[i] > root)
                 liftMoment += forces[i] * Math.Min(span[i] - root, tipSpan - root) / (tipSpan - root) * beam.Left.Model.TotalArc;
         }
-        double relief = sim["motion.load_factor"] * beam.Left.SolveStatic(1, 0, sim["fuel.left.kg"]).RootMoment;
+        double relief = sim["motion.load_factor"] * beam.Left.SolveStatic(1, 0, sim["fuel.left_inner.kg"] + sim["fuel.left_outer.kg"]).RootMoment;
         output.WriteLine($"cruise {sim["mass.total_kg"]:0} kg: tip {tip:0.000} m over the jig shape, {sim["structure.wing.L.tip_deflection_ground_m"]:0.000} m over the ground shape; " +
                          $"root moment {stripMoment / 1e6:0.00} MN·m (strips {liftMoment / 1e6:0.00} + relief {relief / 1e6:0.00}), f1 {sim["structure.wing.L.mode1_hz"]:0.00} Hz");
         Assert.InRange(tip, 0.5, 0.9);

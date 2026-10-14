@@ -32,8 +32,9 @@ internal static class MenuLookup
 
 /// <summary>
 /// Aircraft tab: every installed package (validated; broken ones listed with their error) with its thumbnail,
-/// maker and category, then the selected aircraft's description, livery and its payload and fuel from the mass
-/// model, with the resulting weights and CG.
+/// maker and category, then the selected aircraft's description, livery, payload, fuel tank by tank and the load sheet
+/// (<see cref="FuelLoadView"/>: weights and CG against the package's limits and envelope, lateral imbalance), and the
+/// take-off performance.
 /// </summary>
 internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
 {
@@ -46,10 +47,18 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
             : text.Concat("Stabilizer trim ", text.Number(trim, "0.00", "units"));
     private readonly Dictionary<string, string> _titles = new(StringComparer.Ordinal);
 
-    private int _scrollToEnd;
+    private readonly FuelLoadView _fuel = new(ui, "aircraft.fuel");
+    private int _scrollToEnd, _scrollToFuel, _scrollToSheet;
+    private float _fuelSectionY, _sheetSectionY;
 
     /// <summary>Scrolls to the end of the page (the take-off performance) over the next frames (UI screenshots).</summary>
     public void ScrollToEnd() => _scrollToEnd = 30;
+
+    /// <summary>Scrolls to the fuel and load sheet over the next frames (UI screenshots).</summary>
+    public void ScrollToFuel() => _scrollToFuel = 30;
+
+    /// <summary>Scrolls to the load sheet (weights, CG envelope, imbalance) over the next frames (UI screenshots).</summary>
+    public void ScrollToLoadSheet() => _scrollToSheet = 30;
 
     /// <summary>When set, a Load button applies the selection (pause menu: change aircraft in flight).</summary>
     public bool ShowLoadButton { get; set; }
@@ -71,8 +80,8 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
             if (it.Clicked && entry.Flyable && entry.Id != setup.AircraftId)
             {
                 setup.AircraftId = entry.Id;
-                setup.Payload.Clear();
-                setup.FuelFraction = null;
+                setup.ResetLoad();
+                _fuel.Reset();
                 shell.AircraftSelectionChanged();
             }
             DrawEntry(entry, r);
@@ -87,6 +96,16 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
         {
             _scrollToEnd--;
             ui.SetScroll(ScrollId, 100_000);
+        }
+        if (_scrollToFuel > 0)
+        {
+            _scrollToFuel--;
+            ui.SetScroll(ScrollId, _fuelSectionY - view.Y - 8);
+        }
+        if (_scrollToSheet > 0)
+        {
+            _scrollToSheet--;
+            ui.SetScroll(ScrollId, _sheetSectionY - view.Y - 8);
         }
 
         if (ShowLoadButton)
@@ -154,20 +173,11 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
         ui.Stepper(UiContext.Id("aircraft.livery"), livery, "Default", enabled: false);
         y += 58;
 
-        if (entry.Mass is not { } mass)
+        if (entry.Mass is not { } mass || entry.Sheet is not { } sheet)
             return y;
-        ui.SectionHeader(new UiRect(r.X, y, r.W, 26), "Payload & fuel", Icons.Scale);
+        ui.SectionHeader(new UiRect(r.X, y, r.W, 26), "Payload", Icons.Person);
         y += 36;
-
-        // Fuel: one slider over the total capacity; the tanks fill mains first, like a load sheet.
-        double capacity = entry.FuelCapacity;
-        double fraction = setup.FuelFraction ?? (capacity > 0 ? entry.DefaultFuel / capacity : 0);
         var weightUnit = units.Symbol(Quantity.Weight);
-        if (SliderRow(UiContext.Id("aircraft.fuel"), new UiRect(r.X, y, r.W, 46), "Fuel", Icons.Fuel, ref fraction, 0, 1, 0.01,
-                text.Concat(text.Number(units.ToDisplay(Quantity.Weight, fraction * capacity), "#,0", weightUnit), "  ·  ", text.Number(fraction * 100, "0", "%"))))
-            setup.FuelFraction = fraction;
-        y += 52;
-
         for (int i = 0; i < mass.Payload.Count; i++)
         {
             var station = mass.Payload[i];
@@ -181,24 +191,42 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
             y += 52;
         }
 
-        var (gross, fuel, cgX, cgY) = entry.Loading(setup.FuelFraction, setup.Payload);
-        float tw = (r.W - 3 * 8) / 4;
-        var tile = new UiRect(r.X, y + 4, tw, 62);
-        MenuChrome.Stat(ui, tile, "Zero fuel", text.Number(units.ToDisplay(Quantity.Weight, gross - fuel) / 1000, "0.0", units.Settings.Weight == WeightUnit.Pounds ? "klb" : "t"));
-        MenuChrome.Stat(ui, tile.Offset(tw + 8, 0), "Fuel", text.Number(units.ToDisplay(Quantity.Weight, fuel) / 1000, "0.0", units.Settings.Weight == WeightUnit.Pounds ? "klb" : "t"));
-        MenuChrome.Stat(ui, tile.Offset(2 * (tw + 8), 0), "Gross weight", text.Number(units.ToDisplay(Quantity.Weight, gross) / 1000, "0.0", units.Settings.Weight == WeightUnit.Pounds ? "klb" : "t"), UiTheme.AccentBright);
-        MenuChrome.Stat(ui, tile.Offset(3 * (tw + 8), 0), "CG aft of nose", text.Number(-cgX, "0.00", "m"));
-        y += 76;
-        if (Math.Abs(cgY) > 0.02)
+        // Fuel, tank by tank: the manufacturer's standard order for a total, balanced or custom (the load sheet).
+        y += 6;
+        _fuelSectionY = y;
+        ui.SectionHeader(new UiRect(r.X, y, r.W, 26), "Fuel", Icons.Fuel);
+        y += 36;
+        Span<double> fill = stackalloc double[sheet.TankCount];
+        Span<double> payload = stackalloc double[mass.Payload.Count];
+        entry.TankFill(setup, fill);
+        entry.PayloadOf(setup, payload);
+        if (_fuel.DrawFuel(r, entry, fill, units, ref y))
         {
-            ui.Batch.Icon(Icons.Warning, new Vector2(r.X + 9, y + 9), 16, UiTheme.Warning);
-            ui.Label(new UiRect(r.X + 24, y, r.W - 24, 18), text.Concat("Lateral imbalance ", text.Number(cgY, "+0.00;-0.00", "m")), UiTheme.Small, UiTheme.Warning);
-            y += 26;
+            // Stored as the fraction (the standard order reproduces it) plus the tanks, so a custom load survives.
+            double total = 0;
+            for (int i = 0; i < fill.Length; i++)
+                total += fill[i];
+            setup.FuelFraction = entry.FuelCapacity > 0 ? total / entry.FuelCapacity : 0;
+            setup.FuelTanks.Clear();
+            for (int i = 0; i < fill.Length; i++)
+                setup.FuelTanks[mass.Tanks[i].Name] = fill[i];
         }
+        double usable = 0;
+        for (int i = 0; i < fill.Length; i++)
+            usable += Math.Max(0, fill[i] - mass.Tanks[i].Unusable);
+        double trip = entry.TripFuel(setup.TripFuel, fill);
+        if (_fuel.DrawTrip(r, ref trip, usable, units, ref y))
+            setup.TripFuel = trip;
+
+        y += 6;
+        _sheetSectionY = y;
+        ui.SectionHeader(new UiRect(r.X, y, r.W, 26), "Load sheet", Icons.Balance);
+        y += 36;
+        _fuel.DrawSummary(r, entry, payload, fill, trip, units, ref y);
         if (ui.Button(UiContext.Id("aircraft.resetload"), new UiRect(r.X, y + 4, 220, 34), "Package default load", ButtonKind.Ghost, Icons.Undo, true, UiTheme.Small + 0.5f))
         {
-            setup.Payload.Clear();
-            setup.FuelFraction = null;
+            setup.ResetLoad();
+            _fuel.Reset();
         }
         y += 44;
         if (setup.Start == StartKind.Runway)

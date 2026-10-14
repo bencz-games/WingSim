@@ -181,6 +181,8 @@ public sealed class MenuSystem
         {
             case "setup-aircraft": _setup.SelectTab(0); break;
             case "setup-takeoff": _setup.SelectTab(0); _setup.Aircraft.ScrollToEnd(); break;
+            case "setup-fuel": _setup.SelectTab(0); _setup.Aircraft.ScrollToFuel(); break;
+            case "setup-loadsheet": _setup.SelectTab(0); _setup.Aircraft.ScrollToLoadSheet(); break;
             case "setup-location": _setup.SelectTab(1); break;
             case "setup-location-search": _setup.SelectTab(1); _setup.Location.SetSearch(search ?? "guarulhos"); break;
             case "setup-time": _setup.SelectTab(2); break;
@@ -192,6 +194,8 @@ public sealed class MenuSystem
             case "pause-reposition": _pause.Select(2); break;
             case "pause-engines": _pause.Select(4); break;
             case "pause-failures": _pause.Select(5); _pause.Failures.Select(search ?? "failures.engine.2.fire"); break;
+            case "pause-fuel": _pause.Select(6); break;
+            case "pause-loadsheet": _pause.Select(6); _pause.Fuel.ScrollToLoadSheet(); break;
             case "settings-graphics": OpenSettings(0); break;
             case "settings-controls": OpenSettings(1); _settings.ControlsTab = 0; break;
             case "settings-axes": OpenSettings(1); _settings.ControlsTab = 1; break;

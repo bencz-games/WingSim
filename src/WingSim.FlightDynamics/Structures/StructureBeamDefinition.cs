@@ -122,6 +122,12 @@ public sealed class BeamFuelBayDefinition
 
     /// <summary>Relative fuel mass per unit length on each element (normalised internally; 0 = no tank).</summary>
     public double[] Distribution { get; set; } = [];
+
+    /// <summary>
+    /// Fraction of a limit case's wing fuel (<see cref="BeamLimitCaseDefinition.WingFuel"/>) held in this bay (a wing
+    /// split into inner and outer tanks: their capacity ratio). Absent: the wing fuel is split evenly between the bays.
+    /// </summary>
+    public double? WingFuelShare { get; set; }
 }
 
 /// <summary>A point of the V-n envelope used for the overstress limit root moment.</summary>

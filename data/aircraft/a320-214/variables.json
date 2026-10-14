@@ -32,15 +32,7 @@
   { "name": "controls.engine.1.start_switch", "unit": "enum", "initial": 1, "description": "Placeholder engine start control (737 semantics, 0 GND 1 OFF 2 CONT 3 FLT) until the A320 FADEC script maps ENG MODE (workstream A3)" },
   { "name": "controls.engine.2.start_switch", "unit": "enum", "initial": 1 },
 
-  // Fuel pumps and crossfeed of the simplified feed in flight_model.json (placeholder until the A320 fuel system drives
-  // the tanks, workstream A3).
-  { "name": "controls.fuel.crossfeed",  "unit": "bool" },
-  { "name": "controls.fuel.pump.ctr1",  "unit": "bool", "initial": 1 },
-  { "name": "controls.fuel.pump.ctr2",  "unit": "bool", "initial": 1 },
-  { "name": "controls.fuel.pump.l1",    "unit": "bool", "initial": 1 },
-  { "name": "controls.fuel.pump.l2",    "unit": "bool", "initial": 1 },
-  { "name": "controls.fuel.pump.r1",    "unit": "bool", "initial": 1 },
-  { "name": "controls.fuel.pump.r2",    "unit": "bool", "initial": 1 },
+  // Fuel panel (overhead pushbuttons, controls.fuel.switches.*), pumps, valves and fuel used: scripts/FuelSystem.cs.
 
   // Exterior light switches (ExteriorLightSwitches; the keyboard and the start presets).
   { "name": "lights.nav",        "unit": "ratio" },

@@ -20,14 +20,37 @@
     // the main tank pumps, so the centre tank empties first; the crossfeed valve joins the two manifolds.
     "crossfeedVar": "controls.fuel.crossfeed",
     "tanks": [
-      { "name": "center", "capacity": 13020, "initial": 30, "unusable": 30, "position": [-17.6, 0, 1.6], "priority": 0,
+      { "name": "center", "label": "Center tank", "capacity": 13020, "initial": 30, "unusable": 30, "position": [-17.6, 0, 1.6], "priority": 0,
         "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.ctr_l"] },
                    { "engine": 2, "pumps": ["controls.fuel.pump.ctr_r"] } ] },
-      { "name": "left", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, -5.5, 1.0], "priority": 1,
+      { "name": "left", "label": "Main tank 1", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, -5.5, 1.0], "priority": 1,
         "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.l_fwd", "controls.fuel.pump.l_aft"], "suction": true } ] },
-      { "name": "right", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, 5.5, 1.0], "priority": 1,
+      { "name": "right", "label": "Main tank 2", "capacity": 3890, "initial": 3620, "unusable": 20, "position": [-19.5, 5.5, 1.0], "priority": 1,
         "feeds": [ { "engine": 2, "pumps": ["controls.fuel.pump.r_fwd", "controls.fuel.pump.r_aft"], "suction": true } ] }
-    ]
+    ],
+    // Load sheet (the flight setup's and the instructor's fuel pages, MassModel's imbalance outputs):
+    // - Fill order [pub, 737 MAX FCOM Limitations, Fuel System]: "main tanks 1 and 2 must be scheduled to be full if the
+    //   center tank contains more than 453 kg": both mains first, then the centre.
+    // - Imbalance [pub, same]: "random fuel imbalance between main tanks 1 and 2 must not exceed 453 kg for taxi,
+    //   take-off, flight or landing".
+    // - Weight limits [pub, EASA TCDS IM.A.120, 737-8]: maximum taxi 82 644 kg, MTOW 82 191 kg, MLW 69 309 kg,
+    //   MZFW 65 952 kg.
+    // - MAC [pub, FAA TCDS A16WE / 737NG and MAX weight and balance: MAC 155.81 in = 3.958 m]. Its leading edge on this
+    //   model [est]: the published MAC's quarter chord put on the quarter chord of the strip planform's geometric MAC
+    //   (4.672 m long, leading edge at x = −17.452): LEMAC = −18.620 + 0.25 × 3.958 = −17.63. The OEW CG is then
+    //   20.7 % MAC and the default take-off CG 23 % MAC.
+    // - CG envelope [est]: the 737-8 AFM envelope is not public. This is the shape of the 737NG/MAX operational
+    //   envelope as reproduced in airline training material and the range the FCOM take-off trim tables span
+    //   (9–33 % MAC): forward limit 7 % MAC up to 60 t moving to 13 % at the maximum taxi mass, aft limit 33 % MAC up to
+    //   65 t moving to 29 % at the maximum taxi mass. Replace with the AFM figure when available (backlog 08).
+    "mac": { "lemac": -17.63, "length": 3.958 },
+    "limits": { "maxTaxi": 82644, "maxTakeoff": 82191, "maxLanding": 69309, "maxZeroFuel": 65952 },
+    "cgEnvelope": {
+      "forward": [[40000, 7], [60000, 7], [82644, 13]],
+      "aft":     [[40000, 33], [65000, 33], [82644, 29]]
+    },
+    "fillOrder": [["left", "right"], ["center"]],
+    "imbalance": [ { "name": "main", "left": ["left"], "right": ["right"], "limit": [[0, 453]] } ]
   },
 
   "components": [

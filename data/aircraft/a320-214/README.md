@@ -17,8 +17,9 @@ the runway, an approach or cruise.
 | `flight_model.json` | Mass and tanks, the wing/THS/fin strips with slats, flaps, ailerons, spoilers, bodies, two CFM56-5B4/3, gear, contact points, the wing beam. Every value carries its source tag |
 | `performance.json` | The take-off "AFM" of the flight-setup calculator: per CONF 1+F/2/3, field length and second-segment models fitted to the simulator's own CS 25 take-offs, V-speeds, THS setting (`A320PerformanceTests`) |
 | `scripts/FlightControlLaw.cs` | TEMPORARY direct law: sidestick → `fctl.cmd.*` (elevator, ailerons with droop, roll spoilers, rudder through the FAC travel limiter, yaw damper), `fctl.law` |
-| `scripts/FlightControlActuators.cs` | `fctl.cmd.*` → surface positions (rate limits), speedbrake, ground spoilers, flaps/slats (CONF 1 vs 1+F), stays when A3 replaces the law |
+| `scripts/FlightControlActuators.cs` | `fctl.cmd.*` → surface positions (rate limits), speedbrake, ground spoilers (FCOM DSC-27-10 logic: landing after a flight, partial on one gear, RTO above 72 kt wheel speed, retraction on disarm or a lever beyond 20° TLA), flaps/slats (CONF 1 vs 1+F), stays when A3 replaces the law |
 | `scripts/LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs` | Gear lever sequencing, autobrake LO/MED/MAX (1.7/3 m/s², MAX on RTO), stall warning per CONF (α thresholds) |
+| `scripts/FuelSystem.cs` | The fuel system (FCOM DSC-28, the C# rewrite of FlightGear's fuel.nas and a320-fuel.xml logic): wing and centre pumps, MODE SEL AUTO/MAN (slats, inner full, 5 min after the centre low level, 2 min after an engine start), outer-to-inner transfer at 750 kg (latched), crossfeed valve, fuel used per engine, imbalance and MODE SEL FAULT warnings, and the systems graph's fuel inputs. Electrical power assumed available |
 | `model/model.json` | The parted model: `airframe.glb` (wings skinned on the flexible-wing rig), `engine_<type>.glb` (CFM56, V2500, LEAP-1A, PW1100G; `package.json` `modelVariants` picks one), `flightdeck.glb` (drawn within 25 m) |
 | `animations.json`, `model/engine_<type>.animations.json` | Surfaces, gear, doors, lights, options and the cockpit's moving parts on bus variables |
 | `cockpit.json` | 598 controls with pick volumes, 314 annunciators by light ID, 14 display surfaces (placeholders until E3), eye points |
@@ -39,7 +40,10 @@ calibrated in the simulator against the published value named; **[est]** estimat
 | Default load | 150 passengers, 3.5 t cargo, 9 t fuel: 69.1 t, CG 30.6 % MAC | [est] a mid-range airline take-off (MZFW 61 t) |
 | Inertia | Ixx 0.95, Iyy 2.45, Izz 3.30 Mkg·m² (empty) | [est] scaled from the 737 package |
 | Reference wing, MAC, LEMAC | 122.6 m², 4.1935 m, x = −15.224 m | [AC]; LEMAC from the main gear at 58.40 % MAC [AC §2-9-0] |
-| Usable fuel | 6 264 kg per wing, 6 476 kg centre | [AC §2-1-1] 15 959 + 8 250 L at 0.785 kg/L |
+| Usable fuel | 6 264 kg per wing (outer cell 691 kg + inner 5 573 kg), 6 476 kg centre | [AC §2-1-1] 15 959 + 8 250 L at 0.785 kg/L; outer cell 880 L [FCOM DSC-28-10] |
+| Maximum ramp mass | 78 400 kg | [AC §2-1-1, WV015] |
+| Fill order, imbalance limits | outer → inner → centre; inner 500–1 450 kg take-off, 1 500–2 250 kg flight by the heavier tank; outer 690 kg | [FCOM DSC-28-10, LIM-28] (public training copies) |
+| CG envelope | forward 15 → 25 % MAC, aft 40 → 36.5 % MAC over 37–78.4 t | [est] shape of public training material; the WBM figure is not public |
 | Wing planform, slat/flap/aileron/spoiler spans | strips | [model], checked against [AC §2-2-0] |
 | Wing CLmax, lift slope, stall knee, incidences | 1.46, 6.4/rad, 0.9, +1.5/+1.5/0/−1.5° | [cal] VS1g clean (FCOM-derived table) and cruise attitude |
 | Slat and flap increments | slat clMax 0.93, deflection schedules | [cal] VS1g of CONF 1, 1+F, 2, 3, FULL (−0.8 … +1.7 %) |

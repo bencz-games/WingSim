@@ -149,7 +149,13 @@ do not copy its code verbatim into WingSim. `docs/research/` contains the specia
 
 ## Assets and licences
 
-WingSim is open source under **GPL-2.0-or-later** (`LICENSE`). GPL-compatible third-party material (e.g.
-FlightGear aircraft, JSBSim data) may be used, with attribution; non-commercial (NC) licences may not.
-Every third-party asset keeps a `CREDITS.md` next to its source and an entry in the root `CREDITS.md`.
+WingSim is a **private project** of its owner (private GitHub repository, `LICENSE`: all rights reserved). It is not
+sold and its source is not published. Because nothing is distributed, third-party material under any licence that
+allows private use may be used, including GPL-2.0-only, GPL-3.0, LGPL, NOSA (NASA) and non-commercial (NC) licences.
+Examples are the FlightGear aircraft, JSBSim data, OpenAP, Piper TTS and NASA data packages.
+- Every third-party asset, library or dataset keeps a `CREDITS.md` next to its source (or an entry in the package
+  README) and an entry in the root `CREDITS.md` with its licence. That way, sharing a build later can be checked:
+  **any distribution, even to one person, re-activates those licences' obligations**, so ask the owner before
+  producing anything meant to leave the owner's machines.
+- Store-bought models ("royalty free") are never committed. Source art stays in the unversioned `assets/`.
 The 737 MAX 8 model is CC-BY-4.0 (SAIMON584Models) — attribution is mandatory.

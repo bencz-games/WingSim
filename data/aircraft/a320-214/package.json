@@ -102,6 +102,7 @@
     "scripts/FlightControlActuators.cs",
     "scripts/LandingGear.cs",
     "scripts/AutoBrake.cs",
-    "scripts/StallWarning.cs"
+    "scripts/StallWarning.cs",
+    "scripts/FuelSystem.cs"
   ]
 }
