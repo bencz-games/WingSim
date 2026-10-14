@@ -1,0 +1,1697 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "cfm56-sound",
+  "source": "A320-family/Systems/cfm56-sound.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "cfm56-sound",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_filter",
+          "name": "filter[0]",
+          "out": ["sim.sound.fake_n2.1"],
+          "type": "gain",
+          "inputs": [{"condition":{"lt":["engines.1.n2_actual",59.399]},"var":"engines.1.n2_actual"},{"expression":{"interp":{"input":"engines.1.n1_actual","x":[0,18.9,104],"y":[0,59.4,100]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[1]",
+          "out": ["sim.sound.fake_n2.2"],
+          "type": "gain",
+          "inputs": [{"condition":{"lt":["engines.2.n2_actual",59.399]},"var":"engines.2.n2_actual"},{"expression":{"interp":{"input":"engines.2.n1_actual","x":[0,18.9,104],"y":[0,59.4,100]}}}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[2]",
+          "out": ["sim.sound.cockpit.idle_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[3]",
+          "out": ["sim.sound.cockpit.idle_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[4]",
+          "out": ["sim.sound.cockpit.idle2_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[12,18.9,41.7,55,57.2,83],"y":[0,0,0.62,0.964,1,0.18]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[5]",
+          "out": ["sim.sound.cockpit.idle2_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[58,82.5],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[6]",
+          "out": ["sim.sound.cockpit.spool_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[7]",
+          "out": ["sim.sound.cockpit.spool_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[8]",
+          "out": ["sim.sound.cockpit.hum_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[9]",
+          "out": ["sim.sound.cockpit.hum_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[58,82],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[10]",
+          "out": ["sim.sound.cockpit.lowspool_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[11]",
+          "out": ["sim.sound.cockpit.lowspool_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[12]",
+          "out": ["sim.sound.cockpit.comb_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[13]",
+          "out": ["sim.sound.cockpit.comb_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[1,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[14]",
+          "out": ["sim.sound.cockpit.comb2_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[62,74,78,84,94.4],"y":[0,0.013,0.4025,0.98,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[15]",
+          "out": ["sim.sound.cockpit.comb2_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[16]",
+          "out": ["sim.sound.cockpit.buzz_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[17]",
+          "out": ["sim.sound.cockpit.buzz_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[18]",
+          "out": ["sim.sound.cockpit.reverse_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[19]",
+          "out": ["sim.sound.cockpit.reverse_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[20]",
+          "out": ["sim.sound.cockpit.idle_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[21]",
+          "out": ["sim.sound.cockpit.idle_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[22]",
+          "out": ["sim.sound.cockpit.idle2_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[12,18.9,41.7,55,57.2,83],"y":[0,0,0.62,0.964,1,0.18]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[23]",
+          "out": ["sim.sound.cockpit.idle2_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[58,82.5],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[24]",
+          "out": ["sim.sound.cockpit.spool_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[25]",
+          "out": ["sim.sound.cockpit.spool_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[26]",
+          "out": ["sim.sound.cockpit.hum_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[27]",
+          "out": ["sim.sound.cockpit.hum_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[58,82],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[28]",
+          "out": ["sim.sound.cockpit.lowspool_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[29]",
+          "out": ["sim.sound.cockpit.lowspool_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[30]",
+          "out": ["sim.sound.cockpit.comb_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[31]",
+          "out": ["sim.sound.cockpit.comb_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[1,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[32]",
+          "out": ["sim.sound.cockpit.comb2_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[62,74,78,84,94.4],"y":[0,0.013,0.4025,0.98,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[33]",
+          "out": ["sim.sound.cockpit.comb2_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[34]",
+          "out": ["sim.sound.cockpit.buzz_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[35]",
+          "out": ["sim.sound.cockpit.buzz_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[36]",
+          "out": ["sim.sound.cockpit.reverse_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[37]",
+          "out": ["sim.sound.cockpit.reverse_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[38]",
+          "out": ["sim.sound.external.idle_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[39]",
+          "out": ["sim.sound.external.idle_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[40]",
+          "out": ["sim.sound.external.idler_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,55,57.2,70,99.8],"y":[0,0.01,1,0.41,0.24,0.1,0.018,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[41]",
+          "out": ["sim.sound.external.idlec_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,1,0.41,0.018,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[42]",
+          "out": ["sim.sound.external.spool_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[43]",
+          "out": ["sim.sound.external.spool_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[44]",
+          "out": ["sim.sound.external.rumble_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90,100],"y":[0,0.25,0.83]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[45]",
+          "out": ["sim.sound.external.rumble_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[46]",
+          "out": ["sim.sound.external.rumbled_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[62,74,88,90,94,99],"y":[0,0.05,0.55,0.8,0.83,0.85]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[47]",
+          "out": ["sim.sound.external.buzz_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[75,82,87,90,95],"y":[0,0.6,0.8,0.83,0.85]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[48]",
+          "out": ["sim.sound.external.buzz_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[49]",
+          "out": ["sim.sound.external.reverse_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[50]",
+          "out": ["sim.sound.external.reverse_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[51]",
+          "out": ["sim.sound.external.idle_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[52]",
+          "out": ["sim.sound.external.idle_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[53]",
+          "out": ["sim.sound.external.idler_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,55,57.2,70,99.8],"y":[0,0.01,1,0.41,0.24,0.1,0.018,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[54]",
+          "out": ["sim.sound.external.idlec_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,1,0.41,0.018,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[55]",
+          "out": ["sim.sound.external.spool_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[56]",
+          "out": ["sim.sound.external.spool_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[57]",
+          "out": ["sim.sound.external.rumble_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90,100],"y":[0,0.25,0.83]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[58]",
+          "out": ["sim.sound.external.rumble_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[59]",
+          "out": ["sim.sound.external.rumbled_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[62,74,88,90,94,99],"y":[0,0.05,0.55,0.8,0.83,0.85]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[60]",
+          "out": ["sim.sound.external.buzz_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[75,82,87,90,95],"y":[0,0.6,0.8,0.83,0.85]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[61]",
+          "out": ["sim.sound.external.buzz_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[62]",
+          "out": ["sim.sound.external.reverse_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[63]",
+          "out": ["sim.sound.external.reverse_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"sim.sound.internal_custom"}},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[64]",
+          "out": ["sim.sound.wingaft.idle_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[12,18.9,41.7,53,57.2,70],"y":[0,0.9,0.673,0.357,0.042,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[65]",
+          "out": ["sim.sound.wingaft.idle_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[66]",
+          "out": ["sim.sound.wingaft.idle2_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[18.9,41.7,53,57.2,83],"y":[0,0.62,0.964,1,0.18]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[67]",
+          "out": ["sim.sound.wingaft.idle2_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[32,82],"y":[0.8,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[68]",
+          "out": ["sim.sound.wingaft.spool_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[31,50,69,76.4,88],"y":[0,0.07,0.765,0.72,0.125]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[69]",
+          "out": ["sim.sound.wingaft.spool_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[70]",
+          "out": ["sim.sound.wingaft.hum_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[71]",
+          "out": ["sim.sound.wingaft.hum_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[58,82],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[72]",
+          "out": ["sim.sound.wingaft.lowspool_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.42,0.2,0.185,0.03]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[73]",
+          "out": ["sim.sound.wingaft.lowspool_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[74]",
+          "out": ["sim.sound.wingaft.fullhum_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,50,82,87,95],"y":[0,0.42,0.45,0.4,0.35]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[75]",
+          "out": ["sim.sound.wingaft.fullhum_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[76]",
+          "out": ["sim.sound.wingaft.comb_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[77]",
+          "out": ["sim.sound.wingaft.comb_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[1,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[78]",
+          "out": ["sim.sound.wingaft.comb2_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[62,74,78,84,94.4],"y":[0,0.013,0.503,1.1,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[79]",
+          "out": ["sim.sound.wingaft.comb2_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[80]",
+          "out": ["sim.sound.wingaft.buzz_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[75,80,87,89,95],"y":[0,0.05,0.1,0.12,0.43]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[81]",
+          "out": ["sim.sound.wingaft.buzz_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[82]",
+          "out": ["sim.sound.wingaft.reverse_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[83]",
+          "out": ["sim.sound.wingaft.reverse_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[84]",
+          "out": ["sim.sound.wingaft.idle_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[12,18.9,41.7,53,57.2,70],"y":[0,0.9,0.673,0.357,0.042,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[85]",
+          "out": ["sim.sound.wingaft.idle_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[86]",
+          "out": ["sim.sound.wingaft.idle2_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[18.9,41.7,53,57.2,83],"y":[0,0.62,0.964,1,0.18]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[87]",
+          "out": ["sim.sound.wingaft.idle2_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[32,82],"y":[0.8,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[88]",
+          "out": ["sim.sound.wingaft.spool_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[31,50,69,76.4,88],"y":[0,0.07,0.765,0.72,0.125]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[89]",
+          "out": ["sim.sound.wingaft.spool_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[90]",
+          "out": ["sim.sound.wingaft.hum_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[91]",
+          "out": ["sim.sound.wingaft.hum_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[58,82],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[92]",
+          "out": ["sim.sound.wingaft.lowspool_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.42,0.2,0.185,0.03]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[93]",
+          "out": ["sim.sound.wingaft.lowspool_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[94]",
+          "out": ["sim.sound.wingaft.fullhum_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,50,82,87,95],"y":[0,0.42,0.45,0.4,0.35]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[95]",
+          "out": ["sim.sound.wingaft.fullhum_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[96]",
+          "out": ["sim.sound.wingaft.comb_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[97]",
+          "out": ["sim.sound.wingaft.comb_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[1,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[98]",
+          "out": ["sim.sound.wingaft.comb2_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[62,74,78,84,94.4],"y":[0,0.013,0.503,1.1,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[99]",
+          "out": ["sim.sound.wingaft.comb2_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[100]",
+          "out": ["sim.sound.wingaft.buzz_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[75,80,87,89,95],"y":[0,0.05,0.1,0.12,0.43]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[101]",
+          "out": ["sim.sound.wingaft.buzz_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[102]",
+          "out": ["sim.sound.wingaft.reverse_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[103]",
+          "out": ["sim.sound.wingaft.reverse_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_aft"},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[104]",
+          "out": ["sim.sound.wingfwd.idle_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[105]",
+          "out": ["sim.sound.wingfwd.idle_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[106]",
+          "out": ["sim.sound.wingfwd.idle2_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[18.9,41.7,55,57.2,83],"y":[0,0.62,0.964,1,0.18]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[107]",
+          "out": ["sim.sound.wingfwd.idle2_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[32,82],"y":[0.8,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[108]",
+          "out": ["sim.sound.wingfwd.spool_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[109]",
+          "out": ["sim.sound.wingfwd.spool_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[110]",
+          "out": ["sim.sound.wingfwd.hum_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[20,41.7,55,57.2,65,75],"y":[0,0.01,0.02,0.09,0.8,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[111]",
+          "out": ["sim.sound.wingfwd.hum_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[58,82],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[112]",
+          "out": ["sim.sound.wingfwd.lowspool_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[113]",
+          "out": ["sim.sound.wingfwd.lowspool_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[114]",
+          "out": ["sim.sound.wingfwd.comb_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[115]",
+          "out": ["sim.sound.wingfwd.comb_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[1,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[116]",
+          "out": ["sim.sound.wingfwd.comb2_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[62,74,78,84,94.4],"y":[0,0.013,0.403,0.95,0.9]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[117]",
+          "out": ["sim.sound.wingfwd.comb2_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[118]",
+          "out": ["sim.sound.wingfwd.buzz_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[119]",
+          "out": ["sim.sound.wingfwd.buzz_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[120]",
+          "out": ["sim.sound.wingfwd.reverse_1_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[121]",
+          "out": ["sim.sound.wingfwd.reverse_1_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[122]",
+          "out": ["sim.sound.wingfwd.idle_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[123]",
+          "out": ["sim.sound.wingfwd.idle_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[124]",
+          "out": ["sim.sound.wingfwd.idle2_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[18.9,41.7,55,57.2,83],"y":[0,0.62,0.964,1,0.18]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[125]",
+          "out": ["sim.sound.wingfwd.idle2_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[32,82],"y":[0.8,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[126]",
+          "out": ["sim.sound.wingfwd.spool_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[127]",
+          "out": ["sim.sound.wingfwd.spool_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[128]",
+          "out": ["sim.sound.wingfwd.hum_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[20,41.7,55,57.2,65,75],"y":[0,0.01,0.02,0.09,0.8,0]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[129]",
+          "out": ["sim.sound.wingfwd.hum_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[58,82],"y":[1,1.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[130]",
+          "out": ["sim.sound.wingfwd.lowspool_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[131]",
+          "out": ["sim.sound.wingfwd.lowspool_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[132]",
+          "out": ["sim.sound.wingfwd.comb_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[133]",
+          "out": ["sim.sound.wingfwd.comb_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[1,2]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[134]",
+          "out": ["sim.sound.wingfwd.comb2_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[62,74,78,84,94.4],"y":[0,0.013,0.403,0.95,0.9]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[135]",
+          "out": ["sim.sound.wingfwd.comb2_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[136]",
+          "out": ["sim.sound.wingfwd.buzz_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[137]",
+          "out": ["sim.sound.wingfwd.buzz_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":{"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[138]",
+          "out": ["sim.sound.wingfwd.reverse_2_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[139]",
+          "out": ["sim.sound.wingfwd.reverse_2_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.wingview_fwd"},"expression":["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}]},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

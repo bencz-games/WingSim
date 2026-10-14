@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Data-defined aircraft systems: the wingsim.systems/1 graph format (imported from JSBSim system files and FlightGear property rules) and the allocation-free runtime that executes it on the variable bus.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+  </ItemGroup>
+</Project>

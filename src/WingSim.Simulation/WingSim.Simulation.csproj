@@ -11,5 +11,6 @@
     <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
     <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
     <ProjectReference Include="../WingSim.Scripting/WingSim.Scripting.csproj" />
+    <ProjectReference Include="../WingSim.Systems/WingSim.Systems.csproj" />
   </ItemGroup>
 </Project>

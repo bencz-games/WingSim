@@ -1,0 +1,4591 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-fwc",
+  "source": "A320-family/Systems/a320-fwc.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "FWC",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/timer/acconfig-running",
+          "out": ["ecam.phases.timer.acconfig_running"],
+          "in": ["systems.acconfig.autoconfig_running"],
+          "rateUp": 100,
+          "rateDown": 0.2
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/timer/eng1idle-output",
+          "out": ["ecam.phases.timer.eng1idle_output"],
+          "in": ["ecam.phases.timer.eng1idle"],
+          "rateUp": 0.033,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/timer/eng2idle-output",
+          "out": ["ecam.phases.timer.eng2idle_output"],
+          "in": ["ecam.phases.timer.eng2idle"],
+          "rateUp": 0.033,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/timer/to-inhibit-output",
+          "out": ["ecam.phases.timer.to_inhibit_output"],
+          "in": ["ecam.phases.timer.to_inhibit"],
+          "rateUp": 0.33,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/timer/ldg-inhibit-output",
+          "out": ["ecam.phases.timer.ldg_inhibit_output"],
+          "in": ["ecam.phases.timer.ldg_inhibit"],
+          "rateUp": 0.33,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/bleed-1-fault-output",
+          "out": ["ecam.warnings.timer.bleed_1_fault_output"],
+          "in": ["ecam.warnings.timer.bleed_1_fault"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/bleed-2-fault-output",
+          "out": ["ecam.warnings.timer.bleed_2_fault_output"],
+          "in": ["ecam.warnings.timer.bleed_2_fault"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/apu-fault-output",
+          "out": ["ecam.warnings.timer.apu_fault_output"],
+          "in": ["ecam.warnings.logic.apu_bleed_fault"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/xbleed-fault-output",
+          "out": ["ecam.warnings.timer.xbleed_fault_output"],
+          "in": ["systems.pneumatics.warnings.crossbleed_disag"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/xbleed-fault-output-10",
+          "out": ["ecam.warnings.timer.xbleed_fault_output_10"],
+          "in": ["ecam.warnings.logic.crossbleed_fault_timer_was_one"],
+          "rateUp": 120,
+          "rateDown": 0.1
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/xbleed-fault-eng-fire",
+          "out": ["ecam.warnings.timer.xbleed_fault_eng_fire"],
+          "in": ["controls.engines.1.fire_btn"],
+          "rateUp": 0.06666666666,
+          "rateDown": 0.06666666666
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/prv-1-not-shut-apu-output",
+          "out": ["ecam.warnings.timer.prv_1_not_shut_apu_output"],
+          "in": ["ecam.warnings.logic.prv_1_not_shut_apu"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/prv-2-not-shut-apu-output",
+          "out": ["ecam.warnings.timer.prv_2_not_shut_apu_output"],
+          "in": ["ecam.warnings.logic.prv_2_not_shut_apu"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/prv-1-not-shut-output",
+          "out": ["ecam.warnings.timer.prv_1_not_shut_output"],
+          "in": ["ecam.warnings.logic.prv_1_not_shut"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/prv-2-not-shut-output",
+          "out": ["ecam.warnings.timer.prv_2_not_shut_output"],
+          "in": ["ecam.warnings.logic.prv_2_not_shut"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/bleed-1-and-2-low-temp-output",
+          "out": ["ecam.warnings.timer.bleed_1_and_2_low_temp_output"],
+          "in": ["ecam.warnings.timer.bleed_1_and_2_low_temp"],
+          "rateUp": 0.00185185,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/bleed-1-low-temp-output",
+          "out": ["ecam.warnings.timer.bleed_1_low_temp_output"],
+          "in": ["systems.pneumatics.warnings.lowtemp_1_mem"],
+          "rateUp": 0.016666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/bleed-2-low-temp-output",
+          "out": ["ecam.warnings.timer.bleed_2_low_temp_output"],
+          "in": ["systems.pneumatics.warnings.lowtemp_2_mem"],
+          "rateUp": 0.016666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/bleed-1-off-60-output",
+          "out": ["ecam.warnings.logic.bleed_1_off_60_output"],
+          "in": ["ecam.warnings.logic.bleed_1_off_60"],
+          "rateUp": 0.016666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/bleed-2-off-60-output",
+          "out": ["ecam.warnings.logic.bleed_2_off_60_output"],
+          "in": ["ecam.warnings.logic.bleed_2_off_60"],
+          "rateUp": 0.016666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/bleed-1-off-5-output",
+          "out": ["ecam.warnings.logic.bleed_1_off_5_output"],
+          "in": ["ecam.warnings.logic.bleed_1_off_5"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/bleed-2-off-5-output",
+          "out": ["ecam.warnings.timer.bleed_2_off_5_output"],
+          "in": ["ecam.warnings.logic.bleed_2_off_5"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/eng-aice-1-open-output",
+          "out": ["ecam.warnings.timer.eng_aice_1_open_output"],
+          "in": ["ecam.warnings.logic.eng_aice_1_open"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/eng-aice-2-open-output",
+          "out": ["ecam.warnings.timer.eng_aice_2_open_output"],
+          "in": ["ecam.warnings.logic.eng_aice_2_open"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/eng-aice-1-closed-output",
+          "out": ["ecam.warnings.timer.eng_aice_1_closed_output"],
+          "in": ["ecam.warnings.logic.eng_aice_1_closed"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/eng-aice-2-closed-output",
+          "out": ["ecam.warnings.timer.eng_aice_2_closed_output"],
+          "in": ["ecam.warnings.logic.eng_aice_2_closed"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-flipflop-set",
+          "out": ["ecam.warnings.logic.wing_anti_ice_flipflop_set"],
+          "in": ["ecam.warnings.logic.wing_anti_ice_flipflop_set_input"],
+          "rateUp": 0.0285714,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/phase-1",
+          "out": ["ecam.warnings.timer.phase_1"],
+          "in": ["ecam.warnings.timer.phase_1_input"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/wing-anti-ice-25",
+          "out": ["ecam.warnings.timer.wing_anti_ice_25"],
+          "in": ["controls.ice_protection.wing"],
+          "rateUp": 0.04,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-closed-set-timer",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_closed_set_timer"],
+          "in": ["ecam.warnings.logic.wing_anti_ice_left_closed_set_input"],
+          "rateUp": 0.066666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-closed-set-timer",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_closed_set_timer"],
+          "in": ["ecam.warnings.logic.wing_anti_ice_right_closed_set_input"],
+          "rateUp": 0.066666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/proc-wai-shutdown-output",
+          "out": ["ecam.warnings.logic.proc_wai_shutdown_output"],
+          "in": ["ecam.warnings.logic.proc_wai_shutdown_flipflop"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/wing-hi-pr-left",
+          "out": ["ecam.warnings.timer.wing_hi_pr_left"],
+          "in": ["ecam.warnings.logic.wing_hi_pr_left_input"],
+          "rateUp": 0.025,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/wing-hi-pr-right",
+          "out": ["ecam.warnings.timer.wing_hi_pr_right"],
+          "in": ["ecam.warnings.logic.wing_hi_pr_right_input"],
+          "rateUp": 0.025,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/cranking-35-sec",
+          "out": ["ecam.warnings.timer.cranking_35_sec"],
+          "in": ["ecam.warnings.logic.cranking_35_sec_input"],
+          "rateUp": 0.028571,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-1-fault-closed",
+          "out": ["ecam.warnings.timer.pack_1_fault_closed"],
+          "in": ["ecam.warnings.logic.pack_1_fault_closed_input"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-2-fault-closed",
+          "out": ["ecam.warnings.timer.pack_2_fault_closed"],
+          "in": ["ecam.warnings.logic.pack_2_fault_closed_input"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-1-disagree",
+          "out": ["ecam.warnings.timer.pack_1_disagree"],
+          "in": ["ecam.warnings.logic.pack_1_disagree_input"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-2-disagree",
+          "out": ["ecam.warnings.timer.pack_2_disagree"],
+          "in": ["ecam.warnings.logic.pack_2_disagree_input"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/ignition",
+          "out": ["ecam.warnings.timer.ignition"],
+          "in": ["ecam.warnings.logic.ignition"],
+          "rateUp": 100,
+          "rateDown": 0.028571
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-1-fault-5",
+          "out": ["ecam.warnings.timer.pack_1_fault_5"],
+          "in": ["ecam.warnings.logic.pack_1_fault_input"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-2-fault-5",
+          "out": ["ecam.warnings.timer.pack_2_fault_5"],
+          "in": ["ecam.warnings.logic.pack_2_fault_input"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-1-fault-2",
+          "out": ["ecam.warnings.timer.pack_1_fault_2"],
+          "in": ["ecam.warnings.logic.pack_1_fault_warning_input"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-2-fault-2",
+          "out": ["ecam.warnings.timer.pack_2_fault_2"],
+          "in": ["ecam.warnings.logic.pack_2_fault_warning_input"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-1-off",
+          "out": ["ecam.warnings.timer.pack_1_off"],
+          "in": ["ecam.warnings.logic.pack_1_off_input"],
+          "rateUp": 0.0166666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/pack-2-off",
+          "out": ["ecam.warnings.timer.pack_2_off"],
+          "in": ["ecam.warnings.logic.pack_2_off_input"],
+          "rateUp": 0.0166666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/trim-air-fault",
+          "out": ["ecam.warnings.timer.trim_air_fault"],
+          "in": ["ecam.warnings.logic.trim_air_fault_input"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/yaw-damper-1-fault",
+          "out": ["ecam.warnings.timer.yaw_damper_1_fault"],
+          "in": ["ecam.warnings.logic.yaw_damper_1_fault"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/yaw-damper-2-fault",
+          "out": ["ecam.warnings.timer.yaw_damper_2_fault"],
+          "in": ["ecam.warnings.logic.yaw_damper_2_fault"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/nav-gpws-terr-fault",
+          "out": ["ecam.warnings.timer.nav_gpws_terr_fault"],
+          "in": ["ecam.warnings.logic.nav_gpws_terr_fault"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/apu-gen-fault-reset",
+          "out": ["ecam.warnings.timer.apu_gen_fault_reset"],
+          "in": ["ecam.warnings.logic.apu_gen_fault_reset"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-open-set-15",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_open_set_15"],
+          "in": ["ecam.warnings.logic.wing_anti_ice_left_open_set_15_input"],
+          "rateUp": 0.06666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-open-set-15",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_open_set_15"],
+          "in": ["ecam.warnings.logic.wing_anti_ice_right_open_set_15_input"],
+          "rateUp": 0.06666666666,
+          "rateDown": 120
+        }
+      ]
+    },
+    {
+      "name": "ECAM",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/apu-bleed-fault",
+          "out": ["ecam.warnings.logic.apu_bleed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.electrical.bus.dc_2 ge 25","systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 1"]},{"or":[{"and":["systems.apu.available eq 1","controls.apu.master eq 1","controls.pneumatics.switches.apu eq 0","systems.pneumatics.valves.apu_bleed_valve ne 0"]},{"and":["systems.apu.available eq 1","controls.apu.master eq 1","controls.pneumatics.switches.apu eq 1","systems.pneumatics.valves.apu_bleed_valve ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/prv-1-not-shut-apu",
+          "out": ["ecam.warnings.logic.prv_1_not_shut_apu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.apu.available eq 1","controls.pneumatics.switches.apu eq 1","systems.pneumatics.valves.engine_1_prv_valve_disag eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/prv-2-not-shut-apu",
+          "out": ["ecam.warnings.logic.prv_2_not_shut_apu"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.apu.available eq 1","controls.pneumatics.switches.apu eq 1","systems.pneumatics.valves.engine_2_prv_valve_disag eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/prv-1-not-shut-apu-reset",
+          "out": ["ecam.warnings.logic.prv_1_not_shut_apu_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1",{"and":["controls.pneumatics.switches.bleed_1 eq 0","ecam.warnings.logic.engine_1_prv_valve_falling_pulse eq 0"]},{"and":["engines.1.state eq 3",{"and":["ecam.warnings.logic.apu_bleed_sw_pulse eq 1","controls.pneumatics.switches.apu eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/prv-2-not-shut-apu-reset",
+          "out": ["ecam.warnings.logic.prv_2_not_shut_apu_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1",{"and":["controls.pneumatics.switches.bleed_2 eq 0","ecam.warnings.logic.engine_2_prv_valve_falling_pulse eq 0"]},{"and":["engines.2.state eq 3",{"and":["ecam.warnings.logic.apu_bleed_sw_pulse eq 1","controls.pneumatics.switches.apu eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/prv-1-not-shut",
+          "out": ["ecam.warnings.logic.prv_1_not_shut"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.prv_1_not_shut_apu_flipflop_output eq 1",{"and":["engines.1.state ne 3","systems.pneumatics.valves.engine_1_prv_valve_disag eq 1"]},{"and":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.engine_1_prv_valve_disag eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/prv-2-not-shut",
+          "out": ["ecam.warnings.logic.prv_2_not_shut"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.prv_2_not_shut_apu_flipflop_output eq 1",{"and":["engines.2.state ne 3","systems.pneumatics.valves.engine_2_prv_valve_disag eq 1"]},{"and":["systems.pneumatics.valves.starter_valve_2 ne 0","systems.pneumatics.valves.engine_2_prv_valve_disag eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/crossbleed-fault-timer-was-one",
+          "out": ["ecam.warnings.logic.crossbleed_fault_timer_was_one"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.xbleed_fault_output eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/crossbleed-fault",
+          "out": ["ecam.warnings.logic.crossbleed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.xbleed_fault_output eq 1",{"and":[{"and":["ecam.warnings.timer.xbleed_fault_output eq 0","ecam.warnings.timer.xbleed_fault_output_10 ne 0"]},{"or":["ecam.warnings.timer.xbleed_fault_eng_fire eq 0","ecam.warnings.timer.xbleed_fault_eng_fire eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/crossbleed-wai",
+          "out": ["ecam.warnings.logic.crossbleed_wai"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.apu.available eq 1","controls.pneumatics.switches.apu eq 1","systems.pneumatics.valves.engine_1_prv_valve eq 0","systems.pneumatics.valves.engine_2_prv_valve eq 0","systems.pneumatics.warnings.crossbleed_disag_open eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-low-temp-reset",
+          "out": ["ecam.warnings.logic.bleed_low_temp_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["gear.gear.2.wow eq 1",{"and":["controls.ice_protection.wing eq 0","ecam.warnings.logic.wai_falling_pulse eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-not-avail",
+          "out": ["ecam.warnings.logic.bleed_1_not_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.1.state ne 3","controls.pneumatics.switches.bleed_1 eq 0","systems.pneumatics.valves.engine_1_prv_valve_autoclose_cmd eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-not-avail",
+          "out": ["ecam.warnings.logic.bleed_2_not_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.2.state ne 3","controls.pneumatics.switches.bleed_2 eq 0","systems.pneumatics.valves.engine_2_prv_valve_autoclose_cmd eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-or-2-not-avail",
+          "out": ["ecam.warnings.logic.bleed_1_or_2_not_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.bleed_1_not_avail eq 1","ecam.warnings.logic.bleed_2_not_avail eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-apu-is-in-use",
+          "out": ["ecam.warnings.logic.bleed_apu_is_in_use"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.apu.available eq 1","controls.pneumatics.switches.apu eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-avail",
+          "out": ["ecam.warnings.logic.bleed_1_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.bleed_1_not_avail eq 0","ecam.warnings.logic.bleed_apu_is_in_use eq 1",{"and":["systems.pneumatics.valves.crossbleed_valve eq 1","ecam.warnings.logic.bleed_2_not_avail eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-avail",
+          "out": ["ecam.warnings.logic.bleed_2_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.bleed_2_not_avail eq 0",{"and":["systems.pneumatics.valves.crossbleed_valve eq 1",{"or":["ecam.warnings.logic.bleed_1_not_avail eq 0","ecam.warnings.logic.bleed_apu_is_in_use eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-wai-avail",
+          "out": ["ecam.warnings.logic.bleed_1_wai_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_apu_is_in_use eq 0","ecam.warnings.logic.bleed_1_avail eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-wai-avail",
+          "out": ["ecam.warnings.logic.bleed_2_wai_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_apu_is_in_use eq 0","ecam.warnings.logic.bleed_2_avail eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wai-on",
+          "out": ["ecam.warnings.logic.wai_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.ice_protection.wing eq 1",{"or":["systems.pneumatics.valves.wing_ice_1 eq 1","systems.pneumatics.valves.wing_ice_2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-lo-temp-xbleed",
+          "out": ["ecam.warnings.logic.bleed_1_lo_temp_xbleed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_2_wai_avail eq 1","systems.pneumatics.valves.crossbleed_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-lo-temp-bleed",
+          "out": ["ecam.warnings.logic.bleed_1_lo_temp_bleed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_2_wai_avail eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-lo-temp-pack",
+          "out": ["ecam.warnings.logic.bleed_1_lo_temp_pack"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_2_wai_avail eq 1","controls.pneumatics.switches.pack_1 eq 1","controls.pneumatics.switches.pack_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-lo-temp-unsucc",
+          "out": ["ecam.warnings.logic.bleed_1_lo_temp_unsucc"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.bleed_2_wai_avail eq 0","ecam.warnings.logic.bleed_1_lo_temp_xbleed eq 1","ecam.warnings.logic.bleed_1_lo_temp_bleed eq 1","ecam.warnings.logic.bleed_1_lo_temp_pack eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-lo-temp-xbleed",
+          "out": ["ecam.warnings.logic.bleed_2_lo_temp_xbleed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_1_wai_avail eq 1","systems.pneumatics.valves.crossbleed_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-lo-temp-bleed",
+          "out": ["ecam.warnings.logic.bleed_2_lo_temp_bleed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_1_wai_avail eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-lo-temp-pack",
+          "out": ["ecam.warnings.logic.bleed_2_lo_temp_pack"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_1_wai_avail eq 1","controls.pneumatics.switches.pack_1 eq 1","controls.pneumatics.switches.pack_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-off-60",
+          "out": ["ecam.warnings.logic.bleed_1_off_60"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.lowtemp_1_mem eq 0","ecam.warning_phase eq 6","controls.pneumatics.switches.bleed_1 eq 0","ecam.warnings.logic.prv_1_not_shut eq 0","ecam.warnings.logic.bleed_1_off_flipflop eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-off-5",
+          "out": ["ecam.warnings.logic.bleed_1_off_5"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.lowtemp_1_mem eq 0","ecam.warning_phase eq 2","controls.pneumatics.switches.bleed_1 eq 0","ecam.warnings.logic.prv_1_not_shut eq 0","ecam.warnings.logic.bleed_1_off_flipflop eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-off-flipflop-set",
+          "out": ["ecam.warnings.logic.bleed_1_off_flipflop_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_1_prv_valve_disag eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-1-off-flipflop-reset",
+          "out": ["ecam.warnings.logic.bleed_1_off_flipflop_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 3","ecam.warning_phase eq 7"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-off-60",
+          "out": ["ecam.warnings.logic.bleed_2_off_60"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.lowtemp_2_mem eq 0","ecam.warning_phase eq 6","controls.pneumatics.switches.bleed_2 eq 0","ecam.warnings.logic.prv_2_not_shut eq 0","ecam.warnings.logic.bleed_2_off_flipflop eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-off-5",
+          "out": ["ecam.warnings.logic.bleed_2_off_5"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.lowtemp_2_mem eq 0","ecam.warning_phase eq 2","controls.pneumatics.switches.bleed_2 eq 0","ecam.warnings.logic.prv_2_not_shut eq 0","ecam.warnings.logic.bleed_2_off_flipflop eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-off-flipflop-set",
+          "out": ["ecam.warnings.logic.bleed_2_off_flipflop_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_2_prv_valve_disag eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/bleed-2-off-flipflop-reset",
+          "out": ["ecam.warnings.logic.bleed_2_off_flipflop_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 3","ecam.warning_phase eq 7"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng-aice-1-open",
+          "out": ["ecam.warnings.logic.eng_aice_1_open"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.eng1idle_output ne 0","systems.electrical.bus.dc_1 ge 25","controls.ice_protection.lengfault eq 1","controls.ice_protection.leng eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng-aice-2-open",
+          "out": ["ecam.warnings.logic.eng_aice_2_open"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.eng2idle_output ne 0","systems.electrical.bus.dc_2 ge 25","controls.ice_protection.rengfault eq 1","controls.ice_protection.reng eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng-aice-1-closed",
+          "out": ["ecam.warnings.logic.eng_aice_1_closed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.eng1idle_output ne 0","controls.ice_protection.lengfault eq 1","controls.ice_protection.leng eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng-aice-2-closed",
+          "out": ["ecam.warnings.logic.eng_aice_2_closed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.eng2idle_output ne 0","controls.ice_protection.rengfault eq 1","controls.ice_protection.reng eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wai-ground-pulse-set",
+          "out": ["ecam.warnings.logic.wai_ground_pulse_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc ne 1","controls.ice_protection.wing eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-closed-set-input",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_closed_set_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.ice_protection.wing eq 1","ecam.warnings.logic.bleed_1_avail eq 1",{"or":["systems.pneumatics.valves.wing_ice_1 eq 0","systems.pneumatics.psi.engine_1_psi lt 13"]},{"or":["ecam.warnings.logic.wai_ground_pulse_set eq 1",{"and":["ecam.timer.ground_calc eq 1","ecam.warnings.timer.wing_anti_ice_25 ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-closed-set",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_closed_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warnings.logic.wing_anti_ice_left_closed_set_timer eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-closed-set-input",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_closed_set_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.ice_protection.wing eq 1","ecam.warnings.logic.bleed_2_avail eq 1",{"or":["systems.pneumatics.valves.wing_ice_2 eq 0","systems.pneumatics.psi.engine_2_psi lt 13"]},{"or":["ecam.warnings.logic.wai_ground_pulse_set eq 1",{"and":["gear.gear.2.wow eq 1","ecam.warnings.timer.wing_anti_ice_25 ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-closed-set",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_closed_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warnings.logic.wing_anti_ice_right_closed_set_timer eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/timer/phase-1-input",
+          "out": ["ecam.warnings.timer.phase_1_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-closed-reset",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_closed_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.phase_1 eq 1",{"and":["systems.pneumatics.valves.wing_ice_1 eq 1","controls.ice_protection.wing eq 1","ecam.warnings.logic.bleed_1_avail eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-closed-reset",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_closed_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.phase_1 eq 1",{"and":["systems.pneumatics.valves.wing_ice_2 eq 1","controls.ice_protection.wing eq 1","ecam.warnings.logic.bleed_2_avail eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-flipflop-set-input",
+          "out": ["ecam.warnings.logic.wing_anti_ice_flipflop_set_input"],
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.ice_protection.wing eq 1","ecam.timer.ground_calc eq 1","ecam.warnings.logic.wai_on eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-flipflop-reset",
+          "out": ["ecam.warnings.logic.wing_anti_ice_flipflop_reset"],
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 10"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/proc-wai-shutdown-set",
+          "out": ["ecam.warnings.logic.proc_wai_shutdown_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.crossbleed_valve eq 0","controls.engines.1.fire_btn eq 0","controls.engines.2.fire_btn eq 0","ecam.warnings.logic.wai_ground_pulse eq 1","ecam.warnings.logic.wai_ground_pulse_set eq 1",{"or":[{"and":["ecam.warnings.logic.eng.eng_1_shutdown eq 1","ecam.warnings.logic.eng.eng_2_shutdown eq 0"]},{"and":["ecam.warnings.logic.eng.eng_1_shutdown eq 0","ecam.warnings.logic.eng.eng_2_shutdown eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/proc-wai-shutdown-reset",
+          "out": ["ecam.warnings.logic.proc_wai_shutdown_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.crossbleed_valve ne 0","ecam.warnings.logic.wai_on eq 0",{"and":["ecam.warnings.timer.phase_1_input eq 1","ecam.warnings.timer.phase_1_pulse eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-sys-fault",
+          "out": ["ecam.warnings.logic.wing_anti_ice_sys_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.proc_wai_shutdown_output eq 1",{"and":[{"or":["ecam.warnings.logic.wai_ground_pulse eq 0","ecam.warnings.logic.wai_ground_pulse_set eq 0"]},{"or":["ecam.warnings.flipflop.wing_anti_ice_left_closed eq 1","ecam.warnings.flipflop.wing_anti_ice_right_closed eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/phase-6-pulse-input",
+          "out": ["ecam.warnings.logic.phase_6_pulse_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 6"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/phase-9-pulse-input",
+          "out": ["ecam.warnings.logic.phase_9_pulse_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 9"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wai-phase-9-pulse-input",
+          "out": ["ecam.warnings.logic.wai_phase_9_pulse_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.ice_protection.wing eq 1","ecam.warning_phase eq 9"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-gnd-fault-set",
+          "out": ["ecam.warnings.logic.wing_anti_ice_gnd_fault_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warnings.logic.wing_anti_ice_flipflop_set eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-gnd-fault",
+          "out": ["ecam.warnings.logic.wing_anti_ice_gnd_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.flipflop.wing_anti_ice_left_closed eq 0","ecam.warnings.flipflop.wing_anti_ice_right_closed eq 0","ecam.warnings.logic.wing_anti_ice_gnd_fault_flipflop eq 1",{"or":["ecam.warnings.logic.wai_phase_9_pulse_input eq 0","ecam.warnings.logic.wai_phase_9_pulse eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-open-set-15-input",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_open_set_15_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.wing_ice_1 ne 0",{"or":["ecam.warnings.logic.wai_on eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-open-set",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_open_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","ecam.warnings.logic.wing_anti_ice_left_open_set_15 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-left-open-reset",
+          "out": ["ecam.warnings.logic.wing_anti_ice_left_open_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.wing_ice_1 eq 0","ecam.warnings.timer.phase_1 eq 1",{"and":["systems.pneumatics.valves.wing_ice_1 ne 0","controls.pneumatics.switches.bleed_1 eq 1",{"and":["ecam.warnings.logic.wai_phase_9_pulse_input eq 1","ecam.warnings.logic.wai_phase_9_pulse eq 1"]}]},{"and":["systems.pneumatics.valves.wing_ice_1 ne 0","controls.pneumatics.switches.bleed_1 eq 0",{"and":["ecam.warnings.logic.wai_phase_9_pulse_input eq 1","ecam.warnings.logic.wai_phase_9_pulse eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-open-set-15-input",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_open_set_15_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.wing_ice_2 ne 0",{"or":["ecam.warnings.logic.wai_on eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-open-set",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_open_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","ecam.warnings.logic.wing_anti_ice_right_open_set_15 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-anti-ice-right-open-reset",
+          "out": ["ecam.warnings.logic.wing_anti_ice_right_open_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.wing_ice_2 eq 0","ecam.warnings.timer.phase_1 eq 1",{"and":["systems.pneumatics.valves.wing_ice_2 ne 0","controls.pneumatics.switches.bleed_2 eq 1",{"and":["ecam.warnings.logic.wai_phase_9_pulse_input eq 1","ecam.warnings.logic.wai_phase_9_pulse eq 1"]}]},{"and":["systems.pneumatics.valves.wing_ice_2 ne 0","controls.pneumatics.switches.bleed_2 eq 0",{"and":["ecam.warnings.logic.wai_phase_9_pulse_input eq 1","ecam.warnings.logic.wai_phase_9_pulse eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-hi-pr-left-input",
+          "out": ["ecam.warnings.logic.wing_hi_pr_left_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.wai_on eq 1","systems.pneumatics.psi.engine_1_psi gt 49"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/wing-hi-pr-right-input",
+          "out": ["ecam.warnings.logic.wing_hi_pr_right_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.wai_on eq 1","systems.pneumatics.psi.engine_2_psi gt 49"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/phase-10-pulse-input",
+          "out": ["ecam.warnings.logic.phase_10_pulse_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 10"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-ovht-reset",
+          "out": ["ecam.warnings.logic.pack_1_ovht_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["ecam.warnings.logic.phase_10_pulse_input eq 1","ecam.warnings.logic.phase_10_pulse eq 1"]},{"and":["ecam.warnings.logic.pack_1_pulse eq 1","controls.pneumatics.switches.pack_1 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-2-ovht-reset",
+          "out": ["ecam.warnings.logic.pack_2_ovht_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["ecam.warnings.logic.phase_10_pulse_input eq 1","ecam.warnings.logic.phase_10_pulse eq 1"]},{"and":["ecam.warnings.logic.pack_2_pulse eq 1","controls.pneumatics.switches.pack_2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-off-reset",
+          "out": ["ecam.warnings.logic.pack_1_off_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 10",{"and":["ecam.warnings.logic.pack_1_pulse eq 1","controls.pneumatics.switches.pack_1 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-2-off-reset",
+          "out": ["ecam.warnings.logic.pack_2_off_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 10",{"and":["ecam.warnings.logic.pack_2_pulse eq 1","controls.pneumatics.switches.pack_2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/cranking-35-sec-input",
+          "out": ["ecam.warnings.logic.cranking_35_sec_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.ignition.start_sw eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-fault-closed-input",
+          "out": ["ecam.warnings.logic.pack_1_fault_closed_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.pneumatics.switches.pack_1 eq 1","systems.air_conditioning.valves.flow_control_valve_1 eq 0","systems.air_conditioning.packs.pack_1_outlet_temp lt 260","ecam.warnings.logic.bleed_1_avail eq 1",{"or":["controls.ignition.start_sw eq 0","ecam.warnings.timer.cranking_35_sec eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-2-fault-closed-input",
+          "out": ["ecam.warnings.logic.pack_2_fault_closed_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.pneumatics.switches.pack_2 eq 1","systems.air_conditioning.valves.flow_control_valve_2 eq 0","systems.air_conditioning.packs.pack_2_outlet_temp lt 260","ecam.warnings.logic.bleed_2_avail eq 1",{"or":["controls.ignition.start_sw eq 0","ecam.warnings.timer.cranking_35_sec eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-disagree-input",
+          "out": ["ecam.warnings.logic.pack_1_disagree_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.air_conditioning.warnings.pack_1_disagree eq 1","ecam.warnings.logic.bleed_1_avail eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-2-disagree-input",
+          "out": ["ecam.warnings.logic.pack_2_disagree_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.air_conditioning.warnings.pack_2_disagree eq 1","ecam.warnings.logic.bleed_2_avail eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/ignition",
+          "out": ["ecam.warnings.logic.ignition"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.starter_valve_2 ne 0","controls.ignition.start_sw eq 2","engines.1.state eq 1","engines.1.state eq 2","engines.2.state eq 1","engines.2.state eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/inhibit-pack-1-fault",
+          "out": ["ecam.warnings.logic.inhibit_pack_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.ignition eq 1","ecam.warnings.logic.ignition eq 1",{"and":["controls.pneumatics.switches.pack_1 eq 0","ecam.warning_phase eq 2"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/inhibit-pack-2-fault",
+          "out": ["ecam.warnings.logic.inhibit_pack_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.ignition eq 1","ecam.warnings.logic.ignition eq 1",{"and":["controls.pneumatics.switches.pack_2 eq 0","ecam.warning_phase eq 2"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-fault-input",
+          "out": ["ecam.warnings.logic.pack_1_fault_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.inhibit_pack_1_fault eq 0",{"or":["ecam.warnings.timer.pack_1_fault_closed eq 1","ecam.warnings.timer.pack_1_disagree eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-2-fault-input",
+          "out": ["ecam.warnings.logic.pack_2_fault_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.inhibit_pack_2_fault eq 0",{"or":["ecam.warnings.timer.pack_2_fault_closed eq 1","ecam.warnings.timer.pack_2_disagree eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-6-180",
+          "out": ["ecam.phases.monostable.phase_6_180"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 6"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-6-180-inhibit",
+          "out": ["ecam.phases.monostable.phase_6_180_inhibit"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.monostable.phase_6_180 eq 1","ecam.phases.monostable.phase_6_180_pulse eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-2-fault",
+          "out": ["ecam.warnings.logic.pack_1_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["controls.pneumatics.switches.pack_2 eq 0",{"or":["ecam.warnings.timer.pack_1_fault_5 eq 1","systems.air_conditioning.warnings.pack_1_ovht eq 1"]}]},{"and":["controls.pneumatics.switches.pack_1 eq 0",{"or":["ecam.warnings.timer.pack_2_fault_5 eq 1","systems.air_conditioning.warnings.pack_2_ovht eq 1"]}]},{"and":["controls.pneumatics.switches.pack_1 eq 0","controls.pneumatics.switches.pack_2 eq 0",{"and":["ecam.warning_phase ne 1","ecam.warning_phase ne 2","ecam.warning_phase ne 10","ecam.phases.monostable.phase_6_180_inhibit ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/reset-pack-1-switch-cmd",
+          "out": ["ecam.warnings.logic.reset_pack_1_switch_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.pneumatics.switches.pack_1 eq 0","ecam.warnings.timer.pack_1_fault_5 eq 0","ecam.warnings.flipflop.pack_1_ovht eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/reset-pack-2-switch-cmd",
+          "out": ["ecam.warnings.logic.reset_pack_2_switch_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.pneumatics.switches.pack_2 eq 0","ecam.warnings.timer.pack_2_fault_5 eq 0","ecam.warnings.flipflop.pack_2_ovht eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-fault-warning-input",
+          "out": ["ecam.warnings.logic.pack_1_fault_warning_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.pack_1_fault_input eq 1","ecam.warnings.logic.pack_1_2_fault eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-2-fault-warning-input",
+          "out": ["ecam.warnings.logic.pack_2_fault_warning_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.pack_2_fault_input eq 1","ecam.warnings.logic.pack_1_2_fault eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-1-off-input",
+          "out": ["ecam.warnings.logic.pack_1_off_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_1_avail eq 1","ecam.warning_phase eq 6","controls.pneumatics.switches.pack_1 eq 0","ecam.warnings.flipflop.pack_1_ovht eq 0","ecam.warnings.flipflop.pack_1_off eq 0","ecam.warnings.logic.bleed_1_low_temp_flipflop_output eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/pack-2-off-input",
+          "out": ["ecam.warnings.logic.pack_2_off_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.bleed_2_avail eq 1","ecam.warning_phase eq 6","controls.pneumatics.switches.pack_2 eq 0","ecam.warnings.flipflop.pack_2_ovht eq 0","ecam.warnings.flipflop.pack_2_off eq 0","ecam.warnings.logic.bleed_2_low_temp_flipflop_output eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/trim-air-fault-inhibit",
+          "out": ["ecam.warnings.logic.trim_air_fault_inhibit"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.ac_ess lt 110",{"and":["systems.air_conditioning.valves.hot_air eq 0",{"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 10"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/trim-air-fault-input",
+          "out": ["ecam.warnings.logic.trim_air_fault_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.trim_air_fault_inhibit eq 0",{"or":["systems.failures.pneumatics.trim_valve_cabin_aft eq 1","systems.failures.pneumatics.trim_valve_cabin_fwd eq 1","systems.failures.pneumatics.trim_valve_cockpit eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/cabin-fans-fault",
+          "out": ["ecam.warnings.logic.cabin_fans_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.pneumatics.cabin_fans eq 1","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25","systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/rud-trav-lim-sys-1-fault-cmd",
+          "out": ["ecam.warnings.logic.rud_trav_lim_sys_1_fault_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_1 eq 1","systems.navigation.adr.operating_3 eq 1","systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.ac_1 ge 110","systems.fctl.fac1_rtlu_avail eq 0","systems.fctl.fac1_healthy_signal eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/rud-trav-lim-sys-2-fault-cmd",
+          "out": ["ecam.warnings.logic.rud_trav_lim_sys_2_fault_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_2 eq 1","systems.navigation.adr.operating_3 eq 1","systems.electrical.bus.dc_2 ge 25","systems.electrical.bus.ac_2 ge 110","systems.fctl.fac2_rtlu_avail eq 0","systems.fctl.fac2_healthy_signal eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/rud-trav-lim-sys-fault",
+          "out": ["ecam.warnings.logic.rud_trav_lim_sys_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.rud_trav_lim_sys_1_fault_cmd eq 1","ecam.warnings.logic.rud_trav_lim_sys_2_fault_cmd eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/rud-trav-lim-sys-1-fault",
+          "out": ["ecam.warnings.logic.rud_trav_lim_sys_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.rud_trav_lim_sys_1_fault_cmd eq 1","ecam.warnings.logic.rud_trav_lim_sys_fault eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/rud-trav-lim-sys-2-fault",
+          "out": ["ecam.warnings.logic.rud_trav_lim_sys_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.rud_trav_lim_sys_2_fault_cmd eq 1","ecam.warnings.logic.rud_trav_lim_sys_fault eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/fac-12-fault",
+          "out": ["ecam.warnings.logic.fac_12_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.dc_2 ge 25","systems.fctl.fac1_healthy_signal eq 0","systems.fctl.fac2_healthy_signal eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/fac-1-fault",
+          "out": ["ecam.warnings.logic.fac_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_1 eq 1","systems.navigation.adr.operating_3 eq 1","systems.electrical.bus.dc_ess ge 25","systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.ac_ess ge 110","systems.fctl.fac1_healthy_signal eq 0","systems.fctl.fac2_healthy_signal eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/fac-2-fault",
+          "out": ["ecam.warnings.logic.fac_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_2 eq 1","systems.navigation.adr.operating_3 eq 1","systems.electrical.bus.dc_2 ge 25","systems.electrical.bus.ac_2 ge 110","systems.fctl.fac1_healthy_signal eq 1","systems.fctl.fac2_healthy_signal eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/yaw-damper-1-fault-eng-start",
+          "out": ["ecam.warnings.logic.yaw_damper_1_fault_eng_start"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.engines.2.cutoff_switch eq 0","systems.hydraulic.green_psi lt 1500","ecam.timer.ground_calc eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/yaw-damper-1-fault-adr",
+          "out": ["ecam.warnings.logic.yaw_damper_1_fault_adr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_1 eq 0","systems.navigation.adr.operating_3 eq 0",{"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 10"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/yaw-damper-1-fault",
+          "out": ["ecam.warnings.logic.yaw_damper_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_1 eq 1","systems.navigation.adr.operating_3 eq 1","systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.ac_1 ge 110","ecam.warnings.logic.yaw_damper_1_fault_eng_start eq 0","systems.hydraulic.green_psi ge 1500","ecam.warnings.logic.yaw_damper_1_fault_adr eq 0","ecam.irs_in_align eq 0","systems.fctl.yawdamper_1_active eq 0","systems.fctl.fac1_healthy_signal eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/yaw-damper-2-fault-eng-start",
+          "out": ["ecam.warnings.logic.yaw_damper_2_fault_eng_start"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.engines.1.cutoff_switch eq 0","systems.hydraulic.yellow_psi lt 1500","ecam.timer.ground_calc eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/yaw-damper-2-fault-adr",
+          "out": ["ecam.warnings.logic.yaw_damper_2_fault_adr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_2 eq 0","systems.navigation.adr.operating_3 eq 0",{"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 10"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/yaw-damper-2-fault",
+          "out": ["ecam.warnings.logic.yaw_damper_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.operating_2 eq 1","systems.navigation.adr.operating_3 eq 1","systems.electrical.bus.dc_2 ge 25","systems.electrical.bus.ac_2 ge 110","ecam.warnings.logic.yaw_damper_2_fault_eng_start eq 0","systems.hydraulic.yellow_psi ge 1500","ecam.warnings.logic.yaw_damper_2_fault_adr eq 0","ecam.irs_in_align eq 0","systems.fctl.yawdamper_2_active eq 0","systems.fctl.fac2_healthy_signal eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/adr-off-input",
+          "out": ["ecam.warnings.logic.adr_off_input"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.navigation.adr.operating_1 eq 1","systems.navigation.adr.operating_2 eq 1","systems.navigation.adr.operating_3 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/adr-off",
+          "out": ["ecam.warnings.logic.adr_off"],
+          "in": ["ecam.warnings.logic.adr_off_input"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/green-yellow-press-on-monostable-input",
+          "out": ["ecam.warnings.logic.green_yellow_press_on_monostable_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.warnings.green_lo_pr eq 0","systems.hydraulic.warnings.yellow_lo_pr eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/yaw-damper-12-fault",
+          "out": ["ecam.warnings.logic.yaw_damper_12_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.irs_in_align eq 0","ecam.warnings.logic.adr_off ne 1","ecam.warnings.logic.green_yellow_press_on_monostable eq 0","systems.hydraulic.green_psi ge 1500","systems.hydraulic.yellow_psi ge 1500","ecam.warnings.logic.yaw_damper_1_fault eq 1","ecam.warnings.logic.yaw_damper_2_fault eq 1",{"or":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.dc_2 ge 25","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/nav-gpws-terr-fault",
+          "out": ["ecam.warnings.logic.nav_gpws_terr_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.irs_in_align eq 0","systems.navigation.adr.operating_1 eq 1","systems.electrical.bus.ac_1 ge 110","ecam.warning_phase ne 1","ecam.warning_phase ne 10","fmgc.fcu_working eq 1","instrumentation.mk_viii.inputs.discretes.ta_tcf_inhibit eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Electrical Warnings",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/engine-1-core-speed-abv-idle-input",
+          "out": ["ecam.warnings.logic.eng.engine_1_core_speed_abv_idle_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.1.n2_actual ge 59"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/engine-1-core-speed-abv-idle",
+          "out": ["ecam.warnings.logic.eng.engine_1_core_speed_abv_idle"],
+          "in": ["ecam.warnings.logic.eng.engine_1_core_speed_abv_idle_input"],
+          "rateUp": 0.03333333333,
+          "rateDown": 1
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-fire-btn-timer-31",
+          "out": ["ecam.warnings.logic.eng.eng_1_fire_btn_timer_31"],
+          "in": ["controls.engines.1.fire_btn"],
+          "rateUp": 0.03225806451,
+          "rateDown": 1
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/JE1NORUN",
+          "out": ["ecam.warnings.logic.eng.je1norun"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.engines.1.cutoff_switch eq 1",{"and":["ecam.warnings.logic.eng.engine_1_core_speed_abv_idle ne 1",{"or":["engines.1.n2_actual lt 59","ecam.timer.ground_calc eq 1","controls.engines.1.fire_btn eq 0","ecam.warnings.logic.eng.eng_1_fire_btn_timer_31 ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/engine-2-core-speed-abv-idle-input",
+          "out": ["ecam.warnings.logic.eng.engine_2_core_speed_abv_idle_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.2.n2_actual ge 59"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/engine-2-core-speed-abv-idle",
+          "out": ["ecam.warnings.logic.eng.engine_2_core_speed_abv_idle"],
+          "in": ["ecam.warnings.logic.eng.engine_2_core_speed_abv_idle_input"],
+          "rateUp": 0.03333333333,
+          "rateDown": 1
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fire-btn-timer-31",
+          "out": ["ecam.warnings.logic.eng.eng_2_fire_btn_timer_31"],
+          "in": ["controls.engines.2.fire_btn"],
+          "rateUp": 0.03225806451,
+          "rateDown": 1
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/JE2NORUN",
+          "out": ["ecam.warnings.logic.eng.je2norun"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.engines.2.cutoff_switch eq 1",{"and":["ecam.warnings.logic.eng.engine_2_core_speed_abv_idle ne 1",{"or":["engines.2.n2_actual lt 59","ecam.timer.ground_calc eq 1","controls.engines.2.fire_btn eq 0","ecam.warnings.logic.eng.eng_2_fire_btn_timer_31 ne 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-1-inop",
+          "out": ["ecam.warnings.logic.gen_1_inop"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.je1norun eq 0","systems.electrical.relay.gen_1_glc.contact_pos eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-1-fault-set",
+          "out": ["ecam.warnings.logic.gen_1_fault_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.gen_1 eq 1","controls.electrical.switches.idg_1_disc eq 1","ecam.warnings.logic.gen_1_inop eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/gen-1-fault-set",
+          "out": ["ecam.warnings.timer.gen_1_fault_set"],
+          "in": ["ecam.warnings.logic.gen_1_fault_set"],
+          "rateUp": 0.1818,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-1-fault-set-output",
+          "out": ["ecam.warnings.logic.gen_1_fault_set_output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warnings.timer.gen_1_fault_set eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/glc-1-online-2-sec",
+          "out": ["ecam.warnings.logic.glc_1_online_2_sec"],
+          "in": ["systems.electrical.relay.gen_1_glc.contact_pos"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-1-fault-reset",
+          "out": ["ecam.warnings.logic.gen_1_fault_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 10","systems.electrical.some_electric_thingie.emer_elec_config eq 1","ecam.warnings.logic.glc_1_online_2_sec eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-1-fault-on-off-set",
+          "out": ["ecam.warnings.logic.gen_1_fault_on_off_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.flipflop.gen_1_fault eq 1",{"and":["ecam.warnings.logic.gen_1_pulse eq 1","controls.electrical.switches.gen_1 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-1-fault-on-off-reset",
+          "out": ["ecam.warnings.logic.gen_1_fault_on_off_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.flipflop.gen_1_fault eq 0","ecam.warning_phase eq 1","ecam.warning_phase eq 10"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-2-inop",
+          "out": ["ecam.warnings.logic.gen_2_inop"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.je2norun eq 0","systems.electrical.relay.gen_2_glc.contact_pos eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-2-fault-set",
+          "out": ["ecam.warnings.logic.gen_2_fault_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.gen_2 eq 1","controls.electrical.switches.idg_2_disc eq 1","ecam.warnings.logic.gen_2_inop eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/gen-2-fault-set",
+          "out": ["ecam.warnings.timer.gen_2_fault_set"],
+          "in": ["ecam.warnings.logic.gen_2_fault_set"],
+          "rateUp": 0.1818,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-2-fault-set-output",
+          "out": ["ecam.warnings.logic.gen_2_fault_set_output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warnings.timer.gen_2_fault_set eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/glc-2-online-2-sec",
+          "out": ["ecam.warnings.logic.glc_2_online_2_sec"],
+          "in": ["systems.electrical.relay.gen_2_glc.contact_pos"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-2-fault-reset",
+          "out": ["ecam.warnings.logic.gen_2_fault_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 10","systems.electrical.some_electric_thingie.emer_elec_config eq 1","ecam.warnings.logic.glc_2_online_2_sec eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-2-fault-on-off-set",
+          "out": ["ecam.warnings.logic.gen_2_fault_on_off_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.flipflop.gen_2_fault eq 1",{"and":["ecam.warnings.logic.gen_2_pulse eq 1","controls.electrical.switches.gen_2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-2-fault-on-off-reset",
+          "out": ["ecam.warnings.logic.gen_2_fault_on_off_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.flipflop.gen_2_fault eq 0","ecam.warning_phase eq 1","ecam.warning_phase eq 10"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/apu-gen-fault",
+          "out": ["ecam.warnings.logic.apu_gen_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.apu.available eq 1","systems.electrical.sources.apu.gcu_fault eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/apu-gen-fault-set",
+          "out": ["ecam.warnings.logic.apu_gen_fault_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.apu eq 1","ecam.warnings.logic.apu_gen_fault eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/apu-gen-fault-set",
+          "out": ["ecam.warnings.timer.apu_gen_fault_set"],
+          "in": ["ecam.warnings.logic.apu_gen_fault_set"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/apu-gen-fault-reset",
+          "out": ["ecam.warnings.logic.apu_gen_fault_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1",{"and":["systems.apu.available eq 1","controls.electrical.switches.apu eq 1","systems.electrical.sources.apu.gcu_fault eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/apu-gen-fault-on-off-set",
+          "out": ["ecam.warnings.logic.apu_gen_fault_on_off_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.flipflop.apu_gen_fault eq 1",{"and":["ecam.warnings.logic.apu_elec_gen_pulse eq 1","controls.electrical.switches.apu eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/apu-gen-fault-on-off-reset",
+          "out": ["ecam.warnings.logic.apu_gen_fault_on_off_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.flipflop.apu_gen_fault eq 0","ecam.warning_phase eq 1","ecam.warning_phase eq 10"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/BLUE-EMER-ELEC",
+          "out": ["ecam.warnings.logic.blue_emer_elec"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","systems.electrical.some_electric_thingie.emer_elec_config eq 1","systems.electrical.some_electric_thingie.emer_elec_config_20_sec eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/elec/gen-1-pb",
+          "out": ["ecam.warnings.logic.elec.gen_1_pb"],
+          "in": ["controls.electrical.switches.gen_1"],
+          "rateUp": 120,
+          "rateDown": 0.2
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/elec/gen-2-pb",
+          "out": ["ecam.warnings.logic.elec.gen_2_pb"],
+          "in": ["controls.electrical.switches.gen_2"],
+          "rateUp": 120,
+          "rateDown": 0.2
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/elec/gen-off-60-sec",
+          "out": ["ecam.warnings.logic.elec.gen_off_60_sec"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 6"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/elec/gen-off-60-sec-output",
+          "out": ["ecam.warnings.logic.elec.gen_off_60_sec_output"],
+          "in": ["ecam.warnings.logic.elec.gen_off_60_sec"],
+          "rateUp": 0.01666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/elec/gen-1-off-60-sec-2",
+          "out": ["ecam.warnings.logic.elec.gen_1_off_60_sec_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase ne 6","engines.1.state eq 3"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/elec/gen-1-off-60-sec-2-output",
+          "out": ["ecam.warnings.logic.elec.gen_1_off_60_sec_2_output"],
+          "in": ["ecam.warnings.logic.elec.gen_1_off_60_sec_2"],
+          "rateUp": 0.01666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/elec/gen-2-off-60-sec-2",
+          "out": ["ecam.warnings.logic.elec.gen_2_off_60_sec_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase ne 6","engines.2.state eq 3"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/elec/gen-2-off-60-sec-2-output",
+          "out": ["ecam.warnings.logic.elec.gen_2_off_60_sec_2_output"],
+          "in": ["ecam.warnings.logic.elec.gen_2_off_60_sec_2"],
+          "rateUp": 0.01666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/elec/gen-1-off",
+          "out": ["ecam.warnings.logic.elec.gen_1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.elec.gen_1_pb eq 0","ecam.warnings.flipflop.gen_1_fault eq 0","controls.electrical.switches.idg_1_disc eq 1",{"or":["ecam.warnings.logic.elec.gen_off_60_sec_output eq 1","ecam.warnings.logic.elec.gen_1_off_60_sec_2_output eq 1",{"and":["ecam.warning_phase eq 6","ecam.warnings.logic.gen_1_2_no_oper eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/elec/gen-2-off",
+          "out": ["ecam.warnings.logic.elec.gen_2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.elec.gen_2_pb eq 0","ecam.warnings.flipflop.gen_2_fault eq 0","controls.electrical.switches.idg_2_disc eq 1",{"or":["ecam.warnings.logic.elec.gen_off_60_sec_output eq 1","ecam.warnings.logic.elec.gen_2_off_60_sec_2_output eq 1",{"and":["ecam.warning_phase eq 6","ecam.warnings.logic.gen_1_2_no_oper eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/SSLATEXT",
+          "out": ["ecam.warnings.logic.sslatext"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.blue_emer_elec NE 1","fdm.fcs.slat_pos_rate eq 0","fdm.fcs.slat_pos_deg ge 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/SFLAPEXT",
+          "out": ["ecam.warnings.logic.sflapext"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fdm.fcs.flap_pos_rate eq 0","fdm.fcs.flap_pos_deg ge 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/gen-1-2-no-oper",
+          "out": ["ecam.warnings.logic.gen_1_2_no_oper"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["ecam.warnings.flipflop.gen_1_fault eq 1","controls.electrical.switches.idg_1_disc eq 0","ecam.warnings.logic.elec.gen_1_off eq 1"]},{"or":["ecam.warnings.flipflop.gen_2_fault eq 1","controls.electrical.switches.idg_2_disc eq 0","ecam.warnings.logic.elec.gen_2_off eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-2-fuel-consumption-increased",
+          "out": ["ecam.warnings.logic.dc_2_fuel_consumption_increased"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc eq 0","ecam.warnings.logic.eng.dual_failure eq 0",{"or":[{"and":["ecam.warnings.logic.sflapext eq 1",{"or":["ecam.warnings.hyd.green_abnorm_lo_pr eq 1","systems.electrical.bus.dc_ess lt 25"]}]},{"and":["ecam.warnings.logic.sslatext eq 1",{"or":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","systems.electrical.bus.dc_ess lt 25"]}]},{"and":[{"or":[{"and":["systems.fcs.aileron_l.pressure_switch_or eq 1","ecam.warnings.logic.blue_emer_elec ne 1",{"or":["systems.fctl.elac1 eq 0","systems.hydraulic.blue_psi lt 1500"]}]},{"and":["systems.fcs.aileron_r.pressure_switch_or eq 1",{"or":["systems.fctl.elac1 eq 0","systems.hydraulic.green_psi lt 1500"]}]}]},{"or":["gear.gear.1.position_norm eq 0","ecam.warnings.hyd.blue_abnorm_lo_pr eq 0"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-ess-fuel-consumption-increased",
+          "out": ["ecam.warnings.logic.dc_ess_fuel_consumption_increased"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc eq 0","ecam.warnings.logic.eng.dual_failure eq 0",{"or":[{"and":["ecam.warnings.logic.sflapext eq 1",{"or":["ecam.warnings.hyd.yellow_abnorm_lo_pr eq 1","systems.electrical.bus.dc_2 lt 25"]}]},{"and":["ecam.warnings.logic.sslatext eq 1",{"or":["systems.electrical.bus.dc_2 lt 25",{"and":["ecam.warnings.hyd.blue_abnorm_lo_pr ne 1","ecam.warnings.hyd.green_abnorm_lo_pr eq 1"]}]},{"or":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 0","systems.electrical.bus.ac_1 ge 110"]}]},{"and":[{"or":[{"and":["systems.fcs.aileron_l.pressure_switch_or eq 1","ecam.warnings.logic.blue_emer_elec ne 1",{"or":["systems.fctl.elac2 eq 0","systems.hydraulic.green_psi lt 1500"]}]},{"and":["systems.fcs.aileron_r.pressure_switch_or eq 1",{"or":["systems.fctl.elac2 eq 0","systems.hydraulic.blue_psi lt 1500"]}]}]}]},{"and":["systems.electrical.bus.ac_1 ge 110","ecam.warnings.hyd.green_abnorm_lo_pr eq 0",{"or":[{"and":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1",{"or":["systems.fcs.spoiler_l3.final_deg gt 0.01","systems.fcs.spoiler_r3.final_deg gt 0.01"]}]},{"and":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1",{"or":[{"and":["systems.fcs.aileron_l.pressure_switch_or eq 1","ecam.warnings.logic.blue_emer_elec ne 1",{"or":["systems.fctl.elac2 eq 0","systems.hydraulic.green_psi lt 1500"]}]},{"and":["systems.fcs.aileron_r.pressure_switch_or eq 1",{"or":["systems.fctl.elac1 eq 0","systems.hydraulic.green_psi lt 1500"]}]}]}]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-2-fms-predictions-unreliable",
+          "out": ["ecam.warnings.logic.dc_2_fms_predictions_unreliable"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.dc_2_fuel_consumption_increased eq 1","systems.electrical.relay.dc_ess_shed_switch.contact_pos eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-ess-fms-predictions-unreliable",
+          "out": ["ecam.warnings.logic.dc_ess_fms_predictions_unreliable"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.dc_ess_fuel_consumption_increased eq 1","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-emer-config",
+          "out": ["ecam.warnings.logic.dc_emer_config"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_elec_config ne 1","systems.electrical.bus.dc_1 lt 25","systems.electrical.bus.dc_2 lt 25","systems.electrical.bus.dc_ess lt 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/dc-emer-config-output",
+          "out": ["ecam.warnings.logic.dc_emer_config_output"],
+          "in": ["ecam.warnings.logic.dc_emer_config"],
+          "rateUp": 5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-1-2",
+          "out": ["ecam.warnings.logic.dc_1_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_elec_config ne 1","systems.electrical.bus.dc_1 lt 25","systems.electrical.bus.dc_2 lt 25","ecam.warnings.logic.dc_emer_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/dc-1-2-output",
+          "out": ["ecam.warnings.logic.dc_1_2_output"],
+          "in": ["ecam.warnings.logic.dc_1_2"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-ess-fault",
+          "out": ["ecam.warnings.logic.dc_ess_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess lt 25","ecam.warnings.logic.dc_emer_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/dc-ess-output",
+          "out": ["ecam.warnings.logic.dc_ess_output"],
+          "in": ["ecam.warnings.logic.dc_ess_fault"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-bat-fault",
+          "out": ["ecam.warnings.logic.dc_bat_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_bat lt 25","ecam.warnings.logic.dc_emer_config ne 1","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/dc-bat-output",
+          "out": ["ecam.warnings.logic.dc_bat_output"],
+          "in": ["ecam.warnings.logic.dc_bat_fault"],
+          "rateUp": 5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-1-fault",
+          "out": ["ecam.warnings.logic.dc_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_1 lt 25","systems.electrical.bus.dc_2 ge 25","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/dc-1-output",
+          "out": ["ecam.warnings.logic.dc_1_output"],
+          "in": ["ecam.warnings.logic.dc_1_fault"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-2-fault",
+          "out": ["ecam.warnings.logic.dc_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 lt 25","systems.electrical.bus.dc_1 ge 25","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/dc-2-output",
+          "out": ["ecam.warnings.logic.dc_2_output"],
+          "in": ["ecam.warnings.logic.dc_2_fault"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/ac-1-fault",
+          "out": ["ecam.warnings.logic.ac_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 lt 110","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/ac-1-output",
+          "out": ["ecam.warnings.logic.ac_1_output"],
+          "in": ["ecam.warnings.logic.ac_1_fault"],
+          "rateUp": 5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/ac-2-fault",
+          "out": ["ecam.warnings.logic.ac_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 lt 110","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/ac-2-output",
+          "out": ["ecam.warnings.logic.ac_2_output"],
+          "in": ["ecam.warnings.logic.ac_2_fault"],
+          "rateUp": 5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/ac-ess-fault",
+          "out": ["ecam.warnings.logic.ac_ess_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess lt 110","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/ac-ess-output",
+          "out": ["ecam.warnings.logic.ac_ess_output"],
+          "in": ["ecam.warnings.logic.ac_ess_fault"],
+          "rateUp": 5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/dc-ess-shed-fault",
+          "out": ["ecam.warnings.logic.dc_ess_shed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed lt 25","systems.electrical.bus.dc_ess ge 25",{"or":["systems.electrical.some_electric_thingie.emer_elec_config_10_sec ne 1","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/dc-ess-shed-output",
+          "out": ["ecam.warnings.logic.dc_ess_shed_output"],
+          "in": ["ecam.warnings.logic.dc_ess_shed_fault"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/ac-ess-shed-fault",
+          "out": ["ecam.warnings.logic.ac_ess_shed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess_shed lt 110","systems.electrical.bus.ac_ess ge 110",{"or":["systems.electrical.some_electric_thingie.emer_elec_config_10_sec ne 1","systems.electrical.some_electric_thingie.emer_elec_config ne 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/ac-ess-shed-output",
+          "out": ["ecam.warnings.logic.ac_ess_shed_output"],
+          "in": ["ecam.warnings.logic.ac_ess_shed_fault"],
+          "rateUp": 0.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/ac-ess-bus-altn-feed-input",
+          "out": ["ecam.warnings.logic.ac_ess_bus_altn_feed_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110","controls.electrical.switches.ac_ess_feed eq 0","systems.electrical.relay.ac_ess_feed_2.output ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/ac-ess-bus-altn-feed-output",
+          "out": ["ecam.warnings.logic.ac_ess_bus_altn_feed_output"],
+          "in": ["ecam.warnings.logic.ac_ess_bus_altn_feed_input"],
+          "rateUp": 2,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/ac-ess-bus-altn-feed",
+          "out": ["ecam.warnings.logic.ac_ess_bus_altn_feed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_elec_config ne 1","systems.electrical.bus.ac_ess ge 25","ecam.warnings.logic.ac_ess_bus_altn_feed_output eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "STALL",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/stall/phase-4",
+          "out": ["ecam.warnings.logic.stall.phase_4"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 4"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/stall/phase-flipflop-set",
+          "out": ["ecam.warnings.logic.stall.phase_flipflop_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["ecam.warning_phase eq 7",{"and":["ecam.warnings.logic.stall.phase_8_output eq 0","ecam.phases.monostable.phase_8 eq 0"]}]},{"and":["ecam.warning_phase eq 5",{"and":["ecam.warnings.logic.stall.phase_4_output eq 0","ecam.warnings.logic.stall.phase_4 eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/stall/phase-5",
+          "out": ["ecam.warnings.logic.stall.phase_5"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 5"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/stall/phase-flipflop-reset",
+          "out": ["ecam.warnings.logic.stall.phase_flipflop_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 6",{"and":["ecam.warnings.logic.stall.phase_5_output eq 0","ecam.warnings.logic.stall.phase_5 eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/stall/stall-warn-inhibit",
+          "out": ["ecam.warnings.logic.stall.stall_warn_inhibit"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["instrumentation.radar_altimeter.1.radar_altitude_ft_corrected lt 1500","instrumentation.radar_altimeter.2.radar_altitude_ft_corrected lt 1500","it_fbw.law eq 0","ecam.warnings.logic.stall.phase_flipflop eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/stall/stall-warn",
+          "out": ["ecam.warnings.logic.stall.stall_warn"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":[{"and":["it_fbw.law eq 0","fdm.fcs.slat_pos_deg lt 15",{"or":[{"and":["fdm.aero.alpha_deg_corrected ge 13.5",{"or":["systems.navigation.aligned_1 eq 1","systems.navigation.aligned_2 eq 1","systems.navigation.aligned_3 eq 1"]}]},{"and":["systems.navigation.adr.output.aoa_1 ge 13.5","systems.navigation.adr.operating_1 eq 1"]},{"and":["systems.navigation.adr.output.aoa_2 ge 13.5","systems.navigation.adr.operating_2 eq 1"]},{"and":["systems.navigation.adr.output.aoa_3 ge 13.5","systems.navigation.adr.operating_3 eq 1"]}]}]},{"and":["it_fbw.law eq 0","fdm.fcs.slat_pos_deg ge 15",{"or":[{"and":["fdm.aero.alpha_deg_corrected ge 22",{"or":["systems.navigation.aligned_1 eq 1","systems.navigation.aligned_2 eq 1","systems.navigation.aligned_3 eq 1"]}]},{"and":["systems.navigation.adr.output.aoa_1 ge 22","systems.navigation.adr.operating_1 eq 1"]},{"and":["systems.navigation.adr.output.aoa_2 ge 22","systems.navigation.adr.operating_2 eq 1"]},{"and":["systems.navigation.adr.output.aoa_3 ge 22","systems.navigation.adr.operating_3 eq 1"]}]}]},{"and":["it_fbw.law ne 0","fdm.fcs.slat_pos_deg lt 15",{"or":[{"and":["fdm.aero.alpha_deg_corrected ge 8",{"or":["systems.navigation.aligned_1 eq 1","systems.navigation.aligned_2 eq 1","systems.navigation.aligned_3 eq 1"]}]},{"and":["systems.navigation.adr.output.aoa_1 ge 8","systems.navigation.adr.operating_1 eq 1"]},{"and":["systems.navigation.adr.output.aoa_2 ge 8","systems.navigation.adr.operating_2 eq 1"]},{"and":["systems.navigation.adr.output.aoa_3 ge 8","systems.navigation.adr.operating_3 eq 1"]}]}]},{"and":["it_fbw.law ne 0","fdm.fcs.slat_pos_deg ge 15",{"or":[{"and":["fdm.aero.alpha_deg_corrected ge 14",{"or":["systems.navigation.aligned_1 eq 1","systems.navigation.aligned_2 eq 1","systems.navigation.aligned_3 eq 1"]}]},{"and":["systems.navigation.adr.output.aoa_1 ge 14","systems.navigation.adr.operating_1 eq 1"]},{"and":["systems.navigation.adr.output.aoa_2 ge 14","systems.navigation.adr.operating_2 eq 1"]},{"and":["systems.navigation.adr.output.aoa_3 ge 14","systems.navigation.adr.operating_3 eq 1"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/stall/stall-warn-on",
+          "out": ["ecam.warnings.logic.stall.stall_warn_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.stall.stall_warn eq 1","ecam.warnings.logic.stall.stall_warn_inhibit eq 0",{"or":["ecam.warning_phase eq 5","ecam.warning_phase eq 6","ecam.warning_phase eq 7"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/pfd/logic/autoland/autoland-armed",
+          "out": ["instrumentation.pfd.logic.autoland.autoland_armed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["instrumentation.pfd.logic.autoland.pitch_land eq 1",{"or":["systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.ac_ess_shed ge 110"]},{"or":[{"and":["modes.pfd.ils1 eq 1","instrumentation.radar_altimeter.1.radar_altitude_ft_corrected lt 200"]},{"and":["modes.pfd.ils2 eq 1","instrumentation.radar_altimeter.2.radar_altitude_ft_corrected lt 200"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/pfd/logic/autoland/autoland-alarm",
+          "out": ["instrumentation.pfd.logic.autoland.autoland_alarm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["instrumentation.pfd.logic.autoland.autoland_armed eq 1",{"or":["instrumentation.radar_altimeter_difference_ft gt 15",{"and":["it_autoflight.output.ap1 eq 0","it_autoflight.output.ap2 eq 0","instrumentation.pfd.logic.autoland.ap_disc_ft lt 200","instrumentation.pfd.logic.autoland.ap_disc_ft gt 0"]},{"and":["position.gear_agl_ft ge 100",{"or":["instrumentation.nav.1.gs_needle_deflection_norm gt 0.5","instrumentation.nav.1.gs_needle_deflection_norm lt -0.5"]}]},{"and":["position.gear_agl_ft ge 15",{"or":["instrumentation.nav.1.heading_needle_deflection_norm gt 0.125","instrumentation.nav.1.heading_needle_deflection_norm lt -0.125"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/pfd/lights/autoland-on",
+          "out": ["instrumentation.pfd.lights.autoland_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["instrumentation.pfd.logic.autoland.autoland_alarm eq 1","instrumentation.pfd.logic.autoland.autoland_sw_pulse eq 1"]},{"and":["instrumentation.pfd.logic.autoland.autoland_alarm eq 1","it_autoflight.output.ap_warning ge 1","ecam.warnings.master_warning_flash eq 1"]}]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ENG",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/ground-spoilers",
+          "out": ["ecam.warnings.logic.eng.ground_spoilers"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fdm.spoilers.max_spoiler eq 1","fdm.spoilers.main_cmd gt 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/ground-spoilers-output",
+          "out": ["ecam.warnings.logic.eng.ground_spoilers_output"],
+          "in": ["ecam.warnings.logic.eng.ground_spoilers"],
+          "rateUp": 2,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/ground-retard",
+          "out": ["ecam.warnings.logic.eng.ground_retard"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.timer.ground_calc eq 1","ecam.warnings.logic.eng.ground_spoilers_output eq 1",{"and":[{"or":["ecam.warning_phase eq 6","ecam.warning_phase eq 7"]},{"and":["ecam.phases.monostable.phase_8 eq 0","ecam.phases.monostable.phase_8_output eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-tla-abv-6",
+          "out": ["ecam.warnings.logic.eng.eng_1_tla_abv_6"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fadec.control_1.lever.angle ge 6"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-tla-abv-6-2",
+          "out": ["ecam.warnings.logic.eng.eng_1_tla_abv_6_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fadec.control_1.lever.angle ge 6","ecam.phases.phase_calculation.takeoff_power eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-tla-abv-6-output",
+          "out": ["ecam.warnings.logic.eng.eng_1_tla_abv_6_output"],
+          "in": ["ecam.warnings.logic.eng.eng_1_tla_abv_6"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-tla-abv-6-2-output",
+          "out": ["ecam.warnings.logic.eng.eng_1_tla_abv_6_2_output"],
+          "in": ["ecam.warnings.logic.eng.eng_1_tla_abv_6_2"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-tla-idle",
+          "out": ["ecam.warnings.logic.eng.eng_1_tla_idle"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fadec.control_1.lever.angle lt 2.6"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-tla-idle-output",
+          "out": ["ecam.warnings.logic.eng.eng_1_tla_idle_output"],
+          "in": ["ecam.warnings.logic.eng.eng_1_tla_idle"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-reverse",
+          "out": ["ecam.warnings.logic.eng.eng_1_reverse"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.1.reverser_pos_norm gt 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-reverse-output",
+          "out": ["ecam.warnings.logic.eng.eng_1_reverse_output"],
+          "in": ["ecam.warnings.logic.eng.eng_1_reverse"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-tla-abv-6",
+          "out": ["ecam.warnings.logic.eng.eng_2_tla_abv_6"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fadec.control_2.lever.angle ge 6"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-tla-abv-6-2",
+          "out": ["ecam.warnings.logic.eng.eng_2_tla_abv_6_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fadec.control_2.lever.angle ge 6","ecam.phases.phase_calculation.takeoff_power eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-tla-abv-6-output",
+          "out": ["ecam.warnings.logic.eng.eng_2_tla_abv_6_output"],
+          "in": ["ecam.warnings.logic.eng.eng_2_tla_abv_6"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-tla-abv-6-2-output",
+          "out": ["ecam.warnings.logic.eng.eng_2_tla_abv_6_2_output"],
+          "in": ["ecam.warnings.logic.eng.eng_2_tla_abv_6_2"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-tla-idle",
+          "out": ["ecam.warnings.logic.eng.eng_2_tla_idle"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fadec.control_2.lever.angle lt 2.6"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-tla-idle-output",
+          "out": ["ecam.warnings.logic.eng.eng_2_tla_idle_output"],
+          "in": ["ecam.warnings.logic.eng.eng_2_tla_idle"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-reverse",
+          "out": ["ecam.warnings.logic.eng.eng_2_reverse"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.2.reverser_pos_norm gt 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-reverse-output",
+          "out": ["ecam.warnings.logic.eng.eng_2_reverse_output"],
+          "in": ["ecam.warnings.logic.eng.eng_2_reverse"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-retard-case-1",
+          "out": ["ecam.warnings.logic.eng.eng_1_retard_case_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_1_tla_abv_6_output eq 1","ecam.warnings.logic.eng.je1norun eq 1",{"and":["ecam.warnings.logic.eng.je2norun eq 1",{"or":["ecam.warnings.logic.eng.eng_2_reverse_output eq 1",{"and":["ecam.warnings.logic.eng.eng_2_reverse eq 1","ecam.warnings.logic.eng.eng_1_retard_case_2 eq 0","ecam.warnings.logic.eng.eng_1_retard_case_2_fall_output eq 0"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-retard-case-2",
+          "out": ["ecam.warnings.logic.eng.eng_1_retard_case_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_1_tla_abv_6_2_output eq 1","ecam.warnings.logic.eng.je1norun eq 1",{"and":["ecam.warnings.logic.eng.je2norun eq 1",{"or":["ecam.warnings.logic.eng.eng_2_tla_idle_output eq 1",{"and":["ecam.warnings.logic.eng.eng_2_reverse_fall eq 0","ecam.warnings.logic.eng.eng_2_reverse eq 0","ecam.warnings.logic.eng.eng_2_tla_idle eq 1"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-retard-case-1",
+          "out": ["ecam.warnings.logic.eng.eng_2_retard_case_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_2_tla_abv_6_output eq 1","ecam.warnings.logic.eng.je2norun eq 1",{"and":["ecam.warnings.logic.eng.je1norun eq 1",{"or":["ecam.warnings.logic.eng.eng_1_reverse_output eq 1",{"and":["ecam.warnings.logic.eng.eng_1_reverse eq 1","ecam.warnings.logic.eng.eng_2_retard_case_2 eq 0","ecam.warnings.logic.eng.eng_2_retard_case_2_fall_output eq 0"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-retard-case-2",
+          "out": ["ecam.warnings.logic.eng.eng_2_retard_case_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_2_tla_abv_6_2_output eq 1","ecam.warnings.logic.eng.je2norun eq 1",{"and":["ecam.warnings.logic.eng.je1norun eq 1",{"or":["ecam.warnings.logic.eng.eng_1_tla_idle_output eq 1",{"and":["ecam.warnings.logic.eng.eng_1_reverse_fall eq 0","ecam.warnings.logic.eng.eng_1_reverse eq 0","ecam.warnings.logic.eng.eng_1_tla_idle eq 1"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-thr-lvr-abv-idle-set",
+          "out": ["ecam.warnings.logic.eng.eng_1_thr_lvr_abv_idle_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.ground_retard eq 1","velocities.groundspeed_kt gt 40",{"or":["ecam.warnings.logic.eng.eng_1_retard_case_1 eq 1","ecam.warnings.logic.eng.eng_1_retard_case_2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-thr-lvr-abv-idle-reset",
+          "out": ["ecam.warnings.logic.eng.eng_1_thr_lvr_abv_idle_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.eng.ground_retard eq 0",{"and":["ecam.warnings.logic.eng.eng_1_retard_case_1 eq 0","ecam.warnings.logic.eng.eng_1_retard_case_2 eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-thr-lvr-abv-idle-set",
+          "out": ["ecam.warnings.logic.eng.eng_2_thr_lvr_abv_idle_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.ground_retard eq 1","velocities.groundspeed_kt gt 40",{"or":["ecam.warnings.logic.eng.eng_2_retard_case_1 eq 1","ecam.warnings.logic.eng.eng_2_retard_case_2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-thr-lvr-abv-idle-reset",
+          "out": ["ecam.warnings.logic.eng.eng_2_thr_lvr_abv_idle_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.eng.ground_retard eq 0",{"and":["ecam.warnings.logic.eng.eng_2_retard_case_1 eq 0","ecam.warnings.logic.eng.eng_2_retard_case_2 eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/new-retard-logic",
+          "out": ["ecam.warnings.logic.eng.new_retard_logic"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.eng.eng_1_thr_lvr_abv_idle eq 1","ecam.warnings.logic.eng.eng_2_thr_lvr_abv_idle eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-1-mcl-mct",
+          "out": ["ecam.warnings.logic.eng.thr_lever_1_mcl_mct"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.1.n2_actual ge 59",{"or":["systems.fadec.control_1.detent eq 2","systems.fadec.control_1.detent eq 3"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-1-mcl-mct-output",
+          "out": ["ecam.warnings.logic.eng.thr_lever_1_mcl_mct_output"],
+          "in": ["ecam.warnings.logic.eng.thr_lever_1_mcl_mct"],
+          "rateUp": 0.25,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-1-mct",
+          "out": ["ecam.warnings.logic.eng.thr_lever_1_mct"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.1.n2_actual ge 59",{"or":["systems.fadec.control_1.detent eq 2","systems.fadec.control_1.detent eq 3","systems.fadec.control_1.detent eq 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-1-mct-output",
+          "out": ["ecam.warnings.logic.eng.thr_lever_1_mct_output"],
+          "in": ["ecam.warnings.logic.eng.thr_lever_1_mct"],
+          "rateUp": 0.25,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-2-mcl-mct",
+          "out": ["ecam.warnings.logic.eng.thr_lever_2_mcl_mct"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.2.n2_actual ge 59",{"or":["systems.fadec.control_2.detent eq 2","systems.fadec.control_2.detent eq 3"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-2-mcl-mct-output",
+          "out": ["ecam.warnings.logic.eng.thr_lever_2_mcl_mct_output"],
+          "in": ["ecam.warnings.logic.eng.thr_lever_2_mcl_mct"],
+          "rateUp": 0.25,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-2-mct",
+          "out": ["ecam.warnings.logic.eng.thr_lever_2_mct"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.2.n2_actual ge 59",{"or":["systems.fadec.control_2.detent eq 2","systems.fadec.control_2.detent eq 3","systems.fadec.control_2.detent eq 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-2-mct-output",
+          "out": ["ecam.warnings.logic.eng.thr_lever_2_mct_output"],
+          "in": ["ecam.warnings.logic.eng.thr_lever_2_mct"],
+          "rateUp": 0.25,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/thr-lever-not-set",
+          "out": ["ecam.warnings.logic.eng.thr_lever_not_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.new_retard_logic ne 1",{"or":[{"and":["systems.fadec.limit.flex_active eq 0",{"or":["ecam.warnings.logic.eng.thr_lever_2_mct_output eq 1","ecam.warnings.logic.eng.thr_lever_2_mcl_mct_output eq 1"]}]},{"and":["systems.fadec.limit.flex_active eq 1","ecam.warnings.logic.eng.thr_lever_2_mcl_mct_output eq 1"]},{"and":["systems.fadec.limit.flex_active eq 0",{"or":["ecam.warnings.logic.eng.thr_lever_1_mct_output eq 1","ecam.warnings.logic.eng.thr_lever_1_mcl_mct_output eq 1"]}]},{"and":["systems.fadec.limit.flex_active eq 1","ecam.warnings.logic.eng.thr_lever_1_mcl_mct_output eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/reverse-set",
+          "out": ["ecam.warnings.logic.eng.reverse_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc eq 0",{"or":["gear.gear.2.rollspeed_ms lt 36","ecam.warning_phase ne 7"]},{"or":["systems.fadec.reverse_1.engage eq 1","systems.fadec.reverse_2.engage eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/dual-failure-2-sec-input",
+          "out": ["ecam.warnings.logic.eng.dual_failure_2_sec_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.1.n2_actual lt 59","engines.2.n2_actual lt 59"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/dual-failure-2-sec",
+          "out": ["ecam.warnings.logic.eng.dual_failure_2_sec"],
+          "in": ["ecam.warnings.logic.eng.dual_failure_2_sec_input"],
+          "rateUp": 0.5,
+          "rateDown": 100
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fire-btn-timer",
+          "out": ["ecam.warnings.logic.eng.eng_2_fire_btn_timer"],
+          "in": ["controls.engines.2.fire_btn"],
+          "rateUp": 0.1,
+          "rateDown": 1
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/dual-failure",
+          "out": ["ecam.warnings.logic.eng.dual_failure"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc eq 0",{"or":["ecam.warnings.logic.eng.eng_2_fire_btn_timer eq 1","controls.engines.2.fire_btn eq 0"]},{"or":["ecam.warnings.logic.eng.dual_failure_2_sec eq 1",{"and":["controls.engines.1.fire_btn eq 1","controls.engines.2.fire_btn eq 1"]},{"and":["controls.engines.1.cutoff_switch eq 1","controls.engines.2.cutoff_switch eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-fail-cond-set-input",
+          "out": ["ecam.warnings.logic.eng.eng_1_fail_cond_set_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.1.n2_actual ge 59"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-fail-cond-set",
+          "out": ["ecam.warnings.logic.eng.eng_1_fail_cond_set"],
+          "in": ["ecam.warnings.logic.eng.eng_1_fail_cond_set_input"],
+          "rateUp": 0.3333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-fail-cond-reset",
+          "out": ["ecam.warnings.logic.eng.eng_1_fail_cond_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.engines.1.cutoff_switch eq 1","controls.engines.1.fire_btn eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fail-cond-set-input",
+          "out": ["ecam.warnings.logic.eng.eng_2_fail_cond_set_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.2.n2_actual ge 59"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fail-cond-set",
+          "out": ["ecam.warnings.logic.eng.eng_2_fail_cond_set"],
+          "in": ["ecam.warnings.logic.eng.eng_2_fail_cond_set_input"],
+          "rateUp": 0.3333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fail-cond-reset",
+          "out": ["ecam.warnings.logic.eng.eng_2_fail_cond_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.engines.2.cutoff_switch eq 1","controls.engines.2.fire_btn eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-fail-set",
+          "out": ["ecam.warnings.logic.eng.eng_1_fail_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.engines.1.cutoff_switch eq 0","controls.engines.1.fire_btn eq 0","engines.1.n2_actual lt 59.39","ecam.warnings.logic.eng.eng_1_fail_cond eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fail-set",
+          "out": ["ecam.warnings.logic.eng.eng_2_fail_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.engines.2.cutoff_switch eq 0","controls.engines.2.fire_btn eq 0","engines.2.n2_actual lt 59.39","ecam.warnings.logic.eng.eng_2_fail_cond eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-fail-reset",
+          "out": ["ecam.warnings.logic.eng.eng_1_fail_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.1.n2_actual ge 59","ecam.warnings.logic.eng.dual_failure eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fail-reset",
+          "out": ["ecam.warnings.logic.eng.eng_2_fail_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.2.n2_actual ge 59","ecam.warnings.logic.eng.dual_failure eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-master-60-sec",
+          "out": ["ecam.warnings.logic.eng.eng_1_master_60_sec"],
+          "in": ["controls.engines.1.cutoff_switch"],
+          "rateUp": 0.01666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-master-60-sec",
+          "out": ["ecam.warnings.logic.eng.eng_2_master_60_sec"],
+          "in": ["controls.engines.2.cutoff_switch"],
+          "rateUp": 0.01666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/phase-5",
+          "out": ["ecam.warnings.logic.eng.phase_5"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"and":["ecam.warnings.logic.stall.phase_4_output eq 0","ecam.warnings.logic.stall.phase_4 eq 0","ecam.warning_phase eq 5"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-fail",
+          "out": ["ecam.warnings.logic.eng.eng_1_fail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_1_fail_output eq 1",{"or":["ecam.warnings.logic.eng.phase_5_output eq 1","ecam.warnings.logic.eng.phase_5_output_2 eq 1","ecam.warnings.logic.eng.eng_1_master_60_sec eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-fail",
+          "out": ["ecam.warnings.logic.eng.eng_2_fail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_2_fail_output eq 1",{"or":["ecam.warnings.logic.eng.phase_5_output eq 1","ecam.warnings.logic.eng.phase_5_output_2 eq 1","ecam.warnings.logic.eng.eng_2_master_60_sec eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-shutdown-phase",
+          "out": ["ecam.warnings.logic.eng.eng_shutdown_phase"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 1","ecam.warning_phase eq 2","ecam.warning_phase eq 9","ecam.warning_phase eq 10"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-shutdown",
+          "out": ["ecam.warnings.logic.eng.eng_1_shutdown"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.acconfig_running eq 0","ecam.warnings.logic.eng.dual_failure eq 0",{"or":[{"and":["controls.engines.1.fire_btn eq 1",{"or":["ecam.warnings.logic.eng.eng_shutdown_phase eq 1","ecam.timer.ground_calc eq 0"]}]},{"and":["ecam.warnings.logic.eng.eng_shutdown_phase eq 0","controls.engines.1.cutoff_switch eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-shutdown",
+          "out": ["ecam.warnings.logic.eng.eng_2_shutdown"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.acconfig_running eq 0","ecam.warnings.logic.eng.dual_failure eq 0",{"or":[{"and":["controls.engines.2.fire_btn eq 1",{"or":["ecam.warnings.logic.eng.eng_shutdown_phase eq 1","ecam.timer.ground_calc eq 0"]}]},{"and":["ecam.warnings.logic.eng.eng_shutdown_phase eq 0","controls.engines.2.cutoff_switch eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-1-oil-lo-pr-cutoff-delay",
+          "out": ["ecam.warnings.logic.eng.eng_1_oil_lo_pr_cutoff_delay"],
+          "in": ["controls.engines.1.cutoff_switch"],
+          "rateUp": 100,
+          "rateDown": 0.03333333333
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-1-oil-lo-pr",
+          "out": ["ecam.warnings.logic.eng.eng_1_oil_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_1_oil_lo_pr_cutoff_delay eq 0","ecam.warnings.logic.eng.je1norun eq 0","engines.1.oil_psi_actual lt 13"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/logic/eng/eng-2-oil-lo-pr-cutoff-delay",
+          "out": ["ecam.warnings.logic.eng.eng_2_oil_lo_pr_cutoff_delay"],
+          "in": ["controls.engines.2.cutoff_switch"],
+          "rateUp": 100,
+          "rateDown": 0.03333333333
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/eng/eng-2-oil-lo-pr",
+          "out": ["ecam.warnings.logic.eng.eng_2_oil_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.eng_2_oil_lo_pr_cutoff_delay eq 0","ecam.warnings.logic.eng.je2norun eq 0","engines.2.oil_psi_actual lt 13"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Config",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/config/park-brk/park-brk-set",
+          "out": ["ecam.warnings.config.park_brk.park_brk_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase eq 3","controls.gear.brake_parking eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/config/park-brk/park-brk-reset",
+          "out": ["ecam.warnings.config.park_brk.park_brk_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.gear.brake_parking eq 0","ecam.warning_phase eq 5"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "PRESS",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/press/exess-residual-pressure-ground-input",
+          "out": ["ecam.warnings.press.exess_residual_pressure_ground_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.phase_calculation.engines_1_2_not_running eq 1","ecam.timer.ground_calc eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/press/exess-residual-pressure-ground",
+          "out": ["ecam.warnings.press.exess_residual_pressure_ground"],
+          "in": ["ecam.warnings.press.exess_residual_pressure_ground_input"],
+          "rateUp": 0.14285714285,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/press/exess-residual-pressure-input",
+          "out": ["ecam.warnings.press.exess_residual_pressure_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.press.exess_residual_pressure_ground eq 1","systems.pressurization.deltap_norm ge 0.1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/press/exess-residual-pressure",
+          "out": ["ecam.warnings.press.exess_residual_pressure"],
+          "in": ["ecam.warnings.press.exess_residual_pressure_input"],
+          "rateUp": 0.2,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/timer/press/excess-cabin-alt-input",
+          "out": ["ecam.warnings.timer.press.excess_cabin_alt_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pressurization.cabinalt_norm ge 9550"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/timer/press/excess-cabin-alt",
+          "out": ["ecam.warnings.timer.press.excess_cabin_alt"],
+          "in": ["ecam.warnings.timer.press.excess_cabin_alt_input"],
+          "rateUp": 1,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/press/excess-cabin-alt",
+          "out": ["ecam.warnings.logic.press.excess_cabin_alt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warnings.timer.press.excess_cabin_alt eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/phase-3-10-pulse-input",
+          "out": ["ecam.warnings.logic.phase_3_10_pulse_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 3","ecam.warning_phase eq 10"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/press/excess-cabin-alt-flipflop-top-set",
+          "out": ["ecam.warnings.logic.press.excess_cabin_alt_flipflop_top_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.press.excess_cabin_alt eq 1","ecam.warnings.logic.press.excess_cabin_alt_pulse eq 1",{"or":[{"or":["systems.navigation.adr.computation.baro_alt_corrected_1_capt ge 10000","systems.navigation.adr.computation.baro_alt_corrected_2_capt ge 10000","systems.navigation.adr.computation.baro_alt_corrected_3_capt ge 10000"]},{"and":["systems.navigation.adr.operating_1 eq 0","systems.navigation.adr.operating_2 eq 0","systems.navigation.adr.operating_3 eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/press/excess-cabin-alt-flipflop-set",
+          "out": ["ecam.warnings.logic.press.excess_cabin_alt_flipflop_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.press.excess_cabin_alt eq 1","ecam.warnings.logic.press.excess_cabin_alt_pulse eq 1",{"or":[{"or":["systems.navigation.adr.computation.baro_alt_corrected_1_capt ge 16000","systems.navigation.adr.computation.baro_alt_corrected_2_capt ge 16000","systems.navigation.adr.computation.baro_alt_corrected_3_capt ge 16000"]},{"and":["systems.navigation.adr.operating_1 eq 0","systems.navigation.adr.operating_2 eq 0","systems.navigation.adr.operating_3 eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/logic/press/excess-cabin-alt-flipflop-reset",
+          "out": ["ecam.warnings.logic.press.excess_cabin_alt_flipflop_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.phase_3_10_pulse_input eq 1","ecam.warnings.logic.phase_3_10_pulse eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FCTL",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/lrElevFault",
+          "out": ["ecam.warnings.fctl.lrelevfault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.acconfig_running eq 0","ecam.warning_phase ne 1","ecam.warning_phase ne 10",{"or":["systems.fcs.elevator_l.pressure_switch_or eq 0","systems.failures.elevator_left eq 1"]},{"or":["systems.fcs.elevator_r.pressure_switch_or eq 0","systems.failures.elevator_right eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/lrElevFault-output",
+          "out": ["ecam.warnings.fctl.lrelevfault_output"],
+          "in": ["ecam.warnings.fctl.lrelevfault"],
+          "rateUp": 3.33333333333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/leftElevFault-cond",
+          "out": ["ecam.warnings.fctl.leftelevfault_cond"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.hydraulic.blue_psi lt 1500",{"and":["systems.fctl.elac1 eq 0","systems.fctl.sec1 eq 0"]}]},{"or":["systems.hydraulic.green_psi lt 1500",{"and":["systems.fctl.elac2 eq 0","systems.fctl.sec2 eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/leftElevFault",
+          "out": ["ecam.warnings.fctl.leftelevfault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.green_psi ge 1500","systems.electrical.bus.dc_2 ge 25","ecam.warnings.fctl.lrelevfault ne 1","ecam.warnings.fctl.leftelevfault_cond eq 1",{"or":["controls.fctl.switches.elac1 eq 1","controls.fctl.switches.elac2 eq 1","controls.fctl.switches.sec1 eq 1","controls.fctl.switches.sec2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/leftElevFault-output",
+          "out": ["ecam.warnings.fctl.leftelevfault_output"],
+          "in": ["ecam.warnings.fctl.leftelevfault"],
+          "rateUp": 3.33333333333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/rightElevFault-cond",
+          "out": ["ecam.warnings.fctl.rightelevfault_cond"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.hydraulic.blue_psi lt 1500",{"and":["systems.fctl.elac1 eq 0","systems.fctl.sec1 eq 0"]}]},{"or":["systems.hydraulic.yellow_psi lt 1500",{"and":["systems.fctl.elac2 eq 0","systems.fctl.sec2 eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/rightElevFault",
+          "out": ["ecam.warnings.fctl.rightelevfault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.yellow_psi ge 1500","systems.electrical.bus.dc_2 ge 25","ecam.warnings.fctl.lrelevfault ne 1","ecam.warnings.fctl.rightelevfault_cond eq 1",{"or":["controls.fctl.switches.elac1 eq 1","controls.fctl.switches.elac2 eq 1","controls.fctl.switches.sec1 eq 1","controls.fctl.switches.sec2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/rightElevFault-output",
+          "out": ["ecam.warnings.fctl.rightelevfault_output"],
+          "in": ["ecam.warnings.fctl.rightelevfault"],
+          "rateUp": 3.33333333333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/altn-law",
+          "out": ["ecam.warnings.fctl.altn_law"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.acconfig_running eq 0","ecam.warning_phase ne 1","ecam.warning_phase ne 10","it_fbw.law eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/altn-law-output",
+          "out": ["ecam.warnings.fctl.altn_law_output"],
+          "in": ["ecam.warnings.fctl.altn_law"],
+          "rateUp": 0.3,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/direct-law-output",
+          "out": ["ecam.warnings.fctl.direct_law_output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.timer.acconfig_running eq 0","ecam.warning_phase ne 1","ecam.warning_phase ne 10","it_fbw.law eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-not-down-not-cancellable",
+          "out": ["ecam.warnings.fctl.gear_not_down_not_cancellable"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.phase_calculation.takeoff_power eq 0",{"or":["instrumentation.radar_altimeter.1.radar_altitude_ft_corrected lt 750","instrumentation.radar_altimeter.2.radar_altitude_ft_corrected lt 750"]},{"or":["fdm.fcs.slat_pos_deg gt 16","fdm.fcs.flap_pos_deg gt 18"]},{"or":["gear.gear.1.position_norm ne 1","gear.gear.2.position_norm ne 1","gear.gear.3.position_norm ne 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-not-down-cancellable",
+          "out": ["ecam.warnings.fctl.gear_not_down_cancellable"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.gear_not_down_not_cancellable ne 1","instrumentation.altimeter.1.indicated_altitude_ft lt 18500","ecam.phases.phase_calculation.takeoff_power eq 0",{"or":[{"and":["engines.1.n1_actual lt 75","engines.2.n1_actual lt 75"]},{"and":["engines.1.n1_actual lt 97","controls.engines.2.cutoff_switch eq 1"]},{"and":["engines.2.n1_actual lt 97","controls.engines.1.cutoff_switch eq 1"]}]},{"or":["instrumentation.radar_altimeter.1.radar_altitude_ft_corrected lt 750","instrumentation.radar_altimeter.2.radar_altitude_ft_corrected lt 750"]},{"or":["gear.gear.1.position_norm ne 1","gear.gear.2.position_norm ne 1","gear.gear.3.position_norm ne 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-lever-down",
+          "out": ["ecam.warnings.fctl.gear_lever_down"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.gear.lever eq 1",{"or":["ecam.warning_phase eq 6","ecam.warning_phase eq 7"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-not-downlocked-set",
+          "out": ["ecam.warnings.fctl.gear_not_downlocked_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.gear_lever_down_pulse eq 1","ecam.warnings.fctl.gear_lever_down eq 1","ecam.warnings.fctl.gear_not_down_locked eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-not-downlocked-reset",
+          "out": ["ecam.warnings.fctl.gear_not_downlocked_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 8"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-not-down-locked-set-input",
+          "out": ["ecam.warnings.fctl.gear_not_down_locked_set_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.gear_lever_down eq 1",{"or":["gear.gear.1.position_norm ne 1","gear.gear.2.position_norm ne 1","gear.gear.3.position_norm ne 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/gear-not-down-locked-set-output",
+          "out": ["ecam.warnings.fctl.gear_not_down_locked_set_output"],
+          "in": ["ecam.warnings.fctl.gear_not_down_locked_set_input"],
+          "rateUp": 0.03333333333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-not-down-locked-set",
+          "out": ["ecam.warnings.fctl.gear_not_down_locked_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.fctl.gear_not_down_locked_set_output eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/gear-not-down-locked-reset",
+          "out": ["ecam.warnings.fctl.gear_not_down_locked_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["gear.gear.1.position_norm eq 1","gear.gear.2.position_norm eq 1","gear.gear.3.position_norm eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/flaps-not-zero",
+          "out": ["ecam.warnings.fctl.flaps_not_zero"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase eq 6","controls.flight.flaps_input ne 0",{"or":["systems.navigation.adr.computation.baro_alt_corrected_1_capt ge 22000","systems.navigation.adr.computation.baro_alt_corrected_2_capt ge 22000","systems.navigation.adr.computation.baro_alt_corrected_3_capt ge 22000"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/flaps-config-range",
+          "out": ["ecam.warnings.fctl.flaps_config_range"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.fcs.flap_pos_deg lt 2","fdm.fcs.flap_pos_deg ge 24"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/flaps-config-set",
+          "out": ["ecam.warnings.fctl.flaps_config_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.flaps_config_range eq 1",{"or":["ecam.warning_phase eq 3","ecam.warning_phase eq 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/flaps-config-reset",
+          "out": ["ecam.warnings.fctl.flaps_config_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 5","ecam.warnings.fctl.flaps_config_range ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/slats-config-range",
+          "out": ["ecam.warnings.fctl.slats_config_range"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.fcs.slat_pos_deg lt 17","fdm.fcs.slat_pos_deg ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/slats-config-set",
+          "out": ["ecam.warnings.fctl.slats_config_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.slats_config_range eq 1",{"or":["ecam.warning_phase eq 3","ecam.warning_phase eq 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/slats-config-reset",
+          "out": ["ecam.warnings.fctl.slats_config_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 5","ecam.warnings.fctl.slats_config_range ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-config-range",
+          "out": ["ecam.warnings.fctl.spd_brk_config_range"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.flight.speedbrake gt 0.0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-config-set",
+          "out": ["ecam.warnings.fctl.spd_brk_config_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.spd_brk_config_range eq 1",{"or":["ecam.warning_phase eq 3","ecam.warning_phase eq 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-config-reset",
+          "out": ["ecam.warnings.fctl.spd_brk_config_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 5","ecam.warnings.fctl.spd_brk_config_range ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/pitch-trim-config-range",
+          "out": ["ecam.warnings.fctl.pitch_trim_config_range"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fcs.stabilizer.final_deg gt 2.9","systems.fcs.stabilizer.final_deg lt -2.9"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/pitch-trim-config-set",
+          "out": ["ecam.warnings.fctl.pitch_trim_config_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.pitch_trim_config_range eq 1",{"or":["ecam.warning_phase eq 3","ecam.warning_phase eq 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/pitch-trim-config-reset",
+          "out": ["ecam.warnings.fctl.pitch_trim_config_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 5","ecam.warnings.fctl.pitch_trim_config_range ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/rudder-trim-config-range",
+          "out": ["ecam.warnings.fctl.rudder_trim_config_range"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fcs.rudder.trim_deg gt 3.6","systems.fcs.rudder.trim_deg lt -3.6"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/rudder-trim-config-set",
+          "out": ["ecam.warnings.fctl.rudder_trim_config_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.rudder_trim_config_range eq 1",{"or":["ecam.warning_phase eq 3","ecam.warning_phase eq 4"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/rudder-trim-config-reset",
+          "out": ["ecam.warnings.fctl.rudder_trim_config_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 5","ecam.warnings.fctl.rudder_trim_config_range ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/park-brk-config-set",
+          "out": ["ecam.warnings.fctl.park_brk_config_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase eq 3","controls.gear.brake_parking eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/park-brk-config-reset",
+          "out": ["ecam.warnings.fctl.park_brk_config_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 5","controls.gear.brake_parking eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-50-seconds-input",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_50_seconds_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.flight.speedbrake gt 0.0"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-50-seconds",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_50_seconds"],
+          "in": ["ecam.warnings.fctl.spd_brk_still_out_50_seconds_input"],
+          "rateUp": 0.02,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-10-seconds-input",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_10_seconds_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.fctl.spd_brk_still_out_50_seconds eq 1","systems.fadec.both_at_idle eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-10-seconds",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_10_seconds"],
+          "in": ["ecam.warnings.fctl.spd_brk_still_out_10_seconds_input"],
+          "rateUp": 120,
+          "rateDown": 0.1
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-1-input",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_1_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase eq 6","ecam.warnings.fctl.spd_brk_still_out_50_seconds eq 1","ecam.warnings.fctl.spd_brk_still_out_10_seconds eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-1",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_1"],
+          "in": ["ecam.warnings.fctl.spd_brk_still_out_1_input"],
+          "rateUp": 0.03333333333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-2-input",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_2_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase eq 7","controls.flight.speedbrake gt 0.0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out-2",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out_2"],
+          "in": ["ecam.warnings.fctl.spd_brk_still_out_2_input"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fctl/spd-brk-still-out",
+          "out": ["ecam.warnings.fctl.spd_brk_still_out"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.fctl.spd_brk_still_out_1 eq 1","ecam.warnings.fctl.spd_brk_still_out_2 eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Hydraulic",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/engines-2-online",
+          "out": ["ecam.warnings.hyd.engines_2_online"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.eng.je1norun eq 0","ecam.warnings.logic.eng.je2norun eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/hyd/engines-2-online-output",
+          "out": ["ecam.warnings.hyd.engines_2_online_output"],
+          "in": ["ecam.warnings.hyd.engines_2_online"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/engines-2-off-in-air",
+          "out": ["ecam.warnings.hyd.engines_2_off_in_air"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.je1norun eq 1","ecam.warnings.logic.eng.je2norun eq 1","ecam.timer.ground_calc eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/hyd/engines-2-off-in-air-output",
+          "out": ["ecam.warnings.hyd.engines_2_off_in_air_output"],
+          "in": ["ecam.warnings.hyd.engines_2_off_in_air"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/engine-1-start",
+          "out": ["ecam.warnings.hyd.engine_1_start"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.eng.je1norun eq 0",{"and":["ecam.warning_phase ne 1","ecam.warning_phase ne 2","ecam.warning_phase ne 9","ecam.warning_phase ne 10"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/hyd/engine-1-start-output",
+          "out": ["ecam.warnings.hyd.engine_1_start_output"],
+          "in": ["ecam.warnings.hyd.engine_1_start"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/engine-2-start",
+          "out": ["ecam.warnings.hyd.engine_2_start"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.je2norun eq 0",{"and":["ecam.warning_phase ne 1","ecam.warning_phase ne 2","ecam.warning_phase ne 9","ecam.warning_phase ne 10"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/hyd/engine-2-start-output",
+          "out": ["ecam.warnings.hyd.engine_2_start_output"],
+          "in": ["ecam.warnings.hyd.engine_2_start"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/blue-abnorm-lo-pr",
+          "out": ["ecam.warnings.hyd.blue_abnorm_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.warnings.blue_lo_pr eq 1",{"or":["ecam.warnings.hyd.engines_2_online eq 1","ecam.warnings.hyd.engines_2_off_in_air_output eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/green-abnorm-lo-pr",
+          "out": ["ecam.warnings.hyd.green_abnorm_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.warnings.green_lo_pr eq 1","ecam.warnings.hyd.engine_1_start_output eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/yellow-abnorm-lo-pr",
+          "out": ["ecam.warnings.hyd.yellow_abnorm_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.warnings.yellow_lo_pr eq 1","ecam.warnings.hyd.engine_2_start_output eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/blue-dual-failure",
+          "out": ["ecam.warnings.hyd.blue_dual_failure"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","ecam.warnings.hyd.yellow_abnorm_lo_pr eq 1"]},{"and":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","ecam.warnings.hyd.green_abnorm_lo_pr eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/green-dual-failure",
+          "out": ["ecam.warnings.hyd.green_dual_failure"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","ecam.warnings.hyd.green_abnorm_lo_pr eq 1"]},{"and":["ecam.warnings.hyd.yellow_abnorm_lo_pr eq 1","ecam.warnings.hyd.green_abnorm_lo_pr eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/yellow-dual-failure",
+          "out": ["ecam.warnings.hyd.yellow_dual_failure"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","ecam.warnings.hyd.yellow_abnorm_lo_pr eq 1"]},{"and":["ecam.warnings.hyd.yellow_abnorm_lo_pr eq 1","ecam.warnings.hyd.green_abnorm_lo_pr eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/blue-green-failure",
+          "out": ["ecam.warnings.hyd.blue_green_failure"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase ne 4","ecam.warning_phase ne 5","ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","ecam.warnings.hyd.green_abnorm_lo_pr eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/blue-yellow-failure",
+          "out": ["ecam.warnings.hyd.blue_yellow_failure"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warning_phase ne 4","ecam.warning_phase ne 5","ecam.warnings.hyd.blue_abnorm_lo_pr eq 1","ecam.warnings.hyd.yellow_abnorm_lo_pr eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/green-yellow-failure",
+          "out": ["ecam.warnings.hyd.green_yellow_failure"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.dual_failure eq 0","ecam.warnings.hyd.green_abnorm_lo_pr eq 1","ecam.warnings.hyd.yellow_abnorm_lo_pr eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/blue-green-fuel-consumpt",
+          "out": ["ecam.warnings.hyd.blue_green_fuel_consumpt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc ne 1","ecam.warnings.logic.eng.dual_failure eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/blue-yellow-fuel-consumpt",
+          "out": ["ecam.warnings.hyd.blue_yellow_fuel_consumpt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc ne 1","ecam.warnings.logic.eng.dual_failure eq 0",{"or":["systems.fcs.spoiler_l2.final_deg gt 0.01","systems.fcs.spoiler_r2.final_deg gt 0.01","systems.fcs.spoiler_l3.final_deg gt 0.01","systems.fcs.spoiler_r3.final_deg gt 0.01","systems.fcs.spoiler_l4.final_deg gt 0.01","systems.fcs.spoiler_r4.final_deg gt 0.01",{"and":["ecam.warnings.logic.sflapext eq 1","systems.electrical.bus.dc_ess lt 25"]},{"or":["systems.fctl.elac1 eq 0","systems.fctl.elac2 eq 0","systems.hydraulic.green_psi lt 1500"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/green-yellow-fuel-consumpt",
+          "out": ["ecam.warnings.hyd.green_yellow_fuel_consumpt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc ne 1","ecam.warnings.logic.eng.dual_failure eq 0",{"or":["systems.fcs.spoiler_l1.final_deg gt 0.01","systems.fcs.spoiler_r1.final_deg gt 0.01","systems.fcs.spoiler_l2.final_deg gt 0.01","systems.fcs.spoiler_r2.final_deg gt 0.01","systems.fcs.spoiler_l4.final_deg gt 0.01","systems.fcs.spoiler_r4.final_deg gt 0.01","systems.fcs.spoiler_l5.final_deg gt 0.01","systems.fcs.spoiler_r5.final_deg gt 0.01",{"and":["ecam.warnings.logic.sflapext eq 1","systems.electrical.bus.dc_ess lt 25"]},{"and":["ecam.warnings.logic.blue_emer_elec ne 1",{"or":["systems.fctl.elac1 eq 0","systems.fctl.elac2 eq 0","systems.hydraulic.blue_psi lt 1500"]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/yellow-elec-pump-fail-set",
+          "out": ["ecam.warnings.hyd.yellow_elec_pump_fail_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.hydraulic.sources.yellow_elec.pump_operate eq 1","systems.hydraulic.yellow_psi lt 1450"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/hyd/yellow-elec-pump-fail-reset",
+          "out": ["ecam.warnings.hyd.yellow_elec_pump_fail_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.hydraulic.sources.yellow_elec.pump_operate eq 1","systems.hydraulic.yellow_psi ge 1450"]},{"and":["ecam.warnings.logic.phase_2_pulse_input eq 1","ecam.warnings.logic.phase_2_pulse eq 1"]}]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Altitude Alerter",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/altInhibit",
+          "out": ["ecam.warnings.altitude_alert.altinhibit"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["it_autoflight.input.alt_is_changing eq 1","it_autoflight.output.lat eq 4","it_autoflight.output.vert eq 2","it_autoflight.output.vert eq 6",{"or":[{"and":["gear.gear.2.position_norm ge 0.99","gear.gear.3.position_norm ge 0.99"]},{"and":["controls.gear.lever eq 1","fdm.fcs.slat_pos_deg ge 4"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/ECAM/warnings/altitude-alert/altitude-difference",
+          "out": ["ecam.warnings.altitude_alert.altitude_difference"],
+          "function": ["ifthen",["not","instrumentation.altimeter.1.std"],["abs",["difference","systems.navigation.adr.output.baro_alt_corrected_1_capt","it_autoflight.input.alt"]],["abs",["difference","systems.navigation.adr.output.baro_alt_1_capt","it_autoflight.input.alt"]]]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/alt200",
+          "out": ["ecam.warnings.altitude_alert.alt200"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.altitude_alert.altitude_difference le 200"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/alt750",
+          "out": ["ecam.warnings.altitude_alert.alt750"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.altitude_alert.altitude_difference le 750"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/big-3-1-off",
+          "out": ["ecam.warnings.altitude_alert.big_3_1_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.altitude_alert.altinhibit eq 0","ecam.warnings.altitude_alert.alt200 eq 1","ecam.warnings.altitude_alert.alt750 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/big-3-2-off",
+          "out": ["ecam.warnings.altitude_alert.big_3_2_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.altitude_alert.altinhibit eq 0","ecam.warnings.altitude_alert.alt200 eq 0","ecam.warnings.altitude_alert.alt750 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/big-3-all-off",
+          "out": ["ecam.warnings.altitude_alert.big_3_all_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.altitude_alert.altinhibit eq 0","ecam.warnings.altitude_alert.alt200 eq 0","ecam.warnings.altitude_alert.alt750 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/flipflop-1-set",
+          "out": ["ecam.warnings.altitude_alert.flipflop_1_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.altitude_alert.big_3_1_off eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/flipflop-1-reset",
+          "out": ["ecam.warnings.altitude_alert.flipflop_1_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.altitude_alert.big_3_all_off eq 1","ecam.warnings.altitude_alert.flipflop_2_reset eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/flipflop-2-set",
+          "out": ["ecam.warnings.altitude_alert.flipflop_2_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warnings.altitude_alert.big_3_2_off eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/flipflop-2-reset",
+          "out": ["ecam.warnings.altitude_alert.flipflop_2_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.altitude_alert.alt_is_changing eq 1",{"and":["ecam.warnings.altitude_alert.gear_downlocked_set eq 1","ecam.warnings.altitude_alert.gear_downlocked_output eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/flipflop-or-1",
+          "out": ["ecam.warnings.altitude_alert.flipflop_or_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.altitude_alert.big_3_2_off eq 1","ecam.warnings.altitude_alert.flipflop_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/flipflop-or-2",
+          "out": ["ecam.warnings.altitude_alert.flipflop_or_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.altitude_alert.big_3_all_off eq 1","ecam.warnings.altitude_alert.flipflop_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/flipflop-or",
+          "out": ["ecam.warnings.altitude_alert.flipflop_or"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.altitude_alert.flipflop_or_1 eq 1","ecam.warnings.altitude_alert.flipflop_or_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/monostable-autopilot",
+          "out": ["ecam.warnings.altitude_alert.monostable_autopilot"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["it_autoflight.output.ap1 eq 0","it_autoflight.output.ap2 eq 0","ecam.warnings.altitude_alert.big_3_2_off eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/c-chord",
+          "out": ["ecam.warnings.altitude_alert.c_chord"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc ne 1",{"or":["ecam.warnings.altitude_alert.flipflop_or eq 1",{"and":["ecam.warnings.altitude_alert.monostable_autopilot eq 1","ecam.warnings.altitude_alert.monostable_autopilot_output eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/altitude-alert-steady",
+          "out": ["ecam.warnings.altitude_alert.altitude_alert_steady"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc ne 1","ecam.warnings.altitude_alert.big_3_2_off eq 1","ecam.warnings.altitude_alert.flipflop_or_1 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/altitude-alert/altitude-alert-flash",
+          "out": ["ecam.warnings.altitude_alert.altitude_alert_flash"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc ne 1","ecam.warnings.altitude_alert.flipflop_or eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FUEL",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fuel/center-pumps-off",
+          "out": ["ecam.warnings.fuel.center_pumps_off"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fuel.switches.pump_center_1 eq 0","controls.fuel.switches.pump_center_2 eq 0","controls.fuel.switches.center_mode eq 1","systems.fuel.quantity.center_low eq 0","ecam.warning_phase eq 6"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fuel/center-pumps-off-output",
+          "out": ["ecam.warnings.fuel.center_pumps_off_output"],
+          "in": ["ecam.warnings.fuel.center_pumps_off"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/fuel/lo-level-l-r",
+          "out": ["ecam.warnings.fuel.lo_level_l_r"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fuel.quantity.left_wing_inner_low eq 1","systems.fuel.quantity.right_wing_inner_low eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/warnings/fuel/lo-level-l-r-output",
+          "out": ["ecam.warnings.fuel.lo_level_l_r_output"],
+          "in": ["ecam.warnings.fuel.lo_level_l_r"],
+          "rateUp": 0.03333333333,
+          "rateDown": 120
+        }
+      ]
+    },
+    {
+      "name": "NAV",
+      "execrate": 16,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/warnings/navigation/ADR123-fault",
+          "out": ["ecam.warnings.navigation.adr123_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.ac_ess ge 110","ecam.warning_phase ne 1","ecam.warning_phase ne 10","systems.navigation.adr.operating_1 eq 0","systems.navigation.adr.operating_2 eq 0","systems.navigation.adr.operating_3 eq 0"]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

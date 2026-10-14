@@ -45,6 +45,13 @@ public sealed class PackageManifest
     public List<string> Scripts { get; set; } = [];
 
     /// <summary>
+    /// Data-defined systems (optional; research 14 A2, <c>docs/AIRCRAFT_PACKAGES.md</c> "Systems"): the systems graphs
+    /// (<c>systems/*.json</c>, executed in this order every fixed step, before the scripts) and their interface with the
+    /// rest of the aircraft (<c>systems/interface.json</c>). Loaded by <c>WingSim.Systems</c>; here only paths.
+    /// </summary>
+    public SystemsSection? Systems { get; set; }
+
+    /// <summary>
     /// Cockpit set-up per start situation (<c>runway</c>, <c>approach</c>, <c>cruise</c>…): variable → value,
     /// applied before the aircraft is placed (so the trim sees the configuration) and again after. Lets each
     /// package start configured the way its crew would (take-off flaps, trim, RTO), without the host knowing
@@ -194,6 +201,16 @@ public sealed class EngineControlDefinition
 
     /// <summary>One control per engine (default) or one for the aircraft.</summary>
     public bool PerEngine { get; set; } = true;
+}
+
+/// <summary><c>package.json</c> <c>systems</c>: the package's systems graphs and their interface.</summary>
+public sealed class SystemsSection
+{
+    /// <summary>Systems graph files relative to the package, in execution order.</summary>
+    public List<string> Files { get; set; } = [];
+
+    /// <summary>The interface file (inputs from WingSim, exports, pending inputs), or null for none.</summary>
+    public string? Interface { get; set; }
 }
 
 /// <summary><c>package.json</c> <c>cameras</c>. Distances in metres; the eye in body axes from the nose datum.</summary>

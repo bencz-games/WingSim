@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>fgimport</AssemblyName>
+    <RootNamespace>WingSim.FgImport</RootNamespace>
+    <Description>Imports JSBSim system files and FlightGear property rules of a FlightGear aircraft into WingSim systems graphs (research 14 A2), with the coverage report and the list of the Nasal logic left to rewrite.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/WingSim.Systems/WingSim.Systems.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Python validation harness lives here but is not part of the build. -->
+    <None Remove="validate/**" />
+    <Compile Remove="validate/**" />
+  </ItemGroup>
+</Project>

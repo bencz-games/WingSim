@@ -1,0 +1,947 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-spoilers",
+  "source": "A320-family/Systems/a320-spoilers.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.fcs.spoiler_l2.main_cmd_feedback",
+      "initial": 0,
+      "source": "/systems/fcs/spoiler-l2/main-cmd-feedback"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Spoiler Logic",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/controls/flight/speedbrake-fixed",
+          "out": ["controls.flight.speedbrake_fixed"],
+          "function": ["quotient",["floor",["sum",["product","controls.flight.speedbrake",10000],0.5]],10000]
+        },
+        {
+          "op": "switch",
+          "name": "spoilers/auto-speedbrake-arm",
+          "out": ["controls.flight.speedbrake_arm","fdm.spoilers.auto_speedbrake_arm"],
+          "default": "controls.flight.speedbrake_arm",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.flight.speedbrake_fixed ge 0.1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "spoilers/lever-input",
+          "out": ["fdm.spoilers.lever_input"],
+          "function": {"table":{"axes":["controls.flight.speedbrake_fixed"],"rows":[0.1,0.45,0.55,0.9],"values":[0,0.5,0.5,1]}}
+        },
+        {
+          "op": "switch",
+          "name": "spoilers/main-gear-or",
+          "out": ["fdm.spoilers.main_gear_or"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.gear.unit.2.wow eq 1","fdm.gear.unit.3.wow eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "spoilers/main-gear-and",
+          "out": ["fdm.spoilers.main_gear_and"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fdm.gear.unit.2.wow eq 1","fdm.gear.unit.3.wow eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "spoilers/auto-speedbrake",
+          "out": ["fdm.spoilers.auto_speedbrake"],
+          "default": "fdm.spoilers.auto_speedbrake",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.fadec.control_1.detent ne 0","systems.fadec.control_2.detent ne 0","controls.flight.speedbrake_arm ne 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fadec.control_1.detent eq 0","systems.fadec.control_2.detent eq 0","controls.flight.speedbrake_arm eq 1","fdm.spoilers.main_gear_and eq 1","velocities.groundspeed_kt ge 72"]}
+            },
+            {
+              "value": 0.2,
+              "condition": {"and":["systems.fadec.control_1.detent eq 0","systems.fadec.control_2.detent eq 0","controls.flight.speedbrake_arm eq 1","fdm.spoilers.main_gear_or eq 1","velocities.groundspeed_kt ge 72"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "spoilers/lever-cmd",
+          "out": ["fdm.spoilers.lever_cmd"],
+          "default": "fdm.spoilers.lever_input",
+          "tests": [
+            {
+              "value": "fdm.spoilers.auto_speedbrake",
+              "condition": "controls.flight.speedbrake_arm eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "spoilers/max-spoiler",
+          "out": ["fdm.spoilers.max_spoiler"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0.4,
+              "condition": {"and":["fdm.spoilers.main_gear_or eq 0","systems.fbw.fmgc.enabled eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "spoilers/main-cmd",
+          "out": ["systems.fbw.spoiler_output","fdm.spoilers.main_cmd"],
+          "function": {"table":{"axes":["fdm.spoilers.lever_cmd"],"rows":[0,0.5,1],"values":[0,0.625,1]}},
+          "clip": {
+            "min": 0,
+            "max": "fdm.spoilers.max_spoiler"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-droop-rate",
+          "out": ["systems.fcs.spoiler_droop_rate"],
+          "function": {"table":{"axes":["fdm.aero.qbar_psf"],"rows":[9,33],"values":[1,6]}}
+        }
+      ]
+    },
+    {
+      "name": "Spoiler L1",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l1/switch",
+          "out": ["systems.fcs.spoiler_l1.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "fdm.spoilers.main_cmd",
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_l1 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-l1/cmd-deg",
+          "out": ["systems.fcs.spoiler_l1.cmd_deg"],
+          "in": ["systems.fcs.spoiler_l1.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l1/rate",
+          "out": ["systems.fcs.spoiler_l1.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-l1/final-actuator",
+          "out": ["systems.fcs.spoiler_l1.final_deg","systems.fcs.spoiler_l1.final_actuator"],
+          "in": ["systems.fcs.spoiler_l1.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_l1.rate",
+          "rateDown": "systems.fcs.spoiler_l1.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler L2",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l2/main-cmd-rate",
+          "out": ["systems.fcs.spoiler_l2.main_cmd_rate"],
+          "default": 0.72,
+          "tests": [
+            {
+              "value": 0.9,
+              "condition": "fdm.spoilers.main_gear_and eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l2/main-cmd-calc",
+          "out": ["systems.fcs.spoiler_l2.main_cmd_calc"],
+          "function": ["product","fdm.spoilers.main_cmd",0.8]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-l2/main-cmd",
+          "out": ["systems.fcs.spoiler_l2.main_cmd_feedback","systems.fcs.spoiler_l2.main_cmd"],
+          "in": ["systems.fcs.spoiler_l2.main_cmd_calc"],
+          "rateUp": "systems.fcs.spoiler_l2.main_cmd_rate",
+          "rateDown": "systems.fcs.spoiler_l2.main_cmd_rate"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l2/air-extended",
+          "out": ["systems.fcs.spoiler_l2.air_extended"],
+          "function": ["sum",["product","systems.fcs.spoiler_l2.main_cmd",0.5],{"table":{"axes":["systems.fbw.roll.s_l_2"],"rows":[0,1],"values":[0,-0.55]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l2/ground-extended",
+          "out": ["systems.fcs.spoiler_l2.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_l_2"],"rows":[0,1],"values":[0,-0.7]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l2/retracted",
+          "out": ["systems.fcs.spoiler_l2.retracted"],
+          "function": {"table":{"axes":["systems.fbw.roll.s_l_2"],"rows":[-1,0],"values":[0.7,0]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l2/switch",
+          "out": ["systems.fcs.spoiler_l2.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_l2.air_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 0","systems.failures.spoilers.spoiler_l2 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_l2.ground_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_l2 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_l2.retracted",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","systems.failures.spoilers.spoiler_l2 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-l2/cmd-deg",
+          "out": ["systems.fcs.spoiler_l2.cmd_deg"],
+          "in": ["systems.fcs.spoiler_l2.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l2/rate",
+          "out": ["systems.fcs.spoiler_l2.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.yellow_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-l2/final-actuator",
+          "out": ["systems.fcs.spoiler_l2.final_deg","systems.fcs.spoiler_l2.final_actuator"],
+          "in": ["systems.fcs.spoiler_l2.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_l2.rate",
+          "rateDown": "systems.fcs.spoiler_l2.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler L3",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l3/ground-extended",
+          "out": ["systems.fcs.spoiler_l3.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_l_3"],"rows":[0,1],"values":[0,-0.7]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l3/air-extended",
+          "out": ["systems.fcs.spoiler_l3.air_extended"],
+          "function": ["sum",["product","fdm.spoilers.main_cmd",0.8],{"table":{"axes":["systems.fbw.roll.s_l_3"],"rows":[0,1],"values":[0,-0.7]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l3/retracted",
+          "out": ["systems.fcs.spoiler_l3.retracted"],
+          "function": {"table":{"axes":["systems.fbw.roll.s_l_3"],"rows":[-1,0],"values":[0.7,0]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l3/switch",
+          "out": ["systems.fcs.spoiler_l3.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_l3.air_extended",
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","fdm.spoilers.main_gear_and eq 0","systems.failures.spoilers.spoiler_l3 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_l3.ground_extended",
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_l3 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_l3.retracted",
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","systems.failures.spoilers.spoiler_l3 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-l3/cmd-deg",
+          "out": ["systems.fcs.spoiler_l3.cmd_deg"],
+          "in": ["systems.fcs.spoiler_l3.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l3/rate",
+          "out": ["systems.fcs.spoiler_l3.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.blue_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-l3/final-actuator",
+          "out": ["systems.fcs.spoiler_l3.final_deg","systems.fcs.spoiler_l3.final_actuator"],
+          "in": ["systems.fcs.spoiler_l3.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_l3.rate",
+          "rateDown": "systems.fcs.spoiler_l3.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler L4",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l4/ground-extended",
+          "out": ["systems.fcs.spoiler_l4.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_l_4"],"rows":[0,1],"values":[0,-0.7]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l4/air-extended",
+          "out": ["systems.fcs.spoiler_l4.air_extended"],
+          "function": ["sum",["product","fdm.spoilers.main_cmd",0.8],{"table":{"axes":["systems.fbw.roll.s_l_4"],"rows":[0,1],"values":[0,-0.7]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l4/retracted",
+          "out": ["systems.fcs.spoiler_l4.retracted"],
+          "function": ["sum",{"table":{"axes":["systems.fbw.roll.s_l_4"],"rows":[-1,0],"values":[0.7,0]}},"systems.fbw.laf.output_sp"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l4/switch",
+          "out": ["systems.fcs.spoiler_l4.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_l4.air_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 0","systems.failures.spoilers.spoiler_l4 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_l4.ground_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_l4 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_l4.retracted",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","systems.failures.spoilers.spoiler_l4 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-l4/cmd-deg",
+          "out": ["systems.fcs.spoiler_l4.cmd_deg"],
+          "in": ["systems.fcs.spoiler_l4.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l4/rate",
+          "out": ["systems.fcs.spoiler_l4.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.yellow_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-l4/final-actuator",
+          "out": ["systems.fcs.spoiler_l4.final_deg","systems.fcs.spoiler_l4.final_actuator"],
+          "in": ["systems.fcs.spoiler_l4.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_l4.rate",
+          "rateDown": "systems.fcs.spoiler_l4.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler L5",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l5/ground-extended",
+          "out": ["systems.fcs.spoiler_l5.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_l_5"],"rows":[0,1],"values":[0,-0.7]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-l5/retracted",
+          "out": ["systems.fcs.spoiler_l5.retracted"],
+          "function": ["sum",{"table":{"axes":["systems.fbw.roll.s_l_5"],"rows":[-1,0],"values":[0.7,0]}},"systems.fbw.laf.output_sp"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l5/switch",
+          "out": ["systems.fcs.spoiler_l5.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_l5.ground_extended",
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_l5 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_l5.retracted",
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","systems.failures.spoilers.spoiler_l5 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-l5/cmd-deg",
+          "out": ["systems.fcs.spoiler_l5.cmd_deg"],
+          "in": ["systems.fcs.spoiler_l5.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-l5/rate",
+          "out": ["systems.fcs.spoiler_l5.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-l5/final-actuator",
+          "out": ["systems.fcs.spoiler_l5.final_deg","systems.fcs.spoiler_l5.final_actuator"],
+          "in": ["systems.fcs.spoiler_l5.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_l5.rate",
+          "rateDown": "systems.fcs.spoiler_l5.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler R1",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r1/switch",
+          "out": ["systems.fcs.spoiler_r1.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "fdm.spoilers.main_cmd",
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_r1 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-r1/cmd-deg",
+          "out": ["systems.fcs.spoiler_r1.cmd_deg"],
+          "in": ["systems.fcs.spoiler_r1.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r1/rate",
+          "out": ["systems.fcs.spoiler_r1.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-r1/final-actuator",
+          "out": ["systems.fcs.spoiler_r1.final_deg","systems.fcs.spoiler_r1.final_actuator"],
+          "in": ["systems.fcs.spoiler_r1.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_r1.rate",
+          "rateDown": "systems.fcs.spoiler_r1.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler R2",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r2/main-cmd-rate",
+          "out": ["systems.fcs.spoiler_r2.main_cmd_rate"],
+          "default": 0.72,
+          "tests": [
+            {
+              "value": 0.9,
+              "condition": "fdm.spoilers.main_gear_and eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r2/main-cmd-calc",
+          "out": ["systems.fcs.spoiler_r2.main_cmd_calc"],
+          "function": ["product","fdm.spoilers.main_cmd",0.8]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-r2/main-cmd",
+          "out": ["systems.fcs.spoiler_r2.main_cmd_feedback","systems.fcs.spoiler_r2.main_cmd"],
+          "in": ["systems.fcs.spoiler_r2.main_cmd_calc"],
+          "rateUp": "systems.fcs.spoiler_r2.main_cmd_rate",
+          "rateDown": "systems.fcs.spoiler_r2.main_cmd_rate"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r2/air-extended",
+          "out": ["systems.fcs.spoiler_r2.air_extended"],
+          "function": ["sum",["product","systems.fcs.spoiler_r2.main_cmd",0.5],{"table":{"axes":["systems.fbw.roll.s_r_2"],"rows":[-1,0],"values":[-0.55,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r2/ground-extended",
+          "out": ["systems.fcs.spoiler_r2.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_r_2"],"rows":[-1,0],"values":[-0.7,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r2/retracted",
+          "out": ["systems.fcs.spoiler_r2.retracted"],
+          "function": {"table":{"axes":["systems.fbw.roll.s_r_2"],"rows":[0,1],"values":[0,0.7]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r2/switch",
+          "out": ["systems.fcs.spoiler_r2.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_r2.air_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 0","systems.failures.spoilers.spoiler_r2 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_r2.ground_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_r2 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_r2.retracted",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","systems.failures.spoilers.spoiler_r2 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-r2/cmd-deg",
+          "out": ["systems.fcs.spoiler_r2.cmd_deg"],
+          "in": ["systems.fcs.spoiler_r2.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r2/rate",
+          "out": ["systems.fcs.spoiler_r2.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.yellow_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-r2/final-actuator",
+          "out": ["systems.fcs.spoiler_r2.final_deg","systems.fcs.spoiler_r2.final_actuator"],
+          "in": ["systems.fcs.spoiler_r2.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_r2.rate",
+          "rateDown": "systems.fcs.spoiler_r2.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler R3",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r3/ground-extended",
+          "out": ["systems.fcs.spoiler_r3.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_r_3"],"rows":[-1,0],"values":[-0.7,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r3/air-extended",
+          "out": ["systems.fcs.spoiler_r3.air_extended"],
+          "function": ["sum",["product","fdm.spoilers.main_cmd",0.8],{"table":{"axes":["systems.fbw.roll.s_r_3"],"rows":[-1,0],"values":[-0.7,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r3/retracted",
+          "out": ["systems.fcs.spoiler_r3.retracted"],
+          "function": {"table":{"axes":["systems.fbw.roll.s_r_3"],"rows":[0,1],"values":[0,0.7]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r3/switch",
+          "out": ["systems.fcs.spoiler_r3.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_r3.air_extended",
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","fdm.spoilers.main_gear_and eq 0","systems.failures.spoilers.spoiler_r3 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_r3.ground_extended",
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_r3 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_r3.retracted",
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","systems.failures.spoilers.spoiler_r3 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-r3/cmd-deg",
+          "out": ["systems.fcs.spoiler_r3.cmd_deg"],
+          "in": ["systems.fcs.spoiler_r3.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r3/rate",
+          "out": ["systems.fcs.spoiler_r3.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.blue_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-r3/final-actuator",
+          "out": ["systems.fcs.spoiler_r3.final_deg","systems.fcs.spoiler_r3.final_actuator"],
+          "in": ["systems.fcs.spoiler_r3.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_r3.rate",
+          "rateDown": "systems.fcs.spoiler_r3.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler R4",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r4/ground-extended",
+          "out": ["systems.fcs.spoiler_r4.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_r_4"],"rows":[-1,0],"values":[-0.7,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r4/air-extended",
+          "out": ["systems.fcs.spoiler_r4.air_extended"],
+          "function": ["sum",["product","fdm.spoilers.main_cmd",0.8],{"table":{"axes":["systems.fbw.roll.s_r_4"],"rows":[-1,0],"values":[-0.7,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r4/retracted",
+          "out": ["systems.fcs.spoiler_r4.retracted"],
+          "function": ["sum",{"table":{"axes":["systems.fbw.roll.s_r_4"],"rows":[0,1],"values":[0,0.7]}},"systems.fbw.laf.output_sp"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r4/switch",
+          "out": ["systems.fcs.spoiler_r4.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_r4.air_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 0","systems.failures.spoilers.spoiler_r4 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_r4.ground_extended",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_r4 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_r4.retracted",
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","systems.failures.spoilers.spoiler_r4 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-r4/cmd-deg",
+          "out": ["systems.fcs.spoiler_r4.cmd_deg"],
+          "in": ["systems.fcs.spoiler_r4.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r4/rate",
+          "out": ["systems.fcs.spoiler_r4.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.yellow_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-r4/final-actuator",
+          "out": ["systems.fcs.spoiler_r4.final_deg","systems.fcs.spoiler_r4.final_actuator"],
+          "in": ["systems.fcs.spoiler_r4.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_r4.rate",
+          "rateDown": "systems.fcs.spoiler_r4.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Spoiler R5",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r5/ground-extended",
+          "out": ["systems.fcs.spoiler_r5.ground_extended"],
+          "function": ["sum","fdm.spoilers.main_cmd",{"table":{"axes":["systems.fbw.roll.s_r_5"],"rows":[-1,0],"values":[-0.7,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/spoiler-r5/retracted",
+          "out": ["systems.fcs.spoiler_r5.retracted"],
+          "function": ["sum",{"table":{"axes":["systems.fbw.roll.s_r_5"],"rows":[0,1],"values":[0,0.7]}},"systems.fbw.laf.output_sp"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r5/switch",
+          "out": ["systems.fcs.spoiler_r5.switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.spoiler_r5.ground_extended",
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","fdm.spoilers.main_gear_and eq 1","systems.failures.spoilers.spoiler_r5 eq 0","fdm.spoilers.main_cmd gt 0"]}
+            },
+            {
+              "value": "systems.fcs.spoiler_r5.retracted",
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","systems.failures.spoilers.spoiler_r5 eq 0"]}
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/spoiler-r5/cmd-deg",
+          "out": ["systems.fcs.spoiler_r5.cmd_deg"],
+          "in": ["systems.fcs.spoiler_r5.switch"],
+          "gain": 50
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/spoiler-r5/rate",
+          "out": ["systems.fcs.spoiler_r5.rate"],
+          "default": "systems.fcs.spoiler_droop_rate",
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 35,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/spoiler-r5/final-actuator",
+          "out": ["systems.fcs.spoiler_r5.final_deg","systems.fcs.spoiler_r5.final_actuator"],
+          "in": ["systems.fcs.spoiler_r5.cmd_deg"],
+          "rateUp": "systems.fcs.spoiler_r5.rate",
+          "rateDown": "systems.fcs.spoiler_r5.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Output",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "summer",
+          "name": "fcs/spoiler-left-sum",
+          "out": ["fdm.fcs.spoiler_left_sum"],
+          "in": ["systems.fcs.spoiler_l1.final_actuator","systems.fcs.spoiler_l2.final_actuator","systems.fcs.spoiler_l3.final_actuator","systems.fcs.spoiler_l4.final_actuator","systems.fcs.spoiler_l5.final_actuator"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "fcs/spoiler-left-deg",
+          "out": ["fdm.fcs.spoiler_left_deg"],
+          "function": ["quotient","fdm.fcs.spoiler_left_sum",5]
+        },
+        {
+          "op": "summer",
+          "name": "fcs/spoiler-right-sum",
+          "out": ["fdm.fcs.spoiler_right_sum"],
+          "in": ["systems.fcs.spoiler_r1.final_actuator","systems.fcs.spoiler_r2.final_actuator","systems.fcs.spoiler_r3.final_actuator","systems.fcs.spoiler_r4.final_actuator","systems.fcs.spoiler_r5.final_actuator"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "fcs/spoiler-right-deg",
+          "out": ["fdm.fcs.spoiler_right_deg"],
+          "function": ["quotient","fdm.fcs.spoiler_right_sum",5]
+        },
+        {
+          "op": "fcs_function",
+          "name": "fcs/spoiler-symmetrical-deg",
+          "out": ["fdm.fcs.spoiler_symmetrical_deg"],
+          "function": ["quotient",["min","fdm.fcs.spoiler_left_sum","fdm.fcs.spoiler_right_sum"],5]
+        }
+      ]
+    }
+  ]
+}

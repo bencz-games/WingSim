@@ -1,0 +1,2307 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "ecam-proprules",
+  "source": "A320-family/Systems/ecam-proprules.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "ecam-proprules",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[0]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.electrical.switches.gen_1"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.generator_1_pb"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[1]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.electrical.switches.gen_2"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.generator_2_pb"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[2]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"not":{"var":"systems.electrical.some_electric_thingie.emer_elec_config"}}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"systems.electrical.some_electric_thingie.emer_elec_config_generator_1_bustie"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.generator_1_reset_bustie"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[3]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"not":{"var":"systems.electrical.some_electric_thingie.emer_elec_config"}}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"systems.electrical.some_electric_thingie.emer_elec_config_generator_2_bustie"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.generator_2_reset_bustie"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[4]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"not":{"var":"systems.electrical.some_electric_thingie.emer_elec_config"}}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"systems.electrical.some_electric_thingie.emer_elec_config_generator_1"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.generator_1_reset"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[5]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"not":{"var":"systems.electrical.some_electric_thingie.emer_elec_config"}}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"systems.electrical.some_electric_thingie.emer_elec_config_generator_2"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.generator_2_reset"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[6]",
+          "type": "monostable",
+          "params": {
+            "time": [10
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"systems.electrical.some_electric_thingie.emer_elec_config"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.emer_elec_config_10_sec"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[7]",
+          "type": "monostable",
+          "params": {
+            "time": [20
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"systems.electrical.some_electric_thingie.emer_elec_config"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "systems.electrical.some_electric_thingie.emer_elec_config_20_sec"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[8]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.to_config_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.to_config_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.to_config_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[9]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.to_memo_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.to_memo_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.to_memo_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[10]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.ldg_memo_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.ldg_memo_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.ldg_memo_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[11]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.ldg_memo_2200_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.ldg_memo_2200_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.ldg_memo_2200_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[12]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.flipflop.radar_altimeter_5_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.flipflop.radar_altimeter_5_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.flipflop.radar_altimeter_5_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[13]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.phases.flipflop.phase_2_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.flipflop.phase_2_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.flipflop.phase_2_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[14]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.phases.flipflop.phase_10_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.flipflop.phase_10_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.flipflop.phase_10_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[15]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.flipflop.recall_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.flipflop.recall_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.flipflop.recall_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[16]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.flipflop.speed_gt_80_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.flipflop.speed_gt_80_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.speed_gt_80"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[17]",
+          "type": "monostable",
+          "params": {
+            "time": [2
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.phases.speed_gt_80"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable_80kt"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[18]",
+          "type": "monostable",
+          "params": {
+            "time": [2
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.logic.ground_calc_immediate"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.gnd_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[19]",
+          "type": "monostable",
+          "params": {
+            "time": [2.5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.logic.ground_calc_immediate"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.gnd_output_2"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[20]",
+          "type": "monostable",
+          "params": {
+            "time": [120
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.monostable.phase_5"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.phase_5_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[21]",
+          "type": "monostable",
+          "params": {
+            "time": [180
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.monostable.phase_7"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.phase_7_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[22]",
+          "type": "monostable",
+          "params": {
+            "time": [5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.buttons.clear_btn"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.buttons.recall_status_normal"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.buttons.recall_status_normal_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[23]",
+          "out": ["it_autoflight.input.alt_is_changing"],
+          "type": "derivative",
+          "inputs": ["it_autoflight.input.alt"
+          ],
+          "params": {
+            "filter-time": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[24]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"it_autoflight.input.alt_is_changing"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.altitude_alert.alt_is_changing"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[25]",
+          "out": ["ecam.warnings.altitude_alert.gear_downlocked_set"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["gear.gear.1.position_norm",1]},"value":1},{"condition":{"ne":["gear.gear.1.position_norm",1]},"value":0}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[26]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.altitude_alert.gear_downlocked_set"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.altitude_alert.gear_downlocked_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[27]",
+          "type": "monostable",
+          "params": {
+            "time": [4.5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.monostable.phase_8"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.phase_8_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[28]",
+          "type": "monostable",
+          "params": {
+            "time": [1.5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_retard_case_2"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_1_retard_case_2_fall_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[29]",
+          "type": "monostable",
+          "params": {
+            "time": [1.5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_retard_case_2"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_2_retard_case_2_fall_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[30]",
+          "type": "monostable",
+          "params": {
+            "time": [1.5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_reverse"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_1_reverse_fall"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[31]",
+          "type": "monostable",
+          "params": {
+            "time": [1.5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_reverse"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_2_reverse_fall"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[32]",
+          "type": "monostable",
+          "params": {
+            "time": [3
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.monostable.phase_9"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.phase_9_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[33]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.phase_calculation.takeoff_power"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.to_power_set_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[34]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.ice_protection.wing"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.wing_anti_ice_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[35]",
+          "type": "monostable",
+          "params": {
+            "time": [180
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.phases.monostable.phase_6_180"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.monostable.phase_6_180_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[36]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.prv_1_not_shut_apu_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.timer.prv_1_not_shut_apu_output",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.prv_1_not_shut_apu_flipflop_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[37]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.prv_2_not_shut_apu_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.timer.prv_2_not_shut_apu_output",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.prv_2_not_shut_apu_flipflop_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[38]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"systems.pneumatics.valves.engine_1_prv_valve_disag"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.engine_1_prv_valve_falling_pulse"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[39]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"systems.pneumatics.valves.engine_2_prv_valve_disag"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.engine_2_prv_valve_falling_pulse"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[40]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.fctl.gear_lever_down"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.gear_lever_down_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[41]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.pneumatics.switches.bleed_1"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.bleed_sw1_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[42]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.pneumatics.switches.bleed_2"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.bleed_sw2_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[43]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.pneumatics.switches.apu"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.apu_bleed_sw_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[44]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.electrical.switches.apu"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.apu_elec_gen_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[45]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.electrical.switches.gen_1"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.gen_1_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[46]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.electrical.switches.gen_2"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.gen_2_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[47]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.wai_ground_pulse_set"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.wai_ground_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[48]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.timer.phase_1_input"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.timer.phase_1_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[49]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.phase_2_pulse_input"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.phase_2_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[50]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.wai_phase_9_pulse_input"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.wai_phase_9_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[51]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.phase_6_pulse_input"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.phase_6_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[52]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.phase_9_pulse_input"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.phase_9_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[53]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.phase_3_10_pulse_input"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.phase_3_10_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[54]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.phase_10_pulse_input"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.phase_10_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[55]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.logic.press.excess_cabin_alt"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.press.excess_cabin_alt_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[56]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.pneumatics.switches.pack_1"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.pack_1_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[57]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"controls.pneumatics.switches.pack_2"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.pack_2_pulse"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[58]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.bleed_low_temp_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.timer.bleed_1_low_temp_output",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.bleed_1_low_temp_flipflop_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[59]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.bleed_low_temp_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.timer.bleed_2_low_temp_output",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.bleed_2_low_temp_flipflop_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[60]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"controls.ice_protection.wing"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.wai_falling_pulse"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[61]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.bleed_1_off_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.bleed_1_off_flipflop_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.bleed_1_off_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[62]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.bleed_2_off_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.bleed_2_off_flipflop_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.bleed_2_off_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[63]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.wing_anti_ice_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.logic.wing_anti_ice_flipflop_set",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.wing_anti_ice_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[64]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.wing_anti_ice_left_open_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.logic.wing_anti_ice_left_open_set",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.wing_anti_ice_left_open"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[65]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.wing_anti_ice_right_open_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.logic.wing_anti_ice_right_open_set",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.wing_anti_ice_right_open"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[66]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.wing_anti_ice_left_closed_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.logic.wing_anti_ice_left_closed_set",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.wing_anti_ice_left_closed"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[67]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.wing_anti_ice_right_closed_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"eq":["ecam.warnings.logic.wing_anti_ice_right_closed_set",1]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.wing_anti_ice_right_closed"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[68]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.proc_wai_shutdown_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.proc_wai_shutdown_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.proc_wai_shutdown_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[69]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.wing_anti_ice_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.wing_anti_ice_gnd_fault_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.wing_anti_ice_gnd_fault_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[70]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.pack_1_ovht_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"systems.air_conditioning.warnings.pack_1_ovht_fault"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.pack_1_ovht"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[71]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.pack_2_ovht_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"systems.air_conditioning.warnings.pack_2_ovht_fault"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.pack_2_ovht"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[72]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.pack_1_off_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.timer.pack_1_fault_5"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.pack_1_off"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[73]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.pack_2_off_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.timer.pack_2_fault_5"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.pack_2_off"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[74]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.gen_1_fault_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.gen_1_fault_set_output"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.gen_1_fault"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[75]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.gen_1_fault_on_off_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.gen_1_fault_on_off_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.gen_1_fault_on_off"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[76]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.gen_2_fault_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.gen_2_fault_set_output"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.gen_2_fault"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[77]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.gen_2_fault_on_off_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.gen_2_fault_on_off_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.gen_2_fault_on_off"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[78]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.timer.apu_gen_fault_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.timer.apu_gen_fault_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.apu_gen_fault"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[79]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.apu_gen_fault_on_off_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.apu_gen_fault_on_off_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.flipflop.apu_gen_fault_on_off"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[80]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_thr_lvr_abv_idle_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_thr_lvr_abv_idle_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_1_thr_lvr_abv_idle"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[81]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_thr_lvr_abv_idle_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_thr_lvr_abv_idle_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_2_thr_lvr_abv_idle"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[82]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.stall.phase_4"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.stall.phase_4_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[83]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.stall.phase_5"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.stall.phase_5_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[84]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.monostable.phase_8"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.stall.phase_8_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[85]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.stall.phase_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.stall.phase_flipflop_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.stall.phase_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[86]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.config.park_brk.park_brk_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.config.park_brk.park_brk_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.config.park_brk.park_brk_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[87]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.gear_not_downlocked_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.gear_not_downlocked_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.gear_not_downlocked_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[88]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.gear_not_down_locked_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.gear_not_down_locked_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.gear_not_down_locked"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[89]",
+          "type": "monostable",
+          "params": {
+            "time": [40
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.green_yellow_press_on_monostable_input"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.green_yellow_press_on_monostable"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[90]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.altitude_alert.flipflop_1_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.altitude_alert.flipflop_1_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.altitude_alert.flipflop_1"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[91]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.altitude_alert.flipflop_2_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.altitude_alert.flipflop_2_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.altitude_alert.flipflop_2"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[92]",
+          "type": "monostable",
+          "params": {
+            "time": [1.5
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"not":{"var":"ecam.warnings.altitude_alert.monostable_autopilot"}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.altitude_alert.monostable_autopilot_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[93]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.phases.phase_calculation.altitude_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.phases.phase_calculation.altitude_flipflop_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.phases.phase_calculation.altitude_ge_800"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[94]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.flaps_config_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.flaps_config_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.flaps_config_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[95]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.slats_config_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.slats_config_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.slats_config_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[96]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.spd_brk_config_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.spd_brk_config_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.spd_brk_config_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[97]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.pitch_trim_config_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.pitch_trim_config_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.pitch_trim_config_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[98]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.rudder_trim_config_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.rudder_trim_config_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.rudder_trim_config_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[99]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.fctl.park_brk_config_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.fctl.park_brk_config_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.fctl.park_brk_config_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[100]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_fail_cond_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_fail_cond_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_1_fail_cond"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[101]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_fail_cond_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_fail_cond_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_2_fail_cond"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[102]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_fail_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_1_fail_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_1_fail_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[103]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_fail_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.eng_2_fail_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.eng_2_fail_output"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[104]",
+          "type": "monostable",
+          "params": {
+            "time": [30
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.phase_5"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.phase_5_output"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[105]",
+          "type": "monostable",
+          "params": {
+            "time": [1
+            ]
+          },
+          "conditions": [
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.eng.phase_5_output"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.eng.phase_5_output_2"
+            }
+          ],
+          "inverted": true
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[106]",
+          "type": "RS",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.hyd.yellow_elec_pump_fail_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.hyd.yellow_elec_pump_fail_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.hyd.yellow_elec_pump_fail"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[107]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.press.excess_cabin_alt_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.press.excess_cabin_alt_flipflop_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.press.excess_cabin_alt_flipflop"
+            }
+          ]
+        },
+        {
+          "op": "fg_flipflop",
+          "name": "flipflop[108]",
+          "type": "SR",
+          "conditions": [
+            {
+              "name": "R",
+              "condition": {"var":"ecam.warnings.logic.press.excess_cabin_alt_flipflop_reset"}
+            },
+            {
+              "name": "S",
+              "condition": {"var":"ecam.warnings.logic.press.excess_cabin_alt_flipflop_top_set"}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "ecam.warnings.logic.press.excess_cabin_alt_flipflop_top"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

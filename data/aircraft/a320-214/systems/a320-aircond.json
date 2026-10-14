@@ -1,0 +1,815 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-aircond",
+  "source": "A320-family/Systems/a320-aircond.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.air_conditioning.packs.pack_flow_1_norm",
+      "initial": 0,
+      "source": "/systems/air-conditioning/packs/pack-flow-1-norm"
+    },
+    {
+      "name": "systems.air_conditioning.packs.pack_flow_2_norm",
+      "initial": 0,
+      "source": "/systems/air-conditioning/packs/pack-flow-2-norm"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Valves",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/flow-control-valve-1-cmd",
+          "out": ["systems.air_conditioning.valves.flow_control_valve_1_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.air_conditioning.packs.pack_1_outlet_temp ge 260","controls.engines.1.fire_btn eq 1","systems.pressurization.ditchingpb eq 1","systems.pneumatics.psi.engine_1_psi le 13.8",{"or":[{"and":["gear.gear.2.wow eq 1",{"or":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.starter_valve_2 ne 0"]}]},{"and":["gear.gear.2.wow eq 0",{"or":["systems.pneumatics.valves.starter_valve_1 ne 0",{"and":["systems.pneumatics.valves.crossbleed_valve eq 1","systems.pneumatics.valves.starter_valve_2 ne 0"]}]}]}]}]}
+            },
+            {
+              "value": 1,
+              "condition": "controls.pneumatics.switches.pack_1 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/flow-control-valve-1-power",
+          "out": ["systems.air_conditioning.valves.flow_control_valve_1_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 5,
+              "condition": {"and":["systems.failures.pneumatics.pack_1_valve eq 0","systems.electrical.bus.dc_ess_shed ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/flow-control-valve-1",
+          "out": ["systems.air_conditioning.valves.flow_control_valve_1"],
+          "in": ["systems.air_conditioning.valves.flow_control_valve_1_cmd"],
+          "rateUp": "systems.air_conditioning.valves.flow_control_valve_1_power",
+          "rateDown": "systems.air_conditioning.valves.flow_control_valve_1_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/flow-control-valve-2-cmd",
+          "out": ["systems.air_conditioning.valves.flow_control_valve_2_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.air_conditioning.packs.pack_2_outlet_temp ge 260","controls.engines.2.fire_btn eq 1","systems.pressurization.ditchingpb eq 1","systems.pneumatics.psi.engine_2_psi le 13.8",{"or":[{"and":["gear.gear.2.wow eq 1",{"or":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.starter_valve_2 ne 0"]}]},{"and":["gear.gear.2.wow eq 0",{"or":["systems.pneumatics.valves.starter_valve_2 ne 0",{"and":["systems.pneumatics.valves.crossbleed_valve eq 1","systems.pneumatics.valves.starter_valve_1 ne 0"]}]}]}]}]}
+            },
+            {
+              "value": 1,
+              "condition": "controls.pneumatics.switches.pack_2 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/flow-control-valve-2-power",
+          "out": ["systems.air_conditioning.valves.flow_control_valve_2_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 5,
+              "condition": {"and":["systems.failures.pneumatics.pack_2_valve eq 0","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/flow-control-valve-2",
+          "out": ["systems.air_conditioning.valves.flow_control_valve_2"],
+          "in": ["systems.air_conditioning.valves.flow_control_valve_2_cmd"],
+          "rateUp": "systems.air_conditioning.valves.flow_control_valve_2_power",
+          "rateDown": "systems.air_conditioning.valves.flow_control_valve_2_power"
+        }
+      ]
+    },
+    {
+      "name": "Packs",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/packs/single-pack",
+          "out": ["systems.air_conditioning.packs.single_pack"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.air_conditioning.valves.flow_control_valve_1 eq 0","systems.air_conditioning.valves.flow_control_valve_2 eq 1"]},{"and":["systems.air_conditioning.valves.flow_control_valve_1 eq 1","systems.air_conditioning.valves.flow_control_valve_2 eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/packs/pack-flow",
+          "out": ["systems.air_conditioning.packs.pack_flow"],
+          "default": "controls.pneumatics.switches.pack_flow",
+          "tests": [
+            {
+              "value": 1.2,
+              "condition": {"or":["systems.pneumatics.valves.apu_bleed_valve eq 1","systems.air_conditioning.packs.single_pack eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-flow-1-calc",
+          "out": ["systems.air_conditioning.packs.pack_flow_1_calc"],
+          "function": ["product","systems.air_conditioning.valves.flow_control_valve_1","systems.air_conditioning.packs.pack_flow"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/jsbsim-bleed-factor-1",
+          "out": ["fdm.propulsion.engine.1.bleed_factor","systems.pneumatics.jsbsim_bleed_factor_1"],
+          "function": {"table":{"axes":["systems.air_conditioning.packs.pack_flow_1_calc"],"rows":[0,1],"values":[0.002,0.03]}}
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/air-conditioning/packs/pack-flow-1",
+          "out": ["systems.air_conditioning.packs.pack_flow_1"],
+          "in": ["systems.air_conditioning.packs.pack_flow_1_calc"],
+          "c1": 5
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-flow-1-norm",
+          "out": ["systems.air_conditioning.packs.pack_flow_1_norm"],
+          "function": ["product","systems.air_conditioning.packs.pack_flow_1",["quotient",1,1.2]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-flow-2-calc",
+          "out": ["systems.air_conditioning.packs.pack_flow_2_calc"],
+          "function": ["product","systems.air_conditioning.valves.flow_control_valve_2","systems.air_conditioning.packs.pack_flow"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/jsbsim-bleed-factor-2",
+          "out": ["fdm.propulsion.engine.2.bleed_factor","systems.pneumatics.jsbsim_bleed_factor_2"],
+          "function": {"table":{"axes":["systems.air_conditioning.packs.pack_flow_2_calc"],"rows":[0,1],"values":[0.002,0.03]}}
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/air-conditioning/packs/pack-flow-2",
+          "out": ["systems.air_conditioning.packs.pack_flow_2"],
+          "in": ["systems.air_conditioning.packs.pack_flow_2_calc"],
+          "c1": 5
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-flow-2-norm",
+          "out": ["systems.air_conditioning.packs.pack_flow_2_norm"],
+          "function": ["product","systems.air_conditioning.packs.pack_flow_2",["quotient",1,1.2]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/packs/pack-factor",
+          "out": ["systems.air_conditioning.packs.pack_factor"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.air_conditioning.valves.flow_control_valve_1 eq 0","systems.air_conditioning.valves.flow_control_valve_2 eq 0"]}
+            },
+            {
+              "value": 0.6,
+              "condition": {"or":["systems.air_conditioning.valves.flow_control_valve_1 eq 0","systems.air_conditioning.valves.flow_control_valve_2 eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.air_conditioning.valves.flow_control_valve_1 eq 1","systems.air_conditioning.valves.flow_control_valve_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-1-outlet-temp-calc",
+          "out": ["systems.air_conditioning.packs.pack_1_outlet_temp_calc"],
+          "function": ["ifthen",["gt","systems.air_conditioning.valves.flow_control_valve_1",0.5],["product",0.6363636,"systems.air_conditioning.valves.flow_control_valve_1","systems.pneumatics.precooler.temp_1"],"systems.navigation.probes.tat_1.compute_tat"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/air-conditioning/packs/pack-1-outlet-temp",
+          "out": ["systems.air_conditioning.packs.pack_1_outlet_temp"],
+          "in": ["systems.air_conditioning.packs.pack_1_outlet_temp_calc"],
+          "c1": 0.8
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-2-outlet-temp-calc",
+          "out": ["systems.air_conditioning.packs.pack_2_outlet_temp_calc"],
+          "function": ["ifthen",["gt","systems.air_conditioning.valves.flow_control_valve_2",0.5],["product",0.6363636,"systems.air_conditioning.valves.flow_control_valve_2","systems.pneumatics.precooler.temp_2"],"systems.navigation.probes.tat_2.compute_tat"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/air-conditioning/packs/pack-2-outlet-temp",
+          "out": ["systems.air_conditioning.packs.pack_2_outlet_temp"],
+          "in": ["systems.air_conditioning.packs.pack_2_outlet_temp_calc"],
+          "c1": 0.8
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-1-output-temp-calc",
+          "out": ["systems.air_conditioning.packs.pack_1_output_temp_calc"],
+          "function": ["ifthen",["gt","systems.air_conditioning.valves.flow_control_valve_1",0.5],["sum",["product",-1,["sum",["product",0.76,"systems.air_conditioning.packs.pack_1_outlet_temp"],37.5]],"systems.air_conditioning.packs.pack_1_outlet_temp"],"systems.navigation.probes.tat_1.compute_tat"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/air-conditioning/packs/pack-1-output-temp",
+          "out": ["systems.air_conditioning.packs.pack_1_output_temp"],
+          "in": ["systems.air_conditioning.packs.pack_1_output_temp_calc"],
+          "c1": 0.8
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/pack-2-output-temp-calc",
+          "out": ["systems.air_conditioning.packs.pack_2_output_temp_calc"],
+          "function": ["ifthen",["gt","systems.air_conditioning.valves.flow_control_valve_2",0.5],["sum",["product",-1,["sum",["product",0.76,"systems.air_conditioning.packs.pack_2_outlet_temp"],37.5]],"systems.air_conditioning.packs.pack_2_outlet_temp"],"systems.navigation.probes.tat_2.compute_tat"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/air-conditioning/packs/pack-2-output-temp",
+          "out": ["systems.air_conditioning.packs.pack_2_output_temp"],
+          "in": ["systems.air_conditioning.packs.pack_2_output_temp_calc"],
+          "c1": 0.8
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/demand-temp/cockpit",
+          "out": ["systems.air_conditioning.packs.demand_temp.cockpit"],
+          "function": {"table":{"axes":["controls.pneumatics.switches.temp_cockpit"],"rows":[0,0.5,1],"values":[18,24,30]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/demand-temp/cockpit-duct-cmd",
+          "out": ["systems.air_conditioning.packs.demand_temp.cockpit_duct_cmd"],
+          "function": ["ifthen",["eq","systems.air_conditioning.valves.hot_air",0],["min","systems.air_conditioning.packs.demand_temp.cockpit","systems.air_conditioning.packs.demand_temp.cabin_aft","systems.air_conditioning.packs.demand_temp.cabin_fwd"],"systems.air_conditioning.packs.demand_temp.cockpit"]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/temperatures/cockpit-duct",
+          "out": ["systems.air_conditioning.temperatures.cockpit_duct"],
+          "in": ["systems.air_conditioning.packs.demand_temp.cockpit_duct_cmd"],
+          "rateUp": "systems.air_conditioning.valves.trim_power_cockpit",
+          "rateDown": "systems.air_conditioning.valves.trim_power_cockpit"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/temperatures/rate",
+          "out": ["systems.air_conditioning.temperatures.rate"],
+          "default": 0.03333333333,
+          "tests": [
+            {
+              "value": 100,
+              "condition": "sim.time.elapsed_sec lt 20"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/temperatures/cockpit-temp",
+          "out": ["systems.air_conditioning.temperatures.cockpit_temp"],
+          "in": ["systems.air_conditioning.packs.demand_temp.cockpit_duct_cmd"],
+          "rateUp": "systems.air_conditioning.temperatures.rate",
+          "rateDown": "systems.air_conditioning.temperatures.rate"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/demand-temp/cabin-aft",
+          "out": ["systems.air_conditioning.packs.demand_temp.cabin_aft"],
+          "function": {"table":{"axes":["controls.pneumatics.switches.temp_cabin_aft"],"rows":[0,0.5,1],"values":[18,24,30]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/demand-temp/cabin-aft",
+          "out": ["systems.air_conditioning.packs.demand_temp.cabin_aft"],
+          "function": {"table":{"axes":["controls.pneumatics.switches.temp_cabin_aft"],"rows":[0,0.5,1],"values":[18,24,30]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/demand-temp/cabin-aft-duct-cmd",
+          "out": ["systems.air_conditioning.packs.demand_temp.cabin_aft_duct_cmd"],
+          "function": ["ifthen",["eq","systems.air_conditioning.valves.hot_air",0],["min","systems.air_conditioning.packs.demand_temp.cockpit","systems.air_conditioning.packs.demand_temp.cabin_aft","systems.air_conditioning.packs.demand_temp.cabin_fwd"],"systems.air_conditioning.packs.demand_temp.cabin_aft"]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/temperatures/cabin-aft-duct",
+          "out": ["systems.air_conditioning.temperatures.cabin_aft_duct"],
+          "in": ["systems.air_conditioning.packs.demand_temp.cabin_aft_duct_cmd"],
+          "rateUp": "systems.air_conditioning.valves.trim_power_cabin_aft",
+          "rateDown": "systems.air_conditioning.valves.trim_power_cabin_aft"
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/temperatures/cabin-aft-temp",
+          "out": ["systems.air_conditioning.temperatures.cabin_aft_temp"],
+          "in": ["systems.air_conditioning.packs.demand_temp.cabin_aft_duct_cmd"],
+          "rateUp": "systems.air_conditioning.temperatures.rate",
+          "rateDown": "systems.air_conditioning.temperatures.rate"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/demand-temp/cabin-fwd",
+          "out": ["systems.air_conditioning.packs.demand_temp.cabin_fwd"],
+          "function": {"table":{"axes":["controls.pneumatics.switches.temp_cabin_fwd"],"rows":[0,0.5,1],"values":[18,24,30]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/packs/demand-temp/cabin-fwd-duct-cmd",
+          "out": ["systems.air_conditioning.packs.demand_temp.cabin_fwd_duct_cmd"],
+          "function": ["ifthen",["eq","systems.air_conditioning.valves.hot_air",0],["min","systems.air_conditioning.packs.demand_temp.cockpit","systems.air_conditioning.packs.demand_temp.cabin_aft","systems.air_conditioning.packs.demand_temp.cabin_fwd"],"systems.air_conditioning.packs.demand_temp.cabin_fwd"]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/temperatures/cabin-fwd-duct",
+          "out": ["systems.air_conditioning.temperatures.cabin_fwd_duct"],
+          "in": ["systems.air_conditioning.packs.demand_temp.cabin_fwd_duct_cmd"],
+          "rateUp": "systems.air_conditioning.valves.trim_power_cabin_fwd",
+          "rateDown": "systems.air_conditioning.valves.trim_power_cabin_fwd"
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/temperatures/cabin-fwd-temp",
+          "out": ["systems.air_conditioning.temperatures.cabin_fwd_temp"],
+          "in": ["systems.air_conditioning.packs.demand_temp.cabin_fwd_duct_cmd"],
+          "rateUp": "systems.air_conditioning.temperatures.rate",
+          "rateDown": "systems.air_conditioning.temperatures.rate"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/ram-air-cmd",
+          "out": ["systems.air_conditioning.valves.ram_air_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.pneumatics.switches.ram_air eq 1","systems.pressurization.ditchingpb eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/ram-air-power",
+          "out": ["systems.air_conditioning.valves.ram_air_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.5,
+              "condition": "systems.electrical.bus.dc_ess_shed ge 25"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/ram-air",
+          "out": ["systems.air_conditioning.valves.ram_air"],
+          "in": ["systems.air_conditioning.valves.ram_air_cmd"],
+          "rateUp": "systems.air_conditioning.valves.ram_air_power",
+          "rateDown": "systems.air_conditioning.valves.ram_air_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/landing-switch",
+          "out": ["systems.air_conditioning.landing_switch"],
+          "default": "systems.air_conditioning.landing_switch",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["gear.gear.2.wow eq 0","systems.air_conditioning.landing_switch eq 0"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["gear.gear.2.wow eq 1","systems.air_conditioning.landing_switch eq 1","velocities.airspeed_kt lt 70","ecam.phases.phase_calculation.takeoff_power ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/ram-air-inlet-1-cmd",
+          "out": ["systems.air_conditioning.valves.ram_air_inlet_1_cmd"],
+          "default": "systems.air_conditioning.packs.pack_flow_1_norm",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["gear.gear.2.wow eq 1","ecam.phases.phase_calculation.takeoff_power eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["gear.gear.2.wow eq 1","velocities.airspeed_kt ge 70","systems.air_conditioning.landing_switch eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/ram-air-inlet-1-power",
+          "out": ["systems.air_conditioning.valves.ram_air_inlet_1_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.5,
+              "condition": {"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_ess ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/ram-air-outlet-1",
+          "out": ["systems.air_conditioning.valves.ram_air_outlet_1"],
+          "in": ["systems.air_conditioning.valves.ram_air_inlet_1_cmd"],
+          "rateUp": "systems.air_conditioning.valves.ram_air_inlet_1_power",
+          "rateDown": "systems.air_conditioning.valves.ram_air_inlet_1_power"
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/ram-air-inlet-1",
+          "out": ["systems.air_conditioning.valves.ram_air_inlet_1"],
+          "in": ["systems.air_conditioning.valves.ram_air_inlet_1_cmd"],
+          "rateUp": "systems.air_conditioning.valves.ram_air_inlet_1_power",
+          "rateDown": "systems.air_conditioning.valves.ram_air_inlet_1_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/ram-air-inlet-2-cmd",
+          "out": ["systems.air_conditioning.valves.ram_air_inlet_2_cmd"],
+          "default": "systems.air_conditioning.packs.pack_flow_2_norm",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["gear.gear.2.wow eq 1","ecam.phases.phase_calculation.takeoff_power eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["gear.gear.2.wow eq 1","velocities.airspeed_kt ge 70","systems.air_conditioning.landing_switch eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/ram-air-inlet-2-power",
+          "out": ["systems.air_conditioning.valves.ram_air_inlet_2_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.5,
+              "condition": {"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/ram-air-outlet-2",
+          "out": ["systems.air_conditioning.valves.ram_air_outlet_2"],
+          "in": ["systems.air_conditioning.valves.ram_air_inlet_2_cmd"],
+          "rateUp": "systems.air_conditioning.valves.ram_air_inlet_2_power",
+          "rateDown": "systems.air_conditioning.valves.ram_air_inlet_2_power"
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/ram-air-inlet-2",
+          "out": ["systems.air_conditioning.valves.ram_air_inlet_2"],
+          "in": ["systems.air_conditioning.valves.ram_air_inlet_2_cmd"],
+          "rateUp": "systems.air_conditioning.valves.ram_air_inlet_2_power",
+          "rateDown": "systems.air_conditioning.valves.ram_air_inlet_2_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/hot-air-cmd",
+          "out": ["systems.air_conditioning.valves.hot_air_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.pneumatics.switches.hot_air eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/hot-air-power",
+          "out": ["systems.air_conditioning.valves.hot_air_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.failures.pneumatics.hot_air_valve eq 1"]}
+            },
+            {
+              "value": 0.5,
+              "condition": {"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/hot-air",
+          "out": ["systems.air_conditioning.valves.hot_air"],
+          "in": ["systems.air_conditioning.valves.hot_air_cmd"],
+          "rateUp": "systems.air_conditioning.valves.hot_air_power",
+          "rateDown": "systems.air_conditioning.valves.hot_air_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/trim-power-cockpit",
+          "out": ["systems.air_conditioning.valves.trim_power_cockpit"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.pneumatics.trim_valve_cockpit eq 1"
+            },
+            {
+              "value": 0.5,
+              "condition": {"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/trim-power-cabin-fwd",
+          "out": ["systems.air_conditioning.valves.trim_power_cabin_fwd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.pneumatics.trim_valve_cabin_fwd eq 1"
+            },
+            {
+              "value": 0.5,
+              "condition": {"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/trim-power-cabin-aft",
+          "out": ["systems.air_conditioning.valves.trim_power_cabin_aft"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.pneumatics.trim_valve_cabin_aft eq 1"
+            },
+            {
+              "value": 0.5,
+              "condition": {"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/valves/trim-cockpit-gain",
+          "out": ["systems.air_conditioning.valves.trim_cockpit_gain"],
+          "function": ["quotient",["product",["quotient",["sum",["difference",1,"systems.air_conditioning.packs.pack_flow_2_norm"],["difference",1,"systems.air_conditioning.packs.pack_flow_1_norm"]],2],["difference","systems.air_conditioning.packs.demand_temp.cockpit",["min","systems.air_conditioning.packs.demand_temp.cockpit","systems.air_conditioning.packs.demand_temp.cabin_aft","systems.air_conditioning.packs.demand_temp.cabin_fwd"]]],2]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/valves/trim-aft-gain",
+          "out": ["systems.air_conditioning.valves.trim_aft_gain"],
+          "function": ["quotient",["product",["quotient",["sum",["difference",1,"systems.air_conditioning.packs.pack_flow_2_norm"],["difference",1,"systems.air_conditioning.packs.pack_flow_1_norm"]],2],["difference","systems.air_conditioning.packs.demand_temp.cabin_aft",["min","systems.air_conditioning.packs.demand_temp.cockpit","systems.air_conditioning.packs.demand_temp.cabin_aft","systems.air_conditioning.packs.demand_temp.cabin_fwd"]]],2]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/valves/trim-fwd-gain",
+          "out": ["systems.air_conditioning.valves.trim_fwd_gain"],
+          "function": ["quotient",["product",["quotient",["sum",["difference",1,"systems.air_conditioning.packs.pack_flow_2_norm"],["difference",1,"systems.air_conditioning.packs.pack_flow_1_norm"]],2],["difference","systems.air_conditioning.packs.demand_temp.cabin_fwd",["min","systems.air_conditioning.packs.demand_temp.cockpit","systems.air_conditioning.packs.demand_temp.cabin_aft","systems.air_conditioning.packs.demand_temp.cabin_fwd"]]],2]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/trim-cockpit-cmd",
+          "out": ["systems.air_conditioning.valves.trim_cockpit_cmd"],
+          "default": "systems.air_conditioning.valves.trim_cockpit_gain",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.air_conditioning.valves.hot_air eq 0"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/trim-cockpit",
+          "out": ["systems.air_conditioning.valves.trim_cockpit"],
+          "in": ["systems.air_conditioning.valves.trim_cockpit_cmd"],
+          "rateUp": "systems.air_conditioning.valves.trim_power_cockpit",
+          "rateDown": "systems.air_conditioning.valves.trim_power_cockpit"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/trim-aft-cmd",
+          "out": ["systems.air_conditioning.valves.trim_aft_cmd"],
+          "default": "systems.air_conditioning.valves.trim_aft_gain",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.air_conditioning.valves.hot_air eq 0"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/trim-aft",
+          "out": ["systems.air_conditioning.valves.trim_aft"],
+          "in": ["systems.air_conditioning.valves.trim_aft_cmd"],
+          "rateUp": "systems.air_conditioning.valves.trim_power_cabin_aft",
+          "rateDown": "systems.air_conditioning.valves.trim_power_cabin_aft"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/valves/trim-fwd-cmd",
+          "out": ["systems.air_conditioning.valves.trim_fwd_cmd"],
+          "default": "systems.air_conditioning.valves.trim_fwd_gain",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.air_conditioning.valves.hot_air eq 0"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/air-conditioning/valves/trim-fwd",
+          "out": ["systems.air_conditioning.valves.trim_fwd"],
+          "in": ["systems.air_conditioning.valves.trim_fwd_cmd"],
+          "rateUp": "systems.air_conditioning.valves.trim_power_cabin_fwd",
+          "rateDown": "systems.air_conditioning.valves.trim_power_cabin_fwd"
+        }
+      ]
+    },
+    {
+      "name": "Recirculation",
+      "execrate": 8,
+      "blocks": []
+    },
+    {
+      "name": "Mass flow",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/mass-flow-fresh-kg_s",
+          "out": ["systems.air_conditioning.mass_flow_fresh_kg_s"],
+          "function": ["quotient",["product","systems.air_conditioning.packs.pack_factor","systems.air_conditioning.packs.pack_flow",["product","systems.pressurization.cabinpsi",68.9476],0.928],["product",2.87,"systems.air_conditioning.temperatures.cabin_overall_temp_kelvin"]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/recirc/recirc-factor",
+          "out": ["systems.air_conditioning.recirc.recirc_factor"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.738095,
+              "condition": "systems.air_conditioning.packs.pack_flow eq 1.0"
+            },
+            {
+              "value": 0.5686275,
+              "condition": {"or":["systems.air_conditioning.packs.pack_flow eq 1.2"]}
+            },
+            {
+              "value": 0.93998,
+              "condition": "systems.air_conditioning.packs.pack_flow eq 0.8"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/recirc/cabin-fans",
+          "out": ["systems.air_conditioning.recirc.cabin_fans"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.pneumatics.switches.cabin_fans eq 1","systems.failures.pneumatics.cabin_fans eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/mass-flow-total-kg_s",
+          "out": ["systems.air_conditioning.mass_flow_total_kg_s"],
+          "function": ["sum",["product","systems.air_conditioning.recirc.recirc_factor","systems.air_conditioning.recirc.cabin_fans","systems.air_conditioning.mass_flow_fresh_kg_s"],"systems.air_conditioning.mass_flow_fresh_kg_s"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/air-conditioning/mass-flow-cockpit-kg_s",
+          "out": ["systems.air_conditioning.mass_flow_cockpit_kg_s"],
+          "function": ["product",0.14,"systems.air_conditioning.mass_flow_total_kg_s"]
+        }
+      ]
+    },
+    {
+      "name": "Warnings",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-1-ovht",
+          "out": ["systems.air_conditioning.warnings.pack_1_ovht"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.air_conditioning.packs.pack_1_outlet_temp ge 260"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-2-ovht",
+          "out": ["systems.air_conditioning.warnings.pack_2_ovht"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.air_conditioning.packs.pack_2_outlet_temp ge 260"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-1-ovht-fault",
+          "out": ["systems.air_conditioning.warnings.pack_1_ovht_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.air_conditioning.warnings.pack_1_ovht eq 1","ecam.warnings.logic.pack_1_2_fault eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-2-ovht-fault",
+          "out": ["systems.air_conditioning.warnings.pack_2_ovht_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.air_conditioning.warnings.pack_2_ovht eq 1","ecam.warnings.logic.pack_1_2_fault eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-1-fault-light",
+          "out": ["systems.air_conditioning.warnings.pack_1_fault_light"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.pack_1_disagree_input eq 1","systems.air_conditioning.warnings.pack_1_ovht eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-2-fault-light",
+          "out": ["systems.air_conditioning.warnings.pack_2_fault_light"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.pack_2_disagree_input eq 1","systems.air_conditioning.warnings.pack_2_ovht eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-1-disagree",
+          "out": ["systems.air_conditioning.warnings.pack_1_disagree"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.air_conditioning.valves.flow_control_valve_1 ne 1","systems.air_conditioning.valves.flow_control_valve_1_cmd eq 1"]},{"and":["systems.air_conditioning.valves.flow_control_valve_1 ne 0","systems.air_conditioning.valves.flow_control_valve_1_cmd eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/air-conditioning/warnings/pack-2-disagree",
+          "out": ["systems.air_conditioning.warnings.pack_2_disagree"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.air_conditioning.valves.flow_control_valve_2 ne 1","systems.air_conditioning.valves.flow_control_valve_2_cmd eq 1"]},{"and":["systems.air_conditioning.valves.flow_control_valve_2 ne 0","systems.air_conditioning.valves.flow_control_valve_2_cmd eq 0"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

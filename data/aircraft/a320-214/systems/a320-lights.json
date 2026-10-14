@@ -1,0 +1,494 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-lights",
+  "source": "A320-family/Systems/a320-lights.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "controls.lighting.fcu_digit_norm",
+      "initial": 1,
+      "source": "-set.xml /controls/lighting/fcu-digit-norm"
+    },
+    {
+      "name": "controls.lighting.no_smoking_sign",
+      "initial": 1,
+      "source": "-set.xml /controls/lighting/no-smoking-sign"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Interior Lights",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/controls/lighting/reading-light-left",
+          "out": ["controls.lighting.reading_light_left"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.reading_light_left_knb",
+              "condition": "systems.electrical.bus.dc_1 gt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/reading-light-right",
+          "out": ["controls.lighting.reading_light_right"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.reading_light_right_knb",
+              "condition": "systems.electrical.bus.dc_1 gt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/map-light-left",
+          "out": ["controls.lighting.map_light_left"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.map_light_left_knb",
+              "condition": "systems.electrical.bus.dc_1 gt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/map-light-right",
+          "out": ["controls.lighting.map_light_right"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.map_light_right_knb",
+              "condition": "systems.electrical.bus.dc_2 gt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/console-floor-light",
+          "out": ["controls.lighting.console_floor_light"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.console_floor_light_sw",
+              "condition": "systems.electrical.bus.dc_1 gt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/console-floor-light-right",
+          "out": ["controls.lighting.console_floor_light_right"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.console_floor_light_sw_right",
+              "condition": "systems.electrical.bus.dc_2 gt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/panel-flood-light-left",
+          "out": ["controls.lighting.panel_flood_light_left"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.main_flood_knb",
+              "condition": {"or":["systems.electrical.bus.dc_ess gt 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/panel-flood-light-right",
+          "out": ["controls.lighting.panel_flood_light_right"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.main_flood_knb",
+              "condition": {"or":["systems.electrical.bus.dc_1 gt 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/pedestal-light",
+          "out": ["controls.lighting.pedestal_light"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.ped_flood_knb",
+              "condition": "systems.electrical.bus.dc_1 gt 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/fcu-panel-norm",
+          "out": ["controls.lighting.fcu_panel_norm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.fcu_panel_knb",
+              "condition": "systems.electrical.bus.ac_1 gt 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/fcu-digit-norm",
+          "out": ["controls.lighting.fcu_digit_norm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.fcu_digit_knb",
+              "condition": {"or":["systems.electrical.bus.ac_si_bus ge 110","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/main-panel-norm",
+          "out": ["controls.lighting.main_panel_norm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.main_panel_knb",
+              "condition": "systems.electrical.bus.ac_1 gt 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/main-panel-norm-digital",
+          "out": ["controls.lighting.main_panel_norm_digital"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.main_panel_knb",
+              "condition": "systems.electrical.bus.ac_1 gt 110"
+            }
+          ],
+          "clip": {
+            "min": 0.15,
+            "max": 1
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/overhead-panel-norm",
+          "out": ["controls.lighting.overhead_panel_norm"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.overhead_panel_knb",
+              "condition": "systems.electrical.bus.ac_1 gt 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/overhead-panel-norm-digital",
+          "out": ["controls.lighting.overhead_panel_norm_digital"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.overhead_panel_knb",
+              "condition": "systems.electrical.bus.ac_1 gt 110"
+            }
+          ],
+          "clip": {
+            "min": 0.15,
+            "max": 1
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/sim/model/lights/dome-light",
+          "out": ["sim.model.lights.dome_light"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.5,
+              "condition": {"and":["controls.lighting.dome_norm eq 0.5","systems.electrical.bus.dc_ess ge 25"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.lighting.dome_norm eq 1.0","systems.electrical.bus.dc_ess ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/stby-compass",
+          "out": ["controls.lighting.stby_compass"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.lighting.stby_compass_switch",
+              "condition": "systems.electrical.bus.dc_ess ge 25"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Exterior Lights",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/sim/model/lights/nose-lights",
+          "out": ["sim.model.lights.nose_lights"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.lighting.taxi_light_switch eq 1","gear.gear.1.position_norm gt 0.8",{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            },
+            {
+              "value": 0.85,
+              "condition": {"and":["controls.lighting.taxi_light_switch eq 0.5","gear.gear.1.position_norm gt 0.8",{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/leftturnoff",
+          "out": ["controls.lighting.leftturnoff"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.lighting.turnoff_light_switch eq 1","gear.gear.1.position_norm gt 0.8","systems.electrical.bus.ac_1 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/rightturnoff",
+          "out": ["controls.lighting.rightturnoff"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.lighting.turnoff_light_switch eq 1","gear.gear.1.position_norm gt 0.8","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/nav-lights-power",
+          "out": ["systems.electrical.nav_lights_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25","systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/sim/model/lights/logo-lights",
+          "out": ["sim.model.lights.logo_lights"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["controls.lighting.nav_lights_switch eq 1","controls.lighting.nav_lights_switch eq 2"]},{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]},{"or":["fdm.fcs.flap_pos_deg ge 15","gear.gear.3.wow eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/sim/model/lights/nav-lights",
+          "out": ["sim.model.lights.nav_lights"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.nav_lights_power eq 1",{"or":["controls.lighting.nav_lights_switch eq 1","controls.lighting.nav_lights_switch eq 2"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/strobe",
+          "out": ["controls.lighting.strobe"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.strobe eq 1","systems.electrical.bus.ac_2 ge 110"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.strobe eq 0.5","systems.electrical.bus.ac_2 ge 110","gear.gear.2.wow eq 0","gear.gear.3.wow eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/beacon",
+          "out": ["controls.lighting.beacon"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.beacon eq 1",{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/wing-lights",
+          "out": ["controls.lighting.wing_lights"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.wing_lights eq 1",{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "External lights",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/controls/lighting/landing-lights[1]",
+          "out": ["controls.lighting.landing_lights.2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.landing_lights_l eq 1","systems.electrical.bus.ac_1 ge 110","controls.lighting.landing_light_pos_l eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/landing-lights[2]",
+          "out": ["controls.lighting.landing_lights.3"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.landing_lights_r eq 1","systems.electrical.bus.ac_2 ge 110","controls.lighting.landing_light_pos_r eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/landing-light-pos-l-cmd",
+          "out": ["controls.lighting.landing_light_pos_l_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.switches.landing_lights_l ne 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/landing-light-pos-r-cmd",
+          "out": ["controls.lighting.landing_light_pos_r_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.switches.landing_lights_r ne 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/landing-light-pos-l-power",
+          "out": ["controls.lighting.landing_light_pos_l_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.2,
+              "condition": "systems.electrical.bus.ac_1 ge 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/landing-light-pos-r-power",
+          "out": ["controls.lighting.landing_light_pos_r_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.2,
+              "condition": "systems.electrical.bus.ac_2 ge 110"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/controls/lighting/landing-light-pos-l",
+          "out": ["controls.lighting.landing_light_pos_l"],
+          "in": ["controls.lighting.landing_light_pos_l_cmd"],
+          "rateUp": "controls.lighting.landing_light_pos_l_power",
+          "rateDown": "controls.lighting.landing_light_pos_l_power"
+        },
+        {
+          "op": "actuator",
+          "name": "/controls/lighting/landing-light-pos-r",
+          "out": ["controls.lighting.landing_light_pos_r"],
+          "in": ["controls.lighting.landing_light_pos_r_cmd"],
+          "rateUp": "controls.lighting.landing_light_pos_r_power",
+          "rateDown": "controls.lighting.landing_light_pos_r_power"
+        }
+      ]
+    },
+    {
+      "name": "Signs",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/controls/lighting/no-smoking-sign",
+          "out": ["controls.lighting.no_smoking_sign"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.electrical.bus.dc_ess ge 25","systems.electrical.bus.dc_service_bus ge 25"]},{"or":["systems.pressurization.cabinalt_norm ge 11300","controls.switches.no_smoking_sign eq 1"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.switches.no_smoking_sign eq 0.5","gear.gear.1.position_norm ge 0.8",{"or":["systems.electrical.bus.dc_ess ge 25","systems.electrical.bus.dc_service_bus ge 25"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/lighting/seatbelt-sign",
+          "out": ["controls.lighting.seatbelt_sign"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":[{"or":["systems.electrical.bus.dc_ess ge 25","systems.electrical.bus.dc_service_bus ge 25"]},{"or":["systems.pressurization.cabinalt_norm ge 11300","controls.switches.seatbelt_sign eq 1"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

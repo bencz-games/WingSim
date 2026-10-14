@@ -5,6 +5,9 @@
 - Núcleo double/WGS-84, corpo rígido 6-DOF em ECEF rotativo (RK4, J2, Coriolis), atmosfera US-1976 + QNH/ISA±ΔT, vento em camadas.
 - Pipeline Blender reproduzível (737 MAX 8: 67 peças animáveis, rig de asa com 23 bones, PBR, glTF).
 - Pacotes de aeronave: barramento de variáveis, scripts C# compilados (Roslyn), animações declarativas.
+- Sistemas em dados (pesquisa 14 A2): `WingSim.Systems` executa os `<system>` do JSBSim e as regras de propriedade do
+  FlightGear importados por `tools/fgimport`; a lógica de sistemas do A320 do FG (2 549 componentes, 713 regras) está
+  em `data/aircraft/a320-214/systems`, bit a bit com o JSBSim; o que o Nasal fazia está listado para a reescrita em C#.
 - Menus: configuração do voo (aeronave e carga, aeroporto e partida, data/hora/estação, clima completo em
   `WeatherScenario`), carregamento sem travar, menu de pausa, configurações persistentes (gráficos, controles
   com editor de bindings e eixos, unidades, interface); UI própria em SDF, sem alocação por quadro.

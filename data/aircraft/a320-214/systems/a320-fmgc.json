@@ -1,0 +1,602 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-fmgc",
+  "source": "A320-family/Systems/a320-fmgc.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "fmgc.internal.vmo_kts",
+      "initial": 350,
+      "source": "/FMGC/internal/vmo-kts"
+    }
+  ],
+  "channels": [
+    {
+      "name": "FMGC Power",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fmgc/power/power-1",
+          "out": ["systems.fmgc.power.power_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fmgc/power/power-2",
+          "out": ["systems.fmgc.power.power_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fmgc/power/power-1-timer",
+          "out": ["systems.fmgc.power.power_1_timer"],
+          "in": ["systems.fmgc.power.power_1"],
+          "rateUp": 100,
+          "rateDown": 5
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fmgc/power/power-2-timer",
+          "out": ["systems.fmgc.power.power_2_timer"],
+          "in": ["systems.fmgc.power.power_2"],
+          "rateUp": 100,
+          "rateDown": 5
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fmgc/power/power-1-on",
+          "out": ["systems.fmgc.power.power_1_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fmgc.power.power_1_timer ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fmgc/power/power-2-on",
+          "out": ["systems.fmgc.power.power_2_on"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fmgc.power.power_2_timer ne 0"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Envelope Protection",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/mmo-kts",
+          "out": ["fmgc.internal.mmo_kts"],
+          "function": ["product",["quotient","instrumentation.airspeed_indicator.1.indicated_speed_kt",["max","instrumentation.airspeed_indicator.1.indicated_mach",0.0001]],0.82]
+        },
+        {
+          "op": "switch",
+          "name": "/FMGC/internal/vmo-mmo",
+          "out": ["fmgc.internal.vmo_mmo"],
+          "default": "fmgc.internal.vmo_kts",
+          "tests": [
+            {
+              "value": "fmgc.internal.mmo_kts",
+              "condition": {"and":["fmgc.internal.mmo_kts lt fmgc.internal.vmo_kts","fdm.position.wow eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vmo-mmo-minus-5",
+          "out": ["fmgc.internal.vmo_mmo_minus_5"],
+          "function": ["sum","fmgc.internal.vmo_mmo",-5]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vmo-mmo-plus-6",
+          "out": ["fmgc.internal.vmo_mmo_plus_6"],
+          "function": ["sum","fmgc.internal.vmo_mmo",6]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/clean",
+          "out": ["fmgc.internal.clean"],
+          "function": ["sum",["quotient","fdm.inertia.weight_kg",500],["ifthen",["eq","options.eng_int",1],85,80]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/tow-clean",
+          "out": ["fmgc.internal.tow_clean"],
+          "function": ["sum",["quotient","fmgc.internal.tow",500],["ifthen",["eq","options.eng_int",1],85,80]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/lw-clean",
+          "out": ["fmgc.internal.lw_clean"],
+          "function": ["sum",["quotient","fmgc.internal.lw",500],["ifthen",["eq","options.eng_int",1],85,80]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-kts",
+          "out": ["fmgc.internal.vs1g_kts"],
+          "function": {"table":{"axes":["fdm.inertia.weight_kg","fdm.fcs.flap_pos_deg","fdm.fcs.slat_pos_deg"],"breakpoints":[0,18],"tables":[{"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"columns":[0,40],"values":[114.99,99.55,123.08,106.14,130.66,111.83,137.73,117.76,144.41,123.46,150.81,128.89,156.76,133.34,162.65,138.73,168.43,143.6,173.65,148.02]},{"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"columns":[0,10,15,20,35,40],"values":[95.11,90.08,85.16,83.55,81.61,79.67,101.59,96.03,90.31,88.77,86.71,84.65,107.89,101.93,95.64,94.32,91.69,89.06,113.84,107.55,101.02,99.25,96.56,93.87,119.46,112.76,106.07,104.23,101.37,98.51,124.84,117.97,110.94,109.1,106.01,102.92,130.17,122.96,115.63,113.75,110.25,106.75,135.1,127.54,119.99,118.16,114.67,111.18,139.91,132.18,124.23,122.28,118.68,115.08,144.44,136.54,128.58,126.35,122.58,118.81]}]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-conf-0",
+          "out": ["fmgc.internal.vs1g_conf_0"],
+          "function": {"table":{"axes":["fdm.inertia.weight_kg"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[114.99,123.08,130.66,137.73,144.41,150.81,156.76,162.65,168.43,173.65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/tow-vs1g-conf-0",
+          "out": ["fmgc.internal.tow_vs1g_conf_0"],
+          "function": {"table":{"axes":["fmgc.internal.tow"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[114.99,123.08,130.66,137.73,144.41,150.81,156.76,162.65,168.43,173.65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/lw-vs1g-conf-0",
+          "out": ["fmgc.internal.lw_vs1g_conf_0"],
+          "function": {"table":{"axes":["fmgc.internal.lw"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[114.99,123.08,130.66,137.73,144.41,150.81,156.76,162.65,168.43,173.65]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-conf-1",
+          "out": ["fmgc.internal.vs1g_conf_1"],
+          "function": {"table":{"axes":["fdm.inertia.weight_kg"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[95.11,101.59,107.89,113.84,119.46,124.84,130.17,135.1,139.91,144.44]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-conf-1f",
+          "out": ["fmgc.internal.vs1g_conf_1f"],
+          "function": {"table":{"axes":["fdm.inertia.weight_kg"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[90.08,96.03,101.93,107.55,112.76,117.97,122.96,127.54,132.18,136.54]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/tow-vs1g-conf-1f",
+          "out": ["fmgc.internal.tow_vs1g_conf_1f"],
+          "function": {"table":{"axes":["fmgc.internal.tow"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[90.08,96.03,101.93,107.55,112.76,117.97,122.96,127.54,132.18,136.54]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/lw-vs1g-conf-1f",
+          "out": ["fmgc.internal.lw_vs1g_conf_1f"],
+          "function": {"table":{"axes":["fmgc.internal.lw"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[90.08,96.03,101.93,107.55,112.76,117.97,122.96,127.54,132.18,136.54]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-conf-2",
+          "out": ["fmgc.internal.vs1g_conf_2"],
+          "function": {"table":{"axes":["fdm.inertia.weight_kg"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[85.16,90.31,95.64,101.02,106.07,110.94,115.63,119.99,124.23,128.58]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/tow-vs1g-conf-2",
+          "out": ["fmgc.internal.tow_vs1g_conf_2"],
+          "function": {"table":{"axes":["fmgc.internal.tow"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[85.16,90.31,95.64,101.02,106.07,110.94,115.63,119.99,124.23,128.58]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/lw-vs1g-conf-2",
+          "out": ["fmgc.internal.lw_vs1g_conf_2"],
+          "function": {"table":{"axes":["fmgc.internal.lw"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[85.16,90.31,95.64,101.02,106.07,110.94,115.63,119.99,124.23,128.58]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-conf-3",
+          "out": ["fmgc.internal.vs1g_conf_3"],
+          "function": {"table":{"axes":["fdm.inertia.weight_kg"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[83.55,88.77,94.32,99.25,104.23,109.1,113.75,118.16,122.28,126.35]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/tow-vs1g-conf-3",
+          "out": ["fmgc.internal.tow_vs1g_conf_3"],
+          "function": {"table":{"axes":["fmgc.internal.tow"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[83.55,88.77,94.32,99.25,104.23,109.1,113.75,118.16,122.28,126.35]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/lw-vs1g-conf-3",
+          "out": ["fmgc.internal.lw_vs1g_conf_3"],
+          "function": {"table":{"axes":["fmgc.internal.lw"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"values":[83.55,88.77,94.32,99.25,104.23,109.1,113.75,118.16,122.28,126.35]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-conf-full",
+          "out": ["fmgc.internal.vs1g_conf_full"],
+          "function": {"table":{"axes":["fdm.inertia.weight_kg","options.maxflap"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"columns":[35,40],"values":[81.61,79.67,86.71,84.65,91.69,89.06,96.56,93.87,101.37,98.51,106.01,102.92,110.25,106.75,114.67,111.18,118.68,115.08,122.58,118.81]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/tow-vs1g-conf-full",
+          "out": ["fmgc.internal.tow_vs1g_conf_full"],
+          "function": {"table":{"axes":["fmgc.internal.tow","options.maxflap"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"columns":[35,40],"values":[81.61,79.67,86.71,84.65,91.69,89.06,96.56,93.87,101.37,98.51,106.01,102.92,110.25,106.75,114.67,111.18,118.68,115.08,122.58,118.81]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/lw-vs1g-conf-full",
+          "out": ["fmgc.internal.lw_vs1g_conf_full"],
+          "function": {"table":{"axes":["fmgc.internal.lw","options.maxflap"],"rows":[35000,40000,45000,50000,55000,60000,65000,70000,75000,80000],"columns":[35,40],"values":[81.61,79.67,86.71,84.65,91.69,89.06,96.56,93.87,101.37,98.51,106.01,102.92,110.25,106.75,114.67,111.18,118.68,115.08,122.58,118.81]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vs1g-roll-factor",
+          "out": ["fmgc.internal.vs1g_roll_factor"],
+          "function": ["sqrt",["quotient",1,["cos",["toradians",["min",["abs","orientation.roll_deg"],89]]]]]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/FMGC/internal/vs1g",
+          "out": ["fmgc.internal.vs1g"],
+          "in": ["fmgc.internal.vs1g_kts"],
+          "clip": {
+            "min": 0,
+            "max": "fmgc.internal.vmo_mmo"
+          },
+          "gain": "fmgc.internal.vs1g_roll_factor"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vsw",
+          "out": ["fmgc.internal.vsw"],
+          "function": ["sum",["product","fmgc.internal.vs1g",1.1],["product",["difference","systems.fbw.pitch.load_factor",1],10]]
+        },
+        {
+          "op": "switch",
+          "name": "/FMGC/internal/minspeed",
+          "out": ["fmgc.internal.minspeed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "fmgc.internal.clean",
+              "condition": {"or":["controls.flight.flaps_pos eq 0"]}
+            },
+            {
+              "value": "fmgc.internal.slat",
+              "condition": {"or":["controls.flight.flaps_pos eq 1","controls.flight.flaps_pos eq 2"]}
+            },
+            {
+              "value": "fmgc.internal.flap_2",
+              "condition": {"or":["controls.flight.flaps_pos eq 3"]}
+            },
+            {
+              "value": "fmgc.internal.flap_3",
+              "condition": {"or":["controls.flight.flaps_pos eq 4"]}
+            },
+            {
+              "value": "fmgc.internal.vapp",
+              "condition": {"and":["controls.flight.flaps_pos eq 5","fmgc.internal.vapp_set eq 0"]}
+            },
+            {
+              "value": "fmgc.internal.vapp_predicted",
+              "condition": {"and":["controls.flight.flaps_pos eq 5","fmgc.internal.vapp_set eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/FMGC/internal/alpha-input",
+          "out": ["fmgc.internal.alpha_input"],
+          "in": ["fdm.aero.alpha_deg_fixed"],
+          "c1": 1
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/valpha-prot",
+          "out": ["fmgc.internal.valpha_prot"],
+          "function": ["product",["min","systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"],["pow",["max",["quotient","fmgc.internal.alpha_input","systems.fbw.alpha_prot_deg"],0],0.35]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/valpha-max",
+          "out": ["fmgc.internal.valpha_max"],
+          "function": ["product",["min","systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"],["pow",["max",["quotient","fmgc.internal.alpha_input","systems.fbw.alpha_max_deg"],0],0.35]]
+        },
+        {
+          "op": "switch",
+          "name": "/FMGC/internal/takeoff-latch",
+          "out": ["fmgc.internal.takeoff_latch"],
+          "default": "fmgc.internal.takeoff_latch",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["fdm.position.wow eq 0","instrumentation.altimeter.1.indicated_altitude_ft ge it_autoflight.settings.accel_ft"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["fdm.position.wow eq 1","fmgc.internal.phase lt 2","fmgc.internal.phase eq 6"]}
+            },
+            {
+              "value": 0,
+              "condition": "fdm.fcs.flap_pos_deg lt 0.1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/FMGC/internal/vls-factor-cmd",
+          "out": ["fmgc.internal.vls_factor_cmd"],
+          "default": 1.25,
+          "tests": [
+            {
+              "value": 1.13,
+              "condition": "fmgc.internal.takeoff_latch eq 1"
+            },
+            {
+              "value": 1.23,
+              "condition": "fdm.fcs.flap_pos_deg ge 0.1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/FMGC/internal/vls-factor-rate",
+          "out": ["fmgc.internal.vls_factor_rate"],
+          "default": 10,
+          "tests": [
+            {
+              "value": 0.05,
+              "condition": "fdm.position.wow eq 0"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/FMGC/internal/vls-factor",
+          "out": ["fmgc.internal.vls_factor"],
+          "in": ["fmgc.internal.vls_factor_cmd"],
+          "rateUp": "fmgc.internal.vls_factor_rate",
+          "rateDown": "fmgc.internal.vls_factor_rate"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vls",
+          "out": ["fmgc.internal.vls"],
+          "function": ["max",["product","fmgc.internal.vs1g_kts",["sum","fmgc.internal.vls_factor",{"table":{"axes":["fdm.atmosphere.density_altitude"],"rows":[0,45000],"values":[0,0.18]}}]],113,["ifthen",["eq","it_fbw.law",0],"fmgc.internal.valpha_prot","fmgc.internal.vsw"]],
+          "clip": {
+            "min": "fmgc.internal.vs1g",
+            "max": 100000
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vls-mach",
+          "out": ["fmgc.internal.vls_mach"],
+          "function": ["product",["quotient","instrumentation.airspeed_indicator.1.indicated_mach",["max","instrumentation.airspeed_indicator.1.indicated_speed_kt",0.0001]],"fmgc.internal.vls"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vmax-mach",
+          "out": ["fmgc.internal.vmax_mach"],
+          "function": ["product",["quotient","instrumentation.airspeed_indicator.1.indicated_mach",["max","instrumentation.airspeed_indicator.1.indicated_speed_kt",0.0001]],"fmgc.internal.vmax"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vmca-kt",
+          "out": ["fmgc.internal.vmca_kt"],
+          "function": {"table":{"axes":["position.altitude_ft"],"rows":[-2000,0,2000,4000,6000,8000,9200,10000,12000,14100],"values":[112,110,108,107.5,105.5,103,101.2,100,96.5,93.5]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vmcg-kt",
+          "out": ["fmgc.internal.vmcg_kt"],
+          "function": {"table":{"axes":["position.altitude_ft","fdm.fcs.flap_pos_deg"],"rows":[-2000,0,2000,4000,6000,8000,9200,10000,12000,14100],"columns":[10,15,20],"values":[111.5,109.5,109,109.5,107.5,107,107.5,105.5,105,107,105,104.5,105,103,103,103,101,100.5,101,99,98.5,100,98,97.5,96.5,94.5,94,93,91,91]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vls-factor-conf-0",
+          "out": ["fmgc.internal.vls_factor_conf_0"],
+          "function": ["sum",1.25,{"table":{"axes":["fdm.atmosphere.density_altitude"],"rows":[0,45000],"values":[0,0.18]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vls-factor-conf-f",
+          "out": ["fmgc.internal.vls_factor_conf_f"],
+          "function": ["sum",1.23,{"table":{"axes":["fdm.atmosphere.density_altitude"],"rows":[0,45000],"values":[0,0.18]}}]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/FMGC/internal/slat",
+          "out": ["fmgc.internal.slat"],
+          "in": ["fmgc.internal.vs1g_conf_0"],
+          "gain": "fmgc.internal.vls_factor_conf_0"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/FMGC/internal/slat-tow",
+          "out": ["fmgc.internal.slat_tow"],
+          "in": ["fmgc.internal.tow_vs1g_conf_0"],
+          "gain": "fmgc.internal.vls_factor_conf_0"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/FMGC/internal/flap-2",
+          "out": ["fmgc.internal.flap_2"],
+          "in": ["fmgc.internal.vs1g_conf_1f"],
+          "gain": "fmgc.internal.vls_factor_conf_f"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/FMGC/internal/flap-2-tow",
+          "out": ["fmgc.internal.flap_2_tow"],
+          "in": ["fmgc.internal.tow_vs1g_conf_1f"],
+          "gain": "fmgc.internal.vls_factor_conf_f"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/FMGC/internal/flap-3",
+          "out": ["fmgc.internal.flap_3"],
+          "in": ["fmgc.internal.vs1g_conf_2"],
+          "gain": "fmgc.internal.vls_factor_conf_f"
+        }
+      ]
+    },
+    {
+      "name": "FMGC Misc",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "summer",
+          "name": "/it-autoflight/internal/vmo-mmo-error",
+          "out": ["it_autoflight.internal.vmo_mmo_error"],
+          "in": ["instrumentation.airspeed_indicator.1.indicated_speed_kt","-fmgc.internal.vmo_mmo"],
+          "clip": {
+            "min": -5,
+            "max": 5
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/FMGC/internal/vls-switched-plus-5",
+          "out": ["fmgc.internal.vls_switched_plus_5"],
+          "function": ["ifthen",["le","it_autoflight.input.kts","fmgc.internal.vls"],"fmgc.internal.vls",["sum","fmgc.internal.vls",5]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/it-autoflight/internal/vls-error",
+          "out": ["it_autoflight.internal.vls_error"],
+          "function": ["ifthen",["le","it_autoflight.input.kts","fmgc.internal.vls"],["difference","instrumentation.airspeed_indicator.1.indicated_speed_kt",-5,"fmgc.internal.vls"],["difference","instrumentation.airspeed_indicator.1.indicated_speed_kt","fmgc.internal.vls"]],
+          "clip": {
+            "min": -5,
+            "max": 5
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/FMGC/internal/to-state",
+          "out": ["fmgc.internal.to_state"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["gear.gear.1.wow eq 1","controls.flight.flaps_pos lt 5",{"or":["systems.fadec.control_1.detent ge 4","systems.fadec.control_2.detent ge 4"]}]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FMGC",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fmgc/airborne",
+          "out": ["systems.fmgc.airborne"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["gear.gear.2.wow eq 0","gear.gear.3.wow eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fmgc/airborne-timer",
+          "out": ["systems.fmgc.airborne_timer"],
+          "in": ["systems.fmgc.airborne"],
+          "rateUp": 0.2,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fmgc/airborne-5-secs",
+          "out": ["systems.fmgc.airborne_5_secs"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fmgc.airborne_timer eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/cas-compare/cas-1-to-3",
+          "out": ["systems.fmgc.cas_compare.cas_1_to_3"],
+          "function": ["abs",["difference","systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_3"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/cas-compare/cas-2-to-3",
+          "out": ["systems.fmgc.cas_compare.cas_2_to_3"],
+          "function": ["abs",["difference","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/cas-compare/cas-2-to-1",
+          "out": ["systems.fmgc.cas_compare.cas_2_to_1"],
+          "function": ["abs",["difference","systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_1"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/cas-compare/cas-reject-all",
+          "out": ["systems.fmgc.cas_compare.cas_reject_all"],
+          "function": ["ifthen",["and",["gt","systems.fmgc.cas_compare.cas_1_to_3",5],["gt","systems.fmgc.cas_compare.cas_2_to_1",5],["gt","systems.fmgc.cas_compare.cas_2_to_3",5]],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/cas-compare/cas-reject-1",
+          "out": ["systems.fmgc.cas_compare.cas_reject_1"],
+          "function": ["ifthen",["or",["eq","systems.navigation.adr.operating_1",0],["and",["gt","systems.fmgc.cas_compare.cas_1_to_3",5],["gt","systems.fmgc.cas_compare.cas_2_to_1",5],["lt","systems.fmgc.cas_compare.cas_2_to_3",5],["eq","systems.navigation.adr.operating_2",1],["eq","systems.navigation.adr.operating_3",1]]],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/cas-compare/cas-reject-2",
+          "out": ["systems.fmgc.cas_compare.cas_reject_2"],
+          "function": ["ifthen",["or",["eq","systems.navigation.adr.operating_2",0],["and",["lt","systems.fmgc.cas_compare.cas_1_to_3",5],["gt","systems.fmgc.cas_compare.cas_2_to_1",5],["gt","systems.fmgc.cas_compare.cas_2_to_3",5],["eq","systems.navigation.adr.operating_1",1],["eq","systems.navigation.adr.operating_3",1]]],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/cas-compare/cas-reject-3",
+          "out": ["systems.fmgc.cas_compare.cas_reject_3"],
+          "function": ["ifthen",["or",["eq","systems.navigation.adr.operating_3",0],["and",["gt","systems.fmgc.cas_compare.cas_1_to_3",5],["lt","systems.fmgc.cas_compare.cas_2_to_1",5],["gt","systems.fmgc.cas_compare.cas_2_to_3",5],["eq","systems.navigation.adr.operating_1",1],["eq","systems.navigation.adr.operating_2",1]]],1,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/active-airspeed-src-1",
+          "out": ["systems.fmgc.active_airspeed_src_1"],
+          "function": ["ifthen",["eq","systems.fmgc.cas_compare.cas_reject_1",1],3,1]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/active-airspeed-1",
+          "out": ["systems.fmgc.active_airspeed_1"],
+          "function": ["ifthen",["eq","systems.fmgc.active_airspeed_src_1",1],"systems.navigation.adr.output.cas_1","systems.navigation.adr.output.cas_3"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/active-airspeed-src-2",
+          "out": ["systems.fmgc.active_airspeed_src_2"],
+          "function": ["ifthen",["eq","systems.fmgc.cas_compare.cas_reject_2",1],3,2]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fmgc/active-airspeed-2",
+          "out": ["systems.fmgc.active_airspeed_2"],
+          "function": ["ifthen",["eq","systems.fmgc.active_airspeed_src_2",2],"systems.navigation.adr.output.cas_2","systems.navigation.adr.output.cas_3"]
+        }
+      ]
+    }
+  ]
+}

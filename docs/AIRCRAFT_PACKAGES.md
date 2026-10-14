@@ -30,6 +30,8 @@ data/aircraft/b737-max8/
 ├── lights.json           (opcional) luzes externas: posição, cor, candelas, distribuição, flash (seção 7)
 ├── performance.json      (opcional) dados de desempenho de decolagem do "AFM" (seção 11)
 ├── failures.json         (opcional) catálogo de panes para o instrutor (IOS), cenários e testes (seção 12)
+├── systems/*.json        (opcional) grafos de sistemas importados do JSBSim/FlightGear e a sua interface (seção 14)
+├── import/               (opcional) mapa de propriedades do FlightGear para o importador (seção 14.4)
 ├── scripts/*.cs          sistemas: flaps, hidráulica, elétrica, FBW, autopiloto…
 ├── sounds/  panels/  liveries/
 └── CREDITS.md
@@ -647,3 +649,135 @@ e, quando houver o menu Cenários, no jogo. Exemplo: `data/scenarios/b737-max8-v
   semente, e arma no agendador de panes), `repair` (escreve 0). Uma ação desconhecida (p. ex. `weather`) é erro de
   carga: rajadas e METAR por cenário ainda não existem.
 - `*` casa qualquer sequência (pontos incluídos); os padrões viram listas de handles na carga.
+
+## 14. Sistemas em dados (`systems/*.json`, pesquisa 14 A2)
+
+A lógica de sistemas escrita em XML do JSBSim (`<system>`, `<flight_control>`) e nas regras de propriedade do
+FlightGear (`<autopilot>`, `<property-rule>`) entra no pacote como **grafos de sistemas** em JSON, executados por
+`WingSim.Systems` (`Runtime/SystemGraph`) no passo fixo, antes dos scripts. Nada roda JSBSim nem Nasal: o importador
+(`tools/fgimport`) traduz o XML e lista o que só o Nasal produzia, para reescrever em scripts C#.
+
+```jsonc
+// package.json
+"systems": {
+  "files": ["systems/a320-electrical.json", "systems/a320-hydraulic.json", "systems/core-rules.json"],  // ordem de execução
+  "interface": "systems/interface.json"
+}
+```
+
+**Ciclo de vida** (`AircraftInstance.Create`): o grafo registra suas saídas antes dos scripts carregarem (os scripts as
+leem), resolve as entradas depois (um script pode produzir uma entrada: a reescrita do Nasal), o barramento congela e a
+passagem de condição inicial roda (a do JSBSim: cada canal duas vezes, `simulation/channel-dt` = 0). `Simulate` executa o
+grafo e depois os scripts; `Reset` volta as variáveis do grafo aos valores iniciais e refaz a passagem inicial.
+
+### 14.1 Documento (`wingsim.systems/1`)
+
+```jsonc
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-hydraulic",
+  "source": "A320-family/Systems/a320-hydraulic.xml @ 2509",   // rastreabilidade
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",               // ou "fg-rules"
+  "baseRateHz": 120,              // a taxa para a qual o XML foi escrito (FG roda o JSBSim a 120 Hz; as regras: 60 Hz aqui)
+  "properties": [ { "name": "systems.hydraulic.sys_incr_rate", "initial": 500 } ],   // <property value=…> e valores do -set.xml
+  "channels": [
+    { "name": "Green", "execrate": 8, "enable": null, "blocks": [
+        { "op": "switch", "name": "/systems/hydraulic/green-edp", "out": ["systems.hydraulic.green_edp"], "default": 0,
+          "tests": [ { "value": 1, "condition": { "and": ["engines.1.n2 ge 59", "controls.hydraulic.switches.green_edp eq 1"] } } ] },
+        { "op": "actuator", "name": "/systems/hydraulic/green-psi", "in": ["systems.hydraulic.green_psi_cmd"],
+          "out": ["systems.hydraulic.green_psi"], "rateUp": 1000, "rateDown": "systems.hydraulic.sys_decr_rate" }
+    ] }
+  ]
+}
+```
+
+- Um canal roda a cada `execrate` quadros da taxa base, com `dt = execrate / baseRateHz`, na fase do
+  `FGFCSChannel::Execute` (quadros r, 2r…); `enable` é o `execute=` do JSBSim. No WingSim (240 Hz) um canal a 120 Hz
+  roda a cada 2 passos; `execrate` 8 = 15 Hz = a cada 16 passos.
+- Os blocos rodam na ordem do arquivo; um bloco que lê uma saída de um bloco posterior vê o valor do quadro anterior.
+- Parâmetros (`default`, `gain`, `rateUp`, `c1`…, limites de `clip`) são número ou variável (`"-nome"` nega).
+
+**Blocos JSBSim** (`op` = o nome do elemento; semântica de `references/jsbsim/src/models/flight_control/`, bit a bit):
+
+| `op` | Campos | Notas |
+|---|---|---|
+| `switch` | `default`, `tests[{value, condition}]`, `delay` | o primeiro teste verdadeiro vence; sem `default` = 0 |
+| `fcs_function` | `function`, `in` (opcional, multiplica) | expressão (14.2) |
+| `pure_gain`, `scheduled_gain`, `aerosurface_scale` | `gain`, `table`, `domain`, `range`, `zeroCentered` | |
+| `summer`, `deadband` | `in[]`, `bias`; `width`, `gain` | |
+| `lag_filter`, `lead_lag_filter`, `washout_filter`, `second_order_filter` | `c1`…`c6` | Tustin do `FGFilter`; a primeira execução copia a entrada anterior (0) |
+| `pid` (e `integrator`) | `kp`, `ki`, `kd`, `integrator` (`rect`/`trap`/`ab2`/`ab3`), `trigger`, `pvdot`, `standard` | |
+| `actuator` | `rateUp`, `rateDown`, `lag` (largura de banda, 1/s), `deadband`, `hysteresis`, `bias`, `delay`, `failure` | ordem: lag → taxa → banda morta → histerese → bias → atraso → clip |
+| `sensor`, `gyro`, `accelerometer`, `magnetometer` | `lag`, `noise`, `driftRate`, `gain`, `bias`, `quantization`, `delay`, `axis`, `orientation`, `location`, `failure` | ruído com o gerador determinístico do WingSim; vetores de entrada pelo mapa |
+| `kinematic` | `detents`, `times`, `noScale` | |
+| `angle`, `waypoint_heading`, `waypoint_distance` | `operands[{role, var, unit}]`, `unit` | waypoint em Vincenty (o JSBSim usa GeographicLib; < 1 mm) |
+| `distributor` | `exclusive`, `cases[{test, assign[{var, value}]}]` | |
+| `linear_actuator` | `settings` (`set`, `reset`, `versus`, `bias`, `module`, `hysteresis`, `rate`, `lag`), `gain` | |
+
+Comum: `out` (as saídas `<output>` primeiro, a propriedade do componente por último), `clip` (`{min, max, cyclic}`).
+`failure`: variável de pane (contrato `failures.*` da A1) — atuador 1 = zero, 2 = *hard-over*, 3 = travado; sensor
+1 = travado, 5 = no topo, 8 = no fundo.
+
+**Regras do FlightGear** (`kind: "fg-rules"`; semântica de `flightgear/src/Autopilot`): `fg_filter` (`type`: `gain`,
+`exponential`, `double-exponential`, `moving-average`, `noise-spike`, `rate-limit`, `reciprocal`, `derivative`,
+`high-pass`, `lead-lag`, `integrator`, `damped-oscillation`, `coherent-noise`), `fg_flipflop` (`RS`, `SR`, `JK`, `D`,
+`T`, `monostable`), `fg_logic`, `fg_pid`, `fg_pi_simple`, `fg_predict`. Campos: `inputs` e `reference` (listas de
+valores: o primeiro habilitado vence), `min`/`max` (com uma das duas, a outra vale 0, como no FG), `period`, `params`
+(as listas por nome do FG: `gain`, `filter-time`, `Kp`, `time`…), `constants` (`alpha`, `beta`, `Ts`…), `conditions`
+(entradas digitais por nome), `digitalOutputs`, `inverted`, `enable`, `interval` (`update-interval-secs`), `initializeTo`,
+`feedbackIfDisabled`. Um valor do FG é número, variável ou `{var|expression|value, scale, offset, min, max, period, abs,
+condition}`.
+
+### 14.2 Expressões e condições
+
+- Expressão: número, variável (`"-x"` nega), `["op", arg…]`, `{"table": …}` (tabela do JSBSim sobre variáveis),
+  `{"interp": {input, x, y, nearest}}` (tabela do FG sobre uma expressão), `{"random": {a, b, seed}}`/`{"urandom": …}`.
+  Operações do JSBSim (`FGFunction`): `sum product difference min max avg quotient pow atan2 fmod mod roundmultiple lt le
+  gt ge eq nq and or not ifthen switch interpolate1d abs sin cos tan asin acos atan exp floor ceil sqrt ln log10 log2 sign
+  toradians todegrees fraction integer`; onde a aritmética do FG difere: `fg_div fg_mod fg_sqrt fg_log fg_log10 sqr sinh
+  cosh tanh clip`. Compiladas para *bytecode* de pilha na carga (sem árvore de objetos, sem alocação).
+- Tabela do JSBSim: `{"axes": [linha, coluna, tabela…], "rows", "columns", "values"}` (1D sem `columns`; 3D+ com
+  `breakpoints` e `tables`); interpolação e extrapolação do `FGTable` bit a bit (`Core/Mathematics/LookupTable2D`, `LookupTableNd`).
+- Condição do JSBSim: `"a op b"` (`eq ne lt le gt ge == != < <= > >=`), ou `{"and": […]}`/`{"or": […]}`.
+- Condição do FG: `{"and"|"or": […]}`, `{"not": c}`, `{"var": x}`, `{"eq"|"ne"|"lt"|"le"|"gt"|"ge": [a, b, precisão?]}`,
+  `true`, `false` (comparação com precisão como o `doComp` do SimGear; propriedades `int`/`bool` do `-set.xml` comparadas
+  truncadas ou como verdade).
+
+### 14.3 Interface (`systems/interface.json`) e nomes
+
+```jsonc
+{
+  "schema": "wingsim.systems-interface/1",
+  "inputs":  [ { "var": "fdm.aero.qbar_psf", "wingSim": "airdata.qbar_pa", "scale": 0.020885434233150126, "offset": 0 } ],
+  "exports": [ ],                                                  // var → WingSim depois de cada passo
+  "pending": [ { "var": "controls.hydraulic.switches.ptu", "initial": 1, "writer": "nasal",
+                 "source": "/controls/hydraulic/switches/ptu", "files": ["Nasal/Systems/hydraulics.nas"] } ]
+}
+```
+
+- `inputs`: o grafo mantém nomes e unidades do FG (`fdm.aero.qbar_psf`); a física mantém SI e os seus. Antes de cada
+  passo, `var = wingSim · scale + offset`.
+- `pending`: o que o grafo lê e ninguém produz ainda (no FG: Nasal, núcleo do FG, instrumentos C++, cabine). Fica
+  registrado com o valor inicial do FG até um script C# (ou uma entrada nova do mapa) produzi-lo. Uma entrada que não está
+  em lugar nenhum é **erro de carga**, com a lista.
+- Nomes (`Systems/Naming/FgPropertyPath`): sem a barra inicial, `/` → `.`, `-` → `_`, minúsculas, índices base 1
+  (`engines/engine[0]/n2` → `engines.1.n2`), propriedades relativas do JSBSim sob `fdm.` (`fcs/x` → `fdm.fcs.x`). A unidade
+  vem do sufixo do nome (`_psi`, `_kts` → kt, `_rad_sec` → rad/s, `_norm`…).
+
+### 14.4 Importação e validação
+
+```bash
+dotnet run --project tools/fgimport -- systems assets/aircraft/FlightGear/A320-family \
+    --fdm FDE/A320-200-CFM.xml --set A320-200-CFM-set.xml \
+    --map data/aircraft/a320-214/import/fg-property-map.json --out data/aircraft/a320-214/systems
+```
+
+- `import/fg-property-map.json` (`wingsim.fg-property-map/1`): `inputs` (`fg = wingSim · scale + offset`), `outputs`
+  (`wingSim = fg · scale + offset`), `constants`, `physicsPrefixes`. Um bloco que escreve uma propriedade que o mapa
+  calcula a partir do WingSim é erro de importação.
+- `systems/IMPORT.md`: componentes e construções importados, o que não foi traduzido, a interface e a lista do que o
+  Nasal produzia, por arquivo e frente (A3, A5, A6, E3…).
+- Validação: `tools/validation/jsbsim/systems/run_jsbsim.py` roda os mesmos XML no JSBSim (PyPI) e grava traços;
+  `A320ImportValidationTests` os reproduz bit a bit.
+- Licença: os dados importados herdam a do avião (A320: GPL-2.0-only); `CREDITS.md` do pacote.

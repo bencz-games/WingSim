@@ -69,6 +69,21 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - Aircraft selection thumbnails (`data/aircraft/*/thumbnail.png`) are renders of each package's model in the
   simulator and carry that model's licence and attribution (see each package's `CREDITS.md`).
 
+- **FlightGear A320 family** (IDG / legoboyvdlp, https://github.com/legoboyvdlp/A320-family; © 2025 Josh Davidson,
+  Jonathan Redpath, merspieler, Matthew Maring, Thorsten Herrmann, Semir Gebran), licensed under the **GNU GPL
+  version 2 only** (no "or later"): its JSBSim system files and FlightGear property rules, translated by
+  `tools/fgimport` into `data/aircraft/a320-214/systems/` and the validation data of
+  `tests/WingSim.Tests/Data/A320Systems/` (research 14 A2). The derived files keep GPL-2.0-only; a WingSim distribution
+  that includes them is, in practice, under GPL-2.0 (allowed by WingSim's "or later"). See
+  `data/aircraft/a320-214/CREDITS.md`.
+- **JSBSim** (JSBSim-Team, LGPL-2.1, https://github.com/JSBSim-Team/jsbsim): the reference for the flight model and
+  the systems runtime. Its algorithms are re-implemented, never copied (`docs/research/06-jsbsim-referencia.md` §6);
+  the PyPI package (1.3.2) is run offline by `tools/validation/jsbsim/` to record reference responses for tests
+  (`B737EngineOutTests`, `tests/WingSim.Tests/Data/A320Systems/*.trace.gz`).
+- **FlightGear and SimGear** sources (GPL-2.0-or-later; `src/Autopilot`, `simgear/props/condition.cxx`,
+  `simgear/structure/SGExpression.cxx`, `simgear/misc/inputvalue.cxx`): read for the semantics of the property rules
+  that `WingSim.Systems` re-implements — algorithms only, no code.
+
 ## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6 and §8)
 
 - **Copernicus DEM GLO-30 and GLO-90** — © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH

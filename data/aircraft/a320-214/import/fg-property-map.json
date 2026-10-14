@@ -1,0 +1,53 @@
+{
+  // FlightGear/JSBSim properties of the A320 systems that cross into WingSim (research 14 A2 §3.4): read by tools/fgimport.
+  // inputs:  fg = wingsim · scale + offset (the systems keep FlightGear's names and units; WingSim keeps SI and its own names)
+  // outputs: wingsim = fg · scale + offset
+  // The WingSim names of the A320 flight model (gear struts, engine controls) follow the 737 package's conventions; the A320
+  // flight model (workstream A3) registers them.
+  "schema": "wingsim.fg-property-map/1",
+  "description": "A320-214 (FlightGear A320-family, GPL-2.0-only): systems ↔ WingSim physics and cockpit controls",
+  "inputs": [
+    { "fg": "/fdm/jsbsim/velocities/vc-kts", "wingSim": "airdata.ias_kt", "note": "calibrated airspeed, kt" },
+    { "fg": "/fdm/jsbsim/velocities/mach", "wingSim": "airdata.mach" },
+    { "fg": "/fdm/jsbsim/aero/qbar-psf", "wingSim": "airdata.qbar_pa", "scale": 0.020885434233150126, "note": "Pa → lbf/ft² (1 psf = 47.880259 Pa)" },
+    { "fg": "/fdm/jsbsim/aero/alpha-deg", "wingSim": "airdata.alpha_deg" },
+    { "fg": "/fdm/jsbsim/aero/alpha-rad", "wingSim": "airdata.alpha_deg", "scale": 0.017453292519943295, "note": "deg → rad" },
+    { "fg": "/fdm/jsbsim/aero/beta-deg", "wingSim": "airdata.beta_deg" },
+    { "fg": "/fdm/jsbsim/aero/beta-rad", "wingSim": "airdata.beta_deg", "scale": 0.017453292519943295, "note": "deg → rad" },
+    { "fg": "/fdm/jsbsim/attitude/phi-rad", "wingSim": "attitude.roll_deg", "scale": 0.017453292519943295, "note": "deg → rad" },
+    { "fg": "/fdm/jsbsim/attitude/roll-rad", "wingSim": "attitude.roll_deg", "scale": 0.017453292519943295, "note": "deg → rad" },
+    { "fg": "/fdm/jsbsim/attitude/theta-rad", "wingSim": "attitude.pitch_deg", "scale": 0.017453292519943295, "note": "deg → rad" },
+    { "fg": "/fdm/jsbsim/attitude/pitch-rad", "wingSim": "attitude.pitch_deg", "scale": 0.017453292519943295, "note": "deg → rad" },
+    { "fg": "/fdm/jsbsim/velocities/p-rad_sec", "wingSim": "motion.p_dps", "scale": 0.017453292519943295, "note": "deg/s → rad/s" },
+    { "fg": "/fdm/jsbsim/velocities/q-rad_sec", "wingSim": "motion.q_dps", "scale": 0.017453292519943295, "note": "deg/s → rad/s" },
+    { "fg": "/fdm/jsbsim/velocities/r-rad_sec", "wingSim": "motion.r_dps", "scale": 0.017453292519943295, "note": "deg/s → rad/s" },
+    { "fg": "/fdm/jsbsim/velocities/r-aero-rad_sec", "wingSim": "motion.r_dps", "scale": 0.017453292519943295, "note": "body yaw rate; JSBSim removes the wind's rotation, WingSim's rotational gust is small" },
+    { "fg": "/fdm/jsbsim/gear/unit[0]/WOW", "wingSim": "gear.nose.wow", "note": "JSBSim unit 0 = NOSE_LG" },
+    { "fg": "/fdm/jsbsim/gear/unit[1]/WOW", "wingSim": "gear.main.L.wow", "note": "JSBSim unit 1 = LEFT_MLG" },
+    { "fg": "/fdm/jsbsim/gear/unit[2]/WOW", "wingSim": "gear.main.R.wow", "note": "JSBSim unit 2 = RIGHT_MLG" },
+    { "fg": "/fdm/jsbsim/inertia/weight-lbs", "wingSim": "mass.total_kg", "scale": 2.2046226218487757, "note": "kg → lb" },
+    { "fg": "/engines/engine[0]/n1", "wingSim": "engines.1.n1_pct" },
+    { "fg": "/engines/engine[0]/n2", "wingSim": "engines.1.n2_pct" },
+    { "fg": "/engines/engine[1]/n1", "wingSim": "engines.2.n1_pct" },
+    { "fg": "/engines/engine[1]/n2", "wingSim": "engines.2.n2_pct" },
+    { "fg": "/engines/engine[0]/fuel-flow_pph", "wingSim": "engines.1.ff_kgph", "scale": 2.2046226218487757, "note": "kg/h → lb/h" },
+    { "fg": "/engines/engine[1]/fuel-flow_pph", "wingSim": "engines.2.ff_kgph", "scale": 2.2046226218487757, "note": "kg/h → lb/h" },
+    { "fg": "/controls/flight/aileron", "wingSim": "controls.roll", "note": "+1 right in both" },
+    { "fg": "/controls/flight/elevator", "wingSim": "controls.pitch", "scale": -1, "note": "FlightGear +1 = stick forward (nose down); WingSim +1 = pull" },
+    { "fg": "/controls/flight/rudder", "wingSim": "controls.yaw", "note": "+1 right in both" },
+    { "fg": "/controls/engines/engine[0]/throttle", "wingSim": "controls.throttle.1" },
+    { "fg": "/controls/engines/engine[1]/throttle", "wingSim": "controls.throttle.2" },
+    { "fg": "/controls/engines/engine[0]/cutoff-switch", "wingSim": "controls.engine.1.master", "scale": -1, "offset": 1, "note": "FlightGear cutoff 1 = fuel off; WingSim master 1 = on" },
+    { "fg": "/controls/engines/engine[1]/cutoff-switch", "wingSim": "controls.engine.2.master", "scale": -1, "offset": 1, "note": "FlightGear cutoff 1 = fuel off; WingSim master 1 = on" },
+    { "fg": "/controls/gear/brake-left", "wingSim": "controls.brakes.left" },
+    { "fg": "/controls/gear/brake-right", "wingSim": "controls.brakes.right" },
+    { "fg": "/controls/gear/brake-parking", "wingSim": "controls.parking_brake" }
+  ],
+  "outputs": [],
+  "constants": [],
+  "physicsPrefixes": [
+    "/fdm/jsbsim/aero", "/fdm/jsbsim/propulsion", "/fdm/jsbsim/inertia", "/fdm/jsbsim/velocities", "/fdm/jsbsim/attitude",
+    "/fdm/jsbsim/position", "/fdm/jsbsim/accelerations", "/fdm/jsbsim/atmosphere", "/fdm/jsbsim/gear", "/fdm/jsbsim/forces",
+    "/fdm/jsbsim/moments", "/fdm/jsbsim/metrics", "/fdm/jsbsim/ground_reactions"
+  ]
+}

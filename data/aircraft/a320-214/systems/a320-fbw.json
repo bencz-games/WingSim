@@ -1,0 +1,2399 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-fbw",
+  "source": "A320-family/Systems/a320-fbw.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.fbw.detent_1_feedback",
+      "initial": 0,
+      "source": "/systems/fbw/detent-1-feedback"
+    },
+    {
+      "name": "systems.fbw.detent_2_feedback",
+      "initial": 0,
+      "source": "/systems/fbw/detent-2-feedback"
+    },
+    {
+      "name": "systems.fbw.pitch.alpha.d_gain",
+      "initial": 0.25,
+      "source": "/systems/fbw/pitch/alpha/d-gain"
+    },
+    {
+      "name": "systems.fbw.pitch.alpha.p_gain",
+      "initial": 0.28,
+      "source": "/systems/fbw/pitch/alpha/p-gain"
+    },
+    {
+      "name": "systems.fbw.pitch.d_gain",
+      "initial": 0,
+      "source": "/systems/fbw/pitch/d-gain"
+    },
+    {
+      "name": "systems.fbw.pitch.e_i_a",
+      "initial": 0,
+      "source": "/systems/fbw/pitch/e-i-a"
+    },
+    {
+      "name": "systems.fbw.pitch.e_i_n",
+      "initial": 0,
+      "source": "/systems/fbw/pitch/e-i-n"
+    },
+    {
+      "name": "systems.fbw.pitch.i_gain",
+      "initial": 0,
+      "source": "/systems/fbw/pitch/i-gain"
+    },
+    {
+      "name": "systems.fbw.pitch.mixer.sidestick_gain_feedback",
+      "initial": 1,
+      "source": "/systems/fbw/pitch/mixer/sidestick-gain-feedback"
+    },
+    {
+      "name": "systems.fbw.pitch.p_gain",
+      "initial": 0,
+      "source": "/systems/fbw/pitch/p-gain"
+    },
+    {
+      "name": "systems.fbw.pitch.pid",
+      "initial": 0,
+      "source": "/systems/fbw/pitch/pid"
+    },
+    {
+      "name": "systems.fbw.pitch.stabilizer_enabled",
+      "initial": 0,
+      "source": "/systems/fbw/pitch/stabilizer-enabled"
+    },
+    {
+      "name": "systems.fbw.rate_c1",
+      "initial": 3,
+      "source": "/systems/fbw/rate-c1"
+    },
+    {
+      "name": "systems.fbw.roll.d_gain",
+      "initial": 0,
+      "source": "/systems/fbw/roll/d-gain"
+    },
+    {
+      "name": "systems.fbw.roll.i_gain",
+      "initial": 0,
+      "source": "/systems/fbw/roll/i-gain"
+    },
+    {
+      "name": "systems.fbw.roll.p_gain",
+      "initial": 0,
+      "source": "/systems/fbw/roll/p-gain"
+    },
+    {
+      "name": "systems.fbw.roll.pid",
+      "initial": 0,
+      "source": "/systems/fbw/roll/pid"
+    },
+    {
+      "name": "systems.fbw.spoiler_output",
+      "initial": 0,
+      "source": "/systems/fbw/spoiler-output"
+    },
+    {
+      "name": "systems.fbw.yaw.max_deg_switch",
+      "initial": 25,
+      "source": "-set.xml /systems/fbw/yaw/max-deg-switch"
+    },
+    {
+      "name": "systems.fbw.yaw.tc_d_gain",
+      "initial": 0,
+      "source": "/systems/fbw/yaw/tc-d-gain"
+    },
+    {
+      "name": "systems.fbw.yaw.tc_p_gain",
+      "initial": 0,
+      "source": "/systems/fbw/yaw/tc-p-gain"
+    },
+    {
+      "name": "systems.fbw.yaw.yd_p_gain",
+      "initial": 0,
+      "source": "/systems/fbw/yaw/yd-p-gain"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Core",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/gain-switch",
+          "out": ["systems.fbw.roll.gain_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.position.wow eq 1","it_fbw.law ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/gain-switch",
+          "out": ["systems.fbw.pitch.gain_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.position.wow eq 1","it_fbw.law eq 2","it_fbw.law eq 3"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/gain-switch",
+          "out": ["systems.fbw.yaw.gain_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.position.wow eq 1",{"and":["it_fbw.yaw_law eq 2","it_fbw.law ne 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/fmgc/enabled",
+          "out": ["systems.fbw.fmgc.enabled"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["it_autoflight.output.ap1 eq 1","it_autoflight.output.ap2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/protections/alpha-input-switched",
+          "out": ["systems.fbw.protections.alpha_input_switched"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "fdm.aero.alpha_deg",
+              "condition": "fdm.position.gear_agl_ft ge 100"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/protections/alpha-input",
+          "out": ["systems.fbw.protections.alpha_input"],
+          "in": ["systems.fbw.protections.alpha_input_switched"],
+          "c1": 1
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/alpha-stall-deg",
+          "out": ["systems.fbw.alpha_stall_deg"],
+          "function": {"table":{"axes":["fdm.velocities.mach"],"rows":[0.2,0.9],"values":[15.5,8.3]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/alpha-prot-deg",
+          "out": ["systems.fbw.alpha_prot_deg"],
+          "function": {"table":{"axes":["fdm.velocities.mach","fdm.fcs.flap_pos_deg","fdm.fcs.slat_pos_deg"],"breakpoints":[0,18],"tables":[{"rows":[0.55,0.9],"columns":[0,10,15,20,35],"values":[8.6,11.5,11,11,10.5,7.4,7.4,7.4,7.4,7.4]},{"rows":[0.55,0.9],"columns":[0,10,15,20,35],"values":[11,11.5,11,11,10.5,7.4,7.4,7.4,7.4,7.4]}]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/protections/alpha-prot-b",
+          "out": ["systems.fbw.protections.alpha_prot_b"],
+          "function": {"table":{"axes":["fdm.velocities.mach"],"rows":[0.55,0.9],"values":[0.1,0.05]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/protections/alpha-prot-e",
+          "out": ["systems.fbw.protections.alpha_prot_e"],
+          "function": ["sum","systems.fbw.alpha_prot_deg",["product","systems.fbw.protections.alpha_prot_b",["product",["sum","systems.fbw.fmgc.enabled",1],4.5]]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/protections/alpha-prot-d",
+          "out": ["systems.fbw.protections.alpha_prot_d"],
+          "function": ["difference","systems.fbw.alpha_prot_deg",{"table":{"axes":["fdm.velocities.mach"],"rows":[0.55,0.9],"values":[2,1]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/alpha-max-deg",
+          "out": ["systems.fbw.alpha_max_deg"],
+          "function": {"table":{"axes":["fdm.velocities.mach","fdm.fcs.flap_pos_deg","fdm.fcs.slat_pos_deg"],"breakpoints":[0,18],"tables":[{"rows":[0.2,0.55,0.9],"columns":[0,10,15],"values":[11.7,15,14.5,11.4,11.4,11.4,7.8,7.8,7.8]},{"rows":[0.2,0.55,0.9],"columns":[0,10,15],"values":[15,15,14.5,11.4,11.4,11.4,7.8,7.8,7.8]}]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/protections/alpha",
+          "out": ["systems.fbw.protections.alpha"],
+          "default": "systems.fbw.protections.alpha",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["fdm.position.wow eq 1","it_fbw.law ne 0","systems.fbw.protections.alpha_input le systems.fbw.protections.alpha_prot_d","systems.fbw.pitch.e_i_n ge 0.5","fdm.position.gear_agl_ft le 100"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["fdm.position.gear_agl_ft le 200","systems.fbw.protections.alpha_input le systems.fbw.protections.alpha_prot_d","systems.fbw.pitch.e_i_n gt -0.5"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.fbw.protections.alpha_input ge systems.fbw.protections.alpha_prot_e"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/alpha/gain-switch",
+          "out": ["systems.fbw.pitch.alpha.gain_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fbw.pitch.gain_switch eq 1","systems.fbw.protections.alpha eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/protections/overspeed",
+          "out": ["systems.fbw.protections.overspeed"],
+          "default": "systems.fbw.protections.overspeed",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["fdm.position.wow eq 1","it_fbw.law ne 0","systems.fbw.protections.alpha eq 1","instrumentation.airspeed_indicator.1.indicated_speed_kt le fmgc.internal.vmo_mmo","fdm.aero.alpha_deg_damped ge systems.fbw.alpha_prot_deg"]}
+            },
+            {
+              "value": 1,
+              "condition": "instrumentation.airspeed_indicator.1.indicated_speed_kt ge fmgc.internal.vmo_mmo_plus_6"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/protections/hi-low-stab-en",
+          "out": ["systems.fbw.protections.hi_low_stab_en"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["fdm.position.wow eq 1","it_fbw.law ne 1","fdm.position.gear_agl_ft le 100"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/laf/enable",
+          "out": ["systems.fbw.laf.enable"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fdm.position.wow eq 0","it_fbw.law eq 0","controls.flight.flaps_input_out eq 0","options.model_options.sharklet eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fbw/roll/mixer/sidestick-gain",
+          "out": ["systems.fbw.roll.mixer.sidestick_gain_feedback","systems.fbw.roll.mixer.sidestick_gain"],
+          "in": ["fdm.position.wow"],
+          "rateUp": 2,
+          "rateDown": 2
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/mixer/computer-gain",
+          "out": ["systems.fbw.roll.mixer.computer_gain"],
+          "function": {"table":{"axes":["systems.fbw.roll.mixer.sidestick_gain"],"rows":[0,1],"values":[1,0]}}
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fbw/pitch/mixer/sidestick-gain-linear",
+          "out": ["systems.fbw.pitch.mixer.sidestick_gain_feedback","systems.fbw.pitch.mixer.sidestick_gain_linear"],
+          "in": ["fdm.position.wow"],
+          "rateUp": 0.2,
+          "rateDown": 0.2
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/mixer/sidestick-gain",
+          "out": ["systems.fbw.pitch.mixer.sidestick_gain"],
+          "function": {"table":{"axes":["systems.fbw.pitch.mixer.sidestick_gain_linear","fdm.position.wow"],"rows":[0,0.4,0.6,1],"columns":[0,1],"values":[0,0,0.2,0.7,0.3,0.8,1,1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/mixer/computer-gain",
+          "out": ["systems.fbw.pitch.mixer.computer_gain"],
+          "function": {"table":{"axes":["systems.fbw.pitch.mixer.sidestick_gain"],"rows":[0,1],"values":[1,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/sidestick/roll-input-cmd",
+          "out": ["systems.fbw.sidestick.roll_input_cmd"],
+          "function": ["sum",["product","controls.flight.aileron.1","systems.fbw.sidestick.active.1"],["product","controls.flight.aileron.2","systems.fbw.sidestick.active.2"]],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/sidestick/roll-input",
+          "out": ["systems.fbw.sidestick.roll_input"],
+          "function": {"table":{"axes":["systems.fbw.sidestick.roll_input_cmd"],"rows":[-1,-0.02,0.02,1],"values":[-1,0,0,1]}}
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/sidestick/roll-final",
+          "out": ["systems.fbw.sidestick.roll_final"],
+          "in": ["systems.fbw.sidestick.roll_input"],
+          "c1": 20
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/sidestick/pitch-input-cmd",
+          "out": ["systems.fbw.sidestick.pitch_input_cmd"],
+          "function": ["sum",["product","controls.flight.elevator.1","systems.fbw.sidestick.active.1"],["product","controls.flight.elevator.2","systems.fbw.sidestick.active.2"]],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/sidestick/pitch-input",
+          "out": ["systems.fbw.sidestick.pitch_input"],
+          "function": {"table":{"axes":["systems.fbw.sidestick.pitch_input_cmd"],"rows":[-1,-0.02,0.02,1],"values":[-1,0,0,1]}}
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/sidestick/pitch-final",
+          "out": ["systems.fbw.sidestick.pitch_final"],
+          "in": ["systems.fbw.sidestick.pitch_input"],
+          "c1": 20
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/sidestick/yaw-input-cmd",
+          "out": ["systems.fbw.sidestick.yaw_input_cmd"],
+          "function": ["sum",["product","controls.flight.rudder.1","systems.fbw.sidestick.active.1"],["product","controls.flight.rudder.2","systems.fbw.sidestick.active.2"]],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/sidestick/yaw-input",
+          "out": ["systems.fbw.sidestick.yaw_input"],
+          "function": {"table":{"axes":["systems.fbw.sidestick.yaw_input_cmd","systems.fbw.fmgc.enabled"],"rows":[-1,-0.02,0.02,1],"columns":[0,1],"values":[-1,0,0,0,0,0,1,0]}}
+        },
+        {
+          "op": "pid",
+          "name": "/systems/fbw/pitch/vc-kts-rate",
+          "out": ["systems.fbw.pitch.vc_kts_rate"],
+          "in": ["fdm.velocities.vc_kts"],
+          "kp": 0,
+          "ki": 0,
+          "kd": 1,
+          "integrator": "ab2"
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/pitch/vc-kts-rate-lag",
+          "out": ["systems.fbw.pitch.vc_kts_rate_lag"],
+          "in": ["systems.fbw.pitch.vc_kts_rate"],
+          "c1": 10
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/phidot-rad_sec",
+          "out": ["systems.fbw.roll.phidot_rad_sec"],
+          "function": ["toradians","orientation.roll_rate_degps"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/thetadot-rad_sec",
+          "out": ["systems.fbw.pitch.thetadot_rad_sec"],
+          "function": ["toradians","orientation.pitch_rate_degps"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/load-factor-computed",
+          "out": ["systems.fbw.pitch.load_factor_computed"],
+          "function": ["ifthen",["eq","fdm.position.wow",0],["sum",["quotient",["sum",["product","fdm.velocities.q_rad_sec","fdm.velocities.u_fps"],["product",-1,"fdm.velocities.p_rad_sec","fdm.velocities.v_fps"],["product",32.174,["cos","fdm.attitude.theta_rad"],["cos","fdm.attitude.phi_rad"]],["product",-1,"fdm.accelerations.wdot_ft_sec2"]],32.174],["quotient",-1,["cos","fdm.attitude.roll_rad"]],1],1]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/pitch/load-factor",
+          "out": ["systems.fbw.pitch.load_factor"],
+          "in": ["systems.fbw.pitch.load_factor_computed"],
+          "c1": 7.5
+        }
+      ]
+    },
+    {
+      "name": "ELAC Power Supply",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac1/relay-condition",
+          "out": ["systems.fctl.power_supply.elac1.relay_condition"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.green_psi ge 1500","systems.hydraulic.yellow_psi ge 1500"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac1/relay-rate",
+          "out": ["systems.fctl.power_supply.elac1.relay_rate"],
+          "default": 100,
+          "tests": [
+            {
+              "value": 0.03333333333,
+              "condition": {"or":["systems.fctl.elac1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/elac1/relay-timer",
+          "out": ["systems.fctl.power_supply.elac1.relay_timer"],
+          "in": ["systems.fctl.power_supply.elac1.relay_condition"],
+          "rateUp": 100,
+          "rateDown": 0.03333333333
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac1/relay",
+          "out": ["systems.fctl.power_supply.elac1.relay"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.sub_bus.dc_hot_1_703",
+              "condition": {"and":["systems.electrical.bus.sub_bus.dc_hot_1_703 ge 25","systems.fctl.power_supply.elac1.relay_timer ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac2/relay-power",
+          "out": ["systems.fctl.power_supply.elac2.relay_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fctl.power_supply.elac2.relay_power eq 1","systems.electrical.bus.sub_bus.dc_2_202 lt 25"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fctl.elac2 eq 1","systems.electrical.bus.sub_bus.dc_2_202 lt 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac2/relay-power-override",
+          "out": ["systems.fctl.power_supply.elac2.relay_power_override"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.speed_abv_100 eq 1","systems.fctl.power_supply.elac2.relay_power eq 1",{"or":["systems.hydraulic.blue_psi lt 1500","gear.gear.2.position_norm ne 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/elac2/relay-timer",
+          "out": ["systems.fctl.power_supply.elac2.relay_timer"],
+          "in": ["systems.fctl.power_supply.elac2.relay_power"],
+          "rateUp": 0.03333333333,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac2/relay",
+          "out": ["systems.fctl.power_supply.elac2.relay"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.sub_bus.dc_hot_2_704",
+              "condition": {"and":["systems.electrical.bus.sub_bus.dc_hot_2_704 ge 25","systems.fctl.power_supply.elac2.relay_power eq 1",{"or":["systems.fctl.power_supply.elac2.relay_power_override eq 1","systems.fctl.power_supply.elac2.relay_timer ne 1"]}]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SEC Power Supply",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/sec1/relay-condition",
+          "out": ["systems.fctl.power_supply.sec1.relay_condition"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.green_psi ge 1500","systems.hydraulic.yellow_psi ge 1500"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/sec1/relay-rate",
+          "out": ["systems.fctl.power_supply.sec1.relay_rate"],
+          "default": 100,
+          "tests": [
+            {
+              "value": 0.03333333333,
+              "condition": {"or":["systems.fctl.sec1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/sec1/relay-timer",
+          "out": ["systems.fctl.power_supply.sec1.relay_timer"],
+          "in": ["systems.fctl.power_supply.sec1.relay_condition"],
+          "rateUp": 100,
+          "rateDown": 0.03333333333
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/sec1/relay",
+          "out": ["systems.fctl.power_supply.sec1.relay"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.sub_bus.dc_hot_1_703",
+              "condition": {"and":["systems.electrical.bus.sub_bus.dc_hot_1_703 ge 25","systems.fctl.power_supply.sec1.relay_timer ne 0"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Computers",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fctl/lights/elac1-fault",
+          "out": ["systems.fctl.lights.elac1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.elac1 eq 1","systems.fctl.elac1 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac1/has-power",
+          "out": ["systems.fctl.power_supply.elac1.has_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess ge 25","systems.fctl.power_supply.elac1.relay ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/elac1/has-power-output",
+          "out": ["systems.fctl.power_supply.elac1.has_power_output"],
+          "in": ["systems.fctl.power_supply.elac1.has_power"],
+          "rateUp": 100,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/elac1",
+          "out": ["systems.fctl.elac1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.elac1 eq 1","systems.failures.fctl.elac1 eq 0","systems.fctl.power_supply.elac1.has_power_output ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/lights/elac2-fault",
+          "out": ["systems.fctl.lights.elac2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.elac2 eq 1","systems.fctl.elac2 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/elac2/has-power",
+          "out": ["systems.fctl.power_supply.elac2.has_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.sub_bus.dc_2_202 ge 25","systems.fctl.power_supply.elac2.relay ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/elac2/has-power-output",
+          "out": ["systems.fctl.power_supply.elac2.has_power_output"],
+          "in": ["systems.fctl.power_supply.elac2.has_power"],
+          "rateUp": 100,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/elac2",
+          "out": ["systems.fctl.elac2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.elac2 eq 1","systems.failures.fctl.elac2 eq 0","systems.fctl.power_supply.elac2.has_power_output ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/lights/sec1-fault",
+          "out": ["systems.fctl.lights.sec1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.sec1 eq 1","systems.fctl.sec1 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/sec1/has-power",
+          "out": ["systems.fctl.power_supply.sec1.has_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess ge 25","systems.fctl.power_supply.sec1.relay ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/sec1/has-power-output",
+          "out": ["systems.fctl.power_supply.sec1.has_power_output"],
+          "in": ["systems.fctl.power_supply.sec1.has_power"],
+          "rateUp": 100,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/sec1",
+          "out": ["systems.fctl.sec1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.sec1 eq 1","systems.failures.fctl.sec1 eq 0","systems.fctl.power_supply.sec1.has_power_output ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/lights/sec2-fault",
+          "out": ["systems.fctl.lights.sec2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.sec2 eq 1","systems.fctl.sec2 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/sec2/has-power",
+          "out": ["systems.fctl.power_supply.sec2.has_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.sub_bus.dc_2_204 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/sec2/has-power-output",
+          "out": ["systems.fctl.power_supply.sec2.has_power_output"],
+          "in": ["systems.fctl.power_supply.sec2.has_power"],
+          "rateUp": 100,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/sec2",
+          "out": ["systems.fctl.sec2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.sec2 eq 1","systems.failures.fctl.sec2 eq 0","systems.fctl.power_supply.sec2.has_power_output ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/lights/sec3-fault",
+          "out": ["systems.fctl.lights.sec3_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.sec3 eq 1","systems.fctl.sec3 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/power-supply/sec3/has-power",
+          "out": ["systems.fctl.power_supply.sec3.has_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.sub_bus.dc_2_204 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/power-supply/sec3/has-power-output",
+          "out": ["systems.fctl.power_supply.sec3.has_power_output"],
+          "in": ["systems.fctl.power_supply.sec3.has_power"],
+          "rateUp": 100,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/sec3",
+          "out": ["systems.fctl.sec3"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.sec3 eq 1","systems.failures.fctl.sec3 eq 0","systems.fctl.power_supply.sec3.has_power_output ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac1-healthy-inp",
+          "out": ["systems.fctl.fac1_healthy_inp"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.fac1 eq 1","systems.failures.fctl.fac1 eq 0",{"or":["systems.electrical.bus.ac_ess ge 110","systems.electrical.bus.dc_ess_shed ge 25"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/fac1-healthy",
+          "out": ["systems.fctl.fac1_healthy"],
+          "in": ["systems.fctl.fac1_healthy_inp"],
+          "rateUp": 100,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac1-healthy-latch-set",
+          "out": ["systems.fctl.fac1_healthy_latch_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["gear.gear.1.wow eq 0","controls.fctl.switches.fac1 eq 1","systems.fctl.fac1_healthy eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac1-healthy-latch-reset",
+          "out": ["systems.fctl.fac1_healthy_latch_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.fctl.switches.fac1 eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac1-healthy-latch",
+          "out": ["systems.fctl.fac1_healthy_latch"],
+          "default": "systems.fctl.fac1_healthy_latch",
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fctl.fac1_healthy_latch_set eq 1"
+            },
+            {
+              "value": 0,
+              "condition": "systems.fctl.fac1_healthy_latch_reset eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac1-healthy-signal",
+          "out": ["systems.fctl.fac1_healthy_signal"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fctl.fac1_healthy eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/lights/fac1-fault",
+          "out": ["systems.fctl.lights.fac1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.fac1 eq 1","systems.fctl.fac1_healthy_signal eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac1",
+          "out": ["systems.fctl.fac1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.fac1 eq 1","systems.fctl.fac1_healthy_signal eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac2-healthy-inp",
+          "out": ["systems.fctl.fac2_healthy_inp"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.fac2 eq 1","systems.failures.fctl.fac2 eq 0",{"or":["systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_2 ge 25"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fctl/fac2-healthy",
+          "out": ["systems.fctl.fac2_healthy"],
+          "in": ["systems.fctl.fac2_healthy_inp"],
+          "rateUp": 100,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac2-healthy-latch-set",
+          "out": ["systems.fctl.fac2_healthy_latch_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.fac2 eq 1","systems.fctl.fac2_healthy eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac2-healthy-latch-reset",
+          "out": ["systems.fctl.fac2_healthy_latch_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "controls.fctl.switches.fac2 eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac2-healthy-latch",
+          "out": ["systems.fctl.fac2_healthy_latch"],
+          "default": "systems.fctl.fac2_healthy_latch",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["gear.gear.1.wow eq 0","systems.fctl.fac2_healthy_latch_set eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.fctl.fac2_healthy_latch_reset eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac2-healthy-signal",
+          "out": ["systems.fctl.fac2_healthy_signal"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fctl.fac2_healthy eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/lights/fac2-fault",
+          "out": ["systems.fctl.lights.fac2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.fac2 eq 1","systems.fctl.fac2_healthy_signal eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac2",
+          "out": ["systems.fctl.fac2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.fctl.switches.fac2 eq 1","systems.fctl.fac2_healthy_signal eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Gains",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/p-gain",
+          "out": ["systems.fbw.roll.p_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.roll.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[-20,0,-5,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/i-gain",
+          "out": ["systems.fbw.roll.i_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.roll.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[-35,0,-10,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/d-gain",
+          "out": ["systems.fbw.roll.d_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.roll.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[-1.9,0,-0.4,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/p-gain",
+          "out": ["systems.fbw.pitch.p_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.pitch.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[28,0,20,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/i-gain",
+          "out": ["systems.fbw.pitch.i_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.pitch.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[60,0,40,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/d-gain",
+          "out": ["systems.fbw.pitch.d_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.pitch.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[2,0,0.3,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/yaw/yd-p-gain",
+          "out": ["systems.fbw.yaw.yd_p_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.yaw.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[-7,0,-1.2,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/yaw/tc-p-gain",
+          "out": ["systems.fbw.yaw.tc_p_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.yaw.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[3,0,1.5,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/yaw/tc-d-gain",
+          "out": ["systems.fbw.yaw.tc_d_gain"],
+          "function": {"table":{"axes":["fdm.velocities.vc_kts","systems.fbw.yaw.gain_switch"],"rows":[140,350],"columns":[0,1],"values":[6,0,3,0]}}
+        }
+      ]
+    },
+    {
+      "name": "FBW: Roll",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/a-i-f",
+          "out": ["systems.fbw.roll.a_i_f"],
+          "default": "systems.fbw.sidestick.roll_input",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.fbw.fmgc.enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fbw/roll/a-i-m",
+          "out": ["systems.fbw.roll.a_i_m"],
+          "in": ["systems.fbw.roll.a_i_f"],
+          "rateUp": 3,
+          "rateDown": 3
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/roll/a-i-pfd",
+          "out": ["systems.fbw.roll.a_i_pfd"],
+          "in": ["systems.fbw.roll.a_i_m"],
+          "c1": 20
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/max-rad-i-n",
+          "out": ["systems.fbw.roll.max_rad_i_n"],
+          "function": ["abs",{"table":{"axes":["systems.fbw.roll.a_i_f"],"rows":[-1,-0.25,0.25,1],"values":[-1,0,0,1]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/max-rad-i-o",
+          "out": ["systems.fbw.roll.max_rad_i_o"],
+          "function": ["abs","systems.fbw.roll.a_i_f"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/roll/max-rad-l-n",
+          "out": ["systems.fbw.roll.max_rad_l_n"],
+          "in": ["systems.fbw.roll.max_rad_i_n"],
+          "c1": "systems.fbw.rate_c1"
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/roll/max-rad-l-o",
+          "out": ["systems.fbw.roll.max_rad_l_o"],
+          "in": ["systems.fbw.roll.max_rad_i_o"],
+          "c1": "systems.fbw.rate_c1"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/overspeed-overbank",
+          "out": ["systems.fbw.roll.overspeed_overbank"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.fbw.protections.overspeed ne 1"
+            },
+            {
+              "value": 1,
+              "condition": {"or":["fdm.attitude.roll_rad lt -0.584685","fdm.attitude.roll_rad gt 0.584685"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/max-rad",
+          "out": ["systems.fbw.roll.max_rad"],
+          "function": ["ifthen",["eq","systems.fbw.protections.overspeed",1],{"table":{"axes":["systems.fbw.roll.max_rad_l_o"],"rows":[0,1],"values":[0,0.785398]}},{"table":{"axes":["systems.fbw.roll.max_rad_l_n"],"rows":[0,1],"values":[0.575959,1.16937]}}]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/roll/min-rad",
+          "out": ["systems.fbw.roll.min_rad"],
+          "in": ["systems.fbw.roll.max_rad"],
+          "gain": -1
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/roll/max-rad-error",
+          "out": ["systems.fbw.roll.max_rad_error"],
+          "in": ["fdm.attitude.roll_rad","-systems.fbw.roll.max_rad"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/roll/min-rad-error",
+          "out": ["systems.fbw.roll.min_rad_error"],
+          "in": ["fdm.attitude.roll_rad","-systems.fbw.roll.min_rad"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/a-i-max",
+          "out": ["systems.fbw.roll.a_i_max"],
+          "function": {"table":{"axes":["systems.fbw.roll.max_rad_error"],"rows":[-0.087266,-0.034907,0],"values":[1,0.1,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/a-i-min",
+          "out": ["systems.fbw.roll.a_i_min"],
+          "function": {"table":{"axes":["systems.fbw.roll.min_rad_error"],"rows":[0,0.034907,0.087266],"values":[0,-0.1,-1]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/a-i-cmd",
+          "out": ["systems.fbw.roll.a_i_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.sidestick.roll_input",
+              "condition": "systems.fbw.fmgc.enabled eq 0"
+            },
+            {
+              "value": "systems.fbw.fmgc.roll_cmd",
+              "condition": {"and":["fdm.position.wow eq 0","systems.fbw.fmgc.enabled eq 1"]}
+            }
+          ],
+          "clip": {
+            "min": "systems.fbw.roll.a_i_min",
+            "max": "systems.fbw.roll.a_i_max"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/over-max",
+          "out": ["systems.fbw.roll.over_max"],
+          "function": {"table":{"axes":["systems.fbw.roll.max_rad_error","systems.fbw.roll.overspeed_overbank"],"rows":[0,0.034907,0.087266],"columns":[0,1],"values":[0,0,-0.1,-0.1,-0.67,-1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/over-min",
+          "out": ["systems.fbw.roll.over_min"],
+          "function": {"table":{"axes":["systems.fbw.roll.min_rad_error","systems.fbw.roll.overspeed_overbank"],"rows":[-0.087266,-0.034907,0],"columns":[0,1],"values":[0.67,1,0.1,0.1,0,0]}}
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/roll/a-i-sum",
+          "out": ["systems.fbw.roll.a_i_sum"],
+          "in": ["systems.fbw.roll.a_i_cmd","systems.fbw.roll.over_max","systems.fbw.roll.over_min"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/roll/a-i",
+          "out": ["systems.fbw.roll.a_i"],
+          "in": ["systems.fbw.roll.a_i_sum"],
+          "c1": "systems.fbw.rate_c1"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/roll/rate-demand",
+          "out": ["systems.fbw.roll.rate_demand"],
+          "in": ["systems.fbw.roll.a_i"],
+          "gain": 0.261799
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/p-r_s-s",
+          "out": ["systems.fbw.roll.p_r_s_s"],
+          "default": "systems.fbw.roll.phidot_rad_sec",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "fdm.gear.unit.1.wow eq 1"
+            }
+          ]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/roll/rate-error",
+          "out": ["systems.fbw.roll.rate_error"],
+          "in": ["systems.fbw.roll.p_r_s_s","-systems.fbw.roll.rate_demand"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/trigger",
+          "out": ["systems.fbw.roll.trigger"],
+          "default": 0,
+          "tests": [
+            {
+              "value": -1,
+              "condition": "systems.fbw.roll.gain_switch gt 0"
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.fbw.roll.pid le -0.999","systems.fbw.roll.pid ge 0.999"]}
+            }
+          ]
+        },
+        {
+          "op": "pid",
+          "name": "/systems/fbw/roll/pid",
+          "out": ["systems.fbw.roll.pid"],
+          "in": ["systems.fbw.roll.rate_error"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          },
+          "kp": "systems.fbw.roll.p_gain",
+          "ki": "systems.fbw.roll.i_gain",
+          "kd": "systems.fbw.roll.d_gain",
+          "integrator": "ab2",
+          "trigger": "systems.fbw.roll.trigger"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/gear-law-switch",
+          "out": ["systems.fbw.roll.gear_law_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.position.wow eq 1","it_fbw.law eq 1","it_fbw.law eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/roll/mixer/computer-demand",
+          "out": ["systems.fbw.roll.mixer.computer_demand"],
+          "in": ["systems.fbw.roll.pid"],
+          "gain": "systems.fbw.roll.mixer.computer_gain"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/roll/mixer/sidestick-demand",
+          "out": ["systems.fbw.roll.mixer.sidestick_demand"],
+          "in": ["systems.fbw.roll.a_i_f"],
+          "gain": "systems.fbw.roll.mixer.sidestick_gain"
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/roll/mixer/output",
+          "out": ["systems.fbw.roll.mixer.output"],
+          "in": ["systems.fbw.roll.mixer.computer_demand","systems.fbw.roll.mixer.sidestick_demand"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/aileron-output",
+          "out": ["systems.fbw.aileron_output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.roll.mixer.output",
+              "condition": {"and":["fdm.position.wow eq 0","it_fbw.law eq 0"]}
+            },
+            {
+              "value": "systems.fbw.roll.a_i_f",
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 0","systems.fbw.roll.gear_law_switch eq 1"]}
+            },
+            {
+              "value": "it_autoflight.internal.aileron_rollout",
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 1","fdm.position.wow eq 1","it_fbw.law eq 0"]}
+            },
+            {
+              "value": 0,
+              "condition": "it_fbw.law eq 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-i-f-i",
+          "out": ["systems.fbw.roll.s_i_f_i"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.roll.a_i",
+              "condition": {"and":["fdm.position.wow eq 0","it_fbw.law eq 0"]}
+            },
+            {
+              "value": "systems.fbw.roll.a_i_f",
+              "condition": "systems.fbw.roll.gear_law_switch eq 1"
+            },
+            {
+              "value": 0,
+              "condition": "it_fbw.law eq 3"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/s-i-f-cmd",
+          "out": ["systems.fbw.roll.s_i_f_cmd"],
+          "function": {"table":{"axes":["systems.fbw.roll.s_i_f_i"],"rows":[-1,-0.05,0.05,1],"values":[-1,0,0,1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/roll/s-i-f",
+          "out": ["systems.fbw.roll.s_i_f"],
+          "function": ["product",["pow",["abs","systems.fbw.roll.s_i_f_i"],1.7],["ifthen",["lt","systems.fbw.roll.s_i_f_i",0],-1,1],{"table":{"axes":["fdm.velocities.vc_kts","fdm.position.wow"],"rows":[140,350],"columns":[0,1],"values":[0.7,1,0.3,1]}}]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-i",
+          "out": ["systems.fbw.roll.s_i"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.roll.s_i_f",
+              "condition": "it_fbw.roll_back eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-l-2",
+          "out": ["systems.fbw.roll.s_l_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["it_fbw.law eq 3"]}
+            },
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": {"or":["it_fbw.law eq 0","fdm.position.wow eq 1","systems.failures.aileron_left eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-l-3",
+          "out": ["systems.fbw.roll.s_l_3"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["it_fbw.law eq 3"]}
+            },
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": {"or":["it_fbw.law eq 0","fdm.position.wow eq 1","systems.failures.aileron_left eq 1","systems.failures.spoilers.spoiler_l4 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-l-4",
+          "out": ["systems.fbw.roll.s_l_4"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": "it_fbw.law ne 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-l-5",
+          "out": ["systems.fbw.roll.s_l_5"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": "it_fbw.law ne 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-r-2",
+          "out": ["systems.fbw.roll.s_r_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["it_fbw.law eq 3"]}
+            },
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": {"or":["it_fbw.law eq 0","fdm.position.wow eq 1","systems.failures.aileron_right eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-r-3",
+          "out": ["systems.fbw.roll.s_r_3"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["it_fbw.law eq 3"]}
+            },
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": {"or":["it_fbw.law eq 0","fdm.position.wow eq 1","systems.failures.aileron_right eq 1","systems.failures.spoilers.spoiler_r4 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-r-4",
+          "out": ["systems.fbw.roll.s_r_4"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": "it_fbw.law ne 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/roll/s-r-5",
+          "out": ["systems.fbw.roll.s_r_5"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.roll.s_i",
+              "condition": "it_fbw.law ne 3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FBW: Pitch",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/e-i-f",
+          "out": ["systems.fbw.pitch.e_i_f"],
+          "default": "systems.fbw.sidestick.pitch_input",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.fbw.fmgc.enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fbw/pitch/e-i-m",
+          "out": ["systems.fbw.pitch.e_i_m"],
+          "in": ["systems.fbw.pitch.e_i_f"],
+          "rateUp": 3,
+          "rateDown": 3
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/pitch/e-i-pfd",
+          "out": ["systems.fbw.pitch.e_i_pfd"],
+          "in": ["systems.fbw.pitch.e_i_m"],
+          "c1": 20
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/vmo-mmo-pred-error",
+          "out": ["systems.fbw.pitch.vmo_mmo_pred_error"],
+          "in": ["systems.fbw.pitch.ias_predict","-fmgc.internal.vmo_mmo"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/vmo-mmo-error",
+          "out": ["systems.fbw.pitch.vmo_mmo_error"],
+          "in": ["instrumentation.airspeed_indicator.1.indicated_speed_kt","-fmgc.internal.vmo_mmo"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/vsw-error",
+          "out": ["systems.fbw.pitch.vsw_error"],
+          "in": ["instrumentation.airspeed_indicator.1.indicated_speed_kt","-fmgc.internal.vsw"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/e-i-n",
+          "out": ["systems.fbw.pitch.e_i_n"],
+          "function": ["sum","systems.fbw.sidestick.pitch_input",{"table":{"axes":["fdm.attitude.roll_rad"],"rows":[-1.16937,-0.5846853,0.5846853,1.16937],"values":[0.4,0,0,0.4]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/e-i-o",
+          "out": ["systems.fbw.pitch.e_i_o"],
+          "function": {"table":{"axes":["systems.fbw.sidestick.pitch_input","systems.fbw.pitch.vc_kts_rate","systems.fbw.pitch.vmo_mmo_pred_error"],"breakpoints":[6,16,31,36],"tables":[{"rows":[-1,0,1],"columns":[-1,1,3],"values":[-1,-1,-1,0,-0.5,-0.7,0.3,0.3,0.3]},{"rows":[-1,0,1],"columns":[-2,0,2],"values":[-1,-1,-1,0,-0.5,-0.7,0,0,0]},{"rows":[-1,0,1],"columns":[-3,-1,0,2,4],"values":[-1,-1,-1,-1,-1,0,-0.5,-0.5,-1,-1,0,0,0,-0.5,-1]},{"rows":[-1,0],"columns":[-3,1],"values":[-1,-1,0,-1]}]}}
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/pitch/alpha/input",
+          "out": ["systems.fbw.pitch.alpha.input"],
+          "in": ["systems.fbw.pitch.e_i_f"],
+          "c1": 5
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/alpha/target",
+          "out": ["systems.fbw.pitch.alpha.target"],
+          "function": ["sum","systems.fbw.alpha_prot_deg","systems.fbw.protections.alpha_prot_b",["product","systems.fbw.pitch.alpha.input",["quotient",["difference","systems.fbw.alpha_max_deg",["sum","systems.fbw.alpha_prot_deg","systems.fbw.protections.alpha_prot_b"]],-1]]],
+          "clip": {
+            "min": "systems.fbw.alpha_prot_deg",
+            "max": "systems.fbw.alpha_max_deg"
+          }
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/alpha/error",
+          "out": ["systems.fbw.pitch.alpha.error"],
+          "in": ["fdm.aero.alpha_deg_damped","-systems.fbw.pitch.alpha.target"]
+        },
+        {
+          "op": "pid",
+          "name": "/systems/fbw/pitch/alpha/pd",
+          "out": ["systems.fbw.pitch.e_i_a","systems.fbw.pitch.alpha.pd"],
+          "in": ["systems.fbw.pitch.alpha.error"],
+          "clip": {
+            "min": -0.5,
+            "max": 0.5
+          },
+          "kp": "systems.fbw.pitch.alpha.p_gain",
+          "ki": 0,
+          "kd": "systems.fbw.pitch.alpha.d_gain",
+          "integrator": "ab2"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/max-rad",
+          "out": ["systems.fbw.pitch.max_rad"],
+          "default": 0.523599,
+          "tests": [
+            {
+              "value": 3.14159,
+              "condition": "it_fbw.law gt 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/min-rad",
+          "out": ["systems.fbw.pitch.min_rad"],
+          "default": -0.261799,
+          "tests": [
+            {
+              "value": -3.14159,
+              "condition": "it_fbw.law gt 0"
+            }
+          ]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/max-rad-error",
+          "out": ["systems.fbw.pitch.max_rad_error"],
+          "in": ["fdm.attitude.pitch_rad","-systems.fbw.pitch.max_rad"]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/min-rad-error",
+          "out": ["systems.fbw.pitch.min_rad_error"],
+          "in": ["fdm.attitude.pitch_rad","-systems.fbw.pitch.min_rad"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/e-i-max",
+          "out": ["systems.fbw.pitch.e_i_max"],
+          "function": {"table":{"axes":["systems.fbw.pitch.min_rad_error"],"rows":[0,0.034907,0.087266],"values":[0,0.1,1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/e-i-min",
+          "out": ["systems.fbw.pitch.e_i_min"],
+          "function": {"table":{"axes":["systems.fbw.pitch.max_rad_error"],"rows":[-0.087266,-0.034907,0],"values":[-1,-0.1,0]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/e-i-cmd",
+          "out": ["systems.fbw.pitch.e_i_cmd"],
+          "default": "systems.fbw.pitch.e_i_n",
+          "tests": [
+            {
+              "value": "systems.fbw.pitch.e_i_a",
+              "condition": {"and":["systems.fbw.protections.alpha eq 1","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": "systems.fbw.pitch.e_i_o",
+              "condition": {"and":["systems.fbw.protections.overspeed eq 1","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": "systems.fbw.fmgc.pitch_cmd",
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 1","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 1","fdm.position.wow eq 1"]}
+            }
+          ],
+          "clip": {
+            "min": "systems.fbw.pitch.e_i_min",
+            "max": "systems.fbw.pitch.e_i_max"
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/flare-active",
+          "out": ["systems.fbw.pitch.flare_active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 0","position.gear_agl_ft le 30","controls.flight.flaps_pos ge 4","fmgc.internal.to_state eq 0","it_fbw.law eq 0","fdm.gear.unit.1.wow eq 0","systems.fbw.detent_1_feedback le 2","systems.fbw.detent_2_feedback le 2","systems.fadec.eng_out ne 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 0","position.gear_agl_ft le 30","controls.flight.flaps_pos ge 4","fmgc.internal.to_state eq 0","it_fbw.law eq 0","fdm.gear.unit.1.wow eq 0","systems.fbw.detent_1_feedback le 4","systems.fbw.detent_2_feedback le 4","systems.fadec.eng_out eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/flare-decr",
+          "out": ["systems.fbw.pitch.flare_decr"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.fbw.fmgc.enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fbw/pitch/flare-gain",
+          "out": ["systems.fbw.pitch.flare_gain"],
+          "in": ["systems.fbw.pitch.flare_active"],
+          "rateUp": 1,
+          "rateDown": "systems.fbw.pitch.flare_decr"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/e-i-fl",
+          "out": ["systems.fbw.pitch.e_i_fl"],
+          "function": ["product","systems.fbw.pitch.flare_gain",{"table":{"axes":["position.gear_agl_ft"],"rows":[5,30],"values":[0.2,0.1]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/e-i-hs",
+          "out": ["systems.fbw.pitch.e_i_hs"],
+          "function": {"table":{"axes":["systems.fbw.pitch.vmo_mmo_error","systems.fbw.protections.hi_low_stab_en"],"rows":[0,5,8],"columns":[0,1],"values":[0,0,0,-0.2,0,-0.25]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/e-i-ls",
+          "out": ["systems.fbw.pitch.e_i_ls"],
+          "function": {"table":{"axes":["systems.fbw.pitch.vsw_error","systems.fbw.protections.hi_low_stab_en","fdm.fcs.flap_pos_deg"],"breakpoints":[0,10],"tables":[{"rows":[-8,-5,0,5,10],"columns":[0,1],"values":[0,0.25,0,0.2,0,0.1,0,0.05,0,0]},{"rows":[-8,-5,0,5],"columns":[0,1],"values":[0,0.25,0,0.2,0,0.1,0,0]}]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/over-max",
+          "out": ["systems.fbw.pitch.over_max"],
+          "function": {"table":{"axes":["systems.fbw.pitch.max_rad_error"],"rows":[0,0.034907,0.087266],"values":[0,0.1,1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/over-min",
+          "out": ["systems.fbw.pitch.over_min"],
+          "function": {"table":{"axes":["systems.fbw.pitch.min_rad_error"],"rows":[-0.087266,-0.034907,0],"values":[-1,-0.1,0]}}
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/e-i-sum",
+          "out": ["systems.fbw.pitch.e_i_sum"],
+          "in": ["systems.fbw.pitch.e_i_cmd","systems.fbw.pitch.e_i_fl","systems.fbw.pitch.e_i_hs","systems.fbw.pitch.e_i_ls","systems.fbw.pitch.over_max","systems.fbw.pitch.over_min"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/load-factor-min",
+          "out": ["systems.fbw.pitch.load_factor_min"],
+          "default": -1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.flight.flaps_input_out ne 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/load-factor-max",
+          "out": ["systems.fbw.pitch.load_factor_max"],
+          "default": 2.5,
+          "tests": [
+            {
+              "value": 2,
+              "condition": "controls.flight.flaps_input_out ne 0"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/pitch/e-i-sum-lag",
+          "out": ["systems.fbw.pitch.e_i_sum_lag"],
+          "in": ["systems.fbw.pitch.e_i_sum"],
+          "c1": 20
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/load-factor-demand",
+          "out": ["systems.fbw.pitch.load_factor_demand"],
+          "function": {"table":{"axes":["systems.fbw.pitch.e_i_sum_lag"],"rows":[-1,0,1],"values":[2.5,1,-0.5]}},
+          "clip": {
+            "min": "systems.fbw.pitch.load_factor_min",
+            "max": "systems.fbw.pitch.load_factor_max"
+          }
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/load-factor-error",
+          "out": ["systems.fbw.pitch.load_factor_error"],
+          "in": ["systems.fbw.pitch.load_factor","-systems.fbw.pitch.load_factor_demand"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/pitch/e-i",
+          "out": ["systems.fbw.pitch.e_i"],
+          "in": ["systems.fbw.pitch.load_factor_pi"],
+          "c1": "systems.fbw.rate_c1"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/rate-demand-gain",
+          "out": ["systems.fbw.pitch.rate_demand_gain"],
+          "default": -0.087266,
+          "tests": [
+            {
+              "value": 0.087266,
+              "condition": {"or":["fdm.attitude.roll_rad lt -1.5708","fdm.attitude.roll_rad gt 1.5708"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/pitch/rate-demand",
+          "out": ["systems.fbw.pitch.rate_demand"],
+          "in": ["systems.fbw.pitch.e_i"],
+          "gain": "systems.fbw.pitch.rate_demand_gain"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/t-r_s-s",
+          "out": ["systems.fbw.pitch.t_r_s_s"],
+          "default": "systems.fbw.pitch.thetadot_rad_sec",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "fdm.gear.unit.1.wow eq 1"
+            }
+          ]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/rate-error",
+          "out": ["systems.fbw.pitch.rate_error"],
+          "in": ["systems.fbw.pitch.t_r_s_s","-systems.fbw.pitch.rate_demand"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/trigger",
+          "out": ["systems.fbw.pitch.trigger"],
+          "default": 0,
+          "tests": [
+            {
+              "value": -1,
+              "condition": "systems.fbw.pitch.gain_switch gt 0"
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.fbw.pitch.pid le -0.999","systems.fbw.pitch.pid ge 0.999"]}
+            }
+          ]
+        },
+        {
+          "op": "pid",
+          "name": "/systems/fbw/pitch/pid",
+          "out": ["systems.fbw.pitch.pid"],
+          "in": ["systems.fbw.pitch.rate_error"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          },
+          "kp": "systems.fbw.pitch.p_gain",
+          "ki": "systems.fbw.pitch.i_gain",
+          "kd": "systems.fbw.pitch.d_gain",
+          "integrator": "ab2",
+          "trigger": "systems.fbw.pitch.trigger"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/pitch/pid-inv",
+          "out": ["systems.fbw.pitch.pid_inv"],
+          "in": ["systems.fbw.pitch.pid"],
+          "gain": -1
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/pid-switched",
+          "out": ["systems.fbw.pitch.pid_switched"],
+          "default": "systems.fbw.pitch.pid",
+          "tests": [
+            {
+              "value": "systems.fbw.pitch.pid_inv",
+              "condition": {"or":["fdm.attitude.roll_rad lt -1.5708","fdm.attitude.roll_rad gt 1.5708"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/law-switch",
+          "out": ["systems.fbw.pitch.law_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["it_fbw.law eq 0","it_fbw.law eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/law-gear-switch",
+          "out": ["systems.fbw.pitch.law_gear_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["fdm.gear.unit.2.wow eq 1","fdm.gear.unit.3.wow eq 1","it_fbw.law eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/pitch/mixer/computer-demand",
+          "out": ["systems.fbw.pitch.mixer.computer_demand"],
+          "in": ["systems.fbw.pitch.pid_switched"],
+          "gain": "systems.fbw.pitch.mixer.computer_gain"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/pitch/mixer/sidestick-demand",
+          "out": ["systems.fbw.pitch.mixer.sidestick_demand"],
+          "in": ["systems.fbw.pitch.e_i_f"],
+          "gain": "systems.fbw.pitch.mixer.sidestick_gain"
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/pitch/mixer/output",
+          "out": ["systems.fbw.pitch.mixer.output"],
+          "in": ["systems.fbw.pitch.mixer.computer_demand","systems.fbw.pitch.mixer.sidestick_demand"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/elevator-output",
+          "out": ["systems.fbw.elevator_output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.pitch.mixer.output",
+              "condition": {"and":["fdm.position.wow eq 0","systems.fbw.pitch.law_switch eq 1"]}
+            },
+            {
+              "value": "systems.fbw.pitch.e_i_f",
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 0","systems.fbw.pitch.law_gear_switch eq 1"]}
+            },
+            {
+              "value": 0.1,
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 1","fdm.position.wow eq 1","fdm.gear.unit.1.wow eq 0"]}
+            },
+            {
+              "value": 0.05,
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "it_fbw.law eq 3"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/autotrim-height",
+          "out": ["systems.fbw.pitch.autotrim_height"],
+          "default": 50,
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.fbw.fmgc.enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/autotrim-up-limit",
+          "out": ["systems.fbw.pitch.autotrim_up_limit"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fbw.protections.alpha eq 1","systems.fbw.pitch.load_factor gt 1.25","fdm.attitude.roll_rad lt -0.5846853","fdm.attitude.roll_rad gt 0.5846853"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/autotrim-dn-limit",
+          "out": ["systems.fbw.pitch.autotrim_dn_limit"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.fbw.protections.overspeed eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/autotrim-up",
+          "out": ["systems.fbw.pitch.autotrim_up"],
+          "default": -1,
+          "tests": [
+            {
+              "value": -0.814815,
+              "condition": "systems.fbw.pitch.autotrim_dn_limit eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/autotrim-dn",
+          "out": ["systems.fbw.pitch.autotrim_dn"],
+          "default": 0.296296,
+          "tests": [
+            {
+              "value": 0.259259,
+              "condition": "systems.fbw.pitch.autotrim_up_limit eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/out-of-trim",
+          "out": ["systems.fbw.pitch.out_of_trim"],
+          "default": "systems.fbw.pitch.out_of_trim",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.fbw.pitch.gain_switch gt 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.fbw.pitch.pid_switched ge 0.025","systems.fbw.pitch.pid_switched le -0.025"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.fbw.pitch.pid_switched lt 0.01","systems.fbw.pitch.pid_switched gt -0.01"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/pitch/autotrim-switch",
+          "out": ["systems.fbw.pitch.autotrim_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fbw.pitch.gain_switch eq 0","position.gear_agl_ft ge systems.fbw.pitch.autotrim_height","fdm.attitude.roll_rad lt 0.628319","fdm.attitude.roll_rad gt -0.628319","systems.fbw.pitch.stabilizer_enabled eq 1","systems.fbw.pitch.out_of_trim eq 1","systems.fbw.pitch.pid_switched gt 0.001","systems.fbw.pitch.load_factor ge 0.5","systems.fbw.protections.overspeed ne 1","fdm.position.wow eq 0","systems.fbw.pitch.autotrim_dn_limit eq 0","controls.flight.elevator_trim le systems.fbw.pitch.autotrim_dn"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["systems.fbw.pitch.gain_switch eq 0","position.gear_agl_ft ge systems.fbw.pitch.autotrim_height","fdm.attitude.roll_rad lt 0.628319","fdm.attitude.roll_rad gt -0.628319","systems.fbw.pitch.stabilizer_enabled eq 1","systems.fbw.pitch.out_of_trim eq 1","systems.fbw.pitch.pid_switched lt -0.001","systems.fbw.pitch.load_factor ge 0.5","systems.fbw.protections.overspeed ne 1","fdm.position.wow eq 0","systems.fbw.pitch.autotrim_up_limit eq 0","controls.flight.elevator_trim ge systems.fbw.pitch.autotrim_up"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/pitch/autotrim-offset",
+          "out": ["systems.fbw.pitch.autotrim_offset"],
+          "function": ["sum",["ifthen",["eq","systems.fbw.pitch.autotrim_switch",1],{"table":{"axes":["systems.fbw.pitch.pid_switched"],"rows":[0.01,0.3],"values":[1E-05,0.00015]}},0],["ifthen",["eq","systems.fbw.pitch.autotrim_switch",2],{"table":{"axes":["systems.fbw.pitch.pid_switched"],"rows":[-0.3,-0.01],"values":[-0.00015,-1E-05]}},0]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/elevator-trim-output",
+          "out": ["controls.flight.elevator_trim","systems.fbw.elevator_trim_output"],
+          "function": ["sum","controls.flight.elevator_trim","systems.fbw.pitch.autotrim_offset"],
+          "clip": {
+            "min": -1,
+            "max": 0.32
+          }
+        }
+      ]
+    },
+    {
+      "name": "FBW: Yaw",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/yaw/max-deg-fac-1",
+          "out": ["systems.fbw.yaw.max_deg_fac_1"],
+          "function": {"table":{"axes":["systems.fmgc.active_airspeed_1"],"rows":[160,410],"values":[25,3.5]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/yaw/max-deg-fac-2",
+          "out": ["systems.fbw.yaw.max_deg_fac_2"],
+          "function": {"table":{"axes":["systems.fmgc.active_airspeed_2"],"rows":[160,410],"values":[25,3.5]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac1-rtlu-avail",
+          "out": ["systems.fctl.fac1_rtlu_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.fctl.rtlu_1 eq 0","systems.electrical.bus.dc_ess ge 25","systems.fctl.fac1_healthy_signal eq 1",{"or":[{"and":["systems.fmgc.cas_compare.cas_reject_1 eq 0","systems.navigation.adr.operating_1 eq 1"]},{"and":["systems.fmgc.cas_compare.cas_reject_3 eq 0","systems.navigation.adr.operating_3 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/fac2-rtlu-avail",
+          "out": ["systems.fctl.fac2_rtlu_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.fctl.rtlu_2 eq 0","systems.electrical.bus.dc_2 ge 25","systems.fctl.fac2_healthy_signal eq 1",{"or":[{"and":["systems.fmgc.cas_compare.cas_reject_2 eq 0","systems.navigation.adr.operating_2 eq 1"]},{"and":["systems.fmgc.cas_compare.cas_reject_3 eq 0","systems.navigation.adr.operating_3 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/rtlu-emergency",
+          "out": ["systems.fbw.yaw.rtlu_emergency"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fctl.fac1_rtlu_avail eq 0","systems.fctl.fac2_rtlu_avail eq 0","fdm.fcs.slat_pos_deg ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/max-deg-switch-cmd",
+          "out": ["systems.fbw.yaw.max_deg_switch_cmd"],
+          "default": 25,
+          "tests": [
+            {
+              "value": "systems.fbw.yaw.max_deg_switch",
+              "condition": {"and":["systems.fctl.fac1_rtlu_avail eq 0","systems.fctl.fac2_rtlu_avail eq 0","fdm.fcs.slat_pos_deg eq 0"]}
+            },
+            {
+              "value": 25,
+              "condition": "systems.fbw.yaw.rtlu_emergency eq 1"
+            },
+            {
+              "value": "systems.fbw.yaw.max_deg_fac_1",
+              "condition": "systems.fctl.fac1_rtlu_avail eq 1"
+            },
+            {
+              "value": "systems.fbw.yaw.max_deg_fac_2",
+              "condition": "systems.fctl.fac2_rtlu_avail eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/rtlu-power",
+          "out": ["systems.fbw.yaw.rtlu_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 25,
+              "condition": {"and":["systems.fbw.yaw.rtlu_emergency ne 1",{"or":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.dc_2 ge 25"]}]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["systems.electrical.bus.ac_ess_26v ge 24.8","systems.fctl.fac1_rtlu_avail eq 0","systems.fctl.fac2_rtlu_avail eq 0","fdm.fcs.slat_pos_deg ne 0","systems.fbw.yaw.max_deg_switch ne systems.fbw.yaw.max_deg_switch_cmd"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "rubbish/rudder-travel-limiter",
+          "out": ["systems.fbw.yaw.max_deg_switch","fdm.rubbish.rudder_travel_limiter"],
+          "in": ["systems.fbw.yaw.max_deg_switch_cmd"],
+          "rateUp": "systems.fbw.yaw.rtlu_power",
+          "rateDown": "systems.fbw.yaw.rtlu_power"
+        },
+        {
+          "op": "aerosurface_scale",
+          "name": "/systems/fbw/yaw/max-deg-scale",
+          "out": ["systems.fbw.yaw.max_deg_scale"],
+          "in": ["systems.fbw.yaw.max_deg_switch"],
+          "domain": [-25,25],
+          "range": [-1,1]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/yaw/max-deg-scale-neg",
+          "out": ["systems.fbw.yaw.max_deg_scale_neg"],
+          "in": ["systems.fbw.yaw.max_deg_scale"],
+          "gain": -1
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/sidestick/yaw-input-scheduled",
+          "out": ["systems.fbw.sidestick.yaw_input_scheduled"],
+          "function": ["quotient",["product","systems.fbw.sidestick.yaw_input","systems.fbw.yaw.max_deg_switch"],25]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/autoland-switch",
+          "out": ["systems.fbw.yaw.autoland_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fbw.fmgc.enabled eq 1","it_autoflight.output.lat eq 4"]}
+            }
+          ]
+        },
+        {
+          "op": "washout_filter",
+          "name": "/systems/fbw/yaw/r-washout",
+          "out": ["systems.fbw.yaw.r_washout"],
+          "in": ["fdm.velocities.r_rad_sec"],
+          "c1": 0.5
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/r-r_s-s",
+          "out": ["systems.fbw.yaw.r_r_s_s"],
+          "default": "systems.fbw.yaw.r_washout",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["fdm.position.wow eq 1","position.gear_agl_ft lt 50"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fbw/yaw/yd-f",
+          "out": ["systems.fbw.yaw.yd_f"],
+          "in": ["systems.fbw.yaw.r_r_s_s"],
+          "clip": {
+            "min": -0.5,
+            "max": 0.5
+          },
+          "gain": "systems.fbw.yaw.yd_p_gain"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/slip-skid-switched",
+          "out": ["systems.fbw.yaw.slip_skid_switched"],
+          "default": "fdm.aero.beta_rad",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "fdm.position.wow eq 1"
+            }
+          ]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/yaw/slip-skid",
+          "out": ["systems.fbw.yaw.slip_skid"],
+          "in": ["systems.fbw.yaw.slip_skid_switched"],
+          "c1": 2.5
+        },
+        {
+          "op": "pid",
+          "name": "/systems/fbw/yaw/tc-pd",
+          "out": ["systems.fbw.yaw.tc_pd"],
+          "in": ["systems.fbw.yaw.slip_skid"],
+          "clip": {
+            "min": -0.4,
+            "max": 0.4
+          },
+          "kp": "systems.fbw.yaw.tc_p_gain",
+          "ki": 0,
+          "kd": "systems.fbw.yaw.tc_d_gain",
+          "integrator": "ab2"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/tc-pd-s",
+          "out": ["systems.fbw.yaw.tc_pd_s"],
+          "default": "systems.fbw.yaw.tc_pd",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["fdm.position.wow eq 1","systems.fbw.yaw.autoland_switch eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/fmgc-cmd",
+          "out": ["systems.fbw.yaw.fmgc_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fbw.fmgc.yaw_cmd",
+              "condition": "systems.fbw.yaw.autoland_switch eq 1"
+            }
+          ]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/yaw/output-sum",
+          "out": ["systems.fbw.yaw.output_sum"],
+          "in": ["systems.fbw.yaw.yd_f","systems.fbw.yaw.tc_pd_s","systems.fbw.yaw.fmgc_cmd"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/law-switch",
+          "out": ["systems.fbw.yaw.law_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["it_fbw.law ne 3",{"or":["it_fbw.yaw_law eq 0","it_fbw.yaw_law eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fbw/yaw/output-switch",
+          "out": ["systems.fbw.yaw.output_switch"],
+          "default": "systems.fbw.yaw.fmgc_cmd",
+          "tests": [
+            {
+              "value": "systems.fbw.yaw.output_sum",
+              "condition": "systems.fbw.yaw.law_switch eq 1"
+            }
+          ]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/rudder-output",
+          "out": ["systems.fbw.rudder_output"],
+          "in": ["systems.fbw.sidestick.yaw_input_scheduled","systems.fbw.yaw.output_switch"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "FBW: LAF",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "lead_lag_filter",
+          "name": "/systems/fbw/laf/load-factor-leadlag",
+          "out": ["systems.fbw.laf.load_factor_leadlag"],
+          "in": ["systems.fbw.pitch.load_factor"],
+          "c1": 1.1,
+          "c2": 1,
+          "c3": 0.9,
+          "c4": 1
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fbw/laf/load-factor-demand",
+          "out": ["systems.fbw.laf.load_factor_demand"],
+          "in": ["systems.fbw.pitch.load_factor_demand"],
+          "rateUp": 2.5,
+          "rateDown": 1.25
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fbw/laf/load-error",
+          "out": ["systems.fbw.laf.load_error"],
+          "in": ["systems.fbw.laf.load_factor_leadlag","-systems.fbw.laf.load_factor_demand"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/laf/cmd-ail",
+          "out": ["systems.fbw.laf.cmd_ail"],
+          "function": ["product",{"table":{"axes":["systems.fbw.laf.load_error"],"rows":[0.3,0.6],"values":[0,0.11]}},"systems.fbw.laf.enable"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/laf/output-ail",
+          "out": ["systems.fbw.laf.output_ail"],
+          "in": ["systems.fbw.laf.cmd_ail"],
+          "c1": 10
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fbw/laf/cmd-sp",
+          "out": ["systems.fbw.laf.cmd_sp"],
+          "function": ["product",{"table":{"axes":["systems.fbw.laf.load_error"],"rows":[0.3,0.6],"values":[0,0.06]}},"systems.fbw.laf.enable"]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/fbw/laf/output-sp",
+          "out": ["systems.fbw.laf.output_sp"],
+          "in": ["systems.fbw.laf.cmd_sp"],
+          "c1": 10
+        }
+      ]
+    }
+  ]
+}

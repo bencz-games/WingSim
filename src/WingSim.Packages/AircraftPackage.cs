@@ -51,6 +51,12 @@ public sealed class AircraftPackage
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
     public IEnumerable<string> ScriptPaths => Manifest.Scripts.Select(s => Path.Combine(Directory, s));
 
+    /// <summary>Full paths of the systems graph files (empty without a <c>systems</c> section).</summary>
+    public IEnumerable<string> SystemsPaths => (Manifest.Systems?.Files ?? []).Select(s => Path.Combine(Directory, s));
+
+    /// <summary>Full path of the systems interface, or null.</summary>
+    public string? SystemsInterfacePath => Manifest.Systems?.Interface is { } i ? Path.Combine(Directory, i) : null;
+
     /// <summary>
     /// Ids of the packages installed under <paramref name="root"/> (e.g. <c>data/aircraft</c>): the folders that
     /// hold a <c>package.json</c>, in ordinal order so cycling through them is stable. Folders still being built
@@ -80,7 +86,9 @@ public sealed class AircraftPackage
         var variables = Read(Path.Combine(directory, manifest.Variables), PackageJsonContext.Default.ListVariableDefinition);
         var animations = Read(Path.Combine(directory, manifest.Animations), PackageJsonContext.Default.AnimationDocument);
 
-        foreach (var file in manifest.Scripts.Append(manifest.Model))
+        foreach (var file in manifest.Scripts.Append(manifest.Model)
+                     .Concat(manifest.Systems?.Files ?? [])
+                     .Concat(manifest.Systems?.Interface is { } systemsInterface ? [systemsInterface] : []))
         {
             if (!File.Exists(Path.Combine(directory, file)))
                 throw new PackageException($"package.json references missing file '{file}'.");

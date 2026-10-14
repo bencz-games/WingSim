@@ -5,4 +5,8 @@
   <ItemGroup>
     <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The systems runtime indexes the frozen storage directly (VariableBus.FrozenStorage); packages cannot. -->
+    <InternalsVisibleTo Include="WingSim.Systems" />
+  </ItemGroup>
 </Project>

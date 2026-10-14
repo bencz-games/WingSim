@@ -1,0 +1,893 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-cockpit",
+  "source": "A320-family/Systems/a320-cockpit.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "Animations",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/aileron-sidestick-capt",
+          "out": ["controls.cockpit.aileron_sidestick_capt"],
+          "in": ["controls.flight.aileron.1"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/aileron-sidestick-fo",
+          "out": ["controls.cockpit.aileron_sidestick_fo"],
+          "in": ["controls.flight.aileron.2"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/elevator-sidestick-capt",
+          "out": ["controls.cockpit.elevator_sidestick_capt"],
+          "in": ["controls.flight.elevator.1"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/elevator-sidestick-fo",
+          "out": ["controls.cockpit.elevator_sidestick_fo"],
+          "in": ["controls.flight.elevator.2"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/rudder-pedal",
+          "out": ["controls.cockpit.rudder_pedal"],
+          "in": ["systems.fbw.sidestick.yaw_input_cmd"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/spoilers-lever-rotate",
+          "out": ["controls.cockpit.spoilers_lever_rotate"],
+          "in": ["fdm.spoilers.lever_cmd"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/spoilers-lever-translate",
+          "out": ["controls.cockpit.spoilers_lever_translate"],
+          "in": ["controls.flight.speedbrake_arm"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/tiller-handle",
+          "out": ["controls.cockpit.tiller_handle"],
+          "in": ["systems.fbw.tiller_handle_cmd"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/rudder-trim-knob",
+          "out": ["controls.switches.rudder_trim_knob"],
+          "in": ["controls.switches.rudder_trim"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/ignition/start-sw-knob",
+          "out": ["controls.ignition.start_sw_knob"],
+          "in": ["controls.ignition.start_sw"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/audio/acp[0]/int-rad-pos",
+          "out": ["controls.audio.acp.1.int_rad_pos"],
+          "in": ["controls.audio.acp.1.int_rad"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/audio/acp[1]/int-rad-pos",
+          "out": ["controls.audio.acp.2.int_rad_pos"],
+          "in": ["controls.audio.acp.2.int_rad"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/audio/acp[2]/int-rad-pos",
+          "out": ["controls.audio.acp.3.int_rad_pos"],
+          "in": ["controls.audio.acp.3.int_rad"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/elt-guard-pos",
+          "out": ["controls.cockpit.elt_guard_pos"],
+          "in": ["controls.elt.elt_switch_guard"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/elt-switch-pos",
+          "out": ["controls.cockpit.elt_switch_pos"],
+          "in": ["controls.elt.elt_switch"],
+          "c1": 20
+        },
+        {
+          "op": "fcs_function",
+          "name": "/controls/cockpit/throttle-lever[0]",
+          "out": ["controls.cockpit.throttle_lever.1"],
+          "function": ["quotient","systems.fadec.control_1.lever.angle",45]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/controls/cockpit/throttle-lever[1]",
+          "out": ["controls.cockpit.throttle_lever.2"],
+          "function": ["quotient","systems.fadec.control_2.lever.angle",45]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/reverse-lever[0]",
+          "out": ["controls.cockpit.reverse_lever.1"],
+          "in": ["systems.fadec.reverse_1.throttle_lever"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/reverse-lever[1]",
+          "out": ["controls.cockpit.reverse_lever.2"],
+          "in": ["systems.fadec.reverse_2.throttle_lever"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/engine-cutoff-rotate[0]",
+          "out": ["controls.cockpit.engine_cutoff_rotate.1"],
+          "in": ["controls.engines.1.cutoff_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/engine-cutoff-rotate[1]",
+          "out": ["controls.cockpit.engine_cutoff_rotate.2"],
+          "in": ["controls.engines.2.cutoff_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/engine-cutoff-translate[0]",
+          "out": ["controls.cockpit.engine_cutoff_translate.1"],
+          "in": ["controls.cockpit.engine_cutoff_translate_cmd.1"],
+          "c1": 30
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/engine-cutoff-translate[1]",
+          "out": ["controls.cockpit.engine_cutoff_translate.2"],
+          "in": ["controls.cockpit.engine_cutoff_translate_cmd.2"],
+          "c1": 30
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/flaps-lever-rotate",
+          "out": ["controls.cockpit.flaps_lever_rotate"],
+          "in": ["controls.flight.flaps_input"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/flaps-lever-translate-pos",
+          "out": ["controls.cockpit.flaps_lever_translate_pos"],
+          "in": ["controls.cockpit.flaps_lever_translate"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/park-brk-rotate",
+          "out": ["controls.cockpit.park_brk_rotate"],
+          "in": ["controls.gear.brake_parking"],
+          "c1": 10
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/park-brk-translate-pos",
+          "out": ["controls.cockpit.park_brk_translate_pos"],
+          "in": ["controls.cockpit.park_brk_translate"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/brake-pedal-left",
+          "out": ["controls.cockpit.brake_pedal_left"],
+          "in": ["controls.gear.brake_left"],
+          "c1": 5
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/brake-pedal-right",
+          "out": ["controls.cockpit.brake_pedal_right"],
+          "in": ["controls.gear.brake_right"],
+          "c1": 5
+        },
+        {
+          "op": "actuator",
+          "name": "/controls/cockpit/gear-lever",
+          "out": ["controls.cockpit.gear_lever"],
+          "in": ["controls.gear.lever_cockpit"],
+          "rateUp": 4.5,
+          "rateDown": 4.5,
+          "lag": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/altimeter/inhg-left-pos",
+          "out": ["instrumentation.altimeter.1.inhg_left_pos"],
+          "in": ["instrumentation.altimeter.1.inhg_left"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/altimeter/inhg-right-pos",
+          "out": ["instrumentation.altimeter.1.inhg_right_pos"],
+          "in": ["instrumentation.altimeter.1.inhg_right"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis/mfd/pnl_mode-num-pos",
+          "out": ["instrumentation.efis.1.mfd.pnl_mode_num_pos"],
+          "in": ["instrumentation.efis.1.mfd.pnl_mode_num"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis[1]/mfd/pnl_mode-num-pos",
+          "out": ["instrumentation.efis.2.mfd.pnl_mode_num_pos"],
+          "in": ["instrumentation.efis.2.mfd.pnl_mode_num"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis[0]/input/lh-vor-adf-pos",
+          "out": ["instrumentation.efis.1.input.lh_vor_adf_pos"],
+          "in": ["instrumentation.efis.1.input.lh_vor_adf"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis[0]/input/rh-vor-adf-pos",
+          "out": ["instrumentation.efis.1.input.rh_vor_adf_pos"],
+          "in": ["instrumentation.efis.1.input.rh_vor_adf"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis[1]/input/lh-vor-adf-pos",
+          "out": ["instrumentation.efis.2.input.lh_vor_adf_pos"],
+          "in": ["instrumentation.efis.2.input.lh_vor_adf"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis[1]/input/rh-vor-adf-pos",
+          "out": ["instrumentation.efis.2.input.rh_vor_adf_pos"],
+          "in": ["instrumentation.efis.2.input.rh_vor_adf"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis/inputs/range-nm-pos",
+          "out": ["instrumentation.efis.1.inputs.range_nm_pos"],
+          "in": ["instrumentation.efis.1.inputs.range_nm"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/efis[1]/inputs/range-nm-pos",
+          "out": ["instrumentation.efis.2.inputs.range_nm_pos"],
+          "in": ["instrumentation.efis.2.inputs.range_nm"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/doors/doorc-switch-pos",
+          "out": ["controls.doors.doorc_switch_pos"],
+          "in": ["controls.doors.doorc_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/gear/nws-switch-pos",
+          "out": ["controls.gear.nws_switch_pos"],
+          "in": ["controls.gear.nws_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cabin/footwarmer-cpt-pos",
+          "out": ["controls.cabin.footwarmer_cpt_pos"],
+          "in": ["controls.cabin.footwarmer_cpt"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/ddrmi/vor-adf-1-pos",
+          "out": ["instrumentation.ddrmi.vor_adf_1_pos"],
+          "in": ["instrumentation.ddrmi.vor_adf_1"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/ddrmi/vor-adf-2-pos",
+          "out": ["instrumentation.ddrmi.vor_adf_2_pos"],
+          "in": ["instrumentation.ddrmi.vor_adf_2"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cabin/footwarmer-fo-pos",
+          "out": ["controls.cabin.footwarmer_fo_pos"],
+          "in": ["controls.cabin.footwarmer_fo"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/lighting/console-floor-light-sw-pos",
+          "out": ["controls.lighting.console_floor_light_sw_pos"],
+          "in": ["controls.lighting.console_floor_light_sw"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/lighting/console-floor-light-sw-right-pos",
+          "out": ["controls.lighting.console_floor_light_sw_right_pos"],
+          "in": ["controls.lighting.console_floor_light_sw_right"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/clock/utc-selector-pos",
+          "out": ["instrumentation.clock.utc_selector_pos"],
+          "in": ["instrumentation.clock.utc_selector"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/instrumentation/clock/et/et-selector-pos",
+          "out": ["instrumentation.clock.et.et_selector_pos"],
+          "in": ["instrumentation.clock.et.et_selector"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/navigation/switching/audio-pos",
+          "out": ["controls.navigation.switching.audio_pos"],
+          "in": ["controls.navigation.switching.audio"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/lighting/turnoff-light-switch-pos",
+          "out": ["controls.lighting.turnoff_light_switch_pos"],
+          "in": ["controls.lighting.turnoff_light_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/landing-lights-l-pos",
+          "out": ["controls.switches.landing_lights_l_pos"],
+          "in": ["controls.switches.landing_lights_l"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/landing-lights-r-pos",
+          "out": ["controls.switches.landing_lights_r_pos"],
+          "in": ["controls.switches.landing_lights_r"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/lighting/taxi-light-switch-pos",
+          "out": ["controls.lighting.taxi_light_switch_pos"],
+          "in": ["controls.lighting.taxi_light_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/strobe-pos",
+          "out": ["controls.switches.strobe_pos"],
+          "in": ["controls.switches.strobe"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/beacon-pos",
+          "out": ["controls.switches.beacon_pos"],
+          "in": ["controls.switches.beacon"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/wing-lights-pos",
+          "out": ["controls.switches.wing_lights_pos"],
+          "in": ["controls.switches.wing_lights"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/lighting/nav-lights-switch-pos",
+          "out": ["controls.lighting.nav_lights_switch_pos"],
+          "in": ["controls.lighting.nav_lights_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/seatbelt-sign-pos",
+          "out": ["controls.switches.seatbelt_sign_pos"],
+          "in": ["controls.switches.seatbelt_sign"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/no-smoking-sign-pos",
+          "out": ["controls.switches.no_smoking_sign_pos"],
+          "in": ["controls.switches.no_smoking_sign"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/emer-lights-pos",
+          "out": ["controls.switches.emer_lights_pos"],
+          "in": ["controls.switches.emer_lights"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/lighting/stby-compass-switch-pos",
+          "out": ["controls.lighting.stby_compass_switch_pos"],
+          "in": ["controls.lighting.stby_compass_switch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/lighting/dome-norm-pos",
+          "out": ["controls.lighting.dome_norm_pos"],
+          "in": ["controls.lighting.dome_norm"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/annun-test-pos",
+          "out": ["controls.switches.annun_test_pos"],
+          "in": ["controls.switches.annun_test"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/it-autoflight/config/altitude-dial-mode-pos",
+          "out": ["it_autoflight.config.altitude_dial_mode_pos"],
+          "in": ["it_autoflight.config.altitude_dial_mode"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/navigation/switching/air-data-pos",
+          "out": ["controls.navigation.switching.air_data_pos"],
+          "in": ["controls.navigation.switching.air_data"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/navigation/switching/att-hdg-pos",
+          "out": ["controls.navigation.switching.att_hdg_pos"],
+          "in": ["controls.navigation.switching.att_hdg"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/emer-canc-cover-pos",
+          "out": ["controls.cockpit.emer_canc_cover_pos"],
+          "in": ["controls.cockpit.emer_canc_cover"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/wiperLspd-pos",
+          "out": ["controls.switches.wiperlspd_pos"],
+          "in": ["controls.switches.wiperlspd"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/switches/wiperRspd-pos",
+          "out": ["controls.switches.wiperrspd_pos"],
+          "in": ["controls.switches.wiperrspd"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/wxr-radar-sw-pos",
+          "out": ["controls.cockpit.wxr_radar_sw_pos"],
+          "in": ["instrumentation.wxr.enabled"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/thrt-all-pos",
+          "out": ["controls.cockpit.thrt_all_pos"],
+          "in": ["controls.atc.thrt_all"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/system-knob-pos",
+          "out": ["controls.cockpit.system_knob_pos"],
+          "in": ["controls.atc.system_knob"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/atc-mode-knob-pos",
+          "out": ["controls.cockpit.atc_mode_knob_pos"],
+          "in": ["controls.atc.mode_knob"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/abv-blw-pos",
+          "out": ["controls.cockpit.abv_blw_pos"],
+          "in": ["controls.atc.abv_blw"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/outflowpos-man-sw-pos",
+          "out": ["controls.cockpit.outflowpos_man_sw_pos"],
+          "in": ["systems.pressurization.outflowpos_man_sw"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/ditching-pos",
+          "out": ["controls.oh.protectors.ditching_pos"],
+          "in": ["controls.oh.protectors.ditching"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/ir-mode-1-pos",
+          "out": ["controls.cockpit.ir_mode_1_pos"],
+          "in": ["controls.navigation.adirscp.switches.ir_1_mode"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/ir-mode-2-pos",
+          "out": ["controls.cockpit.ir_mode_2_pos"],
+          "in": ["controls.navigation.adirscp.switches.ir_2_mode"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/ir-mode-3-pos",
+          "out": ["controls.cockpit.ir_mode_3_pos"],
+          "in": ["controls.navigation.adirscp.switches.ir_3_mode"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fire-btn-cover-1-pos",
+          "out": ["controls.cockpit.fire_btn_cover_1_pos"],
+          "in": ["controls.engines.1.fire_btn_cover"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fire-btn-1-pos",
+          "out": ["controls.cockpit.fire_btn_1_pos"],
+          "in": ["controls.engines.1.fire_btn"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fire-btn-cover-apu-pos",
+          "out": ["controls.cockpit.fire_btn_cover_apu_pos"],
+          "in": ["controls.apu.fire_btn_cover"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fire-btn-apu-pos",
+          "out": ["controls.cockpit.fire_btn_apu_pos"],
+          "in": ["controls.apu.fire_btn"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fire-btn-cover-2-pos",
+          "out": ["controls.cockpit.fire_btn_cover_2_pos"],
+          "in": ["controls.engines.2.fire_btn_cover"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fire-btn-2-pos",
+          "out": ["controls.cockpit.fire_btn_2_pos"],
+          "in": ["controls.engines.2.fire_btn"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/aftdisch-pos",
+          "out": ["controls.oh.protectors.aftdisch_pos"],
+          "in": ["controls.oh.protectors.aftdisch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/fwddisch-pos",
+          "out": ["controls.oh.protectors.fwddisch_pos"],
+          "in": ["controls.oh.protectors.fwddisch"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/ratman-pos",
+          "out": ["controls.oh.protectors.ratman_pos"],
+          "in": ["controls.oh.protectors.ratman"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/blueelec-pos",
+          "out": ["controls.oh.protectors.blueelec_pos"],
+          "in": ["controls.oh.protectors.blueelec"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/evac-pos",
+          "out": ["controls.oh.protectors.evac_pos"],
+          "in": ["controls.oh.protectors.evac"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/evac-capt-purs-pos",
+          "out": ["controls.cockpit.evac_capt_purs_pos"],
+          "in": ["controls.cockpit.evac_capt_purs"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/maskman-pos",
+          "out": ["controls.oh.protectors.maskman_pos"],
+          "in": ["controls.oh.protectors.maskman"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/emercall-pos",
+          "out": ["controls.oh.protectors.emercall_pos"],
+          "in": ["controls.oh.protectors.emercall"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/emergentest-pos",
+          "out": ["controls.oh.protectors.emergentest_pos"],
+          "in": ["controls.oh.protectors.emergentest"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/elecratman-pos",
+          "out": ["controls.oh.protectors.elecratman_pos"],
+          "in": ["controls.oh.protectors.elecratman"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/eng1-manstart-pos",
+          "out": ["controls.oh.protectors.eng1_manstart_pos"],
+          "in": ["controls.oh.protectors.eng1_manstart"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/eng2-manstart-pos",
+          "out": ["controls.oh.protectors.eng2_manstart_pos"],
+          "in": ["controls.oh.protectors.eng2_manstart"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/eng1-n1mode-pos",
+          "out": ["controls.oh.protectors.eng1_n1mode_pos"],
+          "in": ["controls.oh.protectors.eng1_n1mode"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/eng2-n1mode-pos",
+          "out": ["controls.oh.protectors.eng2_n1mode_pos"],
+          "in": ["controls.oh.protectors.eng2_n1mode"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/pneumatics/switches/pack-flow-pos",
+          "out": ["controls.pneumatics.switches.pack_flow_pos"],
+          "in": ["controls.pneumatics.switches.pack_flow"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/pneumatics/switches/x-bleed-pos",
+          "out": ["controls.pneumatics.switches.x_bleed_pos"],
+          "in": ["controls.pneumatics.switches.x_bleed"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/pneumatics/switches/temp-cockpit-pos",
+          "out": ["controls.pneumatics.switches.temp_cockpit_pos"],
+          "in": ["controls.pneumatics.switches.temp_cockpit"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/pneumatics/switches/temp-cabin-fwd-pos",
+          "out": ["controls.pneumatics.switches.temp_cabin_fwd_pos"],
+          "in": ["controls.pneumatics.switches.temp_cabin_fwd"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/pneumatics/switches/temp-cabin-aft-pos",
+          "out": ["controls.pneumatics.switches.temp_cabin_aft_pos"],
+          "in": ["controls.pneumatics.switches.temp_cabin_aft"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/ramair-pos",
+          "out": ["controls.oh.protectors.ramair_pos"],
+          "in": ["controls.oh.protectors.ramair"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/ramair-pos",
+          "out": ["controls.oh.protectors.ramair_pos"],
+          "in": ["controls.oh.protectors.ramair"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/idg1-pos",
+          "out": ["controls.oh.protectors.idg1_pos"],
+          "in": ["controls.oh.protectors.idg1"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/OH/protectors/idg2-pos",
+          "out": ["controls.oh.protectors.idg2_pos"],
+          "in": ["controls.oh.protectors.idg2"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/rmp-l-on-pos",
+          "out": ["controls.cockpit.rmp_l_on_pos"],
+          "in": ["controls.radio.rmp.1.on"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/rmp-r-on-pos",
+          "out": ["controls.cockpit.rmp_r_on_pos"],
+          "in": ["controls.radio.rmp.2.on"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/radio/rmp[0]/nav-protect-pos",
+          "out": ["controls.radio.rmp.1.nav_protect_pos"],
+          "in": ["controls.radio.rmp.1.nav_protect"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/radio/rmp[1]/nav-protect-pos",
+          "out": ["controls.radio.rmp.2.nav_protect_pos"],
+          "in": ["controls.radio.rmp.2.nav_protect"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/stby-compass-pos",
+          "out": ["controls.cockpit.stby_compass_pos"],
+          "in": ["controls.cockpit.stby_compass"],
+          "c1": 5
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/oxygen-mask-cockpit-door-cpt-pos",
+          "out": ["controls.cockpit.oxygen_mask_cockpit_door_cpt_pos"],
+          "in": ["controls.cockpit.oxygen_mask_cockpit_door_cpt"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/oxygen-mask-cockpit-door-fo-pos",
+          "out": ["controls.cockpit.oxygen_mask_cockpit_door_fo_pos"],
+          "in": ["controls.cockpit.oxygen_mask_cockpit_door_fo"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fadec-gnd-pwr-1-guard-pos",
+          "out": ["controls.cockpit.fadec_gnd_pwr_1_guard_pos"],
+          "in": ["controls.cockpit.fadec_gnd_pwr_1_guard"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fadec-gnd-pwr-2-guard-pos",
+          "out": ["controls.cockpit.fadec_gnd_pwr_2_guard_pos"],
+          "in": ["controls.cockpit.fadec_gnd_pwr_2_guard"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/blue-ovrd-guard-pos",
+          "out": ["controls.cockpit.blue_ovrd_guard_pos"],
+          "in": ["controls.cockpit.blue_ovrd_guard"],
+          "c1": 20
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/captain-visor-pos",
+          "out": ["controls.cockpit.captain_visor_pos"],
+          "in": ["controls.cockpit.captain_visor"],
+          "c1": 2
+        },
+        {
+          "op": "lag_filter",
+          "name": "/controls/cockpit/fo-visor-pos",
+          "out": ["controls.cockpit.fo_visor_pos"],
+          "in": ["controls.cockpit.fo_visor"],
+          "c1": 2
+        }
+      ]
+    },
+    {
+      "name": "Loudspeakers",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "Loudspeaker",
+          "out": ["sim.sound.atc.volume","sim.sound.chatter.volume","fdm.fcs.loudspeaker"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.switches.loudspeaker_l",
+              "condition": {"or":[{"and":["systems.electrical.bus.dc_ess ge 25","controls.switches.loudspeaker_l ge controls.switches.loudspeaker_r"]},{"and":["systems.electrical.bus.dc_1 ge 25","controls.navigation.switching.audio eq -1"]}]}
+            },
+            {
+              "value": "controls.switches.loudspeaker_r",
+              "condition": {"and":[{"and":["systems.electrical.bus.dc_ess ge 25","controls.switches.loudspeaker_r gt controls.switches.loudspeaker_r"]},{"and":["systems.electrical.bus.dc_1 ge 25","controls.navigation.switching.audio eq 1"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

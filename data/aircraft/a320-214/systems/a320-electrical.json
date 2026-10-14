@@ -1,0 +1,2610 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-electrical",
+  "source": "A320-family/Systems/a320-electrical.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.electrical.relay.gen_1_glc.contact_pos",
+      "initial": 0,
+      "source": "/systems/electrical/relay/gen-1-glc/contact-pos"
+    },
+    {
+      "name": "systems.electrical.relay.gen_2_glc.contact_pos",
+      "initial": 0,
+      "source": "/systems/electrical/relay/gen-2-glc/contact-pos"
+    },
+    {
+      "name": "systems.electrical.some_electric_thingie.rat_deploy",
+      "initial": 0,
+      "source": "/systems/electrical/some-electric-thingie/rat-deploy"
+    },
+    {
+      "name": "systems.electrical.sources.bat_1.percent_calc",
+      "initial": 80,
+      "source": "-set.xml /systems/electrical/sources/bat-1/percent-calc"
+    },
+    {
+      "name": "systems.electrical.sources.bat_2.percent_calc",
+      "initial": 80,
+      "source": "-set.xml /systems/electrical/sources/bat-2/percent-calc"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Electrical Sources",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-ratio",
+          "out": ["systems.electrical.sources.idg_ratio"],
+          "default": 90.298,
+          "tests": [
+            {
+              "value": 80.609,
+              "condition": "options.neo eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/bat-1/volt",
+          "out": ["systems.electrical.sources.bat_1.volt"],
+          "function": ["sum",["difference",1,["product","systems.electrical.sources.bat_1.amps",0.011]],{"table":{"axes":["systems.electrical.sources.bat_1.percent"],"rows":[0,10,50,85,100],"values":[0,24,25.5,26.5,31]}}]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-1/bcl-supply",
+          "out": ["systems.electrical.sources.bat_1.bcl_supply"],
+          "default": "systems.electrical.sources.bat_1.bcl_supply",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["controls.electrical.switches.bat_1 eq 0","systems.electrical.sources.bat_1.bcl_logic.discharge_protection_output eq 1","systems.electrical.sources.bat_1.bcl_logic.charge_protection_output eq 1",{"and":["systems.electrical.sources.bat_1.amps ge 100","systems.electrical.sources.bat_1.direction eq 1"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_1 eq 1","systems.apu.dc_bat_three_minutes eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_1 eq 1","systems.electrical.bus.ac_1 lt 110","systems.electrical.bus.ac_2 lt 110","gear.gear.2.wow eq 1","velocities.airspeed_kt lt 100"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.electrical.some_electric_thingie.emer_elec_config eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.sources.bat_1.charge eq 1"
+            },
+            {
+              "value": 0,
+              "condition": "systems.electrical.sources.bat_1.charge eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-1/bcl-logic/discharge-protection",
+          "out": ["systems.electrical.sources.bat_1.bcl_logic.discharge_protection"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.bat_1.volt lt 23"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-1/bcl-logic/discharge-protection-output",
+          "out": ["systems.electrical.sources.bat_1.bcl_logic.discharge_protection_output"],
+          "in": ["systems.electrical.sources.bat_1.bcl_logic.discharge_protection"],
+          "rateUp": 0.06666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-1/bcl-logic/charge-protection",
+          "out": ["systems.electrical.sources.bat_1.bcl_logic.charge_protection"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.bat_1.amps ge 150","systems.electrical.sources.bat_1.direction eq -1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-1/bcl-logic/charge-protection-output",
+          "out": ["systems.electrical.sources.bat_1.bcl_logic.charge_protection_output"],
+          "in": ["systems.electrical.sources.bat_1.bcl_logic.charge_protection"],
+          "rateUp": 0.01111111111,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-1/bcl-logic/charge-end",
+          "out": ["systems.electrical.sources.bat_1.bcl_logic.charge_end"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.bat_1.bcl_logic.charge_end eq 1","systems.electrical.sources.bat_1.direction ne 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_1 ne 0","systems.electrical.sources.bat_1.amps lt 4","systems.electrical.sources.bat_1.direction eq -1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-1/bcl-logic/charge-end-output",
+          "out": ["systems.electrical.sources.bat_1.bcl_logic.charge_end_output"],
+          "in": ["systems.electrical.sources.bat_1.bcl_logic.charge_end"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-1/bcl-logic/charge-end-air-output",
+          "out": ["systems.electrical.sources.bat_1.bcl_logic.charge_end_air_output"],
+          "in": ["systems.electrical.sources.bat_1.bcl_logic.charge_end"],
+          "rateUp": 0.00055555555,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/controls/electrical/switches/bat-1-latch",
+          "out": ["controls.electrical.switches.bat_1_latch"],
+          "default": "controls.electrical.switches.bat_1_latch",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.electrical.switches.bat_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-1/charge",
+          "out": ["systems.electrical.sources.bat_1.charge"],
+          "default": "systems.electrical.sources.bat_1.charge",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.electrical.sources.bat_1.charge eq 1",{"or":["systems.electrical.sources.bat_1.bcl_logic.charge_end_air_output eq 1",{"and":["systems.electrical.sources.bat_1.bcl_logic.charge_end_output eq 1","velocities.airspeed_kt lt 100"]}]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_1 eq 1","systems.electrical.sources.bat_1.bcl_supply eq 0","systems.electrical.sources.bat_1.volt lt 26.5","systems.electrical.bus.dc_bat gt 27.0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-1/direction",
+          "out": ["systems.electrical.sources.bat_1.direction"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.electrical.sources.bat_1.bcl_supply eq 0","systems.electrical.sources.si_1.inverter_control.relay_2xb eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.sources.si_1.inverter_control.relay_2xb eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.bat_1.bcl_supply eq 1",{"or":["systems.apu.dc_bat_three_minutes eq 1",{"and":["systems.electrical.bus.dc_bat_src ne 1","systems.electrical.bus.dc_bat_src ne 2"]}]}]}
+            },
+            {
+              "value": -1,
+              "condition": {"and":["systems.electrical.sources.bat_1.bcl_supply eq 1","systems.electrical.bus.dc_bat_src ne 3"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/bat-1/percent-calc",
+          "out": ["systems.electrical.sources.bat_1.percent","systems.electrical.sources.bat_1.percent_calc"],
+          "function": ["ifthen",["eq","systems.electrical.sources.bat_1.direction",0],"systems.electrical.sources.bat_1.percent_calc",["sum","systems.electrical.sources.bat_1.percent",["product",["product",["quotient","systems.electrical.sources.bat_1.amps",25],0.00027777777],"-systems.electrical.sources.bat_1.direction","systems.electrical.sources.bat_1.percent","fdm.simulation.channel_dt"]]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-1/load-kw",
+          "out": ["systems.electrical.sources.bat_1.load_kw"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.864,
+              "condition": {"and":["systems.apu.start eq 1","systems.electrical.sources.bat_1.bcl_supply eq 1"]}
+            },
+            {
+              "value": 1.15,
+              "condition": {"and":["systems.electrical.bus.dc_bat_src ne 1","systems.electrical.bus.dc_bat_src ne 2","systems.electrical.sources.bat_1.bcl_supply eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/bat-1/amps",
+          "out": ["systems.electrical.sources.bat_1.amps"],
+          "function": ["product","systems.electrical.sources.bat_1.bcl_supply",43202951.13,["pow","systems.electrical.sources.bat_1.volt",-4.75]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/bat-2/volt",
+          "out": ["systems.electrical.sources.bat_2.volt"],
+          "function": ["sum",["difference",1,["product","systems.electrical.sources.bat_2.amps",0.011]],{"table":{"axes":["systems.electrical.sources.bat_2.percent"],"rows":[0,10,50,85,100],"values":[0,24,25.5,26.5,31]}}]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-2/bcl-supply",
+          "out": ["systems.electrical.sources.bat_2.bcl_supply"],
+          "default": "systems.electrical.sources.bat_2.bcl_supply",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["controls.electrical.switches.bat_2 eq 0","systems.electrical.sources.bat_2.bcl_logic.discharge_protection_output eq 1","systems.electrical.sources.bat_2.bcl_logic.charge_protection_output eq 1",{"and":["systems.electrical.sources.bat_2.amps ge 100","systems.electrical.sources.bat_2.direction eq 1"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_2 eq 1","systems.apu.dc_bat_three_minutes eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_2 eq 1","systems.electrical.bus.ac_1 lt 110","systems.electrical.bus.ac_2 lt 110","gear.gear.2.wow eq 1","velocities.airspeed_kt lt 100"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.electrical.some_electric_thingie.emer_elec_config eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.sources.bat_2.charge eq 1"
+            },
+            {
+              "value": 0,
+              "condition": "systems.electrical.sources.bat_2.charge eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-2/bcl-logic/discharge-protection",
+          "out": ["systems.electrical.sources.bat_2.bcl_logic.discharge_protection"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.bat_2.volt lt 23"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-2/bcl-logic/discharge-protection-output",
+          "out": ["systems.electrical.sources.bat_2.bcl_logic.discharge_protection_output"],
+          "in": ["systems.electrical.sources.bat_2.bcl_logic.discharge_protection"],
+          "rateUp": 0.06666666666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-2/bcl-logic/charge-protection",
+          "out": ["systems.electrical.sources.bat_2.bcl_logic.charge_protection"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.bat_2.amps ge 150","systems.electrical.sources.bat_2.direction eq -1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-2/bcl-logic/charge-protection-output",
+          "out": ["systems.electrical.sources.bat_2.bcl_logic.charge_protection_output"],
+          "in": ["systems.electrical.sources.bat_2.bcl_logic.charge_protection"],
+          "rateUp": 0.01111111111,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-2/bcl-logic/charge-end",
+          "out": ["systems.electrical.sources.bat_2.bcl_logic.charge_end"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_2 ne 0","systems.electrical.sources.bat_2.amps lt 4","systems.electrical.sources.bat_2.direction eq -1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-2/bcl-logic/charge-end-output",
+          "out": ["systems.electrical.sources.bat_2.bcl_logic.charge_end_output"],
+          "in": ["systems.electrical.sources.bat_2.bcl_logic.charge_end"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/bat-2/bcl-logic/charge-end-air-output",
+          "out": ["systems.electrical.sources.bat_2.bcl_logic.charge_end_air_output"],
+          "in": ["systems.electrical.sources.bat_2.bcl_logic.charge_end"],
+          "rateUp": 0.00055555555,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/controls/electrical/switches/bat-2-latch",
+          "out": ["controls.electrical.switches.bat_2_latch"],
+          "default": "controls.electrical.switches.bat_2_latch",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.electrical.switches.bat_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-2/charge",
+          "out": ["systems.electrical.sources.bat_2.charge"],
+          "default": "systems.electrical.sources.bat_2.charge",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.electrical.sources.bat_2.charge eq 1",{"or":["systems.electrical.sources.bat_2.bcl_logic.charge_end_air_output eq 1",{"and":["systems.electrical.sources.bat_2.bcl_logic.charge_end_output eq 1","velocities.airspeed_kt lt 100"]}]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.bat_2 eq 1","systems.electrical.sources.bat_2.bcl_supply eq 0","systems.electrical.sources.bat_2.volt lt 26.5","systems.electrical.bus.dc_bat gt 27.0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-2/direction",
+          "out": ["systems.electrical.sources.bat_2.direction"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.electrical.sources.bat_2.bcl_supply eq 0","systems.electrical.sources.si_1.inverter_control.relay_2xb eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.sources.si_1.inverter_control.relay_2xb eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.bat_2.bcl_supply eq 1",{"or":["systems.apu.dc_bat_three_minutes eq 1",{"and":["systems.electrical.bus.dc_bat_src ne 1","systems.electrical.bus.dc_bat_src ne 2"]}]}]}
+            },
+            {
+              "value": -1,
+              "condition": {"and":["systems.electrical.sources.bat_2.bcl_supply eq 1","systems.electrical.bus.dc_bat_src ne 3"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/bat-2/percent-calc",
+          "out": ["systems.electrical.sources.bat_2.percent","systems.electrical.sources.bat_2.percent_calc"],
+          "function": ["ifthen",["eq","systems.electrical.sources.bat_2.direction",0],"systems.electrical.sources.bat_2.percent_calc",["sum","systems.electrical.sources.bat_2.percent",["product",["product",["quotient","systems.electrical.sources.bat_2.amps",25],0.00027777777],"-systems.electrical.sources.bat_2.direction","systems.electrical.sources.bat_2.percent","fdm.simulation.channel_dt"]]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/bat-2/load-kw",
+          "out": ["systems.electrical.sources.bat_2.load_kw"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.864,
+              "condition": {"and":["systems.apu.start eq 1","systems.electrical.sources.bat_2.bcl_supply eq 1"]}
+            },
+            {
+              "value": 1.15,
+              "condition": {"and":["systems.electrical.bus.dc_bat_src ne 1","systems.electrical.bus.dc_bat_src ne 2","systems.electrical.sources.bat_2.bcl_supply eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/bat-2/amps",
+          "out": ["systems.electrical.sources.bat_2.amps"],
+          "function": ["product","systems.electrical.sources.bat_2.bcl_supply",43202951.13,["pow","systems.electrical.sources.bat_2.volt",-4.75]]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-1/drive-rpm-input",
+          "out": ["systems.electrical.sources.idg_1.drive_rpm_input"],
+          "in": ["engines.1.n2_actual"],
+          "gain": "systems.electrical.sources.idg_ratio"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-1/working",
+          "out": ["systems.electrical.sources.idg_1.working"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.failures.electrical.idg_1 eq 1","controls.electrical.switches.idg_1_disc eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-1/drive-rpm",
+          "out": ["systems.electrical.sources.idg_1.drive_rpm"],
+          "in": ["systems.electrical.sources.idg_1.drive_rpm_input"],
+          "gain": "systems.electrical.sources.idg_1.working"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/idg-1/csd-gearbox-ratio-cmd",
+          "out": ["systems.electrical.sources.idg_1.csd_gearbox_ratio_cmd"],
+          "function": ["quotient",12000,"systems.electrical.sources.idg_1.drive_rpm"],
+          "clip": {
+            "min": 1.261,
+            "max": 2.667
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/electrical/sources/idg-1/csd-gearbox-ratio",
+          "out": ["systems.electrical.sources.idg_1.csd_gearbox_ratio"],
+          "in": ["systems.electrical.sources.idg_1.csd_gearbox_ratio_cmd"],
+          "c1": 40
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-1/csd-rpm",
+          "out": ["systems.electrical.sources.idg_1.csd_rpm"],
+          "in": ["systems.electrical.sources.idg_1.drive_rpm"],
+          "gain": "systems.electrical.sources.idg_1.csd_gearbox_ratio"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/idg-1/pmg-volt",
+          "out": ["systems.electrical.sources.idg_1.pmg_volt"],
+          "function": ["product","systems.electrical.sources.idg_1.csd_rpm",["quotient",115,12000]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/idg-1/pmg-hertz",
+          "out": ["systems.electrical.sources.idg_1.pmg_hertz"],
+          "function": ["quotient",["product","systems.electrical.sources.idg_1.csd_rpm",4],120]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-1/gcr-relay",
+          "out": ["systems.electrical.sources.idg_1.gcr_relay"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.electrical.gen_1 ne 1","controls.engines.1.fire_btn eq 0","systems.electrical.sources.idg_1.drive_rpm ge 4730"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-1/output-volt",
+          "out": ["systems.electrical.sources.idg_1.output_volt"],
+          "in": ["systems.electrical.sources.idg_1.pmg_volt"],
+          "gain": "systems.electrical.sources.idg_1.gcr_relay"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-1/output-hertz",
+          "out": ["systems.electrical.sources.idg_1.output_hertz"],
+          "in": ["systems.electrical.sources.idg_1.pmg_hertz"],
+          "gain": "systems.electrical.sources.idg_1.gcr_relay"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-2/drive-rpm-input",
+          "out": ["systems.electrical.sources.idg_2.drive_rpm_input"],
+          "in": ["engines.2.n2_actual"],
+          "gain": "systems.electrical.sources.idg_ratio"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-2/working",
+          "out": ["systems.electrical.sources.idg_2.working"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.failures.electrical.idg_2 eq 1","controls.electrical.switches.idg_2_disc eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-2/drive-rpm",
+          "out": ["systems.electrical.sources.idg_2.drive_rpm"],
+          "in": ["systems.electrical.sources.idg_2.drive_rpm_input"],
+          "gain": "systems.electrical.sources.idg_2.working"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/idg-2/csd-gearbox-ratio-cmd",
+          "out": ["systems.electrical.sources.idg_2.csd_gearbox_ratio_cmd"],
+          "function": ["quotient",12000,"systems.electrical.sources.idg_2.drive_rpm"],
+          "clip": {
+            "min": 1.261,
+            "max": 2.667
+          }
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/electrical/sources/idg-2/csd-gearbox-ratio",
+          "out": ["systems.electrical.sources.idg_2.csd_gearbox_ratio"],
+          "in": ["systems.electrical.sources.idg_2.csd_gearbox_ratio_cmd"],
+          "c1": 40
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-2/csd-rpm",
+          "out": ["systems.electrical.sources.idg_2.csd_rpm"],
+          "in": ["systems.electrical.sources.idg_2.drive_rpm"],
+          "gain": "systems.electrical.sources.idg_2.csd_gearbox_ratio"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/idg-2/pmg-volt",
+          "out": ["systems.electrical.sources.idg_2.pmg_volt"],
+          "function": ["product","systems.electrical.sources.idg_2.csd_rpm",["quotient",115,12000]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/idg-2/pmg-hertz",
+          "out": ["systems.electrical.sources.idg_2.pmg_hertz"],
+          "function": ["quotient",["product","systems.electrical.sources.idg_2.csd_rpm",4],120]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-2/gcr-relay",
+          "out": ["systems.electrical.sources.idg_2.gcr_relay"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.electrical.gen_2 ne 1","controls.engines.2.fire_btn eq 0","systems.electrical.sources.idg_2.drive_rpm ge 4730"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-2/output-volt",
+          "out": ["systems.electrical.sources.idg_2.output_volt"],
+          "in": ["systems.electrical.sources.idg_2.pmg_volt"],
+          "gain": "systems.electrical.sources.idg_2.gcr_relay"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/idg-2/output-hertz",
+          "out": ["systems.electrical.sources.idg_2.output_hertz"],
+          "in": ["systems.electrical.sources.idg_2.pmg_hertz"],
+          "gain": "systems.electrical.sources.idg_2.gcr_relay"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/apu/drive-rpm",
+          "out": ["systems.electrical.sources.apu.drive_rpm"],
+          "in": ["engines.3.n1"],
+          "gain": 240.34
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/apu/pmg-volt",
+          "out": ["systems.electrical.sources.apu.pmg_volt"],
+          "function": ["product","systems.electrical.sources.apu.drive_rpm",["quotient",115,24000]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/apu/pmg-hertz",
+          "out": ["systems.electrical.sources.apu.pmg_hertz"],
+          "function": ["quotient",["product","systems.electrical.sources.apu.drive_rpm",2],120]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/apu/gcr-relay",
+          "out": ["systems.electrical.sources.apu.gcr_relay"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.apu.fire_btn ne 1","controls.electrical.switches.apu eq 1","systems.failures.electrical.apu ne 1","systems.electrical.sources.apu.drive_rpm ge 22800"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/apu/output-volt",
+          "out": ["systems.electrical.sources.apu.output_volt"],
+          "in": ["systems.electrical.sources.apu.pmg_volt"],
+          "gain": "systems.electrical.sources.apu.gcr_relay"
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/apu/output-hertz",
+          "out": ["systems.electrical.sources.apu.output_hertz"],
+          "in": ["systems.electrical.sources.apu.pmg_hertz"],
+          "gain": "systems.electrical.sources.apu.gcr_relay"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/ext/output-volt",
+          "out": ["systems.electrical.sources.ext.output_volt"],
+          "function": ["ifthen",["eq","controls.electrical.switches.ground_cart",1],115,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/ext/output-hertz",
+          "out": ["systems.electrical.sources.ext.output_hertz"],
+          "function": ["ifthen",["ge","systems.electrical.sources.ext.output_volt",110],400,0]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/si-1/inverter-control/relay-7xb",
+          "out": ["systems.electrical.sources.si_1.inverter_control.relay_7xb"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.navigation.adr.output.cas_1 gt 50","controls.electrical.switches.emer_gen_test eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/si-1/inverter-control/contactor-power-flow-through-7XB",
+          "out": ["systems.electrical.sources.si_1.inverter_control.contactor_power_flow_through_7xb"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.si_1.inverter_control.relay_7xb eq 0","systems.electrical.sources.bat_1.bcl_supply eq 1","systems.electrical.sources.bat_2.bcl_supply eq 1","systems.electrical.bus.dc_hot_2 ge 23"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.si_1.inverter_control.relay_7xb eq 1","systems.electrical.bus.dc_hot_2 ge 23"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/si-1/inverter-control/contactor-power-flow-to-timer",
+          "out": ["systems.electrical.sources.si_1.inverter_control.contactor_power_flow_to_timer"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.si_1.inverter_control.contactor_power_flow_through_7xb eq 1","systems.electrical.bus.ac_1 lt 110","systems.electrical.bus.ac_2 lt 110","systems.electrical.relay.emer_glc.output lt 110"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/sources/si-1/inverter-control/timer",
+          "out": ["systems.electrical.sources.si_1.inverter_control.timer"],
+          "in": ["systems.electrical.sources.si_1.inverter_control.contactor_power_flow_to_timer"],
+          "rateUp": 12.5,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/si-1/inverter-control/relay-2xb",
+          "out": ["systems.electrical.sources.si_1.inverter_control.relay_2xb"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.si_1.inverter_control.timer eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/si-1/inverter-gain",
+          "out": ["systems.electrical.sources.si_1.inverter_gain"],
+          "function": ["product",["ifthen",["eq","systems.failures.electrical.stat_inv",1],0,["quotient",115,"systems.electrical.sources.bat_1.volt"]],"systems.electrical.sources.si_1.inverter_control.relay_2xb"]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/si-1/output-volt",
+          "out": ["systems.electrical.sources.si_1.output_volt"],
+          "in": ["systems.electrical.sources.bat_1.volt"],
+          "gain": "systems.electrical.sources.si_1.inverter_gain"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/si-1/fault",
+          "out": ["systems.electrical.sources.si_1.fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.bat_1.volt lt 23.5","systems.electrical.sources.si_1.output_volt lt 110","systems.electrical.sources.si_1.output_volt ge 120"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/si-1/output-hertz",
+          "out": ["systems.electrical.sources.si_1.output_hertz"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 400,
+              "condition": "systems.electrical.sources.si_1.output_volt ge 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/speed-abv-100",
+          "out": ["systems.electrical.some_electric_thingie.speed_abv_100"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.navigation.adr.output.cas_1 gt 100","systems.navigation.adr.operating_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/some-electric-thingie/speed-abv-100-output",
+          "out": ["systems.electrical.some_electric_thingie.speed_abv_100_output"],
+          "in": ["systems.electrical.some_electric_thingie.speed_abv_100"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/rat-deploy",
+          "out": ["systems.electrical.some_electric_thingie.rat_deploy"],
+          "default": "systems.electrical.some_electric_thingie.rat_deploy",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_hot_1 ge 25","systems.electrical.some_electric_thingie.speed_abv_100_output eq 1","controls.electrical.switches.emer_gen_test eq 0","sim.time.elapsed_sec gt 30","systems.electrical.bus.ac_1 lt 1","systems.electrical.bus.ac_2 lt 1","controls.electrical.switches.emer_elec_man_on eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["controls.hydraulic.switches.rat_man eq 1","controls.electrical.switches.emer_elec_man_on eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-gen-operate",
+          "out": ["systems.electrical.some_electric_thingie.emer_gen_operate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.emer_gen_test eq 1","systems.electrical.bus.ac_1 ne 0","systems.electrical.bus.ac_2 ne 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["instrumentation.airspeed_indicator.1.indicated_speed_kt ge 100","systems.electrical.bus.ac_1 eq 0","systems.electrical.bus.ac_2 eq 0","fdm.gear.unit.1.wow eq 0","controls.electrical.switches.emer_elec_man_on eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["fdm.gear.unit.1.wow eq 0","controls.electrical.switches.emer_elec_man_on eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-gen-operating-on-rat",
+          "out": ["systems.electrical.some_electric_thingie.emer_gen_operating_on_rat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_gen_operate eq 1","systems.hydraulic.sources.rat.position eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.emer_gen_test eq 1","systems.electrical.bus.ac_1 ne 0","systems.electrical.bus.ac_2 ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "kinematic",
+          "name": "/systems/electrical/sources/emer-gen/coupled-kin",
+          "out": ["systems.electrical.sources.emer_gen.coupled_kin"],
+          "in": ["systems.electrical.some_electric_thingie.emer_gen_operating_on_rat"],
+          "detents": [0,1],
+          "times": [0,5.5]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/emer-gen/coupled",
+          "out": ["systems.electrical.sources.emer_gen.coupled"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.emer_gen.coupled_kin eq 1","systems.failures.electrical.emer_gen ne 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.emer_gen_test eq 1","systems.failures.electrical.emer_gen ne 1","systems.electrical.bus.ac_1 ne 0","systems.electrical.bus.ac_2 ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/emer-gen/output-volt",
+          "out": ["systems.electrical.sources.emer_gen.output_volt"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 115,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_gen_operate eq 1","systems.electrical.sources.emer_gen.coupled eq 1","systems.hydraulic.blue_psi ge 2500","systems.failures.electrical.emer_gen eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/emer-gen/output-hertz",
+          "out": ["systems.electrical.sources.emer_gen.output_hertz"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 400,
+              "condition": "systems.electrical.sources.emer_gen.output_volt ge 110"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AC Source Relays",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-1/gcu-1-powered",
+          "out": ["systems.electrical.sources.idg_1.gcu_1_powered"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_bat ge 25","systems.electrical.sources.idg_1.pmg_volt ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-1/gcu-1-voltage-trip",
+          "out": ["systems.electrical.sources.idg_1.gcu_1_voltage_trip"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.acconfig.autoconfig_running ne 1","systems.electrical.sources.idg_1.gcu_1_voltage_trip eq 1","controls.electrical.switches.gen_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_1_glc.contact_pos eq 1",{"or":["systems.electrical.sources.idg_1.output_volt lt 110","systems.electrical.sources.idg_1.output_volt gt 130"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-1/gcu-1-frequency-trip",
+          "out": ["systems.electrical.sources.idg_1.gcu_1_frequency_trip"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.acconfig.autoconfig_running ne 1","systems.electrical.sources.idg_1.gcu_1_frequency_trip eq 1","controls.electrical.switches.gen_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_1_glc.contact_pos eq 1",{"or":["systems.electrical.sources.idg_1.output_hertz lt 363","systems.electrical.sources.idg_1.output_hertz gt 433"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-1/gcu-1-fault",
+          "out": ["systems.electrical.sources.idg_1.gcu_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.acconfig.autoconfig_running eq 1","sim.time.elapsed_sec lt 10"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.idg_1.gcu_1_voltage_trip eq 1","systems.electrical.sources.idg_1.gcu_1_frequency_trip eq 1","systems.electrical.sources.idg_1.drive_rpm lt 4730"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/gen-1-glc/contact-pos",
+          "out": ["systems.electrical.relay.gen_1_glc.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["sim.time.elapsed_sec lt 10"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.gen_1 eq 1","systems.electrical.sources.idg_1.output_hertz ge 363","systems.electrical.sources.idg_1.output_hertz le 433","systems.electrical.sources.idg_1.output_volt ge 110","systems.electrical.sources.idg_1.output_volt le 130","systems.electrical.sources.idg_1.gcu_1_fault ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/gen-1-glc/output",
+          "out": ["systems.electrical.relay.gen_1_glc.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.idg_1.output_volt",
+              "condition": "systems.electrical.relay.gen_1_glc.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-2/gcu-2-powered",
+          "out": ["systems.electrical.sources.idg_2.gcu_2_powered"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_bat ge 25","systems.electrical.sources.idg_2.pmg_volt ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-2/gcu-2-voltage-trip",
+          "out": ["systems.electrical.sources.idg_2.gcu_2_voltage_trip"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.acconfig.autoconfig_running ne 1","systems.electrical.sources.idg_2.gcu_2_voltage_trip eq 1","controls.electrical.switches.gen_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_2_glc.contact_pos eq 1",{"or":["systems.electrical.sources.idg_2.output_volt lt 110","systems.electrical.sources.idg_2.output_volt gt 130"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-2/gcu-2-frequency-trip",
+          "out": ["systems.electrical.sources.idg_2.gcu_2_frequency_trip"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.acconfig.autoconfig_running ne 1","systems.electrical.sources.idg_2.gcu_2_frequency_trip eq 1","controls.electrical.switches.gen_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_2_glc.contact_pos eq 1",{"or":["systems.electrical.sources.idg_2.output_hertz lt 363","systems.electrical.sources.idg_2.output_hertz gt 433"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/idg-2/gcu-2-fault",
+          "out": ["systems.electrical.sources.idg_2.gcu_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.acconfig.autoconfig_running eq 1","sim.time.elapsed_sec lt 10"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.idg_2.gcu_2_voltage_trip eq 1","systems.electrical.sources.idg_2.gcu_2_frequency_trip eq 1","systems.electrical.sources.idg_2.drive_rpm lt 4730"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/gen-2-glc/contact-pos",
+          "out": ["systems.electrical.relay.gen_2_glc.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["sim.time.elapsed_sec lt 10"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.gen_2 eq 1","systems.electrical.sources.idg_2.output_hertz ge 363","systems.electrical.sources.idg_2.output_hertz le 433","systems.electrical.sources.idg_2.output_volt ge 110","systems.electrical.sources.idg_2.output_volt le 130","systems.electrical.sources.idg_2.gcu_2_fault ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/gen-2-glc/output",
+          "out": ["systems.electrical.relay.gen_2_glc.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.idg_2.output_volt",
+              "condition": "systems.electrical.relay.gen_2_glc.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/apu/gcu-powered",
+          "out": ["systems.electrical.sources.apu.gcu_powered"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_bat ge 25","systems.electrical.sources.apu.pmg_volt ge 101.5"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/apu/gcu-voltage-trip",
+          "out": ["systems.electrical.sources.apu.gcu_voltage_trip"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.acconfig.autoconfig_running ne 1","systems.electrical.sources.apu.gcu_voltage_trip eq 1","controls.electrical.switches.apu eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.apu_glc.contact_pos eq 1",{"or":["systems.electrical.sources.apu.output_volt lt 101.5","systems.electrical.sources.apu.output_volt gt 130"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/apu/gcu-frequency-trip",
+          "out": ["systems.electrical.sources.apu.gcu_frequency_trip"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.acconfig.autoconfig_running ne 1","systems.electrical.sources.apu.gcu_frequency_trip eq 1","controls.electrical.switches.apu eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.apu_glc.contact_pos eq 1",{"or":["systems.electrical.sources.apu.output_hertz lt 361","systems.electrical.sources.apu.output_hertz gt 435"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/apu/gcu-fault",
+          "out": ["systems.electrical.sources.apu.gcu_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.acconfig.autoconfig_running eq 1","sim.time.elapsed_sec lt 10"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.apu.gcu_voltage_trip eq 1","systems.electrical.sources.apu.gcu_frequency_trip eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/apu-glc/contact-pos",
+          "out": ["systems.electrical.relay.apu_glc.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["sim.time.elapsed_sec lt 10"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.apu.master eq 1","controls.electrical.switches.apu eq 1","systems.electrical.sources.apu.output_volt ge 101.5","systems.electrical.sources.apu.output_volt le 130","systems.electrical.sources.apu.output_hertz ge 361","systems.electrical.sources.apu.output_hertz le 435","systems.electrical.relay.ext_epc.contact_pos eq 0","systems.electrical.sources.apu.gcu_fault ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/apu-glc/output",
+          "out": ["systems.electrical.relay.apu_glc.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.apu.output_volt",
+              "condition": "systems.electrical.relay.apu_glc.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ext-epc/contact-pos",
+          "out": ["systems.electrical.relay.ext_epc.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.ext.output_volt ge 110","controls.electrical.switches.ext_pwr eq 1","controls.electrical.switches.ground_cart eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ext-epc/output",
+          "out": ["systems.electrical.relay.ext_epc.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.ext.output_volt",
+              "condition": "systems.electrical.relay.ext_epc.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/emer-glc/contact-pos",
+          "out": ["systems.electrical.relay.emer_glc.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.emer_gen.output_volt ge 110","systems.failures.electrical.emer_gen ne 1","systems.electrical.relay.ac_ess_feed_1.output lt 110","systems.electrical.relay.ac_ess_feed_2.output lt 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/emer-glc/output",
+          "out": ["systems.electrical.relay.emer_glc.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.emer_gen.output_volt",
+              "condition": "systems.electrical.relay.emer_glc.contact_pos eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AC Distribution Relays",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/some-electric-thingie/galley-shed-sum",
+          "out": ["systems.electrical.some_electric_thingie.galley_shed_sum"],
+          "function": ["sum","systems.electrical.relay.apu_glc.contact_pos","systems.electrical.relay.ext_epc.contact_pos","systems.electrical.relay.gen_1_glc.contact_pos","systems.electrical.relay.gen_2_glc.contact_pos"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/galley-bus-1-shed-switch/contact-pos",
+          "out": ["systems.electrical.relay.galley_bus_1_shed_switch.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.galley eq 1",{"or":[{"and":["gear.gear.2.wow eq 0","systems.electrical.some_electric_thingie.galley_shed_sum gt 1"]},{"and":["gear.gear.2.wow eq 1",{"or":["systems.electrical.relay.apu_glc.output ge 110","systems.electrical.relay.ext_epc.output ge 110",{"and":["systems.electrical.relay.gen_1_glc.output ge 110","systems.electrical.relay.gen_2_glc.output ge 110"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/galley-bus-1-shed-switch/output",
+          "out": ["systems.electrical.relay.galley_bus_1_shed_switch.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_1",
+              "condition": "systems.electrical.relay.galley_bus_1_shed_switch.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/galley-bus-2-shed-switch/contact-pos",
+          "out": ["systems.electrical.relay.galley_bus_2_shed_switch.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.galley eq 1",{"or":[{"and":["gear.gear.2.wow eq 0","systems.electrical.some_electric_thingie.galley_shed_sum gt 1"]},{"and":["gear.gear.2.wow eq 1",{"or":["systems.electrical.relay.apu_glc.output ge 110","systems.electrical.relay.ext_epc.output ge 110",{"and":["systems.electrical.relay.gen_1_glc.output ge 110","systems.electrical.relay.gen_2_glc.output ge 110"]}]}]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/galley-bus-2-shed-switch/output",
+          "out": ["systems.electrical.relay.galley_bus_2_shed_switch.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_2",
+              "condition": "systems.electrical.relay.galley_bus_2_shed_switch.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/galley-shed",
+          "out": ["systems.electrical.some_electric_thingie.galley_shed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.relay.galley_bus_1_shed_switch.contact_pos eq 0","systems.electrical.relay.galley_bus_2_shed_switch.contact_pos eq 0"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AC Tie Relays",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-bus-ac-bus-tie-1/contact-pos",
+          "out": ["systems.electrical.relay.ac_bus_ac_bus_tie_1.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.electrical.switches.bus_tie eq 0"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_1_glc.contact_pos eq 1","systems.electrical.relay.gen_2_glc.contact_pos eq 0","systems.electrical.relay.apu_glc.contact_pos eq 0","systems.electrical.relay.ext_epc.contact_pos eq 0","controls.electrical.switches.bus_tie eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_1_glc.contact_pos eq 0","controls.electrical.switches.bus_tie eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-bus-ac-bus-tie-1/output",
+          "out": ["systems.electrical.relay.ac_bus_ac_bus_tie_1.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_bus_tie",
+              "condition": "systems.electrical.relay.ac_bus_ac_bus_tie_1.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-bus-ac-bus-tie-2/contact-pos",
+          "out": ["systems.electrical.relay.ac_bus_ac_bus_tie_2.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.electrical.switches.bus_tie eq 0"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_2_glc.contact_pos eq 1","systems.electrical.relay.gen_1_glc.contact_pos eq 0","systems.electrical.relay.apu_glc.contact_pos eq 0","systems.electrical.relay.ext_epc.contact_pos eq 0","controls.electrical.switches.bus_tie eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.gen_2_glc.contact_pos eq 0","controls.electrical.switches.bus_tie eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-bus-ac-bus-tie-2/output",
+          "out": ["systems.electrical.relay.ac_bus_ac_bus_tie_2.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_bus_tie",
+              "condition": "systems.electrical.relay.ac_bus_ac_bus_tie_2.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-bus-ac-bus-tie-1/output-tie",
+          "out": ["systems.electrical.relay.ac_bus_ac_bus_tie_1.output_tie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_1",
+              "condition": "systems.electrical.relay.ac_bus_ac_bus_tie_1.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-bus-ac-bus-tie-2/output-tie",
+          "out": ["systems.electrical.relay.ac_bus_ac_bus_tie_2.output_tie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_2",
+              "condition": "systems.electrical.relay.ac_bus_ac_bus_tie_2.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-feed-1/auto-switch",
+          "out": ["systems.electrical.relay.ac_ess_feed_1.auto_switch"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.ac_1 lt 110"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/relay/ac-ess-feed-1/auto-switch-timer",
+          "out": ["systems.electrical.relay.ac_ess_feed_1.auto_switch_timer"],
+          "in": ["systems.electrical.relay.ac_ess_feed_1.auto_switch"],
+          "rateUp": 0.33333333333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-feed-1/contact-pos",
+          "out": ["systems.electrical.relay.ac_ess_feed_1.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.ac_ess_feed eq 0","systems.electrical.relay.ac_ess_feed_1.auto_switch_timer lt 1","systems.electrical.relay.emer_glc.output lt 110","controls.electrical.switches.emer_gen_test eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-feed-1/output",
+          "out": ["systems.electrical.relay.ac_ess_feed_1.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_1",
+              "condition": "systems.electrical.relay.ac_ess_feed_1.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-feed-2/contact-pos",
+          "out": ["systems.electrical.relay.ac_ess_feed_2.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.emer_glc.output lt 110","controls.electrical.switches.emer_gen_test eq 0",{"or":["controls.electrical.switches.ac_ess_feed eq 1","systems.electrical.relay.ac_ess_feed_1.auto_switch_timer eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-feed-2/output",
+          "out": ["systems.electrical.relay.ac_ess_feed_2.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_2",
+              "condition": "systems.electrical.relay.ac_ess_feed_2.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/relay-15XE1/contact-pos-demand",
+          "out": ["systems.electrical.relay.relay_15xe1.contact_pos_demand"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.relay.emer_glc.output ge 110"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_ess ge 110",{"or":["systems.electrical.relay.tr_contactor_1.output lt 25","systems.electrical.relay.tr_contactor_2.output lt 25"]},{"or":["systems.electrical.relay.ac_ess_feed_1.output ge 110","systems.electrical.relay.ac_ess_feed_2.output ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/relay/relay-15XE1/contact-pos",
+          "out": ["systems.electrical.relay.relay_15xe1.contact_pos"],
+          "in": ["systems.electrical.relay.relay_15xe1.contact_pos_demand"],
+          "rateUp": 10,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/relay-15XE1/output",
+          "out": ["systems.electrical.relay.relay_15xe1.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_ess",
+              "condition": {"or":["systems.electrical.relay.relay_15xe1.contact_pos eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/relay-15XE1/output-emer",
+          "out": ["systems.electrical.relay.relay_15xe1.output_emer"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.relay.emer_glc.output",
+              "condition": {"or":["systems.electrical.relay.relay_15xe1.contact_pos eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/relay-15XE2/contact-pos",
+          "out": ["systems.electrical.relay.relay_15xe2.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.relay_15xe1.output lt 110","systems.electrical.relay.relay_15xe1.output_emer lt 110","systems.electrical.sources.si_1.inverter_control.relay_7xb eq 1","systems.electrical.sources.si_1.output_volt ge 110","systems.electrical.relay.ac_ess_feed_1.output lt 110","systems.electrical.relay.ac_ess_feed_2.output lt 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/relay-15XE2/output",
+          "out": ["systems.electrical.relay.relay_15xe2.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.si_1.output_volt",
+              "condition": {"or":["systems.electrical.relay.relay_15xe2.contact_pos eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-feed-emer-gen/contact-pos",
+          "out": ["systems.electrical.relay.ac_ess_feed_emer_gen.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.emer_glc.output ge 110",{"or":["systems.electrical.relay.relay_15xe1.output ge 110","systems.electrical.relay.relay_15xe1.output_emer ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-feed-emer-gen/output",
+          "out": ["systems.electrical.relay.ac_ess_feed_emer_gen.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.relay.emer_glc.output",
+              "condition": "systems.electrical.relay.ac_ess_feed_emer_gen.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-shed-switch/contact-pos",
+          "out": ["systems.electrical.relay.ac_ess_shed_switch.contact_pos"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.electrical.sources.si_1.output_volt ge 110","controls.electrical.switches.emer_gen_test eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ac-ess-shed-switch/output",
+          "out": ["systems.electrical.relay.ac_ess_shed_switch.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_ess",
+              "condition": "systems.electrical.relay.ac_ess_shed_switch.contact_pos eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DC Distribution Relays",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-svc-bus-contactor-tr/contact-pos",
+          "out": ["systems.electrical.relay.dc_svc_bus_contactor_tr.contact_pos"],
+          "default": 0,
+          "tests": []
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-svc-bus-contactor-tr/output",
+          "out": ["systems.electrical.relay.dc_svc_bus_contactor_tr.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.relay.tr_contactor_2.output",
+              "condition": "systems.electrical.relay.dc_svc_bus_contactor_tr.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-svc-bus-contactor-bus-2/contact-pos",
+          "out": ["systems.electrical.relay.dc_svc_bus_contactor_bus_2.contact_pos"],
+          "default": 1,
+          "tests": []
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-svc-bus-contactor-bus-2/output",
+          "out": ["systems.electrical.relay.dc_svc_bus_contactor_bus_2.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_2",
+              "condition": "systems.electrical.relay.dc_svc_bus_contactor_bus_2.contact_pos eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DC Transformers",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/tr-1/working",
+          "out": ["systems.electrical.sources.tr_1.working"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.24347826086956523,
+              "condition": {"or":["systems.failures.electrical.tr_1 ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/tr-1/output-volt",
+          "out": ["systems.electrical.sources.tr_1.output_volt"],
+          "in": ["systems.electrical.bus.ac_1"],
+          "gain": "systems.electrical.sources.tr_1.working"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/tr-1/output-amp",
+          "out": ["systems.electrical.sources.tr_1.output_amp"],
+          "function": {"table":{"axes":["systems.electrical.sources.tr_1.output_volt"],"rows":[0,27.5],"values":[0,200]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/tr-2/working",
+          "out": ["systems.electrical.sources.tr_2.working"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.24347826086956523,
+              "condition": {"or":["systems.failures.electrical.tr_2 ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/tr-2/output-volt",
+          "out": ["systems.electrical.sources.tr_2.output_volt"],
+          "in": ["systems.electrical.bus.ac_2"],
+          "gain": "systems.electrical.sources.tr_2.working"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/tr-2/output-amp",
+          "out": ["systems.electrical.sources.tr_2.output_amp"],
+          "function": {"table":{"axes":["systems.electrical.sources.tr_2.output_volt"],"rows":[0,27.5],"values":[0,200]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/ess-tr/working",
+          "out": ["systems.electrical.sources.ess_tr.working"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.24347826086956523,
+              "condition": "systems.failures.electrical.ess_tr eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/sources/ess-tr/feed",
+          "out": ["systems.electrical.sources.ess_tr.feed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_ess",
+              "condition": {"and":[{"or":["systems.electrical.relay.relay_15xe1.output ge 110","systems.electrical.relay.relay_15xe1.output_emer ge 110"]}]}
+            },
+            {
+              "value": "systems.electrical.relay.emer_glc.output",
+              "condition": "systems.electrical.relay.emer_glc.output ge 110"
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/sources/ess-tr/output-volt",
+          "out": ["systems.electrical.sources.ess_tr.output_volt"],
+          "in": ["systems.electrical.sources.ess_tr.feed"],
+          "gain": "systems.electrical.sources.ess_tr.working"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/sources/ess-tr/output-amp",
+          "out": ["systems.electrical.sources.ess_tr.output_amp"],
+          "function": {"table":{"axes":["systems.electrical.sources.ess_tr.output_volt"],"rows":[0,27.5],"values":[0,200]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-1/fault",
+          "out": ["systems.electrical.relay.tr_contactor_1.fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.tr_1.output_volt lt 25","systems.electrical.sources.tr_1.output_amp eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-1/contact-pos",
+          "out": ["systems.electrical.relay.tr_contactor_1.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.sources.tr_1.output_volt ge 25","systems.electrical.relay.tr_contactor_1.fault eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-1/output",
+          "out": ["systems.electrical.relay.tr_contactor_1.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.tr_1.output_volt",
+              "condition": "systems.electrical.relay.tr_contactor_1.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-1/output-amp",
+          "out": ["systems.electrical.relay.tr_contactor_1.output_amp"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.tr_1.output_amp",
+              "condition": "systems.electrical.relay.tr_contactor_1.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-2/fault",
+          "out": ["systems.electrical.relay.tr_contactor_2.fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.tr_2.output_volt lt 25","systems.electrical.sources.tr_2.output_amp eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-2/contact-pos",
+          "out": ["systems.electrical.relay.tr_contactor_2.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.tr_contactor_2.fault eq 0","systems.electrical.sources.tr_2.output_volt ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-2/output",
+          "out": ["systems.electrical.relay.tr_contactor_2.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.tr_2.output_volt",
+              "condition": "systems.electrical.relay.tr_contactor_2.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/tr-contactor-2/output-amp",
+          "out": ["systems.electrical.relay.tr_contactor_2.output_amp"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.tr_2.output_amp",
+              "condition": "systems.electrical.relay.tr_contactor_2.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ess-tr-contactor/fault",
+          "out": ["systems.electrical.relay.ess_tr_contactor.fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.sources.ess_tr.output_volt lt 25","systems.electrical.sources.ess_tr.output_amp eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ess-tr-contactor/contact-pos",
+          "out": ["systems.electrical.relay.ess_tr_contactor.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.ess_tr_contactor.fault eq 0","systems.electrical.sources.ess_tr.output_volt ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ess-tr-contactor/output",
+          "out": ["systems.electrical.relay.ess_tr_contactor.output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.ess_tr.output_volt",
+              "condition": "systems.electrical.relay.ess_tr_contactor.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/ess-tr-contactor/output-amp",
+          "out": ["systems.electrical.relay.ess_tr_contactor.output_amp"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.sources.ess_tr.output_amp",
+              "condition": "systems.electrical.relay.ess_tr_contactor.contact_pos eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "DC Tie Relays",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-1/contact-pos",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_1.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.relay.tr_contactor_1.fault eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 0",{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]},{"or":[{"and":["systems.electrical.relay.tr_contactor_1.fault eq 1","systems.electrical.bus.dc_2 ge 25"]},{"and":["systems.electrical.relay.tr_contactor_2.fault eq 1","systems.electrical.bus.dc_1 ge 25"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-2/contact-pos",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_2.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 0","systems.electrical.relay.dc_bat_tie_dc_1.contact_pos eq 0","systems.electrical.bus.dc_2 ge 25","systems.electrical.relay.tr_contactor_2.fault eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 0",{"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]},{"or":[{"and":["systems.electrical.relay.tr_contactor_1.fault eq 1","systems.electrical.bus.dc_2 ge 25"]},{"and":["systems.electrical.relay.tr_contactor_2.fault eq 1","systems.electrical.bus.dc_1 ge 25"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-ess/contact-pos",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_1.contact_pos eq 1","systems.electrical.relay.dc_bat_tie_dc_2.contact_pos eq 0","systems.electrical.relay.tr_contactor_1.output ge 25","systems.electrical.relay.ess_tr_contactor.output lt 25","systems.electrical.bus.dc_1 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-1/output-bat",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_1.output_bat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_bat",
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_1.contact_pos eq 1","systems.electrical.bus.dc_1_src eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-2/output-bat",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_2.output_bat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_bat",
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_2.contact_pos eq 1","systems.electrical.bus.dc_2_src eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-ess/output-bat",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_ess.output_bat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_bat",
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 1","systems.electrical.bus.dc_ess_src eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-1/output-tie",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_1.output_tie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_1",
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_1.contact_pos eq 1","systems.electrical.bus.dc_1_src ne 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-2/output-tie",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_2.output_tie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_2",
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_2.contact_pos eq 1","systems.electrical.bus.dc_2_src ne 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-bat-tie-dc-ess/output-tie",
+          "out": ["systems.electrical.relay.dc_bat_tie_dc_ess.output_tie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_ess",
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 1","systems.electrical.bus.dc_ess_src ne 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/relay/dc-ess-shed-switch/contact-pos",
+          "out": ["systems.electrical.relay.dc_ess_shed_switch.contact_pos"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.electrical.sources.si_1.inverter_control.timer eq 1","controls.electrical.switches.emer_gen_test eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "AC Buses",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/ac-bus-tie",
+          "out": ["systems.electrical.bus.ac_bus_tie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.relay.ext_epc.output",
+              "condition": "systems.electrical.relay.ext_epc.contact_pos eq 1"
+            },
+            {
+              "value": "systems.electrical.relay.apu_glc.output",
+              "condition": "systems.electrical.relay.apu_glc.contact_pos eq 1"
+            },
+            {
+              "value": "systems.electrical.relay.ac_bus_ac_bus_tie_1.output_tie",
+              "condition": {"and":["systems.electrical.relay.ac_bus_ac_bus_tie_1.contact_pos eq 1","systems.electrical.bus.ac_1_src ne 2"]}
+            },
+            {
+              "value": "systems.electrical.relay.ac_bus_ac_bus_tie_2.output_tie",
+              "condition": {"and":["systems.electrical.relay.ac_bus_ac_bus_tie_2.contact_pos eq 1","systems.electrical.bus.ac_2_src ne 2"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/bus/ac-ess",
+          "out": ["systems.electrical.bus.ac_ess"],
+          "function": ["ifthen",["eq","systems.failures.electrical.ac_ess_bus",1],0,["max","systems.electrical.relay.ac_ess_feed_1.output","systems.electrical.relay.ac_ess_feed_2.output","systems.electrical.relay.ac_ess_feed_emer_gen.output","systems.electrical.relay.relay_15xe2.output"]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/ac-1-src",
+          "out": ["systems.electrical.bus.ac_1_src"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.relay.gen_1_glc.contact_pos eq 1"
+            },
+            {
+              "value": 2,
+              "condition": "systems.electrical.relay.ac_bus_ac_bus_tie_1.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/bus/ac-1",
+          "out": ["systems.electrical.bus.ac_1"],
+          "function": ["ifthen",["eq","systems.failures.electrical.ac_1_bus",1],0,["max","systems.electrical.relay.gen_1_glc.output","systems.electrical.relay.ac_bus_ac_bus_tie_1.output"]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/ac-2-src",
+          "out": ["systems.electrical.bus.ac_2_src"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.relay.gen_2_glc.contact_pos eq 1"
+            },
+            {
+              "value": 2,
+              "condition": "systems.electrical.relay.ac_bus_ac_bus_tie_2.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/bus/ac-2",
+          "out": ["systems.electrical.bus.ac_2"],
+          "function": ["ifthen",["eq","systems.failures.electrical.ac_2_bus",1],0,["max","systems.electrical.relay.gen_2_glc.output","systems.electrical.relay.ac_bus_ac_bus_tie_2.output"]]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/ac-1-26v",
+          "out": ["systems.electrical.bus.ac_1_26v"],
+          "in": ["systems.electrical.bus.ac_1"],
+          "gain": 0.2260869565
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/ac-2-26v",
+          "out": ["systems.electrical.bus.ac_2_26v"],
+          "in": ["systems.electrical.bus.ac_2"],
+          "gain": 0.2260869565
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/ac-ess-26v",
+          "out": ["systems.electrical.bus.ac_ess_26v"],
+          "in": ["systems.electrical.bus.ac_ess"],
+          "gain": 0.2260869565
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/ac-si-bus",
+          "out": ["systems.electrical.bus.ac_si_bus"],
+          "in": ["systems.electrical.sources.si_1.output_volt"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/ac-ess-shed",
+          "out": ["systems.electrical.bus.ac_ess_shed"],
+          "in": ["systems.electrical.relay.ac_ess_shed_switch.output"],
+          "gain": "systems.electrical.relay.ac_ess_shed_switch.contact_pos"
+        }
+      ]
+    },
+    {
+      "name": "DC Buses",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/dc-bat-src",
+          "out": ["systems.electrical.bus.dc_bat_src"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_1.contact_pos eq 1","systems.electrical.bus.dc_1_src ne 2"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_2.contact_pos eq 1","systems.electrical.bus.dc_2_src ne 2"]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 1","systems.electrical.bus.dc_ess_src ne 2"]}
+            },
+            {
+              "value": 4,
+              "condition": {"or":["systems.electrical.sources.bat_1.bcl_supply eq 1","systems.electrical.sources.bat_2.bcl_supply eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/dc-bat",
+          "out": ["systems.electrical.bus.dc_bat"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.electrical.dc_bat_bus eq 1"
+            },
+            {
+              "value": "systems.electrical.relay.dc_bat_tie_dc_1.output_tie",
+              "condition": "systems.electrical.bus.dc_bat_src eq 1"
+            },
+            {
+              "value": "systems.electrical.relay.dc_bat_tie_dc_2.output_tie",
+              "condition": "systems.electrical.bus.dc_bat_src eq 2"
+            },
+            {
+              "value": "systems.electrical.relay.dc_bat_tie_dc_ess.output_tie",
+              "condition": "systems.electrical.bus.dc_bat_src eq 3"
+            },
+            {
+              "value": "systems.electrical.sources.bat_1.volt",
+              "condition": {"or":["systems.electrical.sources.bat_1.bcl_supply eq 1","systems.electrical.bus.dc_bat_src eq 4"]}
+            },
+            {
+              "value": "systems.electrical.sources.bat_2.volt",
+              "condition": {"or":["systems.electrical.sources.bat_2.bcl_supply eq 1","systems.electrical.bus.dc_bat_src eq 4"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/dc-ess-src",
+          "out": ["systems.electrical.bus.dc_ess_src"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.relay.ess_tr_contactor.contact_pos eq 1"
+            },
+            {
+              "value": 2,
+              "condition": "systems.electrical.relay.dc_bat_tie_dc_ess.contact_pos eq 1"
+            },
+            {
+              "value": 3,
+              "condition": "systems.electrical.sources.si_1.inverter_control.relay_2xb eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/dc-ess",
+          "out": ["systems.electrical.bus.dc_ess"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.electrical.dc_ess_bus eq 1"
+            },
+            {
+              "value": "systems.electrical.relay.ess_tr_contactor.output",
+              "condition": "systems.electrical.bus.dc_ess_src eq 1"
+            },
+            {
+              "value": "systems.electrical.relay.dc_bat_tie_dc_ess.output_bat",
+              "condition": "systems.electrical.bus.dc_ess_src eq 2"
+            },
+            {
+              "value": "systems.electrical.sources.bat_2.volt",
+              "condition": "systems.electrical.bus.dc_ess_src eq 3"
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/dc-ess-shed",
+          "out": ["systems.electrical.bus.dc_ess_shed"],
+          "in": ["systems.electrical.bus.dc_ess"],
+          "gain": "systems.electrical.relay.dc_ess_shed_switch.contact_pos"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/dc-1-src",
+          "out": ["systems.electrical.bus.dc_1_src"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.relay.tr_contactor_1.output ge 25"
+            },
+            {
+              "value": 2,
+              "condition": "systems.electrical.relay.dc_bat_tie_dc_1.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/bus/dc-1",
+          "out": ["systems.electrical.bus.dc_1"],
+          "function": ["ifthen",["eq","systems.failures.electrical.dc_1_bus",1],0,["max","systems.electrical.relay.tr_contactor_1.output","systems.electrical.relay.dc_bat_tie_dc_1.output_bat"]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/bus/dc-2-src",
+          "out": ["systems.electrical.bus.dc_2_src"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.relay.tr_contactor_2.output ge 25"
+            },
+            {
+              "value": 2,
+              "condition": "systems.electrical.relay.dc_bat_tie_dc_2.contact_pos eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/bus/dc-2",
+          "out": ["systems.electrical.bus.dc_2"],
+          "function": ["ifthen",["eq","systems.failures.electrical.dc_2_bus",1],0,["max","systems.electrical.relay.tr_contactor_2.output","systems.electrical.relay.dc_bat_tie_dc_2.output_bat"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/electrical/bus/dc-service-bus",
+          "out": ["systems.electrical.bus.dc_service_bus"],
+          "function": ["max","systems.electrical.relay.dc_svc_bus_contactor_tr.output","systems.electrical.relay.dc_svc_bus_contactor_bus_2.output"]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/dc-hot-1",
+          "out": ["systems.electrical.bus.dc_hot_1"],
+          "in": ["systems.electrical.sources.bat_1.volt"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/dc-hot-2",
+          "out": ["systems.electrical.bus.dc_hot_2"],
+          "in": ["systems.electrical.sources.bat_2.volt"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/sub-bus/dc-hot-1-703",
+          "out": ["systems.electrical.bus.sub_bus.dc_hot_1_703"],
+          "in": ["systems.electrical.sources.bat_1.volt"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/sub-bus/dc-hot-2-704",
+          "out": ["systems.electrical.bus.sub_bus.dc_hot_2_704"],
+          "in": ["systems.electrical.sources.bat_2.volt"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/sub-bus/dc-2-202",
+          "out": ["systems.electrical.bus.sub_bus.dc_2_202"],
+          "in": ["systems.electrical.bus.dc_2"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/sub-bus/dc-2-204",
+          "out": ["systems.electrical.bus.sub_bus.dc_2_204"],
+          "in": ["systems.electrical.bus.dc_2"],
+          "gain": 1
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/electrical/bus/sub-bus/dc-2-206-208",
+          "out": ["systems.electrical.bus.sub_bus.dc_2_206_208"],
+          "in": ["systems.electrical.bus.dc_2"],
+          "gain": 1
+        }
+      ]
+    },
+    {
+      "name": "Emergency Electric Logic",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config-cmd",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 lt 110","systems.electrical.bus.ac_2 lt 110"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.relay.ext_epc.contact_pos eq 0",{"or":["controls.electrical.switches.gen_1 eq 0","ecam.warnings.logic.gen_1_inop eq 1"]},{"or":["controls.electrical.switches.gen_2 eq 0","ecam.warnings.logic.gen_2_inop eq 1"]},{"or":["controls.electrical.switches.apu eq 0","ecam.warnings.logic.apu_gen_fault eq 1","systems.apu.available eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config-timer",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config_timer"],
+          "in": ["systems.electrical.some_electric_thingie.emer_elec_config_cmd"],
+          "rateUp": 5,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.some_electric_thingie.emer_elec_config_timer eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config-generator-1-bustie",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config_generator_1_bustie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_elec_config eq 1","systems.electrical.some_electric_thingie.generator_1_pb eq 1","controls.electrical.switches.gen_1 eq 1","controls.electrical.switches.bus_tie eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config-generator-2-bustie",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config_generator_2_bustie"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_elec_config eq 1","systems.electrical.some_electric_thingie.generator_2_pb eq 1","controls.electrical.switches.gen_2 eq 1","controls.electrical.switches.bus_tie eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config-generator-1",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config_generator_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_elec_config eq 1","systems.electrical.some_electric_thingie.generator_1_pb eq 1","controls.electrical.switches.gen_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config-generator-2",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config_generator_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.some_electric_thingie.emer_elec_config eq 1","systems.electrical.some_electric_thingie.generator_2_pb eq 1","controls.electrical.switches.gen_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/some-electric-thingie/static-inverter-timer",
+          "out": ["systems.electrical.some_electric_thingie.static_inverter_timer"],
+          "in": ["systems.electrical.sources.si_1.inverter_control.relay_2xb"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/electrical/some-electric-thingie/emer-elec-config-45",
+          "out": ["systems.electrical.some_electric_thingie.emer_elec_config_45"],
+          "in": ["systems.electrical.some_electric_thingie.emer_elec_config"],
+          "rateUp": 0.02222222222,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/generic-pwr",
+          "out": ["systems.electrical.outputs.efis","systems.electrical.outputs.fcp_power","systems.electrical.outputs.fuel_pump.1","systems.electrical.outputs.fuel_pump.2","systems.electrical.outputs.fuel_pump.3","systems.electrical.outputs.mk_viii","systems.electrical.outputs.tacan","systems.electrical.outputs.turn_coordinator","systems.electrical.generic_pwr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.dc_1",
+              "condition": "systems.electrical.bus.dc_1 ge 25"
+            },
+            {
+              "value": "systems.electrical.bus.dc_2",
+              "condition": "systems.electrical.bus.dc_2 ge 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/generic-ac-pwr",
+          "out": ["systems.electrical.outputs.gps","systems.electrical.generic_ac_pwr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.electrical.bus.ac_ess",
+              "condition": "systems.electrical.bus.ac_ess ge 25"
+            },
+            {
+              "value": "systems.electrical.bus.ac_2",
+              "condition": "systems.electrical.bus.ac_2 ge 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/comm[0]/power-btn",
+          "out": ["instrumentation.comm.1.power_btn"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.dc_ess ge 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/comm[1]/power-btn",
+          "out": ["instrumentation.comm.2.power_btn"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.dc_2 ge 25"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/instrumentation/comm[2]/power-btn",
+          "out": ["instrumentation.comm.3.power_btn"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.dc_1 ge 25"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Overhead Lights",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/bat-1-fault",
+          "out": ["systems.electrical.light.bat_1_fault"],
+          "default": "systems.electrical.light.bat_1_fault",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.electrical.switches.bat_1 eq 0"
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.sources.bat_1.bcl_logic.charge_protection_output eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/bat-2-fault",
+          "out": ["systems.electrical.light.bat_2_fault"],
+          "default": "systems.electrical.light.bat_2_fault",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.electrical.switches.bat_2 eq 0"
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.sources.bat_2.bcl_logic.charge_protection_output eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/rat-emer-gen-control-fault",
+          "out": ["systems.electrical.light.rat_emer_gen_control_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["gear.gear.2.wow eq 0","systems.electrical.bus.ac_1 lt 110","systems.electrical.bus.ac_2 lt 110","systems.electrical.relay.emer_glc.output lt 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/ac-ess-feed-fault",
+          "out": ["systems.electrical.light.ac_ess_feed_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.ac_ess lt 110"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/apu-fault",
+          "out": ["systems.electrical.light.apu_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.apu eq 1","systems.electrical.sources.apu.drive_rpm gt 22800",{"or":["systems.electrical.sources.apu.gcu_fault eq 1",{"and":["systems.electrical.relay.apu_glc.contact_pos eq 0","systems.electrical.relay.ext_epc.contact_pos eq 0","systems.electrical.relay.gen_1_glc.contact_pos eq 0","systems.electrical.relay.gen_2_glc.contact_pos eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/galley-fault",
+          "out": ["systems.electrical.light.galley_fault"],
+          "default": 0,
+          "tests": []
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/gen-1-fault",
+          "out": ["systems.electrical.light.gen_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.gen_1 eq 1",{"or":["systems.electrical.sources.idg_1.gcu_1_fault eq 1","systems.electrical.relay.gen_1_glc.contact_pos eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/gen-2-fault",
+          "out": ["systems.electrical.light.gen_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.electrical.switches.gen_2 eq 1",{"or":["systems.electrical.sources.idg_2.gcu_2_fault eq 1","systems.electrical.relay.gen_2_glc.contact_pos eq 0"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/idg-1-fault",
+          "out": ["systems.electrical.light.idg_1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.electrical.idg_1 eq 1","systems.electrical.sources.idg_1.drive_rpm gt 2000"]}
+            },
+            {
+              "value": 1,
+              "condition": "controls.electrical.switches.idg_1_disc_momentary eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/electrical/light/idg-2-fault",
+          "out": ["systems.electrical.light.idg_2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.electrical.idg_2 eq 1","systems.electrical.sources.idg_2.drive_rpm gt 2000"]}
+            },
+            {
+              "value": 1,
+              "condition": "controls.electrical.switches.idg_2_disc_momentary eq 1"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

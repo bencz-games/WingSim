@@ -1,0 +1,1666 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-fcs",
+  "source": "A320-family/Systems/a320-fcs.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "controls.flight.flaps_input_last",
+      "initial": 0,
+      "source": "/controls/flight/flaps-input-last"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Surface Droop",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/aileron-droop",
+          "out": ["systems.fcs.aileron_droop"],
+          "function": {"table":{"axes":["fdm.aero.qbar_psf"],"rows":[7,31],"values":[1,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/aileron-droop-rate",
+          "out": ["systems.fcs.aileron_droop_rate"],
+          "function": {"table":{"axes":["fdm.aero.qbar_psf"],"rows":[7,31],"values":[0.333333,2]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/elevator-droop",
+          "out": ["systems.fcs.elevator_droop"],
+          "function": {"table":{"axes":["fdm.aero.qbar_psf"],"rows":[8,32],"values":[1,0]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/elevator-droop-rate",
+          "out": ["systems.fcs.elevator_droop_rate"],
+          "function": {"table":{"axes":["fdm.aero.qbar_psf"],"rows":[8,32],"values":[0.333333,2]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/rudder-swing",
+          "out": ["systems.fcs.rudder_swing"],
+          "function": {"table":{"axes":["velocities.airspeed_kt"],"rows":[12,35],"values":[1,0]}}
+        },
+        {
+          "op": "actuator",
+          "name": "spoilers/anti-droop-cmd",
+          "out": ["fdm.spoilers.anti_droop_cmd"],
+          "in": ["systems.fbw.spoiler_output"],
+          "rateUp": 0.9,
+          "rateDown": 2.5
+        },
+        {
+          "op": "fcs_function",
+          "name": "spoilers/anti-droop-final",
+          "out": ["fdm.spoilers.anti_droop_final"],
+          "function": {"table":{"axes":["fdm.spoilers.anti_droop_cmd"],"rows":[0.5,1],"values":[0,1]}}
+        }
+      ]
+    },
+    {
+      "name": "Aileron Logic",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-l/pressure-switch-or",
+          "out": ["systems.fcs.aileron_l.pressure_switch_or"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.fctl.elac1 eq 1","systems.hydraulic.blue_psi ge 1500"]},{"and":["systems.fctl.elac2 eq 1","systems.hydraulic.green_psi ge 1500"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-l/actuator-enabled",
+          "out": ["systems.fcs.aileron_l.actuator_enabled"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fcs.aileron_l.pressure_switch_or eq 1","systems.failures.aileron_left eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-r/pressure-switch-or",
+          "out": ["systems.fcs.aileron_r.pressure_switch_or"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.fctl.elac1 eq 1","systems.hydraulic.green_psi ge 1500"]},{"and":["systems.fctl.elac2 eq 1","systems.hydraulic.blue_psi ge 1500"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-r/actuator-enabled",
+          "out": ["systems.fcs.aileron_r.actuator_enabled"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fcs.aileron_r.pressure_switch_or eq 1","systems.failures.aileron_right eq 0"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Aileron L",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "summer",
+          "name": "/systems/fcs/aileron-l/input",
+          "out": ["systems.fcs.aileron_l.input"],
+          "in": ["systems.fbw.aileron_output","-systems.fbw.laf.output_ail"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/aileron-l/extended",
+          "out": ["systems.fcs.aileron_l.extended"],
+          "function": ["sum",-1,"systems.fcs.aileron_l.input"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/aileron-l/retracted",
+          "out": ["systems.fcs.aileron_l.retracted"],
+          "function": ["sum","systems.fcs.aileron_l.input",["product","systems.fcs.aileron_l.actuator_enabled","systems.fcs.aileron_r.actuator_enabled",{"table":{"axes":["fdm.fcs.flap_pos_deg"],"rows":[1,5],"values":[0,0.26]}}]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-l/switch",
+          "out": ["systems.fcs.aileron_l.switch"],
+          "default": "systems.fcs.aileron_droop",
+          "tests": [
+            {
+              "value": "systems.fcs.aileron_l.extended",
+              "condition": {"and":["systems.fcs.aileron_l.actuator_enabled eq 1","fdm.spoilers.anti_droop_final ne 0","gear.gear.2.wow eq 1","gear.gear.3.wow eq 1"]}
+            },
+            {
+              "value": "systems.fcs.aileron_l.retracted",
+              "condition": "systems.fcs.aileron_l.actuator_enabled eq 1"
+            }
+          ],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/aileron-l/cmd-deg",
+          "out": ["systems.fcs.aileron_l.cmd_deg"],
+          "in": ["systems.fcs.aileron_l.switch"],
+          "gain": 25
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-l/rate",
+          "out": ["systems.fcs.aileron_l.rate"],
+          "default": "systems.fcs.aileron_droop_rate",
+          "tests": [
+            {
+              "value": 82,
+              "condition": "systems.fcs.aileron_l.actuator_enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/aileron-l/final-actuator",
+          "out": ["systems.fcs.aileron_l.final_deg","systems.fcs.aileron_l.final_actuator"],
+          "in": ["systems.fcs.aileron_l.cmd_deg"],
+          "rateUp": "systems.fcs.aileron_l.rate",
+          "rateDown": "systems.fcs.aileron_l.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Aileron R",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "summer",
+          "name": "/systems/fcs/aileron-r/input",
+          "out": ["systems.fcs.aileron_r.input"],
+          "in": ["systems.fbw.aileron_output","systems.fbw.laf.output_ail"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/aileron-r/extended",
+          "out": ["systems.fcs.aileron_r.extended"],
+          "function": ["product",["sum",1,"systems.fcs.aileron_r.input"],-1]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/aileron-r/retracted",
+          "out": ["systems.fcs.aileron_r.retracted"],
+          "function": ["sum",["product","systems.fcs.aileron_r.input",-1],["product","systems.fcs.aileron_l.actuator_enabled","systems.fcs.aileron_r.actuator_enabled",{"table":{"axes":["fdm.fcs.flap_pos_deg"],"rows":[1,5],"values":[0,0.26]}}]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-r/switch",
+          "out": ["systems.fcs.aileron_r.switch"],
+          "default": "systems.fcs.aileron_droop",
+          "tests": [
+            {
+              "value": "systems.fcs.aileron_r.extended",
+              "condition": {"and":["systems.fcs.aileron_r.actuator_enabled eq 1","fdm.spoilers.anti_droop_final ne 0","gear.gear.2.wow eq 1","gear.gear.3.wow eq 1"]}
+            },
+            {
+              "value": "systems.fcs.aileron_r.retracted",
+              "condition": "systems.fcs.aileron_r.actuator_enabled eq 1"
+            }
+          ],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/aileron-r/cmd-deg",
+          "out": ["systems.fcs.aileron_r.cmd_deg"],
+          "in": ["systems.fcs.aileron_r.switch"],
+          "gain": 25
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/aileron-r/rate",
+          "out": ["systems.fcs.aileron_r.rate"],
+          "default": "systems.fcs.aileron_droop_rate",
+          "tests": [
+            {
+              "value": 82,
+              "condition": "systems.fcs.aileron_r.actuator_enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/aileron-r/final-actuator",
+          "out": ["systems.fcs.aileron_r.final_deg","systems.fcs.aileron_r.final_actuator"],
+          "in": ["systems.fcs.aileron_r.cmd_deg"],
+          "rateUp": "systems.fcs.aileron_r.rate",
+          "rateDown": "systems.fcs.aileron_r.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Elevator Common",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "aerosurface_scale",
+          "name": "/systems/fcs/elevator-output-scale",
+          "out": ["systems.fcs.elevator_output_scale"],
+          "in": ["systems.fbw.elevator_output"],
+          "range": [-0.6666666666666666,0.5]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-output-switch",
+          "out": ["systems.fcs.elevator_output_switch"],
+          "default": "systems.fcs.elevator_output_scale",
+          "tests": [
+            {
+              "value": "systems.fbw.elevator_output",
+              "condition": "velocities.groundspeed_kt lt 75"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Elevator L",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-l/pressure-switch-or",
+          "out": ["systems.fcs.elevator_l.pressure_switch_or"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.hydraulic.blue_psi ge 1500",{"or":["systems.fctl.elac1 eq 1","systems.fctl.sec1 eq 1"]}]},{"and":["systems.hydraulic.green_psi ge 1500",{"or":["systems.fctl.elac2 eq 1","systems.fctl.sec2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-l/actuator-enabled",
+          "out": ["systems.fcs.elevator_l.actuator_enabled"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.elevator_left eq 0",{"or":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.green_psi ge 1500"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-l/switch",
+          "out": ["systems.fcs.elevator_l.switch"],
+          "default": "systems.fcs.elevator_droop",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.fcs.elevator_l.actuator_enabled eq 1","systems.fctl.elac1 eq 0","systems.fctl.sec1 eq 0","systems.fctl.elac2 eq 0","systems.fctl.sec2 eq 0"]}
+            },
+            {
+              "value": "systems.fcs.elevator_output_switch",
+              "condition": {"and":["systems.fcs.elevator_l.actuator_enabled eq 1","systems.fcs.elevator_l.pressure_switch_or eq 1"]}
+            }
+          ],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/elevator-l/cmd-deg",
+          "out": ["systems.fcs.elevator_l.cmd_deg"],
+          "in": ["systems.fcs.elevator_l.switch"],
+          "clip": {
+            "min": -30,
+            "max": 15
+          },
+          "gain": 30
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-l/rate",
+          "out": ["systems.fcs.elevator_l.rate"],
+          "default": "systems.fcs.elevator_droop_rate",
+          "tests": [
+            {
+              "value": 82,
+              "condition": "systems.fcs.elevator_l.actuator_enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/elevator-l/final-actuator",
+          "out": ["systems.fcs.elevator_l.final_deg","systems.fcs.elevator_l.final_actuator"],
+          "in": ["systems.fcs.elevator_l.cmd_deg"],
+          "rateUp": "systems.fcs.elevator_l.rate",
+          "rateDown": "systems.fcs.elevator_l.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Elevator R",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-r/pressure-switch-or",
+          "out": ["systems.fcs.elevator_r.pressure_switch_or"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.hydraulic.blue_psi ge 1500",{"or":["systems.fctl.elac1 eq 1","systems.fctl.sec1 eq 1"]}]},{"and":["systems.hydraulic.yellow_psi ge 1500",{"or":["systems.fctl.elac2 eq 1","systems.fctl.sec2 eq 1"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-r/actuator-enabled",
+          "out": ["systems.fcs.elevator_r.actuator_enabled"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.elevator_left eq 0",{"or":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.yellow_psi ge 1500"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-r/switch",
+          "out": ["systems.fcs.elevator_r.switch"],
+          "default": "systems.fcs.elevator_droop",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.fcs.elevator_r.actuator_enabled eq 1","systems.fctl.elac1 eq 0","systems.fctl.sec1 eq 0","systems.fctl.elac2 eq 0","systems.fctl.sec2 eq 0"]}
+            },
+            {
+              "value": "systems.fcs.elevator_output_switch",
+              "condition": {"and":["systems.fcs.elevator_r.actuator_enabled eq 1","systems.fcs.elevator_r.pressure_switch_or eq 1"]}
+            }
+          ],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/elevator-r/cmd-deg",
+          "out": ["systems.fcs.elevator_r.cmd_deg"],
+          "in": ["systems.fcs.elevator_r.switch"],
+          "clip": {
+            "min": -30,
+            "max": 15
+          },
+          "gain": 30
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/elevator-r/rate",
+          "out": ["systems.fcs.elevator_r.rate"],
+          "default": "systems.fcs.elevator_droop_rate",
+          "tests": [
+            {
+              "value": 82,
+              "condition": "systems.fcs.elevator_r.actuator_enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/elevator-r/final-actuator",
+          "out": ["systems.fcs.elevator_r.final_deg","systems.fcs.elevator_r.final_actuator"],
+          "in": ["systems.fcs.elevator_r.cmd_deg"],
+          "rateUp": "systems.fcs.elevator_r.rate",
+          "rateDown": "systems.fcs.elevator_r.rate",
+          "lag": 26.5
+        }
+      ]
+    },
+    {
+      "name": "Stabilizer",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/stabilizer/actuator-enabled",
+          "out": ["systems.fbw.pitch.stabilizer_enabled","systems.fcs.stabilizer.actuator_enabled"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.failures.fctl.ths_jam eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.yellow_psi ge 1500","systems.hydraulic.green_psi ge 1500","systems.acconfig.autoconfig_running eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/stabilizer/rate",
+          "out": ["systems.fcs.stabilizer.rate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0.25,
+              "condition": "systems.fcs.stabilizer.actuator_enabled eq 1"
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/stabilizer/cmd-deg",
+          "out": ["systems.fcs.stabilizer.cmd_deg"],
+          "in": ["controls.flight.elevator_trim"],
+          "clip": {
+            "min": -13.5,
+            "max": 4
+          },
+          "gain": 13.5
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/stabilizer/final-actuator",
+          "out": ["systems.fcs.stabilizer.final_deg","systems.fcs.stabilizer.final_actuator"],
+          "in": ["systems.fcs.stabilizer.cmd_deg"],
+          "rateUp": "systems.fcs.stabilizer.rate",
+          "rateDown": "systems.fcs.stabilizer.rate",
+          "lag": 22.5
+        }
+      ]
+    },
+    {
+      "name": "Rudder",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/fcs/rudder/pressure-switch-or",
+          "out": ["systems.fcs.rudder.pressure_switch_or"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.hydraulic.green_psi ge 1500","systems.hydraulic.blue_psi ge 1500","systems.hydraulic.yellow_psi ge 1500"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/yawdamper-1-active",
+          "out": ["systems.fctl.yawdamper_1_active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fctl.fac1_healthy_signal eq 1","systems.hydraulic.green_psi ge 1500","systems.failures.fctl.yaw_damper_1 eq 0",{"or":["systems.navigation.adr.operating_1 eq 1","systems.navigation.adr.operating_3 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/yawdamper-2-active",
+          "out": ["systems.fctl.yawdamper_2_active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.fctl.fac2_healthy_signal eq 1","systems.hydraulic.yellow_psi ge 1500","systems.failures.fctl.yaw_damper_2 eq 0",{"or":["systems.navigation.adr.operating_2 eq 1","systems.navigation.adr.operating_3 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fctl/yawdamper-active",
+          "out": ["systems.fctl.yawdamper_active"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fctl.yawdamper_1_active eq 1","systems.fctl.yawdamper_2_active eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/rudder/trim-autopilot",
+          "out": ["systems.fcs.rudder.trim_autopilot"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "controls.flight.rudder_trim",
+              "condition": {"and":["it_autoflight.output.ap1 eq 0","it_autoflight.output.ap2 eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/rudder/trim-cmd-deg",
+          "out": ["systems.fcs.rudder.trim_cmd_deg"],
+          "in": ["systems.fcs.rudder.trim_autopilot"],
+          "gain": 20
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/rudder/trim-rate",
+          "out": ["systems.fcs.rudder.trim_rate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.electrical.bus.dc_ess ge 25","systems.fctl.fac1_healthy_signal eq 1"]},{"and":["systems.electrical.bus.dc_2 ge 25","systems.fctl.fac2_healthy_signal eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/rudder/trim-deg",
+          "out": ["systems.fcs.rudder.trim_deg"],
+          "in": ["systems.fcs.rudder.trim_cmd_deg"],
+          "rateUp": "systems.fcs.rudder.trim_rate",
+          "rateDown": "systems.fcs.rudder.trim_rate"
+        },
+        {
+          "op": "aerosurface_scale",
+          "name": "/systems/fcs/rudder/trim-norm",
+          "out": ["systems.fcs.rudder.trim_norm"],
+          "in": ["systems.fcs.rudder.trim_deg"],
+          "domain": [-20,20],
+          "range": [-0.8,0.8]
+        },
+        {
+          "op": "summer",
+          "name": "/systems/fcs/rudder/summer",
+          "out": ["systems.fcs.rudder.summer"],
+          "in": ["systems.fbw.rudder_output","systems.fcs.rudder.trim_norm"],
+          "clip": {
+            "min": -1,
+            "max": 1
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/rudder/swing-deg",
+          "out": ["systems.fcs.rudder.swing_deg"],
+          "function": ["product","systems.fcs.rudder_swing",["sin",["toradians",["difference","orientation.heading_deg","environment.wind_from_heading_deg"]]],"environment.wind_speed_kt",1.6666],
+          "clip": {
+            "min": -25,
+            "max": 25
+          }
+        },
+        {
+          "op": "aerosurface_scale",
+          "name": "/systems/fcs/rudder/swing-norm",
+          "out": ["systems.fcs.rudder.swing_norm"],
+          "in": ["systems.fcs.rudder.swing_deg"],
+          "domain": [-25,25],
+          "range": [-1,1]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/rudder/switch",
+          "out": ["systems.fcs.rudder.switch"],
+          "default": "systems.fcs.rudder.swing_norm",
+          "tests": [
+            {
+              "value": "systems.fcs.rudder.summer",
+              "condition": "systems.fcs.rudder.pressure_switch_or ne 0"
+            }
+          ],
+          "clip": {
+            "min": "systems.fbw.yaw.max_deg_scale_neg",
+            "max": "systems.fbw.yaw.max_deg_scale"
+          }
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/rudder/cmd-deg",
+          "out": ["systems.fcs.rudder.cmd_deg"],
+          "in": ["systems.fcs.rudder.switch"],
+          "gain": 25
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/rudder/rate",
+          "out": ["systems.fcs.rudder.rate"],
+          "default": 80,
+          "tests": [
+            {
+              "value": 25,
+              "condition": {"or":["systems.fcs.rudder.pressure_switch_or eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/rudder/final-actuator",
+          "out": ["systems.fcs.rudder.final_deg","systems.fcs.rudder.final_actuator"],
+          "in": ["systems.fcs.rudder.cmd_deg"],
+          "rateUp": "systems.fcs.rudder.rate",
+          "rateDown": "systems.fcs.rudder.rate",
+          "lag": 25.5
+        }
+      ]
+    },
+    {
+      "name": "SFCC",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/controls/flight/flaps-fixed",
+          "out": ["controls.flight.flaps_fixed"],
+          "function": ["quotient",["floor",["sum",["product","controls.flight.flaps",10000],0.5]],10000]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/flight/flaps-input",
+          "out": ["controls.flight.flaps_input_out","controls.flight.flaps_input"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.flight.flaps_fixed ge 0.2","controls.flight.flaps_fixed lt 0.4"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["controls.flight.flaps_fixed ge 0.4","controls.flight.flaps_fixed lt 0.6"]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["controls.flight.flaps_fixed ge 0.6","controls.flight.flaps_fixed lt 0.8"]}
+            },
+            {
+              "value": 4,
+              "condition": "controls.flight.flaps_fixed ge 0.8"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/flight/flaps-1f-enable",
+          "out": ["controls.flight.flaps_1f_enable"],
+          "default": "controls.flight.flaps_1f_enable",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["controls.flight.flaps_input ne 1","instrumentation.airspeed_indicator.1.indicated_speed_kt ge 210"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.flight.flaps_input eq 1","controls.flight.flaps_input_last eq 0","instrumentation.airspeed_indicator.1.indicated_speed_kt le 100"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.flight.flaps_input eq 1","controls.flight.flaps_input_last ge 2","instrumentation.airspeed_indicator.1.indicated_speed_kt lt 210"]}
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/controls/flight/flaps-input-last",
+          "out": ["controls.flight.flaps_input_last"],
+          "in": ["controls.flight.flaps_input"],
+          "gain": 1
+        },
+        {
+          "op": "switch",
+          "name": "/controls/flight/flaps-pos",
+          "out": ["controls.flight.flaps_input_out","controls.flight.flaps_pos"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.flight.flaps_fixed ge 0.2","controls.flight.flaps_fixed lt 0.4","controls.flight.flaps_1f_enable ne 1"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["controls.flight.flaps_fixed ge 0.2","controls.flight.flaps_fixed lt 0.4","controls.flight.flaps_1f_enable eq 1"]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["controls.flight.flaps_fixed ge 0.4","controls.flight.flaps_fixed lt 0.6"]}
+            },
+            {
+              "value": 4,
+              "condition": {"and":["controls.flight.flaps_fixed ge 0.6","controls.flight.flaps_fixed lt 0.8"]}
+            },
+            {
+              "value": 5,
+              "condition": "controls.flight.flaps_fixed ge 0.8"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/flight/flaps-cmd",
+          "out": ["controls.flight.flaps_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 10,
+              "condition": "controls.flight.flaps_pos eq 2"
+            },
+            {
+              "value": 15,
+              "condition": "controls.flight.flaps_pos eq 3"
+            },
+            {
+              "value": 20,
+              "condition": "controls.flight.flaps_pos eq 4"
+            },
+            {
+              "value": 40,
+              "condition": "controls.flight.flaps_pos eq 5"
+            }
+          ],
+          "clip": {
+            "min": 0,
+            "max": "options.maxflap"
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/controls/flight/slats-cmd",
+          "out": ["controls.flight.slats_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 27,
+              "condition": "controls.flight.flaps_input eq 4"
+            },
+            {
+              "value": 22,
+              "condition": "controls.flight.flaps_input ge 2"
+            },
+            {
+              "value": 18,
+              "condition": "controls.flight.flaps_input eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/sfcc/unit1-avail",
+          "out": ["fdm.fcs.sfcc.unit1_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/sfcc/unit2-avail",
+          "out": ["fdm.fcs.sfcc.unit2_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Flaps",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "fcs/flap-pos-rate",
+          "out": ["fdm.fcs.flap_pos_rate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 1.16666666,
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","systems.hydraulic.yellow_psi ge 1500","fdm.fcs.sfcc.unit1_avail eq 1","fdm.fcs.sfcc.unit2_avail eq 1"]}
+            },
+            {
+              "value": 0.58333333,
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","fdm.fcs.sfcc.unit1_avail eq 1","fdm.fcs.sfcc.unit2_avail eq 0"]}
+            },
+            {
+              "value": 0.58333333,
+              "condition": {"and":["systems.hydraulic.yellow_psi ge 1500","fdm.fcs.sfcc.unit1_avail eq 0","fdm.fcs.sfcc.unit2_avail eq 1"]}
+            },
+            {
+              "value": 0.58333333,
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","systems.hydraulic.yellow_psi lt 1500"]}
+            },
+            {
+              "value": 0.58333333,
+              "condition": {"and":["systems.hydraulic.green_psi lt 1500","systems.hydraulic.yellow_psi ge 1500"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "rubbish/flap-pos-deg",
+          "out": ["fdm.fcs.flap_pos_deg","fdm.rubbish.flap_pos_deg"],
+          "in": ["controls.flight.flaps_cmd"],
+          "rateUp": "fdm.fcs.flap_pos_rate",
+          "rateDown": "fdm.fcs.flap_pos_rate"
+        },
+        {
+          "op": "aerosurface_scale",
+          "name": "rubbish/flap-pos-norm",
+          "out": ["fdm.fcs.flap_pos_norm","fdm.rubbish.flap_pos_norm"],
+          "in": ["fdm.fcs.flap_pos_deg"],
+          "domain": [0,40],
+          "range": [0,1]
+        }
+      ]
+    },
+    {
+      "name": "Slats",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "fcs/sfcc/slat-locked-cmd",
+          "out": ["fdm.fcs.sfcc.slat_locked_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fdm.fcs.sfcc.slat_locked_cmd eq 1","systems.navigation.adr.operating_2 eq 1",{"or":["fdm.fcs.sfcc.unit1_avail eq 1","fdm.fcs.sfcc.unit2_avail eq 1"]},{"or":["gear.gear.2.wow ne 1","systems.navigation.adr.output.cas_2 ge 60"]},{"or":["systems.navigation.adr.output.aoa_2 gt 7.6","systems.navigation.adr.output.cas_2 lt 154"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["fdm.fcs.sfcc.slat_locked_cmd eq 0","controls.flight.flaps_input ne 0","systems.navigation.adr.operating_2 eq 1",{"or":["fdm.fcs.sfcc.unit1_avail eq 1","fdm.fcs.sfcc.unit2_avail eq 1"]},{"or":["gear.gear.2.wow ne 1","systems.navigation.adr.output.cas_2 ge 60"]},{"or":["systems.navigation.adr.output.aoa_2 gt 8.5","systems.navigation.adr.output.cas_2 lt 148"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/sfcc/slat-locked",
+          "out": ["fdm.fcs.sfcc.slat_locked"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.flight.flaps_input eq 0","fdm.fcs.slat_pos_deg le 18.01","fdm.fcs.sfcc.slat_locked_cmd eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/slat-pos-rate",
+          "out": ["fdm.fcs.slat_pos_rate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["controls.flight.flaps_input eq 0","fdm.fcs.slat_pos_deg le 18.01","fdm.fcs.sfcc.slat_locked eq 1"]}
+            },
+            {
+              "value": 100,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 1.35,
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.green_psi ge 1500","fdm.fcs.sfcc.unit1_avail eq 1","fdm.fcs.sfcc.unit2_avail eq 1"]}
+            },
+            {
+              "value": 0.675,
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","fdm.fcs.sfcc.unit1_avail eq 1","fdm.fcs.sfcc.unit2_avail eq 0"]}
+            },
+            {
+              "value": 0.675,
+              "condition": {"and":["systems.hydraulic.green_psi ge 1500","fdm.fcs.sfcc.unit1_avail eq 0","fdm.fcs.sfcc.unit2_avail eq 1"]}
+            },
+            {
+              "value": 0.675,
+              "condition": {"and":["systems.hydraulic.blue_psi ge 1500","systems.hydraulic.green_psi lt 1500"]}
+            },
+            {
+              "value": 0.675,
+              "condition": {"and":["systems.hydraulic.blue_psi lt 1500","systems.hydraulic.green_psi ge 1500"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "rubbish/slat-pos-deg",
+          "out": ["fdm.fcs.slat_pos_deg","fdm.rubbish.slat_pos_deg"],
+          "in": ["controls.flight.slats_cmd"],
+          "rateUp": "fdm.fcs.slat_pos_rate",
+          "rateDown": "fdm.fcs.slat_pos_rate"
+        },
+        {
+          "op": "aerosurface_scale",
+          "name": "rubbish/slat-pos-norm",
+          "out": ["fdm.fcs.slat_pos_norm","fdm.rubbish.slat_pos_norm"],
+          "in": ["fdm.fcs.slat_pos_deg"],
+          "domain": [0,27],
+          "range": [0,1]
+        }
+      ]
+    },
+    {
+      "name": "Gear Common",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/controls/gear/lever",
+          "out": ["controls.gear.gear_down","controls.gear.lever"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.gear.lever_cockpit le 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Nose Gear",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[0]/rate-incr",
+          "out": ["systems.gear.unit.1.rate_incr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1000,
+              "condition": {"and":["systems.acconfig.autoconfig_running eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.failures.gear.nose_actuator eq 1"
+            },
+            {
+              "value": 0.0833333,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            },
+            {
+              "value": 0.0166667,
+              "condition": {"and":["controls.hydraulic.switches.gear_gravity_ext eq 1","accelerations.pilot_g ge 0.5"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[0]/rate-decr",
+          "out": ["systems.gear.unit.1.rate_decr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1000,
+              "condition": {"and":["systems.acconfig.autoconfig_running eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.failures.gear.nose_actuator eq 1"
+            },
+            {
+              "value": 0.0952381,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/gear/unit[0]/pos-actuator",
+          "out": ["fdm.gear.unit.1.pos_norm","systems.gear.unit.1.pos_actuator"],
+          "in": ["controls.gear.lever"],
+          "rateUp": "systems.gear.unit.1.rate_incr",
+          "rateDown": "systems.gear.unit.1.rate_decr"
+        }
+      ]
+    },
+    {
+      "name": "Left Main Gear",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[1]/rate-incr",
+          "out": ["systems.gear.unit.2.rate_incr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1000,
+              "condition": {"and":["systems.acconfig.autoconfig_running eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.failures.gear.left_actuator eq 1"
+            },
+            {
+              "value": 0.0625,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            },
+            {
+              "value": 0.0222222,
+              "condition": {"and":["controls.hydraulic.switches.gear_gravity_ext eq 1","accelerations.pilot_g ge 0.5"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[1]/rate-decr",
+          "out": ["systems.gear.unit.2.rate_decr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1000,
+              "condition": {"and":["systems.acconfig.autoconfig_running eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.failures.gear.left_actuator eq 1"
+            },
+            {
+              "value": 0.1111111,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/gear/unit[1]/pos-actuator",
+          "out": ["fdm.gear.unit.2.pos_norm","systems.gear.unit.2.pos_actuator"],
+          "in": ["controls.gear.lever"],
+          "rateUp": "systems.gear.unit.2.rate_incr",
+          "rateDown": "systems.gear.unit.2.rate_decr"
+        }
+      ]
+    },
+    {
+      "name": "Right Main Gear",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[2]/rate-incr",
+          "out": ["systems.gear.unit.3.rate_incr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1000,
+              "condition": {"and":["systems.acconfig.autoconfig_running eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.failures.gear.right_actuator eq 1"
+            },
+            {
+              "value": 0.0625,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            },
+            {
+              "value": 0.0222222,
+              "condition": {"and":["controls.hydraulic.switches.gear_gravity_ext eq 1","accelerations.pilot_g ge 0.5"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[2]/rate-decr",
+          "out": ["systems.gear.unit.3.rate_decr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1000,
+              "condition": {"and":["systems.acconfig.autoconfig_running eq 1","fdm.position.wow eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": "systems.failures.gear.right_actuator eq 1"
+            },
+            {
+              "value": 0.1111111,
+              "condition": "systems.hydraulic.green_psi ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/gear/unit[2]/pos-actuator",
+          "out": ["fdm.gear.unit.3.pos_norm","systems.gear.unit.3.pos_actuator"],
+          "in": ["controls.gear.lever"],
+          "rateUp": "systems.gear.unit.3.rate_incr",
+          "rateDown": "systems.gear.unit.3.rate_decr"
+        }
+      ]
+    },
+    {
+      "name": "Gear Misc",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/gear/all-norm",
+          "out": ["systems.gear.all_norm"],
+          "function": ["product","systems.gear.unit.1.pos_actuator","systems.gear.unit.2.pos_actuator","systems.gear.unit.3.pos_actuator"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[0]/status",
+          "out": ["systems.gear.unit.1.status"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["controls.gear.lever_cockpit eq 0","systems.gear.unit.1.pos_actuator lt 0.01"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["controls.gear.lever_cockpit eq 3","systems.gear.unit.1.pos_actuator gt 0.99"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[1]/status",
+          "out": ["systems.gear.unit.2.status"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["controls.gear.lever_cockpit eq 0","systems.gear.unit.2.pos_actuator lt 0.01"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["controls.gear.lever_cockpit eq 3","systems.gear.unit.2.pos_actuator gt 0.99"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/gear/unit[2]/status",
+          "out": ["systems.gear.unit.3.status"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["controls.gear.lever_cockpit eq 0","systems.gear.unit.3.pos_actuator lt 0.01"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["controls.gear.lever_cockpit eq 3","systems.gear.unit.3.pos_actuator gt 0.99"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tiller",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/controls/gear/steering-switched",
+          "out": ["controls.gear.steering_switched"],
+          "default": "systems.fbw.sidestick.yaw_input",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "gear.gear.1.wow ne 1"
+            },
+            {
+              "value": "controls.gear.steering",
+              "condition": "systems.acconfig.options.separate_tiller_axis eq 1"
+            },
+            {
+              "value": "systems.fbw.sidestick.roll_input",
+              "condition": "controls.flight.aileron_drives_tiller eq 1"
+            }
+          ]
+        },
+        {
+          "op": "scheduled_gain",
+          "name": "/systems/fbw/tiller-handle-scheduled",
+          "out": ["systems.fbw.tiller_handle_scheduled"],
+          "in": ["controls.gear.steering_switched"],
+          "table": {"axes":["velocities.groundspeed_kt","systems.acconfig.options.separate_tiller_axis"],"rows":[0.5,1,20,70],"columns":[0,1],"values":[0,0,1,1,1,1,0,1]}
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fbw/tiller-handle-cmd",
+          "out": ["systems.fbw.tiller_handle_cmd"],
+          "in": ["systems.fbw.tiller_handle_scheduled"],
+          "rateUp": 0.16,
+          "rateDown": 0.16
+        },
+        {
+          "op": "pure_gain",
+          "name": "/controls/gear/steering-deg",
+          "out": ["controls.gear.steering_deg"],
+          "in": ["controls.gear.steering"],
+          "gain": 75
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/tiller/autopush-cmd-deg",
+          "out": ["systems.fcs.tiller.autopush_cmd_deg"],
+          "in": ["systems.fcs.tiller.autopush_cmd"],
+          "gain": 75
+        },
+        {
+          "op": "scheduled_gain",
+          "name": "/systems/fcs/tiller/fmgc-cmd-deg",
+          "out": ["systems.fcs.tiller.fmgc_cmd_deg"],
+          "in": ["systems.fbw.fmgc.yaw_cmd"],
+          "table": {"axes":["velocities.groundspeed_kt"],"rows":[0.5,1,40,130],"values":[0,6,6,0]}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/tiller/rudder-cmd-connected",
+          "out": ["systems.fcs.tiller.rudder_cmd_connected"],
+          "default": "systems.fbw.sidestick.yaw_input",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "controls.gear.pedal_disc eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/tiller/rudder-cmd-input",
+          "out": ["systems.fcs.tiller.rudder_cmd_input"],
+          "default": "systems.fcs.tiller.rudder_cmd_connected",
+          "tests": [
+            {
+              "value": "systems.fbw.sidestick.roll_input",
+              "condition": "controls.flight.aileron_drives_tiller eq 1"
+            }
+          ]
+        },
+        {
+          "op": "pure_gain",
+          "name": "/systems/fcs/tiller/rudder-cmd-input-deg",
+          "out": ["systems.fcs.tiller.rudder_cmd_input_deg"],
+          "in": ["systems.fcs.tiller.rudder_cmd_input"],
+          "gain": 75
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/tiller/rudder-cmd-deg",
+          "out": ["systems.fcs.tiller.rudder_cmd_deg"],
+          "function": {"table":{"axes":["fdm.zero","systems.fcs.tiller.rudder_cmd_input_deg","velocities.groundspeed_kt"],"breakpoints":[0.5,1,20,40,130],"tables":[{"rows":[0,1],"columns":[-75,-66,-40,-20,-1,1,20,40,66,75],"values":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"rows":[0,1],"columns":[-75,-66,-40,-20,-1,1,20,40,66,75],"values":[-75,-45,-15,-4,0,0,4,15,45,75,-75,-45,-15,-4,0,0,4,15,45,75]},{"rows":[0,1],"columns":[-75,-66,-40,-20,-1,1,20,40,66,75],"values":[-75,-45,-15,-4,0,0,4,15,45,75,-75,-45,-15,-4,0,0,4,15,45,75]},{"rows":[0,1],"columns":[-75,0,75],"values":[-6,0,6,-6,0,6]},{"rows":[0,1],"columns":[-75,0,75],"values":[0,0,0,0,0,0]}]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/fcs/tiller/tiller-cmd-deg",
+          "out": ["systems.fcs.tiller.tiller_cmd_deg"],
+          "function": ["sum",{"table":{"axes":["velocities.groundspeed_kt","controls.gear.steering_deg"],"rows":[0.5,1,20,70],"columns":[-75,-66,-40,-20,-1,1,20,40,66,75],"values":[0,0,0,0,0,0,0,0,0,0,-75,-45,-15,-4,0,0,4,15,45,75,-75,-45,-15,-4,0,0,4,15,45,75,0,0,0,0,0,0,0,0,0,0]}},["product","systems.fcs.tiller.rudder_cmd_input",{"table":{"axes":["velocities.groundspeed_kt"],"rows":[0.5,1,40,130],"values":[0,6,6,0]}}]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/tiller/cmd-deg",
+          "out": ["systems.fcs.tiller.cmd_deg"],
+          "default": "systems.fcs.tiller.rudder_cmd_deg",
+          "tests": [
+            {
+              "value": 0,
+              "condition": "gear.gear.1.wow ne 1"
+            },
+            {
+              "value": "systems.fcs.tiller.autopush_cmd_deg",
+              "condition": "sim.model.autopush.connected eq 1"
+            },
+            {
+              "value": "systems.fcs.tiller.fmgc_cmd_deg",
+              "condition": "systems.fbw.fmgc.enabled eq 1"
+            },
+            {
+              "value": "systems.fcs.tiller.tiller_cmd_deg",
+              "condition": "systems.acconfig.options.separate_tiller_axis eq 1"
+            }
+          ],
+          "clip": {
+            "min": -75,
+            "max": 75
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/tiller/elec-pwr",
+          "out": ["systems.fcs.tiller.elec_pwr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110","systems.electrical.bus.dc_1 ge 25","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/tiller/hyd-pwr",
+          "out": ["systems.fcs.tiller.hyd_pwr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["fdm.position.wow eq 1","systems.fcs.tiller.elec_pwr eq 1","systems.hydraulic.yellow_psi ge 1500","sim.model.autopush.connected eq 0","controls.gear.nws_switch eq 1",{"or":["engines.1.state eq 3","engines.2.state eq 3"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/tiller/rate",
+          "out": ["systems.fcs.tiller.rate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 75,
+              "condition": {"or":["sim.model.autopush.connected eq 1","systems.acconfig.autoconfig_running eq 1"]}
+            },
+            {
+              "value": 12,
+              "condition": {"or":["systems.fcs.tiller.hyd_pwr eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/fcs/tiller/actuator",
+          "out": ["fdm.fcs.steer_pos_deg.1","systems.fcs.tiller.actuator"],
+          "in": ["systems.fcs.tiller.cmd_deg"],
+          "rateUp": "systems.fcs.tiller.rate",
+          "rateDown": "systems.fcs.tiller.rate",
+          "lag": 24.5
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fcs/tiller/pushback-steer-deg",
+          "out": ["systems.fcs.tiller.pushback_steer_deg"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "systems.fcs.tiller.actuator",
+              "condition": "sim.model.autopush.connected eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Brakes",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "actuator",
+          "name": "fcs/brake-left",
+          "out": ["fdm.fcs.brake_left"],
+          "in": ["controls.gear.brake_left"],
+          "rateUp": 2,
+          "rateDown": 2
+        },
+        {
+          "op": "actuator",
+          "name": "fcs/brake-right",
+          "out": ["fdm.fcs.brake_right"],
+          "in": ["controls.gear.brake_right"],
+          "rateUp": 2,
+          "rateDown": 2
+        },
+        {
+          "op": "switch",
+          "name": "fcs/brake-avail",
+          "out": ["fdm.fcs.brake_avail","fdm.fcs.brake_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["services.chocks.enable eq 1","systems.hydraulic.green_psi ge 2500","systems.hydraulic.yellow_psi ge 1000","systems.hydraulic.yellow_accumulator_psi gt 0"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "fcs/left-brake-input",
+          "out": ["fdm.fcs.left_brake_input"],
+          "function": ["product","fdm.fcs.brake_avail",["max","services.chocks.enable","fdm.fcs.brake_left",["product","controls.autobrake.brake_left","controls.autobrake.active"],"controls.gear.brake_parking"]],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "actuator",
+          "name": "fcs/left-brake-actuator",
+          "out": ["fdm.fcs.left_brake_actuator"],
+          "in": ["fdm.fcs.left_brake_input"],
+          "rateUp": 10,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "rubbish/left-brake-cmd-norm",
+          "out": ["fdm.fcs.left_brake_cmd_norm","fdm.rubbish.left_brake_cmd_norm"],
+          "default": "fdm.fcs.left_brake_actuator",
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "fcs/right-brake-input",
+          "out": ["fdm.fcs.right_brake_input"],
+          "function": ["product","fdm.fcs.brake_avail",["max","services.chocks.enable","fdm.fcs.brake_right",["product","controls.autobrake.brake_right","controls.autobrake.active"],"controls.gear.brake_parking"]],
+          "clip": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "op": "actuator",
+          "name": "fcs/right-brake-actuator",
+          "out": ["fdm.fcs.right_brake_actuator"],
+          "in": ["fdm.fcs.right_brake_input"],
+          "rateUp": 10,
+          "rateDown": 10
+        },
+        {
+          "op": "switch",
+          "name": "rubbish/right-brake-cmd-norm",
+          "out": ["fdm.fcs.right_brake_cmd_norm","fdm.rubbish.right_brake_cmd_norm"],
+          "default": "fdm.fcs.right_brake_actuator",
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Wipers",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "fcs/left-wiper-cmd",
+          "out": ["fdm.fcs.left_wiper_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["fdm.fcs.left_wiper_pos_norm gt 0.001","fdm.fcs.left_wiper_has_been_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["fdm.fcs.left_wiper_has_been_1 eq 0","controls.switches.wiperlspd ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/left-wiper-has-been-1",
+          "out": ["fdm.fcs.left_wiper_has_been_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "fdm.fcs.left_wiper_pos_norm le 0.001"
+            },
+            {
+              "value": 1,
+              "condition": "fdm.fcs.left_wiper_has_been_1 eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "fdm.fcs.left_wiper_pos_norm ge 0.999"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/left-wiper-speed",
+          "out": ["fdm.fcs.left_wiper_speed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "fdm.fcs.left_wiper_speed",
+              "condition": {"and":["controls.switches.wiperlspd eq 0","fdm.fcs.left_wiper_pos_norm ge 0.001","systems.electrical.bus.dc_1 ge 25"]}
+            },
+            {
+              "value": 3.167,
+              "condition": {"and":["controls.switches.wiperlspd eq 1","systems.electrical.bus.dc_1 ge 25"]}
+            },
+            {
+              "value": 4.667,
+              "condition": {"and":["controls.switches.wiperlspd eq 2","systems.electrical.bus.dc_1 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "fcs/left-wiper-pos-norm",
+          "out": ["fdm.fcs.left_wiper_pos_norm"],
+          "in": ["fdm.fcs.left_wiper_cmd"],
+          "rateUp": "fdm.fcs.left_wiper_speed",
+          "rateDown": "fdm.fcs.left_wiper_speed"
+        },
+        {
+          "op": "switch",
+          "name": "fcs/right-wiper-cmd",
+          "out": ["fdm.fcs.right_wiper_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["fdm.fcs.right_wiper_pos_norm gt 0.001","fdm.fcs.right_wiper_has_been_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["fdm.fcs.right_wiper_has_been_1 eq 0","controls.switches.wiperrspd ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/right-wiper-has-been-1",
+          "out": ["fdm.fcs.right_wiper_has_been_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "fdm.fcs.right_wiper_pos_norm le 0.001"
+            },
+            {
+              "value": 1,
+              "condition": "fdm.fcs.right_wiper_has_been_1 eq 1"
+            },
+            {
+              "value": 1,
+              "condition": "fdm.fcs.right_wiper_pos_norm ge 0.999"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "fcs/right-wiper-speed",
+          "out": ["fdm.fcs.right_wiper_speed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": "fdm.fcs.right_wiper_speed",
+              "condition": {"and":["controls.switches.wiperrspd eq 0","fdm.fcs.right_wiper_pos_norm ge 0.001","systems.electrical.bus.dc_2 ge 25"]}
+            },
+            {
+              "value": 3.167,
+              "condition": {"and":["controls.switches.wiperrspd eq 1","systems.electrical.bus.dc_2 ge 25"]}
+            },
+            {
+              "value": 4.667,
+              "condition": {"and":["controls.switches.wiperrspd eq 2","systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "fcs/right-wiper-pos-norm",
+          "out": ["fdm.fcs.right_wiper_pos_norm"],
+          "in": ["fdm.fcs.right_wiper_cmd"],
+          "rateUp": "fdm.fcs.right_wiper_speed",
+          "rateDown": "fdm.fcs.right_wiper_speed"
+        }
+      ]
+    }
+  ]
+}

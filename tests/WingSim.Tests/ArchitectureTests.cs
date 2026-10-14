@@ -18,12 +18,14 @@ public sealed class ArchitectureTests
         ["WingSim.World"] = ["WingSim.Core", "WingSim.Physics"],
         ["WingSim.Sdk"] = ["WingSim.Core"],
         ["WingSim.Scripting"] = ["WingSim.Core", "WingSim.Sdk"],
+        // Data-defined systems (JSBSim/FlightGear import, research 14 A2): the bus and the maths, nothing else.
+        ["WingSim.Systems"] = ["WingSim.Core", "WingSim.Sdk"],
         ["WingSim.Packages"] = ["WingSim.Core", "WingSim.Environment"],
         ["WingSim.FlightDynamics"] = ["WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.Sdk", "WingSim.Packages"],
         ["WingSim.Simulation"] =
         [
             "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.FlightDynamics", "WingSim.Packages",
-            "WingSim.Sdk", "WingSim.Scripting",
+            "WingSim.Sdk", "WingSim.Scripting", "WingSim.Systems",
         ],
         // The renderer reads the package format (models, lights, cameras, HUD), never the flight model directly.
         ["WingSim.Engine"] =

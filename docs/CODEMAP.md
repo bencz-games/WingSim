@@ -20,9 +20,10 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
 | `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`), `AircraftScript`/`IAircraftContext`/`VarRef` and the control blocks (`Control/`: actuators, sensors and switchable sources with their failure modes, filters, PID, kinematics). |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
+| `src/WingSim.Systems` | ~3 k | **Data-defined systems** (research 14 A2): the `wingsim.systems/1` graph format of a package's `systems/*.json` (`Document/`), imported from JSBSim system files and FlightGear property rules, and `Runtime/SystemGraph`, which runs it on the bus at the fixed step with JSBSim's and FlightGear's discrete laws (bit-identical to JSBSim on the A320), rate groups per channel, zero allocation; `Naming/FgPropertyPath` (FlightGear path → bus name, shared by every FlightGear converter). |
 | `src/WingSim.Packages` | ~1.6 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
-| `src/WingSim.Simulation` | ~2.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source. |
+| `src/WingSim.Simulation` | ~2.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); MonoGame.Framework.Native + `MonoGame.Runtime.*.Vulkan`, and the build copies WingSim's runtime fork (`native/mgruntime/bin/<rid>`, committed) over the package's library. |
 | `src/WingSim.Shaders` | | The SM 6.0 shader library (DXC, no Wine): `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Ground/`, `Terrain/` includes and one effect per pass family in `Passes/`, built by the Game's content project. |
@@ -30,7 +31,8 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
-| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`). |
+| `tools/fgimport` | | `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
+| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`). |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
 Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):
@@ -39,9 +41,10 @@ Project references (the real graph, from the `csproj` files; it is a DAG, not a 
 Core ← Physics ← World
 Core ← Environment
 Core ← Sdk ← Scripting
+Core, Sdk ← Systems
 Core, Environment ← Packages
 Core, Physics, Environment, Sdk, Packages ← FlightDynamics
-Core, Physics, Environment, World, FlightDynamics, Packages, Sdk, Scripting ← Simulation
+Core, Physics, Environment, World, FlightDynamics, Packages, Sdk, Scripting, Systems ← Simulation
 Core, Physics, Environment, World, Packages, Simulation, Sdk ← Engine (+ MonoGame Native, Vulkan) ← Game
 ```
 
@@ -65,7 +68,9 @@ The step order is `Simulation/AircraftEntity.Step`:
 0.5. **Scenario and failures**: `Simulation/Scenarios/ScenarioRunner.Step` (if a scenario runs: rising-edge events,
    delays, ramps, random failures) → `Simulation/Failures/FailureScheduler.Step` (armed failures and their triggers).
    Both only write bus variables (`failures.*`, `controls.*`); not while the aircraft is being placed.
-1. **Systems (package scripts)** run first: `AircraftInstance.Simulate` → `ScriptHost` → `OnSimulate` of
+1. **Systems** run first: `AircraftInstance.Simulate` → the package's **systems graph** (`Systems/Runtime/SystemGraph.Step`:
+   interface inputs from WingSim variables, the channels whose rate group ends now, FlightGear rules in their 60 Hz group,
+   interface exports; `data/aircraft/<id>/systems/*.json`, research 14 A2) → `ScriptHost` → `OnSimulate` of
    `data/aircraft/<id>/scripts/*.cs` (flight controls and surface rate limits, gear sequencing, autobrake, warnings).
    They see the outputs of the previous step.
 2. `FlightDynamics/Executive/FlightDynamicsModel.BeginStep` (the executive, JSBSim `FGFDMExec`): `MassModel.SyncFromBus`;
@@ -144,6 +149,10 @@ repairs everything (`FailureScheduler.Reset`, `FlightComponent.Repair`) and rese
 
 ### Flight controls and systems
 
+Data-defined systems: a package's `systems/*.json` graphs (`WingSim.Systems`), imported from a FlightGear aircraft's
+JSBSim system files and property rules by `tools/fgimport` (the A320's: `data/aircraft/a320-214/systems/`, with
+`IMPORT.md` listing what Nasal produced in FlightGear, to rewrite in C# scripts). Their interface with the physics and the
+cockpit is `systems/interface.json`, generated from the package's `import/fg-property-map.json`.
 Package scripts, not engine code: `data/aircraft/<id>/scripts/FlightControls.cs` (column feel, surface travel and rate
 limits, roll spoilers, speedbrake and auto-speedbrake, stabiliser trim, rudder limiter, yaw damper, flaps/slats),
 `LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`, `ExteriorLights.cs`. Fuel system:
@@ -158,7 +167,9 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
 and fuel flow also `MassModel`), `mass.*`, `fuel.*`, `payload.*` (`MassModel`), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
-`damage.*` (gear, contact points, beam), `failures.*` (registered by components and scripts; written by the
+`damage.*` (gear, contact points, beam), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
+FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
+WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
 failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
 touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu).
 
@@ -166,8 +177,9 @@ touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the
 
 `Packages/AircraftPackage.Load` (manifest and documents) → `Simulation/AircraftEntity.Create` →
 `FlightDynamicsModel.Load` (`flight_model.json` through `ComponentRegistry`) → `AircraftInstance.Create` (package
-variables → bus, components `Bind`, scripts compiled and `OnLoad`, animation/light variables validated, bus `Freeze`,
-`OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
+variables → bus, components `Bind`, systems graph `Register` (its outputs), scripts compiled and `OnLoad`, systems graph
+`Bind` (its inputs: WingSim, scripts or declared pending values; anything else is an error), animation/light variables
+validated, bus `Freeze`, systems `Initialize` (JSBSim's IC passes), `OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
 (`animations.json`), `Engine/Graphics/Lights/ExteriorLights` (`lights.json`), `Engine/Cameras` (package cameras and
 dimensions). Format: `docs/AIRCRAFT_PACKAGES.md`.
 

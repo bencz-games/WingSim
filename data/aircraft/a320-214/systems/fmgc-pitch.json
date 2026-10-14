@@ -1,0 +1,420 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "fmgc-pitch",
+  "source": "A320-family/Systems/fmgc-pitch.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "fmgc-pitch",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Altitude Capture/Hold",
+          "out": ["it_autoflight.internal.target_fpm_alt"],
+          "type": "gain",
+          "inputs": [{"expression":["sum","instrumentation.altimeter.1.indicated_altitude_ft",-2]}
+          ],
+          "reference": ["it_autoflight.internal.alt"
+          ],
+          "min": ["it_autoflight.internal.min_vs"
+          ],
+          "max": ["it_autoflight.internal.max_vs"
+          ],
+          "params": {
+            "gain": [-5
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Vertical Speed VMO Protection",
+          "out": ["it_autoflight.internal.overspeed_vs"],
+          "type": "gain",
+          "inputs": [{"expression":["fg_div",["product","instrumentation.airspeed_indicator.1.true_speed_kt",101.26859142607174,["difference",["product","fdm.forces.fbx_prop_lbs",["cos","fdm.aero.alpha_rad"]],["product","fdm.forces.fwx_aero_lbs",["sum",1,["product","it_autoflight.internal.vmo_mmo_error",-0.1]]]]],"fdm.inertia.weight_lbs"]}
+          ],
+          "min": [-6000
+          ],
+          "max": [6000
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "Vertical Speed VLS Protection",
+          "out": ["it_autoflight.internal.underspeed_vs"],
+          "type": "gain",
+          "inputs": [{"expression":["fg_div",["product","instrumentation.airspeed_indicator.1.true_speed_kt",101.26859142607174,["difference",["product","fdm.forces.fbx_prop_lbs",["cos","fdm.aero.alpha_rad"]],["product","fdm.forces.fwx_aero_lbs",["sum",1,["product","it_autoflight.internal.vls_error",-0.1]]]]],"fdm.inertia.weight_lbs"]}
+          ],
+          "min": [-6000
+          ],
+          "max": [6000
+          ]
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[3]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"and":[{"gt":["instrumentation.airspeed_indicator.1.indicated_speed_kt","fmgc.internal.vmo_mmo_minus_5"]},{"or":[{"and":[{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",1]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},{"gt":["it_autoflight.internal.overspeed_vs","it_autoflight.input.vs"]}]},{"and":[{"eq":[["integer","it_autoflight.output.vert"],["integer",5]]},{"gt":["it_autoflight.internal.overspeed_vs","it_autoflight.internal.target_fpm_fpa_raw"]}]}]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.internal.overspeed_vs_prot"
+            }
+          ]
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[4]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"and":[{"lt":["instrumentation.airspeed_indicator.1.indicated_speed_kt","fmgc.internal.vls_switched_plus_5"]},{"or":[{"and":[{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",1]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},{"lt":["it_autoflight.internal.underspeed_vs","it_autoflight.input.vs"]}]},{"and":[{"eq":[["integer","it_autoflight.output.vert"],["integer",5]]},{"lt":["it_autoflight.internal.underspeed_vs","it_autoflight.internal.target_fpm_fpa_raw"]}]}]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.internal.underspeed_vs_prot"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "Vertical Speed FPM Filter",
+          "out": ["it_autoflight.internal.target_fpm_vs"],
+          "type": "noise-spike",
+          "inputs": [{"condition":{"not":{"and":[{"var":"it_autoflight.output.ap_on"},{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",1]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]}},"var":"it_autoflight.internal.vert_speed_fpm"},{"condition":{"var":"it_autoflight.internal.overspeed_vs_prot"},"var":"it_autoflight.internal.overspeed_vs"},{"condition":{"var":"it_autoflight.internal.underspeed_vs_prot"},"var":"it_autoflight.internal.underspeed_vs"},"it_autoflight.input.vs"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"and":[{"var":"it_autoflight.output.ap_on"},{"not":{"var":"it_autoflight.internal.overspeed_vs_prot"}},{"not":{"var":"it_autoflight.internal.underspeed_vs_prot"}},{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",1]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"value":300},10000
+            ]
+          }
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[6]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"and":[{"var":"it_autoflight.output.apfd_on"},{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",4]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",7]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.internal.flch_active"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed By Pitch Knots Rate Gain",
+          "out": ["it_autoflight.internal.kts_rate_flch"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.kts_rate_raw"
+          ],
+          "min": [-10
+          ],
+          "max": [10
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed By Pitch Mach Rate Gain",
+          "out": ["it_autoflight.internal.mach_rate_flch"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.mach_rate_raw"
+          ],
+          "min": [-10
+          ],
+          "max": [10
+          ],
+          "params": {
+            "gain": [700
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed By Pitch Rate Lag",
+          "out": ["it_autoflight.internal.flch_rate"],
+          "type": "exponential",
+          "inputs": [{"condition":{"lt":["velocities.airspeed_kt",1]},"value":0},{"condition":{"and":[{"ne":[["integer","it_autoflight.output.vert"],["integer",7]]},{"eq":["it_autoflight.input.kts_mach",1]}]},"var":"it_autoflight.internal.mach_rate_flch"},"it_autoflight.internal.kts_rate_flch"
+          ],
+          "params": {
+            "filter-time": [0.04
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed By Pitch Rate Command Filter",
+          "out": ["it_autoflight.internal.flch_rate_cmd"],
+          "type": "noise-spike",
+          "inputs": ["it_autoflight.internal.flch_rate_cmd_raw"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"and":[{"var":"it_autoflight.internal.flch_active"},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]}]},"value":1.5},100
+            ]
+          },
+          "feedbackIfDisabled": true,
+          "initializeTo": "output"
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Speed By Pitch Delta",
+          "out": ["it_autoflight.internal.flch_raw"],
+          "type": "gain",
+          "inputs": ["it_autoflight.internal.flch_rate"
+          ],
+          "reference": ["it_autoflight.internal.flch_rate_cmd"
+          ],
+          "min": [{"condition":{"or":[{"eq":["gear.gear.2.wow",1]},{"eq":["gear.gear.3.wow",1]}]},"value":0},-2000
+          ],
+          "max": [2000
+          ],
+          "params": {
+            "gain": [{"expression":{"interp":{"input":"velocities.airspeed_kt","x":[140,410],"y":[700,1550]}},"value":1}
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed By Pitch Filter",
+          "out": ["it_autoflight.internal.flch_filtered"],
+          "type": "noise-spike",
+          "inputs": ["it_autoflight.internal.flch_raw"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"var":"it_autoflight.internal.flch_active"},"value":1500},10000
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Speed By Pitch Final",
+          "out": ["it_autoflight.internal.target_fpm_flch"],
+          "type": "gain",
+          "inputs": [{"expression":["sum","it_autoflight.internal.vert_speed_fpm","it_autoflight.internal.flch_filtered"]}
+          ],
+          "min": [{"condition":{"or":[{"eq":["gear.gear.2.wow",1]},{"eq":["gear.gear.3.wow",1]}]},"value":0},{"condition":{"eq":["it_autoflight.output.thr_mode",2]},"value":120},-100000
+          ],
+          "max": [{"condition":{"eq":["it_autoflight.output.thr_mode",1]},"value":-120},100000
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[15]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"and":[{"var":"it_autoflight.output.apfd_on"},{"eq":[["integer","it_autoflight.output.vert"],["integer",5]]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.internal.fpa_active"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: FPA",
+          "out": ["it_autoflight.internal.target_fpm_fpa_raw"],
+          "type": "gain",
+          "inputs": [{"condition":{"not":{"var":"it_autoflight.internal.fpa_active"}},"var":"it_autoflight.internal.vert_speed_fpm"},{"expression":["sum",["difference","it_autoflight.internal.vert_speed_fpm",["product","velocities.vertical_speed_fps",60]],["product",["sin",["toradians","it_autoflight.input.fpa"]],"instrumentation.airspeed_indicator.1.true_speed_kt",101.26859142607174]]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FPA FPM Filter",
+          "out": ["it_autoflight.internal.target_fpm_fpa"],
+          "type": "noise-spike",
+          "inputs": [{"condition":{"var":"it_autoflight.internal.overspeed_vs_prot"},"var":"it_autoflight.internal.overspeed_vs"},{"condition":{"var":"it_autoflight.internal.underspeed_vs_prot"},"var":"it_autoflight.internal.underspeed_vs"},"it_autoflight.internal.target_fpm_fpa_raw"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"or":[{"not":{"var":"it_autoflight.internal.fpa_active"}},{"var":"it_autoflight.internal.overspeed_vs_prot"},{"var":"it_autoflight.internal.underspeed_vs_prot"}]},"value":10000},300
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Flare FD",
+          "out": ["it_autoflight.internal.target_fpm_land_fd"],
+          "type": "gain",
+          "inputs": [{"expression":["max","it_autoflight.internal.nav_rate_of_climb_fpm",["sum",["difference","it_autoflight.internal.vert_speed_fpm",["product","velocities.vertical_speed_fps",60]],["product","instrumentation.airspeed_indicator.1.true_speed_kt",-0.01221700083525,101.26859142607174]]]}
+          ],
+          "min": [-1200
+          ],
+          "max": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "IT-CONTROLLER: Flare",
+          "out": ["it_autoflight.internal.target_fpm_land"],
+          "type": "gain",
+          "inputs": [{"expression":["max","it_autoflight.internal.nav_rate_of_climb_fpm",["sum",["difference","it_autoflight.internal.vert_speed_fpm",["product","velocities.vertical_speed_fps",60]],["product",["sin",["toradians",{"interp":{"input":"position.gear_agl_ft","x":[50,10],"y":[-1.7,-0.7]}}]],"instrumentation.airspeed_indicator.1.true_speed_kt",101.26859142607174]]]}
+          ],
+          "min": [-1200
+          ],
+          "max": [0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Vertical Speed FD Input",
+          "out": ["it_autoflight.internal.target_fpm_vs_fd"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"it_autoflight.internal.overspeed_vs_prot"},"var":"it_autoflight.internal.overspeed_vs"},{"condition":{"var":"it_autoflight.internal.underspeed_vs_prot"},"var":"it_autoflight.internal.underspeed_vs"},"it_autoflight.input.vs"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FPA FD Input",
+          "out": ["it_autoflight.internal.target_fpm_fpa_fd"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"it_autoflight.internal.overspeed_vs_prot"},"var":"it_autoflight.internal.overspeed_vs"},{"condition":{"var":"it_autoflight.internal.underspeed_vs_prot"},"var":"it_autoflight.internal.underspeed_vs"},"it_autoflight.internal.target_fpm_fpa"
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "Target FPM",
+          "out": ["it_autoflight.internal.target_common_fpm"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",0]]},"var":"it_autoflight.internal.target_fpm_alt"},{"condition":{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",1]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},"var":"it_autoflight.internal.target_fpm_vs_fd"},{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",2]]},"var":"it_autoflight.internal.nav_rate_of_climb_fpm"},{"condition":{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",4]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",7]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},"var":"it_autoflight.internal.target_fpm_flch"},{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",5]]},"var":"it_autoflight.internal.target_fpm_fpa_fd"},{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",6]]},"var":"it_autoflight.internal.target_fpm_land_fd"},{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",9]]},"var":"it_autoflight.internal.vert_speed_fpm"}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[23]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"and":[{"var":"it_autoflight.output.ap_on"},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]},{"ne":[["integer","it_autoflight.output.vert"],["integer",9]]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "it_autoflight.internal.vs_active"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "Target FPM Filter",
+          "out": ["it_autoflight.internal.target_fpm"],
+          "type": "noise-spike",
+          "inputs": [{"condition":{"not":{"var":"it_autoflight.internal.vs_active"}},"var":"it_autoflight.internal.vert_speed_fpm"},{"condition":{"or":[{"eq":[["integer","it_autoflight.output.vert"],["integer",1]]},{"eq":[["integer","it_autoflight.output.vert"],["integer",8]]}]},"var":"it_autoflight.internal.target_fpm_vs"},{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",5]]},"var":"it_autoflight.internal.target_fpm_fpa"},{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",6]]},"var":"it_autoflight.internal.target_fpm_land"},"it_autoflight.internal.target_common_fpm"
+          ],
+          "params": {
+            "max-rate-of-change": [{"condition":{"var":"it_autoflight.internal.vs_active"},"value":700},10000
+            ]
+          }
+        },
+        {
+          "op": "fg_pid",
+          "name": "IT-CONTROLLER: FPM Hold",
+          "out": ["it_autoflight.internal.target_pitch_deg"],
+          "inputs": ["it_autoflight.internal.vert_speed_fpm"
+          ],
+          "reference": ["it_autoflight.internal.target_fpm"
+          ],
+          "min": [{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",6]]},"value":0},{"expression":["max",["difference","orientation.pitch_deg",5],-15]}
+          ],
+          "max": [{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",7]]},"expression":["min",["sum","orientation.pitch_deg",5],18]},{"expression":["min",["sum","orientation.pitch_deg",5],30]}
+          ],
+          "params": {
+            "Kp": [{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",6]]},"expression":{"interp":{"input":"velocities.airspeed_kt","x":[140,200],"y":[0.0049,0.0041]}}},{"expression":["product",{"interp":{"input":"velocities.airspeed_kt","x":[140,410],"y":[0.0029,0.00045]}},{"interp":{"input":"position.altitude_ft","x":[0,45000],"y":[1,0.5]}}]}
+            ],
+            "Ti": [2.5
+            ],
+            "Td": [0.0001
+            ]
+          },
+          "enable": {
+            "condition": {"var":"it_autoflight.internal.vs_active"}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Target Pitch Inactive Sync",
+          "out": ["it_autoflight.internal.target_pitch_deg"],
+          "type": "gain",
+          "inputs": ["orientation.pitch_deg"
+          ],
+          "min": [-15
+          ],
+          "max": [30
+          ],
+          "params": {
+            "gain": [1
+            ]
+          },
+          "enable": {
+            "condition": {"not":{"and":[{"var":"it_autoflight.output.ap_on"},{"eq":["gear.gear.2.wow",0]},{"eq":["gear.gear.3.wow",0]},{"ne":[["integer","it_autoflight.output.vert"],["integer",9]]}]}}
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "System Command: Target Pitch Rate",
+          "out": ["systems.fbw.fmgc.pitch_cmd"],
+          "type": "gain",
+          "inputs": ["orientation.pitch_deg"
+          ],
+          "reference": ["it_autoflight.internal.target_pitch_deg"
+          ],
+          "min": [-0.3
+          ],
+          "max": [0.3
+          ],
+          "params": {
+            "gain": [0.12
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

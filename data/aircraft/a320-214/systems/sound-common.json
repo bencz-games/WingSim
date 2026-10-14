@@ -1,0 +1,189 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "sound-common",
+  "source": "A320-family/Systems/sound-common.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "fg-rules",
+  "baseRateHz": 60,
+  "properties": [],
+  "channels": [
+    {
+      "name": "sound-common",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fg_logic",
+          "name": "logic[0]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"eq":["sim.current_view.view_number",13]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "sim.sound.wingview_fwd"
+            }
+          ]
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[1]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"or":[{"eq":["sim.current_view.view_number",14]},{"eq":["sim.current_view.view_number",15]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "sim.sound.wingview_aft"
+            }
+          ]
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[2]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"or":[{"eq":["sim.current_view.internal",1]},{"eq":["sim.current_view.view_number",13]},{"eq":["sim.current_view.view_number",14]},{"eq":["sim.current_view.view_number",15]}]}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "sim.sound.internal_custom"
+            }
+          ]
+        },
+        {
+          "op": "fg_logic",
+          "name": "logic[3]",
+          "conditions": [
+            {
+              "name": "Input0",
+              "condition": {"not":{"eq":["sim.sound.internal_custom",1]}}
+            }
+          ],
+          "digitalOutputs": [
+            {
+              "name": "Output0",
+              "var": "sim.sound.external_custom"
+            }
+          ]
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[4]",
+          "out": ["sim.sound.other.gear"],
+          "type": "gain",
+          "inputs": [{"expression":["product","sim.sound.internal_custom",{"interp":{"input":"sim.current_view.z_offset_m","x":[-8,0,22],"y":[0.1,1,0.1]}}]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[5]",
+          "out": ["sim.sound.other.cockpit_wind_v"],
+          "type": "gain",
+          "inputs": [{"expression":["product","sim.current_view.internal",{"interp":{"input":["product","velocities.airspeed_kt",1],"x":[0,10,100,200,250],"y":[0.0001,0.001,0.01,0.08,0.3]}}]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[6]",
+          "out": ["sim.sound.other.wind_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"or":[{"var":"sim.sound.wingview_aft"},{"var":"sim.sound.wingview_fwd"}]},"expression":{"interp":{"input":"velocities.airspeed_kt","x":[0,10,100,200,250],"y":[0.0001,0.001,0.01,0.1,0.5]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[7]",
+          "out": ["sim.sound.other.wind_p"],
+          "type": "gain",
+          "inputs": [{"expression":["product","sim.sound.internal_custom",{"interp":{"input":"velocities.airspeed_kt","x":[0,250],"y":[0.5,1]}}]}
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[8]",
+          "out": ["sim.sound.other.cockpit_roll_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.current_view.internal"},"expression":{"interp":{"input":"velocities.groundspeed_kt","x":[10,110,140],"y":[0,0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[9]",
+          "out": ["sim.sound.other.roll_v"],
+          "type": "gain",
+          "inputs": [{"condition":{"or":[{"var":"sim.sound.wingview_aft"},{"var":"sim.sound.wingview_fwd"}]},"expression":{"interp":{"input":"velocities.groundspeed_kt","x":[10,110,140],"y":[0,0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[10]",
+          "out": ["sim.sound.other.roll_p"],
+          "type": "gain",
+          "inputs": [{"condition":{"var":"sim.sound.internal_custom"},"expression":{"interp":{"input":"velocities.groundspeed_kt","x":[10,140],"y":[0.5,1]}}},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[11]",
+          "out": ["sim.sound.other.air_con"],
+          "type": "noise-spike",
+          "inputs": [{"condition":{"var":"sim.sound.internal_custom"},"var":"systems.air_conditioning.mass_flow_cockpit_kg_s"},0
+          ],
+          "params": {
+            "max-rate-of-change": [0.5
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "filter[12]",
+          "out": ["sim.sound.wingview"],
+          "type": "gain",
+          "inputs": [{"condition":{"or":[{"var":"sim.sound.wingview_aft"},{"var":"sim.sound.wingview_fwd"}]},"value":1},0
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

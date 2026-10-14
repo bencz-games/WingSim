@@ -1,0 +1,357 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-fwc-phases",
+  "source": "A320-family/Systems/a320-fwc-phases.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "FWC Phase Logic Timers",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "actuator",
+          "name": "/ECAM/timer/ground-calc",
+          "out": ["ecam.timer.ground_calc"],
+          "in": ["ecam.logic.ground_calc_immediate"],
+          "rateUp": 1,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/phase-calculation/engine-1-or-2-running",
+          "out": ["ecam.phases.phase_calculation.engine_1_or_2_running"],
+          "in": ["ecam.phases.phase_calculation.one_engine_running"],
+          "rateUp": 0.03333333333,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/monostable/phase-1-300-timer",
+          "out": ["ecam.phases.monostable.phase_1_300_timer"],
+          "in": ["ecam.phases.monostable.phase_1_300"],
+          "rateUp": 120,
+          "rateDown": 0.00333333333
+        }
+      ]
+    },
+    {
+      "name": "FWC Phase Logic and Switches",
+      "execrate": 4,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/flipflop/speed-gt-80-set",
+          "out": ["ecam.flipflop.speed_gt_80_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "sim.time.elapsed_sec lt 10"
+            },
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.navigation.adr.output.cas_1 gt 83","systems.navigation.adr.output.cas_2 gt 83"]},{"and":["systems.navigation.adr.output.cas_2 gt 83","systems.navigation.adr.output.cas_3 gt 83"]},{"and":["systems.navigation.adr.output.cas_1 gt 83","systems.navigation.adr.output.cas_3 gt 83"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/flipflop/speed-gt-80-reset",
+          "out": ["ecam.flipflop.speed_gt_80_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "sim.time.elapsed_sec lt 10"
+            },
+            {
+              "value": 1,
+              "condition": {"or":[{"and":["systems.navigation.adr.output.cas_1 lt 77","systems.navigation.adr.output.cas_2 lt 77"]},{"and":["systems.navigation.adr.output.cas_2 lt 77","systems.navigation.adr.output.cas_3 lt 77"]},{"and":["systems.navigation.adr.output.cas_1 lt 77","systems.navigation.adr.output.cas_3 lt 77"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/flipflop/radar-altimeter-5-set",
+          "out": ["ecam.flipflop.radar_altimeter_5_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["position.gear_agl_ft lt 5"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/flipflop/radar-altimeter-5-reset",
+          "out": ["ecam.flipflop.radar_altimeter_5_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["gear.gear.2.compression_norm eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/logic/ground-calc-immediate",
+          "out": ["ecam.logic.ground_calc_immediate"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.flipflop.radar_altimeter_5_set eq 1","ecam.flipflop.radar_altimeter_5_output eq 1","gear.gear.2.compression_norm ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-1-300-output",
+          "out": ["ecam.phases.monostable.phase_1_300_output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.phases.monostable.phase_1_300_timer ne 0","ecam.phases.monostable.phase_1_300 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/phase-calculation/altitude-ge-1500",
+          "out": ["ecam.phases.phase_calculation.altitude_ge_1500"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "position.gear_agl_ft ge 1500"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/phase-calculation/altitude-flipflop-set",
+          "out": ["ecam.phases.phase_calculation.altitude_flipflop_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.phases.phase_calculation.altitude_ge_1500 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/phase-calculation/altitude-flipflop-reset",
+          "out": ["ecam.phases.phase_calculation.altitude_flipflop_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "position.gear_agl_ft lt 800"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Phase Calcs",
+      "execrate": 4,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/timer/eng1idle",
+          "out": ["ecam.phases.timer.eng1idle"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.1.n2 ge 59.4","controls.engines.1.cutoff_switch eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/timer/eng2idle",
+          "out": ["ecam.phases.timer.eng2idle"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.2.n2 ge 59.4","controls.engines.2.cutoff_switch eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/phase-calculation/engines-1-2-not-running",
+          "out": ["ecam.phases.phase_calculation.engines_1_2_not_running"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.warnings.logic.eng.je1norun eq 1","ecam.warnings.logic.eng.je2norun eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/phase-calculation/one-engine-running",
+          "out": ["ecam.phases.phase_calculation.one_engine_running"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["engines.1.state eq 3","engines.2.state eq 3"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/phase-calculation/takeoff-power-logic",
+          "out": ["ecam.phases.phase_calculation.takeoff_power_logic"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":[{"or":[{"and":["systems.fadec.control_1.detent ge 4","systems.fadec.limit.flex_active eq 1"]},{"and":["systems.fadec.control_1.detent eq 6","systems.fadec.limit.flex_active eq 0"]}]},{"or":[{"and":["systems.fadec.control_2.detent ge 4","systems.fadec.limit.flex_active eq 1"]},{"and":["systems.fadec.control_2.detent eq 6","systems.fadec.limit.flex_active eq 0"]}]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/ECAM/phases/phase-calculation/takeoff-power-timer",
+          "out": ["ecam.phases.phase_calculation.takeoff_power_timer"],
+          "in": ["ecam.phases.phase_calculation.takeoff_power_logic"],
+          "rateUp": 120,
+          "rateDown": 0.01666666666
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/phase-calculation/takeoff-power",
+          "out": ["ecam.phases.phase_calculation.takeoff_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.phases.phase_calculation.takeoff_power_logic eq 1",{"and":["ecam.phases.phase_calculation.takeoff_power_timer ne 0","ecam.phases.phase_calculation.altitude_ge_1500 eq 0","systems.fadec.control_1.detent ge 2","systems.fadec.control_2.detent ge 2"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-5",
+          "out": ["ecam.phases.monostable.phase_5"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.phase_calculation.takeoff_power eq 1","ecam.phases.phase_calculation.altitude_ge_1500 eq 0","ecam.logic.ground_calc_immediate eq 0","ecam.phases.monostable.gnd_output ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-7",
+          "out": ["ecam.phases.monostable.phase_7"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.phase_calculation.takeoff_power eq 0","ecam.phases.phase_calculation.altitude_ge_1500 eq 0","ecam.phases.phase_calculation.altitude_ge_800 eq 0","ecam.logic.ground_calc_immediate eq 0","ecam.phases.monostable.gnd_output ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-8",
+          "out": ["ecam.phases.monostable.phase_8"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 8"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-9",
+          "out": ["ecam.phases.monostable.phase_9"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 9"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/flipflop/phase-10-set",
+          "out": ["ecam.phases.flipflop.phase_10_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "ecam.warning_phase eq 9"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/flipflop/phase-10-reset",
+          "out": ["ecam.phases.flipflop.phase_10_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.timer.ground_calc eq 1","controls.engines.1.fire_btn eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/monostable/phase-1-300",
+          "out": ["ecam.phases.monostable.phase_1_300"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.phase_calculation.engines_1_2_not_running eq 1","ecam.logic.ground_calc_immediate eq 1","ecam.warning_phase eq 9","ecam.phases.flipflop.phase_10_output eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/flipflop/phase-2-set",
+          "out": ["ecam.phases.flipflop.phase_2_set"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warning_phase eq 3","ecam.warning_phase eq 8"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/ECAM/phases/flipflop/phase-2-reset",
+          "out": ["ecam.phases.flipflop.phase_2_reset"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["ecam.phases.monostable_80kt eq 0","ecam.warning_phase ne 9","ecam.timer.ground_calc eq 1",{"or":["ecam.phases.monostable.phase_9_output eq 0","ecam.phases.monostable.to_power_set_output eq 0"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

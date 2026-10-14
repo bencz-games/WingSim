@@ -1,0 +1,35 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "glass-effect",
+  "source": "A320-family/Systems/glass-effect.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "rain",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "glass-effects/splashx",
+          "out": ["environment.aircraft_effects.splash_vector_x","fdm.glass_effects.splashx"],
+          "function": {"table":{"axes":["fdm.velocities.u_aero_fps"],"rows":[0,7,8,25,50,120],"values":[0.01,0.01,-0.01,-0.5,-1.2,-2]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "glass-effects/splashy",
+          "out": ["environment.aircraft_effects.splash_vector_y","fdm.glass_effects.splashy"],
+          "function": {"table":{"axes":["fdm.velocities.v_aero_fps"],"rows":[-25,-8,8,25],"values":[-0.1,0,0,0.1]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "glass-effects/splashz",
+          "out": ["environment.aircraft_effects.splash_vector_z","fdm.glass_effects.splashz"],
+          "function": {"table":{"axes":["fdm.velocities.u_aero_fps"],"rows":[0,7,8,25,50,120],"values":[1.2,1.2,0.9,0.9,-0.2,-0.5]}}
+        }
+      ]
+    }
+  ]
+}

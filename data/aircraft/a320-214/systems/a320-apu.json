@@ -1,0 +1,122 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-apu",
+  "source": "A320-family/Systems/a320-apu.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.apu.bleed_load_kw",
+      "initial": 252,
+      "source": "-set.xml /systems/apu/bleed-load-kw"
+    },
+    {
+      "name": "systems.apu.electrical_load_kw",
+      "initial": 132,
+      "source": "-set.xml /systems/apu/electrical-load-kw"
+    },
+    {
+      "name": "systems.apu.oil.level_l",
+      "initial": 5.4,
+      "source": "-set.xml /systems/apu/oil/level-l"
+    }
+  ],
+  "channels": [
+    {
+      "name": "APU",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/apu/bleed-load-kw",
+          "out": ["systems.apu.bleed_load_kw"],
+          "function": ["ifthen",["eq","controls.pneumatics.switches.apu",1],252,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/apu/electrical-load-kw",
+          "out": ["systems.apu.electrical_load_kw"],
+          "function": ["ifthen",["gt","systems.electrical.relay.apu_glc.output",110],132,0]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/apu/apu-load-cmd",
+          "out": ["systems.apu.apu_load_cmd"],
+          "function": ["quotient",["sum","systems.apu.electrical_load_kw","systems.apu.bleed_load_kw"],400]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/apu/apu-load",
+          "out": ["systems.apu.apu_load"],
+          "in": ["systems.apu.apu_load_cmd"],
+          "rateUp": 0.01,
+          "rateDown": 0.01
+        },
+        {
+          "op": "washout_filter",
+          "name": "/systems/apu/dn-dt",
+          "out": ["systems.apu.dn_dt"],
+          "in": ["engines.3.n1"],
+          "c1": 1
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/apu/egt-degC",
+          "out": ["systems.apu.egt_degc"],
+          "function": ["sum",["product","systems.apu.apu_load",50],["ifthen",["or",["lt","engines.3.n1",0.5],["gt","systems.apu.dn_dt",0]],{"table":{"axes":["engines.3.n1"],"rows":[5,8,10,12,18,25,27,30,35,40,45,50,60,75,90,100],"values":[20,45,120,225,430,500,560,720,785,800,795,785,755,645,520,415]}},{"table":{"axes":["engines.3.n1"],"rows":[2,8,12,18,30,50,60,75,90,100],"values":[200,220,225,240,250,265,295,380,410,415]}}]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/apu/oil/oil-pressure-psi",
+          "out": ["systems.apu.oil.oil_pressure_psi"],
+          "function": {"table":{"axes":["engines.3.n1","systems.apu.oil.level_l"],"rows":[8,12,18,30,50,60,75,90,100],"columns":[0,3.6,5.4],"values":[0,0,0,0,1,10,0,5,22,0,22,41,0,25,45,0,28,48,0,33,52,0,35,54,0,36,55]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/apu/oil/oil-temperature-degC",
+          "out": ["systems.apu.oil.oil_temperature_degc"],
+          "function": ["product",["sum",1,["product","systems.apu.apu_load",0.3]],{"table":{"axes":["systems.apu.oil.oil_pressure_psi"],"rows":[0,25,35,55],"values":[0,135,105,85]}},["quotient","engines.3.n1",100]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/apu/oil/calc-oil-level",
+          "out": ["systems.apu.oil.level_l","systems.apu.oil.calc_oil_level"],
+          "function": ["sum","systems.apu.oil.level_l",["product",["quotient","engines.3.n1",100],"systems.apu.oil.allow_oil_consumption",-1.31437E-06,"fdm.simulation.channel_dt"]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/apu/shutdown-power-loss-cmd",
+          "out": ["systems.apu.shutdown_power_loss_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.dc_bat lt 25"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/apu/shutdown-power-loss-timer",
+          "out": ["systems.apu.shutdown_power_loss_timer"],
+          "in": ["systems.apu.shutdown_power_loss_cmd"],
+          "rateUp": 5,
+          "rateDown": 100
+        },
+        {
+          "op": "switch",
+          "name": "/systems/apu/shutdown-power-loss",
+          "out": ["systems.apu.shutdown_power_loss"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.apu.shutdown_power_loss_timer eq 1"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

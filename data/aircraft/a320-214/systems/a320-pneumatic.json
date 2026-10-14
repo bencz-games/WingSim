@@ -1,0 +1,1437 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-pneumatic",
+  "source": "A320-family/Systems/a320-pneumatic.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "Startup",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/startup-power-valves",
+          "out": ["systems.startup_power_valves"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "sim.time.elapsed_sec lt 10"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Valves",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/apu-bleed-valve-cmd",
+          "out": ["systems.pneumatics.valves.apu_bleed_valve_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.3.n1 ge 95","controls.pneumatics.switches.apu eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/apu-bleed-valve-power",
+          "out": ["systems.pneumatics.valves.apu_bleed_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.failures.pneumatics.apu_valve eq 0","systems.electrical.bus.dc_ess_shed ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/apu-bleed-valve",
+          "out": ["systems.pneumatics.valves.apu_bleed_valve"],
+          "in": ["systems.pneumatics.valves.apu_bleed_valve_cmd"],
+          "rateUp": "systems.pneumatics.valves.apu_bleed_valve_power",
+          "rateDown": "systems.pneumatics.valves.apu_bleed_valve_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/crossbleed-valve-cmd",
+          "out": ["systems.pneumatics.valves.crossbleed_valve_cmd"],
+          "default": "systems.pneumatics.valves.crossbleed_valve_cmd",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","controls.pneumatics.switches.x_bleed eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","controls.pneumatics.switches.x_bleed eq 2"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["controls.pneumatics.switches.apu eq 0","systems.pneumatics.valves.apu_bleed_valve eq 0"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25","controls.pneumatics.switches.apu eq 1","systems.pneumatics.valves.apu_bleed_valve ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/crossbleed-valve-power",
+          "out": ["systems.pneumatics.valves.crossbleed_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 0.2,
+              "condition": {"and":["systems.failures.pneumatics.x_bleed_valve eq 0",{"or":["systems.electrical.bus.dc_ess_shed ge 25","systems.electrical.bus.dc_2 ge 25"]}]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/crossbleed-valve",
+          "out": ["systems.pneumatics.valves.crossbleed_valve"],
+          "in": ["systems.pneumatics.valves.crossbleed_valve_cmd"],
+          "rateUp": "systems.pneumatics.valves.crossbleed_valve_power",
+          "rateDown": "systems.pneumatics.valves.crossbleed_valve_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-lp-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_1_lp_valve_cmd"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.pneumatics.valves.engine_1_hp_valve eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-lp-valve-power",
+          "out": ["systems.pneumatics.valves.engine_1_lp_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-lp-valve",
+          "out": ["systems.pneumatics.valves.engine_1_lp_valve"],
+          "default": "systems.pneumatics.valves.engine_1_lp_valve_cmd",
+          "tests": [
+            {
+              "value": "systems.pneumatics.valves.engine_1_lp_valve",
+              "condition": "systems.pneumatics.valves.engine_1_lp_valve_power eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-lp-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_2_lp_valve_cmd"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.pneumatics.valves.engine_2_hp_valve eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-lp-valve-power",
+          "out": ["systems.pneumatics.valves.engine_2_lp_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.electrical.bus.dc_2 ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-lp-valve",
+          "out": ["systems.pneumatics.valves.engine_2_lp_valve"],
+          "default": "systems.pneumatics.valves.engine_2_lp_valve_cmd",
+          "tests": [
+            {
+              "value": "systems.pneumatics.valves.engine_2_lp_valve",
+              "condition": "systems.pneumatics.valves.engine_2_lp_valve_power eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-hp-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_1_hp_valve_cmd"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.pneumatics.source.engine_1_hp_psi lt 8","systems.pneumatics.source.engine_1_hp_psi ge 120",{"and":["systems.pneumatics.valves.wing_ice_1 eq 0","systems.pneumatics.source.engine_1_hp_psi ge 110","position.altitude_ft ge 15000","systems.pneumatics.valves.engine_1_prv_valve eq 1","systems.pneumatics.valves.engine_2_prv_valve eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-hp-valve-power",
+          "out": ["systems.pneumatics.valves.engine_1_hp_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","systems.failures.pneumatics.hp_1_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-hp-valve",
+          "out": ["systems.pneumatics.valves.engine_1_hp_valve"],
+          "default": "systems.pneumatics.valves.engine_1_hp_valve_cmd",
+          "tests": [
+            {
+              "value": "systems.pneumatics.valves.engine_1_hp_valve",
+              "condition": "systems.pneumatics.valves.engine_1_hp_valve_power eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-hp-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_2_hp_valve_cmd"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.pneumatics.source.engine_2_hp_psi lt 8","systems.pneumatics.source.engine_2_hp_psi ge 120",{"and":["systems.pneumatics.valves.wing_ice_2 eq 0","systems.pneumatics.source.engine_2_hp_psi ge 110","position.altitude_ft ge 15000","systems.pneumatics.valves.engine_1_prv_valve eq 1","systems.pneumatics.valves.engine_2_prv_valve eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-hp-valve-power",
+          "out": ["systems.pneumatics.valves.engine_2_hp_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25","systems.failures.pneumatics.hp_2_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-hp-valve",
+          "out": ["systems.pneumatics.valves.engine_2_hp_valve"],
+          "default": "systems.pneumatics.valves.engine_2_hp_valve_cmd",
+          "tests": [
+            {
+              "value": "systems.pneumatics.valves.engine_2_hp_valve",
+              "condition": "systems.pneumatics.valves.engine_2_hp_valve_power eq 0"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve-autoclose-psi-cmd",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve_autoclose_psi_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.psi.engine_1_downstream_prv gt 57"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve-autoclose-psi",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve_autoclose_psi"],
+          "in": ["systems.pneumatics.valves.engine_1_prv_valve_autoclose_psi_cmd"],
+          "rateUp": 0.0666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve-autoclose-cmd",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve_autoclose_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_1_prv_valve_autoclose_cmd eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.engine_1_prv_valve_autoclose_psi eq 1","systems.pneumatics.precooler.ovht_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve-temp-gain",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve_temp_gain"],
+          "function": {"table":{"axes":["systems.pneumatics.precooler.temp_1"],"rows":[235,245],"values":[1,0.397]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["controls.engines.1.fire_btn eq 1","controls.pneumatics.switches.bleed_1 eq 0","systems.pneumatics.valves.apu_bleed_valve eq 1","systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.psi.engine_1_upstream_src lt 8","systems.pneumatics.valves.engine_1_prv_valve_autoclose_cmd eq 1"]}
+            },
+            {
+              "value": "systems.pneumatics.valves.engine_1_prv_valve_temp_gain",
+              "condition": "controls.pneumatics.switches.bleed_1 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve-power",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","systems.failures.pneumatics.bleed_1_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve"],
+          "in": ["systems.pneumatics.valves.engine_1_prv_valve_cmd"],
+          "rateUp": "systems.pneumatics.valves.engine_1_prv_valve_power",
+          "rateDown": "systems.pneumatics.valves.engine_1_prv_valve_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-prv-valve-disag",
+          "out": ["systems.pneumatics.valves.engine_1_prv_valve_disag"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_1_prv_valve_cmd eq 0","systems.pneumatics.valves.engine_1_prv_valve ne 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_1_prv_valve_cmd eq 1","systems.pneumatics.valves.engine_1_prv_valve ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve-autoclose-psi-cmd",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve_autoclose_psi_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.psi.engine_2_downstream_prv gt 57"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve-autoclose-psi",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve_autoclose_psi"],
+          "in": ["systems.pneumatics.valves.engine_2_prv_valve_autoclose_psi_cmd"],
+          "rateUp": 0.0666,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve-autoclose-cmd",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve_autoclose_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_2_prv_valve_autoclose_cmd eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.engine_2_prv_valve_autoclose_psi eq 1","systems.pneumatics.precooler.ovht_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve-temp-gain",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve_temp_gain"],
+          "function": {"table":{"axes":["systems.pneumatics.precooler.temp_2"],"rows":[235,245],"values":[1,0.397]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["controls.engines.2.fire_btn eq 1","controls.pneumatics.switches.bleed_2 eq 0","systems.pneumatics.valves.starter_valve_2 ne 0","systems.pneumatics.psi.engine_2_upstream_src lt 8","systems.pneumatics.valves.engine_2_prv_valve_autoclose_cmd eq 1",{"and":["systems.pneumatics.valves.apu_bleed_valve eq 1","systems.pneumatics.valves.crossbleed_valve ne 0"]}]}
+            },
+            {
+              "value": "systems.pneumatics.valves.engine_2_prv_valve_temp_gain",
+              "condition": "controls.pneumatics.switches.bleed_2 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve-power",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25","systems.failures.pneumatics.bleed_2_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve-disag",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve_disag"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_2_prv_valve_cmd eq 0","systems.pneumatics.valves.engine_2_prv_valve ne 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.engine_2_prv_valve_cmd eq 1","systems.pneumatics.valves.engine_2_prv_valve ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-2-prv-valve",
+          "out": ["systems.pneumatics.valves.engine_2_prv_valve"],
+          "in": ["systems.pneumatics.valves.engine_2_prv_valve_cmd"],
+          "rateUp": "systems.pneumatics.valves.engine_2_prv_valve_power",
+          "rateDown": "systems.pneumatics.valves.engine_2_prv_valve_power"
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/valves/engine-1-opv-valve-cmd-schedule",
+          "out": ["systems.pneumatics.valves.engine_1_opv_valve_cmd_schedule"],
+          "function": {"table":{"axes":["systems.pneumatics.psi.engine_1_downstream_prv"],"rows":[79,85],"values":[1,0]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-1-opv-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_1_opv_valve_cmd"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.valves.engine_1_opv_valve_cmd eq 0.0","systems.pneumatics.psi.engine_1_downstream_prv ge 35"]}
+            },
+            {
+              "value": "systems.pneumatics.valves.engine_1_opv_valve_cmd_schedule",
+              "condition": {"or":["systems.pneumatics.valves.engine_1_opv_valve_cmd_schedule ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-1-opv-valve",
+          "out": ["systems.pneumatics.valves.engine_1_opv_valve"],
+          "in": ["systems.pneumatics.valves.engine_1_opv_valve_cmd"],
+          "rateUp": 1,
+          "rateDown": 1
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/valves/engine-2-opv-valve-cmd-schedule",
+          "out": ["systems.pneumatics.valves.engine_2_opv_valve_cmd_schedule"],
+          "function": {"table":{"axes":["systems.pneumatics.psi.engine_2_downstream_prv"],"rows":[79,85],"values":[1,0]}}
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-2-opv-valve-cmd",
+          "out": ["systems.pneumatics.valves.engine_2_opv_valve_cmd"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.valves.engine_2_opv_valve_cmd eq 0.0","systems.pneumatics.psi.engine_2_downstream_prv ge 35"]}
+            },
+            {
+              "value": "systems.pneumatics.valves.engine_2_opv_valve_cmd_schedule",
+              "condition": {"or":["systems.pneumatics.valves.engine_2_opv_valve_cmd_schedule ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-2-opv-valve",
+          "out": ["systems.pneumatics.valves.engine_2_opv_valve"],
+          "in": ["systems.pneumatics.valves.engine_2_opv_valve_cmd"],
+          "rateUp": 1,
+          "rateDown": 1
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/wing-ice-gnd-cmd",
+          "out": ["systems.pneumatics.valves.wing_ice_gnd_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["gear.gear.2.wow eq 1","controls.ice_protection.wing eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/wing-ice-gnd",
+          "out": ["systems.pneumatics.valves.wing_ice_gnd"],
+          "in": ["systems.pneumatics.valves.wing_ice_gnd_cmd"],
+          "rateUp": 0.033333,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/wing-ice-1-cmd",
+          "out": ["systems.pneumatics.valves.wing_ice_1_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.valves.wing_ice_gnd eq 1","gear.gear.2.wow eq 1","controls.ice_protection.wing eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed lt 25","systems.pneumatics.psi.engine_1_psi le 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "controls.ice_protection.wing eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/wing-ice-1-power",
+          "out": ["systems.pneumatics.valves.wing_ice_1_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 10,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.failures.icing.wing_left_valve eq 1"]}
+            },
+            {
+              "value": 0.333,
+              "condition": {"and":["systems.pneumatics.valves.wing_ice_1_cmd eq 0","systems.pneumatics.valves.wing_ice_1 ne 0",{"or":["systems.electrical.bus.dc_ess_shed lt 25","systems.pneumatics.psi.engine_1_psi le 1"]}]}
+            },
+            {
+              "value": 0.333,
+              "condition": "systems.electrical.bus.dc_ess_shed ge 25"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/wing-ice-1",
+          "out": ["systems.pneumatics.valves.wing_ice_1"],
+          "in": ["systems.pneumatics.valves.wing_ice_1_cmd"],
+          "rateUp": "systems.pneumatics.valves.wing_ice_1_power",
+          "rateDown": "systems.pneumatics.valves.wing_ice_1_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/wing-ice-2-cmd",
+          "out": ["systems.pneumatics.valves.wing_ice_2_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.valves.wing_ice_gnd eq 1","gear.gear.2.wow eq 1","controls.ice_protection.wing eq 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.electrical.bus.dc_ess_shed lt 25","systems.pneumatics.psi.engine_2_psi le 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "controls.ice_protection.wing eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/wing-ice-2-power",
+          "out": ["systems.pneumatics.valves.wing_ice_2_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 10,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.failures.icing.wing_right_valve eq 1"]}
+            },
+            {
+              "value": 0.333,
+              "condition": {"and":["systems.pneumatics.valves.wing_ice_2_cmd eq 0","systems.pneumatics.valves.wing_ice_2 ne 0",{"or":["systems.electrical.bus.dc_ess_shed lt 25","systems.pneumatics.psi.engine_2_psi le 1"]}]}
+            },
+            {
+              "value": 0.333,
+              "condition": "systems.electrical.bus.dc_ess_shed ge 25"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/wing-ice-2",
+          "out": ["systems.pneumatics.valves.wing_ice_2"],
+          "in": ["systems.pneumatics.valves.wing_ice_2_cmd"],
+          "rateUp": "systems.pneumatics.valves.wing_ice_2_power",
+          "rateDown": "systems.pneumatics.valves.wing_ice_2_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-ice-1-cmd",
+          "out": ["systems.pneumatics.valves.engine_ice_1_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.pneumatics.source.engine_1_hp_psi lt 7"
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.dc_1 lt 25"
+            },
+            {
+              "value": 1,
+              "condition": "controls.ice_protection.leng eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-ice-1-power",
+          "out": ["systems.pneumatics.valves.engine_ice_1_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 10,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.failures.icing.engine_left_valve eq 1"]}
+            },
+            {
+              "value": 0.5,
+              "condition": {"and":["systems.pneumatics.valves.engine_ice_1_cmd eq 1","systems.pneumatics.valves.engine_ice_1 ne 1",{"or":["systems.electrical.bus.dc_1 lt 25","systems.pneumatics.source.engine_1_hp_psi lt 7"]}]}
+            },
+            {
+              "value": 0.5,
+              "condition": "systems.electrical.bus.dc_1 ge 25"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-ice-1",
+          "out": ["systems.pneumatics.valves.engine_ice_1"],
+          "in": ["systems.pneumatics.valves.engine_ice_1_cmd"],
+          "rateUp": "systems.pneumatics.valves.engine_ice_1_power",
+          "rateDown": "systems.pneumatics.valves.engine_ice_1_power"
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-ice-2-cmd",
+          "out": ["systems.pneumatics.valves.engine_ice_2_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.pneumatics.source.engine_2_hp_psi lt 7"
+            },
+            {
+              "value": 1,
+              "condition": "systems.electrical.bus.dc_2 lt 25"
+            },
+            {
+              "value": 1,
+              "condition": "controls.ice_protection.reng eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/valves/engine-ice-2-power",
+          "out": ["systems.pneumatics.valves.engine_ice_2_power"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 10,
+              "condition": "systems.startup_power_valves eq 1"
+            },
+            {
+              "value": 0,
+              "condition": {"or":["systems.failures.icing.engine_right_valve eq 1"]}
+            },
+            {
+              "value": 0.5,
+              "condition": {"and":["systems.pneumatics.valves.engine_ice_2_cmd eq 1","systems.pneumatics.valves.engine_ice_2 ne 1",{"or":["systems.electrical.bus.dc_2 lt 25","systems.pneumatics.source.engine_2_hp_psi lt 7"]}]}
+            },
+            {
+              "value": 0.5,
+              "condition": "systems.electrical.bus.dc_2 ge 25"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/valves/engine-ice-2",
+          "out": ["systems.pneumatics.valves.engine_ice_2"],
+          "in": ["systems.pneumatics.valves.engine_ice_2_cmd"],
+          "rateUp": "systems.pneumatics.valves.engine_ice_2_power",
+          "rateDown": "systems.pneumatics.valves.engine_ice_2_power"
+        }
+      ]
+    },
+    {
+      "name": "Source PSI",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/source/apu-psi",
+          "out": ["systems.pneumatics.source.apu_psi"],
+          "function": ["ifthen",["gt","position.altitude_ft",20000],0,["ifthen",["gt","engines.3.n1",92],["difference",["interpolate1d","position.altitude_ft",0,{"table":{"axes":["engines.3.n1","systems.pneumatics.valves.apu_bleed_valve"],"rows":[92,95,100],"columns":[0,1],"values":[0,0,16.7,2.7,58.7,50.7]}},10000,{"table":{"axes":["engines.3.n1","systems.pneumatics.valves.apu_bleed_valve"],"rows":[92,95,100],"columns":[0,1],"values":[0,0,6.7,0.1,48.7,40.7]}},15000,{"table":{"axes":["engines.3.n1","systems.pneumatics.valves.apu_bleed_valve"],"rows":[92,95,100],"columns":[0,1],"values":[0,0,2.7,0,37.7,32.7]}}],["quotient","systems.navigation.probes.static_1",2.036]],0]],
+          "clip": {
+            "min": 0,
+            "max": 99999999
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/source/gnd-psi",
+          "out": ["systems.pneumatics.source.gnd_psi"],
+          "function": ["product","controls.pneumatics.switches.ground_air",34]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/source/engine-1-hp-psi",
+          "out": ["systems.pneumatics.source.engine_1_hp_psi"],
+          "function": {"table":{"axes":["engines.1.n2_actual"],"rows":[22,25,44,60.9,65,70.4,80.4],"values":[0,12,22,72,78,96,132]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/source/engine-2-hp-psi",
+          "out": ["systems.pneumatics.source.engine_2_hp_psi"],
+          "function": {"table":{"axes":["engines.2.n2_actual"],"rows":[22,25,44,60.9,65,70.4,80.4],"values":[0,12,22,72,78,96,132]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/source/engine-1-lp-psi",
+          "out": ["systems.pneumatics.source.engine_1_lp_psi"],
+          "function": {"table":{"axes":["engines.1.n2_actual"],"rows":[22,25,60.9,70.4,80.4,101.4],"values":[0,2,18,36,44,48]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/source/engine-2-lp-psi",
+          "out": ["systems.pneumatics.source.engine_2_lp_psi"],
+          "function": {"table":{"axes":["engines.2.n2_actual"],"rows":[22,25,60.9,70.4,80.4,101.4],"values":[0,2,18,36,44,48]}}
+        }
+      ]
+    },
+    {
+      "name": "System PSI",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-1-upstream-src",
+          "out": ["systems.pneumatics.psi.engine_1_upstream_src"],
+          "function": ["ifthen",["lt","systems.pneumatics.valves.engine_1_hp_valve",0.1],["product","systems.pneumatics.source.engine_1_lp_psi","systems.pneumatics.valves.engine_1_lp_valve"],["product",["quotient","systems.pneumatics.source.engine_1_hp_psi",3],"systems.pneumatics.valves.engine_1_hp_valve"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-2-upstream-src",
+          "out": ["systems.pneumatics.psi.engine_2_upstream_src"],
+          "function": ["ifthen",["lt","systems.pneumatics.valves.engine_2_hp_valve",0.1],["product","systems.pneumatics.source.engine_2_lp_psi","systems.pneumatics.valves.engine_2_lp_valve"],["product",["quotient","systems.pneumatics.source.engine_2_hp_psi",3],"systems.pneumatics.valves.engine_2_hp_valve"]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-1-downstream-prv",
+          "out": ["systems.pneumatics.psi.engine_1_downstream_prv"],
+          "function": ["product","systems.pneumatics.valves.engine_1_prv_valve","systems.pneumatics.psi.engine_1_upstream_src"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-2-downstream-prv",
+          "out": ["systems.pneumatics.psi.engine_2_downstream_prv"],
+          "function": ["product","systems.pneumatics.valves.engine_2_prv_valve","systems.pneumatics.psi.engine_2_upstream_src"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-1-downstream-opv",
+          "out": ["systems.pneumatics.psi.engine_1_downstream_opv"],
+          "function": ["product","systems.pneumatics.valves.engine_1_opv_valve","systems.pneumatics.psi.engine_1_downstream_prv"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-2-downstream-opv",
+          "out": ["systems.pneumatics.psi.engine_2_downstream_opv"],
+          "function": ["product","systems.pneumatics.valves.engine_2_opv_valve","systems.pneumatics.psi.engine_2_downstream_prv"]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/psi/engine-left-src",
+          "out": ["systems.pneumatics.psi.engine_left_src"],
+          "default": "systems.pneumatics.psi.engine_left_src",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.source.apu_psi ne 0","systems.pneumatics.valves.apu_bleed_valve ge 0.5"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["systems.pneumatics.valves.engine_1_prv_valve ne 0","systems.pneumatics.valves.engine_1_opv_valve ne 0",{"or":["systems.pneumatics.psi.engine_1_downstream_opv ge systems.pneumatics.psi.engine_2_psi","systems.pneumatics.valves.crossbleed_valve eq 0"]}]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["systems.pneumatics.psi.engine_1_downstream_opv lt systems.pneumatics.psi.engine_2_psi","systems.pneumatics.valves.crossbleed_valve ne 0","systems.pneumatics.psi.engine_right_src ne 3"]}
+            },
+            {
+              "value": 4,
+              "condition": "systems.pneumatics.source.gnd_psi ne 0"
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.source.apu_psi ne 0","systems.pneumatics.valves.apu_bleed_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/psi/engine-right-src",
+          "out": ["systems.pneumatics.psi.engine_right_src"],
+          "default": "systems.pneumatics.psi.engine_right_src",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.source.apu_psi ne 0","systems.pneumatics.valves.apu_bleed_valve ge 0.5","systems.pneumatics.valves.crossbleed_valve ne 0"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["systems.pneumatics.valves.engine_2_prv_valve ne 0","systems.pneumatics.valves.engine_2_opv_valve ne 0",{"or":["systems.pneumatics.psi.engine_2_downstream_opv ge systems.pneumatics.psi.engine_1_psi","systems.pneumatics.valves.crossbleed_valve eq 0"]}]}
+            },
+            {
+              "value": 3,
+              "condition": {"and":["systems.pneumatics.psi.engine_2_downstream_opv lt systems.pneumatics.psi.engine_1_psi","systems.pneumatics.valves.crossbleed_valve ne 0","systems.pneumatics.psi.engine_left_src ne 3"]}
+            },
+            {
+              "value": 4,
+              "condition": {"and":["systems.pneumatics.source.gnd_psi ne 0","systems.pneumatics.valves.crossbleed_valve ne 0"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.source.apu_psi ne 0","systems.pneumatics.valves.crossbleed_valve eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-1-psi",
+          "out": ["systems.pneumatics.psi.engine_1_psi"],
+          "function": ["switch","systems.pneumatics.psi.engine_left_src",0,["product","systems.pneumatics.valves.apu_bleed_valve","systems.pneumatics.source.apu_psi"],"systems.pneumatics.psi.engine_1_downstream_opv","systems.pneumatics.psi.engine_2_psi","systems.pneumatics.source.gnd_psi"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/psi/engine-2-psi",
+          "out": ["systems.pneumatics.psi.engine_2_psi"],
+          "function": ["switch","systems.pneumatics.psi.engine_right_src",0,["product","systems.pneumatics.valves.apu_bleed_valve","systems.pneumatics.valves.crossbleed_valve","systems.pneumatics.source.apu_psi"],"systems.pneumatics.psi.engine_2_downstream_opv","systems.pneumatics.psi.engine_1_psi","systems.pneumatics.source.gnd_psi"]
+        }
+      ]
+    },
+    {
+      "name": "Precooler Left",
+      "execrate": 8,
+      "enable": "systems.pneumatics.indicating.bmc1_working",
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/precooler/calc/temp-1",
+          "out": ["systems.pneumatics.precooler.calc.temp_1"],
+          "function": ["sum",15,["ifthen",["nq",["product","systems.pneumatics.valves.engine_1_prv_valve","systems.pneumatics.valves.engine_1_opv_valve"],0],["product","engines.1.egt_actual","systems.pneumatics.egt_1_factor"],["product","systems.pneumatics.valves.apu_bleed_valve","systems.apu.egt_degc",0.4]]]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/pneumatics/precooler/temp-1",
+          "out": ["systems.pneumatics.precooler.temp_1"],
+          "in": ["systems.pneumatics.precooler.calc.temp_1"],
+          "c1": 0.8
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/calc/ovht-5-true",
+          "out": ["systems.pneumatics.precooler.calc.ovht_5_true"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.temp_1 gt 290"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/calc/ovht-15-true",
+          "out": ["systems.pneumatics.precooler.calc.ovht_15_true"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.temp_1 gt 270"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/calc/ovht-55-true",
+          "out": ["systems.pneumatics.precooler.calc.ovht_55_true"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.temp_1 gt 257"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/precooler/calc/ovht-5",
+          "out": ["systems.pneumatics.precooler.calc.ovht_5"],
+          "in": ["systems.pneumatics.precooler.calc.ovht_5_true"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/precooler/calc/ovht-15",
+          "out": ["systems.pneumatics.precooler.calc.ovht_15"],
+          "in": ["systems.pneumatics.precooler.calc.ovht_15_true"],
+          "rateUp": 0.06666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/precooler/calc/ovht-55",
+          "out": ["systems.pneumatics.precooler.calc.ovht_55"],
+          "in": ["systems.pneumatics.precooler.calc.ovht_55_true"],
+          "rateUp": 0.018182,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/ovht-1",
+          "out": ["systems.pneumatics.precooler.ovht_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.precooler.calc.ovht_5 eq 1","systems.pneumatics.precooler.calc.ovht_15 eq 1","systems.pneumatics.precooler.calc.ovht_55 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/ovht-1-mem",
+          "out": ["systems.pneumatics.warnings.ovht_1_mem"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.ovht_1_mem eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.ovht_1 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/lowtemp-1",
+          "out": ["systems.pneumatics.warnings.lowtemp_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.precooler.temp_1 lt 150","systems.pneumatics.valves.wing_ice_1 eq 1","gear.gear.2.wow eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/lowtemp-1-mem",
+          "out": ["systems.pneumatics.warnings.lowtemp_1_mem"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.lowtemp_1_mem eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.warnings.lowtemp_1 eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Precooler Right",
+      "execrate": 8,
+      "enable": "systems.pneumatics.indicating.bmc2_working",
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "/systems/pneumatics/precooler/calc/temp-2",
+          "out": ["systems.pneumatics.precooler.calc.temp_2"],
+          "function": ["sum",15,["ifthen",["nq",["product","systems.pneumatics.valves.engine_2_prv_valve","systems.pneumatics.valves.engine_2_opv_valve"],0],["product","engines.2.egt_actual","systems.pneumatics.egt_2_factor"],["product","systems.pneumatics.valves.apu_bleed_valve","systems.apu.egt_degc",0.4]]]
+        },
+        {
+          "op": "lag_filter",
+          "name": "/systems/pneumatics/precooler/temp-2",
+          "out": ["systems.pneumatics.precooler.temp_2"],
+          "in": ["systems.pneumatics.precooler.calc.temp_2"],
+          "c1": 0.8
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/calc/ovht-5-true-2",
+          "out": ["systems.pneumatics.precooler.calc.ovht_5_true_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.temp_2 gt 290"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/calc/ovht-15-true-2",
+          "out": ["systems.pneumatics.precooler.calc.ovht_15_true_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.temp_2 gt 270"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/calc/ovht-55-true-2",
+          "out": ["systems.pneumatics.precooler.calc.ovht_55_true_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.temp_2 gt 257"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/precooler/calc/ovht-5-2",
+          "out": ["systems.pneumatics.precooler.calc.ovht_5_2"],
+          "in": ["systems.pneumatics.precooler.calc.ovht_5_true_2"],
+          "rateUp": 0.2,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/precooler/calc/ovht-15-2",
+          "out": ["systems.pneumatics.precooler.calc.ovht_15_2"],
+          "in": ["systems.pneumatics.precooler.calc.ovht_15_true_2"],
+          "rateUp": 0.06666,
+          "rateDown": 120
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/precooler/calc/ovht-55-2",
+          "out": ["systems.pneumatics.precooler.calc.ovht_55_2"],
+          "in": ["systems.pneumatics.precooler.calc.ovht_55_true_2"],
+          "rateUp": 0.018182,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/precooler/ovht-2",
+          "out": ["systems.pneumatics.precooler.ovht_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.precooler.calc.ovht_5_2 eq 1","systems.pneumatics.precooler.calc.ovht_15_2 eq 1","systems.pneumatics.precooler.calc.ovht_55_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/ovht-2-mem",
+          "out": ["systems.pneumatics.warnings.ovht_2_mem"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.ovht_2_mem eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.precooler.ovht_2 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/lowtemp-2",
+          "out": ["systems.pneumatics.warnings.lowtemp_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.precooler.temp_2 lt 150","systems.pneumatics.valves.wing_ice_2 eq 1","gear.gear.2.wow eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/lowtemp-2-mem",
+          "out": ["systems.pneumatics.warnings.lowtemp_2_mem"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.lowtemp_2_mem eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.warnings.lowtemp_2 eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ECAM",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/indicating/bmc1-working",
+          "out": ["systems.pneumatics.indicating.bmc1_working"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_ess_shed ge 25","systems.failures.pneumatics.bmc_1 ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/indicating/bmc2-working",
+          "out": ["systems.pneumatics.indicating.bmc2_working"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25","systems.failures.pneumatics.bmc_2 ne 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/apu-bleed-not-on-cmd",
+          "out": ["systems.pneumatics.warnings.apu_bleed_not_on_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.apu_bleed_valve ne 1","controls.apu.master eq 1","controls.pneumatics.switches.apu eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/pneumatics/warnings/apu-bleed-not-on",
+          "out": ["systems.pneumatics.warnings.apu_bleed_not_on"],
+          "in": ["systems.pneumatics.warnings.apu_bleed_not_on_cmd"],
+          "rateUp": 0.1,
+          "rateDown": 120
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/crossbleed-disag-open-man",
+          "out": ["systems.pneumatics.warnings.crossbleed_disag_open_man"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.crossbleed_valve_cmd eq 1","systems.pneumatics.valves.crossbleed_valve ne 1","controls.pneumatics.switches.x_bleed eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/crossbleed-disag-open-auto",
+          "out": ["systems.pneumatics.warnings.crossbleed_disag_open_auto"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.crossbleed_valve_cmd eq 1","systems.pneumatics.valves.crossbleed_valve ne 1","controls.pneumatics.switches.x_bleed eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/crossbleed-disag-open",
+          "out": ["systems.pneumatics.warnings.crossbleed_disag_open"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.warnings.crossbleed_disag_open_man eq 1",{"and":["systems.pneumatics.warnings.crossbleed_disag_open_auto eq 1","systems.electrical.bus.dc_2 ge 25"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/crossbleed-disag-closed",
+          "out": ["systems.pneumatics.warnings.crossbleed_disag_closed"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.valves.crossbleed_valve_cmd eq 0","systems.pneumatics.valves.crossbleed_valve ne 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/crossbleed-disag",
+          "out": ["systems.pneumatics.warnings.crossbleed_disag"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.warnings.crossbleed_disag_closed eq 1","systems.pneumatics.warnings.crossbleed_disag_open eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/bleed1-fault",
+          "out": ["systems.pneumatics.warnings.bleed1_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.warnings.bleed1_fault eq 1","controls.pneumatics.switches.bleed_1 eq 0","ecam.warnings.timer.bleed_1_fault_output eq 0","ecam.warnings.timer.prv_1_not_shut_output eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.bleed1_fault eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.bleed_1_fault_output eq 1","ecam.warnings.timer.prv_1_not_shut_output eq 1","systems.pneumatics.warnings.ovht_1_mem eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/bleed2-fault",
+          "out": ["systems.pneumatics.warnings.bleed2_fault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.acconfig.autoconfig_running eq 1"
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.pneumatics.warnings.bleed2_fault eq 1","controls.pneumatics.switches.bleed_2 eq 0","ecam.warnings.timer.bleed_2_fault_output eq 0","ecam.warnings.timer.prv_2_not_shut_output eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.bleed2_fault eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.timer.bleed_2_fault_output eq 1","ecam.warnings.timer.prv_2_not_shut_output eq 1","systems.pneumatics.warnings.ovht_2_mem eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/overpress-1-mem",
+          "out": ["systems.pneumatics.warnings.overpress_1_mem"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.overpress_1_mem eq 1","controls.pneumatics.switches.bleed_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.psi.engine_1_downstream_prv gt 57"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/pneumatics/warnings/overpress-2-mem",
+          "out": ["systems.pneumatics.warnings.overpress_2_mem"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pneumatics.warnings.overpress_2_mem eq 1","controls.pneumatics.switches.bleed_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.pneumatics.psi.engine_2_downstream_prv gt 57"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/ice-protection/wingfault",
+          "out": ["controls.ice_protection.wingfault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["ecam.warnings.logic.wing_anti_ice_sys_fault eq 1","ecam.warnings.flipflop.wing_anti_ice_left_open eq 1","ecam.warnings.flipflop.wing_anti_ice_right_open eq 1","systems.pneumatics.valves.wing_ice_1 ne systems.pneumatics.valves.wing_ice_1_cmd","systems.pneumatics.valves.wing_ice_2 ne systems.pneumatics.valves.wing_ice_2_cmd","systems.electrical.bus.dc_ess_shed lt 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/ice-protection/lengfault",
+          "out": ["controls.ice_protection.lengfault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.engine_ice_1 ne controls.ice_protection.leng"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/ice-protection/rengfault",
+          "out": ["controls.ice_protection.rengfault"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.pneumatics.valves.engine_ice_2 ne controls.ice_protection.reng"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/controls/ice-protection/windowprobeheat-output",
+          "out": ["controls.ice_protection.windowprobeheat_output"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["controls.ice_protection.windowprobeheat eq 1",{"or":["systems.electrical.bus.ac_ess ge 110","systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["controls.ice_protection.windowprobeheat eq 0","gear.gear.2.wow eq 1",{"or":["engines.1.state eq 3","engines.2.state eq 3"]},{"or":["systems.electrical.bus.ac_ess ge 110","systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

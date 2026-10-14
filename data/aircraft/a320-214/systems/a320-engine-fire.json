@@ -1,0 +1,95 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-engine-fire",
+  "source": "A320-family/Systems/a320-engine-fire.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "Engine Fire",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "rubbish/enginefire1",
+          "out": ["systems.fire.engine1.temperature","fdm.rubbish.enginefire1"],
+          "function": ["sum","systems.fire.engine1.temperature",["product",{"table":{"axes":["systems.failures.fire.engine_left_fire"],"rows":[0,1],"values":[-5,30]}},"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 300
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "rubbish/enginefire2",
+          "out": ["systems.fire.engine2.temperature","fdm.rubbish.enginefire2"],
+          "function": ["sum","systems.fire.engine2.temperature",["product",{"table":{"axes":["systems.failures.fire.engine_right_fire"],"rows":[0,1],"values":[-5,30]}},"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 300
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "rubbish/apufire",
+          "out": ["systems.fire.apu.temperature","fdm.rubbish.apufire"],
+          "function": ["sum","systems.fire.apu.temperature",["product",{"table":{"axes":["systems.failures.fire.apu_fire"],"rows":[0,1],"values":[-5,45]}},"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 300
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cargo Fire",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "fcs_function",
+          "name": "rubbish/fwdfire",
+          "out": ["systems.fire.cargo.fwd.temperature","fdm.rubbish.fwdfire"],
+          "function": ["sum","systems.fire.cargo.fwd.temperature",["product",{"table":{"axes":["systems.failures.fire.cargo_fwd_fire"],"rows":[0,1],"values":[-5,30]}},"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 300
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "rubbish/aftfire",
+          "out": ["systems.fire.cargo.aft.temperature","fdm.rubbish.aftfire"],
+          "function": ["sum","systems.fire.cargo.aft.temperature",["product",{"table":{"axes":["systems.failures.fire.cargo_aft_fire"],"rows":[0,1],"values":[-5,45]}},"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 300
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "rubbish/lavatory",
+          "out": ["systems.fire.lavatory.temperature","fdm.rubbish.lavatory"],
+          "function": ["sum","systems.fire.lavatory.temperature",["product",{"table":{"axes":["systems.failures.fire.lavatory_fire"],"rows":[0,1],"values":[-5,45]}},"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 300
+          }
+        },
+        {
+          "op": "switch",
+          "name": "/systems/fire/lavatory/warning",
+          "out": ["systems.fire.lavatory.warning"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.fire.lavatory.temperature ge 295"]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

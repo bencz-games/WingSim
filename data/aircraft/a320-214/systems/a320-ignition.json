@@ -1,0 +1,549 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-ignition",
+  "source": "A320-family/Systems/a320-ignition.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [],
+  "channels": [
+    {
+      "name": "Ignition",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-1/ign-a",
+          "out": ["systems.ignition.ign_1.ign_a"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.ignition.start_sw eq 2",{"or":["systems.electrical.sources.si_1.output_volt ge 110","systems.electrical.bus.ac_ess ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-1/ign-b",
+          "out": ["systems.ignition.ign_1.ign_b"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110","controls.ignition.start_sw eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-1/ign-avail",
+          "out": ["systems.ignition.ign_1.ign_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.ignition.ign_1.ign_a eq 1","systems.ignition.ign_1.ign_b eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-2/ign-a",
+          "out": ["systems.ignition.ign_2.ign_a"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.ignition.start_sw eq 2",{"or":["systems.electrical.sources.si_1.output_volt ge 110","systems.electrical.bus.ac_ess ge 110"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-2/ign-b",
+          "out": ["systems.ignition.ign_2.ign_b"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.electrical.bus.ac_2 ge 110","controls.ignition.start_sw eq 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-2/ign-avail",
+          "out": ["systems.ignition.ign_2.ign_avail"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.ignition.ign_2.ign_a eq 1","systems.ignition.ign_2.ign_b eq 1"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Engine Start/Stop",
+      "execrate": 1,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/ignition/can-run-1",
+          "out": ["systems.ignition.can_run_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "fdm.propulsion.tank.6.contents_lbs ge 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-1",
+          "out": ["systems.ignition.cutoff_1"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["controls.engines.1.cutoff_switch eq 0","systems.ignition.can_run_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/can-start-1",
+          "out": ["systems.ignition.can_start_1"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.pneumatics.psi.engine_1_psi lt 20","engines.1.n2_actual ge systems.ignition.starter_cutoff_n2","systems.ignition.ign_1.ign_avail ne 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.ignition.cutoff_1 eq 1","engines.1.state ge 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/auto-start-1",
+          "out": ["systems.ignition.auto_start_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.can_start_1 eq 1","systems.ignition.cutoff_1 eq 0","controls.engines.1.start_switch eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/start-switch-1",
+          "out": ["controls.engines.1.start_switch","systems.ignition.start_switch_1"],
+          "default": "controls.engines.1.start_switch",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.ignition.can_start_1 eq 0","systems.ignition.auto_start_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/start-valve-1-cmd",
+          "out": ["systems.ignition.start_valve_1_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.ignition.auto_start_1 eq 1","systems.ignition.start_switch_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/ignition/start-valve-1",
+          "out": ["systems.ignition.start_valve_1"],
+          "in": ["systems.ignition.start_valve_1_cmd"],
+          "rateUp": 1,
+          "rateDown": 1000
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/starter-1",
+          "out": ["systems.pneumatics.valves.starter_valve_1","systems.ignition.starter_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.ignition.start_valve_1 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-delay-cmd-1",
+          "out": ["systems.ignition.cutoff_delay_cmd_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.starter_1 eq 1","engines.1.n2_actual ge systems.ignition.starter_engage_n2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-delay-rate-1",
+          "out": ["systems.ignition.cutoff_delay_rate_1"],
+          "default": 1000,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.ignition.start_switch_1 eq 1"
+            },
+            {
+              "value": 0.45,
+              "condition": "systems.ignition.auto_start_1 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/ignition/cutoff-delay-1",
+          "out": ["systems.ignition.cutoff_delay_1"],
+          "in": ["systems.ignition.cutoff_delay_cmd_1"],
+          "rateUp": "systems.ignition.cutoff_delay_rate_1",
+          "rateDown": 1000
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/starter-jsb-1",
+          "out": ["systems.ignition.starter_jsb_1"],
+          "default": "systems.ignition.starter_1",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.1.n2_actual ge systems.ignition.starter_cutoff_n2","systems.ignition.cutoff_1 eq 0","systems.ignition.can_run_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-jsb-1",
+          "out": ["systems.ignition.cutoff_jsb_1"],
+          "default": "systems.ignition.cutoff_1",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.auto_start_1 eq 1","systems.ignition.cutoff_delay_1 lt 1","systems.ignition.can_run_1 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/state-1",
+          "out": ["engines.1.state","systems.ignition.state_1"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 3,
+              "condition": {"and":["systems.ignition.cutoff_jsb_1 eq 0","engines.1.n2_actual ge options.ign_run_n2"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["systems.ignition.cutoff_jsb_1 eq 0","systems.ignition.starter_jsb_1 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.ignition.starter_jsb_1 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/can-run-2",
+          "out": ["systems.ignition.can_run_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "fdm.propulsion.tank.7.contents_lbs ge 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-2",
+          "out": ["systems.ignition.cutoff_2"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"and":["controls.engines.2.cutoff_switch eq 0","systems.ignition.can_run_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/can-start-2",
+          "out": ["systems.ignition.can_start_2"],
+          "default": 1,
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.pneumatics.psi.engine_2_psi lt 20","engines.2.n2_actual ge systems.ignition.starter_cutoff_n2","systems.ignition.ign_2.ign_avail ne 1"]}
+            },
+            {
+              "value": 0,
+              "condition": {"and":["systems.ignition.cutoff_2 eq 1","engines.2.state ge 2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/auto-start-2",
+          "out": ["systems.ignition.auto_start_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.can_start_2 eq 1","systems.ignition.cutoff_2 eq 0","controls.engines.2.start_switch eq 0"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/start-switch-2",
+          "out": ["controls.engines.2.start_switch","systems.ignition.start_switch_2"],
+          "default": "controls.engines.2.start_switch",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["systems.ignition.can_start_2 eq 0","systems.ignition.auto_start_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/start-valve-2-cmd",
+          "out": ["systems.ignition.start_valve_2_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.ignition.auto_start_2 eq 1","systems.ignition.start_switch_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/ignition/start-valve-2",
+          "out": ["systems.ignition.start_valve_2"],
+          "in": ["systems.ignition.start_valve_2_cmd"],
+          "rateUp": 1,
+          "rateDown": 1000
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/starter-2",
+          "out": ["systems.pneumatics.valves.starter_valve_2","systems.ignition.starter_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.ignition.start_valve_2 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-delay-cmd-2",
+          "out": ["systems.ignition.cutoff_delay_cmd_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.starter_2 eq 1","engines.2.n2_actual ge systems.ignition.starter_engage_n2"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-delay-rate-2",
+          "out": ["systems.ignition.cutoff_delay_rate_2"],
+          "default": 1000,
+          "tests": [
+            {
+              "value": 1,
+              "condition": "systems.ignition.start_switch_2 eq 1"
+            },
+            {
+              "value": 0.45,
+              "condition": "systems.ignition.auto_start_2 eq 1"
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/ignition/cutoff-delay-2",
+          "out": ["systems.ignition.cutoff_delay_2"],
+          "in": ["systems.ignition.cutoff_delay_cmd_2"],
+          "rateUp": "systems.ignition.cutoff_delay_rate_2",
+          "rateDown": 1000
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/starter-jsb-2",
+          "out": ["systems.ignition.starter_jsb_2"],
+          "default": "systems.ignition.starter_2",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["engines.2.n2_actual ge systems.ignition.starter_cutoff_n2","systems.ignition.cutoff_2 eq 0","systems.ignition.can_run_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/cutoff-jsb-2",
+          "out": ["systems.ignition.cutoff_jsb_2"],
+          "default": "systems.ignition.cutoff_2",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.auto_start_2 eq 1","systems.ignition.cutoff_delay_2 lt 1","systems.ignition.can_run_2 eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/state-2",
+          "out": ["engines.2.state","systems.ignition.state_2"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 3,
+              "condition": {"and":["systems.ignition.cutoff_jsb_2 eq 0","engines.2.n2_actual ge options.ign_run_n2"]}
+            },
+            {
+              "value": 2,
+              "condition": {"and":["systems.ignition.cutoff_jsb_2 eq 0","systems.ignition.starter_jsb_2 eq 1"]}
+            },
+            {
+              "value": 1,
+              "condition": "systems.ignition.starter_jsb_2 eq 1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Ignition 2",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-1/igniter-a",
+          "out": ["systems.ignition.ign_1.igniter_a"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.ignition.ign_1.ign_avail eq 0"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_1 eq 3","controls.ignition.start_sw eq 2","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_1 eq 2",{"or":["fdm.position.wow eq 0","systems.ignition.auto_start_1 eq 0"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_1 eq 2",{"or":["systems.acconfig.options.igniter_select_1 eq 0","systems.acconfig.options.igniter_select_1 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-1/igniter-b",
+          "out": ["systems.ignition.ign_1.igniter_b"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.ignition.ign_1.ign_avail eq 0"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_1 eq 3","controls.ignition.start_sw eq 2","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_1 eq 2",{"or":["fdm.position.wow eq 0","systems.ignition.auto_start_1 eq 0"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_1 eq 2",{"or":["systems.acconfig.options.igniter_select_1 eq 2","systems.acconfig.options.igniter_select_1 eq 3"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-2/igniter-a",
+          "out": ["systems.ignition.ign_2.igniter_a"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.ignition.ign_2.ign_avail eq 0"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_2 eq 3","controls.ignition.start_sw eq 2","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_2 eq 2",{"or":["fdm.position.wow eq 0","systems.ignition.auto_start_2 eq 0"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_2 eq 2",{"or":["systems.acconfig.options.igniter_select_2 eq 0","systems.acconfig.options.igniter_select_2 eq 1"]}]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/ignition/ign-2/igniter-b",
+          "out": ["systems.ignition.ign_2.igniter_b"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 0,
+              "condition": "systems.ignition.ign_2.ign_avail eq 0"
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_2 eq 3","controls.ignition.start_sw eq 2","fdm.position.wow eq 0"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_2 eq 2",{"or":["fdm.position.wow eq 0","systems.ignition.auto_start_2 eq 0"]}]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.ignition.state_2 eq 2",{"or":["systems.acconfig.options.igniter_select_2 eq 2","systems.acconfig.options.igniter_select_2 eq 3"]}]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

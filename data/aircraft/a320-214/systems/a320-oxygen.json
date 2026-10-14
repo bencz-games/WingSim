@@ -1,0 +1,207 @@
+{
+  "schema": "wingsim.systems/1",
+  "name": "a320-oxygen",
+  "source": "A320-family/Systems/a320-oxygen.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "kind": "jsbsim",
+  "baseRateHz": 120,
+  "properties": [
+    {
+      "name": "systems.oxygen.cockpit_oxygen.cockpit_bottle_l",
+      "initial": 2183,
+      "source": "/systems/oxygen/cockpit-oxygen/cockpit-bottle-L"
+    },
+    {
+      "name": "systems.oxygen.cockpit_oxygen.distributor_manifold_l",
+      "initial": 15,
+      "source": "/systems/oxygen/cockpit-oxygen/distributor-manifold-L"
+    }
+  ],
+  "channels": [
+    {
+      "name": "Cockpit Oxygen",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/oxygen/cockpit-oxygen/supply-valve-cmd",
+          "out": ["systems.oxygen.cockpit_oxygen.supply_valve_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["controls.oxygen.cockpit_oxygen_supply_pb eq 1","systems.electrical.bus.dc_ess_shed ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "actuator",
+          "name": "/systems/oxygen/cockpit-oxygen/supply-valve",
+          "out": ["systems.oxygen.cockpit_oxygen.supply_valve"],
+          "in": ["systems.oxygen.cockpit_oxygen.supply_valve_cmd"],
+          "rateUp": 10,
+          "rateDown": 10
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/mask-1-flow-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.mask_1_flow_rate"],
+          "function": ["product",["quotient","systems.oxygen.cockpit_oxygen.distributor_manifold_l",15],"controls.oxygen.cockpit_mask_1_on",{"table":{"axes":["systems.pressurization.cabinalt","controls.oxygen.cockpit_mask_1_selector"],"rows":[0,5000,8000,10000,15000,20000,30000,35000,40000],"columns":[0,1],"values":[0,29.5,0,31,0.17,36.4,0.71,36.9,5.6,37.9,15.9,38.9,30.4,39.9,40.9,40.9,41.9,41.9]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/mask-2-flow-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.mask_2_flow_rate"],
+          "function": ["product",["quotient","systems.oxygen.cockpit_oxygen.distributor_manifold_l",15],"controls.oxygen.cockpit_mask_2_on",{"table":{"axes":["systems.pressurization.cabinalt","controls.oxygen.cockpit_mask_2_selector"],"rows":[0,5000,8000,10000,15000,20000,30000,35000,40000],"columns":[0,1],"values":[0,29.5,0,31,0.17,36.4,0.71,36.9,5.6,37.9,15.9,38.9,30.4,39.9,40.9,40.9,41.9,41.9]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/mask-3-flow-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.mask_3_flow_rate"],
+          "function": ["product",["quotient","systems.oxygen.cockpit_oxygen.distributor_manifold_l",15],"controls.oxygen.cockpit_mask_3_on",{"table":{"axes":["systems.pressurization.cabinalt","controls.oxygen.cockpit_mask_3_selector"],"rows":[0,5000,8000,10000,15000,20000,30000,35000,40000],"columns":[0,1],"values":[0,29.5,0,31,0.17,36.4,0.71,36.9,5.6,37.9,15.9,38.9,30.4,39.9,40.9,40.9,41.9,41.9]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/mask-4-flow-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.mask_4_flow_rate"],
+          "function": ["product",["quotient","systems.oxygen.cockpit_oxygen.distributor_manifold_l",15],"controls.oxygen.cockpit_mask_4_on",{"table":{"axes":["systems.pressurization.cabinalt","controls.oxygen.cockpit_mask_4_selector"],"rows":[0,5000,8000,10000,15000,20000,30000,35000,40000],"columns":[0,1],"values":[0,29.5,0,31,0.17,36.4,0.71,36.9,5.6,37.9,15.9,38.9,30.4,39.9,40.9,40.9,41.9,41.9]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "Cockpit Oxygen Bottle",
+          "out": ["systems.oxygen.cockpit_oxygen.cockpit_bottle_l","fdm.fcs.cockpit_oxygen_bottle"],
+          "function": ["sum","systems.oxygen.cockpit_oxygen.cockpit_bottle_l",["product",["quotient","-systems.oxygen.cockpit_oxygen.hp_regulator_flow_rate",60],"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 2183
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/bottle-psi",
+          "out": ["systems.oxygen.cockpit_oxygen.bottle_psi"],
+          "function": ["product",58.58145,["pow","systems.oxygen.cockpit_oxygen.cockpit_bottle_l",0.4512568]]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/bottle-flow-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.bottle_flow_rate"],
+          "function": {"table":{"axes":["systems.oxygen.cockpit_oxygen.cockpit_bottle_l"],"rows":[0,500,1000,2000,2183],"values":[0,200,275,300,300]}}
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/distributor-fill-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.distributor_fill_rate"],
+          "function": ["product","systems.oxygen.cockpit_oxygen.supply_valve",{"table":{"axes":["systems.oxygen.cockpit_oxygen.distributor_manifold_l"],"rows":[0,14.5,15],"values":[300,170,0]}}]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/hp-regulator-flow-rate-calc",
+          "out": ["systems.oxygen.cockpit_oxygen.hp_regulator_flow_rate_calc"],
+          "function": ["product","systems.oxygen.cockpit_oxygen.bottle_flow_rate","systems.oxygen.cockpit_oxygen.supply_valve"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/hp-regulator-flow-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.hp_regulator_flow_rate"],
+          "function": ["sum","systems.oxygen.cockpit_oxygen.mask_1_flow_rate","systems.oxygen.cockpit_oxygen.mask_2_flow_rate","systems.oxygen.cockpit_oxygen.mask_3_flow_rate","systems.oxygen.cockpit_oxygen.mask_4_flow_rate","systems.oxygen.cockpit_oxygen.distributor_fill_rate"],
+          "clip": {
+            "min": 0,
+            "max": "systems.oxygen.cockpit_oxygen.hp_regulator_flow_rate_calc"
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/distributor-manifold-rate",
+          "out": ["systems.oxygen.cockpit_oxygen.distributor_manifold_rate"],
+          "function": ["sum","-systems.oxygen.cockpit_oxygen.mask_1_flow_rate","-systems.oxygen.cockpit_oxygen.mask_2_flow_rate","-systems.oxygen.cockpit_oxygen.mask_3_flow_rate","-systems.oxygen.cockpit_oxygen.mask_4_flow_rate","systems.oxygen.cockpit_oxygen.hp_regulator_flow_rate"]
+        },
+        {
+          "op": "fcs_function",
+          "name": "Cockpit Oxygen Distributor",
+          "out": ["systems.oxygen.cockpit_oxygen.distributor_manifold_l","fdm.fcs.cockpit_oxygen_distributor"],
+          "function": ["sum","systems.oxygen.cockpit_oxygen.distributor_manifold_l",["product",["quotient","systems.oxygen.cockpit_oxygen.distributor_manifold_rate",60],"fdm.simulation.channel_dt"]],
+          "clip": {
+            "min": 0,
+            "max": 15
+          }
+        },
+        {
+          "op": "fcs_function",
+          "name": "/systems/oxygen/cockpit-oxygen/distributor-psi",
+          "out": ["systems.oxygen.cockpit_oxygen.distributor_psi"],
+          "function": ["product",75,["log10",["sum","systems.oxygen.cockpit_oxygen.distributor_manifold_l",1]]]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/oxygen/cockpit-oxygen/regul-lo-pr",
+          "out": ["systems.oxygen.cockpit_oxygen.regul_lo_pr"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.oxygen.cockpit_oxygen.distributor_psi lt 50"]}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Passenger Oxygen",
+      "execrate": 8,
+      "blocks": [
+        {
+          "op": "switch",
+          "name": "/systems/oxygen/passenger-oxygen/pressure-switch",
+          "out": ["systems.oxygen.passenger_oxygen.pressure_switch"],
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.pressurization.cabinalt ge 14000","systems.electrical.bus.dc_ess ge 25"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/oxygen/passenger-oxygen/masks-deploy-cmd",
+          "out": ["systems.oxygen.passenger_oxygen.masks_deploy_cmd"],
+          "default": 0,
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"or":["systems.oxygen.passenger_oxygen.pressure_switch eq 1","controls.oxygen.passenger_mask_deploy_man eq 1"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "/systems/oxygen/passenger-oxygen/masks-deploy",
+          "out": ["systems.oxygen.passenger_oxygen.masks_deploy"],
+          "default": "systems.oxygen.passenger_oxygen.masks_deploy",
+          "tests": [
+            {
+              "value": 1,
+              "condition": {"and":["systems.oxygen.passenger_oxygen.masks_deploy_cmd eq 1","systems.electrical.bus.ac_ess_shed ge 110"]}
+            }
+          ]
+        },
+        {
+          "op": "switch",
+          "name": "Sys On Light",
+          "out": ["systems.oxygen.passenger_oxygen.sys_on_light","fdm.fcs.sys_on_light"],
+          "default": "systems.oxygen.passenger_oxygen.sys_on_light",
+          "tests": [
+            {
+              "value": 0,
+              "condition": {"or":["controls.oxygen.passenger_mask_reset eq 1","systems.electrical.bus.dc_ess_shed lt 25"]}
+            },
+            {
+              "value": 1,
+              "condition": {"and":["systems.oxygen.passenger_oxygen.masks_deploy_cmd eq 1","systems.electrical.bus.dc_ess_shed ge 25"]}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

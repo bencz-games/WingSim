@@ -28,6 +28,9 @@
     <ProjectReference Include="../../src/WingSim.Simulation/WingSim.Simulation.csproj" />
     <ProjectReference Include="../../src/WingSim.Sdk/WingSim.Sdk.csproj" />
     <ProjectReference Include="../../src/WingSim.Scripting/WingSim.Scripting.csproj" />
+    <ProjectReference Include="../../src/WingSim.Systems/WingSim.Systems.csproj" />
+    <!-- The FlightGear systems importer (a tool): import, naming and idempotency tests (research 14 A2). -->
+    <ProjectReference Include="../../tools/fgimport/WingSim.FgImport.csproj" />
     <!-- Pure C# parts of the renderer (cloud noise generators); MonoGame types are never touched. -->
     <ProjectReference Include="../../src/WingSim.Engine/WingSim.Engine.csproj" />
   </ItemGroup>
