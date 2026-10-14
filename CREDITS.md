@@ -156,3 +156,9 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   data under CC BY 4.0, attribution shown with the weather; the free API is for non-commercial use — a
   commercial distribution must use the self-hosted Open-Meteo server or another source). Fetched at run time
   only, nothing is redistributed; without it a climatological estimate is used.
+
+## Rotorcraft source art (not converted yet; research 14 R1)
+
+- **Sikorsky CH-53E Sea Stallion** and **Bell Boeing V-22 Osprey**, both by Muhamad Mirza Arrafi on Sketchfab,
+  CC-BY-4.0, attribution required. They live in `assets/aircraft/Sikorsky-CH53e/` and `assets/aircraft/v-22-osprey/`,
+  which are not versioned; the sources and links are in each folder's `CREDITS.md`.
