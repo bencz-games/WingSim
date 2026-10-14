@@ -110,6 +110,7 @@ public sealed partial class WingSimGame
             {
                 _benchTimer.Restart();
                 game._frame.Profiler?.ResetAverages();
+                game._modelRenderer.ResetDrawCalls();
             }
             else if (Frames > game._options.ScreenshotFrames / 2)
             {
@@ -123,6 +124,17 @@ public sealed partial class WingSimGame
                 if (_benchFrames > 0)
                     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                         $"Average frame time over {_benchFrames} frames: {_benchTimer.Elapsed.TotalMilliseconds / _benchFrames:0.00} ms (CPU: update {_benchUpdateMs / _benchFrames:0.00} ms, scene render {_benchDrawMs / _benchFrames:0.00} ms)"));
+                if (_benchFrames > 0)
+                {
+                    // Draw-call budgets of the aircraft (research 14 E1): model-instance draws per frame, by pass.
+                    var r = game._modelRenderer;
+                    double n = _benchFrames;
+                    int total = 0;
+                    foreach (var kind in Enum.GetValues<ModelDrawKind>())
+                        total += r.DrawCalls(kind);
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                        $"Model draw calls per frame: {total / n:0.0} (opaque {r.DrawCalls(ModelDrawKind.Opaque) / n:0.0}, prepass {r.DrawCalls(ModelDrawKind.Prepass) / n:0.0}, glass {r.DrawCalls(ModelDrawKind.Transparent) / n:0.0}, shadow {r.DrawCalls(ModelDrawKind.Shadow) / n:0.0}, motion {r.DrawCalls(ModelDrawKind.Motion) / n:0.0})"));
+                }
                 var meter = game._frame.ReadMeter();
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Exposure: metered EV100 {meter.X:0.00} (reflected {meter.Y:0.00}, incident {meter.Z:0.00}), sky estimate {game._render.EstimatedEv100:0.00}, lamps lit {game._exteriorLights?.LitCount ?? 0}"));

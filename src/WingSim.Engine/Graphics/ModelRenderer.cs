@@ -14,6 +14,25 @@ public enum ModelPass
     DepthPrepass,
 }
 
+/// <summary>The kinds of model draw call <see cref="ModelRenderer.DrawCalls"/> counts (the draw-call budgets of research 14).</summary>
+public enum ModelDrawKind
+{
+    /// <summary>Lit opaque and alpha-tested primitives.</summary>
+    Opaque,
+
+    /// <summary>The GTAO depth/normal pre-pass.</summary>
+    Prepass,
+
+    /// <summary>Premultiplied glass.</summary>
+    Transparent,
+
+    /// <summary>Sun shadow-map casters (every cascade).</summary>
+    Shadow,
+
+    /// <summary>TAA motion vectors.</summary>
+    Motion,
+}
+
 /// <summary>
 /// Draws posed models with <c>Model.fx</c> into the HDR scene: opaque primitives (colour + linear depth
 /// targets bound), premultiplied glass (depth read, linear depth preserved), and for the lighting passes
@@ -23,6 +42,9 @@ public enum ModelPass
 public sealed class ModelRenderer : IDisposable
 {
     private const int MaxBones = 32;
+
+    /// <summary>Palette length of a batched part (Model.fx MaxBatchNodes); a part with more nodes is drawn per node.</summary>
+    public const int MaxBatchNodes = 1024;
 
     /// <summary>Sampler registers of the material textures (Material.fxh: s0..s5).</summary>
     private const int MaterialSamplerSlots = 6;
@@ -59,7 +81,14 @@ public sealed class ModelRenderer : IDisposable
     private readonly EffectTechnique _flat, _static, _skinned, _glassStatic, _glassSkinned;
     private readonly EffectTechnique _casterStatic, _casterSkinned, _prepassFlat, _prepassStatic, _prepassSkinned;
     private readonly EffectTechnique _motionStatic, _motionSkinned;
-    private readonly EffectParameter? _prevWorld, _prevViewProj, _clipJitter, _motionSceneDepth;
+    private readonly EffectTechnique? _batched, _glassBatched, _prepassBatched, _casterBatched, _motionBatched;
+    private readonly EffectParameter? _nodePalette;
+    private readonly Vector4[] _paletteData = new Vector4[3 * MaxBatchNodes * 2];   // row 0 this frame, row 1 previous
+    private readonly Dictionary<(ModelInstance Instance, int Part), (Texture2D Texture, int Version)> _palettes = [];
+    private readonly Vector4[] _lampValues = new Vector4[Cockpit.CockpitLamps.MaxLamps];
+    private readonly Texture2D _lampTexture;
+    private bool _lampsDirty = true;
+    private readonly EffectParameter? _prevWorld, _prevViewProj, _clipJitter, _auxMap;
     private readonly EffectParameter? _shadowViewProj;
     private readonly EffectParameter? _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
@@ -78,6 +107,9 @@ public sealed class ModelRenderer : IDisposable
     private readonly SamplerState[] _samplers = new SamplerState[MaterialSamplerSlots];
     private ModelMaterial? _material;
     private bool _emissiveAdded; // the Emissive parameter holds a lens glow, not _material's own value
+    private readonly int[] _drawCalls = new int[6]; // by ModelDrawKind; the last slot collects the loose primitives
+    private ModelDrawKind _drawKind;
+    private const ModelDrawKind LoosePrimitive = (ModelDrawKind)5; // DrawPrimitive*: furniture, charts, not a model instance
 
     public ModelRenderer(GraphicsDevice device, Effect modelEffect)
     {
@@ -98,6 +130,11 @@ public sealed class ModelRenderer : IDisposable
         _prepassSkinned = modelEffect.Techniques["PrepassSkinned"];
         _motionStatic = modelEffect.Techniques["MotionStatic"];
         _motionSkinned = modelEffect.Techniques["MotionSkinned"];
+        _batched = modelEffect.Techniques["Batched"];
+        _glassBatched = modelEffect.Techniques["GlassBatched"];
+        _prepassBatched = modelEffect.Techniques["PrepassBatched"];
+        _casterBatched = modelEffect.Techniques["ShadowCasterBatched"];
+        _motionBatched = modelEffect.Techniques["MotionBatched"];
         var p = modelEffect.Parameters;
         _shadowViewProj = p["ShadowViewProj"];
         _world = p["World"];
@@ -106,7 +143,7 @@ public sealed class ModelRenderer : IDisposable
         _prevWorld = p["PrevWorld"];
         _prevViewProj = p["PrevViewProj"];
         _clipJitter = p["ClipJitter"];
-        _motionSceneDepth = p["MotionSceneDepth"];
+        _auxMap = p["AuxMap"];
         _baseColor = p["BaseColor"];
         _metallic = p["Metallic"];
         _roughness = p["Roughness"];
@@ -122,6 +159,7 @@ public sealed class ModelRenderer : IDisposable
         _previousBones = p["PreviousBones"];
         _uvU = p["UvU"];
         _uvV = p["UvV"];
+        _nodePalette = p["NodePalette"];
         _baseColorMap = p["BaseColorMap"];
         _metallicRoughnessMap = p["MetallicRoughnessMap"];
         _normalMap = p["NormalMap"];
@@ -134,6 +172,8 @@ public sealed class ModelRenderer : IDisposable
         _white.SetData([Color.White]);
         _flatNormal = new Texture2D(device, 1, 1, false, SurfaceFormat.Color) { Name = "Material flat normal" };
         _flatNormal.SetData([new Color(128, 128, 255, 0)]);
+        _lampTexture = new Texture2D(device, Cockpit.CockpitLamps.MaxLamps, 1, false, SurfaceFormat.Vector4) { Name = "Cockpit lamps" };
+        _lampTexture.SetData(_lampValues);
         // Depth-only passes can draw before any material was bound (shadow maps come first in the frame).
         Array.Fill(_samplers, MaterialSamplers.Default);
     }
@@ -142,6 +182,20 @@ public sealed class ModelRenderer : IDisposable
     {
         _white.Dispose();
         _flatNormal.Dispose();
+        _lampTexture.Dispose();
+        foreach (var (texture, _) in _palettes.Values)
+            texture.Dispose();
+        _palettes.Clear();
+    }
+
+    /// <summary>Releases the batch palettes of an instance that is no longer drawn (an aircraft unloaded).</summary>
+    public void Forget(ModelInstance instance)
+    {
+        foreach (var key in _palettes.Keys.Where(k => ReferenceEquals(k.Instance, instance)).ToList())
+        {
+            _palettes[key].Texture.Dispose();
+            _palettes.Remove(key);
+        }
     }
 
     /// <summary>
@@ -150,6 +204,16 @@ public sealed class ModelRenderer : IDisposable
     /// </summary>
     public ModelPass Pass { get; set; } = ModelPass.Shaded;
 
+    /// <summary>
+    /// Model-instance draw calls issued since <see cref="ResetDrawCalls"/>, by kind (loose primitives drawn through
+    /// <see cref="DrawPrimitive"/> are not counted): the capture report divides them by the counted
+    /// frames to check the draw-call budgets (research 14 E1: cockpit view, exterior at 50 m).
+    /// </summary>
+    public int DrawCalls(ModelDrawKind kind) => _drawCalls[(int)kind];
+
+    /// <summary>Zeroes the <see cref="DrawCalls"/> counters.</summary>
+    public void ResetDrawCalls() => Array.Clear(_drawCalls);
+
     /// <summary>Uploads per-frame constants (camera, lights, sky tables, exposure, shadows, IBL, AO).</summary>
     public void BeginFrame(RenderContext ctx)
     {
@@ -157,6 +221,27 @@ public sealed class ModelRenderer : IDisposable
         _uniforms.Apply(ctx);
         _lighting = ctx.Lighting;
         _material = null; // other effects may have rebound textures and samplers since the last frame
+        if (_lampsDirty)
+        {
+            _lampTexture.SetData(_lampValues);
+            _lampsDirty = false;
+        }
+        // AuxMap is read by every lit pixel shader (lamps of light ID > 0); it holds the scene depth only inside the
+        // motion pass, which restores it.
+        _auxMap?.SetValue(_lampTexture);
+    }
+
+    /// <summary>
+    /// Cockpit lamp states by light ID for this frame (<see cref="Cockpit.CockpitLamps"/>): rgb luminance at full white,
+    /// cd/m²; a &gt; 0.5 while the lamp shows. Uploaded with the next <see cref="BeginFrame"/>.
+    /// </summary>
+    public void SetLamps(ReadOnlySpan<Vector4> lamps)
+    {
+        int n = Math.Min(lamps.Length, _lampValues.Length);
+        if (lamps[..n].SequenceEqual(_lampValues.AsSpan(0, n)))
+            return;
+        lamps[..n].CopyTo(_lampValues);
+        _lampsDirty = true;
     }
 
     /// <summary>
@@ -177,8 +262,10 @@ public sealed class ModelRenderer : IDisposable
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
+        _drawKind = Pass == ModelPass.Shaded ? ModelDrawKind.Opaque : ModelDrawKind.Prepass;
         UseLocalEnvironment(true);
         DrawList(instance, instance.Data.OpaqueDraws, modelToRender, transparent: false);
+        DrawBatches(instance, instance.Data.OpaqueBatches, modelToRender, transparent: false);
         UseLocalEnvironment(false);
     }
 
@@ -187,8 +274,10 @@ public sealed class ModelRenderer : IDisposable
     {
         _device.BlendState = GlassBlend;
         _device.DepthStencilState = DepthStencilState.DepthRead;
+        _drawKind = ModelDrawKind.Transparent;
         UseLocalEnvironment(true);
         DrawList(instance, instance.Data.TransparentDraws, modelToRender, transparent: true);
+        DrawBatches(instance, instance.Data.TransparentBatches, modelToRender, transparent: true);
         UseLocalEnvironment(false);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
@@ -206,6 +295,7 @@ public sealed class ModelRenderer : IDisposable
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
         _shadowViewProj?.SetValue(lightViewProjection);
+        _drawKind = ModelDrawKind.Shadow;
         BeginDepthOnly();
         var data = instance.Data;
         var world = instance.World;
@@ -214,6 +304,8 @@ public sealed class ModelRenderer : IDisposable
         for (int k = 0; k < draws.Length; k++)
         {
             var (n, prim) = draws[k];
+            if (!instance.IsDrawn(n))
+                continue;
             var node = data.Nodes[n];
             bool skinned = node.Skin >= 0;
             if (skinned)
@@ -233,6 +325,17 @@ public sealed class ModelRenderer : IDisposable
             _effect.CurrentTechnique = prim.Skinned && skinned ? _casterSkinned : _casterStatic;
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
         }
+        if (_casterBatched is null)
+            return;
+        _world?.SetValue(modelToRender);
+        foreach (var b in data.OpaqueBatches)
+        {
+            if (!PrepareBatch(instance, b))
+                continue;
+            SetDepthOnlyMaterial(data.Materials[b.Material]);
+            _effect.CurrentTechnique = _casterBatched;
+            Draw(b.Vertices, b.Indices, b.PrimitiveCount);
+        }
     }
 
     /// <summary>
@@ -251,10 +354,13 @@ public sealed class ModelRenderer : IDisposable
         _device.DepthStencilState = DepthStencilState.Default;
         _prevViewProj?.SetValue(ctx.PreviousViewProjection);
         _clipJitter?.SetValue(ctx.Jitter);
-        _motionSceneDepth?.SetValue(sceneDepth);
+        _auxMap?.SetValue(sceneDepth);
+        _drawKind = ModelDrawKind.Motion;
         BeginDepthOnly();
         DrawMotionList(instance, instance.Data.OpaqueDraws, modelToRender, previousModelToRender, transparent: false);
         DrawMotionList(instance, instance.Data.TransparentDraws, modelToRender, previousModelToRender, transparent: true);
+        DrawMotionBatches(instance, modelToRender, previousModelToRender);
+        _auxMap?.SetValue(_lampTexture);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
     }
@@ -269,6 +375,8 @@ public sealed class ModelRenderer : IDisposable
         for (int k = 0; k < draws.Length; k++)
         {
             var (n, prim) = draws[k];
+            if (!instance.IsDrawn(n))
+                continue;
             var node = data.Nodes[n];
             bool skinned = node.Skin >= 0;
             if (skinned)
@@ -320,6 +428,7 @@ public sealed class ModelRenderer : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullNone;
+        _drawKind = LoosePrimitive;
         _effect.CurrentTechnique = Pass == ModelPass.DepthPrepass ? _prepassFlat : _flat;
         _world?.SetValue(world);
         if (!ReferenceEquals(material, _material))
@@ -344,6 +453,7 @@ public sealed class ModelRenderer : IDisposable
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = material.DoubleSided ? RasterizerState.CullNone : RasterizerState.CullClockwise;
+        _drawKind = LoosePrimitive;
         _world?.SetValue(world);
         if (Pass == ModelPass.DepthPrepass)
         {
@@ -372,6 +482,8 @@ public sealed class ModelRenderer : IDisposable
         for (int k = 0; k < draws.Length; k++)
         {
             var (n, prim) = draws[k];
+            if (!instance.IsDrawn(n))
+                continue;
             var node = data.Nodes[n];
             bool skinned = node.Skin >= 0;
             if (skinned)
@@ -466,6 +578,101 @@ public sealed class ModelRenderer : IDisposable
         }
     }
 
+    /// <summary>Motion vectors of the batched primitives (this frame's and the previous frame's palettes).</summary>
+    private void DrawMotionBatches(ModelInstance instance, Matrix modelToRender, Matrix previousModelToRender)
+    {
+        if (_motionBatched is null)
+            return;
+        _world?.SetValue(modelToRender);
+        _prevWorld?.SetValue(previousModelToRender);
+        var data = instance.Data;
+        foreach (var b in data.OpaqueBatches.Concat(data.TransparentBatches))
+        {
+            if (!PrepareBatch(instance, b))
+                continue;
+            var material = data.Materials[b.Material];
+            SetDepthOnlyMaterial(material);
+            _device.RasterizerState = material.AlphaBlend || material.DoubleSided ? RasterizerState.CullNone : RasterizerState.CullClockwise;
+            _effect.CurrentTechnique = _motionBatched;
+            Draw(b.Vertices, b.Indices, b.PrimitiveCount);
+        }
+    }
+
+    /// <summary>
+    /// Batched rigid primitives (<see cref="ModelBatch"/>): one draw per material and part, the part's node transforms
+    /// in the palette (uploaded once per part). A hidden part is skipped; a hidden node has a zero transform.
+    /// </summary>
+    private void DrawBatches(ModelInstance instance, ModelBatch[] batches, Matrix modelToRender, bool transparent)
+    {
+        if (batches.Length == 0 || _batched is null || _glassBatched is null || _prepassBatched is null)
+            return;
+        var data = instance.Data;
+        bool depthOnly = !transparent && Pass == ModelPass.DepthPrepass;
+        if (depthOnly)
+            BeginDepthOnly();
+        _world?.SetValue(modelToRender);
+        int cullNone = -1;
+        foreach (var b in batches)
+        {
+            if (!PrepareBatch(instance, b))
+                continue;
+            var material = data.Materials[b.Material];
+            if (depthOnly)
+                SetDepthOnlyMaterial(material);
+            else if (!ReferenceEquals(material, _material))
+                SetMaterial(material);
+            int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
+            if (cullNone != wantCullNone)
+            {
+                _device.RasterizerState = wantCullNone == 1 ? RasterizerState.CullNone : RasterizerState.CullClockwise;
+                cullNone = wantCullNone;
+            }
+            _effect.CurrentTechnique = transparent ? _glassBatched : depthOnly ? _prepassBatched : _batched;
+            Draw(b.Vertices, b.Indices, b.PrimitiveCount);
+        }
+    }
+
+    /// <summary>
+    /// Binds the palette texture of the batch's part, rewriting it when the instance's pose changed since (once per part and
+    /// frame: every pass of the frame shares it). False when the part is hidden or has more nodes than the palette holds.
+    /// </summary>
+    private bool PrepareBatch(ModelInstance instance, ModelBatch b)
+    {
+        if (!instance.IsPartVisible(b.Part) || b.NodeCount > MaxBatchNodes)
+            return false;
+        var key = (instance, b.Part);
+        if (!_palettes.TryGetValue(key, out var entry))
+        {
+            entry = (new Texture2D(_device, 3 * MaxBatchNodes, 2, false, SurfaceFormat.Vector4) { Name = $"Batch palette {b.Part}" }, -1);
+        }
+        if (entry.Version != instance.PoseVersion)
+        {
+            var world = instance.World;
+            var prevWorld = instance.PreviousWorld;
+            int row = 3 * MaxBatchNodes;
+            for (int i = 0; i < b.NodeCount; i++)
+            {
+                int n = b.FirstNode + i;
+                bool drawn = instance.IsDrawn(n);
+                WriteColumns(_paletteData, i, drawn ? world[n] : default);
+                WriteColumns(_paletteData, row / 3 + i, drawn ? prevWorld[n] : default);
+            }
+            entry.Texture.SetData(_paletteData);
+            entry.Version = instance.PoseVersion;
+            _palettes[key] = entry;
+        }
+        _nodePalette?.SetValue(entry.Texture);
+        return true;
+    }
+
+    /// <summary>The three affine columns of a row-vector matrix (x' = dot((x, y, z, 1), column 0)…).</summary>
+    private static void WriteColumns(Vector4[] palette, int i, in Matrix m)
+    {
+        palette[3 * i] = new Vector4(m.M11, m.M21, m.M31, m.M41);
+        palette[3 * i + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42);
+        palette[3 * i + 2] = new Vector4(m.M13, m.M23, m.M33, m.M43);
+    }
+
     private void UploadPalette(ModelInstance instance, int skin)
     {
         var palette = instance.SkinPalette(skin);
@@ -488,6 +695,7 @@ public sealed class ModelRenderer : IDisposable
             for (int slot = 0; slot < MaterialSamplerSlots; slot++)
                 _device.SamplerStates[slot] = _samplers[slot];
             _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, startIndex, primitiveCount);
+            _drawCalls[(int)_drawKind]++;
         }
     }
 

@@ -28,6 +28,19 @@ public sealed record GltfLoadOptions
     /// </summary>
     public Action<Action>? RunOnGraphicsThread { get; init; }
 
+    /// <summary>
+    /// Batch the rigid primitives (<see cref="ModelBatch"/>): one vertex and index buffer per material for every
+    /// non-skinned node, drawn with a palette of node transforms. Light-keyed lens materials stay per node (their glow is
+    /// per node). Research 14 E1 §3.2: the flight deck's 800 moving controls in a few dozen draws.
+    /// </summary>
+    public bool Batch { get; init; }
+
+    /// <summary>
+    /// Block-compress the textures (BC1 opaque, BC3 with alpha and normal maps) after building their mips
+    /// (<see cref="BlockCompressor"/>). Sizes that are not a multiple of 4 stay RGBA8.
+    /// </summary>
+    public bool CompressTextures { get; init; }
+
     public static GltfLoadOptions Default { get; } = new();
 }
 
@@ -52,7 +65,7 @@ public static class GltfModelLoader
         var descriptions = root.LogicalMaterials.Select(GltfMaterialReader.Read).ToList();
         ApplyOverrides(path, descriptions);
 
-        var textures = LoadTextures(device, root, descriptions, options.RunOnGraphicsThread);
+        var textures = LoadTextures(device, root, descriptions, options.RunOnGraphicsThread, options.CompressTextures);
         var materials = descriptions.Select(d => ToMaterial(d, textures, options)).ToList();
         int defaultMaterial = -1;
 
@@ -63,12 +76,11 @@ public static class GltfModelLoader
         var skins = pose.Skins;
         var order = pose.TraversalOrder;
 
-        var bounds = new BoundsAccumulator();
-        var meshes = new List<ModelMesh>();
+        // Read every primitive on the CPU first: batching needs to know which nodes use each mesh.
+        var geometry = new List<(PrimitiveGeometry Geometry, int Material)>[root.LogicalMeshes.Count];
         foreach (var mesh in root.LogicalMeshes)
         {
-            var placements = pose.PlacementsOf(mesh.LogicalIndex);
-            var prims = new List<ModelPrimitive>();
+            var list = new List<(PrimitiveGeometry, int)>();
             foreach (var p in mesh.Primitives)
             {
                 if (p.DrawPrimitiveType != SharpGLTF.Schema2.PrimitiveType.TRIANGLES)
@@ -86,13 +98,45 @@ public static class GltfModelLoader
                     material = defaultMaterial;
                 }
                 int normalTexCoord = descriptions[material].NormalTexture?.TexCoord ?? -1;
-                var geometry = GltfGeometryReader.Read(p, normalTexCoord);
-                prims.Add(BuildPrimitive(device, geometry, material, placements, bounds, options.RunOnGraphicsThread));
+                list.Add((GltfGeometryReader.Read(p, normalTexCoord), material));
+            }
+            geometry[mesh.LogicalIndex] = list;
+        }
+
+        // A primitive is batched on a rigid node unless its material is a light-driven lens (glow per node).
+        bool Batchable(int node, int material, PrimitiveGeometry g) =>
+            options.Batch && nodes[node].Skin < 0 && !g.Skinned && materials[material].LightKey is null;
+
+        var bounds = new BoundsAccumulator();
+        var meshes = new List<ModelMesh>();
+        var gpuPrims = new ModelPrimitive?[root.LogicalMeshes.Count][];
+        foreach (var mesh in root.LogicalMeshes)
+        {
+            var placements = pose.PlacementsOf(mesh.LogicalIndex);
+            var users = Enumerable.Range(0, nodes.Count).Where(n => nodes[n].Mesh == mesh.LogicalIndex).ToList();
+            var list = geometry[mesh.LogicalIndex];
+            var prims = new List<ModelPrimitive>();
+            gpuPrims[mesh.LogicalIndex] = new ModelPrimitive?[list.Count];
+            for (int k = 0; k < list.Count; k++)
+            {
+                var (g, material) = list[k];
+                if (users.Count > 0 && users.All(n => Batchable(n, material, g)))
+                {
+                    AddBounds(g, placements, bounds);
+                    continue;
+                }
+                var prim = BuildPrimitive(device, g, material, placements, bounds, options.RunOnGraphicsThread);
+                gpuPrims[mesh.LogicalIndex][k] = prim;
+                prims.Add(prim);
             }
             meshes.Add(new ModelMesh { Name = mesh.Name ?? $"mesh{mesh.LogicalIndex}", Primitives = prims });
         }
 
-        var (opaque, transparent) = BuildDrawLists(nodes, meshes, materials);
+        var (opaque, transparent) = BuildDrawLists(nodes, geometry, gpuPrims, materials, Batchable);
+        var (opaqueBatches, transparentBatches) = options.Batch
+            ? BuildBatches(device, nodes, geometry, materials, Batchable, options.RunOnGraphicsThread)
+            : ([], []);
+        var box = new BoundingBox(bounds.Min, bounds.Max);
         return new ModelData
         {
             Nodes = nodes,
@@ -100,11 +144,84 @@ public static class GltfModelLoader
             Materials = materials,
             Skins = skins,
             TraversalOrder = order,
-            Bounds = new BoundingBox(bounds.Min, bounds.Max),
+            Bounds = box,
             Textures = textures.Values.Distinct().ToList(),
             OpaqueDraws = opaque,
             TransparentDraws = transparent,
+            OpaqueBatches = opaqueBatches,
+            TransparentBatches = transparentBatches,
+            Parts = [new ModelPart { Id = Path.GetFileNameWithoutExtension(path), FirstNode = 0, NodeCount = nodes.Count, RestBounds = box }],
         };
+    }
+
+    private static void AddBounds(PrimitiveGeometry g, VertexPlacement[] placements, BoundsAccumulator bounds)
+    {
+        for (int i = 0; i < g.VertexCount; i++)
+        {
+            var pos = ToXna(g.Positions[i]);
+            foreach (var placement in placements)
+                bounds.Add(placement.Rigid(pos));
+        }
+    }
+
+    /// <summary>
+    /// The batches: for each material, every batchable primitive of every node, with the node index (palette entry) and
+    /// light ID per vertex. 32-bit indices; vertices stay in the node's space.
+    /// </summary>
+    private static (ModelBatch[] Opaque, ModelBatch[] Transparent) BuildBatches(GraphicsDevice device, IReadOnlyList<ModelNode> nodes,
+        List<(PrimitiveGeometry Geometry, int Material)>[] geometry, List<ModelMaterial> materials, Func<int, int, PrimitiveGeometry, bool> batchable,
+        Action<Action>? gpu)
+    {
+        var vertices = new Dictionary<int, List<VertexModelBatched>>();
+        var indices = new Dictionary<int, List<int>>();
+        for (int n = 0; n < nodes.Count; n++)
+        {
+            if (nodes[n].Mesh < 0)
+                continue;
+            foreach (var (g, material) in geometry[nodes[n].Mesh])
+            {
+                if (!batchable(n, material, g))
+                    continue;
+                if (!vertices.TryGetValue(material, out var vs))
+                {
+                    vs = [];
+                    vertices[material] = vs;
+                    indices[material] = [];
+                }
+                var ix = indices[material];
+                int baseVertex = vs.Count;
+                for (int i = 0; i < g.VertexCount; i++)
+                {
+                    float light = g.LightIds?[i] ?? 0f;
+                    vs.Add(new VertexModelBatched(ToXna(g.Positions[i]), ToXna(g.Normals[i]), ToXna(g.Tangents[i]), ToXna(g.TexCoords0[i]),
+                        ToXna(g.TexCoords1[i]), new XnaVector2(n, light)));
+                }
+                foreach (int i in g.Indices)
+                    ix.Add(baseVertex + i);
+            }
+        }
+        var opaque = new List<ModelBatch>();
+        var transparent = new List<ModelBatch>();
+        foreach (var (material, vs) in vertices.OrderBy(kv => kv.Key))
+        {
+            var data = vs.ToArray();
+            var ix = indices[material].ToArray();
+            var vb = Gpu(gpu, () =>
+            {
+                var b = new VertexBuffer(device, VertexModelBatched.Declaration, data.Length, BufferUsage.WriteOnly);
+                b.SetData(data);
+                return b;
+            });
+            var ib = Gpu(gpu, () =>
+            {
+                var b = new IndexBuffer(device, IndexElementSize.ThirtyTwoBits, ix.Length, BufferUsage.WriteOnly);
+                b.SetData(ix);
+                return b;
+            });
+            var batch = new ModelBatch { Vertices = vb, Indices = ib, PrimitiveCount = ix.Length / 3, Material = material, Part = 0, FirstNode = 0, NodeCount = nodes.Count };
+            (materials[material].AlphaBlend ? transparent : opaque).Add(batch);
+        }
+        return (opaque.ToArray(), transparent.ToArray());
     }
 
     /// <summary>Applies <c>materials.json</c> next to the model (package overrides), if present.</summary>
@@ -134,16 +251,22 @@ public static class GltfModelLoader
     /// built twice, because its mips are filtered differently.
     /// </summary>
     private static Dictionary<(TextureSource Source, TextureKind Kind), Texture2D> LoadTextures(GraphicsDevice device, ModelRoot root, List<MaterialDescription> materials,
-        Action<Action>? gpu)
+        Action<Action>? gpu, bool compress)
     {
         var wanted = materials.SelectMany(m => m.Textures()).Select(t => (t.Source, t.Kind)).Distinct().ToList();
-        var chains = new ConcurrentDictionary<(TextureSource, TextureKind), MipLevel[]>();
+        var chains = new ConcurrentDictionary<(TextureSource, TextureKind), (MipLevel[] Levels, byte[][]? Blocks, bool Alpha)>();
         Parallel.ForEach(wanted, key =>
         {
             try
             {
                 var top = TextureComposer.Compose(key.Source, i => root.LogicalImages[i].Content.Content.ToArray());
-                chains[key] = MipChainBuilder.Build(top, key.Kind);
+                var levels = MipChainBuilder.Build(top, key.Kind);
+                byte[][]? blocks = null;
+                // Normal maps keep their mip variance in alpha (BC3); colour and data maps are BC1 unless they have alpha.
+                bool alpha = key.Kind == TextureKind.Normal || BlockCompressor.HasAlpha(top.Rgba);
+                if (compress && BlockCompressor.Supports(top.Width, top.Height))
+                    blocks = levels.Select(l => BlockCompressor.Encode(l, alpha)).ToArray();
+                chains[key] = (levels, blocks, alpha);
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or IOException or InvalidDataException)
             {
@@ -154,17 +277,22 @@ public static class GltfModelLoader
         var textures = new Dictionary<(TextureSource, TextureKind), Texture2D>();
         foreach (var key in wanted)
         {
-            if (!chains.TryGetValue(key, out var levels))
+            if (!chains.TryGetValue(key, out var chain))
                 continue;
+            var levels = chain.Levels;
             Texture2D texture = null!;
             void Upload()
             {
-                texture = new Texture2D(device, levels[0].Width, levels[0].Height, mipmap: true, SurfaceFormat.Color)
+                var format = chain.Blocks is null ? SurfaceFormat.Color : chain.Alpha ? SurfaceFormat.Dxt5 : SurfaceFormat.Dxt1;
+                texture = new Texture2D(device, levels[0].Width, levels[0].Height, mipmap: true, format)
                 {
                     Name = $"{key.Source} ({key.Kind})",
                 };
                 for (int level = 0; level < levels.Length && level < texture.LevelCount; level++)
-                    texture.SetData(level, null, levels[level].Rgba, 0, levels[level].Rgba.Length);
+                {
+                    var data = chain.Blocks is { } b ? b[level] : levels[level].Rgba;
+                    texture.SetData(level, null, data, 0, data.Length);
+                }
             }
             if (gpu is null) Upload(); else gpu(Upload);
             textures[key] = texture;
@@ -300,17 +428,28 @@ public static class GltfModelLoader
         return result;
     }
 
-    /// <summary>Every (node, primitive) pair, split into opaque and blended lists and sorted by material.</summary>
-    private static (ModelDrawItem[] Opaque, ModelDrawItem[] Transparent) BuildDrawLists(IReadOnlyList<ModelNode> nodes, List<ModelMesh> meshes, List<ModelMaterial> materials)
+    /// <summary>
+    /// Every (node, primitive) pair drawn on its own (not batched), split into opaque and blended lists and sorted by
+    /// material.
+    /// </summary>
+    private static (ModelDrawItem[] Opaque, ModelDrawItem[] Transparent) BuildDrawLists(IReadOnlyList<ModelNode> nodes,
+        List<(PrimitiveGeometry Geometry, int Material)>[] geometry, ModelPrimitive?[][] gpuPrims, List<ModelMaterial> materials,
+        Func<int, int, PrimitiveGeometry, bool> batchable)
     {
         var opaque = new List<ModelDrawItem>();
         var transparent = new List<ModelDrawItem>();
         for (int n = 0; n < nodes.Count; n++)
         {
-            if (nodes[n].Mesh < 0)
+            int mesh = nodes[n].Mesh;
+            if (mesh < 0)
                 continue;
-            foreach (var prim in meshes[nodes[n].Mesh].Primitives)
+            for (int k = 0; k < geometry[mesh].Count; k++)
+            {
+                var (g, material) = geometry[mesh][k];
+                if (batchable(n, material, g) || gpuPrims[mesh][k] is not { } prim)
+                    continue;
                 (materials[prim.Material].AlphaBlend ? transparent : opaque).Add(new ModelDrawItem(n, prim));
+            }
         }
         // Stable sort: within a material the node order (parents first in the file) is kept.
         return (opaque.OrderBy(d => d.Primitive.Material).ToArray(), transparent.OrderBy(d => d.Primitive.Material).ToArray());

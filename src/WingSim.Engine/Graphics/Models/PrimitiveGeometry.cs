@@ -22,6 +22,9 @@ public sealed class PrimitiveGeometry
     /// <summary>JOINTS_0 / WEIGHTS_0, or null for rigid primitives.</summary>
     public Vector4[]? Joints { get; init; }
     public Vector4[]? Weights { get; init; }
+
+    /// <summary>Cockpit lamp light ID per vertex (custom attribute <c>_LIGHTID</c>), or null.</summary>
+    public float[]? LightIds { get; init; }
     public required int[] Indices { get; init; }
 
     /// <summary>How the tangents were obtained (diagnostics and tests).</summary>
@@ -62,6 +65,7 @@ public static class GltfGeometryReader
             weights = ToArray(wa.AsVector4Array());
         }
         var indices = primitive.GetIndices() is { } list ? ToIntArray(list) : Sequence(count);
+        float[]? lightIds = primitive.GetVertexAccessor("_LIGHTID") is { } la ? ToArray(la.AsScalarArray()) : null;
         for (int i = 0; i < normals.Length; i++)
         {
             float len = normals[i].Length();
@@ -76,7 +80,7 @@ public static class GltfGeometryReader
             return new PrimitiveGeometry
             {
                 Positions = positions, Normals = normals, Tangents = tangents, TexCoords0 = uv0, TexCoords1 = uv1,
-                Joints = joints, Weights = weights, Indices = indices, TangentSource = TangentSource.Authored,
+                Joints = joints, Weights = weights, LightIds = lightIds, Indices = indices, TangentSource = TangentSource.Authored,
             };
         }
 
@@ -88,7 +92,7 @@ public static class GltfGeometryReader
             return new PrimitiveGeometry
             {
                 Positions = positions, Normals = normals, Tangents = tangents, TexCoords0 = uv0, TexCoords1 = uv1,
-                Joints = joints, Weights = weights, Indices = indices, TangentSource = TangentSource.Arbitrary,
+                Joints = joints, Weights = weights, LightIds = lightIds, Indices = indices, TangentSource = TangentSource.Arbitrary,
             };
         }
 
@@ -104,6 +108,7 @@ public static class GltfGeometryReader
             TexCoords1 = Remap(uv1, map),
             Joints = joints is null ? null : Remap(joints, map),
             Weights = weights is null ? null : Remap(weights, map),
+            LightIds = lightIds is null ? null : Remap(lightIds, map),
             Indices = generated.Indices,
             TangentSource = TangentSource.Generated,
         };

@@ -27,6 +27,19 @@ cbuffer ModelVertexConstants : register(b0)
     float4x4 PreviousBones[MaxBones];
 };
 
+// Batched rigid nodes (ModelRenderer.DrawBatches, research 14 E1 §3.2): every rigid primitive of a part that shares a
+// material is one draw; each vertex names its node in the part's palette, a float texture read by the vertex stage
+// (MonoGame's Vulkan effects allow one constant buffer per stage, which changes every draw): texels 3n..3n+2 of row 0 are
+// the three affine columns of node n's transform into model space this frame, row 1 the previous frame's (motion
+// vectors). Written once per part and frame. A hidden node has a zero transform (its triangles collapse).
+static const uint MaxBatchNodes = 1024;   // ModelRenderer.MaxBatchNodes
+Texture2D<float4> NodePalette : register(t0);
+SamplerState NodePaletteSampler : register(s0) = sampler_state { Texture = (NodePalette); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+
+// Cockpit lamps by light ID (vertex attribute _LIGHTID; Engine/Graphics/Cockpit/CockpitLamps.cs), in AuxMap (t11) during
+// the lit passes: rgb = luminance at full white, cd/m², a > 0.5 while the lamp shows. Light ID 0 is "not a lamp".
+static const uint MaxLamps = 512;         // CockpitLamps.MaxLamps
+
 // Pixel stage: frame, sky, lighting, material.
 cbuffer ModelPixelConstants : register(b0)
 {
@@ -39,12 +52,13 @@ cbuffer ModelPixelConstants : register(b0)
     float2 ClipJitter;               // this frame's projection jitter, NDC (removed from the motion vectors)
 };
 
-// Sixteen texture slots, all used: material 0–5 (ModelRenderer sets their sampler states), lighting 6–10, the motion
-// pass's scene depth 11, local shadows 12, cloud shadow 13, sky tables 14–15.
+// Sixteen pixel texture slots, all used: material 0–5 (ModelRenderer sets their sampler states), lighting 6–10, slot 11
+// (AuxMap: the motion pass's scene depth, the lit passes' cockpit lamp states), local shadows 12, cloud shadow 13, sky
+// tables 14–15. The vertex stage has its own slots (the batch palette, t0).
 MATERIAL_RESOURCES
 LIGHTING_RESOURCES(6, 7, 8, 9, 10)
-Texture2D<float4> MotionSceneDepth : register(t11);   // HdrTargets.LinearDepth (view depth, m)
-SamplerState MotionSceneDepthSampler : register(s11) = sampler_state { Texture = (MotionSceneDepth); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+Texture2D<float4> AuxMap : register(t11);   // motion pass: HdrTargets.LinearDepth (view depth, m); lit passes: lamps (MaxLamps × 1)
+SamplerState AuxMapSampler : register(s11) = sampler_state { Texture = (AuxMap); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 LOCAL_SHADOW_RESOURCES(12)
 CLOUD_SHADOW_RESOURCES(13)
 SKY_RESOURCES(14, 15)
@@ -102,6 +116,25 @@ struct VSPositionUvSkinned
     float4 Weights : BLENDWEIGHT0;
 };
 
+// Batched rigid nodes (VertexModelBatched): x = palette index of the node, y = light ID.
+struct VSBatched
+{
+    float4 Position : POSITION0;
+    float3 Normal : NORMAL0;
+    float4 Tangent : TANGENT0;
+    float2 Uv0 : TEXCOORD0;
+    float2 Uv1 : TEXCOORD1;
+    float2 NodeLight : TEXCOORD2;
+};
+
+struct VSPositionUvBatched
+{
+    float4 Position : POSITION0;
+    float2 Uv0 : TEXCOORD0;
+    float2 Uv1 : TEXCOORD1;
+    float2 NodeLight : TEXCOORD2;
+};
+
 struct VSOut
 {
     float4 Position : SV_Position;
@@ -110,6 +143,7 @@ struct VSOut
     float Depth : TEXCOORD2;
     float4 Tangent : TEXCOORD3; // xyz render space, w = bitangent sign
     float4 Uv : TEXCOORD4;      // TEXCOORD_0, TEXCOORD_1
+    nointerpolation float LightId : TEXCOORD5; // cockpit lamp (0 = none)
 };
 
 struct PSOut
@@ -135,7 +169,47 @@ VSOut Transform(float4 modelPos, float3 modelNormal, float4 modelTangent, float4
     o.Depth = o.Position.w;
     o.Tangent = float4(mul(modelTangent.xyz, (float3x3)World), modelTangent.w);
     o.Uv = uv;
+    o.LightId = 0;
     return o;
+}
+
+// Column k (0..2) of a node's transform in the palette texture (row 0 this frame, row 1 the previous frame).
+float4 NodeColumn(uint node, uint k, bool previous)
+{
+    float u = (3.0 * min(node, MaxBatchNodes - 1) + k + 0.5) / (3.0 * MaxBatchNodes);
+    return NodePalette.SampleLevel(NodePaletteSampler, float2(u, previous ? 0.75 : 0.25), 0);
+}
+
+// Node → model transform of a batched vertex (this frame's palette, or the previous one for motion vectors).
+float3 NodePoint(uint node, float3 p, bool previous)
+{
+    float4 q = float4(p, 1.0);
+    return float3(dot(q, NodeColumn(node, 0, previous)), dot(q, NodeColumn(node, 1, previous)), dot(q, NodeColumn(node, 2, previous)));
+}
+
+float3 NodeVector(uint node, float3 v)
+{
+    return float3(dot(v, NodeColumn(node, 0, false).xyz), dot(v, NodeColumn(node, 1, false).xyz), dot(v, NodeColumn(node, 2, false).xyz));
+}
+
+float4 Lamp(float lightId)
+{
+    float u = (min(lightId, MaxLamps - 1.0) + 0.5) / MaxLamps;
+    return AuxMap.SampleLevel(AuxMapSampler, float2(u, 0.5), 0);
+}
+
+// A cockpit lamp shows only while its condition holds (lamp.a), as FlightGear's lamp selects swapped the geometry in
+// and out; lit, it emits its texture's colour at the lamp's luminance.
+void ClipLamp(float lightId)
+{
+    [branch] if (lightId > 0.5)
+        clip(Lamp(lightId).a - 0.5);
+}
+
+void ApplyLamp(float lightId, inout Surface s)
+{
+    [branch] if (lightId > 0.5)
+        s.Emissive += s.Albedo * Lamp(lightId).rgb;
 }
 
 // Linear blend skinning with this frame's palette (Bones) or the previous frame's (PreviousBones, motion vectors).
@@ -162,6 +236,15 @@ VSOut VS_Skinned(VSSkinned i)
     float4x4 skin = SkinMatrix(i.Indices, i.Weights, false);
     float3x3 skin3 = (float3x3)skin;
     return Transform(mul(i.Position, skin), mul(i.Normal, skin3), float4(mul(i.Tangent.xyz, skin3), i.Tangent.w), float4(i.Uv0, i.Uv1));
+}
+
+VSOut VS_Batched(VSBatched i)
+{
+    uint node = (uint)(i.NodeLight.x + 0.5);
+    VSOut o = Transform(float4(NodePoint(node, i.Position.xyz, false), 1.0), NodeVector(node, i.Normal),
+                        float4(NodeVector(node, i.Tangent.xyz), i.Tangent.w), float4(i.Uv0, i.Uv1));
+    o.LightId = i.NodeLight.y;
+    return o;
 }
 
 // Which side of a double-sided surface the camera sees: +1 front (the side the glTF vertex normal points to), −1 back:
@@ -205,6 +288,8 @@ PSOut PS_Lit(VSOut i)
     float3 v = normalize(-i.WorldPos); // camera at the origin
     Surface s = SampleSurface(i.Uv, i.Normal, i.Tangent, v, face);
     AlphaTest(s.Alpha);
+    ClipLamp(i.LightId);
+    ApplyLamp(i.LightId, s);
     // Geometric normal on the same side as the shading normal (SampleSurface already flipped double-sided backs).
     float3 geometric = normalize(i.Normal);
     geometric = dot(geometric, s.Normal) < 0 ? -geometric : geometric;
@@ -234,6 +319,8 @@ PSOutColor PS_Glass(VSOut i)
     // Panes are often single-sided sheets seen from both sides: face the geometric normal to the viewer.
     float face = dot(i.Normal, v) < 0 ? -1.0 : 1.0;
     Surface s = SampleSurface(i.Uv, i.Normal * face, i.Tangent, v, 1.0);
+    ClipLamp(i.LightId);
+    ApplyLamp(i.LightId, s);
     SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, normalize(i.Normal) * face, i.Depth);
     lighting.Occlusion = s.Occlusion;
     lighting.ScreenSpace = false; // the AO pre-pass only sees opaque geometry
@@ -279,6 +366,11 @@ CasterVSOut VS_CasterSkinned(VSPositionUvSkinned i)
     return CasterTransform(mul(i.Position, SkinMatrix(i.Indices, i.Weights, false)), float4(i.Uv0, i.Uv1));
 }
 
+CasterVSOut VS_CasterBatched(VSPositionUvBatched i)
+{
+    return CasterTransform(float4(NodePoint((uint)(i.NodeLight.x + 0.5), i.Position.xyz, false), 1.0), float4(i.Uv0, i.Uv1));
+}
+
 float4 PS_Caster(CasterVSOut i) : SV_Target0
 {
     if (AlphaCutoff >= 0)
@@ -291,6 +383,7 @@ PrepassOutput PS_Prepass(VSOut i)
 {
     if (AlphaCutoff >= 0)
         AlphaTest(SampleBaseColor(i.Uv).a);
+    ClipLamp(i.LightId);
     return MakePrepassOutput(i.Depth, i.Normal);
 }
 
@@ -337,13 +430,20 @@ MotionVSOut VS_MotionSkinned(VSPositionUvSkinned i)
                            float4(i.Uv0, i.Uv1));
 }
 
+MotionVSOut VS_MotionBatched(VSPositionUvBatched i)
+{
+    uint node = (uint)(i.NodeLight.x + 0.5);
+    return MotionTransform(float4(NodePoint(node, i.Position.xyz, false), 1.0), float4(NodePoint(node, i.Position.xyz, true), 1.0),
+                           float4(i.Uv0, i.Uv1));
+}
+
 float4 PS_Motion(MotionVSOut i) : SV_Target0
 {
     if (AlphaCutoff >= 0)
         AlphaTest(SampleBaseColor(i.Uv).a);
     float2 ndc = i.Current.xy / i.Current.w; // jittered, like the scene's raster
     // Hidden by other geometry (terrain, buildings): the scene is nearer than this surface.
-    float sceneDepth = MotionSceneDepth.SampleLevel(MotionSceneDepthSampler, ndc * float2(0.5, -0.5) + 0.5, 0).r;
+    float sceneDepth = AuxMap.SampleLevel(AuxMapSampler, ndc * float2(0.5, -0.5) + 0.5, 0).r;
     clip(sceneDepth * 1.01 + 0.05 - i.Depth);
     float2 current = ndc - ClipJitter;
     // Behind the previous camera: no usable history, send the lookup off-screen.
@@ -364,3 +464,8 @@ MODEL_TECHNIQUE(Static, VS_Static, PS_Lit)
 MODEL_TECHNIQUE(Skinned, VS_Skinned, PS_Lit)
 MODEL_TECHNIQUE(GlassStatic, VS_Static, PS_Glass)
 MODEL_TECHNIQUE(GlassSkinned, VS_Skinned, PS_Glass)
+MODEL_TECHNIQUE(Batched, VS_Batched, PS_Lit)
+MODEL_TECHNIQUE(GlassBatched, VS_Batched, PS_Glass)
+MODEL_TECHNIQUE(PrepassBatched, VS_Batched, PS_Prepass)
+MODEL_TECHNIQUE(ShadowCasterBatched, VS_CasterBatched, PS_Caster)
+MODEL_TECHNIQUE(MotionBatched, VS_MotionBatched, PS_Motion)

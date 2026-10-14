@@ -21,7 +21,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`), `AircraftScript`/`IAircraftContext`/`VarRef` and the control blocks (`Control/`: actuators, sensors and switchable sources with their failure modes, filters, PID, kinematics). |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
 | `src/WingSim.Systems` | ~3 k | **Data-defined systems** (research 14 A2): the `wingsim.systems/1` graph format of a package's `systems/*.json` (`Document/`), imported from JSBSim system files and FlightGear property rules, and `Runtime/SystemGraph`, which runs it on the bus at the fixed step with JSBSim's and FlightGear's discrete laws (bit-identical to JSBSim on the A320), rate groups per channel, zero allocation; `Naming/FgPropertyPath` (FlightGear path → bus name, shared by every FlightGear converter). |
-| `src/WingSim.Packages` | ~1.6 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
+| `src/WingSim.Packages` | ~2.2 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), the model manifest of a parted model (`Model/ModelManifest`: glTF parts, variants, attachments, camera-distance visibility), the flight deck (`Cockpit/CockpitDocument`: controls with pick volumes, annunciators by light ID, displays, eye points), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
 | `src/WingSim.Simulation` | ~2.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
@@ -30,7 +30,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `native/mgruntime` | | WingSim's fork of MonoGame's native runtime, self-contained: `src/` (MonoGame v3.8.6 `native/monogame` with WingSim's changes, small externals vendored, SDL2/FAudio fetched at pinned commits, `externals.txt`), `bin/<rid>/` (committed built libraries; linux-x64 today), `build.sh`, `monogame-v3.8.6.patch` (the record of the changes: independentBlend, render targets kept across frames, start layout, GPU timestamp API); CI for Windows/macOS in `.github/workflows/mgruntime.yml`. |
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
-| `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`). |
+| `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`): the 737 MAX 8 from source art (`b737max/`), and the FlightGear model converter (`fgconvert/`: AC3D + model XML → glTF parts, animations, `cockpit.json`; `a320/` drives it for the A320 family). |
 | `tools/fgimport` | | `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
 | `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`). |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
@@ -181,7 +181,12 @@ variables → bus, components `Bind`, systems graph `Register` (its outputs), sc
 `Bind` (its inputs: WingSim, scripts or declared pending values; anything else is an error), animation/light variables
 validated, bus `Freeze`, systems `Initialize` (JSBSim's IC passes), `OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
 (`animations.json`), `Engine/Graphics/Lights/ExteriorLights` (`lights.json`), `Engine/Cameras` (package cameras and
-dimensions). Format: `docs/AIRCRAFT_PACKAGES.md`.
+dimensions). A parted model (`model/model.json`, research 14 E1) loads through `Engine/Graphics/Models/ModelComposer`
+(one `GltfModelLoader` per part and the chosen variant, attachments re-parented onto an earlier part's node, rigid
+nodes batched per material with a node palette, textures block-compressed by `BlockCompressor`); `ModelInstance`
+shows a part only within its camera distance (the flight deck); the flight deck's annunciators are evaluated each frame
+by `Engine/Graphics/Cockpit/CockpitLamps` into the renderer's lamp buffer (per-vertex light ID `_LIGHTID`), and
+`AircraftInstance` registers the cockpit's own state variables (owner `cockpit`). Format: `docs/AIRCRAFT_PACKAGES.md`.
 
 ### Input
 
@@ -218,7 +223,8 @@ checks); thumbnails: `Game/ThumbnailService`. Background GPU uploads: `Game/Main
 ### Rendering (one frame)
 
 `Engine/Graphics/FrameRenderer.Render`: lighting setup (shadow cascades, IBL, GTAO) → sky → stars → opaque scene
-(pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`) → motion
+(pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`: node draws and
+batched parts, `Model.fx` `*Batched` techniques reading the node palette and the lamp buffer) → motion
 vectors → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
 transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale (`HdrResampler`; below 1,
 TAAU inside the TAA resolve or AMD FSR 1 in `FsrUpscaler`, chosen by `PostSettings.Upscaler` / `Upscalers.Effective`)
@@ -258,7 +264,9 @@ pass to leave them out.
 `pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
 `Game/FlightTrace`,
-`Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`. GPU timestamps:
+`Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`; capture runs also print
+the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
+`--lamp-test` lights every cockpit lamp. GPU timestamps:
 `Engine/Graphics/GpuTimestamps.cs` (the runtime fork's timestamp pool; the Clouds section has sub-sections, Opaque has Buildings and
 AirportLights). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
 (`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
@@ -271,7 +279,10 @@ regressions: `tools/parity` against the reference set under `data/cache/parity/d
 rendering maths. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
 TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
 `FlightValidation/StepConvergenceTests` (240/480/960 Hz), `DeterminismTests` (bit-identical repeat, interleaved
-aircraft, reset, deterministic ground).
+aircraft, reset, deterministic ground). The converted A320 model: `A320/A320ModelTests` (parts and variants, every bound
+node exists and has a producer, pick volumes, light IDs, the rig follows the beam, eye point), `ModelPartsTests`
+(look-at, visibility, block compression), `AircraftScaleTests` (span, length, height, track, wheelbase vs the
+manufacturers' documents).
 
 ### Airports (workstream W3)
 

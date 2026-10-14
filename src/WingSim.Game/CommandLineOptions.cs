@@ -116,6 +116,12 @@ public sealed class CommandLineOptions
     public float? OrbitShake { get; private set; }
 
     /// <summary>
+    /// <c>--lamp-test</c>: every cockpit lamp and annunciator lit at full brightness (research 14 E1: the lamp-buffer check),
+    /// whatever the electrical state.
+    /// </summary>
+    public bool LampTest { get; private set; }
+
+    /// <summary>
     /// <c>--fov DEG</c>: vertical field of view of the external cameras, degrees (default 55). A narrow field from far
     /// away with <c>--orbit 0,89.9,D</c> gives a near-orthographic plan view with a known scale, for measuring sizes.
     /// </summary>
@@ -408,6 +414,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--orbit-rate": o.OrbitRate = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--orbit-shake": o.OrbitShake = float.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--lamp-test": o.LampTest = true; break;
                 case "--orbit":
                     var parts = Next().Split(',').Select(s => float.Parse(s, CultureInfo.InvariantCulture)).ToArray();
                     o.Orbit = (parts[0], parts[1], parts[2]);
