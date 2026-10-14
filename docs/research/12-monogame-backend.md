@@ -773,3 +773,12 @@ Regra do dono: nada de que o projeto precisa pode viver só fora dele.
 - Medido (vento forte, nuvens espalhadas, câmera parada): |TAA − SMAA| no céu 1,24 → 0,82 (menos arrasto), cintilação
   66 → 42 ppm. Captura padrão: flicker 43 ppm (GL 47), fantasmas média 1,5 / máx. 6 (GL 1,8 / 9), broken-cruise
   > 8 níveis 2,2 → 1,2 %; demais cenas iguais. Camada de validação: zero erros.
+
+### Runtime: redimensionamento no meio do quadro (mudança 12, 2026-10-13)
+
+- A janela maior que a área útil (1920×1048 numa tela de 1080 linhas, 6400×3600) é redimensionada pelo gerenciador
+  de janelas enquanto o quadro grava. A reconstrução do swapchain recomeçava o command buffer com um render pass ainda
+  marcado como aberto e sem conjunto de alvos, e o `Clear` seguinte caía (segfault; validação:
+  `VUID-vkCmdEndRenderPass-renderpass`). Era o "crash com `--size 6400x3600`" anotado no marco 4.
+- Agora os comandos gravados são submetidos antes (esperando a imagem do swapchain, se adquirida) e os alvos são
+  religados. Os dois tamanhos rodam sem queda e sem erro de validação. Nota: `upstream/12-resize-mid-frame.md`.
