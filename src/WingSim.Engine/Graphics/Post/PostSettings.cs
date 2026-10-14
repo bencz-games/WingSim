@@ -116,6 +116,11 @@ public sealed class PostSettings
         set => _renderScale = float.IsFinite(value) ? Math.Clamp(value, MinRenderScale, MaxReferenceRenderScale) : 1f;
     }
 
+    /// <summary>
+    /// How a render scale below 1 reaches the output (<c>--upscaler</c>): the TAA's own temporal upsampling or AMD FSR 1.
+    /// </summary>
+    public Upscaler Upscaler { get; set; } = Upscaler.Auto;
+
     public const float MinRenderScale = 0.5f;
     public const float MaxRenderScale = 2f;
 

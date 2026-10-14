@@ -36,7 +36,7 @@ against the reference captures of the former DesktopGL build (`tools/parity`, `d
 | `Graphics/City` | `CityRenderer`, `CityMeshBuilder`, `CityLodRanges`, `NightWindows` | City tiles with LOD and night windows. |
 | `Graphics/Clouds` | `CloudRenderer`, `CloudNoise` | Volumetric clouds (weather map, shadow map, ¼-res march, temporal reprojection). |
 | `Graphics/Atmosphere`, `Graphics/Particles` | `AtmosphereRenderer`, `WeatherVisuals`, `PrecipitationRenderer`, `TrailRenderer` | Fog, precipitation, light shafts and beams; rain/snow particles, contrails, smoke. |
-| `Graphics/Post` | `PostProcessor`, `TemporalAntiAliasing`, `Smaa`, `HdrTargets`, `HdrResampler`, `DisplayTransform`, `LensFlare`, `PostSettings` | Bloom, exposure, tonemap/white balance, TAA/SMAA/FXAA, render scale. |
+| `Graphics/Post` | `PostProcessor`, `TemporalAntiAliasing`, `Smaa`, `HdrTargets`, `HdrResampler`, `FsrUpscaler`, `Upscaler`, `DisplayTransform`, `LensFlare`, `PostSettings` | Bloom, exposure, tonemap/white balance, TAA/SMAA/FXAA, render scale and its upscaler (TAAU or AMD FSR 1). |
 | `Cameras` | `IAircraftCamera`, `CockpitCamera`, `ChaseCamera`, `TailCamera`, `AircraftOrbitCamera`, `AircraftViewGeometry` | Views sized from the package's published dimensions. |
 | `Input` | `FlightInput`, `CockpitLayout`, `Bindings/InputAction`, `InputBinding`, `AxisBinding`, `FlightAxis`, `InputBindings`, `InputFrame` | Keys/buttons/axes → standard `controls.*` variables. Note: all thrust levers move together today (doc 10 §2.1). |
 | `Settings` | `UserSettings`, `GraphicsPresets`, `UnitSystem` | `settings.json` in the user folder, quality presets, display units. |

@@ -115,6 +115,12 @@ public sealed class PostProcessor : IDisposable
     /// <summary>Times the FXAA/SMAA step when set (see <see cref="GpuProfiler"/>).</summary>
     public GpuProfiler? Profiler { get; set; }
 
+    /// <summary>
+    /// The scene of this frame was already sharpened (FSR 1's RCAS after its upscale): the tonemap pass skips its own
+    /// contrast-adaptive sharpening, which would otherwise sharpen twice.
+    /// </summary>
+    public bool SceneSharpened { get; set; }
+
     /// <summary>The adapted EV100 texture (1×1, R32F) of the last frame.</summary>
     public Texture2D AdaptedEv => _adapted[_adaptIndex];
 
@@ -293,7 +299,7 @@ public sealed class PostProcessor : IDisposable
         _device.SetRenderTarget(postFilter ? _ldr : output);
         _final.CurrentTechnique = _tonemap;
         _finScene?.SetValue(scene);
-        _finSharpness?.SetValue(aa == AntiAliasingMode.Taa ? settings.TaaSharpness : 0f);
+        _finSharpness?.SetValue(aa == AntiAliasingMode.Taa && !SceneSharpened ? settings.TaaSharpness : 0f);
         _finBloom?.SetValue(_bloomChain[0]);
         _finExposure?.SetValue(_adapted[_adaptIndex]);
         var wb = WhiteBalanceMatrix(ctx, settings.WhiteBalance);

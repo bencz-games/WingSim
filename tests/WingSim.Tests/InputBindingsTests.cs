@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework.Input;
+using WingSim.Engine.Graphics.Post;
 using WingSim.Engine.Input.Bindings;
 using WingSim.Engine.Settings;
 
@@ -122,6 +123,7 @@ public class InputBindingsTests
         var s = new UserSettings();
         s.Graphics.CloudQuality = CloudQuality.Ultra;
         s.Graphics.RenderScale = 1.5f;
+        s.Graphics.Upscaler = Upscaler.Fsr1;
         s.Units.Pressure = PressureUnit.InchesOfMercury;
         s.Controls.Bindings = InputBindings.Defaults().ToDocument();
         s.LastFlight.Airport = "XWSF";
@@ -131,6 +133,7 @@ public class InputBindingsTests
         var back = UserSettings.Parse(json);
         Assert.Equal(CloudQuality.Ultra, back.Graphics.CloudQuality);
         Assert.Equal(1.5f, back.Graphics.RenderScale);
+        Assert.Equal(Upscaler.Fsr1, back.Graphics.Upscaler);
         Assert.Equal(PressureUnit.InchesOfMercury, back.Units.Pressure);
         Assert.Equal("XWSF", back.LastFlight.Airport);
         Assert.Equal(9000, back.LastFlight.Payload["cabin"]);

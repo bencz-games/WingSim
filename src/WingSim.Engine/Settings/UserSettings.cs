@@ -78,6 +78,9 @@ public sealed class GraphicsSettings
     /// <summary>Scene resolution relative to the window, 0.5–2.</summary>
     public float RenderScale { get; set; } = 0.9f;
 
+    /// <summary>How a render scale below 100 % reaches the window (TAAU or FSR 1; Auto picks per anti-aliasing mode).</summary>
+    public Upscaler Upscaler { get; set; } = Upscaler.Auto;
+
     public CloudQuality CloudQuality { get; set; } = CloudQuality.High;
     public ShadowQuality ShadowQuality { get; set; } = ShadowQuality.High;
 

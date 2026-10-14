@@ -179,12 +179,13 @@ public interface ISceneOverlay
 /// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
 ///   Atmosphere   hook              fog, precipitation, god rays, light beams (IVolumetricRenderer, after the clouds)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
-/// 6 TAA resolve  history + resolved HDR (TAA only)                          (TemporalAntiAliasing)
+/// 6 TAA resolve  history + resolved HDR (TAA only; TAAU to the output size below scale 1) (TemporalAntiAliasing)
 /// 7 Light sources additive         lamp sprites, unjittered, depth-tested   (LightSpriteRenderer, FrameLights)
 ///                                  airport lights with TAA, through clouds  (IResolvedLightSource, opaque depth copy)
 ///   Overlays     weather particles, smoke, windscreen rain, unjittered      (ISceneOverlay)
 ///   Lens flare   visibility 1×1 + glare/ghost sprites                       (LensFlare)
 /// 8 Render scale HDR resample to the output size (scale ≠ 1)                (HdrResampler)
+///                or FSR 1 EASU + RCAS below scale 1 (PostSettings.Upscaler) (FsrUpscaler)
 /// 9 Post         bloom → GPU exposure → [CAS] tonemap/WB/sRGB/dither → FXAA|SMAA → back buffer (PostProcessor)
 /// </code>
 /// With TAA every scene pass rasterises with a sub-pixel jittered projection (<see cref="RenderContext.Jitter"/>,
@@ -208,6 +209,7 @@ public sealed class FrameRenderer : IDisposable
     private readonly LightSpriteRenderer _sprites;
     private readonly TemporalAntiAliasing _taa;
     private readonly HdrResampler _resampler;
+    private readonly FsrUpscaler _fsr;
     private readonly TemporalFrameHistory _history = new();
     private AntiAliasingMode _lastMode;
 
@@ -226,6 +228,7 @@ public sealed class FrameRenderer : IDisposable
         _sprites = new LightSpriteRenderer(device, loadEffect("Lights"));
         _taa = new TemporalAntiAliasing(device, _triangle, loadEffect("PostTemporal"));
         _resampler = new HdrResampler(device, _triangle, loadEffect("PostResample"));
+        _fsr = new FsrUpscaler(device, _triangle, loadEffect("PostFsr"));
         _applyTransmittance = ApplyTransmittance;
     }
 
@@ -341,6 +344,8 @@ public sealed class FrameRenderer : IDisposable
         int height = Math.Max(1, (int)MathF.Round(outputHeight * renderScale));
         var mode = Settings.AntiAliasing;
         bool taa = mode == AntiAliasingMode.Taa;
+        // FSR 1 replaces both the TAA's own upsampling and the Catmull-Rom resample below render scale 1.
+        bool fsr = width < outputWidth && Upscalers.Effective(Settings.Upscaler, mode) == Upscaler.Fsr1;
         if (_targets.EnsureSize(width, height) || mode != _lastMode)
             InvalidateHistory();
         _lastMode = mode;
@@ -442,9 +447,9 @@ public sealed class FrameRenderer : IDisposable
                 _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
             profiler?.Begin(GpuSection.TaaResolve);
             var toPrevious = TemporalMath.CurrentToPreviousClip(ctx.PreviousViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreviousCameraPosition);
-            // Below render scale 1 the resolve upsamples to the output itself (TAAU); above 1 it resolves at the
-            // render size and the resampler filters down.
-            hdr = width < outputWidth
+            // Below render scale 1 the resolve upsamples to the output itself (TAAU) unless FSR 1 upscales after it;
+            // above 1 it resolves at the render size and the resampler filters down.
+            hdr = width < outputWidth && !fsr
                 ? _taa.Resolve(ctx, _targets, toPrevious, _history.PreExposureRatio(ctx.PreExposure), outputWidth, outputHeight)
                 : _taa.Resolve(ctx, _targets, toPrevious, _history.PreExposureRatio(ctx.PreExposure));
             profiler?.End(GpuSection.TaaResolve);
@@ -486,18 +491,21 @@ public sealed class FrameRenderer : IDisposable
         _flare.Render(ctx, hdr, Settings, dt);
         profiler?.End(GpuSection.Overlays);
 
-        // 8. Render scale → output resolution.
+        // 8. Render scale → output resolution (FSR 1 or the resampler).
         Texture2D display = hdr;
+        bool sharpened = false;
         if (hdr.Width != outputWidth || hdr.Height != outputHeight)
         {
             profiler?.Begin(GpuSection.Resample);
-            display = _resampler.Resample(hdr, outputWidth, outputHeight);
+            sharpened = fsr;
+            display = fsr ? _fsr.Upscale(hdr, outputWidth, outputHeight) : _resampler.Resample(hdr, outputWidth, outputHeight);
             profiler?.End(GpuSection.Resample);
         }
 
         // 9. Post → display.
         profiler?.Begin(GpuSection.Post);
         _post.Profiler = profiler;
+        _post.SceneSharpened = sharpened;
         _post.Process(ctx, display, Settings, dt, output);
         profiler?.End(GpuSection.Post);
         profiler?.End(GpuSection.Frame);
@@ -537,5 +545,6 @@ public sealed class FrameRenderer : IDisposable
         _sprites.Dispose();
         _taa.Dispose();
         _resampler.Dispose();
+        _fsr.Dispose();
     }
 }

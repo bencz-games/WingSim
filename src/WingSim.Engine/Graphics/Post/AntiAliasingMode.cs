@@ -1,8 +1,12 @@
 namespace WingSim.Engine.Graphics.Post;
 
 /// <summary>
-/// Anti-aliasing of the frame. MSAA is not among them: MonoGame DesktopGL (3.8.4 to 3.8.6) allocates multisampled
-/// render targets as RGBA8 whatever the requested format, and the scene is HDR (see <see cref="HdrTargets"/>).
+/// Anti-aliasing of the frame. MSAA is not among them (evaluated for Vulkan in docs/research/12-monogame-backend.md,
+/// final sweep, item e): the runtime fork resolves only the first attachment of a multisampled pass, with a box filter,
+/// while the scene writes colour, linear depth and motion as MRT (<see cref="HdrTargets"/>) and every later pass (GTAO,
+/// clouds, TAA) reads per-pixel depth; a box resolve of HDR edges also brings back the bright-edge aliasing a tonemapped
+/// resolve avoids, and MSAA leaves shading and alpha-tested aliasing to TAA anyway. At 1600×900 4× it would hold ≈ 115 MB
+/// of scene targets (colour, depth-stencil, linear depth, motion: 20 B per sample) against ≈ 29 MB.
 /// </summary>
 public enum AntiAliasingMode
 {

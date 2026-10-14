@@ -198,6 +198,9 @@ public sealed class CommandLineOptions
     /// <summary><c>--aa taa|smaa|fxaa|off</c> (F3 cycles at run time).</summary>
     public AntiAliasingMode AntiAliasing { get; private set; } = AntiAliasingMode.Taa;
 
+    /// <summary><c>--upscaler auto|taau|fsr1</c>: how a render scale below 1 reaches the output.</summary>
+    public Upscaler Upscaler { get; private set; } = Upscaler.Auto;
+
     /// <summary><c>--render-scale</c>: scene resolution relative to the window, 0.5–4 (above 1 = supersampling; 4 for reference captures).</summary>
     public float RenderScale { get; private set; } = 1f;
 
@@ -503,6 +506,7 @@ public sealed class CommandLineOptions
                     break;
                 }
                 case "--aa": o.AntiAliasing = AntiAliasingModes.Parse(Next()); break;
+                case "--upscaler": o.Upscaler = Upscalers.Parse(Next()); break;
                 case "--render-scale":
                     float scale = float.Parse(Next(), CultureInfo.InvariantCulture);
                     if (!(scale >= PostSettings.MinRenderScale && scale <= PostSettings.MaxReferenceRenderScale))

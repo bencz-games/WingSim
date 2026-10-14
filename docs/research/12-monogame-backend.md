@@ -998,3 +998,160 @@ GPU da seção Clouds (ms; GTX 1050 Ti, 1600×900, `tools/parity/capture.sh`, Re
   - seção Clouds entre −0,37 e +0,13 ms do GL;
   - quadro mais rápido que o GL em todas as cenas, menos broken-cruise (+0,3 ms) e night-colour (+0,7 ms; a oscilação
     entre execuções desta cena é o item (d) da varredura final).
+
+### Varredura final, itens (a)–(f) (2026-10-14)
+
+Binário Release de `src/WingSim.Game`, GTX 1050 Ti, 1600×900. "Antes" é o main `fe8b010` (a troca); "GL" é a referência
+congelada (`data/cache/parity`).
+
+**(a) Faixas residuais nos topos próximos (08 §9.5).**
+- **Causa:** é o empilhamento da erosão iluminada, não o march. Com luz constante a RMS das faixas cai para 0,77; sem
+  erosão, para 0,85.
+- **Descartados:** a bissecção, a caixa de clipe, o acúmulo do jitter, a quantização de 8 bits e o tamanho do volume de
+  detalhe.
+- **Correção (bee0d0c):** a erosão é mais fraca na base plana do Cu, com reforço −0,3 no lugar de +0,6.
+
+| Métrica (vista do solo em SBGR, linhas 0–260, faixa de 3–8 px) | Antes | Depois | GL |
+|---|---|---|---|
+| RMS da banda (níveis) | 1,20 | **0,99** | 1,06 |
+
+No recorte 2× ainda se veem ondulações fracas nas partes mais claras. O critério de RMS está cumprido; o visual, quase.
+
+**(b) Topos de Cu achatados e base clara demais.**
+- **d433d5b:** menos céu na base do Cu (ambiente 0,3 → 0,2).
+- **2ff1ce3:** luz do sol de longo alcance pelo mapa de sombra Beer além do cone de luz. Onde o mapa esmaece, volta à
+  amostra de 3 km (`ShadowMapOpticalDepth`).
+
+| Métrica | Antes | Depois | Referência |
+|---|---|---|---|
+| Contraste dentro da nuvem, cruzeiro (p95/p5) | 1,39 | **1,59** | foto 1,55 |
+| Base/céu, vista do solo | 1,12 | **0,99** | foto Corfidi 0,62–0,88 |
+| Base do deck de Sc (πL/E) | 0,283 | **0,255** | dois fluxos 0,25–0,30 |
+| Topo do deck de Sc | 0,675 | 0,675 | — |
+
+A base continua um pouco mais clara que a foto.
+
+**(c) Cor da noite com TAA, 2653 K contra 3014 K do SMAA.** Só análise; nenhuma mudança de código.
+- **Causa principal: o recorte do display.**
+  - O SMAA mantém as lâmpadas como pontos nítidos estourados em branco: 2668 pixels quase brancos, contra 327 com TAA.
+  - O TAA espalha a energia delas na própria tonalidade.
+  - Sem os pixels saturados, a diferença cai para 2741 K contra 2926 K (≈ 185 K).
+- **A compressão do TAA explica ≈ 80 K.** Baixá-la (K = 4) ganha +80 K, mas a cintilação de dia sobe de 43 para 50 ppm:
+  rejeitado.
+- **Desligar o clipe não muda nada.**
+- **Ressalva do item (d):** os 2653 K são de um estado transitório da exposição.
+  - Em regime (`--frames 400`) os dois builds convergem para EV100 0,24–0,33.
+  - Nesse regime os valores são GL TAA 2590 K, GL SMAA 2820 K, Vulkan TAA 3710 K e Vulkan SMAA 2699 K.
+  - Com mediana 4–7 de código e 110–190 mil pixels "iluminados", essa medida é dominada por poucos pixels e não serve
+    para comparar.
+
+**(d) Oscilação do tempo de quadro em night-colour.**
+- **Causa:** o relógio da GPU.
+  - Segundo o trace do `nvidia-smi`, a GTX 1050 Ti fica em 139–949 MHz enquanto o terreno carrega.
+  - Ela precisa de ≈ 1,5 s de carga para chegar ao boost de 1,75 GHz.
+  - A captura de 8 quadros cronometrava a subida.
+- **Correção (4d0799a):** com `--gpu-timing` a captura segura 150 quadros de aquecimento depois que o terreno assenta
+  (`GpuWarmupFrames`). Também entram as seções de GPU `Buildings` e `AirportLights`.
+
+| night-colour, 7 execuções | Antes | Depois |
+|---|---|---|
+| Quadro de GPU (ms) | 14,3–15,7 | **14,19–14,78** (média ≈ 14,45) |
+
+O que resta de dispersão está nas seções limitadas por ALU (AO, Sky); Post e TAA, limitados por memória, ficam
+constantes.
+
+**Efeito colateral, medido depois do commit e corrigido na documentação:**
+- Os quadros segurados também dão tempo para chegar o conteúdo que continua carregando depois que as malhas do terreno
+  assentam. O snap da exposição no primeiro quadro contado passa a medir a cena completa.
+- Em night-colour a exposição vai de EV100 −6,3 (transitório de um snap sobre cena incompleta, igual no GL) para 0,2,
+  o valor de regime dos dois builds.
+- Por isso essa cena não se compara mais imagem a imagem com o conjunto de referência; compara-se em regime
+  (`tools/parity/README.md`).
+- Todas as outras cenas da varredura mantêm o EV.
+
+**(e) Caminho de qualidade máxima, MSAA e FSR 1.**
+
+*Matriz de AA* (vista aa-close: `--benchmark clear --camera orbit --orbit 210,8,45 --frames 60`). O erro nas bordas é
+o erro médio nos 10 % de pixels de maior gradiente, contra a referência 4×4 (`--render-scale 4 --aa off`).
+
+| Modo | Erro nas bordas | Quadro de GPU |
+|---|---|---|
+| TAA 200 % ("DLAA") | **4,40** | 32,8 ms |
+| TAA 150 % | 5,09 | 22,6 ms |
+| TAA 100 % | 5,15 | 11,6 ms |
+| SMAA 100 % | 5,21 | 10,6 ms |
+| sem AA | 5,49 | 10,0 ms |
+| TAA 75 % (TAAU) | 6,48 | 8,4 ms |
+
+- O supersampling já existia. Acima de 1, `PostSettings.RenderScale` faz o TAA resolver no tamanho de render e o
+  `HdrResampler` filtrar para baixo; vai até 200 % nos Settings e 400 % na linha de comando.
+- 200 % é a referência de qualidade para hardware classe RTX. Na 1050 Ti custa o triplo do quadro.
+
+*MSAA no Vulkan: não adotado.*
+- O fork do runtime aceita alvos multisample (`msImage` + `resolve_view`, `caps.MaxMultiSampleCount = 4`,
+  `native/mgruntime/src/vulkan/MGG_Vulkan.cpp`).
+- Mas o render pass resolve só o primeiro anexo (`firstTarget->resolve_view`, linha 3485), com filtro de caixa.
+- Nossa cena escreve cor, profundidade linear e movimento em MRT, e GTAO, nuvens e TAA leem profundidade por pixel.
+  Profundidade e movimento não podem ser resolvidos por média.
+- O resolve de caixa em HDR traz de volta o aliasing das bordas claras que um resolve tonemapeado evita.
+- O MSAA não trata o aliasing de shading (especular) nem o de alpha-test: o TAA continua necessário.
+- **Memória:** cor, depth-stencil, profundidade linear e movimento somam 20 B por amostra. Em 1600×900 4× seriam
+  ≈ 115 MB de alvos de cena, contra ≈ 29 MB hoje, sem contar a banda.
+- Adotar exigiria um resolve por anexo no runtime e um resolve próprio (tonemapeado para a cor, mín./amostra 0 para a
+  profundidade). Nada medido indica ganho sobre TAA + supersampling.
+
+*FSR 1 (AMD FidelityFX Super Resolution 1, MIT).*
+- **Implementação:** `src/WingSim.Shaders/Passes/PostFsr.fx` porta os caminhos EASU e RCAS de 32 bits de `ffx_fsr1.h`.
+  - Usa o tonemap reversível c/(1+max) da AMD, porque a cena é HDR linear.
+  - Recíprocos exatos, protegidos onde o original contava com o resultado finito do truque de bits para 0.
+- **Pipeline:** `FsrUpscaler` roda no lugar do resample (passo 8) abaixo da escala 1.
+  - O TAA, se ativo, resolve no tamanho de render.
+  - O tonemap pula o próprio CAS (`PostProcessor.SceneSharpened`).
+- **RCAS:** 2 stops. Os 0,2 da AMD, ajustados para nitidez percebida, ficaram mais longe da referência.
+- **Configuração:** Settings → Gráficos → "Upscaler" (Auto / TAAU / FSR 1), `--upscaler auto|taau|fsr1`, rótulo no HUD.
+  Créditos em `CREDITS.md` e `src/WingSim.Shaders/CREDITS.md`.
+
+Matriz de upscalers (mesma vista). O erro é o do solo, sem as linhas de céu, cujo ruído de quadro a quadro
+(±0,45 nível) mascarava a média.
+
+| Escala | Modo | Erro médio | Erro nas bordas | Quadro de GPU |
+|---|---|---|---|---|
+| 75 % | TAA + TAAU | **3,22** | **7,51** | 8,37 ms |
+| 75 % | TAA + FSR 1 | 3,56 | 9,34 | 8,72 ms |
+| 75 % | SMAA + Catmull-Rom | 3,59 | 9,94 | 8,27 ms |
+| 75 % | SMAA + FSR 1 | **3,41** | **9,25** | 8,49 ms |
+| 67 % | TAA + TAAU | **3,33** | **8,33** | 7,72 ms |
+| 67 % | TAA + FSR 1 | 3,66 | 10,03 | 7,85 ms |
+| 67 % | SMAA + Catmull-Rom | 3,73 | 10,57 | 7,15 ms |
+| 67 % | SMAA + FSR 1 | **3,63** | **9,94** | 7,67 ms |
+
+- O FSR 1 custa 0,93 ms em 1600×900 nos dois passes. Com TAA, o resolve no tamanho de render economiza 0,3–0,5 ms.
+- **Auto:** TAAU com TAA (as amostras temporais ganham de qualquer reconstrução espacial) e FSR 1 sem TAA (ganha do
+  Catmull-Rom nas duas métricas, por +0,2–0,5 ms).
+- O padrão do usuário (TAA, 90 %) continua no TAAU, sem mudança de imagem.
+- FSR 2/3, DLSS e XeSS seguem como os passos seguintes desta seção (§10).
+
+**(f) CI do runtime Vulkan (a34dbf9).**
+
+| `.github/workflows/mgruntime.yml` | Antes | Depois |
+|---|---|---|
+| Disparo | só `workflow_dispatch` | `push` em `native/mgruntime/**` e no próprio arquivo, mais `workflow_dispatch` |
+
+Os caminhos dos artefatos batem com a saída do premake. Falta confirmar na aba Actions depois do próximo push (aqui não
+há `gh`).
+
+**Varredura de paridade completa depois dos itens** (Release, `tools/parity/capture.sh` + `compare.py` contra o GL):
+
+| Métrica | GL | Vulkan |
+|---|---|---|
+| Cintilação | 47 ppm | 43 ppm |
+| Fantasmas, média / máx. | 1,8 / 9 | 1,6 / 8 |
+| Névoa | 0,5 % | 0,5 % |
+| ColorChecker (ΔE00) | 1,16 | 1,16 |
+
+- EV igual em todas as cenas, menos night-colour (ver item d).
+- **Seção Clouds:** de −0,38 a +0,17 ms do GL.
+- **Ladrilhamento vertical:** 0,041 (limite 0,06).
+- **Quadro de GPU:** mais rápido que o GL em todas as cenas, menos broken-cruise (+0,4 ms). Nesta varredura
+  night-colour ficou igual ao GL (−0,05 ms).
+- **Testes:** 1187 aprovados.

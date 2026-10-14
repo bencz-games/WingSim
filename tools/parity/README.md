@@ -36,6 +36,10 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - **The noise floor** is the reference against itself (`bench-clear` vs `bench-clear-2`): a difference below it is "the
   same". Reference set of 2026-10-13: mean 0.66 level, p99 2.
 - **The menu scenes animate** (clouds, the local clock), so they are compared by inspection.
+- **night-colour is not comparable image for image** since the capture holds 150 warm-up frames under `--gpu-timing`
+  (`WingSimGame.Capture.cs`, `GpuWarmupFrames`): the Vulkan build now meters the complete scene (EV100 0.2), the
+  reference set holds the transient −6.3 of its 8-frame capture. Compare that scene in the steady state instead:
+  `pair.sh OUT ncl -- <night-colour args> --frames 400` (both builds settle at EV100 0.24–0.33).
 
 ## Ad-hoc tools
 
@@ -51,3 +55,6 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - `tiling.py IMAGE [X0 Y0 X1 Y1] [MIN_LAG]`: repetition in a cloud field, the strongest autocorrelation peak of a
   straight-down view beyond one cloud (the command line is in the script): ≈ 0.43 with the old repeating shape
   lattice, ≈ 0.04 (noise floor) for a non-repeating field.
+- `banding.py IMAGE X0 Y0 X1 Y1 [PERIOD_MIN PERIOD_MAX]`: fine banding in a region, the RMS of the luminance in the
+  band of periods 3–8 px (radial FFT) and its share of the variance; compare the same region of the same scene
+  between a candidate and the reference capture (backlog 08 §9.5: thin parallel bands on near cloud tops).

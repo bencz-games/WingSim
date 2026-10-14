@@ -168,4 +168,19 @@ public class TemporalAntiAliasingMathTests
             mode = AntiAliasingModes.Next(mode);
         Assert.Equal(AntiAliasingMode.Taa, mode);
     }
+
+    [Fact]
+    public void UpscalersParseAndAutoPicksTheMeasuredBetter()
+    {
+        Assert.Equal(Upscaler.Auto, Upscalers.Parse("auto"));
+        Assert.Equal(Upscaler.Taau, Upscalers.Parse("TAAU"));
+        Assert.Equal(Upscaler.Fsr1, Upscalers.Parse("fsr1"));
+        Assert.Equal(Upscaler.Fsr1, Upscalers.Parse("fsr"));
+        Assert.Throws<ArgumentException>(() => Upscalers.Parse("dlss"));
+        // The upscaler matrix (research 12, final sweep e): TAAU beats TAA + FSR 1, FSR 1 beats Catmull-Rom after SMAA.
+        Assert.Equal(Upscaler.Taau, Upscalers.Effective(Upscaler.Auto, AntiAliasingMode.Taa));
+        Assert.Equal(Upscaler.Fsr1, Upscalers.Effective(Upscaler.Auto, AntiAliasingMode.Smaa));
+        Assert.Equal(Upscaler.Fsr1, Upscalers.Effective(Upscaler.Fsr1, AntiAliasingMode.Taa));
+        Assert.Equal(Upscaler.Taau, Upscalers.Effective(Upscaler.Taau, AntiAliasingMode.Off));
+    }
 }

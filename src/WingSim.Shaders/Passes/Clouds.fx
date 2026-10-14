@@ -454,14 +454,17 @@ float ShapeDensity(float3 q, float hn, float w, Layer l, float lod)
 }
 
 // High-frequency Worley erosion of the edges: fbm (wispy) at the base, inverted fbm (billowy) higher up (HZD 2015);
-// strongest at the base (ragged bottoms) and again towards the top (cauliflower).
+// strongest towards the top (cauliflower) and weakest at the base. A cumulus base is the flat condensation level
+// (photographs: smooth, dark, level bases). Eroded hardest there, the density ramp at the base broke into thin
+// layered sheets, and the sunlight through them drew fine parallel bands on near bases seen from below (research
+// 08 §9.5).
 float Erode(float density, float3 q, float hn, Layer l, float fade)
 {
     float3 c = mul(DetailRotation, q) * l.Detail.w + l.Detail.xyz;
     float3 d = DetailTexture.SampleLevel(DetailSampler, c, 0).rgb;
     float hf = dot(d, float3(0.625, 0.25, 0.125));
     hf = lerp(hf, 1.0 - hf, saturate(hn * 4.0));
-    float strength = fade * l.Shape.x * (1.0 + 0.6 * (1.0 - smoothstep(0.0, 0.3, hn)) + 0.3 * smoothstep(0.55, 1.0, hn));
+    float strength = fade * l.Shape.x * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.3, hn)) + 0.3 * smoothstep(0.55, 1.0, hn));
     return saturate(Remap(density, hf * strength, 1.0, 0.0, 1.0));
 }
 
@@ -512,18 +515,36 @@ float MultipleScattering(float3 phase, float tauL)
 }
 
 // Ambient: sky light from above, occluded towards the base (dark, flat Cu bases), plus light bounced off the ground.
+// At the base the cloud above hides the upper sky: what reaches it is roughly the skylight the cloud transmits
+// (≈ 0.25 for a 1 km deck), 0.2 of the sky term. With 0.3 the bases of the SBGR ground view were 1.12 × the blue sky
+// beside them (the Corfidi photograph, research 12: 0.62–0.88); at 0.2, 0.99, and the Sc deck still transmits 0.255.
 float3 CloudAmbient(float hn)
 {
-    return (SkyAmbient * lerp(0.3, 1.0, smoothstep(0.0, 1.0, hn)) + GroundAmbient * (0.6 * (1.0 - hn))) * LightParams.x;
+    return (SkyAmbient * lerp(0.2, 1.0, smoothstep(0.0, 1.0, hn)) + GroundAmbient * (0.6 * (1.0 - hn))) * LightParams.x;
 }
 
 // ---- Light march (shape only, coarse volume) ----------------------------------------------------------------------
-// Cone samples towards the sun at distances growing geometrically (HZD 2015, Nubis), each standing for the segment since
-// the previous one, plus one at 3 km for the shadow of towers. The distances slide with a per-pixel blue-noise jitter
-// (varying per frame and resolved by the reconstruction): with fixed distances a cloud top's light came from one
-// sample a few tens of metres up, and the line where that sample left the dome showed as a hard ring parallel to its
-// outline. Four samples near the camera (≈ 25 m … 2 km), three beyond 3 km (≈ 100 m … 2.7 km); all read the coarse
-// 32³ volume.
+// Optical depth from a point to the sun read from the Beer shadow map (Hillaire 2020; Atmosphere/CloudShadow.hlsli),
+// and how much of the map covers the point (it fades out over the outer 20 % of its extent and is off until built).
+float2 ShadowMapOpticalDepth(float3 p)
+{
+    float3 d = p - CloudShadowCenter;
+    float2 uv = float2(dot(d, CloudShadowRight), dot(d, CloudShadowUp)) * CloudShadowParams.x + 0.5;
+    float depth = (CloudShadowParams.y - dot(d, CloudShadowSun)) * 0.001;
+    float4 m = CloudShadowTexture.SampleLevel(CloudShadowSampler, uv, 0);
+    float2 edge = saturate((0.5 - abs(uv - 0.5)) * 5.0);
+    return float2(min(m.b, m.g * max(0.0, depth - m.r)), edge.x * edge.y * CloudShadowParams.z);
+}
+
+// Cone samples towards the sun at distances growing geometrically (HZD 2015, Nubis) for the light just around the
+// sample, each standing for the segment since the previous one. The rest of the column to the sun comes from the Beer
+// shadow map, which integrates every layer above the end of the cone: the shadow a tower casts on its own flank and on
+// its neighbours, which the single sample 3 km away (still used where the map does not reach) mostly missed, so the
+// tops read flat (in-cloud contrast 1.39 at cruise against 1.55 in the reference photograph, research 12). The
+// distances slide with a per-pixel blue-noise jitter (varying per frame and resolved by the reconstruction): with
+// fixed distances a cloud top's light came from one sample a few tens of metres up, and the line where that sample
+// left the dome showed as a hard ring parallel to its outline. Three samples near the camera, two beyond 3 km, one
+// beyond 12 km; all read the coarse 32³ volume.
 float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, float threshold0, Layer l, float t, float jitter)
 {
     bool far = t > 3000.0;
@@ -552,14 +573,23 @@ float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, f
         previous = dist;
         dist *= growth;
     }
-    // The 3 km sample keeps the coverage of the lit point (the weather cells are ≈ 5 km across).
-    float3 off = SunDirection * 3000.0;
-    float3 pf = p + off;
-    float hf = AltitudeAt(pf);
-    float hnf = (hf - l.Geom.x) * l.Geom.z;
-    if (hnf >= 0.0 && hnf <= 1.0)
-        od += Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, threshold0, l)) * 1500.0;
-    return od * l.Geom.w;
+    // Beyond the cone: the shadow map from the cone's end; where it does not reach, one sample 3 km away (it keeps the
+    // coverage of the lit point: the weather cells are ≈ 5 km across).
+    od *= l.Geom.w;
+    float2 map = ShadowMapOpticalDepth(p + SunDirection * (previous * reach));
+    float rest = map.x;
+    [branch] if (map.y < 1.0)
+    {
+        float3 off = SunDirection * 3000.0;
+        float3 pf = p + off;
+        float hf = AltitudeAt(pf);
+        float hnf = (hf - l.Geom.x) * l.Geom.z;
+        float far3 = 0.0;
+        if (hnf >= 0.0 && hnf <= 1.0)
+            far3 = Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, threshold0, l)) * 1500.0 * l.Geom.w;
+        rest = lerp(far3, map.x, map.y);
+    }
+    return od + rest;
 }
 
 // Sun illuminance after the atmosphere at an altitude (CPU-built table along altitude).

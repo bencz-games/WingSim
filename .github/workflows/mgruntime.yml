@@ -1,10 +1,14 @@
 # WingSim's MonoGame native runtime fork (native/mgruntime) for the platforms not built on the owner's Linux machine.
-# Manual trigger. The libraries come out as workflow artifacts, to be committed in native/mgruntime/bin/<rid>/ (win-x64,
-# osx) like the linux-x64 one. Builds the vendored source (native/mgruntime/src); SDL2 and FAudio at the commits of
-# native/mgruntime/externals.txt. Not run yet: the first run is the test of this file.
+# Runs on every push that changes the runtime fork or this file, and on demand. The libraries come out as workflow
+# artifacts, to be committed in native/mgruntime/bin/<rid>/ (win-x64, osx) like the linux-x64 one. Builds the vendored
+# source (native/mgruntime/src); SDL2 and FAudio at the commits of native/mgruntime/externals.txt.
 name: mgruntime
 
 on:
+  push:
+    paths:
+      - 'native/mgruntime/**'
+      - '.github/workflows/mgruntime.yml'
   workflow_dispatch:
 
 jobs:

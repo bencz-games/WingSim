@@ -20,6 +20,8 @@ internal sealed class SettingsScreen
     private static readonly char[] PageIcons = [Icons.Monitor, Icons.Gamepad, Icons.Straighten, Icons.DisplaySettings];
     private static readonly string[] AaNames = ["TAA", "SMAA", "FXAA", "Off"];
     private static readonly AntiAliasingMode[] AaModes = [AntiAliasingMode.Taa, AntiAliasingMode.Smaa, AntiAliasingMode.Fxaa, AntiAliasingMode.Off];
+    private static readonly string[] UpscalerNames = ["Auto", "TAAU", "FSR 1"];
+    private static readonly Upscaler[] UpscalerModes = [Upscaler.Auto, Upscaler.Taau, Upscaler.Fsr1];
     private static readonly string[] QualityNames = ["Low", "Medium", "High", "Ultra"];
     private static readonly string[] PresetNames = ["Low", "Medium", "High", "Ultra", "Custom"];
     private static readonly string[] ShadowNames = ["Off", "Low", "Medium", "High"];
@@ -179,6 +181,13 @@ internal sealed class SettingsScreen
             tuned = true;
         }
         _ui.Label(new UiRect(scaleRow.Right - 60, scaleRow.Y, 60, scaleRow.H), _ui.Text.Number(scale * 100, "0", "%"), UiTheme.Body, UiTheme.Text, UiTheme.Medium, TextAlign.End);
+        y += 60;
+        int upscaler = Math.Max(0, Array.IndexOf(UpscalerModes, g.Upscaler));
+        if (_ui.Segmented(UiContext.Id("gfx.upscaler"), Row(x, y, w, "Upscaler", "Below 100 %: TAAU (temporal, with TAA) or AMD FSR 1 (spatial); Auto picks the sharper"), UpscalerNames, ref upscaler))
+        {
+            g.Upscaler = UpscalerModes[upscaler];
+            changed = true;
+        }
         y += 60;
         int clouds = (int)g.CloudQuality;
         if (_ui.Segmented(UiContext.Id("gfx.clouds"), Row(x, y, w, "Cloud quality", "Ray-march steps through each volumetric layer"), QualityNames, ref clouds))
