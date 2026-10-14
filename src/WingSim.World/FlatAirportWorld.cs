@@ -92,6 +92,15 @@ public sealed class FlatAirportWorld : IGroundProvider
         return new GroundSample((geo.Height - elevation) * _cosSlope, elevation, normal, surface, rwycc, depth);
     }
 
+    /// <summary>
+    /// Mean sea level above the ellipsoid here, m (default 0: the field elevation is then both MSL and ellipsoidal,
+    /// as every flat-world test assumes). Tests of the MSL conversion set it; one value for the whole airport.
+    /// </summary>
+    public double Undulation { get; set; }
+
+    /// <inheritdoc/>
+    public double GeoidUndulation(double latitude, double longitude) => Undulation;
+
     /// <summary>Runway Condition Code reported for the paved surfaces (6 = dry): what the tyres see there.</summary>
     public int PavementRwycc { get; set; } = 6;
 

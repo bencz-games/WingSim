@@ -2,6 +2,7 @@ using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Physics.Contact;
 using WingSim.World.Airports;
+using WingSim.World.Terrain;
 
 namespace WingSim.World;
 
@@ -35,6 +36,15 @@ public sealed class AirportWorld : IGroundProvider
     public double DefaultElevation { get; set; }
 
     public AirportSet Airports => _airports;
+
+    /// <summary>
+    /// The geoid the airports' MSL elevations were converted with (their layouts are ellipsoidal); the flat world
+    /// of the game uses <see cref="ZeroGeoid"/>, so MSL and ellipsoid coincide there.
+    /// </summary>
+    public IGeoid Geoid { get; set; } = ZeroGeoid.Instance;
+
+    /// <inheritdoc/>
+    public double GeoidUndulation(double latitude, double longitude) => Geoid.Undulation(latitude, longitude);
 
     public GroundSample Query(Vec3d pointEcef)
     {

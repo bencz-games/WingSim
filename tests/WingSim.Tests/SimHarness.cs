@@ -82,6 +82,9 @@ public sealed class SimHarness : IDisposable
     // ---- Simple autopilot (PD pitch, altitude/VS outer loop, PI speed, auto stab trim) ----
     private double _speedIntegral;
 
+    /// <summary>Clears the autopilot's integrators (a flight restarted on the same aircraft starts like a new one).</summary>
+    public void ResetAutopilot() => _speedIntegral = 0;
+
     public void HoldAltitudeAndSpeed(double altitudeM, double iasKt, bool autoThrottle = true, double maxPitchDeg = 15)
     {
         double h = this["airdata.altitude_msl_m"];

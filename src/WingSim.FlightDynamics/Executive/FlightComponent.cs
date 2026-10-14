@@ -20,7 +20,15 @@ public sealed class StepContext
     /// <summary>Rotation NED → ECEF at the current position (constant over a step).</summary>
     public Quatd NedToEcef { get; internal set; }
 
+    /// <summary>
+    /// Orthometric height of the CG (above mean sea level), m: the ellipsoidal height minus
+    /// <see cref="GeoidUndulation"/>. The atmosphere, the wind and the engines' altitude schedules use this one.
+    /// </summary>
     public double AltitudeMsl { get; internal set; }
+
+    /// <summary>Geoid undulation N below the CG at the start of the step (mean sea level above the ellipsoid), m.</summary>
+    public double GeoidUndulation { get; internal set; }
+
     public double HeightAboveGround { get; internal set; }
 
     /// <summary>Centre of gravity in datum coordinates (moves with fuel burn).</summary>

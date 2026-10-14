@@ -87,6 +87,12 @@ public sealed class SkyLighting : IDisposable
     /// <summary>Elevation of the Sun at the camera (refracted), rad.</summary>
     public double SunElevation { get; private set; }
 
+    /// <summary>
+    /// Geoid undulation N near the camera, m (set by the game from the world's geoid): <see cref="RenderContext.CameraAltitude"/>
+    /// is the height above mean sea level, the datum of the weather (cloud and fog heights) and of the atmosphere.
+    /// </summary>
+    public double GeoidUndulation { get; set; }
+
     /// <summary>The Moon at the camera (topocentric).</summary>
     public MoonState Moon { get; private set; }
 
@@ -100,7 +106,8 @@ public sealed class SkyLighting : IDisposable
         var cp = ctx.CameraPosition;
         var cameraEcef = space.Anchor.LocalToEcef(new Vec3d(cp.X, -cp.Z, cp.Y));
         var geo = Wgs84.EcefToGeodetic(cameraEcef);
-        double altitude = Math.Max(geo.Height, 0);
+        double altitudeMsl = geo.Height - GeoidUndulation;
+        double altitude = Math.Max(altitudeMsl, 0);
         var up = new Vec3d(Math.Cos(geo.Latitude) * Math.Cos(geo.Longitude), Math.Cos(geo.Latitude) * Math.Sin(geo.Longitude), Math.Sin(geo.Latitude));
 
         // Ephemerides.
@@ -170,7 +177,7 @@ public sealed class SkyLighting : IDisposable
         ctx.SkyMieScale = (float)(_front.ScaleMie * sunToa * p);
         ctx.SkyHorizonZenith = (float)AtmosphericScattering.HorizonZenithAngle(altitude);
         ctx.StarOpticalDepth = ToVector(atmosphere.ZenithOpticalDepth(altitude));
-        ctx.CameraAltitude = (float)geo.Height;
+        ctx.CameraAltitude = (float)altitudeMsl;
 
         // Planar shadow: what is left of a horizontal lit surface without the direct sun.
         var sunOnGround = sunLight * (sinSun / Math.PI);

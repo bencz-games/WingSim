@@ -66,7 +66,8 @@ The step order is `Simulation/AircraftEntity.Step`:
    `data/aircraft/<id>/scripts/*.cs` (flight controls and surface rate limits, gear sequencing, autobrake, warnings).
    They see the outputs of the previous step.
 2. `FlightDynamics/Executive/FlightDynamicsModel.BeginStep` (the executive, JSBSim `FGFDMExec`): `MassModel.SyncFromBus`;
-   ground below the CG (`IGroundProvider.Query`); NED frame; **atmosphere and wind** (`AtmosphereCoupling.Sample` →
+   ground below the CG (`IGroundProvider.Query`); height above MSL (ellipsoidal − `IGroundProvider.GeoidUndulation`,
+   EGM2008 in the game); NED frame; **atmosphere and wind** (sampled at the MSL height) (`AtmosphereCoupling.Sample` →
    `Environment/Weather/AircraftWindCoupling.Update`: mean wind + features + Dryden linear/rotational turbulence +
    F-factor, held constant over the step); CG, mass, inverse inertia, TAS and `AirData` into `StepContext`; every
    component's `PreStep`: engine spool/EEC/EGT/**thrust**, gear strut/tyre/brake forces (**computed once and held over
@@ -160,7 +161,9 @@ scripts at the next step. `Engine/Input/CockpitLayout` adapts to the package (le
 ### Ground contact
 
 `Physics/Contact/IGroundProvider.Query(pointEcef)` → `GroundSample` (height above ground, elevation, normal, surface
-type). Implementations: `World/GlobalWorld` (terrain tiles + airport surfaces + water/land class), `World/AirportWorld`,
+type); `IGroundProvider.GeoidUndulation(lat, lon)` → N, for the MSL height of the air (the world owns the geoid).
+Implementations: `World/GlobalWorld` (terrain tiles + airport surfaces + water/land class; `DeterministicPhysics`
+reads a ground that does not depend on which tiles have streamed in, for replay), `World/AirportWorld`,
 `World/FlatAirportWorld` (tests). The runway condition reaches each tyre through `GroundSample.Rwycc`/`ContaminantDepth`
 (filled by the World from the airport under the point), combined in `LandingGearComponent` with the weather's
 `weather.runway_*` and the `runway.*` bus overrides: the worst wins.
@@ -231,7 +234,10 @@ regressions: `tools/parity` against the reference set under `data/cache/parity/d
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
 `PropulsionRig`; `SimHarness.Probe()` wraps the FDM's `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
-rendering maths.
+rendering maths. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
+TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
+`FlightValidation/StepConvergenceTests` (240/480/960 Hz), `DeterminismTests` (bit-identical repeat, interleaved
+aircraft, reset, deterministic ground).
 
 ### Airports (workstream W3)
 

@@ -49,12 +49,13 @@ public sealed class GameWorld : IDisposable
     private TerrainLayerTextures? _layers;
     private CityRenderer? _city;
 
-    private GameWorld(bool real, AirportSession airports, IGroundProvider ground, TerrainTileCache? terrain)
+    private GameWorld(bool real, AirportSession airports, IGroundProvider ground, TerrainTileCache? terrain, IGeoid geoid)
     {
         IsReal = real;
         Airports = airports;
         Ground = ground;
         Terrain = terrain;
+        Geoid = geoid;
     }
 
     public bool IsReal { get; }
@@ -84,7 +85,25 @@ public sealed class GameWorld : IDisposable
     public AirportSession Airports { get; }
 
     public AirportLayout Layout => Airports.StartAirport.Layout;
+
+    /// <summary>Elevation of the start airport above the WGS-84 ellipsoid, m (the height of its pavement in render and physics space).</summary>
     public double FieldElevation => Layout.FieldElevation;
+
+    /// <summary>
+    /// The geoid every MSL height of this world went through (W1's EGM2008 on real terrain; zero on the flat world,
+    /// where MSL and ellipsoid coincide). The physics reads it through <see cref="IGroundProvider.GeoidUndulation"/>.
+    /// </summary>
+    public IGeoid Geoid { get; }
+
+    /// <summary>
+    /// Elevation of the start airport above mean sea level, m: the station elevation of the weather, which is laid
+    /// out above MSL like the physics' air (research 14 A0, backlog 08 §10).
+    /// </summary>
+    public double FieldElevationMsl => FieldElevation - GeoidUndulation(AirportReference.Latitude, AirportReference.Longitude);
+
+    /// <summary>Geoid undulation N at a point (rad), m: MSL height = ellipsoidal height − N.</summary>
+    public double GeoidUndulation(double latitude, double longitude) => Geoid.Undulation(latitude, longitude);
+
     public GeodeticPosition AirportReference => Layout.Reference;
 
     /// <summary>What the physics stands on: <see cref="GlobalWorld"/> (real) or <see cref="AirportWorld"/> (flat).</summary>
@@ -108,7 +127,7 @@ public sealed class GameWorld : IDisposable
         {
             var flatAirports = AirportSession.Create(services, airport, runwayEnds, options, ZeroGeoid.Instance, log);
             _ = flatAirports.StartAirportData;
-            return new GameWorld(false, flatAirports, flatAirports.World, null);
+            return new GameWorld(false, flatAirports, flatAirports.World, null, ZeroGeoid.Instance);
         }
 
         var settings = new TerrainSettings
@@ -119,7 +138,7 @@ public sealed class GameWorld : IDisposable
         log($"Terrain data: {settings.DataDirectory}{(settings.Offline ? " (offline)" : "")}");
         var builder = settings.Offline ? null : new TerrainTileBuilder(settings.DataDirectory);
         var cache = new TerrainTileCache(new TerrainTileStore(settings.DataDirectory, builder), settings, log: log);
-        var geoid = Geoid(settings);
+        var geoid = OpenGeoid(settings);
 
         var airports = AirportSession.Create(services, airport, runwayEnds, options, geoid, log);
         var set = airports.World.Airports;
@@ -139,7 +158,7 @@ public sealed class GameWorld : IDisposable
         // W2: water and land class under the wheels from the surface layer, where it is baked.
         var surfaceLayer = options.TerrainLayers ? new SurfaceTileCache(settings.DataDirectory, settings.MinLevel, settings.MaxLevel) : null;
         var cities = new CityTileCache(new CityTileStore(settings.DataDirectory), log: log);
-        return new GameWorld(true, airports, new GlobalWorld(cache, set) { Surface = surfaceLayer }, cache)
+        return new GameWorld(true, airports, new GlobalWorld(cache, set) { Surface = surfaceLayer, Geoid = geoid }, cache, geoid)
         {
             DataDirectory = settings.DataDirectory,
             NightLights = surfaceLayer is null ? null : new NightLightField(surfaceLayer),
@@ -152,7 +171,7 @@ public sealed class GameWorld : IDisposable
     private static (string Directory, IGeoid Geoid)? _geoid;
 
     /// <summary>W1's EGM2008 grid, read once per data directory (every reposition builds a new world).</summary>
-    private static IGeoid Geoid(TerrainSettings settings)
+    private static IGeoid OpenGeoid(TerrainSettings settings)
     {
         lock (GeoidGate)
         {

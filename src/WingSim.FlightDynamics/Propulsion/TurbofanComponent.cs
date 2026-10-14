@@ -236,13 +236,17 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     /// <summary>Puts the engine in the running state at its current idle (default start condition).</summary>
     public void StartRunning()
     {
-        if (_state != TurbofanState.Running)
-        {
-            _state = TurbofanState.Running;
-            _n1 = Math.Max(_n1, _def.IdleN1);
-            _n2 = N2FromN1(_n1);
-            _egt = double.NaN;
-        }
+        // At its idle, as the interface says, also when it was already running (a re-placement after a flight starts
+        // the spool where a new aircraft does: research 14 A0 §5.2, the reset must reproduce a fresh flight).
+        _state = TurbofanState.Running;
+        _n1 = _def.IdleN1;
+        _n2 = N2FromN1(_n1);
+        _egt = double.NaN;
+        _groundTimer = _def.GroundIdleDelay;
+        _idleMode = IdleMode.Ground;
+        _idleTarget = _def.IdleN1;
+        _timeSinceLightOff = 0;
+        _timeAboveContinuousEgt = 0;
         _lightOffTimer = 0;
         _starved = false;
         if (_bus is not null && _fuelControl.IsValid)

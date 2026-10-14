@@ -11,7 +11,7 @@ No MonoGame here: GPU upload of these data is in `WingSim.Engine/Graphics/{Terra
 
 | Type | File | Role |
 |---|---|---|
-| `GlobalWorld` | `GlobalWorld.cs` | The planet: airport surfaces where they exist, otherwise streamed terrain; water and land class decide `SurfaceType`. Always answers (finest resident tile, else the ellipsoid). |
+| `GlobalWorld` | `GlobalWorld.cs` | The planet: airport surfaces where they exist, otherwise streamed terrain; water and land class decide `SurfaceType`. Always answers (finest resident tile, else the ellipsoid). `DeterministicPhysics`: the physics reads a ground chosen from the state alone (coarsest level above 3 km, else the finest level with data, loaded synchronously with `TerrainTileCache.FinestBlocking`/`SurfaceTileCache.FinestBlocking`), never what has streamed in. `Geoid` answers `IGroundProvider.GeoidUndulation` (MSL for the physics' air). |
 | `FlatAirportWorld`, `Runway` | `FlatAirportWorld.cs` | Flat plane with runways (optional gradient): the test world of `SimHarness`. |
 | `AirportWorld` | `AirportWorld.cs` | Streamed airports on a smooth base terrain (pre-DEM provider, still used without terrain tiles). |
 
@@ -21,7 +21,7 @@ No MonoGame here: GPU upload of these data is in `WingSim.Engine/Graphics/{Terra
 |---|---|
 | `TileId`, `TerrainGrid` | Tile addressing (levels, lat/lon bounds). |
 | `TerrainTile`, `TerrainTileCodec`, `TerrainTileStore`, `TerrainTileCache` | Height tiles on disk (`data/world/tiles`), decoding, lock-free in-memory cache with background loading. |
-| `IGeoid` (`Egm2008Geoid`, `ZeroGeoid`) | Geoid undulation: MSL ↔ ellipsoid heights. |
+| `IGeoid` (`Egm2008Geoid`, `ZeroGeoid`) | Geoid undulation: MSL ↔ ellipsoid heights. Reaches the flight model through `IGroundProvider.GeoidUndulation` (`GlobalWorld`/`AirportWorld.Geoid`, `FlatAirportWorld.Undulation`). |
 | `ITerrainFlattening`, `IAirportSurfaces` | Contracts by which airports flatten terrain and supply pavement surfaces. |
 | `Sources/*` (`CopernicusDem`, `EtopoGrid`, `GeoRaster`, `TiffFile`, `HttpRangeReader`, `TerrainTileBuilder`, `SummitCorrections`) | Building tiles from Copernicus/ETOPO GeoTIFFs (used by `tools/worldgen` and on demand). |
 | `Layers/*` (`SurfaceTile`, `SurfaceTileCache`, `TerrainLayers`, `LandClass`, `NightLightField`, `ImageryAlbedoReader`) | Imagery albedo, land cover, water, night lights per tile (workstream W2). |

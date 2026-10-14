@@ -160,6 +160,9 @@ Atribuição no jogo (como hoje com `MetarAttribution`):
 
 ### 3.5 MSL correta
 
+- **Feito na A0 (2026-10-14), com outra forma:** `IGroundProvider.GeoidUndulation(lat, lon)` em vez de um campo na
+  `GroundSample` (a amostra é pedida por pneu e por ponto de contato; a ondulação, uma vez por passo). O texto abaixo
+  é o plano original.
 - `Physics/Contact/GroundSample` ganha `GeoidUndulation` (m), preenchida pela `World` (já tem `Terrain/IGeoid` com o
   EGM2008).
 - O `FlightDynamicsModel.BeginStep` calcula h_MSL = h_elipsoidal − N e passa h_MSL à atmosfera, ao vento e ao

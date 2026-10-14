@@ -61,7 +61,7 @@ public sealed partial class WingSimGame
     private WeatherScenario SessionScenario(GameWorld world)
     {
         if (_options.Metar is not null || _useCliClouds)
-            return WeatherSetup.Initial(_options, world.FieldElevation, world.AirportReference.LatitudeDegrees, _utc);
+            return WeatherSetup.Initial(_options, world.FieldElevationMsl, world.AirportReference.LatitudeDegrees, _utc);
         return _setup.Weather;
     }
 
@@ -69,7 +69,7 @@ public sealed partial class WingSimGame
     private void ResetWeather(GameWorld world)
     {
         var scenario = SessionScenario(world);
-        _weather = new WeatherDirector(world.FieldElevation, world.Layout.Frame, scenario);
+        _weather = new WeatherDirector(world.FieldElevationMsl, world.Layout.Frame, scenario);
         ConfigureRealWeather(scenario);
         if (_options.RealWeather)
             _weather.WaitForRealWeather(TimeSpan.FromSeconds(25));
@@ -162,7 +162,7 @@ public sealed partial class WingSimGame
         float alt = _render.CameraAltitude;
         _precipitation.Precipitation = medium.Precipitation;
         _precipitation.FogExtinction = (float)(medium.Fog?.ExtinctionAt(alt) ?? 0);
-        var w = wx.Wind.VelocityNed(alt, Math.Max(alt - _gameWorld.FieldElevation, 0));
+        var w = wx.Wind.VelocityNed(alt, Math.Max(alt - _gameWorld.FieldElevationMsl, 0)); // CameraAltitude is MSL
         _precipitation.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
         _precipitation.Time = _session.Clock.Time;
         _precipitation.Cockpit = ActiveCamera is CockpitCamera;
@@ -185,8 +185,9 @@ public sealed partial class WingSimGame
             _trails.Clear();
         }
         var wx = _weather.Snapshot;
-        double altitude = _aircraft.State.Geodetic.Height;
-        var w = wx.Wind.VelocityNed(altitude, Math.Max(altitude - _gameWorld.FieldElevation, 0));
+        var geo = _aircraft.State.Geodetic;
+        double altitude = geo.Height - _gameWorld.GeoidUndulation(geo.Latitude, geo.Longitude); // the weather is above MSL
+        var w = wx.Wind.VelocityNed(altitude, Math.Max(altitude - _gameWorld.FieldElevationMsl, 0));
         _trails.Wind = new Vector3((float)w.Y, (float)-w.Z, (float)-w.X);
         _trails.Time = _session.Clock.Time;
         _trails.Update((float)dt);

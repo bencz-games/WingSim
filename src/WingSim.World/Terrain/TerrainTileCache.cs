@@ -229,6 +229,27 @@ public sealed class TerrainTileCache : IDisposable
     }
 
     /// <summary>
+    /// The finest tile with data at a point (degrees) from <paramref name="maxLevel"/> down, loading it on the calling
+    /// thread when it is not resident: the answer depends on the data, not on what the background workers have loaded
+    /// (the deterministic physics of <see cref="GlobalWorld"/>). Null only when not even <see cref="MinLevel"/> exists.
+    /// Allocation-free while the tile is resident.
+    /// </summary>
+    public TerrainTile? FinestBlocking(double latitudeDeg, double longitudeDeg, int maxLevel)
+    {
+        for (int level = Math.Min(maxLevel, MaxLevel); level >= MinLevel; level--)
+        {
+            var id = TileId.FromDegrees(level, latitudeDeg, longitudeDeg);
+            if (TryGet(id) is { } resident)
+                return resident;
+            if (_absent.ContainsKey(id))
+                continue;
+            if (LoadBlocking(id) is { } loaded)
+                return loaded;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Loads the tiles around a point synchronously, from <see cref="MinLevel"/> to <paramref name="level"/>
     /// (start-up: the aircraft is placed on real ground, and the first frame has terrain).
     /// </summary>

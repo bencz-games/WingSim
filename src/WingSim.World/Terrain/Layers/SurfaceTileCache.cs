@@ -94,6 +94,16 @@ public sealed class SurfaceTileCache : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// The finest surface tile that exists on disk over a point (degrees), loaded on the calling thread if needed: the
+    /// answer does not depend on the background loading (the deterministic physics of <see cref="GlobalWorld"/>).
+    /// </summary>
+    public SurfaceTile? FinestBlocking(double latitudeDeg, double longitudeDeg)
+    {
+        PreloadBlocking(latitudeDeg, longitudeDeg);
+        return Finest(latitudeDeg, longitudeDeg, refine: false);
+    }
+
     /// <summary>Loads the tiles over a point synchronously (start-up and tests).</summary>
     public void PreloadBlocking(double latitudeDeg, double longitudeDeg)
     {

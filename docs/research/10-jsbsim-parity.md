@@ -167,14 +167,14 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 |---|---|---|---|---|
 | 6-DOF on rotating, oblate Earth | `FGPropagate` (ECI/ECEF, quaternion) | ✅ RK4 in rotating ECEF (`RigidBodyIntegrator.cs`) | — | — |
 | Selectable integrators (Euler, trapezoidal, AB2–5, Buss, local linearisation) | `FGPropagate.h:156-157` | 🟡 RK4 only (sufficient; see doc 06 §7 "do not adopt") | L | — |
-| Gravity: spherical or WGS-84 J2 | `FGInertial.h:157-160` | ✅ J2 (`WS:WingSim.Core/Geodesy/Wgs84.cs:91-98`) | — | NASA EOM check cases below |
+| Gravity: spherical or WGS-84 J2 | `FGInertial.h:157-160` | ✅ J2 of NIMA TR8350.2 (`WS:WingSim.Core/Geodesy/Wgs84.cs`) | — | NASA EOM check cases below ✅ |
 | Coriolis, centrifugal | ✅ | ✅ | — | — |
 | Gyroscopic coupling of spinning parts | propellers/rotors | ✅ all components (§2.4) | — | — |
 | Ground contact friction by Lagrange multipliers (true static friction) | `FGAccelerations` (`FGAccelerations.h:43,362`) | ✅ different method: tyre relaxation + bristle stiction (`TyreModel.cs:98-104`, `ContactPointsComponent.cs:95-113`) | — | parked on a 2 % slope with parking brake: drift < 1 mm in 10 min |
 | Hold-down (aircraft fixed to the ground) | `FGAccelerations.h:314-318` | 🔴 | M | engine run-up with hold-down: zero motion, thrust readout = static thrust table |
 | CG shift moves the reference point (no visual jump) | `FGMassBalance.cpp:218` (`NudgeBodyLocation`) | 🔴 state is the CG; payload edits on the ground move the model | L | payload edit on the ground: nose-gear contact point moves < 1 mm |
 | Moving ground (ships, carriers) | terrain velocity in `FGAccelerations` | 🔴 `GroundSample` has no velocity | L | — |
-| NASA TM-2015-218675 EOM check cases | `JSB:check_cases/NASA_EOM_2015` | 🔴 only `RigidBodyTests` (free fall, constant rate) | H (correctness guard) | reimplement cases 1–3 (sphere on rotating J2 Earth, tumbling brick, PQR-dot) against the published tables |
+| NASA TM-2015-218675 EOM check cases | `JSB:check_cases/NASA_EOM_2015` | ✅ cases 1–3 (`NasaEomCheckCaseTests`, 2026-10-14): every variable of 301 samples × 17 inside the envelope of the published simulations ± floor (0 outside; worst 0.065 of a floor, case 3 yaw); case 2 rotational energy and angular momentum drift 3e-14; plus `EnergyAuditTests` (balance to 8e-12) | H (correctness guard) | case 6 (sphere with drag, atmosphere coupling) next, P1 |
 
 ### 3.3 `FGAuxiliary` (derived flight conditions)
 
@@ -350,7 +350,7 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 
 | Asset | JSBSim | WingSim | Imp. | Acceptance |
 |---|---|---|---|---|
-| NASA EOM check cases | `JSB:check_cases/NASA_EOM_2015` | 🔴 | H | §3.2 |
+| NASA EOM check cases | `JSB:check_cases/NASA_EOM_2015` | ✅ cases 1–3 against the NESC data (§3.2) | H | §3.2 |
 | Ground tests, piston take-off | `JSB:check_cases/ground_tests`, `piston_takeoff` | 🟡 own ground tests (`B737GroundTests`, `GroundOperationsTests`) | M | port the piston take-off as a cross-check for `PistonComponent` |
 | Unit regression of blocks, turbine, gusts, gear steering, hold-down, unusable fuel, tank inertia | `JSB:tests/Test*.py` (e.g. `TestActuator`, `TestTurbine`, `TestCosineGust`, `TestLGearSteer`, `TestHoldDown`, `TestUnusableFuel`, `TestFuelTanksInertia`) | 🟡 equivalents exist for what WingSim models | M | mirror each JSBSim test for each WingSim capability added |
 | Cross-check against the JSBSim 737 | `JSB:aircraft/737/737.xml`, `scripts/737_*.xml` | ✅ one protocol (`PitchResponseTests.ColumnReleaseMatchesTheJsbSim737`) | M | add rudder kick (`rudder_kick_init.xml`) and steady turn as comparison protocols |
@@ -378,7 +378,7 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 1. **Per-engine controls in the game** (§2.1): per-lever bindings/axes, engine select, start levers, reversers per
    engine. Test: `InputBindingsTests` + headless input test advancing lever 2 only.
 2. **Asymmetric-thrust free response test** (§2.1 b) and **engine cut → windmill** OEI test (§2.2).
-3. **NASA EOM check cases 1–3** in `WingSim.Physics` tests (§3.2).
+3. ~~**NASA EOM check cases 1–3** in `WingSim.Physics` tests (§3.2).~~ Done 2026-10-14 (research 14 A0).
 4. **`AirData` (FGAuxiliary) completion**: EAS, α̇, β̇, γ, Nx/Ny/Nz, pilot-station acceleration, one CAS function
    (§3.3; doc 09 step B1).
 5. **Control-block library** (`Sdk/Control`: actuator with hysteresis/deadband/failures, kinematic, filters, PID,
@@ -419,7 +419,7 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 | 4 | No autopilot/autothrottle | P1 | MCP holds within ±20 ft / ±1° / ±2 kt |
 | 5 | No failure injection (engine cut/fire/seize, actuator jam, hydraulic loss) | P1 | scenario failures with FCOM-based outcomes |
 | 6 | ~~Air data incomplete (EAS, α̇/β̇, γ, Nx/Ny, pilot-station acceleration)~~ added 2026-10-13 | done | `AirDataTests` |
-| 7 | No NASA EOM check cases for the kernel | P0 | TM-2015-218675 cases 1–3 |
+| 7 | ~~No NASA EOM check cases for the kernel~~ cases 1–3 added 2026-10-14 | done | `NasaEomCheckCaseTests` |
 | 8 | Trim is longitudinal only; no linearisation | P1 | OEI full trim vs flown steady state; eigenvalues vs time-domain |
 | 9 | No STS / Mach trim / MCAS | P1 | FCOM trim-rate schedules; MCAS activation |
 | 10 | No electrical system / APU | P1 | battery endurance, bus shedding |

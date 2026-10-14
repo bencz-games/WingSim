@@ -136,10 +136,12 @@ public sealed class FlightDynamicsModel : IForceModel
         var groundBelow = Ground.Query(state.PositionEcef);
         _step.Dt = dt;
         _step.Time = time;
-        _step.AltitudeMsl = geo.Height;
+        // The state is ellipsoidal; the air is laid out above mean sea level (H = h − N, EGM2008 through the world).
+        _step.GeoidUndulation = Ground.GeoidUndulation(geo.Latitude, geo.Longitude);
+        _step.AltitudeMsl = geo.Height - _step.GeoidUndulation;
         _step.HeightAboveGround = groundBelow.HeightAboveGround;
         _step.NedToEcef = Wgs84.NedToEcef(geo.Latitude, geo.Longitude);
-        _atmosphere.Sample(_step, state, geo, groundBelow.HeightAboveGround, time, dt);
+        _atmosphere.Sample(_step, state, _step.AltitudeMsl, groundBelow.HeightAboveGround, time, dt);
         _step.Cg = Mass.Cg;
         _step.Mass = Mass.Properties.Mass;
         _step.InverseInertia = Mass.Properties.InverseInertia;

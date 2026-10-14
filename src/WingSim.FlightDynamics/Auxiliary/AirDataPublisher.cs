@@ -97,7 +97,7 @@ public sealed class AirDataPublisher
         _bus[_mach] = mach;
         _bus[_alpha] = airData.Alpha * MathUtil.RadToDeg;
         _bus[_beta] = airData.Beta * MathUtil.RadToDeg;
-        _bus[_altMsl] = geo.Height;
+        _bus[_altMsl] = geo.Height - step.GeoidUndulation; // orthometric, with N of the step start (it moves < 1 mm per step)
         _bus[_altFt] = AtmosphereModel.IndicatedAltitude(air.Pressure, _bus[_baro] * 100) * Units.MetersToFeet;
         _bus[_agl] = step.HeightAboveGround;
         _bus[_vs] = -vNed.Z * Units.MpsToFeetPerMinute;

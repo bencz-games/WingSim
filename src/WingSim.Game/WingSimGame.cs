@@ -549,6 +549,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             cam.Apply(_render);
             _colorChecker?.ApplyCamera(_render);
             _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
+            var geoidAt = _aircraft?.State.Geodetic ?? _gameWorld.AirportReference; // N changes by < 1 m per km
+            _skyLighting.GeoidUndulation = _gameWorld.GeoidUndulation(geoidAt.Latitude, geoidAt.Longitude);
             _skyLighting.Update(_render, _utc, _space);
             ApplyWeatherVisuals();
             if (_colorChecker is not null)

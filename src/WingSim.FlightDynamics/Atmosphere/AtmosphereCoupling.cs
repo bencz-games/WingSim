@@ -1,4 +1,3 @@
-using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
@@ -71,11 +70,17 @@ public sealed class AtmosphereCoupling
     /// rotational gust is kept in body axes (<see cref="GustRateBody"/>). <see cref="StepContext.NedToEcef"/> must
     /// already be set. Per-strip spatial gusts are a later step (see <see cref="IWindField"/>).
     /// </summary>
-    public void Sample(StepContext step, in RigidBodyState state, in GeodeticPosition geo, double heightAboveGround, double time, double dt)
+    /// <param name="step">The step's context (NED frame already set; receives the air and the wind).</param>
+    /// <param name="state">State at the start of the step.</param>
+    /// <param name="altitudeMsl">Orthometric height of the CG (above mean sea level, not the ellipsoid), m.</param>
+    /// <param name="heightAboveGround">Height of the CG above the ground below it, m.</param>
+    /// <param name="time">Simulation time, s.</param>
+    /// <param name="dt">Step length, s.</param>
+    public void Sample(StepContext step, in RigidBodyState state, double altitudeMsl, double heightAboveGround, double time, double dt)
     {
         var wx = Weather.Synchronize(time);
-        step.Air = wx.Atmosphere.Sample(geo.Height);
-        var query = new WindQuery(state.PositionEcef, geo.Height, heightAboveGround, time, step.NedToEcef);
+        step.Air = wx.Atmosphere.Sample(altitudeMsl);
+        var query = new WindQuery(state.PositionEcef, altitudeMsl, heightAboveGround, time, step.NedToEcef);
         // A trim (MeanWindOnly) must not advance the turbulence: it evaluates the model many times at one instant.
         _wind.Update(wx, query, step.NedToEcef.InverseRotate(state.VelocityEcef), MeanWindOnly ? 0 : dt);
         if (MeanWindOnly)
