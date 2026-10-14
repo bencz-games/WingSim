@@ -526,7 +526,7 @@ float3 CloudAmbient(float hn)
 // sample a few tens of metres up, and the line where that sample left the dome showed as a hard ring parallel to its
 // outline. Four samples near the camera (≈ 25 m … 2 km), three beyond 3 km (≈ 100 m … 2.7 km); all read the coarse
 // 32³ volume.
-float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, float threshold0, Layer l, float large, float t, float jitter)
+float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, float threshold0, Layer l, float t, float jitter)
 {
     bool far = t > 3000.0;
     bool distant = t > 12000.0;   // a march pixel covers ≳ 100 m: two cone samples resolve what it shows
@@ -554,12 +554,13 @@ float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, f
         previous = dist;
         dist *= growth;
     }
+    // The 3 km sample keeps the coverage of the lit point (the weather cells are ≈ 5 km across).
     float3 off = SunDirection * 3000.0;
     float3 pf = p + off;
     float hf = AltitudeAt(pf);
     float hnf = (hf - l.Geom.x) * l.Geom.z;
     if (hnf >= 0.0 && hnf <= 1.0)
-        od += Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, CoverageThreshold(Coverage(pf, hnf, l, large)), l)) * 1500.0;
+        od += Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, threshold0, l)) * 1500.0;
     return od * l.Geom.w;
 }
 
@@ -741,7 +742,7 @@ MarchOutput PS_MarchLayer(RayOut i)
                     float3 source = CloudAmbient(hn);
                     [branch] if (SunLutParams.y > 0.0)
                     {
-                        float tauL = LightOpticalDepth(lightP, lightH, tiling, lightDelta, threshold, l, large, t, frac(jitter + n * 0.618034));
+                        float tauL = LightOpticalDepth(lightP, lightH, tiling, lightDelta, threshold, l, t, frac(jitter + n * 0.618034));
                         float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), powderWeight);
                         source += SunAt(lightH) * (MultipleScattering(phase, tauL) * powder);
                     }
@@ -1140,10 +1141,11 @@ float4 CompositeColor(RayOut i)
     bool beyond = distance > NearDistance;
     float2 tc = i.Uv * TargetSize.xy - 0.5;
     float2 t0 = floor(tc);
-    float4 g, match;
+    float4 match;
+    // The four texels' scene depth in one fetch (gather order: (0,1), (1,1), (1,0), (0,0); QuadOffset order below).
+    float4 g = HistoryDepthTexture.GatherGreen(HistoryDepthSampler, (t0 + 1.0) * TargetSize.zw).wzxy;
     [unroll] for (uint k = 0; k < 4; k++)
     {
-        g[k] = HistoryDepthTexture.SampleLevel(HistoryDepthSampler, (t0 + QuadOffset[k] + 0.5) * TargetSize.zw, 0).g;
         match[k] = DepthMatch(g[k], sceneDepth);
     }
     // Edge pixels (beyond the near segment, no reconstruction texel at their depth: a silhouette against clouds) are
