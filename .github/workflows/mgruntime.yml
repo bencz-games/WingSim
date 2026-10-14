@@ -21,7 +21,7 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: SDL2 and FAudio at the pinned commits
         shell: bash
         run: |
@@ -46,7 +46,7 @@ jobs:
           cmake -S external/faudio -B external/faudio/build/x64 -A x64 -DBUILD_SHARED_LIBS=OFF -DBUILD_SDL3=OFF \
             -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded "-DCMAKE_C_STANDARD_INCLUDE_DIRECTORIES=$PWD/external/sdl2/sdl/include"
           cmake --build external/faudio/build/x64 --config Release
-      - uses: microsoft/setup-msbuild@v2
+      - uses: microsoft/setup-msbuild@v3
       - name: premake
         shell: bash
         run: |
@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         working-directory: native/mgruntime/src
         run: msbuild monogame.sln /p:Configuration=Release /p:Platform=x64 /t:desktopvk /m:2
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mgruntime-win-x64
           path: native/mgruntime/build/desktopvk/windows/x64/Release/mgruntime.dll
@@ -69,7 +69,7 @@ jobs:
     if: ${{ inputs.macos != false }}
     runs-on: macos-14
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tools and the Vulkan SDK (MoltenVK)
         run: |
           brew install premake cmake
@@ -83,7 +83,7 @@ jobs:
           echo "VULKAN_SDK=$HOME/VulkanSDK/macOS" >> "$GITHUB_ENV"
       - name: Build (native/mgruntime/build.sh)
         run: JOBS=4 native/mgruntime/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mgruntime-osx
           path: native/mgruntime/bin/osx/libmgruntime.dylib
