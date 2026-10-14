@@ -31,7 +31,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 | `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`. |
 | `StepContext`, `LoadContext` | Per-step constants (air, wind NED, CG, mass, inverse inertia, ground, TAS, `AirData`; `AltitudeMsl` = ellipsoidal height − `GeoidUndulation` from the ground, the height the air is sampled at) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
 | `ComponentRegistry` | `"type"` → factory. Nine built-in types: `aero.surface`, `aero.body`, `propulsion.turbofan`, `propulsion.propeller`, `propulsion.turboshaft`, `propulsion.piston`, `gear.strut`, `contact.points`, `structure.beam`. |
-| `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `MeanAerodynamicChordDefinition`, `PointMassDefinition`, `TankDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`); `mass.mac` (the load sheet's LEMAC and MAC) makes `MassModel` publish `mass.cg_pct_mac`. |
+| `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `MeanAerodynamicChordDefinition`, `PointMassDefinition`, `TankDefinition`, `WeightLimitsDefinition`, `CgEnvelopeDefinition`, `FuelImbalanceDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`); `mass.mac` (the load sheet's LEMAC and MAC) makes `MassModel` publish `mass.cg_pct_mac`; `mass.limits`, `cgEnvelope`, `fillOrder` and `imbalance` are the package's load sheet. |
 
 **Atmosphere, air data, mass, initial conditions**
 
@@ -40,7 +40,8 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 | `AtmosphereCoupling` | `Atmosphere/` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`. |
 | `AirData` | `Auxiliary/` | Flight conditions at the CG (`FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
 | `AirDataPublisher` | `Auxiliary/` | Publishes `airdata.*`, `attitude.*`, `motion.*`, `position.*` after the step. |
-| `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks; fuel feed (pumps, crossfeed, suction, starvation). |
+| `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks (point masses: a heavy wing moves the lateral CG and rolls the aircraft); fuel feed (pumps, crossfeed, suction, starvation); tank constants, ZFW and the imbalance of each declared pair against its limit on the bus. |
+| `LoadSheet` (+ `LoadCondition`, `ImbalanceStatus`) | `MassBalance/` | The load and trim sheet of a `MassDefinition`: the manufacturer's fill order, balancing, the burn order for the landing mass, mass and CG (% MAC) of a load, the CG envelope, weight limits, imbalance limits. Used by `MassModel` and the menus; allocation-free. |
 | `TrimSolver` (+ `TrimCondition`, `TrimSpeed`, `TrimOptions`, `TrimResult`, `ITrimmablePropulsion`) | `Initialization/` | Longitudinal trim on the full model (Newton: α, pitch effector, throttle). |
 
 **Aerodynamics** (`Aerodynamics/`)
