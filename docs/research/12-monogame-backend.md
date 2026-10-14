@@ -858,3 +858,26 @@ scattered`, chão `--airport SBGR --runway 10L --weather scattered --orbit 160,8
     Medido sem ganho que valesse costuras mais duras: pesos^32 (−0,1 ms), corte 0,08 (−0,1), grade de dois ladrilhos
     (−0,15), cópias menores no volume de 32³ (−0,08); pular a segunda cópia onde a primeira já prova ar limpo deu −0,7
     ms e ficou.
+
+### Fotos de referência das nuvens (2026-10-14)
+
+Sem fotos locais com EXIF, as referências vêm de acervos públicos (baixadas só para comparar, fora do repositório).
+São diapositivos e fotos com exposição e balanço de branco desconhecidos: só razões dentro da mesma imagem valem
+(cor b/r em luz linear e contraste entre percentis dos pixels de nuvem), nunca o nível absoluto.
+
+| Foto | Fonte e licença | Para que serve |
+|---|---|---|
+| Fair weather cumulus, Coconut Creek, Flórida (R. F. Kresge, dez. 1977) | NOAA Photo Library, [Commons `Cumulus1 - NOAA.jpg`](https://commons.wikimedia.org/wiki/File:Cumulus1_-_NOAA.jpg), domínio público | Cu humilis vistos do chão: bases planas, topos pequenos, espaçamento irregular |
+| Cúmulos sobre o mar, Havaí | NOAA, [Commons `Cumulus13 - NOAA.jpg`](https://commons.wikimedia.org/wiki/File:Cumulus13_-_NOAA.jpg), domínio público | campo de Cu rumo ao horizonte: compressão perspectiva sem rede regular |
+| Fair weather cumulus bands, Everest, Kansas (S. Corfidi, 10/06/1986) | NOAA/NWS/SPC, [Commons `Wea03320`](https://commons.wikimedia.org/wiki/File:Wea03320_-_Flickr_-_NOAA_Photo_Library.jpg), domínio público | Cu mediocris: couve-flor nos topos, bases escuras e planas na mesma altura |
+| Cumulus clouds as seen from an airplane (Jakec, 18/06/2014, 10–11 km) | [Commons](https://commons.wikimedia.org/wiki/File:Cumulus_clouds_as_seen_from_an_airplane.JPG), CC BY-SA 3.0 (só comparação, não redistribuído) | a vista de cruzeiro: topos em domo, campo sem repetição, névoa no horizonte |
+| ISS007-E-10773 (Expedição 7, 23/07/2003) | NASA JSC, [Commons](https://commons.wikimedia.org/wiki/File:ISS007-E-10773_-_View_of_clouds.jpg), domínio público | torres vistas de cima: sombras próprias nos topos |
+
+Comparação indicativa (luz linear, pixels de nuvem = acima do 40º percentil de luminância):
+- cruzeiro (foto da Jakec, terço inferior, contra `--start cruise --weather scattered`, linhas 560–900): cor b/r 0,97
+  na foto, 0,93 no Vulkan; contraste p95/p5 1,59 contra 1,42 e p95/p50 1,28 contra 1,17. A cor confere; os topos
+  ainda são mais lisos que na foto (menos relevo de couve-flor entre luz e sombra): é o item em aberto da erosão de
+  detalhe à distância. Nenhuma das fotos mostra anéis, lentes escuras ou repetição, os três defeitos corrigidos acima.
+- Cu mediocris do chão (foto do Corfidi contra a vista do chão do SBGR): contraste p95/p5 4,1 contra 2,2. A foto tem
+  bases muito mais escuras que o céu ao lado; parte é o filme (curva de contraste alta), parte é a base clara demais
+  já anotada (ambiente da base `SkyAmbient·0,3 + GroundAmbient·0,6`, research 08 §9.3).
