@@ -993,3 +993,41 @@ A implementação começa, uma frente por vez, quando a troca para Vulkan termin
 
 Se o dono quiser começar a implementação antes do fim do Vulkan, o mínimo seguro é uma frente de física com os builds
 no mesmo lock (eles se revezam com os do Vulkan) e nada de captura de GPU. O risco é a máquina travar mais.
+
+## 31. Decisão do dono (2026-10-14): o A320 do FlightGear passa a ser o avião principal
+
+O 737 MAX 8 tem só o modelo externo (CC-BY), sem cockpit, sistemas nem sons. A família A320 do FlightGear
+(`assets/aircraft/FlightGear/A320-family`, GPL-2.0, A320-214/-232 e A320neo -251N/-271N) tem:
+- ≈ 46 mil linhas de sistemas em XML do JSBSim (hidráulico, elétrico, pneumático, FBW, FADEC, FMGC, combustível, APU);
+- ≈ 36 mil linhas de Nasal (ECAM, FMGC, MCDU, displays);
+- cockpit 3D separado do exterior (`Models/FlightDeck`, 734 interações);
+- 209 sons.
+
+Ela vira o primeiro avião completo e abre caminho para MD-11, MD-80 e 777.
+
+Regras:
+- **Física nossa.** `flight_model.json` por faixas, validado contra dados publicados da Airbus/EASA; as tabelas do
+  FlightGear servem só para comparação.
+- **Sistemas.**
+  - Os XML do JSBSim são importados para os blocos `Sdk/Control` e o barramento.
+  - A lógica em Nasal é reescrita como scripts C# do pacote. Não há interpretador de Nasal.
+- **Arte GPL reaproveitada com créditos:** modelos AC3D convertidos pelo Blender para glTF, SVGs, fontes, texturas e
+  sons.
+- **Lacunas do §0 no A320:** os sistemas e as leis do FBW cobrem a lacuna 3. Displays, sensores e piloto automático
+  (FMGC) cobrem a lacuna 1.
+- **Lacunas do §0 no 737 MAX 8:** ele continua no projeto, validado. Ganha cockpit e sistemas depois, com as mesmas
+  ferramentas.
+
+Especificações em `docs/research/14-specs/`:
+- A1 genérico por número de motores;
+- A2: importador de sistemas JSBSim;
+- A3: FBW e sistemas do A320;
+- E1: conversão de modelo e cockpit;
+- E2: áudio;
+- E3: displays;
+- E4: HUD externo configurável por pacote e por scripts (fitas de velocidade e altitude, N1 por motor gerado pelo
+  número de motores, combustível, AoA, flaps, trim, VS, aviso de piloto automático; *gauges* de helicóptero e
+  personalizados por script).
+
+A frente E entra depois da troca para Vulkan. O importador de sistemas e a lógica dos displays podem começar antes,
+porque não dependem do render.
