@@ -358,3 +358,27 @@ de 3–8 px) no nível da captura de referência do DesktopGL ou abaixo, e nenhu
 - **night-colour fora da comparação imagem a imagem:** a referência GL dessa cena guarda um transitório de exposição
   (EV100 −6,3); recapturar o conjunto de referência em regime resolveria. A métrica de cor da noite em regime (mediana
   4–7 de código) também precisa de outro enquadramento para voltar a ser útil.
+
+## 11. A320 convertido do FlightGear (E1 fase 1, 2026-10-14)
+
+Pacote `data/aircraft/a320-214` com o modelo, as animações e a cabine convertidos por `tools/blender/fgconvert`
+(pesquisa 14 E1). O que ficou para a fase 2 e para as outras frentes, medido:
+
+| Item | Estado | Critério / frente |
+|---|---|---|
+| **Modelo de voo**: `flight_model.json` é um esqueleto (massa e tanques do JSBSim do FG, trem e pontos de contato do modelo, turbofans CFM56-5B4 provisórios, viga da asa reamostrada do 737, **sem aerodinâmica**): o avião carrega e assenta no trem, não voa | 🔴 | A3 (aerodinâmica, motores, FADEC) e S1 (viga calibrada); fora dos testes de validação de voo até lá |
+| Altura no solo 11,95–12,02 m (63–55 t) contra 11,76 m do AC da Airbus (+1,6 %) | 🔴 | o trem do JSBSim do FG dá a mesma altura: deriva ≈ 0,2 m longa ou pernas do trem longas; decidir com o AC §2-3 (alturas por peso e CG). Dispensa `a320-214/height` em `AircraftScaleTests.KnownDeviations` |
+| Distância entre eixos 12,525 m contra 12,64 m (−0,9 %, dentro de ±1 %) e raio do pneu principal ≈ 7 % pequeno | 🟡 | conferir contra o AC §2-1-1 / dados do pneu (H44.5×16.5-21) quando o trem for recalibrado (A3) |
+| Olho do piloto: o da vista do FlightGear (−2,610; ∓0,45; −0,753 m), não o *design eye position* da Airbus | 🟡 | ±2 cm do DEP do AC/FCOM quando houver a cota; hoje o teste confere só a coerência cabine/câmera e que o olho está dentro da cabine |
+| **GPU na vista da cabine: 3,75 ms (opacos) + 0,94 ms (vidros)** contra o orçamento de 1,5 ms (GTX 1050 Ti, High, 1600×900) | 🔴 | não é a geometria (0,6 ms; 1,56 ms a 800×450): é o custo por pixel do `Model.fx`, ≈ 4 ms para cobrir a tela, o mesmo do 737 (4,8 ms no mesmo enquadramento externo, 4,07 ms o A320). O `PS_Lit` escreve `SV_Depth` (profundidade logarítmica): **sem early-Z**, toda sobreposição é sombreada. Caminhos: profundidade conservadora (`SV_DepthGreaterEqual`) com o z do VS abaixo do log, ou pré-passe de profundidade em resolução cheia para a cabine; e desenhar a cabine antes do terreno (hoje o terreno e o pavimento atrás do painel são sombreados e cobertos) |
+| *Draw calls*: cabine 84 opacos + 10 vidros por passe (356 somando pré-passe, sombra e vetores de movimento); exterior a 50 m 27 + 6 (120 no total) | 🟡 | dentro dos orçamentos (300 / 60) contados por passe; somando todos os passes a cabine passa (356). Reduzir as sombras da cabine (só a cascata 0) e o pré-passe dela |
+| Luzes externas do próprio avião vazam para dentro da cabine (manchas retangulares no painel à noite: mapas de sombra das luzes locais grossos demais para a casca da fuselagem) | 🔴 | parte `interior` que as luzes externas não iluminam, ou sombra de luz local com resolução de cabine (E3/visual) |
+| LODs: célula 92 mil triângulos (meta 60 mil), cabine 439 mil; sem LOD por distância | 🔴 | E1 fase 2: LODs por parte, `KHR_mesh_quantization`, instâncias para parafusos e botões repetidos |
+| VRAM 233,6 MB (texturas 190,8 MB em BC1/BC3: célula 72, motor 64, cabine 54,8; buffers 42,8 MB), carga 2,9–3,1 s | 🟡 | dentro da meta inicial (≤ 600 MB, ≤ 8 s); texturas 4k do motor podem cair para 2k |
+| *Picking* da cabine no runtime (mouse: volumes, arrastar, roda), ações nomeadas (`[CockpitAction]`) | 🔴 | E1 fase 2; 478 controles chamam Nasal (`fgScript`) a reescrever em C# (A3/A5/E3) |
+| 110 pares de volumes de seleção sobrepostos > 5 mm (botões concêntricos, alavanca e trava do reverso, bandeja e descanso de pés) | 🟡 | E1 fase 2: aparar volumes e resolver os empilhados por profundidade; teto de regressão no teste (`KnownOverlaps`) |
+| Lâmpadas com condição por *string* ou sem produtor no barramento (rádios VHF/HF, entre outras, listadas em `model/CONVERT.md`) | 🟡 | ficam apagadas, nunca com valor padrão silencioso; acendem quando A3/A5/E3 produzirem as variáveis |
+| Telas: superfícies nomeadas apagadas (*placeholders*) | 🔴 | E3 (render targets, fontes do FG com licença conferida) |
+| Pinturas: só a SWISS HB-JLS (e as texturas de motor SAS/DLH das variantes); troca de pintura e de material, `uvOffset`, animação `material` | 🔴 | E1 fase 2 |
+| Cabine de passageiros, serviços de solo e efeitos do FG não convertidos | 🔴 | E1 fase 2 |
+

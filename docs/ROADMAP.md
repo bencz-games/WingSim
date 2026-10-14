@@ -8,6 +8,10 @@
 - Sistemas em dados (pesquisa 14 A2): `WingSim.Systems` executa os `<system>` do JSBSim e as regras de propriedade do
   FlightGear importados por `tools/fgimport`; a lógica de sistemas do A320 do FG (2 549 componentes, 713 regras) está
   em `data/aircraft/a320-214/systems`, bit a bit com o JSBSim; o que o Nasal fazia está listado para a reescrita em C#.
+- Modelo e cabine do A320 (pesquisa 14 E1, fase 1): conversor reproduzível do FlightGear (`tools/blender/fgconvert`) →
+  glTF em partes (célula com asa flexível, motores CFM56/V2500/LEAP-1A/PW1100G, cabine de comando), `animations.json`
+  nas variáveis do barramento, `cockpit.json` (598 controles com volumes de seleção, 314 anunciadores por light ID);
+  runtime com partes, variantes, lotes por material, compressão BC e lâmpadas da cabine. Modelo de voo ainda esqueleto (A3).
 - Menus: configuração do voo (aeronave e carga, aeroporto e partida, data/hora/estação, clima completo em
   `WeatherScenario`), carregamento sem travar, menu de pausa, configurações persistentes (gráficos, controles
   com editor de bindings e eixos, unidades, interface); UI própria em SDF, sem alocação por quadro.
