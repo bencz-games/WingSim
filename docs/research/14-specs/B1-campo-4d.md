@@ -5,6 +5,8 @@ Frente B1 da [pesquisa 13 §21 e §30.2](../13-requisitos-simulador-completo.md)
 - o contrato atual do `WeatherSnapshot` (imutável, trocado na borda do passo);
 - a regra de que física e render leem a mesma origem.
 
+**Estado (2026-10-14): implementada** (§9: o que mudou em relação a este plano, e as medidas).
+
 ## 0. Decisões e incertezas
 
 | # | Decisão | Por quê |
@@ -282,3 +284,38 @@ Dados versionados:
 | `src/WingSim.Simulation/Weather/` | `GfsSource`, `EcmwfSource` (depois), integração com `WeatherDirector` |
 | testes e dados | §6 |
 | documentos | `docs/CODEMAP.md` (Wind, weather), README de Environment e Simulation, `CREDITS.md` (NOAA/ECMWF/IGRA), pesquisa 08 (geoide na física) |
+
+## 9. Estado da implementação (2026-10-14)
+
+**Implementada.** O que mudou em relação ao plano acima, e por quê:
+
+| Plano | Implementado | Por quê |
+|---|---|---|
+| 33 níveis isobáricos | 21 níveis, 1000–100 hPa (GFS), 12 (ECMWF Open Data) | acima de 100 hPa (~16 km) a coluna continua como ISA deslocada; metade do download |
+| `VVEL` (ω) → w | `DZDT` (w geométrico) do GFS; ω convertido por ρ = p/(R_d·T_v) só no ECMWF | o GFS já publica w |
+| `RH` como alternativa | `SPFH` (umidade específica) em todos os níveis; RH só se faltar | sem ambiguidade água/gelo |
+| Barnes, δ = Σwδ/(Σw + 0,2) | **interpolação ótima** (Gandin 1963; Daley 1991): (C + εI)a = δ, C gaussiana com L = 75 km, ε = 0,01, corte em 4L | a fórmula do plano dá só 83 % da inovação na estação e não passaria no próprio aceite (± 0,1 K); a OI reproduz cada observação a 1 % e vai a zero longe das estações |
+| decaimento só depois de t_obs | simétrico (|t − t_obs|) | o relógio da sessão é o do usuário, não o de agora |
+| `FieldColumnCache` na FlightDynamics | em `Environment/Weather/Field`, uma instância por avião dentro do `AtmosphereCoupling` | é matemática do clima sem tipos da FDM; a amostragem por faixa (B5) e os testes usam o mesmo cache |
+| gradientes por diferenças a ±½ célula | ±0,1 célula | dentro da célula a bilinear é linear: o termo de primeira ordem fica exato, salvo o termo cruzado; reduziu o salto bruto na reconstrução em ~25 % |
+| altitude h → coluna | h geométrica → geopotencial com gravidade normal de Somigliana e raio efetivo (`Atmosphere/Geopotential`) → coluna em "geométrica US-1976" | o US-1976 usa um raio só (45°): erro de ~27 m a 10 km no equador; o JSBSim também usa raio fixo |
+| âncora `AtSeaLevel(PRMSL)` | âncora na pressão de superfície do modelo sobre a orografia do modelo (ou no nível mais baixo, sem superfície) | a PRMSL é uma redução abaixo do solo; a pressão de superfície é a grandeza prognóstica |
+| `.wsf` para tudo | `.grib2` dos recortes do NOMADS como chegam (decodificar leva ~1 ms); `.wsf` para os recortes de mensagens globais (AWS, ECMWF) | |
+| AWS como reserva | AWS só para ciclos com mais de 9 dias ou com o NOMADS fora do ar | uma hora global são ~100 MB |
+| correção do geoide (§3.5) | feita na A0 | — |
+
+Medidas (todos os números vêm dos testes em `tests/WingSim.Tests/Weather`):
+
+| Aceite | Medido |
+|---|---|
+| decodificador GRIB2 | idêntico ao ecCodes em 5.0, 5.2, 5.3, 5.42 e bitmap (recortes versionados) e numa mensagem global inteira do GFS (5.3) e do ECMWF (CCSDS): 15 ms e 50 ms por mensagem de 1 038 240 pontos |
+| coluna do campo = `AtmosphereColumn.FromLevels` | 1e-9 (relativo), três pontos de grade |
+| consistência hidrostática | as isóbaras do modelo ficam a RMS 1,4 m (pior 14,6 m) das alturas do próprio GFS, 2 820 níveis |
+| continuidade, 1 008 km a 280 m/s, 240 Hz | por passo: ≤ 2,1e-4 K, 0,028 Pa, 3,6e-4 m/s (1 500 m) e 6,6e-5 K, 0,010 Pa, 2,7e-4 m/s (9 500 m); salto na reconstrução ≤ 2e-12 K, 4e-9 Pa, 2e-12 m/s. O desvio bruto da linearização em 2 km (que o *blend* de 2 s remove) é 0,08 K / 12 Pa / 0,14 m/s a 1 500 m e 0,03 K / 4 Pa / 0,11 m/s a 9 500 m; cache × coluna exata ≤ 0,032 K, 4,7 Pa, 0,10 m/s |
+| alocação por passo | 0 bytes |
+| custo | 0,49 µs por passo (com as reconstruções); reconstrução 0,11 ms (mediana) |
+| sondagens IGRA v2 (850–300 hPa) | 10 lançamentos (SBMT jan/jul 00/12, SBGL jul 00/12, Pittsburgh jan/jul 00/12), na pressão de cada nível, com a deriva do balão integrada dos ventos (Pittsburgh: até 39 km; os registros brasileiros não têm tempo decorrido): **f000 RMS de T 1,21 K (295 níveis), vento vetorial 2,97 m/s (337)**; **f006 1,28 K e 3,30 m/s**. Alturas das isóbaras obrigatórias: mediana 13 gpm (a SBMT codifica 400/300 hPa em decâmetros; um registro de Pittsburgh tem 500 hPa 200 m abaixo do GFS) |
+| METAR na estação | T 2 m e T_d = METAR ± 0,1 K, vento 10 m ± 0,15 m/s, QNH ± 0,1 hPa; a 150 km < 10 %; acima da CLP, zero |
+| TAF | FM em 10 min, BECMG linear, TEMPO em blocos de 20–40 min ≤ 50 % da janela, iguais em duas execuções; TX/TN |
+| sem rede | cache usado, tempo congelado, `weather.field_stale = 1` no barramento; sem cache: nada (fica o cenário) |
+| 737 com o campo ligado (`FieldFlightTests`) | decolagem na orografia do GFS perto de SBGR (717 m), 21 h locais: OAT 20,7 °C contra 10,3 °C ISA, σ 0,895 contra 0,933, vento de proa 3,2 kt: VR a 1 180 m contra 1 158 m (σ e vento preveem 1 156 m). Cruzeiro M 0,79 a 10 668 m: SAT −38,5 °C (ISA +12, normal nos trópicos), TAS 242,6 contra 234,3 m/s (= √T), N1 86,7 contra 85,5 %, α 2,41° contra 2,81°, vento 49 kt. Com o campo desligado nada muda: os testes do 737 e do A320 continuam iguais |
