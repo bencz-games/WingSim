@@ -129,6 +129,9 @@ public sealed class FlightInput
         return levers;
     }
 
+    /// <summary>The package's cockpit layout this input drives (menus read the engine controls and detents from it).</summary>
+    public CockpitLayout Cockpit => _cockpit;
+
     /// <summary>Selected thrust levers: bit n−1 = engine n, 0 = all (also on the bus as <c>input.engine_select</c>).</summary>
     public int SelectedEngines => _selected;
 

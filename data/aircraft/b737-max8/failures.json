@@ -24,7 +24,7 @@
           "cockpit": "N1 and N2 to zero within seconds, no windmilling, more drag than a windmilling engine; yaw towards engine {n}.",
           "repairable": false },
         { "var": "failures.engine.{n}.thrust_loss", "perEngine": true, "label": "Engine {n} partial power loss", "kind": "ratio",
-          "values": [ { "value": 0.25, "label": "25 % of the range lost" }, { "value": 0.5, "label": "50 % lost" },
+          "values": [ { "value": 0.25, "label": "25 % lost" }, { "value": 0.5, "label": "50 % lost" },
                       { "value": 0.75, "label": "75 % lost" }, { "value": 1.0, "label": "Idle only" } ],
           "cockpit": "N1 stops short of the commanded value, EGT higher for the same N1, thrust asymmetry.",
           "repairable": false }

@@ -7,7 +7,8 @@ namespace WingSim.Game.Menus;
 
 /// <summary>
 /// In-flight menu (Esc): resume, live time and weather (applied smoothly), reposition to a runway, approach or
-/// stand, change aircraft, settings, back to the flight setup, quit. The simulation is frozen while it is open.
+/// stand, change aircraft, the engines' start controls, the instructor's failures, settings, back to the flight setup,
+/// quit. The simulation is frozen while it is open.
 /// </summary>
 internal sealed class PauseScreen
 {
@@ -17,7 +18,9 @@ internal sealed class PauseScreen
     private readonly UiContext _ui;
     private readonly MenuSystem _menus;
     private readonly SetupScreen _pages;
-    private int _page = -1; // −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft
+    private readonly EnginesPage _engines;
+    private readonly FailuresPage _failures;
+    private int _page = -1; // −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft, 4 engines, 5 failures
     private int _timeWeather;
     private float _pageAnim;
 
@@ -27,7 +30,12 @@ internal sealed class PauseScreen
         _ui = ui;
         _menus = menus;
         _pages = pages;
+        _engines = new EnginesPage(shell, ui);
+        _failures = new FailuresPage(shell, ui);
     }
+
+    /// <summary>The instructor station page (screenshots select a failure in it).</summary>
+    public FailuresPage Failures => _failures;
 
     public void Opened()
     {
@@ -35,7 +43,7 @@ internal sealed class PauseScreen
         _pageAnim = 0;
     }
 
-    /// <summary>Opens a sub-page (screenshots): −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft.</summary>
+    /// <summary>Opens a sub-page (screenshots): −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft, 4 engines, 5 failures.</summary>
     public void Select(int page)
     {
         _page = page;
@@ -83,6 +91,12 @@ internal sealed class PauseScreen
         if (Item(3, y, "Change aircraft", Icons.Flight, _page == 3 ? ButtonKind.Secondary : ButtonKind.Ghost))
             Open(3);
         y += 52;
+        if (Item(6, y, "Engines", Icons.Bolt, _page == 4 ? ButtonKind.Secondary : ButtonKind.Ghost))
+            Open(4);
+        y += 52;
+        if (Item(7, y, "Failures (instructor)", Icons.Warning, _page == 5 ? ButtonKind.Secondary : ButtonKind.Ghost))
+            Open(5);
+        y += 52;
         if (Item(4, y, "Settings", Icons.Settings, ButtonKind.Ghost))
             _menus.OpenSettings();
         y += 52;
@@ -125,6 +139,12 @@ internal sealed class PauseScreen
                     _pages.Aircraft.ShowLoadButton = true;
                     _pages.Aircraft.Draw(area);
                     _pages.Aircraft.ShowLoadButton = false;
+                    break;
+                case 4:
+                    _engines.Draw(area);
+                    break;
+                case 5:
+                    _failures.Draw(area);
                     break;
             }
             b.PopOffset();

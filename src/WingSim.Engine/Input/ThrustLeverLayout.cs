@@ -157,7 +157,7 @@ public sealed class EngineControl
             _ => EngineControlKind.Toggle,
         };
         PerEngine = definition.PerEngine;
-        Positions = definition.Labels.ToArray();
+        _positions = definition.Labels.ToArray();
         Handles = handles;
         Labels = labels;
         Variables = definition.PerEngine
@@ -171,8 +171,13 @@ public sealed class EngineControl
     /// <summary>One per engine (else one for the aircraft, in <see cref="Handles"/>[0]).</summary>
     public bool PerEngine { get; }
 
+    private readonly string[] _positions;
+
     /// <summary>Position names, value = index.</summary>
-    public IReadOnlyList<string> Positions { get; }
+    public IReadOnlyList<string> Positions => _positions;
+
+    /// <summary>Position names as a span (segmented controls).</summary>
+    public ReadOnlySpan<string> PositionNames => _positions;
 
     /// <summary>Bus handles, per engine (0-based) or a single one.</summary>
     public IReadOnlyList<VarHandle> Handles { get; }

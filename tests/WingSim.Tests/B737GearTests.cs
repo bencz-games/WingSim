@@ -336,7 +336,10 @@ public sealed class B737GearTests(ITestOutputHelper output) : IDisposable
         output.WriteLine($"RWYCC {rwycc}: V1 {v1 * Units.MpsToKnots:0} kt after {accelerate:0} m; stopped in {stop:0} m / {t:0.0} s " +
                          $"(accelerate-stop {accelerate + stop:0} m); brakes {energy / 1e6:0.0} MJ = {energy / (kinetic + thrustWork):P0} of KE + spool-down thrust work ({thrustWork / 1e6:0.0} MJ), peak {peakBrake:0} °C; " +
                          $"max slip {maxSlip:0.00}; autobrake active {sim["brakes.autobrake.active"]}; heading {sim["attitude.heading_deg"]:0.0}°");
-        Assert.InRange(sim["attitude.heading_deg"], 88, 92);
+        // Nobody steers: the heading holds within 2.5°. Both fans turn the same way, so their spool-up and spool-down
+        // torque (−dh/dt, doc 10 §2.4, applied since research 14 A1) rolls the airframe on its gear and the braked
+        // wheels take a slightly different load: 92.2° at the stop with it, 89.9° without (dry runway).
+        Assert.InRange(sim["attitude.heading_deg"], 87.5, 92.5);
         Assert.Equal(0.0, sim["damage.gear.main.L"] + sim["damage.gear.main.R"] + sim["damage.gear.nose"]);
         return (accelerate, stop, peakBrake, energy / (kinetic + thrustWork), maxSlip);
     }

@@ -70,24 +70,28 @@ public sealed class CockpitLayout
     /// <summary>The thrust lever quadrant: detents, capture, reverse interlock, autothrottle style.</summary>
     public ThrustLeverLayout ThrustLevers { get; private init; } = ThrustLeverLayout.Free;
 
+    private readonly EngineControl[] _engineControls = [];
+
     /// <summary>Engine start and fuel controls of the package (start levers, masters, start switches, condition levers).</summary>
-    public IReadOnlyList<EngineControl> EngineControls { get; private init; } = [];
+    public IReadOnlyList<EngineControl> EngineControls
+    {
+        get => _engineControls;
+        private init
+        {
+            _engineControls = [.. value];
+            PrimaryToggle = Array.Find(_engineControls, c => c.Kind == EngineControlKind.Toggle);
+            PrimarySelector = Array.Find(_engineControls, c => c.Kind == EngineControlKind.Selector);
+        }
+    }
+
+    /// <summary>The engine controls as a span (per-frame loops without an enumerator allocation).</summary>
+    public ReadOnlySpan<EngineControl> EngineControlSpan => _engineControls;
 
     /// <summary>The first two-position control (start lever / ENG MASTER), or null: what <c>EngineControlToggleN</c> moves.</summary>
-    public EngineControl? PrimaryToggle => FirstOf(EngineControlKind.Toggle);
+    public EngineControl? PrimaryToggle { get; private set; }
 
     /// <summary>The first multi-position control (start switch / condition lever), or null: what <c>EngineControlNext/PrevN</c> move.</summary>
-    public EngineControl? PrimarySelector => FirstOf(EngineControlKind.Selector);
-
-    private EngineControl? FirstOf(EngineControlKind kind)
-    {
-        foreach (var c in EngineControls)
-        {
-            if (c.Kind == kind)
-                return c;
-        }
-        return null;
-    }
+    public EngineControl? PrimarySelector { get; private set; }
 
     public IReadOnlyList<HudItem> Hud { get; }
 

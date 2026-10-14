@@ -20,7 +20,8 @@ public sealed class FlightDataHud
     private readonly CockpitLayout _cockpit;
     private readonly (string Name, VarHandle Handle)[] _damage;
     private readonly EngineItem[] _engineItems;
-    private readonly VarHandle[] _n1, _throttles;
+    private readonly VarHandle[] _n1, _throttles, _reversers, _fire;
+    private readonly VarHandle _engineSelect;
     private readonly VarHandle _ias, _mach, _gs, _alt, _vs, _agl, _hdg, _pitch, _roll, _alpha, _nz;
     private readonly VarHandle _flapLever, _flap, _slat, _gearPos, _sb, _trim;
     private readonly VarHandle _parking, _brake, _fuel, _mass, _crash, _wowL, _wowR, _wowN, _stall, _toConfig, _toReason;
@@ -67,6 +68,9 @@ public sealed class FlightDataHud
         _engineItems = [.. items];
         _n1 = Engines("engines.{n}.n1_pct");
         _throttles = Engines("controls.throttle.{n}");
+        _reversers = Engines("controls.reverser.{n}");
+        _fire = Engines("warnings.engine.{n}.fire");
+        _engineSelect = O(Simulation.AircraftInstance.EngineSelectVariable);
         _damage = bus.Variables.Where(v => v.Name.StartsWith("damage.", StringComparison.Ordinal) && v.Name != "damage.crashed" && v.Unit == "bool")
             .Select(v => (v.Name["damage.".Length..].ToUpperInvariant(), bus.Resolve(v.Name))).ToArray();
 
@@ -110,6 +114,7 @@ public sealed class FlightDataHud
         }
         t.Append('\n');
         ComposeConfiguration(t);
+        ComposeLevers(t);
         ComposeWarnings(t);
     }
 
@@ -228,6 +233,58 @@ public sealed class FlightDataHud
         t.Append('\n');
     }
 
+    /// <summary>
+    /// Thrust levers (research 14 A1 §2.4): each lever's position, its detent name where the package has detents and
+    /// the lever sits in one, REV with the reverse lever up, and the engine selection of the keys when it is not "all".
+    /// </summary>
+    private void ComposeLevers(StringBuilder t)
+    {
+        bool any = false;
+        foreach (var h in _throttles)
+            any |= h.IsValid;
+        if (!any)
+            return;
+        var levers = _cockpit.ThrustLevers;
+        t.Append("THR LVR");
+        for (int i = 0; i < _throttles.Length; i++)
+        {
+            var h = _throttles[i];
+            if (!h.IsValid)
+            {
+                t.Append("   --");
+                continue;
+            }
+            if (_reversers[i].IsValid && _bus[_reversers[i]] > 0.01)
+            {
+                AppendNumber(t.Append(" REV"), _bus[_reversers[i]] * 100, "0", 3);
+                continue;
+            }
+            int detent = levers.DetentAt(_bus[h]);
+            if (detent >= 0)
+                t.Append(' ').Append(levers.DetentNames[detent]);
+            else
+                AppendNumber(t.Append(' '), _bus[h] * 100, "0", 4);
+        }
+        if (levers.DetentCount == 0)
+            t.Append(" %");
+        int mask = _engineSelect.IsValid ? (int)_bus[_engineSelect] : 0;
+        if (mask != 0)
+        {
+            t.Append("   SEL ENG ");
+            bool first = true;
+            for (int i = 0; i < _throttles.Length; i++)
+            {
+                if ((mask & (1 << i)) == 0)
+                    continue;
+                if (!first)
+                    t.Append('+');
+                AppendNumber(t, i + 1, "0");
+                first = false;
+            }
+        }
+        t.Append('\n');
+    }
+
     private char Wow(VarHandle h, char name) => h.IsValid && _bus[h] > 0.5 ? name : '-';
 
     private void ComposeWarnings(StringBuilder t)
@@ -246,6 +303,11 @@ public sealed class FlightDataHud
         }
         if (_stall.IsValid && _bus[_stall] >= 0.5)
             t.Append(">> STALL - STICK SHAKER - release back pressure <<\n");
+        for (int i = 0; i < _fire.Length; i++)
+        {
+            if (_fire[i].IsValid && _bus[_fire[i]] >= 0.5)
+                AppendNumber(t.Append(">> FIRE ENG "), i + 1, "0").Append(" - fire switch: pause menu > Engines <<\n");
+        }
         if (_parking.IsValid && _bus[_parking] >= 0.5 && ThrustSet())
             t.Append(">> PARKING BRAKE SET - press . (period) to release <<\n");
         // 737 SPEEDBRAKES EXTENDED light: the lever beyond ARMED in flight.

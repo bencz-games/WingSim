@@ -51,7 +51,7 @@ acréscimos de um simulador profissional e o plano de frentes, está em [13-requ
 | Sistemas: hidráulico A/B, elétrico, pneumático/pressurização, combustível | 🟡 | só o combustível existe |
 | Piloto automático / autothrottle / FMC | 🔴 | futura |
 | Navegação: VOR/ILS/GPS, radioaltímetro com terreno real | 🔴 | depois de W1/W3 |
-| Gelo, chuva forte no motor, birdstrike, panes configuráveis | 🔴 | futura |
+| Gelo, chuva forte no motor, birdstrike, panes configuráveis | 🟡 | panes configuráveis: menu do instrutor e cenários (A1, 2026-10-14); gelo, chuva no motor e ingestão: futura |
 
 ## 3. Clima e atmosfera
 
@@ -209,12 +209,12 @@ organização do código e o plano de migração, em `docs/research/09-architect
 
 | Item | Estado | Critério (doc 10) |
 |---|---|---|
-| Manetes por motor no jogo (teclas/eixos por manete, seleção de motor, alavancas de partida) | 🔴 | §2.1: a física já aplica o empuxo de cada motor na sua posição; a entrada move todas as manetes juntas |
-| Resposta livre a empuxo assimétrico; motor cortado (CUTOFF → windmill) | 🟡 | §2.1 (b), §2.2 |
-| Biblioteca de blocos de controle (atuador com histerese e falhas, cinemática, filtros, PID, sensores) | 🔴 | §3.11 |
+| Manetes por motor no jogo (teclas/eixos por manete, seleção de motor, alavancas de partida) | ✅ 2026-10-14 (A1) | §2.1: seleção E+1…4, ações e eixos por manete, detentes do pacote com captura e calibração, trava do reverso, controles de partida (teclas e menu Motores); `InputBindingsTests`, `HeadlessKeyboardRunAdvancesLeverTwoOnly` |
+| Resposta livre a empuxo assimétrico; motor cortado (CUTOFF → windmill) | ✅ 2026-10-14 (A1) | §2.1 (b): r, β, φ a 1,34, 1,13 e 1,16 do 737 do JSBSim normalizados por N/Izz; §2.2: 2,33 % no 2º segmento com o motor cortado em V1 na massa limite do AFM (2,4 % ± 0,3) |
+| Biblioteca de blocos de controle (atuador com histerese e falhas, cinemática, filtros, PID, sensores) | 🟡 | §3.11: os blocos existem (`Sdk/Control`, com os modos de pane da A1 e `Switchable`); falta os scripts os usarem e o FCS em dados |
 | Hidráulico A/B/standby, elétrico, sangria/anti-gelo, APU | 🔴 | §3.12 |
 | Piloto automático e autothrottle | 🔴 | §3.11 |
-| Injeção de panes (motor, hidráulico, atuador) e cenários por eventos | 🔴 | §3.1 |
+| Injeção de panes (motor, hidráulico, atuador) e cenários por eventos | 🟡 2026-10-14 (A1) | §3.1: panes como estado dos componentes (`failures.*` + `failures.json`), motor (apagamento, travamento, fogo, perda parcial) em todo tipo de motor, fogo e extintores do 737 em script, modos de pane de atuador/sensor/fonte no Sdk, agendador e cenários JSON no passo fixo, página do instrutor no menu de pausa. Falta: panes de trem/pneu/freio/combustível (§3.3 da spec A1), *surge*, EEC travado, reverso destravado, ingestão; hidráulico e elétrico (A2/A3); congelamentos do instrutor, "salvar como cenário", menu Cenários, ações de clima nos cenários |
 | Dados do ar completos (EAS, α̇, β̇, γ, Nx/Ny, aceleração no posto do piloto) | 🟡 | §3.3 |
 | Casos de verificação da NASA (TM-2015-218675) para as equações de movimento | 🔴 | §3.2 |
 | Trim completo (lateral, motor inoperante), em curva; linearização | 🔴 | §3.14 |
@@ -325,7 +325,7 @@ camadas andavam ao dobro do vento.
 | A física usa a altura elipsoidal como MSL (`AirDataPublisher.cs:100`, e a atmosfera no mesmo ponto): erro igual à ondulação do geoide (≈ −5 m no Rio, até ±100 m no mundo) na pressão, na densidade e na altitude indicada | ✅ 2026-10-14 (A0) | `IGroundProvider.GeoidUndulation` (o mundo tem o geoide; a FDM não referencia a World): `BeginStep` amostra atmosfera e vento em H = h − N e publica `airdata.altitude_msl_m` = H; `GlobalWorld`/`AirportWorld` respondem pelo `IGeoid` (EGM2008 no jogo), `FlatAirportWorld` por `Undulation` (0 nos testes, que não mudam). O jogo monta o clima na elevação MSL do campo (`GameWorld.FieldElevationMsl`) e o render compara as nuvens com a altitude MSL da câmera (`SkyLighting.GeoidUndulation`). Teste `AltitudeMslUsesTheGeoid`: com N = −50 m, `altitude_msl_m` = h + 50 a 1e-9 m e a pressão é a da coluna em H (446 Pa abaixo da de h a 3 km) |
 | `Wgs84.J2` não é o valor do WGS-84 | ✅ 2026-10-14 (A0) | J2 = 1,08262982131e-3 (NIMA TR8350.2: −√5·C̄2,0); δg ≈ 5e-8 m/s², nenhum valor de teste mudou; casos NASA 1–3 dentro do envelope publicado |
 | O chão que a física vê depende de quais tiles já carregaram (`GlobalWorld`): quebra o determinismo | ✅ 2026-10-14 (A0), modo opcional | `GlobalWorld.DeterministicPhysics`: nível mais grosso acima de 3 km, abaixo o nível mais fino com dados (carregado de forma síncrona); a camada de superfície idem. Teste `GroundQueriesDoNotDependOnTileResidency`: sem o modo, 578,3 m × 609,9 m conforme a residência; com ele, a mesma `GroundSample`. Desligado no jogo até o replay (A7) precisar; ainda dependem do tempo de carregamento os aeroportos em streaming (`AirportStreamer`: aplainamento e superfícies) |
-| Um reset (`PlaceOnGround`) não é um avião novo | 🟡 2026-10-14 (A0) | a colocação agora zera o giro e os temporizadores dos motores (`TurbofanComponent.StartRunning`, como diz `IStartableEngine`) e o estado do trem (amortecedor, rodas, freios e anti-skid, temporizadores de toque); ainda sobrevivem os estados de atraso das superfícies (separação, α anterior, atraso do downwash e dos dispositivos), os modos da asa flexível, os filtros e contadores do acoplamento de vento, o ponto de reconstrução do `MassModel` e os atuadores dos scripts do pacote (sem gancho de reset no Sdk). Medido em `ReplacingTheAircraftReproducesAFreshFlight`: depois de um minuto estacionado, a decolagem difere de um avião novo em 0,003 m e < 0,001 kt (antes 6,3 m e 0,39 kt); critério: bit a bit (reset de estado por componente e `OnReset` dos scripts, com A7) |
+| Um reset (`PlaceOnGround`) não é um avião novo | 🟡 2026-10-14 (A0) | a colocação agora zera o giro e os temporizadores dos motores (`TurbofanComponent.StartRunning`, como diz `IStartableEngine`) e o estado do trem (amortecedor, rodas, freios e anti-skid, temporizadores de toque); ainda sobrevivem os estados de atraso das superfícies (separação, α anterior, atraso do downwash e dos dispositivos), os modos da asa flexível, os filtros e contadores do acoplamento de vento, o ponto de reconstrução do `MassModel` e os atuadores dos scripts do pacote (sem gancho de reset no Sdk). Medido em `ReplacingTheAircraftReproducesAFreshFlight`: depois de um minuto estacionado, a decolagem difere de um avião novo em 0,003 m e < 0,001 kt (antes 6,3 m e 0,39 kt); critério: bit a bit (reset de estado por componente e `OnReset` dos scripts, com A7). A1 (2026-10-14): o gancho `AircraftScript.OnReset` existe e toda colocação o chama (com o reparo de todas as panes e o agendador zerado); só o `EngineFire.cs` do 737 o implementa até agora — os atuadores de `FlightControls.cs` e os estados de atraso dos componentes continuam |
 
 ### 9.5 Faixas residuais no céu (integração de 2026-10-14)
 

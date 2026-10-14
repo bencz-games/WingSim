@@ -67,6 +67,15 @@ public interface ISimulatorShell
     /// <summary>Id of the aircraft currently in the scene, or null.</summary>
     string? SceneAircraftId { get; }
 
+    /// <summary>
+    /// The aircraft in the scene (its bus, failure scheduler and package), or null: the pause menu's Engines and Failures
+    /// pages act on it (writes take effect at the next simulation step).
+    /// </summary>
+    Simulation.AircraftEntity? SceneAircraft { get; }
+
+    /// <summary>The scene aircraft's cockpit layout (engine controls, thrust lever detents), or null.</summary>
+    Engine.Input.CockpitLayout? Cockpit { get; }
+
     /// <summary>The preview of the selected aircraft is still loading.</summary>
     bool PreviewLoading { get; }
 

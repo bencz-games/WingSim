@@ -66,6 +66,43 @@ internal sealed class SettingsScreen
     /// <summary>Controls sub-tab: 0 keys and buttons, 1 joystick axes.</summary>
     public int ControlsTab { get; set; }
 
+    /// <summary>Scrolls the key binding list to a category (screenshots): the same layout as <see cref="DrawBindings"/>.</summary>
+    public void ScrollToCategory(InputCategory target)
+    {
+        float y = 0;
+        var category = (InputCategory)(-1);
+        foreach (var action in InputActions.Values)
+        {
+            var c = InputActions.CategoryOf(action);
+            if (c != category)
+            {
+                category = c;
+                if (c == target)
+                    break;
+                y += (c == InputCategory.FlightControls ? 0 : 10) + 32;
+            }
+            y += 44;
+        }
+        _pendingScroll = y;
+        _pendingScrollFrames = 30; // re-applied until the list's height is known (the first frames clamp it)
+    }
+
+    /// <summary>Scrolls the joystick axes list to an axis (screenshots): the same card heights as <see cref="DrawAxes"/>.</summary>
+    public void ScrollToAxis(FlightAxis target)
+    {
+        var levers = _shell.Cockpit?.ThrustLevers;
+        float y = 0;
+        foreach (var axis in AllAxes)
+        {
+            if (axis == target)
+                break;
+            bool calibrate = FlightAxes.IsThrustLever(axis) && levers is { DetentCount: >= 2 };
+            y += (calibrate ? 250 : 196) + 12;
+        }
+        _pendingScroll = y;
+        _pendingScrollFrames = 30; // re-applied until the list's height is known (the first frames clamp it)
+    }
+
     public void Opened(int page)
     {
         if (page >= 0)
@@ -75,8 +112,16 @@ internal sealed class SettingsScreen
         _ui.ResetScroll(ScrollId);
     }
 
+    private float _pendingScroll;
+    private int _pendingScrollFrames;
+
     public void Draw(bool active)
     {
+        if (_pendingScrollFrames > 0)
+        {
+            _pendingScrollFrames--;
+            _ui.SetScroll(ScrollId, _pendingScroll);
+        }
         var b = _ui.Batch;
         var size = b.Size;
         b.FillRect(new UiRect(0, 0, size.X, size.Y), new Color(2, 4, 8, 190));
@@ -517,12 +562,14 @@ internal sealed class SettingsScreen
         float x = body.X, w = body.W - 12, y = body.Y;
         var axes = AllAxes;
         bool changed = false;
+        var levers = _shell.Cockpit?.ThrustLevers;
         for (int i = 0; i < axes.Length; i++)
         {
             var axis = axes[i];
             var a = bindings.Axis(axis);
             bool unipolar = AxisBinding.IsUnipolar(axis);
-            var card = new UiRect(x, y, w, 196);
+            bool calibrate = FlightAxes.IsThrustLever(axis) && levers is { DetentCount: >= 2 };
+            var card = new UiRect(x, y, w, calibrate ? 250 : 196);
             _ui.Card(card, 12);
             var left = new UiRect(card.X + 18, card.Y + 14, card.W - 230 - 36, card.H - 28);
             _ui.Label(new UiRect(left.X, left.Y, left.W - 160, 24), AxisNames[i], UiTheme.Heading, UiTheme.Text, UiTheme.Medium);
@@ -550,13 +597,61 @@ internal sealed class SettingsScreen
             }
 
             // Response curve and the live input.
-            var plot = new UiRect(card.Right - 230, card.Y + 14, 212, card.H - 28);
+            var plot = new UiRect(card.Right - 230, card.Y + 14, 212, 196 - 28);
             DrawCurve(plot, a, unipolar, a.Axis >= 0 && input.JoystickConnected ? input.RawAxis(a.Axis) : double.NaN);
+            if (calibrate)
+                changed |= DrawDetentCalibration(new UiRect(card.X + 18, card.Y + 196, card.W - 36, 40), a, levers!, i);
             y += card.H + 12;
         }
         if (changed)
             _shell.BindingsChanged();
         _ui.EndScroll(y - body.Y);
+    }
+
+    /// <summary>
+    /// Thrust lever detent calibration (research 14 A1 §2.2) for the aircraft in the scene: put the physical lever in
+    /// each detent and press its button; the recorded positions map the axis piecewise onto the package's detents
+    /// (no capture zone needed). Applies to every package with the same detent names.
+    /// </summary>
+    private bool DrawDetentCalibration(UiRect row, AxisBinding a, Engine.Input.ThrustLeverLayout levers, int axisIndex)
+    {
+        var input = _shell.Input;
+        bool fits = levers.CalibrationFits(a.DetentNames, a.DetentPositions);
+        bool sameSet = a.DetentNames is { } names && names.Length == levers.DetentCount;
+        for (int d = 0; sameSet && d < levers.DetentCount; d++)
+            sameSet = string.Equals(a.DetentNames![d], levers.DetentNames[d], StringComparison.Ordinal);
+        _ui.Label(new UiRect(row.X, row.Y, 110, row.H), "Detents", UiTheme.Small + 0.5f, UiTheme.TextSecondary);
+        float bw = Math.Min(110, (row.W - 110 - 190) / levers.DetentCount - 8);
+        bool changed = false;
+        double live = a.Axis >= 0 && input.JoystickConnected ? a.Apply(input.RawAxis(a.Axis), true) : double.NaN;
+        for (int d = 0; d < levers.DetentCount; d++)
+        {
+            var r = new UiRect(row.X + 110 + d * (bw + 8), row.Y + 2, bw, row.H - 4);
+            bool recorded = sameSet && !double.IsNaN(a.DetentPositions![d]);
+            if (_ui.Button(UiContext.Id("axis.detent", axisIndex * 16 + d), r, levers.DetentNames[d], recorded ? ButtonKind.Secondary : ButtonKind.Ghost,
+                    recorded ? Icons.Check : '\0', !double.IsNaN(live), UiTheme.Small))
+            {
+                if (!sameSet)
+                {
+                    a.DetentNames = levers.DetentNames.ToArray();
+                    a.DetentPositions = Enumerable.Repeat(double.NaN, levers.DetentCount).ToArray();
+                    sameSet = true;
+                }
+                a.DetentPositions![d] = live;
+                changed = true;
+            }
+        }
+        var status = new UiRect(row.Right - 180, row.Y, 120, row.H);
+        _ui.LabelFit(status, fits ? "Calibrated" : _ui.Text.Concat("Capture ±", _ui.Text.Number(levers.DetentCapture * 100, "0", " %")),
+            UiTheme.Small, fits ? UiTheme.Success : UiTheme.TextMuted, UiTheme.Medium, TextAlign.End);
+        if (_ui.Button(UiContext.Id("axis.detent.clear", axisIndex), new UiRect(row.Right - 52, row.Y + 2, 52, row.H - 4), "Clear", ButtonKind.Ghost,
+                '\0', a.DetentPositions is not null, UiTheme.Small))
+        {
+            a.DetentNames = null;
+            a.DetentPositions = null;
+            changed = true;
+        }
+        return changed;
     }
 
     private bool SliderRow(int id, UiRect row, ReadOnlySpan<char> label, ref double value, double min, double max, double step, double display, ReadOnlySpan<char> unit)

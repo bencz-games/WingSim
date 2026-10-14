@@ -138,7 +138,8 @@ blocks with `BindFailure` (`Actuator`, `Sensor`, `Switchable`). The 737's fire p
 switches, bottles) is the package script `data/aircraft/b737-max8/scripts/EngineFire.cs`. The package's catalogue
 `failures.json` (`Packages/Failures/FailureCatalog`) tells the instructor station how to present them. Writers:
 `Simulation/Failures/FailureScheduler` (armed failures with triggers, on the fixed step), `Simulation/Scenarios/ScenarioRunner`
-(`data/scenarios/*.scenario.json`), the pause menu's Failures page (`Game/Menus/FailuresPage`) and tests. A placement
+(`data/scenarios/*.scenario.json`), the pause menu's Failures page (`Game/Menus/FailuresPage`, the instructor station) and
+tests. The pause menu's Engines page (`Game/Menus/EnginesPage`) shows the package's start controls per engine. A placement
 repairs everything (`FailureScheduler.Reset`, `FlightComponent.Repair`) and resets the scripts (`AircraftScript.OnReset`).
 
 ### Flight controls and systems
@@ -241,7 +242,8 @@ pass to leave them out.
 
 ### Automation, capture and checks
 
-`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--screenshot`, `--ui-screenshot`, `--dump-frames`,
+`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
+`pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`. GPU timestamps:
