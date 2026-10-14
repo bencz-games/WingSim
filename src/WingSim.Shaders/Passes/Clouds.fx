@@ -515,9 +515,12 @@ float MultipleScattering(float3 phase, float tauL)
 }
 
 // Ambient: sky light from above, occluded towards the base (dark, flat Cu bases), plus light bounced off the ground.
+// At the base the cloud above hides the upper sky: what reaches it is roughly the skylight the cloud transmits
+// (≈ 0.25 for a 1 km deck), 0.2 of the sky term. With 0.3 the bases of the SBGR ground view were 1.12 × the blue sky
+// beside them (the Corfidi photograph, research 12: 0.62–0.88); at 0.2, 0.99, and the Sc deck still transmits 0.255.
 float3 CloudAmbient(float hn)
 {
-    return (SkyAmbient * lerp(0.3, 1.0, smoothstep(0.0, 1.0, hn)) + GroundAmbient * (0.6 * (1.0 - hn))) * LightParams.x;
+    return (SkyAmbient * lerp(0.2, 1.0, smoothstep(0.0, 1.0, hn)) + GroundAmbient * (0.6 * (1.0 - hn))) * LightParams.x;
 }
 
 // ---- Light march (shape only, coarse volume) ----------------------------------------------------------------------
