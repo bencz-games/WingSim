@@ -178,6 +178,32 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         AlphaDestinationBlend = Blend.One,
     };
 
+    // Composite onto the scene colour (target 0) and the clouds' motion into the TAA motion target (target 1), written
+    // where the shader's alpha is 1 and kept where it is 0.
+    private static readonly BlendState CompositeMotionBlend = CreateCompositeMotionBlend();
+
+    private static BlendState CreateCompositeMotionBlend()
+    {
+        var blend = new BlendState
+        {
+            Name = "CloudCompositeMotion",
+            IndependentBlendEnable = true,
+            ColorSourceBlend = Blend.One,
+            ColorDestinationBlend = Blend.SourceAlpha,
+            AlphaSourceBlend = Blend.Zero,
+            AlphaDestinationBlend = Blend.One,
+        };
+        var motion = blend[1];
+        motion.ColorSourceBlend = Blend.SourceAlpha;
+        motion.ColorDestinationBlend = Blend.InverseSourceAlpha;
+        motion.AlphaSourceBlend = Blend.Zero;
+        motion.AlphaDestinationBlend = Blend.One;
+        motion.ColorWriteChannels = ColorWriteChannels.All;
+        return blend;
+    }
+
+    private readonly RenderTargetBinding[] _compositeTargets = new RenderTargetBinding[2];
+
     private static readonly BlendState MinBlend = new()
     {
         Name = "CloudDepthMin",
@@ -481,24 +507,27 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["NearMediumTexture"]?.SetValue(NearTexture);
         // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass.
         ApplyShadowParameters(_effect);
-        _device.BlendState = CompositeBlend;
-        Draw("Composite");
-        Profiler?.Begin(GpuSection.CloudEdge);
-        if (_layers.Volumetric.Length > 0)
-            Draw("EdgeMarch");
-        Profiler?.End(GpuSection.CloudEdge);
-
-        // The clouds' own screen motion (camera and wind) where they hide the scene, for the TAA, which otherwise
-        // reprojects them as static at their depth and smears them as they drift (research 08 9.3). Before the depth
-        // merge: the pass compares with the opaque depth. SM 6.0 library only (the technique is absent on DesktopGL).
-        if (WriteDepthForTaa && inputs.Motion is { } motion && _effect.Techniques["MotionVectors"] is not null)
+        // Near segment per pixel over the depth-aware far clouds, in one full-resolution pass; the SM 6.0 library also
+        // marches the edge pixels there and, with the TAA, writes the clouds' own screen motion (camera and wind) where
+        // they hide the scene into the motion target in the same pass (the TAA otherwise reprojects them as static at
+        // their depth and smears them as they drift, research 08 9.3). DesktopGL: separate EdgeMarch pass, no motion.
+        bool merged = WriteDepthForTaa && inputs.Motion is not null && inputs.SceneColor is not null
+            && _effect.Techniques["CompositeMotion"] is not null;
+        if (merged)
         {
-            _device.SetRenderTarget(motion);
-            _device.BlendState = BlendState.Opaque;
-            Profiler?.Begin(GpuSection.CloudMotion);
-            Draw("MotionVectors");
-            Profiler?.End(GpuSection.CloudMotion);
+            _compositeTargets[0] = new RenderTargetBinding(inputs.SceneColor);
+            _compositeTargets[1] = new RenderTargetBinding(inputs.Motion);
+            _device.SetRenderTargets(_compositeTargets);
+            _device.BlendState = CompositeMotionBlend;
+            Draw("CompositeMotion");
         }
+        else
+        {
+            _device.BlendState = CompositeBlend;
+            Draw("Composite");
+        }
+        if (_layers.Volumetric.Length > 0 && _effect.Techniques["EdgeMarch"] is not null)
+            Draw("EdgeMarch");
 
         // Representative cloud depth (from the reconstruction) into the frame's linear depth, for the TAA
         // resolve's reprojection. The frame rebinds its colour target afterwards.

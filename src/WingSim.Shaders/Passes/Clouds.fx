@@ -526,9 +526,9 @@ float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, f
 {
     bool far = t > 3000.0;
     bool distant = t > 12000.0;   // a march pixel covers ≳ 100 m: two cone samples resolve what it shows
-    uint count = distant ? 2 : far ? 3 : 4;
-    float growth = distant ? 4.0 : 3.0;
-    float first = distant ? 150.0 : far ? 100.0 : 25.0;
+    uint count = distant ? 1 : far ? 2 : 3;
+    float growth = 4.0;
+    float first = distant ? 300.0 : far ? 100.0 : 25.0;
     float od = 0.0;
     float previous = 0.0;
     float dist = first * pow(growth, jitter);
@@ -1110,23 +1110,11 @@ float4 PS_NearTemporal(RayOut i) : SV_Target0
 }
 
 // ---- Pass 3: composite (full resolution) --------------------------------------------------------------------------
-// True on pixels beyond NearDistance with no depth-matching reconstruction texel (thin silhouettes): their whole
-// segment is marched at full resolution by the EdgeMarch pass instead.
-bool IsEdge(float2 uv, float sceneDepth, float rayLength)
-{
-    if (sceneDepth * rayLength <= NearDistance)
-        return false;
-    float2 t0 = floor(uv * TargetSize.xy - 0.5);
-    float match = 0.0;
-    [unroll] for (uint k = 0; k < 4; k++)
-        match = max(match, DepthMatch(HistoryDepthTexture.SampleLevel(HistoryDepthSampler, (t0 + QuadOffset[k] + 0.5) * TargetSize.zw, 0).g, sceneDepth));
-    return match < 0.1;
-}
 
 // Near medium evaluated at this pixel's exact distance (crisp silhouettes) over the depth-aware far clouds: only
 // reconstruction texels whose scene depth matches this pixel's contribute, so a cloud sample from behind the aircraft
 // never bleeds onto its silhouette.
-float4 PS_Composite(RayOut i) : SV_Target0
+float4 CompositeColor(RayOut i)
 {
     float sceneDepth = SceneViewDepth(i.Uv);
     float rayLength = length(i.Ray);
@@ -1141,9 +1129,17 @@ float4 PS_Composite(RayOut i) : SV_Target0
         g[k] = HistoryDepthTexture.SampleLevel(HistoryDepthSampler, (t0 + QuadOffset[k] + 0.5) * TargetSize.zw, 0).g;
         match[k] = DepthMatch(g[k], sceneDepth);
     }
-    // Edge pixels (beyond the near segment, no texel at their depth) are marched by the EdgeMarch pass.
-    if (beyond && max(max(match.x, match.y), max(match.z, match.w)) < 0.1)
-        return float4(0.0, 0.0, 0.0, 1.0);
+    // Edge pixels (beyond the near segment, no reconstruction texel at their depth: a silhouette against clouds) are
+    // marched here at full resolution, up to the scene or EdgeMaxDistance.
+    [branch] if (beyond && max(max(match.x, match.y), max(match.z, match.w)) < 0.1)
+    {
+        if (LayerCount < 0.5)
+            return float4(0.0, 0.0, 0.0, 1.0);
+        float jitter = frac(BlueNoiseTexture.SampleLevel(BlueNoiseSampler, i.Uv * NearParams.zw, 0).r + NearJitterOffset);
+        float3 rd = i.Ray / rayLength;
+        float b = rd.y * (EarthRadius + CameraAltitude);
+        return MarchSegment(rd, min(min(distance, NearParams.y), RayLimitFrom(MaxDistance, b, rayLength, i.Uv)), jitter);
+    }
     float2 f = tc - t0;
     float4 far = 0.0, medium = 0.0, nearestMedium = 0.0;
     float farW = 0.0, mediumW = 0.0, bestMatch = -1.0;
@@ -1171,33 +1167,44 @@ float4 PS_Composite(RayOut i) : SV_Target0
 }
 
 // Edge pixels only (others discarded): the whole segment up to the surface, marched at full resolution.
-float4 PS_EdgeMarch(RayOut i) : SV_Target0
-{
-    float sceneDepth = SceneViewDepth(i.Uv);
-    float rayLength = length(i.Ray);
-    if (!IsEdge(i.Uv, sceneDepth, rayLength))
-        discard;
-    float jitter = frac(BlueNoiseTexture.SampleLevel(BlueNoiseSampler, i.Uv * NearParams.zw, 0).r + NearJitterOffset);
-    float3 rd = i.Ray / rayLength;
-    float b = rd.y * (EarthRadius + CameraAltitude);
-    return MarchSegment(rd, min(min(sceneDepth * rayLength, NearParams.y), RayLimitFrom(MaxDistance, b, rayLength, i.Uv)), jitter);
-}
 
 // The clouds' screen motion for the frame's TAA (HdrTargets.Motion: current − previous uv), written where their TAA depth
 // lies in front of the opaque scene (the depth merge below then makes them the surface the resolve reprojects): the
 // point at that depth, moved back by the camera and by the wind's drift of the cloud field. Elsewhere the motion of the
 // moving objects (or none) stays. y carries +16 (PostTemporal.fx CloudMotionTag): their reprojection is exact, so the
 // resolve keeps the wide variance box of still pixels for them, without the depth test and the moving-object history.
-float4 PS_MotionVectors(RayOut i) : SV_Target0
+// The clouds' own screen motion (camera and wind drift) where they hide the scene, tagged +16 in y for the TAA
+// (PostTemporal.fx); w = 0 where the scene is in front of the clouds (the blend keeps the scene's motion there).
+float4 CloudMotion(RayOut i)
 {
     float taaDepth = HistoryDepthTexture.SampleLevel(HistoryDepthSampler, i.Uv, 0).b;
     if (taaDepth > 1.0e8 || taaDepth >= SceneViewDepth(i.Uv) * 0.98)
-        discard;
+        return 0.0;
     float prevW;
     float2 puv = PreviousUv(i.Ray * taaDepth, prevW);
     if (prevW <= 0.0)
-        discard;
+        return 0.0;
     return float4(i.Uv - puv + float2(0.0, 16.0), 0.0, 1.0);
+}
+
+float4 PS_Composite(RayOut i) : SV_Target0
+{
+    return CompositeColor(i);
+}
+
+struct CompositeMotionOut
+{
+    float4 Color : SV_Target0;
+    float4 Motion : SV_Target1;
+};
+
+// Composite and cloud motion in one full-resolution pass (scene colour + TAA motion targets).
+CompositeMotionOut PS_CompositeMotion(RayOut i)
+{
+    CompositeMotionOut o;
+    o.Color = CompositeColor(i);
+    o.Motion = CloudMotion(i);
+    return o;
 }
 
 // Lowers the frame's linear depth to the clouds' TAA depth (blend Min keeps whichever is nearer).
@@ -1277,9 +1284,8 @@ CLOUD_TECHNIQUE(MarchLayer, PS_MarchLayer)
 CLOUD_TECHNIQUE(MarchCirrus, PS_MarchCirrus)
 CLOUD_TECHNIQUE(Temporal, PS_Temporal)
 CLOUD_TECHNIQUE(Composite, PS_Composite)
-CLOUD_TECHNIQUE(EdgeMarch, PS_EdgeMarch)
 CLOUD_TECHNIQUE(DepthMerge, PS_DepthMerge)
-CLOUD_TECHNIQUE(MotionVectors, PS_MotionVectors)
+CLOUD_TECHNIQUE(CompositeMotion, PS_CompositeMotion)
 CLOUD_TECHNIQUE(NearMedium, PS_NearMedium)
 CLOUD_TECHNIQUE(NearBlur, PS_NearBlur)
 CLOUD_TECHNIQUE(NearTemporal, PS_NearTemporal)
