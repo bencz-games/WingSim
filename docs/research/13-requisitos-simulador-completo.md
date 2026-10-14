@@ -994,40 +994,42 @@ A implementação começa, uma frente por vez, quando a troca para Vulkan termin
 Se o dono quiser começar a implementação antes do fim do Vulkan, o mínimo seguro é uma frente de física com os builds
 no mesmo lock (eles se revezam com os do Vulkan) e nada de captura de GPU. O risco é a máquina travar mais.
 
-## 31. Decisão do dono (2026-10-14): o A320 do FlightGear passa a ser o avião principal
+As especificações do item 1 estão em [14-specs/](14-specs/README.md). São elas:
+- A0 (núcleo);
+- A1 (entrada e panes);
+- A2 (importador de sistemas JSBSim/FG);
+- A3 (FBW e sistemas do A320);
+- A5 (piloto automático do A320);
+- S1 (estrutura do A320);
+- B1 (campo 4D);
+- E1 (conversão de modelo e cabine);
+- E2 (áudio);
+- E3 (telas);
+- E4 (HUD externo).
 
-O 737 MAX 8 tem só o modelo externo (CC-BY), sem cockpit, sistemas nem sons. A família A320 do FlightGear
-(`assets/aircraft/FlightGear/A320-family`, GPL-2.0, A320-214/-232 e A320neo -251N/-271N) tem:
-- ≈ 46 mil linhas de sistemas em XML do JSBSim (hidráulico, elétrico, pneumático, FBW, FADEC, FMGC, combustível, APU);
-- ≈ 36 mil linhas de Nasal (ECAM, FMGC, MCDU, displays);
-- cockpit 3D separado do exterior (`Models/FlightDeck`, 734 interações);
-- 209 sons.
+### 30.4 Decisão de 2026-10-14: o A320 vira o avião principal
 
-Ela vira o primeiro avião completo e abre caminho para MD-11, MD-80 e 777.
+O dono escolheu a **família A320 do FlightGear** (IDG/legoboyvdlp, GPL-2.0; A320-214 CFM, -232 IAE, A320neo -251N
+LEAP-1A, -271N PW1100G) como avião principal no lugar do 737 MAX. Ela abre caminho para os outros aviões do FG
+(MD-11, MD-80, 777).
+- **Física continua do WingSim:**
+  - `flight_model.json` próprio (faixas), validado contra dados públicos da Airbus e da EASA;
+  - as tabelas aerodinâmicas do FG/JSBSim servem só de comparação.
+- **Sistemas e cabine** rodam como scripts C# do pacote e no barramento:
+  - o XML de sistemas do JSBSim é importado (A2);
+  - o Nasal é reescrito em C# (nada roda Nasal);
+  - a arte GPL (SVG, fontes, texturas, sons) é reaproveitada com créditos.
+- **O que muda nas frentes da §30.2:**
+  - A2 vira o importador de sistemas;
+  - A3 vira FBW e sistemas do A320 (as leis C* e a reconfiguração substituem STS/MCAS);
+  - a A5 ganha a especificação do FMGC;
+  - entram S1 (estrutura) e E1–E4 (conversão de modelo e cabine, áudio, telas, HUD externo).
+- As linhas específicas do 737 MAX nesta pesquisa (STS, MCAS, roda de trim, sistemas do 737) ficam como registro.
+  Os dados levantados estão arquivados em [14-specs/README.md](14-specs/README.md#dados-do-737-max-arquivados).
+  O pacote `b737-max8` continua no repositório e nos testes.
 
-Regras:
-- **Física nossa.** `flight_model.json` por faixas, validado contra dados publicados da Airbus/EASA; as tabelas do
-  FlightGear servem só para comparação.
-- **Sistemas.**
-  - Os XML do JSBSim são importados para os blocos `Sdk/Control` e o barramento.
-  - A lógica em Nasal é reescrita como scripts C# do pacote. Não há interpretador de Nasal.
-- **Arte GPL reaproveitada com créditos:** modelos AC3D convertidos pelo Blender para glTF, SVGs, fontes, texturas e
-  sons.
-- **Lacunas do §0 no A320:** os sistemas e as leis do FBW cobrem a lacuna 3. Displays, sensores e piloto automático
-  (FMGC) cobrem a lacuna 1.
-- **Lacunas do §0 no 737 MAX 8:** ele continua no projeto, validado. Ganha cockpit e sistemas depois, com as mesmas
-  ferramentas.
-
-Especificações em `docs/research/14-specs/`:
-- A1 genérico por número de motores;
-- A2: importador de sistemas JSBSim;
-- A3: FBW e sistemas do A320;
-- E1: conversão de modelo e cockpit;
-- E2: áudio;
-- E3: displays;
-- E4: HUD externo configurável por pacote e por scripts (fitas de velocidade e altitude, N1 por motor gerado pelo
-  número de motores, combustível, AoA, flaps, trim, VS, aviso de piloto automático; *gauges* de helicóptero e
-  personalizados por script).
-
-A frente E entra depois da troca para Vulkan. O importador de sistemas e a lógica dos displays podem começar antes,
-porque não dependem do render.
+O que o pacote do FG traz (medido): ≈ 46 mil linhas de sistemas em XML do JSBSim, ≈ 36 mil linhas de Nasal, cabine 3D
+separada do exterior (`Models/FlightDeck`, 1 444 objetos, ≈ 220 mil polígonos, 734 interações), 209 sons, cerca de
+1 900 animações declarativas. A asa flexível não existe no FG: o rig e a viga entram pela conversão (E1) e pela S1.
+A frente E entra depois da troca para Vulkan; o importador de sistemas, a lógica das telas e o modelo de voo do A320
+não dependem do render.
