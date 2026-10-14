@@ -454,7 +454,7 @@ internal sealed class WriterScan
         if (_instrumentRoots.Any(r => canonical.StartsWith(r, StringComparison.Ordinal)))
             return ("fg-instrument", xml);
         if (nasalWrites.Count > 0)
-            return ("nasal", [.. nasalWrites, .. nasalMentions]);
+            return ("nasal", nasalWrites);   // the files that write it (setprop, node handles), not those that only read it
         if (xml.Any(f => f.StartsWith("Models/", StringComparison.Ordinal) || f.StartsWith("gui/", StringComparison.Ordinal)))
             return ("cockpit", xml);
         if (coreRoots.Any(r => canonical.StartsWith(r.EndsWith(']') ? r : r + "[", StringComparison.Ordinal)))

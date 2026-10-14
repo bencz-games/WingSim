@@ -297,8 +297,7 @@
       "writer": "nasal",
       "source": "/accelerations/pilot-gdamped",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -428,8 +427,7 @@
       "source": "/controls/apu/fire-btn",
       "files": [
         "Nasal/Systems/APU.nas",
-        "Nasal/Systems/fire.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+        "Nasal/Systems/fire.nas"
       ]
     },
     {
@@ -448,9 +446,7 @@
       "source": "/controls/apu/master",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/APU.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas",
-        "Nasal/buttons.nas"
+        "Nasal/Systems/APU.nas"
       ]
     },
     {
@@ -909,8 +905,7 @@
       "writer": "nasal",
       "source": "/controls/autobrake/mode",
       "files": [
-        "Nasal/Systems/brakesystem.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/brakesystem.nas"
       ]
     },
     {
@@ -1081,8 +1076,7 @@
       "writer": "nasal",
       "source": "/controls/draims/enabled",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "A320-main.xml"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -1119,8 +1113,7 @@
       "source": "/controls/electrical/switches/apu",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1130,8 +1123,7 @@
       "source": "/controls/electrical/switches/bat-1",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1141,8 +1133,7 @@
       "source": "/controls/electrical/switches/bat-2",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1198,8 +1189,7 @@
       "source": "/controls/electrical/switches/gen-1",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1218,8 +1208,7 @@
       "source": "/controls/electrical/switches/gen-2",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1228,8 +1217,7 @@
       "writer": "nasal",
       "source": "/controls/electrical/switches/ground-cart",
       "files": [
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1238,8 +1226,7 @@
       "writer": "nasal",
       "source": "/controls/electrical/switches/idg-1-disc",
       "files": [
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1257,8 +1244,7 @@
       "writer": "nasal",
       "source": "/controls/electrical/switches/idg-2-disc",
       "files": [
-        "Nasal/Systems/electrical.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-elec.nas"
+        "Nasal/Systems/electrical.nas"
       ]
     },
     {
@@ -1488,8 +1474,7 @@
       "source": "/controls/flight/speedbrake",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/property-tree-setup.nas",
-        "Nasal/sounds.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -1507,8 +1492,7 @@
       "writer": "nasal",
       "source": "/controls/fuel/switches/crossfeed",
       "files": [
-        "Nasal/Systems/fuel.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+        "Nasal/Systems/fuel.nas"
       ]
     },
     {
@@ -1517,8 +1501,7 @@
       "writer": "nasal",
       "source": "/controls/fuel/switches/pump-center-1",
       "files": [
-        "Nasal/Systems/fuel.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+        "Nasal/Systems/fuel.nas"
       ]
     },
     {
@@ -1527,8 +1510,7 @@
       "writer": "nasal",
       "source": "/controls/fuel/switches/pump-center-2",
       "files": [
-        "Nasal/Systems/fuel.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+        "Nasal/Systems/fuel.nas"
       ]
     },
     {
@@ -1537,8 +1519,7 @@
       "writer": "nasal",
       "source": "/controls/fuel/switches/pump-left-1",
       "files": [
-        "Nasal/Systems/fuel.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+        "Nasal/Systems/fuel.nas"
       ]
     },
     {
@@ -1547,8 +1528,7 @@
       "writer": "nasal",
       "source": "/controls/fuel/switches/pump-left-2",
       "files": [
-        "Nasal/Systems/fuel.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+        "Nasal/Systems/fuel.nas"
       ]
     },
     {
@@ -1557,8 +1537,7 @@
       "writer": "nasal",
       "source": "/controls/fuel/switches/pump-right-1",
       "files": [
-        "Nasal/Systems/fuel.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+        "Nasal/Systems/fuel.nas"
       ]
     },
     {
@@ -1567,8 +1546,7 @@
       "writer": "nasal",
       "source": "/controls/fuel/switches/pump-right-2",
       "files": [
-        "Nasal/Systems/fuel.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fuel.nas"
+        "Nasal/Systems/fuel.nas"
       ]
     },
     {
@@ -1619,8 +1597,7 @@
       "writer": "nasal",
       "source": "/controls/hydraulic/switches/blue-elec",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -1644,8 +1621,7 @@
       "writer": "nasal",
       "source": "/controls/hydraulic/switches/green-edp",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -1654,8 +1630,7 @@
       "writer": "nasal",
       "source": "/controls/hydraulic/switches/ptu",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -1673,8 +1648,7 @@
       "writer": "nasal",
       "source": "/controls/hydraulic/switches/yellow-edp",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -1683,8 +1657,7 @@
       "writer": "nasal",
       "source": "/controls/hydraulic/switches/yellow-elec",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -1720,8 +1693,7 @@
       "writer": "nasal",
       "source": "/controls/ice-protection/wing",
       "files": [
-        "Nasal/ECAM/ECAM-logic.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+        "Nasal/ECAM/ECAM-logic.nas"
       ]
     },
     {
@@ -2082,8 +2054,7 @@
       "files": [
         "Models/Instruments/ND/canvas/style.nas",
         "Nasal/Panels/SwitchingPanel.nas",
-        "Nasal/cockpit.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/cockpit.nas"
       ]
     },
     {
@@ -2302,8 +2273,7 @@
       "writer": "nasal",
       "source": "/controls/oxygen/cockpit-oxygen-supply-pb",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-door.nas"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -2333,8 +2303,7 @@
         "AircraftConfig/acconfig.nas",
         "Nasal/ECAM/ECAM-logic.nas",
         "Nasal/Systems/APU.nas",
-        "Nasal/Systems/pneumatics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+        "Nasal/Systems/pneumatics.nas"
       ]
     },
     {
@@ -2344,8 +2313,7 @@
       "source": "/controls/pneumatics/switches/bleed-1",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/pneumatics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+        "Nasal/Systems/pneumatics.nas"
       ]
     },
     {
@@ -2355,8 +2323,7 @@
       "source": "/controls/pneumatics/switches/bleed-2",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/pneumatics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+        "Nasal/Systems/pneumatics.nas"
       ]
     },
     {
@@ -2383,8 +2350,7 @@
       "writer": "nasal",
       "source": "/controls/pneumatics/switches/hot-air",
       "files": [
-        "Nasal/Systems/pneumatics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-cond.nas"
+        "Nasal/Systems/pneumatics.nas"
       ]
     },
     {
@@ -2394,8 +2360,7 @@
       "source": "/controls/pneumatics/switches/pack-1",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/pneumatics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+        "Nasal/Systems/pneumatics.nas"
       ]
     },
     {
@@ -2405,8 +2370,7 @@
       "source": "/controls/pneumatics/switches/pack-2",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/pneumatics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-bleed.nas"
+        "Nasal/Systems/pneumatics.nas"
       ]
     },
     {
@@ -2479,8 +2443,7 @@
       "source": "/controls/radio/rmp/on",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Panels/rmp.nas",
-        "Nasal/Systems/save.nas"
+        "Nasal/Panels/rmp.nas"
       ]
     },
     {
@@ -2499,8 +2462,7 @@
       "source": "/controls/radio/rmp[1]/on",
       "files": [
         "AircraftConfig/acconfig.nas",
-        "Nasal/Panels/rmp.nas",
-        "Nasal/Systems/save.nas"
+        "Nasal/Panels/rmp.nas"
       ]
     },
     {
@@ -2509,9 +2471,7 @@
       "writer": "nasal",
       "source": "/controls/switches/annun-test",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Nasal/Panels/clock.nas",
-        "Nasal/core.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -2931,9 +2891,7 @@
       "writer": "nasal",
       "source": "/ECAM/warning-phase",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Nasal/ECAM/SystemDisplay.nas",
-        "Nasal/emesary/exec.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -2957,8 +2915,7 @@
       "writer": "nasal",
       "source": "/ECAM/warnings/master-caution-light",
       "files": [
-        "Nasal/ECAM/ECAM-controller.nas",
-        "Nasal/ECAM/ECAM-main.nas"
+        "Nasal/ECAM/ECAM-controller.nas"
       ]
     },
     {
@@ -3004,8 +2961,7 @@
       "source": "/engines/engine/oil-qt-actual",
       "files": [
         "Nasal/core.nas",
-        "Nasal/property-tree-setup.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-eng.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3015,8 +2971,7 @@
       "source": "/engines/engine[1]/oil-qt-actual",
       "files": [
         "Nasal/core.nas",
-        "Nasal/property-tree-setup.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-eng.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3025,9 +2980,7 @@
       "writer": "nasal",
       "source": "/engines/engine[2]/n1",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "AircraftConfig/acconfig.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3037,8 +2990,7 @@
       "source": "/environment/temperature-degc",
       "files": [
         "Nasal/Effects/icing.nas",
-        "Nasal/property-tree-setup.nas",
-        "Nasal/Effects/thunder-effects.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3383,8 +3335,7 @@
         "Models/Instruments/MCDU/MCDU.nas",
         "Nasal/MCDU/ARRIVAL.nas",
         "Nasal/MCDU/MCDU.nas",
-        "Nasal/MCDU/PERFAPPR.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/MCDU/PERFAPPR.nas"
       ]
     },
     {
@@ -3411,8 +3362,7 @@
       "writer": "nasal",
       "source": "/FMGC/internal/phase",
       "files": [
-        "Nasal/FMGC/FMGC.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC.nas"
       ]
     },
     {
@@ -3424,8 +3374,7 @@
         "Models/Instruments/MCDU/MCDU.nas",
         "Nasal/MCDU/ARRIVAL.nas",
         "Nasal/MCDU/MCDU.nas",
-        "Nasal/MCDU/PERFAPPR.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/MCDU/PERFAPPR.nas"
       ]
     },
     {
@@ -3494,9 +3443,7 @@
       "writer": "nasal",
       "source": "/gear/gear/position-norm",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Nasal/Effects/tyresmoke.nas",
-        "Nasal/core.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3508,12 +3455,7 @@
         "Models/Instruments/MCDU/MCDU.nas",
         "Models/Instruments/ND/canvas/ND.nas",
         "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas",
-        "AircraftConfig/acconfig.nas",
-        "AircraftConfig/main.xml",
-        "Nasal/Autopush/autopush.nas",
-        "Nasal/FMGC/FMGC.nas",
-        "Nasal/emesary/exec.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3531,8 +3473,7 @@
       "writer": "nasal",
       "source": "/gear/gear[1]/L1brake-temp-degc",
       "files": [
-        "Nasal/Systems/brakesystem.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/brakesystem.nas"
       ]
     },
     {
@@ -3541,8 +3482,7 @@
       "writer": "nasal",
       "source": "/gear/gear[1]/L2brake-temp-degc",
       "files": [
-        "Nasal/Systems/brakesystem.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/brakesystem.nas"
       ]
     },
     {
@@ -3551,9 +3491,7 @@
       "writer": "nasal",
       "source": "/gear/gear[1]/position-norm",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Nasal/Effects/tyresmoke.nas",
-        "Nasal/core.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3572,10 +3510,7 @@
       "source": "/gear/gear[1]/wow",
       "files": [
         "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas",
-        "AircraftConfig/main.xml",
-        "Nasal/FMGC/FMGC.nas",
-        "Nasal/emesary/exec.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3593,9 +3528,7 @@
       "writer": "nasal",
       "source": "/gear/gear[2]/position-norm",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Nasal/Effects/tyresmoke.nas",
-        "Nasal/core.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -3604,8 +3537,7 @@
       "writer": "nasal",
       "source": "/gear/gear[2]/R3brake-temp-degc",
       "files": [
-        "Nasal/Systems/brakesystem.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/brakesystem.nas"
       ]
     },
     {
@@ -3614,8 +3546,7 @@
       "writer": "nasal",
       "source": "/gear/gear[2]/R4brake-temp-degc",
       "files": [
-        "Nasal/Systems/brakesystem.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/brakesystem.nas"
       ]
     },
     {
@@ -3625,9 +3556,7 @@
       "source": "/gear/gear[2]/wow",
       "files": [
         "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas",
-        "AircraftConfig/main.xml",
-        "Nasal/emesary/exec.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -4109,9 +4038,7 @@
       "writer": "nasal",
       "source": "/instrumentation/efis[1]/inputs/range-nm",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Models/Instruments/ND/canvas/ND.nas",
-        "Nasal/Systems/save.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -4138,8 +4065,7 @@
       "writer": "nasal",
       "source": "/instrumentation/efis[1]/mfd/pnl_mode-num",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Nasal/Systems/save.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -4387,8 +4313,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/custom/show-hdg",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4406,9 +4331,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/custom/trk-fpa",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/ND/canvas/framework/navdisplay.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4418,8 +4341,7 @@
       "source": "/it-autoflight/input/alt",
       "files": [
         "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/MCDU/PROG.nas",
-        "Models/Instruments/MCDU/MCDU.nas"
+        "Nasal/MCDU/PROG.nas"
       ]
     },
     {
@@ -4429,8 +4351,7 @@
       "source": "/it-autoflight/input/hdg",
       "files": [
         "Models/Instruments/ND/canvas/style.nas",
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4439,8 +4360,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/input/idle-descent",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4449,8 +4369,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/input/kts-mach",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4468,8 +4387,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/input/kts-show",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4497,9 +4415,7 @@
       "source": "/it-autoflight/input/spd-managed",
       "files": [
         "Models/Instruments/MCDU/MCDU.nas",
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/ND/canvas/style.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4517,8 +4433,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/internal/alt",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4572,8 +4487,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/internal/mng-alt",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4582,10 +4496,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/output/ap1",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/ND/canvas/style.nas",
-        "Nasal/ECAM/ECAM-main.nas",
-        "Nasal/FMGC/FCU.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4594,10 +4505,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/output/ap2",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/ND/canvas/style.nas",
-        "Nasal/ECAM/ECAM-main.nas",
-        "Nasal/FMGC/FCU.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4617,11 +4525,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/output/athr",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/ND/canvas/style.nas",
-        "Models/Instruments/PFD/PFD.nas",
-        "Nasal/ECAM/ECAM-logic.nas",
-        "Nasal/ECAM/ECAM-main.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4630,9 +4534,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/output/fd1",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas",
-        "Nasal/FMGC/FCU.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4641,9 +4543,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/output/fd2",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/PFD/PFD.nas",
-        "Nasal/FMGC/FCU.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4661,8 +4561,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/output/lat",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/ND/canvas/style.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4698,9 +4597,7 @@
       "writer": "nasal",
       "source": "/it-autoflight/output/vert",
       "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Models/Instruments/ND/canvas/style.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/FMGC/FMGC-b.nas"
       ]
     },
     {
@@ -4719,8 +4616,7 @@
       "source": "/it-fbw/law",
       "files": [
         "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/PFD/PFD.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -4804,9 +4700,7 @@
       "writer": "nasal",
       "source": "/options/system/fo-view",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "A320-main.xml",
-        "AircraftConfig/main.xml"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -4822,9 +4716,7 @@
       "source": "/orientation/heading-deg",
       "files": [
         "Nasal/FMGC/flightplan.nas",
-        "Nasal/property-tree-setup.nas",
-        "Models/Instruments/ND/canvas/framework/navdisplay.nas",
-        "Nasal/Autopush/driver.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -4857,8 +4749,7 @@
       "writer": "nasal",
       "source": "/orientation/roll-deg",
       "files": [
-        "Nasal/property-tree-setup.nas",
-        "Models/Instruments/IESI/IESI.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -4909,8 +4800,7 @@
       "source": "/position/altitude-ft",
       "files": [
         "Nasal/Displays/traffic.nas",
-        "Nasal/property-tree-setup.nas",
-        "AircraftConfig/acconfig.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -4947,8 +4837,7 @@
       "writer": "nasal",
       "source": "/sim/current-view/internal",
       "files": [
-        "Nasal/core.nas",
-        "Nasal/Effects/thunder-effects.nas"
+        "Nasal/core.nas"
       ]
     },
     {
@@ -4958,8 +4847,7 @@
       "source": "/sim/current-view/view-number",
       "files": [
         "Nasal/Autopush/route.nas",
-        "Nasal/property-tree-setup.nas",
-        "A320-main.xml"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -4978,8 +4866,7 @@
       "writer": "nasal",
       "source": "/sim/model/autopush/connected",
       "files": [
-        "Nasal/Autopush/autopush.nas",
-        "Nasal/Autopush/driver.nas"
+        "Nasal/Autopush/autopush.nas"
       ]
     },
     {
@@ -4988,8 +4875,7 @@
       "writer": "nasal",
       "source": "/sim/model/autopush/enabled",
       "files": [
-        "Nasal/Autopush/autopush.nas",
-        "Nasal/ECAM/ECAM-logic.nas"
+        "Nasal/Autopush/autopush.nas"
       ]
     },
     {
@@ -4998,8 +4884,7 @@
       "writer": "nasal",
       "source": "/sim/model/door-positions/doorc/lock-status",
       "files": [
-        "Nasal/core.nas",
-        "Nasal/sounds.nas"
+        "Nasal/core.nas"
       ]
     },
     {
@@ -5010,13 +4895,7 @@
       "files": [
         "Nasal/FMGC/FMGC-b.nas",
         "Nasal/Systems/fire.nas",
-        "Nasal/property-tree-setup.nas",
-        "Models/Instruments/ND/canvas/ND.nas",
-        "Nasal/Autopush/autopush.nas",
-        "Nasal/Autopush/driver.nas",
-        "Nasal/MCDU/FLIGHTLOG.nas",
-        "Nasal/Panels/clock.nas",
-        "Nasal/emesary/exec.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -5029,10 +4908,7 @@
         "Models/Instruments/DCDU/DCDU.nas",
         "Models/Instruments/PFD/PFD.nas",
         "Models/Instruments/Upper-ECAM/Upper-ECAM.nas",
-        "Nasal/property-tree-setup.nas",
-        "AircraftConfig/main.xml",
-        "Models/Instruments/IESI/IESI.nas",
-        "Models/Instruments/ND/canvas/ND.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -5113,8 +4989,7 @@
       "writer": "nasal",
       "source": "/systems/acconfig/options/separate-tiller-axis",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "AircraftConfig/main.xml"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -5129,8 +5004,7 @@
       "writer": "nasal",
       "source": "/systems/apu/available",
       "files": [
-        "Nasal/Systems/APU.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas"
+        "Nasal/Systems/APU.nas"
       ]
     },
     {
@@ -5157,8 +5031,7 @@
       "writer": "nasal",
       "source": "/systems/apu/oil/allow-oil-consumption",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "AircraftConfig/main.xml"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -5215,9 +5088,7 @@
       "writer": "nasal",
       "source": "/systems/fadec/eng-out",
       "files": [
-        "Nasal/Systems/fadec-common.nas",
-        "Models/Instruments/PFD/PFD.nas",
-        "Nasal/ECAM/ECAM-logic.nas"
+        "Nasal/Systems/fadec-common.nas"
       ]
     },
     {
@@ -5249,8 +5120,7 @@
       "files": [
         "Models/Instruments/MCDU/MCDU.nas",
         "Nasal/MCDU/MCDU.nas",
-        "Nasal/Systems/fadec-common.nas",
-        "Models/Instruments/Upper-ECAM/Upper-ECAM.nas"
+        "Nasal/Systems/fadec-common.nas"
       ]
     },
     {
@@ -5488,8 +5358,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fctl/elac1",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -5498,8 +5367,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fctl/elac2",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -5508,8 +5376,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fctl/fac1",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -5518,8 +5385,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fctl/fac2",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -5546,8 +5412,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fctl/sec1",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -5556,8 +5421,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fctl/sec2",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -5566,8 +5430,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fctl/sec3",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-fctl.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -5604,8 +5467,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fire/apu-fire",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/fire.nas"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -5634,8 +5496,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fire/engine-left-fire",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/fire.nas"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -5644,8 +5505,7 @@
       "writer": "nasal",
       "source": "/systems/failures/fire/engine-right-fire",
       "files": [
-        "AircraftConfig/acconfig.nas",
-        "Nasal/Systems/fire.nas"
+        "AircraftConfig/acconfig.nas"
       ]
     },
     {
@@ -5744,8 +5604,7 @@
       "writer": "nasal",
       "source": "/systems/failures/hydraulic/blue-elec-ovht",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -5763,8 +5622,7 @@
       "writer": "nasal",
       "source": "/systems/failures/hydraulic/blue-reservoir-air-press-lo",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -5800,8 +5658,7 @@
       "writer": "nasal",
       "source": "/systems/failures/hydraulic/green-reservoir-air-press-lo",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -5819,8 +5676,7 @@
       "writer": "nasal",
       "source": "/systems/failures/hydraulic/ptu",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -5847,8 +5703,7 @@
       "writer": "nasal",
       "source": "/systems/failures/hydraulic/yellow-elec-ovht",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -5866,8 +5721,7 @@
       "writer": "nasal",
       "source": "/systems/failures/hydraulic/yellow-reservoir-air-press-lo",
       "files": [
-        "Nasal/Systems/hydraulics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-hyd.nas"
+        "Nasal/Systems/hydraulics.nas"
       ]
     },
     {
@@ -6044,8 +5898,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-l1",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6054,8 +5907,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-l2",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6064,8 +5916,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-l3",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6074,8 +5925,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-l4",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6084,8 +5934,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-l5",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6094,8 +5943,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-r1",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6104,8 +5952,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-r2",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6114,8 +5961,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-r3",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6124,8 +5970,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-r4",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6134,8 +5979,7 @@
       "writer": "nasal",
       "source": "/systems/failures/spoilers/spoiler-r5",
       "files": [
-        "Nasal/Systems/fbw.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-wheel.nas"
+        "Nasal/Systems/fbw.nas"
       ]
     },
     {
@@ -6200,8 +6044,7 @@
       "writer": "nasal",
       "source": "/systems/fire/apu/warning-active",
       "files": [
-        "Nasal/Systems/fire.nas",
-        "Nasal/ECAM/ECAM-logic.nas"
+        "Nasal/Systems/fire.nas"
       ]
     },
     {
@@ -6408,11 +6251,7 @@
       "writer": "nasal",
       "source": "/systems/navigation/adr/operating-1",
       "files": [
-        "Nasal/Systems/ADIRS/ADR.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-APU.nas",
-        "Nasal/ECAM/ECAM-logic.nas",
-        "Nasal/FMGC/FMGC.nas",
-        "Nasal/Panels/atc.nas"
+        "Nasal/Systems/ADIRS/ADR.nas"
       ]
     },
     {
@@ -6421,10 +6260,7 @@
       "writer": "nasal",
       "source": "/systems/navigation/adr/operating-2",
       "files": [
-        "Nasal/Systems/ADIRS/ADR.nas",
-        "Nasal/ECAM/ECAM-logic.nas",
-        "Nasal/FMGC/FMGC.nas",
-        "Nasal/Panels/atc.nas"
+        "Nasal/Systems/ADIRS/ADR.nas"
       ]
     },
     {
@@ -6433,10 +6269,7 @@
       "writer": "nasal",
       "source": "/systems/navigation/adr/operating-3",
       "files": [
-        "Nasal/Systems/ADIRS/ADR.nas",
-        "Nasal/ECAM/ECAM-logic.nas",
-        "Nasal/FMGC/FMGC.nas",
-        "Nasal/Panels/atc.nas"
+        "Nasal/Systems/ADIRS/ADR.nas"
       ]
     },
     {
@@ -6503,8 +6336,7 @@
       "source": "/systems/pressurization/auto",
       "files": [
         "Nasal/FMGC/FMGC.nas",
-        "Nasal/Systems/pneumatics.nas",
-        "Models/Instruments/Lower-ECAM/Lower-ECAM-press.nas"
+        "Nasal/Systems/pneumatics.nas"
       ]
     },
     {
@@ -6609,8 +6441,7 @@
       "source": "/velocities/airspeed-kt",
       "files": [
         "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas",
-        "Nasal/emesary/exec.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
@@ -6620,9 +6451,7 @@
       "source": "/velocities/groundspeed-kt",
       "files": [
         "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas",
-        "Nasal/Systems/pneumatics.nas",
-        "Nasal/emesary/exec.nas"
+        "Nasal/property-tree-setup.nas"
       ]
     },
     {
