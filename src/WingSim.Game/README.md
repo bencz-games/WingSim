@@ -32,7 +32,7 @@ capture runs to `CaptureController` and thumbnails to `ThumbnailService` (D4).
 | ↳ `CaptureController` | `WingSimGame.Capture.cs` | Capture runs (`--screenshot`, `--dump-frames`, `--benchmark`, `--check-*`): fixed frame step, terrain settle, counted frames and statistics, the one output read-back (`ReadOutput`), reports and exit codes; the ColorChecker analysis. |
 | ↳ `.Weather`, `.Skyglow`, `.Companions` | | Weather renderers and real weather, skyglow, companion aircraft. |
 | `ThumbnailService` | `ThumbnailService.cs` | Aircraft thumbnails in one atlas: package image or cached capture, else a capture of the live preview; GPU work only at the frame's work point. |
-| `GameWorld` | `GameWorld.cs` | Terrain (globe or flat), airports (`AirportSession`), city; renderers; render anchor. |
+| `GameWorld` | `GameWorld.cs` | Terrain (globe or flat), airports (`AirportSession`), city; renderers; render anchor; the session's geoid (`Geoid`, `GeoidUndulation`, `FieldElevationMsl`: the weather is laid out above MSL). |
 | `AirportSession`, `AirportServices` | | Airport streaming around the aircraft, runway selection/line-up, the runway condition under a point (pavement wetness); the shared airport data (OurAirports database, OSM client, catalog, airport packages). |
 | `WeatherEffectsDriver`, `WeatherSetup` | | What the aircraft leaves in the air (contrails per running engine by Schmidt–Appleman, tyre smoke at spin-up); the initial weather from the command line (`--metar`, `--clouds`, scripted changes). |
 | `MainThreadWork` | | Budgeted GPU uploads from background loads (6–12 ms per frame). |

@@ -246,6 +246,26 @@ public sealed class LandingGearComponent : FlightComponent
     {
         _collapsed = false;
         _bus[_outDamage] = 0;
+        // A new flight (placement) is a new aircraft (research 14 A0 §5.2: a reset reproduces a fresh flight bit for
+        // bit): strut extended and at rest, wheels not spinning, no contact history, anti-skid and touchdown timers
+        // cleared, brakes and wheels back at ambient with intact fuse plugs (as a new aircraft's first step sets them).
+        _bus[_outTyreDamage] = 0;
+        _thermalInitialised = false;
+        _s = _sDot = 0;
+        _prevNormalVelocity = 0;
+        _hasPrevNormalVelocity = false;
+        _airborneTime = _groundTime = 0;
+        _touchdownProtection = false;
+        _touchdownSink = 0;
+        _carriedDamping = 0;
+        for (int i = 0; i < _wheels.Length; i++)
+        {
+            ref var w = ref _wheels[i];
+            w.Ux = w.Uy = w.Omega = w.VxPrev = w.VyPrev = 0;
+            w.HadContact = false;
+            w.AntiSkid = default;
+            BrakeModel.Reset(ref w.Brake, 288.15);
+        }
     }
 
     /// <summary>Vertical tyre–ground load of the leg (all wheels), N.</summary>

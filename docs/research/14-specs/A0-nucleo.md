@@ -4,6 +4,28 @@ Frente A0 do plano da [pesquisa 13 §30.2](../13-requisitos-simulador-completo.m
 Prioridade **P0**: é a guarda de correção de tudo que vem depois (sistemas, FBW, replay). Não muda o comportamento do
 simulador; acrescenta testes e três pontos de observação pequenos no núcleo.
 
+**Situação (2026-10-14): implementada.** Resultados medidos:
+- **Casos NASA 1–3** (`NasaEomCheckCaseTests`, 240 Hz): 301 amostras × 17 variáveis por caso, **0 fora** do envelope ±
+  piso nos três; o maior excesso sobre o envelope é 0,065 piso (guinada do caso 3 aos 29,5 s). Caso 1: |ω| inercial
+  < 1e-12 rad/s; caso 2: deriva de ½ωᵀIω 3,2e-14 e de |H| 1,6e-14 em 30 s; caso 3: energia de rotação cai a cada passo
+  (1,1e-8 da inicial aos 30 s). A convenção das derivadas de amortecimento foi conferida no `brick_aero.dml` (Mod C:
+  b para L e N, c̄ para M, V verdadeira com `minValue` 0,5 ft/s); as forças publicadas do caso 3 são nulas.
+- **Energia** (`EnergyAuditTests`): tijolo, rotação 1,1e-13 de E_r(0) e translação 5,6e-12 da energia cinética (o
+  critério único 1e-9·max(|W|, E_r(0)) foi separado por balanço: m·U ≈ 1,4e8 J carrega ~3e-8 J de arredondamento);
+  737 planando 120 s com os motores cortados, |ΔE − W| = 8,3e-12 de |W| (956 MJ); corrida no solo de 100 kt com meio
+  freio, 2,7e-11 de |W| (75 MJ).
+- **Convergência** (`StepConvergenceTests`): toque (7,6 ft/s): carga do trem principal +0,06 %, n_z −0,07 %, curso
+  +0,02 %; frenagem máxima de 130 kt: distância −0,04 %, tempo −0,02 %, temperatura +0,02 %; corrida até VR:
+  −0,002 %. Ordem observada p ≈ 1,0–1,3: primeira ordem, como previsto (forças do trem mantidas no passo e a latência
+  de um passo dos scripts), com erros absolutos < 0,1 % a 240 Hz.
+- **Repetição** (`DeterminismTests`): voo de 3 min (turbulência moderada → severa, nuvens, transição de clima, corte e
+  reacendimento de motor, asa flexível) bit a bit em duas execuções; dois aviões intercalados = um sozinho; chão
+  determinístico (`GlobalWorld.DeterministicPhysics`). O reset ainda não é um avião novo bit a bit (0,003 m em 60 s;
+  pesquisa 08 §10).
+- **Correções do §2.3 e da pesquisa 08 §10:** `Wgs84.J2` do TR8350.2; altitude MSL pelo geoide na física.
+- **Desvios:** o teste de repetição usa 3 min (não 5) e hash FNV-1a + splitmix64 (o XxHash64 exigiria um pacote);
+  o caso 1 parte da taxa inercial exatamente nula com o ω_E do WingSim (a planilha usa 7,2921130e-5 rad/s).
+
 ## 0. Decisões e incertezas
 
 | # | Decisão | Por quê |

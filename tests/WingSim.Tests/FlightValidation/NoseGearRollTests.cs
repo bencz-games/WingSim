@@ -33,6 +33,8 @@ public sealed class NoseGearRollTests(ITestOutputHelper output)
                           + 0.001 * Math.Sin(2 * Math.PI * x / 9 + 0.4);
             return g with { HeightAboveGround = g.HeightAboveGround - bump, GroundElevation = g.GroundElevation + bump };
         }
+
+        public double GeoidUndulation(double latitude, double longitude) => flat.GeoidUndulation(latitude, longitude);
     }
 
     [Fact]

@@ -33,6 +33,36 @@ public sealed class AirDataTests
         Assert.Equal(mach, AirDataRelations.MachFromCalibratedAirspeed(cas, air.Pressure), 1e-9);
     }
 
+    /// <summary>
+    /// The state is ellipsoidal, the air is laid out above mean sea level (backlog 08 §10, research 14 B1 §3.5): where
+    /// the geoid lies N = −50 m below the ellipsoid, a CG at h = 3 000 m above the ellipsoid is H = h − N = 3 050 m above
+    /// MSL. <c>airdata.altitude_msl_m</c> reads H, the static pressure is the column's at H (not at h: 50 m higher is
+    /// ≈ 4.5 hPa less at this height), so is the density, and the indicated altitude at standard setting is H's pressure
+    /// altitude. With N = 0 nothing changes (every flat-world test).
+    /// </summary>
+    [Fact]
+    public void AltitudeMslUsesTheGeoid()
+    {
+        const double n = -50, h = 3000;
+        using var sim = new SimHarness();
+        sim.World.Undulation = n;
+        sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = h }, 0.3, 140, 0.05, 80);
+        var s = sim.Aircraft.State;
+        Assert.Equal(h, s.Geodetic.Height, 1e-6);
+        sim.Run(SimHarness.Dt); // one step: the environment of the step is sampled at its start state s
+
+        double msl = s.Geodetic.Height - n;
+        Assert.Equal(sim.Aircraft.State.Geodetic.Height + 50, sim["airdata.altitude_msl_m"], 1e-9);
+        var step = sim.Aircraft.FlightModel.CurrentStep;
+        Assert.Equal(msl, step.AltitudeMsl, 1e-9);
+        var expected = sim.Atmosphere.Sample(msl);
+        Assert.Equal(expected.Pressure, step.Air.Pressure, 1e-9);
+        Assert.Equal(expected.Density, step.Air.Density, 1e-12);
+        Assert.Equal(StandardAtmosphere.PressureAltitude(expected.Pressure) * Core.Units.Units.MetersToFeet, sim["airdata.altitude_ft"], 1e-3);
+        double ellipsoidal = sim.Atmosphere.Sample(h).Pressure;
+        Assert.InRange(ellipsoidal - step.Air.Pressure, 440, 452); // 50 m at 3 km: ρ·g·Δh = 0.909 × 9.80 × 50 ≈ 446 Pa
+    }
+
     [Fact]
     public void PublishedDerivedAirDataMatchesItsDefinitions()
     {

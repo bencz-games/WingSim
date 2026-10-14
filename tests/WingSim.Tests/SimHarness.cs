@@ -20,6 +20,11 @@ public sealed class SimHarness : IDisposable
     {
     }
 
+    /// <summary>The default harness stepped at <paramref name="stepHz"/> instead of 240 Hz (step-convergence tests).</summary>
+    public SimHarness(int stepHz) : this(Airport, Math.PI / 2, 0, new AtmosphereModel(), new WindModel(), 3000, stepHz)
+    {
+    }
+
     /// <summary>
     /// A 737 MAX 8 at an airport whose field is <paramref name="fieldElevation"/> m above MSL (the runway is
     /// paved for <paramref name="runwayLength"/> m from the airport origin), in the given atmosphere and wind.
@@ -34,8 +39,9 @@ public sealed class SimHarness : IDisposable
     /// origin and runs along the true heading <paramref name="runwayHeadingRad"/>.
     /// </summary>
     public SimHarness(GeodeticPosition origin, double runwayHeadingRad, double fieldElevation, AtmosphereModel atmosphere, WindModel wind,
-        double runwayLength = 6000)
+        double runwayLength = 6000, int stepHz = 240)
     {
+        StepSeconds = 1.0 / stepHz;
         Origin = origin with { Height = fieldElevation };
         World = new FlatAirportWorld(Origin, fieldElevation);
         World.AddRunway(new Runway("RW", Origin, runwayHeadingRad, runwayLength, 45));
@@ -46,6 +52,9 @@ public sealed class SimHarness : IDisposable
         // pilot's force feel; tests of the feel system switch it back on.
         this["controls.column_feel"] = 0;
     }
+
+    /// <summary>The fixed physics step of this harness, s (<see cref="Dt"/> unless built with another rate).</summary>
+    public double StepSeconds { get; }
 
     /// <summary>The airport origin (runway start) at field elevation.</summary>
     public GeodeticPosition Origin { get; }
@@ -58,10 +67,10 @@ public sealed class SimHarness : IDisposable
 
     public void Run(double seconds, Action? perStep = null)
     {
-        for (int i = 0; i < (int)Math.Round(seconds / Dt); i++)
+        for (int i = 0; i < (int)Math.Round(seconds / StepSeconds); i++)
         {
             perStep?.Invoke();
-            Aircraft.Step(Dt);
+            Aircraft.Step(StepSeconds);
         }
     }
 
@@ -73,6 +82,9 @@ public sealed class SimHarness : IDisposable
     // ---- Simple autopilot (PD pitch, altitude/VS outer loop, PI speed, auto stab trim) ----
     private double _speedIntegral;
 
+    /// <summary>Clears the autopilot's integrators (a flight restarted on the same aircraft starts like a new one).</summary>
+    public void ResetAutopilot() => _speedIntegral = 0;
+
     public void HoldAltitudeAndSpeed(double altitudeM, double iasKt, bool autoThrottle = true, double maxPitchDeg = 15)
     {
         double h = this["airdata.altitude_msl_m"];
@@ -83,7 +95,7 @@ public sealed class SimHarness : IDisposable
         if (autoThrottle)
         {
             double err = iasKt - this["airdata.ias_kt"];
-            _speedIntegral = Math.Clamp(_speedIntegral + err * Dt * 0.01, -1, 1);
+            _speedIntegral = Math.Clamp(_speedIntegral + err * StepSeconds * 0.01, -1, 1);
             double thr = Math.Clamp(0.6 + 0.04 * err + _speedIntegral, 0, 1);
             this["controls.throttle.1"] = thr;
             this["controls.throttle.2"] = thr;
@@ -108,7 +120,7 @@ public sealed class SimHarness : IDisposable
         double cmd = Math.Clamp(0.08 * pitchErr - 0.15 * q, -1, 1);
         this["controls.pitch"] = cmd;
         // Auto trim: run the stabiliser so the column returns to neutral (as the 737 autopilot does).
-        this["controls.stab_trim"] = Math.Clamp(this["controls.stab_trim"] + cmd * 0.25 * Dt, 0, 17);
+        this["controls.stab_trim"] = Math.Clamp(this["controls.stab_trim"] + cmd * 0.25 * StepSeconds, 0, 17);
         // Wings level.
         double roll = this["attitude.roll_deg"];
         this["controls.roll"] = Math.Clamp(-0.05 * roll - 0.08 * this["motion.p_dps"], -1, 1);

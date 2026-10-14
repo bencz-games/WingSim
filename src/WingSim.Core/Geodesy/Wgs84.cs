@@ -43,8 +43,12 @@ public static class Wgs84
     /// <summary>Earth's gravitational parameter GM, m³/s² (includes the atmosphere).</summary>
     public const double GravitationalParameter = 3.986004418e14; // GM, m^3/s^2
 
-    /// <summary>Second zonal harmonic J2 (oblateness term of the gravity model).</summary>
-    public const double J2 = 1.08262668e-3;
+    /// <summary>
+    /// Second zonal harmonic J2 (oblateness term of the gravity model): the WGS 84 value, J2 = −√5·C̄2,0 with the
+    /// normalised coefficient C̄2,0 = −0.484166774985e-3 of NIMA TR8350.2 (3rd ed., Amendment 1, 2000, ch. 3 and 5).
+    /// It is also the value of the NASA TM-2015-218675 EOM check cases (<c>J2 = 1.08262982e-3</c>).
+    /// </summary>
+    public const double J2 = 1.08262982131e-3;
 
     /// <summary>Earth rotation rate ω, rad/s (defining constant).</summary>
     public const double RotationRate = 7.292115e-5; // rad/s
@@ -123,6 +127,26 @@ public static class Wgs84
         double kz = 1.0 + j2Term * (3.0 - 5.0 * zr2);
         return new Vec3d(-mu_r3 * ecef.X * kxy, -mu_r3 * ecef.Y * kxy, -mu_r3 * ecef.Z * kz);
     }
+
+    /// <summary>
+    /// Gravitational potential energy per unit mass of the J2 field, U = −μ/r + μ·J2·a²·(3z² − r²)/(2r⁵), J/kg:
+    /// the potential whose negative gradient is <see cref="GravitationEcef"/> (g = −∇U). Energy audits add the
+    /// centrifugal potential −½|Ω×r|² to obtain the Jacobi integral of the rotating frame.
+    /// </summary>
+    public static double GravitationalPotential(Vec3d ecef)
+    {
+        double r2 = ecef.LengthSquared;
+        double r = Math.Sqrt(r2);
+        double j2 = J2 * SemiMajorAxis * SemiMajorAxis * (3.0 * ecef.Z * ecef.Z - r2) / (2.0 * r2 * r2 * r);
+        return GravitationalParameter * (-1.0 / r + j2);
+    }
+
+    /// <summary>
+    /// Centrifugal potential energy per unit mass in the rotating ECEF frame, −½|Ω×r|², J/kg (its negative gradient
+    /// is the centrifugal acceleration −Ω×(Ω×r) of the equations of motion).
+    /// </summary>
+    public static double CentrifugalPotential(Vec3d ecef) =>
+        -0.5 * RotationRate * RotationRate * (ecef.X * ecef.X + ecef.Y * ecef.Y);
 
     /// <summary>Geodetic surface normal (local "up") in ECEF.</summary>
     public static Vec3d UpEcef(double latitude, double longitude)

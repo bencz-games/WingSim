@@ -42,7 +42,11 @@ public sealed class AeroProbe
         _bus = bus;
         _base = state;
         if (heightMsl is { } h)
-            _base = _base with { PositionEcef = Wgs84.GeodeticToEcef(_base.Geodetic with { Height = h }) };
+        {
+            var geo = _base.Geodetic;
+            double n = flightModel.Ground.GeoidUndulation(geo.Latitude, geo.Longitude);
+            _base = _base with { PositionEcef = Wgs84.GeodeticToEcef(geo with { Height = h + n }) };
+        }
         var v = _base.VelocityBody;
         _speed = v.Length;
         _alpha = Math.Atan2(v.Z, v.X);

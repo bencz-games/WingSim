@@ -393,7 +393,7 @@ public sealed partial class WingSimGame
         if (_aircraft is not null)
             _aircraft.FlightModel.Ground = world.Ground; // never left on the disposed world's ground
         if (_clouds is not null)
-            _clouds.GroundAltitude = (float)world.FieldElevation;
+            _clouds.GroundAltitude = (float)world.FieldElevationMsl; // cloud heights are MSL, like the camera altitude
         _cloudKey = "";
         ResetWeather(world);
         ApplyVisibility(_weatherApplied);
@@ -427,7 +427,8 @@ public sealed partial class WingSimGame
     {
         double latRad = at.LatDeg * MathUtil.DegToRad, lonRad = at.LonDeg * MathUtil.DegToRad;
         double terrain = (_gameWorld.Ground as GlobalWorld)?.HeightAt(latRad, lonRad) ?? _gameWorld.FieldElevation;
-        double height = Math.Max(at.AltitudeFt * Units.FeetToMeters, terrain + 300);
+        // The altitude is above mean sea level; the state is ellipsoidal (h = H + N).
+        double height = Math.Max(at.AltitudeFt * Units.FeetToMeters + _gameWorld.GeoidUndulation(latRad, lonRad), terrain + 300);
         var start = new GeodeticPosition(latRad, lonRad, height);
         var c = aircraft.Package.Manifest.StartConditions?.Cruise ?? new CruiseStart();
         var speed = at.AltitudeFt >= 15_000
@@ -622,7 +623,9 @@ public sealed partial class WingSimGame
                 var c = conditions?.Cruise ?? new CruiseStart();
                 var speed = c.Mach is { } mach ? TrimSpeed.FromMach(mach) : c.Kcas is { } kcas ? TrimSpeed.Kcas(kcas) : TrimSpeed.FromMach(0.78);
                 double altitudeFt = setup.CruiseAltitudeFt ?? c.AltitudeFt;
-                Report(aircraft.PlaceInAir(airports.ThresholdPosition() with { Height = altitudeFt * Units.FeetToMeters }, heading, speed));
+                var threshold = airports.ThresholdPosition();
+                double n = _gameWorld.GeoidUndulation(threshold.Latitude, threshold.Longitude); // cruise altitude is MSL
+                Report(aircraft.PlaceInAir(threshold with { Height = altitudeFt * Units.FeetToMeters + n }, heading, speed));
                 ExteriorLightSwitches.ApplyDefaults(v, LightingPhase.Cruise);
                 break;
             }
@@ -796,7 +799,7 @@ public sealed partial class WingSimGame
             var loaded = LoadAircraft(id, null, null, token);
             try
             {
-                ApplyWeatherToEntity(loaded.Entity, world.FieldElevation);
+                ApplyWeatherToEntity(loaded.Entity, world.FieldElevationMsl);
                 PlaceForPreview(loaded.Entity, world);
                 return loaded;
             }
@@ -960,7 +963,7 @@ public sealed partial class WingSimGame
             try
             {
                 _progress.Report("Setting up the weather", 0.82);
-                double elevation = _gameWorld.FieldElevation;
+                double elevation = _gameWorld.FieldElevationMsl;
                 ApplyWeatherToEntity(aircraft.Entity, elevation);
                 var clouds = BuildCloudLayers(setup.Weather, elevation);
                 _progress.Report(setup.Start switch
@@ -1017,11 +1020,11 @@ public sealed partial class WingSimGame
     {
         if (_clouds is null || _gameWorld is null)
             return;
-        string key = _useCliClouds ? "cli" : CloudKey(scenario, _gameWorld.FieldElevation);
+        string key = _useCliClouds ? "cli" : CloudKey(scenario, _gameWorld.FieldElevationMsl);
         if (!force && key == _cloudKey)
             return;
         _cloudKey = key;
-        _clouds.Layers = BuildCloudLayers(scenario, _gameWorld.FieldElevation);
+        _clouds.Layers = BuildCloudLayers(scenario, _gameWorld.FieldElevationMsl);
     }
 
     private static string CloudKey(WeatherScenario s, double elevation)

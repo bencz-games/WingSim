@@ -55,4 +55,16 @@ public interface IGroundProvider
     /// <param name="pointEcef">Point to query, ECEF, m.</param>
     /// <returns>Height above ground, ground elevation, normal and surface type.</returns>
     GroundSample Query(Vec3d pointEcef);
+
+    /// <summary>
+    /// Geoid undulation N at a point, m: the height of mean sea level (the geoid) above the WGS-84 ellipsoid, so that
+    /// the orthometric height is H = h − N. The physics state is ellipsoidal; the air (pressure, density, wind, the
+    /// altimeter) is laid out above mean sea level, and the flight model converts with this once per step. It lives
+    /// on the ground contract because the world owns the geoid (EGM2008, research 14 B1 §3.5) and the flight model
+    /// must not reference the world; a world whose heights are already MSL-as-ellipsoid answers 0.
+    /// </summary>
+    /// <param name="latitude">Geodetic latitude, rad.</param>
+    /// <param name="longitude">Longitude, rad.</param>
+    /// <returns>N, m (EGM2008: −107 to +86 m).</returns>
+    double GeoidUndulation(double latitude, double longitude);
 }
