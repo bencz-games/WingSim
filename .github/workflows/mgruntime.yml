@@ -1,7 +1,8 @@
 # WingSim's MonoGame native runtime fork (native/mgruntime) for Windows, macOS and a portable Linux build.
-# Runs on every push that changes the runtime fork or this file, and on demand. The libraries come out as workflow
-# artifacts, to be committed in native/mgruntime/bin/<rid>/ (win-x64, osx) like the linux-x64 one. Builds the vendored
-# source (native/mgruntime/src); SDL2 and FAudio at the commits of native/mgruntime/externals.txt.
+# Runs on every push that changes the runtime fork or this file, on demand, and from release.yml. The libraries come out
+# as workflow artifacts (mgruntime-<rid>), never committed: a Windows developer puts mgruntime-win-x64 in
+# native/mgruntime/bin/win-x64/; Linux and macOS build locally with build.sh. Builds the vendored source
+# (native/mgruntime/src); SDL2 and FAudio at the commits of native/mgruntime/externals.txt.
 name: mgruntime
 
 on:
@@ -66,8 +67,8 @@ jobs:
           if-no-files-found: error
 
   linux:
-    # Built on the oldest Ubuntu runner, so the library loads on any distribution with glibc >= 2.35. The one committed
-    # in native/mgruntime/bin/linux-x64 is built on the owner's Fedora and needs glibc 2.43; release.yml ships this one.
+    # Built on the oldest Ubuntu runner, so the library loads on any distribution with glibc >= 2.35 (a local build on a
+    # recent distribution needs that distribution's glibc); release.yml ships this one.
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -96,7 +97,9 @@ jobs:
     # On push and workflow_dispatch the inputs context is empty: !null is true, so macOS builds. (`inputs.macos != false`
     # skipped it: GitHub expressions compare null and false as equal.)
     if: ${{ !inputs.skip_macos }}
-    runs-on: macos-14
+    # macOS 15 SDK: the Vulkan SDK's static MoltenVK references Metal residency sets (MTLResidencySetDescriptor), which
+    # the macOS 14 SDK of the macos-14 runner lacks (undefined symbol at link time).
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - name: Tools and the Vulkan SDK (MoltenVK)

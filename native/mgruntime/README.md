@@ -15,7 +15,7 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 | `src/external/` | Vendored, with their licences: volk (`volk.h`, `volk.c`), VulkanMemoryAllocator (`vk_mem_alloc.h`), the Vulkan C headers, stb (`stb_image.h`, `stb_image_write.h`). Fetched by `build.sh` (git-ignored): `sdl2/sdl`, `faudio`. |
 | `externals.txt` | Every dependency pinned by commit (the commits of MonoGame v3.8.6's submodules), with its licence and whether it is vendored or fetched. |
 | `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua` and `vulkan/MGG_Vulkan.cpp`), rewritten by `regenpatch.sh` after a change to `src/`. |
-| `bin/<rid>/` | **Committed** built libraries. `linux-x64` is built here; `win-x64` and `osx` come from the CI workflow (`.github/workflows/mgruntime.yml`, on every push under `native/mgruntime/` or on demand) and are committed the same way. `WingSim.Game` copies the one for its platform over the package's library. |
+| `bin/<rid>/` | Built libraries, **git-ignored: never committed** (owner's rule). `build.sh` writes the one of the host (Linux, macOS). For Windows, take the `mgruntime-win-x64` artifact of the CI workflow (`.github/workflows/mgruntime.yml`, on every push under `native/mgruntime/`, on demand, and for each release). `WingSim.Game` copies the one for its platform over the package's library and fails to build without it. |
 | `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`. |
 | `repro/` | `StateCacheRepro`: a stress test of the state caches (change 6) and of render-target read-back (change 7) that checks every pixel against the blend equation, plus a banded target (change 8), 80 000 draws before one `Present` (change 9) and draws that change only a pixel-shader constant (change 11, `Content/PixelConstants.fx`); it runs on the fork or, with the property `WingSimFork=false`, on the official runtime. Not part of the solution. |
 | `upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. `05-effect-array-elements.md` is about MonoGame's C# (worked around in WingSim, not part of the patch). MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
@@ -110,8 +110,7 @@ full, and a warning when two resources of one shader share a binding.
 
 ## Building
 
-A fresh clone needs no native build: `dotnet build src/WingSim.Game` copies `bin/linux-x64/libmgruntime.so`
-(the official runtime package serves the other platforms until their libraries are committed). To rebuild:
+A fresh clone builds the runtime once before the game (the Game build stops with this instruction otherwise):
 
 ```bash
 native/mgruntime/build.sh          # ≈ 1–2 min at JOBS=2 (fetches SDL2/FAudio the first time); holds the build lock
@@ -123,8 +122,8 @@ errors at level 9999, analyzers) into the C++ project premake generates for Wind
 Linux needs cmake, make, a C++17 compiler, premake5 and git. macOS needs Xcode and the Vulkan SDK (MoltenVK), with
 `VULKAN_SDK` set. Windows builds in CI (premake `vs2022`, msbuild).
 
-The committed `bin/linux-x64` library is built on the owner's Fedora and needs glibc 2.43. CI also builds a portable
-one on Ubuntu 22.04 (glibc 2.35, checked in the job), and the release packages ship that one.
+A local build needs the glibc of the machine that built it (the owner's Fedora 44: 2.43). CI builds a portable Linux
+library on Ubuntu 22.04 (glibc 2.35, checked in the job), and the release packages ship that one.
 
 ## Updating MonoGame
 

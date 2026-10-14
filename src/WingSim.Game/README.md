@@ -6,10 +6,11 @@ content (shaders, fonts, textures).
 
 **Backend:** MonoGame's Native platform on Vulkan (research 12): `MonoGame.Framework.Native`, the official runtimes
 `MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`, and `MonoGame.Content.Builder.Task` with `MonoGamePlatform=DesktopVK`.
-- **Runtime fork:** the build copies `native/mgruntime/bin/<rid>/` (committed; linux-x64 today) over the package's
-  library (target `WingSimForkedRuntime`): independentBlend, render targets kept across frames, GPU timestamps
-  (`native/mgruntime/README.md`). Without a fork library for the platform the official runtime runs, without
-  `--gpu-timing`.
+- **Runtime fork:** the build copies `native/mgruntime/bin/<rid>/` over the package's library (target
+  `WingSimForkedRuntime`; `WingSimForkedRuntimePublish` for RID-specific publishes): independentBlend, render targets
+  kept across frames, GPU timestamps, the frames-in-flight fixes (`native/mgruntime/README.md`). The library is built
+  from source (`build.sh`, or the CI artifact on Windows), never committed. Without it the build fails with
+  instructions (`WingSimRuntimeRequired`). An agent worktree uses the main checkout's build.
 - **Content** (`Content/Content.mgcb`): the effects of `src/WingSim.Shaders` compiled by DXC to SPIR-V
   (`vs_6_0`/`ps_6_0`) under the names the engine loads (`Shaders/<Name>`), the HUD font and the ground textures; the UI
   fonts (Inter, Material Icons) are copied as files.

@@ -50,7 +50,7 @@ dotnet build WingSim.sln                       # whole solution
 dotnet test WingSim.sln                        # unit + validation tests (must stay green)
 dotnet run --project src/WingSim.Game          # run the simulator (--start runway|approach|cruise, --time 18:30)
 tools/blender/b737max/build.sh                 # rebuild the 737 MAX 8 model from source art
-native/mgruntime/build.sh                      # rebuild the MonoGame Vulkan runtime fork (built one committed in bin/)
+native/mgruntime/build.sh                      # build the MonoGame Vulkan runtime fork into bin/ (needed once; never committed)
 tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare with tools/parity/compare.py
 ```
 
@@ -60,8 +60,9 @@ tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare w
   survives as the git tag `desktopgl-reference` and the captured binaries and images in `data/cache/parity`.
 - A rendering change is measured against those reference captures (`tools/parity`): equal, or measurably better on its
   target metric with no other metric worse.
-- `native/mgruntime` is WingSim's fork of MonoGame's native runtime (committed library for linux-x64; the Windows and
-  macOS ones come from `.github/workflows/mgruntime.yml`). MonoGame accepts no AI-written contributions: runtime fixes
+- `native/mgruntime` is WingSim's fork of MonoGame's native runtime, built from source: `build.sh` on Linux/macOS, CI
+  (`.github/workflows/mgruntime.yml`) for Windows and the release packages. **No machine-built binary is ever
+  committed** (owner's rule, 2026-10-14); the Game build fails with instructions when the library is missing. MonoGame accepts no AI-written contributions: runtime fixes
   live there, never as upstream PRs.
 
 **Machine load (the owner's PC hard-freezes under sustained full load):** parallel agents serialise heavy work.
@@ -89,7 +90,7 @@ src/WingSim.Simulation   fixed-step orchestration, entities, render snapshots
 src/WingSim.Engine       MonoGame (Native, Vulkan): rendering, glTF/skinning, terrain, sky, input, cameras, UI
 src/WingSim.Game         executable + MGCB content (DesktopVK: shaders from WingSim.Shaders, fonts, textures)
 src/WingSim.Shaders      the SM 6.0 shader library (DXC)
-native/mgruntime         MonoGame native runtime fork: vendored source (src/), committed libraries (bin/), build.sh
+native/mgruntime         MonoGame native runtime fork: vendored source (src/), build.sh → bin/ (git-ignored)
 tests/WingSim.Tests      xUnit
 data/aircraft/<id>/      aircraft packages (JSON + model.glb + scripts/*.cs)
 assets/                  source art, NOT versioned (owner's machine only; only each source's CREDITS.md is in git)

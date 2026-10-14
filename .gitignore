@@ -39,7 +39,7 @@ data/cache/
 .claude/worktrees/
 
 # MonoGame native runtime fork (native/mgruntime/build.sh): fetched SDL2/FAudio, premake files, objects, build tree.
-# The source (src/) and the built libraries (bin/) are committed.
+# The source (src/) is committed; the built libraries (bin/) are not.
 native/mgruntime/src/external/sdl2/
 native/mgruntime/src/external/faudio/
 native/mgruntime/src/Makefile
@@ -47,7 +47,8 @@ native/mgruntime/src/*.make
 native/mgruntime/src/obj/
 native/mgruntime/build/
 native/mgruntime/work/
-!native/mgruntime/bin/
+# Built libraries are never committed (built from source by build.sh, or by CI for Windows and the releases).
+native/mgruntime/bin/
 
 # Source art (owner's decision, 2026-10-14): assets/ is not versioned; it lives on the owner's machine and feeds
 # tools/blender. The shipped models are the package outputs under data/aircraft. The CREDITS.md next to each source

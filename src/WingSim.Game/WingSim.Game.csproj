@@ -32,9 +32,10 @@
   </ItemGroup>
 
   <!--
-    WingSim's runtime fork (native/mgruntime: independentBlend, preserved render targets, GPU timestamps) replaces the
-    official package's library when native/mgruntime/bin has it for this platform (committed for linux-x64); otherwise
-    the official runtime runs and GPU timing is unavailable.
+    WingSim's runtime fork (native/mgruntime) replaces the official package's library. The fork carries independentBlend,
+    preserved render targets, GPU timestamps and the frames-in-flight fixes, and the official runtime is known to flicker.
+    The library is built from source and never committed: native/mgruntime/build.sh on Linux and macOS, CI for Windows
+    and for the release packages. A git worktree of the agents uses the main checkout's build.
   -->
   <PropertyGroup>
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'">linux-x64</WingSimRuntimeRid>
@@ -45,8 +46,13 @@
     <WingSimRuntimeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</WingSimRuntimeRid>
     <WingSimRuntimeRid Condition="$(RuntimeIdentifier.StartsWith('osx'))">osx</WingSimRuntimeRid>
     <WingSimRuntimeDir>$(MSBuildThisFileDirectory)../../native/mgruntime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
+    <!-- <main>/.claude/worktrees/<name>/src/WingSim.Game/ → <main>/native/mgruntime/bin/<rid>/ -->
+    <WingSimRuntimeDir Condition="!Exists('$(WingSimRuntimeDir)') And $(MSBuildThisFileDirectory.Contains('.claude'))">$(MSBuildThisFileDirectory)../../../../../native/mgruntime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
   </PropertyGroup>
-  <Target Name="WingSimForkedRuntime" AfterTargets="Build" Condition="'$(WingSimRuntimeRid)' != '' And Exists('$(WingSimRuntimeDir)')">
+  <Target Name="WingSimRuntimeRequired" BeforeTargets="Build" Condition="'$(WingSimRuntimeRid)' != '' And !Exists('$(WingSimRuntimeDir)')">
+    <Error Text="WingSim's runtime fork is not built for $(WingSimRuntimeRid): run native/mgruntime/build.sh (Linux, macOS), or put the mgruntime-$(WingSimRuntimeRid) artifact of the mgruntime CI workflow in native/mgruntime/bin/$(WingSimRuntimeRid)/ (Windows). See native/mgruntime/README.md." />
+  </Target>
+  <Target Name="WingSimForkedRuntime" AfterTargets="Build" Condition="'$(WingSimRuntimeRid)' != ''">
     <ItemGroup>
       <WingSimRuntimeFile Include="$(WingSimRuntimeDir)*mgruntime*" />
     </ItemGroup>
@@ -57,7 +63,7 @@
     A RID-specific publish (.github/workflows/release.yml) flattens the package's native library into the publish root,
     so the fork has to replace it there.
   -->
-  <Target Name="WingSimForkedRuntimePublish" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != '' And Exists('$(WingSimRuntimeDir)')">
+  <Target Name="WingSimForkedRuntimePublish" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
     <ItemGroup>
       <WingSimRuntimePublishFile Include="$(WingSimRuntimeDir)*mgruntime*" />
     </ItemGroup>
