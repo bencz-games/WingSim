@@ -48,3 +48,18 @@ native/mgruntime/src/obj/
 native/mgruntime/build/
 native/mgruntime/work/
 !native/mgruntime/bin/
+
+# Source art (owner's decision, 2026-10-14): assets/ is not versioned; it lives on the owner's machine and feeds
+# tools/blender. The shipped models are the package outputs under data/aircraft. The CREDITS.md next to each source
+# stays versioned, so the attribution of every third-party model is in the repository.
+assets/**
+!assets/**/
+!assets/**/CREDITS.md
+# Third-party trees (their own repositories and licences; credited in the root CREDITS.md) stay out entirely.
+assets/**/work/
+assets/aircraft/FlightGear/
+assets/aircraft/Boeing-777-Flightgear/
+assets/aircraft/aircraft-large-files/
+assets/aircraft/C-97/
+assets/aircraft/cessna-172/
+assets/aircraft/Rockwell-B-1B-Lancer/

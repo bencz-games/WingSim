@@ -25,12 +25,21 @@ public class GltfMaterialTests
     private static readonly string Kc46 = RepoFile("assets/aircraft/kc46-a/boeing_kc-46a_pegasus.glb");
     private static readonly string E3 = RepoFile("assets/aircraft/e-3a_sentry/boeing_e-3a_sentry_awacs.glb");
 
+    /// <summary>
+    /// The source models live in <c>assets/</c>, which is not versioned (owner's decision, 2026-10-14): the tests that
+    /// read them run where the source art is present (the owner's machine) and pass vacuously on a fresh clone, like
+    /// the A320 re-import in <c>FgImportTests</c>.
+    /// </summary>
+    private static ModelRoot? LoadSource(string path) => File.Exists(path) ? ModelRoot.Load(path) : null;
+
     // ---- Material extraction ---------------------------------------------------------------------
 
     [Fact]
     public void Kc46MaterialsHaveEveryMetallicRoughnessSlot()
     {
-        var root = ModelRoot.Load(Kc46);
+        var root = LoadSource(Kc46);
+        if (root is null)
+            return;
         var materials = root.LogicalMaterials.Select(GltfMaterialReader.Read).ToList();
         Assert.Equal(7, materials.Count);
 
@@ -60,7 +69,9 @@ public class GltfMaterialTests
     [Fact]
     public void E3GlassIsBlendedWithItsOpacityAndRoughness()
     {
-        var root = ModelRoot.Load(E3);
+        var root = LoadSource(E3);
+        if (root is null)
+            return;
         var glass = root.LogicalMaterials.Select(GltfMaterialReader.Read).Single(m => m.Name == "glass");
         Assert.Equal(MaterialAlphaMode.Blend, glass.AlphaMode);
         Assert.Equal(0.555f, glass.BaseColorFactor.W, 4);
@@ -335,7 +346,9 @@ public class GltfMaterialTests
     [Fact]
     public void GeneratedTangentsMatchTheKc46AuthoredTangentDirections()
     {
-        var root = ModelRoot.Load(Kc46);
+        var root = LoadSource(Kc46);
+        if (root is null)
+            return;
         int compared = 0, agree = 0, signAgree = 0;
         foreach (var prim in root.LogicalMeshes.SelectMany(m => m.Primitives))
         {
@@ -364,7 +377,9 @@ public class GltfMaterialTests
     [Fact]
     public void PrimitivesWithoutNormalMapsGetAValidArbitraryFrame()
     {
-        var root = ModelRoot.Load(E3);
+        var root = LoadSource(E3);
+        if (root is null)
+            return;
         var prim = root.LogicalMeshes[0].Primitives[0];
         var g = GltfGeometryReader.Read(prim, normalMapTexCoord: -1);
         Assert.Equal(TangentSource.Arbitrary, g.TangentSource);

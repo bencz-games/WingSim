@@ -92,7 +92,7 @@ src/WingSim.Shaders      the SM 6.0 shader library (DXC)
 native/mgruntime         MonoGame native runtime fork: vendored source (src/), committed libraries (bin/), build.sh
 tests/WingSim.Tests      xUnit
 data/aircraft/<id>/      aircraft packages (JSON + model.glb + scripts/*.cs)
-assets/                  source art (not shipped); assets/**/work is generated and git-ignored
+assets/                  source art, NOT versioned (owner's machine only; only each source's CREDITS.md is in git)
 tools/blender/           reproducible Blender pipeline (python, headless)
 ```
 
