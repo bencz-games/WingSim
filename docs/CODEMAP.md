@@ -271,7 +271,8 @@ pass to leave them out.
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
 `pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
-`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`…),
+`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
+`--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);

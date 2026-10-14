@@ -212,7 +212,7 @@ internal sealed class SettingsScreen
         y += 60;
         bool tuned = false; // a preset-controlled value changed by hand: the preset becomes Custom
         int aa = Math.Max(0, Array.IndexOf(AaModes, g.AntiAliasing));
-        if (_ui.Segmented(UiContext.Id("gfx.aa"), Row(x, y, w, "Anti-aliasing", "TAA: temporal, sharpest in motion; SMAA/FXAA: post-process"), AaNames, ref aa))
+        if (_ui.Segmented(UiContext.Id("gfx.aa"), Row(x, y, w, "Anti-aliasing", "TAA (recommended): stable in motion at the same cost; SMAA/FXAA smooth edges only, so distant buildings shimmer in flight"), AaNames, ref aa))
         {
             g.AntiAliasing = AaModes[aa];
             changed = true;
