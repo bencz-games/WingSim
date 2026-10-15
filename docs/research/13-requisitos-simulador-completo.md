@@ -1180,7 +1180,7 @@ das §1–22 foi conferido contra as especificações da [pesquisa 14](14-specs/
 | Seção | Itens pendentes | Frente |
 |---|---|---|
 | §1.1 | estol dinâmico profundo, *upset*, *buffet* de Mach | A8 |
-| §1.1 | **efeito de Reynolds nas polares** (C_L,max(Re), NACA TR-824), **vórtice do *chine* da nacele e interferência nacele–asa no estol**, validação do arrasto de onda (M 0,74–0,82) e do incremento do trem baixado | ★ **A10 — aerodinâmica fina** |
+| §1.1 | **efeito de Reynolds nas polares** (C_L,max(Re), NACA TR-824), **vórtice do *chine* da nacele e interferência nacele–asa no estol**, validação do arrasto de onda (M 0,74–0,82) e do incremento do trem baixado | ★ **[A10 — aerodinâmica fina](14-specs/A10-aerodinamica-fina.md)** (especificada 2026-10-15) |
 | §1.1 | momentos de charneira; torção → α local, reversão de aileron | A3 (atuadores), E6 (*feel*); S2 |
 | §1.1, §3.3 | vórtices de ponta e esteira de outras aeronaves; turbulência ao longo do avião | B5 |
 | §1.3 | IAS com erro de posição; altímetro com ajuste; energia/TECS | A4; A5 |
