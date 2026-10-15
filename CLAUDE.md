@@ -34,6 +34,18 @@ frame and of a physics step. **Read it before searching the code, and update it 
 adds, moves or removes a responsibility, a project, a public type or a data file.** Each project also keeps a short
 `README.md` (purpose, main types, dependencies). A change that leaves CODEMAP or a project README stale is not done.
 
+**The status documents are part of "done" too**, in the same commit or merge, for every agent and every workstream:
+- the "Estado" column and the execution-order table of `docs/research/14-specs/README.md`;
+- the ✅/🟡/🔴 of each `docs/research/13-requisitos-simulador-completo.md` item the work touched;
+- `docs/ROADMAP.md` ("Feito");
+- the workstream's section of `docs/research/08-lacunas-e-backlog.md`;
+- an aircraft package's `README.md` when its files or scripts change;
+- `src/WingSim.Shaders/README.md` when a shader is added or changes role.
+
+`tests/WingSim.Tests/DocumentationTests` fails when a project, a project folder, a tool, a specification, a shader or a
+package script is undocumented. Passing it is necessary, not sufficient: the agent's report lists which documents it
+updated.
+
 Read before non-trivial work:
 - `docs/CODEMAP.md` — where everything lives (start here)
 - `docs/ARCHITECTURE.md` — layers, frames, simulation loop, flight-model approach

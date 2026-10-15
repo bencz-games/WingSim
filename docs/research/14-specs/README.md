@@ -28,7 +28,9 @@ Estado: **implementada** (no `main`, com os testes de aceite), **em andamento** 
 | [A1-entrada-e-panes.md](A1-entrada-e-panes.md) | A1 | implementada (pendências no documento) | manetes, reversores e controles de partida por motor; contrato `failures.*`; panes nos blocos e componentes; agendador; cenários JSON; menu do instrutor |
 | [A2-importador-sistemas-jsbsim.md](A2-importador-sistemas-jsbsim.md) | A2 | implementada | importador de `<system>`/`<flight_control>` do JSBSim e regras de propriedade do FG; A320: 2 549/2 549 componentes e 713/717 regras, bit a bit com o JSBSim |
 | [A3-a320-fbw-e-sistemas.md](A3-a320-fbw-e-sistemas.md) | A3 | especificada (lei direta temporária no pacote) | leis do A320 (C*, proteções, alternada, direta, reconfiguração), ELAC/SEC/FAC, atuadores físicos, hidráulico/elétrico/pneumático/cabine |
-| [P1-arquitetura-de-pacotes.md](P1-arquitetura-de-pacotes.md) | P1 | especificada (2026-10-15, pedido do dono) | lógica de avião em C# por capítulo ATA sobre um *framework* físico de sistemas no SDK (o grafo JSON do FG sai do *runtime* do A320), variáveis tipadas, *cache* do assembly do pacote, cabine clicável com *tooltip*, pinturas, variantes, tempo de carga medido por fase, só A320 e 737 no repositório; correções do RAT e dos *sidesticks* |
+| [P1-arquitetura-de-pacotes.md](P1-arquitetura-de-pacotes.md) | P1 | **P1.0 implementada** 2026-10-15 (d22ccb5: RAT, sentido dos controles, só A320 e 737, perfil de carga); P1.1–P1.5 especificadas | lógica de avião em C# por capítulo ATA sobre um *framework* físico de sistemas no SDK (o grafo JSON do FG sai do *runtime* do A320), variáveis tipadas, *cache* do assembly do pacote, cabine clicável com *tooltip*, pinturas, variantes, tempo de carga medido por fase, só A320 e 737 no repositório; correções do RAT e dos *sidesticks* |
+| — | SETUP | implementada 2026-10-15 (a94f791) | plano de decolagem pelo tempo em vigor (manual, METAR, campo 4D) até a corrida; globo de seleção de aeroportos (OurAirports, pista em uso, vento, ponto de partida) |
+| — | R-FIX | **em andamento** (2026-10-15) | auditoria da migração Vulkan e os defeitos de render do dono: luzes piscando, orçamento de luzes, fantasma nas nuvens, nuvens, painel, telas, faróis, carpete, horizonte, cortina perto de montanha, nascer do sol e refração pelo campo 4D |
 | [A4-sensores-e-instrumentos.md](A4-sensores-e-instrumentos.md) | A4 | especificada | pitot-estático (erro de posição, linhas, dreno, bloqueio), ADIRU *strapdown* com alinhamento e ATT, radioaltímetro com feixe no DEM, bússola pendular, TAT, palhetas de α, ajuste QNH/QFE/STD e erro de frio, VOR/DME/ILS/NDB com linha de visada, GNSS com RAIM, interferência e *spoofing*, latência ARINC 429, ADR/IR/ISIS do A320; "simular, nunca emular" (ARINC 610) |
 | [A5-piloto-automatico-a320.md](A5-piloto-automatico-a320.md) | A5 | especificada | FMGC: guiagem importada do FG, modos em C#, cadeia ADIRU → FMGC → lei normal, *rate group* de 60 Hz, FMA, fases 1 e 2 |
 | [A6-avisos.md](A6-avisos.md) | A6 | especificada | GPWS/EGPWS modos 1–7 (envelopes como dados) e TAWS no nosso DEM, windshear reativo pelos sensores e preditivo pelo radar, configuração e sobrevelocidade, TCAS II v7.1, FWC/ECAM do A320 |
@@ -36,9 +38,10 @@ Estado: **implementada** (no `main`, com os testes de aceite), **em andamento** 
 | [A8-envelope-estendido-uprt.md](A8-envelope-estendido-uprt.md) | A8 | especificada | validade e política de extrapolação de toda tabela, indicador de envelope para o instrutor, α alto pelo NASA GTM, estol completo, *buffet* de Mach, *coffin corner*, *Mach tuck* |
 | [A9-interacoes-propulsivas.md](A9-interacoes-propulsivas.md) | A9 | especificada | *jet blast* e esteira de hélice sobre objetos e tráfego, efluxo do reverso no leme, distorção de entrada, momento da linha de tração (emergente) |
 | — (pesquisa 08 §12) | FDM-A320 | implementada | modelo de voo do A320-214 validado contra o AC da Airbus, os TCDS e o ICAO EEDB |
+| [R2-ray-tracing.md](R2-ray-tracing.md) | R2 | especificada (2026-10-15, pedido do dono; depois da auditoria Vulkan) | uma camada `TraceRay` com *back-end* de software (BVH comprimido em compute, roda na GTX 1050 Ti) e de hardware (`RayQuery`, RTX); extensões do fork (compute, UAV, buffers estruturados, estruturas de aceleração); níveis Off/Software/Hardware/Ultra; sombra e AO da cabine primeiro; ReSTIR DI; referência *path traced* |
 | [S1-estrutura-a320.md](S1-estrutura-a320.md) | S1 | implementada (com a FDM-A320) | dados da asa flexível do A320 para o `StructureBeamComponent` e testes |
 | [S2-estrutura-dinamica.md](S2-estrutura-dinamica.md) | S2 | especificada | torção/flexão → α local (reversão de aileron, divergência), modos da fuselagem, fator de carga por estação, cargas por estação, LAF do A320, *flutter* como limite VD/MD |
-| — | FUEL | em andamento | combustível por tanque, folha de carga por pacote, desequilíbrio lateral, script do sistema do A320 |
+| — | FUEL | implementada 2026-10-14 | combustível por tanque, folha de carga por pacote, desequilíbrio lateral, script do sistema do A320 |
 | [F1-combustivel-fisico.md](F1-combustivel-fisico.md) | F1 | especificada | densidade × temperatura e medição por volume, *cold soak*, *sloshing* (modelos de Abramson), superfície livre e bombas descobertas, água no combustível |
 | [B1-campo-4d.md](B1-campo-4d.md) | B1 | **implementada** 2026-10-14 (§9; correção do geoide feita na A0) | campo 4D (GFS 0,25° / ECMWF), decodificador GRIB2 próprio, coluna no avião com gradientes, METAR e TAF, modo sem rede, validação IGRA |
 | [B2-superficie-camada-limite-termicas.md](B2-superficie-camada-limite-termicas.md) | B2 | especificada | balanço de energia por classe do WorldCover (força-restauração), CLP diurna e noturna, térmicas de Allen ligadas aos Cu, nevoeiro de radiação, brisas, z₀ do mapa |
@@ -64,6 +67,28 @@ Dependências principais:
 - A7 se apoia em A0 §5 e A1 §4.2; a D usa a A7 para o *replay* de ensaios;
 - B1 → B2–B4 e C; B2 → B4 (z_i, w*, fontes) e B5 (campos espaciais);
 - C depois da A2/A3 (anti-gelo) e da B1; T2 depois da T1; R1 por fases próprias.
+
+## Ordem de execução (combinada com o dono em 2026-10-15)
+
+Um agente por vez, pela restrição térmica da máquina do dono (`CLAUDE.md`, "Machine load"). O dono pode reordenar a
+qualquer momento. As frentes pausadas com trabalho salvo nos seus *worktrees* voltam na sua vez.
+
+| # | Frente | Conteúdo |
+|---|---|---|
+| 1 | R-FIX (em andamento) | auditoria da migração Vulkan e os 11 defeitos de render relatados pelo dono (luzes piscando, orçamento de luzes, fantasma nas nuvens, degraus e granulado das nuvens, painel, telas, faróis, carpete, horizonte, cortina perto de montanha, nascer do sol e refração pelo campo 4D) |
+| 2 | [R2](R2-ray-tracing.md).0 | fork completo do MonoGame em `monogame/` (fonte versionado), compute/UAV/buffers estruturados; **revisão cuidadosa, com leitura integral dos arquivos tocados** |
+| 3 | [A3](A3-a320-fbw-e-sistemas.md) | lei normal do A320 (C*, *auto-trim*, *flare*, proteções), depois alternada, direta e reconfiguração |
+| 4 | [P1](P1-arquitetura-de-pacotes.md).1–P1.2 | *cache* de scripts, variáveis tipadas, *framework* de sistemas no SDK; capítulos 24/29/36/49 do A320 em C# |
+| 5 | P1.3 | cabine clicável com *tooltip* e borda no controle sob o mouse (alavanca do trem, botões, manetes) |
+| 6 | P1.4–P1.5 | pinturas e variantes; *caches* de textura e de *pipelines* (tempo de carga) |
+| 7 | [E3](E3-displays.md) | telas de vidro: PFD, ND, ECAM, MCDU e os instrumentos de reserva |
+| 8 | [E4](E4-hud-externo.md) | HUD simplificado da câmera externa |
+| 9 | [E2](E2-audio.md) | som da aeronave (pausada com trabalho salvo) |
+| 10 | [B5](B5-vento-no-aviao-e-esteira.md) → [B2](B2-superficie-camada-limite-termicas.md) → [B3](B3-escoamento-sobre-relevo.md) → [B4](B4-conveccao-e-radar.md) → [C](C-gelo.md), com B1.1★, B7★, B6★, W1★, M1★, A10★ intercaladas | vento por faixa e esteira; térmicas e camada limite; ondas de montanha; convecção e radar; gelo. ★ = especificações a escrever, do cruzamento da [pesquisa 13 §33](../13-requisitos-simulador-completo.md#33-cruzamento-item-a-item-pendências--frentes-2026-10-15): pendências do campo 4D, frentes e mesoescala, aerossóis e fenômenos elétricos, superfície da pista e do mar, turbofan completo, aerodinâmica fina |
+| 11 | [A4](A4-sensores-e-instrumentos.md), [A5](A5-piloto-automatico-a320.md), [A6](A6-avisos.md), [S2](S2-estrutura-dinamica.md) | sensores (pausada com trabalho salvo), piloto automático, avisos, estrutura dinâmica (pausada com trabalho salvo) |
+| 12 | R2.1–R2.5 | BVH, primeiros efeitos de RT, ReSTIR, *back-end* de hardware |
+| 12b | W2★, E7★, E8★ | obstáculos, vegetação e sinalização; fisiologia do piloto; óptica atmosférica (pesquisa 13 §33) |
+| 13 | [T1](T1-trafego-ia-e-veiculos-de-solo.md), [T2](T2-ats-controle-de-trafego.md), [R1](R1-rotorcraft-tiltrotor-evtol.md), [F1](F1-combustivel-fisico.md), [A7](A7-gravador-replay-debrief.md)–[A9](A9-interacoes-propulsivas.md), [D](D-qtg.md), [E5](E5-aurora-e-ceu-em-altitude.md), [E6](E6-estimulos-ao-piloto.md) | tráfego e ATC, asas rotativas, combustível físico, gravador, envelope estendido, interações propulsivas, QTG, céu em altitude, estímulos ao piloto |
 
 ## Grafo de projetos: arestas novas propostas
 
