@@ -132,6 +132,8 @@ Ray tracing, ML, CFD: 🔴 fora do backend atual. Câmera fotométrica ✅. Clim
 
 ## Ray tracing (planejado para depois da migração Vulkan)
 
+Especificação detalhada: [pesquisa 14 R2](14-specs/R2-ray-tracing.md) (2026-10-15).
+
 Verificado nesta máquina (2026-10-13):
 - **lavapipe** (Mesa 26.2.4, Vulkan em software na CPU) expõe `VK_KHR_acceleration_structure`, `VK_KHR_ray_query` e
   `VK_KHR_ray_tracing_pipeline`;
