@@ -81,7 +81,8 @@ tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare w
 agent running, during a build + test + game run (`data/cache/thermal/thermal.log`, 2026-10-15). Hence:
 - **One agent at a time.**
 - **Every heavy command goes through `tools/heavy.sh`**: both locks (`/tmp/claude-1000/wingsim-build.lock` and
-  `wingsim-gpu.lock`), at most 8 logical CPUs, low priority, and no AVX-512 in the .NET runtime. Examples:
+  `wingsim-gpu.lock`), at most 4 physical cores with their hyper-threads (8 logical CPUs, chosen from the topology,
+  never the favoured 5.3 GHz turbo cores), low priority, and no AVX-512 in the .NET runtime. Examples:
   `tools/heavy.sh dotnet build WingSim.sln -m:2 -nodeReuse:false -p:UseSharedCompilation=false`, and
   `tools/heavy.sh dotnet test WingSim.sln --no-build -- RunConfiguration.MaxCpuCount=2`. Without the last two build
   flags, a reused MSBuild node or VBCSCompiler inherits the lock and holds it forever.
