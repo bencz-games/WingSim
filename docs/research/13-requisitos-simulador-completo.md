@@ -1189,14 +1189,14 @@ das §1–22 foi conferido contra as especificações da [pesquisa 14](14-specs/
 | §3.1, §4, §11, §12 | variação diurna, balanço de energia de superfície, CLP diurna/noturna, térmicas, `z₀` do mapa, nevoeiro de radiação, brisas | B2 |
 | §3.2, §5.1 | ondas de montanha, rotor, *ridge lift*, canalização, abrigo, esteira de prédios, lenticulares | B3 |
 | §3.3, §4, §5.3 | CAPE/CIN, células com ciclo de vida, *downdraft* evaporativo, frente de rajada, microburst ligado ao Cb, granizo, raios (taxa e visual) | B4 |
-| §5.1 | **nuvens vindas do próprio campo (GFS: cobertura e água de nuvem por nível)**, evolução temporal das camadas estratiformes, correção do METAR pelo relevo real, "observado × previsto × simulado" no HUD e no IOS, TAF de várias estações | ★ **B1.1 — pendências do campo 4D** |
+| §5.1 | **nuvens vindas do próprio campo (GFS: cobertura e água de nuvem por nível)**, evolução temporal das camadas estratiformes, correção do METAR pelo relevo real, "observado × previsto × simulado" no HUD e no IOS, TAF de várias estações | ★ **[B1.1 — pendências do campo 4D](14-specs/B1.1-pendencias-do-campo-4d.md)** (especificada 2026-10-15) |
 | §3.3 | **turbulência de céu claro e de onda de montanha em rota** (ex.: Andes, pergunta do dono de 2026-10-15). Hoje: EDR pelo Richardson **da coluna local** (`CloudTurbulence.ClearAirEdr`), que com o campo 4D já vê o cisalhamento real das correntes de jato; a 0,25° (~25 km) o GFS **não resolve** as ondas de montanha (λ 5–40 km) | onda, quebra, rotor e vento descendente: **B3** (teoria linear sobre o nosso DEM, zona de quebra EDR 0,4–0,7). Índices de CAT do campo 4D com os gradientes horizontais (Ellrod TI1/TI2, frontogênese, deformação; calibração em EDR no estilo do GTG, Sharman et al.) e, como fontes reais **abertas da API do aviationweather.gov, sem cadastro** (verificado em 2026-10-15):
 - os **SIGMETs internacionais** (`/api/data/isigmet`), globais, com polígono, faixa de níveis e tipo. Às 06Z havia 28 de turbulência, entre eles o "SACF CORDOBA FIR SEV MTW OBS FL140–280", ondas de montanha severas na região dos Andes;
 - os **PIREPs/AIREPs** (`/api/data/pirep` com `bbox`), relatos pontuais com intensidade.
 
 Essas fontes ajustam e validam o EDR do modelo. A grade WAFS de EDR a 0,25° (CAT e MWT separadas, FL100–FL450) fica no WIFS, que **exige credenciais** (HTTP 401 sem login). Ela só entra se o dono obtiver acesso.
 
-Destino: ★ **B1.1** |
+Destino: ★ **[B1.1](14-specs/B1.1-pendencias-do-campo-4d.md)** §3.6–3.7 |
 | §5.1, §5.2, §6 | água super-resfriada, SLD, cristais de gelo, graupel; gelo inteiro; chuva forte na asa | C |
 | §5.2, §10, §20 | **acúmulo de água e neve na pista ao longo do tempo, drenagem por inclinação e *grooving*, RWYCC por terço da pista, temperatura da superfície da pista e gelo, depósito de borracha, aquaplanagem viscosa e de borracha revertida, afundamento em solo mole, temperatura do pneu por rolamento, avaliação de desempenho de pouso (FAA SAFO 15009: distância pelo RWYCC)** | ★ **W1 — superfície da pista** |
 | §11, §29.18 | **estado do mar independente do vento local (marulho/*swell*), altura de onda para hidroaviões, *ditching*** | ★ **W1** (parte do mar) |
