@@ -31,8 +31,10 @@ No MonoGame here: GPU upload of these data is in `WingSim.Engine/Graphics/{Terra
 
 | Type | Role |
 |---|---|
-| `IAirportCatalog`, `AirportInfo`, `SyntheticAirportCatalog` | What the menus list; `Database/AirportCatalog` is the OurAirports implementation. |
-| `Database/AirportDatabase`, `AirportDatabaseBuilder`, `AirportDataStore`, `CsvReader` | OurAirports CSV → compact database. |
+| `IAirportCatalog`, `AirportInfo`, `SyntheticAirportCatalog` | What the menus list (search, runways, stands, diagram, frequencies, and the map markers `Markers`/`MarkerInfo`/`MarkerOf`: a marker picked on the globe is the same record the search returns); `Database/AirportCatalog` is the OurAirports implementation. |
+| `AirportMarkerSet`, `AirportMarkerClass` | Every airport for a map as structure-of-arrays (position, class: large, medium, airfield, unpaved strip, seaplane base, heliport; label priority; code, name) with a 1° grid per class; allocation-free box queries. |
+| `RunwayInUse` | The departure runway end for a surface wind: the largest headwind (a longer runway breaks near ties), the preferential runway below 5 kt, never a landing-only end. |
+| `Database/AirportDatabase`, `AirportDatabaseBuilder`, `AirportDataStore`, `CsvReader`, `FrequencyEntry` | OurAirports CSV → compact database (format 2, `airports-v2.wsad`: with every airport's frequencies). |
 | `Osm/OsmAirportExtractor`, `OsmData`, `OverpassClient` | OSM aeroway features (runways, taxiways, aprons, stands). |
 | `Packages/AirportPackage`, `AirportPackageLibrary` | Curated airport packages (`data/airports`) overriding data. |
 | `AirportLayout`, `RunwayLayout`, `AirportLayoutFactory`, `AirportElevationModel` | One airport's runways/taxiways/aprons and profiles. |

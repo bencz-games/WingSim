@@ -140,6 +140,7 @@ internal sealed class PauseScreen
                 }
                 case 2:
                     _pages.Location.ShowApplyButton = true;
+                    _pages.Location.GlobeAllowed = false; // the paused flight stays behind the reposition page
                     _pages.Location.Draw(area);
                     _pages.Location.ShowApplyButton = false;
                     break;

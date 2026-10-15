@@ -593,6 +593,86 @@ public sealed partial class WingSimGame : ISimulatorShell
         return false;
     }
 
+    private readonly long[] _globeFrameStamps = new long[121];
+    private bool _globePicked;
+    private int _globeHold;
+
+    /// <summary>
+    /// <c>--ui-screenshot setup-globe…</c>: holds the frame count until the globe's imagery has settled (the first run builds
+    /// the base map), measures the 120 frames before the capture (frame interval, and the GPU sections with
+    /// <c>--gpu-timing</c>), and for <c>setup-globe-pick</c> selects <c>--ui-search</c>'s airport through the globe (the
+    /// marker under its projected position, as a click would) and prints the start it gives next to the search's.
+    /// Returns true while the capture is held back.
+    /// </summary>
+    private bool UpdateGlobeShots(string screen)
+    {
+        bool settled = _globeImagery is { BaseMapReady: true, Idle: true } && _menus.Globe.Layout is not null && !_menus.Globe.Camera.Flying;
+        if (_shotCounter < 100)
+            return true;
+        if (!settled && _globeHold < 6000)
+        {
+            _globeHold++;
+            _shotCounter = 100; // held until the imagery has settled (at most 6 000 frames)
+            return true;
+        }
+        if (screen == "setup-globe-pick" && !_globePicked)
+        {
+            _globePicked = true;
+            PickThroughGlobe();
+            _shotCounter = 100;
+            return true;
+        }
+        int k = _shotCounter - 120;
+        if (k == 0)
+            _frame.Profiler?.ResetAverages();
+        if (k is >= 0 and <= 120)
+            _globeFrameStamps[k] = Stopwatch.GetTimestamp();
+        if (_shotCounter < 240)
+            return true;
+        double mean = Stopwatch.GetElapsedTime(_globeFrameStamps[0], _globeFrameStamps[120]).TotalMilliseconds / 120;
+        double worst = 0;
+        for (int i = 1; i <= 120; i++)
+            worst = Math.Max(worst, Stopwatch.GetElapsedTime(_globeFrameStamps[i - 1], _globeFrameStamps[i]).TotalMilliseconds);
+        var g = _menus.Globe;
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Globe: range {g.Camera.Range / 1000:0.0} km, tilt {g.Camera.Tilt * 180 / Math.PI:0}°, {g.Layout?.VisibleCount ?? 0} markers shown of {g.Layout?.Markers.Count ?? 0}, {g.LabelsDrawn} labels, {_globeRenderer?.DrawnPatches ?? 0} patches ({_globeRenderer?.PatchCount ?? 0} built), {_globeImagery?.TileCount ?? 0} imagery tiles; frame {mean:0.00} ms mean ({1000 / mean:0} fps), worst {worst:0.00} ms"));
+        if (_frame.Profiler is { } profiler)
+            Console.WriteLine(profiler.Report());
+        return false;
+    }
+
+    /// <summary>Selects <c>--ui-search</c>'s airport (default LOWI) through the globe, and prints the start next to the search's.</summary>
+    private void PickThroughGlobe()
+    {
+        string ident = _options.UiSearch ?? "LOWI";
+        var globe = _menus.Globe;
+        int marker = _airports.MarkerOf(ident);
+        if (marker < 0 || globe.Layout is not { } layout)
+        {
+            Console.WriteLine($"Globe pick: {ident} has no marker");
+            return;
+        }
+        // Look at it from a regional range, find its marker on screen, and pick there.
+        var target = _airports.MarkerInfo(marker);
+        globe.Camera.LookAt(target.Reference.Latitude, target.Reference.Longitude, 400_000);
+        float scale = UiScale(OutputHeight);
+        var panel = SetupScreen.PanelRect(new Vector2(OutputWidth / scale, OutputHeight / scale));
+        globe.Advance(0, OutputWidth, OutputHeight, panel.Right * scale);
+        int picked = -1;
+        if (globe.View.Project(layout.Ecef[marker], out var screen, out _))
+            picked = layout.Pick(screen, 14 * scale);
+        if (picked < 0)
+        {
+            Console.WriteLine($"Globe pick: nothing under {ident}'s marker");
+            return;
+        }
+        var byGlobe = _airports.MarkerInfo(picked);
+        _menus.Location.SelectAirport(byGlobe);
+        var search = _airports.Search(ident, 1);
+        string viaSearch = search.Count > 0 && search[0] == byGlobe ? "the same airport record as the search" : "a different record from the search";
+        Console.WriteLine($"Globe pick: {byGlobe.Ident} {byGlobe.Name} ({viaSearch}); start {_setup.Start} RWY {_setup.RunwayDesignator}, {_setup.Runways.Count} runway ends, {_setup.ParkingSpots.Count} stands");
+    }
+
     /// <summary>One line per capture of <c>setup-takeoff-oat</c>: the plan, its weather, and what the preview aircraft's FMC holds.</summary>
     private void PrintTakeoffPlan(string label)
     {
@@ -721,6 +801,8 @@ public sealed partial class WingSimGame : ISimulatorShell
             _progress.Report("Loading 3D model and textures", 0.62);
         }
         if (screen == "setup-takeoff-oat" && UpdateTakeoffTemperatureShots())
+            return;
+        if (screen.StartsWith("setup-globe", StringComparison.Ordinal) && UpdateGlobeShots(screen))
             return;
         if (_shotCounter < 240)
             return;

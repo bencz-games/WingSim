@@ -15,8 +15,12 @@ public static class AirportDataStore
     /// <summary>The CSV files of OurAirports used by the database.</summary>
     public static readonly string[] OurAirportsFiles = ["airports.csv", "runways.csv", "navaids.csv", "airport-frequencies.csv"];
 
-    /// <summary>Compiled database file name inside <see cref="AirportsDirectory"/>.</summary>
-    public const string DatabaseFileName = "airports.wsad";
+    /// <summary>
+    /// Compiled database file name inside <see cref="AirportsDirectory"/>. It carries the format version, so builds of
+    /// different versions sharing one scenery directory (git worktrees read the main checkout's) keep their own files
+    /// instead of rebuilding each other's.
+    /// </summary>
+    public const string DatabaseFileName = "airports-v2.wsad";
 
     /// <summary>User agent sent to the data servers (the Overpass API asks clients to identify themselves).</summary>
     public const string UserAgent = "WingSim/0.1 (open-source flight simulator)";

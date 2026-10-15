@@ -58,6 +58,12 @@ public sealed record RunwayEntry(double LengthFt, double WidthFt, string Surface
     public bool IsHelipad => Le.Ident.StartsWith('H');
 }
 
+/// <summary>A published frequency of an airport (OurAirports <c>airport-frequencies.csv</c>).</summary>
+/// <param name="Type">Service as listed: ATIS, CLD/DEL, GND, TWR, APP, DEP, CTAF, UNIC, ILS…</param>
+/// <param name="Description">The listing's description ("GUARULHOS TWR", "RWY 10L - IUC"), possibly empty.</param>
+/// <param name="Mhz">Frequency, MHz.</param>
+public sealed record FrequencyEntry(string Type, string Description, double Mhz);
+
 /// <summary>An airport from the database (OurAirports units: feet, degrees).</summary>
 public sealed record AirportEntry(
     int Index,

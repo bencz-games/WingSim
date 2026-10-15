@@ -274,7 +274,7 @@ de cenário gerado, `data/world/airports/` e `data/world/osm/` (`$WINGSIM_DATA` 
 
 | Dado | Origem | Licença | Onde fica |
 |---|---|---|---|
-| Aeroportos, pistas, navaids, frequências | OurAirports (CSV, ~19 MB, uma vez) | domínio público | `airports/*.csv` → índice `airports/airports.wsad` (**4 MB**, carrega em 90 ms) |
+| Aeroportos, pistas, navaids, frequências | OurAirports (CSV, ~19 MB, uma vez) | domínio público | `airports/*.csv` → índice `airports/airports-v<versão>.wsad` (**4 MB**, carrega em 90 ms; a v2 guarda as frequências de cada aeroporto) |
 | Taxiways, pátios, posições, prédios | OSM via Overpass API, sob demanda | ODbL, "© OpenStreetMap contributors"; o cache é base derivada e segue a ODbL | `osm/<ICAO>.json` (0,5–6 MB por aeroporto: SBGR 0,55, KJFK 1,3, EGLL 1,9, SBSP 5,9) |
 | Fixture de teste | extrato de 7 aeroportos do OurAirports | domínio público | `tests/WingSim.Tests/Data/OurAirports` |
 

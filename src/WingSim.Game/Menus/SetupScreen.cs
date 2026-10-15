@@ -55,10 +55,17 @@ internal sealed class SetupScreen
         return new UiRect(left, top, w, size.Y - top - MenuChrome.HintBarHeight - 10);
     }
 
+    /// <summary>The Location tab shows the globe: the game renders it instead of the 3D preview.</summary>
+    public bool GlobeVisible => _tab == 1 && Location.GlobeVisible;
+
     public void Draw(bool interactive)
     {
         var b = _ui.Batch;
         var size = b.Size;
+        Location.GlobeAllowed = true;
+        bool globe = GlobeVisible;
+        if (globe && interactive)
+            Location.DrawGlobe(size); // under everything else: the panels take the pointer where they are
         MenuChrome.Scrims(b);
         MenuChrome.Logo(_ui, _shell.InFlight ? "Flight setup · in flight" : "Flight setup");
 
@@ -103,7 +110,9 @@ internal sealed class SetupScreen
 
         DrawSummary(size);
         if (interactive)
-            MenuChrome.HintBar(_ui, tabs: true, "Quit", "Drag the scene to look around · scroll to zoom");
+            MenuChrome.HintBar(_ui, tabs: true, "Quit", globe
+                ? "Drag to turn the globe · wheel to zoom · right-drag to tilt · WASD QE RF · X selects at the centre"
+                : "Drag the scene to look around · scroll to zoom");
 
         if (interactive && _ui.BackPressed)
         {

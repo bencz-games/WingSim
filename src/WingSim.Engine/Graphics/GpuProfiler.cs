@@ -73,6 +73,10 @@ public enum GpuSection
     Buildings,
     /// <summary>Aeronautical lights: sprites, reflections and their environment layer (inside Opaque).</summary>
     AirportLights,
+    /// <summary>The flight setup's globe: atmosphere, surface patches and markers (instead of Scene while it is shown).</summary>
+    Globe,
+    /// <summary>The menus: backdrop blur and the UI batch.</summary>
+    Menus,
 }
 
 /// <summary>

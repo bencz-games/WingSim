@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.Engine.Globe;
 using WingSim.Engine.Settings;
 using WingSim.Engine.UI.Core;
 using WingSim.Engine.UI.Rendering;
@@ -10,18 +11,40 @@ using WingSim.World.Airports;
 namespace WingSim.Game.Menus;
 
 /// <summary>
-/// Location tab: airport search (ICAO, IATA, name or city through <see cref="IAirportCatalog"/>, on a worker
-/// thread as the user types), the airport card with a to-scale diagram, and the start position: runway,
-/// gate/stand, approach (distance, glide path) or cruise (altitude).
+/// Location tab: the globe (<see cref="LocationGlobe"/>: every airport of the catalog on the Earth, picked with the mouse,
+/// keys or gamepad) or the 3D view on the runway, the airport search (ICAO, IATA, name or city through
+/// <see cref="IAirportCatalog"/>, on a worker thread as the user types), the airport card with a to-scale diagram, its
+/// runways and frequencies, and the start position: runway, gate/stand, approach (distance, glide path) or cruise
+/// (altitude). A search result and a marker on the globe select through the same <see cref="SelectAirport"/>, so they
+/// start the same flight.
 /// </summary>
 internal sealed class LocationPage
 {
     private static readonly string[] StartNames = ["Runway", "Gate / stand", "Approach", "Cruise"];
+    private static readonly string[] ViewNames = ["Globe", "View on the runway"];
     private static readonly int ScrollId = UiContext.Id("location.scroll");
 
     private readonly ISimulatorShell _shell;
     private readonly UiContext _ui;
+    private readonly LocationGlobe _globe;
     private readonly TextBuffer _search = new(48);
+
+    // The airport's frequencies for the card, ordered for a crew (ATIS, delivery, ground, tower, approach, others, ILS).
+    private AirportInfo? _frequencyAirport;
+    private (string Type, string Description, string Mhz)[] _frequencies = [];
+
+    // Selection: the runway follows the runway in use until the user picks one.
+    private bool _autoRunway;
+
+    // The globe's close-up, refreshed when its inputs change.
+    private AirportInfo? _sceneAirport;
+    private string? _sceneRunway;
+    private StartKind _sceneStart;
+    private string? _sceneParking;
+    private double _sceneApproachNm = double.NaN, _sceneWindFrom = double.NaN, _sceneWindKt = double.NaN;
+    private Simulation.Performance.TakeoffWeatherSource _sceneWindSource;
+    private double? _sceneCruiseFt;
+    private string? _sceneInUse;
     private int _searchVersion = -1;
     private float _searchDelay;
     private Task<IReadOnlyList<AirportInfo>>? _searchTask;
@@ -39,16 +62,193 @@ internal sealed class LocationPage
     {
         _shell = shell;
         _ui = ui;
+        _globe = new LocationGlobe(shell, ui);
     }
 
     /// <summary>When set, an Apply button repositions the flight (pause menu).</summary>
     public bool ShowApplyButton { get; set; }
 
+    /// <summary>The page may show the globe (the flight setup; not the pause menu's reposition page).</summary>
+    public bool GlobeAllowed { get; set; }
+
+    /// <summary>The globe is chosen over the 3D view on the runway.</summary>
+    public bool GlobeMode { get; set; } = true;
+
+    /// <summary>The globe is on screen: the game renders it instead of the 3D preview.</summary>
+    public bool GlobeVisible => GlobeAllowed && GlobeMode;
+
+    /// <summary>The globe (camera, markers, overlay).</summary>
+    public LocationGlobe Globe => _globe;
+
     public void SetSearch(string text) => _search.Set(text);
+
+    /// <summary>
+    /// Selects an airport, from the search or the globe alike: the set-up takes it with its runways and stands (the runway
+    /// into the wind when a wind is set by hand), the world is rebuilt, and the globe flies to its close-up.
+    /// </summary>
+    public void SelectAirport(AirportInfo airport)
+    {
+        ArgumentNullException.ThrowIfNull(airport);
+        var setup = _shell.Setup;
+        setup.SetAirport(_shell.Airports, airport, SelectionWind(setup));
+        _autoRunway = true;
+        _shell.LocationChanged();
+        _globe.FlyToAirport(airport, setup.Runways);
+    }
+
+    /// <summary>
+    /// The wind that picks the runway at selection: a wind set by hand. A preset's wind is defined relative to the runway
+    /// (it follows whatever runway is chosen), and real weather is known only once the airport's report arrives, when
+    /// <see cref="FollowRunwayInUse"/> takes over.
+    /// </summary>
+    private static Environment.Weather.SurfaceWindSpec? SelectionWind(FlightSetup setup) =>
+        setup.WeatherCustomised && !setup.Weather.RealWeather ? setup.Weather.SurfaceWind : null;
+
+    /// <summary>
+    /// The runway in use for the weather in force: the real report's wind (METAR or the global field) or a wind set by hand;
+    /// with a preset, the selected runway (the preset's wind is relative to it).
+    /// </summary>
+    private string? RunwayInUse(out Simulation.Performance.TakeoffWeather wind)
+    {
+        var setup = _shell.Setup;
+        wind = _shell.TakeoffWeather;
+        bool fromReport = wind.Source is Simulation.Performance.TakeoffWeatherSource.Metar or Simulation.Performance.TakeoffWeatherSource.Field;
+        if (!fromReport && !setup.WeatherCustomised)
+            return setup.Runway?.Designator;
+        return RunwayInUseFor(setup.Runways, wind.WindFromDeg, wind.WindKt)?.Designator;
+    }
+
+    private static RunwayEndInfo? RunwayInUseFor(IReadOnlyList<RunwayEndInfo> runways, double fromDeg, double kt) =>
+        World.Airports.RunwayInUse.ForDeparture(runways, fromDeg, kt);
+
+    /// <summary>After a selection, the start runway follows the runway in use once the airport's real weather is known (until the user picks a runway).</summary>
+    private void FollowRunwayInUse()
+    {
+        if (!_autoRunway)
+            return;
+        var setup = _shell.Setup;
+        var inUse = RunwayInUse(out var wind);
+        bool fromReport = wind.Source is Simulation.Performance.TakeoffWeatherSource.Metar or Simulation.Performance.TakeoffWeatherSource.Field;
+        if (!fromReport || inUse is null || setup.Start is StartKind.Parking)
+            return;
+        _autoRunway = false;
+        if (!string.Equals(inUse, setup.RunwayDesignator, StringComparison.OrdinalIgnoreCase))
+        {
+            setup.RunwayDesignator = inUse;
+            _shell.LocationChanged();
+        }
+    }
+
+    /// <summary>Refreshes the globe's close-up when the airport, the runway, the start or the wind changed (strings only then).</summary>
+    private void RefreshScene()
+    {
+        var setup = _shell.Setup;
+        string? inUse = RunwayInUse(out var wind);
+        var start = setup.Start;
+        var runway = start == StartKind.Approach ? setup.ApproachRunway : setup.Runway;
+        if (ReferenceEquals(setup.Airport, _sceneAirport) && string.Equals(runway?.Designator, _sceneRunway, StringComparison.Ordinal) && start == _sceneStart
+            && string.Equals(setup.ParkingName, _sceneParking, StringComparison.Ordinal) && setup.ApproachDistanceNm == _sceneApproachNm
+            && wind.WindFromDeg == _sceneWindFrom && wind.WindKt == _sceneWindKt && wind.Source == _sceneWindSource && setup.CruiseAltitudeFt == _sceneCruiseFt
+            && string.Equals(inUse, _sceneInUse, StringComparison.Ordinal))
+            return;
+        _sceneAirport = setup.Airport;
+        _sceneRunway = runway?.Designator;
+        _sceneStart = start;
+        _sceneParking = setup.ParkingName;
+        _sceneApproachNm = setup.ApproachDistanceNm;
+        _sceneWindFrom = wind.WindFromDeg;
+        _sceneWindKt = wind.WindKt;
+        _sceneWindSource = wind.Source;
+        _sceneCruiseFt = setup.CruiseAltitudeFt;
+        _sceneInUse = inUse;
+
+        var scene = _globe.Scene;
+        scene.Marker = _shell.Airports.MarkerOf(setup.Airport.Ident);
+        scene.Reference = setup.Airport.Reference;
+        scene.Runways = setup.Runways;
+        scene.RunwayInUse = inUse;
+        scene.StartRunway = start == StartKind.Parking ? null : runway?.Designator;
+        scene.HasWind = wind.Source != Simulation.Performance.TakeoffWeatherSource.MetarPending;
+        scene.WindFromDeg = wind.WindFromDeg;
+        scene.WindKt = wind.WindKt;
+        scene.WindSource = wind.Source switch
+        {
+            Simulation.Performance.TakeoffWeatherSource.Metar => "METAR",
+            Simulation.Performance.TakeoffWeatherSource.Field => "Weather field",
+            _ => setup.WeatherCustomised ? "Manual" : "Preset",
+        };
+        switch (start)
+        {
+            case StartKind.Parking when setup.Parking is { } stand:
+                scene.Start = GlobeStartKind.Parking;
+                scene.StartPoint = stand.Position;
+                scene.StartHeading = stand.Heading;
+                scene.StartLabel = stand.Name;
+                break;
+            case StartKind.Approach when runway is not null:
+                scene.Start = GlobeStartKind.Approach;
+                scene.StartPoint = runway.Threshold;
+                scene.StartHeading = runway.Heading;
+                scene.PathFrom = Along(runway.Threshold, runway.Heading, -setup.ApproachDistanceNm * 1852);
+                scene.StartLabel = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Final {setup.ApproachDistanceNm:0.#} NM");
+                break;
+            case StartKind.Cruise when runway is not null:
+                scene.Start = GlobeStartKind.Cruise;
+                scene.StartPoint = runway.Threshold;
+                scene.StartHeading = runway.Heading;
+                scene.StartLabel = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Cruise FL{(setup.CruiseAltitudeFt ?? 35_000) / 100:000}");
+                break;
+            default:
+                scene.Start = GlobeStartKind.Runway;
+                if (runway is not null)
+                {
+                    // The line-up point: TakeoffPlanning.LineUpDistance from the runway end, on the centre line.
+                    scene.StartPoint = Along(runway.Threshold, runway.Heading, Simulation.Performance.TakeoffPlanning.LineUpDistance);
+                    scene.StartHeading = runway.Heading;
+                    scene.StartLabel = "Line-up " + runway.Designator;
+                }
+                break;
+        }
+    }
+
+    /// <summary>The point <paramref name="metres"/> along a true heading (rad) from <paramref name="from"/>, on its local plane.</summary>
+    private static GeodeticPosition Along(GeodeticPosition from, double heading, double metres)
+    {
+        var frame = new LocalTangentFrame(from);
+        var p = Wgs84.EcefToGeodetic(frame.LocalToEcef(new Vec3d(Math.Sin(heading) * metres, Math.Cos(heading) * metres, 0)));
+        return p with { Height = from.Height };
+    }
+
+    /// <summary>
+    /// The globe's input and 2D layer, under the panels (SetupScreen draws it first). A marker picked there is selected as a
+    /// search result would be.
+    /// </summary>
+    public void DrawGlobe(Vector2 size)
+    {
+        RefreshScene();
+        int picked = _globe.Draw(size);
+        if (picked >= 0)
+        {
+            var airport = _shell.Airports.MarkerInfo(picked);
+            if (!string.Equals(airport.Ident, _shell.Setup.Airport.Ident, StringComparison.OrdinalIgnoreCase))
+                SelectAirport(airport);
+            else
+                _globe.FlyToAirport(airport, _shell.Setup.Runways);
+        }
+    }
 
     public void Draw(UiRect area)
     {
         var rest = MenuChrome.PageHeader(_ui, area, "Location", _shell.Setup.Airport.Ident);
+        if (GlobeAllowed)
+        {
+            FollowRunwayInUse();
+            int mode = GlobeMode ? 0 : 1;
+            var (toggle, below) = rest.CutTop(UiTheme.ControlHeight, 12);
+            if (_ui.Segmented(UiContext.Id("location.view"), toggle, ViewNames, ref mode))
+                GlobeMode = mode == 0;
+            rest = below;
+        }
         var (searchRow, body) = rest.CutTop(UiTheme.ControlHeight + 4, 14);
         _ui.TextField(UiContext.Id("location.search"), searchRow, _search, "Search airports by ICAO, IATA, name or city", Icons.Search);
         UpdateSearch();
@@ -116,10 +316,9 @@ internal sealed class LocationPage
             var it = _ui.Selectable(UiContext.Id("location.result", i), row, a.Ident == _shell.Setup.Airport.Ident, 10);
             if (it.Clicked)
             {
-                _shell.Setup.SetAirport(_shell.Airports, a);
+                SelectAirport(a);
                 _search.Clear();
                 _results = [];
-                _shell.LocationChanged();
             }
             var chip = new UiRect(row.X + 12, row.Y + 14, 72, 32);
             _ui.Batch.FillRect(chip, UiTheme.Fade(UiTheme.Accent, 0.18f), 7);
@@ -177,9 +376,22 @@ internal sealed class LocationPage
         y += UiTheme.ControlHeight + 16;
 
         if (setup.Start == StartKind.Parking)
-            return DrawStands(new UiRect(r.X, y, r.W, 0));
+            return DrawFrequencies(r, DrawStands(new UiRect(r.X, y, r.W, 0)) + 8);
 
+        string? inUse = RunwayInUse(out var wind);
         _ui.Caption(new UiRect(r.X, y, r.W, 18), setup.Start == StartKind.Runway ? "Departure runway" : "Runway");
+        if (wind.Source != Simulation.Performance.TakeoffWeatherSource.MetarPending)
+        {
+            var source = wind.Source switch
+            {
+                Simulation.Performance.TakeoffWeatherSource.Metar => "METAR",
+                Simulation.Performance.TakeoffWeatherSource.Field => "weather field",
+                _ => setup.WeatherCustomised ? "manual weather" : "preset",
+            };
+            _ui.Caption(new UiRect(r.X, y, r.W, 18), wind.WindKt < 0.5
+                ? text.Concat("Wind calm  ·  ", source)
+                : text.Concat(text.Concat("Wind ", text.Number(wind.WindFromDeg, "000", "°"), text.Number(wind.WindKt, " 0", " kt")), "  ·  ", source), UiTheme.TextMuted, TextAlign.End);
+        }
         y += 24;
         float cw = (r.W - 10) / 2;
         for (int i = 0; i < setup.Runways.Count; i++)
@@ -190,7 +402,15 @@ internal sealed class LocationPage
             if (it.Clicked && end.Designator != setup.RunwayDesignator)
             {
                 setup.RunwayDesignator = end.Designator;
+                _autoRunway = false;
                 _shell.LocationChanged();
+            }
+            if (string.Equals(end.Designator, inUse, StringComparison.OrdinalIgnoreCase))
+            {
+                float titleW = _ui.Batch.Measure(text.Concat("RWY ", end.Designator), UiTheme.Strong, UiTheme.Heading);
+                var badge = new UiRect(chip.X + 14 + titleW + 8, chip.Y + 13, 54, 16);
+                _ui.Batch.FillRect(badge, UiTheme.Fade(UiTheme.Success, 0.2f), 4);
+                _ui.Label(badge, "IN USE", UiTheme.Caption - 1.5f, UiTheme.Success, UiTheme.Strong, TextAlign.Center);
             }
             _ui.Label(new UiRect(chip.X + 14, chip.Y + 8, chip.W - 28, 26), text.Concat("RWY ", end.Designator), UiTheme.Heading, UiTheme.Text, UiTheme.Strong);
             // Magnetic heading first (as charted and flown), true heading as secondary text.
@@ -228,10 +448,55 @@ internal sealed class LocationPage
                 setup.CruiseAltitudeFt = units.FromDisplay(Quantity.Altitude, alt) / 0.3048;
             y += 58;
         }
-        return y;
+        return DrawFrequencies(r, y);
 
         UiContext ui() => _ui;
     }
+
+    /// <summary>The airport's published frequencies, two columns (service and description, MHz).</summary>
+    private float DrawFrequencies(UiRect r, float y)
+    {
+        var airport = _shell.Setup.Airport;
+        if (!ReferenceEquals(airport, _frequencyAirport))
+            LoadFrequencies(airport);
+        if (_frequencies.Length == 0)
+            return y;
+        _ui.SectionHeader(new UiRect(r.X, y + 6, r.W, 26), "Frequencies", Icons.Radar);
+        y += 42;
+        float cw = (r.W - 12) / 2;
+        for (int i = 0; i < _frequencies.Length; i++)
+        {
+            var (type, description, mhz) = _frequencies[i];
+            var cell = new UiRect(r.X + (i % 2) * (cw + 12), y + (i / 2) * 24, cw, 22);
+            _ui.Label(new UiRect(cell.X, cell.Y, 48, cell.H), type, UiTheme.Caption + 0.5f, UiTheme.AccentBright, UiTheme.Strong);
+            _ui.LabelFit(new UiRect(cell.X + 50, cell.Y, cell.W - 50 - 64, cell.H), description, UiTheme.Caption + 0.5f, UiTheme.TextSecondary);
+            _ui.Label(new UiRect(cell.Right - 62, cell.Y, 62, cell.H), mhz, UiTheme.Small, UiTheme.Text, UiTheme.Medium, TextAlign.End);
+        }
+        return y + (_frequencies.Length + 1) / 2 * 24 + 8;
+    }
+
+    /// <summary>Reads and orders the airport's frequencies once per selection (the menu draws them every frame).</summary>
+    private void LoadFrequencies(AirportInfo airport)
+    {
+        _frequencyAirport = airport;
+        var list = _shell.Airports.GetFrequencies(airport.Ident);
+        _frequencies = [.. list
+            .OrderBy(f => FrequencyOrder(f.Type)).ThenBy(f => f.Mhz)
+            .Select(f => (f.Type.Length > 5 ? f.Type[..5] : f.Type, f.Description, f.Mhz.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)))];
+    }
+
+    /// <summary>A crew's order: ATIS, delivery, ground, tower, approach and departure, the common frequencies, then the navaids.</summary>
+    private static int FrequencyOrder(string type) => type switch
+    {
+        "ATIS" or "AWOS" or "ASOS" => 0,
+        "CLD" or "DEL" or "CLNC" => 1,
+        "GND" or "RMP" or "APRON" => 2,
+        "TWR" => 3,
+        "APP" or "DEP" or "A/D" or "RDR" => 4,
+        "CTAF" or "UNIC" or "AFIS" or "INFO" or "MULTICOM" => 5,
+        "ILS" or "LOC" or "VOR" or "NDB" or "DME" => 7,
+        _ => 6,
+    };
 
     private float DrawStands(UiRect r)
     {

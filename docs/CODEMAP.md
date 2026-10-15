@@ -29,7 +29,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.Packages` | ~2.2 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), the model manifest of a parted model (`Model/ModelManifest`: glTF parts, variants, attachments, camera-distance visibility), the flight deck (`Cockpit/CockpitDocument`: controls with pick volumes, annunciators by light ID, displays, eye points), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
 | `src/WingSim.Simulation` | ~3.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), the take-off plan's inputs (`Performance/`: `TakeoffPlanning`, `TakeoffWeather` from the weather in force: manual, METAR or the 4D field), weather director, real-weather source, weather-field sources (GFS from NOMADS/AWS, ECMWF Open Data) and their cache. |
-| `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
+| `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit, the flight setup's globe airport selector (`Globe/`). |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); MonoGame.Framework.Native + `MonoGame.Runtime.*.Vulkan`, and the build copies WingSim's runtime fork (`native/mgruntime/bin/<rid>`, built from source, never committed; the build fails without it) over the package's library. |
 | `src/WingSim.Shaders` | | The SM 6.0 shader library (DXC, no Wine): `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Ground/`, `Terrain/` includes and one effect per pass family in `Passes/`, built by the Game's content project. |
 | `native/mgruntime` | | WingSim's fork of MonoGame's native runtime, self-contained: `src/` (MonoGame v3.8.6 `native/monogame` with WingSim's changes, small externals vendored, SDL2/FAudio fetched at pinned commits, `externals.txt`), `bin/<rid>/` (built libraries, git-ignored: `build.sh` locally, CI artifacts for Windows and releases), `build.sh`, `monogame-v3.8.6.patch` (the record of the changes: independentBlend, render targets kept across frames, start layout, GPU timestamp API); CI for Windows/macOS in `.github/workflows/mgruntime.yml`. |
@@ -256,8 +256,24 @@ Latched flags on the bus: `damage.<point>` / `damage.crashed` / `damage.hard_lan
 `Game/WingSimGame` (partials): `Update` (input, menus, background loads, simulation stepping through `Simulation/SimulationSession`, pose, cameras),
 `Draw` (`FrameRenderer.Render` with `.FlightScene`, the `IFrameScene`: pass draws, lighting focus, pavement wetness), `.Session` (setup preview, world build with
 `GameWorld`, aircraft load/placement, take-off plan, weather/time transitions), `.Shell` (`ISimulatorShell` for
-`Game/Menus`), `.Weather`, `.Companions`, `.Skyglow`, `.Capture` (`CaptureController`: capture runs, read-back, acceptance
+`Game/Menus`), `.Globe` (the setup's globe rendered instead of the preview), `.Weather`, `.Companions`, `.Skyglow`, `.Capture` (`CaptureController`: capture runs, read-back, acceptance
 checks); thumbnails: `Game/ThumbnailService`. Background GPU uploads: `Game/MainThreadWork`.
+
+### Flight setup: choosing the airport (the globe)
+
+The flight being prepared is `Simulation/Setup/FlightSetup` (aircraft and load, airport and start, time, weather); the
+setup screen's pages edit it (`Game/Menus`). The Location page (`Game/Menus/LocationPage`) is a globe airport selector:
+- `Game/Menus/LocationGlobe`: the camera (`Engine/Globe/GlobeCamera`: grab-and-turn, zoom about the pointer, keys and
+  gamepad, van Wijk–Nuij fly-to), the markers (`Engine/Globe/GlobeMarkerLayout` over the catalog's
+  `World/Airports/AirportMarkerSet`: large airports from the whole globe, regional ones from 3 000 km, airfields from
+  600 km, strips and seaplane bases from 200 km, heliports from 80 km), hover and selection, and the 2D layer
+  (`Engine/Globe/GlobeOverlay`: decluttered labels, the selected airport's runways to scale with their numbers, the runway
+  in use (`World/Airports/RunwayInUse`) with the wind of the weather in force, the start point), drawn under the panels;
+- `Game/WingSimGame.Globe` renders it while shown (`Engine/Globe/GlobeRenderer` + `GlobeImagery`, `Globe.fx`) into the
+  menu backdrop, instead of the 3D preview (still reachable: "View on the runway");
+- a search result and a marker select through `LocationPage.SelectAirport` → `FlightSetup.SetAirport` (the catalog's
+  same record: `IAirportCatalog.MarkerInfo`), so both start the same flight (`tests/.../Globe/GlobeSelectorTests`).
+  The card lists the runways and the airport's frequencies (`IAirportCatalog.GetFrequencies`).
 
 ### Rendering (one frame)
 
@@ -300,7 +316,7 @@ pass to leave them out.
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
-`pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-pick` (the globe at four ranges, and a selection through it; they wait for the imagery and print frame time, markers, labels and with `--gpu-timing` the GPU sections), `setup-location-runway`, `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,
@@ -332,7 +348,7 @@ hidden through the runtime fork's `MG_HIDDEN_WINDOW` (`Game/NativeEnvironment` s
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
 `PropulsionRig`; `SimHarness.Probe()` wraps the FDM's `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
-rendering maths. The weather field (research 14 B1): `Weather/` (`Grib2Tests` against ecCodes, `WeatherFieldTests`
+rendering maths. The flight setup's globe: `Globe/GlobeSelectorTests` (projection, picking and the GPU matrix agree; drags and zooms keep the ground under the pointer; the fly-to path; markers by class, range and horizon; the runway in use; frequencies; a pick on the globe starts the same flight as the search). The weather field (research 14 B1): `Weather/` (`Grib2Tests` against ecCodes, `WeatherFieldTests`
 continuity/cost/allocation, `IgraValidationTests` against radiosondes, `MetarAnalysisTests`, `TafTests`,
 `FieldSourceTests` with a fake NOMADS, `FieldFlightTests` = the 737 in the real field), fixtures in
 `Fixtures/Weather/{Gfs,Igra,Taf}` built by `tools/validation/weather/make_fixtures.py`. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
@@ -351,7 +367,7 @@ manufacturers' documents).
 ### Airports (workstream W3)
 
 Data → layout (all in `World/Airports`):
-- **Sources:** `Database/AirportCatalog` (OurAirports runways, frequencies, the stand list for the menus),
+- **Sources:** `Database/AirportCatalog` (OurAirports runways, frequencies (stored in the database since format 2), the stand list for the menus, the map markers `AirportMarkerSet`),
   `Osm/OverpassClient` (OSM extract per airport, cached in `data/world/osm`, query version `QueryVersion`; stale
   extracts refresh in the background), `Osm/OsmAirportExtractor` (OSM → `AirportFeatures`: taxiways, taxilanes and
   stand lead-ins, aprons, stands and gates, buildings, signs, windsocks, jet bridges, service roads, fences, light

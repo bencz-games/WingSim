@@ -30,6 +30,7 @@ public sealed class SyntheticAirportCatalog : IAirportCatalog
     private readonly AirportInfo _airport;
     private readonly RunwayEndInfo[] _runways;
     private readonly Lazy<ParkingInfo[]> _parking;
+    private readonly Lazy<AirportMarkerSet> _markers;
 
     public SyntheticAirportCatalog()
     {
@@ -46,6 +47,7 @@ public sealed class SyntheticAirportCatalog : IAirportCatalog
             new RunwayEndInfo(reciprocal, far, heading + Math.PI, RunwayLength, RunwayWidth, "ASP", true, 3.0, primary),
         ];
         _parking = new(() => [.. AirportWorldFactory.Stands(AirportWorldFactory.Build(_airport, _runways).Layout)]);
+        _markers = new(() => AirportMarkerSet.FromAirports([_airport]));
     }
 
     /// <inheritdoc />
@@ -69,6 +71,15 @@ public sealed class SyntheticAirportCatalog : IAirportCatalog
 
     /// <inheritdoc />
     public IReadOnlyList<ParkingInfo> GetParking(string ident) => GetAirport(ident) is null ? [] : _parking.Value;
+
+    /// <inheritdoc />
+    public AirportMarkerSet Markers => _markers.Value;
+
+    /// <inheritdoc />
+    public AirportInfo MarkerInfo(int marker) => marker == 0 ? _airport : throw new ArgumentOutOfRangeException(nameof(marker));
+
+    /// <inheritdoc />
+    public int MarkerOf(string ident) => GetAirport(ident) is null ? -1 : 0;
 
     /// <summary>Case-insensitive match on ident, IATA code, name or city (substring), as a catalog search does.</summary>
     public static bool Matches(AirportInfo airport, string query)
