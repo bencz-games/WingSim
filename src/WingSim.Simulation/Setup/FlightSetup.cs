@@ -106,6 +106,20 @@ public sealed class FlightSetup
     public bool WeatherCustomised { get; set; }
 
     /// <summary>
+    /// The preset in force defines its wind relative to the departure runway (a "crosswind" preset is a crosswind on any
+    /// runway, <c>WeatherPreset.RunwayRelativeWind</c>): its wind follows the runway chosen and never picks one.
+    /// </summary>
+    public bool WeatherWindFollowsRunway { get; set; }
+
+    /// <summary>
+    /// The wind that picks the runway in use when an airport is selected: the manual weather's surface wind, true
+    /// direction. Null when the wind cannot pick it: a runway-relative preset (its wind follows the runway) or real
+    /// weather, which is known only once the airport's report or field arrives.
+    /// </summary>
+    public SurfaceWindSpec? RunwaySelectionWind =>
+        Weather.RealWeather || (WeatherWindFollowsRunway && !WeatherCustomised) ? null : Weather.SurfaceWind;
+
+    /// <summary>
     /// The global model behind real weather (research 14 B1): GFS or ECMWF, whose 4D field each aircraft samples at its
     /// own position, or none (<see cref="WingSim.Environment.Weather.Field.WeatherFieldSource.Scenario"/>: the METAR
     /// column only).

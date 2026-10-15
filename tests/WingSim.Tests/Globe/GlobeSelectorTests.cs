@@ -281,4 +281,38 @@ public sealed class GlobeSelectorTests(ITestOutputHelper output)
         if (wind is not null)
             Assert.Equal(RunwayInUse.ForDeparture(b.Runways, wind.FromDirectionDeg, wind.SpeedKt)!.Designator, b.RunwayDesignator);
     }
+    /// <summary>
+    /// A preset with a true wind (few-clouds: 250°/7 kt) picks the runway into that wind when an airport is selected, as
+    /// a manual wind does; a runway-relative preset (a crosswind at any airport) and real weather before its report never
+    /// pick one. Owner's flight of 2026-10-15: SBGR started on 10L and LOWI on 08, both with a 7 kt tailwind.
+    /// </summary>
+    [Theory]
+    [InlineData("SBGR", false, false, "28")]
+    [InlineData("LOWI", false, false, "26")]
+    [InlineData("SBGR", true, false, null)]
+    [InlineData("LOWI", false, true, null)]
+    public void PresetWithATrueWindSelectsTheRunwayIntoIt(string code, bool runwayRelative, bool realWeather, string? expectedPrefix)
+    {
+        var catalog = Catalog();
+        var setup = new FlightSetup
+        {
+            Weather = WeatherScenario.Standard with { SurfaceWind = new SurfaceWindSpec(250, 7), RealWeather = realWeather },
+            WeatherWindFollowsRunway = runwayRelative,
+        };
+        var first = new FlightSetup();
+        first.SetAirport(catalog, catalog.Search(code, 5)[0]);
+        setup.SetAirport(catalog, catalog.Search(code, 5)[0], setup.RunwaySelectionWind);
+        if (expectedPrefix is null)
+        {
+            Assert.Null(setup.RunwaySelectionWind);
+            Assert.Equal(first.RunwayDesignator, setup.RunwayDesignator);
+        }
+        else
+        {
+            Assert.StartsWith(expectedPrefix, setup.RunwayDesignator, StringComparison.Ordinal);
+            double head = 7 * Math.Cos((250 - setup.Runway!.HeadingDeg) * Math.PI / 180);
+            Assert.True(head > 0, $"{code} RWY {setup.RunwayDesignator}: headwind {head:0.0} kt");
+        }
+        output.WriteLine($"{code}: relative {runwayRelative}, real {realWeather} -> RWY {setup.RunwayDesignator}");
+    }
 }

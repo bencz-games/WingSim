@@ -84,36 +84,29 @@ internal sealed class LocationPage
 
     /// <summary>
     /// Selects an airport, from the search or the globe alike: the set-up takes it with its runways and stands (the runway
-    /// into the wind when a wind is set by hand), the world is rebuilt, and the globe flies to its close-up.
+    /// into the manual weather's wind), the world is rebuilt, and the globe flies to its close-up.
     /// </summary>
     public void SelectAirport(AirportInfo airport)
     {
         ArgumentNullException.ThrowIfNull(airport);
         var setup = _shell.Setup;
-        setup.SetAirport(_shell.Airports, airport, SelectionWind(setup));
+        setup.SetAirport(_shell.Airports, airport, setup.RunwaySelectionWind);
         _autoRunway = true;
         _shell.LocationChanged();
         _globe.FlyToAirport(airport, setup.Runways);
     }
 
     /// <summary>
-    /// The wind that picks the runway at selection: a wind set by hand. A preset's wind is defined relative to the runway
-    /// (it follows whatever runway is chosen), and real weather is known only once the airport's report arrives, when
-    /// <see cref="FollowRunwayInUse"/> takes over.
-    /// </summary>
-    private static Environment.Weather.SurfaceWindSpec? SelectionWind(FlightSetup setup) =>
-        setup.WeatherCustomised && !setup.Weather.RealWeather ? setup.Weather.SurfaceWind : null;
-
-    /// <summary>
-    /// The runway in use for the weather in force: the real report's wind (METAR or the global field) or a wind set by hand;
-    /// with a preset, the selected runway (the preset's wind is relative to it).
+    /// The runway in use for the weather in force: the real report's wind (METAR or the global field) or the manual
+    /// weather's wind (<see cref="Simulation.Setup.FlightSetup.RunwaySelectionWind"/>); with a runway-relative preset, or real weather
+    /// before its report, the selected runway.
     /// </summary>
     private string? RunwayInUse(out Simulation.Performance.TakeoffWeather wind)
     {
         var setup = _shell.Setup;
         wind = _shell.TakeoffWeather;
         bool fromReport = wind.Source is Simulation.Performance.TakeoffWeatherSource.Metar or Simulation.Performance.TakeoffWeatherSource.Field;
-        if (!fromReport && !setup.WeatherCustomised)
+        if (!fromReport && setup.RunwaySelectionWind is null)
             return setup.Runway?.Designator;
         return RunwayInUseFor(setup.Runways, wind.WindFromDeg, wind.WindKt)?.Designator;
     }

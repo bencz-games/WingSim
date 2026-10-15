@@ -205,6 +205,7 @@ public sealed partial class WingSimGame
         {
             _setup.WeatherPresetId = preset.Id;
             _setup.Weather = preset.ScenarioFor(_setup.RunwayHeadingDeg);
+            _setup.WeatherWindFollowsRunway = preset.RunwayRelativeWind;
         }
         else if (_options.Fly || _options.Capture)
         {
@@ -233,10 +234,14 @@ public sealed partial class WingSimGame
             {
                 _setup.WeatherPresetId = p.Id;
                 _setup.Weather = p.ScenarioFor(_setup.RunwayHeadingDeg);
+                _setup.WeatherWindFollowsRunway = p.RunwayRelativeWind;
             }
         }
         if (_options.SurfaceWind is { } wind) // --wind DIR/KT over whatever the weather says (gear, waves)
+        {
             _setup.Weather = _setup.Weather with { SurfaceWind = new SurfaceWindSpec(wind.FromDeg, wind.Knots) };
+            _setup.WeatherWindFollowsRunway = false;
+        }
         _weatherApplied = _setup.Weather;
     }
 

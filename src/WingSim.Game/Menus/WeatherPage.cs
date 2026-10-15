@@ -122,6 +122,7 @@ internal sealed class WeatherPage(ISimulatorShell shell, UiContext ui)
             {
                 setup.WeatherPresetId = p.Id;
                 setup.Weather = p.ScenarioFor(setup.RunwayHeadingDeg) with { RealWeather = setup.Weather.RealWeather };
+                setup.WeatherWindFollowsRunway = p.RunwayRelativeWind;
                 shell.WeatherChanged();
                 setup.WeatherCustomised = false;
             }
