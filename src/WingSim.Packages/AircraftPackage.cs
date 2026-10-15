@@ -198,8 +198,8 @@ public sealed class AircraftPackage
             string glbPath = Path.Combine(dir, glb);
             if (!File.Exists(glbPath))
                 throw new PackageException($"{manifestPath}: part '{p.Id}' references missing file '{glb}'.");
-            if (p.Visible is { } vis && !(vis.CameraWithin > 0))
-                throw new PackageException($"{manifestPath}: part '{p.Id}': visible.cameraWithin must be positive (m).");
+            if (p.Visible is { } vis && (!(vis.CameraWithin > 0) || !(vis.CameraBeyond >= 0) || vis.CameraBeyond >= vis.CameraWithin))
+                throw new PackageException($"{manifestPath}: part '{p.Id}': visible.cameraWithin must be positive and above cameraBeyond (m).");
             var anim = new AnimationDocument();
             string? animPath = null;
             if (animations is not null)
@@ -210,7 +210,8 @@ public sealed class AircraftPackage
             }
             if (p.Attach is { } attach && attach.Count > 0 && parts.Count == 0)
                 throw new PackageException($"{manifestPath}: part '{p.Id}' attaches to an earlier part, but it is the first.");
-            parts.Add(new ResolvedModelPart(p.Id, glbPath, p.Attach ?? [], p.Visible?.CameraWithin, anim, animPath, p.Batch, variant));
+            parts.Add(new ResolvedModelPart(p.Id, glbPath, p.Attach ?? [], p.Visible?.CameraWithin, anim, animPath, p.Batch, variant,
+                p.Visible is { CameraBeyond: > 0 } near ? near.CameraBeyond : null));
         }
         if (parts.Count == 0)
             throw new PackageException($"{manifestPath}: no parts.");
@@ -501,10 +502,26 @@ public sealed class AircraftPackage
     /// <summary>All variable names referenced by animation bindings (for validation against the bus).</summary>
     public IEnumerable<string> AnimationVariables() => AnimationDocuments().SelectMany(d => VariablesOf(d.Document));
 
-    private static IEnumerable<string> VariablesOf(AnimationDocument document)
+    /// <summary>
+    /// Variables read by the exterior model's animations: every binding except the flight deck's (whose controls are the
+    /// pilot's inputs and whose instruments may show any system state). The simulation requires each of them to be
+    /// produced by WingSim (physics, scripts, package and cockpit inputs, systems-graph exports), never an internal state
+    /// of an imported systems graph, which may be fed only by pending inputs (research 14 E1 phase 2).
+    /// </summary>
+    public IEnumerable<string> ExteriorAnimationVariables()
+    {
+        string? deck = FlightDeck?.Part;
+        return AnimationDocuments()
+            .Where(d => d.Part is null || d.Part != deck)
+            .SelectMany(d => VariablesOf(d.Document, b => deck is null || (b.Part ?? d.Part) != deck));
+    }
+
+    private static IEnumerable<string> VariablesOf(AnimationDocument document, Func<AnimationBinding, bool>? where = null)
     {
         foreach (var b in document.Bindings)
         {
+            if (where is not null && !where(b))
+                continue;
             if (b.Rotate is not null) yield return b.Rotate.Var;
             if (b.Spin is not null) yield return b.Spin.Var;
             if (b.Translate is not null) yield return b.Translate.Var;

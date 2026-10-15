@@ -27,13 +27,16 @@ public sealed class A320ModelTests(ITestOutputHelper output)
     public void PackageComposesItsPartsAndEngineVariants()
     {
         var package = Load();
-        Assert.Equal(["airframe", "engines", "flightdeck"], package.ModelParts.Select(p => p.Id));
+        Assert.Equal(["airframe", "engines", "flightdeck", "flightdeck_far"], package.ModelParts.Select(p => p.Id));
         var engines = package.ModelParts[1];
         Assert.Equal("engine=cfm56", engines.Variant);
         Assert.EndsWith("engine_cfm56.glb", engines.GlbPath, StringComparison.Ordinal);
         Assert.Equal("wing_L_03", engines.Attach["engine_L"]);
         Assert.NotEmpty(engines.Animations.Bindings);
         Assert.Equal(25, package.ModelParts[2].CameraWithin);
+        // The far LOD takes over exactly where the full flight deck stops: no distance shows neither (see-through windows).
+        Assert.Equal(25, package.ModelParts[3].CameraBeyond);
+        Assert.True(package.ModelParts[3].CameraWithin >= 5000, "the far LOD must cover the exterior views, zoomed ones included");
         Assert.Equal("bc", package.ModelManifest!.TextureCompression);
         // Every variant resolves to an existing glb with its own bindings.
         foreach (var (name, option) in package.ModelManifest.Variants["engine"].Options)
@@ -207,6 +210,156 @@ public sealed class A320ModelTests(ITestOutputHelper output)
             }
         }
         output.WriteLine($"rig joints on the beam nodes within {worst * 1000:0.00} mm ({elements} elements, {elements + 1} bones per side)");
+    }
+
+    /// <summary>
+    /// The wing-tip devices (fence, sharklet) stay on the bending wing (owner's in-flight report: both fences floated at
+    /// their jig height above the raised tips). The wing bent hard (every bone 2° up, 20° at the tip: beyond a 2.5 g
+    /// pull), the fence's root vertices are as far from the nearest wing-tip skin vertex as at rest, within 1 mm.
+    /// </summary>
+    [Theory]
+    [InlineData("wingtip_fence_select")]
+    [InlineData("sharklet_select")]
+    public void TipDevicesFollowTheBendingWing(string device)
+    {
+        var gltf = ModelRoot.Load(Load().ModelParts[0].GlbPath);
+        var rest = GltfRestPose.From(gltf);
+        var nodes = rest.Nodes;
+        var bend = Matrix.CreateRotationX(MathHelper.ToRadians(2));
+        var posed = new Matrix[nodes.Count];
+        foreach (int i in rest.TraversalOrder)
+        {
+            var local = nodes[i].Name.StartsWith("wing_", StringComparison.Ordinal) && char.IsDigit(nodes[i].Name[^1])
+                ? bend * nodes[i].RestLocal : nodes[i].RestLocal;
+            posed[i] = nodes[i].Parent >= 0 ? local * posed[nodes[i].Parent] : local;
+        }
+        foreach (string side in new[] { "L", "R" })
+        {
+            int wing = Find(nodes, $"wing_{side}"), tip = Find(nodes, $"{device}_{side}");
+            Assert.True(tip >= 0, $"{device}_{side} missing: the tip device is not split by side");
+            var skin = rest.Skins[nodes[wing].Skin];
+            var palette = skin.Joints.Select((j, k) => skin.InverseBindMatrices[k] * posed[j]).ToArray();
+            var restPalette = skin.Joints.Select((j, k) => skin.InverseBindMatrices[k] * rest.RestWorld[j]).ToArray();
+            var wingRest = new List<Vector3>();
+            var wingPosed = new List<Vector3>();
+            foreach (var p in gltf.LogicalNodes[wing].Mesh.Primitives)
+            {
+                var pos = p.GetVertexAccessor("POSITION").AsVector3Array();
+                var ja = p.GetVertexAccessor("JOINTS_0").AsVector4Array();
+                var wa = p.GetVertexAccessor("WEIGHTS_0").AsVector4Array();
+                for (int i = 0; i < pos.Count; i++)
+                {
+                    var v = new Vector3(pos[i].X, pos[i].Y, pos[i].Z);
+                    var j = new Vector4(ja[i].X, ja[i].Y, ja[i].Z, ja[i].W);
+                    var w = new Vector4(wa[i].X, wa[i].Y, wa[i].Z, wa[i].W);
+                    wingRest.Add(new VertexPlacement(Matrix.Identity, restPalette).Skinned(v, j, w));
+                    wingPosed.Add(new VertexPlacement(Matrix.Identity, palette).Skinned(v, j, w));
+                }
+            }
+            var deviceLocal = gltf.LogicalNodes[tip].Mesh.Primitives
+                .SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array()).Select(v => new Vector3(v.X, v.Y, v.Z)).ToList();
+            var deviceRest = deviceLocal.Select(v => Vector3.Transform(v, rest.RestWorld[tip])).ToList();
+            // Root vertices: the device's 5 cm nearest the fuselage (model x = span, +x the left wing).
+            float inner = deviceRest.Min(v => Math.Abs(v.X));
+            var roots = Enumerable.Range(0, deviceRest.Count).Where(i => Math.Abs(deviceRest[i].X) < inner + 0.05f).ToList();
+            double worst = 0, lift = 0;
+            foreach (int i in roots)
+            {
+                var posedPoint = Vector3.Transform(deviceLocal[i], posed[tip]);
+                double gapRest = wingRest.Min(v => Vector3.Distance(v, deviceRest[i]));
+                double gapPosed = wingPosed.Min(v => Vector3.Distance(v, posedPoint));
+                worst = Math.Max(worst, gapPosed - gapRest);
+                lift = Math.Max(lift, posedPoint.Y - deviceRest[i].Y); // glTF: +Y up, +X the left wing
+            }
+            output.WriteLine($"{device}_{side}: {roots.Count} root vertices, tip raised {lift:0.00} m, gap growth {worst * 1000:0.0} mm");
+            Assert.True(lift > 1, $"{device}_{side} did not move with the wing ({lift:0.00} m)");
+            Assert.True(worst < 0.001, $"{device}_{side}: the root opens {worst * 1000:0} mm from the wing tip when the wing bends");
+        }
+    }
+
+    /// <summary>
+    /// Movable surfaces on the bending wing: each rides its bone, and the long ones (the 10 m outer slat, the flaps, the
+    /// aileron) are cut at the bone stations into segments that each ride their own bone (a single rigid slat opened
+    /// 25 cm at its ends). At a 2.5 g pull's bending (1.2° per bone, ≈ 1.8 m at the tip: the S1 beam's limit-load
+    /// deflection, ≈ 2.5 × its 0.7 m in cruise) no end of any segment moves away from the wing skin by 25 mm or more.
+    /// The worst is the inner flap's inboard end (23 mm): its bone turns about an axis square to the swept beam, the skin
+    /// in front of it is weighted on the spanwise station, so behind the wing root the two disagree by the sweep; the
+    /// uniform 1.2° per bone overstates the root's share of the bending (the beam is stiffest there).
+    /// </summary>
+    [Theory]
+    [InlineData("aileron_L")]
+    [InlineData("spoiler_L5")]
+    [InlineData("slat_L1")]
+    [InlineData("slat_L2")]
+    [InlineData("flap_L_in_track_2")]
+    [InlineData("flap_L_out_track_2")]
+    [InlineData("aileron_R")]
+    [InlineData("slat_R2")]
+    public void WingSurfacesStayOnTheBendingWing(string surface)
+    {
+        var gltf = ModelRoot.Load(Load().ModelParts[0].GlbPath);
+        var rest = GltfRestPose.From(gltf);
+        var nodes = rest.Nodes;
+        var bend = Matrix.CreateRotationX(MathHelper.ToRadians(1.2f));
+        var posed = new Matrix[nodes.Count];
+        foreach (int i in rest.TraversalOrder)
+        {
+            var local = nodes[i].Name.StartsWith("wing_", StringComparison.Ordinal) && char.IsDigit(nodes[i].Name[^1])
+                ? bend * nodes[i].RestLocal : nodes[i].RestLocal;
+            posed[i] = nodes[i].Parent >= 0 ? local * posed[nodes[i].Parent] : local;
+        }
+        string side = surface.Contains("_R", StringComparison.Ordinal) ? "R" : "L";
+        int wing = Find(nodes, $"wing_{side}");
+        var skin = rest.Skins[nodes[wing].Skin];
+        var palette = skin.Joints.Select((j, k) => skin.InverseBindMatrices[k] * posed[j]).ToArray();
+        var restPalette = skin.Joints.Select((j, k) => skin.InverseBindMatrices[k] * rest.RestWorld[j]).ToArray();
+        var wingRest = new List<Vector3>();
+        var wingPosed = new List<Vector3>();
+        foreach (var p in gltf.LogicalNodes[wing].Mesh.Primitives)
+        {
+            var pos = p.GetVertexAccessor("POSITION").AsVector3Array();
+            var ja = p.GetVertexAccessor("JOINTS_0").AsVector4Array();
+            var wa = p.GetVertexAccessor("WEIGHTS_0").AsVector4Array();
+            for (int i = 0; i < pos.Count; i++)
+            {
+                var v = new Vector3(pos[i].X, pos[i].Y, pos[i].Z);
+                var j = new Vector4(ja[i].X, ja[i].Y, ja[i].Z, ja[i].W);
+                var w = new Vector4(wa[i].X, wa[i].Y, wa[i].Z, wa[i].W);
+                wingRest.Add(new VertexPlacement(Matrix.Identity, restPalette).Skinned(v, j, w));
+                wingPosed.Add(new VertexPlacement(Matrix.Identity, palette).Skinned(v, j, w));
+            }
+        }
+        var parts = Enumerable.Range(0, nodes.Count)
+            .Where(n => nodes[n].Mesh >= 0 && (nodes[n].Name == surface || nodes[n].Name.StartsWith(surface + "_s", StringComparison.Ordinal)))
+            .ToList();
+        Assert.NotEmpty(parts);
+        double worst = 0;
+        foreach (int node in parts)
+        {
+            var local0 = gltf.LogicalNodes[node].Mesh.Primitives.SelectMany(p => p.GetVertexAccessor("POSITION").AsVector3Array())
+                .Select(v => new Vector3(v.X, v.Y, v.Z)).ToList();
+            var restPts = local0.Select(v => Vector3.Transform(v, rest.RestWorld[node])).ToList();
+            float lo = restPts.Min(v => Math.Abs(v.X)), hi = restPts.Max(v => Math.Abs(v.X));
+            double segment = 0;
+            foreach (int i in Enumerable.Range(0, restPts.Count).Where(i => Math.Abs(restPts[i].X) < lo + 0.05f || Math.Abs(restPts[i].X) > hi - 0.05f))
+            {
+                var q = Vector3.Transform(local0[i], posed[node]);
+                segment = Math.Max(segment, wingPosed.Min(v => Vector3.Distance(v, q)) - wingRest.Min(v => Vector3.Distance(v, restPts[i])));
+            }
+            output.WriteLine($"{nodes[node].Name} (|x| {lo:0.00}..{hi:0.00} m): end gap growth {segment * 1000:0} mm");
+            worst = Math.Max(worst, segment);
+        }
+        Assert.True(worst < 0.025, $"{surface}: an end opens {worst * 1000:0} mm from the wing skin");
+    }
+
+    private static int Find(IReadOnlyList<ModelNode> nodes, string name)
+    {
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].Name == name)
+                return i;
+        }
+        return -1;
     }
 
     /// <summary>

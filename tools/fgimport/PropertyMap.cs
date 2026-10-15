@@ -39,6 +39,14 @@ public sealed class PropertyMapDocument
     /// <summary>JSBSim subtrees owned by the physics.</summary>
     public List<string> PhysicsPrefixes { get; set; } = [];
 
+    /// <summary>
+    /// The 3D model's properties read from WingSim variables (<c>fg = wingsim · scale + offset</c>; <c>{side}</c> in the
+    /// variable is the node's side, L or R). Not used by the systems import: the model converter
+    /// (<c>tools/blender/fgconvert/assemble.py</c>) binds the FlightGear model's animations through them, so the surfaces,
+    /// flaps, slats and gear doors move with the WingSim flight controls and gear, not with the graph's own copies.
+    /// </summary>
+    public List<PropertyMapEntry> Model { get; set; } = [];
+
     /// <summary>Reads a map.</summary>
     /// <param name="path">File.</param>
     /// <returns>The map.</returns>

@@ -130,6 +130,9 @@ public sealed class ModelPart
     /// <summary>Drawn only with the camera within this distance (m) of <see cref="RestBounds"/>; null = always.</summary>
     public double? CameraWithin { get; init; }
 
+    /// <summary>Drawn only with the camera farther than this (m) from <see cref="RestBounds"/> (a far LOD); null = no near limit.</summary>
+    public double? CameraBeyond { get; init; }
+
     /// <summary>Model-space bounds of the part at rest.</summary>
     public BoundingBox RestBounds { get; init; }
 

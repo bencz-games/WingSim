@@ -46,26 +46,26 @@
   {
    "node": "engine_lfairing",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.L.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": 0.0
      },
      {
-      "at": 0.25,
+      "at": 10.0,
       "rotate": 7.0
      },
      {
-      "at": 0.375,
+      "at": 15.0,
       "rotate": 9.5
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": 13.5
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": 22.5
      }
     ]
@@ -74,26 +74,26 @@
   {
    "node": "engine_rfairing",
    "keyframes": {
-    "var": "fdm.fcs.flap_pos_norm",
+    "var": "surfaces.flap.R.deg",
     "keys": [
      {
       "at": 0.0,
       "rotate": 0.0
      },
      {
-      "at": 0.25,
+      "at": 10.0,
       "rotate": -7.0
      },
      {
-      "at": 0.375,
+      "at": 15.0,
       "rotate": -9.5
      },
      {
-      "at": 0.5,
+      "at": 20.0,
       "rotate": -13.5
      },
      {
-      "at": 1.0,
+      "at": 40.0,
       "rotate": -22.5
      }
     ]

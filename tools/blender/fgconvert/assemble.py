@@ -147,8 +147,17 @@ class Bus:
         self.map_outputs = {}
         for e in self.map.get("outputs", []):
             self.map_outputs.setdefault(canonical(e["fg"]), []).append(e)
+        self.map_model = {}
+        for e in self.map.get("model", []):
+            self.map_model.setdefault(canonical(e["fg"]), []).append(e)
         vpath = os.path.join(pkg, "variables.json")
         self.package = {v["name"] for v in read_jsonc(vpath)} if os.path.exists(vpath) else set()
+        # Variables the package scripts define (Context.DefineVar("name", ...), interpolations as wildcards).
+        self.scripts = []
+        for f in sorted(glob.glob(os.path.join(pkg, "scripts", "*.cs"))):
+            for m in re.finditer(r'DefineVar\(\$?"([^"]+)"', open(f, encoding="utf-8").read()):
+                self.scripts.append(re.compile("^" + re.sub(r"\\\{[^}]*\\\}", ".+", re.escape(m.group(1))) + "$"))
+        self.exterior = False    # set per part: exterior animations read WingSim variables only
         self.physics = [re.compile(p) for p in getattr(cfg, "PHYSICS_VARIABLES", [])]
         self.cockpit_writes = set()
 
@@ -159,6 +168,8 @@ class Bus:
             return "cockpit control"
         if var in self.package:
             return "package variable"
+        if any(r.search(var) for r in self.scripts):
+            return "package script"
         if any(r.search(var) for r in self.physics):
             return "physics"
         if var in self.pending:
@@ -173,7 +184,9 @@ def resolve(prop, bus, cfg, node_name):
     if prop is None:
         return None
     key = prop if prop.startswith("/") else "/" + prop
-    side = "L" if re.search(r"_L(\d*)(_|$)", node_name) else "R" if re.search(r"_R(\d*)(_|$)", node_name) else ""
+    side = next((v for rx, v in getattr(cfg, "NODE_SIDE", {}).items() if re.search(rx, node_name)), None)
+    if side is None:
+        side = "L" if re.search(r"_L(\d*)(_|$)", node_name) else "R" if re.search(r"_R(\d*)(_|$)", node_name) else ""
     for rx, var, scale, offset, note in getattr(cfg, "FG_CORE", []):
         m = re.match(rx, key)
         if m:
@@ -188,6 +201,13 @@ def resolve(prop, bus, cfg, node_name):
                 v = v.lower()
             return v, scale, offset, bus.producer(v), note
     c = canonical(key)
+    if c in bus.map_model:
+        # The model's own map: fg = wingsim * scale + offset, {side} from the node.
+        e = bus.map_model[c][0]
+        if "{side}" in e["wingSim"] and not side:
+            return None, 1.0, 0.0, None, f"property map (model): no side for node {node_name}"
+        var = e["wingSim"].replace("{side}", side)
+        return var, e.get("scale", 1.0), e.get("offset", 0.0), bus.producer(var), "property map (model)"
     if c in bus.map_inputs:
         e = bus.map_inputs[c]
         return e["wingSim"], e.get("scale", 1.0), e.get("offset", 0.0), bus.producer(e["wingSim"]), "property map input"
@@ -254,6 +274,11 @@ def keys_for(curve, scale, offset, sign):
     return out
 
 
+# An exterior animation never reads the imported systems graph's own state (its FCS, gear doors or wipers are fed by
+# pending Nasal inputs and stand still); WingSim's simulation refuses it at load (AircraftInstance).
+EXTERIOR_GRAPH = "systems-graph internal (exterior animations read WingSim variables: property map \"model\")"
+
+
 def make_binding(rec, anim, bus, cfg, report, nodes_by_object):
     node = rec["node"]
     kind = rec["kind"]
@@ -272,6 +297,9 @@ def make_binding(rec, anim, bus, cfg, report, nodes_by_object):
             pend = bus.pending.get(var)
             why = f"pending ({pend['writer']}: {', '.join(pend.get('files', []) or ['-'])})" if pend else "no producer"
             report["unproduced"].append((node, prop, var, why))
+            return None
+        if bus.exterior and producer == "systems graph":
+            report["unproduced"].append((node, prop, var, EXTERIOR_GRAPH))
             return None
         if kind == "spin":
             f = anim.get("factor", 1.0)
@@ -316,6 +344,9 @@ def visible_binding(rec, anim, bus, cfg, report):
     report["vars"].setdefault(var, {"producer": producer, "fg": set(), "note": note})["fg"].add(prop)
     if producer is None:
         report["unproduced"].append((node, prop, var, "select: no producer"))
+        return None
+    if bus.exterior and producer == "systems graph":
+        report["unproduced"].append((node, prop, var, "select: " + EXTERIOR_GRAPH))
         return None
 
     def to_var(x):
@@ -424,6 +455,7 @@ def main():
             if rec["kind"] == "locked-track" and rec["anim"] in slaves:
                 rec["slave_node"] = slaves[rec["anim"]]
         bindings = []
+        bus.exterior = part != "flightdeck"
         for rec in d["nodes"]:
             if "anim" not in rec:
                 continue
@@ -495,6 +527,13 @@ def write_model_manifest(cfg, parts):
         "variants": {"engine": {"default": cfg.DEFAULT_VARIANT, "options": variants}},
         "textureCompression": "bc",
     }
+    deck = parts.get(("flightdeck", cfg.DEFAULT_VARIANT))
+    if deck is not None and deck.get("far"):
+        # Beyond the full flight deck's distance its far LOD (decimated, untextured) fills the windows, out to where
+        # the windows are a few pixels.
+        doc["parts"].append({"id": "flightdeck_far", "glb": deck["far"]["glb"],
+                             "visible": {"cameraBeyond": cfg.FLIGHTDECK_CAMERA_WITHIN, "cameraWithin": cfg.FAR_LOD["flightdeck"]["within"]},
+                             "batch": True})
     path = os.path.join(cfg.PACKAGE, "model", "model.json")
     with open(path, "w", encoding="utf-8") as f:
         f.write("// A320 family 3D model as glTF parts (research 14 E1 §3.1; docs/AIRCRAFT_PACKAGES.md \"Model parts\"), generated by\n"

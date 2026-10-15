@@ -58,5 +58,39 @@
     "/fdm/jsbsim/aero", "/fdm/jsbsim/propulsion", "/fdm/jsbsim/inertia", "/fdm/jsbsim/velocities", "/fdm/jsbsim/attitude",
     "/fdm/jsbsim/position", "/fdm/jsbsim/accelerations", "/fdm/jsbsim/atmosphere", "/fdm/jsbsim/gear", "/fdm/jsbsim/forces",
     "/fdm/jsbsim/moments", "/fdm/jsbsim/metrics", "/fdm/jsbsim/ground_reactions"
+  ],
+  // The 3D model's properties, from the WingSim variables that drive the surfaces and the gear (fg = wingSim · scale +
+  // offset; {side} = the animated node's side). Read by tools/blender/fgconvert/assemble.py only: the exterior model
+  // never reads the graph's own FCS or gear copies (AircraftInstance refuses it). Signs: the FlightGear final-deg
+  // values have WingSim's signs (trailing edge down, rudder trailing edge right, spoilers up; checked on the model's own
+  // animations, tools/blender/a320/preview_pose.py). FlightGear normalises the flaps on 40° and the slats on 27°
+  // (Systems/a320-fcs.xml, aerosurface_scale), so its model kinematics stay those of the FlightGear airplane.
+  "model": [
+    { "fg": "/systems/fcs/aileron-l/final-deg", "wingSim": "surfaces.aileron.L.deg" },
+    { "fg": "/systems/fcs/aileron-r/final-deg", "wingSim": "surfaces.aileron.R.deg" },
+    { "fg": "/systems/fcs/elevator-l/final-deg", "wingSim": "surfaces.elevator.L.deg" },
+    { "fg": "/systems/fcs/elevator-r/final-deg", "wingSim": "surfaces.elevator.R.deg" },
+    { "fg": "/systems/fcs/rudder/final-deg", "wingSim": "surfaces.rudder.deg" },
+    { "fg": "/systems/fcs/stabilizer/final-deg", "wingSim": "surfaces.stabilizer.deg", "note": "THS, trailing edge down positive" },
+    { "fg": "/systems/fcs/spoiler-l1/final-deg", "wingSim": "surfaces.spoiler.L1.deg" },
+    { "fg": "/systems/fcs/spoiler-l2/final-deg", "wingSim": "surfaces.spoiler.L2.deg" },
+    { "fg": "/systems/fcs/spoiler-l3/final-deg", "wingSim": "surfaces.spoiler.L3.deg" },
+    { "fg": "/systems/fcs/spoiler-l4/final-deg", "wingSim": "surfaces.spoiler.L4.deg" },
+    { "fg": "/systems/fcs/spoiler-l5/final-deg", "wingSim": "surfaces.spoiler.L5.deg" },
+    { "fg": "/systems/fcs/spoiler-r1/final-deg", "wingSim": "surfaces.spoiler.R1.deg" },
+    { "fg": "/systems/fcs/spoiler-r2/final-deg", "wingSim": "surfaces.spoiler.R2.deg" },
+    { "fg": "/systems/fcs/spoiler-r3/final-deg", "wingSim": "surfaces.spoiler.R3.deg" },
+    { "fg": "/systems/fcs/spoiler-r4/final-deg", "wingSim": "surfaces.spoiler.R4.deg" },
+    { "fg": "/systems/fcs/spoiler-r5/final-deg", "wingSim": "surfaces.spoiler.R5.deg" },
+    { "fg": "/fdm/jsbsim/fcs/flap-pos-norm", "wingSim": "surfaces.flap.{side}.deg", "scale": 0.025, "note": "flap-pos-deg / 40" },
+    { "fg": "/fdm/jsbsim/fcs/slat-pos-norm", "wingSim": "surfaces.slat.{side}.deg", "scale": 0.037037037037037035, "note": "slat-pos-deg / 27" },
+    { "fg": "/systems/hydraulic/gear/door-left", "wingSim": "gear.door.main.L.position", "note": "0 closed .. 1 open (scripts/LandingGear.cs)" },
+    { "fg": "/systems/hydraulic/gear/door-right", "wingSim": "gear.door.main.R.position" },
+    { "fg": "/systems/hydraulic/gear/door-nose", "wingSim": "gear.door.nose.position" },
+    // Pitch trim (direct law): FlightGear's elevator-trim is -1..+0.296, THS command = 13.5 × it, trailing edge down
+    // positive (Systems/a320-fcs.xml); WingSim's trim wheel is controls.stab_trim, THS degrees nose-up positive. The
+    // wheel turns with the trim; the indicator shows the THS's actual position.
+    { "fg": "/controls/flight/elevator-trim", "wingSim": "controls.stab_trim", "scale": -0.07407407407407407, "note": "-stab_trim / 13.5" },
+    { "fg": "/systems/fcs/stabilizer/cmd-deg", "wingSim": "surfaces.stabilizer.deg", "note": "the THS position (the indicator is linked to it)" }
   ]
 }

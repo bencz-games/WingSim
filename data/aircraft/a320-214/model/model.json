@@ -26,6 +26,15 @@
     "cameraWithin": 25.0
    },
    "batch": true
+  },
+  {
+   "id": "flightdeck_far",
+   "glb": "flightdeck_far.glb",
+   "visible": {
+    "cameraBeyond": 25.0,
+    "cameraWithin": 10000.0
+   },
+   "batch": true
   }
  ],
  "variants": {

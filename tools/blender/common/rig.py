@@ -36,6 +36,9 @@ class WingRig:
     # by a wing-to-body fairing, left out of the fit), so the bone joints are the nodes of a straight beam
     # (StructureBeamDefinition: elastic axis from root to tip).
     straight_axis: bool = False
+    # Attach a wing child by the spanwise centre of its geometry and its descendants' (an empty hinge node of a flap
+    # chain has its origin at the whole flap's hinge; a segment of it belongs to the bone over its own geometry).
+    attach_by_geometry: bool = False
 
 
 def elastic_axis_point(wing, abs_x, cfg):
@@ -158,7 +161,13 @@ def rig_wings(cfg, before_skin=None):
             before_skin(wing, stations[side])
         skin_wing(wing, rig, side, stations[side], cfg)
         for child in children:
-            mn, mx = scene.object_bounds(child) if child.type == 'MESH' else (child.matrix_world.translation,) * 2
-            attach_to_bone(child, rig, bone_for(side, stations[side], abs(0.5 * (mn.x + mx.x)), cfg))
+            if cfg.attach_by_geometry:
+                xs = [c for m in [child] + list(child.children_recursive) if m.type == 'MESH' and len(m.data.vertices)
+                      for c in (scene.object_bounds(m)[0].x, scene.object_bounds(m)[1].x)]
+                centre = 0.5 * (min(xs) + max(xs)) if xs else child.matrix_world.translation.x
+            else:
+                mn, mx = scene.object_bounds(child) if child.type == 'MESH' else (child.matrix_world.translation,) * 2
+                centre = 0.5 * (mn.x + mx.x)
+            attach_to_bone(child, rig, bone_for(side, stations[side], abs(centre), cfg))
         print(f"STAGE3 {wname}: {len(stations[side]) - 1} bones, {len(children)} attached parts")
     return rig, stations
