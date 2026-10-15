@@ -50,6 +50,13 @@ public sealed class RenderContext
     /// <summary>Seconds since start (scintillation, dithering).</summary>
     public float Time { get; set; }
 
+    /// <summary>
+    /// Clock of the flashing light signals drawn by the engine (the airport's sequenced flashers and runway guard
+    /// lights), s. Follows <see cref="Time"/>; capture runs that measure the stability of a still scene hold it
+    /// (<c>--still-lights</c>), so a flash is not mistaken for a blink.
+    /// </summary>
+    public float FlashClock { get; set; }
+
     // ---- Exposure -------------------------------------------------------------------------------
 
     /// <summary>Scale applied to every radiance written into the HDR target (1 / L_max of the analytic estimate).</summary>
@@ -187,12 +194,6 @@ public sealed class RenderContext
     public WingSim.Environment.Weather.AtmosphericMedium? Medium { get; set; }
 
     // ---- Temporal anti-aliasing (set by FrameRenderer) -------------------------------------------------
-
-    /// <summary>
-    /// True when this frame draws the airport's light sources after the TAA resolve (<see cref="IResolvedLightSource"/>):
-    /// the opaque pass then leaves them out. Set by <see cref="FrameRenderer"/> before the scene passes.
-    /// </summary>
-    public bool LightsAfterResolve { get; set; }
 
     /// <summary>
     /// True when this frame is resolved by TAA. Passes that use a stochastic per-pixel pattern varying from frame to frame

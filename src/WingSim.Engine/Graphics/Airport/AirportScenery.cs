@@ -467,23 +467,24 @@ public sealed class AirportScenery : IDisposable, WingSim.Engine.Graphics.Lighti
         _lights.DrawEnvironment(ctx, probe, mapSize, LightBrightness, _airports, NearLightRadius);
 
     /// <summary>
-    /// Aeronautical ground lights of every airport (binds the colour target alone); with TAA their sprites are drawn after
-    /// the resolve instead (<see cref="DrawResolved"/>), at this brightness.
+    /// The aeronautical ground lights' part of the opaque pass (binds the colour target alone): their reflections in a wet
+    /// pavement, at this brightness. The lights themselves are drawn after the resolve (<see cref="DrawResolved"/>).
     /// </summary>
     public void DrawLights(RenderContext ctx, HdrTargets targets, float brightness)
     {
         _drawnBrightness = brightness;
-        _lights.Draw(ctx, targets, brightness, _airports);
+        _lights.DrawMirror(ctx, targets, brightness, _airports);
     }
 
     private float _drawnBrightness;
 
     /// <inheritdoc />
-    public bool CanDrawResolved => _lights.CanDrawResolved;
+    public void DrawVisibility(RenderContext ctx, LampVisibility visibility, int width, int height, Texture2D opaqueDepth, Action<Effect> applyTransmittance) =>
+        _lights.DrawVisibility(ctx, visibility, width, height, opaqueDepth, _drawnBrightness, _airports, applyTransmittance);
 
     /// <inheritdoc />
-    public void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, Action<Effect> applyTransmittance) =>
-        _lights.DrawResolved(ctx, target, opaqueDepth, _drawnBrightness, _airports, applyTransmittance);
+    public void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, Action<Effect> applyTransmittance, LampVisibility visibility) =>
+        _lights.DrawResolved(ctx, target, opaqueDepth, _drawnBrightness, _airports, applyTransmittance, visibility);
 
     /// <summary>Re-places every airport after the render anchor moved.</summary>
     public void Replace()

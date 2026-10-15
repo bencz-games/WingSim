@@ -76,6 +76,23 @@ public sealed class AirportGpu : IDisposable
     /// <summary>Signs, windsocks, ILS, approach structures, fences, jet bridges: built after the airport (on a worker), null until then.</summary>
     public FurnitureGpu? Furniture { get; internal set; }
 
+    private Lights.LampVisibility? _lampOwner;
+
+    /// <summary>First slot of this airport's lights in the lamps' occlusion history (<see cref="EnsureLampSlots"/>), or −1.</summary>
+    public int LampSlotBase { get; private set; } = -1;
+
+    /// <summary>Claims one occlusion-history slot per light in <paramref name="visibility"/> (once; released by <see cref="Dispose"/>).</summary>
+    public int EnsureLampSlots(Lights.LampVisibility visibility)
+    {
+        ArgumentNullException.ThrowIfNull(visibility);
+        if (_lampOwner == visibility || Data.LightCount == 0)
+            return LampSlotBase;
+        _lampOwner?.Release(LampSlotBase, Data.LightCount);
+        LampSlotBase = visibility.Allocate(Data.LightCount);
+        _lampOwner = visibility;
+        return LampSlotBase;
+    }
+
     /// <summary>Render-space position of the plan origin (double).</summary>
     public Vec3d PlanOrigin { get; private set; }
 
@@ -191,6 +208,9 @@ public sealed class AirportGpu : IDisposable
         MarkingAtlas?.Dispose();
         LightVertices?.Dispose();
         LightIndices?.Dispose();
+        _lampOwner?.Release(LampSlotBase, Data.LightCount);
+        _lampOwner = null;
+        LampSlotBase = -1;
         foreach (var b in Buildings)
         {
             b.Vertices.Dispose();

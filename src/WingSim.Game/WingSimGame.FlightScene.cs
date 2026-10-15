@@ -57,8 +57,9 @@ public sealed partial class WingSimGame
             game._colorChecker?.Draw(game._modelRenderer, ctx);
             profiler?.End(GpuSection.Aircraft);
 
-            // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
-            // depth; this binds the colour target alone) and before the clouds, which dim them.
+            // The aeronautical lights' reflections in a wet pavement, once the opaque scene is complete (they test against its
+            // linear depth; this binds the colour target alone). The lights themselves come after the resolve
+            // (FrameRenderer.ResolvedLights).
             profiler?.Begin(GpuSection.AirportLights);
             game._scenery.DrawLights(ctx, game._frame.Targets, brightness);
             profiler?.End(GpuSection.AirportLights);

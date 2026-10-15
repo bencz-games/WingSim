@@ -139,6 +139,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         _frame = new FrameRenderer(GraphicsDevice, name => Content.Load<Effect>("Shaders/" + name));
         _frame.Lighting.ViewCascades = false; // flat airfield: the aircraft (focus cascade) is the only caster
         _frame.Lighting.Apply(_options.Lighting);
+        _frame.CaptureLampLayer = _options.CheckLamps is not null; // the lamps' own energy, frame to frame
         if (_options.GpuTiming)
             _frame.Profiler = GpuProfiler.TryCreate(GraphicsDevice) ?? throw new InvalidOperationException("GPU timer queries are unavailable.");
         _skyLighting = new SkyLighting(GraphicsDevice);
@@ -572,6 +573,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             cam.Apply(_render);
             _colorChecker?.ApplyCamera(_render);
             _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
+            // --still-lights holds every flash clock where the run started (stability checks of a still scene).
+            if (!_options.StillLights)
+                _render.FlashClock = _render.Time;
             var geoidAt = _aircraft?.State.Geodetic ?? _gameWorld.AirportReference; // N changes by < 1 m per km
             _skyLighting.GeoidUndulation = _gameWorld.GeoidUndulation(geoidAt.Latitude, geoidAt.Longitude);
             _skyLighting.Update(_render, _utc, _space);
@@ -604,7 +608,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 
             // Exterior lights (sprites + surface lighting) for this frame's pose.
             _frame.Lights.Clear();
-            _lightsClock += dt;
+            if (!_options.StillLights)
+                _lightsClock += dt;
             double lightsWindow = dt;
             if (_options is { Capture: true, LightsClock: { } shotClock })
             {
@@ -629,7 +634,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                     _scenery.AddNearLights(_render, _frame.Lights, nearFocus.Center);
             }
             _frame.EnvironmentLights = _scenery;
-            _frame.ResolvedLights = _scenery; // with TAA the airport lights are drawn after the resolve
+            _frame.ResolvedLights = _scenery; // the airport lights are drawn after the resolve
             ApplyLampWhite(floodlit && _scenery is not null ? _scenery.FloodlitIlluminanceBelowCamera(_render) : 0);
             if (_clouds is not null)
             {

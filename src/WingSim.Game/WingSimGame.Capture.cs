@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Graphics.PackedVector;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Graphics;
 using WingSim.Engine.Graphics.Airport;
@@ -31,6 +32,9 @@ public sealed partial class WingSimGame
         private double[,]? _frameStats; // per-frame interval, terrain CPU time, upload bytes, terrain allocations
         private TemporalStability? _stability; // --dump-frames: frame-to-frame change of the output
         private GhostTrailCheck? _ghosts;      // --check-ghosts: TAA trails over the sky
+        private LampStabilityCheck? _lamps;    // --check-lamps: each lamp's energy, frame to frame
+        private HalfVector4[] _hdr = [], _hdrBefore = [];
+        private float[] _hdrLuminance = [];
         private int _benchFrames;
         private int _gpuWarmup; // held frames rendered after the terrain settled, with --gpu-timing
 
@@ -189,6 +193,14 @@ public sealed partial class WingSimGame
                             System.Environment.ExitCode = 7;
                     }
                 }
+                if (_lamps is { } lamps && game._options.CheckLamps is { } lampLimit)
+                {
+                    bool passed = lamps.Frames >= 2 && lamps.CountAbove(lampLimit / 100) == 0;
+                    Console.WriteLine($"{lamps.Report(lampLimit / 100)} -> {(passed ? "PASSED" : "FAILED")}");
+                    Console.Write(lamps.Details(passed ? 3 : 12));
+                    if (!passed)
+                        System.Environment.ExitCode = 8;
+                }
                 if (_ghosts is { } ghosts && game._options.CheckGhosts is { } ghostLimit)
                 {
                     bool passed = ghosts.Max <= ghostLimit;
@@ -253,6 +265,8 @@ public sealed partial class WingSimGame
                 (_stability ??= new TemporalStability()).Add(pixels);
                 if (game._options.CheckGhosts is not null)
                     CountGhosts(pixels, w, h);
+                if (game._options.CheckLamps is not null)
+                    MeasureLamps();
             }
             using var texture = new Texture2D(game.GraphicsDevice, w, h);
             texture.SetData(pixels);
@@ -287,6 +301,32 @@ public sealed partial class WingSimGame
             var depth = new float[w * h];
             depthTarget.GetData(depth);
             (_ghosts ??= new GhostTrailCheck()).Add(pixels, depth, w, h);
+        }
+
+        /// <summary>
+        /// <c>--check-lamps</c>: the luminance the light sources added to this frame's HDR image (its copies after and
+        /// before them, <see cref="FrameRenderer.CaptureLampLayer"/>), so the scene's own changes do not count (see
+        /// <see cref="LampStabilityCheck"/>).
+        /// </summary>
+        private void MeasureLamps()
+        {
+            if (game._frame.LampLayer is not ({ } before, { } image))
+                return;
+            int n = image.Width * image.Height;
+            if (_hdr.Length != n)
+            {
+                _hdr = new HalfVector4[n];
+                _hdrBefore = new HalfVector4[n];
+                _hdrLuminance = new float[n];
+            }
+            image.GetData(_hdr);
+            before.GetData(_hdrBefore);
+            for (int i = 0; i < n; i++)
+            {
+                var c = _hdr[i].ToVector4() - _hdrBefore[i].ToVector4();
+                _hdrLuminance[i] = MathF.Max(0.2126f * c.X + 0.7152f * c.Y + 0.0722f * c.Z, 0f);
+            }
+            (_lamps ??= new LampStabilityCheck()).Add(_hdrLuminance, image.Width, image.Height);
         }
 
         /// <summary><c>--check-haze</c>: compares the near surfaces above and below eye level (see <see cref="HazeVeilCheck"/>).</summary>

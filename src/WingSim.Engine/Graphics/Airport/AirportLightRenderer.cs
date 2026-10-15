@@ -10,20 +10,24 @@ namespace WingSim.Engine.Graphics.Airport;
 
 /// <summary>Vertex of an airport light sprite (one quad per emitter, AirportLights.fx).</summary>
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-public readonly struct AirportLightVertex(Vector3 position, Vector4 corner, Vector4 colour, Vector4 beam, Vector4 spread) : IVertexType
+public readonly struct AirportLightVertex(Vector3 position, Vector4 corner, Vector4 colour, Vector4 beam, Vector4 spread, float slot) : IVertexType
 {
     public static readonly VertexDeclaration Declaration = new(
         new VertexElement(0, VertexElementFormat.Vector3, VertexElementUsage.Position, 0),
         new VertexElement(12, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 0),
         new VertexElement(28, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 1),
         new VertexElement(44, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 2),
-        new VertexElement(60, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 3));
+        new VertexElement(60, VertexElementFormat.Vector4, VertexElementUsage.TextureCoordinate, 3),
+        new VertexElement(76, VertexElementFormat.Single, VertexElementUsage.TextureCoordinate, 4));
 
     public readonly Vector3 Position = position;
     public readonly Vector4 Corner = corner;
     public readonly Vector4 Colour = colour;
     public readonly Vector4 Beam = beam;
     public readonly Vector4 Spread = spread;
+
+    /// <summary>Index of the light in its airport: its slot in the lamps' occlusion history, after the airport's base.</summary>
+    public readonly float Slot = slot;
 
     VertexDeclaration IVertexType.VertexDeclaration => Declaration;
 }
@@ -36,9 +40,11 @@ public readonly struct AirportLightVertex(Vector3 position, Vector4 corner, Vect
 /// illuminance over a normalised Gaussian footprint, so the lights bloom through the post chain by their
 /// physical brightness, and distant airports show as the patterns of their lights.
 /// <para>
-/// Drawn additively into the HDR colour target after the opaque pass (and its planar shadows), before
-/// the volumetric clouds, which therefore dim them. Occlusion is tested in the pixel shader against the
-/// linear-depth target at the light's centre pixel, so only the colour target is bound while drawing.
+/// Drawn additively into the HDR image after the anti-aliasing resolve, unjittered (<see cref="DrawResolved"/>), dimmed by
+/// the clouds and the weather medium in front of them. Each light is hidden as much as its occlusion history says
+/// (<see cref="LampVisibility"/>, updated by <see cref="DrawVisibility"/> against this frame's opaque depth), so lights
+/// beside a silhouette or over ground seen at a grazing angle do not blink with the TAA jitter. Their reflections in a
+/// wet pavement are drawn with the opaque scene (<see cref="DrawMirror"/>).
 /// </para>
 /// </summary>
 public sealed class AirportLightRenderer
@@ -67,8 +73,8 @@ public sealed class AirportLightRenderer
     private readonly EffectParameter? _viewProj, _screen, _pixelSolidAngle, _pixelAngle, _time, _brightness, _depth;
     private readonly EffectParameter? _planToRender;
     private readonly EffectParameter? _envProbe, _envMapSize, _envNear, _mirror, _glareScale, _glareCore, _glareDisplay;
-    private readonly EffectTechnique _sprites, _environment, _mirrorTechnique;
-    private readonly EffectTechnique? _resolved;   // the SM 6.0 library only
+    private readonly EffectParameter? _slotBase;
+    private readonly EffectTechnique _environment, _mirrorTechnique, _resolved, _visibility;
 
     public AirportLightRenderer(GraphicsDevice device, Effect lightsEffect)
     {
@@ -87,10 +93,11 @@ public sealed class AirportLightRenderer
         _envProbe = p["EnvProbe"];
         _envMapSize = p["EnvMapSize"];
         _envNear = p["EnvNearRadius"];
-        _sprites = lightsEffect.Techniques["Lights"];
+        _slotBase = p["LampSlotBase"];
         _environment = lightsEffect.Techniques["Environment"];
         _mirrorTechnique = lightsEffect.Techniques["Mirror"];
         _resolved = lightsEffect.Techniques["ResolvedLights"];
+        _visibility = lightsEffect.Techniques["Visibility"];
         _mirror = p["Mirror"];
         _glareScale = p["GlareScale"];
         _glareCore = p["GlareCoreShare"];
@@ -118,7 +125,7 @@ public sealed class AirportLightRenderer
             for (int k = 0; k < 4; k++)
             {
                 var corner = new Vector2(k is 1 or 2 ? 1 : -1, k >= 2 ? 1 : -1);
-                vertices[i * 4 + k] = new AirportLightVertex(position, new Vector4(corner, lens, (float)l.FlashOffset), colour, beam, spread);
+                vertices[i * 4 + k] = new AirportLightVertex(position, new Vector4(corner, lens, (float)l.FlashOffset), colour, beam, spread, i);
             }
         }
         return (vertices, count);
@@ -169,7 +176,7 @@ public sealed class AirportLightRenderer
             return;
         _effect.CurrentTechnique = _environment;
         _uniforms.Apply(ctx);
-        _time?.SetValue(ctx.Time);
+        _time?.SetValue(ctx.FlashClock);
         _brightness?.SetValue(brightness);
         _envProbe?.SetValue(probe);
         _envMapSize?.SetValue((float)mapSize);
@@ -192,53 +199,122 @@ public sealed class AirportLightRenderer
                 _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
             }
         }
-        _effect.CurrentTechnique = _sprites;
     }
 
-    /// <summary>Whether the lights can be drawn after the TAA resolve (<see cref="DrawResolved"/>).</summary>
-    public bool CanDrawResolved => _resolved is not null;
-
     /// <summary>
-    /// Draws the lights of <paramref name="airports"/> additively into the scene colour (binds it; the caller
-    /// rebinds what it needs), and their reflections in a wet pavement. <paramref name="brightness"/> is the lighting
-    /// panel step (0 = off). The sprites are left out when this frame draws them after the resolve
-    /// (<see cref="RenderContext.LightsAfterResolve"/>, <see cref="DrawResolved"/>).
+    /// The lights' reflections in a wet pavement (binds the scene colour; the caller rebinds what it needs): drawn with the
+    /// opaque scene, jittered, where the TAA resolves them with the wet ground. <paramref name="brightness"/> is the
+    /// lighting panel step (0 = off). The lights themselves are drawn after the resolve (<see cref="DrawResolved"/>).
     /// </summary>
-    public void Draw(RenderContext ctx, HdrTargets targets, float brightness, IReadOnlyList<AirportGpu> airports)
+    public void DrawMirror(RenderContext ctx, HdrTargets targets, float brightness, IReadOnlyList<AirportGpu> airports)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(targets);
-        if (brightness <= 0 || airports.Count == 0)
+        if (brightness <= 0 || airports.Count == 0 || !HasWetAirport(airports))
             return;
         targets.BindScene();
-        bool sprites = !(ctx.LightsAfterResolve && _resolved is not null);
-        DrawLights(ctx, sprites ? _sprites : null, ctx.ViewProjection, ctx.ViewportSize.X, ctx.ViewportSize.Y, targets.LinearDepth,
-            brightness, airports, mirror: true);
+        SetSpriteParameters(ctx, ctx.ViewProjection, ctx.ViewportSize.X, ctx.ViewportSize.Y, targets.LinearDepth, brightness);
+        _device.BlendState = BlendState.Additive;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _effect.CurrentTechnique = _mirrorTechnique;
+        for (int a = 0; a < airports.Count; a++)
+        {
+            var airport = airports[a];
+            float wet = Math.Min(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness), 1f);
+            if (wet <= MirrorWetness || !Bind(ctx, airport))
+                continue;
+            _mirror?.SetValue(wet);
+            DrawQuads(airport);
+        }
+        EndDraw();
+    }
+
+    private bool HasWetAirport(IReadOnlyList<AirportGpu> airports)
+    {
+        for (int a = 0; a < airports.Count; a++)
+        {
+            if (Math.Max(Wetness, (float)airports[a].Airport.Condition.Wetness) > MirrorWetness)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Wetness below which no mirror image is drawn.</summary>
+    private const float MirrorWetness = 0.02f;
+
+    /// <summary>
+    /// The lights' occlusion pass (<see cref="LampVisibility"/>, its atlas bound by <see cref="LampVisibility.BeginUpdate"/>):
+    /// one history texel per light, measured against <paramref name="opaqueDepth"/> (this frame's, jittered). Same
+    /// parameters as <see cref="DrawResolved"/> into a target of <paramref name="width"/> × <paramref name="height"/>, so the
+    /// lights it measures are the ones drawn.
+    /// </summary>
+    public void DrawVisibility(RenderContext ctx, LampVisibility visibility, int width, int height, Texture2D opaqueDepth, float brightness,
+        IReadOnlyList<AirportGpu> airports, Action<Effect> applyTransmittance)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(visibility);
+        ArgumentNullException.ThrowIfNull(applyTransmittance);
+        if (brightness <= 0 || airports.Count == 0)
+            return;
+        SetTransmittance(applyTransmittance);
+        SetSpriteParameters(ctx, ctx.UnjitteredViewProjection, width, height, opaqueDepth, brightness);
+        visibility.Apply(_effect, update: true, width);
+        _effect.CurrentTechnique = _visibility;
+        for (int a = 0; a < airports.Count; a++)
+        {
+            var airport = airports[a];
+            if (!Bind(ctx, airport))
+                continue;
+            _slotBase?.SetValue((float)airport.EnsureLampSlots(visibility));
+            DrawQuads(airport);
+        }
+        EndDraw();
     }
 
     /// <summary>
-    /// The sprites after the TAA resolve, into the bound <paramref name="target"/> with the unjittered projection, their
-    /// occlusion tested against <paramref name="opaqueDepth"/>; <paramref name="applyTransmittance"/> sets the clouds'
-    /// and the weather medium's transmittance (composited before the resolve, so not over these lights).
+    /// The lights, after the TAA resolve (or after the opaque scene without TAA), into the bound <paramref name="target"/> with
+    /// the unjittered projection, hidden as much as their occlusion history says (<paramref name="visibility"/>, updated
+    /// this frame by <see cref="DrawVisibility"/>); <paramref name="applyTransmittance"/> sets the clouds' and the weather
+    /// medium's transmittance (composited before, so not over these lights).
     /// </summary>
     public void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, float brightness,
-        IReadOnlyList<AirportGpu> airports, Action<Effect> applyTransmittance)
+        IReadOnlyList<AirportGpu> airports, Action<Effect> applyTransmittance, LampVisibility visibility)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(applyTransmittance);
-        if (_resolved is null || brightness <= 0 || airports.Count == 0)
+        ArgumentNullException.ThrowIfNull(visibility);
+        if (brightness <= 0 || airports.Count == 0)
             return;
+        SetTransmittance(applyTransmittance);
+        SetSpriteParameters(ctx, ctx.UnjitteredViewProjection, target.Width, target.Height, opaqueDepth, brightness);
+        visibility.Apply(_effect, update: false, target.Width);
+        _device.BlendState = BlendState.Additive;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _effect.CurrentTechnique = _resolved;
+        for (int a = 0; a < airports.Count; a++)
+        {
+            var airport = airports[a];
+            if (!Bind(ctx, airport))
+                continue;
+            _slotBase?.SetValue((float)airport.EnsureLampSlots(visibility));
+            DrawQuads(airport);
+        }
+        EndDraw();
+    }
+
+    private void SetTransmittance(Action<Effect> applyTransmittance)
+    {
         var p = _effect.Parameters;
         p["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
         p["PrecipParams"]?.SetValue(new Vector4(0, -1e6f, 0, 0));
         p["CloudTransmittanceParams"]?.SetValue(Vector4.Zero);
         applyTransmittance(_effect);
-        DrawLights(ctx, _resolved, ctx.UnjitteredViewProjection, target.Width, target.Height, opaqueDepth, brightness, airports, mirror: false);
     }
 
-    private void DrawLights(RenderContext ctx, EffectTechnique? technique, Matrix viewProjection, int width, int height, Texture2D depth,
-        float brightness, IReadOnlyList<AirportGpu> airports, bool mirror)
+    private void SetSpriteParameters(RenderContext ctx, Matrix viewProjection, int width, int height, Texture2D depth, float brightness)
     {
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(viewProjection);
@@ -247,50 +323,39 @@ public sealed class AirportLightRenderer
         float pixelAngle = ctx.PixelAngle * ctx.ViewportSize.X / width;
         _pixelSolidAngle?.SetValue(pixelAngle * pixelAngle);
         _pixelAngle?.SetValue(pixelAngle);
-        _time?.SetValue(ctx.Time);
+        _time?.SetValue(ctx.FlashClock);
         _brightness?.SetValue(brightness);
         _depth?.SetValue(depth);
         float glareScale = (float)LightSpriteMath.GlareScale(Glare);
         _glareScale?.SetValue(glareScale);
         _glareCore?.SetValue((float)(1 - glareScale * LightSpriteMath.GlareShare));
         _glareDisplay?.SetValue((float)LightSpriteMath.DisplayScale(Math.Max(ctx.EstimatedEv100, LightSpriteMath.GlareBoundEv100), ctx.PreExposure, ExposureBias));
+    }
 
-        _device.BlendState = BlendState.Additive;
-        _device.DepthStencilState = DepthStencilState.None;
-        _device.RasterizerState = RasterizerState.CullNone;
-        for (int a = 0; a < airports.Count; a++)
+    // Binds an airport's light buffers and placement; false when it has none.
+    private bool Bind(RenderContext ctx, AirportGpu airport)
+    {
+        if (airport.LightVertices is null || airport.LightIndices is null)
+            return false;
+        _planToRender?.SetValue(airport.PlanToRender(ctx));
+        _device.SetVertexBuffer(airport.LightVertices);
+        _device.Indices = airport.LightIndices;
+        return true;
+    }
+
+    private void DrawQuads(AirportGpu airport)
+    {
+        foreach (var pass in _effect.CurrentTechnique.Passes)
         {
-            var airport = airports[a];
-            if (airport.LightVertices is null || airport.LightIndices is null)
-                continue;
-            var plan = airport.PlanToRender(ctx);
-            _planToRender?.SetValue(plan);
-            _device.SetVertexBuffer(airport.LightVertices);
-            _device.Indices = airport.LightIndices;
-            if (technique is not null)
-            {
-                _effect.CurrentTechnique = technique;
-                foreach (var pass in _effect.CurrentTechnique.Passes)
-                {
-                    pass.Apply();
-                    _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
-                }
-            }
-            // On a wet airport every light is seen again in the water film.
-            float wet = Math.Min(Math.Max(Wetness, (float)airport.Airport.Condition.Wetness), 1f);
-            if (mirror && wet > 0.02f)
-            {
-                _effect.CurrentTechnique = _mirrorTechnique;
-                _mirror?.SetValue(wet);
-                foreach (var pass in _effect.CurrentTechnique.Passes)
-                {
-                    pass.Apply();
-                    _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
-                }
-            }
+            pass.Apply();
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, airport.Data.LightCount * 2);
         }
-        // Unbind the depth and cloud textures: they are render targets again in the next passes.
-        for (int i = 0; i < 4; i++)
+    }
+
+    private void EndDraw()
+    {
+        // Unbind the depth, cloud and history textures: they are render targets again in the next passes.
+        for (int i = 0; i < 5; i++)
             _device.Textures[i] = null;
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;

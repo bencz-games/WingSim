@@ -77,6 +77,12 @@ public sealed class CommandLineOptions
     /// </summary>
     public double? LightsClock { get; private set; }
 
+    /// <summary>
+    /// <c>--still-lights</c>: the flash clocks of the aircraft's lamps and of the airport's flashing lights stand still, so a
+    /// still scene stays still (lamp stability checks, <c>--check-lamps</c>): a flash is a change, not a blink.
+    /// </summary>
+    public bool StillLights { get; private set; }
+
     /// <summary>chase | tail | cockpit | orbit</summary>
     public string Camera { get; private set; } = "chase";
     public string? ScreenshotPath { get; private set; }
@@ -288,6 +294,15 @@ public sealed class CommandLineOptions
     public double? CheckFlicker { get; private set; }
 
     /// <summary>
+    /// <c>--check-lamps maxPercent</c>: with <c>--dump-frames</c> (and <c>--still-lights</c>, so flashes do not count),
+    /// exits with code 8 if any lamp's visible energy in the HDR image changes by more than <c>maxPercent</c> % between
+    /// consecutive frames (<see cref="WingSim.Engine.Graphics.LampStabilityCheck"/>). The A320 parked at SBGR at night,
+    /// seen from behind with runway lights behind the fin and wing, had lamps blinking on and off (one jittered depth
+    /// sample decided each lamp) before the occlusion history (<see cref="WingSim.Engine.Graphics.Lights.LampVisibility"/>).
+    /// </summary>
+    public double? CheckLamps { get; private set; }
+
+    /// <summary>
     /// <c>--check-glitches N</c>: records N presented frames without synchronising (the runtime's asynchronous frame
     /// capture, <see cref="WingSim.Engine.Graphics.AsyncFrameCapture"/>) once the scene has settled, on the flight-setup
     /// screen or, with <c>--fly</c>, in flight, and fails on black frames and on regions that jump and come back
@@ -440,6 +455,7 @@ public sealed class CommandLineOptions
                     o.Date = DateTime.ParseExact(Next(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).Date;
                     break;
                 case "--lights-clock": o.LightsClock = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--still-lights": o.StillLights = true; break;
                 case "--screenshot": o.ScreenshotPath = Next(); break;
                 case "--frames": o.ScreenshotFrames = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--sim-seconds": o.SimSeconds = double.Parse(Next(), CultureInfo.InvariantCulture); break;
@@ -621,6 +637,7 @@ public sealed class CommandLineOptions
                 case "--check-night-colour": o.CheckNightColour = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-ghosts": o.CheckGhosts = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-flicker": o.CheckFlicker = double.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--check-lamps": o.CheckLamps = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-glitches": o.CheckGlitches = Math.Max(3, int.Parse(Next(), CultureInfo.InvariantCulture)); break;
                 case "--glitch-dump": o.GlitchDumpPath = Next(); break;
                 case "--glitch-as-user": o.GlitchAsUser = true; break;
@@ -661,6 +678,8 @@ public sealed class CommandLineOptions
         }
         if (o.CheckFlicker is not null && o.DumpFramesPath is null)
             throw new ArgumentException("--check-flicker needs --dump-frames.");
+        if (o.CheckLamps is not null && o.DumpFramesPath is null)
+            throw new ArgumentException("--check-lamps needs --dump-frames.");
         if (o.CheckGhosts is not null)
         {
             if (o.DumpFramesPath is null)

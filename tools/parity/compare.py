@@ -25,6 +25,7 @@ CHECK_PATTERNS = [
     ("ghosts max", r"Ghost check .*?max ([\d.]+) per frame"),
     ("haze %", r"Haze check \w+: .*difference ([\d.]+) %"),
     ("night K", r"Night colour check \w+: .* at ([\d.]+) K"),
+    ("lamp worst %", r"Lamp stability .*?worst frame-to-frame energy change ([\d.]+) %"),
     ("EV100", r"Exposure: metered EV100 (-?[\d.]+)"),
     ("frame GPU ms", r"GPU ms \(mean\): Frame ([\d.]+)"),
 ]

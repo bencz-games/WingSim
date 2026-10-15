@@ -321,23 +321,29 @@ Every frame `FrameRenderer.Lights` (`Graphics/Lights/FrameLights`) is filled bef
   `Lighting/IEnvironmentLights`). `ModelRenderer` binds it only while drawing the aircraft.
 
 The lamps themselves are drawn as sprites with CIE 146 glare: `Lights/LightSpriteRenderer` (aircraft) and
-`Airport/AirportLightRenderer` (airport). The latter also draws their wet-runway mirror (`AirportLights.fx` `Mirror`).
-With TAA (and the SM 6.0 library) the airport's sprites are drawn after the resolve, unjittered, so the reconstruction
-filter does not soften their cores: `FrameRenderer.ResolvedLights` (`IResolvedLightSource`, implemented by
-`AirportScenery`) draws them against a copy of the opaque depth (`HdrTargets.OpaqueDepth`, `HdrResampler.Copy`), dimmed
-by the clouds and the weather medium through `IVolumetricRenderer.ApplyTransmittanceParameters`
-(`Atmosphere/CloudTransmittance.hlsli`, `Atmosphere/Medium.hlsli`); `RenderContext.LightsAfterResolve` tells the opaque
-pass to leave them out.
+`Airport/AirportLightRenderer` (airport). The latter also draws their wet-runway mirror (`AirportLights.fx` `Mirror`) in
+the opaque pass. Both kinds of sprite are drawn after the TAA resolve (after the opaque scene without TAA), unjittered, so
+the reconstruction filter does not soften their cores: `FrameRenderer.ResolvedLights` (`IResolvedLightSource`,
+implemented by `AirportScenery`) draws the airport's against a copy of the opaque depth (`HdrTargets.OpaqueDepth`,
+`HdrResampler.Copy`), dimmed by the clouds and the weather medium through `IVolumetricRenderer.ApplyTransmittanceParameters`
+(`Atmosphere/CloudTransmittance.hlsli`, `Atmosphere/Medium.hlsli`).
+Their occlusion is `Lights/LampVisibility` (`Lighting/LampVisibility.hlsli`): each frame a `Visibility` technique
+(`Lights.fx`, `AirportLights.fx`) measures, per lamp, the share of its sharp image the jittered depth leaves visible
+(registered with the jitter, with the depth slope so ground at a grazing angle does not hide a distant light), into one
+RGBA32F texel per lamp that keeps the last 8 values (one TAA jitter cycle); the sprites are drawn with the mean, so a lamp
+beside a silhouette neither blinks nor pops. Slots: the aircraft's sprites by `LightSprite.Slot` (the lamp's index in the
+package), airports by ranges (`LampSlotAllocator`, `AirportGpu.EnsureLampSlots`).
 `AirportScenery.AeronauticalIlluminance` measures what the airport's lights deliver at a point; capture runs print it.
 
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
 `setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search`, `setup-globe-keys` (the globe at five ranges, a selection through it and through the search, the reticle and hover card of keyboard/gamepad steering; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `setup-time-change` (a time edit through the time page's path: when the sun reached its elevation and when the exposure caught up with its target), `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
-`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
+`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour|lamps` (`--check-lamps` with `--still-lights`: every lamp's
+energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,
-`Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, GpuProfiler}`; capture runs also print
+`Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, LampStabilityCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
 `--lamp-test` lights every cockpit lamp. GPU timestamps:
 `Engine/Graphics/GpuTimestamps.cs` (the runtime fork's timestamp pool; the Clouds section has sub-sections, Opaque has Buildings and

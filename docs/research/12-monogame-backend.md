@@ -1327,3 +1327,49 @@ Por isso as cenas de regressão param em 12 m.
   |---|---|---|
   | Antes | 26,8 dB | 6,0 níveis |
   | Depois | 33,7 dB | 2,9 níveis |
+
+### Luzes que piscam atrás de silhuetas (relato do dono, 2026-10-15)
+
+- **Sintoma:** com o A320 parado à noite, as luzes da pista atrás da deriva piscavam quadro a quadro; luzes distantes
+  piscavam; a luz branca de cauda sumia de algumas posições de câmera.
+- **Medida antes** (SBGR 22:00, `--orbit 90,3,45`, strobe e beacon desligados, avião assentado `--sim-seconds 60`, vista
+  de medição `--exposure 4`, `tools/parity/lampstab.py`): 93 lâmpadas, 39 variando mais de 2 % de um quadro ao outro, pior
+  125 %, p95 91 %. `--check-flicker` noturno: 2722 ppm (15592 com os strobes, cujos clarões são mudança legítima).
+- **Causa:** as lâmpadas são desenhadas depois do resolve, sem jitter, mas a oclusão lia **uma** amostra da profundidade
+  rasterizada **com** jitter (`Lights.fx` `LensVisible`, `AirportLights.fx` no centro da luz). Uma lâmpada menor que um
+  pixel ao lado de uma silhueta (deriva, asa, pilone) caía no oclusor em parte dos 8 offsets de Halton e fora dele no
+  resto: piscava com o período do jitter. Duas causas somavam: a amostra não estava registrada com o jitter (meio pixel de
+  erro médio) e, no horizonte, o chão visto rasante cobre centenas de metros por pixel: a amostra meio pixel abaixo de uma
+  luz de pista a 2 km fica muito mais perto que a luz e a "escondia". O halo de cada sprite seguia a mesma amostra (5
+  taps) e acendia/apagava inteiro. Também: os sprites da aeronave usavam o tamanho de render como `ScreenSize` ao desenhar
+  na saída do TAAU (escala < 1).
+- **Correção (histórico de oclusão por lâmpada, `Lights/LampVisibility`, `Lighting/LampVisibility.hlsli`):**
+  - a cada quadro uma técnica `Visibility` (em `Lights.fx` e `AirportLights.fx`) mede S, a fração da imagem nítida da
+    lâmpada que a profundidade deste quadro deixa visível: teste registrado com o jitter (q·escala + jitter), bilinear
+    entre as 4 amostras, e uma amostra só oclui se a superfície dela, estendida pela própria inclinação de profundidade
+    até a linha de visada da luz, continuar na frente (a inclinação é a menor diferença unilateral, e zero num mínimo
+    local: uma haste ou borda de asa de 1–2 px);
+  - um texel RGBA32F por lâmpada guarda os últimos 8 valores (um ciclo do jitter) e o quadro que o escreveu; as lâmpadas
+    são desenhadas com a média. Numa vista parada as 8 amostras são as mesmas a cada ciclo: a média é exatamente
+    constante, e uma borda que cruza uma lâmpada a apaga ao longo de ~1 px de deslocamento;
+  - uma lâmpada maior que um pixel mantém a forma da oclusão (teste por pixel), renormalizada para a média;
+  - slots: os sprites da aeronave pelo índice da lâmpada no pacote (um strobe que acende não desloca os outros); cada
+    aeroporto reserva uma faixa (`LampSlotAllocator`, `AirportGpu.EnsureLampSlots`), liberada quando ele sai;
+  - as luzes do aeroporto passam a ser desenhadas depois do resolve também sem TAA (o caminho com jitter dentro da cena
+    saiu); `RenderContext.LightsAfterResolve` e `IResolvedLightSource.CanDrawResolved` saíram com ele.
+  - **Achado do runtime:** uma textura lida só com `Load` fica sem binding no MonoGame (ele liga texturas pelos samplers):
+    o histórico lido assim saía vazio. Regra nova no README dos shaders: ler sempre por um sampler (ponto).
+- **Medida depois:** `lampstab.py` na mesma cena: 95 lâmpadas, 5 acima de 2 % (pior 7,2 %, p95 1,9 %, mediana 0,34 %);
+  as 5 são o entorno de lâmpadas sobre a fuselagem iluminada (a vista de exibição soma a cena). Na camada das lâmpadas
+  (novo `--check-lamps`, a imagem HDR depois menos antes das lâmpadas): 171 lâmpadas, pior 0,05 %. `--check-flicker`
+  noturno 2722 → 44–46 ppm (limite 200).
+  - Sem assentar o avião, a asa ainda oscila (modo de flexão ~2 Hz depois de pousar no trem): as luzes atrás da ponta
+    da asa variam até 20–30 % por quadro com SMAA também, isto é, é a asa que se move, não o teste. A cena de regressão
+    assenta 60 s.
+- **Verificação permanente:** `--check-lamps PCT` (`Engine/Graphics/LampStabilityCheck`, código de saída 8) com
+  `--still-lights` (relógios de piscar parados: clarão não é piscar); cena de paridade `lamps`; testes
+  `LampVisibilityTests` (faixas de slots, anel = um ciclo de jitter, nenhum `Load` no shader, a verificação pega uma
+  lâmpada que pisca e aceita um fade).
+- **Custo (GTX 1050 Ti, 1600×900):** seção `LampVisibility` 0,20 ms (5339 luzes de SBGR + os sprites); quadro night
+  10,61 → 10,76 ms, night-smaa 10,34 → 10,55, aircraft-night-close 9,58 → 9,68. Imagens iguais fora das lâmpadas (|Δ|
+  médio 0,54–0,64, no ruído).
