@@ -1198,8 +1198,8 @@ Essas fontes ajustam e validam o EDR do modelo. A grade WAFS de EDR a 0,25° (CA
 
 Destino: ★ **[B1.1](14-specs/B1.1-pendencias-do-campo-4d.md)** §3.6–3.7 |
 | §5.1, §5.2, §6 | água super-resfriada, SLD, cristais de gelo, graupel; gelo inteiro; chuva forte na asa | C |
-| §5.2, §10, §20 | **acúmulo de água e neve na pista ao longo do tempo, drenagem por inclinação e *grooving*, RWYCC por terço da pista, temperatura da superfície da pista e gelo, depósito de borracha, aquaplanagem viscosa e de borracha revertida, afundamento em solo mole, temperatura do pneu por rolamento, avaliação de desempenho de pouso (FAA SAFO 15009: distância pelo RWYCC)** | ★ **W1 — superfície da pista** |
-| §11, §29.18 | **estado do mar independente do vento local (marulho/*swell*), altura de onda para hidroaviões, *ditching*** | ★ **W1** (parte do mar) |
+| §5.2, §10, §20 | **acúmulo de água e neve na pista ao longo do tempo, drenagem por inclinação e *grooving*, RWYCC por terço da pista, temperatura da superfície da pista e gelo, depósito de borracha, aquaplanagem viscosa e de borracha revertida, afundamento em solo mole, temperatura do pneu por rolamento, avaliação de desempenho de pouso (FAA SAFO 15009: distância pelo RWYCC)** | ★ **[W1 — superfície da pista](14-specs/W1-superficie-da-pista-e-do-mar.md)** (especificada 2026-10-15) |
+| §11, §29.18 | **estado do mar independente do vento local (marulho/*swell*), altura de onda para hidroaviões, *ditching*** | ★ **[W1](14-specs/W1-superficie-da-pista-e-do-mar.md)** §3.7–3.8 |
 | §5.2, §8.2, §17 | **ingestão de água, granizo e cinzas**; **cinzas vulcânicas** (erosão, perda de empuxo, EGT, apagamento: BA009, KLM867); **poeira e areia** (aerossol mineral: cor, espectro, visibilidade do METAR DU/SA/DS/SS); **fumaça** | ★ **B6 — aerossóis e partículas** |
 | §5.3, §17 | **descarga elétrica no avião, estática, EMI, fogo de Santelmo** (o B4 só gera a taxa e o visual dos raios) | ★ **B6** (parte elétrica) |
 | §7 | transferência entre tanques; fluidos | A3, F1 |
@@ -1208,7 +1208,7 @@ Destino: ★ **[B1.1](14-specs/B1.1-pendencias-do-campo-4d.md)** §3.6–3.7 |
 | §8.2, §8.4, §19 | ***surge*/estol de compressor, motor travado, fogo no motor (física), óleo (pressão, temperatura, consumo), vibração, degradação (margem de EGT, deterioração), ingestão de pássaros/FOD** | ★ **M1 — turbofan completo** |
 | §8.4, §16 | elétrico, hidráulico, pneumático, pressurização física, ar-condicionado | A3, P1.2 |
 | §9, §19 | folgas, atrito, histerese, atuadores, FBW, *runaway*, travamento | A3, A1, E6 |
-| §10 | *shimmy* | ★ **W1** (com o trem) |
+| §10 | *shimmy* | ★ **[W1](14-specs/W1-superficie-da-pista-e-do-mar.md)** §3.5 |
 | §11, §14, §18 | **vegetação 3D** (render e o seu `z₀`), **obstáculos fora dos aeroportos** (torres, mastros do OSM) e **luzes de obstáculo** (Anexo 14 cap. 6), **placas de saída e distância remanescente** | ★ **W2 — obstáculos, vegetação e sinalização** |
 | §14 | iluminação da cabine (*flood*, integral, painéis) | E3 (telas) + ★ **W2**? Não: entra na **P1.3** (cabine interativa: as luzes do painel são controles) |
 | §16 | **hipóxia, TUC, máscaras de oxigênio, efeitos de G no piloto (*greyout*, G-LOC)**, temperatura e umidade da cabine | ★ **E7 — fisiologia do piloto** (a pressurização em si é A3) |
