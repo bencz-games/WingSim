@@ -1166,3 +1166,48 @@ registrada.
 | Convenções de eixos | externo | ✅ documentadas no `CLAUDE.md`; corpo X à frente, Y à direita, Z para baixo = eixos do corpo da ISO 1151-1 e do ANSI/AIAA R-004-1992 | — |
 | Propósito e régua de fidelidade | externo | ✅ escrito no §0: realismo de estudo, não certificado; FFS nível D como régua onde houver dado | §0, D |
 | Tráfego IA, veículos de solo, *pushback*, ATC | dono | 🔴 requisito "SUMA importância" (§31) | T1, [T2](14-specs/T2-ats-controle-de-trafego.md) |
+
+## 33. Cruzamento item a item: pendências × frentes (2026-10-15)
+
+O dono lembrou que a parte de clima e física deste catálogo é muito maior que a lista de frentes B. Cada item 🔴/🟡
+das §1–22 foi conferido contra as especificações da [pesquisa 14](14-specs/README.md). Fica assim:
+- **Coberto:** o item já tem frente com especificação. A tabela abaixo dá a frente.
+- **Sem dono:** o item ganha uma especificação nova (marcadas ★). Elas entram na ordem de execução do índice da
+  pesquisa 14.
+
+| Seção | Itens pendentes | Frente |
+|---|---|---|
+| §1.1 | estol dinâmico profundo, *upset*, *buffet* de Mach | A8 |
+| §1.1 | **efeito de Reynolds nas polares** (C_L,max(Re), NACA TR-824), **vórtice do *chine* da nacele e interferência nacele–asa no estol**, validação do arrasto de onda (M 0,74–0,82) e do incremento do trem baixado | ★ **A10 — aerodinâmica fina** |
+| §1.1 | momentos de charneira; torção → α local, reversão de aileron | A3 (atuadores), E6 (*feel*); S2 |
+| §1.1, §3.3 | vórtices de ponta e esteira de outras aeronaves; turbulência ao longo do avião | B5 |
+| §1.3 | IAS com erro de posição; altímetro com ajuste; energia/TECS | A4; A5 |
+| §2, §3.1, §21 | mudanças bruscas entre massas de ar, gradiente horizontal | B1 ✅ (escala do modelo) |
+| §2, §3.1, §21 | **frentes mais finas que a grade (~50 km), zona frontal com cisalhamento, nuvens e precipitação frontais, advecção sintética** (o B1 §4 empurrou isso para "B2–B4", que não o cobrem) | ★ **B7 — frentes e mesoescala sintética** |
+| §3.1, §4, §11, §12 | variação diurna, balanço de energia de superfície, CLP diurna/noturna, térmicas, `z₀` do mapa, nevoeiro de radiação, brisas | B2 |
+| §3.2, §5.1 | ondas de montanha, rotor, *ridge lift*, canalização, abrigo, esteira de prédios, lenticulares | B3 |
+| §3.3, §4, §5.3 | CAPE/CIN, células com ciclo de vida, *downdraft* evaporativo, frente de rajada, microburst ligado ao Cb, granizo, raios (taxa e visual) | B4 |
+| §5.1 | **nuvens vindas do próprio campo (GFS: cobertura e água de nuvem por nível)**, evolução temporal das camadas estratiformes, correção do METAR pelo relevo real, "observado × previsto × simulado" no HUD e no IOS, TAF de várias estações | ★ **B1.1 — pendências do campo 4D** |
+| §5.1, §5.2, §6 | água super-resfriada, SLD, cristais de gelo, graupel; gelo inteiro; chuva forte na asa | C |
+| §5.2, §10, §20 | **acúmulo de água e neve na pista ao longo do tempo, drenagem por inclinação e *grooving*, RWYCC por terço da pista, temperatura da superfície da pista e gelo, depósito de borracha, aquaplanagem viscosa e de borracha revertida, afundamento em solo mole, temperatura do pneu por rolamento, avaliação de desempenho de pouso (FAA SAFO 15009: distância pelo RWYCC)** | ★ **W1 — superfície da pista** |
+| §11, §29.18 | **estado do mar independente do vento local (marulho/*swell*), altura de onda para hidroaviões, *ditching*** | ★ **W1** (parte do mar) |
+| §5.2, §8.2, §17 | **ingestão de água, granizo e cinzas**; **cinzas vulcânicas** (erosão, perda de empuxo, EGT, apagamento: BA009, KLM867); **poeira e areia** (aerossol mineral: cor, espectro, visibilidade do METAR DU/SA/DS/SS); **fumaça** | ★ **B6 — aerossóis e partículas** |
+| §5.3, §17 | **descarga elétrica no avião, estática, EMI, fogo de Santelmo** (o B4 só gera a taxa e o visual dos raios) | ★ **B6** (parte elétrica) |
+| §7 | transferência entre tanques; fluidos | A3, F1 |
+| §8.1 | CHT, detonação, partida a frio, gelo de carburador | ➖ até haver um pacote a pistão (os de pistão foram arquivados em 2026-10-15) |
+| §8.2, §8.4, §19 | sangria e extração de potência | backlog 08 §15 → P1.2, A3 |
+| §8.2, §8.4, §19 | ***surge*/estol de compressor, motor travado, fogo no motor (física), óleo (pressão, temperatura, consumo), vibração, degradação (margem de EGT, deterioração), ingestão de pássaros/FOD** | ★ **M1 — turbofan completo** |
+| §8.4, §16 | elétrico, hidráulico, pneumático, pressurização física, ar-condicionado | A3, P1.2 |
+| §9, §19 | folgas, atrito, histerese, atuadores, FBW, *runaway*, travamento | A3, A1, E6 |
+| §10 | *shimmy* | ★ **W1** (com o trem) |
+| §11, §14, §18 | **vegetação 3D** (render e o seu `z₀`), **obstáculos fora dos aeroportos** (torres, mastros do OSM) e **luzes de obstáculo** (Anexo 14 cap. 6), **placas de saída e distância remanescente** | ★ **W2 — obstáculos, vegetação e sinalização** |
+| §14 | iluminação da cabine (*flood*, integral, painéis) | E3 (telas) + ★ **W2**? Não: entra na **P1.3** (cabine interativa: as luzes do painel são controles) |
+| §16 | **hipóxia, TUC, máscaras de oxigênio, efeitos de G no piloto (*greyout*, G-LOC)**, temperatura e umidade da cabine | ★ **E7 — fisiologia do piloto** (a pressurização em si é A3) |
+| §17 | **refração terrestre (horizonte, *looming*), miragens, cintilação sobre pista quente e exaustão, glória, arco-íris** | ★ **E8 — óptica atmosférica** (a refração dos astros pelo campo 4D já está na R-FIX item 11) |
+| §15 | sensores, navegação, GNSS, procedimentos | A4, A5 |
+| §18 | tráfego, esteira, ATC, VFR/IFR, mínimos | T1, T2, B5 |
+| §19 | panes de motor, sistemas, sensores, fogo em compartimento, trem travado, cascatas | A1 (contrato) + A3, A4, M1 |
+| §20 | testes de integração ponta a ponta | em cada frente (aceite) |
+| §22 | *rate groups* | P1 (ordem de passo com taxas) |
+
+As especificações ★ seguem o formato da §28 e são escritas antes da implementação de cada uma.

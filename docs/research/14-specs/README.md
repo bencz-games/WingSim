@@ -82,9 +82,10 @@ qualquer momento. As frentes pausadas com trabalho salvo nos seus *worktrees* vo
 | 7 | [E3](E3-displays.md) | telas de vidro: PFD, ND, ECAM, MCDU e os instrumentos de reserva |
 | 8 | [E4](E4-hud-externo.md) | HUD simplificado da câmera externa |
 | 9 | [E2](E2-audio.md) | som da aeronave (pausada com trabalho salvo) |
-| 10 | [B5](B5-vento-no-aviao-e-esteira.md) → [B2](B2-superficie-camada-limite-termicas.md) → [B3](B3-escoamento-sobre-relevo.md) → [B4](B4-conveccao-e-radar.md) → [C](C-gelo.md) | vento por faixa e esteira; térmicas e camada limite; ondas de montanha; convecção e radar; gelo |
+| 10 | [B5](B5-vento-no-aviao-e-esteira.md) → [B2](B2-superficie-camada-limite-termicas.md) → [B3](B3-escoamento-sobre-relevo.md) → [B4](B4-conveccao-e-radar.md) → [C](C-gelo.md), com B1.1★, B7★, B6★, W1★, M1★, A10★ intercaladas | vento por faixa e esteira; térmicas e camada limite; ondas de montanha; convecção e radar; gelo. ★ = especificações a escrever, do cruzamento da [pesquisa 13 §33](../13-requisitos-simulador-completo.md#33-cruzamento-item-a-item-pendências--frentes-2026-10-15): pendências do campo 4D, frentes e mesoescala, aerossóis e fenômenos elétricos, superfície da pista e do mar, turbofan completo, aerodinâmica fina |
 | 11 | [A4](A4-sensores-e-instrumentos.md), [A5](A5-piloto-automatico-a320.md), [A6](A6-avisos.md), [S2](S2-estrutura-dinamica.md) | sensores (pausada com trabalho salvo), piloto automático, avisos, estrutura dinâmica (pausada com trabalho salvo) |
 | 12 | R2.1–R2.5 | BVH, primeiros efeitos de RT, ReSTIR, *back-end* de hardware |
+| 12b | W2★, E7★, E8★ | obstáculos, vegetação e sinalização; fisiologia do piloto; óptica atmosférica (pesquisa 13 §33) |
 | 13 | [T1](T1-trafego-ia-e-veiculos-de-solo.md), [T2](T2-ats-controle-de-trafego.md), [R1](R1-rotorcraft-tiltrotor-evtol.md), [F1](F1-combustivel-fisico.md), [A7](A7-gravador-replay-debrief.md)–[A9](A9-interacoes-propulsivas.md), [D](D-qtg.md), [E5](E5-aurora-e-ceu-em-altitude.md), [E6](E6-estimulos-ao-piloto.md) | tráfego e ATC, asas rotativas, combustível físico, gravador, envelope estendido, interações propulsivas, QTG, céu em altitude, estímulos ao piloto |
 
 ## Grafo de projetos: arestas novas propostas
