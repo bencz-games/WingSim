@@ -502,3 +502,18 @@ fraca ou desvio explicado; 🔴 falta.
 | Bombas e válvulas de combustível sem energia elétrica real | 🔴 | A3 elétrico: ligar as barras AC1/AC2/DC2/DC ESS SHED do grafo às bombas e válvulas do `FuelSystem.cs` |
 | Retorno de combustível do IDG às células, APU, reabastecimento pelo painel, alijamento | 🔴 | A3; KC-135 transferência por *boom* (doc 10 §3.7) |
 | Mensagem de partida sem equilíbrio só no console | 🟡 | aviso na tela (HUD ou menu) quando houver um canal de notificações |
+
+## 14. Acoplamentos genéricos que os sistemas de estudo exigem do motor do WingSim (pesquisa 14 P1, 2026-10-15)
+
+Os sistemas do A320 (e de qualquer avião de estudo) precisam destes recursos genéricos no WingSim. Nenhum deles é
+específico de avião: os números vêm do pacote.
+
+| Lacuna | Hoje | O que entra no WingSim | Referência |
+|---|---|---|---|
+| Sangria de ar do motor | `TurbofanComponent` não tem extração; JSBSim tem `BleedDemand` e `<bleed>` (`FGTurbine.h:89,118,207`) | vazão de sangria (kg/s) por porta (HP/IP), tirada do ciclo: N1/N2, EGT e consumo respondem | JSBSim `FGTurbine`; P1 §3 |
+| Potência de eixo extraída | nenhuma | torque dos geradores e das bombas hidráulicas no eixo do N2 (W), dado pelo balanço elétrico e hidráulico | P1 §3; A3 §0 dec. 4 |
+| Momento de charneira e atuador hidráulico | superfícies seguem o comando com taxa fixa (scripts) | momento de charneira por superfície a partir das faixas aerodinâmicas; atuador com força = Δp × área, taxa limitada pela vazão, *blow-down*, modo amortecido | A3 §0 dec. 3 |
+| RAT como turbina no escoamento | só a animação e a lógica do grafo importado | componente genérico: potência = f(q, área, Cp da hélice), rotação com regulador, arrasto no avião, saída para o hidráulico/gerador | P1 §3 |
+| APU como turbina a gás | lógica importada; sem máquina | componente genérico de turbina de eixo com sangria e gerador (reusa a base do `TurboshaftComponent`) | A3 §1 |
+| Bateria e cargas | barras do grafo importado (tensões lógicas) | bateria com estado de carga e resistência interna, cargas em W por barra, quedas de tensão | P1 §3 |
+| Nós térmicos | TAT com r = 1 | pele pela temperatura de recuperação, combustível frio, freios e pneus | P1 §3; F1; C |
