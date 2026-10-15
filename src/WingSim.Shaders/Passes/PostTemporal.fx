@@ -16,9 +16,10 @@
 //  - trust: the frames since the pixel's history was last disturbed (rejected, or the neighbourhood straddled a depth
 //    edge in relative motion: an occluder sliding over the background by parallax or a moving object over the clouds),
 //    reprojected with the history. The rest treatment of still pixels (wide box, longer memory, kept thin features)
-//    assumes nothing can uncover them; it waits until the history has been undisturbed for a whole jitter cycle.
+//    assumes nothing can uncover them; it waits until the history has been undisturbed for a whole jitter cycle. The
+//    history a camera cut rebuilds from the current frame alone is trusted at once.
 // Outputs: SV_Target0 = new history (tonemapped space, alpha = 1000 / depth), SV_Target1 = resolved linear HDR,
-// SV_Target2 = trust (0 just disturbed … 1 undisturbed for TrustFrames frames).
+// SV_Target2 = trust (0 just disturbed … 1 undisturbed for TrustFrames frames or since a camera cut).
 #include "../Core/Common.hlsli"
 #include "../Core/Fullscreen.hlsli"
 
@@ -346,8 +347,15 @@ ResolveOut PS_Resolve(FullscreenOut i)
                             float4(0.0, 0.0, 0.0, -1.0e4), float4(1.0e4, 1.0e4, 1.0e4, 1.0e4));
     o.History = written;
     o.Resolved = float4(Expand(written.rgb), 1.0);
-    bool reset = BlendParams.w < 0.5 || offScreen || sliding || (cloud && historyMoving);
-    o.Trust = float4(reset ? 0.0 : saturate(trust + 1.0 / TrustFrames), 0.0, 0.0, 1.0);
+    // After a camera cut the history is this frame alone and holds nothing of another surface: it is trusted at once,
+    // or the rest treatment would wait a jitter cycle and the sub-pixel city lights seen from altitude would keep the
+    // coverage they lost meanwhile for many frames (night-colour check: 2873 K, median code 7 -> 2429 K, code 5 after 8
+    // frames; still 2734 K after 60). A disturbed history (reprojected from off screen, a static edge sliding by
+    // parallax, a moving object's colour on the clouds) starts the count again: trusting the off-screen case at once too
+    // raised the cloud ghosts (mean 74.8 over five runs -> 77.1 over two).
+    bool fresh = BlendParams.w < 0.5;
+    bool disturbed = !fresh && (offScreen || sliding || (cloud && historyMoving));
+    o.Trust = float4(fresh ? 1.0 : disturbed ? 0.0 : saturate(trust + 1.0 / TrustFrames), 0.0, 0.0, 1.0);
     return o;
 }
 
