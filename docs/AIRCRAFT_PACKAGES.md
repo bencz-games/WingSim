@@ -707,7 +707,7 @@ FlightGear (`<autopilot>`, `<property-rule>`) entra no pacote como **grafos de s
 **Ciclo de vida** (`AircraftInstance.Create`): o grafo registra suas saídas antes dos scripts carregarem (os scripts as
 leem), resolve as entradas depois (um script pode produzir uma entrada: a reescrita do Nasal), o barramento congela e a
 passagem de condição inicial roda (a do JSBSim: cada canal duas vezes, `simulation/channel-dt` = 0). `Simulate` executa o
-grafo e depois os scripts; `Reset` volta as variáveis do grafo aos valores iniciais e refaz a passagem inicial.
+grafo e depois os scripts; `Reset` volta as variáveis do grafo aos valores iniciais e refaz a passagem inicial. As saídas de um mesmo bloco são um sinal só (o `SetOutput` do JSBSim): a que não tem valor declarado começa no valor declarado de outra saída do bloco (a bateria do A320: `percent-calc` 80 % e a saída `percent`).
 
 ### 14.1 Documento (`wingsim.systems/1`)
 

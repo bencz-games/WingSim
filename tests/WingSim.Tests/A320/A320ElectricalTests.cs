@@ -242,7 +242,8 @@ public sealed class A320ElectricalTests(A320NormalFlight flight, ITestOutputHelp
     {
         using var sim = A320Harness.Create();
         A320Harness.Load(sim, 64000, 28);
-        A320Harness.SetConf(sim, "0");
+        foreach (var (name, value) in sim.Aircraft.Package.Manifest.StartStates["cruise"])
+            sim[name] = value;   // the game's cruise start state over the ground one
         var trim = A320Harness.Trim(sim, 3048, TrimSpeed.Kcas(250), alphaGuessRad: 0.04, throttleGuess: 0.6);
         Assert.True(trim.Converged, trim.ToString());
         var bus = sim.Aircraft.Instance.Variables;
@@ -303,7 +304,8 @@ public sealed class A320ElectricalTests(A320NormalFlight flight, ITestOutputHelp
     {
         var sim = A320Harness.Create();
         A320Harness.Load(sim, 64000, 28);
-        A320Harness.SetConf(sim, "0");
+        foreach (var (name, value) in sim.Aircraft.Package.Manifest.StartStates["cruise"])
+            sim[name] = value;   // the game's cruise start state over the ground one
         var trim = A320Harness.Trim(sim, 3048, TrimSpeed.Kcas(250), alphaGuessRad: 0.04, throttleGuess: 0.6);
         Assert.True(trim.Converged, trim.ToString());
         sim.Run(5, () => sim.HoldAltitudeAndSpeed(3048, 250));
@@ -376,5 +378,30 @@ public sealed class A320ElectricalTests(A320NormalFlight flight, ITestOutputHelp
         Assert.Equal(0, sim["systems.electrical.sources.idg_2.drive_rpm"]);
         Assert.Equal(0, sim["systems.electrical.relay.gen_2_glc.contact_pos"]);
         Assert.Equal(1, sim["hydraulic.rat.position"]);
+    }
+
+    /// <summary>
+    /// The game's path from the setup's preview to a cruise start: the aircraft placed on the ground, then in the air.
+    /// The placement resets the imported graph to a new flight; the battery's state of charge (declared 80 % in
+    /// FlightGear's -set.xml, read by the battery voltage law through the component's other output) must come back with
+    /// it, or the voltage law, fed 0 % while the batteries briefly supply at the reset, diverges to NaN on every bus.
+    /// </summary>
+    [Fact]
+    public void GroundThenAirPlacementKeepsTheBatteriesCharged()
+    {
+        using var sim = A320Harness.Create();
+        A320Harness.Load(sim, 64000, 28);
+        sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        foreach (var (name, value) in sim.Aircraft.Package.Manifest.StartStates["cruise"])
+            sim[name] = value;   // the game's cruise start state over the ground one
+        // The trim itself does not converge after a ground placement (the same at 0662eb0, before this work; backlog
+        // 08 §14): this test is about the electrical state, which the placement's system settling has reached either way.
+        var trim = A320Harness.Trim(sim, 3048, TrimSpeed.Kcas(250), alphaGuessRad: 0.04, throttleGuess: 0.6);
+        output.WriteLine($"{trim}; battery 1 {sim["systems.electrical.sources.bat_1.percent"]:0.0} %, {sim["systems.electrical.sources.bat_1.volt"]:0.00} V");
+        var bad = sim.Aircraft.Instance.Variables.Variables.Where(v => v.Name.StartsWith("systems.electrical.", StringComparison.Ordinal)
+                                                                        && !double.IsFinite(sim[v.Name])).Select(v => v.Name).ToList();
+        Assert.True(bad.Count == 0, "non-finite: " + string.Join(", ", bad));
+        Assert.InRange(sim["systems.electrical.sources.bat_1.percent"], 79, 81);
+        Assert.InRange(sim["systems.electrical.bus.dc_hot_1"], 25, 32);
     }
 }
