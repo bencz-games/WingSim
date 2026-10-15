@@ -403,7 +403,7 @@ internal sealed class SettingsScreen
         }
         y += 62;
         _ui.Paragraph(new UiRect(x + 4, y, w - 8, 0),
-            "Fly the 737 like the real one: pull or push to change the attitude, then trim (Home nose down, End nose up) until the yoke needs no force. Rudder trim: Ctrl+Z / Ctrl+X.",
+            "Fly a conventional aircraft like the real one: pull or push to change the attitude, then trim (Home nose down, End nose up) until the column needs no force. Rudder trim: Ctrl+Z / Ctrl+X.",
             UiTheme.Small, UiTheme.TextSecondary);
         y += 60;
         if (changed)

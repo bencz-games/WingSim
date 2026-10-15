@@ -501,11 +501,11 @@ Padrões e regras:
 - **Avisos do HUD:** `warnings.stall`, `warnings.takeoff_config(_reason)` e `damage.*` (bool) aparecem
   se o pacote os publicar. O aviso de freio de estacionamento usa N1 > 40 % ou, sem N1, manete > 20 %.
 - **`startConditions`** ausente: valores acima (perfil de um jato comercial). Tipos lentos ou de teto
-  baixo (E-2D, P-3) **devem** declará-las, senão o trim de cruzeiro não converge. A partida no solo usa a
+  baixo (turboélices como o E-2D e o P-3C, hoje arquivados) **devem** declará-las, senão o trim de cruzeiro não converge. A partida no solo usa a
   geometria do próprio trem (`gear.strut` → `contact`; sem trem, os `contact.points`) e `startStates`
   continua definindo a configuração da cabine em cada partida. O trim usa o estabilizador se o pacote
   publicar `surfaces.stabilizer.deg`, senão o profundor — segurado pelo compensador do pacote
-  (`controls.stab_trim`, mãos livres) quando os scripts o ligam ao profundor (compensadores de tab, P-3C/E-2D),
+  (`controls.stab_trim`, mãos livres) quando os scripts o ligam ao profundor (compensadores de tab, como os do P-3C e do E-2D arquivados),
   senão pelo manche.
 
 Seleção de aeronave: no **menu** (tela de configuração do voo → Aeronave, ou Esc → Trocar aeronave em voo).
@@ -565,8 +565,8 @@ turbofan). Pistão: `throttleVar`, `mixtureVar`, `propLeverVar`, `blowerVar`, `c
 Todo pacote declara as dimensões publicadas do tipo, em metros, com a fonte:
 
 ```jsonc
-"dimensions": { "span": 39.88, "length": 41.53, "height": 12.70,
-  "source": "USAF fact sheet KC-135 Stratotanker: 130 ft 10 in, 136 ft 3 in, 41 ft 8 in" }
+"dimensions": { "span": 34.10, "length": 37.57, "height": 12.08, "track": 7.59, "wheelbase": 12.64,
+  "source": "Airbus A320 Aircraft Characteristics - Airport and Maintenance Planning, Rev. 44: §2-2-0, §2-3-0" }
 ```
 
 - `span`: envergadura no ponto mais largo, com winglets e tanques de ponta; `length`: do nariz ao ponto mais à

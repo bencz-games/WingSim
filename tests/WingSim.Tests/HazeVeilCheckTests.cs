@@ -6,8 +6,8 @@ namespace WingSim.Tests;
 
 /// <summary>
 /// The pixel analysis behind <c>--check-haze</c> (the GPU run itself needs a display: run
-/// <c>WingSim --check-haze --aircraft p3c</c>; it exits with code 3 on a veil, measured 15 % with the
-/// MojoShader 2/R bug restored against 0.5 % fixed).
+/// <c>WingSim --check-haze --aircraft b737-max8</c>; it exits with code 3 on a veil, measured 15 % with the
+/// MojoShader 2/R bug restored against 0.5 % fixed, on the P-3C package, archived since in the git tag aircraft-archive-2026-10-15).
 /// </summary>
 public sealed class HazeVeilCheckTests
 {

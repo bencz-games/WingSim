@@ -83,7 +83,7 @@ gráficos públicos dos fabricantes (que são o caso de referência).
 | `BlastMovesObjects` | idem | um carrinho de bagagem de massa conhecida a 50 m atrás em *breakaway*: força de arrasto pela fórmula e deslocamento quando excede o atrito |
 | `ReverseBlanksTheRudderAtLowSpeed` | `Propulsion/ReverserTests.cs` | reverso máximo: momento de guinada disponível do leme cai abaixo de ~60 kt [est] e quase não muda acima de 100 kt |
 | `CrosswindRaisesInletDistortion` | `Propulsion/InletDistortionTests.cs` | 30 kt de vento cruzado, TOGA parado: índice acima do limiar e *surge* possível; rolando a 40 kt: abaixo |
-| `PropwashGroundEffect` | `Propulsion/PropwashTests.cs` | P-3C perto do solo: tendência de sustentação/empuxo pela imagem (CT&M) |
+| `PropwashGroundEffect` | `Propulsion/PropwashTests.cs` | turboélice (o T56 do banco, `Fixtures/Propulsion`; o P-3C está na *tag* `aircraft-archive-2026-10-15`) perto do solo: tendência de sustentação/empuxo pela imagem (CT&M) |
 
 ## 6. Prioridade, custo, arquivos
 

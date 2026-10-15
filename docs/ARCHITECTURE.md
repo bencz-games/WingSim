@@ -156,7 +156,7 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   40 lux). Até 4 grupos delas, uma barreta ou alguns dispositivos a menos de 4 m, viram luzes locais
   (`AirportScenery.AddNearLights`). Cada grupo leva o feixe do dispositivo (lobo redondo de mesmo ângulo sólido,
   piso omnidirecional como spill), a soma das intensidades rumo ao avião e nada abaixo do pavimento. Medido
-  (`Airport lights at the aircraft` nas capturas): 39,8 lux físicos no E-2D, dos quais 36,8 entregues pelas luzes
+  (`Airport lights at the aircraft` nas capturas): 39,8 lux físicos no E-2D (pacote arquivado), dos quais 36,8 entregues pelas luzes
   próximas e 2,2 pela camada do IBL. Só o desenho do avião usa o atlas local (`ModelRenderer`). Terreno,
   pavimento, prédios e mobiliário continuam com o atlas só de céu (a sonda está no avião; longe dele os reflexos
   viriam do lugar errado). Reconstruído só o atlas local,
@@ -247,7 +247,7 @@ para capturas de referência 4×4 com `--aa off`); ver `FrameRenderer`.
   atualizado devagar; só objetos em movimento (alfa −(1 + 1000/profundidade) no histórico, que sobrevive
   também no céu) deixam rastro a rejeitar: um pixel do mundo estático nunca herda o histórico de um objeto
   em movimento, e pixels reprojetados com o movimento do avião (inclusive o céu ao lado, pela dilatação em
-  X) mantêm a rampa estrita de ¼ px. O céu não tem piso de caixa. Sem isso, o E-3A rolando contra o céu
+  X) mantêm a rampa estrita de ¼ px. O céu não tem piso de caixa. Sem isso, o E-3A (pacote arquivado) rolando contra o céu
   deixava rastros pontilhados (504 px/quadro → 0, `rq-taa-ghost-roll.png`). Todo histórico (TAA, nuvens, meio próximo) passa por `Finite()` (`Finite.fxh`): NaN/Inf
   viram 0 em vez de se espalharem. Medido na corrida da 10L de SBGR (`--camera tail`, 6 s de potência,
   `--dump-frames`): na faixa do horizonte, p99,9 da variação entre quadros 21 → 6 níveis e pixels com

@@ -5,7 +5,8 @@ using Xunit.Abstractions;
 namespace WingSim.Tests;
 
 /// <summary>
-/// Allison T56-A-14 with the Hamilton Standard 54H60-77 propeller (P-3C package) on the engine test stand,
+/// Allison T56-A-14 with the Hamilton Standard 54H60-77 propeller (the archived P-3C's engine 1, test fixture
+/// <c>Fixtures/Propulsion/t56-54h60.flight_model.json</c>) on the engine test stand,
 /// against published data: rating 4 600 SHP / 4 910 ESHP, 13 820 / 1 020 rpm (13.54 : 1), airflow 14.7 kg/s
 /// (Allison data, Jane's Aero-Engines), specific fuel consumption ≈ 0.50 lb/ESHP/h, and the P-3 NATOPS
 /// operating limits and ranges (TIT bands at flight idle, ground idle and reverse; start light-off, starter
@@ -13,7 +14,9 @@ namespace WingSim.Tests;
 /// </summary>
 public sealed class TurboshaftTests(ITestOutputHelper output)
 {
-    private static PropulsionRig GroundRig() => new("p3c", [1], onGround: true);
+    private const string T56 = "t56-54h60";
+
+    private static PropulsionRig GroundRig() => PropulsionRig.FromFixture(T56, onGround: true);
 
     private void Report(PropulsionRig rig, string what) => output.WriteLine(
         $"{what}: state {rig["engines.1.state"]} rpm {rig["engines.1.rpm_pct"]:0.0}% prop {rig["engines.1.prop_rpm"]:0} rpm β {rig["engines.1.blade_angle_deg"]:0.0}° " +
@@ -66,7 +69,7 @@ public sealed class TurboshaftTests(ITestOutputHelper output)
         Assert.Equal(1.0, rig["engines.1.prop_reverse"]);
 
         // In flight at the flight-idle gate.
-        var air = new PropulsionRig("p3c", [1]);
+        var air = PropulsionRig.FromFixture(T56);
         air.SetCondition(1500, 75);
         air.Settle();
         air.Run(15);
@@ -78,7 +81,7 @@ public sealed class TurboshaftTests(ITestOutputHelper output)
     [Fact]
     public void PowerRespondsInAboutTwoSecondsAtConstantSpeed()
     {
-        var rig = new PropulsionRig("p3c", [1]);
+        var rig = PropulsionRig.FromFixture(T56);
         rig.SetCondition(300, 70);
         rig.Settle();
         rig.Run(15);
@@ -132,7 +135,7 @@ public sealed class TurboshaftTests(ITestOutputHelper output)
     [Fact]
     public void WindmillingEngineIsHeldByNtsAndFeatheringStopsIt()
     {
-        var rig = new PropulsionRig("p3c", [1]);
+        var rig = PropulsionRig.FromFixture(T56);
         rig.SetCondition(3000, 95);       // ≈ 185 KTAS, the NATOPS NTS check speed range
         rig["controls.throttle.1"] = 0.3;
         rig.Settle();
@@ -171,7 +174,7 @@ public sealed class TurboshaftTests(ITestOutputHelper output)
     public void PowerLapsesWithAltitude()
     {
         // Normal rated (TIT 1 010 °C, ~ coordinator 82°) at FL250, 330 KTAS: the core breathes 45 % of the SL air.
-        var rig = new PropulsionRig("p3c", [1]);
+        var rig = PropulsionRig.FromFixture(T56);
         rig.SetCondition(7620, 170);
         rig["controls.throttle.1"] = 1;
         rig.Settle();

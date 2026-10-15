@@ -15,19 +15,19 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - Boeing KC-135R Stratotanker 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/boeing-kc-135r-stratotanker-86f1e11310e546db9bf323fa1a62f069
   (modified: re-scaled, wing span corrected, split into animated parts incl. the refuelling boom, rigged for
-  wing flex; `data/aircraft/kc135r`).
+  wing flex; `data/aircraft/kc135r`, archived in the git tag `aircraft-archive-2026-10-15`).
 - Boeing E-3A Sentry AWACS 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/boeing-e-3a-sentry-awacs-ea83f2a9677d42dab9b3f53eddd3562e
   (modified: re-oriented, re-scaled, rotodome and gear legs re-proportioned, split into animated parts incl.
-  the rotating rotodome, rigged for wing flex; `data/aircraft/e3a`).
+  the rotating rotodome, rigged for wing flex; `data/aircraft/e3a`, archived in the git tag `aircraft-archive-2026-10-15`).
 - Grumman E-2D Advanced Hawkeye 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/grumman-e-2d-advanced-hawkeye-0082cf8f15044cfd80ebd4e11b96789d
   (modified: re-scaled, outer wing panels, propellers and rotodome corrected to the published dimensions, split
-  into animated parts incl. the rotodome, Sto-Wing fold and arresting hook; `data/aircraft/e2d`).
+  into animated parts incl. the rotodome, Sto-Wing fold and arresting hook; `data/aircraft/e2d`, archived in the git tag `aircraft-archive-2026-10-15`).
 - Lockheed P-3 Orion (VP-11) 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/lockheed-p-3-orion-vp-11-66f5f500267e43cbaee979abe76b1407
   (modified: re-scaled, wing span, fuselage section, fin, propellers and landing gear corrected to the published
-  P-3C dimensions, split into animated parts; `data/aircraft/p3c`).
+  P-3C dimensions, split into animated parts; `data/aircraft/p3c`, archived in the git tag `aircraft-archive-2026-10-15`).
 - McDonnell Douglas KC-10A Extender 3D model by **Muhamad Mirza Arrafi**, licensed under CC-BY-4.0 —
   https://sketchfab.com/3d-models/mcdonnell-douglas-kc-10a-extender-559b98176d224eada43136fee44ea07b
 - Yale Bright Star Catalogue, 5th Revised Ed. (Hoffleit & Warren 1991; NASA ADC, distributed by CDS as

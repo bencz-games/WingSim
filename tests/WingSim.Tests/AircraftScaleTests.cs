@@ -109,10 +109,6 @@ public sealed class AircraftScaleTests(ITestOutputHelper output)
     /// </summary>
     private static readonly HashSet<string> KnownDeviations = new(StringComparer.Ordinal)
     {
-        // Rotodome top 0.19 m (+3.4 %) above the published 5.58 m at the default load: the source's vertical
-        // proportions were never corrected (only length, span, rotodome and propellers were). No three-view with
-        // the pylon or gear heights to decide which part is tall; see the E-2D README.
-        "e2d/height",
     };
 
     [Theory]

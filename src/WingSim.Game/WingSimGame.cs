@@ -171,7 +171,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         if (flyNow)
         {
             // Automation: load synchronously and fly at once, exactly as the command line describes.
-            var loaded = LoadAircraft(_options.Aircraft, _options.ModelPath);
+            var loaded = LoadAircraft(_setup.AircraftId, _options.ModelPath);
             ApplyWeatherToEntity(loaded.Entity);
             if (_options.ModelPath is null)
                 PlaceForFlight(loaded.Entity, _setup);

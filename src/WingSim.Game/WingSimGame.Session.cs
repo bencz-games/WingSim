@@ -113,9 +113,11 @@ public sealed partial class WingSimGame
         var last = _settings.LastFlight;
         bool automation = _options.Automation;
 
-        string id = _options.Given("--aircraft") || automation || last.Aircraft is null ? _options.Aircraft : last.Aircraft;
-        if (!_aircraftList.Any(a => a.Id == id && a.Flyable))
-            id = _aircraftList.FirstOrDefault(a => a.Flyable)?.Id ?? id;
+        // The command line, else the last flight (not in automation, which must not depend on the user's settings), else
+        // the first installed package: no aircraft type is built into the simulator.
+        string? id = _options.Aircraft ?? (automation ? null : last.Aircraft);
+        if (id is null || !_aircraftList.Any(a => a.Id == id && a.Flyable))
+            id = _aircraftList.FirstOrDefault(a => a.Flyable)?.Id ?? id ?? "";
         _setup.AircraftId = id;
         if (!automation)
         {

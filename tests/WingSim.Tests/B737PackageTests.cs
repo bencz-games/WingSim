@@ -19,16 +19,12 @@ public sealed class B737PackageTests : IDisposable
 
     /// <summary>
     /// Research 14 A1 §7: every variable of each package's <c>failures.json</c> exists on its bus (a load error otherwise,
-    /// checked here for every installed package and engine count) and every <c>failures.*</c> registered on the bus has a
+    /// checked here for every package with a catalogue: today the 737 MAX 8 only, the A320's comes with research 14 A6) and every <c>failures.*</c> registered on the bus has a
     /// catalogue entry (a warning in the spec: here the catalogues are complete, so it is asserted). The engine controls
     /// of <c>cockpit.engineControls</c> resolve for every engine.
     /// </summary>
     [Theory]
     [InlineData("b737-max8", 2, 4)]
-    [InlineData("kc135r", 4, 3)]
-    [InlineData("e3a", 4, 3)]
-    [InlineData("p3c", 4, 3)]
-    [InlineData("e2d", 2, 3)]
     public void FailureCatalogMatchesTheBus(string id, int engines, int failuresPerEngine)
     {
         using var aircraft = new PackageHarness(id);
@@ -39,8 +35,6 @@ public sealed class B737PackageTests : IDisposable
             Assert.True(bus.TryResolve(item.Var, out _), $"{id}: {item.Var} is not registered");
         var uncatalogued = bus.Variables.Where(v => v.Name.StartsWith("failures.", StringComparison.Ordinal) && catalog.Find(v.Name) is null)
             .Select(v => v.Name).ToList();
-        // The fire of an engine kind without a fire protection system is registered but deliberately not offered.
-        uncatalogued.RemoveAll(n => n.EndsWith(".fire", StringComparison.Ordinal) && id != "b737-max8");
         Assert.True(uncatalogued.Count == 0, $"{id}: no catalogue entry for {string.Join(", ", uncatalogued)}");
         var layout = Engine.Input.CockpitLayout.Create(aircraft.Package.Manifest, bus);
         Assert.Equal(engines, layout.Engines);

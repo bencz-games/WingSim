@@ -1,6 +1,6 @@
 """Spanwise planform correction for source models whose wings are out of proportion with the fuselage.
 
-Some sources get the fuselage right but the wing span wrong (the KC-135R source is ~11 % too long in
+Some sources get the fuselage right but the wing span wrong (the KC-135R source, archived since in the git tag aircraft-archive-2026-10-15, was ~11 % too long in
 span while chord, sweep line spacing and fuselage match the published data). A uniform scale cannot fix
 that, and a plain non-uniform scale would make the engines and wheels oval. `stretch_span` therefore
 maps only the spanwise coordinate of the wing structure, piecewise linearly from the side of body:

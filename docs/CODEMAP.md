@@ -363,7 +363,13 @@ in backlog 08 §12; `tools/validation/jsbsim/a320_sanity.py` is the FlightGear J
 model: `A320/A320ModelTests` (parts and variants, every bound
 node exists and has a producer, pick volumes, light IDs, the rig follows the beam, eye point), `ModelPartsTests`
 (look-at, visibility, block compression), `AircraftScaleTests` (span, length, height, track, wheelbase vs the
-manufacturers' documents).
+manufacturers' documents). Engines without a package in the repository stay validated on the stand from
+`Fixtures/Propulsion` (`PropulsionRig.FromFixture`: the T56-A-14 with its 54H60 propeller in `TurboshaftTests` and
+`PropellerLoadsTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
+`AircraftNeutralityTests.NoAircraftNamesInEngineCode` (no package id, aircraft type or manufacturer name in the code or
+the strings of `src/`; comments excepted; an allow-list with a reason per entry). The default aircraft is not in the
+code: the command line, else the last flight (`UserSettings.LastFlight`), else the first installed package
+(`Game/WingSimGame.Session.InitialiseSetup`).
 
 ### Airports (workstream W3)
 
@@ -392,7 +398,8 @@ shader's airport raster). Gate placement: `Simulation/AircraftEntity.CgForNoseGe
 
 ### World data on disk
 
-Curated, versioned: `data/aircraft`, `data/airports`, `data/weather`, `data/scenarios` (`*.scenario.json`), `data/world/landmarks.json`.
+Curated, versioned: `data/aircraft` (two packages: `a320-214` and `b737-max8`; the E-2D, E-3A, KC-135R and P-3C are in
+the git tag `aircraft-archive-2026-10-15`, research 14 P1 decision 11), `data/airports`, `data/weather`, `data/scenarios` (`*.scenario.json`), `data/world/landmarks.json`.
 Generated, git-ignored: `data/world/{tiles,imagery,surface,city,sources,airports,osm}` and `data/cache` (weather:
 `data/cache/weather` METAR/TAF responses, `weather/gfs` and `weather/ecmwf` field subsets and crops; validation
 downloads in `data/cache/validation`), located by `Core/IO/DataPaths`.

@@ -106,11 +106,11 @@ acréscimos de um simulador profissional e o plano de frentes, está em [13-requ
 |---|---|---|
 | Motor genérico para qualquer avião (HUD, manetes, câmeras, partida) | ✅ | G2 |
 | Escala: envergadura, comprimento e altura no solo desenhados = publicados (±1 %), física = desenho, câmeras que não normalizam o tamanho | ✅ | SCALE: `AircraftScaleTests` (bloco `dimensions` obrigatório em todo pacote); 737 MAX: feather inferior do winglet AT inclinada para baixo no pipeline (36,58 → 35,92 m) |
-| E-2D: altura no solo 5,77 m contra 5,58 m publicados (+3,4 %) | 🔴 | SCALE/ACP: proporções verticais da fonte nunca corrigidas (só comprimento, envergadura, rotodome e hélices); falta um três-vistas com a altura do pilone ou do trem para decidir o que encurtar. Dispensa em `AircraftScaleTests.KnownDeviations` |
-| Pacote `ga-trainer` | 🔴 | a pasta existe vazia no checkout principal; quando chegar, o teste de escala exige o bloco `dimensions` |
-| KC-135R, E-3A (escala corrigida) | ▶ | AC707 |
+| E-2D: altura no solo 5,77 m contra 5,58 m publicados (+3,4 %) | ⏸ | pacote arquivado na *tag* `aircraft-archive-2026-10-15` (P1 dec. 11); a dispensa saiu de `AircraftScaleTests` |
+| Pacote de aviação geral (`ga-trainer`) | 🔴 | não existe no repositório (era uma pasta vazia, nunca versionada); quando chegar, o teste de escala exige o bloco `dimensions` |
+| KC-135R, E-3A (escala corrigida) | ⏸ | arquivados na *tag* `aircraft-archive-2026-10-15` (P1 dec. 11) |
 | KC-46A, KC-10A | ▶ | ACW |
-| P-3C, E-2D + componentes de hélice, turboélice e pistão (validação: NACA TR-640, NATOPS P-3, guia do R-4360, desempenho publicado; ver os README dos pacotes) | ✅ | ACP |
+| P-3C, E-2D + componentes de hélice, turboélice e pistão (validação: NACA TR-640, NATOPS P-3, guia do R-4360, desempenho publicado; ver os README dos pacotes) | ✅ | ACP; os pacotes estão arquivados na *tag* `aircraft-archive-2026-10-15` (P1 dec. 11); o T56 com a 54H60 segue validado no banco (`Fixtures/Propulsion/t56-54h60`, `TurboshaftTests`, `PropellerLoadsTests`) |
 | Hélice: rotação aumentada no estol estático, mapas Ct/Cp publicados do 54H60/NP2000, tração de esteira em lâmina (esteira por tira) | 🟡 | ACP |
 | R-4360: injeção ADI (3 500 bhp molhado), turbocompressor com limite de rotação e controle de boost real | 🟡 | ACP (com o C-97) |
 | C-97 | 🔴 | aguarda a origem e a licença do modelo |

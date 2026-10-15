@@ -17,8 +17,11 @@ public sealed class CommandLineOptions
     /// <summary>True when the switch (e.g. <c>--aircraft</c>) was on the command line.</summary>
     public bool Given(string option) => _given.Contains(option);
 
-    /// <summary>Package id (folder under <c>data/aircraft</c>).</summary>
-    public string Aircraft { get; private set; } = "b737-max8";
+    /// <summary>
+    /// <c>--aircraft</c>: package id (folder under <c>data/aircraft</c>). Without it the setup opens on the last flight's
+    /// aircraft (automation: the first installed package); the simulator has no built-in default type.
+    /// </summary>
+    public string? Aircraft { get; private set; }
 
     /// <summary><c>--fly</c>: skip the flight-setup screen and start flying with the command-line set-up.</summary>
     public bool Fly { get; private set; }
@@ -136,7 +139,7 @@ public sealed class CommandLineOptions
     public const float DefaultFieldOfViewDeg = 55f;
 
     /// <summary>
-    /// <c>--parked kc135r,e3a</c>: other packages parked next to the flown aircraft, each settled on its own gear, to
+    /// <c>--parked a320-214</c>: other packages parked next to the flown aircraft, each settled on its own gear, to
     /// compare sizes on the same apron or runway (scale checks). See <see cref="ParkedLayout"/>.
     /// </summary>
     public List<string> Parked { get; } = [];

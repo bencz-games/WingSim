@@ -1,0 +1,30 @@
+// Engine test-stand fixture: one Allison T56-A-14 turboshaft with its Hamilton Standard 54H60-77 propeller, the engine-1
+// pair of the former P-3C package (archived in the git tag aircraft-archive-2026-10-15, data/aircraft/p3c), kept so the
+// turboshaft and propeller components stay validated after the package left the repository (research 14 P1 decision 11).
+// Read by PropulsionRig.FromFixture("t56-54h60"): TurboshaftTests, PropellerLoadsTests. WingSim-authored values from the
+// public sources cited below; no third-party data.
+{
+  "components": [
+    // Allison T56-A-14: 4 600 SHP / 4 910 ESHP take-off [Allison, p3orion.nl], 13 820 rpm, reduction gear 13.54 : 1
+    // (propeller 1 020 rpm) [NATOPS], pressure ratio 9.5 [Wikipedia "Allison T56", Series III], TIT limits 1 077 °C
+    // (5 min) / 1 049 (30 min) / 1 010 (continuous) / start limiting 830 [NATOPS]; NTS −150…−500 SHP, decoupler
+    // −500…−1 700 SHP, autofeather armed above 60° coordinator [NATOPS]. Rotor inertia, starter and fuel-control
+    // dynamics [est], tuned to the NATOPS start (light-off 16–33 %, cut-out 57–64 %, 30–45 s) and TIT bands
+    // (tests/WingSim.Tests/TurboshaftTests.cs).
+    // Hamilton Standard 54H60-77: 4 blades, 13 ft 6 in, activity factor 162 [enginehistory.org]; blade angles at the
+    // 42-inch reference station (0.52 R) from the NATOPS gouge: feather 86.65°, flight low-pitch stop 13°, maximum
+    // reverse −13° at 0° coordinator, ground idle 6° at 9° (≈ zero static thrust here). Twist (helical, P/D 2.0), sections and
+    // inertia [est]. The propeller turns clockwise seen from behind [L-188/P-3: all four co-rotating].
+    { "type": "propulsion.turboshaft", "name": "engine1", "index": 1, "position": [-13.0, -9.103, -0.10], "direction": [1, 0, 0],
+      "ratedShaftPower": 4600, "ratedJetThrust": 3450, "ratedTit": 1077, "pressureRatio": 9.5,
+      "titSchedule": [[34, 480], [66, 900], [90, 1077]], "betaSchedule": [[0, -13], [9, 6], [34, 13]],
+      "throttleVar": "controls.throttle.1", "reverserVar": "controls.reverser.1", "conditionVar": "controls.engine.1.condition",
+      "startVar": "controls.engine.1.start", "groundVar": "gear.main.L.wow", "autofeatherVar": "controls.autofeather" },
+    { "type": "propulsion.propeller", "name": "prop1", "index": 1, "position": [-8.396, -9.103, -0.007], "direction": [1, 0, 0],
+      "rotation": "clockwise", "diameter": 4.115, "blades": 4, "hubRatio": 0.18, "inertia": 280, "ratedRpm": 1020.7, "slipstreamEfficiency": 0.7,
+      "blade": { "referenceStation": 0.52, "activityFactor": 162, "designPitchRatio": 2.0,
+                 "thickness": [[0.18, 0.25], [0.3, 0.14], [0.5, 0.08], [0.75, 0.055], [1.0, 0.04]],
+                 "section": { "liftSlope": 6.0, "designLift": 0.5, "clMax": 1.2, "cd0": 0.008, "cdLift": 0.008, "cd90": 1.25, "kornFactor": 0.87 } },
+      "pitch": { "control": "constantSpeed", "reverse": -13, "feather": 86.65, "lowPitchStop": 13, "start": 0, "rate": 20, "featherRate": 10 } }
+  ]
+}
