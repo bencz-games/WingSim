@@ -206,9 +206,10 @@ public sealed partial class WingSimGame
         }
         else
         {
-            var today = DateTime.UtcNow.Date;
-            var offset = FlightSetup.UtcOffsetAt(airport, DateTime.UtcNow);
-            _setup.Utc = DateTime.SpecifyKind(today.AddHours(14) - offset, DateTimeKind.Utc);
+            // Interactive start: now, to the minute, as a real flight would be (the time page sets any other). Automation
+            // keeps its fixed local solar time above, so captures and checks stay reproducible.
+            var now = DateTime.UtcNow;
+            _setup.Utc = DateTime.SpecifyKind(now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute)), DateTimeKind.Utc);
         }
         _utc = _setup.Utc;
 

@@ -32,7 +32,7 @@ public sealed class AviationWeatherSource : IRealWeatherSource, IAreaWeatherSour
     public const string MetarAttribution = "METAR/TAF: NOAA Aviation Weather Center (aviationweather.gov, public domain)";
 
     /// <summary>User-Agent sent with every request (AWC asks clients to identify themselves).</summary>
-    public const string UserAgent = "WingSim/0.1 (open-source flight simulator; github.com/bencz-games/WingSim)";
+    public const string UserAgent = "WingSim/0.1 (flight simulator)";
 
     /// <summary>Shortest interval between two requests of the same URL (AWC usage guidance: at most once a minute).</summary>
     public static readonly TimeSpan MinimumRequestInterval = TimeSpan.FromMinutes(1);

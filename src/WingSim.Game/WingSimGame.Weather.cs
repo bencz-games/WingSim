@@ -170,6 +170,7 @@ public sealed partial class WingSimGame
         if (_weather.RealWeatherSource is not null)
             _weather.RealWeatherPosition = RealWeatherPosition();
         _weather.EpochUtc = FieldEpoch;
+        _weather.Immediate = _mode != Mode.Flying; // menus: reports and fields show at once (the sim clock stands still)
         _weather.Update(_session.Clock.Time);
     }
 

@@ -90,6 +90,13 @@ public sealed class WeatherDirector
     /// <summary>Transition time used when a new observation arrives (and a new field or analysis), s.</summary>
     public double RealWeatherTransition { get; set; } = 120;
 
+    /// <summary>
+    /// New observations, fields and analyses apply at once instead of blending over <see cref="RealWeatherTransition"/>.
+    /// The host sets it while the user is in a menu: the blends run in simulation time, which stands still there, so
+    /// turning real weather back on in the flight set-up showed nothing (owner's report, 2026-10-15).
+    /// </summary>
+    public bool Immediate { get; set; }
+
     /// <summary>Last live-weather result (stations, origin, attribution), or null.</summary>
     public RealWeatherResult? LastRealWeather { get; private set; }
 
@@ -154,7 +161,7 @@ public sealed class WeatherDirector
         {
             LastRealWeather = real;
             if (real.Origin != RealWeatherOrigin.Fallback && Target.RealWeather)
-                SetScenario(real.Scenario with { RealWeather = true }, _realFirst ? 0 : RealWeatherTransition);
+                SetScenario(real.Scenario with { RealWeather = true }, _realFirst || Immediate ? 0 : RealWeatherTransition);
             _realFirst = false;
         }
         bool republish = false;
@@ -312,7 +319,7 @@ public sealed class WeatherDirector
     {
         if (state is not null && Field is null)
             _lastAnalysis = DateTime.UtcNow; // a new field arrives with its analysis
-        if (state is not null && _reference is not null)
+        if (state is not null && _reference is not null && !Immediate)
         {
             // Render transition from the column on screen now.
             _blendFrom = CurrentReferenceColumn() ?? _reference;

@@ -23,7 +23,7 @@ public static class AirportDataStore
     public const string DatabaseFileName = "airports-v2.wsad";
 
     /// <summary>User agent sent to the data servers (the Overpass API asks clients to identify themselves).</summary>
-    public const string UserAgent = "WingSim/0.1 (open-source flight simulator)";
+    public const string UserAgent = "WingSim/0.1 (flight simulator)";
 
     /// <summary>Root of the downloaded airport data (the generated scenery directory).</summary>
     public static string DataDirectory
