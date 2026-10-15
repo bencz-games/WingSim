@@ -54,8 +54,16 @@ public class MetarAnalysisTests(ITestOutputHelper output)
         var wb = column.Wind.VelocityNed(above, above - column.GroundHeight);
         Assert.Equal(wa.X, wb.X, 1e-9);
         Assert.Equal(wa.Y, wb.Y, 1e-9);
-        // The pressure is shifted uniformly (a different QNH moves every isobar).
-        Assert.Equal(Math.Exp(atStation.LogPressure), column.Atmosphere.Pressure(above) / bare.Atmosphere.Pressure(above), 1e-9);
+        // The pressure increment is a uniform shift of ln p (a different QNH moves every isobar): against the same column
+        // without it, every pressure differs by exp(δ ln p). (Against the bare model the warmer boundary layer adds its own
+        // hydrostatic change above it.)
+        Span<FieldLevel> levels = stackalloc FieldLevel[field.LevelCount];
+        var surface = field.SampleColumn(Lat, Lon, time, levels);
+        var noPressure = FieldColumnBuilder.Build(levels, surface, atStation with { LogPressure = 0 });
+        // To 1e-5 (0.003 hPa at 10 km): the virtual temperature depends on e/p, so a higher pressure makes the moist air
+        // a hair denser, and that accumulates with height.
+        foreach (double z in new[] { h, above, 5_000.0, 10_000.0 })
+            Assert.Equal(Math.Exp(atStation.LogPressure), column.Atmosphere.Pressure(z) / noPressure.Atmosphere.Pressure(z), 1e-5);
     }
 
     [Fact]

@@ -6,8 +6,9 @@ namespace WingSim.Environment.Weather.Field.Grib2;
 /// Reader of GRIB edition 2 messages (WMO Manual on Codes, WMO-No. 306, Vol. I.2, FM 92 GRIB): sections 0–8, several
 /// fields per message (repeated sections 2–7), grid template 3.0 (regular latitude/longitude), product templates 4.0,
 /// 4.1, 4.8 and 4.11 (their common header), data templates 5.0, 5.2, 5.3 and 5.42, bitmaps (section 6, indicator 0 or
-/// 254). Written for WingSim with no third-party code (ecCodes is Apache-2.0, incompatible with GPL-2.0-only parts of the
-/// project; research 14 B1 §0). Anything else is rejected with <see cref="NotSupportedException"/> naming the template.
+/// 254). Written for WingSim with no third-party code: no native library to build and ship on Linux, Windows and macOS
+/// (x64 and ARM64), and full control of speed and allocation (research 14 B1 §0). Anything else is rejected with
+/// <see cref="NotSupportedException"/> naming the template.
 /// </summary>
 /// <remarks>
 /// Signed integers in GRIB2 are sign-and-magnitude (the most significant bit is the sign), not two's complement.

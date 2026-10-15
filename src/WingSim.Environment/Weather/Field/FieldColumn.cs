@@ -252,7 +252,9 @@ public static class FieldColumnBuilder
         var b = nodes[i];
         if (height - a.Height < 1 || b.Height - height < 1)
             return;
-        double f = (height - a.Height) / (b.Height - a.Height);
+        // Linear in geopotential, as the column interpolates between its nodes: the break changes nothing by itself.
+        double za = StandardAtmosphere.GeometricToGeopotential(a.Height), zb = StandardAtmosphere.GeometricToGeopotential(b.Height);
+        double f = (StandardAtmosphere.GeometricToGeopotential(height) - za) / (zb - za);
         double td = double.IsNaN(a.DewPoint) || double.IsNaN(b.DewPoint) ? double.NaN : a.DewPoint + (b.DewPoint - a.DewPoint) * f;
         // A break node carries temperature, humidity and vertical wind only; the wind keeps the model's layers.
         nodes.Insert(i, new Node(height, a.Temperature + (b.Temperature - a.Temperature) * f, td,
