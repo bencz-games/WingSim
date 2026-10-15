@@ -87,6 +87,28 @@ public sealed class CloudRendererSettings
     /// </summary>
     public int MarchStride { get; set; } = 2;
 
+    /// <summary>
+    /// Screen pixels per reconstruction pixel along each axis: 2 (half resolution, the game) or 1 (full resolution). With
+    /// <see cref="MarchStride"/> 1 the full-resolution setting marches every pixel every frame: the reference the
+    /// reconstruction is measured against (<c>--cloud-reference</c>, tools/parity/cloudedges.py), at about 16 times the
+    /// march cost.
+    /// </summary>
+    public int ResolutionDivisor { get; set; } = 2;
+
+    /// <summary>
+    /// Screen rows the noise level of detail is chosen for (the angle one march texel covers: coarse volume, faded erosion
+    /// and softened contrast where the fine noise would alias); 0 = the rows of the march target. The full-resolution
+    /// reference sets the game's march rows so it draws the same clouds.
+    /// </summary>
+    public int DetailRows { get; set; }
+
+    /// <summary>
+    /// Whether the reconstruction keeps a history (always in the game). The full-resolution reference turns it off: every
+    /// pixel is marched every frame, and a history would lag behind the motion by its memory (more at the reference's own
+    /// resolution than at the game's, its blend growing with the motion in pixels), so the reference would not be one.
+    /// </summary>
+    public bool TemporalHistory { get; set; } = true;
+
     /// <summary>Weight of a fresh march sample against the clipped history (≈ 1/frames to converge).</summary>
     public float TemporalBlend { get; set; } = 0.2f;
 
@@ -144,10 +166,13 @@ public sealed class CloudRendererSettings
 /// at the surface's exact distance: an aircraft in or beside cloud keeps crisp edges and is only veiled.</item>
 /// <item>Far clouds ray marched beyond it at half resolution — every pixel, or a quarter of them in a rotating
 /// 2×2 pattern as in Horizon Zero Dawn (Schneider &amp; Vos 2015) — bounded by the scene's linear depth.</item>
-/// <item>Temporal reconstruction: reprojection along the cloud's own depth and the wind, YCoCg variance
-/// clipping, scene-depth disocclusion rejection, motion-adaptive blend.</item>
-/// <item>Depth-aware composite: a low-resolution sample only lands on pixels at its own scene depth; edge
-/// pixels with no match are marched at full resolution.</item>
+/// <item>Temporal reconstruction: reprojection along the cloud's own depth (the layer's through a gap) and the wind,
+/// a Catmull-Rom history where the coverage changes, YCoCg variance clipping in a 3×3 neighbourhood, scene-depth
+/// disocclusion rejection matched where each march ray went, motion-adaptive blend.</item>
+/// <item>Depth-aware composite: a low-resolution sample only lands on pixels at its own scene depth; silhouette
+/// pixels with no match take the matching texels around them, and only those with none in a 4×4 block are marched at
+/// full resolution. The same pass writes the clouds' motion for the TAA, blended by their opacity with the
+/// background's.</item>
 /// </list>
 /// Output is premultiplied pre-exposed in-scatter (rgb) and transmittance (a), <c>scene · T + L</c>. It also
 /// renders a Beer shadow map of the clouds along the sun (<c>CloudsShadow.fxh</c>) for the scene lighting.
@@ -298,6 +323,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly RenderTarget2D?[] _historyDepth = new RenderTarget2D?[2];
     private int _historyIndex;
     private bool _historyValid;
+    private Vector2 _marchJitter;   // sub-texel offset of this frame's march rays (RenderMarch), for the reconstruction
 
     private Texture2D? _weatherTexture;
     private readonly Texture2D _skyDepth;
@@ -710,6 +736,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         long visit = _frame / (Stride * Stride);
         float jx = (float)((0.5 + visit * 0.7548776662466927) % 1.0) - 0.5f;
         float jy = (float)((0.5 + visit * 0.5698402909980532) % 1.0) - 0.5f;
+        _marchJitter = new Vector2(jx, jy);
         SetCorners(ctx, new Vector2((sub.X + shift + jx) / target.Width, (sub.Y + shift + jy) / target.Height));
 
         _device.SetRenderTargets(_marchBindings);
@@ -751,7 +778,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         var target = _history[_historyIndex]!;
 
         var delta = ctx.CameraPosition - _previousCamera;
-        bool valid = _historyValid && delta.Length < 2_000;
+        bool valid = _historyValid && delta.Length < 2_000 && _settings.TemporalHistory;
         var p = _effect.Parameters;
         SetCorners(ctx, Vector2.Zero);
         p["MarchTexture"]?.SetValue(_march);
@@ -763,6 +790,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["CameraDelta"]?.SetValue(new Vector3((float)delta.X, (float)delta.Y, (float)delta.Z));
         p["TemporalParams"]?.SetValue(new Vector4(sub.X, sub.Y, valid ? 1f : 0f, _settings.TemporalBlend));
         p["TemporalParams2"]?.SetValue(new Vector4(Stride, _settings.ClipGamma, _settings.MotionBlend, 0));
+        p["MarchJitter"]?.SetValue(_marchJitter);
         p["MarchSize"]?.SetValue(new Vector4(_march!.Width, _march.Height, 1f / _march.Width, 1f / _march.Height));
         p["TargetSize"]?.SetValue(new Vector4(target.Width, target.Height, 1f / target.Width, 1f / target.Height));
 
@@ -994,7 +1022,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["NearJitterOffset"]?.SetValue(ctx.JitterPixels != Vector2.Zero ? temporalOffset : 0f);
         // No near pass without volumetric layers: the far march then starts at the camera.
         p["NearDistance"]?.SetValue(_layers!.Volumetric.Length > 0 ? _settings.NearDistance : 0f);
-        p["FootprintAngle"]?.SetValue(2f * MathF.Tan(ctx.FieldOfView * 0.5f) / _march!.Height);
+        p["FootprintAngle"]?.SetValue(2f * MathF.Tan(ctx.FieldOfView * 0.5f) / (_settings.DetailRows > 0 ? _settings.DetailRows : _march!.Height));
         p["SceneDepthTexture"]?.SetValue(sceneLinearDepth ?? _skyDepth);
 
         p["PhaseParams"]?.SetValue(PhaseParameters(_settings.DropletDiameter));
@@ -1171,7 +1199,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     // Sized from the scene (render scale may differ from the back buffer).
     private void EnsureTargets(int width, int height)
     {
-        int div = 2 * Stride;
+        int div = Math.Clamp(_settings.ResolutionDivisor, 1, 2) * Stride;
         int marchW = Math.Max(1, (width + div - 1) / div), marchH = Math.Max(1, (height + div - 1) / div);
         if (_march is not null && _march.Width == marchW && _march.Height == marchH && _history[0]!.Width == marchW * Stride)
             return;

@@ -7,7 +7,9 @@
 //    summed in the compressed space, a lamp of a pixel or two (Y ≫ 1, compressed ≈ 1) averaged with its dark neighbours
 //    came out at Y ≈ 1.5 whatever its brightness, and the airport lights lost their cores (research 08 §9.1, cause 3);
 //  - motion: the closest depth of an X pattern (dilates silhouettes); moving objects carry their own motion
-//    (HdrTargets.Motion), everything else is reprojected from depth with the camera motion;
+//    (HdrTargets.Motion), and so do the clouds (tagged, Clouds.fx CloudMotion; moving ones take at least
+//    CloudCurrentWeight of this frame, their reconstruction having averaged them already); everything else is
+//    reprojected from depth with the camera motion;
 //  - history: Catmull-Rom (5 bilinear taps; one tap for still pixels), clipped towards the YCoCg variance box;
 //  - disocclusion: the history stores 1000 / view depth in alpha (linear in screen space on planes, so bilinear
 //    lookups stay exact on the ground); a mismatch with the expected depth drops the history;
@@ -52,8 +54,9 @@ SamplerState HistoryTrustSampler : register(s4) = sampler_state { Texture = (His
 
 static const float SkyDepth = 1.0e8;          // linear depth at or above this is sky (written as 1e9)
 static const float NoMotionThreshold = 3.0;   // HdrTargets.NoMotionThreshold
-static const float CloudMotionTag = 16.0;     // added to y by the clouds' motion (Clouds.fx PS_MotionVectors)
+static const float CloudMotionTag = 16.0;     // added to y by the clouds' motion (Clouds.fx CloudMotion)
 static const float InverseDepthScale = 1000.0;
+static const float CloudCurrentWeight = 0.4;  // least weight of this frame on cloud pixels moving 0.05 px/frame or more
 static const float FarRestScale = 0.5;      // current-frame weight scale for far static pixels at rest (see the resolve)
 static const float TrustFrames = 8.0;       // one cycle of the Halton jitter (TemporalMath.DefaultSampleCount)
 static const float ParallaxThreshold = 0.05; // px/frame of relative motion across a depth edge that disturbs the history
@@ -280,6 +283,17 @@ ResolveOut PS_Resolve(FullscreenOut i)
     }
     history = Compress(Expand(history) * ClipParams.y); // pre-exposure changed since last frame
     float currentWeight = lerp(BlendParams.x, BlendParams.y, saturate(speed / BlendParams.z));
+    // Clouds that move on screen lean on this frame: their reconstruction (Clouds.fx PS_Temporal) has already averaged
+    // them over time, and their TAA depth is a transmittance-weighted guess, so the reprojection drifts by a small
+    // fraction of a pixel per frame. Over the 25 frames of the rest weight that drift became a lag that blurred and
+    // displaced the cruise's cloud deck (edge error against the supersampled reference 15.0, with SMAA 8.5; research 12).
+    // From 0.05 px/frame: the still sky keeps the rest weight (at 0.5 there a cumulus field's frame-to-frame noise rose
+    // from 0.77 to 0.79 levels). Fading out from 1 to 3 px/frame: faster, the reconstruction itself is young and noisy
+    // (new sky every frame), and the resolve's own weight already grows with the speed; kept up there, the fog orbit's
+    // ghost check rose (ghosts-fog mean 1.6, max 21, against 0.9 and 8). 0.4: at 0.5 the approach's cloud edges came out
+    // 0.1 px wider (less of the history's sharpening), at 0.3 the cruise's edge error was 9.9 instead of 9.3.
+    float cloudWeight = CloudCurrentWeight * saturate(speed * 20.0) * saturate(1.5 - 0.5 * speed);
+    currentWeight = cloud ? max(currentWeight, cloudWeight) : currentWeight;
     // Upsampling: an output pixel far from every jittered sample this frame takes less of it.
     currentWeight *= lerp(1.0, saturate(weightMax), JitterParams.w);
 

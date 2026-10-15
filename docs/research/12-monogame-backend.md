@@ -1659,3 +1659,93 @@ A2 era a mesma calmaria nas duas (o GL antigo usava outro modelo de água).
 
 **Cena `sunrise-sea`** (737 ao largo do Rio, 05:35, sem nuvens): diferença média 3,5 contra o HEAD (sol achatado, mais
 névoa laranja das fatias aéreas no mar), EV100 12,69 → 12,64; terreno +0,11 ms.
+
+#### Bordas das nuvens em degraus e grão (item 4)
+
+**Medidas** (`tools/parity/cloudedges.py`, na caixa de nuvem de cada cena; cenas novas na paridade: `cumulus-still`, os
+cúmulos do SBGR com o avião parado e despejo de quadros, e os gêmeos `broken-cruise-smaa` e `scattered-approach-smaa`,
+as mesmas nuvens sem o TAA, porque elas são compostas antes do anti-serrilhado):
+- **degraus** (`stairs`): quanto as bordas grudam nos eixos dos pixels, cos 4θ do gradiente local menos o do curso da
+  borda (tensor de estrutura em σ = 3 px), ponderado pelo gradiente. Uma escada transforma a borda inclinada em degraus e
+  espelhos alinhados aos eixos, qualquer que seja o período. Sintético: borda amostrada por ponto em ¼ e ampliada
+  bilinear 0,22, filtrada por área 0,02. O valor depende da cena (o rumo das bordas): compara-se a mesma cena entre builds,
+  ou com a referência. Antes tentei a amplitude dos degraus e uma regressão travada na grade de 2 e 4 px: o detalhe do
+  contorno da nuvem afogava as duas (a referência em resolução cheia "tinha mais degraus" que o jogo);
+- **largura** da borda (10–90 %, px), guarda contra esconder os degraus com borrão;
+- **grão**: RMS do passa-alta (imagem menos gaussiana σ = 1,5 px) nos pixels planos da nuvem; **temporal**: RMS da
+  diferença entre quadros consecutivos nos pixels planos da câmera parada;
+- **erro de borda / erro plano** contra uma **referência supersampled** das mesmas cenas: `--cloud-reference 225` (a
+  marcha em todo pixel e a cada quadro, com o nível de detalhe do ruído escolhido para as 225 linhas da marcha do jogo, para
+  desenhar as mesmas nuvens; sem histórico, que atrasaria no movimento; `225:history` para a câmera parada) a 3200×1800
+  com SMAA, reduzida 2×2. Sem fixar o nível de detalhe a referência desenha outra nuvem (a erosão some com a pegada de ¼
+  e os buracos do deck enchem: é a pré-filtragem de propósito, fora deste item). A mesma build varia ±0,2 no erro de
+  borda do cruzeiro entre execuções: médias de duas ou três.
+
+**Causas encontradas** (cada uma medida isolada contra a referência):
+1. **O TAA do quadro.** As nuvens chegam ao TAA já reconstruídas no tempo, mas o TAA dava a elas o peso de repouso
+   (0,04, memória de 25 quadros) e as reprojetava pela profundidade média ponderada pela transmitância, um palpite: a
+   deriva de frações de pixel por quadro virou atraso. No cruzeiro o erro de borda com TAA era 15,0 contra 8,5 com SMAA,
+   o deck borrado e deslocado. Correção (`PostTemporal.fx`): pixels de nuvem que se movem ≥ 0,05 px/quadro levam ao menos
+   0,4 do quadro atual (`CloudCurrentWeight`), sumindo entre 1 e 3 px/quadro (mais rápido, a reconstrução é nova e
+   ruidosa, e o peso do próprio TAA já cresce; mantido ali, o `ghosts-fog` subiu para 1,6 / 21). Peso 0,5 alargava as
+   bordas da aproximação 0,1 px; 0,3 deixava o cruzeiro em 9,9; 1,0 cintilava (84 ppm). Ler as nuvens na posição do
+   jitter (para o TAA poder confiar nelas inteiras) zerou a cintilação mas subiu o `ghosts-cloud` (77–81): descartado.
+2. **A decisão "nuvem ou fundo" do movimento e da profundidade do TAA era de meia resolução.** O texel da reconstrução
+   decidia (nuvem esconde mais da metade) e a fronteira era uma escada de 2 px que o TAA, reprojetando um lado com o
+   movimento da nuvem e o outro com o do fundo, imprimia em toda borda em movimento. Agora o movimento das nuvens é
+   misturado ao do fundo pela opacidade de resolução cheia da própria composição (de 0,2 a 0,8), e a fusão de
+   profundidade usa a mesma opacidade. Com o limiar em 0,5 de resolução cheia ficavam degraus de 1 px; em 0,05 o chão
+   visto pelos buracos do deck levava o movimento da nuvem e borrava.
+3. **O histórico da reconstrução lido bilinear.** Reprojetado a cada quadro por frações de texel, borrava um pouco mais a
+   cada quadro: bordas moles em degraus da grade de ½. Agora Catmull-Rom (5 leituras), limitado aos quatro texels em
+   volta e só onde a cobertura ou o sombreado mudam entre eles (dentro da nuvem e no céu limpo continua bilinear: ali o
+   cúbico só afiava o ruído, grão 0,66 → 0,70 na aproximação). Mitchell-Netravali no lugar dele manteve o grão, mas deixou
+   os degraus e o borrão (degraus −0,061).
+4. **Buracos do deck reprojetados como horizonte.** Um raio pelo buraco não tinha nuvem para pesar a profundidade e ia ao
+   limite da marcha: o histórico do buraco andava como céu infinito e enchia de nuvem. Cada camada agora soma a sua
+   distância de cruzamento com peso 10⁻³ (`AnchorWeight`).
+5. **Pontos azuis na silhueta do avião** (vistos no `ghosts-cloud`): a amostra da marcha ao lado da silhueta era casada
+   pela profundidade do centro do texel (céu), mas o raio, deslocado pelo jitter, parava no avião e trazia ar limpo.
+   Agora o casamento lê a profundidade onde o raio foi (`MarchJitter`). E os pixels de silhueta sem texel casado no 2×2
+   pegam os texels casados do bloco 4×4 em volta (`EdgeFill`) em vez da marcha de 8 passos sem histórico.
+6. **Caixa de recorte só à direita e abaixo.** As estatísticas vinham do 2×2 que começa no texel do pixel; agora do 3×3
+   em volta do mais próximo, com o intervalo dos texels casados: com o 2×2 o `ghosts-cloud` dava 75 contra 67 e o
+   temporal 3,0 contra 2,8.
+- Descartados (medidos): Catmull-Rom também no *upsample* da composição (o `ghosts-cloud` foi a 92–152, porque a métrica
+  conta bordas nítidas da base como fantasma); o pixel central sem o filtro gaussiano do TAA para as nuvens (fantasmas 84).
+
+**Resultado** (GTX 1050 Ti, High, 1600×900; base = `main` 9c05232, duas execuções de cada lado):
+
+| Cena | Métrica | Base | Agora | Referência |
+|---|---|---|---|---|
+| broken-cruise | degraus | −0,014 | −0,024 / −0,023 | −0,034 |
+| | largura (px) | 6,27 | 6,29 / 6,28 | 5,71 |
+| | grão | 0,56 | 0,49 | 0,52 |
+| | erro de borda / plano | 14,95 / 3,42 | 9,34 / 2,19, 9,22 / 2,38 | — |
+| broken-cruise-smaa | erro de borda | 8,50 | 7,51 / 7,34 | — |
+| scattered-approach | degraus | −0,100 / −0,096 | −0,120 / −0,119 | −0,266 |
+| | largura (px) | 4,79 / 4,82 | 4,78 / 4,77 | 3,94 |
+| | grão | 0,664 / 0,663 | 0,674 / 0,673 | (referência sem histórico: ruidosa) |
+| | erro de borda / plano | 7,48 / 2,77, 7,28 / 2,73 | 6,97 / 2,70, 6,84 / 2,69 | — |
+| cumulus-still | degraus | −0,095 | −0,093 | −0,143 |
+| | largura (px) | 5,20 | 5,20 | 3,97 |
+| | grão / temporal | 0,72 / 0,77 | 0,68 / 0,77 | 0,73 |
+| | erro de borda | 5,28 | 5,14 / 5,13 | — |
+| rain, overcast, bench-fog | grão | 0,54, 0,52, 0,48 | 0,51, 0,49, 0,48 | — |
+| ghosts-cloud | fantasmas (média) / grão / temporal | 75,5, 74,9 / 0,64 / 2,91 | 68,9, 68,2 / 0,60 / 2,77 | — |
+
+- Degraus: melhores no cruzeiro e na aproximação (rumo à referência); na câmera parada −0,095 → −0,093, 0,002 numa escala
+  em que a referência está a 0,05. O DesktopGL (outras nuvens) dá −0,005 no cruzeiro e −0,076 na aproximação.
+- Grão: melhor em todas as cenas menos a aproximação, +0,01 (1,5 %, as duas execuções), onde o erro plano contra a
+  referência caiu (2,75 → 2,70). Largura igual.
+- Checagens da paridade (contra a base): cintilação 46 → 44 ppm; `lamps` 0,04 %, 48 → 44 ppm; fantasmas 0 / 0;
+  `ghosts-fog` 0,5 / 5 → 0,4 / 6 (base em cinco execuções: 0,5–1,3 / 5–10); night-colour 2870 → 2869 K; `terrain-pass`
+  hachura 0,94 / 0,80 → 0,98–1,00 / 0,82–0,85 (≤ 1,0; a mesma build já mediu 0,91–0,98 entre execuções); EV iguais (o overcast alterna 13,35 / 13,50 entre execuções da mesma build).
+- GPU: seção Clouds +0,17 a +0,23 ms nas cenas com nuvem (reconstrução +0,08 a +0,12: o 3×3 e o cúbico; composição
+  +0,07 a +0,10: o movimento misturado e a profundidade do TAA por pixel; fusão de profundidade +0,05 no nevoeiro); quadro
+  +0,13 a +0,20 ms (broken-cruise 10,42 → 10,60, scattered-approach 13,33 → 13,46, rain 12,62 → 12,82), dentro dos
+  16,7 ms. Sem nuvem, igual.
+- Fotos de referência: as do §"Fotos de referência das nuvens" não têm bordas em degrau nem grão; a medida de
+  aparência delas (contraste e cor) não muda com este item. A referência supersampled é a medida para degraus e grão.
+- Em aberto (backlog 08 §16, 4a e 4b): a pré-filtragem pela pegada de ¼ enche os buracos pequenos do deck (a nuvem
+  desenhada não é a da resolução cheia); a métrica de fantasmas conta nitidez de borda como fantasma.
