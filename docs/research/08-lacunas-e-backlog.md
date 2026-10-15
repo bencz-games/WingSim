@@ -529,8 +529,8 @@ específico de avião: os números vêm do pacote.
 
 | Lacuna | Hoje | O que entra no WingSim | Referência |
 |---|---|---|---|
-| Sangria de ar do motor | `TurbofanComponent` não tem extração; JSBSim tem `BleedDemand` e `<bleed>` (`FGTurbine.h:89,118,207`) | vazão de sangria (kg/s) por porta (HP/IP), tirada do ciclo: N1/N2, EGT e consumo respondem | JSBSim `FGTurbine`; P1 §3 |
-| Potência de eixo extraída | nenhuma | torque dos geradores e das bombas hidráulicas no eixo do N2 (W), dado pelo balanço elétrico e hidráulico | P1 §3; A3 §0 dec. 4 |
+| Sangria de ar do motor | `TurbofanComponent` não tem extração; JSBSim tem `BleedDemand` e `<bleed>` (`FGTurbine.h:89,118,207`) | vazão de sangria (kg/s) por porta (HP/IP), tirada do ciclo: N1/N2, EGT e consumo respondem | JSBSim `FGTurbine`; P1 §3; o ciclo que a consome é a [M1](14-specs/M1-turbofan-completo.md) §3.1 |
+| Potência de eixo extraída | nenhuma | torque dos geradores e das bombas hidráulicas no eixo do N2 (W), dado pelo balanço elétrico e hidráulico | P1 §3; A3 §0 dec. 4; entra no balanço do eixo HP da [M1](14-specs/M1-turbofan-completo.md) |
 | Momento de charneira e atuador hidráulico | superfícies seguem o comando com taxa fixa (scripts) | momento de charneira por superfície a partir das faixas aerodinâmicas; atuador com força = Δp × área, taxa limitada pela vazão, *blow-down*, modo amortecido | A3 §0 dec. 3 |
 | RAT como turbina no escoamento | só a animação e a lógica do grafo importado | componente genérico: potência = f(q, área, Cp da hélice), rotação com regulador, arrasto no avião, saída para o hidráulico/gerador | P1 §3 |
 | APU como turbina a gás | lógica importada; sem máquina | componente genérico de turbina de eixo com sangria e gerador (reusa a base do `TurboshaftComponent`) | A3 §1 |

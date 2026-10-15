@@ -1205,7 +1205,7 @@ Destino: ★ **[B1.1](14-specs/B1.1-pendencias-do-campo-4d.md)** §3.6–3.7 |
 | §7 | transferência entre tanques; fluidos | A3, F1 |
 | §8.1 | CHT, detonação, partida a frio, gelo de carburador | ➖ até haver um pacote a pistão (os de pistão foram arquivados em 2026-10-15) |
 | §8.2, §8.4, §19 | sangria e extração de potência | backlog 08 §15 → P1.2, A3 |
-| §8.2, §8.4, §19 | ***surge*/estol de compressor, motor travado, fogo no motor (física), óleo (pressão, temperatura, consumo), vibração, degradação (margem de EGT, deterioração), ingestão de pássaros/FOD** | ★ **M1 — turbofan completo** |
+| §8.2, §8.4, §19 | ***surge*/estol de compressor, motor travado, fogo no motor (física), óleo (pressão, temperatura, consumo), vibração, degradação (margem de EGT, deterioração), ingestão de pássaros/FOD** | ★ **[M1 — turbofan completo](14-specs/M1-turbofan-completo.md)** (especificada 2026-10-15) |
 | §8.4, §16 | elétrico, hidráulico, pneumático, pressurização física, ar-condicionado | A3, P1.2 |
 | §9, §19 | folgas, atrito, histerese, atuadores, FBW, *runaway*, travamento | A3, A1, E6 |
 | §10 | *shimmy* | ★ **[W1](14-specs/W1-superficie-da-pista-e-do-mar.md)** §3.5 |
