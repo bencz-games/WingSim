@@ -78,7 +78,7 @@ dos `ModelData` e das partes que o render já tem: o BVH é construído na carga
 Estrutura proposta, feita no começo da R2.0:
 
 ```
-monogame/                    fork do MonoGame v3.8.6 (MS-PL), compilado do fonte, nenhum binário no git
+monogame/                    fork do MonoGame v3.8.6 (MS-PL): o FONTE versionado no git do WingSim (sem submódulo nem NuGet), compilado daqui; binários nunca
   runtime/                   o atual native/mgruntime (C++), movido; build.sh, CI e patch como hoje
   framework/                 MonoGame.Framework (C#), só a plataforma Native; referência de projeto no lugar do NuGet
   pipeline/                  o processador de efeitos do MGCB (perfis cs_6_0, *_6_5)
@@ -95,7 +95,7 @@ O que muda para o código do WingSim:
 - o que é **do WingSim** fica no WingSim: a checagem de *glitches* que usa a captura, o perfilador por seção, os
   efeitos de RT.
 
-A versão do upstream fica fixada (v3.8.6). Uma atualização de versão é uma mudança deliberada, com a paridade
+O fonte do MonoGame fica **versionado no repositório do WingSim**, como o `native/mgruntime` já está: sem submódulo git, sem pacote NuGet do framework, e com as dependências de terceiros fixadas por commit em `externals.txt`. O que não entra no git são os binários compilados (regra do dono). A versão do upstream fica fixada (v3.8.6). Uma atualização de versão é uma mudança deliberada, com a paridade
 (`tools/parity`) antes e depois. O MonoGame não aceita contribuições escritas com IA, então as notas em `upstream/`
 continuam sendo material para o dono abrir *issues* se quiser.
 
