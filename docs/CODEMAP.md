@@ -44,7 +44,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tools/textures` | | `prepare_ground_textures.py`: the ground and pavement material textures from CC0 ambientCG scans (albedo calibrated to measured values, normal, packed AO/roughness/height) → `Game/Content/Textures/Ground` (sources in its `CREDITS.md`). |
 | `tools/materials` | | `make_pom_demo.py`: a material-override test scene (paved square and block with parallax occlusion mapping) for `--model` in the viewer, written under the git-ignored `assets/test`. |
 | `tools/release` | | The README shipped in the release packages. |
-| `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
+| `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`, `cloudedges.py` (cloud edge stairs, width, grain and error against a supersampled reference). |
 
 Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):
 
@@ -313,6 +313,14 @@ frames since a pixel's history was last disturbed by a static depth edge sliding
 on the clouds); the rest treatment of still pixels (wide box, longer memory, kept thin features) waits for a full
 jitter cycle of trust, so a hill passing the sea leaves no hatched curtain. A camera cut writes full trust (its history
 is the current frame alone), so the rest treatment never waits after a cut.
+The clouds (`Graphics/Clouds/CloudRenderer`, `Clouds.fx`) are marched at ¼ resolution in a rotating 2×2 pattern,
+reconstructed at ½ resolution over time (`PS_Temporal`: reprojection along the cloud's distance, or the layer's own
+distance through a gap; Catmull-Rom history where the coverage or the shading changes; a 3×3 neighbourhood clip box) and
+composited at full resolution with the depth-aware upsample (silhouette pixels take the matching texels around them).
+They write their own motion for the TAA, blended by their opacity with the background's, and the resolve gives moving
+cloud pixels at least 0.4 of the current frame (`CloudCurrentWeight`): their reconstruction already averaged them.
+`--cloud-reference ROWS[:history]` marches every pixel at full resolution, the reference `tools/parity/cloudedges.py`
+measures stairs, grain and edge error against.
 Sky lighting (`SkyLighting.Update`, before the frame) swaps in tables traced off the render thread: the sky and
 aerial-perspective tables on its own worker, the refraction table at the camera on the thread pool
 (`Graphics/Atmosphere/RefractionCache`, only the first one traced on the render thread).

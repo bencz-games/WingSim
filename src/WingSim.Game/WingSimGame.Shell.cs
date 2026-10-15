@@ -255,6 +255,9 @@ public sealed partial class WingSimGame : ISimulatorShell
         _frame.LightGlare = _options.Glare ?? (cli ? WingSim.Engine.Graphics.Lights.LightGlare.Camera : g.LightGlare);
 
         var cloudQuality = quality.CloudQuality;
+        if (_options.CloudReferenceRows is { } referenceRows)
+            (_cloudSettings.ResolutionDivisor, _cloudSettings.MarchStride, _cloudSettings.DetailRows, _cloudSettings.TemporalHistory) =
+                (1, 1, referenceRows, _options.CloudReferenceHistory);
         (_cloudSettings.StepsPerLayer, _cloudSettings.NearSteps) = cloudQuality switch
         {
             CloudQuality.Low => (32f, 4f),

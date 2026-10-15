@@ -25,7 +25,9 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
   - the benchmark views by day and in fog, each twice, to measure the run-to-run noise;
   - night, with TAA and with SMAA;
   - dusk, rain, overcast;
-  - a scattered-cumulus approach and a broken-cloud cruise;
+  - a scattered-cumulus approach and a broken-cloud cruise, each with an SMAA twin (`-smaa`: the same clouds without
+    the TAA, for `cloudedges.py`), and `cumulus-still` (scattered cumulus over SBGR from the parked aircraft, a frame
+    dump for the clouds' temporal grain and `--check-flicker`);
   - close orbits of the aircraft by day and by night;
   - `ghosts-cloud` and `ghosts-fog`: `--check-ghosts` over a cloud base and in fog (`--ghost-background`: every pixel at
     least that far is judged, not only the sky); the cloud count is dominated by the clouds' own grain (backlog R-FIX
@@ -98,3 +100,14 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - `banding.py IMAGE X0 Y0 X1 Y1 [PERIOD_MIN PERIOD_MAX]`: fine banding in a region, the RMS of the luminance in the
   band of periods 3–8 px (radial FFT) and its share of the variance; compare the same region of the same scene
   between a candidate and the reference capture (backlog 08 §9.5: thin parallel bands on near cloud tops).
+- `cloudedges.py --scenes DIR [TRUTH]` (also `IMAGE [BOX]`, `--frames DIR [BOX]`, `--self-test`): the cloud edges and
+  grain of a capture set (R-FIX item 4), in each cloud scene's box: **stairs** (how much the edges snap to the pixel
+  axes: cos 4θ of the local gradient minus that of the edge's course; compare one scene across builds, or a TAA capture
+  with its `-smaa` twin, which shows the same clouds without the TAA), **width** (10–90 % edge width), **grain**
+  (high-pass RMS on flat cloud pixels), **temporal** (frame-to-frame RMS on the flat pixels of a still camera's dump) and,
+  against TRUTH, the **edge and flat error** to a supersampled reference of the same scenes:
+  `CAPTURE_EXTRA="--cloud-reference 225 --size 3200x1800 --aa smaa" capture.sh BIN TRUTH broken-cruise
+  scattered-approach` and `CAPTURE_EXTRA="--cloud-reference 225:history --size 3200x1800 --aa smaa" … cumulus-still`
+  (`--cloud-reference ROWS[:history]`: the clouds marched for every pixel with the game's noise level of detail for ROWS
+  rows; the history only for a still camera, where it does not lag). The cruise differs by about 0.2 level from run to
+  run on the edge error: compare means of three runs. `CAPTURE_EXTRA` is appended to every scene of `capture.sh`.

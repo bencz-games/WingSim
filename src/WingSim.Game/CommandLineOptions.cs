@@ -170,6 +170,20 @@ public sealed class CommandLineOptions
     /// </summary>
     public string? Clouds { get; private set; } = DefaultClouds;
 
+    /// <summary>
+    /// <c>--cloud-reference ROWS[:history]</c>: the clouds marched at full resolution, every pixel every frame, without a
+    /// history (<c>CloudRendererSettings.ResolutionDivisor</c> 1, <c>MarchStride</c> 1, <c>TemporalHistory</c> off: no lag
+    /// behind the motion; with <c>:history</c> kept, for a still camera, where it averages the march noise out), with the
+    /// noise level of detail chosen for ROWS screen rows (<c>CloudRendererSettings.DetailRows</c>; 225 = the game's
+    /// quarter-resolution march at 900 rows, so the reference shows the same clouds and only the reconstruction differs):
+    /// the ground truth the half-resolution reconstruction's edges and grain are measured against
+    /// (tools/parity/cloudedges.py). About 16 times the march cost. Null without the switch.
+    /// </summary>
+    public int? CloudReferenceRows { get; private set; }
+
+    /// <summary>Whether the <c>--cloud-reference</c> reconstruction keeps its history (<c>ROWS:history</c>).</summary>
+    public bool CloudReferenceHistory { get; private set; }
+
     public const string DefaultClouds = "cu:sct:1600:2600,ci:2:9000:9500";
 
     /// <summary>Seed of the procedural cloud weather map.</summary>
@@ -530,6 +544,15 @@ public sealed class CommandLineOptions
                     string clouds = Next();
                     o.Clouds = clouds.Equals("none", StringComparison.OrdinalIgnoreCase) ? null : clouds;
                     break;
+                case "--cloud-reference":
+                    {
+                        var reference = Next().Split(':');
+                        o.CloudReferenceRows = int.Parse(reference[0], CultureInfo.InvariantCulture);
+                        o.CloudReferenceHistory = reference.Length > 1 && reference[1] == "history";
+                        if (reference.Length > 2 || (reference.Length == 2 && !o.CloudReferenceHistory))
+                            throw new ArgumentException("--cloud-reference expects ROWS or ROWS:history.");
+                        break;
+                    }
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--metar": o.Metar = Next(); break;
                 case "--real-weather": o.RealWeather = true; break;

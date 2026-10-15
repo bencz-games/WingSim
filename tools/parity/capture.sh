@@ -5,7 +5,8 @@
 #
 # BINDIR holds the WingSim executable (this checkout's build, or the DesktopGL reference binaries); OUTDIR receives one PNG and one log per scene
 # (plus the frame dumps of the temporal checks). Without NAMEs every scene runs. Each run holds the GPU lock, so
-# nothing else times the GPU meanwhile. Compare two capture sets with tools/parity/compare.py.
+# nothing else times the GPU meanwhile. Compare two capture sets with tools/parity/compare.py. CAPTURE_EXTRA is appended
+# to every scene's arguments (CAPTURE_EXTRA=--cloud-reference: the clouds' full-resolution reference, cloudedges.py).
 set -u
 bin="$1"; out="$2"; shift 2
 exe="$bin/WingSim"
@@ -28,7 +29,10 @@ scenes=(
   "rain|--benchmark clear --weather rain --time 14:00"
   "overcast|--benchmark clear --weather overcast --time 10:00"
   "scattered-approach|--start approach --weather scattered --time 15:00 --no-hud --gpu-timing --frames 240 $DATE"
+  "scattered-approach-smaa|--start approach --weather scattered --time 15:00 --no-hud --gpu-timing --frames 240 --aa smaa $DATE"
   "broken-cruise|--start cruise --weather broken --time 12:00 --no-hud --gpu-timing --frames 240 $DATE"
+  "broken-cruise-smaa|--start cruise --weather broken --time 12:00 --no-hud --gpu-timing --frames 240 --aa smaa $DATE"
+  "cumulus-still|--benchmark clear --weather scattered --time 14:00 --frames 60 --dump-frames {out}/cumulus-still-frames --check-flicker 200"
   "aircraft-close|--benchmark clear --camera orbit --orbit 210,8,45"
   "aircraft-night-close|--benchmark clear --time 21:00 --camera orbit --orbit 160,6,40"
   "cockpit-roll|--aircraft a320-214 --position -23.50,-46.55,900,60 --camera cockpit --set controls.roll=0.35 --sim-seconds 1 --frames 90 --time 13:00 --no-hud $DATE"
@@ -57,6 +61,7 @@ for entry in "${scenes[@]}"; do
   args="${entry#*|}"
   [ $# -gt 0 ] && [[ "$want" != *" $name "* ]] && continue
   args="${args//\{out\}/$out}"
+  args="$args ${CAPTURE_EXTRA:-}"
   # The reference set was captured with the 737 MAX 8, then the default aircraft; the simulator no longer has a
   # default type (the first installed package is used), so every scene names it.
   [[ "$args" == *--aircraft* ]] || args="--aircraft b737-max8 $args"
