@@ -166,10 +166,16 @@ internal sealed class SetupScreen
             text.Concat(SeasonName(s.Season), "  ·  local time"));
         var preset = MenuLookup.Preset(_shell.WeatherPresets, s.WeatherPresetId);
         var wx = s.Weather;
-        ReadOnlySpan<char> name = wx.RealWeather ? "Real weather" : s.WeatherCustomised || preset is null ? "Custom weather" : preset.Name;
+        // With real weather, the values in force at the departure runway (the METAR or the weather field), not the fallback.
+        var inForce = _shell.TakeoffWeather;
+        bool reported = inForce.Source is Simulation.Performance.TakeoffWeatherSource.Metar or Simulation.Performance.TakeoffWeatherSource.Field;
+        ReadOnlySpan<char> name = reported ? "Real weather" : wx.RealWeather ? "Real weather (waiting for the report)"
+            : s.WeatherCustomised || preset is null ? "Custom weather" : preset.Name;
+        double oat = reported ? inForce.OatC : wx.SurfaceTemperatureC, qnh = reported ? inForce.QnhHpa : wx.QnhHpa;
         Row(preset is null ? Icons.Cloud : Icons.ForWeather(preset.Icon), name,
-            text.Concat(text.Number(units.ToDisplay(Quantity.Temperature, wx.SurfaceTemperatureC), "0", units.Symbol(Quantity.Temperature)), "  ·  ",
-                Wind(wx), text.Concat("  ·  ", text.Number(units.ToDisplay(Quantity.Pressure, wx.QnhHpa), units.Decimals(Quantity.Pressure) == 2 ? "0.00" : "0", units.Symbol(Quantity.Pressure)))));
+            text.Concat(text.Number(units.ToDisplay(Quantity.Temperature, oat), "0", units.Symbol(Quantity.Temperature)), "  ·  ",
+                reported ? Wind(inForce.WindFromDeg, inForce.WindKt, 0) : Wind(wx.SurfaceWind.FromDirectionDeg, wx.SurfaceWind.SpeedKt, wx.SurfaceWind.GustKt),
+                text.Concat("  ·  ", text.Number(units.ToDisplay(Quantity.Pressure, qnh), units.Decimals(Quantity.Pressure) == 2 ? "0.00" : "0", units.Symbol(Quantity.Pressure)))));
 
         var fly = new UiRect(inner.X, inner.Bottom - 54, inner.W, 54);
         bool canFly = entry is { Flyable: true } && runway is not null;
@@ -195,16 +201,16 @@ internal sealed class SetupScreen
         UiBatch b() => _ui.Batch;
     }
 
-    private ReadOnlySpan<char> Wind(Environment.Weather.WeatherScenario wx)
+    private ReadOnlySpan<char> Wind(double fromDeg, double kt, double gustKt)
     {
         var text = _ui.Text;
         var units = _shell.Units;
-        if (wx.SurfaceWind.SpeedKt < 0.5)
+        if (kt < 0.5)
             return "Calm";
-        var dir = text.Number(Math.Round(wx.SurfaceWind.FromDirectionDeg / 10) * 10 % 360, "000", "°");
-        var spd = text.Number(units.ToDisplay(Quantity.Speed, wx.SurfaceWind.SpeedKt * 0.514444), "0", units.Symbol(Quantity.Speed));
-        return wx.SurfaceWind.GustKt > wx.SurfaceWind.SpeedKt
-            ? text.Concat(dir, " ", spd, text.Concat(" G", text.Number(units.ToDisplay(Quantity.Speed, wx.SurfaceWind.GustKt * 0.514444), "0")))
+        var dir = text.Number(Math.Round(fromDeg / 10) * 10 % 360, "000", "°");
+        var spd = text.Number(units.ToDisplay(Quantity.Speed, kt * 0.514444), "0", units.Symbol(Quantity.Speed));
+        return gustKt > kt
+            ? text.Concat(dir, " ", spd, text.Concat(" G", text.Number(units.ToDisplay(Quantity.Speed, gustKt * 0.514444), "0")))
             : text.Concat(dir, " ", spd);
     }
 

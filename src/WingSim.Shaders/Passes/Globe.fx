@@ -240,7 +240,7 @@ MarkerOut VS_Marker(MarkerIn i)
     // Camera-relative position in two float parts (Cozzi and Ring, "3D Engine Design for Virtual Globes", §5.4).
     float3 relative = (i.High - CameraHigh.xyz) + (i.Low - CameraLow.xyz);
     uint c = (uint)(i.Info.x + 0.5);
-    float index = i.Info.y;
+    float index = floor(i.Info.y + 0.5); // an id: compared exactly below
     uint state = index == MarkerState.y ? 1u : 0u;
     state = index == MarkerState.x ? 2u : state;
     float alpha = state != 0u ? 1.0 : i.Info.z;
