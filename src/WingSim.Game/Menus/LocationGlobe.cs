@@ -72,11 +72,13 @@ internal sealed class LocationGlobe
     public void Advance(float dt, int width, int height, float freeLeft)
     {
         EnsureLayout();
-        if (_shell.Setup.Airport is { } airport && (!_placed || _pendingView is not null))
+        // The "keys" view needs the markers: it waits for them (the globe view meanwhile).
+        if (_shell.Setup.Airport is { } airport && (!_placed || _pendingView is not null) && !(_pendingView == "keys" && _layout is null && _placed))
         {
             // First view: the whole globe turned towards the departure airport; screenshots ask for others.
             var p = airport.Reference;
-            switch (_pendingView)
+            string? pending = _pendingView == "keys" && _layout is null ? null : _pendingView;
+            switch (pending)
             {
                 case "region":
                     _camera.LookAt(p.Latitude, p.Longitude, 2_400_000);
@@ -91,11 +93,21 @@ internal sealed class LocationGlobe
                     // Low and steep, looking north across the airport: the relief around it.
                     _camera.LookAt(p.Latitude, p.Longitude, 30_000, 0, 60 * Math.PI / 180);
                     break;
+                case "keys":
+                {
+                    // As steered with the keys or a gamepad: the reticle on the nearest other airport, its card shown.
+                    int other = NearestOtherAirport(p);
+                    var set = _layout!.Markers;
+                    _camera.LookAt(set.LatitudeDeg[other] * Math.PI / 180, set.LongitudeDeg[other] * Math.PI / 180, 250_000);
+                    _steered = true;
+                    break;
+                }
                 default:
                     _camera.LookAt(p.Latitude, p.Longitude, 17_000_000);
                     break;
             }
-            _pendingView = null;
+            if (pending is not null || _pendingView != "keys")
+                _pendingView = null;
             _placed = true;
         }
         _camera.Update(dt);
@@ -154,7 +166,27 @@ internal sealed class LocationGlobe
         return extent * 1.15 / Math.Tan(0.5 * _camera.FieldOfView);
     }
 
-    /// <summary>The next frame shows a view of the departure airport: "globe", "region", "close" or "airport" (screenshots).</summary>
+    /// <summary>The large or regional airport nearest <paramref name="p"/> other than the departure airport (screenshots).</summary>
+    private int NearestOtherAirport(GeodeticPosition p)
+    {
+        var set = _layout!.Markers;
+        int best = -1;
+        double bestDistance = double.MaxValue;
+        for (int m = 0; m < set.Count; m++)
+        {
+            if (m == _scene.Marker || set.Classes[m] > AirportMarkerClass.Medium)
+                continue;
+            double d = World.Airports.Database.AirportDatabase.Distance(p.LatitudeDegrees, p.LongitudeDegrees, set.LatitudeDeg[m], set.LongitudeDeg[m]);
+            if (d > 1000 && d < bestDistance)
+            {
+                bestDistance = d;
+                best = m;
+            }
+        }
+        return Math.Max(best, 0);
+    }
+
+    /// <summary>The next frame shows a view of the departure airport: "globe", "region", "close", "airport", "terrain" or "keys" (screenshots).</summary>
     public void ShowView(string view) => _pendingView = view;
 
     private string? _pendingView;

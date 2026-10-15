@@ -607,7 +607,8 @@ public sealed partial class WingSimGame : ISimulatorShell
     private bool UpdateGlobeShots(string screen)
     {
         bool settled = _globeImagery is { BaseMapReady: true, Idle: true } && _menus.Globe.Layout is not null && !_menus.Globe.Camera.Flying
-                       && (_globeRelief?.Idle ?? true);
+                       && (_globeRelief?.Idle ?? true) && WorldMatches(_setup.Airport)
+                       && (!_options.RealWeather || CurrentTakeoffWeather(_setup).Source != Simulation.Performance.TakeoffWeatherSource.MetarPending);
         if (_shotCounter < 100)
             return true;
         if (!settled && _globeHold < 6000)

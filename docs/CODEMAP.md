@@ -317,7 +317,7 @@ pass to leave them out.
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
-`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search` (the globe at five ranges, a selection through it and through the search; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search`, `setup-globe-keys` (the globe at five ranges, a selection through it and through the search, the reticle and hover card of keyboard/gamepad steering; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,
@@ -350,7 +350,7 @@ hidden through the runtime fork's `MG_HIDDEN_WINDOW` (`Game/NativeEnvironment` s
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
 `PropulsionRig`; `SimHarness.Probe()` wraps the FDM's `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
 rendering maths. The flight setup's globe: `Globe/GlobeSelectorTests` (projection, picking and the GPU matrix agree; drags and zooms keep the ground under the pointer; the fly-to path; markers by class, range and horizon; the runway in use; frequencies; a pick on the globe starts the same flight as the search). The weather field (research 14 B1): `Weather/` (`Grib2Tests` against ecCodes, `WeatherFieldTests`
-continuity/cost/allocation, `IgraValidationTests` against radiosondes, `MetarAnalysisTests`, `TafTests`,
+continuity/cost/allocation, `IgraValidationTests` against radiosondes, `MetarAnalysisTests`, `FieldJumpTests` (a new field after a reposition starts clean), `TafTests`,
 `FieldSourceTests` with a fake NOMADS, `FieldFlightTests` = the 737 in the real field), fixtures in
 `Fixtures/Weather/{Gfs,Igra,Taf}` built by `tools/validation/weather/make_fixtures.py`. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
 TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
