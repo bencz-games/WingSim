@@ -180,7 +180,7 @@ public sealed class MenuSystem
         switch (screen)
         {
             case "setup-aircraft": _setup.SelectTab(0); break;
-            case "setup-takeoff": _setup.SelectTab(0); _setup.Aircraft.ScrollToEnd(); break;
+            case "setup-takeoff" or "setup-takeoff-oat": _setup.SelectTab(0); _setup.Aircraft.ScrollToEnd(); break;
             case "setup-fuel": _setup.SelectTab(0); _setup.Aircraft.ScrollToFuel(); break;
             case "setup-loadsheet": _setup.SelectTab(0); _setup.Aircraft.ScrollToLoadSheet(); break;
             case "setup-location": _setup.SelectTab(1); break;

@@ -55,6 +55,9 @@ public sealed partial class WingSimGame
     private AirportServices? _airportServices;
     private IReadOnlyList<AircraftEntry> _aircraftList = [];
     private readonly TakeoffPlanner _takeoffPlanner = new();
+    private readonly Simulation.Performance.TakeoffWeatherTracker _takeoffWeather = new();
+    private FlightDynamics.Performance.TakeoffResult? _appliedTakeoffPlan;
+    private bool _awaitingTakeoff;
     private IReadOnlyList<WeatherPreset> _weatherPresets = [];
 
     // World of the current airport.
@@ -619,6 +622,7 @@ public sealed partial class WingSimGame
     private void PlaceForPreview(AircraftEntity aircraft, GameWorld world)
     {
         aircraft.FlightModel.Ground = world.Ground;
+        _awaitingTakeoff = false;
         var start = _setup.Start == StartKind.Parking ? StartKind.Parking : StartKind.Runway;
         ApplyStartState(aircraft, start);
         ApplyLoad(aircraft);
@@ -642,6 +646,7 @@ public sealed partial class WingSimGame
     private void PlaceForFlight(AircraftEntity aircraft, FlightSetup setup)
     {
         aircraft.FlightModel.Ground = _gameWorld.Ground;
+        _awaitingTakeoff = false;
         var v = aircraft.Instance.Variables;
         // Approaches fly to a runway end that takes landings (one-way runways: Lukla departs on 24, lands on 06).
         var runway = (setup.Start == StartKind.Approach ? setup.ApproachRunway : setup.Runway)
@@ -715,7 +720,9 @@ public sealed partial class WingSimGame
     /// </summary>
     private void ApplyTakeoffPlan(AircraftEntity aircraft, FlightSetup setup)
     {
-        var plan = _takeoffPlanner.Plan(setup, AircraftCatalog.Find(_aircraftList, aircraft.Package.Id));
+        var plan = _takeoffPlanner.Plan(setup, AircraftCatalog.Find(_aircraftList, aircraft.Package.Id), CurrentTakeoffWeather(setup));
+        _appliedTakeoffPlan = plan;
+        _awaitingTakeoff = plan is not null;
         if (plan is null)
             return;
         var v = aircraft.Instance.Variables;
@@ -737,6 +744,47 @@ public sealed partial class WingSimGame
             if (v.TryResolve("controls.stab_trim", out var t)) v[t] = trim;
             if (v.TryResolve("fmc.takeoff.stab_trim", out var ft)) v[ft] = trim;
         }
+    }
+
+    /// <summary>
+    /// The weather the take-off plan uses (manual, METAR or the global field, research 14 B1) at the set-up's runway: the
+    /// director of the loaded world when it is the set-up's airport, else the set-up's own weather until that world is built.
+    /// </summary>
+    private Simulation.Performance.TakeoffWeather CurrentTakeoffWeather(FlightSetup setup)
+    {
+        if (setup.Runway is not { } runway)
+            return default;
+        var director = _weather is not null && WorldMatches(setup.Airport) ? _weather : null;
+        return _takeoffWeather.Current(setup.Weather, director, runway.Threshold, _session.Clock.Time);
+    }
+
+    /// <summary>The take-off plan of the set-up's aircraft and runway in the weather in force (null: no runway start or no data).</summary>
+    private FlightDynamics.Performance.TakeoffResult? CurrentTakeoffPlan() =>
+        _setup.Start == StartKind.Runway
+            ? _takeoffPlanner.Plan(_setup, AircraftCatalog.Find(_aircraftList, _setup.AircraftId), CurrentTakeoffWeather(_setup))
+            : null;
+
+    /// <summary>
+    /// The take-off plan follows its inputs (temperature, QNH, wind, runway condition, load, runway, flaps; a METAR or a
+    /// field that arrives late) until the take-off roll: on the set-up screen's aircraft on the runway, and on a runway
+    /// start that has not moved yet. Once rolling, the crew's plan stands. A new plan is a new result object, so the check
+    /// costs a reference comparison.
+    /// </summary>
+    private void KeepTakeoffPlanCurrent()
+    {
+        if (_aircraft is null || _setup.Start != StartKind.Runway || !_awaitingTakeoff || _aircraft.Package.Id != _setup.AircraftId
+            || !WorldMatches(_setup.Airport))
+            return;
+        if (_mode is Mode.Flying or Mode.Paused && _aircraft.State.VelocityEcef.Length > 2)
+        {
+            _awaitingTakeoff = false; // rolling: the plan is the crew's now
+            return;
+        }
+        if (_mode is not (Mode.Setup or Mode.Flying or Mode.Paused))
+            return;
+        var plan = CurrentTakeoffPlan();
+        if (plan is not null && !ReferenceEquals(plan, _appliedTakeoffPlan))
+            ApplyTakeoffPlan(_aircraft, _setup);
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.Systems` | ~3 k | **Data-defined systems** (research 14 A2): the `wingsim.systems/1` graph format of a package's `systems/*.json` (`Document/`), imported from JSBSim system files and FlightGear property rules, and `Runtime/SystemGraph`, which runs it on the bus at the fixed step with JSBSim's and FlightGear's discrete laws (bit-identical to JSBSim on the A320), rate groups per channel, zero allocation; `Naming/FgPropertyPath` (FlightGear path → bus name, shared by every FlightGear converter). |
 | `src/WingSim.Packages` | ~2.2 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), the model manifest of a parted model (`Model/ModelManifest`: glTF parts, variants, attachments, camera-distance visibility), the flight deck (`Cockpit/CockpitDocument`: controls with pick volumes, annunciators by light ID, displays, eye points), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
-| `src/WingSim.Simulation` | ~3.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source, weather-field sources (GFS from NOMADS/AWS, ECMWF Open Data) and their cache. |
+| `src/WingSim.Simulation` | ~3.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), the take-off plan's inputs (`Performance/`: `TakeoffPlanning`, `TakeoffWeather` from the weather in force: manual, METAR or the 4D field), weather director, real-weather source, weather-field sources (GFS from NOMADS/AWS, ECMWF Open Data) and their cache. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); MonoGame.Framework.Native + `MonoGame.Runtime.*.Vulkan`, and the build copies WingSim's runtime fork (`native/mgruntime/bin/<rid>`, built from source, never committed; the build fails without it) over the package's library. |
 | `src/WingSim.Shaders` | | The SM 6.0 shader library (DXC, no Wine): `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Ground/`, `Terrain/` includes and one effect per pass family in `Passes/`, built by the Game's content project. |
@@ -110,7 +110,7 @@ The step order is `Simulation/AircraftEntity.Step`:
 
 Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftPlacement` behind
 `AircraftEntity.PlaceInAir` (trim + inversion of the package control law so the cockpit controls hold it) and
-`AircraftEntity.PlaceOnGround` (slope-aware placement, quasi-static settle), `FlightDynamics/Performance/` (take-off calculator, `performance.json`),
+`AircraftEntity.PlaceOnGround` (slope-aware placement, quasi-static settle), `FlightDynamics/Performance/` (take-off calculator, `performance.json`; its input for a runway start and the weather in force at the threshold: `Simulation/Performance/TakeoffPlanning`, `TakeoffWeather`, `TakeoffWeatherTracker`; the menu's plan is re-applied to the aircraft until the take-off roll, `Game/WingSimGame.Session.KeepTakeoffPlanCurrent`),
 `FlightDynamics/Analysis/AeroProbe` (numerical wind tunnel: frozen condition, aerodynamic coefficients and stability/control derivatives; `SimHarness.Probe()` in tests).
 
 ### Flight conditions (air data)
@@ -207,7 +207,7 @@ and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
 WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
 failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
-touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu). Fuel and payload are also written by
+touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu, kept current until the take-off roll). Fuel and payload are also written by
 the menus: the flight setup's load (`Game/WingSimGame.Session.ApplyLoad`: payload per station, fuel per tank from
 `FlightSetup.FuelTanks` or the standard order) and the pause menu's Fuel & load page (`Game/Menus/FuelPage`, the instructor).
 
@@ -299,7 +299,7 @@ pass to leave them out.
 
 ### Automation, capture and checks
 
-`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
+`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
 `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),

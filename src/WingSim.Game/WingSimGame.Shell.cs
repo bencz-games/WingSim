@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.Core.Mathematics;
@@ -360,8 +361,8 @@ public sealed partial class WingSimGame : ISimulatorShell
 
     string? ISimulatorShell.AppliedMetar => AppliedMetar;
     string? ISimulatorShell.WeatherFieldStatus => WeatherFieldStatus;
-    FlightDynamics.Performance.TakeoffResult? ISimulatorShell.TakeoffPlan =>
-        _setup.Start == StartKind.Runway ? _takeoffPlanner.Plan(_setup, AircraftCatalog.Find(_aircraftList, _setup.AircraftId)) : null;
+    FlightDynamics.Performance.TakeoffResult? ISimulatorShell.TakeoffPlan => CurrentTakeoffPlan();
+    Simulation.Performance.TakeoffWeather ISimulatorShell.TakeoffWeather => CurrentTakeoffWeather(_setup);
     InputFrame ISimulatorShell.Input => _input;
     InputBindings ISimulatorShell.Bindings => _bindings;
     IReadOnlyList<DisplayResolution> ISimulatorShell.Resolutions => _resolutions;
@@ -566,6 +567,51 @@ public sealed partial class WingSimGame : ISimulatorShell
     private readonly Stopwatch _shotWatch = new(), _loadWatch = new();
     private double _longestLoadingFrame;
 
+    /// <summary>
+    /// <c>--ui-screenshot setup-takeoff-oat</c>: the take-off page as set up (<c>&lt;screenshot&gt;-before.png</c>), then the
+    /// temperature raised to 35 °C (or <c>--ui-search</c> °C) through the weather page's own path, and the page again once the
+    /// plan has followed (the final screenshot). Both plans and the preview aircraft's FMC entries are printed.
+    /// Returns true while the sequence holds the final capture back.
+    /// </summary>
+    private bool UpdateTakeoffTemperatureShots()
+    {
+        if (_shotCounter == 240)
+        {
+            string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_options.ScreenshotPath ?? "ui.png"))!,
+                Path.GetFileNameWithoutExtension(_options.ScreenshotPath ?? "ui-setup-takeoff-oat"));
+            PrintTakeoffPlan("before");
+            _capture.SaveScreenshot(stem + "-before.png");
+            double oat = double.TryParse(_options.UiSearch, NumberStyles.Float, CultureInfo.InvariantCulture, out double c) ? c : 35;
+            _setup.Weather = _setup.Weather with { SurfaceTemperatureC = oat, DewPointC = Math.Min(_setup.Weather.DewPointC, oat) };
+            ((ISimulatorShell)this).WeatherChanged(); // as the weather page's temperature stepper does
+            return true;
+        }
+        if (_shotCounter < 360)
+            return true;
+        if (_shotCounter == 360)
+            PrintTakeoffPlan("after");
+        return false;
+    }
+
+    /// <summary>One line per capture of <c>setup-takeoff-oat</c>: the plan, its weather, and what the preview aircraft's FMC holds.</summary>
+    private void PrintTakeoffPlan(string label)
+    {
+        var plan = CurrentTakeoffPlan();
+        var wx = CurrentTakeoffWeather(_setup);
+        string fmc = "";
+        if (_aircraft is { } a)
+        {
+            var v = a.Instance.Variables;
+            double Get(string name) => v.TryResolve(name, out var h) ? v[h] : double.NaN;
+            fmc = string.Create(CultureInfo.InvariantCulture,
+                $"; FMC V1/VR/V2 {Get("fmc.takeoff.v1_kt"):0}/{Get("fmc.takeoff.vr_kt"):0}/{Get("fmc.takeoff.v2_kt"):0}, assumed {Get("fmc.takeoff.assumed_temp_c"):0} °C, trim {Get("fmc.takeoff.stab_trim"):0.00}");
+        }
+        Console.WriteLine(plan is null
+            ? $"Take-off plan ({label}): none"
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Take-off plan ({label}): {wx.Source} OAT {wx.OatC:0.0} °C QNH {wx.QnhHpa:0.0} wind {wx.WindFromDeg:000}/{wx.WindKt:0} kt; flaps {plan.Selected.Flap.Name}, V1/VR/V2 {plan.Selected.V1:0.0}/{plan.Selected.Vr:0.0}/{plan.Selected.V2:0.0}, assumed {(plan.AssumedTemperatureC is { } t ? t.ToString("0", CultureInfo.InvariantCulture) + " °C" : "none")}, trim {plan.Selected.StabTrim:0.00}{fmc}"));
+    }
+
     private void PrepareUiScreenshot(string screen)
     {
         _menus.PrepareScreenshot(screen, _options.UiSearch);
@@ -674,6 +720,8 @@ public sealed partial class WingSimGame : ISimulatorShell
             _menus.Show(MenuScreen.Loading);
             _progress.Report("Loading 3D model and textures", 0.62);
         }
+        if (screen == "setup-takeoff-oat" && UpdateTakeoffTemperatureShots())
+            return;
         if (_shotCounter < 240)
             return;
         long input = 0, build = 0, submit = 0;
