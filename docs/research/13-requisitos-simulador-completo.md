@@ -544,7 +544,7 @@ Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os
 |---|---|---|
 | Raios (visual) | 🟡 | taxa no meio volumétrico; falta o canal do raio e a iluminação da nuvem |
 | Descarga no avião, EMI, estática, fogo de Santelmo | 🔴 | baixa prioridade; Santelmo é visual barato perto de Cb |
-| Refração atmosférica | ✅ / 🔴 | do sol ✅; do horizonte e do terreno distante 🔴 (o horizonte de 400 km já usa curvatura geométrica; refração padrão k ≈ 0,13 é uma linha) |
+| Refração atmosférica | ✅ / 🔴 | dos astros ✅ (sol, Lua e estrelas por raio traçado na coluna do tempo na câmera, `AtmosphericRefraction`, R-FIX item 11: horizonte abaixo da horizontal em altitude, achatamento do sol baixo, inversões sobre água fria); do horizonte e do terreno distante 🔴 (o horizonte de 400 km já usa curvatura geométrica; refração padrão k ≈ 0,13 é uma linha) |
 | Miragens, distorção térmica (pista quente, exaustão) | 🔴 | doc 11 §9 |
 | Halos | ✅ | 22° no Cs |
 | Arco-íris, **glória** (vista de cima de nuvens de água, com a sombra do avião) | 🔴 | a glória é o que o piloto vê com frequência; Mie com distribuição de gotas do Sc/St |

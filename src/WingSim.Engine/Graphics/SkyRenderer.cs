@@ -14,7 +14,7 @@ public sealed class SkyRenderer
     private readonly Effect _effect;
     private readonly FullScreenTriangle _triangle;
     private readonly SceneUniforms _uniforms;
-    private readonly EffectParameter? _topLeft, _topRight, _bottomLeft, _bottomRight, _disc, _radius, _pixelAngle;
+    private readonly EffectParameter? _topLeft, _topRight, _bottomLeft, _bottomRight, _disc, _radius, _aspect, _pixelAngle;
     private readonly EffectParameter? _glowColor, _glowLow, _glowHigh, _glowLobe;
 
     public SkyRenderer(GraphicsDevice device, Effect skyEffect, FullScreenTriangle triangle)
@@ -30,6 +30,7 @@ public sealed class SkyRenderer
         _bottomRight = p["CornerBottomRight"];
         _disc = p["SunDiscRadiance"];
         _radius = p["SunAngularRadius"];
+        _aspect = p["SunDiscAspect"];
         _pixelAngle = p["PixelAngle"];
         _glowColor = p["SkyglowColor"];
         _glowLow = p["SkyglowLow"];
@@ -51,6 +52,7 @@ public sealed class SkyRenderer
         _bottomRight?.SetValue(Vector3.TransformNormal(new Vector3((1f - j.X) * tx, (-1f - j.Y) * ty, -1f), cameraToWorld));
         _disc?.SetValue(ctx.SunDiscRadiance);
         _radius?.SetValue(ctx.SunAngularRadius);
+        _aspect?.SetValue(ctx.SunDiscAspect);
         _pixelAngle?.SetValue(ctx.PixelAngle);
         _glowColor?.SetValue(ctx.SkyglowColor);
         _glowLow?.SetValue(ctx.SkyglowLow);

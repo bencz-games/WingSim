@@ -78,6 +78,21 @@ public sealed class RenderContext
     /// <summary>Apparent angular radius of the solar disc, rad.</summary>
     public float SunAngularRadius { get; set; } = 0.004653f;
 
+    /// <summary>
+    /// Vertical over horizontal diameter of the solar disc as refraction shows it (1 high up, ≈ 0.8 on a sea-level horizon;
+    /// SkyLighting from the refraction traced through the air column).
+    /// </summary>
+    public float SunDiscAspect { get; set; } = 1f;
+
+    /// <summary>
+    /// Refraction of the stars, rad, at 32 true elevations e_k = e_h + (90° − e_h)·(k/31)³ from <see cref="StarRefractionHorizon"/>
+    /// (Celestial.fx): four per element.
+    /// </summary>
+    public Vector4[] StarRefraction { get; } = new Vector4[8];
+
+    /// <summary>True elevation of the apparent horizon at the camera, rad (the first of <see cref="StarRefraction"/>).</summary>
+    public float StarRefractionHorizon { get; set; }
+
     public Vector3 MoonDirection { get; set; } = -Vector3.UnitY;
 
     /// <summary>Lunar illuminance after extinction (lux · PreExposure).</summary>

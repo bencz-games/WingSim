@@ -41,7 +41,8 @@
   de 12; a cabine só recebe luz externa pelas janelas), faróis do avião com mapa de sombra do Medium para cima (o farol
   de pouso não ilumina mais a fuselagem através da carenagem), a cabine de comando com a luz do ambiente externo só pelas
   janelas (mapa da cabine: as telas apagadas não refletem mais as nuvens), compressão BC1 sem matiz nos cinzas escuros,
-  perspectiva aérea pela marcha do céu até a distância do ponto (sem linha do horizonte do mar nos morros).
+  perspectiva aérea pela marcha do céu até a distância do ponto (sem linha do horizonte do mar nos morros), refração dos
+  astros traçada na coluna do tempo (sol achatado no horizonte, horizonte abaixo da horizontal em altitude).
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).

@@ -43,6 +43,7 @@ scenes=(
   "lamps|--aircraft a320-214 --start runway --time 22:00 --camera orbit --orbit 90,3,45 --still-lights --sim-seconds 60 --frames 60 --dump-frames {out}/lamps-frames --check-flicker 200 --check-lamps 2 --gpu-timing --no-hud $DATE"
   "local-lights|--aircraft a320-214 --start runway --time 22:00 --camera orbit --orbit 150,8,55 --set lights.logo=1,lights.strobe=1,lights.beacon=1,lights.nav=1 --sim-seconds 60 --frames 150 --gpu-timing --no-hud $DATE"
   "landing-lights|--aircraft a320-214 --start runway --time 22:00 --camera orbit --orbit 200,-3,18 --set lights.landing.L=1,lights.landing.R=1,lights.taxi=1,lights.turnoff.L=1,lights.turnoff.R=1,lights.strobe=0,lights.beacon=0 --sim-seconds 30 --frames 60 --gpu-timing --no-hud $DATE"
+  "sunrise-sea|--aircraft b737-max8 --position -22.95,-43.15,900,95 --camera orbit --orbit 90,3,45 --clouds none --time 05:35 --frames 90 --gpu-timing --no-hud --date 2026-10-15"
   "night-colour|--position -23.62,-46.85,5000,65 --time 21:00 --check-night-colour 4000 --no-hud --gpu-timing $DATE"
   "colorchecker|--scene colorchecker $DATE"
   "ui-aircraft|--ui-screenshot setup-aircraft"

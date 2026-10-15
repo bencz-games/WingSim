@@ -1601,3 +1601,42 @@ da textura (com as fatias, a largura dividida por dois deu uma faixa vertical no
 **Números.** Visão só da névoa (`--lighting debug-haze`, cena `rio-sea-horizon`): os morros variam com a distância e não
 mais com a linha do horizonte. Paridade (HEAD → este): `haze` 0,2 % → 0,2 %, `terrain-pass` diferença média 4,6 (mais
 névoa nos morros ao fundo), demais cenas de dia ≤ 1,4; terreno +0,06 ms de dia (duas leituras a mais por pixel).
+
+#### Sol nascente sobre o mar e refração pelo campo 4D (item 11)
+
+**Refração.** O céu usava a fórmula de Sæmundsson (rotulada Bennett): nível do mar, ar padrão, elevações ≥ −2°, e a
+Lua e as estrelas sem refração no desenho. Agora `AtmosphericRefraction` traça o raio na coluna do tempo na câmera
+(`WeatherSnapshot.Atmosphere`: o campo 4D, ou o METAR com o gradiente padrão; US-1976 acima): refratividade do ar úmido
+de Ciddor (1996) com dispersão (550 nm: 2,778·10⁻⁴ a 15 °C e 1013 hPa; o vapor refrata 14 % menos que o ar seco que
+desloca), dR = −tan z dn/n integrado na altura com h − h_base = s² (sem a singularidade 1/√Δh do raio rasante),
+Gauss–Legendre em três faixas; um raio enviado abaixo da horizontal desce ao perigeu e volta; perigeu abaixo do mar ou
+dentro de um duto = abaixo do horizonte aparente. `RefractionTable` por altura da câmera (96 amostras densas no
+horizonte, inversão verdadeira → aparente, achatamento do disco pelos limbos), refeita quando a coluna muda ou a altura
+varia mais de 1 %, < 2 ms.
+
+| Referência (1010 hPa, 10 °C, nível do mar) | Tabela | Traçado |
+|---|---|---|
+| 45° | 58,1″ (16,27″·P/T) | 58,1″ |
+| 5° | 9,88′ (Bennett/Pulkovo) | 9,85′ |
+| 1° | 24,3′ | 24,1′ |
+| horizonte | 34,5′ (Suplemento Explicativo) | 33,9′ |
+| escala P/T a 45° (900 hPa, −10 °C) | 0,958 | 0,958 |
+| achatamento do sol com o limbo inferior no horizonte | ≈ 0,8 | 0,84 |
+| de 10 km: horizonte aparente | dip geométrico −3,21° | −3,01° (refração rasante 62,8′) |
+| inversão sobre água fria (+5 K em 50 m) | Sampson et al. 2003: 25′–49′ medidos | 63,7′ |
+
+**Uso.** O sol é posto na elevação aparente da tabela (a almanaque de nascer e pôr do sol continua com Sæmundsson); o
+disco é uma elipse com o eixo vertical dividido pelo achatamento (`SunDiscAspect`, Sky.fx); a Lua é levantada pela
+refração; as estrelas por vértice (32 amostras de R na elevação verdadeira, Celestial.fx).
+
+**Disco branco.** Com a visibilidade da cena (38 km), o disco a 1,5° tem 5,6·10⁷ cd/m² (transmitância 0,076, 0,019,
+0,0013 em R, G, B) contra o branco de 7,7·10³ cd/m² na exposição da cena (EV100 12,6): 7 000 vezes acima, satura nos três
+canais e fica branco, como numa fotografia exposta para a paisagem. A 0,3° ainda são 4·10⁶ cd/m². O sol laranja das
+fotos pede bem menos luz: o disco tocando um horizonte com névoa marinha (backlog 11a).
+
+***Glitter*.** Cox–Munk com a variância de inclinação mínima da calmaria (0,003, vento 0 na cena): coluna estreita; com
+`--wind 090/12` (6,2 m/s, inclinação rms 0,110) a coluna fica larga e texturizada pelas ondas. A regressão GL → Vulkan do
+A2 era a mesma calmaria nas duas (o GL antigo usava outro modelo de água).
+
+**Cena `sunrise-sea`** (737 ao largo do Rio, 05:35, sem nuvens): diferença média 3,5 contra o HEAD (sol achatado, mais
+névoa laranja das fatias aéreas no mar), EV100 12,69 → 12,64; terreno +0,11 ms.

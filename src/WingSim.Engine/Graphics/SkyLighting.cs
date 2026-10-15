@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Graphics.PackedVector;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Celestial;
 
 namespace WingSim.Engine.Graphics;
@@ -46,6 +47,9 @@ public sealed class SkyLighting : IDisposable
     private double _visibility = AtmosphericScattering.DefaultVisibility;
     private readonly (double X, double Y) _daylight;
     private readonly Texture2D _lut;
+    private AtmosphereColumn? _refractionColumn;
+    private AtmosphericRefraction? _refractionAir;
+    private RefractionTable? _refraction;
     private readonly Thread _worker;
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
@@ -100,6 +104,35 @@ public sealed class SkyLighting : IDisposable
     public double SunElevation { get; private set; }
 
     /// <summary>
+    /// The air above the camera for the refraction of the sun, Moon and stars (the weather's column: the 4D field's, a
+    /// METAR's with the standard lapse, or the standard day). A new column re-traces the table (<see cref="Refraction"/>).
+    /// </summary>
+    public AtmosphereColumn AirColumn { get; set; } = AtmosphereColumn.Standard;
+
+    /// <summary>The refraction at the camera this frame (rebuilt when the column or the camera's height changes).</summary>
+    public RefractionTable Refraction => _refraction ??= new RefractionTable(RefractionAir(), 0);
+
+    private AtmosphericRefraction RefractionAir()
+    {
+        if (_refractionAir is null || !ReferenceEquals(_refractionColumn, AirColumn))
+        {
+            _refractionColumn = AirColumn;
+            _refractionAir = AtmosphericRefraction.FromColumn(AirColumn);
+            _refraction = null;
+        }
+        return _refractionAir;
+    }
+
+    // The table for the camera at altitudeMsl: re-traced when the column changes or the height by more than 1 % (20 m).
+    private RefractionTable RefractionAt(double altitudeMsl)
+    {
+        var air = RefractionAir();
+        if (_refraction is null || Math.Abs(_refraction.ObserverHeight - altitudeMsl) > Math.Max(20, 0.01 * altitudeMsl))
+            _refraction = new RefractionTable(air, altitudeMsl);
+        return _refraction;
+    }
+
+    /// <summary>
     /// Geoid undulation N near the camera, m (set by the game from the world's geoid): <see cref="RenderContext.CameraAltitude"/>
     /// is the height above mean sea level, the datum of the weather (cloud and fog heights) and of the atmosphere.
     /// </summary>
@@ -122,16 +155,22 @@ public sealed class SkyLighting : IDisposable
         double altitude = Math.Max(altitudeMsl, 0);
         var up = new Vec3d(Math.Cos(geo.Latitude) * Math.Cos(geo.Longitude), Math.Cos(geo.Latitude) * Math.Sin(geo.Longitude), Math.Sin(geo.Latitude));
 
-        // Ephemerides.
-        var sun = SunPosition.Compute(utc, geo.Latitude, geo.Longitude);
+        // Ephemerides, refracted by the air above the camera (traced: from altitude the horizon is below the horizontal,
+        // and the low sun is flattened by the refraction's change across its disc).
+        var refraction = RefractionAt(altitudeMsl);
+        var sunTrue = SunPosition.ComputeGeometric(utc, geo.Latitude, geo.Longitude);
+        var sun = sunTrue with { Elevation = refraction.Apparent(sunTrue.Elevation) };
         SunElevation = sun.Elevation;
         var sunEcef = Wgs84.NedToEcef(geo.Latitude, geo.Longitude).Rotate(sun.DirectionNed);
-        var moon = MoonPosition.Compute(utc, cameraEcef, sunEcef);
+        var sunTrueEcef = Wgs84.NedToEcef(geo.Latitude, geo.Longitude).Rotate(sunTrue.DirectionNed);
+        var moon = MoonPosition.Compute(utc, cameraEcef, sunTrueEcef);
         Moon = moon;
         double moonGeometric = Math.Asin(Math.Clamp(Vec3d.Dot(moon.DirectionEcef, up), -1, 1));
-        double moonElevation = moonGeometric + SunPosition.Refraction(moonGeometric);
+        double moonElevation = refraction.Apparent(moonGeometric);
         ctx.SunDirection = Vector3.Normalize(space.DirectionToRender(sunEcef));
-        ctx.MoonDirection = Vector3.Normalize(space.DirectionToRender(moon.DirectionEcef));
+        ctx.MoonDirection = Vector3.Normalize(space.DirectionToRender(Lift(moon.DirectionEcef, up, moonElevation - moonGeometric)));
+        ctx.SunDiscAspect = (float)refraction.DiscAspect(sunTrue.Elevation, Photometry.SunAngularRadius);
+        WriteStarRefraction(ctx, refraction);
         var j2000ToEcef = Sidereal.J2000ToEcef(utc);
         var x = space.DirectionToRender(j2000ToEcef * Vec3d.UnitX);
         var y = space.DirectionToRender(j2000ToEcef * Vec3d.UnitY);
@@ -210,6 +249,43 @@ public sealed class SkyLighting : IDisposable
     }
 
     private static double Ratio(double ambient, double direct) => ambient + direct > 1e-30 ? ambient / (ambient + direct) : 1;
+
+    // A unit direction raised towards the zenith by angle (refraction keeps the azimuth).
+    private static Vec3d Lift(Vec3d direction, Vec3d up, double angle)
+    {
+        double sinE = Math.Clamp(Vec3d.Dot(direction, up), -1, 1);
+        double e = Math.Asin(sinE), cosE = Math.Cos(e);
+        if (cosE < 1e-9)
+            return direction;
+        var horizontal = (direction - up * sinE) * (1 / cosE);
+        double raised = e + angle;
+        return horizontal * Math.Cos(raised) + up * Math.Sin(raised);
+    }
+
+    /// <summary>
+    /// The refraction of the stars for Celestial.fx (<see cref="RenderContext.StarRefraction"/>): R at true elevations
+    /// e_k = e_h + (90° − e_h)·(k/31)³ from the true horizon e_h, 32 samples in eight float4.
+    /// </summary>
+    private static void WriteStarRefraction(RenderContext ctx, RefractionTable table)
+    {
+        double eh = table.TrueHorizon;
+        var values = ctx.StarRefraction;
+        for (int k = 0; k < 32; k++)
+        {
+            double t = k / 31.0;
+            double e = eh + (Math.PI / 2 - eh) * t * t * t;
+            float r = (float)(table.Apparent(e) - e);
+            ref var v = ref values[k >> 2];
+            switch (k & 3)
+            {
+                case 0: v.X = r; break;
+                case 1: v.Y = r; break;
+                case 2: v.Z = r; break;
+                default: v.W = r; break;
+            }
+        }
+        ctx.StarRefractionHorizon = (float)eh;
+    }
 
     private void UpdateTables(double sunElevation, double altitude)
     {

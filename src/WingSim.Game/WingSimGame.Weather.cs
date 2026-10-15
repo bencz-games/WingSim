@@ -185,6 +185,7 @@ public sealed partial class WingSimGame
             return;
         var wx = _weather.Snapshot;
         _atmosphere.SunAboveWeather = WeatherVisuals.Apply(_render, wx);
+        _skyLighting.AirColumn = wx.Atmosphere;   // the refraction of the sun, Moon and stars (re-traced on a new column)
         if (_options.VisibilityKm is null)
         {
             double visibility = WeatherVisuals.SkyVisibility(wx.Medium);

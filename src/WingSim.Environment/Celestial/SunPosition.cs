@@ -26,6 +26,16 @@ public static class SunPosition
     /// <summary>Sun azimuth and elevation at a UTC instant for a place (latitude/longitude in radians).</summary>
     public static HorizontalCoordinates Compute(DateTime utc, double latitude, double longitude)
     {
+        var geometric = ComputeGeometric(utc, latitude, longitude);
+        return geometric with { Elevation = geometric.Elevation + Refraction(geometric.Elevation) };
+    }
+
+    /// <summary>
+    /// Sun azimuth and true (unrefracted) elevation: what an observer's own refraction table (<see cref="RefractionTable"/>,
+    /// traced through the air above them) turns into the apparent position.
+    /// </summary>
+    public static HorizontalCoordinates ComputeGeometric(DateTime utc, double latitude, double longitude)
+    {
         if (utc.Kind == DateTimeKind.Local)
             utc = utc.ToUniversalTime();
         double n = JulianDay(utc) - 2451545.0;
@@ -48,10 +58,13 @@ public static class SunPosition
         double azimuth = Math.Atan2(-Math.Sin(hourAngle),
             Math.Tan(declination) * Math.Cos(latitude) - Math.Sin(latitude) * Math.Cos(hourAngle));
 
-        return new HorizontalCoordinates(MathUtil.Wrap2Pi(azimuth), elevation + Refraction(elevation));
+        return new HorizontalCoordinates(MathUtil.Wrap2Pi(azimuth), elevation);
     }
 
-    /// <summary>Bennett's refraction formula (radians in, radians out). Lifts the sun ~0.57° at the horizon.</summary>
+    /// <summary>
+    /// Sæmundsson's refraction formula (true elevation in, refraction out, radians; sea level, 1010 hPa, 10 °C): the
+    /// almanac's (sunrise and sunset times). The sky uses the traced <see cref="RefractionTable"/>.
+    /// </summary>
     public static double Refraction(double elevation)
     {
         double h = elevation * MathUtil.RadToDeg;
