@@ -96,7 +96,7 @@ variantes só para caber). Ver a proposta de estudo do backend no fim.
 |---|---|---|
 | PBR completo, reflexos | ✅ | IBL com nuvens e luzes de aeroporto |
 | LODs | 🟡 | |
-| Exaustão / distorção de calor, gelo | 🔴 | |
+| Exaustão / distorção de calor, gelo | 🔴 | distorção: [E8](14-specs/E8-optica-atmosferica.md) §3.3 |
 
 ## 10. Pós-processamento
 | Recurso | Estado | Observação |

@@ -139,7 +139,7 @@ As estruturas de submalha:
   - a B7 modula, dentro da zona frontal, a cobertura (a linha da NCFR com cobertura 1 e largura de km), a base e o
     gênero;
   - a precipitação local vira uma intensidade por posição no meio (`AtmosphericMedium`), a mesma que a física (gelo,
-    pista da W1, visibilidade) usa.
+    pista da W4, visibilidade) usa.
 - **Render:** a linha da NCFR é uma camada convectiva com cobertura em faixa (a textura de cobertura por camada da
   B1.1 recebe a modulação da B7). Depois da R-FIX e da R2.0, como a B1.1.
 
@@ -198,7 +198,7 @@ As estruturas de submalha:
 | `FrontalPassageMatchesMetarSeries` | `Weather/FrontPassageTests.cs` | ≥ 5 passagens de frente fria versionadas com METAR a cada 30–60 min (ex.: SBPA, SBGR, EGLL, KORD [escolher casos]): hora da passagem simulada (giro de vento, queda de T) a ±30 min da observada depois da correção pelos METARs; a queda de T simulada em 1 h dentro de ±30 % da observada |
 | `CacheIsContinuousThroughTheFront` | `Weather/WeatherFieldTests.cs` | voo a 250 m/s e a 150 m/s cruzando a zona: \|ΔT\| por passo ≤ o permitido pela própria rampa da zona (sem salto), sem alocação |
 | `LowLevelJetAheadOfTheColdFront` | `Weather/FrontTests.cs` | máximo de vento paralelo à frente do lado quente, entre 0,5 e 1,5 km, na faixa de 50–150 km |
-| `NcfrIsANarrowHeavyRainLine` | idem | a chuva na linha passa de 30 mm/h numa faixa de largura entre 1 e 5 km; a física (pista W1, visibilidade) e o render veem a mesma linha |
+| `NcfrIsANarrowHeavyRainLine` | idem | a chuva na linha passa de 30 mm/h numa faixa de largura entre 1 e 5 km; a física (pista W4, visibilidade) e o render veem a mesma linha |
 | `SyntheticFrontArrivesOnTime` | `Weather/SyntheticFrontTests.cs` | frente do menu com passagem marcada para t₀: o vento gira e a T cai no aeroporto em t₀ ± 1 min; a transição tem a largura pedida |
 | `FrontSamplingAllocatesNothing` | `AllocationAssert` | 0 bytes por passo |
 

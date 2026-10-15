@@ -417,7 +417,7 @@ Falta a caixa de redução com limite de torque (🟡: o limite existe no turbo�
 | DEM, montanhas, vales | ✅ | Copernicus GLO-30/90 + ETOPO, física = render (< 1 cm) |
 | Costa, rios, lagos, oceano | ✅ | WorldCover/OSM, ondas de Tessendorf |
 | Rugosidade aerodinâmica | 🟡 | `z₀` da camada limite vem do cenário; deveria vir do WorldCover sob o avião (tabela de Wieringa por classe) |
-| Vegetação | 🔴 | 3D no render (doc 11 §7); na física, só via `z₀` |
+| Vegetação | 🔴 | 3D no render (doc 11 §7); na física, só via `z₀`; especificada na [W5](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md) |
 | Cidades, prédios altos | ✅ | OSM 3D, `CityObstacles` |
 | Uso do solo | ✅ | WorldCover 10 m |
 | Albedo, absorção | 🟡 | usado no render; sem balanço de energia |
@@ -474,7 +474,7 @@ projeto segue.
 | Reflexos, sombras | ✅ / 🟡 | CSM/PCSS, IBL; SSR 🔴 (doc 11) |
 | Luzes de pista, taxiway, aproximação | ✅ | ICAO; degrau noturno do ALS em aberto (doc 08 §4) |
 | Luzes locais (lâmpadas do avião, holofotes e luzes do pátio iluminando superfícies) | ✅ | *culling* por *tile* na GPU com fatias de profundidade (R-FIX item 2): todas as lâmpadas visíveis sombreadas onde alcançam, sem orçamento global; a cabine recebe só as luzes com mapa de sombra (pelas janelas) |
-| Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6 |
+| Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6; especificadas na [W5](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md) §3.3 |
 | Dentro das nuvens | ✅ | |
 | Bordas e grão das nuvens (sem degraus, sem atraso em movimento) | ✅ | R-FIX item 4: medidos contra uma referência supersampled (`tools/parity/cloudedges.py`); em aberto a pré-filtragem que enche buracos pequenos do deck (backlog 08 §16, 4a) |
 | Ilusões visuais | ✅ emergente | sairão certas se geometria (inclinação da pista), luz e visibilidade estiverem certas; não se simula a ilusão em si |
@@ -527,14 +527,14 @@ FCOM para o *autoland* (CAT IIIa, desvio lateral no toque) ficam como fase 2.
 
 ## 16. Pressurização, fisiologia e cabine
 
-Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os *packs*).
+Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os *packs*). A pressurização é da A3 §4.3; hipóxia, TUC, máscaras como estado do tripulante, efeitos de G, névoa de despressurização e fumaça na cabine estão especificados na [E7](14-specs/E7-fisiologia-do-piloto.md). Lido no código (2026-10-15): a altitude de cabine do A320 (`systems.pressurization.cabinalt`) era escrita pelo Nasal e não tem escritor em C#, então fica em 0.
 
 | Item | Modelo proposto | Referência |
 |---|---|---|
 | Altitude de cabine, taxa, válvula de saída, alívio | volume da cabine + vazão de entrada dos *packs* − saída pela *outflow valve* (controlador do 737: programação pela altitude de cruzeiro selecionada) | programação de ΔP do FCOM (737: 8,35 psi máximo) |
 | Despressurização rápida e lenta | orifício equivalente (porta, janela, furo); névoa por expansão adiabática na cabine (visual) | tempo até a altitude de cabine × área do orifício |
 | Oxigênio, máscaras automáticas a 14 000 ft de cabine | | FCOM |
-| Hipóxia, TUC | tabela do FAA AC 61-107B (TUC × altitude); efeito no piloto do jogo: visão escurecendo/estreitando | |
+| Hipóxia, TUC | tabela do FAA AC 61-107B (TUC × altitude); efeito no piloto do jogo: visão escurecendo/estreitando | [E7](14-specs/E7-fisiologia-do-piloto.md): TUC emergente (gás alveolar, Severinghaus, compartimento cerebral) calibrado na tabela |
 | Temperatura, ventilação, umidade da cabine | 🟡 baixo valor de voo; entra com os *packs* | |
 | Embaçamento e gelo no para-brisa, aquecimento | visual depois do Vulkan; aquecimento elétrico depende do elétrico | |
 | Ruído e vibração | §29.2 (áudio) | |
@@ -545,10 +545,10 @@ Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os
 |---|---|---|
 | Raios (visual) | 🟡 | taxa no meio volumétrico; falta o canal do raio e a iluminação da nuvem |
 | Descarga no avião, EMI, estática, fogo de Santelmo | 🔴 | baixa prioridade; Santelmo é visual barato perto de Cb |
-| Refração atmosférica | ✅ / 🔴 | dos astros ✅ (sol, Lua e estrelas por raio traçado na coluna do tempo na câmera, `AtmosphericRefraction`, R-FIX item 11: horizonte abaixo da horizontal em altitude, achatamento do sol baixo, inversões sobre água fria); do horizonte e do terreno distante 🔴 (o horizonte de 400 km já usa curvatura geométrica; refração padrão k ≈ 0,13 é uma linha) |
-| Miragens, distorção térmica (pista quente, exaustão) | 🔴 | doc 11 §9 |
+| Refração atmosférica | ✅ / 🔴 | dos astros ✅ (sol, Lua e estrelas por raio traçado na coluna do tempo na câmera, `AtmosphericRefraction`, R-FIX item 11: horizonte abaixo da horizontal em altitude, achatamento do sol baixo, inversões sobre água fria); do horizonte e do terreno distante 🔴 (o horizonte de 400 km já usa curvatura geométrica; refração padrão k ≈ 0,13 é uma linha; [E8](14-specs/E8-optica-atmosferica.md) §3.1, pelo mesmo traçador) |
+| Miragens, distorção térmica (pista quente, exaustão) | 🔴 | doc 11 §9; [E8](14-specs/E8-optica-atmosferica.md) §3.2–3.3 |
 | Halos | ✅ | 22° no Cs |
-| Arco-íris, **glória** (vista de cima de nuvens de água, com a sombra do avião) | 🔴 | a glória é o que o piloto vê com frequência; Mie com distribuição de gotas do Sc/St |
+| Arco-íris, **glória** (vista de cima de nuvens de água, com a sombra do avião) | 🔴 | a glória é o que o piloto vê com frequência; Mie com distribuição de gotas do Sc/St; [E8](14-specs/E8-optica-atmosferica.md) §3.4–3.5 |
 | Poeira e areia | 🔴 | §14 |
 | Fumaça e cinzas vulcânicas; efeito nos motores | 🔴 | baixo; cinzas: erosão, perda de empuxo, EGT alta, apagamento (casos BA009/KLM867) |
 | Clima espacial (GNSS) | 🔴 | §29.14 |
@@ -561,8 +561,8 @@ Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os
 | Elevação, coordenadas | ✅ | OurAirports + EGM2008 |
 | Pistas, taxiways, pátios | ✅ | OSM + `ApronInference` |
 | Declividade, comprimento, largura | ✅ / 🟡 | `AirportScaleTests`; perfil longitudinal pelo DEM, não pelo AIP |
-| Obstáculos, áreas de segurança | 🟡 | RESA e *strip* da Annex 14 na geometria; obstáculos fora do aeroporto 🔴 |
-| Sinalização horizontal e vertical | ✅ / 🟡 | doc 08 §5 (placas de saída e distância remanescente faltam) |
+| Obstáculos, áreas de segurança | 🟡 | RESA e *strip* da Annex 14 na geometria; obstáculos fora do aeroporto 🔴 ([W5](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md) §3.1–3.2) |
+| Sinalização horizontal e vertical | ✅ / 🟡 | doc 08 §5 (placas de saída e distância remanescente faltam; [W5](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md) §3.8) |
 | Luzes | ✅ | |
 | Frequências | ✅ dados | sem rádio |
 | Auxílios à navegação | 🟡 | só o mobiliário |
@@ -1200,8 +1200,8 @@ Essas fontes ajustam e validam o EDR do modelo. A grade WAFS de EDR a 0,25° (CA
 
 Destino: ★ **[B1.1](14-specs/B1.1-pendencias-do-campo-4d.md)** §3.6–3.7 |
 | §5.1, §5.2, §6 | água super-resfriada, SLD, cristais de gelo, graupel; gelo inteiro; chuva forte na asa | C |
-| §5.2, §10, §20 | **acúmulo de água e neve na pista ao longo do tempo, drenagem por inclinação e *grooving*, RWYCC por terço da pista, temperatura da superfície da pista e gelo, depósito de borracha, aquaplanagem viscosa e de borracha revertida, afundamento em solo mole, temperatura do pneu por rolamento, avaliação de desempenho de pouso (FAA SAFO 15009: distância pelo RWYCC)** | ★ **[W1 — superfície da pista](14-specs/W1-superficie-da-pista-e-do-mar.md)** (especificada 2026-10-15) |
-| §11, §29.18 | **estado do mar independente do vento local (marulho/*swell*), altura de onda para hidroaviões, *ditching*** | ★ **[W1](14-specs/W1-superficie-da-pista-e-do-mar.md)** §3.7–3.8 |
+| §5.2, §10, §20 | **acúmulo de água e neve na pista ao longo do tempo, drenagem por inclinação e *grooving*, RWYCC por terço da pista, temperatura da superfície da pista e gelo, depósito de borracha, aquaplanagem viscosa e de borracha revertida, afundamento em solo mole, temperatura do pneu por rolamento, avaliação de desempenho de pouso (FAA SAFO 15009: distância pelo RWYCC)** | ★ **[W4 — superfície da pista](14-specs/W4-superficie-da-pista-e-do-mar.md)** (especificada 2026-10-15; "W1" no rascunho, renomeada porque W1–W3 já são frentes do mundo no WORLD_DATA) |
+| §11, §29.18 | **estado do mar independente do vento local (marulho/*swell*), altura de onda para hidroaviões, *ditching*** | ★ **[W4](14-specs/W4-superficie-da-pista-e-do-mar.md)** §3.7–3.8 |
 | §5.2, §8.2, §17 | **ingestão de água, granizo e cinzas**; **cinzas vulcânicas** (erosão, perda de empuxo, EGT, apagamento: BA009, KLM867); **poeira e areia** (aerossol mineral: cor, espectro, visibilidade do METAR DU/SA/DS/SS); **fumaça** | ★ **[B6 — aerossóis e partículas](14-specs/B6-aerossois-e-fenomenos-eletricos.md)** (especificada 2026-10-15) |
 | §5.3, §17 | **descarga elétrica no avião, estática, EMI, fogo de Santelmo** (o B4 só gera a taxa e o visual dos raios) | ★ **[B6](14-specs/B6-aerossois-e-fenomenos-eletricos.md)** §3.4–3.5 |
 | §7 | transferência entre tanques; fluidos | A3, F1 |
@@ -1210,15 +1210,15 @@ Destino: ★ **[B1.1](14-specs/B1.1-pendencias-do-campo-4d.md)** §3.6–3.7 |
 | §8.2, §8.4, §19 | ***surge*/estol de compressor, motor travado, fogo no motor (física), óleo (pressão, temperatura, consumo), vibração, degradação (margem de EGT, deterioração), ingestão de pássaros/FOD** | ★ **[M1 — turbofan completo](14-specs/M1-turbofan-completo.md)** (especificada 2026-10-15) |
 | §8.4, §16 | elétrico, hidráulico, pneumático, pressurização física, ar-condicionado | A3, P1.2 |
 | §9, §19 | folgas, atrito, histerese, atuadores, FBW, *runaway*, travamento | A3, A1, E6 |
-| §10 | *shimmy* | ★ **[W1](14-specs/W1-superficie-da-pista-e-do-mar.md)** §3.5 |
-| §11, §14, §18 | **vegetação 3D** (render e o seu `z₀`), **obstáculos fora dos aeroportos** (torres, mastros do OSM) e **luzes de obstáculo** (Anexo 14 cap. 6), **placas de saída e distância remanescente** | ★ **W2 — obstáculos, vegetação e sinalização** |
-| §14 | iluminação da cabine (*flood*, integral, painéis) | E3 (telas) + ★ **W2**? Não: entra na **P1.3** (cabine interativa: as luzes do painel são controles) |
-| §16 | **hipóxia, TUC, máscaras de oxigênio, efeitos de G no piloto (*greyout*, G-LOC)**, temperatura e umidade da cabine | ★ **E7 — fisiologia do piloto** (a pressurização em si é A3) |
-| §17 | **refração terrestre (horizonte, *looming*), miragens, cintilação sobre pista quente e exaustão, glória, arco-íris** | ★ **E8 — óptica atmosférica** (a refração dos astros pelo campo 4D já está na R-FIX item 11) |
+| §10 | *shimmy* | ★ **[W4](14-specs/W4-superficie-da-pista-e-do-mar.md)** §3.5 |
+| §11, §14, §18 | **vegetação 3D** (render e o seu `z₀`), **obstáculos fora dos aeroportos** (torres, mastros do OSM) e **luzes de obstáculo** (Anexo 14 cap. 6), **placas de saída e distância remanescente** | ★ **[W5 — obstáculos, vegetação e sinalização](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md)** (especificada 2026-10-15; "W2" no rascunho) |
+| §14 | iluminação da cabine (*flood*, integral, painéis) | E3 (telas) + ★ **W5**? Não: entra na **P1.3** (cabine interativa: as luzes do painel são controles) |
+| §16 | **hipóxia, TUC, máscaras de oxigênio, efeitos de G no piloto (*greyout*, G-LOC)**, temperatura e umidade da cabine | ★ **[E7 — fisiologia do piloto](14-specs/E7-fisiologia-do-piloto.md)** (especificada 2026-10-15; a pressurização em si é A3) |
+| §17 | **refração terrestre (horizonte, *looming*), miragens, cintilação sobre pista quente e exaustão, glória, arco-íris** | ★ **[E8 — óptica atmosférica](14-specs/E8-optica-atmosferica.md)** (especificada 2026-10-15; a refração dos astros pelo campo 4D já está na R-FIX item 11) |
 | §15 | sensores, navegação, GNSS, procedimentos | A4, A5 |
 | §18 | tráfego, esteira, ATC, VFR/IFR, mínimos | T1, T2, B5 |
 | §19 | panes de motor, sistemas, sensores, fogo em compartimento, trem travado, cascatas | A1 (contrato) + A3, A4, M1 |
 | §20 | testes de integração ponta a ponta | em cada frente (aceite) |
 | §22 | *rate groups* | P1 (ordem de passo com taxas) |
 
-As especificações ★ seguem o formato da §28 e são escritas antes da implementação de cada uma.
+As especificações ★ seguem o formato da §28 e são escritas antes da implementação de cada uma. Em 2026-10-15 todas estão escritas: B1.1, W4, M1, A10, B7, B6, W5, E7 e E8 (W4 e W5 eram "W1" e "W2" no rascunho; renomeadas porque W1–W3 já são as frentes do relevo, da imagem e dos aeroportos no `docs/WORLD_DATA.md`).

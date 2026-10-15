@@ -1,6 +1,8 @@
-# W1 — Superfície da pista e do mar: água e neve no tempo, aquaplanagem física, pneu, *shimmy*, solo mole, mar e amerissagem
+# W4 — Superfície da pista e do mar: água e neve no tempo, aquaplanagem física, pneu, *shimmy*, solo mole, mar e amerissagem
 
-Frente ★ W1 do cruzamento da [pesquisa 13 §33](../13-requisitos-simulador-completo.md#33-cruzamento-item-a-item-pendências--frentes-2026-10-15).
+Frente ★ W4 do cruzamento da [pesquisa 13 §33](../13-requisitos-simulador-completo.md#33-cruzamento-item-a-item-pendências--frentes-2026-10-15)
+(nomeada "W1" no rascunho do cruzamento; renomeada porque W1, W2 e W3 já são as frentes do relevo, da imagem e dos
+aeroportos em `docs/WORLD_DATA.md`).
 Ela faz da superfície sob as rodas um estado físico que evolui com o tempo e com o tráfego. Hoje essa superfície é um
 código RWYCC aplicado igual a tudo. A frente cobre:
 - a lâmina de água, a neve e o gelo de cada terço da pista, com drenagem e temperatura do pavimento;

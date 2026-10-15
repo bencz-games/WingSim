@@ -221,7 +221,7 @@ Os eixos:
   nos dois motores e N1 residual.
 
 **Granizo e água** (33.77, 33.78):
-- a água ingerida pela chuva forte (B4) e pelo *spray* da pista (W1) baixa a eficiência de combustão e a T4;
+- a água ingerida pela chuva forte (B4) e pelo *spray* da pista (W4) baixa a eficiência de combustão e a T4;
 - acima da razão água/ar certificada, apagamento.
 
 **Cinzas vulcânicas:** a frente B6 dá a concentração, e a M1 dá o efeito:
@@ -260,7 +260,7 @@ efeito). As cenas e o IOS continuam compatíveis.
 - **Entradas:**
   - as de hoje (alavancas, chaves, *ratings*, combustível);
   - novas: demanda de sangria por porta (kg/s), potência de eixo (W), pressão do duto do *starter*, índice de
-    distorção (A9), água e gelo ingeridos (B4, W1, C), cinzas (B6), idade do motor, combustível (F1: temperatura,
+    distorção (A9), água e gelo ingeridos (B4, W4, C), cinzas (B6), idade do motor, combustível (F1: temperatura,
     poder calorífico).
 - **Saídas** (novas no barramento):
   - `engines.N.p3_psi`, `.t3_c`, `.t45_c` (a EGT passa a ser a T4.5 ou a T5 com o atraso do termopar, conforme o
@@ -274,7 +274,7 @@ efeito). As cenas e o IOS continuam compatíveis.
   - tudo em `FlightDynamics/Propulsion/Turbofan/`;
   - mapas e ponto de projeto como dados do pacote (`Packages`);
   - a sangria e a extração vêm dos sistemas da P1.2 pelo barramento;
-  - a A9 dá a distorção; a F1 o combustível; B4, B6, C e W1 a ingestão;
+  - a A9 dá a distorção; a F1 o combustível; B4, B6, C e W4 a ingestão;
   - a E2 recebe o som do *surge* e do moinho;
   - a E6 recebe a vibração.
 - **Frequência:** o ciclo a 240 Hz (a física); o óleo, a degradação e o fogo a 10 Hz (*rate group* lento); a
