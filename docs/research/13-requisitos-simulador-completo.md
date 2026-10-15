@@ -14,6 +14,8 @@ Complementa:
 
 Quando um item já tem critério de aceite num desses documentos, aqui só há a referência.
 
+> Estado das tabelas §1–22: atualizado item a item a cada integração (última: 2026-10-15). O estado de cada frente está no [índice da pesquisa 14](14-specs/README.md).
+
 **Legenda:**
 - ✅ feito e validado contra referência;
 - 🟡 parcial, ou feito sem validação objetiva;
@@ -116,9 +118,9 @@ Simulation, World) e não depende da migração para Vulkan. A restrição real 
 | Gravidade local | ✅ | WGS-84 com J2 |
 | Forças, torques, acoplamento entre eixos, giroscópico | ✅ | `I ω̇ = M − ω × (Iω + h)`, h dos fans e hélices |
 | Estabilidade estática e dinâmica; Dutch roll, fugoide, período curto, espiral, rolamento | ✅ | `B737HandlingQualityTests`, `DynamicModesTests`, `PitchResponseTests` (MIL-F-8785C, comparação com o JSBSim 737) |
-| Assimetria de empuxo e sustentação | ✅ física / 🔴 entrada | o empuxo de cada motor age na sua posição (`B737EngineOutTests`); o jogo move todas as manetes juntas (doc 10 §2.1, P0) |
+| Assimetria de empuxo e sustentação | ✅ | o empuxo de cada motor age na sua posição (`B737EngineOutTests`); manetes por motor desde a A1 (2026-10-14) |
 | Transições para manobras e regimes extremos | 🟡 | curvas e puxadas ✅ (`ManeuverTests`); *upset* ver §1.1 |
-| Casos de verificação da NASA (TM-2015-218675) | 🔴 | doc 10 §3.2, P0 |
+| Casos de verificação da NASA (TM-2015-218675) | ✅ | A0 (2026-10-14): casos 1–3 |
 
 ### 1.3 Grandezas e referenciais
 
@@ -145,9 +147,9 @@ Simulation, World) e não depende da migração para Vulkan. A restrição real 
 | Estratificação, inversões, tropopausa | ✅ | camadas da coluna; inversão vinda de sondagem ou cenário |
 | Composição | ✅ | ar seco padrão + vapor |
 | ISA e desvio ISA | ✅ | modo de referência reproduzível; os testes de desempenho rodam nele |
-| Atmosfera meteorológica | 🟡 | METAR (superfície) + ventos/temperaturas em altitude do Open-Meteo ou climatologia; **uma coluna só**, sem variação horizontal (ver §21) |
+| Atmosfera meteorológica | ✅ | campo 4D GFS/ECMWF com METAR e TAF (B1, 2026-10-14; IGRA: 1,21 K / 2,97 m/s) |
 | Nível de congelamento, transições de fase | 🟡 | sai da coluna (T); usado no tipo de precipitação e na neve; não alimenta gelo (§6) |
-| Mudanças bruscas entre massas de ar | 🔴 | precisa do campo 4D (§21) |
+| Mudanças bruscas entre massas de ar | 🟡 | na escala do modelo pelo campo 4D (B1); frentes mais finas: B7 (§33) |
 
 ## 3. Vento e massa de ar
 
@@ -157,7 +159,7 @@ Simulation, World) e não depende da migração para Vulkan. A restrição real 
 |---|---|---|
 | Direção e velocidade por altitude | ✅ | `WindProfile` em camadas; camada limite log/potência com giro de Ekman |
 | Gradiente vertical | ✅ | cisalhamento entre camadas; CAT por Richardson |
-| Gradiente horizontal | 🔴 | campo 4D (§21) |
+| Gradiente horizontal | ✅ | campo 4D (B1), na escala do modelo |
 | Jet streams | 🟡 | aparecem quando o vento em altitude real os tem; sem modelo sintético |
 | Frentes, advecção de massas de ar | 🔴 | §21 |
 | Variação diurna e sazonal | 🔴 | §12 (ciclo diurno da camada limite) |
@@ -291,10 +293,10 @@ do §30):
 |---|---|---|
 | Massa vazia, equipamentos, passageiros, carga, combustível por tanque | ✅ | `MassModel`, estações de *payload*, folha de carga no menu |
 | Fluidos hidráulicos, água potável | 🔴 | baixo peso; entram com os sistemas |
-| MTOW | 🟡 | usado no calculador de decolagem e nos limites do trem; sem verificação na folha de carga |
+| MTOW | ✅ | folha de carga com MZFW/MTOW/MLW (FUEL, 2026-10-14; `Game/Menus/FuelLoadView`) |
 | MLW, MZFW, limites por compartimento | 🔴 | aviso na folha de carga e no pouso (pouso acima do MLW → inspeção / `damage.*`) |
 | CG longitudinal, lateral, vertical | ✅ | |
-| Envelope de CG aprovado, CG em %MAC | 🔴 | doc 10 §3.10 (H): `mass.cg_pct_mac`, envelope do pacote, aviso |
+| Envelope de CG aprovado, CG em %MAC | ✅ | `mass.cg_pct_mac` (`MassModel`), envelope do pacote no gráfico da folha de carga (FUEL) |
 | Momentos, tensor | ✅ | |
 | CG movendo com o combustível | ✅ | |
 | Transferência entre tanques, deslocamento de carga | 🔴 | transferência no doc 10 §3.7; carga solta ➖ |
@@ -360,7 +362,7 @@ Falta a caixa de redução com limite de torque (🟡: o limite existe no turbo�
 | Item | Estado |
 |---|---|
 | Combustível: bombas, crossfeed, sucção, inanição | ✅ |
-| Elétrico, baterias, geradores, APU | 🔴 (doc 10 §3.12, P1) |
+| Elétrico, baterias, geradores, APU | 🟡: rede do A320 importada do FG, alimentada em voo normal (P1.0, 2026-10-15); APU, carga e bateria físicas: P1.2/A3 |
 | Hidráulico | 🔴 (P1) |
 | Pneumático, pressurização, ar-condicionado | 🔴 |
 | Extração de potência pelos acessórios | 🔴 |
@@ -622,7 +624,7 @@ Hoje:
 
 | Escala | Estado |
 |---|---|
-| Global e sinótica | 🟡: ventos e temperaturas em altitude reais **num ponto** (Open-Meteo) ou climatologia; sem campo |
+| Global e sinótica | ✅: campo 4D (B1, 2026-10-14) |
 | Mesoescala | 🔴 |
 | Microescala | ✅: turbulência, rajadas, microburst, CAT |
 | Aerodinâmica local | ✅: faixas, esteira da hélice, efeito solo |
@@ -664,7 +666,7 @@ Critérios de aceite:
 |---|---|---|
 | Newton, Euler | ✅ | |
 | Conservação de massa (combustível) | ✅ | |
-| Conservação de energia | 🟡 | sem auditoria. Teste proposto: planeio sem empuxo em ar parado, energia total cai exatamente o trabalho do arrasto (±0,1 %) |
+| Conservação de energia | ✅ | auditoria exata da A0 (2026-10-14) |
 | Equação de estado, ar úmido, adiabáticas | ✅ | |
 | Navier–Stokes | ➖ | em tempo real não; CFD offline só para gerar tabelas, se faltar dado publicado |
 | Turbulência | ✅ | Dryden com discretização exata |
@@ -677,7 +679,7 @@ Critérios de aceite:
 | Interpolação de campos | ✅ | transições de clima |
 | Resolução variável | ✅ | terreno CDLOD; campo 4D no B1 |
 | Descontinuidades, limites físicos | ✅ | |
-| Reprodutibilidade | 🟡 | determinístico por construção (passo fixo, RNG por contador `CounterRng`); **sem teste** de repetição bit a bit (§26) |
+| Reprodutibilidade | ✅ | repetição bit a bit testada na A0 (`DeterminismTests`) |
 
 ## 23. Arquitetura
 
@@ -748,7 +750,7 @@ de uso ficam em `data/cache`).
 | Carregamento progressivo | ✅ | |
 | Precisão numérica | ✅ | `double` no estado, `float` só na borda do render |
 | Logs de forças, momentos, ambiente | 🟡 | `AeroProbe`, `--trace`; falta o gravador |
-| Repetir exatamente um cenário | 🟡 | teste proposto: um voo de 5 min com entradas gravadas reproduz o estado final bit a bit (doc 10 §3.1) |
+| Repetir exatamente um cenário | ✅ | A0: repetição bit a bit (`DeterminismTests`) |
 | Múltiplas aeronaves | 🟡 | `AircraftEntity` por aeronave, mas os acompanhantes no pátio são estáticos (`--parked`); tráfego simulado 🔴 |
 | Fidelidade por módulo | 🟡 | presets gráficos ✅; física sem níveis (desnecessário enquanto cabe no orçamento) |
 | Custo computacional monitorado | ✅ GPU / 🟡 CPU | |
