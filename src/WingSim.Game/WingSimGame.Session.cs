@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Core.Units;
+using WingSim.Core.Diagnostics;
 using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics.Airport;
@@ -132,9 +133,11 @@ public sealed partial class WingSimGame
         var last = _settings.LastFlight;
         bool automation = _options.Automation;
 
-        string id = _options.Given("--aircraft") || automation || last.Aircraft is null ? _options.Aircraft : last.Aircraft;
-        if (!_aircraftList.Any(a => a.Id == id && a.Flyable))
-            id = _aircraftList.FirstOrDefault(a => a.Flyable)?.Id ?? id;
+        // The command line, else the last flight (not in automation, which must not depend on the user's settings), else
+        // the first installed package: no aircraft type is built into the simulator.
+        string? id = _options.Aircraft ?? (automation ? null : last.Aircraft);
+        if (id is null || !_aircraftList.Any(a => a.Id == id && a.Flyable))
+            id = _aircraftList.FirstOrDefault(a => a.Flyable)?.Id ?? id ?? "";
         _setup.AircraftId = id;
         if (!automation)
         {
@@ -328,8 +331,15 @@ public sealed partial class WingSimGame
     /// </summary>
     private void BuildWorld(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runways)
     {
-        var world = CreateWorld(airport, runways);
-        _mainThread.Run(() => InstallWorld(world, airport));
+        var profile = LoadProfile.Current;
+        GameWorld world;
+        using (LoadProfile.Measure("world: airport and terrain build"))
+            world = CreateWorld(airport, runways);
+        _mainThread.Run(() =>
+        {
+            using (profile?.In("world: GPU install (main thread)") ?? default)
+                InstallWorld(world, airport);
+        });
     }
 
     private GameWorld CreateWorld(AirportInfo airport, IReadOnlyList<RunwayEndInfo> runways)
@@ -505,7 +515,10 @@ public sealed partial class WingSimGame
         CancellationToken cancellation = default)
     {
         report?.Invoke("Reading aircraft package", 0.04);
-        var package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
+        var profile = LoadProfile.Current;
+        AircraftPackage package;
+        using (LoadProfile.Measure("package: read JSON"))
+            package = AircraftPackage.Load(Path.Combine(AircraftRoot, id));
         cancellation.ThrowIfCancellationRequested();
         report?.Invoke("Compiling aircraft systems", 0.10);
         var entity = AircraftEntity.Create(package, _gameWorld.Ground, new AtmosphereModel(), new WindModel(), msg => Console.WriteLine(msg));
@@ -517,7 +530,12 @@ public sealed partial class WingSimGame
             var loadClock = System.Diagnostics.Stopwatch.StartNew();
             var options = new GltfLoadOptions
             {
-                RunOnGraphicsThread = _mainThread.Run,
+                // GPU objects are created on the main thread; the profile does not flow there, so the upload is timed here.
+                RunOnGraphicsThread = profile is null ? _mainThread.Run : work => _mainThread.Run(() =>
+                {
+                    using (profile.In("model: GPU upload (main thread)"))
+                        work();
+                }),
                 CompressTextures = modelOverride is null && package.ModelManifest?.TextureCompression == "bc",
             };
             // The model's glTF parts (research 14 E1 §3.1): airframe, the package's engine variant, flight deck.
@@ -528,6 +546,7 @@ public sealed partial class WingSimGame
             ReportModelLoad(package.Id, model, loadClock.Elapsed);
             cancellation.ThrowIfCancellationRequested();
             report?.Invoke("Rigging animations and lights", 0.70);
+            using var rigPhase = LoadProfile.Measure("animation, light and cockpit rig");
             var instance = new ModelInstance(model);
             var bus = entity.Instance.Variables;
             var animator = modelOverride is null ? new PackageAnimator(instance, package.AnimationDocuments(), bus) : null;
@@ -670,6 +689,7 @@ public sealed partial class WingSimGame
     /// </summary>
     private void PlaceForFlight(AircraftEntity aircraft, FlightSetup setup)
     {
+        using var phase = LoadProfile.Measure("placement and trim");
         aircraft.FlightModel.Ground = _gameWorld.Ground;
         _awaitingTakeoff = false;
         var v = aircraft.Instance.Variables;
@@ -926,9 +946,12 @@ public sealed partial class WingSimGame
         _previewCancellation = cancellation;
         var token = cancellation.Token;
         _previewTaskId = id;
+        var profile = StartLoadProfile($"{id}, selected in the flight setup");
         _previewTask = Task.Run(() =>
         {
+            LoadProfile.Current = profile;
             var loaded = LoadAircraft(id, null, null, token);
+            profile.Mark("preview ready");
             try
             {
                 ApplyWeatherToEntity(loaded.Entity, world.FieldElevationMsl);
@@ -1041,6 +1064,42 @@ public sealed partial class WingSimGame
         }
     }
 
+    // ---- Load profile (research 14 P1 §4) ---------------------------------------------------------------------------
+
+    private LoadProfile? _loadProfile;
+    private string? _loadProfileAircraft;
+    private int _loadProfileFrames;
+
+    /// <summary>Frames of the new flight timed into the load profile (the first ones create the render pipelines).</summary>
+    private const int LoadProfileFrames = 5;
+
+    /// <summary>Starts timing the load of the setup's aircraft (<see cref="LoadProfile"/>); printed after its first frames.</summary>
+    private LoadProfile StartLoadProfile(string title)
+    {
+        _loadProfile = new LoadProfile(title);
+        _loadProfileAircraft = _setup.AircraftId;
+        _loadProfileFrames = 0;
+        return _loadProfile;
+    }
+
+    /// <summary>
+    /// After a frame was drawn: while a load is being profiled and the aircraft flies, times the frame (the first draws
+    /// create the Vulkan pipelines), marks the first interactive frame and prints the table after a few frames.
+    /// </summary>
+    private void ProfileFrame(TimeSpan drawTime)
+    {
+        if (_loadProfile is not { } profile || _mode != Mode.Flying)
+            return;
+        profile.Record("first frames: draw (incl. pipeline creation)", profile.Elapsed - drawTime, drawTime);
+        if (++_loadProfileFrames == 1)
+            profile.Mark("first interactive frame");
+        if (_loadProfileFrames < LoadProfileFrames)
+            return;
+        Console.WriteLine(profile.FormatTable());
+        _loadProfile = null;
+        _loadProfileAircraft = null;
+    }
+
     /// <summary>Applies the set-up and starts flying behind the loading screen; the window keeps rendering.</summary>
     private void BeginFly()
     {
@@ -1063,8 +1122,12 @@ public sealed partial class WingSimGame
         _mode = Mode.Loading;
         _menus.Show(MenuScreen.Loading);
         var setup = _setup;
+        // The time from selecting the aircraft to flying it: the profile of its preview load goes on, else a new one.
+        var profile = _loadProfile is { } p && _loadProfileAircraft == id ? p : StartLoadProfile($"{id}, fly");
+        profile.Mark("fly pressed");
         _flyTask = Task.Run(() =>
         {
+            LoadProfile.Current = profile;
             if (_worldTask is not null)
             {
                 _progress.Report("Building airport " + setup.Airport.Ident, 0.02);

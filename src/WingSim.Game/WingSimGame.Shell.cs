@@ -446,7 +446,8 @@ public sealed partial class WingSimGame : ISimulatorShell
     /// </summary>
     private void UpdateLoadRace(string screen)
     {
-        var others = _aircraftList.Where(a => a.Flyable && a.Id != _options.Aircraft).Select(a => a.Id).ToArray();
+        string first = _setup.AircraftId;
+        var others = _aircraftList.Where(a => a.Flyable && a.Id != first).Select(a => a.Id).ToArray();
         int[] picks = screen == "rapid-select-fly" ? [10, 14, 18, 22, 26] : [10];
         int flyAt = screen == "rapid-select-fly" ? 30 : 40;
         for (int i = 0; i < picks.Length; i++)
@@ -503,13 +504,13 @@ public sealed partial class WingSimGame : ISimulatorShell
         Exit();
     }
 
-    private static readonly string[] ChangeSequence = ["p3c", "e3a", "kc135r", "e2d"];
+    private string[] _changeSequence = [];
     private int _sequenceIndex = -1, _sequenceLoadFrames;
 
     /// <summary>
-    /// Regression run: in flight, changes aircraft through the pause menu in sequence (737 → P-3C → E-3A → KC-135R →
-    /// E-2D), saving three loading-screen frames of each change (the first, and right after upload batches) and a
-    /// flying frame of each aircraft, with the load time and the longest frame of each change.
+    /// Regression run: in flight, changes aircraft through the pause menu to every other installed package in turn,
+    /// saving three loading-screen frames of each change (the first, and right after upload batches) and a flying frame
+    /// of each aircraft, with the load time and the longest frame of each change.
     /// </summary>
     private void UpdateChangeSequence()
     {
@@ -522,6 +523,8 @@ public sealed partial class WingSimGame : ISimulatorShell
             // Wait for the preview, then fly the first aircraft.
             if (_aircraft is null || _previewTask is not null)
                 return;
+            string first = _setup.AircraftId;
+            _changeSequence = _aircraftList.Where(a => a.Flyable && a.Id != first).Select(a => a.Id).ToArray();
             BeginFly();
             _sequenceIndex = 0;
             _shotCounter = 0;
@@ -548,14 +551,14 @@ public sealed partial class WingSimGame : ISimulatorShell
             Console.WriteLine(FormattableString.Invariant(
                 $"{_aircraft?.Package.Id}: loaded in {_loadWatch.Elapsed.TotalSeconds:0.0} s, longest frame while loading {_longestLoadingFrame:0} ms"));
         _capture.SaveScreenshot(FormattableString.Invariant($"{stem}-{_aircraft?.Package.Id}-flying.png"));
-        if (_sequenceIndex >= ChangeSequence.Length)
+        if (_sequenceIndex >= _changeSequence.Length)
         {
             Exit();
             return;
         }
         // Pause, pick the next aircraft, load it in flight.
         OpenPauseMenu();
-        _setup.AircraftId = ChangeSequence[_sequenceIndex++];
+        _setup.AircraftId = _changeSequence[_sequenceIndex++];
         BeginFly();
         _loadWatch.Restart();
         _longestLoadingFrame = 0;

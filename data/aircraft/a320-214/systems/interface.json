@@ -51,12 +51,28 @@
       "source": "/controls/flight/elevator"
     },
     {
+      "var": "controls.flight.flaps",
+      "wingSim": "controls.flaps.lever",
+      "scale": 0.2,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/flight/flaps"
+    },
+    {
       "var": "controls.flight.rudder.1",
       "wingSim": "controls.yaw",
       "scale": 1,
       "offset": 0,
       "unit": "",
       "source": "/controls/flight/rudder"
+    },
+    {
+      "var": "controls.flight.speedbrake",
+      "wingSim": "controls.speedbrake.lever",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/flight/speedbrake"
     },
     {
       "var": "controls.gear.brake_left",
@@ -89,6 +105,14 @@
       "offset": 0,
       "unit": "",
       "source": "/controls/gear/lever-cockpit"
+    },
+    {
+      "var": "controls.gear.steering",
+      "wingSim": "controls.tiller",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/gear/steering"
     },
     {
       "var": "engines.1.fuel_flow_pph",
@@ -289,9 +313,162 @@
       "offset": 0,
       "unit": "kt",
       "source": "/fdm/jsbsim/velocities/vc-kts"
+    },
+    {
+      "var": "gear.gear.1.wow",
+      "wingSim": "gear.nose.wow",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/gear/gear/wow"
+    },
+    {
+      "var": "gear.gear.2.wow",
+      "wingSim": "gear.main.L.wow",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/gear/gear[1]/wow"
+    },
+    {
+      "var": "gear.gear.3.wow",
+      "wingSim": "gear.main.R.wow",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/gear/gear[2]/wow"
+    },
+    {
+      "var": "instrumentation.airspeed_indicator.1.indicated_mach",
+      "wingSim": "airdata.mach",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/instrumentation/airspeed-indicator/indicated-mach"
+    },
+    {
+      "var": "instrumentation.airspeed_indicator.1.indicated_speed_kt",
+      "wingSim": "airdata.ias_kt",
+      "scale": 1,
+      "offset": 0,
+      "unit": "kt",
+      "source": "/instrumentation/airspeed-indicator/indicated-speed-kt"
+    },
+    {
+      "var": "position.altitude_ft",
+      "wingSim": "airdata.altitude_msl_m",
+      "scale": 3.280839895013123,
+      "offset": 0,
+      "unit": "ft",
+      "source": "/position/altitude-ft"
+    },
+    {
+      "var": "systems.pitot.1.measured_total_pressure_inhg",
+      "wingSim": "airdata.total_pressure_pa",
+      "scale": 0.00029529983071445,
+      "offset": 0,
+      "unit": "inHg",
+      "source": "/systems/pitot/measured-total-pressure-inhg"
+    },
+    {
+      "var": "systems.pitot.2.measured_total_pressure_inhg",
+      "wingSim": "airdata.total_pressure_pa",
+      "scale": 0.00029529983071445,
+      "offset": 0,
+      "unit": "inHg",
+      "source": "/systems/pitot[1]/measured-total-pressure-inhg"
+    },
+    {
+      "var": "systems.pitot.3.measured_total_pressure_inhg",
+      "wingSim": "airdata.total_pressure_pa",
+      "scale": 0.00029529983071445,
+      "offset": 0,
+      "unit": "inHg",
+      "source": "/systems/pitot[2]/measured-total-pressure-inhg"
+    },
+    {
+      "var": "systems.static.1.pressure_inhg",
+      "wingSim": "airdata.static_pressure_pa",
+      "scale": 0.00029529983071445,
+      "offset": 0,
+      "unit": "inHg",
+      "source": "/systems/static/pressure-inhg"
+    },
+    {
+      "var": "systems.static.2.pressure_inhg",
+      "wingSim": "airdata.static_pressure_pa",
+      "scale": 0.00029529983071445,
+      "offset": 0,
+      "unit": "inHg",
+      "source": "/systems/static[1]/pressure-inhg"
+    },
+    {
+      "var": "systems.static.3.pressure_inhg",
+      "wingSim": "airdata.static_pressure_pa",
+      "scale": 0.00029529983071445,
+      "offset": 0,
+      "unit": "inHg",
+      "source": "/systems/static[2]/pressure-inhg"
+    },
+    {
+      "var": "velocities.airspeed_kt",
+      "wingSim": "airdata.ias_kt",
+      "scale": 1,
+      "offset": 0,
+      "unit": "kt",
+      "source": "/velocities/airspeed-kt"
+    },
+    {
+      "var": "velocities.groundspeed_kt",
+      "wingSim": "motion.groundspeed_kt",
+      "scale": 1,
+      "offset": 0,
+      "unit": "kt",
+      "source": "/velocities/groundspeed-kt"
+    },
+    {
+      "var": "velocities.mach",
+      "wingSim": "airdata.mach",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/velocities/mach"
     }
   ],
-  "exports": [],
+  "exports": [
+    {
+      "var": "systems.hydraulic.sources.rat.arm_position",
+      "wingSim": "hydraulic.rat.arm_position",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/systems/hydraulic/sources/rat/arm-position"
+    },
+    {
+      "var": "systems.hydraulic.sources.rat.door_position",
+      "wingSim": "hydraulic.rat.door_position",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/systems/hydraulic/sources/rat/door-position"
+    },
+    {
+      "var": "systems.hydraulic.sources.rat.position",
+      "wingSim": "hydraulic.rat.position",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/systems/hydraulic/sources/rat/position"
+    },
+    {
+      "var": "systems.hydraulic.sources.rat.rat_speed_rpm",
+      "wingSim": "hydraulic.rat.rpm",
+      "scale": 1,
+      "offset": 0,
+      "unit": "rpm",
+      "source": "/systems/hydraulic/sources/rat/rat-speed-rpm"
+    }
+  ],
   "pending": [
     {
       "var": "accelerations.pilot_g",
@@ -1447,16 +1624,6 @@
       ]
     },
     {
-      "var": "controls.flight.flaps",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/controls/flight/flaps",
-      "files": [
-        "AircraftConfig/acconfig.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
       "var": "controls.flight.rudder.2",
       "initial": 0,
       "writer": "nasal",
@@ -1472,16 +1639,6 @@
       "source": "/controls/flight/rudder-trim",
       "files": [
         "Nasal/cockpit.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
-      "var": "controls.flight.speedbrake",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/controls/flight/speedbrake",
-      "files": [
-        "AircraftConfig/acconfig.nas",
         "Nasal/property-tree-setup.nas"
       ]
     },
@@ -1583,12 +1740,6 @@
       "files": [
         "Models/FlightDeck/a320.flightdeck.xml"
       ]
-    },
-    {
-      "var": "controls.gear.steering",
-      "initial": 0,
-      "writer": "none",
-      "source": "/controls/gear/steering"
     },
     {
       "var": "controls.hydraulic.switches.blue_elec",
@@ -3446,18 +3597,6 @@
       ]
     },
     {
-      "var": "gear.gear.1.wow",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/gear/gear/wow",
-      "files": [
-        "Models/Instruments/MCDU/MCDU.nas",
-        "Models/Instruments/ND/canvas/ND.nas",
-        "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
       "var": "gear.gear.2.compression_norm",
       "initial": 0,
       "writer": "nasal",
@@ -3503,16 +3642,6 @@
       ]
     },
     {
-      "var": "gear.gear.2.wow",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/gear/gear[1]/wow",
-      "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
       "var": "gear.gear.3.compression_norm",
       "initial": 0,
       "writer": "nasal",
@@ -3549,16 +3678,6 @@
       ]
     },
     {
-      "var": "gear.gear.3.wow",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/gear/gear[2]/wow",
-      "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
       "var": "instrumentation.adf.1.in_range",
       "initial": 0,
       "writer": "fg-instrument",
@@ -3581,21 +3700,6 @@
       "initial": 0,
       "writer": "fg-instrument",
       "source": "/instrumentation/adf[1]/indicated-bearing-deg"
-    },
-    {
-      "var": "instrumentation.airspeed_indicator.1.indicated_mach",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/instrumentation/airspeed-indicator/indicated-mach"
-    },
-    {
-      "var": "instrumentation.airspeed_indicator.1.indicated_speed_kt",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/instrumentation/airspeed-indicator/indicated-speed-kt",
-      "files": [
-        "Sounds/A320-common-sound.xml"
-      ]
     },
     {
       "var": "instrumentation.airspeed_indicator.1.true_speed_kt",
@@ -4793,16 +4897,6 @@
       ]
     },
     {
-      "var": "position.altitude_ft",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/position/altitude-ft",
-      "files": [
-        "Nasal/Displays/traffic.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
       "var": "rendering.scene.diffuse.red",
       "initial": 0,
       "writer": "cockpit",
@@ -4984,12 +5078,9 @@
     },
     {
       "var": "systems.acconfig.options.separate_tiller_axis",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/systems/acconfig/options/separate-tiller-axis",
-      "files": [
-        "AircraftConfig/acconfig.nas"
-      ]
+      "initial": 1,
+      "writer": "constant",
+      "source": "/systems/acconfig/options/separate-tiller-axis"
     },
     {
       "var": "systems.air_conditioning.temperatures.cabin_overall_temp_kelvin",
@@ -6299,24 +6390,6 @@
       ]
     },
     {
-      "var": "systems.pitot.1.measured_total_pressure_inhg",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/systems/pitot/measured-total-pressure-inhg"
-    },
-    {
-      "var": "systems.pitot.2.measured_total_pressure_inhg",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/systems/pitot[1]/measured-total-pressure-inhg"
-    },
-    {
-      "var": "systems.pitot.3.measured_total_pressure_inhg",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/systems/pitot[2]/measured-total-pressure-inhg"
-    },
-    {
       "var": "systems.pneumatics.egt_1_factor",
       "initial": 0.36,
       "writer": "fg-config",
@@ -6413,53 +6486,6 @@
       "files": [
         "Nasal/FMGC/FMGC.nas",
         "Nasal/Systems/pneumatics.nas"
-      ]
-    },
-    {
-      "var": "systems.static.1.pressure_inhg",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/systems/static/pressure-inhg"
-    },
-    {
-      "var": "systems.static.2.pressure_inhg",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/systems/static[1]/pressure-inhg"
-    },
-    {
-      "var": "systems.static.3.pressure_inhg",
-      "initial": 0,
-      "writer": "fg-instrument",
-      "source": "/systems/static[2]/pressure-inhg"
-    },
-    {
-      "var": "velocities.airspeed_kt",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/velocities/airspeed-kt",
-      "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
-      "var": "velocities.groundspeed_kt",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/velocities/groundspeed-kt",
-      "files": [
-        "Nasal/FMGC/FMGC-b.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
-      "var": "velocities.mach",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/velocities/mach",
-      "files": [
-        "Nasal/property-tree-setup.nas"
       ]
     },
     {

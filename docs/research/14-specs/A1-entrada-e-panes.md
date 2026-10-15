@@ -3,7 +3,7 @@
 Frente A1 da [pesquisa 13 §30.2](../13-requisitos-simulador-completo.md); fecha o P0-1 e o P1-10 do
 [doc 10](../10-jsbsim-parity.md) (§2.1, §3.1). É **genérica**: serve a 1, 2, 3 ou 4 motores, a turbofans com manete
 livre (737), a manetes com detentes e autothrust (A320: IDLE, CL, FLX/MCT, TOGA, reverso) e a turboélices com alavanca
-de condição (P-3C, E-2D).
+de condição (P-3C, E-2D; pacotes arquivados na *tag* `aircraft-archive-2026-10-15` desde a P1).
 
 **Situação (2026-10-14): implementada, com as pendências abaixo.** Resultados medidos:
 - **Entrada** (`InputBindingsTests`): E+2 e Page Up por 1 s levam só a manete 2 a 0,35 (a 1 fica em 0) e o dígito não
@@ -53,9 +53,9 @@ de condição (P-3C, E-2D).
   partida.
 - Pacote: `src/WingSim.Packages/PackageDocuments.cs:80-116` (`CockpitSection`: `engines`, flaps, trim).
 - Variáveis de partida existentes:
-  - 737/707/KC-135 (`data/aircraft/*/variables.json`): `controls.engine.N.fuel_control` (0 CUTOFF, 1 IDLE) e
+  - 737 (e o 707/KC-135, arquivados na *tag* `aircraft-archive-2026-10-15`) (`data/aircraft/*/variables.json`): `controls.engine.N.fuel_control` (0 CUTOFF, 1 IDLE) e
     `controls.engine.N.start_switch` (0 GND, 1 OFF, 2 CONT, 3 FLT);
-  - P-3C/E-2D: `controls.engine.N.condition` (0 FEATHER … 3 AIR START) e `controls.engine.N.start` (botão).
+  - P-3C/E-2D (arquivados): `controls.engine.N.condition` (0 FEATHER … 3 AIR START) e `controls.engine.N.start` (botão).
 - Componentes de motor já leem tudo por motor (`TurbofanDefinition.cs:174-196`: `throttleVar`, `reverserVar`,
   `startSwitchVar`, `fuelControlVar`, `starterAirVar`…); a física do empuxo assimétrico está validada
   (`B737EngineOutTests`).

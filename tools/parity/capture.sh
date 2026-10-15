@@ -34,8 +34,8 @@ scenes=(
   "cockpit-roll|--aircraft a320-214 --position -23.50,-46.55,900,60 --camera cockpit --set controls.roll=0.35 --sim-seconds 1 --frames 90 --time 13:00 --no-hud $DATE"
   "cockpit-roll-smaa|--aircraft a320-214 --position -23.50,-46.55,900,60 --camera cockpit --set controls.roll=0.35 --sim-seconds 1 --frames 90 --time 13:00 --aa smaa --no-hud $DATE"
   "flicker|--benchmark clear --frames 60 --dump-frames {out}/flicker-frames --check-flicker 200"
-  "ghosts|--aircraft e3a --position -23.0,-45.0,10000,90 --clouds none --set controls.roll=1 --camera orbit --orbit 200,-12,70 --sim-seconds 2 --dump-frames {out}/ghosts-frames --frames 80 --check-ghosts 50 --no-hud $DATE"
-  "haze|--check-haze --aircraft p3c $DATE"
+  "ghosts|--aircraft b737-max8 --position -23.0,-45.0,10000,90 --clouds none --set controls.roll=1 --camera orbit --orbit 200,-12,70 --sim-seconds 2 --dump-frames {out}/ghosts-frames --frames 80 --check-ghosts 50 --no-hud $DATE"
+  "haze|--check-haze --aircraft b737-max8 $DATE"
   "night-colour|--position -23.62,-46.85,5000,65 --time 21:00 --check-night-colour 4000 --no-hud --gpu-timing $DATE"
   "colorchecker|--scene colorchecker $DATE"
   "ui-aircraft|--ui-screenshot setup-aircraft"
@@ -49,6 +49,9 @@ for entry in "${scenes[@]}"; do
   args="${entry#*|}"
   [ $# -gt 0 ] && [[ "$want" != *" $name "* ]] && continue
   args="${args//\{out\}/$out}"
+  # The reference set was captured with the 737 MAX 8, then the default aircraft; the simulator no longer has a
+  # default type (the first installed package is used), so every scene names it.
+  [[ "$args" == *--aircraft* ]] || args="--aircraft b737-max8 $args"
   start=$(date +%s)
   # shellcheck disable=SC2086  # the scene arguments are word-split on purpose
   (cd "$bin" && flock /tmp/claude-1000/wingsim-build.lock flock /tmp/claude-1000/wingsim-gpu.lock "$exe" $args --screenshot "$out/$name.png") > "$out/$name.log" 2>&1

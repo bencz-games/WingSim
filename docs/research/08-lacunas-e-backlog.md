@@ -106,11 +106,11 @@ acréscimos de um simulador profissional e o plano de frentes, está em [13-requ
 |---|---|---|
 | Motor genérico para qualquer avião (HUD, manetes, câmeras, partida) | ✅ | G2 |
 | Escala: envergadura, comprimento e altura no solo desenhados = publicados (±1 %), física = desenho, câmeras que não normalizam o tamanho | ✅ | SCALE: `AircraftScaleTests` (bloco `dimensions` obrigatório em todo pacote); 737 MAX: feather inferior do winglet AT inclinada para baixo no pipeline (36,58 → 35,92 m) |
-| E-2D: altura no solo 5,77 m contra 5,58 m publicados (+3,4 %) | 🔴 | SCALE/ACP: proporções verticais da fonte nunca corrigidas (só comprimento, envergadura, rotodome e hélices); falta um três-vistas com a altura do pilone ou do trem para decidir o que encurtar. Dispensa em `AircraftScaleTests.KnownDeviations` |
-| Pacote `ga-trainer` | 🔴 | a pasta existe vazia no checkout principal; quando chegar, o teste de escala exige o bloco `dimensions` |
-| KC-135R, E-3A (escala corrigida) | ▶ | AC707 |
+| E-2D: altura no solo 5,77 m contra 5,58 m publicados (+3,4 %) | ⏸ | pacote arquivado na *tag* `aircraft-archive-2026-10-15` (P1 dec. 11); a dispensa saiu de `AircraftScaleTests` |
+| Pacote de aviação geral (`ga-trainer`) | 🔴 | não existe no repositório (era uma pasta vazia, nunca versionada); quando chegar, o teste de escala exige o bloco `dimensions` |
+| KC-135R, E-3A (escala corrigida) | ⏸ | arquivados na *tag* `aircraft-archive-2026-10-15` (P1 dec. 11) |
 | KC-46A, KC-10A | ▶ | ACW |
-| P-3C, E-2D + componentes de hélice, turboélice e pistão (validação: NACA TR-640, NATOPS P-3, guia do R-4360, desempenho publicado; ver os README dos pacotes) | ✅ | ACP |
+| P-3C, E-2D + componentes de hélice, turboélice e pistão (validação: NACA TR-640, NATOPS P-3, guia do R-4360, desempenho publicado; ver os README dos pacotes) | ✅ | ACP; os pacotes estão arquivados na *tag* `aircraft-archive-2026-10-15` (P1 dec. 11); o T56 com a 54H60 segue validado no banco (`Fixtures/Propulsion/t56-54h60`, `TurboshaftTests`, `PropellerLoadsTests`) |
 | Hélice: rotação aumentada no estol estático, mapas Ct/Cp publicados do 54H60/NP2000, tração de esteira em lâmina (esteira por tira) | 🟡 | ACP |
 | R-4360: injeção ADI (3 500 bhp molhado), turbocompressor com limite de rotação e controle de boost real | 🟡 | ACP (com o C-97) |
 | C-97 | 🔴 | aguarda a origem e a licença do modelo |
@@ -503,7 +503,24 @@ fraca ou desvio explicado; 🔴 falta.
 | Retorno de combustível do IDG às células, APU, reabastecimento pelo painel, alijamento | 🔴 | A3; KC-135 transferência por *boom* (doc 10 §3.7) |
 | Mensagem de partida sem equilíbrio só no console | 🟡 | aviso na tela (HUD ou menu) quando houver um canal de notificações |
 
-## 14. Acoplamentos genéricos que os sistemas de estudo exigem do motor do WingSim (pesquisa 14 P1, 2026-10-15)
+## 14. Arquitetura de pacotes v2, fase P1.0 (pesquisa 14 P1, 2026-10-15)
+
+| Item | Estado | Critério / frente |
+|---|---|---|
+| RAT estendido em voo normal (relato do dono) | ✅ | as barras AC 1/2 estavam mortas (o relógio do FlightGear, as baterias e o AC ESS FEED não tinham produtor); os scripts por capítulo ATA do A320 os produzem; o RAT visto era a pose de repouso do modelo (estendido), agora ligada à exportação `hydraulic.rat.*` (`A320ElectricalTests`) |
+| Estados anormais do grafo importado com outras causas em voo normal: FAC 1+2 FAULT e L+R ELEV FAULT (entradas do `fbw.nas`), BLEED 2 FAULT e PACK 1+2 FAULT (`pneumatics.nas`), o *latch* "out of trim" do PID de arfagem do FBW | 🔴 | A3: produzir as entradas dos capítulos 27 e 36 (ou substituí-los em C#); `NoAbnormalLatchInNormalFlight` lista os *latches* normais com o motivo |
+| Grafo importado parte da condição inicial do JSBSim a cada colocação: circuitos hidráulicos despressurizados (500 psi/s: BLUE LO PR por 3,5 s numa partida no ar) | 🟡 | A3: condição inicial de avião em funcionamento para os capítulos C# (ou um assentamento dos sistemas na colocação); o teste tolera 5 s |
+| ADR por sondas perfeitas (`airdata.static_pressure_pa`, `total_pressure_pa` pelo mapa de propriedades) | 🟡 | A4: sensores com erro de posição, entupimento e aquecimento |
+| Painéis do A320 sem clique: os botões ELEC/HYD/ADIRS existem como variáveis no estado normal | 🔴 | P1.3 (cabine interativa) |
+| Controles da cabine do A320 ao contrário (relato do dono: rolar à direita movia o *sidestick* para a esquerda) | ✅ | o conversor tomava o eixo de um objeto-linha na ordem da lista de vértices; o simgear o ordena pelo maior x (`LineCollector`, FlightGear ≤ 2020.3): 210 nós da cabine invertidos (*sidesticks* em rolagem, manetes, freio de pé esquerdo, alavanca do trem, interruptores do painel superior, botões giratórios). `CockpitControlDirectionTests` |
+| FLAPS, SPEED BRAKE e *tiller* da cabine parados | ✅ | entradas do mapa de propriedades (`/controls/flight/flaps`, `/controls/flight/speedbrake`, `/controls/gear/steering`, eixo de *tiller* separado); a posição ARMED do *speedbrake* (puxar a alavanca) ainda não aparece |
+| Luz de pouso do A320 ilumina o lado da fuselagem à frente da raiz da asa (mancha superexposta) | 🔴 | o feixe aponta para a frente (`ExteriorLightsAimWhereTheyShould`); a mancha é o espalhamento do feixe rasante à pele a 0,9 m do lado; frente de render (plano de sombra da lâmpada ou mapa de sombra local fino) |
+| Luz IDG FAULT do grafo importado nunca acende na pane do IDG (testa a rotação depois do desacoplamento) | 🔴 | A3: capítulo 24 em C# |
+| APU (ATA 49) e energia externa (GPU no estande) sem produtor: o APU GEN e o EXT PWR do grafo nunca entram | 🔴 | capítulo 49 em C# (partida, N, EGT, porta, sangria, consumo de combustível) e serviços de solo |
+| Baterias do A320 em NaN depois de uma colocação no solo seguida de uma no ar (o caminho do jogo: prévia, depois voo) | ✅ | o `Reset` do grafo deixava a saída `percent` em 0 % com o `percent-calc` em 80 %; a lei de tensão diverge de 0 % assim que a bateria alimenta. As saídas de um bloco começam no valor declarado do bloco (`SystemGraph.Register`); `GroundThenAirPlacementKeepsTheBatteriesCharged`, `PlacementRobustnessTests` |
+| A320 colocado no solo e depois aparado no ar (10 000 ft, 250 KCAS, 64 t) não converge ("no further progress", resíduo 0,86 m/s²); direto no ar converge | 🔴 | igual em 0662eb0 (antes desta fase): investigar o estado que a colocação no solo deixa (frente FDM-A320) |
+
+## 15. Acoplamentos genéricos que os sistemas de estudo exigem do motor do WingSim (pesquisa 14 P1, 2026-10-15)
 
 Os sistemas do A320 (e de qualquer avião de estudo) precisam destes recursos genéricos no WingSim. Nenhum deles é
 específico de avião: os números vêm do pacote.

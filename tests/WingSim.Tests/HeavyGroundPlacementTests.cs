@@ -15,7 +15,7 @@ public class HeavyGroundPlacementTests
 {
     [Theory]
     [InlineData("b737-max8", 82_600)]
-    [InlineData("kc135r", 146_000)]
+    [InlineData("a320-214", 78_000)]
     public void PlacementAtMtowLeavesTheGearIntact(string aircraft, double mtow)
     {
         var world = new FlatAirportWorld(SimHarness.Airport, fieldElevation: 0);

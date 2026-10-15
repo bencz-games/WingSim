@@ -80,6 +80,37 @@ def _np4(m):
     return mathutils.Matrix(m)
 
 
+def axis_line_ends(obj, local_to_fg, order="x", swap=False):
+    """(start, end) of an axis line object in the FlightGear model frame, as simgear orders them; the axis is end − start
+    and the centre their midpoint (SGAnimation::setCenterAndAxisFromObject, its LineCollector). OSG's AC3D reader keeps a
+    line's vertices in the order its surface references them; simgear then puts first the end with the greater X (the
+    transformed x, FlightGear 2020.3 and prior, the default; strict comparison, so on a tie the second referenced vertex
+    starts) or, with `order-by-xyz`, the lexicographically greater (x, y, z) of the untransformed vertices (to 0.01 mm);
+    `swap-axis-direction` swaps them. The vertex list order alone is not the axis: it moved the A320's sidesticks left
+    on a right roll and its thrust levers aft on thrust up (research 14 P1 §5.2,
+    tests/WingSim.Tests/CockpitControlDirectionTests.cs)."""
+    a, b = 0, 1
+    for s in obj.surfs:
+        if s.kind in (1, 2) and len(s.refs) >= 2 and s.refs[0][0] != s.refs[1][0]:
+            a, b = s.refs[0][0], s.refs[1][0]
+            break
+    v = obj.verts
+    va, vb = mathutils.Vector(v[3 * a:3 * a + 3]), mathutils.Vector(v[3 * b:3 * b + 3])
+    ta, tb = local_to_fg @ va, local_to_fg @ vb
+    if order == "xyz":
+        first_a = False
+        for k in range(3):
+            if abs(va[k] - vb[k]) > 1e-5:
+                first_a = vb[k] < va[k]
+                break
+    else:
+        first_a = ta.x - tb.x > 1e-6
+    start, end = (ta, tb) if first_a else (tb, ta)
+    if swap:
+        start, end = end, start
+    return start, end
+
+
 def object_to_fg(n, obj):
     """An AC object's vertices -> FlightGear model frame: the node's frame, AC3D -> FlightGear axes, and the object's own
     `loc`/`rot` chain in its file (the display screens of the A320 sit at their place only through `loc`)."""
@@ -162,7 +193,8 @@ class PartBuilder:
         center = anim.get("center")
         axis = anim.get("axis")
         if anim.get("axis_object"):
-            axis, center = self._axis_from_object(anim["axis_object"], center)
+            axis, center = self._axis_from_object(anim["axis_object"], center, anim.get("axis_order", "x"),
+                                                  anim.get("axis_swap", False))
         if t in ROTATING or t in ("locked-track", "locked-track-slave"):
             c = mathutils.Vector(center or (0.0, 0.0, 0.0))
             if move is not None:
@@ -180,16 +212,16 @@ class PartBuilder:
         world_axis = (D3 @ mathutils.Vector(axis)).normalized() if axis else None
         return mathutils.Matrix.Translation(origin), world_axis
 
-    def _axis_from_object(self, name, center):
+    def _axis_from_object(self, name, center, order="x", swap=False):
+        """FlightGear's axis and centre from a line object (`<axis><object-name>`): see `axis_line_ends`."""
         for n in self.scene["nodes"]:
             if n["kind"] == "ac" and n["name"] == name:
                 obj = self.acfiles[n["ac"]].objects[n["object"]]
                 m = object_to_fg(n, obj)
                 v = obj.verts
                 if len(v) >= 6:
-                    p1 = m @ mathutils.Vector(v[0:3])
-                    p2 = m @ mathutils.Vector(v[3:6])
-                    return list((p2 - p1).normalized()), list((p1 + p2) * 0.5)
+                    start, end = axis_line_ends(obj, m, order, swap)
+                    return list((end - start).normalized()), list((start + end) * 0.5)
         return [0.0, 1.0, 0.0], center
 
     def _group_move(self, node_id):

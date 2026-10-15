@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SharpGLTF.Schema2;
+using WingSim.Core.Diagnostics;
 using XnaVector2 = Microsoft.Xna.Framework.Vector2;
 using XnaVector3 = Microsoft.Xna.Framework.Vector3;
 using XnaVector4 = Microsoft.Xna.Framework.Vector4;
@@ -60,13 +61,17 @@ public static class GltfModelLoader
     public static ModelData Load(GraphicsDevice device, string path, GltfLoadOptions? options = null)
     {
         options ??= GltfLoadOptions.Default;
-        var root = ModelRoot.Load(path);
+        ModelRoot root;
+        using (LoadProfile.Measure("model: glTF parse"))
+            root = ModelRoot.Load(path);
 
         var descriptions = root.LogicalMaterials.Select(GltfMaterialReader.Read).ToList();
         ApplyOverrides(path, descriptions);
 
         var textures = LoadTextures(device, root, descriptions, options.RunOnGraphicsThread, options.CompressTextures);
         var materials = descriptions.Select(d => ToMaterial(d, textures, options)).ToList();
+        // The rest: geometry read on the CPU, batches, vertex and index buffers (their uploads are also timed on their own).
+        using var geometryPhase = LoadProfile.Measure("model: geometry and buffers");
         int defaultMaterial = -1;
 
         // Nodes, skins and the rest pose (model bounds: node transforms for rigid meshes, bind-pose skinning for
@@ -259,13 +264,20 @@ public static class GltfModelLoader
         {
             try
             {
-                var top = TextureComposer.Compose(key.Source, i => root.LogicalImages[i].Content.Content.ToArray());
-                var levels = MipChainBuilder.Build(top, key.Kind);
+                MipLevel top;
+                using (LoadProfile.Measure("model: texture decode"))
+                    top = TextureComposer.Compose(key.Source, i => root.LogicalImages[i].Content.Content.ToArray());
+                MipLevel[] levels;
+                using (LoadProfile.Measure("model: texture mipmaps"))
+                    levels = MipChainBuilder.Build(top, key.Kind);
                 byte[][]? blocks = null;
                 // Normal maps keep their mip variance in alpha (BC3); colour and data maps are BC1 unless they have alpha.
                 bool alpha = key.Kind == TextureKind.Normal || BlockCompressor.HasAlpha(top.Rgba);
                 if (compress && BlockCompressor.Supports(top.Width, top.Height))
-                    blocks = levels.Select(l => BlockCompressor.Encode(l, alpha)).ToArray();
+                {
+                    using (LoadProfile.Measure("model: texture BC compression"))
+                        blocks = levels.Select(l => BlockCompressor.Encode(l, alpha)).ToArray();
+                }
                 chains[key] = (levels, blocks, alpha);
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or IOException or InvalidDataException)

@@ -154,7 +154,7 @@ class Bus:
         self.package = {v["name"] for v in read_jsonc(vpath)} if os.path.exists(vpath) else set()
         # Variables the package scripts define (Context.DefineVar("name", ...), interpolations as wildcards).
         self.scripts = []
-        for f in sorted(glob.glob(os.path.join(pkg, "scripts", "*.cs"))):
+        for f in sorted(glob.glob(os.path.join(pkg, "scripts", "**", "*.cs"), recursive=True)):
             for m in re.finditer(r'DefineVar\(\$?"([^"]+)"', open(f, encoding="utf-8").read()):
                 self.scripts.append(re.compile("^" + re.sub(r"\\\{[^}]*\\\}", ".+", re.escape(m.group(1))) + "$"))
         self.exterior = False    # set per part: exterior animations read WingSim variables only

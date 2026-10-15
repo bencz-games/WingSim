@@ -323,6 +323,13 @@ native/mgruntime/             o diff do fork e o script de build (Linux local, C
    - um script roda todas as capturas, que ficam fora do repositório:
      - benchmark clear/fog/noite;
      - flicker, ghosts (com `--no-hud`), haze, night-colour e exposure;
+     - desde 2026-10-15 (pesquisa 14 P1 dec. 11: E-3A e P-3C arquivados na *tag* `aircraft-archive-2026-10-15`) as
+       cenas `ghosts` e `haze` de `tools/parity/capture.sh` voam o 737 MAX 8, e toda cena sem `--aircraft` o nomeia
+       (o simulador não tem mais tipo padrão). Linha de base nova, build Vulkan do commit da migração, GTX 1050 Ti:
+       `ghosts` (737 rolando contra o céu limpo, `--orbit 200,-12,70`, 54 quadros) média 0,0, máx. 0 pixel fantasma
+       por quadro (o E-3A, 44 m de envergadura, dava média 1,8–1,9, máx. 7–8); `haze` 0,2 % (0,568 acima / 0,570
+       abaixo do olho; o P-3C dava 0,6 %). O 737 ocupa menos céu que o E-3A no mesmo enquadramento: a sensibilidade
+       do `--check-ghosts` a um TAA com rastros não foi remedida com ele;
      - ColorChecker (`--scene colorchecker`, ΔE00);
      - menus.
 2. **Ruído de base:** duas execuções da referência. Hoje, no início: média 0,3 nível, p99 = 2. Uma diferença dentro

@@ -102,7 +102,7 @@ public sealed class TurbofanRatingTests(ITestOutputHelper output)
     }
 }
 
-/// <summary>An engine package without a reverse thrust lever simply has no reverser (KC-135R, E-2D-class installations).</summary>
+/// <summary>An engine package without a reverse thrust lever simply has no reverser (the CFM56/F108 installation of a KC-135R has none).</summary>
 public sealed class TurbofanReverserTests
 {
     [Fact]

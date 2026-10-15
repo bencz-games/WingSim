@@ -30,8 +30,11 @@ public enum StartKind
 /// </summary>
 public sealed class FlightSetup
 {
-    /// <summary>The aircraft package id (<c>data/aircraft/&lt;id&gt;</c>).</summary>
-    public string AircraftId { get; set; } = "b737-max8";
+    /// <summary>
+    /// The aircraft package id (<c>data/aircraft/&lt;id&gt;</c>). Empty until the host picks one (the command line, the last
+    /// flight, else the first installed package): the simulator has no built-in aircraft.
+    /// </summary>
+    public string AircraftId { get; set; } = "";
 
     /// <summary>
     /// Fuel load as a fraction of tank capacity, loaded in the manufacturer's standard order (null = the package's initial

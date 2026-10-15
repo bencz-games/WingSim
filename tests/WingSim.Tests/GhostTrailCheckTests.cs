@@ -5,11 +5,13 @@ using Xunit;
 namespace WingSim.Tests;
 
 /// <summary>
-/// The pixel analysis behind <c>--check-ghosts</c>. The GPU run needs a display; the regression capture is the E-3A
-/// rolling against a clear sky: <c>--aircraft e3a --position -23.0,-45.0,10000,90 --clouds none --set
+/// The pixel analysis behind <c>--check-ghosts</c>. The GPU run needs a display; the regression capture is an aircraft
+/// rolling against a clear sky: <c>--aircraft b737-max8 --position -23.0,-45.0,10000,90 --clouds none --set
 /// controls.roll=1 --camera orbit --orbit 200,-12,70 --sim-seconds 2 --dump-frames dir --frames 80
-/// --check-ghosts 50</c>. Measured over 54 frames: cdf82a6's TAA (dotted trails behind the wing and fin) mean 209,
-/// max 360 ghost pixels per frame, exit code 5; fixed in 1a817a9, mean 1.5, max 7.
+/// --check-ghosts 50</c> (<c>tools/parity/capture.sh</c> "ghosts"). Measured over 54 frames with the E-3A package
+/// (archived since in the git tag aircraft-archive-2026-10-15): cdf82a6's TAA (dotted trails behind the wing and fin)
+/// mean 209, max 360 ghost pixels per frame, exit code 5; fixed in 1a817a9, mean 1.5, max 7. With the 737 MAX 8
+/// (2026-10-15, research 12 §9.3): mean 0.0, max 0.
 /// </summary>
 public sealed class GhostTrailCheckTests
 {

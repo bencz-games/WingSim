@@ -1,3 +1,4 @@
+using WingSim.Core.Diagnostics;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Atmosphere;
@@ -74,7 +75,9 @@ public sealed class AircraftEntity : IDisposable
     {
         if (package.Manifest.FlightModel is not { } fmFile)
             throw new PackageException($"{package.Id}: package.json has no flightModel.");
-        var fm = FlightDynamicsModel.Load(Path.Combine(package.Directory, fmFile));
+        FlightDynamicsModel fm;
+        using (LoadProfile.Measure("flight model: read JSON and build"))
+            fm = FlightDynamicsModel.Load(Path.Combine(package.Directory, fmFile));
         fm.Ground = ground;
         fm.Weather.Atmosphere = atmosphere;
         fm.Weather.Wind = wind;

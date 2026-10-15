@@ -153,7 +153,10 @@ graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidade
 
 ## 3. Scripts (C# por pacote)
 
-- Os arquivos `scripts/*.cs` são compilados **na carga** com Roslyn, num `AssemblyLoadContext`
+- Os arquivos listados em `package.json` `scripts` são compilados **na carga** com Roslyn. Um avião de estudo os organiza
+  por capítulo ATA (pesquisa 14 P1 §2: `scripts/ata24-electrical/`, `ata29-hydraulic/`, `ata34-navigation/`…, e
+  `scripts/import/` para o que alimenta um grafo importado do FlightGear até ele sair do pacote). Todos são
+  compilados juntos, num `AssemblyLoadContext`
   coletável. Têm velocidade de JIT, debugger no Rider/VS e **hot-reload** durante o desenvolvimento.
 - A API é estável, num assembly próprio: `WingSim.Sdk`.
 
@@ -486,7 +489,7 @@ Padrões e regras:
   muda e um avião maior **ocupa mais a tela**; só um avião muito grande (R > 36 m) afasta a câmera, com
   F = 0,75 R, para caber no quadro. Abaixo da referência F = √(R · 27 m): um monomotor fica mais perto, mas
   continua visivelmente menor que um jato. Distâncias proporcionais ao tamanho (a regra antiga, e os valores
-  que os pacotes declaravam) mostravam todos os aviões do mesmo tamanho: o KC-135 (39,9 m de envergadura)
+  que os pacotes declaravam) mostravam todos os aviões do mesmo tamanho: o KC-135 (39,9 m de envergadura, pacote hoje arquivado)
   saía 3 % *menor* que o 737 na prévia do menu. O teste `ExternalViewsDoNotNormaliseAircraftSize` garante
   que um avião maior nunca aparece menor. Um pacote ainda pode declarar distâncias próprias. O zoom mínimo
   escala com `R`. Sem `cockpitEye`, o olho fica a 8,4 % do comprimento atrás do nariz — só um paliativo:
@@ -501,11 +504,11 @@ Padrões e regras:
 - **Avisos do HUD:** `warnings.stall`, `warnings.takeoff_config(_reason)` e `damage.*` (bool) aparecem
   se o pacote os publicar. O aviso de freio de estacionamento usa N1 > 40 % ou, sem N1, manete > 20 %.
 - **`startConditions`** ausente: valores acima (perfil de um jato comercial). Tipos lentos ou de teto
-  baixo (E-2D, P-3) **devem** declará-las, senão o trim de cruzeiro não converge. A partida no solo usa a
+  baixo (turboélices como o E-2D e o P-3C, hoje arquivados) **devem** declará-las, senão o trim de cruzeiro não converge. A partida no solo usa a
   geometria do próprio trem (`gear.strut` → `contact`; sem trem, os `contact.points`) e `startStates`
   continua definindo a configuração da cabine em cada partida. O trim usa o estabilizador se o pacote
   publicar `surfaces.stabilizer.deg`, senão o profundor — segurado pelo compensador do pacote
-  (`controls.stab_trim`, mãos livres) quando os scripts o ligam ao profundor (compensadores de tab, P-3C/E-2D),
+  (`controls.stab_trim`, mãos livres) quando os scripts o ligam ao profundor (compensadores de tab, como os do P-3C e do E-2D arquivados),
   senão pelo manche.
 
 Seleção de aeronave: no **menu** (tela de configuração do voo → Aeronave, ou Esc → Trocar aeronave em voo).
@@ -565,8 +568,8 @@ turbofan). Pistão: `throttleVar`, `mixtureVar`, `propLeverVar`, `blowerVar`, `c
 Todo pacote declara as dimensões publicadas do tipo, em metros, com a fonte:
 
 ```jsonc
-"dimensions": { "span": 39.88, "length": 41.53, "height": 12.70,
-  "source": "USAF fact sheet KC-135 Stratotanker: 130 ft 10 in, 136 ft 3 in, 41 ft 8 in" }
+"dimensions": { "span": 34.10, "length": 37.57, "height": 12.08, "track": 7.59, "wheelbase": 12.64,
+  "source": "Airbus A320 Aircraft Characteristics - Airport and Maintenance Planning, Rev. 44: §2-2-0, §2-3-0" }
 ```
 
 - `span`: envergadura no ponto mais largo, com winglets e tanques de ponta; `length`: do nariz ao ponto mais à
@@ -704,7 +707,7 @@ FlightGear (`<autopilot>`, `<property-rule>`) entra no pacote como **grafos de s
 **Ciclo de vida** (`AircraftInstance.Create`): o grafo registra suas saídas antes dos scripts carregarem (os scripts as
 leem), resolve as entradas depois (um script pode produzir uma entrada: a reescrita do Nasal), o barramento congela e a
 passagem de condição inicial roda (a do JSBSim: cada canal duas vezes, `simulation/channel-dt` = 0). `Simulate` executa o
-grafo e depois os scripts; `Reset` volta as variáveis do grafo aos valores iniciais e refaz a passagem inicial.
+grafo e depois os scripts; `Reset` volta as variáveis do grafo aos valores iniciais e refaz a passagem inicial. As saídas de um mesmo bloco são um sinal só (o `SetOutput` do JSBSim): a que não tem valor declarado começa no valor declarado de outra saída do bloco (a bateria do A320: `percent-calc` 80 % e a saída `percent`).
 
 ### 14.1 Documento (`wingsim.systems/1`)
 

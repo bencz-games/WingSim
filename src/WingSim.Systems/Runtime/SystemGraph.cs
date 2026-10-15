@@ -136,6 +136,22 @@ public sealed partial class SystemGraph
         foreach (var doc in _documents)
             foreach (var p in doc.Properties)
                 _declaredInitial[p.Name] = p.Initial;
+        // One component, one signal: JSBSim's SetOutput writes the component's value to every output, so an output with
+        // no declared value starts at the value declared for another output of the same component. Otherwise a reset
+        // (a new flight) would leave them apart: the A320's battery is declared at 80 % (percent-calc) while its output
+        // percent, which the battery voltage reads, went back to 0 %, and the voltage law diverges from 0 % to NaN as soon
+        // as the battery supplies.
+        foreach (var doc in _documents)
+            foreach (var ch in doc.Channels)
+                foreach (var b in ch.Blocks)
+                {
+                    string? declared = BlockOutputs(b).FirstOrDefault(_declaredInitial.ContainsKey);
+                    if (declared is null)
+                        continue;
+                    double value = _declaredInitial[declared];
+                    foreach (string o in BlockOutputs(b))
+                        _declaredInitial.TryAdd(o, value);
+                }
         foreach (var doc in _documents)
         {
             string owner = _options.OwnerPrefix + doc.Name;

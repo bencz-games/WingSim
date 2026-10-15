@@ -19,7 +19,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 
 | Project | Lines | Responsibility |
 |---|---|---|
-| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
+| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`), the load profile (`Diagnostics/LoadProfile`). No dependencies. (The EGM2008 geoid is in World.) |
 | `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic; verified against the NASA TM-2015-218675 check cases 1–3), `IIntegrationObserver` (sees each RK stage: energy audits) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
 | `src/WingSim.Environment` | ~12 k | The air: US-1976 atmosphere with humidity and soundings, latitude-dependent geopotential, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), the **4D weather field** (`Weather/Field`: WingSim's own GRIB2/CCSDS decoder, `WeatherField`, the per-aircraft `FieldColumnCache`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, TAF and the METAR/TAF surface analysis, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
@@ -119,7 +119,8 @@ Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the fu
 velocity, with the formulas in `Environment/Atmosphere/AirDataRelations` (impact pressure, CAS ↔ Mach, EAS, TAT).
 Computed at the start of each step into `StepContext.AirData` (engines read Mach and q̄ from it) and after the step by
 `AirDataPublisher.Publish` (called by `FlightDynamicsModel.EndStep`): `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
-altitude, AGL, VS, OAT, TAT, q̄, density altitude; `airdata.alpha_valid`: the measured AoA is valid only above 60 kt CAS, which
+altitude, AGL, VS, OAT, TAT, q̄, density altitude, the static and pitot total pressures `static_pressure_pa`/`total_pressure_pa` (perfect
+probes: the A320's imported ADRs read them through its property map until the A4 sensors); `airdata.alpha_valid`: the measured AoA is valid only above 60 kt CAS, which
 stall warnings and the HUD honour, while `alpha_deg` stays the true α), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
 nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
 `weather.*` (wind at the aircraft, F-factor, runway condition; the weather field's `source`, `field_age_h`, `field_stale`,
@@ -192,8 +193,15 @@ nothing to the physics yet (`import/fg-property-map.json`). Fuel system:
 each declared tank pair) and `MassBalance/LoadSheet` (the package's fill order, CG envelope, weight and imbalance limits,
 shared by the mass model and the menus); the aircraft's own logic is a package script: the A320's
 `data/aircraft/a320-214/scripts/FuelSystem.cs` (outer-cell transfer at 750 kg, centre pumps AUTO/MAN, crossfeed, fuel used,
-the systems graph's fuel inputs), the 737's `scripts/FuelIndication.cs` (IMBAL, LOW). There is no hydraulic,
-electrical, bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
+the systems graph's fuel inputs), the 737's `scripts/FuelIndication.cs` (IMBAL, LOW).
+The A320's electrical, hydraulic and air data networks are still its imported graph (`systems/a320-electrical.json`,
+`a320-hydraulic.json`, `a320-adr.json`); the package's scripts, by ATA chapter (research 14 P1 §2), produce what FlightGear's
+Nasal and core fed them: `scripts/import/FlightGearCore.cs` (FlightGear's simulator clock, past its power-up inhibits for a
+running start), `scripts/ata24-electrical/ElectricalPower.cs` (ELEC and EMER ELEC PWR panels, IDG disconnect latch,
+`failures.electrical.*`), `scripts/ata29-hydraulic/HydraulicPower.cs` (HYD panel, reservoir fill, `failures.hydraulic.*`),
+`scripts/ata34-navigation/AirDataInertialReferences.cs` (ADR 1-3 operating from mode, pushbutton and supply). The RAT
+(extended by the imported rule on a dual AC loss above 100 kt) reaches the exterior model as the graph exports
+`hydraulic.rat.*` (`import/fg-property-map.json` "outputs"). No bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
 filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them yet (doc 09 step F2).
 
 ### Variable bus (who writes what)
@@ -203,7 +211,7 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
 and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`, `mass.zero_fuel_kg`), `fuel.*` (tanks, their capacity, `fuel.imbalance.<pair>.*`; the A320's pumps, valves and fuel used from its `FuelSystem.cs`), `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
 (`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
-`damage.*` (gear, contact points, beam), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
+`damage.*` (gear, contact points, beam), `hydraulic.rat.*` (the A320 graph's RAT export), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
 WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
 failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
@@ -226,6 +234,14 @@ nodes batched per material with a node palette, textures block-compressed by `Bl
 shows a part only within its camera distance band (the flight deck within 25 m, its far LOD beyond); the flight deck's annunciators are evaluated each frame
 by `Engine/Graphics/Cockpit/CockpitLamps` into the renderer's lamp buffer (per-vertex light ID `_LIGHTID`), and
 `AircraftInstance` registers the cockpit's own state variables (owner `cockpit`). Format: `docs/AIRCRAFT_PACKAGES.md`.
+**Load profile** (research 14 P1 §4): `Core/Diagnostics/LoadProfile`, ambient (`LoadProfile.Current`, flows into tasks
+and parallel loops); the game starts one when an aircraft is selected (`StartPreview`), when Fly is pressed (continuing
+the selection's) and for `--fly` (`WingSimGame.Session.StartLoadProfile`); each layer times its phase with
+`LoadProfile.Measure`: package JSON (`LoadAircraft`), flight model (`AircraftEntity.Create`), systems graph read/register/
+bind, Roslyn compile, `OnLoad`, initialisation (`AircraftInstance.Create`), glTF parse, texture decode, mipmaps, BC
+compression, geometry (`GltfModelLoader`), GPU uploads and the world's GPU install (timed on the main thread by the queuer),
+world build (`BuildWorld`), placement (`PlaceForFlight`), the first 5 flying frames (`ProfileFrame`). The console prints a
+`LOAD PROFILE` table after them.
 
 ### Input
 
@@ -356,14 +372,25 @@ continuity/cost/allocation, `IgraValidationTests` against radiosondes, `MetarAna
 TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
 `FlightValidation/StepConvergenceTests` (240/480/960 Hz), `DeterminismTests` (bit-identical repeat, interleaved
 aircraft, reset, deterministic ground). Fuel and load: `FuelSystemTests`, `FuelImbalanceTests` (heavy wing → wheel vs an analytic
-moment balance), `LoadSheetTests`, `A320/A320FuelSystemTests`; air-start robustness: `PlacementRobustnessTests`. The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
+moment balance), `LoadSheetTests`, `A320/A320FuelSystemTests`; the A320's electrical power: `A320/A320ElectricalTests`
+(10 minutes of normal flight with the RAT stowed and AC 1/2 at 115 V, no imported latch or fault light set; the RAT and
+the emergency generator on a dual AC loss against FCOM DSC-24-20); air-start robustness: `PlacementRobustnessTests`. The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
 `A320Takeoff` = the A320's `TakeoffProfile` for `TakeoffHarness`; flight, engine, ground, take-off, engine-out, landing,
 climb/cruise/descent, handling-quality, wing-flex and performance tests against the Airbus AC, TCDS and ICAO EEDB; matrix
 in backlog 08 §12; `tools/validation/jsbsim/a320_sanity.py` is the FlightGear JSBSim sanity check). The converted A320
-model: `A320/A320ModelTests` (parts and variants, every bound
+model: `CockpitControlDirectionTests` (every animated pilot control, posed by the runtime's `PackageAnimator`, moves with
+its input: sidesticks, pedals and toe brakes, thrust levers, speed brake and flaps levers, pitch trim wheel, tiller, gear
+lever, a sample of switches; the lamps riding animated nodes aim forward, toed out, onto the wing or the fin;
+the 737 has no animated cockpit), `A320/A320ModelTests` (parts and variants, every bound
 node exists and has a producer, pick volumes, light IDs, the rig follows the beam, eye point), `ModelPartsTests`
 (look-at, visibility, block compression), `AircraftScaleTests` (span, length, height, track, wheelbase vs the
-manufacturers' documents).
+manufacturers' documents). Engines without a package in the repository stay validated on the stand from
+`Fixtures/Propulsion` (`PropulsionRig.FromFixture`: the T56-A-14 with its 54H60 propeller in `TurboshaftTests` and
+`PropellerLoadsTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
+`AircraftNeutralityTests.NoAircraftNamesInEngineCode` (no package id, aircraft type or manufacturer name in the code or
+the strings of `src/`; comments excepted; an allow-list with a reason per entry). The default aircraft is not in the
+code: the command line, else the last flight (`UserSettings.LastFlight`), else the first installed package
+(`Game/WingSimGame.Session.InitialiseSetup`).
 
 ### Airports (workstream W3)
 
@@ -392,7 +419,8 @@ shader's airport raster). Gate placement: `Simulation/AircraftEntity.CgForNoseGe
 
 ### World data on disk
 
-Curated, versioned: `data/aircraft`, `data/airports`, `data/weather`, `data/scenarios` (`*.scenario.json`), `data/world/landmarks.json`.
+Curated, versioned: `data/aircraft` (two packages: `a320-214` and `b737-max8`; the E-2D, E-3A, KC-135R and P-3C are in
+the git tag `aircraft-archive-2026-10-15`, research 14 P1 decision 11), `data/airports`, `data/weather`, `data/scenarios` (`*.scenario.json`), `data/world/landmarks.json`.
 Generated, git-ignored: `data/world/{tiles,imagery,surface,city,sources,airports,osm}` and `data/cache` (weather:
 `data/cache/weather` METAR/TAF responses, `weather/gfs` and `weather/ecmwf` field subsets and crops; validation
 downloads in `data/cache/validation`), located by `Core/IO/DataPaths`.

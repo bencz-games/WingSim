@@ -52,7 +52,7 @@ Incertezas:
   idle), consumo pelo TSFC; curva com inclinação limitada (25–30° em rota, 15° em procedimentos) e taxa de rolamento;
   vento do campo (B1) somado.
 - Parâmetros por tipo:
-  - **pacote existente** (737, A320, 707, KC-135, P-3C…): polares e empuxo extraídos do FDM com o `AeroProbe` e o
+  - **pacote existente** (737, A320; os tipos arquivados na P1 voltam pelos pacotes da *tag*): polares e empuxo extraídos do FDM com o `AeroProbe` e o
     `performance.json` (ajuste automático, teste de coerência);
   - **sem pacote**: OpenAP [licença a confirmar] ou **ajustes nossos** por categoria (peso máximo, envergadura,
     motores), com as dimensões da FAA *Aircraft Characteristics Database* (domínio público) e os designadores ICAO

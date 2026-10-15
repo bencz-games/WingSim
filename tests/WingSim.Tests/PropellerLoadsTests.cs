@@ -11,9 +11,11 @@ namespace WingSim.Tests;
 /// </summary>
 public sealed class PropellerLoadsTests(ITestOutputHelper output)
 {
+    private const string T56 = "t56-54h60";   // Fixtures/Propulsion: the T56/54H60 of the archived P-3C
+
     private static PropulsionRig Climb(double alphaDeg, double betaDeg = 0)
     {
-        var rig = new PropulsionRig("p3c", [1]);
+        var rig = PropulsionRig.FromFixture(T56);
         rig.SetCondition(300, 75, alphaDeg, betaDeg);
         rig["controls.throttle.1"] = 1;
         rig.Settle();

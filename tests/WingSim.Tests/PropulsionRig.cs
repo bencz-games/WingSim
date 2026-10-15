@@ -33,6 +33,13 @@ public sealed class PropulsionRig
     /// <summary>A rig from flight-model JSON text (an object with a <c>components</c> array).</summary>
     public static PropulsionRig FromJson(string flightModelJson, bool onGround = false) => new(flightModelJson, null, onGround, true);
 
+    /// <summary>
+    /// A rig from a propulsion fixture, <c>Fixtures/Propulsion/&lt;name&gt;.flight_model.json</c>: engines whose aircraft
+    /// package is no longer in the repository (the T56 of the archived P-3C) stay validated on the stand.
+    /// </summary>
+    public static PropulsionRig FromFixture(string name, bool onGround = false) =>
+        FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Propulsion", name + ".flight_model.json")), onGround);
+
     private PropulsionRig(string json, int[]? engines, bool onGround, bool _)
     {
         var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };

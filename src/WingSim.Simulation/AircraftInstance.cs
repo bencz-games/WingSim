@@ -1,3 +1,4 @@
+using WingSim.Core.Diagnostics;
 using WingSim.Packages;
 using WingSim.Scripting;
 using WingSim.Sdk.Variables;
@@ -57,8 +58,10 @@ public sealed class AircraftInstance : IDisposable
         {
             try
             {
-                systems = SystemGraph.Load(package.SystemsPaths, package.SystemsInterfacePath);
-                systems.Register(bus);
+                using (LoadProfile.Measure("systems graph: read JSON"))
+                    systems = SystemGraph.Load(package.SystemsPaths, package.SystemsInterfacePath);
+                using (LoadProfile.Measure("systems graph: register"))
+                    systems.Register(bus);
             }
             catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException)
             {
@@ -66,13 +69,17 @@ public sealed class AircraftInstance : IDisposable
             }
         }
 
-        var scripts = new ScriptHost(package.Id, bus, package.ScriptPaths, log);
+        ScriptHost scripts;
+        using (LoadProfile.Measure("scripts: Roslyn compile"))
+            scripts = new ScriptHost(package.Id, bus, package.ScriptPaths, log);
         try
         {
-            scripts.Load();
+            using (LoadProfile.Measure("scripts: OnLoad"))
+                scripts.Load();
             try
             {
-                systems?.Bind();
+                using (LoadProfile.Measure("systems graph: bind and compile"))
+                    systems?.Bind();
             }
             catch (InvalidDataException ex)
             {
@@ -103,8 +110,11 @@ public sealed class AircraftInstance : IDisposable
             if (missing.Count > 0)
                 throw new PackageException($"{package.Id}: {package.Manifest.FlightDeck} references undeclared variables: {string.Join(", ", missing)}");
             bus.Freeze();
-            systems?.Initialize();
-            scripts.Start();
+            using (LoadProfile.Measure("systems: initialise (IC) and OnStart"))
+            {
+                systems?.Initialize();
+                scripts.Start();
+            }
         }
         catch
         {

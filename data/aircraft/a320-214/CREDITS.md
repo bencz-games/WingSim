@@ -39,3 +39,10 @@ is GPL-2.0-or-later; a distribution that includes this package is, in practice, 
 
 The property map (`import/fg-property-map.json`) and the systems interface (`systems/interface.json`) name FlightGear
 properties and are distributed under the same terms.
+
+## Scripts (`scripts/**/*.cs`)
+
+WingSim's own C#. The systems scripts that feed the imported graph (`scripts/import/`, `scripts/ata24-electrical/`,
+`ata29-hydraulic/`, `ata34-navigation/`, `FuelSystem.cs`) rewrite the behaviour of the FlightGear A320 family's Nasal
+(`Nasal/Systems/electrical.nas`, `hydraulics.nas`, `ADIRS/ADR.nas`, `fuel.nas`, `AircraftConfig/acconfig.nas`; same
+source and licence as above) against the public FCOM descriptions; no Nasal is copied.

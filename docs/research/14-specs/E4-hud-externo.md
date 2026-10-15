@@ -161,7 +161,7 @@ O jogo monta um *layout* genérico a partir do que o pacote publica:
 
 | Teste | Aceite |
 |---|---|
-| `DefaultHudFromPackage` (`tests/WingSim.Tests/HudLayoutTests.cs`, sem GPU: o *layout* é cálculo) | 737/A320: 2 mostradores de N1; KC-135R/E-3A: 4; P-3C: torque+rpm ×4; pacote de teste de helicóptero: Nr, torque, coletivo |
+| `DefaultHudFromPackage` (`tests/WingSim.Tests/HudLayoutTests.cs`, sem GPU: o *layout* é cálculo) | 737/A320: 2 mostradores de N1; um pacote de teste de quadrimotor: 4; um de turboélice: torque+rpm ×4; pacote de teste de helicóptero: Nr, torque, coletivo |
 | `HudJsonOverridesAndScriptsAddGauges` | `hud.json` esconde um padrão e acrescenta um; um `HudScript` de teste acrescenta um widget próprio e substitui o de AoA |
 | `ResponsiveLayoutFitsCommonAspects` | 16:9, 16:10, 21:9, 4:3, 1280×720 até 3840×2160, escalas 0,8–1,5: nenhum widget fora da tela nem sobreposto |
 | `UnitsFollowSettings` | velocidade em kt/km/h/mph, altitude em ft/m, pressão em hPa/inHg pelo `UnitSystem` |
