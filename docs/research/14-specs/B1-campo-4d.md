@@ -333,3 +333,8 @@ o ar que a física usou com a coluna do campo recalculada do zero no mesmo ponto
 
 O início "approach" do 737 em SBGR posiciona o avião a 2,6 km e 122 m AGL e, sem piloto, ele toca sem arredondar,
 com ou sem o campo: não é efeito do clima.
+
+Repetido em 2026-10-15 03Z sobre o `main` 434bd39 (previsão +26,6 h do ciclo 18Z, 26 METARs, que não pesam: 17 h
+de diferença para o horário da sessão): perna a 4 000 ft a leste de SBGR, física × coluna ≤ 0,06 K e ≤ 0,3 kt; cruzeiro
+FL350 por 300 s, 0,00 K e 0,0 kt em todas as amostras (SAT −41,0 °C, vento 296/58 kt, GS 507 kt a M 0,79). Suíte
+completa: 1 485 testes verdes.
