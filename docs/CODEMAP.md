@@ -297,7 +297,7 @@ setup screen's pages edit it (`Game/Menus`). The Location page (`Game/Menus/Loca
 
 ### Rendering (one frame)
 
-`Engine/Graphics/FrameRenderer.Render`: lighting setup (shadow cascades, IBL, GTAO) → sky → stars → opaque scene
+`Engine/Graphics/FrameRenderer.Render`: lighting setup (shadow cascades, IBL, GTAO, local light culling) → sky → stars → opaque scene
 (pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`: node draws and
 batched parts, `Model.fx` `*Batched` techniques reading the node palette and the lamp buffer) → motion
 vectors → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
@@ -320,7 +320,15 @@ Every frame `FrameRenderer.Lights` (`Graphics/Lights/FrameLights`) is filled bef
   `AirportScenery.AddNearLights`.
 
 `Graphics/Lighting/SceneLighting` then:
-- ranks them for the shading budget (`Lights/LocalLightBudget`, `Lighting.fxh` `AddLocalLights`);
+- ranks them into the frame's table of at most 40, uploaded as constants of every lit effect
+  (`Lights/LocalLightBudget.SelectTable`: up to 22 lamps, then the best 16 apron floodlights, then the best 2 pool
+  bounces, each group ranked on its own so the masts never push an aircraft lamp out);
+- culls the table per 32-px screen tile on the GPU (`Lighting/LocalLightGrid`, `LightCull.fx`, after the half-resolution
+  depth pre-pass): one RGBA32F texel per tile holds two 48-bit masks, the lights reaching the occupied depth slices of
+  the tile's surfaces (opaque) and those reaching the camera-to-farthest range (glass), tested against reach sphere,
+  shadow plane and cone; `Shading.hlsli` `AddLocalLights` loops over the tile's bits, so every lamp is shaded where it
+  reaches and nowhere else. Surfaces of an `interior` model part (the flight deck) and glass seen from behind take only
+  the lights with a shadow map (the hull casts, the glass does not: light through the windows);
 - gives the two that light the aircraft most a shadow map (`Lighting/LocalShadows`, `LOCAL_LIGHT_SHADOWS` in
   Model.fx and Pavement.fx);
 - at night builds the aircraft's second IBL atlas (`Lighting/EnvironmentLighting`). It holds the pools of the lights

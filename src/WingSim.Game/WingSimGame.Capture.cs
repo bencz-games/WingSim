@@ -158,6 +158,7 @@ public sealed partial class WingSimGame
                     if (!passed)
                         System.Environment.ExitCode = 4;
                 }
+                Console.WriteLine(game._frame.LocalLightGrid.Report());
                 if (game._frame.Profiler is { } gpu)
                 {
                     Console.WriteLine(gpu.Report());

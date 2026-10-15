@@ -543,10 +543,12 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 | Item | Estado | Critério / medida |
 |---|---|---|
 | A1: conjunto de paridade contra o GL e contra o *build* da troca | ✅ | nenhuma diferença sem causa conhecida (nuvens, luzes do aeroporto depois do TAA, HUD) |
-| A2: cenas de estresse (morros do Rio, horizonte do mar, cabine perto do terreno e em nuvem, alvorada, nevoeiro, chuva, neve) | 🟡 | `terrain-pass`, `ghosts-cloud`, `ghosts-fog` na paridade; as demais em andamento |
-| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | 🟡 | achado: textura lida só por `Load` fica sem *binding*; tabela em andamento |
+| A2: cenas de estresse (morros do Rio, horizonte do mar, cabine perto do terreno e em nuvem, alvorada, nevoeiro, chuva, neve) | ✅ | tabela em research 12 (GL agora contra Vulkan agora); achados encaminhados aos itens 9 e 11; `terrain-pass`, `ghosts-cloud`, `ghosts-fog` na paridade |
+| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | ✅ | tabela em research 12; achado: textura lida só por `Load` fica sem *binding* (regra no README dos shaders) |
 | 1. Luzes piscando atrás de silhuetas e luzes distantes | ✅ | histórico de oclusão por lâmpada (`LampVisibility`): pior lâmpada 0,05 % (era até 125 %); `--check-lamps`, cena `lamps` |
-| 2. Orçamento de 12 luzes derruba as do logotipo | 🔴 | *culling* por *tile*/*cluster* |
+| 2. Orçamento de 12 luzes derruba as do logotipo | ✅ | *culling* por *tile* na GPU (`LocalLightGrid`, `LightCull.fx`, 2.5D): tabela de 40 luzes (22 lâmpadas + 16 holofotes + 2 rebatimentos, ranqueados à parte); deriva da cauda (fin) 0,021 → 0,227 (as luzes do logotipo voltaram), variação 1,0 %; noite +0,8–0,9 ms; cabine 15,8 → 15,5 ms (superfícies `interior` só com luzes de mapa de sombra); cena `local-lights` |
+| 2a. Luz externa dentro da cabine só pelas luzes com mapa de sombra (as 2 que mais iluminam o avião) | 🟡 | as demais não entram pelas janelas; precisaria de visibilidade do casco por luz |
+| 2b. Lâmpadas de outros aviões além de 22 por quadro | 🟡 | ficam de fora as de menor pontuação (as mais distantes); os sprites continuam |
 | 3. Fantasma em bloco na frente de nevoeiro/nuvem | 🟡 | histórico de objeto em movimento rejeitado nos pixels de nuvem; não reproduzido nas cenas `ghosts-cloud`/`ghosts-fog` |
 | 4. Bordas das nuvens em degraus e grão | 🔴 | reconstrução das nuvens |
 | 5. Ondas de luz e sombra no painel do A320 | 🔴 | termos de sombra da cabine |

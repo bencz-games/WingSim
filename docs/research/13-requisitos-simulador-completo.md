@@ -473,6 +473,7 @@ projeto segue.
 | Ofuscamento | ✅ | CIE 146 |
 | Reflexos, sombras | ✅ / 🟡 | CSM/PCSS, IBL; SSR 🔴 (doc 11) |
 | Luzes de pista, taxiway, aproximação | ✅ | ICAO; degrau noturno do ALS em aberto (doc 08 §4) |
+| Luzes locais (lâmpadas do avião, holofotes e luzes do pátio iluminando superfícies) | ✅ | *culling* por *tile* na GPU com fatias de profundidade (R-FIX item 2): todas as lâmpadas visíveis sombreadas onde alcançam, sem orçamento global; a cabine recebe só as luzes com mapa de sombra (pelas janelas) |
 | Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6 |
 | Dentro das nuvens | ✅ | |
 | Ilusões visuais | ✅ emergente | sairão certas se geometria (inclinação da pista), luz e visibilidade estiverem certas; não se simula a ilusão em si |

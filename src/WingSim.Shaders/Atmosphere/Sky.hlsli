@@ -13,8 +13,9 @@ float MiePhase(float c)
     return 3.0 / (8.0 * PI) * (1.0 - g2) * (1.0 + c * c) / ((2.0 + g2) * pow(abs(1.0 + g2 - 2.0 * g * c), 1.5));
 }
 
-// Table coordinates: u = azimuth from the sun / π, v = zenith angle mapped non-linearly around the geometric horizon.
-float2 SkyLutUv(float3 dir)
+// Table coordinates in one table's texels (centres from 0.5 to size − 0.5): u = azimuth from the sun / π, v = zenith
+// angle mapped non-linearly around the geometric horizon.
+float2 SkyLutTexel(float3 dir)
 {
     float theta = acos(clamp(dir.y, -1.0, 1.0));
     float v = theta < SkyHorizonZenith
@@ -24,7 +25,7 @@ float2 SkyLutUv(float3 dir)
     float2 flatSun = SunDirection.xz;
     float cosPhi = dot(flatDir, flatSun) * rsqrt(max(dot(flatDir, flatDir) * dot(flatSun, flatSun), 1e-6));
     float u = acos(clamp(cosPhi, -1.0, 1.0)) / PI;
-    return (float2(u, v) * (SkyLutSize - 1.0) + 0.5) / SkyLutSize;
+    return float2(u, v) * (SkyLutSize - 1.0) + 0.5;
 }
 
 // Dark-sky brightening towards the horizon relative to the zenith (airglow van Rhijn effect with extinction,
@@ -40,9 +41,11 @@ float NightSkyGradient(float cosZenith)
 // Sky radiance (cd/m² · PreExposure) along a unit direction, without the solar disc.
 float3 SkySample(float3 dir)
 {
-    float2 uv = SkyLutUv(dir);
-    float3 rayleigh = SkyLutRayleigh.SampleLevel(SkyLutRayleighSampler, uv, 0).rgb * SkyRayleighScale;
-    float3 mie = SkyLutMie.SampleLevel(SkyLutMieSampler, uv, 0).rgb * SkyMieScale;
+    // Each half is sampled within its own texel centres, so the bilinear filter never mixes the two tables.
+    float2 t = SkyLutTexel(dir);
+    float2 scale = 1.0 / float2(2.0 * SkyLutSize.x, SkyLutSize.y);
+    float3 rayleigh = SkyLut.SampleLevel(SkyLutSampler, t * scale, 0).rgb * SkyRayleighScale;
+    float3 mie = SkyLut.SampleLevel(SkyLutSampler, (t + float2(SkyLutSize.x, 0.0)) * scale, 0).rgb * SkyMieScale;
     return rayleigh + mie * MiePhase(dot(dir, SunDirection)) + NightSkyRadiance * NightSkyGradient(dir.y);
 }
 

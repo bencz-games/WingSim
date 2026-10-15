@@ -58,6 +58,12 @@ public sealed class ModelPartDefinition
     /// deck's 800 switches, the airframe's gear linkage). Required for the cockpit draw-call budget.
     /// </summary>
     public bool Batch { get; set; }
+
+    /// <summary>
+    /// The part's surfaces are inside the pressure hull (the flight deck): local lights outside it do not reach them
+    /// through the skin, so they receive only the lamps with a shadow map, whose hull casts and whose glass lets light in.
+    /// </summary>
+    public bool Interior { get; set; }
 }
 
 /// <summary>A choice of glb for the parts of one variant group (e.g. the engine type).</summary>
@@ -111,5 +117,6 @@ public sealed class ModelPartVisibility
 /// <param name="Batch">Draw the rigid nodes batched (one draw per material).</param>
 /// <param name="Variant">"group=option" when a variant chose the glb, else null.</param>
 /// <param name="CameraBeyond">Near limit (m) of the part's visibility, or null for none (a far LOD).</param>
+/// <param name="Interior">Surfaces inside the pressure hull (<see cref="ModelPartDefinition.Interior"/>).</param>
 public sealed record ResolvedModelPart(string Id, string GlbPath, IReadOnlyDictionary<string, string> Attach, double? CameraWithin,
-    AnimationDocument Animations, string? AnimationsPath, bool Batch, string? Variant, double? CameraBeyond = null);
+    AnimationDocument Animations, string? AnimationsPath, bool Batch, string? Variant, double? CameraBeyond = null, bool Interior = false);

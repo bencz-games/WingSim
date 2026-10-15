@@ -25,7 +25,8 @@
    "visible": {
     "cameraWithin": 25.0
    },
-   "batch": true
+   "batch": true,
+   "interior": true
   },
   {
    "id": "flightdeck_far",
@@ -34,7 +35,8 @@
     "cameraBeyond": 25.0,
     "cameraWithin": 10000.0
    },
-   "batch": true
+   "batch": true,
+   "interior": true
   }
  ],
  "variants": {

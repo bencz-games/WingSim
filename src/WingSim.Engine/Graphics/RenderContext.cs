@@ -112,13 +112,15 @@ public sealed class RenderContext
     /// <summary>Airglow + unresolved starlight background (cd/m² · PreExposure).</summary>
     public Vector3 NightSkyRadiance { get; set; }
 
-    /// <summary>Sky-view tables (see <see cref="SkyLighting"/>): Rayleigh + multiple scattering, and Mie without phase.</summary>
-    public Texture2D? SkyLutRayleigh { get; set; }
-    public Texture2D? SkyLutMie { get; set; }
+    /// <summary>
+    /// Sky-view tables (see <see cref="SkyLighting"/>) side by side: the left half Rayleigh + multiple scattering, the right
+    /// half Mie without phase (<c>Atmosphere/Sky.hlsli</c>).
+    /// </summary>
+    public Texture2D? SkyLut { get; set; }
 
     /// <summary>
     /// CPU copies of the normalised sky-view tables currently on the GPU (RGB float triplets, row-major,
-    /// same layout as <see cref="SkyLutRayleigh"/>/<see cref="SkyLutMie"/>), for CPU-side lighting such as
+    /// one table each, row-major, the layout of each half of <see cref="SkyLut"/>), for CPU-side lighting such as
     /// the IBL's spherical harmonics. Valid for this frame only: copy them when
     /// <see cref="SkyTableVersion"/> changes.
     /// </summary>

@@ -13,7 +13,7 @@ internal sealed class SceneUniforms
 {
     private readonly EffectParameter? _preExposure, _logDepth;
     private readonly EffectParameter? _sunDir, _sunColor, _moonDir, _moonColor, _skyAmbient, _groundAmbient;
-    private readonly EffectParameter? _lutR, _lutM, _lutSize, _scaleR, _scaleM, _horizon, _night;
+    private readonly EffectParameter? _lut, _lutSize, _scaleR, _scaleM, _horizon, _night;
     private readonly EffectParameter? _rayleighExtinction, _overcast;
     private readonly EffectParameter? _fogDensity, _fogHeight, _cameraAltitude, _hazeDiffuseShare;
     private readonly Lighting.LightingUniforms _lighting;
@@ -35,8 +35,7 @@ internal sealed class SceneUniforms
         _moonColor = p["MoonColor"];
         _skyAmbient = p["SkyAmbient"];
         _groundAmbient = p["GroundAmbient"];
-        _lutR = p["SkyLutRayleigh"];
-        _lutM = p["SkyLutMie"];
+        _lut = p["SkyLut"];
         _lutSize = p["SkyLutSize"];
         _scaleR = p["SkyRayleighScale"];
         _scaleM = p["SkyMieScale"];
@@ -61,10 +60,9 @@ internal sealed class SceneUniforms
         _moonColor?.SetValue(ctx.MoonColor);
         _skyAmbient?.SetValue(ctx.SkyAmbient);
         _groundAmbient?.SetValue(ctx.GroundAmbient);
-        _lutR?.SetValue(ctx.SkyLutRayleigh);
-        _lutM?.SetValue(ctx.SkyLutMie);
-        if (ctx.SkyLutRayleigh is { } lut)
-            _lutSize?.SetValue(new Vector2(lut.Width, lut.Height));
+        _lut?.SetValue(ctx.SkyLut);
+        if (ctx.SkyLut is { } lut)
+            _lutSize?.SetValue(new Vector2(lut.Width / 2, lut.Height)); // one table's texels
         _scaleR?.SetValue(ctx.SkyRayleighScale);
         _scaleM?.SetValue(ctx.SkyMieScale);
         _horizon?.SetValue(ctx.SkyHorizonZenith);

@@ -838,9 +838,10 @@ variantes (`"modelVariants": { "engine": "cfm56" }`) e a cabine (`"flightDeck": 
     // A parte de uma variante: o glb vem da opção escolhida. attach: nó desta parte → nó de uma parte anterior.
     { "id": "engines", "variant": "engine", "attach": { "engine_L": "wing_L_03", "engine_R": "wing_R_03" }, "batch": true },
     // Desenhada só com a câmera a até 25 m da caixa da parte (a cabine completa).
-    { "id": "flightdeck", "glb": "flightdeck.glb", "visible": { "cameraWithin": 25.0 }, "batch": true },
+    { "id": "flightdeck", "glb": "flightdeck.glb", "visible": { "cameraWithin": 25.0 }, "batch": true, "interior": true },
     // O LOD distante da cabine: assume exatamente onde a completa para (25 m) e vai até 400 m.
-    { "id": "flightdeck_far", "glb": "flightdeck_far.glb", "visible": { "cameraBeyond": 25.0, "cameraWithin": 400.0 }, "batch": true }
+    { "id": "flightdeck_far", "glb": "flightdeck_far.glb", "visible": { "cameraBeyond": 25.0, "cameraWithin": 400.0 }, "batch": true,
+      "interior": true }
   ],
   "variants": { "engine": { "default": "cfm56", "options": {
     "cfm56": { "glb": "engine_cfm56.glb", "animations": "engine_cfm56.animations.json", "description": "CFM56-5B (A320-214)" },
@@ -862,6 +863,11 @@ variantes (`"modelVariants": { "engine": "cfm56" }`) e a cabine (`"flightDeck": 
 - **`batch`**: os nós rígidos da parte viram um *draw* por material. Cada vértice leva o índice do nó
   (`VertexModelBatched`), e o *vertex shader* lê a transformação do nó numa textura de paleta por instância e parte
   (até 1024 nós; acima disso a parte é desenhada nó a nó). Nós *skinned* (a asa) continuam com o próprio *draw*.
+- **`interior`**: as superfícies da parte ficam dentro do casco pressurizado (a cabine de comando). As luzes locais de
+  fora (as lâmpadas do avião, os holofotes do pátio) não as alcançam através do revestimento: elas recebem só as luzes
+  com mapa de sombra (`LocalShadows`), em que o casco projeta sombra e o vidro não, ou seja, a luz que entra pelas
+  janelas. Um vidro visto pelo verso também conta como interior. Sem isso, cada lâmpada externa iluminava o painel
+  através da fuselagem e custava a passada inteira (`Shading.hlsli`, `AddLocalLights`).
 - **`textureCompression: "bc"`**: as texturas PNG/JPEG do glb são comprimidas em BC1 (opacas) / BC3 (com alfa) na
   carga (`BlockCompressor`), com mipmaps.
 - O jogo imprime `MODEL …` na carga: tempo, VRAM por parte (texturas, buffers), *draws* de nó e de lote.

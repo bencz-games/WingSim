@@ -20,8 +20,9 @@ internal sealed class LightingUniforms
     private readonly EffectParameter? _aoMap, _aoParams, _aoEnabled;
     private readonly EffectParameter? _cloudParams, _debug;
     private readonly EffectParameter? _localPosition, _localColor, _localAxis, _localLobe, _localClip, _localCount;
+    private readonly EffectParameter? _localData, _localGrid;
+    private readonly Vector4[]? _localScratch;   // an effect with fewer local lights than the table (MonoGame would write past it)
     private readonly EffectParameter? _localShadowMap, _localShadowLights, _localShadowSlots, _localShadowFlood;
-    private readonly Vector4[]? _localScratch;   // an effect with fewer local lights than the budget (Pavement.fx)
     // Lighting/LightingDecl.hlsli takes the screen and cascade transforms as matrices and the SH and cascades as arrays.
     private readonly EffectParameter? _screenViewProj, _focusTransform, _viewTransform, _viewParamsArray, _shSkyArray, _shGroundArray;
     private readonly Matrix[] _viewTransforms = new Matrix[LightingState.ViewCascadeCount];
@@ -52,6 +53,8 @@ internal sealed class LightingUniforms
         _localAxis = p["LocalLightAxis"];
         _localLobe = p["LocalLightLobe"];
         _localClip = p["LocalLightClip"];
+        _localData = p["LocalLightData"];
+        _localGrid = p["LocalLightGrid"];
         _localCount = p["LocalLightCount"];
         _localShadowMap = p["LocalShadowMap"];
         _localShadowLights = p["LocalShadowLights"];
@@ -134,13 +137,17 @@ internal sealed class LightingUniforms
         _aoParams?.SetValue(s.AoParams);
         _aoEnabled?.SetValue(s.AoEnabled ? 1f : s.PrepassDepth ? 0.25f : 0f); // Lighting.fxh, AoEnabled
         _debug?.SetValue(s.Debug);
-        // The shader indexes the arrays in a loop, so the compiler keeps them whole (no trimmed tail).
+        // The table in constants (read with a tile-uniform index: the constant cache's broadcast, where a texture read per
+        // pixel and light cost more than the lights' shading), the tiles' masks in LocalLightData. The shader indexes the
+        // arrays in a loop, so the compiler keeps them whole (no trimmed tail).
         SetLocal(_localPosition, s.LocalLightPosition);
         SetLocal(_localColor, s.LocalLightColor);
         SetLocal(_localAxis, s.LocalLightAxis);
         SetLocal(_localLobe, s.LocalLightLobe);
         SetLocal(_localClip, s.LocalLightClip);
-        _localCount?.SetValue((float)s.LocalLightCount);
+        _localData?.SetValue(s.LocalLightData);
+        _localGrid?.SetValue(s.LocalLightGrid);
+        _localCount?.SetValue(s.LocalLightData is null ? 0f : (float)s.LocalLightCount);
         // Local shadow maps (only effects compiled with LOCAL_LIGHT_SHADOWS have them; every slot is read, so the
         // arrays are whole). No map: every slot is marked unused.
         if (_localShadowLights is not null)

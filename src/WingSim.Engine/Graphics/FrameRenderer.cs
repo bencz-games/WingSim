@@ -176,7 +176,8 @@ public interface ISceneOverlay
 /// The frame graph. Every pass renders into the HDR scene in photometric units with pre-exposure; the
 /// only display transform is the final post pass:
 /// <code>
-/// 0 Lighting     IBL refresh (when the sky changed) · sun shadow maps · ½-res depth pre-pass + GTAO (SceneLighting)
+/// 0 Lighting     IBL refresh (when the sky changed) · sun shadow maps · ½-res depth pre-pass + GTAO · local light
+///                tiled culling against the pre-pass depth (SceneLighting, LocalLightGrid)
 /// 1 Sky          MRT colour+depth  sky-view tables + solar disc            (SkyRenderer)
 /// 2 Celestial    colour, additive  stars (BSC5) + Moon                      (CelestialRenderer)
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
@@ -227,7 +228,7 @@ public sealed class FrameRenderer : IDisposable
         _device = device;
         _triangle = new FullScreenTriangle(device);
         _targets = new HdrTargets(device);
-        _lighting = new SceneLighting(device, _triangle, loadEffect("Ibl"), loadEffect("Ao"));
+        _lighting = new SceneLighting(device, _triangle, loadEffect("Ibl"), loadEffect("Ao"), loadEffect("LightCull"));
         _sky = new SkyRenderer(device, loadEffect("Sky"), _triangle);
         _celestial = new CelestialRenderer(device, loadEffect("Celestial"));
         _flare = new LensFlare(device, loadEffect("PostLensFlare"), _triangle);
@@ -250,6 +251,9 @@ public sealed class FrameRenderer : IDisposable
     }
 
     public PostSettings Settings { get; } = new();
+
+    /// <summary>The tiled culling of the local lights (statistics for capture reports).</summary>
+    public LocalLightGrid LocalLightGrid => _lighting.LocalLightGrid;
 
     /// <summary>Shadow, IBL and AO switches.</summary>
     public LightingSettings Lighting => _lighting.Settings;
@@ -407,6 +411,9 @@ public sealed class FrameRenderer : IDisposable
         profiler?.Begin(GpuSection.AmbientOcclusion);
         _lighting.RenderAmbientOcclusion(ctx, scene);
         profiler?.End(GpuSection.AmbientOcclusion);
+        profiler?.Begin(GpuSection.LightCulling);
+        _lighting.RenderLightCulling(ctx);
+        profiler?.End(GpuSection.LightCulling);
 
         // 1. Sky (also initialises the linear depth to "sky").
         profiler?.Begin(GpuSection.Sky);

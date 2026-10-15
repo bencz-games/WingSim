@@ -37,6 +37,9 @@ public sealed class A320ModelTests(ITestOutputHelper output)
         // The far LOD takes over exactly where the full flight deck stops: no distance shows neither (see-through windows).
         Assert.Equal(25, package.ModelParts[3].CameraBeyond);
         Assert.True(package.ModelParts[3].CameraWithin >= 5000, "the far LOD must cover the exterior views, zoomed ones included");
+        // The flight deck (both levels) is inside the pressure hull: the exterior lamps reach it only through its windows
+        // (the lamps with a shadow map), never through the skin (R-FIX item 2).
+        Assert.Equal([false, false, true, true], package.ModelParts.Select(p => p.Interior));
         Assert.Equal("bc", package.ModelManifest!.TextureCompression);
         // Every variant resolves to an existing glb with its own bindings.
         foreach (var (name, option) in package.ModelManifest.Variants["engine"].Options)

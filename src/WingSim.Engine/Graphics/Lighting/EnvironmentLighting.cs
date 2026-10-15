@@ -150,7 +150,7 @@ public sealed class EnvironmentLighting : IDisposable
         // re-projected from the layers (cheap, CPU, no read-back).
         int cloudVersion = state.CloudShadows?.EnvironmentClouds is null ? -1 : state.CloudShadows.EnvironmentVersion;
         bool cloudsChanged = cloudVersion != _builtCloudVersion;
-        if ((dirty || cloudsChanged) && _settings.ImageBasedLighting && ctx.SkyLutRayleigh is not null && !ctx.SkyTableRayleighData.IsEmpty)
+        if ((dirty || cloudsChanged) && _settings.ImageBasedLighting && ctx.SkyLut is not null && !ctx.SkyTableRayleighData.IsEmpty)
         {
             if (cloudsChanged)
                 _builtCloudVersion = cloudVersion;

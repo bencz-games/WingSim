@@ -66,7 +66,7 @@ SamplerState NoiseSampler : register(s3) = sampler_state { Texture = (NoiseTextu
 SamplerState WeatherSampler : register(s4) = sampler_state { Texture = (WeatherTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 SamplerState BlueNoiseSampler : register(s5) = sampler_state { Texture = (BlueNoiseTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 CLOUD_SHADOW_RESOURCES(6)
-SKY_RESOURCES(7, 8)
+SKY_RESOURCES(7)
 
 #include "../Atmosphere/Sky.hlsli"
 #include "../Atmosphere/CloudShadow.hlsli"

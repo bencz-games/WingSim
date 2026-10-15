@@ -24,7 +24,7 @@ cbuffer SkyConstants : register(b0)
     float4 SkyglowLobe;       // xyz: horizontal unit vector (render space), w: gain at 8°
 };
 
-SKY_RESOURCES(0, 1)
+SKY_RESOURCES(0)
 #include "../Atmosphere/Sky.hlsli"
 
 float3 Skyglow(float3 d)

@@ -38,9 +38,9 @@ cbuffer CityPixelConstants : register(b0)
 };
 
 // Textures: lighting 0–4, cloud shadow 5, sky tables 6–7.
-LIGHTING_RESOURCES(0, 1, 2, 3, 4)
+LIGHTING_RESOURCES(0, 1, 2, 3, 4, 7)
 CLOUD_SHADOW_RESOURCES(5)
-SKY_RESOURCES(6, 7)
+SKY_RESOURCES(6)
 
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/AerialPerspective.hlsli"

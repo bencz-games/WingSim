@@ -133,6 +133,12 @@ public sealed class ModelPart
     /// <summary>Drawn only with the camera farther than this (m) from <see cref="RestBounds"/> (a far LOD); null = no near limit.</summary>
     public double? CameraBeyond { get; init; }
 
+    /// <summary>
+    /// Surfaces inside the pressure hull (the package's <c>interior</c>): the local lights outside do not reach them through
+    /// the skin; they receive only the lamps with a shadow map (Shading.hlsli, AddLocalLights).
+    /// </summary>
+    public bool Interior { get; init; }
+
     /// <summary>Model-space bounds of the part at rest.</summary>
     public BoundingBox RestBounds { get; init; }
 

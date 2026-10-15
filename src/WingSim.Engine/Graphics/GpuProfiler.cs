@@ -25,6 +25,8 @@ public enum GpuSection
     Shadows,
     /// <summary>Depth/normal pre-pass and GTAO (inside Scene; includes TerrainPrepass).</summary>
     AmbientOcclusion,
+    /// <summary>Tiled culling of the local lights against the pre-pass depth (inside Scene).</summary>
+    LightCulling,
     /// <summary>Sky, stars and Moon (inside Scene).</summary>
     Sky,
     /// <summary>Opaque geometry: pavement, terrain, aircraft, airport lights (inside Scene; includes Terrain).</summary>

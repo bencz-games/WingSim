@@ -15,16 +15,21 @@ public sealed class SceneLighting : IDisposable
     private readonly EnvironmentLighting _environment;
     private readonly AmbientOcclusion _ao;
     private readonly LocalShadows _localShadows;
+    private readonly LocalLightGrid _grid;
     private readonly int[] _localOrder = new int[Lights.LocalLightBudget.MaxLights];
     private int _localOrderCount;
 
-    public SceneLighting(GraphicsDevice device, FullScreenTriangle triangle, Effect iblEffect, Effect aoEffect)
+    public SceneLighting(GraphicsDevice device, FullScreenTriangle triangle, Effect iblEffect, Effect aoEffect, Effect lightCullEffect)
     {
         _shadows = new ShadowCascades(device, Settings);
         _environment = new EnvironmentLighting(device, iblEffect, triangle, Settings);
         _ao = new AmbientOcclusion(device, aoEffect, triangle, Settings);
         _localShadows = new LocalShadows(device, Settings);
+        _grid = new LocalLightGrid(device, lightCullEffect, triangle);
     }
+
+    /// <summary>The tiled culling of the local lights (statistics for captures and tests).</summary>
+    public LocalLightGrid LocalLightGrid => _grid;
 
     public LightingSettings Settings { get; } = new();
 
@@ -57,29 +62,34 @@ public sealed class SceneLighting : IDisposable
         _shadows.Prepare(ctx, focus, state);
         _environment.Prepare(ctx, focus, state, lights is null ? default : lights.Lights);
         _ao.Prepare(width, height, state);
-        SelectLocalLights(ctx, lights, state);
+        int candidates = SelectLocalLights(ctx, lights, state);
+        _grid.Prepare(state, candidates, width, height);
+        state.LocalLightData = _grid.Texture;
+        state.LocalLightGrid = _grid.Parameters;
         _localShadows.Prepare(ctx, focus, lights is null ? default : lights.Lights, _localOrder.AsSpan(0, _localOrderCount), state);
         ctx.Lighting = state;
     }
 
-    /// <summary>The budget of local lights for <c>ShadeSurface</c> (pre-exposed), best first.</summary>
-    private void SelectLocalLights(RenderContext ctx, Lights.FrameLights? lights, LightingState state)
+    /// <summary>
+    /// The table of local lights for <c>ShadeSurface</c> (pre-exposed), in shader order, best first in each group; returns
+    /// how many lights could have been chosen.
+    /// </summary>
+    private int SelectLocalLights(RenderContext ctx, Lights.FrameLights? lights, LightingState state)
     {
         state.LocalLightCount = 0;
         state.LocalLightCountExceptFloodlights = 0;
         state.LocalLightCountExceptBounces = 0;
         _localOrderCount = 0;
         if (lights is null || !Settings.LocalLights)
-            return;
-        Span<int> ranked = stackalloc int[Lights.LocalLightBudget.MaxLights];
+            return 0;
         float ambient = ctx.DirectHorizontalIlluminance + ctx.DiffuseHorizontalIlluminance;
-        int count = Lights.LocalLightBudget.Select(lights.Lights, ranked, Lights.LocalLightBudget.MinimumVisibleIntensity(ambient));
-        float exposure = ctx.PreExposure;
-        var all = lights.Lights;
-        // Apron floodlights last: the pavement shades the leading lights only.
         Span<int> selected = stackalloc int[Lights.LocalLightBudget.MaxLights];
-        state.LocalLightCountExceptFloodlights = Lights.LocalLightBudget.FloodlightsLast(all, ranked[..count], selected, out count, out int beforeBounces);
+        var all = lights.Lights;
+        int count = Lights.LocalLightBudget.SelectTable(all, selected, Lights.LocalLightBudget.MinimumVisibleIntensity(ambient),
+            out int beforeFloodlights, out int beforeBounces, out int candidates);
+        state.LocalLightCountExceptFloodlights = beforeFloodlights;
         state.LocalLightCountExceptBounces = beforeBounces;
+        float exposure = ctx.PreExposure;
         for (int i = 0; i < count; i++)
         {
             _localOrder[i] = selected[i];
@@ -93,6 +103,7 @@ public sealed class SceneLighting : IDisposable
         }
         state.LocalLightCount = count;
         _localOrderCount = count;
+        return candidates;
     }
 
     /// <summary>
@@ -108,11 +119,15 @@ public sealed class SceneLighting : IDisposable
     /// <summary>Depth/normal pre-pass and GTAO (switches render targets); after <see cref="IFrameScene.BeginFrame"/>.</summary>
     public void RenderAmbientOcclusion(RenderContext ctx, IFrameScene scene) => _ao.Render(ctx, scene);
 
+    /// <summary>The local lights' tiled culling against the pre-pass depth (switches render targets); after <see cref="RenderAmbientOcclusion"/>.</summary>
+    public void RenderLightCulling(RenderContext ctx) => _grid.Render(ctx, _ao.PrepassDepth!);
+
     public void Dispose()
     {
         _shadows.Dispose();
         _environment.Dispose();
         _ao.Dispose();
         _localShadows.Dispose();
+        _grid.Dispose();
     }
 }

@@ -33,7 +33,7 @@ public sealed class SkyLighting : IDisposable
     private double _requestVisibility = AtmosphericScattering.DefaultVisibility;
     private double _visibility = AtmosphericScattering.DefaultVisibility;
     private readonly (double X, double Y) _daylight;
-    private readonly Texture2D _lutRayleigh, _lutMie;
+    private readonly Texture2D _lut;
     private readonly Thread _worker;
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
@@ -49,8 +49,8 @@ public sealed class SkyLighting : IDisposable
 
     public SkyLighting(GraphicsDevice device)
     {
-        _lutRayleigh = new Texture2D(device, LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
-        _lutMie = new Texture2D(device, LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
+        // Both tables side by side in one texture (Rayleigh left, Mie right): one texture slot in every effect.
+        _lut = new Texture2D(device, 2 * LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
         _daylight = DaylightChromaticity(_atmosphere);
         _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "Sky tables", Priority = ThreadPriority.BelowNormal };
         _worker.Start();
@@ -168,8 +168,7 @@ public sealed class SkyLighting : IDisposable
         ctx.SkyAmbient = ToVector(skyMean * p);
         ctx.GroundAmbient = ToVector(groundRadiance * p);
         ctx.NightSkyRadiance = ToVector(nightRadiance * p);
-        ctx.SkyLutRayleigh = _lutRayleigh;
-        ctx.SkyLutMie = _lutMie;
+        ctx.SkyLut = _lut;
         ctx.SkyTableRayleighData = _front.RayleighFloats;
         ctx.SkyTableMieData = _front.MieFloats;
         ctx.SkyTableVersion = _tableVersion;
@@ -296,8 +295,9 @@ public sealed class SkyLighting : IDisposable
         {
             var r = rayleigh[i] * (1 / maxR);
             var m = mie[i] * (1 / maxM);
-            target.Rayleigh[i] = new HalfVector4((float)r.R, (float)r.G, (float)r.B, 1f);
-            target.Mie[i] = new HalfVector4((float)m.R, (float)m.G, (float)m.B, 1f);
+            int row = i / LutWidth, col = i - row * LutWidth;
+            target.Combined[row * 2 * LutWidth + col] = new HalfVector4((float)r.R, (float)r.G, (float)r.B, 1f);
+            target.Combined[row * 2 * LutWidth + LutWidth + col] = new HalfVector4((float)m.R, (float)m.G, (float)m.B, 1f);
             target.RayleighFloats[i * 3] = (float)r.R;
             target.RayleighFloats[i * 3 + 1] = (float)r.G;
             target.RayleighFloats[i * 3 + 2] = (float)r.B;
@@ -312,7 +312,7 @@ public sealed class SkyLighting : IDisposable
         target.Altitude = altitude;
     }
 
-    /// <summary>Inverse of the shader's v mapping (Common.fxh, SkyLutUv): dense rows near the horizon.</summary>
+    /// <summary>Inverse of the shader's v mapping (Atmosphere/Sky.hlsli, SkyLutTexel): dense rows near the horizon.</summary>
     public static double ZenithAngle(double v, double horizonZenith) =>
         v < 0.5
             ? horizonZenith * (1 - (1 - 2 * v) * (1 - 2 * v))
@@ -320,8 +320,7 @@ public sealed class SkyLighting : IDisposable
 
     private void Upload(LutBuild build)
     {
-        _lutRayleigh.SetData(build.Rayleigh);
-        _lutMie.SetData(build.Mie);
+        _lut.SetData(build.Combined);
         _tableVersion++;
     }
 
@@ -335,15 +334,14 @@ public sealed class SkyLighting : IDisposable
         _wake.Set();
         _worker.Join(2000);
         _wake.Dispose();
-        _lutRayleigh.Dispose();
-        _lutMie.Dispose();
+        _lut.Dispose();
     }
 
     /// <summary>One generation of the sky tables plus the scalars derived with them.</summary>
     private sealed class LutBuild
     {
-        public readonly HalfVector4[] Rayleigh = new HalfVector4[LutWidth * LutHeight];
-        public readonly HalfVector4[] Mie = new HalfVector4[LutWidth * LutHeight];
+        // Upload layout: each row holds the Rayleigh table's row then the Mie table's (2 · LutWidth texels).
+        public readonly HalfVector4[] Combined = new HalfVector4[2 * LutWidth * LutHeight];
         public readonly Rgb[] RayleighValues = new Rgb[LutWidth * LutHeight];
         public readonly Rgb[] MieValues = new Rgb[LutWidth * LutHeight];
 

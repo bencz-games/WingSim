@@ -88,7 +88,8 @@ public sealed class ModelRenderer : IDisposable
     private readonly Vector4[] _lampValues = new Vector4[Cockpit.CockpitLamps.MaxLamps];
     private readonly Texture2D _lampTexture;
     private bool _lampsDirty = true;
-    private readonly EffectParameter? _prevWorld, _prevViewProj, _clipJitter, _auxMap;
+    private readonly EffectParameter? _prevWorld, _prevViewProj, _clipJitter, _auxMap, _interiorPart;
+    private float _interior = -1f;   // InteriorPart as last set (−1 unknown), so a draw dirties the constants only on a change
     private readonly EffectParameter? _shadowViewProj;
     private readonly EffectParameter? _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
@@ -143,6 +144,7 @@ public sealed class ModelRenderer : IDisposable
         _prevWorld = p["PrevWorld"];
         _prevViewProj = p["PrevViewProj"];
         _clipJitter = p["ClipJitter"];
+        _interiorPart = p["InteriorPart"];
         _auxMap = p["AuxMap"];
         _baseColor = p["BaseColor"];
         _metallic = p["Metallic"];
@@ -509,6 +511,8 @@ public sealed class ModelRenderer : IDisposable
                 SetMaterial(material);
             if (additions.Length > 0)
                 ApplyEmissiveAddition(additions, n, prim.Material, material);
+            if (!depthOnly)
+                SetInterior(IsInteriorNode(data, n));
             // glTF front faces are counter-clockwise; MonoGame/XNA treats clockwise as front, so cull
             // clockwise. Double-sided materials and glass (single-sided sheets seen from both sides) draw both.
             int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
@@ -523,6 +527,27 @@ public sealed class ModelRenderer : IDisposable
                 : (skin ? _skinned : _static);
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
         }
+    }
+
+    // Whether node n belongs to an interior part (a model has a handful of parts).
+    private static bool IsInteriorNode(ModelData data, int n)
+    {
+        foreach (var part in data.Parts)
+        {
+            if (n >= part.FirstNode && n < part.FirstNode + part.NodeCount)
+                return part.Interior;
+        }
+        return false;
+    }
+
+    // InteriorPart for the next draws (Model.fx: the local lights an interior surface receives), set only on a change.
+    private void SetInterior(bool interior)
+    {
+        float value = interior ? 1f : 0f;
+        if (value == _interior)
+            return;
+        _interiorPart?.SetValue(value);
+        _interior = value;
     }
 
     /// <summary>
@@ -621,8 +646,12 @@ public sealed class ModelRenderer : IDisposable
             var material = data.Materials[b.Material];
             if (depthOnly)
                 SetDepthOnlyMaterial(material);
-            else if (!ReferenceEquals(material, _material))
-                SetMaterial(material);
+            else
+            {
+                if (!ReferenceEquals(material, _material))
+                    SetMaterial(material);
+                SetInterior(data.Parts[b.Part].Interior);
+            }
             int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
             if (cullNone != wantCullNone)
             {

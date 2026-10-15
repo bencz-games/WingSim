@@ -41,6 +41,7 @@ scenes=(
   "terrain-pass-smaa|--aircraft b737-max8 --position -22.953,-43.196,900,270 --camera orbit --orbit 160,4,70 --time 17:30 --frames 90 --aa smaa --no-hud --date 2026-10-15"
   "haze|--check-haze --aircraft b737-max8 $DATE"
   "lamps|--aircraft a320-214 --start runway --time 22:00 --camera orbit --orbit 90,3,45 --still-lights --sim-seconds 60 --frames 60 --dump-frames {out}/lamps-frames --check-flicker 200 --check-lamps 2 --gpu-timing --no-hud $DATE"
+  "local-lights|--aircraft a320-214 --start runway --time 22:00 --camera orbit --orbit 150,8,55 --set lights.logo=1,lights.strobe=1,lights.beacon=1,lights.nav=1 --sim-seconds 60 --frames 150 --gpu-timing --no-hud $DATE"
   "night-colour|--position -23.62,-46.85,5000,65 --time 21:00 --check-night-colour 4000 --no-hud --gpu-timing $DATE"
   "colorchecker|--scene colorchecker $DATE"
   "ui-aircraft|--ui-screenshot setup-aircraft"

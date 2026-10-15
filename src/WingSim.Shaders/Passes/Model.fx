@@ -50,18 +50,19 @@ cbuffer ModelPixelConstants : register(b0)
     LOCAL_SHADOW_CONSTANTS
     MATERIAL_CONSTANTS
     float2 ClipJitter;               // this frame's projection jitter, NDC (removed from the motion vectors)
+    float InteriorPart;              // 1 while drawing a part inside the pressure hull (ModelPart.Interior), else 0
 };
 
 // Sixteen pixel texture slots, all used: material 0–5 (ModelRenderer sets their sampler states), lighting 6–10, slot 11
 // (AuxMap: the motion pass's scene depth, the lit passes' cockpit lamp states), local shadows 12, cloud shadow 13, sky
 // tables 14–15. The vertex stage has its own slots (the batch palette, t0).
 MATERIAL_RESOURCES
-LIGHTING_RESOURCES(6, 7, 8, 9, 10)
+LIGHTING_RESOURCES(6, 7, 8, 9, 10, 15)
 Texture2D<float4> AuxMap : register(t11);   // motion pass: HdrTargets.LinearDepth (view depth, m); lit passes: lamps (MaxLamps × 1)
 SamplerState AuxMapSampler : register(s11) = sampler_state { Texture = (AuxMap); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 LOCAL_SHADOW_RESOURCES(12)
 CLOUD_SHADOW_RESOURCES(13)
-SKY_RESOURCES(14, 15)
+SKY_RESOURCES(14)
 
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/AerialPerspective.hlsli"
@@ -314,6 +315,7 @@ PSOut PS_Lit(VSOut i)
     geometric = dot(geometric, s.Normal) < 0 ? -geometric : geometric;
     SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, geometric, i.Depth);
     lighting.Occlusion = s.Occlusion;
+    lighting.Interior = InteriorPart > 0.5;
     // Coat normal and its specular AA (screen derivatives in uniform control flow).
     float3 coatNormal = normalize(i.Normal) * (DoubleSided > 0.5 ? face : 1.0);
     float coatAlpha = SpecularAntiAliasedAlpha(coatNormal, max(ClearCoat.y * ClearCoat.y, 0.002));
@@ -355,6 +357,8 @@ PSOutColor PS_Glass(VSOut i)
     SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, normalize(i.Normal) * face, i.Depth);
     lighting.Occlusion = s.Occlusion;
     lighting.ScreenSpace = false; // the AO pre-pass only sees opaque geometry
+    // A pane seen from its back is seen from inside the hull: the lamps outside light its other face.
+    lighting.Interior = InteriorPart > 0.5 || face < 0.0;
     ShadingResult r = ShadeSurface(s.Albedo, 0.0, s.Roughness, s.Normal, v, lighting);
     float opacity = s.Alpha;
     float fresnel = saturate(Luminance(r.EnvFresnel));

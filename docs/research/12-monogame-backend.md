@@ -1456,7 +1456,7 @@ de nuvem (externa e cabine), nevoeiro, chuva.
 | Cortina hachurada ao lado da silhueta dos morros, prédios arrastados | sim (1,45) | sim (1,96) | corrigido (confiança do TAA, acima) |
 | Faixa na altura do horizonte cortando os morros que sobem acima dele (perfil vertical num morro: degrau de 106 → 84 no GL, 96 → 73 no Vulkan exatamente na linha do horizonte) | sim | sim | item 9 |
 | Coluna de reflexo do sol no mar ao nascer | larga e texturizada | fraca e estreita | **regressão**, item 11 |
-| Linhas finas e claras no mar aberto ao nascer, retas, em fronteiras de *tiles* de superfície (somem com `--layers off`; não são as saias da malha: somem nada sem elas) | fracas, interrompidas | contínuas | item 9/11 |
+| Linhas finas e claras no mar aberto ao nascer, retas, em fronteiras de *tiles* de superfície (somem com `--layers off`; não são as saias da malha: sem as saias continuam) | fracas, interrompidas | contínuas | item 9/11 |
 | Nevoeiro, chuva, dentro da nuvem, cabine | iguais | iguais | — |
 
 #### A3: convenções da API
@@ -1478,3 +1478,49 @@ de nuvem (externa e cabine), nevoeiro, chuva.
 | NaN/Inf | `Finite` nos históricos do TAA e das nuvens | item 8 em aberto |
 | Testes antecipados | nenhum `[earlydepthstencil]`; rejeição pelo pré-passe de meia resolução (terreno, cidade, avião): sem ela a cortina não muda (2,07 → 1,96) | ok para o terreno; cabine no item 5/8 |
 | Sincronização | `--check-glitches` (research 12, corridas entre quadros) | ok |
+
+#### Luzes locais: *culling* por *tile* (item 2)
+
+**Causa.** O sombreamento avaliava um orçamento global de 12 luzes locais por quadro, escolhidas por fluxo/(d² + 40²).
+No A320 estacionado à noite em SBGR os holofotes do pátio, as luzes do aeroporto perto do avião e o rebatimento das
+poças ocupavam o orçamento, e as 2 luzes do logotipo (com navegação, *strobes* e beacon) ficavam de fora; um *strobe*
+que piscava tirava outra da lista. Medida na deriva (cena `local-lights`, caixa da deriva, últimos 50 quadros com a
+exposição assentada): luminância linear 0,021 antes, 0,227 com todas as luzes (10,8×).
+
+**Correção** (`Lighting/LocalLightGrid`, `Passes/LightCull.fx`, `Shading.hlsli` `AddLocalLights`):
+- Tabela de até 40 luzes por quadro, ranqueadas por grupo (`LocalLightBudget.SelectTable`: 22 lâmpadas, 16
+  holofotes, 2 rebatimentos): um mastro nunca tira uma lâmpada do avião (antes da separação, 3 lâmpadas do A320 caíam
+  do ranking para holofotes que o limite descartava depois).
+- *Culling* na GPU depois do pré-passe de meia resolução: um pixel por *tile* de 32 px faz a faixa de profundidade das
+  superfícies do *tile* (com um texel de margem) e as 32 fatias logarítmicas ocupadas (2.5D, Harada 2012); uma luz
+  entra na máscara quando a esfera do alcance (onde a iluminância pré-exposta cai abaixo do corte 10⁻⁴ do shader)
+  cruza os 4 planos e uma fatia ocupada, o lado aceso do plano de sombra cruza a esfera da fatia e, para um farol, o cone
+  também (Wronski 2017). Uma segunda máscara cobre o vidro (câmera até a superfície mais distante, 8 fatias). As duas
+  máscaras de 48 bits vão num texel RGBA32F por *tile* (24 bits exatos por float).
+- As máscaras ocupam um *slot* de textura em cada efeito aceso (o `Model` já usava os 16): as duas tabelas do céu
+  (Rayleigh e Mie) viraram uma textura só (`SkyLut`, uma metade cada, `SKY_RESOURCES(t)`), imagem idêntica no conjunto.
+- A tabela continua nas constantes dos efeitos acesos. A primeira versão a guardava numa textura (6 texels RGBA32F por
+  luz): com índice uniforme no *tile*, a leitura por textura é uma por pixel nas unidades de textura, e custou mais que
+  o sombreamento (cabine do A320 à noite 20,7 ms; com a tabela em constantes 18,2 ms). Regra no README dos shaders.
+- Binning só por retângulo de tela (primeira tentativa, na CPU) não serve: à noite toda luz perto da câmera alcança
+  todos os *tiles* (cena da deriva 11,7 → 16,7 ms). Com as fatias, 7–8 luzes por *tile* em média (32 na tabela).
+- Superfícies de uma parte `interior` do pacote (a cabine de comando, as duas LODs) e vidro visto pelo verso recebem só
+  as luzes com mapa de sombra: o casco projeta sombra, o vidro não, então é a luz que entra pelas janelas. Antes, os
+  faróis de pouso (na raiz da asa, apontando para a frente) iluminavam o painel de trás para a frente através da
+  antepara: o painel aparecia branco à noite. Agora a cabine fica escura, com as próprias luzes (`AuxMap`).
+
+**Números** (GTX 1050 Ti, High, 1600×900, HEAD 520d10a → este *commit*; `tools/parity/compare.py`):
+
+| Cena | Quadro GPU antes → depois | Por seção |
+|---|---|---|
+| `night` (737, SBGR 21:00) | 10,89 → 11,79 ms | terreno +0,28, pavimento +0,24, avião +0,10, *culling* 0,24 |
+| `night-smaa` | 10,61 → 11,45 ms | idem |
+| `aircraft-night-close` | 9,85 → 10,77 ms | pavimento +0,24, avião +0,27, terreno +0,15 |
+| `lamps` | 12,77 → 13,50 ms | lâmpada pior 0,09 → 0,10 %, cintilação 46 → 46 ppm |
+| `local-lights` (A320, deriva) | 11,90 → 12,69 ms | deriva 0,021 → 0,227, variação 1,0 % (antes 1,7 %), 0,14 % de quadro a quadro |
+| cabine do A320, SBGR 22:00 | 15,80 → 15,49 ms | avião 3,20 → 2,51, vidro 1,04 → 0,69 |
+| `bench-clear` (dia) | 10,69 → 10,82 ms | constantes maiores por *draw* (sem luzes de dia) |
+
+A imagem com *culling* é igual à sem *culling* (todas as máscaras cheias): `aircraft-night-close` média 0,71 de 255,
+no nível do ruído do conjunto (0,76), nenhuma borda de *tile*. As seções AO e prédios oscilam entre dois níveis de uma
+execução a outra no mesmo binário (1,9/2,7 ms e 0,12/0,6 ms), com ou sem esta mudança.

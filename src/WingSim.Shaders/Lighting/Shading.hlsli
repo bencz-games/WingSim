@@ -307,18 +307,6 @@ float LocalShadowSlot(uint s, float3 p, float3 ng, float rotation)
     return lit / 8.0;
 }
 
-// Visibility of the slots' lights at p, for the local lights below `count` (the others are not shaded here).
-float2 LocalShadowVisibility(float3 p, float3 ng, float count, float2 pixel)
-{
-    float2 vis = 1.0;
-    [branch] if (max(LocalShadowLights.x, LocalShadowLights.y) < 0.0)
-        return vis;   // no map this frame (by day, or no floodlight near)
-    float rotation = InterleavedGradientNoise(pixel) * (2.0 * PI);
-    [branch] if (LocalShadowLights.x >= 0.0 && LocalShadowLights.x < count) vis.x = LocalShadowSlot(0, p, ng, rotation);
-    [branch] if (LocalShadowLights.y >= 0.0 && LocalShadowLights.y < count) vis.y = LocalShadowSlot(1, p, ng, rotation);
-    return vis;
-}
-
 // Illuminance (lux) the shadowed apron floodlights do not deliver at ground point p: the pavement carries every mast's
 // light per vertex and takes this back out (Pavement.fx). Their axis is the local vertical.
 float FloodlightShadowLoss(float3 p)
@@ -347,41 +335,100 @@ float FloodlightShadowLoss(float3 p)
 #endif
 
 // ---- Local lights -------------------------------------------------------------------------------------------------
-// A budget chosen on the CPU (Graphics/Lights/LocalLightBudget.cs). Each light is a point source with a two-lobe angular
-// distribution about its axis, I(c) = Color · (core.w·e^{a1 (c−1)} + spill.w·e^{a2 (c−1)}) · saturate((c − cosCutoff) ·
-// fade), inverse-square falloff (clamped inside the lens) and an optional shadow plane per lamp (the surface it is
-// mounted on, the wing it shines across). A lamp lights only surfaces whose geometric normal faces it, so a logo light
-// paints the fin from its own side and the upper beacon never lights the ground through the fuselage.
-void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, float3 f0, float metallic, float a, float count,
-                    float2 shadow, inout float3 diffuse, inout float3 specular)
+// Every light that can be seen, culled per 32-pixel screen tile on the GPU (Graphics/Lighting/LocalLightGrid,
+// Passes/LightCull.fx): a pixel loops over the lights its tile's mask holds, read from the table in constants with a
+// tile-uniform index. Each light is a point source with a two-lobe angular distribution about its axis,
+// I(c) = Color · (core.w·e^{a1 (c−1)} + spill.w·e^{a2 (c−1)}) · saturate((c − cosCutoff) · fade), inverse-square falloff
+// (clamped inside the lens) and an optional shadow plane per lamp (the surface it is mounted on, the wing it shines
+// across). A lamp lights only surfaces whose geometric normal faces it, so a logo light paints the fin from its own side
+// and the upper beacon never lights the ground through the fuselage.
+
+// Bits of a mask word `w` (lights 24w … 24w + 23) that are below `limit`.
+uint LocalLightWordMask(uint limit, uint w)
 {
-    uint lights = (uint)min(count, (float)MAX_LOCAL_LIGHTS);
-    [loop] for (uint i = 0; i < lights; i++)
+    uint below = (uint)clamp((int)limit - (int)(w * 24u), 0, 24);
+    return (1u << below) - 1u;
+}
+
+// Mask words with light `id` set (none for a negative id).
+uint2 LocalLightBit(float id)
+{
+    uint k = (uint)max(id, 0.0);
+    uint bit = id < 0.0 ? 0u : 1u << (k % 24u);
+    return k < 24u ? uint2(bit, 0u) : uint2(0u, bit);
+}
+
+// The lights of the table below `count` (the table lists lamps, then apron floodlights, then pool bounces, so a pass that
+// must not see the last groups passes a smaller count) that reach the tile of `pixel` (render-target pixels): its opaque
+// mask (the surfaces the pre-pass saw), or its glass mask (camera to the farthest surface) for surfaces the pre-pass does
+// not hold. An interior surface (inside the pressure hull) receives only the lights with a shadow map: the hull casts into
+// it and its glass does not, so they light it through the windows; the others would light it through the skin.
+// shadowMaps: the lights with a local shadow map read it (LOCAL_LIGHT_SHADOWS); a literal false compiles it out.
+void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, float3 f0, float metallic, float a, float count,
+                    bool shadowMaps, bool glass, bool interior, float2 pixel, inout float3 diffuse, inout float3 specular)
+{
+    [branch] if (count < 0.5)
+        return;
+    uint2 tile = min((uint2)max(pixel / LocalLightGrid.y, 0.0), (uint2)LocalLightGrid.xz - 1u);
+    uint index = tile.y * (uint)LocalLightGrid.x + tile.x;
+    float4 masks = LocalLightData.SampleLevel(LocalLightSampler, (float2(index & 255u, index >> 8) + 0.5) / float2(256.0, LocalLightGrid.w), 0);
+    uint limit = (uint)count;
+    uint2 words = (uint2)(glass ? masks.zw : masks.xy) & uint2(LocalLightWordMask(limit, 0u), LocalLightWordMask(limit, 1u));
+#ifdef LOCAL_LIGHT_SHADOWS
+    if (interior)
+        words &= shadowMaps ? LocalLightBit(LocalShadowLights.x) | LocalLightBit(LocalShadowLights.y) : 0u;
+#else
+    if (interior)
+        words = 0u;
+#endif
+#ifdef LOCAL_LIGHT_SHADOWS
+    float rotation = InterleavedGradientNoise(pixel) * (2.0 * PI);
+#endif
+    [loop] while (any(words != 0u))
     {
-        float4 position = LocalLightPosition[i];
-        float4 colour = LocalLightColor[i];
-        float4 axis = LocalLightAxis[i];
-        float4 lobe = LocalLightLobe[i];
+        // The lowest light left.
+        uint id;
+        [branch] if (words.x != 0u)
+        {
+            id = firstbitlow(words.x);
+            words.x &= words.x - 1u;
+        }
+        else
+        {
+            id = 24u + firstbitlow(words.y);
+            words.y &= words.y - 1u;
+        }
+        float4 position = LocalLightPosition[id];
+        float4 colour = LocalLightColor[id];
+        float4 axis = LocalLightAxis[id];
+        float4 lobe = LocalLightLobe[id];
         float3 toLight = position.xyz - p;
         float d2 = dot(toLight, toLight);
         float3 l = toLight * rsqrt(max(d2, 1e-6));
         float c = -dot(l, axis.xyz);
-        // Outside the cutoff cone the lobe is zero: skip the rest (most pixels lie outside most beams).
-        [branch] if (c <= colour.w)
+        // Outside the cutoff cone the lobe is zero, and below the cut-off of the skip at the end at any angle (the peak over
+        // the distance²): most pixels are one or the other for most lights.
+        float peak = Luminance(colour.rgb) * (lobe.x + lobe.z);
+        [branch] if (c <= colour.w || peak <= 1e-4 * max(d2, position.w))
             continue;
         float shape = lobe.x * exp(axis.w * (c - 1.0)) + lobe.z * exp(lobe.y * (c - 1.0));
         shape *= saturate((c - colour.w) * lobe.w);
         // Surfaces facing away from the lamp (geometric normal) receive nothing: no light through skins.
         float facing = saturate(dot(ng, l) * 16.0);
-        float4 plane = LocalLightClip[i];
+        float4 plane = LocalLightClip[id];
         facing *= saturate((dot(plane.xyz, p) + plane.w) * 20.0);   // 5 cm soft edge
 #ifdef LOCAL_LIGHT_SHADOWS
-        // Its shadow map, when it has one (LocalShadowVisibility).
-        if (abs(LocalShadowLights.x - i) < 0.5) facing *= shadow.x;
-        if (abs(LocalShadowLights.y - i) < 0.5) facing *= shadow.y;
+        // Its shadow map, when it has one (LocalShadows).
+        [branch] if (shadowMaps && facing > 0.0)
+        {
+            float lightId = (float)id;
+            if (abs(LocalShadowLights.x - lightId) < 0.5) facing *= LocalShadowSlot(0, p, ng, rotation);
+            if (abs(LocalShadowLights.y - lightId) < 0.5) facing *= LocalShadowSlot(1, p, ng, rotation);
+        }
 #endif
         float3 illuminance = colour.rgb * (shape * facing / max(d2, position.w));
-        // Skip the BRDF where the lamp adds less than ~1e-4 of display white (illuminance is pre-exposed).
+        // Skip the BRDF where the lamp adds less than ~1e-4 of display white (illuminance is pre-exposed; the culling's
+        // reach uses the same cut-off, LocalLightGrid.IlluminanceCutoff).
         [branch] if (Luminance(illuminance) > 1e-4)
             AddDirectLight(l, illuminance, n, v, albedo, f0, metallic, a, diffuse, specular);
     }
@@ -396,6 +443,7 @@ struct SurfaceLighting
     float Occlusion;          // material ambient occlusion (1 = none)
     bool ScreenSpace;         // apply GTAO (opaque pass); false where not available (transparents)
     float LocalLights;        // local lights to evaluate (LocalLightCount; fewer where a pass knows they cannot reach)
+    bool Interior;            // inside the pressure hull: only the local lights with a shadow map (they cast the hull)
     bool LocalShadowMaps;     // read the local shadow maps (LOCAL_LIGHT_SHADOWS); a literal false compiles them out
     uint FocusTaps;           // 16, or 8 where the pass is cost-bound (pavement)
 };
@@ -409,6 +457,7 @@ SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, flo
     s.Occlusion = 1.0;
     s.ScreenSpace = true;
     s.LocalLights = LocalLightCount;
+    s.Interior = false;
     s.LocalShadowMaps = true;
     s.FocusTaps = 16;
     return s;
@@ -455,12 +504,8 @@ ShadingResult ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughne
     o.Specular = 0;
     AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, o.Diffuse, o.Specular);
     AddDirectLight(MoonDirection, MoonColor * visibility, n, v, albedo, f0, metallic, a, o.Diffuse, o.Specular);
-    float2 localShadow = 1.0;
-#ifdef LOCAL_LIGHT_SHADOWS
-    if (s.LocalShadowMaps)
-        localShadow = LocalShadowVisibility(s.Position, s.GeometricNormal, s.LocalLights, uv * LightScreenSize);
-#endif
-    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, s.LocalLights, localShadow, o.Diffuse, o.Specular);
+    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, s.LocalLights, s.LocalShadowMaps, !s.ScreenSpace, s.Interior,
+                   uv * LightScreenSize, o.Diffuse, o.Specular);
     o.Specular *= energy;
 
     // Ambient occlusion: material AO combined with GTAO, multi-bounce for the diffuse term.
