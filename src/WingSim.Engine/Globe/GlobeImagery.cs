@@ -63,7 +63,8 @@ public sealed class GlobeImagery : IDisposable
     private readonly Queue<Prepared> _uploads = new();
     private readonly Stack<Texture2D> _free = new();
     private readonly Stack<Entry> _freeEntries = new();
-    private readonly List<(TileId Id, long LastUsed)> _evictScratch = [];
+    private readonly List<TileId> _evictIds = new(256);
+    private long[] _evictKeys = new long[256];
     private readonly object _jobLock = new();
     private readonly Thread[] _workers;
     private readonly Texture2D _fallback;
@@ -234,17 +235,24 @@ public sealed class GlobeImagery : IDisposable
         if (streamed <= MaxTiles)
             return;
         long frame = Interlocked.Read(ref _frame);
-        _evictScratch.Clear();
+        // Least recently used first: packed (last use, index) keys sorted as plain longs, which allocates nothing.
+        _evictIds.Clear();
+        if (_evictKeys.Length < _resident.Count)
+            _evictKeys = new long[_resident.Count * 2]; // only when MaxTiles is raised
         foreach (var (id, entry) in _resident)
         {
             if (id.Level >= MinStreamedLevel && entry.LastUsed < frame - 2)
-                _evictScratch.Add((id, entry.LastUsed));
+            {
+                _evictKeys[_evictIds.Count] = (entry.LastUsed << 16) | (uint)_evictIds.Count;
+                _evictIds.Add(id);
+            }
         }
-        _evictScratch.Sort(static (a, b) => a.LastUsed.CompareTo(b.LastUsed));
+        var keys = _evictKeys.AsSpan(0, _evictIds.Count);
+        keys.Sort();
         int excess = streamed - MaxTiles * 9 / 10;
-        for (int k = 0; k < _evictScratch.Count && k < excess; k++)
+        for (int k = 0; k < keys.Length && k < excess; k++)
         {
-            var id = _evictScratch[k].Id;
+            var id = _evictIds[(int)(keys[k] & 0xFFFF)];
             var entry = _resident[id];
             if (entry.Texture is { } texture)
                 Recycle(texture);

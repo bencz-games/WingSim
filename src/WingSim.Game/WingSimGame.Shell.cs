@@ -596,6 +596,7 @@ public sealed partial class WingSimGame : ISimulatorShell
     private readonly long[] _globeFrameStamps = new long[121];
     private bool _globePicked;
     private int _globeHold;
+    private long _globeMaxAllocated;
 
     /// <summary>
     /// <c>--ui-screenshot setup-globe…</c>: holds the frame count until the globe's imagery has settled (the first run builds
@@ -642,7 +643,12 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (k == 0)
             _frame.Profiler?.ResetAverages();
         if (k is >= 0 and <= 120)
+        {
             _globeFrameStamps[k] = Stopwatch.GetTimestamp();
+            if (k > 0)
+                _globeMaxAllocated = Math.Max(_globeMaxAllocated, GlobeAllocatedBytes);
+        }
+
         if (_shotCounter < 240)
             return true;
         double mean = Stopwatch.GetElapsedTime(_globeFrameStamps[0], _globeFrameStamps[120]).TotalMilliseconds / 120;
@@ -651,7 +657,7 @@ public sealed partial class WingSimGame : ISimulatorShell
             worst = Math.Max(worst, Stopwatch.GetElapsedTime(_globeFrameStamps[i - 1], _globeFrameStamps[i]).TotalMilliseconds);
         var g = _menus.Globe;
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"Globe: range {g.Camera.Range / 1000:0.0} km, tilt {g.Camera.Tilt * 180 / Math.PI:0}°, {g.Layout?.VisibleCount ?? 0} markers shown of {g.Layout?.Markers.Count ?? 0}, {g.LabelsDrawn} labels, {_globeRenderer?.DrawnPatches ?? 0} patches ({_globeRenderer?.PatchCount ?? 0} built), {_globeImagery?.TileCount ?? 0} imagery tiles, relief {(_globeRelief is null ? "none" : $"{g.Camera.TargetHeight:0} m at the target")}; frame {mean:0.00} ms mean ({1000 / mean:0} fps), worst {worst:0.00} ms"));
+            $"Globe: range {g.Camera.Range / 1000:0.0} km, tilt {g.Camera.Tilt * 180 / Math.PI:0}°, {g.Layout?.VisibleCount ?? 0} markers shown of {g.Layout?.Markers.Count ?? 0}, {g.LabelsDrawn} labels, {_globeRenderer?.DrawnPatches ?? 0} patches ({_globeRenderer?.PatchCount ?? 0} built), {_globeImagery?.TileCount ?? 0} imagery tiles, relief {(_globeRelief is null ? "none" : $"{g.Camera.TargetHeight:0} m at the target")}; frame {mean:0.00} ms mean ({1000 / mean:0} fps), worst {worst:0.00} ms; globe allocation per frame at most {_globeMaxAllocated} B"));
         if (_frame.Profiler is { } profiler)
             Console.WriteLine(profiler.Report());
         return false;

@@ -77,7 +77,8 @@ public sealed class GlobeRenderer : IDisposable
     private readonly Dictionary<TileId, Patch> _patches = [];
     private readonly Stack<Patch> _freePatches = new();
     private readonly List<Patch> _selected = new(256);
-    private readonly List<(TileId Id, long LastUsed)> _evictScratch = [];
+    private readonly List<TileId> _evictIds = new(MaxPatches + 128);
+    private readonly long[] _evictKeys = new long[MaxPatches + 128];
     private readonly PatchVertex[] _scratch = new PatchVertex[PatchVertices];
     private readonly Vec3d[] _grid = new Vec3d[(VerticesPerSide + 2) * (VerticesPerSide + 2)];
     private readonly TerrainFrustum _frustum = new();
@@ -451,18 +452,24 @@ public sealed class GlobeRenderer : IDisposable
     {
         if (_patches.Count <= MaxPatches)
             return;
-        _evictScratch.Clear();
+        // Least recently used first: packed (last use, index) keys sorted as plain longs, which allocates nothing.
+        _evictIds.Clear();
         foreach (var (id, patch) in _patches)
         {
-            if (id.Level > RootLevel && patch.LastUsed < _frame - 2)
-                _evictScratch.Add((id, patch.LastUsed));
+            if (id.Level > RootLevel && patch.LastUsed < _frame - 2 && _evictIds.Count < _evictKeys.Length)
+            {
+                _evictKeys[_evictIds.Count] = (patch.LastUsed << 16) | (uint)_evictIds.Count;
+                _evictIds.Add(id);
+            }
         }
-        _evictScratch.Sort(static (a, b) => a.LastUsed.CompareTo(b.LastUsed));
+        var keys = _evictKeys.AsSpan(0, _evictIds.Count);
+        keys.Sort();
         int excess = _patches.Count - MaxPatches * 9 / 10;
-        for (int k = 0; k < _evictScratch.Count && k < excess; k++)
+        for (int k = 0; k < keys.Length && k < excess; k++)
         {
-            var patch = _patches[_evictScratch[k].Id];
-            _patches.Remove(_evictScratch[k].Id);
+            var id = _evictIds[(int)(keys[k] & 0xFFFF)];
+            var patch = _patches[id];
+            _patches.Remove(id);
             _freePatches.Push(patch);
         }
     }

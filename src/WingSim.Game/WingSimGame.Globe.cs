@@ -30,6 +30,7 @@ public sealed partial class WingSimGame
             _globeImagery = new GlobeImagery(GraphicsDevice, DataPaths.Scenery, Path.Combine(DataPaths.Cache, "globe"), Console.WriteLine);
             _globeRenderer = new GlobeRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Globe"), _globeImagery);
         }
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
         _globeTime += dt;
         var globe = _menus.Globe;
         // Relief around the selected airport once its world (real terrain) is built: the world's own tiles.
@@ -52,7 +53,11 @@ public sealed partial class WingSimGame
         _globeRenderer.Draw(globe.View, globe.DrawState(SunPosition.DirectionEcef(_utc), _globeTime), globe.Layout);
         _frame.Profiler?.End(Engine.Graphics.GpuSection.Globe);
         _backdrop.Process(_offscreen);
+        GlobeAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
     }
+
+    /// <summary>Managed bytes the last globe frame allocated (camera, markers, patches, imagery housekeeping, drawing).</summary>
+    private long GlobeAllocatedBytes { get; set; }
 
     private void DisposeGlobe()
     {
