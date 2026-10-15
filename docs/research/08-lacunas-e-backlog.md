@@ -556,7 +556,7 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 | 6a. Mapa da cabine visto de um ponto (o olho do piloto) e estático | 🟡 | paralaxe de ~1 m nas bordas das janelas; para-sol e portas animados não entram; a luz que entra é uma radiosidade de parede única (ρ 0,35) |
 | 7. Faróis de pouso na fuselagem e na carenagem | ✅ | os faróis do avião sem mapa de sombra no High iluminavam através da carenagem: mapa para eles do Medium para cima (768² no High), cobrindo o cone até o corte (até 75°), sem as partes `interior`; mancha na fuselagem 0,667 → 0,035 (faróis desligados: 0,037); +0,64 ms de mapas, +0,2–0,3 ms no pavimento; cena `landing-lights` |
 | 7a. Faróis sem mapa no Low (sem *slots*) iluminam através da fuselagem | 🟡 | o Low não tem mapas de sombra locais |
-| 8. Pontos coloridos no carpete da cabine | 🔴 | — |
+| 8. Pontos coloridos no carpete da cabine | ✅ | quadrados 4×4 do codificador BC1 em cinzas escuros (5:6:5 tinge): candidato de cor única ótima por bloco; pixels tingidos no piso 27,7 % → 10,2 % (sem compressão 7,0 %); teste `BlockCompressionKeepsDarkGreysGrey` |
 | 9. Linha do horizonte do mar na frente dos morros | 🔴 | — |
 | 10. Cortina hachurada ao lado de morros | ✅ | confiança do histórico do TAA: `hatch.py` 1,96 → 0,90–1,01 (SMAA 0,82); cena `terrain-pass` |
 | 11. Sol nascente e mar (disco, glitter, aureola, refração pelo campo 4D) | 🔴 | — |

@@ -1566,3 +1566,18 @@ mapas locais no pavimento usa 4 amostras.
 0,0109 → 0,0002 e 0,0027 → 0,0002 (média 0,049 → 0,0016: tela preta); faixa do FCU 0,079 → 0,010 e 0,080 → 0,037. Mapa:
 12,6 % das direções do olho saem por janelas. Custo na vista da cabine: avião +0,26 ms, vidro +0,13 ms. Cabine à noite na
 pista: 15,8 ms (HEAD) → 15,8–16,9 ms (a AO alterna entre 2,6 e 3,2 ms de uma execução a outra).
+
+#### Pontos coloridos no carpete da cabine (item 8)
+
+**Causa.** Quadrados rosa, verdes e azuis de 4×4 texels no piso da cabine do A320, ao lado do carpete: somem com
+`textureCompression: "none"`, então vêm do codificador BC1 da carga (`BlockCompressor`). Num bloco (quase) de uma cor
+só, o ajuste pelo eixo principal dá dois extremos iguais, e o 5:6:5 arredonda o cinza escuro com degraus de 8 níveis
+em R e B e de 4 em G: um cinza 30 vira (33, 28, 33), roxo; ao lado, outro bloco vira verde. Não era NaN nem *firefly*.
+
+**Correção.** Para cada bloco também a cor média a 2/3 entre dois extremos escolhidos por canal (tabelas de "cor única
+ótima" do stb_dxt, Ryg 2008; com a troca dos extremos quando o 5:6:5 inverte a ordem), e fica a codificação de menor
+erro. Teste `BlockCompressionKeepsDarkGreysGrey`: todo cinza 0–255 com ruído de ±1 volta a ±3 níveis e sem matiz.
+
+**Números.** Piso ao lado do carpete (vista da cabine olhando para baixo, 10:30): pixels com canais afastados mais de 6
+níveis 27,7 % → 10,2 % (sem compressão, 7,0 %: a cor do próprio painel e a luz azulada), maior afastamento 21 → 16.
+Carga do A320 3,43 → 3,62 s.
