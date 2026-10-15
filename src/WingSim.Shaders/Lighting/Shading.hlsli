@@ -279,7 +279,6 @@ float SpecularOcclusion(float nv, float ao, float roughness)
 // the aircraft, its own landing and taxi lamps) have a perspective map of the aircraft in a 2 × 1 atlas of 1024² tiles,
 // depth (d − near)/(far − near) linear along the light's view axis; cleared texels (1) are lit.
 #ifdef LOCAL_LIGHT_SHADOWS
-static const float LocalShadowTexel = 1.0 / 1024.0;   // LocalShadows.TileSize
 
 // Visibility of slot s's light at p: normal-offset lookup, slope-scaled bias, 8-tap rotated PCF of 1.5 texels.
 float LocalShadowSlot(uint s, float3 p, float3 ng, float rotation)
@@ -288,7 +287,8 @@ float LocalShadowSlot(uint s, float3 p, float3 ng, float rotation)
     float d = dot(p - A.xyz, B.xyz);
     if (d <= B.w)
         return 1.0;
-    float texel = 2.0 * LocalShadowTexel / A.w * d;   // texel footprint at this depth, m
+    float shadowTexel = LocalShadowLights.w;             // one texel of a tile (LightingSettings.LocalShadowSize)
+    float texel = 2.0 * shadowTexel / A.w * d;           // texel footprint at this depth, m
     float3 q = p + ng * (1.5 * texel) - A.xyz;
     float dq = dot(q, B.xyz);
     float2 ndc = float2(dot(q, C.xyz), dot(q, cross(C.xyz, B.xyz))) * (A.w / dq);
@@ -300,7 +300,7 @@ float LocalShadowSlot(uint s, float3 p, float3 ng, float rotation)
     uint lit = 0;
     [unroll] for (uint k = 0; k < 8; k++)
     {
-        float2 t = clamp(uv + RotateTap(Vogel8[k], cs) * (1.5 * LocalShadowTexel), 0.5 * LocalShadowTexel, 1.0 - 0.5 * LocalShadowTexel);
+        float2 t = clamp(uv + RotateTap(Vogel8[k], cs) * (1.5 * shadowTexel), 0.5 * shadowTexel, 1.0 - 0.5 * shadowTexel);
         float stored = LocalShadowMap.SampleLevel(LocalShadowSampler, float2((s + t.x) * 0.5, t.y), 0).r;
         lit += (stored > 0.99999 || z <= stored) ? 1u : 0u;
     }

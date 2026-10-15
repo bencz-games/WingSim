@@ -62,10 +62,16 @@ public sealed class LightingSettings
 
     /// <summary>
     /// The aircraft's own spot lamps (landing, turnoff, taxi) may get shadow maps too, not only the apron floodlights.
-    /// Their shadows (nose gear at the edge of the landing beams) are rarely seen and cost ≈ 0.25 ms each on the runway
-    /// (GTX 1050 Ti): Ultra only.
+    /// Without a map a lamp lights everything in its cone, through the airframe: the A320 landing lights' spill painted
+    /// the forward fuselage through the wing-body fairing (R-FIX item 7). From Medium up.
     /// </summary>
     public bool LampShadows { get; set; }
+
+    /// <summary>
+    /// Resolution of one local light's shadow map (<see cref="LocalShadows"/>): the cost is the airframe's fill, ≈ 0.45 ms
+    /// for two 1024² maps on the GTX 1050 Ti with the flight deck left out.
+    /// </summary>
+    public int LocalShadowSize { get; set; } = 1024;
 
     /// <summary>Local lights with a shadow map of the aircraft each frame (0–2; <see cref="LocalShadows"/>).</summary>
     public int LocalShadowSlots { get; set; } = LocalShadows.MaxSlots;

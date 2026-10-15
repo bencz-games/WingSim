@@ -35,6 +35,9 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
   - the checks: `--check-flicker`, `--check-ghosts`, `--check-haze`, `--check-night-colour`, and `lamps` (the A320 parked
     at SBGR at night, seen from behind with runway lights behind the fin and wing: `--check-lamps 2` and
     `--check-flicker 200` with `--still-lights`; the reference binaries predate both, so the scene has no reference);
+  - `landing-lights`: the A320 on the runway at night with its landing, taxi and turnoff lights on, seen from beside
+    the nose: without a shadow map the landing lights' spill lit the forward fuselage through the wing-body fairing
+    (R-FIX item 7);
   - `local-lights`: the A320 parked at SBGR at night, its fin lit by the logo lamps with strobes, beacon and the apron
     floodlights on (R-FIX item 2: the old budget of 12 local lights left the logo lamps out); the capture log prints the
     table and the lights per tile (`LocalLightGrid.Report`) and the `LightCulling` GPU time;

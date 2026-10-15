@@ -330,7 +330,8 @@ Every frame `FrameRenderer.Lights` (`Graphics/Lights/FrameLights`) is filled bef
   reaches and nowhere else. Surfaces of an `interior` model part (the flight deck) and glass seen from behind take only
   the lights with a shadow map (the hull casts, the glass does not: light through the windows);
 - gives the two that light the aircraft most a shadow map (`Lighting/LocalShadows`, `LOCAL_LIGHT_SHADOWS` in
-  Model.fx and Pavement.fx);
+  Model.fx and Pavement.fx): apron floodlights and, from Medium up, the aircraft's own lamps over their whole cone
+  (without a map a lamp lights through the airframe); the casters leave the `interior` parts out;
 - at night builds the aircraft's second IBL atlas (`Lighting/EnvironmentLighting`). It holds the pools of the lights
   on the ground (`Ibl.fx` `GroundPools`) and the airport lights beyond 60 m (`AirportLights.fx` `Environment`, through
   `Lighting/IEnvironmentLights`). `ModelRenderer` binds it only while drawing the aircraft.

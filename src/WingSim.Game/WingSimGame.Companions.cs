@@ -108,10 +108,10 @@ public sealed partial class WingSimGame
             _modelRenderer.DrawTransparent(c.Loaded.Instance, c.ModelToRender);
     }
 
-    private void DrawCompanionShadows(Matrix lightViewProjection)
+    private void DrawCompanionShadows(Matrix lightViewProjection, bool interior)
     {
         foreach (var c in _companions)
-            _modelRenderer.DrawShadowCaster(c.Loaded.Instance, c.ModelToRender, lightViewProjection);
+            _modelRenderer.DrawShadowCaster(c.Loaded.Instance, c.ModelToRender, lightViewProjection, interior);
     }
 
     private void DrawCompanionMotionVectors(RenderContext ctx, Texture2D sceneDepth)

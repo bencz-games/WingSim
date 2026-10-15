@@ -553,7 +553,8 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 | 4. Bordas das nuvens em degraus e grão | 🔴 | reconstrução das nuvens |
 | 5. Ondas de luz e sombra no painel do A320 | 🔴 | termos de sombra da cabine |
 | 6. Telas apagadas refletem nuvens | 🔴 | IBL do exterior sem oclusão do interior da cabine |
-| 7. Faróis de pouso na fuselagem e na carenagem | 🔴 | cobertura e borda do mapa de sombra da lâmpada |
+| 7. Faróis de pouso na fuselagem e na carenagem | ✅ | os faróis do avião sem mapa de sombra no High iluminavam através da carenagem: mapa para eles do Medium para cima (768² no High), cobrindo o cone até o corte (até 75°), sem as partes `interior`; mancha na fuselagem 0,667 → 0,035 (faróis desligados: 0,037); +0,64 ms de mapas, +0,2–0,3 ms no pavimento; cena `landing-lights` |
+| 7a. Faróis sem mapa no Low (sem *slots*) iluminam através da fuselagem | 🟡 | o Low não tem mapas de sombra locais |
 | 8. Pontos coloridos no carpete da cabine | 🔴 | — |
 | 9. Linha do horizonte do mar na frente dos morros | 🔴 | — |
 | 10. Cortina hachurada ao lado de morros | ✅ | confiança do histórico do TAA: `hatch.py` 1,96 → 0,90–1,01 (SMAA 0,82); cena `terrain-pass` |

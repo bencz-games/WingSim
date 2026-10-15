@@ -145,13 +145,14 @@ public sealed partial class WingSimGame
         public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
         {
             // The city's buildings cast into the view cascades; the flat ground casts nothing; the aircraft casts into
-            // the focus map and the local lights' maps.
+            // the focus map and the local lights' maps (those without the parts inside its hull, which they see from outside).
             if (pass.Kind == ShadowCascadeKind.View)
                 return game._gameWorld.City?.DrawShadowCasters(ctx, pass, game._frame.Lighting.ShadowDistance) ?? false;
             if (game._instance is null)
                 return false;
-            game._modelRenderer.DrawShadowCaster(game._instance, game._modelToRender, pass.ViewProjection);
-            game.DrawCompanionShadows(pass.ViewProjection);
+            bool interior = pass.Kind != ShadowCascadeKind.Local;
+            game._modelRenderer.DrawShadowCaster(game._instance, game._modelToRender, pass.ViewProjection, interior);
+            game.DrawCompanionShadows(pass.ViewProjection, interior);
             return true;
         }
 

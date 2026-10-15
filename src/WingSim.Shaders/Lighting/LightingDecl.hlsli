@@ -41,7 +41,7 @@
 
 // Local light shadow maps (Graphics/Lighting/LocalShadows): two slots in a 2 × 1 atlas of 1024² tiles.
 #define LOCAL_SHADOW_CONSTANTS \
-    float4 LocalShadowLights;          /* xy per slot, its light's index (−1 unused); z floodlight core sharpness */ \
+    float4 LocalShadowLights;          /* xy per slot, its light's index (−1 unused); z floodlight core sharpness; w 1 / tile size */ \
     float4 LocalShadowSlots[6];        /* per slot: (position, 1/tan(half angle)), (view axis, near), (right axis, 1/(far − near)) */ \
     float4 LocalShadowFlood;           /* xy per slot, floodlight peak intensity (cd, not pre-exposed; 0 none), z cos(cutoff), w fade */
 

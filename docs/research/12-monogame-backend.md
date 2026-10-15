@@ -1524,3 +1524,23 @@ exposição assentada): luminância linear 0,021 antes, 0,227 com todas as luzes
 A imagem com *culling* é igual à sem *culling* (todas as máscaras cheias): `aircraft-night-close` média 0,71 de 255,
 no nível do ruído do conjunto (0,76), nenhuma borda de *tile*. As seções AO e prédios oscilam entre dois níveis de uma
 execução a outra no mesmo binário (1,9/2,7 ms e 0,12/0,6 ms), com ou sem esta mudança.
+
+#### Faróis de pouso na fuselagem e na carenagem (item 7)
+
+**Causa.** No High os faróis do próprio avião (pouso, táxi, *turnoff*) não tinham mapa de sombra: só no Ultra
+(`LampShadows`, decisão antiga de custo). Sem mapa um farol ilumina tudo no seu cone, através do avião: o transbordo do
+farol de pouso do A320 (feixe de 11°, 1 % de *spill* de 30° até o corte de 60°), montado sob a raiz da asa, pintava uma
+mancha de borda dura na fuselagem dianteira, através da carenagem. Isolado desligando cada farol: some sem os faróis de
+pouso, fica sem os de táxi. Com mapa, a fuselagem fica atrás da carenagem e a mancha some. Segundo defeito no mesmo
+caminho: o mapa de um farol cobria o feixe só até 0,5 % do pico (≈ 15° no de pouso), e fora do mapa a luz passa sem
+sombra; agora cobre o cone inteiro até o corte (até 75°).
+
+**Correção.** Faróis com mapa onde há *slot* (Medium e acima); resolução por preset (512² Medium, 768² High, 1024²
+Ultra, `LightingSettings.LocalShadowSize`, o texel vai ao shader em `LocalShadowLights.w`); as partes `interior` (a
+cabine de comando, milhares de peças) ficam fora dos *casters* dos mapas locais, que veem o casco de fora: 2 mapas de
+1024² custavam 1,89 ms com a cabine, 0,91 ms sem ela, 0,64 ms a 768².
+
+**Números** (A320 na pista, 22:00, faróis de pouso, táxi e *turnoff* acesos, 6 vistas, GTX 1050 Ti, High): luminância
+linear da mancha (caixa na fuselagem dianteira, vista `landing-lights`) 0,667 → 0,035 (com os faróis de pouso
+desligados, 0,037); mapas +0,64 ms, pavimento +0,2–0,3 ms (o PCF dos faróis), quadro 13,0–15,0 → 13,2–16,2 ms nas vistas
+próximas. A sombra do trem do nariz aparece na pista. Fica de fora: o Low (sem *slots*), backlog 08 §16 item 7a.

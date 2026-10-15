@@ -289,9 +289,11 @@ public sealed class ModelRenderer : IDisposable
     /// Opaque primitives into a sun shadow map: light-space depth through <paramref name="lightViewProjection"/>
     /// (camera-relative render space → light clip). Both faces are rasterised: thin parts (winglets,
     /// flaps, gear doors) are often single sheets, and the normal-offset bias handles the acne. Blended
-    /// primitives cast no shadow; alpha-tested ones cast their cut-out.
+    /// primitives cast no shadow; alpha-tested ones cast their cut-out. Without <paramref name="interior"/> the parts
+    /// inside the pressure hull (<see cref="ModelPart.Interior"/>) are left out: a local light's map sees the hull from
+    /// outside, and the flight deck's thousands of parts would double the cost of a lamp's map for nothing.
     /// </summary>
-    public void DrawShadowCaster(ModelInstance instance, Matrix modelToRender, Matrix lightViewProjection)
+    public void DrawShadowCaster(ModelInstance instance, Matrix modelToRender, Matrix lightViewProjection, bool interior = true)
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
@@ -306,7 +308,7 @@ public sealed class ModelRenderer : IDisposable
         for (int k = 0; k < draws.Length; k++)
         {
             var (n, prim) = draws[k];
-            if (!instance.IsDrawn(n))
+            if (!instance.IsDrawn(n) || (!interior && IsInteriorNode(data, n)))
                 continue;
             var node = data.Nodes[n];
             bool skinned = node.Skin >= 0;
@@ -332,7 +334,7 @@ public sealed class ModelRenderer : IDisposable
         _world?.SetValue(modelToRender);
         foreach (var b in data.OpaqueBatches)
         {
-            if (!PrepareBatch(instance, b))
+            if ((!interior && data.Parts[b.Part].Interior) || !PrepareBatch(instance, b))
                 continue;
             SetDepthOnlyMaterial(data.Materials[b.Material]);
             _effect.CurrentTechnique = _casterBatched;
