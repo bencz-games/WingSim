@@ -105,16 +105,18 @@ public sealed partial class WingSimGame
     /// </summary>
     private const double TimeFollowTau = 0.12;
 
-    /// <summary>
-    /// Frames during which the exposure snaps to the scene instead of adapting (<see cref="SnapExposureAfterMenuEdit"/>).
-    /// </summary>
-    private int _exposureSnapFrames;
+    /// <summary>Frames left of fast exposure adaptation after a menu edit (<see cref="SettleExposureAfterMenuEdit"/>); 0 = normal.</summary>
+    private int _fastAdaptationFrames;
 
     /// <summary>
-    /// Frames the exposure keeps snapping after a menu edit ends: the cloud shadow map (rebuilt in bands) and the temporal
-    /// histories settle within about this many frames.
+    /// Frames of fast adaptation after the last change of a menu edit, a new preview scene or the start of a flight (about
+    /// a second). A start-up snap alone left a night scene over-exposed (owner's video, 2026-10-15: SBGR at 03:30 opened
+    /// lit like dawn), for the same reason a single snap fails after an edit.
     /// </summary>
-    private const int MenuEditSnapFrames = 30;
+    private const int MenuEditFastFrames = 60;
+
+    /// <summary>Exposure adaptation time constant while a menu edit settles, s (the eye's are 0.7 s brighter, 4 s darker).</summary>
+    private const float MenuEditAdaptation = 0.15f;
 
     private sealed record FlyResult(LoadedAircraft Aircraft, bool IsNew, CloudLayers? Clouds);
 
@@ -903,6 +905,7 @@ public sealed partial class WingSimGame
     /// <summary>Shows the selected aircraft in the flight-setup scene (loads it on a worker thread if needed).</summary>
     private void StartPreview()
     {
+        _fastAdaptationFrames = MenuEditFastFrames; // a new scene: the exposure settles in a second (SettleExposureAfterMenuEdit)
         string id = _setup.AircraftId;
         if (_aircraft is not null && _aircraft.Package.Id == id && _loaded is not null)
         {
@@ -1032,6 +1035,7 @@ public sealed partial class WingSimGame
             _input.Suppress();
             _frame.InvalidateHistory();
             _frame.SnapExposure();
+            _fastAdaptationFrames = MenuEditFastFrames; // the snap's first guess, completed across frames (SettleExposureAfterMenuEdit)
             StoreLastFlight();
             SaveSettings();
         }
@@ -1172,7 +1176,7 @@ public sealed partial class WingSimGame
         _weatherApplied = _setup.Weather;
         ApplyWeatherScenario(_setup.Weather, _mode == Mode.Setup ? 0 : InFlightWeatherTransition);
         if (_mode != Mode.Flying)
-            _exposureSnapFrames = MenuEditSnapFrames;
+            _fastAdaptationFrames = MenuEditFastFrames;
     }
 
     /// <summary>Weather transitions run in the weather director (WingSimGame.Weather.cs), in simulation time.</summary>
@@ -1198,6 +1202,8 @@ public sealed partial class WingSimGame
             _timeFollowing = false;
             return;
         }
+        if (target == (_timeFollowing ? _timeTarget : _utc))
+            return; // the page re-reported the time it already shows
         _timeTarget = target;
         _timeFollowing = true;
     }
@@ -1211,26 +1217,31 @@ public sealed partial class WingSimGame
         {
             _utc = _timeTarget;
             _timeFollowing = false;
+            if (_mode != Mode.Flying)
+                _fastAdaptationFrames = MenuEditFastFrames;
         }
         else
         {
             _utc += gap * (1 - Math.Exp(-dt / TimeFollowTau));
+            if (_mode != Mode.Flying)
+                _fastAdaptationFrames = MenuEditFastFrames;
         }
-        if (_mode != Mode.Flying)
-            _exposureSnapFrames = MenuEditSnapFrames;
     }
 
     /// <summary>
     /// A time or weather edit in the menus shows its result at once: the eye's adaptation (<c>PostSettings</c>: 0.7 s
-    /// brighter, 4 s darker) is the pilot's in flight, but in a menu it made a noon-to-dusk change settle only after
-    /// about 10 s (owner's report, 2026-10-15). While the edit runs and for <see cref="MenuEditSnapFrames"/> after,
-    /// the exposure snaps to the scene every frame.
+    /// brighter, 4 s darker) is the pilot's in flight, but in a menu a noon-to-dusk change settled only after about 10 s
+    /// (owner's report, 2026-10-15). While an edit changes the scene and for <see cref="MenuEditFastFrames"/> frames after,
+    /// the exposure adapts with <see cref="MenuEditAdaptation"/>. Snapping it instead failed twice: every frame, it
+    /// followed each flash of the strobes and the beacon (0.72 EV pulses of the whole picture at night); once, it missed
+    /// the fixed point the light sprites (drawn with the adapted exposure) reach only across frames.
     /// </summary>
-    private void SnapExposureAfterMenuEdit()
+    private void SettleExposureAfterMenuEdit()
     {
-        if (_exposureSnapFrames <= 0)
+        if (_frame is null)
             return;
-        _exposureSnapFrames--;
-        _frame?.SnapExposure();
+        _frame.AdaptationOverride = _fastAdaptationFrames > 0 ? MenuEditAdaptation : null;
+        if (_fastAdaptationFrames > 0)
+            _fastAdaptationFrames--;
     }
 }

@@ -287,6 +287,13 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Adopt the metered exposure instantly on the next frame (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _post.SnapExposure();
 
+    /// <summary>Overrides the exposure's adaptation time constant (both directions), s; null = the settings' (<see cref="PostProcessor.AdaptationOverride"/>).</summary>
+    public float? AdaptationOverride
+    {
+        get => _post.AdaptationOverride;
+        set => _post.AdaptationOverride = value;
+    }
+
     /// <summary>
     /// Forgets the previous frame (camera cuts, teleports): TAA restarts from the current frame and motion
     /// vectors are zero for one frame.

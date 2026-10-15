@@ -127,6 +127,13 @@ public sealed class PostProcessor : IDisposable
     /// <summary>Makes the next frame adopt the metered exposure instantly (start-up, time jumps, camera cuts).</summary>
     public void SnapExposure() => _snap = true;
 
+    /// <summary>
+    /// Adaptation time constant used in both directions instead of the settings' while set, s: a host showing the result
+    /// of an edit (the flight set-up's time and weather) settles the exposure within about a second without snapping it
+    /// to each frame, which would follow every flash of the aircraft's strobes.
+    /// </summary>
+    public float? AdaptationOverride { get; set; }
+
     /// <summary><see cref="SnapExposure"/>, and the dither pattern restarts from its first frame.</summary>
     public void RestartSequences()
     {
@@ -231,8 +238,8 @@ public sealed class PostProcessor : IDisposable
         _expPreExposure?.SetValue(ctx.PreExposure);
         _expAspect?.SetValue(ctx.AspectRatio);
         _expDt?.SetValue(dt);
-        _expTauUp?.SetValue(settings.AdaptationBrighter);
-        _expTauDown?.SetValue(settings.AdaptationDarker);
+        _expTauUp?.SetValue(AdaptationOverride ?? settings.AdaptationBrighter);
+        _expTauDown?.SetValue(AdaptationOverride ?? settings.AdaptationDarker);
         _expMin?.SetValue((float)Photometry.MinEv100);
         _expMax?.SetValue((float)Photometry.MaxEv100);
         _expSnap?.SetValue(_snap ? 1f : 0f);

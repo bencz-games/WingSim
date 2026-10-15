@@ -593,7 +593,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         return false;
     }
 
-    private readonly List<(double T, Vector4 Meter, double SunDeg)> _timeChange = [];
+    private readonly List<(double T, Vector4 Meter, double SunDeg, int Sky)> _timeChange = [];
     private long _timeChangeStart;
 
     /// <summary>
@@ -625,7 +625,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         double t = Stopwatch.GetElapsedTime(_timeChangeStart).TotalSeconds;
         if (t < 12)
         {
-            _timeChange.Add((t, _frame.ReadMeter(), _skyLighting.SunElevation * 180 / Math.PI));
+            _timeChange.Add((t, _frame.ReadMeter(), _skyLighting.SunElevation * 180 / Math.PI, _render.SkyTableVersion));
             return true;
         }
         if (_timeChange.Count > 0)
@@ -633,8 +633,14 @@ public sealed partial class WingSimGame : ISimulatorShell
             double finalSun = _timeChange[^1].SunDeg, sunAt = 0, lagAt = 0;
             var trace = new System.Text.StringBuilder("Time change: t / sun / EV100 adapted→target");
             double next = 0;
-            foreach (var (time, meter, sun) in _timeChange)
+            int sky = _timeChange[0].Sky;
+            foreach (var (time, meter, sun, version) in _timeChange)
             {
+                if (version != sky)
+                {
+                    trace.Append(CultureInfo.InvariantCulture, $" | sky table #{version} at {time:0.00}s");
+                    sky = version;
+                }
                 if (Math.Abs(sun - finalSun) > 0.05)
                     sunAt = time;
                 if (Math.Abs(meter.X - meter.W) > 0.1f)
@@ -646,6 +652,22 @@ public sealed partial class WingSimGame : ISimulatorShell
                 }
             }
             Console.WriteLine(trace.ToString());
+            var bins = new System.Text.StringBuilder("Time change: adapted EV100 range per 0.5 s");
+            for (double b0 = 0; b0 < 12; b0 += 0.5)
+            {
+                float lo = float.MaxValue, hi = float.MinValue;
+                foreach (var (time, meter, _, _) in _timeChange)
+                {
+                    if (time >= b0 && time < b0 + 0.5)
+                    {
+                        lo = Math.Min(lo, meter.X);
+                        hi = Math.Max(hi, meter.X);
+                    }
+                }
+                if (hi >= lo)
+                    bins.Append(CultureInfo.InvariantCulture, $" | {b0:0.0}s {hi - lo:0.00}");
+            }
+            Console.WriteLine(bins.ToString());
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"Time change: sun {finalSun:0.0}° reached {sunAt:0.00} s after the edit; exposure within 0.1 EV of its target from {lagAt:0.00} s ({_timeChange.Count} frames read)"));
             _timeChange.Clear();

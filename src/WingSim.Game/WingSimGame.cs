@@ -310,7 +310,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             _utc = _utc.AddSeconds(dt);
         UpdateTimeTransition(dt);
         UpdateWeatherTransition(dt);
-        SnapExposureAfterMenuEdit();
+        SettleExposureAfterMenuEdit();
         KeepTakeoffPlanCurrent();
 
         if (_mode != Mode.Loading)
