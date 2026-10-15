@@ -311,7 +311,11 @@ TAAU inside the TAA resolve or AMD FSR 1 in `FsrUpscaler`, chosen by `PostSettin
 The TAA (`Post/TemporalAntiAliasing`, `PostTemporal.fx`) keeps, beside its two colour histories, two RGBA8 trust targets:
 frames since a pixel's history was last disturbed by a static depth edge sliding by parallax (or a moving object's colour
 on the clouds); the rest treatment of still pixels (wide box, longer memory, kept thin features) waits for a full
-jitter cycle of trust, so a hill passing the sea leaves no hatched curtain.
+jitter cycle of trust, so a hill passing the sea leaves no hatched curtain. A camera cut writes full trust (its history
+is the current frame alone), so the rest treatment never waits after a cut.
+Sky lighting (`SkyLighting.Update`, before the frame) swaps in tables traced off the render thread: the sky and
+aerial-perspective tables on its own worker, the refraction table at the camera on the thread pool
+(`Graphics/Atmosphere/RefractionCache`, only the first one traced on the render thread).
 
 ### Night lighting (local lights, reflections, shadows)
 

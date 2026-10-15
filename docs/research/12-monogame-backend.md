@@ -1626,7 +1626,12 @@ desloca), dR = −tan z dn/n integrado na altura com h − h_base = s² (sem a s
 Gauss–Legendre em três faixas; um raio enviado abaixo da horizontal desce ao perigeu e volta; perigeu abaixo do mar ou
 dentro de um duto = abaixo do horizonte aparente. `RefractionTable` por altura da câmera (96 amostras densas no
 horizonte, inversão verdadeira → aparente, achatamento do disco pelos limbos), refeita quando a coluna muda ou a altura
-varia mais de 1 %, < 2 ms.
+varia mais de 1 % (20 m no mínimo), < 2 ms. Fora da *thread* de render (`RefractionCache`): só a primeira tabela é
+traçada no quadro que a pede; as seguintes (subida, coluna nova) vão ao *thread pool*, uma por vez, e o quadro usa a
+anterior até a troca atômica da referência no início de um quadro seguinte (o mesmo esquema das tabelas do céu). Teste
+`RefractionCacheTests`: subida de 0 a 12 km em 800 quadros com troca de coluna no meio, 1 traçado síncrono no total, e a
+tabela final igual à traçada direto para a coluna nova. `sunrise-sea`, `dusk` e `night-colour` iguais (diferença média
+0,28; 1,05; EV100 iguais).
 
 | Referência (1010 hPa, 10 °C, nível do mar) | Tabela | Traçado |
 |---|---|---|
