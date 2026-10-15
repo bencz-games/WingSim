@@ -593,6 +593,66 @@ public sealed partial class WingSimGame : ISimulatorShell
         return false;
     }
 
+    private readonly List<(double T, Vector4 Meter, double SunDeg)> _timeChange = [];
+    private long _timeChangeStart;
+
+    /// <summary>
+    /// <c>--ui-screenshot setup-time-change</c>: the time page as set up (<c>&lt;screenshot&gt;-before.png</c>), then the time
+    /// moved by <c>--ui-search</c> hours (default +4: early afternoon to dusk) through the time page's own path. For 12 s
+    /// the sun's elevation and the exposure meter (adapted EV100 and the target it adapts to) are read back every frame;
+    /// the console prints when the sun reached its final elevation (within 0.05°) and when the adapted exposure last
+    /// trailed its target by more than 0.1 EV: what a user sees as the picture catching up with the edit. Returns true
+    /// while the capture is held back.
+    /// </summary>
+    private bool UpdateTimeChangeShots()
+    {
+        if (_shotCounter < 600)
+            return true;
+        if (_shotCounter == 600)
+        {
+            string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_options.ScreenshotPath ?? "ui.png"))!,
+                Path.GetFileNameWithoutExtension(_options.ScreenshotPath ?? "ui-setup-time-change"));
+            _capture.SaveScreenshot(stem + "-before.png");
+            double hours = double.TryParse(_options.UiSearch, NumberStyles.Float, CultureInfo.InvariantCulture, out double h) ? h : 4;
+            _setup.Utc = _setup.Utc.AddHours(hours);
+            ((ISimulatorShell)this).TimeChanged(); // as the time page's slider and buttons do
+            _timeChangeStart = Stopwatch.GetTimestamp();
+            _timeChange.Clear();
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"Time change: {hours:+0.0;-0.0} h, sun {_skyLighting.SunElevation * 180 / Math.PI:0.0}°, EV100 {_frame.ReadAdaptedEv():0.00}"));
+            return true;
+        }
+        double t = Stopwatch.GetElapsedTime(_timeChangeStart).TotalSeconds;
+        if (t < 12)
+        {
+            _timeChange.Add((t, _frame.ReadMeter(), _skyLighting.SunElevation * 180 / Math.PI));
+            return true;
+        }
+        if (_timeChange.Count > 0)
+        {
+            double finalSun = _timeChange[^1].SunDeg, sunAt = 0, lagAt = 0;
+            var trace = new System.Text.StringBuilder("Time change: t / sun / EV100 adapted→target");
+            double next = 0;
+            foreach (var (time, meter, sun) in _timeChange)
+            {
+                if (Math.Abs(sun - finalSun) > 0.05)
+                    sunAt = time;
+                if (Math.Abs(meter.X - meter.W) > 0.1f)
+                    lagAt = time;
+                if (time >= next)
+                {
+                    trace.Append(CultureInfo.InvariantCulture, $" | {time:0.0}s {sun:0.0}° {meter.X:0.00}→{meter.W:0.00}");
+                    next = time + 1;
+                }
+            }
+            Console.WriteLine(trace.ToString());
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"Time change: sun {finalSun:0.0}° reached {sunAt:0.00} s after the edit; exposure within 0.1 EV of its target from {lagAt:0.00} s ({_timeChange.Count} frames read)"));
+            _timeChange.Clear();
+        }
+        return false;
+    }
+
     private readonly long[] _globeFrameStamps = new long[121];
     private bool _globePicked;
     private int _globeHold;
@@ -823,6 +883,8 @@ public sealed partial class WingSimGame : ISimulatorShell
             _progress.Report("Loading 3D model and textures", 0.62);
         }
         if (screen == "setup-takeoff-oat" && UpdateTakeoffTemperatureShots())
+            return;
+        if (screen == "setup-time-change" && UpdateTimeChangeShots())
             return;
         if (screen.StartsWith("setup-globe", StringComparison.Ordinal) && UpdateGlobeShots(screen))
             return;

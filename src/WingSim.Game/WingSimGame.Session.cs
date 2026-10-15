@@ -96,8 +96,25 @@ public sealed partial class WingSimGame
     private WeatherScenario _weatherApplied = WeatherScenario.Standard;
     private string _cloudKey = "";
     private bool _useCliClouds;
-    private DateTime _timeFrom, _timeTarget;
-    private double _timeT = 1;
+    private DateTime _timeTarget;
+    private bool _timeFollowing;
+
+    /// <summary>
+    /// Time constant of the session clock following a time edited in the menus, s: the sun tracks the time slider while it
+    /// is dragged and a preset (dusk, night) is reached in about half a second, whatever the distance.
+    /// </summary>
+    private const double TimeFollowTau = 0.12;
+
+    /// <summary>
+    /// Frames during which the exposure snaps to the scene instead of adapting (<see cref="SnapExposureAfterMenuEdit"/>).
+    /// </summary>
+    private int _exposureSnapFrames;
+
+    /// <summary>
+    /// Frames the exposure keeps snapping after a menu edit ends: the cloud shadow map (rebuilt in bands) and the temporal
+    /// histories settle within about this many frames.
+    /// </summary>
+    private const int MenuEditSnapFrames = 30;
 
     private sealed record FlyResult(LoadedAircraft Aircraft, bool IsNew, CloudLayers? Clouds);
 
@@ -1006,7 +1023,7 @@ public sealed partial class WingSimGame
             if (_clouds is not null && result.Clouds is not null)
                 _clouds.Layers = result.Clouds;
             _weatherApplied = _setup.Weather;
-            _timeT = 1;
+            _timeFollowing = false;
             _utc = _setup.Utc;
             _paused = false;
             _mode = Mode.Flying;
@@ -1153,6 +1170,8 @@ public sealed partial class WingSimGame
         _useCliClouds = false;
         _weatherApplied = _setup.Weather;
         ApplyWeatherScenario(_setup.Weather, _mode == Mode.Setup ? 0 : InFlightWeatherTransition);
+        if (_mode != Mode.Flying)
+            _exposureSnapFrames = MenuEditSnapFrames;
     }
 
     /// <summary>Weather transitions run in the weather director (WingSimGame.Weather.cs), in simulation time.</summary>
@@ -1164,27 +1183,53 @@ public sealed partial class WingSimGame
 
     // ---- Time ----------------------------------------------------------------------------------------------------------
 
-    /// <summary>The menu changed the date or time: the sun moves there smoothly (instantly across more than half a day).</summary>
+    /// <summary>
+    /// The menu changed the date or time: the session clock follows it smoothly (<see cref="TimeFollowTau"/>), instantly
+    /// across more than half a day. Every edit retargets the follower without restarting it, so a slider dragged frame by
+    /// frame moves the sun with it (a restarted ease-in held it in place until release: owner's report, 2026-10-15).
+    /// </summary>
     private void OnTimeEdited()
     {
         var target = _setup.Utc;
-        if (Math.Abs((target - _utc).TotalHours) > 14 || _options.UiScreenshot is not null)
+        if (Math.Abs((target - _utc).TotalHours) > 14 || (_options.UiScreenshot is not null && _options.UiScreenshot != "setup-time-change"))
         {
             _utc = target;
-            _timeT = 1;
+            _timeFollowing = false;
             return;
         }
-        _timeFrom = _utc;
         _timeTarget = target;
-        _timeT = 0;
+        _timeFollowing = true;
     }
 
     private void UpdateTimeTransition(double dt)
     {
-        if (_timeT >= 1)
+        if (!_timeFollowing)
             return;
-        _timeT = Math.Min(1, _timeT + dt / 1.6);
-        double s = _timeT * _timeT * (3 - 2 * _timeT);
-        _utc = _timeFrom + (_timeTarget - _timeFrom) * s;
+        var gap = _timeTarget - _utc;
+        if (Math.Abs(gap.TotalSeconds) < 1)
+        {
+            _utc = _timeTarget;
+            _timeFollowing = false;
+        }
+        else
+        {
+            _utc += gap * (1 - Math.Exp(-dt / TimeFollowTau));
+        }
+        if (_mode != Mode.Flying)
+            _exposureSnapFrames = MenuEditSnapFrames;
+    }
+
+    /// <summary>
+    /// A time or weather edit in the menus shows its result at once: the eye's adaptation (<c>PostSettings</c>: 0.7 s
+    /// brighter, 4 s darker) is the pilot's in flight, but in a menu it made a noon-to-dusk change settle only after
+    /// about 10 s (owner's report, 2026-10-15). While the edit runs and for <see cref="MenuEditSnapFrames"/> after,
+    /// the exposure snaps to the scene every frame.
+    /// </summary>
+    private void SnapExposureAfterMenuEdit()
+    {
+        if (_exposureSnapFrames <= 0)
+            return;
+        _exposureSnapFrames--;
+        _frame?.SnapExposure();
     }
 }
