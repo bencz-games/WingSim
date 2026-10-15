@@ -1185,7 +1185,7 @@ das §1–22 foi conferido contra as especificações da [pesquisa 14](14-specs/
 | §1.1, §3.3 | vórtices de ponta e esteira de outras aeronaves; turbulência ao longo do avião | B5 |
 | §1.3 | IAS com erro de posição; altímetro com ajuste; energia/TECS | A4; A5 |
 | §2, §3.1, §21 | mudanças bruscas entre massas de ar, gradiente horizontal | B1 ✅ (escala do modelo) |
-| §2, §3.1, §21 | **frentes mais finas que a grade (~50 km), zona frontal com cisalhamento, nuvens e precipitação frontais, advecção sintética** (o B1 §4 empurrou isso para "B2–B4", que não o cobrem) | ★ **B7 — frentes e mesoescala sintética** |
+| §2, §3.1, §21 | **frentes mais finas que a grade (~50 km), zona frontal com cisalhamento, nuvens e precipitação frontais, advecção sintética** (o B1 §4 empurrou isso para "B2–B4", que não o cobrem) | ★ **[B7 — frentes e mesoescala sintética](14-specs/B7-frentes-e-mesoescala.md)** (especificada 2026-10-15) |
 | §3.1, §4, §11, §12 | variação diurna, balanço de energia de superfície, CLP diurna/noturna, térmicas, `z₀` do mapa, nevoeiro de radiação, brisas | B2 |
 | §3.2, §5.1 | ondas de montanha, rotor, *ridge lift*, canalização, abrigo, esteira de prédios, lenticulares | B3 |
 | §3.3, §4, §5.3 | CAPE/CIN, células com ciclo de vida, *downdraft* evaporativo, frente de rajada, microburst ligado ao Cb, granizo, raios (taxa e visual) | B4 |
