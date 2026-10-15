@@ -20,7 +20,10 @@ namespace A320;
 /// <item>ELEC panel [FCOM DSC-24-70; FlightGear <c>Nasal/Systems/electrical.nas</c> <c>init</c> and
 /// <c>AircraftConfig/acconfig.nas</c> <c>taxi_b</c>]: BAT 1/2 (1 AUTO), GEN 1/2 and APU GEN (1 ON: the generator field is
 /// energised and its line contactor may close; OFF opens it and resets the fault circuit), BUS TIE (1 AUTO), AC ESS FEED
-/// (0 NORM: AC BUS 1 feeds AC ESS; 1 ALTN: AC BUS 2), GALLEY (1 AUTO), EXT PWR (0), COMMERCIAL is not modelled.</item>
+/// (0 NORM: AC BUS 1 feeds AC ESS; 1 ALTN: AC BUS 2), GALLEY (1 AUTO), EXT PWR (0). COMMERCIAL is not modelled. The
+/// external power itself (a ground power unit at the stand, FlightGear's <c>ground-cart</c>) is a ground service WingSim
+/// does not have yet, so its input stays the imported graph's "not connected"; the APU, whose speed drives the APU
+/// generator, is ATA 49, not yet written (research 14 P1 report): its generator stays off line.</item>
 /// <item>IDG 1/2 [FCOM DSC-24-20 "IDG"]: the guarded IDG pushbutton disconnects the drive from the engine (the
 /// FlightGear variable <c>idg-N-disc</c>: 1 connected, 0 disconnected). It cannot be reconnected in flight: only on the
 /// ground, by maintenance, which is a new flight here (<see cref="OnReset"/>). A disconnected IDG stops driving its
@@ -81,7 +84,6 @@ public sealed class ElectricalPower : AircraftScript
         Panel("ac_ess_feed", 0, "AC ESS FEED pushbutton: 0 NORM (AC BUS 1), 1 ALTN (AC BUS 2)");
         Panel("galley", 1, "GALLEY pushbutton: 1 AUTO, 0 OFF");
         Panel("ext_pwr", 0, "EXT PWR pushbutton: 1 ON (external power on line), 0 off");
-        Panel("ground_cart", 0, "Ground power unit connected");
         _idg1Disc = Panel("idg_1_disc", 1, "IDG 1: 1 connected, 0 disconnected (guarded pushbutton, no reconnection in flight)");
         _idg2Disc = Panel("idg_2_disc", 1, "IDG 2: 1 connected, 0 disconnected (guarded pushbutton, no reconnection in flight)");
         // EMER ELEC PWR panel.

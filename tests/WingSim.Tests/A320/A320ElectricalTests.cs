@@ -298,4 +298,83 @@ public sealed class A320ElectricalTests(A320NormalFlight flight, ITestOutputHelp
         Assert.True(bus[ac1] > 110 && bus[ac2] > 110);
         Assert.Equal(1, bus[rat]);
     }
+
+    private static SimHarness Cruise()
+    {
+        var sim = A320Harness.Create();
+        A320Harness.Load(sim, 64000, 28);
+        A320Harness.SetConf(sim, "0");
+        var trim = A320Harness.Trim(sim, 3048, TrimSpeed.Kcas(250), alphaGuessRad: 0.04, throttleGuess: 0.6);
+        Assert.True(trim.Converged, trim.ToString());
+        sim.Run(5, () => sim.HoldAltitudeAndSpeed(3048, 250));
+        return sim;
+    }
+
+    /// <summary>
+    /// Engine 1 shut down in flight [FCOM DSC-24-20, "AC generation": a generator is connected while its IDG turns within
+    /// its speed range; "if one generator fails, its network is supplied by the other through the bus tie contactors"]:
+    /// the windmilling N2 falls below the IDG's under-speed limit (the GCU's 4 730 rpm drive speed, 52 % N2 at the
+    /// CFM56-5B gearbox ratio), GEN 1 goes off line, AC BUS 1 is fed again from GEN 2 through the bus tie after a short
+    /// break (the A320's transfers are break-power transfers), and the RAT stays stowed (both AC buses are never lost
+    /// together).
+    /// </summary>
+    [Fact]
+    public void IdgUnderSpeedTakesTheGeneratorOffLine()
+    {
+        using var sim = Cruise();
+        sim["controls.engine.1.master"] = 0;
+        double ac1Unpowered = 0, ac2Unpowered = 0, offLineN2 = double.NaN;
+        int steps = (int)(60 / sim.StepSeconds);
+        for (int i = 0; i < steps; i++)
+        {
+            sim.Run(sim.StepSeconds, () => sim.HoldAltitudeAndSpeed(3048, 250));
+            if (sim["systems.electrical.bus.ac_1"] < 110)
+                ac1Unpowered += sim.StepSeconds;
+            if (sim["systems.electrical.bus.ac_2"] < 110)
+                ac2Unpowered += sim.StepSeconds;
+            if (double.IsNaN(offLineN2) && sim["systems.electrical.relay.gen_1_glc.contact_pos"] == 0)
+                offLineN2 = sim["engines.1.n2_pct"];
+        }
+        output.WriteLine($"engine 1 off: GEN 1 off line at N2 {offLineN2:0.0} %, N2 now {sim["engines.1.n2_pct"]:0.0} %, AC 1 unpowered {ac1Unpowered:0.00} s, " +
+                         $"bus tie {sim["systems.electrical.relay.ac_bus_ac_bus_tie_1.contact_pos"]}, RAT {sim["hydraulic.rat.position"]}");
+        Assert.InRange(offLineN2, 45, 56);
+        Assert.Equal(0, sim["systems.electrical.relay.gen_1_glc.contact_pos"]);
+        Assert.Equal(1, sim["systems.electrical.relay.ac_bus_ac_bus_tie_1.contact_pos"]);
+        Assert.True(ac1Unpowered < 0.5, $"AC BUS 1 unpowered for {ac1Unpowered:0.00} s: the bus tie transfer is a short break");
+        Assert.Equal(0, ac2Unpowered);
+        Assert.True(sim["systems.electrical.bus.ac_1"] >= 110);
+        Assert.Equal(0, sim["hydraulic.rat.position"]);
+    }
+
+    /// <summary>
+    /// IDG 1 disconnected in flight [FCOM DSC-24-20, "IDG": the disconnection is irreversible in flight, the IDG can be
+    /// reconnected on the ground only]: GEN 1 goes off line at once, AC BUS 1 transfers to GEN 2; releasing the pushbutton
+    /// (or anything writing "connected" again) does not reconnect it. The IDG failure (oil overheat or low pressure,
+    /// <c>failures.electrical.idg.2.fault</c>) stops IDG 2's drive the same way; with both generators lost above 100 kt
+    /// the RAT extends. (The imported IDG FAULT light tests the drive speed after the disconnect, so it never lights on
+    /// the failure: backlog 08 §14.)
+    /// </summary>
+    [Fact]
+    public void IdgDisconnectIsIrreversibleInFlight()
+    {
+        using var sim = Cruise();
+        sim["controls.electrical.switches.idg_1_disc"] = 0;
+        sim.Run(1, () => sim.HoldAltitudeAndSpeed(3048, 250));
+        sim["controls.electrical.switches.idg_1_disc"] = 1;
+        sim.Run(5, () => sim.HoldAltitudeAndSpeed(3048, 250));
+        output.WriteLine($"IDG 1 disconnected: drive {sim["systems.electrical.sources.idg_1.drive_rpm"]:0} rpm, GLC 1 {sim["systems.electrical.relay.gen_1_glc.contact_pos"]}, " +
+                         $"AC 1 {sim["systems.electrical.bus.ac_1"]:0} V, pushbutton {sim["controls.electrical.switches.idg_1_disc"]}");
+        Assert.Equal(0, sim["controls.electrical.switches.idg_1_disc"]);
+        Assert.Equal(0, sim["systems.electrical.sources.idg_1.drive_rpm"]);
+        Assert.Equal(0, sim["systems.electrical.relay.gen_1_glc.contact_pos"]);
+        Assert.True(sim["systems.electrical.bus.ac_1"] >= 110, "AC BUS 1 from GEN 2 through the bus tie");
+
+        sim["failures.electrical.idg.2.fault"] = 1;
+        sim.Run(5, () => sim.HoldAltitudeAndSpeed(3048, 250));
+        output.WriteLine($"IDG 2 failed: drive {sim["systems.electrical.sources.idg_2.drive_rpm"]:0} rpm, IDG 2 FAULT {sim["systems.electrical.light.idg_2_fault"]}, " +
+                         $"AC 2 {sim["systems.electrical.bus.ac_2"]:0} V, RAT {sim["hydraulic.rat.position"]:0.00}");
+        Assert.Equal(0, sim["systems.electrical.sources.idg_2.drive_rpm"]);
+        Assert.Equal(0, sim["systems.electrical.relay.gen_2_glc.contact_pos"]);
+        Assert.Equal(1, sim["hydraulic.rat.position"]);
+    }
 }
