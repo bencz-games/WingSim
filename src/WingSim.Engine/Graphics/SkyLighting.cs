@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Graphics.PackedVector;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.Engine.Graphics.Atmosphere;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Celestial;
 
@@ -47,9 +48,7 @@ public sealed class SkyLighting : IDisposable
     private double _visibility = AtmosphericScattering.DefaultVisibility;
     private readonly (double X, double Y) _daylight;
     private readonly Texture2D _lut;
-    private AtmosphereColumn? _refractionColumn;
-    private AtmosphericRefraction? _refractionAir;
-    private RefractionTable? _refraction;
+    private readonly RefractionCache _refraction = new();
     private readonly Thread _worker;
     private readonly AutoResetEvent _wake = new(false);
     private readonly object _gate = new();
@@ -105,32 +104,19 @@ public sealed class SkyLighting : IDisposable
 
     /// <summary>
     /// The air above the camera for the refraction of the sun, Moon and stars (the weather's column: the 4D field's, a
-    /// METAR's with the standard lapse, or the standard day). A new column re-traces the table (<see cref="Refraction"/>).
+    /// METAR's with the standard lapse, or the standard day). A new column re-traces the table (<see cref="Refraction"/>)
+    /// off the render thread.
     /// </summary>
     public AtmosphereColumn AirColumn { get; set; } = AtmosphereColumn.Standard;
 
-    /// <summary>The refraction at the camera this frame (rebuilt when the column or the camera's height changes).</summary>
-    public RefractionTable Refraction => _refraction ??= new RefractionTable(RefractionAir(), 0);
+    /// <summary>
+    /// The refraction at the camera: the table of the last <see cref="Update"/> (re-traced on the thread pool when the
+    /// column or the camera's height changes; <see cref="RefractionCache"/>), or a sea-level one before the first frame.
+    /// </summary>
+    public RefractionTable Refraction => _refraction.Current ?? _refraction.At(AirColumn, 0);
 
-    private AtmosphericRefraction RefractionAir()
-    {
-        if (_refractionAir is null || !ReferenceEquals(_refractionColumn, AirColumn))
-        {
-            _refractionColumn = AirColumn;
-            _refractionAir = AtmosphericRefraction.FromColumn(AirColumn);
-            _refraction = null;
-        }
-        return _refractionAir;
-    }
-
-    // The table for the camera at altitudeMsl: re-traced when the column changes or the height by more than 1 % (20 m).
-    private RefractionTable RefractionAt(double altitudeMsl)
-    {
-        var air = RefractionAir();
-        if (_refraction is null || Math.Abs(_refraction.ObserverHeight - altitudeMsl) > Math.Max(20, 0.01 * altitudeMsl))
-            _refraction = new RefractionTable(air, altitudeMsl);
-        return _refraction;
-    }
+    /// <summary>The cache behind <see cref="Refraction"/> (its build counters say where the tables were traced).</summary>
+    public RefractionCache RefractionTables => _refraction;
 
     /// <summary>
     /// Geoid undulation N near the camera, m (set by the game from the world's geoid): <see cref="RenderContext.CameraAltitude"/>
@@ -157,7 +143,7 @@ public sealed class SkyLighting : IDisposable
 
         // Ephemerides, refracted by the air above the camera (traced: from altitude the horizon is below the horizontal,
         // and the low sun is flattened by the refraction's change across its disc).
-        var refraction = RefractionAt(altitudeMsl);
+        var refraction = _refraction.At(AirColumn, altitudeMsl);
         var sunTrue = SunPosition.ComputeGeometric(utc, geo.Latitude, geo.Longitude);
         var sun = sunTrue with { Elevation = refraction.Apparent(sunTrue.Elevation) };
         SunElevation = sun.Elevation;

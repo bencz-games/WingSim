@@ -158,7 +158,7 @@ public sealed class TemporalAntiAliasing : IDisposable
             _histories[i] = history;
             var trust = new RenderTarget2D(_device, width, height, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
             _device.SetRenderTarget(trust);
-            _device.Clear(Color.Transparent); // no trust: a fresh history earns it
+            _device.Clear(Color.Transparent); // no trust; the first resolve (history invalid) writes full trust
             _trusts[i] = trust;
         }
         _resolved = new RenderTarget2D(_device, width, height, false, SurfaceFormat.HalfVector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);

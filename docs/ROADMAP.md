@@ -37,12 +37,14 @@
   variância, nitidez adaptativa) como padrão, SMAA 1x e FXAA como alternativas, render scale 0,5–2.
 - R-FIX (2026-10-15, em andamento): lâmpadas e luzes do aeroporto com histórico de oclusão por lâmpada (não piscam mais
   atrás de silhuetas), confiança do histórico do TAA (sem cortina hachurada ao lado de morros), auditoria da migração
-  Vulkan (research 12), luzes locais com *culling* por *tile* na GPU (todas as lâmpadas do avião acesas, sem orçamento
+  Vulkan (research 12; um corte de câmera dá confiança cheia, e as luzes da cidade vistas do alto voltaram ao brilho de
+  antes), luzes locais com *culling* por *tile* na GPU (todas as lâmpadas do avião acesas, sem orçamento
   de 12; a cabine só recebe luz externa pelas janelas), faróis do avião com mapa de sombra do Medium para cima (o farol
   de pouso não ilumina mais a fuselagem através da carenagem), a cabine de comando com a luz do ambiente externo só pelas
   janelas (mapa da cabine: as telas apagadas não refletem mais as nuvens), compressão BC1 sem matiz nos cinzas escuros,
   perspectiva aérea pela marcha do céu até a distância do ponto (sem linha do horizonte do mar nos morros), refração dos
-  astros traçada na coluna do tempo (sol achatado no horizonte, horizonte abaixo da horizontal em altitude).
+  astros traçada na coluna do tempo (sol achatado no horizonte, horizonte abaixo da horizontal em altitude; a tabela é
+  refeita fora da *thread* de render).
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).

@@ -1438,6 +1438,20 @@ Nenhuma regressão sem causa conhecida no conjunto de paridade. As regressões e
   - a confiança em R16F custava 0,36 ms (o mesmo em uma leitura à posição do pixel); em RGBA8, 0,12 ms.
 - **Medida depois:** `terrain-pass` 1,96 → 0,90–1,01 (SMAA 0,82); o borrão dos prédios some (inspecionado em recortes 3×); cintilação 46 → 46 ppm; `lamps` 0,05 → 0,09 % e 45 → 46 ppm; fantasmas
   0/0; TaaResolve 0,71 → 0,83 ms (quadro +0,11 a +0,18 ms).
+- **Regressão achada depois do *merge*: luzes da cidade vistas do alto.** A cena `night-colour` (São Paulo de 5 km às
+  21h, 8 quadros) perdeu os núcleos claros das luzes: solo aceso 204 533 → 194 468 px, 2873 → 2429 K, código mediano
+  7 → 5, com a mesma exposição (EV100 0,21). Bisseção na mesma cena: início 204 555 px/2870 K/7, item 1 204 603/2872/7,
+  *merge* do item 1 204 501/2873/7, confiança 194 469/2429/5: é a confiança. Causa: a confiança começava em 0 depois de
+  um corte de câmera e só enchia em 8 quadros; até lá o tratamento de repouso ficava desligado e as lâmpadas
+  subpixel perdiam a cobertura acumulada pela caixa larga, perda que a memória longa do repouso carregava por dezenas de
+  quadros (com 60 quadros ainda 186 817 px/2734 K, contra 189 065–189 262/2778–2780 no início). Correção: o histórico que
+  um corte reconstrói só do quadro corrente não guarda nada de outra superfície e recebe confiança cheia na hora; o
+  histórico reprojetado de fora da tela continua contando como perturbado (dar-lhe confiança cheia também subiu os
+  fantasmas da nuvem de 74,8 de média em cinco corridas para 77,1 em duas). Depois: `night-colour` 204 403 px/2870 K/7
+  (60 quadros: 188 974–188 984/2774/6), cintilação 47 → 44 ppm, `lamps` 0,04 % e 47 ppm, `terrain-pass` 0,91 (SMAA
+  0,84), `ghosts-cloud` 74,3 de média (cinco corridas 73,8–75,6, contra 73,6–75,7 antes) e máximo 152–219 (antes
+  153–180, o máximo por quadro varia assim entre corridas iguais), `ghosts-fog` 0,7 de média e máximo 6;
+  TaaResolve igual (0,90 ms).
 - **Fantasma das nuvens (item 3):** a mesma correção rejeita o histórico de objeto em movimento nos pixels de nuvem. As
   cenas novas `ghosts-cloud` (737 rolando sob uma base de Sc, câmera orbitando a 45°/s) e `ghosts-fog` (737 no nevoeiro da
   pista, órbita a 60°/s), com `--ghost-background` (o critério do fantasma aplicado à base da nuvem e ao nevoeiro, não só
@@ -1612,7 +1626,12 @@ desloca), dR = −tan z dn/n integrado na altura com h − h_base = s² (sem a s
 Gauss–Legendre em três faixas; um raio enviado abaixo da horizontal desce ao perigeu e volta; perigeu abaixo do mar ou
 dentro de um duto = abaixo do horizonte aparente. `RefractionTable` por altura da câmera (96 amostras densas no
 horizonte, inversão verdadeira → aparente, achatamento do disco pelos limbos), refeita quando a coluna muda ou a altura
-varia mais de 1 %, < 2 ms.
+varia mais de 1 % (20 m no mínimo), < 2 ms. Fora da *thread* de render (`RefractionCache`): só a primeira tabela é
+traçada no quadro que a pede; as seguintes (subida, coluna nova) vão ao *thread pool*, uma por vez, e o quadro usa a
+anterior até a troca atômica da referência no início de um quadro seguinte (o mesmo esquema das tabelas do céu). Teste
+`RefractionCacheTests`: subida de 0 a 12 km em 800 quadros com troca de coluna no meio, 1 traçado síncrono no total, e a
+tabela final igual à traçada direto para a coluna nova. `sunrise-sea`, `dusk` e `night-colour` iguais (diferença média
+0,28; 1,05; EV100 iguais).
 
 | Referência (1010 hPa, 10 °C, nível do mar) | Tabela | Traçado |
 |---|---|---|
