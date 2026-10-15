@@ -51,12 +51,28 @@
       "source": "/controls/flight/elevator"
     },
     {
+      "var": "controls.flight.flaps",
+      "wingSim": "controls.flaps.lever",
+      "scale": 0.2,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/flight/flaps"
+    },
+    {
       "var": "controls.flight.rudder.1",
       "wingSim": "controls.yaw",
       "scale": 1,
       "offset": 0,
       "unit": "",
       "source": "/controls/flight/rudder"
+    },
+    {
+      "var": "controls.flight.speedbrake",
+      "wingSim": "controls.speedbrake.lever",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/flight/speedbrake"
     },
     {
       "var": "controls.gear.brake_left",
@@ -89,6 +105,14 @@
       "offset": 0,
       "unit": "",
       "source": "/controls/gear/lever-cockpit"
+    },
+    {
+      "var": "controls.gear.steering",
+      "wingSim": "controls.tiller",
+      "scale": 1,
+      "offset": 0,
+      "unit": "",
+      "source": "/controls/gear/steering"
     },
     {
       "var": "engines.1.fuel_flow_pph",
@@ -1600,16 +1624,6 @@
       ]
     },
     {
-      "var": "controls.flight.flaps",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/controls/flight/flaps",
-      "files": [
-        "AircraftConfig/acconfig.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
       "var": "controls.flight.rudder.2",
       "initial": 0,
       "writer": "nasal",
@@ -1625,16 +1639,6 @@
       "source": "/controls/flight/rudder-trim",
       "files": [
         "Nasal/cockpit.nas",
-        "Nasal/property-tree-setup.nas"
-      ]
-    },
-    {
-      "var": "controls.flight.speedbrake",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/controls/flight/speedbrake",
-      "files": [
-        "AircraftConfig/acconfig.nas",
         "Nasal/property-tree-setup.nas"
       ]
     },
@@ -1736,12 +1740,6 @@
       "files": [
         "Models/FlightDeck/a320.flightdeck.xml"
       ]
-    },
-    {
-      "var": "controls.gear.steering",
-      "initial": 0,
-      "writer": "none",
-      "source": "/controls/gear/steering"
     },
     {
       "var": "controls.hydraulic.switches.blue_elec",
@@ -5080,12 +5078,9 @@
     },
     {
       "var": "systems.acconfig.options.separate_tiller_axis",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/systems/acconfig/options/separate-tiller-axis",
-      "files": [
-        "AircraftConfig/acconfig.nas"
-      ]
+      "initial": 1,
+      "writer": "constant",
+      "source": "/systems/acconfig/options/separate-tiller-axis"
     },
     {
       "var": "systems.air_conditioning.temperatures.cabin_overall_temp_kelvin",

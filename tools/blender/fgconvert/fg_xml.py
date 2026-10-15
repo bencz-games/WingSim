@@ -19,7 +19,10 @@ Frames: FlightGear model axes are x aft, y right, z up (metres); everything in t
 top-level model file (`frame: "fg-model"`). Rotations follow simgear's SGRotateTransform: right-handed about the
 axis (its `set_rotation` negates the angle and writes the transposed matrix for OSG's row vectors; the converted
 spoilers, whose angle is never negative, confirm it: they rise). `stage_parts.py` re-bases each rotate group on a
-hinge with local X = axis so the WingSim angle equals FlightGear's.
+hinge with local X = axis so the WingSim angle equals FlightGear's. An axis given by a line object (`<axis><object-name>`)
+keeps the ordering rule simgear applies to its two ends (`axis_order`: "x" by default, FlightGear 2020.3 and prior; "xyz"
+from a file's `<defaults><axis-animation-vertex-order-xyz/>` or the axis's `<order-by-xyz/>`; `axis_swap` from
+`<swap-axis-direction/>`); `stage_parts.axis_line_ends` turns it into the axis.
 
 Usage: python3 -I fg_xml.py <aircraft-dir> <model.xml> <out.json> [--alias-from <set-or-main.xml> ...]
 """
@@ -219,8 +222,10 @@ class Converter:
         self.unsupported = {}
 
     # -- loading ---------------------------------------------------------------------------------
-    def load_model(self, path, parent, frame, name="", overlay=None, condition=None, usage=None, chain=()):
-        """Loads one model file under `parent`; `frame` = this file's frame -> top model frame."""
+    def load_model(self, path, parent, frame, name="", overlay=None, condition=None, usage=None, chain=(), vertex_order="x"):
+        """Loads one model file under `parent`; `frame` = this file's frame -> top model frame. `vertex_order` is how
+        simgear orders the two ends of an axis line object for this file's animations ("x": FlightGear 2020.3 and prior,
+        the default; "xyz"), set by a file's `<defaults>` and inherited by its sub-models (SGReaderWriterXML)."""
         rel = os.path.relpath(path, self.resolver.aircraft_dir)
         if any(p.search(rel) for p in self.skip_paths):
             self.warnings.append(f"skipped model {rel} (configuration)")
@@ -234,6 +239,13 @@ class Converter:
         props = read_props(path, self.resolver)
         if overlay is not None:
             props.children.extend(overlay.children)
+        defaults = props.first("defaults")
+        if defaults is not None:
+            if defaults.first("axis-animation-vertex-order-xyz") is not None:
+                vertex_order = "xyz"
+            if defaults.first("axis-animation-vertex-order-x") is not None:
+                vertex_order = "x"
+        self._vertex_order = vertex_order
         off = props.first("offsets")
         fmat = mat_mul(frame, offsets_matrix(off)) if off is not None else frame
         group.data["frame"] = fmat
@@ -243,7 +255,7 @@ class Converter:
             if p and os.path.exists(p) and p.endswith(".ac"):
                 self._add_ac(group, p, fmat)
             elif p and os.path.exists(p) and p.endswith(".xml"):
-                self.load_model(p, group, fmat, chain=chain + (rel,))
+                self.load_model(p, group, fmat, chain=chain + (rel,), vertex_order=vertex_order)
             elif not (model_path.endswith("empty.ac")):
                 self.warnings.append(f"{rel}: model path '{model_path}' not found")
         for sub in props.all("model"):
@@ -259,12 +271,13 @@ class Converter:
             cond = sub.first("condition")
             self.load_model(p, group, smat, name=sub.get("name", ""), overlay=sub.first("overlay"),
                             condition=cond.to_json() if cond is not None else None, usage=sub.get("usage"),
-                            chain=chain + (rel,))
+                            chain=chain + (rel,), vertex_order=vertex_order)
         for eff in props.all("effect"):
             self.effects.append({"file": rel, "inherits": eff.get("inherits-from"),
                                  "objects": [o.text.strip() for o in eff.all("object-name")],
                                  "params": eff.first("parameters").to_json() if eff.first("parameters") is not None else None})
-        # animations of this file, in order, on this file's subtree
+        # animations of this file, in order, on this file's subtree (a sub-model may have changed the vertex order)
+        self._vertex_order = vertex_order
         for anim in props.all("animation"):
             self._install(group, anim, fmat, rel)
         return group
@@ -436,6 +449,15 @@ class Converter:
                     a["center"] = [(p1w[i] + p2w[i]) / 2 for i in range(3)]
             elif axis.first("object-name") is not None:
                 a["axis_object"] = axis.get("object-name")
+                # simgear's ordering of the line's two ends (SGAnimation::setCenterAndAxisFromObject, LineCollector)
+                order = getattr(self, "_vertex_order", "x")
+                if axis.first("order-by-xyz") is not None:
+                    order = "xyz"
+                elif axis.first("order-by-x") is not None:
+                    order = "x"
+                a["axis_order"] = order
+                if axis.first("swap-axis-direction") is not None:
+                    a["axis_swap"] = True
             else:
                 # Last value wins when an element repeats (the A320 flight deck has <x> twice in places).
                 v = [_last_num(axis, "x"), _last_num(axis, "y"), _last_num(axis, "z")]

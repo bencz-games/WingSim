@@ -17,10 +17,10 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | FlightGear rules not imported | 4 |
 | non-rule elements in rule files (instruments, recorder) | 0 |
 | distinct properties | 3 653 |
-| inputs from WingSim (map) | 51 |
+| inputs from WingSim (map) | 54 |
 | exports to WingSim (map) | 4 |
-| pending inputs (no producer yet) | 713 |
-| of which written by Nasal | 419 |
+| pending inputs (no producer yet) | 710 |
+| of which written by Nasal | 416 |
 | graph writes into JSBSim physics subtrees | 28 |
 | errors | 0 |
 
@@ -189,11 +189,14 @@ Inputs (the property is computed from the WingSim variable before every step):
 | `/controls/engines/engine[1]/throttle` | `controls.engines.2.throttle` | `controls.throttle.2` | 1 | 0 |
 | `/controls/flight/aileron` | `controls.flight.aileron.1` | `controls.roll` | 1 | 0 |
 | `/controls/flight/elevator` | `controls.flight.elevator.1` | `controls.pitch` | -1 | 0 |
+| `/controls/flight/flaps` | `controls.flight.flaps` | `controls.flaps.lever` | 0.2 | 0 |
 | `/controls/flight/rudder` | `controls.flight.rudder.1` | `controls.yaw` | 1 | 0 |
+| `/controls/flight/speedbrake` | `controls.flight.speedbrake` | `controls.speedbrake.lever` | 1 | 0 |
 | `/controls/gear/brake-left` | `controls.gear.brake_left` | `controls.brakes.left` | 1 | 0 |
 | `/controls/gear/brake-parking` | `controls.gear.brake_parking` | `controls.parking_brake` | 1 | 0 |
 | `/controls/gear/brake-right` | `controls.gear.brake_right` | `controls.brakes.right` | 1 | 0 |
 | `/controls/gear/lever-cockpit` | `controls.gear.lever_cockpit` | `controls.gear.lever` | 3 | 0 |
+| `/controls/gear/steering` | `controls.gear.steering` | `controls.tiller` | 1 | 0 |
 | `/engines/engine/fuel-flow_pph` | `engines.1.fuel_flow_pph` | `engines.1.ff_kgph` | 2.2046226218487757 | 0 |
 | `/engines/engine/n1` | `engines.1.n1` | `engines.1.n1_pct` | 1 | 0 |
 | `/engines/engine/n2` | `engines.1.n2` | `engines.1.n2_pct` | 1 | 0 |
@@ -285,13 +288,14 @@ FlightGear initial value until a C# script produces it (`interface.json` `pendin
 
 | Writer | Count |
 |---|---|
-| nasal | 419 |
+| nasal | 416 |
 | cockpit | 116 |
 | fg-core | 56 |
 | fg-instrument | 55 |
 | fg-config | 31 |
-| none | 23 |
+| none | 22 |
 | nasal-read | 12 |
+| constant | 1 |
 | xml | 1 |
 
 ### Nasal files to rewrite, by destination
@@ -301,7 +305,7 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 
 | Destination | Nasal file | Pending inputs | Examples |
 |---|---|---|---|
-| A3 · aircraft configuration (options) | `AircraftConfig/acconfig.nas` | 46 | `/controls/apu/master`, `/controls/atc/mode-knob`, `/controls/draims/enabled`, `/controls/electrical/switches/apu` |
+| A3 · aircraft configuration (options) | `AircraftConfig/acconfig.nas` | 43 | `/controls/apu/master`, `/controls/atc/mode-knob`, `/controls/draims/enabled`, `/controls/electrical/switches/apu` |
 | A3 · pneumatic and air conditioning | `Nasal/Systems/pneumatics.nas` | 40 | `/controls/oxygen/passenger-mask-deploy-man`, `/controls/oxygen/passenger-mask-reset`, `/controls/pneumatics/switches/apu`, `/controls/pneumatics/switches/bleed-1` |
 | A3 · electrical | `Nasal/Systems/electrical.nas` | 32 | `/controls/electrical/switches/ac-ess-feed`, `/controls/electrical/switches/apu`, `/controls/electrical/switches/bat-1`, `/controls/electrical/switches/bat-2` |
 | A3 · flight control laws (script FlightControlLaws) | `Nasal/Systems/fbw.nas` | 32 | `/controls/fctl/switches/elac1`, `/controls/fctl/switches/elac2`, `/controls/fctl/switches/fac1`, `/controls/fctl/switches/fac2` |
@@ -319,7 +323,7 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | A3/E3 · cockpit panels | `Nasal/Panels/rmp.nas` | 2 | `/controls/radio/rmp/on`, `/controls/radio/rmp[1]/on` |
 | A3/E1 · cockpit buttons | `Nasal/buttons.nas` | 2 | `/controls/switches/emerCallLtC`, `/controls/switches/emerCallLtO` |
 | A3 · engines (start, ignition) | `Nasal/Systems/engines.nas` | 1 | `/controls/ignition/start-sw` |
-| A2 · initial values (constants) | `Nasal/property-tree-setup.nas` | 59 | `/ECAM/warning-phase`, `/accelerations/pilot-gdamped`, `/controls/engines/engine/fire-btn`, `/controls/engines/engine[1]/fire-btn` |
+| A2 · initial values (constants) | `Nasal/property-tree-setup.nas` | 57 | `/ECAM/warning-phase`, `/accelerations/pilot-gdamped`, `/controls/engines/engine/fire-btn`, `/controls/engines/engine[1]/fire-btn` |
 | A5 · FMGC | `Nasal/FMGC/FMGC-b.nas` | 36 | `/controls/flight/aileron[1]`, `/controls/flight/elevator[1]`, `/controls/flight/rudder[1]`, `/it-autoflight/custom/show-hdg` |
 | A5 · FMGC | `Nasal/FMGC/FMGC.nas` | 14 | `/FMGC/internal/cost-index`, `/FMGC/internal/lw`, `/FMGC/internal/phase`, `/FMGC/internal/tow` |
 | A5 · FMGC | `Nasal/FMGC/FCU.nas` | 7 | `/FMGC/FCU-working`, `/FMGC/active-fmgc-channel`, `/instrumentation/pfd/logic/autoland/ap-disc-ft`, `/it-autoflight/config/altitude-dial-mode` |
@@ -487,10 +491,8 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/controls/flight/aileron[1]` | `controls.flight.aileron.2` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
 | `/controls/flight/aileron-drives-tiller` | `controls.flight.aileron_drives_tiller` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/controls/flight/elevator[1]` | `controls.flight.elevator.2` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
-| `/controls/flight/flaps` | `controls.flight.flaps` | nasal | 0 | `AircraftConfig/acconfig.nas`, `Nasal/property-tree-setup.nas` |
 | `/controls/flight/rudder[1]` | `controls.flight.rudder.2` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
 | `/controls/flight/rudder-trim` | `controls.flight.rudder_trim` | nasal | 0 | `Nasal/cockpit.nas`, `Nasal/property-tree-setup.nas` |
-| `/controls/flight/speedbrake` | `controls.flight.speedbrake` | nasal | 0 | `AircraftConfig/acconfig.nas`, `Nasal/property-tree-setup.nas` |
 | `/controls/fuel/switches/center-mode` | `controls.fuel.switches.center_mode` | nasal | 1 | `Nasal/Systems/fuel.nas` |
 | `/controls/fuel/switches/crossfeed` | `controls.fuel.switches.crossfeed` | nasal | 0 | `Nasal/Systems/fuel.nas` |
 | `/controls/fuel/switches/pump-center-1` | `controls.fuel.switches.pump_center_1` | nasal | 0 | `Nasal/Systems/fuel.nas` |
@@ -502,7 +504,6 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/controls/gear/brake-fans` | `controls.gear.brake_fans` | nasal | 0 | `Nasal/Systems/brakesystem.nas` |
 | `/controls/gear/nws-switch` | `controls.gear.nws_switch` | nasal | 1 | `Nasal/Systems/hydraulics.nas` |
 | `/controls/gear/pedal-disc` | `controls.gear.pedal_disc` | cockpit | 0 | `Models/FlightDeck/a320.flightdeck.xml` |
-| `/controls/gear/steering` | `controls.gear.steering` | none | 0 |  |
 | `/controls/hydraulic/switches/blue-elec` | `controls.hydraulic.switches.blue_elec` | nasal | 0 | `Nasal/Systems/hydraulics.nas` |
 | `/controls/hydraulic/switches/blue-elec-ovrd` | `controls.hydraulic.switches.blue_elec_ovrd` | nasal | 0 | `Nasal/Systems/hydraulics.nas` |
 | `/controls/hydraulic/switches/gear-gravity-ext` | `controls.hydraulic.switches.gear_gravity_ext` | fg-config | 0 |  |
@@ -898,7 +899,7 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/systems/acconfig/options/fadec/toga-b` | `systems.acconfig.options.fadec.toga_b` | nasal-read | 0.95 | `Nasal/Systems/engines.nas` |
 | `/systems/acconfig/options/igniter-select-1` | `systems.acconfig.options.igniter_select_1` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/systems/acconfig/options/igniter-select-2` | `systems.acconfig.options.igniter_select_2` | nasal | 0 | `Nasal/property-tree-setup.nas` |
-| `/systems/acconfig/options/separate-tiller-axis` | `systems.acconfig.options.separate_tiller_axis` | nasal | 0 | `AircraftConfig/acconfig.nas` |
+| `/systems/acconfig/options/separate-tiller-axis` | `systems.acconfig.options.separate_tiller_axis` | constant | 1 |  |
 | `/systems/air-conditioning/temperatures/cabin-overall-temp-kelvin` | `systems.air_conditioning.temperatures.cabin_overall_temp_kelvin` | fg-config | 297 |  |
 | `/systems/apu/available` | `systems.apu.available` | nasal | 0 | `Nasal/Systems/APU.nas` |
 | `/systems/apu/dc-bat-three-minutes` | `systems.apu.dc_bat_three_minutes` | nasal | 0 | `Nasal/Systems/APU.nas` |

@@ -22,6 +22,33 @@
    "part": "airframe"
   },
   {
+   "node": "door_rat_L",
+   "rotate": {
+    "var": "hydraulic.rat.door_position",
+    "scale": -105.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "door_rat_R",
+   "rotate": {
+    "var": "hydraulic.rat.door_position",
+    "scale": 135.0,
+    "offset": 0.0
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "rat",
+   "rotate": {
+    "var": "hydraulic.rat.arm_position",
+    "scale": -90.0,
+    "offset": 90.0
+   },
+   "part": "airframe"
+  },
+  {
    "node": "gear_nose",
    "keyframes": {
     "var": "gear.nose.position",
@@ -1100,6 +1127,15 @@
      0.707107
     ],
     "scale": 0.025
+   },
+   "part": "airframe"
+  },
+  {
+   "node": "rat_turbine",
+   "spin": {
+    "var": "hydraulic.rat.rpm",
+    "scale": 1.0,
+    "blades": 2
    },
    "part": "airframe"
   },

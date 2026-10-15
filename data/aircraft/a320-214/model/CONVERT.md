@@ -84,22 +84,18 @@ Lamps left dark (their condition has no producer on the bus yet, or is not trans
 
 ## airframe (cfm56)
 
-- glb: `data/aircraft/a320-214/model/airframe.glb`, 10.8 MB; 166 AC3D objects, 46565 surfaces; 154 nodes; 194 bindings.
+- glb: `data/aircraft/a320-214/model/airframe.glb`, 10.8 MB; 166 AC3D objects, 46565 surfaces; 154 nodes; 198 bindings.
 - dropped objects: FlapMechanismL, MLGLockstayActuatorL1, MLGLockstayActuatorL2, MLGLockstayActuatorR1, MLGLockstayActuatorR2, NurbsPath.004, ULD45; corrected (moved) objects: 30.
 
 Animated nodes left at rest (no producer on the bus yet):
 
 | node | FlightGear property | bus variable | why |
 |---|---|---|---|
-| `door_rat_L` | `systems/hydraulic/sources/rat/door-position` | `systems.hydraulic.sources.rat.door_position` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
-| `door_rat_R` | `systems/hydraulic/sources/rat/door-position` | `systems.hydraulic.sources.rat.door_position` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
-| `rat` | `systems/hydraulic/sources/rat/arm-position` | `systems.hydraulic.sources.rat.arm_position` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
 | `apu_inlet_flap` | `/controls/apu/inlet-flap/position-norm` | `controls.apu.inlet_flap.position_norm` | no producer |
 | `outflow_valve_aft_flap` | `/systems/pressurization/outflowpos-norm` | `systems.pressurization.outflowpos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
 | `outflow_valve_aft_flap_2` | `/systems/pressurization/outflowpos-norm` | `systems.pressurization.outflowpos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
 | `wiper_L` | `/fdm/jsbsim/fcs/left-wiper-pos-norm` | `fdm.fcs.left_wiper_pos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
 | `wiper_R` | `/fdm/jsbsim/fcs/right-wiper-pos-norm` | `fdm.fcs.right_wiper_pos_norm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
-| `rat_turbine` | `systems/hydraulic/sources/rat/rat-speed-rpm` | `systems.hydraulic.sources.rat.rat_speed_rpm` | systems-graph internal (exterior animations read WingSim variables: property map "model") |
 
 Variables:
 
@@ -129,6 +125,9 @@ Variables:
 | `gear.nose.position` | package script | `gear/gear[0]/position-norm` | gear leg position (scripts/LandingGear.cs) |
 | `gear.nose.steering_deg` | physics | `/gear/gear[0]/steering-norm` | steering angle; FlightGear normalises by the 75 deg the animation multiplies back |
 | `gear.nose.wheel_speed_mps` | physics | `gear/gear[0]/rollspeed-ms` | tyre model: wheel peripheral speed (FlightGear's factor is 60 / (2 pi r)) |
+| `hydraulic.rat.arm_position` | systems graph (export) | `systems/hydraulic/sources/rat/arm-position` | property map output |
+| `hydraulic.rat.door_position` | systems graph (export) | `systems/hydraulic/sources/rat/door-position` | property map output |
+| `hydraulic.rat.rpm` | systems graph (export) | `systems/hydraulic/sources/rat/rat-speed-rpm` | property map output |
 | `lights.landing.L` | package variable | `/controls/lighting/landing-light-pos-l` | the lamp extends with its switch |
 | `lights.landing.R` | package variable | `/controls/lighting/landing-light-pos-r` | the lamp extends with its switch |
 | `options.sharklet` | package variable | `/options/model-options/sharklet` | model option of the variant (package variable) |
@@ -154,9 +153,6 @@ Variables:
 | `surfaces.spoiler.R4.deg` | package script | `systems/fcs/spoiler-r4/final-deg` | property map (model) |
 | `surfaces.spoiler.R5.deg` | package script | `systems/fcs/spoiler-r5/final-deg` | property map (model) |
 | `surfaces.stabilizer.deg` | package script | `/systems/fcs/stabilizer/final-deg` | property map (model) |
-| `systems.hydraulic.sources.rat.arm_position` | systems graph | `systems/hydraulic/sources/rat/arm-position` | FlightGear name |
-| `systems.hydraulic.sources.rat.door_position` | systems graph | `systems/hydraulic/sources/rat/door-position` | FlightGear name |
-| `systems.hydraulic.sources.rat.rat_speed_rpm` | systems graph | `systems/hydraulic/sources/rat/rat-speed-rpm` | FlightGear name |
 | `systems.pressurization.outflowpos_norm` | systems graph | `/systems/pressurization/outflowpos-norm` | FlightGear name |
 
 Signs (positive = natural deployment; -1 = the FlightGear angle is negated):

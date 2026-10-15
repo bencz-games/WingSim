@@ -370,7 +370,10 @@ the emergency generator on a dual AC loss against FCOM DSC-24-20); air-start rob
 `A320Takeoff` = the A320's `TakeoffProfile` for `TakeoffHarness`; flight, engine, ground, take-off, engine-out, landing,
 climb/cruise/descent, handling-quality, wing-flex and performance tests against the Airbus AC, TCDS and ICAO EEDB; matrix
 in backlog 08 §12; `tools/validation/jsbsim/a320_sanity.py` is the FlightGear JSBSim sanity check). The converted A320
-model: `A320/A320ModelTests` (parts and variants, every bound
+model: `CockpitControlDirectionTests` (every animated pilot control, posed by the runtime's `PackageAnimator`, moves with
+its input: sidesticks, pedals and toe brakes, thrust levers, speed brake and flaps levers, pitch trim wheel, tiller, gear
+lever, a sample of switches; the lamps riding animated nodes aim forward, toed out, onto the wing or the fin;
+the 737 has no animated cockpit), `A320/A320ModelTests` (parts and variants, every bound
 node exists and has a producer, pick volumes, light IDs, the rig follows the beam, eye point), `ModelPartsTests`
 (look-at, visibility, block compression), `AircraftScaleTests` (span, length, height, track, wheelbase vs the
 manufacturers' documents). Engines without a package in the repository stay validated on the stand from

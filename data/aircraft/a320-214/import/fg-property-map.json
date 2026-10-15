@@ -43,6 +43,11 @@
     { "fg": "/controls/gear/brake-right", "wingSim": "controls.brakes.right" },
     { "fg": "/controls/gear/brake-parking", "wingSim": "controls.parking_brake" },
     { "fg": "/controls/gear/lever-cockpit", "wingSim": "controls.gear.lever", "scale": 3, "note": "FlightGear 3 = DOWN, 0 = UP (1 and 2 in transit); WingSim 1 = down, 0 = up" },
+    // The pilot's levers the cockpit animations follow (research 14 P1 §5.2: the FLAPS and SPEED BRAKE levers and the
+    // tiller stood still): the graph's cockpit lag filters drive the lever nodes from these.
+    { "fg": "/controls/flight/flaps", "wingSim": "controls.flaps.lever", "scale": 0.2, "note": "FLAPS lever: FlightGear 0, 0.2, 0.4, 0.6, 0.8 = 0, 1, 2, 3, FULL; WingSim detents 0..4" },
+    { "fg": "/controls/flight/speedbrake", "wingSim": "controls.speedbrake.lever", "note": "SPEED BRAKE lever 0 RET .. 1 FULL; WingSim's ARMED (-1) reads as retracted (FlightGear arms through its own speedbrake-arm)" },
+    { "fg": "/controls/gear/steering", "wingSim": "controls.tiller", "note": "nose-wheel steering handwheel, -1 left .. +1 right in both" },
     // FlightGear core and instrument properties the systems read (research 14 P1 §5.1: the ADRs' probes feed the RAT's
     // "speed above 100 kt"; the batteries and the RAT logic read the weight on wheels and the airspeed). Perfect probes
     // until the sensors of research 14 A4: the three pitot and static systems read the free stream.
@@ -78,7 +83,9 @@
     { "fg": "/systems/hydraulic/sources/rat/door-position", "wingSim": "hydraulic.rat.door_position", "note": "bay doors, 0 closed .. 1 open" },
     { "fg": "/systems/hydraulic/sources/rat/rat-speed-rpm", "wingSim": "hydraulic.rat.rpm", "note": "turbine speed, rpm" }
   ],
-  "constants": [],
+  "constants": [
+    { "fg": "/systems/acconfig/options/separate-tiller-axis", "value": 1, "note": "WingSim has its own tiller input (controls.tiller): the tiller handle follows it, not the rudder pedals (FlightGear's option for a separate tiller axis)" }
+  ],
   "physicsPrefixes": [
     "/fdm/jsbsim/aero", "/fdm/jsbsim/propulsion", "/fdm/jsbsim/inertia", "/fdm/jsbsim/velocities", "/fdm/jsbsim/attitude",
     "/fdm/jsbsim/position", "/fdm/jsbsim/accelerations", "/fdm/jsbsim/atmosphere", "/fdm/jsbsim/gear", "/fdm/jsbsim/forces",
