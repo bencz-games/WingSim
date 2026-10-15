@@ -622,6 +622,20 @@ public sealed partial class WingSimGame : ISimulatorShell
             _shotCounter = 100;
             return true;
         }
+        if (screen == "setup-globe-search" && !_globePicked)
+        {
+            // A search result chosen as the list's click does: the globe flies there (the capture waits for the flight).
+            _globePicked = true;
+            string query = _options.UiSearch ?? "innsbruck";
+            var results = _airports.Search(query, 1);
+            if (results.Count > 0)
+            {
+                _menus.Location.SelectAirport(results[0]);
+                Console.WriteLine($"Search '{query}': {results[0].Ident} {results[0].Name}; start {_setup.Start} RWY {_setup.RunwayDesignator}");
+            }
+            _shotCounter = 100;
+            return true;
+        }
         int k = _shotCounter - 120;
         if (k == 0)
             _frame.Profiler?.ResetAverages();

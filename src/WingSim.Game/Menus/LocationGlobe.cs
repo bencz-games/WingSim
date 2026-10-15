@@ -103,7 +103,11 @@ internal sealed class LocationGlobe
 
     /// <summary>The highlights for the renderer.</summary>
     public GlobeDrawState DrawState(Vec3d sunDirectionEcef, float time) =>
-        new(sunDirectionEcef, _scene.Marker, _hovered, _ui.Batch.Scale, time);
+        new(sunDirectionEcef, _scene.Marker, _hovered, _ui.Batch.Scale * MarkerScale(_camera.Range), time);
+
+    /// <summary>Smaller markers over the whole globe, where hundreds of airports crowd the coasts: ×0.7 beyond 6 000 km, full size below 1 500 km.</summary>
+    private static float MarkerScale(double range) =>
+        (float)(0.7 + 0.3 * Math.Clamp((Math.Log(6_000_000) - Math.Log(range)) / (Math.Log(6_000_000) - Math.Log(1_500_000)), 0, 1));
 
     private void EnsureLayout()
     {
@@ -156,7 +160,7 @@ internal sealed class LocationGlobe
     /// Input and the 2D layer, drawn under the menu's panels. Returns the marker the user selected this frame (a click on
     /// it, or X at the centre), or −1.
     /// </summary>
-    public int Draw(Vector2 size)
+    public int Draw(Vector2 size, ReadOnlySpan<UiRect> blocked)
     {
         if (!_hasView)
             return -1;
@@ -271,7 +275,7 @@ internal sealed class LocationGlobe
             float closeUp = (float)Math.Clamp((GlobeOverlay.CloseUpRange - _camera.Range) / (GlobeOverlay.CloseUpRange / 3), 0, 1);
             if (_scene.Marker >= 0)
                 GlobeOverlay.DrawAirport(b, _ui.Text, _view, _scene, closeUp);
-            _overlay.DrawLabels(b, _ui.Text, _view, _scene.Marker, _hovered);
+            _overlay.DrawLabels(b, _ui.Text, _view, _scene.Marker, _hovered, blocked, closeUp > 0.5f && _scene.Marker >= 0);
             if (centred)
             {
                 var c = centre / scale;

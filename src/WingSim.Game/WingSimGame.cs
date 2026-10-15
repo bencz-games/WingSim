@@ -546,6 +546,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             _frame.RestartTemporalSequences();
         bool menuVisible = _menus.Visible;
         bool globe = GlobeShown;
+        if (_globeWasShown && !globe)
+            _frame.InvalidateHistory(); // back to the 3D view: the temporal history is of a scene not drawn meanwhile
+        _globeWasShown = globe;
 
         if (globe)
         {

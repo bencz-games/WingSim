@@ -104,13 +104,20 @@ public sealed class GlobeOverlay
     /// <summary>Range (m) below which the selected airport's close-up shows; it fades in over the last third.</summary>
     public const double CloseUpRange = 90_000;
 
-    /// <summary>Draws the airport labels: the selected one always, the others by priority where they fit.</summary>
-    public void DrawLabels(UiBatch b, UiText text, in GlobeView view, int selected, int hovered)
+    /// <summary>
+    /// Draws the airport labels: the selected one always (unless <paramref name="closeUp"/>: its runways show it), the
+    /// others by priority where they fit, never over <paramref name="blocked"/> (the menu's panels and bars, design units).
+    /// </summary>
+    public void DrawLabels(UiBatch b, UiText text, in GlobeView view, int selected, int hovered, ReadOnlySpan<UiRect> blocked, bool closeUp)
     {
         ArgumentNullException.ThrowIfNull(b);
         ArgumentNullException.ThrowIfNull(text);
         Array.Clear(_occupied);
         float scale = b.Scale;
+        foreach (var r in blocked)
+            Occupy(r, scale);
+        if (closeUp)
+            selected = int.MinValue;
         var screen = _layout.Screen;
         var alpha = _layout.Alpha;
         var visible = _layout.Visible;
@@ -330,24 +337,35 @@ public sealed class GlobeOverlay
     private static void Designator(UiBatch b, UiText text, in GlobeView view, GlobeAirportScene scene, RunwayEndInfo end, float opacity)
     {
         float s = b.Scale;
-        double inset = Math.Min(260, 0.12 * end.Length);
-        if (!Project(view, end.Threshold, end.Heading, inset, 0, s, out var p))
+        // The number stands beyond the runway's end, as on an aerodrome chart, clear of the start point on the runway.
+        if (!Project(view, end.Threshold, end.Heading, 0, 0, s, out var threshold)
+            || !Project(view, end.Threshold, end.Heading, 0.25 * end.Length, 0, s, out var q))
             return;
+        var along = q - threshold;
+        if (along.LengthSquared() < 1e-6f)
+            return;
+        along = Vector2.Normalize(along);
         bool start = string.Equals(end.Designator, scene.StartRunway, StringComparison.OrdinalIgnoreCase);
         bool inUse = string.Equals(end.Designator, scene.RunwayInUse, StringComparison.OrdinalIgnoreCase);
-        string label = end.Designator;
-        float w = b.Measure(label, UiTheme.Strong, UiTheme.Small) + 10;
-        var r = new UiRect(p.X - w * 0.5f, p.Y - 9, w, 18);
-        var fill = start ? UiTheme.AccentDeep : inUse ? new Color(20, 120, 80) : new Color(10, 16, 26);
-        b.FillRect(r, UiTheme.Fade(fill, 0.9f * opacity), 5);
-        b.Text(label, r, UiTheme.Strong, UiTheme.Small, UiTheme.Fade(UiTheme.Text, opacity), TextAlign.Center);
         if (inUse)
         {
-            // "In use" with the take-off direction: an arrow from the threshold down the runway.
-            if (Project(view, end.Threshold, end.Heading, inset + 0.18 * end.Length, 0, s, out var q))
-                Arrow(b, p + Vector2.Normalize(q - p) * 14, q, 2, UiTheme.Fade(UiTheme.Success, opacity));
-            b.Text("IN USE", new Vector2(r.X, r.Bottom + 11), UiTheme.Strong, UiTheme.Caption - 1.5f, UiTheme.Fade(UiTheme.Success, opacity), UiTheme.CaptionTracking);
+            // The runway in use: the take-off direction, an arrow from the threshold down the runway.
+            Arrow(b, threshold + along * 10, q, 2, UiTheme.Fade(UiTheme.Success, opacity));
         }
+        float half = 14 + (Math.Abs(along.X) * 0.5f * (b.Measure(end.Designator, UiTheme.Strong, UiTheme.Small) + (inUse ? 52 : 10))) + Math.Abs(along.Y) * 9;
+        var p = threshold - along * half;
+        // The number, and "in use" beside it in the same pill.
+        float w = b.Measure(end.Designator, UiTheme.Strong, UiTheme.Small) + 10;
+        float extra = inUse ? b.Measure("IN USE", UiTheme.Strong, UiTheme.Caption - 1.5f, UiTheme.CaptionTracking) + 8 : 0;
+        var r = new UiRect(p.X - (w + extra) * 0.5f, p.Y - 9, w + extra, 18);
+        var fill = start ? UiTheme.AccentDeep : inUse ? new Color(20, 120, 80) : new Color(10, 16, 26);
+        b.FillRect(r, UiTheme.Fade(fill, 0.9f * opacity), 5);
+        if (start && inUse)
+            b.StrokeRect(r, UiTheme.Fade(UiTheme.Success, opacity), 5, 1.5f);
+        b.Text(end.Designator, new UiRect(r.X, r.Y, w, r.H), UiTheme.Strong, UiTheme.Small, UiTheme.Fade(UiTheme.Text, opacity), TextAlign.Center);
+        if (inUse)
+            b.Text("IN USE", new UiRect(r.X + w, r.Y, extra - 4, r.H), UiTheme.Strong, UiTheme.Caption - 1.5f,
+                UiTheme.Fade(start ? new Color(150, 240, 200) : UiTheme.Text, opacity), TextAlign.Start, UiTheme.CaptionTracking);
         _ = text;
     }
 
@@ -385,22 +403,38 @@ public sealed class GlobeOverlay
             return;
         }
         // Heading tick.
+        var away = new Vector2(0, 1);
         if (scene.Start != GlobeStartKind.Cruise && Project(view, scene.StartPoint, scene.StartHeading, 120, 0, s, out var ahead))
+        {
             Arrow(b, p, ahead, 2.5f, accent);
+            if ((ahead - p).LengthSquared() > 1)
+            {
+                // The label goes to the side of the runway (the lower side on screen), clear of the runway number beyond the
+                // end and of the runway ahead.
+                var d = Vector2.Normalize(ahead - p);
+                away = new Vector2(-d.Y, d.X);
+                if (away.Y < 0)
+                    away = -away;
+            }
+        }
         b.Circle(p, 7, UiTheme.Fade(new Color(8, 14, 26), 0.9f * opacity));
         b.Circle(p, 5, accent);
         if (scene.Start == GlobeStartKind.Cruise)
             b.Circle(p, 12, UiTheme.Fade(UiTheme.AccentBright, 0.25f * opacity));
-        StartLabel(b, scene.StartLabel, p, opacity);
+        StartLabel(b, scene.StartLabel, p, opacity, away);
         _ = text;
     }
 
-    private static void StartLabel(UiBatch b, string label, Vector2 p, float opacity)
+    private static void StartLabel(UiBatch b, string label, Vector2 p, float opacity, Vector2 away = default)
     {
         if (label.Length == 0)
             return;
         float w = b.Measure(label, UiTheme.Medium, UiTheme.Caption) + 12;
-        var r = new UiRect(p.X - w * 0.5f, p.Y + 12, w, 17);
+        if (away == default)
+            away = new Vector2(0, 1);
+        // Centred on a point 22 px out along the given direction, the box's edge facing the start point.
+        var c = p + away * (22 + Math.Abs(away.X) * w * 0.5f);
+        var r = new UiRect(c.X - w * 0.5f, c.Y - 8.5f, w, 17);
         b.FillRect(r, UiTheme.Fade(UiTheme.AccentDeep, 0.92f * opacity), 5);
         b.Text(label, r, UiTheme.Medium, UiTheme.Caption, UiTheme.Fade(UiTheme.TextOnAccent, opacity), TextAlign.Center);
     }

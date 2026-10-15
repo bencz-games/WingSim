@@ -129,11 +129,19 @@ float4 PS_Atmosphere(FullscreenOut i) : SV_Target0
     float2 ground = Sphere(o, d, rg);
     bool hitsGround = ground.x < ground.y && ground.x > 0.0;
     if (hitsGround)
-        t1 = ground.x; // the surface is drawn over this; the haze up to it keeps the limb seamless
+    {
+        // The surface is drawn over this pixel. Only near the limb, where the patches' chords may leave a sliver, is the
+        // haze up to the ground worth computing; elsewhere a dark fill.
+        float3 normal = normalize(o + d * ground.x);
+        if (dot(normal, -d) > 0.2)
+            return float4(LinearToSrgb(float3(0.02, 0.03, 0.05)), 1.0);
+        t1 = ground.x;
+    }
     float3 transmittance;
     float3 sky = Scatter(o, d, t0, t1, normalize(Scaled(SunDirection.xyz)), rg, transmittance);
-    float3 behind = hitsGround ? float3(0.02, 0.03, 0.05) : background;
-    return float4(Display(sky + behind * transmittance * (hitsGround ? 1.0 : 1.0 / max(SunDirection.w, 1e-3))), 1.0);
+    // Space behind the air is given in display units already (not scaled by the exposure).
+    float3 behind = hitsGround ? float3(0.02, 0.03, 0.05) : background / max(SunDirection.w, 1e-3);
+    return float4(Display(sky + behind * transmittance), 1.0);
 }
 
 // ---- Surface patches ------------------------------------------------------------------------------------------------
@@ -148,25 +156,25 @@ struct SurfaceOut
 {
     float4 Position : SV_Position;
     float2 Uv : TEXCOORD0;
-    float3 Relative : TEXCOORD1; // camera-relative ECEF, m
+    float3 Light : TEXCOORD1;         // irradiance factor on the ground (radiance = albedo · Light), through the view path
+    float3 Haze : TEXCOORD2;          // in-scattered radiance along the view path
 };
 
+// Aerial perspective shown at this share of its physical value: the globe is a map, and the surface must stay legible
+// through the haze of a view from orbit (the limb keeps the full value in PS_Atmosphere).
+static const float MapHaze = 0.55;
+
+// Lighting and aerial perspective per vertex: both vary over hundreds of kilometres, the vertices of a patch are at most
+// ~20 pixels apart, and the 12 × 4 scattering samples per pixel cost 5 ms on a GTX 1050 Ti at 1600 × 900.
 SurfaceOut VS_Surface(SurfaceIn i)
 {
     SurfaceOut o;
     float3 relative = PatchOffset.xyz + i.Position;
     o.Position = mul(float4(relative, 1.0), ViewProj);
     o.Uv = i.Uv * ImageryTransform.xy + ImageryTransform.zw;
-    o.Relative = relative;
-    return o;
-}
 
-float4 PS_Surface(SurfaceOut i) : SV_Target0
-{
-    // Imagery tiles store linear albedo encoded in sRGB (docs/WORLD_DATA.md §8).
-    float3 albedo = SrgbToLinear(Imagery.Sample(ImagerySampler, i.Uv).rgb);
-    float3 rel = i.Relative * 0.001;                  // km
-    float3 o = Scaled(CameraKm.xyz);
+    float3 rel = relative * 0.001;                    // km
+    float3 eye = Scaled(CameraKm.xyz);
     float3 p = Scaled(CameraKm.xyz + rel);
     float rg = CameraKm.w;
     float3 n = normalize(p);
@@ -176,18 +184,27 @@ float4 PS_Surface(SurfaceOut i) : SV_Target0
     // readable as a map.
     float3 sun = Extinction(SunDepth(n * (rg + 0.05), s, rg)) * SunIrradiance / PI * saturate(mu);
     float sky = 0.55 * smoothstep(-0.25, 0.35, mu);
-    float3 radiance = albedo * (sun + sky + float3(0.11, 0.12, 0.16));
-    // Aerial perspective along the view ray to this point.
-    float3 d = p - o;
+    // The floor: moonlit-blue, about 40 % of the day side once displayed, so the night side stays a usable map.
+    float3 light = sun + sky + float3(0.30, 0.33, 0.42);
+    float3 d = p - eye;
     float distance = length(d);
-    d /= distance;
-    float2 top = Sphere(o, d, rg + AtmosphereTop);
+    d /= max(distance, 1e-6);
+    float2 top = Sphere(eye, d, rg + AtmosphereTop);
     float t0 = clamp(top.x, 0.0, distance);
     float3 transmittance = 1.0;
     float3 haze = 0.0;
     if (t0 < distance)
-        haze = Scatter(o, d, t0, distance, s, rg, transmittance);
-    return float4(Display(radiance * transmittance + haze), 1.0);
+        haze = Scatter(eye, d, t0, distance, s, rg, transmittance);
+    o.Light = light * lerp(1.0, transmittance, MapHaze);
+    o.Haze = haze * MapHaze;
+    return o;
+}
+
+float4 PS_Surface(SurfaceOut i) : SV_Target0
+{
+    // Imagery tiles store linear albedo encoded in sRGB (docs/WORLD_DATA.md §8).
+    float3 albedo = SrgbToLinear(Imagery.Sample(ImagerySampler, i.Uv).rgb);
+    return float4(Display(albedo * i.Light + i.Haze), 1.0);
 }
 
 // ---- Airport markers (instanced) --------------------------------------------------------------------------------------

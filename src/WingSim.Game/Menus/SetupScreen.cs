@@ -22,6 +22,7 @@ internal sealed class SetupScreen
     private readonly MenuSystem _menus;
     private int _tab;
     private float _tabChange = 1;
+    private readonly UiRect[] _blocked = new UiRect[4];
 
     public SetupScreen(ISimulatorShell shell, UiContext ui, MenuSystem menus)
     {
@@ -65,7 +66,14 @@ internal sealed class SetupScreen
         Location.GlobeAllowed = true;
         bool globe = GlobeVisible;
         if (globe && interactive)
-            Location.DrawGlobe(size); // under everything else: the panels take the pointer where they are
+        {
+            // Under everything else: the panels take the pointer where they are, and no label goes under them or the bars.
+            _blocked[0] = new UiRect(0, 0, size.X, MenuChrome.TopBarHeight);
+            _blocked[1] = PanelRect(size);
+            _blocked[2] = SummaryRect(size);
+            _blocked[3] = new UiRect(0, size.Y - MenuChrome.HintBarHeight, size.X, MenuChrome.HintBarHeight);
+            Location.DrawGlobe(size, _blocked);
+        }
         MenuChrome.Scrims(b);
         MenuChrome.Logo(_ui, _shell.InFlight ? "Flight setup · in flight" : "Flight setup");
 
@@ -121,14 +129,20 @@ internal sealed class SetupScreen
         }
     }
 
+    /// <summary>The flight summary card's rectangle.</summary>
+    private static UiRect SummaryRect(Vector2 size)
+    {
+        const float w = 400, h = 318;
+        return new UiRect(size.X - MenuChrome.Margin - w, size.Y - MenuChrome.HintBarHeight - 10 - h, w, h);
+    }
+
     /// <summary>The flight summary card and the Fly button.</summary>
     private void DrawSummary(Vector2 size)
     {
         var s = _shell.Setup;
         var units = _shell.Units;
         var text = _ui.Text;
-        const float w = 400, h = 318;
-        var card = new UiRect(size.X - MenuChrome.Margin - w, size.Y - MenuChrome.HintBarHeight - 10 - h, w, h);
+        var card = SummaryRect(size);
         _ui.Panel(card);
         var inner = card.Inset(UiTheme.Padding);
         _ui.Caption(new UiRect(inner.X, inner.Y, inner.W, 16), "Your flight");

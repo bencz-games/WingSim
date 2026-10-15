@@ -223,10 +223,10 @@ internal sealed class LocationPage
     /// The globe's input and 2D layer, under the panels (SetupScreen draws it first). A marker picked there is selected as a
     /// search result would be.
     /// </summary>
-    public void DrawGlobe(Vector2 size)
+    public void DrawGlobe(Vector2 size, ReadOnlySpan<UiRect> blocked)
     {
         RefreshScene();
-        int picked = _globe.Draw(size);
+        int picked = _globe.Draw(size, blocked);
         if (picked >= 0)
         {
             var airport = _shell.Airports.MarkerInfo(picked);

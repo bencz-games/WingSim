@@ -194,7 +194,7 @@ public sealed class MenuSystem
             case "setup-loadsheet": _setup.SelectTab(0); _setup.Aircraft.ScrollToLoadSheet(); break;
             case "setup-location": _setup.SelectTab(1); break;
             case "setup-location-search": _setup.SelectTab(1); _setup.Location.SetSearch(search ?? "guarulhos"); break;
-            case "setup-globe" or "setup-globe-pick": _setup.SelectTab(1); _setup.Location.Globe.ShowView("globe"); break;
+            case "setup-globe" or "setup-globe-pick" or "setup-globe-search": _setup.SelectTab(1); _setup.Location.Globe.ShowView("globe"); break;
             case "setup-globe-region": _setup.SelectTab(1); _setup.Location.Globe.ShowView("region"); break;
             case "setup-globe-close": _setup.SelectTab(1); _setup.Location.Globe.ShowView("close"); break;
             case "setup-globe-airport": _setup.SelectTab(1); _setup.Location.Globe.ShowView("airport"); break;

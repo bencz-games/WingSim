@@ -16,6 +16,7 @@ public sealed partial class WingSimGame
     private GlobeRenderer? _globeRenderer;
     private GlobeMarkerLayout? _globeMarkers;
     private float _globeTime;
+    private bool _globeWasShown;
 
     /// <summary>The globe is on screen (the flight setup's Location tab).</summary>
     private bool GlobeShown => _mode == Mode.Setup && _menus.GlobeVisible;
