@@ -156,6 +156,21 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   data under CC BY 4.0, attribution shown with the weather; the free API is for non-commercial use — a
   commercial distribution must use the self-hosted Open-Meteo server or another source). Fetched at run time
   only, nothing is redistributed; without it a climatological estimate is used.
+- 4D weather field for real weather (research 14 B1): **NOAA/NCEP Global Forecast System (GFS) 0.25°**, from the
+  NOMADS grib filter (https://nomads.ncep.noaa.gov) or NOAA's Open Data bucket on AWS (`noaa-gfs-bdp-pds`), US
+  Government work, public domain (NOAA asks for attribution and that no endorsement be implied; the menus show
+  "Weather field: NOAA/NCEP GFS"). Fetched at run time into `data/cache/weather/gfs`, never committed, except the small
+  test subsets in `tests/WingSim.Tests/Fixtures/Weather/Gfs` and `Igra` (README there).
+- Alternative weather field: **ECMWF Open Data**, IFS 0.25° (https://data.ecmwf.int, © ECMWF, licensed under
+  CC BY 4.0, https://creativecommons.org/licenses/by/4.0/; the attribution "© ECMWF, CC BY 4.0" is shown with the
+  weather whenever it is used; the data is cropped and cached, unchanged in content, in `data/cache/weather/ecmwf`,
+  never committed or redistributed).
+- Radiosonde validation data: **Integrated Global Radiosonde Archive (IGRA) v2** (Durre et al., NOAA NCEI;
+  https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive), public domain: six
+  days of ascents at SBMT, SBGL and Pittsburgh in `tests/WingSim.Tests/Fixtures/Weather/Igra`.
+- GRIB2 and CCSDS decoding are WingSim's own code, written from WMO-No. 306 (FM 92 GRIB edition 2) and CCSDS
+  121.0-B-3; **ecCodes** (ECMWF, Apache-2.0) was used only as an external tool to produce the fixtures' reference
+  values (`tools/validation/weather/make_fixtures.py`) and is not linked or distributed.
 
 ## Rotorcraft source art (not converted yet; research 14 R1)
 

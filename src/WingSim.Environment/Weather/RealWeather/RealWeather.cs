@@ -51,6 +51,18 @@ public interface IAreaWeatherSource
 }
 
 /// <summary>
+/// Every station observation in a region (the METAR analysis of the weather field, research 14 B1 §3.3), with the TAF of
+/// the station nearest the region's centre. Implementations do their own I/O, cached, and return an empty list rather
+/// than throw when nothing can be fetched.
+/// </summary>
+public interface IStationSource
+{
+    /// <summary>The latest report of every station inside the box.</summary>
+    Task<IReadOnlyList<StationObservation>> FetchStationsAsync(double southDeg, double northDeg, double westDeg, double eastDeg,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Spatial interpolation of station observations to a point (doc 03 §8.3): continuous quantities by
 /// inverse-distance weighting (Shepard, w = 1/d², within <see cref="Radius"/>; the nearest station dominates
 /// inside a few kilometres), wind as vectors, visibility in log space; clouds, present weather and runway

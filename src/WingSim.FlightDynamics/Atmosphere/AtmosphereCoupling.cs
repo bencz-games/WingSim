@@ -2,6 +2,7 @@ using WingSim.Core.Mathematics;
 using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
+using WingSim.Environment.Weather.Field;
 using WingSim.FlightDynamics.Executive;
 using WingSim.Physics.RigidBody;
 using WingSim.Sdk.Variables;
@@ -15,16 +16,25 @@ namespace WingSim.FlightDynamics.Atmosphere;
 /// <c>weather.*</c> variables and the total air temperature after the step.
 /// </summary>
 /// <remarks>
-/// The wind is applied in <see cref="FlightDynamicsModel.ComputeLoads"/>: the air velocity is the inertial velocity
+/// <para>The wind is applied in <see cref="FlightDynamicsModel.ComputeLoads"/>: the air velocity is the inertial velocity
 /// minus <see cref="StepContext.WindNed"/>, and the body rates seen by the air are ω − <see cref="GustRateBody"/>.
-/// Values are held constant over the four RK4 stages.
+/// Values are held constant over the four RK4 stages.</para>
+/// <para>With a 4D weather field in the snapshot (<see cref="WeatherSnapshot.Field"/>, research 14 B1) the air and the
+/// mean wind come from this aircraft's <see cref="FieldColumnCache"/> at its own position instead of the snapshot's
+/// single column; turbulence, features and clouds are added the same way. JSBSim's <c>FGAtmosphere</c>/<c>FGWinds</c>
+/// hold one column and one wind for the whole simulation.</para>
 /// </remarks>
 public sealed class AtmosphereCoupling
 {
     private readonly AircraftWindCoupling _wind = new();
+    private readonly FieldColumnCache _field = new();
     private VariableBus _bus = null!;
     private VarHandle _tat, _densityAlt, _dewPoint, _humidity, _windFrom, _windSpeed, _windVertical, _fFactor, _fFactorAvg;
     private VarHandle _rwycc, _rwyContaminant, _rwyDepth;
+    private VarHandle _source, _fieldAge, _fieldStale, _isaDeviation, _localQnh;
+    private double _latitude, _longitude, _altitudeMsl, _heightAboveGround, _time;
+    private WeatherSnapshot _snapshot = WeatherSnapshot.Standard;
+    private bool _usedField;
 
     /// <summary>Creates the coupling for an aircraft of the given wingspan (scale of the rotational gusts).</summary>
     public AtmosphereCoupling(double wingspan) => _wind.Wingspan = wingspan;
@@ -41,6 +51,9 @@ public sealed class AtmosphereCoupling
     /// (a trim is an equilibrium of the mean flow; with turbulence on, each evaluation saw a different gust).
     /// </summary>
     public bool MeanWindOnly { get; set; }
+
+    /// <summary>This aircraft's cache of the weather field's column (idle without a field).</summary>
+    public FieldColumnCache FieldCache => _field;
 
     /// <summary>Rotational gust ω_g in body axes for the current step, rad/s.</summary>
     public Vec3d GustRateBody { get; private set; }
@@ -62,6 +75,11 @@ public sealed class AtmosphereCoupling
         _rwycc = bus.Register("weather.runway_rwycc", "", 6, o, "Default runway condition code, worst third (0-6)");
         _rwyContaminant = bus.Register("weather.runway_contaminant", "", 0, o, "RunwayContaminant enum value, worst third");
         _rwyDepth = bus.Register("weather.runway_contaminant_depth_mm", "mm", 0, o);
+        _source = bus.Register("weather.source", "", 0, o, "Weather at the aircraft: 0 scenario column, 1 GFS field, 2 ECMWF field");
+        _fieldAge = bus.Register("weather.field_age_h", "h", 0, o, "Hours since the weather field's model analysis");
+        _fieldStale = bus.Register("weather.field_stale", "", 0, o, "1 = the field is held frozen (no newer data) or extended past its edge");
+        _isaDeviation = bus.Register("weather.isa_deviation_c", "°C", 0, o, "Static air temperature minus ISA at the pressure altitude");
+        _localQnh = bus.Register("weather.qnh_local_hpa", "hPa", 1013.25, o, "QNH a station on the ground below the aircraft would report");
     }
 
     /// <summary>
@@ -72,17 +90,44 @@ public sealed class AtmosphereCoupling
     /// </summary>
     /// <param name="step">The step's context (NED frame already set; receives the air and the wind).</param>
     /// <param name="state">State at the start of the step.</param>
+    /// <param name="latitude">Geodetic latitude of the CG, rad (the weather field is sampled there).</param>
+    /// <param name="longitude">Longitude of the CG, rad.</param>
     /// <param name="altitudeMsl">Orthometric height of the CG (above mean sea level, not the ellipsoid), m.</param>
     /// <param name="heightAboveGround">Height of the CG above the ground below it, m.</param>
     /// <param name="time">Simulation time, s.</param>
     /// <param name="dt">Step length, s.</param>
-    public void Sample(StepContext step, in RigidBodyState state, double altitudeMsl, double heightAboveGround, double time, double dt)
+    public void Sample(StepContext step, in RigidBodyState state, double latitude, double longitude, double altitudeMsl, double heightAboveGround,
+        double time, double dt)
     {
         var wx = Weather.Synchronize(time);
-        step.Air = wx.Atmosphere.Sample(altitudeMsl);
+        _snapshot = wx;
+        _latitude = latitude;
+        _longitude = longitude;
+        _altitudeMsl = altitudeMsl;
+        _heightAboveGround = heightAboveGround;
+        _time = time;
         var query = new WindQuery(state.PositionEcef, altitudeMsl, heightAboveGround, time, step.NedToEcef);
+        var groundVelocityNed = step.NedToEcef.InverseRotate(state.VelocityEcef);
         // A trim (MeanWindOnly) must not advance the turbulence: it evaluates the model many times at one instant.
-        _wind.Update(wx, query, step.NedToEcef.InverseRotate(state.VelocityEcef), MeanWindOnly ? 0 : dt);
+        double turbulenceDt = MeanWindOnly ? 0 : dt;
+        if (wx.Field is { } field)
+        {
+            var air = _field.Sample(field, latitude, longitude, altitudeMsl, heightAboveGround, time);
+            step.Air = air.Air;
+            var column = _field.Column!;
+            _wind.Update(wx, query, groundVelocityNed, turbulenceDt, air.WindNed, column.Wind, column.Atmosphere);
+            _usedField = true;
+        }
+        else
+        {
+            step.Air = wx.Atmosphere.Sample(altitudeMsl);
+            _wind.Update(wx, query, groundVelocityNed, turbulenceDt);
+            if (_usedField)
+            {
+                _field.Reset();
+                _usedField = false;
+            }
+        }
         if (MeanWindOnly)
         {
             step.WindNed = _wind.SmoothWindNed;
@@ -112,5 +157,22 @@ public sealed class AtmosphereCoupling
         _bus[_rwycc] = runway.Rwycc;
         _bus[_rwyContaminant] = (int)runway.Contaminant;
         _bus[_rwyDepth] = runway.Depth * 1000;
+
+        _bus[_isaDeviation] = air.Temperature - StandardAtmosphere.Temperature(StandardAtmosphere.PressureAltitude(air.Pressure));
+        double groundMsl = _altitudeMsl - _heightAboveGround;
+        if (_snapshot.Field is { } field && _usedField)
+        {
+            _bus[_source] = (int)field.Field.Source;
+            _bus[_fieldAge] = field.AgeHours(_time);
+            _bus[_fieldStale] = field.IsStale(_time) || _field.Clamped ? 1 : 0;
+            _bus[_localQnh] = _field.LocalQnh(_latitude, _longitude, groundMsl, _time) / Units.HectopascalToPascal;
+        }
+        else
+        {
+            _bus[_source] = (int)WeatherFieldSource.Scenario;
+            _bus[_fieldAge] = 0;
+            _bus[_fieldStale] = 0;
+            _bus[_localQnh] = _snapshot.Atmosphere.Qnh(groundMsl) / Units.HectopascalToPascal;
+        }
     }
 }

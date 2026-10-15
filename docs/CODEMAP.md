@@ -21,14 +21,14 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 |---|---|---|
 | `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
 | `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic; verified against the NASA TM-2015-218675 check cases 1–3), `IIntegrationObserver` (sees each RK stage: energy audits) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
-| `src/WingSim.Environment` | ~8.9 k | The air: US-1976 atmosphere with humidity and soundings, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
+| `src/WingSim.Environment` | ~12 k | The air: US-1976 atmosphere with humidity and soundings, latitude-dependent geopotential, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), the **4D weather field** (`Weather/Field`: WingSim's own GRIB2/CCSDS decoder, `WeatherField`, the per-aircraft `FieldColumnCache`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, TAF and the METAR/TAF surface analysis, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
 | `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`), `AircraftScript`/`IAircraftContext`/`VarRef` and the control blocks (`Control/`: actuators, sensors and switchable sources with their failure modes, filters, PID, kinematics). |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
 | `src/WingSim.Systems` | ~3 k | **Data-defined systems** (research 14 A2): the `wingsim.systems/1` graph format of a package's `systems/*.json` (`Document/`), imported from JSBSim system files and FlightGear property rules, and `Runtime/SystemGraph`, which runs it on the bus at the fixed step with JSBSim's and FlightGear's discrete laws (bit-identical to JSBSim on the A320), rate groups per channel, zero allocation; `Naming/FgPropertyPath` (FlightGear path → bus name, shared by every FlightGear converter). |
 | `src/WingSim.Packages` | ~2.2 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), the model manifest of a parted model (`Model/ModelManifest`: glTF parts, variants, attachments, camera-distance visibility), the flight deck (`Cockpit/CockpitDocument`: controls with pick volumes, annunciators by light ID, displays, eye points), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
-| `src/WingSim.Simulation` | ~2.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source. |
+| `src/WingSim.Simulation` | ~3.0 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), weather director, real-weather source, weather-field sources (GFS from NOMADS/AWS, ECMWF Open Data) and their cache. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit. |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); MonoGame.Framework.Native + `MonoGame.Runtime.*.Vulkan`, and the build copies WingSim's runtime fork (`native/mgruntime/bin/<rid>`, built from source, never committed; the build fails without it) over the package's library. |
 | `src/WingSim.Shaders` | | The SM 6.0 shader library (DXC, no Wine): `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Ground/`, `Terrain/` includes and one effect per pass family in `Passes/`, built by the Game's content project. |
@@ -37,7 +37,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`): the 737 MAX 8 from source art (`b737max/`), and the FlightGear model converter (`fgconvert/`: AC3D + model XML → glTF parts, animations, `cockpit.json`; `a320/` drives it for the A320 family). |
 | `tools/fgimport` | | `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
-| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source). |
+| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source), `weather/make_fixtures.py` (GFS subsets, packing variants with ecCodes reference values, IGRA soundings with the GFS crops: `tests/WingSim.Tests/Fixtures/Weather`). |
 | `.github/workflows` | | CI: `mgruntime.yml` (the runtime fork from source for Windows and a portable Linux build on Ubuntu 22.04 / glibc 2.35, on every change to `native/mgruntime`, on demand and from releases; the macOS job is disabled for now) and `release.yml` (on a published GitHub release tagged `vX.Y.Z`: self-contained `WingSim-<tag>-win-x64.zip` and `-linux-x64.zip` with the versioned `data/`, attached to the release; the Game's `WingSimForkedRuntimePublish` target puts the runtime fork in the publish root). |
 | `tools/fgaddon` | | FlightGear's FGAddon repository as an art source: `inventory.py` (ratings, FDM type, status of all 676 aircraft → `docs/research/data/fgaddon-inventory.csv`, summarised in research 15) and `fetch.sh` (resumable per-aircraft `svn export` into the git-ignored `assets/aircraft/FlightGear`, never overwriting the owner's copies). |
 | `tools/release` | | The README shipped in the release packages. |
@@ -83,9 +83,11 @@ The step order is `Simulation/AircraftEntity.Step`:
    They see the outputs of the previous step.
 2. `FlightDynamics/Executive/FlightDynamicsModel.BeginStep` (the executive, JSBSim `FGFDMExec`): `MassModel.SyncFromBus`;
    ground below the CG (`IGroundProvider.Query`); height above MSL (ellipsoidal − `IGroundProvider.GeoidUndulation`,
-   EGM2008 in the game); NED frame; **atmosphere and wind** (sampled at the MSL height) (`AtmosphereCoupling.Sample` →
-   `Environment/Weather/AircraftWindCoupling.Update`: mean wind + features + Dryden linear/rotational turbulence +
-   F-factor, held constant over the step); CG, mass, inverse inertia, TAS and `AirData` into `StepContext`; every
+   EGM2008 in the game); NED frame; **atmosphere and wind** (sampled at the MSL height) (`AtmosphereCoupling.Sample`:
+   with a weather field in the snapshot the air and the mean wind come from this aircraft's
+   `Environment/Weather/Field/FieldColumnCache.Sample` at its latitude, longitude and height, else from the snapshot's
+   column → `Environment/Weather/AircraftWindCoupling.Update`: mean wind + features + Dryden linear/rotational
+   turbulence + F-factor, held constant over the step); CG, mass, inverse inertia, TAS and `AirData` into `StepContext`; every
    component's `PreStep`: engine spool/EEC/EGT/**thrust**, gear strut/tyre/brake forces (**computed once and held over
    the RK stages**), control-surface device lags, downwash lag, stall separation state.
 3. `Physics/RigidBody/RigidBodyIntegrator.Step` (RK4) calls `FlightDynamicsModel.ComputeLoads` 4 times: **the wind is
@@ -120,7 +122,8 @@ Computed at the start of each step into `StepContext.AirData` (engines read Mach
 altitude, AGL, VS, OAT, TAT, q̄, density altitude; `airdata.alpha_valid`: the measured AoA is valid only above 60 kt CAS, which
 stall warnings and the HUD honour, while `alpha_deg` stays the true α), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
 nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
-`weather.*` (wind at the aircraft, F-factor, runway condition). The lifting surfaces compute their local flow per strip
+`weather.*` (wind at the aircraft, F-factor, runway condition; the weather field's `source`, `field_age_h`, `field_stale`,
+ISA deviation and the local QNH). The lifting surfaces compute their local flow per strip
 and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.
 
 ### Wind, weather and turbulence
@@ -129,6 +132,19 @@ and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.
 column, wind profile + `WindFeature`s such as gusts and microbursts, turbulence settings, clouds, medium, runway
 condition) → `WeatherSystem.Snapshot`, read by the physics at step boundaries and by the renderer every frame.
 `Simulation/Weather/WeatherDirector` runs transitions; `Simulation/Weather/AviationWeatherSource` fetches METAR/TAF.
+
+**4D weather field** (research 14 B1, `docs/research/14-specs/B1-campo-4d.md`): with real weather the director asks a
+`Simulation/Weather/GfsFieldSource` (NOMADS grib-filter subsets; AWS Open Data byte ranges for old cycles) or
+`EcmwfFieldSource` (ECMWF Open Data, CCSDS) for a ±500 km region around the aircraft, cached in
+`data/cache/weather/<model>` (`WeatherFieldCache`; offline: the latest cached cycle, held frozen). The GRIB2 is decoded by
+`Environment/Weather/Field/Grib2` (own code: templates 5.0/5.2/5.3/5.42) into a `WeatherField` (SoA float arrays,
+lat/lon × 21 isobaric levels × 2–3 times; `WeatherFieldBuilder`), corrected near the stations by
+`Environment/Weather/Metar/MetarAnalysis` (METAR innovations, optimal interpolation, age weighting, the nearest TAF as
+`TafTimeline`) and published as `WeatherSnapshot.Field` (`WeatherFieldState`). Each aircraft samples it through its
+`FieldColumnCache` (`FieldColumnBuilder` column + gradients at ≤ 1 Hz, first-order per step); the snapshot's
+`Atmosphere`/`Wind` become the field's column at the reference point for the renderer, blended by `FieldColumnBlend`
+when the field or the analysis changes. Heights: the field keeps the model's geopotential; `Atmosphere/Geopotential`
+converts the aircraft's geometric MSL height with latitude-dependent gravity.
 The clouds' weather field drifts with each layer's wind from an integrated offset (`CloudLayers.FieldOffset`, carried
 across transitions by `CloudLayers.ContinueDrift` in the director), at simulation time: physics (`LocalCoverage`,
 `CloudTurbulence`) and `CloudRenderer` (`Time` = the session clock in flight) place the same clouds.
@@ -283,7 +299,7 @@ pass to leave them out.
 
 ### Automation, capture and checks
 
-`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
+`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl.
 `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
@@ -316,7 +332,10 @@ hidden through the runtime fork's `MG_HIDDEN_WINDOW` (`Game/NativeEnvironment` s
 
 `tests/WingSim.Tests` (see its README): harnesses (`SimHarness`, `PackageHarness`, `TakeoffHarness`, `GearRig`,
 `PropulsionRig`; `SimHarness.Probe()` wraps the FDM's `AeroProbe`), 737 validation (`B737*Tests`, `FlightValidation/`, `Performance/`), environment, world,
-rendering maths. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
+rendering maths. The weather field (research 14 B1): `Weather/` (`Grib2Tests` against ecCodes, `WeatherFieldTests`
+continuity/cost/allocation, `IgraValidationTests` against radiosondes, `MetarAnalysisTests`, `TafTests`,
+`FieldSourceTests` with a fake NOMADS, `FieldFlightTests` = the 737 in the real field), fixtures in
+`Fixtures/Weather/{Gfs,Igra,Taf}` built by `tools/validation/weather/make_fixtures.py`. Correctness guards of the core (research 14 A0): `NasaEomCheckCaseTests` (kernel against NASA
 TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObserver`),
 `FlightValidation/StepConvergenceTests` (240/480/960 Hz), `DeterminismTests` (bit-identical repeat, interleaved
 aircraft, reset, deterministic ground). Fuel and load: `FuelSystemTests`, `FuelImbalanceTests` (heavy wing → wheel vs an analytic
@@ -357,5 +376,6 @@ shader's airport raster). Gate placement: `Simulation/AircraftEntity.CgForNoseGe
 ### World data on disk
 
 Curated, versioned: `data/aircraft`, `data/airports`, `data/weather`, `data/scenarios` (`*.scenario.json`), `data/world/landmarks.json`.
-Generated, git-ignored: `data/world/{tiles,imagery,surface,city,sources,airports,osm}` and `data/cache`, located by
-`Core/IO/DataPaths`.
+Generated, git-ignored: `data/world/{tiles,imagery,surface,city,sources,airports,osm}` and `data/cache` (weather:
+`data/cache/weather` METAR/TAF responses, `weather/gfs` and `weather/ecmwf` field subsets and crops; validation
+downloads in `data/cache/validation`), located by `Core/IO/DataPaths`.

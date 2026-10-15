@@ -217,12 +217,17 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Humidity (dew point, RH, vapour pressure), virtual temperature | `SetDewPoint`, `SetVaporPressure` (`:252-260`) | ✅ `Humidity`, used by thrust (corrected N1) and density | — | — |
 | Density altitude, pressure altitude | ✅ | ✅ | — | — |
 | MSIS upper atmosphere, Mars | `FGMSIS`, `FGMars` | ➖ | — | — |
+| Atmosphere varying in space and time (a 4D weather field: GFS/ECMWF, METAR/TAF analysis) | 🔴 one column for the whole simulation (FlightGear feeds it from its own weather system) | ✅ 2026-10-14 (B1): `WeatherField` + per-aircraft `FieldColumnCache` (0.5 µs per step, no allocation), own GRIB2/CCSDS decoder, METAR optimal interpolation, TAF timeline | — | `IgraValidationTests` (GFS f000 against radiosondes, 850–300 hPa: T and vector-wind RMS), `GradientCacheIsContinuousAcross1000Km` |
+| Geopotential with latitude-dependent gravity | fixed radius (`FGStandardAtmosphere.h:319`, `GeopotentialAltitude`) | ✅ for the field (`Atmosphere/Geopotential`, Somigliana + effective radius); the scenario columns keep the US-1976 radius, as JSBSim | — | model isobars placed within RMS 1.4 m of the model's own heights (`ColumnReproducesTheModelIsobars`) |
+| Height above MSL = above the geoid | above the ellipsoid (`FGPropagate::GetAltitudeASL`) | ✅ (A0: EGM2008 through `IGroundProvider.GeoidUndulation`) | — | `AltitudeMslUsesTheGeoid` |
+| Runtime overrides of temperature/pressure profile by property (`SetTemperature(t, h)`, graded delta) | ✅ | ✅ by other means (`AtmosphereModel` front end, scenario soundings, `AtmosphereColumn` levels) | — | — |
 
 ### 3.5 `FGWinds`
 
 | Capability | JSBSim | WingSim | Imp. | Acceptance test |
 |---|---|---|---|---|
 | Steady wind NED, layered | ✅ | ✅ `WindProfile` layers + boundary layer (log/power law, Ekman turning) | — | — |
+| Horizontal wind gradients, wind and temperature changing along the route | 🔴 (one wind vector/profile) | ✅ 2026-10-14 (B1): the field's wind at each aircraft's position with its horizontal and time gradients; the vertical wind of the model (GFS DZDT, ECMWF ω) | — | `IgraValidationTests`, continuity test |
 | Turbulence models | `ttStandard, ttCulp, ttMilspec, ttTustin` (`FGWinds.h:65-67,183`) | ✅ Dryden (MIL-F-8785C/MIL-HDBK-1797) with **exact** discretisation (`DrydenTurbulence.cs:7-33`), linear + rotational | — | — |
 | Probability-of-exceedance intensities vs altitude | ✅ (Milspec tables) | ✅ `TurbulenceIntensity` | — | — |
 | One-minus-cosine gust (time profile, frames) | `OneMinusCosineGust` (`FGWinds.h:276-305`) | ✅ `CosineGustEvent`, plus spatial `SpatialCosineGust` (`DiscreteGusts.cs`) | — | — |

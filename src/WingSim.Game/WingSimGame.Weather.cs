@@ -6,6 +6,7 @@ using WingSim.Engine.Graphics.Atmosphere;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics.Particles;
 using WingSim.Environment.Weather;
+using WingSim.Environment.Weather.Field;
 using WingSim.Simulation;
 using WingSim.Simulation.Weather;
 
@@ -27,6 +28,8 @@ public sealed partial class WingSimGame
     private WeatherEffectsDriver? _effects;
     private AircraftEntity? _effectsAircraft;
     private AviationWeatherSource? _realWeather;
+    private GfsFieldSource? _gfs;
+    private EcmwfFieldSource? _ecmwf;
     private bool _weatherChanged;
 
     /// <summary>The live METAR/TAF source (NOAA aviationweather.gov), created on first use.</summary>
@@ -55,6 +58,36 @@ public sealed partial class WingSimGame
         _precipitation?.Dispose();
         _trails?.Dispose();
         _realWeather?.Dispose();
+        _gfs?.Dispose();
+        _ecmwf?.Dispose();
+    }
+
+    /// <summary>The global model's source for the set-up's choice (null: none).</summary>
+    private IWeatherFieldSource? FieldSource => _setup.WeatherModel switch
+    {
+        WeatherFieldSource.Gfs => _gfs ??= new GfsFieldSource(),
+        WeatherFieldSource.Ecmwf => _ecmwf ??= new EcmwfFieldSource(),
+        _ => null,
+    };
+
+    /// <summary>
+    /// UTC at simulation time 0 of the weather field: the aircraft's own clock (its physics samples the field at its
+    /// <see cref="AircraftEntity.Time"/>), the session clock before an aircraft exists.
+    /// </summary>
+    private DateTime FieldEpoch => _utc.AddSeconds(-(_aircraft?.Time ?? _session.Clock.Time));
+
+    /// <summary>The weather field in force for the menus: model, cycle, age, origin, credit (null without one).</summary>
+    private string? WeatherFieldStatus
+    {
+        get
+        {
+            if (_weather?.Field is not { } f)
+                return _weather?.LastFieldResult is { Field: null, Message: { } m } ? "No weather field: " + m : null;
+            string origin = f.Offline ? "cached, offline" : _weather.LastFieldResult?.Origin == WeatherFieldOrigin.Cache ? "cached" : "live";
+            string stale = f.IsStale(_session.Clock.Time) ? ", held (no newer data)" : "";
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{f.Field.Attribution}; cycle {f.Field.Cycle:yyyy-MM-dd HH}Z, +{f.AgeHours(_session.Clock.Time):0.0} h ({origin}{stale}); {f.Analysis.Stations.Count} METARs analysed");
+        }
     }
 
     /// <summary>The scenario of the session: the menus' weather, or the command line's (--metar, --clouds) in automation.</summary>
@@ -72,7 +105,12 @@ public sealed partial class WingSimGame
         _weather = new WeatherDirector(world.FieldElevationMsl, world.Layout.Frame, scenario);
         ConfigureRealWeather(scenario);
         if (_options.RealWeather)
+        {
             _weather.WaitForRealWeather(TimeSpan.FromSeconds(25));
+            // Automation flies at once: wait for the field too (a NOMADS subset is a few hundred kB; the cache is instant).
+            if (_weather.WaitForField(TimeSpan.FromSeconds(90)) && _weather.LastFieldResult is { } r)
+                Console.WriteLine($"Weather field: {r.Origin}{(r.Offline ? " (offline)" : "")}{(r.Message is { } m ? " — " + m : "")}; {WeatherFieldStatus}");
+        }
         if (_aircraft is not null)
             _aircraft.FlightModel.Weather = _weather.System;
         _trails?.Clear();
@@ -97,6 +135,8 @@ public sealed partial class WingSimGame
         if (!real)
         {
             _weather.RealWeatherSource = null;
+            _weather.FieldSource = null;
+            _weather.StationSource = null;
             return;
         }
         if (!scenario.RealWeather)
@@ -106,6 +146,11 @@ public sealed partial class WingSimGame
         _weather.RealWeatherTransition = InFlightWeatherTransition;
         _weather.RealWeatherPosition = RealWeatherPosition();
         _weather.RequestRealWeather();
+        // The 4D field (research 14 B1): sampled by each aircraft at its position, corrected by the METARs around it.
+        _weather.FieldSource = FieldSource;
+        _weather.StationSource = RealWeatherSource;
+        _weather.EpochUtc = FieldEpoch;
+        _weather.RequestField();
     }
 
     /// <summary>Where live weather is interpolated: the aircraft in flight, the aerodrome otherwise.</summary>
@@ -124,6 +169,7 @@ public sealed partial class WingSimGame
         }
         if (_weather.RealWeatherSource is not null)
             _weather.RealWeatherPosition = RealWeatherPosition();
+        _weather.EpochUtc = FieldEpoch;
         _weather.Update(_session.Clock.Time);
     }
 

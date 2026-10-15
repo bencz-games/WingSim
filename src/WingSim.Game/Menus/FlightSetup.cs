@@ -92,6 +92,13 @@ public sealed class FlightSetup
     /// <summary>The weather was edited after picking the preset.</summary>
     public bool WeatherCustomised { get; set; }
 
+    /// <summary>
+    /// The global model behind real weather (research 14 B1): GFS or ECMWF, whose 4D field each aircraft samples at its
+    /// own position, or none (<see cref="WingSim.Environment.Weather.Field.WeatherFieldSource.Scenario"/>: the METAR
+    /// column only).
+    /// </summary>
+    public WingSim.Environment.Weather.Field.WeatherFieldSource WeatherModel { get; set; } = WingSim.Environment.Weather.Field.WeatherFieldSource.Gfs;
+
     public RunwayEndInfo? Runway
     {
         get

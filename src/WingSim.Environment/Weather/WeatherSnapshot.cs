@@ -3,6 +3,7 @@ using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Surface;
+using WingSim.Environment.Weather.Field;
 using WingSim.Environment.Weather.Turbulence;
 
 namespace WingSim.Environment.Weather;
@@ -24,8 +25,12 @@ namespace WingSim.Environment.Weather;
 /// <item><see cref="Features"/>: deterministic localised wind (microbursts, discrete gusts…), pure
 /// functions of position and time.</item>
 /// <item><see cref="Turbulence"/>: continuous-turbulence settings (each aircraft runs its own filters); the
-/// clouds and the wind shear add their own (<see cref="CloudTurbulence"/>).</item>
+/// clouds and the wind shear add their own (<see cref="CloudTurbulence(in WindQuery)"/>).</item>
 /// <item><see cref="Runways"/> / <see cref="DefaultRunway"/>: runway condition reports (RWYCC per third).</item>
+/// <item><see cref="Field"/>: the 4D weather field (GFS/ECMWF + METAR analysis), when real weather has one. Then each
+/// aircraft samples the field at its own position (<see cref="FieldColumnCache"/>) and <see cref="Atmosphere"/> /
+/// <see cref="Wind"/> are the field's column at the reference point (the world anchor), which the renderer and the
+/// single-column consumers read.</item>
 /// </list>
 /// <para><b>Reading it from the renderer (clouds, workstream E).</b> The Engine can hold the snapshot published
 /// by the simulation and derive textures from it without ever writing back:</para>
@@ -33,7 +38,7 @@ namespace WingSim.Environment.Weather;
 /// <item>Cloud base estimate from the column: lifting condensation level
 /// z_LCL ≈ 125 m·(T − T_d) at the surface (<see cref="AtmosphereColumn.Sample"/> → <see cref="AtmosphereSample.DewPoint"/>);
 /// in-cloud check where <see cref="AtmosphereSample.RelativeHumidity"/> ≈ 1.</item>
-/// <item>Cloud advection and wind streaks: <see cref="WindNed"/> at any point/altitude.</item>
+/// <item>Cloud advection and wind streaks: <see cref="WindNed(in WindQuery)"/> at any point/altitude.</item>
 /// <item>Cb cells: <see cref="Features"/> of type <c>OsegueraBowlesMicroburst</c> give position and strength
 /// of convective downdrafts (rain shafts).</item>
 /// <item>Cloud layers / coverage map: to be added by the cloud workstream as an immutable member of this
@@ -62,6 +67,12 @@ public sealed record WeatherSnapshot : IWindField
 
     /// <summary>Continuous turbulence settings.</summary>
     public TurbulenceSettings Turbulence { get; init; } = TurbulenceSettings.Off;
+
+    /// <summary>
+    /// The 4D weather field in force, or null (the scenario's single column everywhere). With a field the physics samples
+    /// it per aircraft; <see cref="Atmosphere"/> and <see cref="Wind"/> are its column at the reference point.
+    /// </summary>
+    public WeatherFieldState? Field { get; init; }
 
     /// <summary>Deterministic wind features added to the mean wind (gusts, microbursts).</summary>
     public ImmutableArray<WindFeature> Features { get; init; } = [];
@@ -93,9 +104,15 @@ public sealed record WeatherSnapshot : IWindField
     /// sink, mixed-layer thermals under convective bases, Cb outflow, and clear-air turbulence in shear zones
     /// (Richardson number). Allocation free.
     /// </summary>
-    public CloudTurbulenceSample CloudTurbulence(in WindQuery query)
+    public CloudTurbulenceSample CloudTurbulence(in WindQuery query) => CloudTurbulence(query, Wind, Atmosphere);
+
+    /// <summary>
+    /// <see cref="CloudTurbulence(in WindQuery)"/> with the clear-air turbulence computed from a given column (the weather
+    /// field's column at an aircraft) instead of the reference column.
+    /// </summary>
+    public CloudTurbulenceSample CloudTurbulence(in WindQuery query, WindProfile wind, AtmosphereColumn atmosphere)
     {
-        double cat = Weather.Turbulence.CloudTurbulence.ClearAirEdr(Wind, Atmosphere, query.AltitudeMsl, query.HeightAboveGround);
+        double cat = Weather.Turbulence.CloudTurbulence.ClearAirEdr(wind, atmosphere, query.AltitudeMsl, query.HeightAboveGround);
         if (Clouds is not { } clouds || CloudFrame is not { } frame)
             return new CloudTurbulenceSample(cat, 0);
         var local = frame.EcefToLocal(query.PositionEcef);
@@ -103,7 +120,7 @@ public sealed record WeatherSnapshot : IWindField
         return c with { Edr = Math.Sqrt(c.Edr * c.Edr + cat * cat) };
     }
 
-    /// <summary>σ (m/s) of the cloud and clear-air turbulence at a point (<see cref="CloudTurbulence"/>).</summary>
+    /// <summary>σ (m/s) of the cloud and clear-air turbulence at a point (<see cref="CloudTurbulence(in WindQuery)"/>).</summary>
     public double ConvectiveSigma(in WindQuery query, double time) => CloudTurbulence(query with { Time = time }).Sigma;
 
     /// <summary>
@@ -129,9 +146,15 @@ public sealed record WeatherSnapshot : IWindField
     /// Smooth (deterministic) wind at a point: mean profile plus every feature, NED of the query, m/s.
     /// Allocation free. Stochastic turbulence is added per aircraft on top of this.
     /// </summary>
-    public Vec3d WindNed(in WindQuery query)
+    public Vec3d WindNed(in WindQuery query) => WindNed(query, Wind.VelocityNed(query.AltitudeMsl, query.HeightAboveGround));
+
+    /// <summary>
+    /// A given mean wind (the weather field's at an aircraft) plus every <see cref="WindFeature"/> and the convective
+    /// updrafts and sink of the cloud field, NED, m/s. Allocation free.
+    /// </summary>
+    public Vec3d WindNed(in WindQuery query, Vec3d meanWindNed)
     {
-        var w = Wind.VelocityNed(query.AltitudeMsl, query.HeightAboveGround);
+        var w = meanWindNed;
         foreach (var f in Features)
             w += f.VelocityNed(query);
         // Convective updrafts and sink of the cloud field (NED: + down).

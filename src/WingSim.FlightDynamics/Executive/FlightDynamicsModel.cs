@@ -141,7 +141,7 @@ public sealed class FlightDynamicsModel : IForceModel
         _step.AltitudeMsl = geo.Height - _step.GeoidUndulation;
         _step.HeightAboveGround = groundBelow.HeightAboveGround;
         _step.NedToEcef = Wgs84.NedToEcef(geo.Latitude, geo.Longitude);
-        _atmosphere.Sample(_step, state, _step.AltitudeMsl, groundBelow.HeightAboveGround, time, dt);
+        _atmosphere.Sample(_step, state, geo.Latitude, geo.Longitude, _step.AltitudeMsl, groundBelow.HeightAboveGround, time, dt);
         _step.Cg = Mass.Cg;
         _step.Mass = Mass.Properties.Mass;
         _step.InverseInertia = Mass.Properties.InverseInertia;

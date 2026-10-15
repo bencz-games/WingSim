@@ -63,28 +63,48 @@ public sealed class AircraftWindCoupling
     /// <param name="dt">Step, s.</param>
     public void Update(WeatherSnapshot weather, in WindQuery query, Vec3d groundVelocityNed, double dt)
     {
-        var smooth = weather.WindNed(query);
+        ArgumentNullException.ThrowIfNull(weather);
+        Advance(weather, query, groundVelocityNed, dt, weather.WindNed(query), weather.Wind, weather.Atmosphere);
+    }
+
+    /// <summary>
+    /// Advances the turbulence and the F-factor by one step with the aircraft's own column: the weather field's mean wind
+    /// at the CG (<paramref name="meanWindNed"/>, without the features, which are added here) and its local wind profile and
+    /// atmosphere, which drive the surface gust, the mechanical turbulence and the clear-air turbulence.
+    /// </summary>
+    public void Update(WeatherSnapshot weather, in WindQuery query, Vec3d groundVelocityNed, double dt, Vec3d meanWindNed,
+        WindProfile localWind, WingSim.Environment.Atmosphere.AtmosphereColumn localAtmosphere)
+    {
+        ArgumentNullException.ThrowIfNull(weather);
+        ArgumentNullException.ThrowIfNull(localWind);
+        ArgumentNullException.ThrowIfNull(localAtmosphere);
+        Advance(weather, query, groundVelocityNed, dt, weather.WindNed(query, meanWindNed), localWind, localAtmosphere);
+    }
+
+    private void Advance(WeatherSnapshot weather, in WindQuery query, Vec3d groundVelocityNed, double dt, Vec3d smooth, WindProfile wind,
+        WingSim.Environment.Atmosphere.AtmosphereColumn atmosphere)
+    {
         var airVelocity = groundVelocityNed - smooth;
 
         var settings = weather.Turbulence;
-        var surface = weather.Wind.Surface;
+        var surface = wind.Surface;
         double gustSigma = surface?.GustSigmaU ?? 0;
         double gustHeight = surface?.ReferenceHeight ?? 10;
         // Cloud, convective and clear-air turbulence of the weather itself (EDR → σ, isotropic), on top of the
         // scenario's continuous turbulence; mechanical turbulence from the actual surface wind when enabled.
-        double cloud = weather.CloudTurbulence(query).Sigma * settings.IntensityScale;
+        double cloud = weather.CloudTurbulence(query, wind, atmosphere).Sigma * settings.IntensityScale;
         double groundMsl = query.AltitudeMsl - query.HeightAboveGround;
         double w20Speed = 0;
         if (settings.ProbabilityOfExceedanceIndex > 0 || settings.EddyDissipationRate > 0 || gustSigma > 0 || settings.Mechanical)
         {
-            var w20 = weather.Wind.VelocityNed(groundMsl + TwentyFeet, TwentyFeet);
+            var w20 = wind.VelocityNed(groundMsl + TwentyFeet, TwentyFeet);
             w20Speed = Math.Sqrt(w20.X * w20.X + w20.Y * w20.Y);
         }
         if (settings.ProbabilityOfExceedanceIndex > 0 || settings.EddyDissipationRate > 0 || gustSigma > 0 || cloud > 0
             || (settings.Mechanical && w20Speed > 0.5))
         {
             var p = TurbulenceIntensity.Compute(settings, query.HeightAboveGround, query.AltitudeMsl, w20Speed, gustSigma, gustHeight,
-                weather.Wind.BoundaryLayer.RoughnessLength);
+                wind.BoundaryLayer.RoughnessLength);
             if (cloud > 0)
             {
                 p = p with

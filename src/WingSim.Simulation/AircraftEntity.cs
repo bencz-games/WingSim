@@ -56,8 +56,11 @@ public sealed class AircraftEntity : IDisposable
     /// <summary>State before the last step (the renderer interpolates between the two).</summary>
     public RigidBodyState PreviousState { get; private set; }
 
-    /// <summary>Simulated time of this aircraft, s (advanced by <see cref="Step"/>).</summary>
-    internal double Time => _time;
+    /// <summary>
+    /// Simulated time of this aircraft, s (advanced by <see cref="Step"/>): the time its physics, the weather field
+    /// included, is evaluated at.
+    /// </summary>
+    public double Time => _time;
 
     /// <summary>
     /// Optional observer of the integrator's RK4 stages (energy audits, research 14 A0 §3); null in the game, where it
