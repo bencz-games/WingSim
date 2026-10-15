@@ -66,6 +66,40 @@ dos `ModelData` e das partes que o render já tem: o BVH é construído na carga
 
 ## 3. Extensões do fork (fase R2.0)
 
+**O fork passa a ter também a metade C# do MonoGame.**
+- Hoje só a metade nativa é nossa: `native/mgruntime`, em C++ (Vulkan, SDL, FAudio). O `MonoGame.Framework` (C#) e o
+  processador de efeitos do MGCB vêm dos pacotes NuGet 3.8.6.
+- O que o WingSim já pôs no runtime chega ao C# por fora:
+  - `AsyncFrameCapture` e `GpuTimestamps` pegam o ponteiro interno `GraphicsDevice.Handle` por reflexão;
+  - e chamam as exportações `MGG_FrameCapture_*` e `MGG_TimestampPool_*` por `NativeLibrary`.
+- Isso aguenta duas funções. Não aguenta compute, UAV e buffers estruturados, que precisam de tipos e de técnicas novas
+  no sistema de efeitos do C# e de perfis novos no MGCB.
+
+Estrutura proposta, feita no começo da R2.0:
+
+```
+monogame/                    fork do MonoGame v3.8.6 (MS-PL), compilado do fonte, nenhum binário no git
+  runtime/                   o atual native/mgruntime (C++), movido; build.sh, CI e patch como hoje
+  framework/                 MonoGame.Framework (C#), só a plataforma Native; referência de projeto no lugar do NuGet
+  pipeline/                  o processador de efeitos do MGCB (perfis cs_6_0, *_6_5)
+  issues/                    um documento por mudança (sintoma, causa, correção, teste), para as três partes
+```
+
+O que muda para o código do WingSim:
+- as facilidades **genéricas** de GPU viram API pública do fork:
+  - captura assíncrona de quadros apresentados (`GraphicsDevice.BeginFrameCapture`/`TryPopFrame`);
+  - *timestamps*;
+  - compute, UAV e buffers estruturados;
+  - estruturas de aceleração;
+  - e acaba a reflexão em `GraphicsDevice.Handle`;
+- o que é **do WingSim** fica no WingSim: a checagem de *glitches* que usa a captura, o perfilador por seção, os
+  efeitos de RT.
+
+A versão do upstream fica fixada (v3.8.6). Uma atualização de versão é uma mudança deliberada, com a paridade
+(`tools/parity`) antes e depois. O MonoGame não aceita contribuições escritas com IA, então as notas em `upstream/`
+continuam sendo material para o dono abrir *issues* se quiser.
+
+
 | Extensão | O que entra | Documento |
 |---|---|---|
 | Compute | pipelines de compute, `Dispatch`/`DispatchIndirect`, barreiras compute→gráfico e gráfico→compute no command buffer do quadro | `issues/NNN-compute-and-uav.md` |
