@@ -357,6 +357,18 @@ public sealed partial class UiContext
 
     public float Wheel => _wheel;
 
+    /// <summary>The right mouse button is down (a view's turn-and-tilt drag).</summary>
+    public bool MouseDownRight => _mouse.RightButton == ButtonState.Pressed;
+
+    /// <summary>The right mouse button went down this frame.</summary>
+    public bool MousePressedRight => _mouse.RightButton == ButtonState.Pressed && _previousMouse.RightButton == ButtonState.Released;
+
+    /// <summary>A text field has the keyboard: letters type there and must not also move a view.</summary>
+    public bool TextFocused => _focusIsText;
+
+    /// <summary>The first gamepad's state this frame.</summary>
+    public GamePadState Pad => _pad;
+
     /// <summary>Characters typed this frame.</summary>
     public ReadOnlySpan<char> Typed => _typed.AsSpan(0, _typedCount);
 

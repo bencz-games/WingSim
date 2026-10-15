@@ -4,6 +4,7 @@ using WingSim.Engine.UI.Core;
 using WingSim.Engine.UI.Rendering;
 using WingSim.Engine.UI.Text;
 using WingSim.Environment.Weather;
+using WingSim.Simulation.Performance;
 
 namespace WingSim.Game.Menus;
 
@@ -262,6 +263,20 @@ internal sealed class AircraftPage(ISimulatorShell shell, UiContext ui)
             text.Concat("  ·  wind ", text.Number(input.HeadwindKt, "+0;-0;0", "kt"), input.HeadwindKt < 0 ? " (tail)" : ""),
             text.Concat(Math.Abs(input.SlopePercent) >= 0.05 ? text.Concat("  ·  slope ", text.Number(input.SlopePercent, "+0.0;-0.0", "%")) : default,
                 input.Rwycc < 6 ? text.Concat("  ·  RWYCC ", text.Number(input.Rwycc, "0")) : default)), UiTheme.Small, UiTheme.TextSecondary);
+        y += 22;
+        // Which weather the plan was computed with: the manual weather, the METAR as received or the global field.
+        var wx = shell.TakeoffWeather;
+        ReadOnlySpan<char> source = wx.Source switch
+        {
+            TakeoffWeatherSource.Metar => text.Concat("METAR ", wx.Report),
+            TakeoffWeatherSource.Field => text.Concat("Weather field ", wx.Report),
+            TakeoffWeatherSource.MetarPending => "Real weather: no report yet, manual values",
+            _ => wx.Report is { } scripted ? text.Concat("METAR (set) ", scripted) : "Manual weather",
+        };
+        ui.LabelFit(new UiRect(r.X + 4, y, r.W - 8, 20), text.Concat(
+            text.Concat(source, "  ·  QNH ", text.Number(units.ToDisplay(Quantity.Pressure, wx.QnhHpa), units.Decimals(Quantity.Pressure) == 2 ? "0.00" : "0", units.Symbol(Quantity.Pressure))),
+            text.Concat("  ·  ", wx.WindKt < 0.5 ? "calm" : text.Concat(text.Number(wx.WindFromDeg, "000", "°"), text.Number(wx.WindKt, "/0", "kt")))),
+            UiTheme.Caption + 0.5f, wx.Source == TakeoffWeatherSource.MetarPending ? UiTheme.Warning : UiTheme.TextMuted);
         y += 28;
 
         // Flap setting: Auto (the calculator's choice) or one of the package's take-off settings.

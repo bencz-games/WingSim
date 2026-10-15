@@ -47,6 +47,15 @@ public sealed class MenuSystem
 
     public MenuScreen Screen => _screen;
 
+    /// <summary>The flight setup's Location tab shows the globe: the game renders it instead of the 3D preview.</summary>
+    public bool GlobeVisible => _screen == MenuScreen.Setup && _fadeOut <= 0 && _setup.GlobeVisible;
+
+    /// <summary>The Location page's globe (camera, markers, overlay).</summary>
+    internal LocationGlobe Globe => _setup.Location.Globe;
+
+    /// <summary>The Location page (screenshots drive its globe).</summary>
+    internal LocationPage Location => _setup.Location;
+
     public void Show(MenuScreen screen)
     {
         if (screen == _screen)
@@ -180,11 +189,18 @@ public sealed class MenuSystem
         switch (screen)
         {
             case "setup-aircraft": _setup.SelectTab(0); break;
-            case "setup-takeoff": _setup.SelectTab(0); _setup.Aircraft.ScrollToEnd(); break;
+            case "setup-takeoff" or "setup-takeoff-oat": _setup.SelectTab(0); _setup.Aircraft.ScrollToEnd(); break;
             case "setup-fuel": _setup.SelectTab(0); _setup.Aircraft.ScrollToFuel(); break;
             case "setup-loadsheet": _setup.SelectTab(0); _setup.Aircraft.ScrollToLoadSheet(); break;
             case "setup-location": _setup.SelectTab(1); break;
             case "setup-location-search": _setup.SelectTab(1); _setup.Location.SetSearch(search ?? "guarulhos"); break;
+            case "setup-globe" or "setup-globe-pick" or "setup-globe-search": _setup.SelectTab(1); _setup.Location.Globe.ShowView("globe"); break;
+            case "setup-globe-region": _setup.SelectTab(1); _setup.Location.Globe.ShowView("region"); break;
+            case "setup-globe-close": _setup.SelectTab(1); _setup.Location.Globe.ShowView("close"); break;
+            case "setup-globe-airport": _setup.SelectTab(1); _setup.Location.Globe.ShowView("airport"); break;
+            case "setup-globe-terrain": _setup.SelectTab(1); _setup.Location.Globe.ShowView("terrain"); break;
+            case "setup-globe-keys": _setup.SelectTab(1); _setup.Location.Globe.ShowView("keys"); break;
+            case "setup-location-runway": _setup.SelectTab(1); _setup.Location.GlobeMode = false; break;
             case "setup-time": _setup.SelectTab(2); break;
             case "setup-weather": _setup.SelectTab(3); break;
             case "setup-weather-clouds": _setup.SelectTab(3); _setup.Weather.ShowEditor(2); break;

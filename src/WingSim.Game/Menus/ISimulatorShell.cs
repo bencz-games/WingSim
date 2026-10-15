@@ -60,6 +60,9 @@ public interface ISimulatorShell
 
     /// <summary>Take-off performance of the runway start for the current setup (null for other starts or without data).</summary>
     FlightDynamics.Performance.TakeoffResult? TakeoffPlan { get; }
+
+    /// <summary>The weather the take-off plan is computed with (manual, METAR or the global field) and its source.</summary>
+    Simulation.Performance.TakeoffWeather TakeoffWeather { get; }
     InputFrame Input { get; }
     InputBindings Bindings { get; }
     IReadOnlyList<DisplayResolution> Resolutions { get; }

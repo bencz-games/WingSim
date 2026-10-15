@@ -135,4 +135,22 @@ public interface IAirportCatalog
     /// <see cref="GetRunways"/> and <see cref="GetParking"/>, so the lines meet the runways they serve.
     /// </summary>
     IReadOnlyList<AirportDiagramPath> GetDiagram(string ident) => [];
+
+    /// <summary>The airport's published frequencies (ATIS, delivery, ground, tower, approach, ILS…); empty when unknown.</summary>
+    IReadOnlyList<Database.FrequencyEntry> GetFrequencies(string ident) => [];
+
+    /// <summary>
+    /// Every airport of the catalog for a map (the flight setup's globe), heliports and strips included: positions,
+    /// classes, codes. Built on first use; thread-safe.
+    /// </summary>
+    AirportMarkerSet Markers => AirportMarkerSet.Empty;
+
+    /// <summary>
+    /// The catalog's record of marker <paramref name="marker"/>: the same record <see cref="Search"/> and
+    /// <see cref="GetAirport"/> return for that airport, so a pick on the map and a search start the same flight.
+    /// </summary>
+    AirportInfo MarkerInfo(int marker) => throw new ArgumentOutOfRangeException(nameof(marker), "The catalog has no map markers.");
+
+    /// <summary>The marker of an airport (by ident, as <see cref="GetAirport"/> finds it), or −1.</summary>
+    int MarkerOf(string ident) => -1;
 }

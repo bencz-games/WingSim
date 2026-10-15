@@ -82,7 +82,8 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 components with lagged states settled; coefficients `AeroCoefficients` and stability/control derivatives — the
 inputs of a linearisation).
 
-**Performance** (`Performance/`): `TakeoffPerformanceModel` (FAR 25 take-off calculator consistent with the engine model;
+**Performance** (`Performance/`): `TakeoffPerformanceModel` (FAR 25 take-off calculator consistent with the engine model; the
+V1/VR/V2 of the thrust actually set (the rotation spread read at the thrust-to-weight ratio), FLEX in whole degrees;
 its data document `PerformanceDocument` is in `WingSim.Packages`). The package format itself (manifest, lights,
 animations) is the `WingSim.Packages` project.
 

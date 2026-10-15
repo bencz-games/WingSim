@@ -30,6 +30,10 @@
   <ItemGroup>
     <ProjectReference Include="../WingSim.Engine/WingSim.Engine.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The flight being prepared (FlightSetup, StartKind) lives in the simulation layer, where the tests reach it. -->
+    <Using Include="WingSim.Simulation.Setup" />
+  </ItemGroup>
 
   <!--
     WingSim's runtime fork (native/mgruntime) replaces the official package's library. The fork carries independentBlend,

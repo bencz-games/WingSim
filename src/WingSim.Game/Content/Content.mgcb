@@ -179,6 +179,12 @@
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Clouds.fx;Shaders/Clouds.fx
 
+#begin Shaders/Globe.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/Globe.fx;Shaders/Globe.fx
+
 #begin Shaders/Ground.fx
 /importer:EffectImporter
 /processor:EffectProcessor

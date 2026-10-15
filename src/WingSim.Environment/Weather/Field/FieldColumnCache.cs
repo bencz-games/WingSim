@@ -32,6 +32,7 @@ public readonly record struct FieldAir(AtmosphereSample Air, Vec3d WindNed);
 public sealed class FieldColumnCache
 {
     private const int Quantities = 6; // T, ln p, e, u (east), v (north), w (up)
+    private const double MetresPerDegree = 111_195; // mean sphere: for the jump test only
     private const int MaxNodes = 96;
     private const double TimeStep = 600; // s, finite difference in time
 
@@ -121,7 +122,13 @@ public sealed class FieldColumnCache
 
         if (_column is null || !ReferenceEquals(state, _state))
         {
-            Rebuild(state, latDeg, lonDeg, h, heightAboveGround, simTime, _column is null ? 0 : SwapBlend);
+            // A new field blends in from the old column, unless the aircraft has also jumped (another airport's field
+            // after a reposition): the old column's gradients extrapolated across the jump give nonsense (ln p off by tens,
+            // a NaN density), and there is nothing to blend from.
+            double lastLat = double.IsNaN(_lastLat) ? _lat0 : _lastLat, lastLon = double.IsNaN(_lastLon) ? _lon0 : _lastLon;
+            bool jumped = _column is null
+                          || (Math.Abs(latDeg - lastLat) + Math.Abs(WrapDeg(lonDeg - lastLon)) * Math.Cos(latDeg * MathUtil.DegToRad)) * MetresPerDegree > JumpDistance;
+            Rebuild(state, latDeg, lonDeg, h, heightAboveGround, simTime, jumped ? 0 : SwapBlend);
         }
         else
         {

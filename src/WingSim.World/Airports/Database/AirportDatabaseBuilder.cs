@@ -11,8 +11,9 @@ namespace WingSim.World.Airports.Database;
 /// <item><c>runways.csv</c>: runway ends (position, elevation, true heading, displaced threshold), length,
 /// width, surface, lighting, closed flag;</item>
 /// <item><c>navaids.csv</c> (optional): magnetic variation per airport, from its own navaids or the nearest one;</item>
-/// <item><c>airport-frequencies.csv</c> (optional): ILS frequencies naming a runway ("ILS RWY 10L", "RWY 28L - IBC")
-/// mark that runway end as a precision approach. OurAirports has no ILS table, so this is the only
+/// <item><c>airport-frequencies.csv</c> (optional): every published frequency of an airport (ATIS, delivery, ground,
+/// tower, approach, ILS…), kept for the flight setup's airport panel; ILS frequencies naming a runway ("ILS RWY 10L",
+/// "RWY 28L - IBC") also mark that runway end as a precision approach. OurAirports has no ILS table, so this is the only
 /// published hint; the layout falls back to a plausibility rule elsewhere (<see cref="AirportLayoutFactory"/>).</item>
 /// </list>
 /// </summary>
@@ -62,8 +63,9 @@ public static partial class AirportDatabaseBuilder
             });
         }
 
-        // ILS hints: (airport row, runway ident) pairs.
-        var ils = frequencies is null ? [] : ReadIls(frequencies, byId, byIdent);
+        // Frequencies per airport, and the ILS hints they carry: (airport row, runway ident) pairs.
+        var frequencyRows = frequencies is null ? [] : ReadFrequencies(frequencies, byId, byIdent, pool);
+        var ils = ReadIls(frequencyRows, pool);
 
         // Runways grouped per airport, in file order.
         var perAirport = new List<AirportDatabase.RunwayRow>[rows.Count];
@@ -92,7 +94,15 @@ public static partial class AirportDatabaseBuilder
             (perAirport[a] ??= []).Add(row);
         }
 
+        var perAirportFrequencies = new List<AirportDatabase.FrequencyRow>[rows.Count];
+        foreach (var (airport, row) in frequencyRows)
+        {
+            if (row.KHz > 0)
+                (perAirportFrequencies[airport] ??= []).Add(row);
+        }
+
         var runwayRows = new List<AirportDatabase.RunwayRow>();
+        var frequencyList = new List<AirportDatabase.FrequencyRow>(frequencyRows.Count);
         for (int i = 0; i < rows.Count; i++)
         {
             var a = rows[i];
@@ -100,12 +110,39 @@ public static partial class AirportDatabaseBuilder
             a.RunwayCount = (ushort)(perAirport[i]?.Count ?? 0);
             if (perAirport[i] is { } list)
                 runwayRows.AddRange(list);
+            a.FirstFrequency = frequencyList.Count;
+            a.FrequencyCount = (ushort)Math.Min(perAirportFrequencies[i]?.Count ?? 0, ushort.MaxValue);
+            if (perAirportFrequencies[i] is { } f)
+                frequencyList.AddRange(f.Take(a.FrequencyCount));
             rows[i] = a;
         }
 
         if (navaids is not null)
             AssignMagneticVariation(navaids, rows, byIdent);
-        return AirportDatabase.Create(pool, rows, runwayRows, builtUtc ?? DateTime.UtcNow);
+        return AirportDatabase.Create(pool, rows, runwayRows, frequencyList, builtUtc ?? DateTime.UtcNow);
+    }
+
+    /// <summary>The frequency list's rows of known airports, in file order: (airport row, frequency; 0 kHz when none is given).</summary>
+    private static List<(int Airport, AirportDatabase.FrequencyRow Row)> ReadFrequencies(TextReader frequencies, Dictionary<string, int> byId,
+        Dictionary<string, int> byIdent, StringPool pool)
+    {
+        var rows = new List<(int, AirportDatabase.FrequencyRow)>();
+        var csv = new CsvReader(frequencies);
+        int cRef = csv.Column("airport_ref"), cIdent = csv.Column("airport_ident"), cType = csv.Column("type"), cDesc = csv.Column("description");
+        int cMhz = csv.Column("frequency_mhz");
+        while (csv.Read())
+        {
+            if (!byId.TryGetValue(csv.Get(cRef), out int a) && !byIdent.TryGetValue(csv.Get(cIdent), out a))
+                continue;
+            double mhz = csv.GetDouble(cMhz);
+            rows.Add((a, new AirportDatabase.FrequencyRow
+            {
+                Type = pool.Add(csv.Get(cType).Trim().ToUpperInvariant()),
+                Description = pool.Add(csv.Get(cDesc).Trim()),
+                KHz = mhz > 0 ? (int)Math.Round(mhz * 1000) : 0,
+            }));
+        }
+        return rows;
     }
 
     /// <summary>Builds from a directory holding the CSV files under their OurAirports names.</summary>
@@ -154,17 +191,13 @@ public static partial class AirportDatabaseBuilder
     /// Runway idents named by ILS/localizer entries of the frequency list. The type or the description must
     /// mention ILS or LOC; every runway-like token (1–36 with an optional L/C/R) in them counts.
     /// </summary>
-    private static HashSet<(int, string)> ReadIls(TextReader frequencies, Dictionary<string, int> byId, Dictionary<string, int> byIdent)
+    private static HashSet<(int, string)> ReadIls(List<(int Airport, AirportDatabase.FrequencyRow Row)> frequencies, StringPool pool)
     {
         var set = new HashSet<(int, string)>();
-        var csv = new CsvReader(frequencies);
-        int cRef = csv.Column("airport_ref"), cIdent = csv.Column("airport_ident"), cType = csv.Column("type"), cDesc = csv.Column("description");
-        while (csv.Read())
+        foreach (var (a, row) in frequencies)
         {
-            string text = (csv.Get(cType) + " " + csv.Get(cDesc)).ToUpperInvariant();
+            string text = (pool[row.Type] + " " + pool[row.Description]).ToUpperInvariant();
             if (!IlsWord().IsMatch(text))
-                continue;
-            if (!byId.TryGetValue(csv.Get(cRef), out int a) && !byIdent.TryGetValue(csv.Get(cIdent), out a))
                 continue;
             foreach (Match m in RunwayToken().Matches(text))
             {

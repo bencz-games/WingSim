@@ -4,7 +4,7 @@ using WingSim.Environment.Celestial;
 using WingSim.Environment.Weather;
 using WingSim.World.Airports;
 
-namespace WingSim.Game.Menus;
+namespace WingSim.Simulation.Setup;
 
 /// <summary>Where the flight begins.</summary>
 public enum StartKind
@@ -25,10 +25,12 @@ public enum StartKind
 /// <summary>
 /// The flight being prepared on the flight-setup screen (and edited live from the pause menu): aircraft and
 /// load, airport and start position, date and time, weather. Plain mutable state owned by the menu; the game
-/// reads it when the user presses Fly.
+/// reads it when the user presses Fly. It lives in the simulation layer (no MonoGame) so the selection rules — which
+/// runway an airport starts on, whatever way it was picked — are tested on their own.
 /// </summary>
 public sealed class FlightSetup
 {
+    /// <summary>The aircraft package id (<c>data/aircraft/&lt;id&gt;</c>).</summary>
     public string AircraftId { get; set; } = "b737-max8";
 
     /// <summary>
@@ -58,8 +60,13 @@ public sealed class FlightSetup
     /// <summary>Payload per station, kg (stations missing here keep the package value).</summary>
     public Dictionary<string, double> Payload { get; } = [];
 
+    /// <summary>The departure airport.</summary>
     public AirportInfo Airport { get; set; } = null!;
+
+    /// <summary>Every runway direction of <see cref="Airport"/> (the catalog's order: the main runway first).</summary>
     public IReadOnlyList<RunwayEndInfo> Runways { get; set; } = [];
+
+    /// <summary>The parking positions of <see cref="Airport"/>.</summary>
     public IReadOnlyList<ParkingInfo> ParkingSpots { get; set; } = [];
 
     /// <summary>Taxiways and aprons of the airport for the diagram (empty when the catalog has none).</summary>
@@ -68,10 +75,13 @@ public sealed class FlightSetup
     /// <summary>Runway end for runway, approach and cruise starts (approach and cruise fly its heading).</summary>
     public string RunwayDesignator { get; set; } = "";
 
+    /// <summary>Stand for a parking start (null = the first listed).</summary>
     public string? ParkingName { get; set; }
 
     /// <summary>Take-off flap setting for a runway start (detent name, e.g. "15"); null = the performance calculator's choice.</summary>
     public string? TakeoffFlaps { get; set; }
+
+    /// <summary>Where the flight begins.</summary>
     public StartKind Start { get; set; } = StartKind.Runway;
 
     /// <summary>Approach start: distance from the threshold, NM.</summary>
@@ -86,7 +96,10 @@ public sealed class FlightSetup
     /// <summary>Session start, UTC.</summary>
     public DateTime Utc { get; set; } = DateTime.UtcNow;
 
+    /// <summary>The weather preset picked (<c>data/weather/&lt;id&gt;.json</c>), or null.</summary>
     public string? WeatherPresetId { get; set; } = "few-clouds";
+
+    /// <summary>The weather (manual, or the fallback of real weather when <see cref="WeatherScenario.RealWeather"/> is set).</summary>
     public WeatherScenario Weather { get; set; } = WeatherScenario.Standard;
 
     /// <summary>The weather was edited after picking the preset.</summary>
@@ -99,6 +112,7 @@ public sealed class FlightSetup
     /// </summary>
     public WingSim.Environment.Weather.Field.WeatherFieldSource WeatherModel { get; set; } = WingSim.Environment.Weather.Field.WeatherFieldSource.Gfs;
 
+    /// <summary>The selected runway end (<see cref="RunwayDesignator"/>), else the first listed (null without runways).</summary>
     public RunwayEndInfo? Runway
     {
         get
@@ -165,6 +179,7 @@ public sealed class FlightSetup
         return m < 0.5 ? 360 : m;
     }
 
+    /// <summary>The stand of a parking start: <see cref="ParkingName"/>, else the first listed (null without stands).</summary>
     public ParkingInfo? Parking
     {
         get
@@ -178,15 +193,22 @@ public sealed class FlightSetup
         }
     }
 
-    /// <summary>Selects an airport and its first (longest-listed) runway and first stand.</summary>
-    public void SetAirport(IAirportCatalog catalog, AirportInfo airport)
+    /// <summary>
+    /// Selects an airport with its runways, stands and diagram, and its first stand. The departure runway: the runway in
+    /// use for <paramref name="wind"/> (<see cref="RunwayInUse"/>: into the wind, the main runway in calm air) when a
+    /// wind is given, else the selected designator if the airport has it, else its first (main) runway. The flight
+    /// setup's map and its search both select through here, so the same airport starts the same flight.
+    /// </summary>
+    public void SetAirport(IAirportCatalog catalog, AirportInfo airport, SurfaceWindSpec? wind = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         Airport = airport ?? throw new ArgumentNullException(nameof(airport));
         Runways = catalog.GetRunways(airport.Ident);
         ParkingSpots = catalog.GetParking(airport.Ident);
         Diagram = catalog.GetDiagram(airport.Ident);
-        if (Runway is not { } r || !string.Equals(r.Designator, RunwayDesignator, StringComparison.OrdinalIgnoreCase))
+        if (wind is not null && RunwayInUse.ForDeparture(Runways, wind.FromDirectionDeg, Math.Max(0, wind.SpeedKt)) is { } inUse)
+            RunwayDesignator = inUse.Designator;
+        else if (Runway is not { } r || !string.Equals(r.Designator, RunwayDesignator, StringComparison.OrdinalIgnoreCase))
             RunwayDesignator = Runways.Count > 0 ? Runways[0].Designator : "";
         if (Parking is not { } p || p.Name != ParkingName)
             ParkingName = ParkingSpots.Count > 0 ? ParkingSpots[0].Name : null;
@@ -215,6 +237,7 @@ public sealed class FlightSetup
     private long _offsetHour = long.MinValue;
     private TimeSpan _offset;
 
+    /// <summary>Offset of <paramref name="airport"/>'s local time from UTC at <paramref name="utc"/> (zero without an airport).</summary>
     public static TimeSpan UtcOffsetAt(AirportInfo? airport, DateTime utc)
     {
         if (airport is null)
@@ -239,8 +262,10 @@ public sealed class FlightSetup
         }
     });
 
+    /// <summary>Session start, the airport's local time.</summary>
     public DateTime Local => Utc + UtcOffset;
 
+    /// <summary>The season at the airport on the session date.</summary>
     public Season Season => SolarDay.SeasonOf(Local, Airport?.Reference.Latitude ?? 0);
 
     /// <summary>The weather made true for the selected runway (runway-relative presets).</summary>

@@ -273,6 +273,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         _offscreen?.Dispose();
         _frame.Profiler?.Dispose();
         DisposeMenus();
+        DisposeGlobe();
     }
 
     protected override void Update(GameTime gameTime)
@@ -299,7 +300,8 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                 UpdateMouseCamera();
                 break;
             case Mode.Setup:
-                UpdateMenuCamera((float)dt);
+                if (!GlobeShown)
+                    UpdateMenuCamera((float)dt); // the globe takes the mouse itself (LocationGlobe)
                 break;
         }
 
@@ -308,6 +310,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             _utc = _utc.AddSeconds(dt);
         UpdateTimeTransition(dt);
         UpdateWeatherTransition(dt);
+        KeepTakeoffPlanCurrent();
 
         if (_mode != Mode.Loading)
         {
@@ -542,8 +545,19 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         if (_options.Capture && _capture.Frames == 0 && !_capture.TerrainSettling())
             _frame.RestartTemporalSequences();
         bool menuVisible = _menus.Visible;
+        bool globe = GlobeShown;
+        if (_globeWasShown && !globe)
+            _frame.InvalidateHistory(); // back to the 3D view: the temporal history is of a scene not drawn meanwhile
+        _globeWasShown = globe;
 
-        if (_mode != Mode.Loading)
+        if (globe)
+        {
+            // The flight setup's globe replaces the 3D preview (WingSimGame.Globe.cs); the profiler times it and the menus.
+            _frame.Profiler?.BeginFrame();
+            _frame.Profiler?.Begin(Engine.Graphics.GpuSection.Frame);
+            DrawGlobe(dt);
+        }
+        else if (_mode != Mode.Loading)
         {
             var cam = ActiveCamera;
             float fovScale = cam is CockpitCamera cockpit ? cockpit.FieldOfViewScale : 1f;
@@ -656,7 +670,14 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             _fps = _fps * 0.95 + 0.05 / dt;
         if (_showHud && _mode == Mode.Flying && _aircraft is not null)
             DrawHud();
+        if (globe)
+            _frame.Profiler?.Begin(Engine.Graphics.GpuSection.Menus);
         DrawMenus(dt);
+        if (globe)
+        {
+            _frame.Profiler?.End(Engine.Graphics.GpuSection.Menus);
+            _frame.Profiler?.End(Engine.Graphics.GpuSection.Frame);
+        }
         if (_offscreen is not null)
             GraphicsDevice.SetRenderTarget(null); // Present needs the back buffer bound; the capture reads the target
 

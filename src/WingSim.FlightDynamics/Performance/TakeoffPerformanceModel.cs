@@ -59,18 +59,31 @@ public sealed class TakeoffResult
     /// <summary>The runway is contaminated (RWYCC ≤ 4): no AFM data, the result is that of a dry runway and not valid.</summary>
     public bool Contaminated { get; init; }
 
-    /// <summary>Highest assumed temperature (°C) that still meets every limit with the selected flaps; null when no reduction is possible.</summary>
+    /// <summary>Highest assumed temperature (whole °C, as entered in the FMC) that still meets every limit with the selected flaps; null when no reduction is possible.</summary>
     public double? AssumedTemperatureC { get; init; }
 
     /// <summary>The take-off CG in % of the mean aerodynamic chord (NaN when unknown).</summary>
     public double CgPercentMac { get; init; } = double.NaN;
+
+    /// <summary>Full take-off thrust (all engines, static) at the field's pressure altitude and OAT, N.</summary>
+    public double FullThrust { get; init; }
+
+    /// <summary>
+    /// The thrust the selected speeds are for, N: the full rating, or the reduced thrust the assumed temperature sets at the
+    /// real OAT (AC 25-13) when <see cref="AssumedTemperatureC"/> is given.
+    /// </summary>
+    public double TakeoffThrust { get; init; }
 }
 
 /// <summary>
 /// AFM-style take-off performance calculator over a package's <see cref="TakeoffPerformanceDefinition"/> and its
 /// engines (the static take-off thrust comes from the engine components themselves, so flat rating, temperature
 /// lapse and altitude are those the simulation flies). Speeds: VSR ∝ √W, V2 = max(1.13 VSR, 1.1 VMCA),
-/// VR = V2 − spread, balanced V1 = VR − offset (≥ VMCG). Field length and climb gradient: the package's fitted
+/// VR = V2 − spread, balanced V1 = VR − offset (≥ VMCG). The spread is the speed gained between rotation and the screen
+/// height, which grows with the excess thrust: the package's table (against mass, at the sea-level ISA thrust) is read
+/// at the mass with the same thrust-to-weight ratio, so a hot, high or reduced-thrust take-off rotates closer to V2 (the
+/// higher V1/VR of the hot and high columns of the Boeing speed tables). The selected setting's speeds are for the thrust
+/// actually set: the assumed temperature's reduced thrust when there is one. Field length and climb gradient: the package's fitted
 /// models, corrected for wind (50 % headwind / 150 % tailwind), slope and a wet runway. The limit masses are found
 /// by bisection on the same models. Not used in the simulation step (allocates its results).
 /// </summary>
@@ -79,13 +92,28 @@ public sealed class TakeoffPerformanceModel
     private const double G = 9.80665;
     private readonly TurbofanComponent[] _engines;
     private readonly LookupTable1D? _spread;
+    private readonly double _maxSpread = DefaultRotationSpread;
+
+    /// <summary>V2 − VR without a package table, kt.</summary>
+    private const double DefaultRotationSpread = 7;
+
+    /// <summary>
+    /// Smallest V2 − VR, kt [est]: some speed is always gained from rotation to the screen height (the lowest spreads of
+    /// the Boeing speed tables, heavy and hot, are 1–2 kt).
+    /// </summary>
+    private const double MinimumRotationSpread = 1;
 
     private TakeoffPerformanceModel(TakeoffPerformanceDefinition definition, TurbofanComponent[] engines)
     {
         Definition = definition;
         _engines = engines;
         if (definition.RotationSpread is { Length: >= 2 } s)
-            _spread = new LookupTable1D(s.Select(p => p[0]).ToArray(), s.Select(p => p[1]).ToArray());
+        {
+            // Extended linearly beyond the heaviest entry: a reduced-thrust or hot-day take-off has the thrust-to-weight
+            // ratio of a heavier aircraft at the reference thrust (see Speeds).
+            _spread = new LookupTable1D(s.Select(p => p[0]).ToArray(), s.Select(p => p[1]).ToArray(), extrapolateLinearly: true);
+            _maxSpread = s.Max(p => p[1]);
+        }
         ReferenceThrust = StaticThrust(0, StandardAtmosphere.SeaLevelTemperature);
     }
 
@@ -141,6 +169,20 @@ public sealed class TakeoffPerformanceModel
         }
         recommended ??= results.MaxBy(r => r.LimitMass)!;
         var selected = flapName is null ? recommended : results.Find(r => r.Flap.Name == flapName) ?? recommended;
+        double? assumed = AssumedTemperature(selected.Flap, input);
+        double takeoffThrust = thrust;
+        if (assumed is { } a)
+        {
+            // Reduced thrust: the crew flies the speeds of the assumed-temperature take-off, whose rotation spread
+            // follows the lower thrust-to-weight ratio.
+            takeoffThrust = StaticThrust(input.PressureAltitudeFt, oatK, a + Units.CelsiusToKelvinOffset);
+            var (v1, vr, v2) = Speeds(selected.Flap, input.Mass, takeoffThrust);
+            var reduced = selected with { V1 = v1, Vr = vr, V2 = v2 };
+            if (ReferenceEquals(recommended, selected))
+                recommended = reduced;
+            results[results.IndexOf(selected)] = reduced;
+            selected = reduced;
+        }
         return new TakeoffResult
         {
             Input = input,
@@ -149,8 +191,10 @@ public sealed class TakeoffPerformanceModel
             Recommended = recommended,
             MaximumMass = Definition.MaximumMass > 0 ? Definition.MaximumMass : double.PositiveInfinity,
             Contaminated = input.Rwycc <= 4,
-            AssumedTemperatureC = AssumedTemperature(selected.Flap, input),
+            AssumedTemperatureC = assumed,
             CgPercentMac = Definition.Mac > 0 && !double.IsNaN(input.CgX) ? 100 * (Definition.Lemac - input.CgX) / Definition.Mac : double.NaN,
+            FullThrust = thrust,
+            TakeoffThrust = takeoffThrust,
         };
     }
 
@@ -179,13 +223,21 @@ public sealed class TakeoffPerformanceModel
         return flap.ClimbA * thrust / (mass * G) - flap.ClimbB;
     }
 
-    /// <summary>V1, VR, V2 (KCAS ≈ KIAS) of a flap setting at a mass.</summary>
-    public (double V1, double Vr, double V2) Speeds(TakeoffFlapDefinition flap, double mass)
+    /// <summary>V1, VR, V2 (KCAS ≈ KIAS) of a flap setting at a mass, with the sea-level ISA take-off thrust.</summary>
+    public (double V1, double Vr, double V2) Speeds(TakeoffFlapDefinition flap, double mass) => Speeds(flap, mass, ReferenceThrust);
+
+    /// <summary>
+    /// V1, VR, V2 (KCAS ≈ KIAS) of a flap setting at a mass and a total static take-off thrust (N). V2 depends on the mass
+    /// only (stall speed, VMCA); the rotation spread V2 − VR is the package's table read at the mass with the same
+    /// thrust-to-weight ratio at the reference thrust.
+    /// </summary>
+    public (double V1, double Vr, double V2) Speeds(TakeoffFlapDefinition flap, double mass, double thrust)
     {
         ArgumentNullException.ThrowIfNull(flap);
         double vsr = flap.Vsr * Math.Sqrt(mass / Definition.ReferenceMass);
         double v2 = Math.Max(Definition.V2OverVsr * vsr, 1.1 * Definition.Vmca);
-        double spread = _spread?.Evaluate(mass) ?? 7;
+        double equivalentMass = thrust > 0 ? mass * ReferenceThrust / thrust : mass;
+        double spread = _spread is null ? DefaultRotationSpread : Math.Clamp(_spread.Evaluate(equivalentMass), MinimumRotationSpread, _maxSpread);
         double vr = Math.Max(v2 - spread, 1.05 * Definition.Vmca);
         double v1 = Math.Clamp(vr - flap.V1BelowVr, Math.Min(Definition.Vmcg, vr), vr);
         return (v1, vr, v2);
@@ -211,7 +263,7 @@ public sealed class TakeoffPerformanceModel
         double gradient = ClimbGradient(flap, input.Mass, thrust);
         double climbLimit = flap.ClimbA * thrust / ((Definition.MinimumSecondSegmentGradient + flap.ClimbB) * G);
         double fieldLimit = FieldLimit(flap, input, thrust, sigma);
-        var (v1, vr, v2) = Speeds(flap, input.Mass);
+        var (v1, vr, v2) = Speeds(flap, input.Mass, thrust);
         return new TakeoffFlapResult(flap, required, gradient, fieldLimit, climbLimit, v1, vr, v2, StabTrim(flap, input.CgX));
     }
 
@@ -247,9 +299,11 @@ public sealed class TakeoffPerformanceModel
         double oatK = input.OatC + Units.CelsiusToKelvinOffset;
         double full = StaticThrust(input.PressureAltitudeFt, oatK);
         double? best = null;
-        for (int dt = 1; dt <= 70; dt++)
+        // Whole degrees above the OAT, as the FLEX/assumed temperature is entered (an integer °C).
+        double first = Math.Floor(input.OatC) + 1;
+        for (double t = first; t <= input.OatC + 70; t++)
         {
-            double assumed = oatK + dt;
+            double assumed = t + Units.CelsiusToKelvinOffset;
             double reduced = StaticThrust(input.PressureAltitudeFt, oatK, assumed);
             if (reduced < (1 - Definition.MaxThrustReduction) * full - 1)
                 break;

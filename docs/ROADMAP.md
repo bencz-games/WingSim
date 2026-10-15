@@ -17,7 +17,8 @@
   asa flexível com 1ª flexão de 2,05 Hz, `performance.json` com FLEX e V1/VR/V2; validado contra o AC (decolagem,
   pouso), garantias de *specific range*, MIL-F-8785C e CS-25 (matriz no backlog 08 §12). Comandos de voo em lei
   direta temporária até a A3 (FBW) e sem autothrust até a A5.
-- Menus: configuração do voo (aeronave e carga, aeroporto e partida, data/hora/estação, clima completo em
+- Menus: configuração do voo (aeronave e carga, aeroporto e partida num globo com todos os aeroportos do OurAirports,
+  pistas em escala, pista em uso pelo vento, frequências e relevo em volta do aeroporto, data/hora/estação, clima completo em
   `WeatherScenario`), carregamento sem travar, menu de pausa, configurações persistentes (gráficos, controles
   com editor de bindings e eixos, unidades, interface); UI própria em SDF, sem alocação por quadro.
 - Modelo de voo por componentes: aerodinâmica por faixas (Mach, flaps Fowler, slats, spoilers, downwash,

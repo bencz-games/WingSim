@@ -61,6 +61,26 @@ public static class SunPosition
         return arcMinutes / 60.0 * MathUtil.DegToRad;
     }
 
+    /// <summary>
+    /// Unit vector from the Earth's centre towards the Sun, ECEF, at a UTC instant (the same almanac, geocentric, without
+    /// refraction): the direction of the subsolar point, for lighting the whole globe at once.
+    /// </summary>
+    public static Vec3d DirectionEcef(DateTime utc)
+    {
+        if (utc.Kind == DateTimeKind.Local)
+            utc = utc.ToUniversalTime();
+        double n = JulianDay(utc) - 2451545.0;
+        double meanLongitude = MathUtil.Wrap2Pi((280.460 + 0.9856474 * n) * MathUtil.DegToRad);
+        double meanAnomaly = MathUtil.Wrap2Pi((357.528 + 0.9856003 * n) * MathUtil.DegToRad);
+        double eclipticLongitude = meanLongitude
+                                   + (1.915 * Math.Sin(meanAnomaly) + 0.020 * Math.Sin(2 * meanAnomaly)) * MathUtil.DegToRad;
+        double obliquity = (23.439 - 0.0000004 * n) * MathUtil.DegToRad;
+        double rightAscension = Math.Atan2(Math.Cos(obliquity) * Math.Sin(eclipticLongitude), Math.Cos(eclipticLongitude));
+        double declination = Math.Asin(Math.Sin(obliquity) * Math.Sin(eclipticLongitude));
+        double longitude = rightAscension - Sidereal.GreenwichMeanSiderealTime(utc);
+        return new Vec3d(Math.Cos(declination) * Math.Cos(longitude), Math.Cos(declination) * Math.Sin(longitude), Math.Sin(declination));
+    }
+
     /// <summary>Julian day of a UTC instant (forwards to <see cref="Sidereal.JulianDay"/>).</summary>
     public static double JulianDay(DateTime utc) => Sidereal.JulianDay(utc);
 

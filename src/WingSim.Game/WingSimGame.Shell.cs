@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using WingSim.Core.Mathematics;
@@ -360,8 +361,8 @@ public sealed partial class WingSimGame : ISimulatorShell
 
     string? ISimulatorShell.AppliedMetar => AppliedMetar;
     string? ISimulatorShell.WeatherFieldStatus => WeatherFieldStatus;
-    FlightDynamics.Performance.TakeoffResult? ISimulatorShell.TakeoffPlan =>
-        _setup.Start == StartKind.Runway ? _takeoffPlanner.Plan(_setup, AircraftCatalog.Find(_aircraftList, _setup.AircraftId)) : null;
+    FlightDynamics.Performance.TakeoffResult? ISimulatorShell.TakeoffPlan => CurrentTakeoffPlan();
+    Simulation.Performance.TakeoffWeather ISimulatorShell.TakeoffWeather => CurrentTakeoffWeather(_setup);
     InputFrame ISimulatorShell.Input => _input;
     InputBindings ISimulatorShell.Bindings => _bindings;
     IReadOnlyList<DisplayResolution> ISimulatorShell.Resolutions => _resolutions;
@@ -566,6 +567,153 @@ public sealed partial class WingSimGame : ISimulatorShell
     private readonly Stopwatch _shotWatch = new(), _loadWatch = new();
     private double _longestLoadingFrame;
 
+    /// <summary>
+    /// <c>--ui-screenshot setup-takeoff-oat</c>: the take-off page as set up (<c>&lt;screenshot&gt;-before.png</c>), then the
+    /// temperature raised to 35 °C (or <c>--ui-search</c> °C) through the weather page's own path, and the page again once the
+    /// plan has followed (the final screenshot). Both plans and the preview aircraft's FMC entries are printed.
+    /// Returns true while the sequence holds the final capture back.
+    /// </summary>
+    private bool UpdateTakeoffTemperatureShots()
+    {
+        if (_shotCounter == 240)
+        {
+            string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(_options.ScreenshotPath ?? "ui.png"))!,
+                Path.GetFileNameWithoutExtension(_options.ScreenshotPath ?? "ui-setup-takeoff-oat"));
+            PrintTakeoffPlan("before");
+            _capture.SaveScreenshot(stem + "-before.png");
+            double oat = double.TryParse(_options.UiSearch, NumberStyles.Float, CultureInfo.InvariantCulture, out double c) ? c : 35;
+            _setup.Weather = _setup.Weather with { SurfaceTemperatureC = oat, DewPointC = Math.Min(_setup.Weather.DewPointC, oat) };
+            ((ISimulatorShell)this).WeatherChanged(); // as the weather page's temperature stepper does
+            return true;
+        }
+        if (_shotCounter < 360)
+            return true;
+        if (_shotCounter == 360)
+            PrintTakeoffPlan("after");
+        return false;
+    }
+
+    private readonly long[] _globeFrameStamps = new long[121];
+    private bool _globePicked;
+    private int _globeHold;
+    private long _globeMaxAllocated;
+
+    /// <summary>
+    /// <c>--ui-screenshot setup-globe…</c>: holds the frame count until the globe's imagery has settled (the first run builds
+    /// the base map), measures the 120 frames before the capture (frame interval, and the GPU sections with
+    /// <c>--gpu-timing</c>), and for <c>setup-globe-pick</c> selects <c>--ui-search</c>'s airport through the globe (the
+    /// marker under its projected position, as a click would) and prints the start it gives next to the search's.
+    /// Returns true while the capture is held back.
+    /// </summary>
+    private bool UpdateGlobeShots(string screen)
+    {
+        bool settled = _globeImagery is { BaseMapReady: true, Idle: true } && _menus.Globe.Layout is not null && !_menus.Globe.Camera.Flying
+                       && (_globeRelief?.Idle ?? true) && WorldMatches(_setup.Airport)
+                       && (!_options.RealWeather || CurrentTakeoffWeather(_setup).Source != Simulation.Performance.TakeoffWeatherSource.MetarPending);
+        if (_shotCounter < 100)
+            return true;
+        if (!settled && _globeHold < 6000)
+        {
+            _globeHold++;
+            _shotCounter = 100; // held until the imagery has settled (at most 6 000 frames)
+            return true;
+        }
+        if (screen == "setup-globe-pick" && !_globePicked)
+        {
+            _globePicked = true;
+            PickThroughGlobe();
+            _shotCounter = 100;
+            return true;
+        }
+        if (screen == "setup-globe-search" && !_globePicked)
+        {
+            // A search result chosen as the list's click does: the globe flies there (the capture waits for the flight).
+            _globePicked = true;
+            string query = _options.UiSearch ?? "innsbruck";
+            var results = _airports.Search(query, 1);
+            if (results.Count > 0)
+            {
+                _menus.Location.SelectAirport(results[0]);
+                Console.WriteLine($"Search '{query}': {results[0].Ident} {results[0].Name}; start {_setup.Start} RWY {_setup.RunwayDesignator}");
+            }
+            _shotCounter = 100;
+            return true;
+        }
+        int k = _shotCounter - 120;
+        if (k == 0)
+            _frame.Profiler?.ResetAverages();
+        if (k is >= 0 and <= 120)
+        {
+            _globeFrameStamps[k] = Stopwatch.GetTimestamp();
+            if (k > 0)
+                _globeMaxAllocated = Math.Max(_globeMaxAllocated, GlobeAllocatedBytes);
+        }
+
+        if (_shotCounter < 240)
+            return true;
+        double mean = Stopwatch.GetElapsedTime(_globeFrameStamps[0], _globeFrameStamps[120]).TotalMilliseconds / 120;
+        double worst = 0;
+        for (int i = 1; i <= 120; i++)
+            worst = Math.Max(worst, Stopwatch.GetElapsedTime(_globeFrameStamps[i - 1], _globeFrameStamps[i]).TotalMilliseconds);
+        var g = _menus.Globe;
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Globe: range {g.Camera.Range / 1000:0.0} km, tilt {g.Camera.Tilt * 180 / Math.PI:0}°, {g.Layout?.VisibleCount ?? 0} markers shown of {g.Layout?.Markers.Count ?? 0}, {g.LabelsDrawn} labels, {_globeRenderer?.DrawnPatches ?? 0} patches ({_globeRenderer?.PatchCount ?? 0} built), {_globeImagery?.TileCount ?? 0} imagery tiles, relief {(_globeRelief is null ? "none" : $"{g.Camera.TargetHeight:0} m at the target")}; frame {mean:0.00} ms mean ({1000 / mean:0} fps), worst {worst:0.00} ms; globe allocation per frame at most {_globeMaxAllocated} B"));
+        if (_frame.Profiler is { } profiler)
+            Console.WriteLine(profiler.Report());
+        return false;
+    }
+
+    /// <summary>Selects <c>--ui-search</c>'s airport (default LOWI) through the globe, and prints the start next to the search's.</summary>
+    private void PickThroughGlobe()
+    {
+        string ident = _options.UiSearch ?? "LOWI";
+        var globe = _menus.Globe;
+        int marker = _airports.MarkerOf(ident);
+        if (marker < 0 || globe.Layout is not { } layout)
+        {
+            Console.WriteLine($"Globe pick: {ident} has no marker");
+            return;
+        }
+        // Look at it from a regional range, find its marker on screen, and pick there.
+        var target = _airports.MarkerInfo(marker);
+        globe.Camera.LookAt(target.Reference.Latitude, target.Reference.Longitude, 400_000);
+        float scale = UiScale(OutputHeight);
+        var panel = SetupScreen.PanelRect(new Vector2(OutputWidth / scale, OutputHeight / scale));
+        globe.Advance(0, OutputWidth, OutputHeight, panel.Right * scale);
+        int picked = -1;
+        if (globe.View.Project(layout.Ecef[marker], out var screen, out _))
+            picked = layout.Pick(screen, 14 * scale);
+        if (picked < 0)
+        {
+            Console.WriteLine($"Globe pick: nothing under {ident}'s marker");
+            return;
+        }
+        var byGlobe = _airports.MarkerInfo(picked);
+        _menus.Location.SelectAirport(byGlobe);
+        var search = _airports.Search(ident, 1);
+        string viaSearch = search.Count > 0 && search[0] == byGlobe ? "the same airport record as the search" : "a different record from the search";
+        Console.WriteLine($"Globe pick: {byGlobe.Ident} {byGlobe.Name} ({viaSearch}); start {_setup.Start} RWY {_setup.RunwayDesignator}, {_setup.Runways.Count} runway ends, {_setup.ParkingSpots.Count} stands");
+    }
+
+    /// <summary>One line per capture of <c>setup-takeoff-oat</c>: the plan, its weather, and what the preview aircraft's FMC holds.</summary>
+    private void PrintTakeoffPlan(string label)
+    {
+        var plan = CurrentTakeoffPlan();
+        var wx = CurrentTakeoffWeather(_setup);
+        string fmc = "";
+        if (_aircraft is { } a)
+        {
+            var v = a.Instance.Variables;
+            double Get(string name) => v.TryResolve(name, out var h) ? v[h] : double.NaN;
+            fmc = string.Create(CultureInfo.InvariantCulture,
+                $"; FMC V1/VR/V2 {Get("fmc.takeoff.v1_kt"):0}/{Get("fmc.takeoff.vr_kt"):0}/{Get("fmc.takeoff.v2_kt"):0}, assumed {Get("fmc.takeoff.assumed_temp_c"):0} °C, trim {Get("fmc.takeoff.stab_trim"):0.00}");
+        }
+        Console.WriteLine(plan is null
+            ? $"Take-off plan ({label}): none"
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Take-off plan ({label}): {wx.Source} OAT {wx.OatC:0.0} °C QNH {wx.QnhHpa:0.0} wind {wx.WindFromDeg:000}/{wx.WindKt:0} kt; flaps {plan.Selected.Flap.Name}, V1/VR/V2 {plan.Selected.V1:0.0}/{plan.Selected.Vr:0.0}/{plan.Selected.V2:0.0}, assumed {(plan.AssumedTemperatureC is { } t ? t.ToString("0", CultureInfo.InvariantCulture) + " °C" : "none")}, trim {plan.Selected.StabTrim:0.00}{fmc}"));
+    }
+
     private void PrepareUiScreenshot(string screen)
     {
         _menus.PrepareScreenshot(screen, _options.UiSearch);
@@ -674,6 +822,10 @@ public sealed partial class WingSimGame : ISimulatorShell
             _menus.Show(MenuScreen.Loading);
             _progress.Report("Loading 3D model and textures", 0.62);
         }
+        if (screen == "setup-takeoff-oat" && UpdateTakeoffTemperatureShots())
+            return;
+        if (screen.StartsWith("setup-globe", StringComparison.Ordinal) && UpdateGlobeShots(screen))
+            return;
         if (_shotCounter < 240)
             return;
         long input = 0, build = 0, submit = 0;

@@ -34,6 +34,7 @@ public sealed class AirportCatalog : IAirportCatalog
     private readonly Lock _gate = new();
     private readonly List<(int Index, Details Details)> _recent = [];
     private int[]? _defaults;
+    private readonly Lazy<AirportMarkerSet> _markers;
 
     /// <param name="db">The compiled OurAirports database.</param>
     /// <param name="osmCache">Reads the cached OSM extracts (never downloads); null = runways only, synthesised taxiways.</param>
@@ -44,6 +45,7 @@ public sealed class AirportCatalog : IAirportCatalog
         _db = db;
         _osm = osmCache;
         _packages = packages ?? AirportPackageLibrary.Empty;
+        _markers = new Lazy<AirportMarkerSet>(() => AirportMarkerSet.FromDatabase(db), LazyThreadSafetyMode.ExecutionAndPublication);
         _codes = new string[db.Count];
         _names = new string[db.Count];
         for (int i = 0; i < db.Count; i++)
@@ -103,6 +105,27 @@ public sealed class AirportCatalog : IAirportCatalog
 
     /// <inheritdoc />
     public IReadOnlyList<AirportDiagramPath> GetDiagram(string ident) => DetailsOf(ident)?.Diagram ?? [];
+
+    /// <inheritdoc />
+    public AirportMarkerSet Markers => _markers.Value;
+
+    /// <inheritdoc />
+    public AirportInfo MarkerInfo(int marker) => Info(marker);
+
+    /// <inheritdoc />
+    public int MarkerOf(string ident)
+    {
+        ArgumentNullException.ThrowIfNull(ident);
+        return _db.Find(ident);
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<FrequencyEntry> GetFrequencies(string ident)
+    {
+        ArgumentNullException.ThrowIfNull(ident);
+        int index = _db.Find(ident);
+        return index < 0 ? [] : _db.GetFrequencies(index);
+    }
 
     /// <summary>The layout the catalog describes an airport with (MSL heights, cached OSM), or null when unknown.</summary>
     public AirportLayout? GetLayout(string ident) => DetailsOf(ident)?.Layout;

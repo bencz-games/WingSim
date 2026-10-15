@@ -8,7 +8,7 @@ using WingSim.World.Airports.Osm;
 // this tool does it ahead of time and prints what a layout looks like, for checking against charts.
 //
 //   airport-tool download [dir]            download the OurAirports CSV files (default: user data dir)
-//   airport-tool build [csvdir] [out]      compile airports.wsad from the CSV files
+//   airport-tool build [csvdir] [out]      compile airports-v2.wsad from the CSV files
 //   airport-tool info <code>               database record, runways and the generated layout
 //   airport-tool osm <code>                fetch (or read the cached) OSM extract and summarise it
 //   airport-tool near <lat> <lon> <km>     airports around a point

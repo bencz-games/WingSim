@@ -40,7 +40,8 @@ public sealed class UiBackdrop : IDisposable
         if (_scene is null || _scene.Width != width || _scene.Height != height)
         {
             DisposeTargets();
-            _scene = new RenderTarget2D(_device, width, height, false, SurfaceFormat.Color, DepthFormat.None);
+            // With depth: the flight setup's globe draws its relief into this target (the 3D scene ignores it).
+            _scene = new RenderTarget2D(_device, width, height, false, SurfaceFormat.Color, DepthFormat.Depth24);
             _half = Create(width / 2, height / 2);
             _quarter = Create(width / 4, height / 4);
             _eighth = Create(width / 8, height / 8);

@@ -8,15 +8,16 @@ namespace WingSim.World.Airports.Database;
 /// runways in flat arrays, a 1° × 1° spatial grid (the airports are stored sorted by grid cell, so a cell is
 /// a contiguous range) and sorted code tables for ICAO/ident/GPS-code and IATA lookups.
 /// <para>
-/// The binary file (<c>airports.wsad</c>, GZip-compressed, ~4 MB) is compiled from the CSV files by
+/// The binary file (<c>airports-v2.wsad</c>, GZip-compressed, ~4 MB) is compiled from the CSV files by
 /// <see cref="AirportDatabaseBuilder"/> and cached in the user data directory (<see cref="AirportDataStore"/>);
-/// it is never committed. Format: magic "WSAD", version, string pool, airports, runways, grid, code tables
-/// (see <see cref="Write"/>). Lookups allocate only the records they return.
+/// it is never committed. Format: magic "WSAD", version, string pool, airports, runways, frequencies, grid, code tables
+/// (see <see cref="Write"/>). Lookups allocate only the records they return. Version 2 adds each airport's frequencies.
 /// </para>
 /// </summary>
 public sealed class AirportDatabase
 {
-    public const int FormatVersion = 1;
+    /// <summary>Version of the binary format (2: the airports' frequencies).</summary>
+    public const int FormatVersion = 2;
     private const int Unknown = int.MinValue;
     private const double E7 = 1e7;
     private const int GridColumns = 360, GridRows = 180;
@@ -24,15 +25,18 @@ public sealed class AirportDatabase
     private readonly string[] _strings;
     private readonly AirportRow[] _airports;
     private readonly RunwayRow[] _runways;
+    private readonly FrequencyRow[] _frequencies;
     private readonly int[] _cellStart;          // GridRows·GridColumns + 1 entries
     private readonly CodeEntry[] _codes;        // ident, ICAO code, GPS code
     private readonly CodeEntry[] _iata;
 
-    private AirportDatabase(string[] strings, AirportRow[] airports, RunwayRow[] runways, int[] cellStart, CodeEntry[] codes, CodeEntry[] iata, DateTime built)
+    private AirportDatabase(string[] strings, AirportRow[] airports, RunwayRow[] runways, FrequencyRow[] frequencies, int[] cellStart, CodeEntry[] codes,
+        CodeEntry[] iata, DateTime built)
     {
         _strings = strings;
         _airports = airports;
         _runways = runways;
+        _frequencies = frequencies;
         _cellStart = cellStart;
         _codes = codes;
         _iata = iata;
@@ -77,6 +81,54 @@ public sealed class AirportDatabase
 
     /// <summary>Number of runways of an airport.</summary>
     public int RunwayCountOf(int airport) => _airports[airport].RunwayCount;
+
+    /// <summary>The published frequencies of an airport (ATIS, delivery, ground, tower, approach, ILS…), in the source's order.</summary>
+    public IReadOnlyList<FrequencyEntry> GetFrequencies(int airport)
+    {
+        ref readonly var a = ref _airports[airport];
+        var list = new FrequencyEntry[a.FrequencyCount];
+        for (int i = 0; i < list.Length; i++)
+        {
+            ref readonly var f = ref _frequencies[a.FirstFrequency + i];
+            list[i] = new FrequencyEntry(_strings[f.Type], _strings[f.Description], f.KHz / 1000.0);
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// True when the airport has an open runway with a paved (or paved-like) surface: what separates an airfield from a
+    /// grass strip on the map.
+    /// </summary>
+    public bool HasPavedRunway(int airport)
+    {
+        ref readonly var a = ref _airports[airport];
+        for (int i = 0; i < a.RunwayCount; i++)
+        {
+            ref readonly var r = ref _runways[a.FirstRunway + i];
+            var surface = (RunwaySurface)r.Surface;
+            bool closed = (r.Flags & 2) != 0, lighted = (r.Flags & 1) != 0;
+            if (!closed && (surface is RunwaySurface.Asphalt or RunwaySurface.Concrete or RunwaySurface.Other || (surface == RunwaySurface.Unknown && lighted)))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>True when the airport has scheduled airline service (OurAirports <c>scheduled_service</c>).</summary>
+    public bool HasScheduledService(int airport) => (_airports[airport].Flags & 1) != 0;
+
+    /// <summary>The ICAO location indicator when published, else the GPS code, else the OurAirports ident (<see cref="AirportEntry.Code"/>, without allocating).</summary>
+    public string CodeOf(int airport)
+    {
+        ref readonly var a = ref _airports[airport];
+        string icao = _strings[a.Icao], gps = _strings[a.Gps];
+        return icao.Length == 4 ? icao : gps.Length == 4 ? gps : _strings[a.Ident];
+    }
+
+    /// <summary>The airport's name (no allocation).</summary>
+    public string NameOf(int airport) => _strings[_airports[airport].Name];
+
+    /// <summary>The airport's elevation, ft MSL (NaN when unknown).</summary>
+    public double ElevationFtOf(int airport) => _airports[airport].ElevationFt;
 
     /// <summary>Length of the longest runway of an airport, ft (0 without runways).</summary>
     public double LongestRunwayFt(int airport)
@@ -190,7 +242,7 @@ public sealed class AirportDatabase
                 LatE7 = r.ReadInt32(), LonE7 = r.ReadInt32(), ElevationFt = r.ReadSingle(), Type = r.ReadByte(), Flags = r.ReadByte(),
                 FirstRunway = r.ReadInt32(), RunwayCount = r.ReadUInt16(), Ident = r.ReadInt32(), Name = r.ReadInt32(), Country = r.ReadInt32(),
                 Region = r.ReadInt32(), Municipality = r.ReadInt32(), Icao = r.ReadInt32(), Iata = r.ReadInt32(), Gps = r.ReadInt32(),
-                Local = r.ReadInt32(), MagneticVariation = r.ReadSingle(),
+                Local = r.ReadInt32(), MagneticVariation = r.ReadSingle(), FirstFrequency = r.ReadInt32(), FrequencyCount = r.ReadUInt16(),
             };
         }
         var runways = new RunwayRow[r.ReadInt32()];
@@ -202,10 +254,13 @@ public sealed class AirportDatabase
                 Le = ReadEnd(r), He = ReadEnd(r),
             };
         }
+        var frequencies = new FrequencyRow[r.ReadInt32()];
+        for (int i = 0; i < frequencies.Length; i++)
+            frequencies[i] = new FrequencyRow { Type = r.ReadInt32(), Description = r.ReadInt32(), KHz = r.ReadInt32() };
         var cellStart = new int[r.ReadInt32()];
         for (int i = 0; i < cellStart.Length; i++)
             cellStart[i] = r.ReadInt32();
-        return new AirportDatabase(strings, airports, runways, cellStart, ReadCodes(r), ReadCodes(r), built);
+        return new AirportDatabase(strings, airports, runways, frequencies, cellStart, ReadCodes(r), ReadCodes(r), built);
     }
 
     /// <summary>Writes the database (GZip-compressed binary).</summary>
@@ -225,7 +280,7 @@ public sealed class AirportDatabase
             w.Write(a.LatE7); w.Write(a.LonE7); w.Write(a.ElevationFt); w.Write(a.Type); w.Write(a.Flags);
             w.Write(a.FirstRunway); w.Write(a.RunwayCount); w.Write(a.Ident); w.Write(a.Name); w.Write(a.Country);
             w.Write(a.Region); w.Write(a.Municipality); w.Write(a.Icao); w.Write(a.Iata); w.Write(a.Gps);
-            w.Write(a.Local); w.Write(a.MagneticVariation);
+            w.Write(a.Local); w.Write(a.MagneticVariation); w.Write(a.FirstFrequency); w.Write(a.FrequencyCount);
         }
         w.Write(_runways.Length);
         foreach (var r in _runways)
@@ -233,6 +288,11 @@ public sealed class AirportDatabase
             w.Write(r.LengthFt); w.Write(r.WidthFt); w.Write(r.SurfaceCode); w.Write(r.Surface); w.Write(r.Flags);
             WriteEnd(w, r.Le);
             WriteEnd(w, r.He);
+        }
+        w.Write(_frequencies.Length);
+        foreach (var f in _frequencies)
+        {
+            w.Write(f.Type); w.Write(f.Description); w.Write(f.KHz);
         }
         w.Write(_cellStart.Length);
         foreach (int c in _cellStart)
@@ -293,7 +353,7 @@ public sealed class AirportDatabase
 
     // ---- Construction (AirportDatabaseBuilder) ----------------------------------------------------------
 
-    internal static AirportDatabase Create(StringPool pool, List<AirportRow> airports, List<RunwayRow> runways, DateTime built)
+    internal static AirportDatabase Create(StringPool pool, List<AirportRow> airports, List<RunwayRow> runways, List<FrequencyRow> frequencies, DateTime built)
     {
         // Sort airports by grid cell (stable: by input order within a cell) and remap the runway ranges.
         int CellOf(in AirportRow a)
@@ -305,6 +365,7 @@ public sealed class AirportDatabase
         var order = Enumerable.Range(0, airports.Count).OrderBy(i => CellOf(airports[i])).ThenBy(i => i).ToArray();
         var sorted = new AirportRow[order.Length];
         var sortedRunways = new List<RunwayRow>(runways.Count);
+        var sortedFrequencies = new List<FrequencyRow>(frequencies.Count);
         var cellStart = new int[GridRows * GridColumns + 1];
         for (int k = 0; k < order.Length; k++)
         {
@@ -313,6 +374,10 @@ public sealed class AirportDatabase
             for (int j = 0; j < a.RunwayCount; j++)
                 sortedRunways.Add(runways[a.FirstRunway + j]);
             a.FirstRunway = first;
+            int firstFrequency = sortedFrequencies.Count;
+            for (int j = 0; j < a.FrequencyCount; j++)
+                sortedFrequencies.Add(frequencies[a.FirstFrequency + j]);
+            a.FirstFrequency = firstFrequency;
             sorted[k] = a;
             cellStart[CellOf(a) + 1]++;
         }
@@ -350,7 +415,7 @@ public sealed class AirportDatabase
         }
         var codeTable = Table(codes);
         var iataTable = Table(iata);
-        return new AirportDatabase(pool.ToArray(), sorted, [.. sortedRunways], cellStart, codeTable, iataTable, built);
+        return new AirportDatabase(pool.ToArray(), sorted, [.. sortedRunways], [.. sortedFrequencies], cellStart, codeTable, iataTable, built);
     }
 
     internal struct AirportRow
@@ -362,6 +427,13 @@ public sealed class AirportDatabase
         public ushort RunwayCount;
         public int Ident, Name, Country, Region, Municipality, Icao, Iata, Gps, Local;
         public float MagneticVariation;
+        public int FirstFrequency;
+        public ushort FrequencyCount;
+    }
+
+    internal struct FrequencyRow
+    {
+        public int Type, Description, KHz;
     }
 
     internal struct RunwayEndRow
@@ -389,6 +461,9 @@ internal sealed class StringPool
     private readonly List<string> _strings = [];
 
     public StringPool() => Add("");
+
+    /// <summary>The string at <paramref name="index"/>.</summary>
+    public string this[int index] => _strings[index];
 
     public int Add(string s)
     {
