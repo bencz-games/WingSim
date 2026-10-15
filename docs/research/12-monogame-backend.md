@@ -1444,3 +1444,37 @@ Nenhuma regressão sem causa conhecida no conjunto de paridade. As regressões e
   ao céu), não mostram rastro nem antes nem depois: a contagem da nuvem (78,6 → 80,5 de média) é o grão da própria nuvem
   (item 4), e o nevoeiro dá 0,5–1,9. O fantasma em bloco do relato não foi reproduzido nessas quatro variantes (aparece
   "quando o avião passa na frente de nevoeiro ou nuvem"); fica aberto com o vídeo do dono.
+
+#### A2: cenas de estresse (GL agora contra Vulkan agora)
+
+Doze cenas novas, cada uma nos dois *builds* (mesmo cenário): morros do Rio (externa a 500 e 900 ft, Pão de Açúcar),
+horizonte do mar com morros à frente (18h), alvorada (05h40) e crepúsculo sobre o mar, cabine perto dos morros, dentro
+de nuvem (externa e cabine), nevoeiro, chuva.
+
+| Achado | GL | Vulkan | Destino |
+|---|---|---|---|
+| Cortina hachurada ao lado da silhueta dos morros, prédios arrastados | sim (1,45) | sim (1,96) | corrigido (confiança do TAA, acima) |
+| Faixa na altura do horizonte cortando os morros que sobem acima dele (perfil vertical num morro: degrau de 106 → 84 no GL, 96 → 73 no Vulkan exatamente na linha do horizonte) | sim | sim | item 9 |
+| Coluna de reflexo do sol no mar ao nascer | larga e texturizada | fraca e estreita | **regressão**, item 11 |
+| Linhas finas e claras no mar aberto ao nascer, retas, em fronteiras de *tiles* de superfície (somem com `--layers off`; não são as saias da malha: somem nada sem elas) | fracas, interrompidas | contínuas | item 9/11 |
+| Nevoeiro, chuva, dentro da nuvem, cabine | iguais | iguais | — |
+
+#### A3: convenções da API
+
+| Convenção ou passada | Evidência | Estado |
+|---|---|---|
+| Profundidade de recorte [0, 1] e matrizes | matrizes do XNA já em [0, 1]; o *runtime* passa `minDepth`/`maxDepth`; `TerrainFrustum` supõe z ∈ [0, 1]; imagens iguais ao GL no conjunto | ok |
+| Profundidade logarítmica por pixel | todo passo opaco escreve `SV_Depth = LogDepth(w)` (Model aceso e pré-passe, terreno e chão `MakeGroundOutput`, pavimento, cidade); os *casters* escrevem z ortográfico; a cortina não era de profundidade (saias e pré-passe desligados não a mudam) | ok |
+| Formato e precisão | D24S8 na cena: Δw/w ≈ ln2·log₂(1 + far)·2⁻²⁴ ≈ 7·10⁻⁷ | ok |
+| *Depth bias*, *depth clamp*, comparação | nenhum *bias* de rasterização (os desvios estão nos shaders); `DepthClipEnable` padrão (sem *clamp*); `LessEqual` | ok |
+| Inversão de Y, *viewport*, ordem dos vértices e *culling* | nada espelhado nem cortado no conjunto; HUD e silhuetas nos mesmos pixels do GL | ok |
+| Meio texel e centro do pixel | o atlas das lâmpadas escreve e lê texel a texel exato; a cópia de profundidade do `HdrResampler` é exata | ok |
+| `Load` contra `Sample` | **achado:** uma textura só lida por `Load` fica sem *binding* (o MonoGame liga texturas pelos *samplers*); o único outro `Load` (espelho molhado) usa a mesma textura também por `SampleLevel` | corrigido (regra no README dos shaders) |
+| Estados de amostragem | `MipFilter = None` vira mip ponto/linear com toda a faixa de LOD (como o D3D11 do MonoGame); todas essas texturas da cena são sem mips; anisotropia e LOD bias passam direto; nenhum *sampler* de comparação | ok |
+| sRGB e formatos | `Color` UNORM com codificação no shader; ColorChecker 1,16 ΔE00 nos dois | ok |
+| Formatos dos alvos | HalfVector4 na cena, Single na profundidade; **R16F (`HalfSingle`) ficou lento**: ler um alvo R16F no resolve custou 0,2 ms a 1600×900 (RGBA8, 0,04 ms) | anotado |
+| Mistura com MRT | `independentBlend` do *fork*; composição das nuvens em MRT validada pelos fantasmas e pela cintilação | ok |
+| Interpolação, precisão | `nointerpolation` nos IDs; nenhum `centroid` (sem MSAA); nenhum `min16float` | ok |
+| NaN/Inf | `Finite` nos históricos do TAA e das nuvens | item 8 em aberto |
+| Testes antecipados | nenhum `[earlydepthstencil]`; rejeição pelo pré-passe de meia resolução (terreno, cidade, avião): sem ela a cortina não muda (2,07 → 1,96) | ok para o terreno; cabine no item 5/8 |
+| Sincronização | `--check-glitches` (research 12, corridas entre quadros) | ok |
