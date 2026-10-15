@@ -135,8 +135,17 @@ Aceite: as metas da dec. 10 na máquina do dono e o perfil por fase no log.
 
 ## 5. Correções rápidas (primeira entrega)
 
-1. **RAT:** os IDG produzem AC1/AC2 a partir do N2 (até o capítulo 24 inteiro chegar, um produtor mínimo no pacote, já
-   no formato da §2). Teste: voo de 10 min sem RAT; com os dois geradores desligados acima de 100 kt, RAT estendido.
+1. **RAT:** as fontes de geração AC do A320 implementadas por completo no pacote, no formato da §2, conforme o FCOM
+   DSC-24:
+   - IDG 1 e 2 acionados pelo N2, com faixa de rotação, regulação de 400 Hz / 115 V e saída de linha por subvelocidade;
+   - a lógica do GCU: botão GEN, desconexão do IDG (irreversível em voo, com a sua pane em `failures.*`), contator de
+     linha e proteções;
+   - APU GEN e EXT PWR com a prioridade entre fontes, se o grafo esperar essas entradas do Nasal.
+
+   A topologia de barras e contatores continua a do grafo importado. O C# substitui por inteiro o que o Nasal produzia
+   para as fontes. **Nada de *stub* ou produtor provisório** (regra do dono, 2026-10-15): se a implementação completa
+   não couber na fase, a fase é reduzida e isso é relatado. Teste: voo de 10 min sem RAT; com os dois geradores
+   desligados acima de 100 kt, RAT estendido e EMER GEN em linha.
 2. ***Sidesticks* e controles:** auditoria de sentido de todos os controles animados da cabine (manches, pedais,
    manetes, *speedbrake*, flape, trim). Um teste projeta o deslocamento do topo do nó animado nos eixos do corpo e
    confere: rolagem à direita → +Y; cabrar → −X (manche para trás); pedal direito → pedal direito à frente. Vale também
