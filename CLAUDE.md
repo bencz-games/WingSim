@@ -65,11 +65,18 @@ tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare w
   committed** (owner's rule, 2026-10-14); the Game build fails with instructions when the library is missing. MonoGame accepts no AI-written contributions: runtime fixes
   live there, never as upstream PRs.
 
-**Machine load (the owner's PC hard-freezes under sustained full load):** parallel agents serialise heavy work.
-Every build/test runs as `flock /tmp/claude-1000/wingsim-build.lock dotnet build … -m:2 -nodeReuse:false
--p:UseSharedCompilation=false` (without the last two flags a reused MSBuild node or VBCSCompiler inherits the lock
-and holds it forever); tests with `-- RunConfiguration.MaxCpuCount=2`. GPU timing runs only under
-`flock /tmp/claude-1000/wingsim-gpu.lock`.
+**Machine load (the owner's PC hard-freezes under load):** his i9-11900K reached 94 °C and the PC froze, even with no
+agent running, during a build + test + game run (`data/cache/thermal/thermal.log`, 2026-10-15). Hence:
+- **One agent at a time.**
+- **Every heavy command goes through `tools/heavy.sh`**: both locks (`/tmp/claude-1000/wingsim-build.lock` and
+  `wingsim-gpu.lock`), at most 8 logical CPUs, low priority, and no AVX-512 in the .NET runtime. Examples:
+  `tools/heavy.sh dotnet build WingSim.sln -m:2 -nodeReuse:false -p:UseSharedCompilation=false`, and
+  `tools/heavy.sh dotnet test WingSim.sln --no-build -- RunConfiguration.MaxCpuCount=2`. Without the last two build
+  flags, a reused MSBuild node or VBCSCompiler inherits the lock and holds it forever.
+- xUnit runs at most 4 test threads (`tests/WingSim.Tests/xunit.runner.json`).
+- Game runs, Blender and long Python/ffmpeg analyses also go through `tools/heavy.sh`. Scripts that take the locks
+  themselves (`tools/parity/*.sh`, `native/mgruntime/build.sh`) run as `HEAVY_NO_LOCK=1 tools/heavy.sh <script>`.
+- `data/cache/thermal/log.sh` logs temperatures every 10 s; read its tail after a freeze.
 
 Shaders (`.fx` in `src/WingSim.Shaders`) are compiled by MGCB during the Game build, with the native DXC that ships with
 `dotnet-mgcb` (no Wine).
