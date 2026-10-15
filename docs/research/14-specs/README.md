@@ -66,6 +66,27 @@ Dependências principais:
 - B1 → B2–B4 e C; B2 → B4 (z_i, w*, fontes) e B5 (campos espaciais);
 - C depois da A2/A3 (anti-gelo) e da B1; T2 depois da T1; R1 por fases próprias.
 
+## Ordem de execução (combinada com o dono em 2026-10-15)
+
+Um agente por vez, pela restrição térmica da máquina do dono (`CLAUDE.md`, "Machine load"). O dono pode reordenar a
+qualquer momento. As frentes pausadas com trabalho salvo nos seus *worktrees* voltam na sua vez.
+
+| # | Frente | Conteúdo |
+|---|---|---|
+| 1 | R-FIX (em andamento) | auditoria da migração Vulkan e os 11 defeitos de render relatados pelo dono (luzes piscando, orçamento de luzes, fantasma nas nuvens, degraus e granulado das nuvens, painel, telas, faróis, carpete, horizonte, cortina perto de montanha, nascer do sol e refração pelo campo 4D) |
+| 2 | [R2](R2-ray-tracing.md).0 | fork completo do MonoGame em `monogame/` (fonte versionado), compute/UAV/buffers estruturados; **revisão cuidadosa, com leitura integral dos arquivos tocados** |
+| 3 | [A3](A3-a320-fbw-e-sistemas.md) | lei normal do A320 (C*, *auto-trim*, *flare*, proteções), depois alternada, direta e reconfiguração |
+| 4 | [P1](P1-arquitetura-de-pacotes.md).1–P1.2 | *cache* de scripts, variáveis tipadas, *framework* de sistemas no SDK; capítulos 24/29/36/49 do A320 em C# |
+| 5 | P1.3 | cabine clicável com *tooltip* e borda no controle sob o mouse (alavanca do trem, botões, manetes) |
+| 6 | P1.4–P1.5 | pinturas e variantes; *caches* de textura e de *pipelines* (tempo de carga) |
+| 7 | [E3](E3-displays.md) | telas de vidro: PFD, ND, ECAM, MCDU e os instrumentos de reserva |
+| 8 | [E4](E4-hud-externo.md) | HUD simplificado da câmera externa |
+| 9 | [E2](E2-audio.md) | som da aeronave (pausada com trabalho salvo) |
+| 10 | [B5](B5-vento-no-aviao-e-esteira.md) → [B2](B2-superficie-camada-limite-termicas.md) → [B3](B3-escoamento-sobre-relevo.md) → [B4](B4-conveccao-e-radar.md) → [C](C-gelo.md) | vento por faixa e esteira; térmicas e camada limite; ondas de montanha; convecção e radar; gelo |
+| 11 | [A4](A4-sensores-e-instrumentos.md), [A5](A5-piloto-automatico-a320.md), [A6](A6-avisos.md), [S2](S2-estrutura-dinamica.md) | sensores (pausada com trabalho salvo), piloto automático, avisos, estrutura dinâmica (pausada com trabalho salvo) |
+| 12 | R2.1–R2.5 | BVH, primeiros efeitos de RT, ReSTIR, *back-end* de hardware |
+| 13 | [T1](T1-trafego-ia-e-veiculos-de-solo.md), [T2](T2-ats-controle-de-trafego.md), [R1](R1-rotorcraft-tiltrotor-evtol.md), [F1](F1-combustivel-fisico.md), [A7](A7-gravador-replay-debrief.md)–[A9](A9-interacoes-propulsivas.md), [D](D-qtg.md), [E5](E5-aurora-e-ceu-em-altitude.md), [E6](E6-estimulos-ao-piloto.md) | tráfego e ATC, asas rotativas, combustível físico, gravador, envelope estendido, interações propulsivas, QTG, céu em altitude, estímulos ao piloto |
+
 ## Grafo de projetos: arestas novas propostas
 
 | Projeto novo | Depende de | Usado por | Frente |
