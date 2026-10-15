@@ -17,10 +17,10 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | FlightGear rules not imported | 4 |
 | non-rule elements in rule files (instruments, recorder) | 0 |
 | distinct properties | 3 653 |
-| inputs from WingSim (map) | 36 |
-| exports to WingSim (map) | 0 |
-| pending inputs (no producer yet) | 728 |
-| of which written by Nasal | 426 |
+| inputs from WingSim (map) | 51 |
+| exports to WingSim (map) | 4 |
+| pending inputs (no producer yet) | 713 |
+| of which written by Nasal | 419 |
 | graph writes into JSBSim physics subtrees | 28 |
 | errors | 0 |
 
@@ -219,6 +219,30 @@ Inputs (the property is computed from the WingSim variable before every step):
 | `/fdm/jsbsim/velocities/r-aero-rad_sec` | `fdm.velocities.r_aero_rad_sec` | `motion.r_dps` | 0.017453292519943295 | 0 |
 | `/fdm/jsbsim/velocities/r-rad_sec` | `fdm.velocities.r_rad_sec` | `motion.r_dps` | 0.017453292519943295 | 0 |
 | `/fdm/jsbsim/velocities/vc-kts` | `fdm.velocities.vc_kts` | `airdata.ias_kt` | 1 | 0 |
+| `/gear/gear/wow` | `gear.gear.1.wow` | `gear.nose.wow` | 1 | 0 |
+| `/gear/gear[1]/wow` | `gear.gear.2.wow` | `gear.main.L.wow` | 1 | 0 |
+| `/gear/gear[2]/wow` | `gear.gear.3.wow` | `gear.main.R.wow` | 1 | 0 |
+| `/instrumentation/airspeed-indicator/indicated-mach` | `instrumentation.airspeed_indicator.1.indicated_mach` | `airdata.mach` | 1 | 0 |
+| `/instrumentation/airspeed-indicator/indicated-speed-kt` | `instrumentation.airspeed_indicator.1.indicated_speed_kt` | `airdata.ias_kt` | 1 | 0 |
+| `/position/altitude-ft` | `position.altitude_ft` | `airdata.altitude_msl_m` | 3.280839895013123 | 0 |
+| `/systems/pitot/measured-total-pressure-inhg` | `systems.pitot.1.measured_total_pressure_inhg` | `airdata.total_pressure_pa` | 0.00029529983071445 | 0 |
+| `/systems/pitot[1]/measured-total-pressure-inhg` | `systems.pitot.2.measured_total_pressure_inhg` | `airdata.total_pressure_pa` | 0.00029529983071445 | 0 |
+| `/systems/pitot[2]/measured-total-pressure-inhg` | `systems.pitot.3.measured_total_pressure_inhg` | `airdata.total_pressure_pa` | 0.00029529983071445 | 0 |
+| `/systems/static/pressure-inhg` | `systems.static.1.pressure_inhg` | `airdata.static_pressure_pa` | 0.00029529983071445 | 0 |
+| `/systems/static[1]/pressure-inhg` | `systems.static.2.pressure_inhg` | `airdata.static_pressure_pa` | 0.00029529983071445 | 0 |
+| `/systems/static[2]/pressure-inhg` | `systems.static.3.pressure_inhg` | `airdata.static_pressure_pa` | 0.00029529983071445 | 0 |
+| `/velocities/airspeed-kt` | `velocities.airspeed_kt` | `airdata.ias_kt` | 1 | 0 |
+| `/velocities/groundspeed-kt` | `velocities.groundspeed_kt` | `motion.groundspeed_kt` | 1 | 0 |
+| `/velocities/mach` | `velocities.mach` | `airdata.mach` | 1 | 0 |
+
+Exports (the WingSim variable is computed from the property after every step):
+
+| Property | Bus variable | WingSim | Scale | Offset |
+|---|---|---|---|---|
+| `/systems/hydraulic/sources/rat/arm-position` | `systems.hydraulic.sources.rat.arm_position` | `hydraulic.rat.arm_position` | 1 | 0 |
+| `/systems/hydraulic/sources/rat/door-position` | `systems.hydraulic.sources.rat.door_position` | `hydraulic.rat.door_position` | 1 | 0 |
+| `/systems/hydraulic/sources/rat/position` | `systems.hydraulic.sources.rat.position` | `hydraulic.rat.position` | 1 | 0 |
+| `/systems/hydraulic/sources/rat/rat-speed-rpm` | `systems.hydraulic.sources.rat.rat_speed_rpm` | `hydraulic.rat.rpm` | 1 | 0 |
 
 Graph writes into JSBSim's physics subtrees (in FlightGear the FDM reads them; in WingSim the graph keeps them as
 `fdm.*` variables that the physics does not read until the property map exports them):
@@ -261,10 +285,10 @@ FlightGear initial value until a C# script produces it (`interface.json` `pendin
 
 | Writer | Count |
 |---|---|
-| nasal | 426 |
+| nasal | 419 |
 | cockpit | 116 |
-| fg-instrument | 63 |
 | fg-core | 56 |
+| fg-instrument | 55 |
 | fg-config | 31 |
 | none | 23 |
 | nasal-read | 12 |
@@ -295,8 +319,8 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | A3/E3 · cockpit panels | `Nasal/Panels/rmp.nas` | 2 | `/controls/radio/rmp/on`, `/controls/radio/rmp[1]/on` |
 | A3/E1 · cockpit buttons | `Nasal/buttons.nas` | 2 | `/controls/switches/emerCallLtC`, `/controls/switches/emerCallLtO` |
 | A3 · engines (start, ignition) | `Nasal/Systems/engines.nas` | 1 | `/controls/ignition/start-sw` |
-| A2 · initial values (constants) | `Nasal/property-tree-setup.nas` | 66 | `/ECAM/warning-phase`, `/accelerations/pilot-gdamped`, `/controls/engines/engine/fire-btn`, `/controls/engines/engine[1]/fire-btn` |
-| A5 · FMGC | `Nasal/FMGC/FMGC-b.nas` | 41 | `/controls/flight/aileron[1]`, `/controls/flight/elevator[1]`, `/controls/flight/rudder[1]`, `/gear/gear/wow` |
+| A2 · initial values (constants) | `Nasal/property-tree-setup.nas` | 59 | `/ECAM/warning-phase`, `/accelerations/pilot-gdamped`, `/controls/engines/engine/fire-btn`, `/controls/engines/engine[1]/fire-btn` |
+| A5 · FMGC | `Nasal/FMGC/FMGC-b.nas` | 36 | `/controls/flight/aileron[1]`, `/controls/flight/elevator[1]`, `/controls/flight/rudder[1]`, `/it-autoflight/custom/show-hdg` |
 | A5 · FMGC | `Nasal/FMGC/FMGC.nas` | 14 | `/FMGC/internal/cost-index`, `/FMGC/internal/lw`, `/FMGC/internal/phase`, `/FMGC/internal/tow` |
 | A5 · FMGC | `Nasal/FMGC/FCU.nas` | 7 | `/FMGC/FCU-working`, `/FMGC/active-fmgc-channel`, `/instrumentation/pfd/logic/autoland/ap-disc-ft`, `/it-autoflight/config/altitude-dial-mode` |
 | A5 · MCDU | `Nasal/MCDU/MCDU.nas` | 4 | `/FMGC/internal/accel-agl-ft`, `/FMGC/internal/baro`, `/FMGC/internal/radio`, `/systems/fadec/limit/flex-temp` |
@@ -312,12 +336,11 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | A6 · warnings (FWC/ECAM) | `Nasal/ECAM/ECAM-controller.nas` | 2 | `/ECAM/warnings/master-caution-light`, `/ECAM/warnings/master-warning-flash` |
 | E3 · displays (canvas) | `Models/Instruments/PFD/PFD.nas` | 8 | `/controls/navigation/adirscp/lights/adr-1-fault`, `/controls/navigation/adirscp/lights/adr-2-fault`, `/controls/navigation/adirscp/lights/adr-3-fault`, `/controls/navigation/switching/air-data` |
 | E3 · displays (canvas) | `Models/Instruments/Lower-ECAM/Lower-ECAM-base.nas` | 6 | `/controls/lighting/DU/du3`, `/controls/lighting/DU/du4`, `/instrumentation/du/du3-test-amount`, `/instrumentation/du/du3-test-time` |
-| E3 · displays (canvas) | `Models/Instruments/MCDU/MCDU.nas` | 6 | `/FMGC/internal/accel-agl-ft`, `/FMGC/internal/baro`, `/FMGC/internal/radio`, `/gear/gear/wow` |
+| E3 · displays (canvas) | `Models/Instruments/MCDU/MCDU.nas` | 5 | `/FMGC/internal/accel-agl-ft`, `/FMGC/internal/baro`, `/FMGC/internal/radio`, `/it-autoflight/input/spd-managed` |
 | E3 · displays (canvas) | `Models/Instruments/Upper-ECAM/Upper-ECAM.nas` | 4 | `/controls/lighting/DU/du3`, `/instrumentation/du/du3-test-amount`, `/instrumentation/du/du3-test-time`, `/systems/acconfig/autoconfig-running` |
-| E3 · displays | `Nasal/Displays/traffic.nas` | 4 | `/controls/atc/abv-blw`, `/controls/atc/thrt-all`, `/position/altitude-ft`, `/velocities/vertical-speed-fps` |
+| E3 · displays | `Nasal/Displays/traffic.nas` | 3 | `/controls/atc/abv-blw`, `/controls/atc/thrt-all`, `/velocities/vertical-speed-fps` |
 | E3 · displays (canvas) | `Models/Instruments/ND/canvas/style.nas` | 2 | `/controls/navigation/switching/att-hdg`, `/it-autoflight/input/hdg` |
 | E3 · displays (canvas) | `Models/Instruments/DCDU/DCDU.nas` | 1 | `/systems/acconfig/autoconfig-running` |
-| E3 · displays (canvas) | `Models/Instruments/ND/canvas/ND.nas` | 1 | `/gear/gear/wow` |
 | E2/E3 · radios and audio | `Nasal/Systems/Comm/CPDLC.nas` | 1 | `/network/cpdlc/new-message-light` |
 | E1 · cockpit | `Nasal/cockpit.nas` | 18 | `/controls/CVR/gndctl`, `/controls/flight/rudder-trim`, `/controls/lighting/DU/du3`, `/controls/lighting/DU/du4` |
 | E1 · visual effects | `Nasal/Effects/icing.nas` | 1 | `/environment/temperature-degc` |
@@ -694,24 +717,19 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/FMGC/internal/vmo-kts` | `fmgc.internal.vmo_kts` | none | 0 |  |
 | `/gear/gear/compression-norm` | `gear.gear.1.compression_norm` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/gear/gear/position-norm` | `gear.gear.1.position_norm` | nasal | 0 | `Nasal/property-tree-setup.nas` |
-| `/gear/gear/wow` | `gear.gear.1.wow` | nasal | 0 | `Models/Instruments/MCDU/MCDU.nas`, `Models/Instruments/ND/canvas/ND.nas`, `Nasal/FMGC/FMGC-b.nas` +1 |
 | `/gear/gear[1]/compression-norm` | `gear.gear.2.compression_norm` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/gear/gear[1]/L1brake-temp-degc` | `gear.gear.2.l1brake_temp_degc` | nasal | 15 | `Nasal/Systems/brakesystem.nas` |
 | `/gear/gear[1]/L2brake-temp-degc` | `gear.gear.2.l2brake_temp_degc` | nasal | 15 | `Nasal/Systems/brakesystem.nas` |
 | `/gear/gear[1]/position-norm` | `gear.gear.2.position_norm` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/gear/gear[1]/rollspeed-ms` | `gear.gear.2.rollspeed_ms` | nasal | 0 | `Nasal/property-tree-setup.nas` |
-| `/gear/gear[1]/wow` | `gear.gear.2.wow` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas`, `Nasal/property-tree-setup.nas` |
 | `/gear/gear[2]/compression-norm` | `gear.gear.3.compression_norm` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/gear/gear[2]/position-norm` | `gear.gear.3.position_norm` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/gear/gear[2]/R3brake-temp-degc` | `gear.gear.3.r3brake_temp_degc` | nasal | 15 | `Nasal/Systems/brakesystem.nas` |
 | `/gear/gear[2]/R4brake-temp-degc` | `gear.gear.3.r4brake_temp_degc` | nasal | 15 | `Nasal/Systems/brakesystem.nas` |
-| `/gear/gear[2]/wow` | `gear.gear.3.wow` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas`, `Nasal/property-tree-setup.nas` |
 | `/instrumentation/adf/in-range` | `instrumentation.adf.1.in_range` | fg-instrument | 0 |  |
 | `/instrumentation/adf/indicated-bearing-deg` | `instrumentation.adf.1.indicated_bearing_deg` | fg-instrument | 0 |  |
 | `/instrumentation/adf[1]/in-range` | `instrumentation.adf.2.in_range` | fg-instrument | 0 |  |
 | `/instrumentation/adf[1]/indicated-bearing-deg` | `instrumentation.adf.2.indicated_bearing_deg` | fg-instrument | 0 |  |
-| `/instrumentation/airspeed-indicator/indicated-mach` | `instrumentation.airspeed_indicator.1.indicated_mach` | fg-instrument | 0 |  |
-| `/instrumentation/airspeed-indicator/indicated-speed-kt` | `instrumentation.airspeed_indicator.1.indicated_speed_kt` | fg-instrument | 0 | `Sounds/A320-common-sound.xml` |
 | `/instrumentation/airspeed-indicator/true-speed-kt` | `instrumentation.airspeed_indicator.1.true_speed_kt` | fg-instrument | 0 |  |
 | `/instrumentation/altimeter/indicated-altitude-ft` | `instrumentation.altimeter.1.indicated_altitude_ft` | fg-instrument | 0 |  |
 | `/instrumentation/altimeter/inhg-left` | `instrumentation.altimeter.1.inhg_left` | fg-instrument | 0 | `Models/FlightDeck/a320.flightdeck.xml` |
@@ -862,7 +880,6 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/orientation/track-magnetic-deg` | `orientation.track_magnetic_deg` | fg-core | 0 | `Nasal/FMGC/flightplan.nas` |
 | `/orientation/yaw-rate-degps` | `orientation.yaw_rate_degps` | fg-core | 0 |  |
 | `/position/altitude-agl-ft` | `position.altitude_agl_ft` | cockpit | 0 | `Models/Effects/Particles/wing-condensation-L.xml`, `Models/Effects/Particles/wing-condensation-R.xml`, `Models/Fuselage/a320.cfm.leap.xml` +3 |
-| `/position/altitude-ft` | `position.altitude_ft` | nasal | 0 | `Nasal/Displays/traffic.nas`, `Nasal/property-tree-setup.nas` |
 | `/rendering/scene/diffuse/red` | `rendering.scene.diffuse.red` | cockpit | 0 | `Models/Effects/Particles/Moisture-neo.xml`, `Models/Effects/Particles/Moisture.xml`, `Models/Effects/Particles/brake-smoke-left.xml` +6 |
 | `/services/chocks/enable` | `services.chocks.enable` | nasal | 1 | `A320-main.xml`, `AircraftConfig/acconfig.nas`, `Nasal/property-tree-setup.nas` |
 | `/sim/current-view/internal` | `sim.current_view.internal` | nasal | 0 | `Nasal/core.nas` |
@@ -1033,9 +1050,6 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/systems/navigation/aligned-1` | `systems.navigation.aligned_1` | nasal | 0 | `Nasal/Systems/ADIRS/ADR.nas` |
 | `/systems/navigation/aligned-2` | `systems.navigation.aligned_2` | nasal | 0 | `Nasal/Systems/ADIRS/ADR.nas` |
 | `/systems/navigation/aligned-3` | `systems.navigation.aligned_3` | nasal | 0 | `Nasal/Systems/ADIRS/ADR.nas` |
-| `/systems/pitot/measured-total-pressure-inhg` | `systems.pitot.1.measured_total_pressure_inhg` | fg-instrument | 0 |  |
-| `/systems/pitot[1]/measured-total-pressure-inhg` | `systems.pitot.2.measured_total_pressure_inhg` | fg-instrument | 0 |  |
-| `/systems/pitot[2]/measured-total-pressure-inhg` | `systems.pitot.3.measured_total_pressure_inhg` | fg-instrument | 0 |  |
 | `/systems/pneumatics/egt-1-factor` | `systems.pneumatics.egt_1_factor` | fg-config | 0.36 |  |
 | `/systems/pneumatics/egt-2-factor` | `systems.pneumatics.egt_2_factor` | fg-config | 0.36 |  |
 | `/systems/pressurization/auto` | `systems.pressurization.auto` | nasal | 0 | `Nasal/FMGC/FMGC.nas`, `Nasal/Systems/pneumatics.nas` |
@@ -1047,12 +1061,6 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/systems/pressurization/outflowpos-man-sw` | `systems.pressurization.outflowpos_man_sw` | nasal | 0 | `Nasal/Systems/pneumatics.nas` |
 | `/systems/pressurization/outflowpos-norm-cmd` | `systems.pressurization.outflowpos_norm_cmd` | nasal | 0 | `Nasal/Systems/pneumatics.nas` |
 | `/systems/pressurization/vs` | `systems.pressurization.vs` | nasal | 0 | `Nasal/FMGC/FMGC.nas`, `Nasal/Systems/pneumatics.nas` |
-| `/systems/static/pressure-inhg` | `systems.static.1.pressure_inhg` | fg-instrument | 0 |  |
-| `/systems/static[1]/pressure-inhg` | `systems.static.2.pressure_inhg` | fg-instrument | 0 |  |
-| `/systems/static[2]/pressure-inhg` | `systems.static.3.pressure_inhg` | fg-instrument | 0 |  |
-| `/velocities/airspeed-kt` | `velocities.airspeed_kt` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas`, `Nasal/property-tree-setup.nas` |
-| `/velocities/groundspeed-kt` | `velocities.groundspeed_kt` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas`, `Nasal/property-tree-setup.nas` |
-| `/velocities/mach` | `velocities.mach` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/velocities/speed-east-fps` | `velocities.speed_east_fps` | fg-core | 0 |  |
 | `/velocities/speed-north-fps` | `velocities.speed_north_fps` | fg-core | 0 |  |
 | `/velocities/vertical-speed-fps` | `velocities.vertical_speed_fps` | nasal | 0 | `Nasal/Displays/traffic.nas` |

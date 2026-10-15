@@ -502,3 +502,13 @@ fraca ou desvio explicado; 🔴 falta.
 | Bombas e válvulas de combustível sem energia elétrica real | 🔴 | A3 elétrico: ligar as barras AC1/AC2/DC2/DC ESS SHED do grafo às bombas e válvulas do `FuelSystem.cs` |
 | Retorno de combustível do IDG às células, APU, reabastecimento pelo painel, alijamento | 🔴 | A3; KC-135 transferência por *boom* (doc 10 §3.7) |
 | Mensagem de partida sem equilíbrio só no console | 🟡 | aviso na tela (HUD ou menu) quando houver um canal de notificações |
+
+## 14. Arquitetura de pacotes v2, fase P1.0 (pesquisa 14 P1, 2026-10-15)
+
+| Item | Estado | Critério / frente |
+|---|---|---|
+| RAT estendido em voo normal (relato do dono) | ✅ | as barras AC 1/2 estavam mortas (o relógio do FlightGear, as baterias e o AC ESS FEED não tinham produtor); os scripts por capítulo ATA do A320 os produzem; o RAT visto era a pose de repouso do modelo (estendido), agora ligada à exportação `hydraulic.rat.*` (`A320ElectricalTests`) |
+| Estados anormais do grafo importado com outras causas em voo normal: FAC 1+2 FAULT e L+R ELEV FAULT (entradas do `fbw.nas`), BLEED 2 FAULT e PACK 1+2 FAULT (`pneumatics.nas`), o *latch* "out of trim" do PID de arfagem do FBW | 🔴 | A3: produzir as entradas dos capítulos 27 e 36 (ou substituí-los em C#); `NoAbnormalLatchInNormalFlight` lista os *latches* normais com o motivo |
+| Grafo importado parte da condição inicial do JSBSim a cada colocação: circuitos hidráulicos despressurizados (500 psi/s: BLUE LO PR por 3,5 s numa partida no ar) | 🟡 | A3: condição inicial de avião em funcionamento para os capítulos C# (ou um assentamento dos sistemas na colocação); o teste tolera 5 s |
+| ADR por sondas perfeitas (`airdata.static_pressure_pa`, `total_pressure_pa` pelo mapa de propriedades) | 🟡 | A4: sensores com erro de posição, entupimento e aquecimento |
+| Painéis do A320 sem clique: os botões ELEC/HYD/ADIRS existem como variáveis no estado normal | 🔴 | P1.3 (cabine interativa) |

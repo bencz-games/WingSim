@@ -153,7 +153,10 @@ graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidade
 
 ## 3. Scripts (C# por pacote)
 
-- Os arquivos `scripts/*.cs` são compilados **na carga** com Roslyn, num `AssemblyLoadContext`
+- Os arquivos listados em `package.json` `scripts` são compilados **na carga** com Roslyn. Um avião de estudo os organiza
+  por capítulo ATA (pesquisa 14 P1 §2: `scripts/ata24-electrical/`, `ata29-hydraulic/`, `ata34-navigation/`…, e
+  `scripts/import/` para o que alimenta um grafo importado do FlightGear até ele sair do pacote). Todos são
+  compilados juntos, num `AssemblyLoadContext`
   coletável. Têm velocidade de JIT, debugger no Rider/VS e **hot-reload** durante o desenvolvimento.
 - A API é estável, num assembly próprio: `WingSim.Sdk`.
 

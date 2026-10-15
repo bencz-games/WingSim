@@ -9,7 +9,7 @@ namespace WingSim.FlightDynamics.Auxiliary;
 
 /// <summary>
 /// Publishes the standard flight variables after each step (the JSBSim <c>FGAuxiliary</c> outputs): <c>airdata.*</c>
-/// (TAS, CAS, EAS, Mach, α, β, α̇, β̇, altitudes, VS, OAT, q̄), <c>attitude.*</c>, <c>motion.*</c> (track, ground
+/// (TAS, CAS, EAS, Mach, α, β, α̇, β̇, altitudes, VS, OAT, q̄, the static and pitot total pressures), <c>attitude.*</c>, <c>motion.*</c> (track, ground
 /// speed, flight-path angle, nx/ny/nz at the CG and at the pilot's eye, body rates) and <c>position.*</c>. Every
 /// instrument, script and UI can rely on these names whatever the aircraft.
 /// </summary>
@@ -19,6 +19,7 @@ public sealed class AirDataPublisher
     private VarHandle _tas, _ias, _mach, _alpha, _beta, _altFt, _altMsl, _agl, _vs, _oat, _qbar;
     private VarHandle _pitch, _roll, _heading, _track, _gs, _nz, _p, _q, _r, _lat, _lon, _baro, _groundSpeed;
     private VarHandle _eas, _gamma, _alphaDot, _betaDot, _nx, _ny, _pilotNx, _pilotNy, _pilotNz, _alphaValid;
+    private VarHandle _staticPressure, _totalPressure;
 
     // Derived-rate state: α and β of the previous step, body rate at the start of this step.
     private double _previousAlpha, _previousBeta;
@@ -52,6 +53,9 @@ public sealed class AirDataPublisher
         _vs = bus.Register("airdata.vs_fpm", "ft/min", 0, o);
         _oat = bus.Register("airdata.oat_c", "°C", 15, o);
         _qbar = bus.Register("airdata.qbar_pa", "Pa", 0, o);
+        _staticPressure = bus.Register("airdata.static_pressure_pa", "Pa", 101325, o, "Free-stream static pressure (what a perfect static port senses)");
+        _totalPressure = bus.Register("airdata.total_pressure_pa", "Pa", 101325, o,
+            "Pitot total pressure: static + isentropic impact pressure, subsonic (what a perfect pitot probe senses)");
         _baro = bus.Register("controls.altimeter_hpa", "hPa", 1013.25, "package", "Altimeter setting");
         _pitch = bus.Register("attitude.pitch_deg", "deg", 0, o);
         _roll = bus.Register("attitude.roll_deg", "deg", 0, o);
@@ -115,6 +119,8 @@ public sealed class AirDataPublisher
         _bus[_vs] = -vNed.Z * Units.MpsToFeetPerMinute;
         _bus[_oat] = air.Temperature - Units.CelsiusToKelvinOffset;
         _bus[_qbar] = airData.DynamicPressure;
+        _bus[_staticPressure] = air.Pressure;
+        _bus[_totalPressure] = air.Pressure + AirDataRelations.ImpactPressure(air.Pressure, mach);
         _bus[_pitch] = pitch * MathUtil.RadToDeg;
         _bus[_roll] = roll * MathUtil.RadToDeg;
         _bus[_heading] = MathUtil.Wrap2Pi(yaw) * MathUtil.RadToDeg;

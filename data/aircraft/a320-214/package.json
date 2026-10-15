@@ -96,8 +96,14 @@
       "controls.autobrake": 0, "controls.speedbrake.lever": 0, "controls.parking_brake": 0
     }
   },
-  // Executed in this order every simulation step: the law writes fctl.cmd.*, the actuators move the surfaces.
+  // Executed in this order every simulation step, after the systems graph: the inputs of the imported graph that
+  // FlightGear's core and Nasal produced, by ATA chapter (research 14 P1 §2: the chapters grow there until the graph
+  // leaves), then the law (fctl.cmd.*) and the actuators (the surfaces).
   "scripts": [
+    "scripts/import/FlightGearCore.cs",
+    "scripts/ata24-electrical/ElectricalPower.cs",
+    "scripts/ata29-hydraulic/HydraulicPower.cs",
+    "scripts/ata34-navigation/AirDataInertialReferences.cs",
     "scripts/FlightControlLaw.cs",
     "scripts/FlightControlActuators.cs",
     "scripts/LandingGear.cs",

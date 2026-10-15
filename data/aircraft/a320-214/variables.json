@@ -66,5 +66,10 @@
   // Flight-deck items FlightGear leaves unset (false) until the crew shows them; written by the cockpit in phase 2.
   { "name": "controls.cockpit.show_efb_cpt", "unit": "bool", "initial": 0, "description": "Captain's electronic flight bag shown" },
   { "name": "controls.cockpit.show_efb_fo",  "unit": "bool", "initial": 0, "description": "First officer's electronic flight bag shown" },
-  { "name": "modes.ecam_du_xfr", "unit": "bool", "initial": 0, "description": "ECAM display transferred to the ND (switching panel ECAM/ND XFR; A320-main.xml default 0)" }
+  { "name": "modes.ecam_du_xfr", "unit": "bool", "initial": 0, "description": "ECAM display transferred to the ND (switching panel ECAM/ND XFR; A320-main.xml default 0)" },
+  // The RAT, exported by the systems graph (import/fg-property-map.json "outputs"): the exterior model reads these.
+  { "name": "hydraulic.rat.position",      "unit": "ratio", "description": "RAT extension, 0 stowed .. 1 extended (2.5 s; auto-extended when both AC buses are lost above 100 kt)" },
+  { "name": "hydraulic.rat.arm_position",  "unit": "ratio", "description": "RAT strut, 0 stowed .. 1 extended (the last 80 % of the extension)" },
+  { "name": "hydraulic.rat.door_position", "unit": "ratio", "description": "RAT bay doors, 0 closed .. 1 open (the first 20 % of the extension)" },
+  { "name": "hydraulic.rat.rpm",           "unit": "rpm",   "description": "RAT turbine speed" }
 ]

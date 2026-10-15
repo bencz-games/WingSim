@@ -19,12 +19,16 @@ the runway, an approach or cruise.
 | `scripts/FlightControlLaw.cs` | TEMPORARY direct law: sidestick → `fctl.cmd.*` (elevator, ailerons with droop, roll spoilers, rudder through the FAC travel limiter, yaw damper), `fctl.law` |
 | `scripts/FlightControlActuators.cs` | `fctl.cmd.*` → surface positions (rate limits), speedbrake, ground spoilers (FCOM DSC-27-10 logic: landing after a flight, partial on one gear, RTO above 72 kt wheel speed, retraction on disarm or a lever beyond 20° TLA), flaps/slats (CONF 1 vs 1+F), stays when A3 replaces the law |
 | `scripts/LandingGear.cs`, `AutoBrake.cs`, `StallWarning.cs` | Gear lever sequencing, autobrake LO/MED/MAX (1.7/3 m/s², MAX on RTO), stall warning per CONF (α thresholds) |
+| `scripts/import/FlightGearCore.cs` | FlightGear's simulator clock for the imported graph, started past its power-up inhibits (generator line contactors 10 s, RAT 30 s): without it AC BUS 1/2 were dead in every flight |
+| `scripts/ata24-electrical/ElectricalPower.cs` | ELEC and EMER ELEC PWR panels in their normal state (FCOM DSC-24-70), the IDG disconnect latch, the electrical failures (`failures.electrical.*`) → the imported network |
+| `scripts/ata29-hydraulic/HydraulicPower.cs` | HYD panel (FCOM DSC-29-20), reservoir fill, the hydraulic failures (`failures.hydraulic.*`) → the imported circuits |
+| `scripts/ata34-navigation/AirDataInertialReferences.cs` | ADR 1–3 operating from the IR mode selector, the ADR pushbutton and the supply (FCOM DSC-34-NAV-10) → the imported ADRs |
 | `scripts/FuelSystem.cs` | The fuel system (FCOM DSC-28, the C# rewrite of FlightGear's fuel.nas and a320-fuel.xml logic): wing and centre pumps, MODE SEL AUTO/MAN (slats, inner full, 5 min after the centre low level, 2 min after an engine start), outer-to-inner transfer at 750 kg (latched), crossfeed valve, fuel used per engine, imbalance and MODE SEL FAULT warnings, and the systems graph's fuel inputs. Electrical power assumed available |
 | `model/model.json` | The parted model: `airframe.glb` (wings skinned on the flexible-wing rig), `engine_<type>.glb` (CFM56, V2500, LEAP-1A, PW1100G; `package.json` `modelVariants` picks one), `flightdeck.glb` (drawn within 25 m) |
 | `animations.json`, `model/engine_<type>.animations.json` | Surfaces, gear, doors, lights, options and the cockpit's moving parts on bus variables |
 | `cockpit.json` | 598 controls with pick volumes, 314 annunciators by light ID, 14 display surfaces (placeholders until E3), eye points |
 | `model/CONVERT.md` | Conversion report: everything left at rest or not converted, and why |
-| `systems/`, `import/` | The imported systems graph and the FlightGear property map (`systems/IMPORT.md`); its hydraulics, gear and SFCC do not drive the physics yet (A3) |
+| `systems/`, `import/` | The imported systems graph and the FlightGear property map (`systems/IMPORT.md`); its hydraulics, gear and SFCC do not drive the physics yet (A3). The RAT is exported (`hydraulic.rat.*`) for the exterior model |
 
 ## Provenance
 

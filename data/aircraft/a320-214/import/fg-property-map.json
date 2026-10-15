@@ -42,16 +42,41 @@
     { "fg": "/controls/gear/brake-left", "wingSim": "controls.brakes.left" },
     { "fg": "/controls/gear/brake-right", "wingSim": "controls.brakes.right" },
     { "fg": "/controls/gear/brake-parking", "wingSim": "controls.parking_brake" },
-    { "fg": "/controls/gear/lever-cockpit", "wingSim": "controls.gear.lever", "scale": 3, "note": "FlightGear 3 = DOWN, 0 = UP (1 and 2 in transit); WingSim 1 = down, 0 = up" }
+    { "fg": "/controls/gear/lever-cockpit", "wingSim": "controls.gear.lever", "scale": 3, "note": "FlightGear 3 = DOWN, 0 = UP (1 and 2 in transit); WingSim 1 = down, 0 = up" },
+    // FlightGear core and instrument properties the systems read (research 14 P1 §5.1: the ADRs' probes feed the RAT's
+    // "speed above 100 kt"; the batteries and the RAT logic read the weight on wheels and the airspeed). Perfect probes
+    // until the sensors of research 14 A4: the three pitot and static systems read the free stream.
+    { "fg": "/systems/pitot[0]/measured-total-pressure-inhg", "wingSim": "airdata.total_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg (1 inHg = 3 386.389 Pa)" },
+    { "fg": "/systems/pitot[1]/measured-total-pressure-inhg", "wingSim": "airdata.total_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/pitot[2]/measured-total-pressure-inhg", "wingSim": "airdata.total_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/static[0]/pressure-inhg", "wingSim": "airdata.static_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/static[1]/pressure-inhg", "wingSim": "airdata.static_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/static[2]/pressure-inhg", "wingSim": "airdata.static_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/instrumentation/airspeed-indicator[0]/indicated-speed-kt", "wingSim": "airdata.ias_kt", "note": "the standby airspeed indicator, without instrument error" },
+    { "fg": "/instrumentation/airspeed-indicator[0]/indicated-mach", "wingSim": "airdata.mach" },
+    { "fg": "/velocities/airspeed-kt", "wingSim": "airdata.ias_kt", "note": "FlightGear's FDM calibrated airspeed (JSBSim VcalibratedKTS)" },
+    { "fg": "/velocities/mach", "wingSim": "airdata.mach" },
+    { "fg": "/velocities/groundspeed-kt", "wingSim": "motion.groundspeed_kt" },
+    { "fg": "/gear/gear[0]/wow", "wingSim": "gear.nose.wow", "note": "FlightGear gear[0] = nose" },
+    { "fg": "/gear/gear[1]/wow", "wingSim": "gear.main.L.wow", "note": "FlightGear gear[1] = left main" },
+    { "fg": "/gear/gear[2]/wow", "wingSim": "gear.main.R.wow", "note": "FlightGear gear[2] = right main" },
+    { "fg": "/position/altitude-ft", "wingSim": "airdata.altitude_msl_m", "scale": 3.280839895013123, "note": "m → ft, height above mean sea level" }
   ],
-  // Nothing is exported to the physics yet. The FlightGear FCS surface positions (ailerons, elevators, rudder, THS,
-  // spoilers, flaps, slats) and gear positions stay inside the graph (for its ECAM and FWC): the WingSim flight controls
-  // own the surfaces (scripts/FlightControlLaw.cs, a temporary direct law until the A320 laws of research 14 A3, and
-  // scripts/FlightControlActuators.cs) and scripts/LandingGear.cs owns the gear. The graph's gear and SFCC need the
-  // hydraulic system, whose pump switches, reservoir quantities and N2 feed FlightGear's Nasal produced (pending inputs,
-  // IMPORT.md); when A3 rewrites them the gear and the SFCC can come back from the graph. The FlightGear gains are tuned
-  // to JSBSim's tabulated aerodynamics (A3 decision 1), so the FCS surfaces will not.
+  // Nothing is exported to the physics yet (the RAT below drives only the model). The FlightGear FCS surface positions
+  // (ailerons, elevators, rudder, THS, spoilers, flaps, slats) and gear positions stay inside the graph (for its ECAM and
+  // FWC): the WingSim flight controls own the surfaces (scripts/FlightControlLaw.cs, a temporary direct law until the A320
+  // laws of research 14 A3, and scripts/FlightControlActuators.cs) and scripts/LandingGear.cs owns the gear. The graph's
+  // hydraulic circuits run on the panel and reservoirs of scripts/ata29-hydraulic/HydraulicPower.cs (research 14 P1
+  // §5.1); its gear and SFCC can come back from the graph when A3 has validated them. The FlightGear gains are tuned to
+  // JSBSim's tabulated aerodynamics (A3 decision 1), so the FCS surfaces will not.
+  // The RAT (research 14 P1 §5.1): its extension and spin, computed by the imported rule (rat-deploy and the hydraulic
+  // RAT kinematics: doors open in the first 20 % of the travel, the strut swings out in the last 80 %, 2.5 s in all), go
+  // to WingSim variables the exterior model reads; the model's rest pose is the RAT extended.
   "outputs": [
+    { "fg": "/systems/hydraulic/sources/rat/position", "wingSim": "hydraulic.rat.position", "note": "0 stowed .. 1 extended" },
+    { "fg": "/systems/hydraulic/sources/rat/arm-position", "wingSim": "hydraulic.rat.arm_position", "note": "strut, 0 stowed .. 1 extended" },
+    { "fg": "/systems/hydraulic/sources/rat/door-position", "wingSim": "hydraulic.rat.door_position", "note": "bay doors, 0 closed .. 1 open" },
+    { "fg": "/systems/hydraulic/sources/rat/rat-speed-rpm", "wingSim": "hydraulic.rat.rpm", "note": "turbine speed, rpm" }
   ],
   "constants": [],
   "physicsPrefixes": [
