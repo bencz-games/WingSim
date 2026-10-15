@@ -305,6 +305,10 @@ transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare
 TAAU inside the TAA resolve or AMD FSR 1 in `FsrUpscaler`, chosen by `PostSettings.Upscaler` / `Upscalers.Effective`)
 → post (`Graphics/Post`: bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
 `src/WingSim.Shaders` (SM 6.0; see its README).
+The TAA (`Post/TemporalAntiAliasing`, `PostTemporal.fx`) keeps, beside its two colour histories, two RGBA8 trust targets:
+frames since a pixel's history was last disturbed by a static depth edge sliding by parallax (or a moving object's colour
+on the clouds); the rest treatment of still pixels (wide box, longer memory, kept thin features) waits for a full
+jitter cycle of trust, so a hill passing the sea leaves no hatched curtain.
 
 ### Night lighting (local lights, reflections, shadows)
 
@@ -342,7 +346,8 @@ package), airports by ranges (`LampSlotAllocator`, `AirportGpu.EnsureLampSlots`)
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
 `setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search`, `setup-globe-keys` (the globe at five ranges, a selection through it and through the search, the reticle and hover card of keyboard/gamepad steering; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `setup-time-change` (a time edit through the time page's path: when the sun reached its elevation and when the exposure caught up with its target), `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
-`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour|lamps` (`--check-lamps` with `--still-lights`: every lamp's
+`--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour|lamps` (`--ghost-background M`: ghosts judged on a cloud
+base or fog too; `--check-lamps` with `--still-lights`: every lamp's
 energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,

@@ -1373,3 +1373,74 @@ Por isso as cenas de regressão param em 12 m.
 - **Custo (GTX 1050 Ti, 1600×900):** seção `LampVisibility` 0,20 ms (5339 luzes de SBGR + os sprites); quadro night
   10,61 → 10,76 ms, night-smaa 10,34 → 10,55, aircraft-night-close 9,58 → 9,68. Imagens iguais fora das lâmpadas (|Δ|
   médio 0,54–0,64, no ruído).
+
+### Auditoria Vulkan 2026-10-15 (frente R-FIX, fase A)
+
+Pedido do dono depois dos relatos de hoje: medir se a migração deixou regressões além das relatadas, antes de seguir com
+os itens. Três frentes: A1 (conjunto de paridade inteiro), A2 (cenas de estresse novas, com o GL como verdade) e A3
+(revisão de cada convenção da API que o porte tocou).
+
+**Método da A1 (três capturas do mesmo conjunto, mesma máquina, mesmo cenário de hoje).** O conjunto de referência foi
+capturado em 13/10 com o cenário e os dados daquele dia; comparar com ele mistura código e dados. Por isso:
+- **GL agora:** os binários de referência (`desktopgl-reference-bin`) com os pacotes da *tag* `desktopgl-reference` e o
+  cenário de hoje (o `data/world` do *checkout* principal ligado por *symlink*, como o `capture.sh` já fazia para o GL);
+- **troca (fe8b010):** a mesma coisa com o *build* do commit da troca para o Vulkan;
+- **Vulkan agora:** o `HEAD` deste trabalho.
+
+GL agora contra a referência de 13/10: igual (céu da noite 15,6/9,1/1,7 nos dois, `night`), isto é, o cenário não
+mudou o que o GL mostra.
+
+| Cena | troca → agora: \|Δ\| médio, % > 8 | Atribuição |
+|---|---|---|
+| bench-clear, flicker, ghosts, dusk, night, aircraft-close, aircraft-night-close | 0,3–0,8, ≤ 0,4 % | ruído (piso 0,56) |
+| haze | 2,5, 2,3 % | só o texto do HUD (a cena mostra o HUD) |
+| night-smaa | 1,6, 1,8 % | as lâmpadas depois do resolve também sem TAA (item 1 desta frente) |
+| bench-fog, rain | 3,4 e 2,7, ≤ 5 % | nuvens: bee0d0c, d433d5b, 2ff1ce3 (documentados acima) |
+| overcast, scattered-approach, broken-cruise | 5,5 / 4,1 / 7,6, 10–14 % | os mesmos commits das nuvens |
+| night-colour | — | exposição em regime contra o transitório (item d da varredura final) |
+
+GL agora → Vulkan agora: as diferenças grandes são as conhecidas:
+- **night (37 % > 8):** o TAA do GL perdia a energia das luzes do aeroporto (núcleos a 0,02, "Luzes do aeroporto depois do
+  TAA"). Com SMAA os dois são iguais, inclusive o céu da noite (30,5/14,1/1,0 nos dois): o céu laranja do Vulkan com TAA
+  é o *bloom* das luzes, que o GL não tinha.
+- **cloud scenes:** a aparência das nuvens, mudança deliberada medida.
+- **bench-fog:** EV 13,38 → 13,64 (+0,26 EV, imagem mais escura). Vem da leitura incidente (12,58 → 13,00), isto é, da
+  transmissão do mapa de sombra das nuvens sobre o medidor, não da composição. É a calibração nova das nuvens (o *deck*
+  passa mais luz difusa); fica anotado no item 4 desta frente.
+
+Nenhuma regressão sem causa conhecida no conjunto de paridade. As regressões estão nas cenas que o conjunto não tinha
+(A2, abaixo).
+
+#### Cortina hachurada ao lado de morros (item 10)
+
+- **Sintoma (relato e captura do dono):** perto do Rio, um "lençol" translúcido de linhas finas entre a silhueta de um
+  morro e o chão; aparece quando o avião passa perto de montanhas; o dono também o viu na cabine.
+- **Reprodução (cena A2 `terrain-pass`):** 737 a 900 ft passando pelos morros do Rio às 17h30 (`--position
+  -22.953,-43.196,900,270 --orbit 160,4,70`). Ao lado da silhueta, sobre o mar, uma treliça de linhas; os prédios ao longe
+  arrastam um borrão horizontal. Medida (`tools/parity/hatch.py`, energia de alternância entre linhas na caixa
+  1240,385–1420,440): **TAA 1,96, SMAA 0,82, GL 1,45**. Sem nuvens 0,97: as nuvens pioram, mas o defeito é do TAA (o GL
+  também o tinha).
+- **Causa (PostTemporal.fx):** o tratamento de repouso dos pixels parados (caixa de variância larga e sem os limites da
+  vizinhança, piso de σ longe, peso do quadro corrente pela metade, `missedThin`) supõe que "o mundo estático não descobre
+  nada abaixo de um pixel por quadro". Com a câmera em translação isso é falso: o morro desliza sobre o mar por paralaxe
+  a frações de pixel por quadro; cada pixel de mar descoberto herda no histórico a cor do morro, e a caixa larga a deixa
+  ficar por dezenas de quadros (a memória de 50 quadros dos pixels longe), um rastro translúcido; o jitter faz dele uma
+  treliça. Desligando só o `missedThin` nada muda (1,98); desligando o repouso, 0,94.
+- **Correção: confiança do histórico.** Dois alvos RGBA8 em pingue-pongue guardam, por pixel, os quadros desde a última
+  perturbação (0 … 1 = 8 quadros, um ciclo do jitter). Perturbação: a vizinhança em X cruza uma borda de profundidade do
+  mundo estático cujos dois lados se movem um relativo ao outro mais de 0,05 px/quadro (paralaxe), ou um pixel de nuvem
+  recebe histórico de objeto em movimento. O tratamento de repouso só vale com a confiança cheia; o resto usa a caixa
+  estrita. Cuidados medidos:
+  - zerar a confiança em toda desoclusão (não só na paralaxe) fazia cintilar as feições finas paradas: 46 → 91 ppm;
+  - a deriva das nuvens pelo vento (≤ 0,1 px/quadro) e o tremor do avião parado no trem contavam como paralaxe: 64 ppm. As
+    nuvens contam como mundo estático na conta da paralaxe (a câmera é que descobre algo atrás delas), e objetos em
+    movimento ficam de fora (o histórico deles já tem caixa estrita e o rastro rejeitado);
+  - a confiança em R16F custava 0,36 ms (o mesmo em uma leitura à posição do pixel); em RGBA8, 0,12 ms.
+- **Medida depois:** `terrain-pass` 1,96 → 0,90–1,01 (SMAA 0,82); o borrão dos prédios some (inspecionado em recortes 3×); cintilação 46 → 46 ppm; `lamps` 0,05 → 0,09 % e 45 → 46 ppm; fantasmas
+  0/0; TaaResolve 0,71 → 0,83 ms (quadro +0,11 a +0,18 ms).
+- **Fantasma das nuvens (item 3):** a mesma correção rejeita o histórico de objeto em movimento nos pixels de nuvem. As
+  cenas novas `ghosts-cloud` (737 rolando sob uma base de Sc, câmera orbitando a 45°/s) e `ghosts-fog` (737 no nevoeiro da
+  pista, órbita a 60°/s), com `--ghost-background` (o critério do fantasma aplicado à base da nuvem e ao nevoeiro, não só
+  ao céu), não mostram rastro nem antes nem depois: a contagem da nuvem (78,6 → 80,5 de média) é o grão da própria nuvem
+  (item 4), e o nevoeiro dá 0,5–1,9. O fantasma em bloco do relato não foi reproduzido nessas quatro variantes (aparece
+  "quando o avião passa na frente de nevoeiro ou nuvem"); fica aberto com o vídeo do dono.

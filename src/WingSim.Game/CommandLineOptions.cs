@@ -285,6 +285,12 @@ public sealed class CommandLineOptions
     public int? CheckGhosts { get; private set; }
 
     /// <summary>
+    /// <c>--ghost-background METRES</c>: with <c>--check-ghosts</c>, judge every pixel at least this far (the cloud base or
+    /// a fog bank behind the aircraft, whose depth the clouds merge into the frame's), not only the sky.
+    /// </summary>
+    public float? GhostBackground { get; private set; }
+
+    /// <summary>
     /// <c>--check-flicker maxPpm</c>: with <c>--dump-frames</c>, exits with code 7 if more than <c>maxPpm</c> parts
     /// per million of the measured pixel-frames change by more than 8 levels between consecutive frames (the
     /// <see cref="WingSim.Engine.Graphics.TemporalStability"/> report). On the static start view
@@ -636,6 +642,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--check-night-colour": o.CheckNightColour = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-ghosts": o.CheckGhosts = int.Parse(Next(), CultureInfo.InvariantCulture); break;
+                case "--ghost-background": o.GhostBackground = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-flicker": o.CheckFlicker = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-lamps": o.CheckLamps = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-glitches": o.CheckGlitches = Math.Max(3, int.Parse(Next(), CultureInfo.InvariantCulture)); break;

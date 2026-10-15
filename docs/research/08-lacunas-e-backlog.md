@@ -534,3 +534,25 @@ específico de avião: os números vêm do pacote.
 | APU como turbina a gás | lógica importada; sem máquina | componente genérico de turbina de eixo com sangria e gerador (reusa a base do `TurboshaftComponent`) | A3 §1 |
 | Bateria e cargas | barras do grafo importado (tensões lógicas) | bateria com estado de carga e resistência interna, cargas em W por barra, quedas de tensão | P1 §3 |
 | Nós térmicos | TAT com r = 1 | pele pela temperatura de recuperação, combustível frio, freios e pneus | P1 §3; F1; C |
+
+## 16. R-FIX: auditoria da migração Vulkan e defeitos de render do dono (2026-10-15)
+
+Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam atrás de silhuetas", "Auditoria Vulkan
+2026-10-15" e as seções seguintes).
+
+| Item | Estado | Critério / medida |
+|---|---|---|
+| A1: conjunto de paridade contra o GL e contra o *build* da troca | ✅ | nenhuma diferença sem causa conhecida (nuvens, luzes do aeroporto depois do TAA, HUD) |
+| A2: cenas de estresse (morros do Rio, horizonte do mar, cabine perto do terreno e em nuvem, alvorada, nevoeiro, chuva, neve) | 🟡 | `terrain-pass`, `ghosts-cloud`, `ghosts-fog` na paridade; as demais em andamento |
+| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | 🟡 | achado: textura lida só por `Load` fica sem *binding*; tabela em andamento |
+| 1. Luzes piscando atrás de silhuetas e luzes distantes | ✅ | histórico de oclusão por lâmpada (`LampVisibility`): pior lâmpada 0,05 % (era até 125 %); `--check-lamps`, cena `lamps` |
+| 2. Orçamento de 12 luzes derruba as do logotipo | 🔴 | *culling* por *tile*/*cluster* |
+| 3. Fantasma em bloco na frente de nevoeiro/nuvem | 🟡 | histórico de objeto em movimento rejeitado nos pixels de nuvem; não reproduzido nas cenas `ghosts-cloud`/`ghosts-fog` |
+| 4. Bordas das nuvens em degraus e grão | 🔴 | reconstrução das nuvens |
+| 5. Ondas de luz e sombra no painel do A320 | 🔴 | termos de sombra da cabine |
+| 6. Telas apagadas refletem nuvens | 🔴 | IBL do exterior sem oclusão do interior da cabine |
+| 7. Faróis de pouso na fuselagem e na carenagem | 🔴 | cobertura e borda do mapa de sombra da lâmpada |
+| 8. Pontos coloridos no carpete da cabine | 🔴 | — |
+| 9. Linha do horizonte do mar na frente dos morros | 🔴 | — |
+| 10. Cortina hachurada ao lado de morros | ✅ | confiança do histórico do TAA: `hatch.py` 1,96 → 0,90–1,01 (SMAA 0,82); cena `terrain-pass` |
+| 11. Sol nascente e mar (disco, glitter, aureola, refração pelo campo 4D) | 🔴 | — |

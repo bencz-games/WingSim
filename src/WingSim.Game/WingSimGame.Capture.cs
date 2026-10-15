@@ -300,7 +300,7 @@ public sealed partial class WingSimGame
                 throw new InvalidOperationException("--check-ghosts needs render scale 1.");
             var depth = new float[w * h];
             depthTarget.GetData(depth);
-            (_ghosts ??= new GhostTrailCheck()).Add(pixels, depth, w, h);
+            (_ghosts ??= new GhostTrailCheck(game._options.GhostBackground ?? GhostTrailCheck.SkyDepth)).Add(pixels, depth, w, h);
         }
 
         /// <summary>

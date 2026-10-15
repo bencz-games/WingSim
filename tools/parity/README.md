@@ -27,6 +27,11 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
   - dusk, rain, overcast;
   - a scattered-cumulus approach and a broken-cloud cruise;
   - close orbits of the aircraft by day and by night;
+  - `ghosts-cloud` and `ghosts-fog`: `--check-ghosts` over a cloud base and in fog (`--ghost-background`: every pixel at
+    least that far is judged, not only the sky); the cloud count is dominated by the clouds' own grain (backlog R-FIX
+    item 4);
+  - `terrain-pass` and `terrain-pass-smaa`: a 737 flying past the hills of Rio, where the TAA left a hatched curtain
+    beside the silhouettes (`hatch.py`; compare.py prints the box);
   - the checks: `--check-flicker`, `--check-ghosts`, `--check-haze`, `--check-night-colour`, and `lamps` (the A320 parked
     at SBGR at night, seen from behind with runway lights behind the fin and wing: `--check-lamps 2` and
     `--check-flicker 200` with `--still-lights`; the reference binaries predate both, so the scene has no reference);
@@ -77,6 +82,8 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - `tiling.py IMAGE [X0 Y0 X1 Y1] [MIN_LAG]`: repetition in a cloud field, the strongest autocorrelation peak of a
   straight-down view beyond one cloud (the command line is in the script): ≈ 0.43 with the old repeating shape
   lattice, ≈ 0.04 (noise floor) for a non-repeating field.
+- `hatch.py IMAGE X0 Y0 X1 Y1 [MORE...]`: row and column alternation energy in a box (the hatched curtain a sliding
+  silhouette left in the TAA history); the terrain-pass box is in the script.
 - `lampstab.py FRAMES_DIR [LIMIT_PERCENT] [--skip N]`: every lamp's energy frame to frame from a frame dump in the
   measurement view (`--tonemap measurement --exposure 4`), for any build, the reference binaries included (which have no
   `--check-lamps`); the command line is in the script.
