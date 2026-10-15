@@ -132,10 +132,12 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   7,5 px (olho); `LightGlareTests`.
   **Sombras das luzes locais** (`LocalShadows`, `LOCAL_LIGHT_SHADOWS` em Model.fx e Pavement.fx): a cada quadro
   as 2 luzes com `CastsShadows` (projetores do pátio, faróis spot do avião) que mais iluminam o avião (fluxo /
-  max(d², R²)) ganham um mapa em perspectiva de 1024² (atlas 2×1, R32F, profundidade linear ao longo do eixo da
-  vista) só com o avião: do mastro, o cone pela esfera do avião (contém toda a sombra no chão); do farol no avião,
-  o próprio feixe até 0,5 % do pico (só em Ultra ou `--lighting lampshadows`: a sombra do trem do nariz fica na
-  borda do feixe de pouso e quase não se vê, e cada mapa custa 0,25 ms). Acima de 200 lux de luz do dia nenhum
+  max(d², R²)) ganham um mapa em perspectiva (atlas 2×1, R32F, profundidade linear ao longo do eixo da vista;
+  512² no Medium, 768² no High, 1024² no Ultra) só com o exterior do avião (as partes `interior` ficam de fora): do
+  mastro, o cone pela esfera do avião (contém toda a sombra no chão); do farol no avião, o cone inteiro até o corte
+  (até 75°). Os faróis do avião têm mapa onde há *slot* (Medium e acima), com a câmera fora da cabine: sem mapa um farol ilumina através da
+  fuselagem, e o transbordo do farol de pouso do A320 pintava a fuselagem dianteira através da carenagem (R-FIX item
+  7; antes só em Ultra, e o mapa ia só até 0,5 % do pico do feixe). Acima de 200 lux de luz do dia nenhum
   mapa (de dia os faróis de pouso passavam no orçamento e custavam +1,7 ms à toa). PCF de 8 amostras; o pavimento, que tem os projetores por vértice, subtrai por
   pixel a luz dos mastros sombreados (`FloodlightShadowLoss`). Duas é o que cabe: o Model.fx tinha 7 registradores
   livres (forma compacta de 3 float4 por luz) e o Pavement.fx usa `MAX_LOCAL_LIGHTS 10` para caber. Presets: High/

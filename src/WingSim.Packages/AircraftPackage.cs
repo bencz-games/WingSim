@@ -211,7 +211,7 @@ public sealed class AircraftPackage
             if (p.Attach is { } attach && attach.Count > 0 && parts.Count == 0)
                 throw new PackageException($"{manifestPath}: part '{p.Id}' attaches to an earlier part, but it is the first.");
             parts.Add(new ResolvedModelPart(p.Id, glbPath, p.Attach ?? [], p.Visible?.CameraWithin, anim, animPath, p.Batch, variant,
-                p.Visible is { CameraBeyond: > 0 } near ? near.CameraBeyond : null));
+                p.Visible is { CameraBeyond: > 0 } near ? near.CameraBeyond : null, p.Interior));
         }
         if (parts.Count == 0)
             throw new PackageException($"{manifestPath}: no parts.");

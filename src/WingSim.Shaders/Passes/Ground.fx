@@ -43,9 +43,9 @@ GROUND_TEXTURE(GrassDirtAlbedo, 3)
 GROUND_TEXTURE(GrassDirtOrh, 4)
 GROUND_NOISE_RESOURCES(5)
 AIRPORT_MAP_RESOURCES(6)
-LIGHTING_RESOURCES(7, 8, 9, 10, 11)
+LIGHTING_RESOURCES(7, 8, 9, 10, 11, 14)
 CLOUD_SHADOW_RESOURCES(12)
-SKY_RESOURCES(13, 14)
+SKY_RESOURCES(13)
 
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/AerialPerspective.hlsli"

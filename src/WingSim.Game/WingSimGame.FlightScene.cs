@@ -57,8 +57,9 @@ public sealed partial class WingSimGame
             game._colorChecker?.Draw(game._modelRenderer, ctx);
             profiler?.End(GpuSection.Aircraft);
 
-            // Aeronautical lights once the opaque scene is complete (they test occlusion against its linear
-            // depth; this binds the colour target alone) and before the clouds, which dim them.
+            // The aeronautical lights' reflections in a wet pavement, once the opaque scene is complete (they test against its
+            // linear depth; this binds the colour target alone). The lights themselves come after the resolve
+            // (FrameRenderer.ResolvedLights).
             profiler?.Begin(GpuSection.AirportLights);
             game._scenery.DrawLights(ctx, game._frame.Targets, brightness);
             profiler?.End(GpuSection.AirportLights);
@@ -144,13 +145,14 @@ public sealed partial class WingSimGame
         public bool DrawShadowCasters(RenderContext ctx, in ShadowCasterPass pass)
         {
             // The city's buildings cast into the view cascades; the flat ground casts nothing; the aircraft casts into
-            // the focus map and the local lights' maps.
+            // the focus map and the local lights' maps (those without the parts inside its hull, which they see from outside).
             if (pass.Kind == ShadowCascadeKind.View)
                 return game._gameWorld.City?.DrawShadowCasters(ctx, pass, game._frame.Lighting.ShadowDistance) ?? false;
             if (game._instance is null)
                 return false;
-            game._modelRenderer.DrawShadowCaster(game._instance, game._modelToRender, pass.ViewProjection);
-            game.DrawCompanionShadows(pass.ViewProjection);
+            bool interior = pass.Kind != ShadowCascadeKind.Local;
+            game._modelRenderer.DrawShadowCaster(game._instance, game._modelToRender, pass.ViewProjection, interior);
+            game.DrawCompanionShadows(pass.ViewProjection, interior);
             return true;
         }
 

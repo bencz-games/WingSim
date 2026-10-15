@@ -88,7 +88,14 @@ public sealed class ModelRenderer : IDisposable
     private readonly Vector4[] _lampValues = new Vector4[Cockpit.CockpitLamps.MaxLamps];
     private readonly Texture2D _lampTexture;
     private bool _lampsDirty = true;
-    private readonly EffectParameter? _prevWorld, _prevViewProj, _clipJitter, _auxMap;
+    private readonly EffectParameter? _prevWorld, _prevViewProj, _clipJitter, _auxMap, _interiorPart, _cabinSh, _cabinFrame;
+    private readonly Vector4[] _cabinFrameValues = new Vector4[3];
+    private readonly Vector4[] _cabinShValues = new Vector4[3];
+    private Vector3 _sunDirection = Vector3.UnitY;   // render space, this frame (BeginFrame)
+    private CabinVisibility? _uploadedCabin;   // the cabin map in the lamp texture's rows 1…
+    private bool _cabinShown = true;           // CabinSh holds a cabin's values (else NoCabin)
+    private static readonly Vector4[] NoCabin = new Vector4[3];
+    private float _interior = -1f;   // InteriorPart as last set (−1 unknown), so a draw dirties the constants only on a change
     private readonly EffectParameter? _shadowViewProj;
     private readonly EffectParameter? _world, _viewProj, _bones;
     private readonly Matrix[] _palette = new Matrix[MaxBones];
@@ -143,6 +150,9 @@ public sealed class ModelRenderer : IDisposable
         _prevWorld = p["PrevWorld"];
         _prevViewProj = p["PrevViewProj"];
         _clipJitter = p["ClipJitter"];
+        _interiorPart = p["InteriorPart"];
+        _cabinSh = p["CabinSh"];
+        _cabinFrame = p["CabinFrame"];
         _auxMap = p["AuxMap"];
         _baseColor = p["BaseColor"];
         _metallic = p["Metallic"];
@@ -172,8 +182,9 @@ public sealed class ModelRenderer : IDisposable
         _white.SetData([Color.White]);
         _flatNormal = new Texture2D(device, 1, 1, false, SurfaceFormat.Color) { Name = "Material flat normal" };
         _flatNormal.SetData([new Color(128, 128, 255, 0)]);
-        _lampTexture = new Texture2D(device, Cockpit.CockpitLamps.MaxLamps, 1, false, SurfaceFormat.Vector4) { Name = "Cockpit lamps" };
-        _lampTexture.SetData(_lampValues);
+        // Row 0: the cockpit lamps; rows 1 to CabinVisibility.MapSize: the own aircraft's cabin map (Model.fx, AuxMap).
+        _lampTexture = new Texture2D(device, Cockpit.CockpitLamps.MaxLamps, 1 + CabinVisibility.MapSize, false, SurfaceFormat.Vector4) { Name = "Cockpit lamps and cabin" };
+        _lampTexture.SetData(0, new Rectangle(0, 0, Cockpit.CockpitLamps.MaxLamps, 1), _lampValues, 0, _lampValues.Length);
         // Depth-only passes can draw before any material was bound (shadow maps come first in the frame).
         Array.Fill(_samplers, MaterialSamplers.Default);
     }
@@ -218,12 +229,13 @@ public sealed class ModelRenderer : IDisposable
     public void BeginFrame(RenderContext ctx)
     {
         _viewProj?.SetValue(ctx.ViewProjection);
+        _sunDirection = ctx.SunDirection;
         _uniforms.Apply(ctx);
         _lighting = ctx.Lighting;
         _material = null; // other effects may have rebound textures and samplers since the last frame
         if (_lampsDirty)
         {
-            _lampTexture.SetData(_lampValues);
+            _lampTexture.SetData(0, new Rectangle(0, 0, Cockpit.CockpitLamps.MaxLamps, 1), _lampValues, 0, _lampValues.Length);
             _lampsDirty = false;
         }
         // AuxMap is read by every lit pixel shader (lamps of light ID > 0); it holds the scene depth only inside the
@@ -257,9 +269,47 @@ public sealed class ModelRenderer : IDisposable
         _iblParams?.SetValue(local ? state.IblParamsLocal : state.IblParams);
     }
 
+    /// <summary>
+    /// The cabin map and frame of <paramref name="instance"/> for its interior parts (Model.fx, CABIN_VISIBILITY): the map
+    /// goes into the lamp texture's rows once per cabin, the render → model rotation every draw of the instance.
+    /// </summary>
+    private void ApplyCabin(ModelInstance instance, Matrix modelToRender)
+    {
+        if (instance.Cabin is not { } cabin)
+        {
+            // No cabin map: the mean visibility 0 tells the glass seen from behind to keep the outdoors' light.
+            if (_cabinShown)
+            {
+                _cabinSh?.SetValue(NoCabin);
+                _cabinShown = false;
+            }
+            return;
+        }
+        _cabinShown = true;
+        if (!ReferenceEquals(cabin, _uploadedCabin))
+        {
+            _lampTexture.SetData(0, new Rectangle(0, 1, CabinVisibility.MapSize, CabinVisibility.MapSize), cabin.Map, 0, cabin.Map.Length);
+            _uploadedCabin = cabin;
+        }
+        // Rows of the model → render rotation: a render-space direction's model components are its dot products with them.
+        var x = Vector3.Normalize(new Vector3(modelToRender.M11, modelToRender.M12, modelToRender.M13));
+        var y = Vector3.Normalize(new Vector3(modelToRender.M21, modelToRender.M22, modelToRender.M23));
+        var z = Vector3.Normalize(new Vector3(modelToRender.M31, modelToRender.M32, modelToRender.M33));
+        // The cabin's SH, and how much of the sun's direction is windows (the sunlight that enters, Shading.hlsli).
+        cabin.Sh.CopyTo(_cabinShValues, 0);
+        var sunModel = new Vector3(Vector3.Dot(x, _sunDirection), Vector3.Dot(y, _sunDirection), Vector3.Dot(z, _sunDirection));
+        _cabinShValues[2].Z = cabin.Lookup(Vector3.Normalize(sunModel), 2);
+        _cabinSh?.SetValue(_cabinShValues);
+        _cabinFrameValues[0] = new Vector4(x, 0f);
+        _cabinFrameValues[1] = new Vector4(y, 0f);
+        _cabinFrameValues[2] = new Vector4(z, 0f);
+        _cabinFrame?.SetValue(_cabinFrameValues);
+    }
+
     /// <summary>Opaque and alpha-tested primitives of <paramref name="instance"/> (model → camera-relative render space).</summary>
     public void DrawOpaque(ModelInstance instance, Matrix modelToRender)
     {
+        ApplyCabin(instance, modelToRender);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _drawKind = Pass == ModelPass.Shaded ? ModelDrawKind.Opaque : ModelDrawKind.Prepass;
@@ -272,6 +322,7 @@ public sealed class ModelRenderer : IDisposable
     /// <summary>Glass and other blended primitives, premultiplied, depth-tested without writes.</summary>
     public void DrawTransparent(ModelInstance instance, Matrix modelToRender)
     {
+        ApplyCabin(instance, modelToRender);
         _device.BlendState = GlassBlend;
         _device.DepthStencilState = DepthStencilState.DepthRead;
         _drawKind = ModelDrawKind.Transparent;
@@ -287,9 +338,11 @@ public sealed class ModelRenderer : IDisposable
     /// Opaque primitives into a sun shadow map: light-space depth through <paramref name="lightViewProjection"/>
     /// (camera-relative render space → light clip). Both faces are rasterised: thin parts (winglets,
     /// flaps, gear doors) are often single sheets, and the normal-offset bias handles the acne. Blended
-    /// primitives cast no shadow; alpha-tested ones cast their cut-out.
+    /// primitives cast no shadow; alpha-tested ones cast their cut-out. Without <paramref name="interior"/> the parts
+    /// inside the pressure hull (<see cref="ModelPart.Interior"/>) are left out: a local light's map sees the hull from
+    /// outside, and the flight deck's thousands of parts would double the cost of a lamp's map for nothing.
     /// </summary>
-    public void DrawShadowCaster(ModelInstance instance, Matrix modelToRender, Matrix lightViewProjection)
+    public void DrawShadowCaster(ModelInstance instance, Matrix modelToRender, Matrix lightViewProjection, bool interior = true)
     {
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
@@ -304,7 +357,7 @@ public sealed class ModelRenderer : IDisposable
         for (int k = 0; k < draws.Length; k++)
         {
             var (n, prim) = draws[k];
-            if (!instance.IsDrawn(n))
+            if (!instance.IsDrawn(n) || (!interior && IsInteriorNode(data, n)))
                 continue;
             var node = data.Nodes[n];
             bool skinned = node.Skin >= 0;
@@ -330,7 +383,7 @@ public sealed class ModelRenderer : IDisposable
         _world?.SetValue(modelToRender);
         foreach (var b in data.OpaqueBatches)
         {
-            if (!PrepareBatch(instance, b))
+            if ((!interior && data.Parts[b.Part].Interior) || !PrepareBatch(instance, b))
                 continue;
             SetDepthOnlyMaterial(data.Materials[b.Material]);
             _effect.CurrentTechnique = _casterBatched;
@@ -509,6 +562,8 @@ public sealed class ModelRenderer : IDisposable
                 SetMaterial(material);
             if (additions.Length > 0)
                 ApplyEmissiveAddition(additions, n, prim.Material, material);
+            if (!depthOnly)
+                SetInterior(IsInteriorNode(data, n), instance.Cabin is not null);
             // glTF front faces are counter-clockwise; MonoGame/XNA treats clockwise as front, so cull
             // clockwise. Double-sided materials and glass (single-sided sheets seen from both sides) draw both.
             int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
@@ -523,6 +578,28 @@ public sealed class ModelRenderer : IDisposable
                 : (skin ? _skinned : _static);
             Draw(prim.Vertices, prim.Indices, prim.PrimitiveCount);
         }
+    }
+
+    // Whether node n belongs to an interior part (a model has a handful of parts).
+    private static bool IsInteriorNode(ModelData data, int n)
+    {
+        foreach (var part in data.Parts)
+        {
+            if (n >= part.FirstNode && n < part.FirstNode + part.NodeCount)
+                return part.Interior;
+        }
+        return false;
+    }
+
+    // InteriorPart for the next draws (Model.fx: 0 outside the hull; 1 inside, only the local lights with a shadow map;
+    // 2 inside with the instance's cabin map for the environment light), set only on a change.
+    private void SetInterior(bool interior, bool cabin)
+    {
+        float value = !interior ? 0f : cabin ? 2f : 1f;
+        if (value == _interior)
+            return;
+        _interiorPart?.SetValue(value);
+        _interior = value;
     }
 
     /// <summary>
@@ -621,8 +698,12 @@ public sealed class ModelRenderer : IDisposable
             var material = data.Materials[b.Material];
             if (depthOnly)
                 SetDepthOnlyMaterial(material);
-            else if (!ReferenceEquals(material, _material))
-                SetMaterial(material);
+            else
+            {
+                if (!ReferenceEquals(material, _material))
+                    SetMaterial(material);
+                SetInterior(data.Parts[b.Part].Interior, instance.Cabin is not null);
+            }
             int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
             if (cullNone != wantCullNone)
             {

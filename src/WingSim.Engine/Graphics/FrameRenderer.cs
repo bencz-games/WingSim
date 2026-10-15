@@ -54,21 +54,26 @@ public interface IFrameScene
 }
 
 /// <summary>
-/// Light sources drawn over the resolved HDR scene after the TAA resolve, unjittered (the airport's lights): the
-/// reconstruction filter would soften their sub-pixel cores. They are composited after the clouds and the weather medium,
-/// so they apply those transmittances themselves (<see cref="IVolumetricRenderer.ApplyTransmittanceParameters"/>), and
-/// they test occlusion against the opaque depth (the frame's linear depth by then holds the clouds' depth).
+/// Light sources drawn over the HDR scene after the TAA resolve (after the opaque scene without TAA), unjittered (the
+/// airport's lights): the reconstruction filter would soften their sub-pixel cores. They are composited after the clouds
+/// and the weather medium, so they apply those transmittances themselves
+/// (<see cref="IVolumetricRenderer.ApplyTransmittanceParameters"/>), and they are hidden by the opaque depth (the frame's
+/// linear depth by then holds the clouds' depth) through their occlusion history (<see cref="LampVisibility"/>).
 /// </summary>
 public interface IResolvedLightSource
 {
-    /// <summary>Whether the sources can be drawn after the resolve (the effect has the technique).</summary>
-    bool CanDrawResolved { get; }
+    /// <summary>
+    /// Updates the sources' occlusion history (<paramref name="visibility"/>'s atlas is bound) against
+    /// <paramref name="opaqueDepth"/>, for a target of <paramref name="width"/> × <paramref name="height"/> (the image
+    /// <see cref="DrawResolved"/> then draws into).
+    /// </summary>
+    void DrawVisibility(RenderContext ctx, LampVisibility visibility, int width, int height, Texture2D opaqueDepth, Action<Effect> applyTransmittance);
 
     /// <summary>
     /// Draws into the bound <paramref name="target"/> (pre-exposed radiance, additive). <paramref name="applyTransmittance"/>
     /// sets the clouds' and the medium's transmittance parameters on an effect.
     /// </summary>
-    void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, Action<Effect> applyTransmittance);
+    void DrawResolved(RenderContext ctx, RenderTarget2D target, Texture2D opaqueDepth, Action<Effect> applyTransmittance, LampVisibility visibility);
 }
 
 /// <summary>What a volumetric renderer receives each frame (see <see cref="IVolumetricRenderer"/>).</summary>
@@ -171,7 +176,8 @@ public interface ISceneOverlay
 /// The frame graph. Every pass renders into the HDR scene in photometric units with pre-exposure; the
 /// only display transform is the final post pass:
 /// <code>
-/// 0 Lighting     IBL refresh (when the sky changed) · sun shadow maps · ½-res depth pre-pass + GTAO (SceneLighting)
+/// 0 Lighting     IBL refresh (when the sky changed) · sun shadow maps · ½-res depth pre-pass + GTAO · local light
+///                tiled culling against the pre-pass depth (SceneLighting, LocalLightGrid)
 /// 1 Sky          MRT colour+depth  sky-view tables + solar disc            (SkyRenderer)
 /// 2 Celestial    colour, additive  stars (BSC5) + Moon                      (CelestialRenderer)
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
@@ -180,8 +186,9 @@ public interface ISceneOverlay
 ///   Atmosphere   hook              fog, precipitation, god rays, light beams (IVolumetricRenderer, after the clouds)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
 /// 6 TAA resolve  history + resolved HDR (TAA only; TAAU to the output size below scale 1) (TemporalAntiAliasing)
-/// 7 Light sources additive         lamp sprites, unjittered, depth-tested   (LightSpriteRenderer, FrameLights)
-///                                  airport lights with TAA, through clouds  (IResolvedLightSource, opaque depth copy)
+/// 7 Light sources occlusion history lamp sprites' and airport lights' (LampVisibility, jittered depth, 8-frame mean)
+///                additive         lamp sprites, unjittered                 (LightSpriteRenderer, FrameLights)
+///                                  airport lights, through clouds           (IResolvedLightSource, opaque depth copy)
 ///   Overlays     weather particles, smoke, windscreen rain, unjittered      (ISceneOverlay)
 ///   Lens flare   visibility 1×1 + glare/ghost sprites                       (LensFlare)
 /// 8 Render scale HDR resample to the output size (scale ≠ 1)                (HdrResampler)
@@ -210,6 +217,7 @@ public sealed class FrameRenderer : IDisposable
     private readonly TemporalAntiAliasing _taa;
     private readonly HdrResampler _resampler;
     private readonly FsrUpscaler _fsr;
+    private readonly LampVisibility _visibility;
     private readonly TemporalFrameHistory _history = new();
     private AntiAliasingMode _lastMode;
 
@@ -220,12 +228,13 @@ public sealed class FrameRenderer : IDisposable
         _device = device;
         _triangle = new FullScreenTriangle(device);
         _targets = new HdrTargets(device);
-        _lighting = new SceneLighting(device, _triangle, loadEffect("Ibl"), loadEffect("Ao"));
+        _lighting = new SceneLighting(device, _triangle, loadEffect("Ibl"), loadEffect("Ao"), loadEffect("LightCull"));
         _sky = new SkyRenderer(device, loadEffect("Sky"), _triangle);
         _celestial = new CelestialRenderer(device, loadEffect("Celestial"));
         _flare = new LensFlare(device, loadEffect("PostLensFlare"), _triangle);
         _post = new PostProcessor(device, _triangle, loadEffect("PostBloom"), loadEffect("PostExposure"), loadEffect("PostFinal"), loadEffect("PostSmaa"));
         _sprites = new LightSpriteRenderer(device, loadEffect("Lights"));
+        _visibility = new LampVisibility(device);
         _taa = new TemporalAntiAliasing(device, _triangle, loadEffect("PostTemporal"));
         _resampler = new HdrResampler(device, _triangle, loadEffect("PostResample"));
         _fsr = new FsrUpscaler(device, _triangle, loadEffect("PostFsr"));
@@ -243,6 +252,9 @@ public sealed class FrameRenderer : IDisposable
 
     public PostSettings Settings { get; } = new();
 
+    /// <summary>The tiled culling of the local lights (statistics for capture reports).</summary>
+    public LocalLightGrid LocalLightGrid => _lighting.LocalLightGrid;
+
     /// <summary>Shadow, IBL and AO switches.</summary>
     public LightingSettings Lighting => _lighting.Settings;
 
@@ -258,14 +270,36 @@ public sealed class FrameRenderer : IDisposable
     /// <summary>Post-resolve overlays (precipitation particles, smoke, windscreen), drawn in order.</summary>
     public List<ISceneOverlay> Overlays { get; } = [];
 
-    /// <summary>
-    /// Light sources drawn after the TAA resolve (the airport's lights), or null. Used with TAA when the effects support it
-    /// (<see cref="IResolvedLightSource.CanDrawResolved"/> and the depth copy); the frame then sets
-    /// <see cref="RenderContext.LightsAfterResolve"/> and the opaque pass leaves them out.
-    /// </summary>
+    /// <summary>Light sources drawn after the TAA resolve, or after the opaque scene without TAA (the airport's lights), or null.</summary>
     public IResolvedLightSource? ResolvedLights { get; set; }
 
     public HdrTargets Targets => _targets;
+
+    /// <summary>
+    /// Diagnostics (<c>--check-lamps</c>): keep copies of the HDR image (pre-exposed radiance, before bloom and the display
+    /// transform) just before the light sources are drawn into it and just after (<see cref="LampLayer"/>), so their
+    /// difference is exactly what the lamps added: not the scene, nor the lens flare and the overlays drawn later. Costs two
+    /// full-screen copies per frame; off in normal play.
+    /// </summary>
+    public bool CaptureLampLayer { get; set; }
+
+    /// <summary>The copies kept by <see cref="CaptureLampLayer"/> (before and after the lamps), or nulls.</summary>
+    public (RenderTarget2D? Before, RenderTarget2D? After) LampLayer => (_lampLayer[0], _lampLayer[1]);
+
+    private readonly RenderTarget2D?[] _lampLayer = new RenderTarget2D?[2];
+
+
+    // CaptureLampLayer: copies the HDR image into the before (0) or after (1) target.
+    private void CopyLampLayer(RenderTarget2D hdr, int which)
+    {
+        var copy = _lampLayer[which];
+        if (copy is null || copy.Width != hdr.Width || copy.Height != hdr.Height)
+        {
+            copy?.Dispose();
+            copy = _lampLayer[which] = new RenderTarget2D(_device, hdr.Width, hdr.Height, false, hdr.Format, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        }
+        _resampler.Copy(hdr, copy);
+    }
 
     /// <summary>This frame's local lights and light sprites; the scene fills it before <see cref="Render"/>.</summary>
     public FrameLights Lights { get; } = new();
@@ -302,6 +336,7 @@ public sealed class FrameRenderer : IDisposable
     {
         _history.Invalidate();
         _taa.Invalidate();
+        _visibility.Invalidate();
         Volumetrics?.InvalidateHistory();
         Atmosphere?.InvalidateHistory();
     }
@@ -317,6 +352,7 @@ public sealed class FrameRenderer : IDisposable
     {
         _history.Restart();
         _taa.Invalidate();
+        _visibility.Invalidate();
         _post.RestartSequences();
         Volumetrics?.RestartSequences();
         Atmosphere?.RestartSequences();
@@ -358,7 +394,7 @@ public sealed class FrameRenderer : IDisposable
         _lastMode = mode;
         ctx.ViewportSize = new Point(width, height);
         BeginTemporalFrame(ctx, taa);
-        ctx.LightsAfterResolve = taa && ResolvedLights is { CanDrawResolved: true } && _resampler.CanCopy;
+        var resolvedLights = ResolvedLights;
         var profiler = Profiler;
         profiler?.BeginFrame();
         profiler?.Begin(GpuSection.Frame);
@@ -375,6 +411,9 @@ public sealed class FrameRenderer : IDisposable
         profiler?.Begin(GpuSection.AmbientOcclusion);
         _lighting.RenderAmbientOcclusion(ctx, scene);
         profiler?.End(GpuSection.AmbientOcclusion);
+        profiler?.Begin(GpuSection.LightCulling);
+        _lighting.RenderLightCulling(ctx);
+        profiler?.End(GpuSection.LightCulling);
 
         // 1. Sky (also initialises the linear depth to "sky").
         profiler?.Begin(GpuSection.Sky);
@@ -405,7 +444,7 @@ public sealed class FrameRenderer : IDisposable
         }
 
         // 3c. The opaque depth for the light sources drawn after the resolve (the clouds lower the linear depth next).
-        if (ctx.LightsAfterResolve)
+        if (resolvedLights is not null)
             _resampler.Copy(_targets.LinearDepth, _targets.EnsureOpaqueDepth());
 
         // 4. Volumetric clouds hook.
@@ -450,7 +489,7 @@ public sealed class FrameRenderer : IDisposable
             // The exposure meter reads the jittered frame (see PostProcessor.CaptureMeterSource), the image the resolve
             // would otherwise rob of the lamps' energy; with the airport's lights drawn after the resolve it reads it
             // once they are added to it (below).
-            if (!ctx.LightsAfterResolve)
+            if (resolvedLights is null)
                 _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
             profiler?.Begin(GpuSection.TaaResolve);
             var toPrevious = TemporalMath.CurrentToPreviousClip(ctx.PreviousViewProjection.ToNumerics(), ctx.CameraPosition, ctx.PreviousCameraPosition);
@@ -465,22 +504,40 @@ public sealed class FrameRenderer : IDisposable
         // 7. Light sources (after the clouds: a lamp in front of a cloud must not be dimmed by it) and the
         // lens flare (measures sun visibility from the finished scene): unjittered overlays.
         profiler?.Begin(GpuSection.Overlays);
-        // The airport's lights first when they are drawn after the resolve, so the exposure meter and the bloom see
-        // them as when they were part of the scene. The meter reads the jittered frame (the resolve would rob the city's
-        // emissive lamps of their energy), which the resolve no longer needs: the lights are added to it for the meter,
-        // then drawn into the resolved image.
-        if (ctx.LightsAfterResolve && ResolvedLights is { } resolvedLights)
+        // Their occlusion history first: this frame's jittered depth, one texel per lamp (LampVisibility).
+        profiler?.Begin(GpuSection.LampVisibility);
+        _sprites.ExposureBias = Settings.ExposureBias;
+        _sprites.Prepare(ctx, Lights.Sprites, hdr.Width, hdr.Height);
+        _visibility.BeginUpdate(ctx, width);
+        _sprites.DrawVisibility(ctx, _visibility, _targets.LinearDepth);
+        resolvedLights?.DrawVisibility(ctx, _visibility, hdr.Width, hdr.Height, _targets.OpaqueDepth!, _applyTransmittance);
+        _visibility.EndUpdate();
+        profiler?.End(GpuSection.LampVisibility);
+        if (CaptureLampLayer)
+            CopyLampLayer(hdr, 0);
+        // The airport's lights next, so the exposure meter and the bloom see them as when they were part of the scene.
+        // With TAA the meter reads the jittered frame (the resolve would rob the city's emissive lamps of their energy),
+        // which the resolve no longer needs: the lights are added to it for the meter, then drawn into the resolved image.
+        if (resolvedLights is not null)
         {
             _device.SetRenderTarget(hdr);
-            resolvedLights.DrawResolved(ctx, hdr, _targets.OpaqueDepth!, _applyTransmittance);
-            _device.SetRenderTarget(_targets.SceneColor);
-            resolvedLights.DrawResolved(ctx, _targets.SceneColor, _targets.OpaqueDepth!, _applyTransmittance);
-            _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
+            resolvedLights.DrawResolved(ctx, hdr, _targets.OpaqueDepth!, _applyTransmittance, _visibility);
+            if (taa)
+            {
+                _device.SetRenderTarget(_targets.SceneColor);
+                resolvedLights.DrawResolved(ctx, _targets.SceneColor, _targets.OpaqueDepth!, _applyTransmittance, _visibility);
+                _post.CaptureMeterSource(_targets.SceneColor, outputWidth, outputHeight);
+            }
         }
         // Bloom and the exposure meter read the scene before the lamp sprites: those carry their own glare.
         _post.CaptureBloomSource(hdr, outputWidth, outputHeight);
         _device.SetRenderTarget(hdr);
-        _sprites.Draw(ctx, Lights.Sprites, _targets.LinearDepth, _post.AdaptedEv, Settings.ExposureBias);
+        _sprites.Draw(ctx, _visibility, _targets.LinearDepth, _post.AdaptedEv);
+        if (CaptureLampLayer)
+        {
+            CopyLampLayer(hdr, 1);
+            _device.SetRenderTarget(hdr);
+        }
         if (Overlays.Count > 0)
         {
             profiler?.Begin(GpuSection.WeatherOverlays);
@@ -551,6 +608,9 @@ public sealed class FrameRenderer : IDisposable
         _flare.Dispose();
         _post.Dispose();
         _sprites.Dispose();
+        _visibility.Dispose();
+        _lampLayer[0]?.Dispose();
+        _lampLayer[1]?.Dispose();
         _taa.Dispose();
         _resampler.Dispose();
         _fsr.Dispose();

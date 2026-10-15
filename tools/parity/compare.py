@@ -25,6 +25,7 @@ CHECK_PATTERNS = [
     ("ghosts max", r"Ghost check .*?max ([\d.]+) per frame"),
     ("haze %", r"Haze check \w+: .*difference ([\d.]+) %"),
     ("night K", r"Night colour check \w+: .* at ([\d.]+) K"),
+    ("lamp worst %", r"Lamp stability .*?worst frame-to-frame energy change ([\d.]+) %"),
     ("EV100", r"Exposure: metered EV100 (-?[\d.]+)"),
     ("frame GPU ms", r"GPU ms \(mean\): Frame ([\d.]+)"),
 ]
@@ -66,6 +67,17 @@ def checks(log, report=""):
     return out
 
 
+def hatch(cand):
+    """The terrain-pass scenes' curtain box (tools/parity/hatch.py), when they are in the candidate set."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import hatch as h  # noqa: E402 (the sibling tool)
+    for scene in ('terrain-pass', 'terrain-pass-smaa'):
+        path = os.path.join(cand, scene + '.png')
+        if os.path.exists(path):
+            rows, cols = h.alternation(path, h.TERRAIN_PASS_BOX)
+            print(f'  {scene:22s} hatch rows {rows:.3f} cols {cols:.3f} (TAA / SMAA: 2.4 with the curtain, 1.1–1.2 without)')
+
+
 def gpu_sections(log):
     m = re.search(r"GPU ms \(mean\): (.*)", log)
     if not m:
@@ -94,6 +106,9 @@ def main():
             print(f"{scene:24s} size differs   {text}")
         else:
             print(f"{scene:24s} {s[0]:7.3f} {s[1]:6.1f} {s[2]:6.1f} {s[3]:8.4f}   {text}")
+    print()
+    print("Curtain beside silhouettes (terrain-pass):")
+    hatch(cand)
     print()
     print("GPU ms per section, candidate - reference (benchmark scenes):")
     for scene in scenes:

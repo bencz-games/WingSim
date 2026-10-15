@@ -49,10 +49,10 @@ GROUND_TEXTURE(ConcreteNormal, 1)
 GROUND_TEXTURE(ConcreteOrh, 2)
 GROUND_TEXTURE(MarkingAtlas, 3)    // RunwayMarkingAtlas: signed distance (R), sampled with the ground's anisotropic state
 GROUND_NOISE_RESOURCES(4)
-LIGHTING_RESOURCES(5, 6, 7, 8, 9)
+LIGHTING_RESOURCES(5, 6, 7, 8, 9, 13)
 LOCAL_SHADOW_RESOURCES(10)
 CLOUD_SHADOW_RESOURCES(11)
-SKY_RESOURCES(12, 13)
+SKY_RESOURCES(12)
 
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/AerialPerspective.hlsli"

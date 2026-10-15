@@ -84,7 +84,11 @@ public class LocalShadowTests
         var fit = LocalShadows.FitSlot(lamp, Centre, Radius);
         Assert.Equal(lamp.Axis.X, fit.Axis.X, 4);
         float half = MathF.Atan(1 / fit.Position.W) * 180 / MathF.PI;
-        Assert.InRange(half, 11, 60);   // at least the half maximum, at most the 60° cap
+        Assert.Equal(75, half, 1);      // the whole cone (80° cutoff), up to the 75° cap
+        // A point 70° off the axis, where the spill still reaches, is in the map: shadowed, not lit through the airframe.
+        var side = NumVector3.Normalize(NumVector3.Cross(lamp.Axis, NumVector3.UnitY));
+        var offAxis = ShaderMap(fit, lamp.Position + (lamp.Axis * MathF.Cos(70 * MathF.PI / 180) + side * MathF.Sin(70 * MathF.PI / 180)) * 4);
+        Assert.InRange(MathF.Max(MathF.Abs(offAxis.X), MathF.Abs(offAxis.Y)), 0, 0.995f);
         // The nose wheel 1.2 m below and 0.5 m behind the lamp is outside its beam; a point 5 m ahead is inside.
         var ahead = ShaderMap(fit, lamp.Position + lamp.Axis * 5);
         Assert.InRange(MathF.Abs(ahead.X) + MathF.Abs(ahead.Y), 0, 1e-3f);

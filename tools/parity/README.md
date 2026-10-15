@@ -27,7 +27,22 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
   - dusk, rain, overcast;
   - a scattered-cumulus approach and a broken-cloud cruise;
   - close orbits of the aircraft by day and by night;
-  - the checks: `--check-flicker`, `--check-ghosts`, `--check-haze`, `--check-night-colour`;
+  - `ghosts-cloud` and `ghosts-fog`: `--check-ghosts` over a cloud base and in fog (`--ghost-background`: every pixel at
+    least that far is judged, not only the sky); the cloud count is dominated by the clouds' own grain (backlog R-FIX
+    item 4);
+  - `terrain-pass` and `terrain-pass-smaa`: a 737 flying past the hills of Rio, where the TAA left a hatched curtain
+    beside the silhouettes (`hatch.py`; compare.py prints the box);
+  - the checks: `--check-flicker`, `--check-ghosts`, `--check-haze`, `--check-night-colour`, and `lamps` (the A320 parked
+    at SBGR at night, seen from behind with runway lights behind the fin and wing: `--check-lamps 2` and
+    `--check-flicker 200` with `--still-lights`; the reference binaries predate both, so the scene has no reference);
+  - `sunrise-sea`: a 737 off Rio at sunrise without clouds, the sun ~1.5° up over the sea (R-FIX item 11: the disc
+    flattened by refraction, the glint path, the haze of the aerial slices);
+  - `landing-lights`: the A320 on the runway at night with its landing, taxi and turnoff lights on, seen from beside
+    the nose: without a shadow map the landing lights' spill lit the forward fuselage through the wing-body fairing
+    (R-FIX item 7);
+  - `local-lights`: the A320 parked at SBGR at night, its fin lit by the logo lamps with strobes, beacon and the apron
+    floodlights on (R-FIX item 2: the old budget of 12 local lights left the logo lamps out); the capture log prints the
+    table and the lights per tile (`LocalLightGrid.Report`) and the `LightCulling` GPU time;
   - the ColorChecker scene;
   - three menu screens.
 
@@ -75,6 +90,11 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - `tiling.py IMAGE [X0 Y0 X1 Y1] [MIN_LAG]`: repetition in a cloud field, the strongest autocorrelation peak of a
   straight-down view beyond one cloud (the command line is in the script): ≈ 0.43 with the old repeating shape
   lattice, ≈ 0.04 (noise floor) for a non-repeating field.
+- `hatch.py IMAGE X0 Y0 X1 Y1 [MORE...]`: row and column alternation energy in a box (the hatched curtain a sliding
+  silhouette left in the TAA history); the terrain-pass box is in the script.
+- `lampstab.py FRAMES_DIR [LIMIT_PERCENT] [--skip N]`: every lamp's energy frame to frame from a frame dump in the
+  measurement view (`--tonemap measurement --exposure 4`), for any build, the reference binaries included (which have no
+  `--check-lamps`); the command line is in the script.
 - `banding.py IMAGE X0 Y0 X1 Y1 [PERIOD_MIN PERIOD_MAX]`: fine banding in a region, the RMS of the luminance in the
   band of periods 3–8 px (radial FFT) and its share of the variance; compare the same region of the same scene
   between a candidate and the reference capture (backlog 08 §9.5: thin parallel bands on near cloud tops).

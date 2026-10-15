@@ -136,7 +136,7 @@ SamplerState SunLutSampler : register(s7) = sampler_state { Texture = (SunLutTex
 SamplerState SceneDepthSampler : register(s8) = sampler_state { Texture = (SceneDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState NearMediumSampler : register(s9) = sampler_state { Texture = (NearMediumTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 CLOUD_SHADOW_RESOURCES(10)
-SKY_RESOURCES(11, 12)
+SKY_RESOURCES(11)
 
 #include "../Atmosphere/Sky.hlsli"
 #include "../Atmosphere/CloudShadow.hlsli"

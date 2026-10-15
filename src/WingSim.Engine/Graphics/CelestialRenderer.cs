@@ -20,7 +20,7 @@ public sealed class CelestialRenderer : IDisposable
     private readonly Effect _effect;
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _starsTechnique, _moonTechnique;
-    private readonly EffectParameter? _viewProj, _celestial, _opticalDepth, _screen, _pixelSolidAngle, _pixelAngle, _sigma, _time, _scintillation;
+    private readonly EffectParameter? _viewProj, _celestial, _refraction, _refractionHorizon, _opticalDepth, _screen, _pixelSolidAngle, _pixelAngle, _sigma, _time, _scintillation;
     private readonly EffectParameter? _moonRight, _moonUp, _moonDisc, _earthshine;
     private readonly VertexBuffer _stars, _moon;
     private readonly IndexBuffer _starIndices, _moonIndices;
@@ -36,6 +36,8 @@ public sealed class CelestialRenderer : IDisposable
         var p = celestialEffect.Parameters;
         _viewProj = p["ViewProj"];
         _celestial = p["CelestialToRender"];
+        _refraction = p["StarRefraction"];
+        _refractionHorizon = p["StarRefractionHorizon"];
         _opticalDepth = p["StarOpticalDepth"];
         _screen = p["ScreenSize"];
         _pixelSolidAngle = p["PixelSolidAngle"];
@@ -93,6 +95,8 @@ public sealed class CelestialRenderer : IDisposable
         _uniforms.Apply(ctx);
         _viewProj?.SetValue(ctx.ViewProjection);
         _celestial?.SetValue(ctx.CelestialToRender);
+        _refraction?.SetValue(ctx.StarRefraction);
+        _refractionHorizon?.SetValue(ctx.StarRefractionHorizon);
         _opticalDepth?.SetValue(ctx.StarOpticalDepth);
         _screen?.SetValue(new Vector2(ctx.ViewportSize.X, ctx.ViewportSize.Y));
         float pixelAngle = ctx.PixelAngle;

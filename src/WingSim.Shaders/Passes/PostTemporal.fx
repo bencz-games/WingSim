@@ -12,8 +12,13 @@
 //  - disocclusion: the history stores 1000 / view depth in alpha (linear in screen space on planes, so bilinear
 //    lookups stay exact on the ground); a mismatch with the expected depth drops the history;
 //  - blending in the reversible tonemapped space c / (1 + Y) (Karis), which keeps HDR fireflies from dominating; the
-//    feedback grows with the motion speed to limit resampling blur.
-// Outputs: SV_Target0 = new history (tonemapped space, alpha = 1000 / depth), SV_Target1 = resolved linear HDR.
+//    feedback grows with the motion speed to limit resampling blur;
+//  - trust: the frames since the pixel's history was last disturbed (rejected, or the neighbourhood straddled a depth
+//    edge in relative motion: an occluder sliding over the background by parallax or a moving object over the clouds),
+//    reprojected with the history. The rest treatment of still pixels (wide box, longer memory, kept thin features)
+//    assumes nothing can uncover them; it waits until the history has been undisturbed for a whole jitter cycle.
+// Outputs: SV_Target0 = new history (tonemapped space, alpha = 1000 / depth), SV_Target1 = resolved linear HDR,
+// SV_Target2 = trust (0 just disturbed … 1 undisturbed for TrustFrames frames).
 #include "../Core/Common.hlsli"
 #include "../Core/Fullscreen.hlsli"
 
@@ -37,16 +42,21 @@ Texture2D<float4> Scene : register(t0);
 Texture2D<float4> SceneDepth : register(t1);
 Texture2D<float4> Motion : register(t2);
 Texture2D<float4> History : register(t3);
+Texture2D<float4> HistoryTrust : register(t4);
 SamplerState SceneSampler : register(s0) = sampler_state { Texture = (Scene); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState DepthSampler : register(s1) = sampler_state { Texture = (SceneDepth); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState MotionSampler : register(s2) = sampler_state { Texture = (Motion); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState HistorySampler : register(s3) = sampler_state { Texture = (History); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+SamplerState HistoryTrustSampler : register(s4) = sampler_state { Texture = (HistoryTrust); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 static const float SkyDepth = 1.0e8;          // linear depth at or above this is sky (written as 1e9)
 static const float NoMotionThreshold = 3.0;   // HdrTargets.NoMotionThreshold
 static const float CloudMotionTag = 16.0;     // added to y by the clouds' motion (Clouds.fx PS_MotionVectors)
 static const float InverseDepthScale = 1000.0;
 static const float FarRestScale = 0.5;      // current-frame weight scale for far static pixels at rest (see the resolve)
+static const float TrustFrames = 8.0;       // one cycle of the Halton jitter (TemporalMath.DefaultSampleCount)
+static const float ParallaxThreshold = 0.05; // px/frame of relative motion across a depth edge that disturbs the history
+static const float EdgeDepthRatio = 1.05;   // 1/depth ratio across the X neighbourhood that counts as a depth edge
 static const float2 Diagonals[4] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, 1) };
 static const float2 Cross[5] = { float2(0, 0), float2(-1, 0), float2(1, 0), float2(0, -1), float2(0, 1) };
 
@@ -124,7 +134,34 @@ struct ResolveOut
 {
     float4 History : SV_Target0;
     float4 Resolved : SV_Target1;
+    float4 Trust : SV_Target2;
 };
+
+// Where the static world seen through this pixel's unjittered ray at view depth d was last frame (uv), and its depth
+// there; the sky (d ≥ SkyDepth) reprojects as a direction.
+float2 StaticPreviousUv(float2 uv, float d, out float previousDepth)
+{
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    float3 ray = CameraForward + ndc.x * TanHalfFov.x * CameraRight + ndc.y * TanHalfFov.y * CameraUp;
+    bool sky = d >= SkyDepth;
+    float4 p = sky ? float4(ray, 0.0) : float4(ray * d, 1.0);
+    float4 clip = mul(p, CurrentToPreviousClip);
+    previousDepth = sky ? SkyDepth : clip.w;
+    return clip.w > 1.0e-6 ? clip.xy / clip.w * float2(0.5, -0.5) + 0.5 : float2(-1.0, -1.0);
+}
+
+// Screen motion (uv, current − previous) of the static world at uv and depth d, as the camera carries it: the parallax
+// that slides a near static surface over a far one. The clouds count as static here: their wind drift, a tenth of a pixel
+// per frame at most, would deny a still horizon its rest treatment (flicker), and the camera's parallax against them is
+// what uncovers anything. False for a moving object, whose own history handling (strict box, its trail rejected) already
+// covers what it uncovers.
+bool StaticMotionAt(float2 uv, float d, out float2 motion)
+{
+    float2 m = Motion.SampleLevel(MotionSampler, uv, 0).rg;
+    float unused;
+    motion = uv - StaticPreviousUv(uv, d, unused);
+    return !(m.x < NoMotionThreshold && m.y < CloudMotionTag * 0.5);
+}
 
 ResolveOut PS_Resolve(FullscreenOut i)
 {
@@ -136,6 +173,11 @@ ResolveOut PS_Resolve(FullscreenOut i)
     // samples (render pixel p's sample sits at p + ½ − jitter). Gaussian weights by the distance to them in output
     // pixels: at render scale 1 this is the jitter-aware TAA reconstruction; below 1 it is temporal upsampling, and
     // how close the nearest sample came sets how much of this frame to trust.
+    // How long this pixel's history has been undisturbed (0 … 1 = TrustFrames frames), read where the pixel is rather
+    // than where it was: the trust only matters below a pixel of motion per frame (the rest treatment fades with the
+    // speed), and a lookup independent of the reprojection keeps its latency hidden (at the reprojected position it
+    // cost 0.2 ms at 1600×900 on a GTX 1050 Ti).
+    float trust = HistoryTrust.SampleLevel(HistoryTrustSampler, uv, 0).r;
     float2 renderPos = uv * TexelSize.zw;
     float2 centreTexel = floor(renderPos);
     float2 centreUv = (centreTexel + 0.5) * texel;
@@ -165,8 +207,8 @@ ResolveOut PS_Resolve(FullscreenOut i)
 
     // 2. Motion of the closest surface in an X pattern (moving silhouettes keep their own motion).
     float depth = SceneDepth.SampleLevel(DepthSampler, uv, 0).r;
-    float closest = depth;
-    float2 closestUv = uv;
+    float closest = depth, farthest = depth;
+    float2 closestUv = uv, farthestUv = uv;
     float inverseLo = InverseDepthScale / max(depth, 0.1);
     float inverseHi = inverseLo;
     [unroll] for (uint n = 0; n < 4; n++)
@@ -180,6 +222,11 @@ ResolveOut PS_Resolve(FullscreenOut i)
         {
             closest = d;
             closestUv = uv + o;
+        }
+        if (d > farthest)
+        {
+            farthest = d;
+            farthestUv = uv + o;
         }
     }
 
@@ -199,14 +246,21 @@ ResolveOut PS_Resolve(FullscreenOut i)
     else
     {
         // Static surface (or sky) seen through this pixel's unjittered ray at the closest depth.
-        float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-        float3 ray = CameraForward + ndc.x * TanHalfFov.x * CameraRight + ndc.y * TanHalfFov.y * CameraUp;
-        bool sky = closest >= SkyDepth;
-        float4 p = sky ? float4(ray, 0.0) : float4(ray * closest, 1.0);
-        float4 clip = mul(p, CurrentToPreviousClip);
-        previousUv = clip.w > 1.0e-6 ? clip.xy / clip.w * float2(0.5, -0.5) + 0.5 : float2(-1.0, -1.0);
-        expectedInverse = sky ? 0.0 : InverseDepthScale / max(clip.w, 0.1);
+        float previousDepth;
+        previousUv = StaticPreviousUv(uv, closest, previousDepth);
+        expectedInverse = closest >= SkyDepth ? 0.0 : InverseDepthScale / max(previousDepth, 0.1);
         checkDepth = true;
+    }
+    // A depth edge of the static world in relative motion: the near and the far side of the neighbourhood move apart on
+    // screen (the parallax of a hill over the sea as the camera flies past), so this pixel is being covered or uncovered,
+    // and whatever its history holds may belong to the other side. Only depth edges pay for the two reprojections.
+    bool sliding = false;
+    [branch] if (inverseHi > inverseLo * EdgeDepthRatio + 1.0e-4)
+    {
+        float2 near, far;
+        bool bothStatic = StaticMotionAt(closestUv, closest, near) && StaticMotionAt(farthestUv, farthest, far);
+        float2 relative = (near - far) * OutputSize.zw;
+        sliding = bothStatic && dot(relative, relative) > ParallaxThreshold * ParallaxThreshold;
     }
 
     // 3. History (a still pixel needs no bicubic resampling: one tap, half the fetch cost).
@@ -235,6 +289,11 @@ ResolveOut PS_Resolve(FullscreenOut i)
     // 1 / (1 + (v / 1.5 px)²). A pixel reprojected with a moving object's motion keeps the strict ramp, gone at ¼ px,
     // or the aircraft's colour survives in the wide box and trails behind a rolling wing.
     float still = checkDepth || cloud ? 1.0 / (1.0 + speed * speed * 0.444) : 1.0 - saturate(speed * 4.0);
+    // ...but only once nothing has disturbed the history for a jitter cycle: a background uncovered by a sliding
+    // occluder keeps the occluder's colour in its history, and the wide box would let it linger as a translucent trail
+    // (the hatched "curtain" beside a hill seen from a passing aircraft, the blocky ghost of the aircraft on clouds).
+    bool trusted = trust > 0.99 && !sliding;
+    still = trusted ? still : 0.0;
     float gamma = ClipParams.x * lerp(1.0, ClipParams.w, still);
     // Far static geometry at rest: a sub-pixel feature at the same depth as its surroundings is absent from the whole
     // neighbourhood in the frames that miss it, so the spread is ~0 and any box erases its accumulated coverage.
@@ -260,10 +319,13 @@ ResolveOut PS_Resolve(FullscreenOut i)
     bool historyMoving = historyInverse < -0.5;
     historyInverse = historyMoving ? max(-historyInverse - 1.0, 0.0) : max(historyInverse, 0.0);
     bool disoccluded = checkDepth && (historyMoving || historyInverse > inverseHi + tolerance || historyInverse < inverseLo - tolerance);
+    // The clouds skip the depth test (their TAA depth is a transmittance-weighted guess), but a moving object's history
+    // is never theirs: the aircraft rolling in front of a cloud base left its colour on the cloud pixels it uncovered.
+    disoccluded = disoccluded || (cloud && historyMoving);
     // A thin static feature nearer than everything sampled around the pixel this frame was missed by this frame's
     // jitter: at under a pixel per frame the static world cannot uncover anything. Its history is kept unclipped and
     // refreshed slowly; dropping it made masts blink at the jitter rate.
-    bool missedThin = disoccluded && !historyMoving && speed < 1.0 && historyInverse > inverseHi;
+    bool missedThin = !sliding && disoccluded && !historyMoving && speed < 1.0 && historyInverse > inverseHi;
     float3 clipped = YCoCgToRgb(ClipToBox(RgbToYCoCg(history), boxMin, boxMax));
     // Select rather than lerp to 1: a reset must not let NaN/Inf from stale memory through.
     float3 result = BlendParams.w < 0.5 || offScreen ? filtered
@@ -284,6 +346,8 @@ ResolveOut PS_Resolve(FullscreenOut i)
                             float4(0.0, 0.0, 0.0, -1.0e4), float4(1.0e4, 1.0e4, 1.0e4, 1.0e4));
     o.History = written;
     o.Resolved = float4(Expand(written.rgb), 1.0);
+    bool reset = BlendParams.w < 0.5 || offScreen || sliding || (cloud && historyMoving);
+    o.Trust = float4(reset ? 0.0 : saturate(trust + 1.0 / TrustFrames), 0.0, 0.0, 1.0);
     return o;
 }
 

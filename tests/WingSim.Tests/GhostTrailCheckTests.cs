@@ -44,6 +44,20 @@ public sealed class GhostTrailCheckTests
     }
 
     [Fact]
+    public void ATrailOverACloudBaseCountsOnlyWithABackgroundDepth()
+    {
+        // The same scene with the background a cloud base 3 km away (the depth the clouds merge into the frame): the
+        // default check judges only the sky and misses the trail; --ghost-background 500 judges the cloud base too.
+        var (pixels, depth) = Scene();
+        for (int i = 0; i < depth.Length; i++)
+            depth[i] = depth[i] > 1e8f ? 3000f : depth[i];
+        for (int x = 80; x < 120; x += 3)
+            pixels[50 * W + x] = new Color(190, 190, 195);
+        Assert.Equal(0, new GhostTrailCheck().Add(pixels, depth, W, H));
+        Assert.Equal(14, new GhostTrailCheck(500f).Add(pixels, depth, W, H));
+    }
+
+    [Fact]
     public void DottedTrailOverTheSkyIsCounted()
     {
         var (pixels, depth) = Scene();

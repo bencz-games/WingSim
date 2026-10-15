@@ -50,6 +50,13 @@ public sealed class RenderContext
     /// <summary>Seconds since start (scintillation, dithering).</summary>
     public float Time { get; set; }
 
+    /// <summary>
+    /// Clock of the flashing light signals drawn by the engine (the airport's sequenced flashers and runway guard
+    /// lights), s. Follows <see cref="Time"/>; capture runs that measure the stability of a still scene hold it
+    /// (<c>--still-lights</c>), so a flash is not mistaken for a blink.
+    /// </summary>
+    public float FlashClock { get; set; }
+
     // ---- Exposure -------------------------------------------------------------------------------
 
     /// <summary>Scale applied to every radiance written into the HDR target (1 / L_max of the analytic estimate).</summary>
@@ -70,6 +77,21 @@ public sealed class RenderContext
 
     /// <summary>Apparent angular radius of the solar disc, rad.</summary>
     public float SunAngularRadius { get; set; } = 0.004653f;
+
+    /// <summary>
+    /// Vertical over horizontal diameter of the solar disc as refraction shows it (1 high up, ≈ 0.8 on a sea-level horizon;
+    /// SkyLighting from the refraction traced through the air column).
+    /// </summary>
+    public float SunDiscAspect { get; set; } = 1f;
+
+    /// <summary>
+    /// Refraction of the stars, rad, at 32 true elevations e_k = e_h + (90° − e_h)·(k/31)³ from <see cref="StarRefractionHorizon"/>
+    /// (Celestial.fx): four per element.
+    /// </summary>
+    public Vector4[] StarRefraction { get; } = new Vector4[8];
+
+    /// <summary>True elevation of the apparent horizon at the camera, rad (the first of <see cref="StarRefraction"/>).</summary>
+    public float StarRefractionHorizon { get; set; }
 
     public Vector3 MoonDirection { get; set; } = -Vector3.UnitY;
 
@@ -105,13 +127,15 @@ public sealed class RenderContext
     /// <summary>Airglow + unresolved starlight background (cd/m² · PreExposure).</summary>
     public Vector3 NightSkyRadiance { get; set; }
 
-    /// <summary>Sky-view tables (see <see cref="SkyLighting"/>): Rayleigh + multiple scattering, and Mie without phase.</summary>
-    public Texture2D? SkyLutRayleigh { get; set; }
-    public Texture2D? SkyLutMie { get; set; }
+    /// <summary>
+    /// Sky-view tables (see <see cref="SkyLighting"/>) side by side: the left half Rayleigh + multiple scattering, the right
+    /// half Mie without phase (<c>Atmosphere/Sky.hlsli</c>).
+    /// </summary>
+    public Texture2D? SkyLut { get; set; }
 
     /// <summary>
     /// CPU copies of the normalised sky-view tables currently on the GPU (RGB float triplets, row-major,
-    /// same layout as <see cref="SkyLutRayleigh"/>/<see cref="SkyLutMie"/>), for CPU-side lighting such as
+    /// one table each, row-major, the layout of each half of <see cref="SkyLut"/>), for CPU-side lighting such as
     /// the IBL's spherical harmonics. Valid for this frame only: copy them when
     /// <see cref="SkyTableVersion"/> changes.
     /// </summary>
@@ -187,12 +211,6 @@ public sealed class RenderContext
     public WingSim.Environment.Weather.AtmosphericMedium? Medium { get; set; }
 
     // ---- Temporal anti-aliasing (set by FrameRenderer) -------------------------------------------------
-
-    /// <summary>
-    /// True when this frame draws the airport's light sources after the TAA resolve (<see cref="IResolvedLightSource"/>):
-    /// the opaque pass then leaves them out. Set by <see cref="FrameRenderer"/> before the scene passes.
-    /// </summary>
-    public bool LightsAfterResolve { get; set; }
 
     /// <summary>
     /// True when this frame is resolved by TAA. Passes that use a stochastic per-pixel pattern varying from frame to frame

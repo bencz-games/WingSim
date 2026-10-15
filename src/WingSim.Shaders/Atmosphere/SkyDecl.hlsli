@@ -1,5 +1,5 @@
 // Declarations of the sky and aerial-perspective model (Atmosphere/Sky.hlsli): SKY_CONSTANTS inside the effect's
-// cbuffer (after FRAME_CONSTANTS), SKY_RESOURCES(rayleighSlot, mieSlot) at file scope; include Sky.hlsli after both.
+// cbuffer (after FRAME_CONSTANTS), SKY_RESOURCES(slot) at file scope; include Sky.hlsli after both.
 // Set by Engine/Graphics/SceneUniforms.
 #ifndef WINGSIM_ATMOSPHERE_SKY_DECL
 #define WINGSIM_ATMOSPHERE_SKY_DECL
@@ -15,14 +15,14 @@
     float CameraAltitude;     /* m MSL */ \
     float HazeDiffuseShare;   /* share of the clear-sky in-scatter not lit by the direct sun (diffuse / global) */
 
-// Table A = Rayleigh single scattering (with phase) + multiple scattering; table B = Mie single scattering without
-// phase, multiplied per pixel by the Cornette-Shanks phase so the narrow aureole stays sharp.
-#define SKY_RESOURCES(rayleighSlot, mieSlot) \
-    Texture2D<float4> SkyLutRayleigh : register(t##rayleighSlot); \
-    Texture2D<float4> SkyLutMie : register(t##mieSlot); \
-    SamplerState SkyLutRayleighSampler : register(s##rayleighSlot) = sampler_state { Texture = (SkyLutRayleigh); \
-        MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; }; \
-    SamplerState SkyLutMieSampler : register(s##mieSlot) = sampler_state { Texture = (SkyLutMie); \
+// Two tables side by side in one texture (one slot per effect): the first, Rayleigh single scattering (with phase)
+// + multiple scattering; the second, Mie single scattering without phase, multiplied per pixel by the Cornette-Shanks
+// phase so the narrow aureole stays sharp. Then the same pair for each aerial-perspective slice: the in-scatter of the
+// first AerialFirstDistance·2^k metres along every table direction (SkyLighting.AerialSlices). SkyLutSize is one table's
+// size.
+#define SKY_RESOURCES(slot) \
+    Texture2D<float4> SkyLut : register(t##slot); \
+    SamplerState SkyLutSampler : register(s##slot) = sampler_state { Texture = (SkyLut); \
         MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 #endif

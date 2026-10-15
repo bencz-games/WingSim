@@ -45,6 +45,9 @@ public sealed class AmbientOcclusion : IDisposable
         _forward = p["AoCameraForward"];
     }
 
+    /// <summary>The pre-pass's half-resolution view depth (R32F, m; 1e9 where it saw sky), null before <see cref="Prepare"/>.</summary>
+    public Texture2D? PrepassDepth => _depth;
+
     /// <summary>Allocates the half-resolution targets and publishes the AO map in <paramref name="state"/>.</summary>
     public void Prepare(int sceneWidth, int sceneHeight, LightingState state)
     {

@@ -536,3 +536,31 @@ específico de avião: os números vêm do pacote.
 | APU como turbina a gás | lógica importada; sem máquina | componente genérico de turbina de eixo com sangria e gerador (reusa a base do `TurboshaftComponent`) | A3 §1 |
 | Bateria e cargas | barras do grafo importado (tensões lógicas) | bateria com estado de carga e resistência interna, cargas em W por barra, quedas de tensão | P1 §3 |
 | Nós térmicos | TAT com r = 1 | pele pela temperatura de recuperação, combustível frio, freios e pneus | P1 §3; F1; C |
+
+## 16. R-FIX: auditoria da migração Vulkan e defeitos de render do dono (2026-10-15)
+
+Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam atrás de silhuetas", "Auditoria Vulkan
+2026-10-15" e as seções seguintes).
+
+| Item | Estado | Critério / medida |
+|---|---|---|
+| A1: conjunto de paridade contra o GL e contra o *build* da troca | ✅ | nenhuma diferença sem causa conhecida (nuvens, luzes do aeroporto depois do TAA, HUD) |
+| A2: cenas de estresse (morros do Rio, horizonte do mar, cabine perto do terreno e em nuvem, alvorada, nevoeiro, chuva, neve) | ✅ | tabela em research 12 (GL agora contra Vulkan agora); achados encaminhados aos itens 9 e 11; `terrain-pass`, `ghosts-cloud`, `ghosts-fog` na paridade |
+| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | ✅ | tabela em research 12; achado: textura lida só por `Load` fica sem *binding* (regra no README dos shaders) |
+| 1. Luzes piscando atrás de silhuetas e luzes distantes | ✅ | histórico de oclusão por lâmpada (`LampVisibility`): pior lâmpada 0,05 % (era até 125 %); `--check-lamps`, cena `lamps` |
+| 2. Orçamento de 12 luzes derruba as do logotipo | ✅ | *culling* por *tile* na GPU (`LocalLightGrid`, `LightCull.fx`, 2.5D): tabela de 40 luzes (22 lâmpadas + 16 holofotes + 2 rebatimentos, ranqueados à parte); deriva da cauda (fin) 0,021 → 0,227 (as luzes do logotipo voltaram), variação 1,0 %; noite +0,8–0,9 ms; cabine 15,8 → 15,5 ms (superfícies `interior` só com luzes de mapa de sombra); cena `local-lights` |
+| 2a. Luz externa dentro da cabine só pelas luzes com mapa de sombra (as 2 que mais iluminam o avião) | 🟡 | as demais não entram pelas janelas; precisaria de visibilidade do casco por luz |
+| 2b. Lâmpadas de outros aviões além de 22 por quadro | 🟡 | ficam de fora as de menor pontuação (as mais distantes); os sprites continuam |
+| 3. Fantasma em bloco na frente de nevoeiro/nuvem | 🟡 | histórico de objeto em movimento rejeitado nos pixels de nuvem; não reproduzido nas cenas `ghosts-cloud`/`ghosts-fog` |
+| 4. Bordas das nuvens em degraus e grão | 🔴 | visto em `broken-cruise` (degraus de 2–4 px nas bordas dos buracos): a cobertura vem da marcha em 1/4 e da reconstrução em 1/2 resolução, compostas por bilinear × profundidade; falta reconstruir a borda da cobertura (não só a de profundidade) em resolução cheia e medir o grão (variância temporal dentro da nuvem) |
+| 5. Ondas de luz e sombra no painel do A320 | 🟡 | causa provável removida: à noite os faróis de pouso iluminavam o painel através da antepara (no Ultra, com o mapa de sombra deles, a acne da sombra do casco no painel); agora a cabine só recebe luz local pelas janelas (itens 2 e 6). De dia, quatro ângulos de sol (`cockpitlook`) sem faixas; falta a gravação do dono para confirmar |
+| 6. Telas apagadas refletem nuvens | ✅ | mapa da cabine (`CabinVisibility`): o IBL externo entra nas partes `interior` só pelas janelas; desvio padrão do reflexo de nuvens no PFD 0,011 → 0,0002; +0,4 ms na vista da cabine |
+| 6a. Mapa da cabine visto de um ponto (o olho do piloto) e estático | 🟡 | paralaxe de ~1 m nas bordas das janelas; para-sol e portas animados não entram; a luz que entra é uma radiosidade de parede única (ρ 0,35) |
+| 7. Faróis de pouso na fuselagem e na carenagem | ✅ | os faróis do avião sem mapa de sombra no High iluminavam através da carenagem: mapa para eles do Medium para cima (768² no High), cobrindo o cone até o corte (até 75°), sem as partes `interior`; mancha na fuselagem 0,667 → 0,035 (faróis desligados: 0,037); +0,64 ms de mapas, +0,2–0,3 ms no pavimento; cena `landing-lights` |
+| 7a. Faróis sem mapa no Low (sem *slots*) iluminam através da fuselagem | 🟡 | o Low não tem mapas de sombra locais |
+| 8. Pontos coloridos no carpete da cabine | ✅ | quadrados 4×4 do codificador BC1 em cinzas escuros (5:6:5 tinge): candidato de cor única ótima por bloco; pixels tingidos no piso 27,7 % → 10,2 % (sem compressão 7,0 %); teste `BlockCompressionKeepsDarkGreysGrey` |
+| 9. Linha do horizonte do mar na frente dos morros | ✅ | perspectiva aérea pela marcha do céu até a distância do ponto (11 fatias na textura do céu): sem degrau no mergulho do horizonte; `AerialPerspectiveTests`; terreno +0,06 ms |
+| 10. Cortina hachurada ao lado de morros | ✅ | confiança do histórico do TAA: `hatch.py` 1,96 → 0,90–1,01 (SMAA 0,82); cena `terrain-pass` |
+| 11. Sol nascente e mar (disco, glitter, aureola, refração pelo campo 4D) | 🟡 | refração traçada na coluna do tempo (Ciddor, Auer–Standish; horizonte 33,9′, 5° 9,85′, 45° 58,1″; de 10 km o horizonte aparente a −3,01°; inversão +0,1 K/m: 63,7′): sol, Lua e estrelas refratados, disco achatado (0,84 no horizonte); cena `sunrise-sea`. O disco branco é físico com 38 km de visibilidade (5,6·10⁷ cd/m² a 1,5° contra o branco de 7,7·10³ na exposição da cena: satura nos três canais); o *glitter* segue Cox–Munk (estreito em calmaria, largo e texturizado com vento: `--wind 090/12`) |
+| 11a. Cor do disco por borda (extinção diferencial entre os limbos) e escurecimento vermelho do sol tocando um horizonte com névoa marinha | 🔴 | o disco usa a transmitância do centro |
+| 11b. Bordas laranja nas ilhas do relato do dono | 🟡 | não reproduzidas na cena `sunrise-sea` (sem nuvens e com nuvens) |

@@ -1,17 +1,22 @@
 namespace WingSim.Engine.Graphics.Lights;
 
 /// <summary>
-/// Chooses the local lights <c>ShadeSurface</c> evaluates: a fixed budget of <see cref="MaxLights"/>
-/// (one shader loop, constant cost per pixel), ranked by how much light each can put on what the camera
-/// sees. The score is flux / (d² + d₀²), d the light's distance from the camera: within ~d₀ of the camera
-/// (the aircraft the camera looks at) the brightest lamps win; far away, nearer lamps win, as for the
-/// lights of an airport. Steady lamps outrank nav lights; a strobe takes a slot only while it flashes.
-/// Allocation-free: a partial insertion sort into the caller's span.
+/// Orders the frame's local lights for <c>ShadeSurface</c>: the table of <see cref="MaxLights"/> that the tiled culling
+/// (<see cref="Lighting.LocalLightGrid"/>) culls per screen tile, ranked by how much light each can put on what the camera
+/// sees, so when more lights can be seen than the table holds the most important ones stay. The score is
+/// flux / (d² + d₀²), d the light's distance from the camera: within ~d₀ of the camera (the aircraft the camera looks at)
+/// the brightest lamps win; far away, nearer lamps win, as for the lights of an airport. Lamps, apron floodlights and
+/// pool bounces are ranked apart (<see cref="SelectTable"/>), so no lamp that can be seen is left out at an airport whose
+/// masts outnumber the table (the A320's 17 lamps and the airport's near lights fit many times over). Allocation-free: a
+/// partial insertion sort into the caller's span.
 /// </summary>
 public static class LocalLightBudget
 {
-    /// <summary>Lights per frame in the shading loop (Lighting.fxh: MAX_LOCAL_LIGHTS).</summary>
-    public const int MaxLights = 12;
+    /// <summary>
+    /// Lights in the frame's table (LightingDecl.hlsli: MAX_LOCAL_LIGHTS): constants every lit draw uploads, and the bits of
+    /// a tile's mask (LocalLightGrid, two floats of 24 exact bits per mask). The shader loops over its tile's share.
+    /// </summary>
+    public const int MaxLights = 40;
 
     /// <summary>Distance below which proximity to the camera stops mattering, m (an airliner's size).</summary>
     public const float NearField = 40f;
@@ -44,15 +49,59 @@ public static class LocalLightBudget
     /// </summary>
     public static int Select(ReadOnlySpan<LocalLight> lights, Span<int> selected, float minimumIntensity = 0f)
     {
-        int capacity = selected.Length;
-        Span<float> scores = stackalloc float[Math.Min(capacity, 64)];
-        capacity = Math.Min(capacity, scores.Length);
+        int candidates = 0;
+        return Rank(lights, selected, minimumIntensity, Group.Any, ref candidates);
+    }
+
+    /// <summary>Most apron floodlights in the table (the best ranked masts; the pavement carries every mast's light per vertex).</summary>
+    public const int MaxFloodlights = 16;
+
+    /// <summary>Most pool-bounce lights in the table (models only: aircraft, buildings, masts).</summary>
+    public const int MaxBounces = 2;
+
+    /// <summary>Most lights of the table that are neither floodlights nor pool bounces (the aircraft's lamps, the airport's).</summary>
+    public const int MaxLamps = MaxLights - MaxFloodlights - MaxBounces;
+
+    /// <summary>
+    /// The frame's table for <c>ShadeSurface</c> in shader order: the best <see cref="MaxLamps"/> lamps, then the best
+    /// <see cref="MaxFloodlights"/> apron floodlights, then the best <see cref="MaxBounces"/> pool bounces, each group
+    /// ranked on its own, so floodlights the table would cap never push an aircraft lamp out. Returns the table's size;
+    /// <paramref name="beforeFloodlights"/> is what the pavement shades (it carries the floodlights per vertex),
+    /// <paramref name="beforeBounces"/> what the terrain shades, <paramref name="candidates"/> how many lights passed the
+    /// tests (more than the table when some were left out). <paramref name="table"/> holds at least <see cref="MaxLights"/>.
+    /// </summary>
+    public static int SelectTable(ReadOnlySpan<LocalLight> lights, Span<int> table, float minimumIntensity,
+                                  out int beforeFloodlights, out int beforeBounces, out int candidates)
+    {
+        if (table.Length < MaxLights)
+            throw new ArgumentException($"The table needs {MaxLights} entries.", nameof(table));
+        candidates = 0;
+        beforeFloodlights = Rank(lights, table[..MaxLamps], minimumIntensity, Group.Lamp, ref candidates);
+        beforeBounces = beforeFloodlights + Rank(lights, table.Slice(beforeFloodlights, MaxFloodlights), minimumIntensity, Group.Floodlight, ref candidates);
+        return beforeBounces + Rank(lights, table.Slice(beforeBounces, MaxBounces), minimumIntensity, Group.Bounce, ref candidates);
+    }
+
+    private enum Group { Any, Lamp, Floodlight, Bounce }
+
+    private static Group GroupOf(in LocalLight light) =>
+        light.GroundBounce ? Group.Bounce : light.Floodlight ? Group.Floodlight : Group.Lamp;
+
+    // The best lights of `group` into `selected` (best first, a partial insertion sort); counts every light that passed.
+    private static int Rank(ReadOnlySpan<LocalLight> lights, Span<int> selected, float minimumIntensity, Group group, ref int candidates)
+    {
+        int capacity = Math.Min(selected.Length, MaxLights);
+        if (capacity == 0)
+            return 0;
+        Span<float> scores = stackalloc float[capacity];
         int count = 0;
         for (int i = 0; i < lights.Length; i++)
         {
+            if (group != Group.Any && GroupOf(lights[i]) != group)
+                continue;
             float score = Score(lights[i]);
             if (!(score > 0) || (minimumIntensity > 0f && PeakIntensity(lights[i]) < minimumIntensity))
                 continue;
+            candidates++;
             if (count == capacity && score <= scores[count - 1])
                 continue;
             // Insert keeping descending order; the last entry falls off when full.
@@ -67,55 +116,5 @@ public static class LocalLightBudget
             selected[j] = i;
         }
         return count;
-    }
-
-    /// <summary>
-    /// Copies <paramref name="ranked"/> into <paramref name="ordered"/> with the apron floodlights moved to the end
-    /// (each group keeping its rank order) and returns how many lights precede them: the pavement evaluates only
-    /// those, as it carries the floodlights' illuminance per vertex.
-    /// </summary>
-    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered) =>
-        FloodlightsLast(lights, ranked, ordered, out _);
-
-    /// <summary>Most apron floodlights in the shading budget (the nearest masts; each costs ≈ 0.4 ms on a full-screen apron).</summary>
-    public const int MaxFloodlights = 4;
-
-    /// <summary>Most pool-bounce lights in the budget (models only: aircraft, buildings, masts).</summary>
-    public const int MaxBounces = 2;
-
-    /// <summary>
-    /// <see cref="FloodlightsLast(ReadOnlySpan{LocalLight}, ReadOnlySpan{int}, Span{int})"/>, keeping at most
-    /// <see cref="MaxFloodlights"/> floodlights (the best ranked); <paramref name="total"/> receives the count kept.
-    /// </summary>
-    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered, out int total) =>
-        FloodlightsLast(lights, ranked, ordered, out total, out _);
-
-    /// <summary>
-    /// Orders the budget as [other lights, floodlights, pool bounces] with at most <see cref="MaxFloodlights"/> and
-    /// <see cref="MaxBounces"/> of the last two; returns the count before the floodlights (what the pavement shades),
-    /// <paramref name="beforeBounces"/> the count before the bounces (what the terrain shades), <paramref name="total"/> all.
-    /// </summary>
-    public static int FloodlightsLast(ReadOnlySpan<LocalLight> lights, ReadOnlySpan<int> ranked, Span<int> ordered, out int total, out int beforeBounces)
-    {
-        int lead = 0;
-        foreach (int i in ranked)
-        {
-            if (!lights[i].Floodlight)
-                ordered[lead++] = i;
-        }
-        int next = lead;
-        foreach (int i in ranked)
-        {
-            if (lights[i].Floodlight && !lights[i].GroundBounce && next - lead < MaxFloodlights)
-                ordered[next++] = i;
-        }
-        beforeBounces = next;
-        foreach (int i in ranked)
-        {
-            if (lights[i].GroundBounce && next - beforeBounces < MaxBounces)
-                ordered[next++] = i;
-        }
-        total = next;
-        return lead;
     }
 }

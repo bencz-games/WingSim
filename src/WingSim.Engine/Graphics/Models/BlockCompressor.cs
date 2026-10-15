@@ -7,7 +7,11 @@ namespace WingSim.Engine.Graphics.Models;
 /// <para>
 /// Colour endpoints by range fit along the principal axis of the block (power iteration on the 3×3 covariance, the
 /// classic "PCA" fit of Waveren 2006 / stb_dxt), inset by 1/16 of the range, then one least-squares refinement of the
-/// endpoints for the chosen indices (Castaño 2007); indices by nearest palette colour. Alpha (BC3) by the min/max range
+/// endpoints for the chosen indices (Castaño 2007); indices by nearest palette colour. A block that is (nearly) one colour
+/// is also tried as that colour at 2/3 between two endpoints chosen per channel (the "optimal single colour" tables of
+/// stb_dxt, after Ryg 2008), and the encoding with the smaller error wins: the plain 5:6:5 rounding of a dark grey tints
+/// it (R and B step by 8 levels, G by 4), which showed as pink, green and blue squares on the A320's flight-deck floor
+/// (R-FIX item 8). Alpha (BC3) by the min/max range
 /// with eight interpolated levels. The colour is encoded in the stored encoding (sRGB values for colour maps: the shader
 /// decodes after filtering, as with the uncompressed textures). Deterministic and allocation-free per block; blocks run
 /// in parallel by row.
@@ -77,8 +81,95 @@ public static class BlockCompressor
         return output;
     }
 
+    // Per 8-bit value, the 5-bit (6-bit) endpoint pair whose 2/3 : 1/3 blend decodes closest to it.
+    private static readonly (byte A, byte B)[] Single5 = SingleColorTable(5), Single6 = SingleColorTable(6);
+
+    private static (byte A, byte B)[] SingleColorTable(int bits)
+    {
+        int levels = 1 << bits;
+        var table = new (byte A, byte B)[256];
+        for (int v = 0; v < 256; v++)
+        {
+            int bestError = int.MaxValue;
+            for (int a = 0; a < levels; a++)
+            {
+                int ea = Expand(a, bits);
+                for (int b = 0; b < levels; b++)
+                {
+                    int eb = Expand(b, bits);
+                    int error = Math.Abs((2 * ea + eb + 1) / 3 - v) * 256 + Math.Abs(ea - eb);   // then the closer pair
+                    if (error < bestError)
+                    {
+                        bestError = error;
+                        table[v] = ((byte)a, (byte)b);
+                    }
+                }
+            }
+        }
+        return table;
+    }
+
+    private static int Expand(int value, int bits) => bits == 5 ? (value << 3) | (value >> 2) : (value << 2) | (value >> 4);
+
     /// <summary>BC1 colour block (always the four-colour mode).</summary>
     private static void EncodeColor(ReadOnlySpan<byte> block, Span<byte> dst)
+    {
+        Span<byte> pca = stackalloc byte[8];
+        EncodeColorPca(block, pca);
+        // The block's mean colour at 2/3 between per-channel optimal endpoints: exact to a level for a flat block.
+        int mr = 0, mg = 0, mb = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            mr += block[4 * i];
+            mg += block[4 * i + 1];
+            mb += block[4 * i + 2];
+        }
+        mr = (mr + 8) / 16; mg = (mg + 8) / 16; mb = (mb + 8) / 16;
+        ushort a = (ushort)((Single5[mr].A << 11) | (Single6[mg].A << 5) | Single5[mb].A);
+        ushort b = (ushort)((Single5[mr].B << 11) | (Single6[mg].B << 5) | Single5[mb].B);
+        Span<byte> single = stackalloc byte[8];
+        int index = 2;   // 2/3 a + 1/3 b
+        if (a < b)
+        {
+            (a, b) = (b, a);
+            index = 3;   // the same blend with the endpoints swapped
+        }
+        else if (a == b)
+        {
+            index = 0;
+        }
+        single[0] = (byte)a; single[1] = (byte)(a >> 8);
+        single[2] = (byte)b; single[3] = (byte)(b >> 8);
+        byte row = (byte)(index | (index << 2) | (index << 4) | (index << 6));
+        for (int k = 4; k < 8; k++)
+            single[k] = row;
+        (BlockError(block, single) < BlockError(block, pca) ? single : pca).CopyTo(dst);
+    }
+
+    // Weighted squared error of a BC1 colour block against the source texels (the index search's weights).
+    private static int BlockError(ReadOnlySpan<byte> block, ReadOnlySpan<byte> encoded)
+    {
+        ushort c0 = (ushort)(encoded[0] | (encoded[1] << 8)), c1 = (ushort)(encoded[2] | (encoded[3] << 8));
+        Span<int> pal = stackalloc int[12];
+        Unpack565(c0, pal[..3]);
+        Unpack565(c1, pal.Slice(3, 3));
+        for (int c = 0; c < 3; c++)
+        {
+            pal[6 + c] = c0 > c1 ? (2 * pal[c] + pal[3 + c] + 1) / 3 : (pal[c] + pal[3 + c]) / 2;
+            pal[9 + c] = c0 > c1 ? (pal[c] + 2 * pal[3 + c] + 1) / 3 : 0;
+        }
+        int error = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            int k = (encoded[4 + i / 4] >> (2 * (i % 4))) & 3;
+            int dr = block[4 * i] - pal[3 * k], dg = block[4 * i + 1] - pal[3 * k + 1], db = block[4 * i + 2] - pal[3 * k + 2];
+            error += 3 * dr * dr + 4 * dg * dg + 2 * db * db;
+        }
+        return error;
+    }
+
+    /// <summary>BC1 colour block by the principal-axis fit (always the four-colour mode).</summary>
+    private static void EncodeColorPca(ReadOnlySpan<byte> block, Span<byte> dst)
     {
         // Mean and covariance.
         float mr = 0, mg = 0, mb = 0;

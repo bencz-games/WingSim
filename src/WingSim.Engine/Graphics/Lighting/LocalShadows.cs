@@ -10,11 +10,12 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// under (its shadow on the apron, self-shadowing of the airframe) and its own landing, turnoff and taxi lamps (the
 /// nose gear and engines in their beams). Each frame the <see cref="LightingSettings.LocalShadowSlots"/> shadow-casting
 /// lights of the shading budget that light the aircraft most get a perspective map in a 2 × 1 atlas of
-/// <see cref="TileSize"/>² tiles (R32F, linear depth along the light's view axis, its own depth buffer; DesktopGL cannot
+/// <see cref="LightingSettings.LocalShadowSize"/>² tiles (R32F, linear depth along the light's view axis, its own depth buffer; DesktopGL cannot
 /// sample depth textures). Two slots is what the aircraft and pavement shaders' constant files hold. Only the focus
 /// object (the aircraft) casts: a map from a floodlight is the cone from the mast through the aircraft's bounding
-/// sphere, which contains every point its shadow can fall on; a lamp on the aircraft looks along its beam out to
-/// where its light is under 2 % of the peak. Lighting.fxh (LOCAL_LIGHT_SHADOWS) filters them with PCF in
+/// sphere, which contains every point its shadow can fall on; a lamp on the aircraft looks along its beam over its whole
+/// cutoff cone (up to <see cref="MaxLampHalfAngle"/>), since outside its map it lights everything, through the airframe.
+/// The parts inside the hull (<c>interior</c>) are left out of the casters. Lighting.fxh (LOCAL_LIGHT_SHADOWS) filters them with PCF in
 /// AddLocalLights; the pavement, whose floodlighting is per vertex, subtracts the shadowed masts' light per pixel.
 /// </summary>
 public sealed class LocalShadows : IDisposable
@@ -22,8 +23,8 @@ public sealed class LocalShadows : IDisposable
     /// <summary>Atlas tiles (2 × 1), the most lights with a shadow map in one frame (Lighting.fxh: LocalShadowSlots[6]).</summary>
     public const int MaxSlots = 2;
 
-    /// <summary>Resolution of one light's map (Lighting.fxh: LocalShadowTexel).</summary>
-    public const int TileSize = 1024;
+    /// <summary>Largest resolution of one light's map (<see cref="LightingSettings.LocalShadowSize"/> is clamped to it).</summary>
+    public const int MaxTileSize = 2048;
 
     /// <summary>Smallest distance from a lamp on the aircraft to its map's near plane, m (clears its own housing).</summary>
     private const float LampNear = 0.25f;
@@ -38,11 +39,16 @@ public sealed class LocalShadows : IDisposable
     /// <summary>Height of the aircraft above the ground (m) up to which its own lamps get shadow maps.</summary>
     public const float LampShadowHeight = 60f;
 
-    /// <summary>Relative intensity at the edge of a lamp's map (the beam beyond carries too little to show a shadow).</summary>
-    private const float BeamEdge = 0.005f;
+    /// <summary>
+    /// Widest half angle of a lamp's map, rad (75°): a lamp's map covers its whole cutoff cone, since outside its map the
+    /// light reaches everything unshadowed. Its beam's edge was not enough: the A320 landing light (11° beam, 1 % spill
+    /// of 30° out to 60°) put a sharp-edged patch of spill on the forward fuselage, through the fairing it sits in.
+    /// </summary>
+    internal const float MaxLampHalfAngle = 75f * MathF.PI / 180;
 
     private readonly GraphicsDevice _device;
     private readonly LightingSettings _settings;
+    private int _size;   // resolution of the atlas's tiles
     private readonly Matrix[] _viewProjection = new Matrix[MaxSlots];
     private readonly BoundingSphere[] _bounds = new BoundingSphere[MaxSlots];
     private RenderTarget2D? _atlas;
@@ -108,7 +114,7 @@ public sealed class LocalShadows : IDisposable
 
         // Floodlights: what the pavement needs to take a shadowed mast's per-vertex light back out (their lobe is shared).
         var flood = new Vector4(0f, 0f, FloodlightLobe.CosCutoff, FloodlightLobe.CutoffFade);
-        var shadowLights = new Vector4(-1, -1, -FloodlightLobe.K, 0);
+        var shadowLights = new Vector4(-1, -1, -FloodlightLobe.K, 1f / _size);   // w: one texel of a tile (Shading.hlsli)
         for (int s = 0; s < n; s++)
         {
             int k = chosen[s];
@@ -146,7 +152,7 @@ public sealed class LocalShadows : IDisposable
         _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Vector4.One, 1f, 0);
         for (int s = 0; s < _count; s++)
         {
-            _device.Viewport = new Viewport(s * TileSize, 0, TileSize, TileSize);
+            _device.Viewport = new Viewport(s * _size, 0, _size, _size);
             scene.DrawShadowCasters(ctx, new ShadowCasterPass(ShadowCascadeKind.Local, s, _viewProjection[s], _bounds[s]));
         }
         _device.SetRenderTarget(null);
@@ -164,7 +170,7 @@ public sealed class LocalShadows : IDisposable
 
     /// <summary>
     /// Fits a light's map: from outside the aircraft's sphere (<paramref name="centre"/>, <paramref name="radius"/>) the
-    /// cone through it; from a lamp on the aircraft its beam out to <see cref="BeamEdge"/> of the peak (8°–60°).
+    /// cone through it; from a lamp on the aircraft its whole cutoff cone (8° to <see cref="MaxLampHalfAngle"/>).
     /// </summary>
     internal static SlotFit FitSlot(in LocalLight l, NumVector3 centre, float radius)
     {
@@ -182,9 +188,9 @@ public sealed class LocalShadows : IDisposable
         }
         else
         {
-            // A lamp on the aircraft: along its beam, out to where it falls under BeamEdge of the peak.
+            // A lamp on the aircraft: along its beam, out to its cutoff (no light beyond).
             axis = NumVector3.Normalize(l.Axis);
-            half = Math.Clamp(BeamHalfAngle(l), 8f * MathF.PI / 180, 60f * MathF.PI / 180);
+            half = Math.Clamp(MathF.Acos(Math.Clamp(l.CosCutoff, -1f, 1f)), 8f * MathF.PI / 180, MaxLampHalfAngle);
             near = LampNear + l.SourceRadius;
         }
         float far = dist + radius;
@@ -201,26 +207,17 @@ public sealed class LocalShadows : IDisposable
             new Vector4(axis.X, axis.Y, axis.Z, near), new Vector4(right.X, right.Y, right.Z, 1f / (far - near)));
     }
 
-    /// <summary>Angle from the axis where the light's two-lobe distribution falls under <see cref="BeamEdge"/> of its peak, rad.</summary>
-    private static float BeamHalfAngle(in LocalLight l)
-    {
-        float peak = l.CoreWeight + l.SpillWeight;
-        float cutoff = MathF.Acos(Math.Clamp(l.CosCutoff, -1f, 1f));
-        for (float a = 0; a < cutoff; a += 0.5f * MathF.PI / 180)
-        {
-            float c = MathF.Cos(a);
-            float shape = l.CoreWeight * MathF.Exp(l.CoreSharpness * (c - 1)) + l.SpillWeight * MathF.Exp(l.SpillSharpness * (c - 1));
-            if (shape < BeamEdge * peak)
-                return a;
-        }
-        return cutoff;
-    }
+    // Resolution of one tile this frame (the setting, clamped).
+    private int TileSize => Math.Clamp(_settings.LocalShadowSize, 256, MaxTileSize);
 
     private void EnsureAtlas()
     {
-        if (_atlas is not null)
+        int size = TileSize;
+        if (_atlas is not null && size == _size)
             return;
-        _atlas = new RenderTarget2D(_device, TileSize * MaxSlots, TileSize, false, SurfaceFormat.Single, DepthFormat.Depth24);
+        _atlas?.Dispose();
+        _size = size;
+        _atlas = new RenderTarget2D(_device, size * MaxSlots, size, false, SurfaceFormat.Single, DepthFormat.Depth24);
     }
 
     public void Dispose() => _atlas?.Dispose();

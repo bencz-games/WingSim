@@ -1327,3 +1327,316 @@ Por isso as cenas de regressão param em 12 m.
   |---|---|---|
   | Antes | 26,8 dB | 6,0 níveis |
   | Depois | 33,7 dB | 2,9 níveis |
+
+### Luzes que piscam atrás de silhuetas (relato do dono, 2026-10-15)
+
+- **Sintoma:** com o A320 parado à noite, as luzes da pista atrás da deriva piscavam quadro a quadro; luzes distantes
+  piscavam; a luz branca de cauda sumia de algumas posições de câmera.
+- **Medida antes** (SBGR 22:00, `--orbit 90,3,45`, strobe e beacon desligados, avião assentado `--sim-seconds 60`, vista
+  de medição `--exposure 4`, `tools/parity/lampstab.py`): 93 lâmpadas, 39 variando mais de 2 % de um quadro ao outro, pior
+  125 %, p95 91 %. `--check-flicker` noturno: 2722 ppm (15592 com os strobes, cujos clarões são mudança legítima).
+- **Causa:** as lâmpadas são desenhadas depois do resolve, sem jitter, mas a oclusão lia **uma** amostra da profundidade
+  rasterizada **com** jitter (`Lights.fx` `LensVisible`, `AirportLights.fx` no centro da luz). Uma lâmpada menor que um
+  pixel ao lado de uma silhueta (deriva, asa, pilone) caía no oclusor em parte dos 8 offsets de Halton e fora dele no
+  resto: piscava com o período do jitter. Duas causas somavam: a amostra não estava registrada com o jitter (meio pixel de
+  erro médio) e, no horizonte, o chão visto rasante cobre centenas de metros por pixel: a amostra meio pixel abaixo de uma
+  luz de pista a 2 km fica muito mais perto que a luz e a "escondia". O halo de cada sprite seguia a mesma amostra (5
+  taps) e acendia/apagava inteiro. Também: os sprites da aeronave usavam o tamanho de render como `ScreenSize` ao desenhar
+  na saída do TAAU (escala < 1).
+- **Correção (histórico de oclusão por lâmpada, `Lights/LampVisibility`, `Lighting/LampVisibility.hlsli`):**
+  - a cada quadro uma técnica `Visibility` (em `Lights.fx` e `AirportLights.fx`) mede S, a fração da imagem nítida da
+    lâmpada que a profundidade deste quadro deixa visível: teste registrado com o jitter (q·escala + jitter), bilinear
+    entre as 4 amostras, e uma amostra só oclui se a superfície dela, estendida pela própria inclinação de profundidade
+    até a linha de visada da luz, continuar na frente (a inclinação é a menor diferença unilateral, e zero num mínimo
+    local: uma haste ou borda de asa de 1–2 px);
+  - um texel RGBA32F por lâmpada guarda os últimos 8 valores (um ciclo do jitter) e o quadro que o escreveu; as lâmpadas
+    são desenhadas com a média. Numa vista parada as 8 amostras são as mesmas a cada ciclo: a média é exatamente
+    constante, e uma borda que cruza uma lâmpada a apaga ao longo de ~1 px de deslocamento;
+  - uma lâmpada maior que um pixel mantém a forma da oclusão (teste por pixel), renormalizada para a média;
+  - slots: os sprites da aeronave pelo índice da lâmpada no pacote (um strobe que acende não desloca os outros); cada
+    aeroporto reserva uma faixa (`LampSlotAllocator`, `AirportGpu.EnsureLampSlots`), liberada quando ele sai;
+  - as luzes do aeroporto passam a ser desenhadas depois do resolve também sem TAA (o caminho com jitter dentro da cena
+    saiu); `RenderContext.LightsAfterResolve` e `IResolvedLightSource.CanDrawResolved` saíram com ele.
+  - **Achado do runtime:** uma textura lida só com `Load` fica sem binding no MonoGame (ele liga texturas pelos samplers):
+    o histórico lido assim saía vazio. Regra nova no README dos shaders: ler sempre por um sampler (ponto).
+- **Medida depois:** `lampstab.py` na mesma cena: 95 lâmpadas, 5 acima de 2 % (pior 7,2 %, p95 1,9 %, mediana 0,34 %);
+  as 5 são o entorno de lâmpadas sobre a fuselagem iluminada (a vista de exibição soma a cena). Na camada das lâmpadas
+  (novo `--check-lamps`, a imagem HDR depois menos antes das lâmpadas): 171 lâmpadas, pior 0,05 %. `--check-flicker`
+  noturno 2722 → 44–46 ppm (limite 200).
+  - Sem assentar o avião, a asa ainda oscila (modo de flexão ~2 Hz depois de pousar no trem): as luzes atrás da ponta
+    da asa variam até 20–30 % por quadro com SMAA também, isto é, é a asa que se move, não o teste. A cena de regressão
+    assenta 60 s.
+- **Verificação permanente:** `--check-lamps PCT` (`Engine/Graphics/LampStabilityCheck`, código de saída 8) com
+  `--still-lights` (relógios de piscar parados: clarão não é piscar); cena de paridade `lamps`; testes
+  `LampVisibilityTests` (faixas de slots, anel = um ciclo de jitter, nenhum `Load` no shader, a verificação pega uma
+  lâmpada que pisca e aceita um fade).
+- **Custo (GTX 1050 Ti, 1600×900):** seção `LampVisibility` 0,20 ms (5339 luzes de SBGR + os sprites); quadro night
+  10,61 → 10,76 ms, night-smaa 10,34 → 10,55, aircraft-night-close 9,58 → 9,68. Imagens iguais fora das lâmpadas (|Δ|
+  médio 0,54–0,64, no ruído).
+
+### Auditoria Vulkan 2026-10-15 (frente R-FIX, fase A)
+
+Pedido do dono depois dos relatos de hoje: medir se a migração deixou regressões além das relatadas, antes de seguir com
+os itens. Três frentes: A1 (conjunto de paridade inteiro), A2 (cenas de estresse novas, com o GL como verdade) e A3
+(revisão de cada convenção da API que o porte tocou).
+
+**Método da A1 (três capturas do mesmo conjunto, mesma máquina, mesmo cenário de hoje).** O conjunto de referência foi
+capturado em 13/10 com o cenário e os dados daquele dia; comparar com ele mistura código e dados. Por isso:
+- **GL agora:** os binários de referência (`desktopgl-reference-bin`) com os pacotes da *tag* `desktopgl-reference` e o
+  cenário de hoje (o `data/world` do *checkout* principal ligado por *symlink*, como o `capture.sh` já fazia para o GL);
+- **troca (fe8b010):** a mesma coisa com o *build* do commit da troca para o Vulkan;
+- **Vulkan agora:** o `HEAD` deste trabalho.
+
+GL agora contra a referência de 13/10: igual (céu da noite 15,6/9,1/1,7 nos dois, `night`), isto é, o cenário não
+mudou o que o GL mostra.
+
+| Cena | troca → agora: \|Δ\| médio, % > 8 | Atribuição |
+|---|---|---|
+| bench-clear, flicker, ghosts, dusk, night, aircraft-close, aircraft-night-close | 0,3–0,8, ≤ 0,4 % | ruído (piso 0,56) |
+| haze | 2,5, 2,3 % | só o texto do HUD (a cena mostra o HUD) |
+| night-smaa | 1,6, 1,8 % | as lâmpadas depois do resolve também sem TAA (item 1 desta frente) |
+| bench-fog, rain | 3,4 e 2,7, ≤ 5 % | nuvens: bee0d0c, d433d5b, 2ff1ce3 (documentados acima) |
+| overcast, scattered-approach, broken-cruise | 5,5 / 4,1 / 7,6, 10–14 % | os mesmos commits das nuvens |
+| night-colour | — | exposição em regime contra o transitório (item d da varredura final) |
+
+GL agora → Vulkan agora: as diferenças grandes são as conhecidas:
+- **night (37 % > 8):** o TAA do GL perdia a energia das luzes do aeroporto (núcleos a 0,02, "Luzes do aeroporto depois do
+  TAA"). Com SMAA os dois são iguais, inclusive o céu da noite (30,5/14,1/1,0 nos dois): o céu laranja do Vulkan com TAA
+  é o *bloom* das luzes, que o GL não tinha.
+- **cloud scenes:** a aparência das nuvens, mudança deliberada medida.
+- **bench-fog:** EV 13,38 → 13,64 (+0,26 EV, imagem mais escura). Vem da leitura incidente (12,58 → 13,00), isto é, da
+  transmissão do mapa de sombra das nuvens sobre o medidor, não da composição. É a calibração nova das nuvens (o *deck*
+  passa mais luz difusa); fica anotado no item 4 desta frente.
+
+Nenhuma regressão sem causa conhecida no conjunto de paridade. As regressões estão nas cenas que o conjunto não tinha
+(A2, abaixo).
+
+#### Cortina hachurada ao lado de morros (item 10)
+
+- **Sintoma (relato e captura do dono):** perto do Rio, um "lençol" translúcido de linhas finas entre a silhueta de um
+  morro e o chão; aparece quando o avião passa perto de montanhas; o dono também o viu na cabine.
+- **Reprodução (cena A2 `terrain-pass`):** 737 a 900 ft passando pelos morros do Rio às 17h30 (`--position
+  -22.953,-43.196,900,270 --orbit 160,4,70`). Ao lado da silhueta, sobre o mar, uma treliça de linhas; os prédios ao longe
+  arrastam um borrão horizontal. Medida (`tools/parity/hatch.py`, energia de alternância entre linhas na caixa
+  1240,385–1420,440): **TAA 1,96, SMAA 0,82, GL 1,45**. Sem nuvens 0,97: as nuvens pioram, mas o defeito é do TAA (o GL
+  também o tinha).
+- **Causa (PostTemporal.fx):** o tratamento de repouso dos pixels parados (caixa de variância larga e sem os limites da
+  vizinhança, piso de σ longe, peso do quadro corrente pela metade, `missedThin`) supõe que "o mundo estático não descobre
+  nada abaixo de um pixel por quadro". Com a câmera em translação isso é falso: o morro desliza sobre o mar por paralaxe
+  a frações de pixel por quadro; cada pixel de mar descoberto herda no histórico a cor do morro, e a caixa larga a deixa
+  ficar por dezenas de quadros (a memória de 50 quadros dos pixels longe), um rastro translúcido; o jitter faz dele uma
+  treliça. Desligando só o `missedThin` nada muda (1,98); desligando o repouso, 0,94.
+- **Correção: confiança do histórico.** Dois alvos RGBA8 em pingue-pongue guardam, por pixel, os quadros desde a última
+  perturbação (0 … 1 = 8 quadros, um ciclo do jitter). Perturbação: a vizinhança em X cruza uma borda de profundidade do
+  mundo estático cujos dois lados se movem um relativo ao outro mais de 0,05 px/quadro (paralaxe), ou um pixel de nuvem
+  recebe histórico de objeto em movimento. O tratamento de repouso só vale com a confiança cheia; o resto usa a caixa
+  estrita. Cuidados medidos:
+  - zerar a confiança em toda desoclusão (não só na paralaxe) fazia cintilar as feições finas paradas: 46 → 91 ppm;
+  - a deriva das nuvens pelo vento (≤ 0,1 px/quadro) e o tremor do avião parado no trem contavam como paralaxe: 64 ppm. As
+    nuvens contam como mundo estático na conta da paralaxe (a câmera é que descobre algo atrás delas), e objetos em
+    movimento ficam de fora (o histórico deles já tem caixa estrita e o rastro rejeitado);
+  - a confiança em R16F custava 0,36 ms (o mesmo em uma leitura à posição do pixel); em RGBA8, 0,12 ms.
+- **Medida depois:** `terrain-pass` 1,96 → 0,90–1,01 (SMAA 0,82); o borrão dos prédios some (inspecionado em recortes 3×); cintilação 46 → 46 ppm; `lamps` 0,05 → 0,09 % e 45 → 46 ppm; fantasmas
+  0/0; TaaResolve 0,71 → 0,83 ms (quadro +0,11 a +0,18 ms).
+- **Fantasma das nuvens (item 3):** a mesma correção rejeita o histórico de objeto em movimento nos pixels de nuvem. As
+  cenas novas `ghosts-cloud` (737 rolando sob uma base de Sc, câmera orbitando a 45°/s) e `ghosts-fog` (737 no nevoeiro da
+  pista, órbita a 60°/s), com `--ghost-background` (o critério do fantasma aplicado à base da nuvem e ao nevoeiro, não só
+  ao céu), não mostram rastro nem antes nem depois: a contagem da nuvem (78,6 → 80,5 de média) é o grão da própria nuvem
+  (item 4), e o nevoeiro dá 0,5–1,9. O fantasma em bloco do relato não foi reproduzido nessas quatro variantes (aparece
+  "quando o avião passa na frente de nevoeiro ou nuvem"); fica aberto com o vídeo do dono.
+
+#### A2: cenas de estresse (GL agora contra Vulkan agora)
+
+Doze cenas novas, cada uma nos dois *builds* (mesmo cenário): morros do Rio (externa a 500 e 900 ft, Pão de Açúcar),
+horizonte do mar com morros à frente (18h), alvorada (05h40) e crepúsculo sobre o mar, cabine perto dos morros, dentro
+de nuvem (externa e cabine), nevoeiro, chuva.
+
+| Achado | GL | Vulkan | Destino |
+|---|---|---|---|
+| Cortina hachurada ao lado da silhueta dos morros, prédios arrastados | sim (1,45) | sim (1,96) | corrigido (confiança do TAA, acima) |
+| Faixa na altura do horizonte cortando os morros que sobem acima dele (perfil vertical num morro: degrau de 106 → 84 no GL, 96 → 73 no Vulkan exatamente na linha do horizonte) | sim | sim | item 9 |
+| Coluna de reflexo do sol no mar ao nascer | larga e texturizada | fraca e estreita | **regressão**, item 11 |
+| Linhas finas e claras no mar aberto ao nascer, retas, em fronteiras de *tiles* de superfície (somem com `--layers off`; não são as saias da malha: sem as saias continuam) | fracas, interrompidas | contínuas | item 9/11 |
+| Nevoeiro, chuva, dentro da nuvem, cabine | iguais | iguais | — |
+
+#### A3: convenções da API
+
+| Convenção ou passada | Evidência | Estado |
+|---|---|---|
+| Profundidade de recorte [0, 1] e matrizes | matrizes do XNA já em [0, 1]; o *runtime* passa `minDepth`/`maxDepth`; `TerrainFrustum` supõe z ∈ [0, 1]; imagens iguais ao GL no conjunto | ok |
+| Profundidade logarítmica por pixel | todo passo opaco escreve `SV_Depth = LogDepth(w)` (Model aceso e pré-passe, terreno e chão `MakeGroundOutput`, pavimento, cidade); os *casters* escrevem z ortográfico; a cortina não era de profundidade (saias e pré-passe desligados não a mudam) | ok |
+| Formato e precisão | D24S8 na cena: Δw/w ≈ ln2·log₂(1 + far)·2⁻²⁴ ≈ 7·10⁻⁷ | ok |
+| *Depth bias*, *depth clamp*, comparação | nenhum *bias* de rasterização (os desvios estão nos shaders); `DepthClipEnable` padrão (sem *clamp*); `LessEqual` | ok |
+| Inversão de Y, *viewport*, ordem dos vértices e *culling* | nada espelhado nem cortado no conjunto; HUD e silhuetas nos mesmos pixels do GL | ok |
+| Meio texel e centro do pixel | o atlas das lâmpadas escreve e lê texel a texel exato; a cópia de profundidade do `HdrResampler` é exata | ok |
+| `Load` contra `Sample` | **achado:** uma textura só lida por `Load` fica sem *binding* (o MonoGame liga texturas pelos *samplers*); o único outro `Load` (espelho molhado) usa a mesma textura também por `SampleLevel` | corrigido (regra no README dos shaders) |
+| Estados de amostragem | `MipFilter = None` vira mip ponto/linear com toda a faixa de LOD (como o D3D11 do MonoGame); todas essas texturas da cena são sem mips; anisotropia e LOD bias passam direto; nenhum *sampler* de comparação | ok |
+| sRGB e formatos | `Color` UNORM com codificação no shader; ColorChecker 1,16 ΔE00 nos dois | ok |
+| Formatos dos alvos | HalfVector4 na cena, Single na profundidade; **R16F (`HalfSingle`) ficou lento**: ler um alvo R16F no resolve custou 0,2 ms a 1600×900 (RGBA8, 0,04 ms) | anotado |
+| Mistura com MRT | `independentBlend` do *fork*; composição das nuvens em MRT validada pelos fantasmas e pela cintilação | ok |
+| Interpolação, precisão | `nointerpolation` nos IDs; nenhum `centroid` (sem MSAA); nenhum `min16float` | ok |
+| NaN/Inf | `Finite` nos históricos do TAA e das nuvens | item 8 em aberto |
+| Testes antecipados | nenhum `[earlydepthstencil]`; rejeição pelo pré-passe de meia resolução (terreno, cidade, avião): sem ela a cortina não muda (2,07 → 1,96) | ok para o terreno; cabine no item 5/8 |
+| Sincronização | `--check-glitches` (research 12, corridas entre quadros) | ok |
+
+#### Luzes locais: *culling* por *tile* (item 2)
+
+**Causa.** O sombreamento avaliava um orçamento global de 12 luzes locais por quadro, escolhidas por fluxo/(d² + 40²).
+No A320 estacionado à noite em SBGR os holofotes do pátio, as luzes do aeroporto perto do avião e o rebatimento das
+poças ocupavam o orçamento, e as 2 luzes do logotipo (com navegação, *strobes* e beacon) ficavam de fora; um *strobe*
+que piscava tirava outra da lista. Medida na deriva (cena `local-lights`, caixa da deriva, últimos 50 quadros com a
+exposição assentada): luminância linear 0,021 antes, 0,227 com todas as luzes (10,8×).
+
+**Correção** (`Lighting/LocalLightGrid`, `Passes/LightCull.fx`, `Shading.hlsli` `AddLocalLights`):
+- Tabela de até 40 luzes por quadro, ranqueadas por grupo (`LocalLightBudget.SelectTable`: 22 lâmpadas, 16
+  holofotes, 2 rebatimentos): um mastro nunca tira uma lâmpada do avião (antes da separação, 3 lâmpadas do A320 caíam
+  do ranking para holofotes que o limite descartava depois).
+- *Culling* na GPU depois do pré-passe de meia resolução: um pixel por *tile* de 32 px faz a faixa de profundidade das
+  superfícies do *tile* (com um texel de margem) e as 32 fatias logarítmicas ocupadas (2.5D, Harada 2012); uma luz
+  entra na máscara quando a esfera do alcance (onde a iluminância pré-exposta cai abaixo do corte 10⁻⁴ do shader)
+  cruza os 4 planos e uma fatia ocupada, o lado aceso do plano de sombra cruza a esfera da fatia e, para um farol, o cone
+  também (Wronski 2017). Uma segunda máscara cobre o vidro (câmera até a superfície mais distante, 8 fatias). As duas
+  máscaras de 48 bits vão num texel RGBA32F por *tile* (24 bits exatos por float).
+- As máscaras ocupam um *slot* de textura em cada efeito aceso (o `Model` já usava os 16): as duas tabelas do céu
+  (Rayleigh e Mie) viraram uma textura só (`SkyLut`, uma metade cada, `SKY_RESOURCES(t)`), imagem idêntica no conjunto.
+- A tabela continua nas constantes dos efeitos acesos. A primeira versão a guardava numa textura (6 texels RGBA32F por
+  luz): com índice uniforme no *tile*, a leitura por textura é uma por pixel nas unidades de textura, e custou mais que
+  o sombreamento (cabine do A320 à noite 20,7 ms; com a tabela em constantes 18,2 ms). Regra no README dos shaders.
+- Binning só por retângulo de tela (primeira tentativa, na CPU) não serve: à noite toda luz perto da câmera alcança
+  todos os *tiles* (cena da deriva 11,7 → 16,7 ms). Com as fatias, 7–8 luzes por *tile* em média (32 na tabela).
+- Superfícies de uma parte `interior` do pacote (a cabine de comando, as duas LODs) e vidro visto pelo verso recebem só
+  as luzes com mapa de sombra: o casco projeta sombra, o vidro não, então é a luz que entra pelas janelas. Antes, os
+  faróis de pouso (na raiz da asa, apontando para a frente) iluminavam o painel de trás para a frente através da
+  antepara: o painel aparecia branco à noite. Agora a cabine fica escura, com as próprias luzes (`AuxMap`).
+
+**Números** (GTX 1050 Ti, High, 1600×900, HEAD 520d10a → este *commit*; `tools/parity/compare.py`):
+
+| Cena | Quadro GPU antes → depois | Por seção |
+|---|---|---|
+| `night` (737, SBGR 21:00) | 10,89 → 11,79 ms | terreno +0,28, pavimento +0,24, avião +0,10, *culling* 0,24 |
+| `night-smaa` | 10,61 → 11,45 ms | idem |
+| `aircraft-night-close` | 9,85 → 10,77 ms | pavimento +0,24, avião +0,27, terreno +0,15 |
+| `lamps` | 12,77 → 13,50 ms | lâmpada pior 0,09 → 0,10 %, cintilação 46 → 46 ppm |
+| `local-lights` (A320, deriva) | 11,90 → 12,69 ms | deriva 0,021 → 0,227, variação 1,0 % (antes 1,7 %), 0,14 % de quadro a quadro |
+| cabine do A320, SBGR 22:00 | 15,80 → 15,49 ms | avião 3,20 → 2,51, vidro 1,04 → 0,69 |
+| `bench-clear` (dia) | 10,69 → 10,82 ms | constantes maiores por *draw* (sem luzes de dia) |
+
+A imagem com *culling* é igual à sem *culling* (todas as máscaras cheias): `aircraft-night-close` média 0,71 de 255,
+no nível do ruído do conjunto (0,76), nenhuma borda de *tile*. As seções AO e prédios oscilam entre dois níveis de uma
+execução a outra no mesmo binário (1,9/2,7 ms e 0,12/0,6 ms), com ou sem esta mudança.
+
+#### Faróis de pouso na fuselagem e na carenagem (item 7)
+
+**Causa.** No High os faróis do próprio avião (pouso, táxi, *turnoff*) não tinham mapa de sombra: só no Ultra
+(`LampShadows`, decisão antiga de custo). Sem mapa um farol ilumina tudo no seu cone, através do avião: o transbordo do
+farol de pouso do A320 (feixe de 11°, 1 % de *spill* de 30° até o corte de 60°), montado sob a raiz da asa, pintava uma
+mancha de borda dura na fuselagem dianteira, através da carenagem. Isolado desligando cada farol: some sem os faróis de
+pouso, fica sem os de táxi. Com mapa, a fuselagem fica atrás da carenagem e a mancha some. Segundo defeito no mesmo
+caminho: o mapa de um farol cobria o feixe só até 0,5 % do pico (≈ 15° no de pouso), e fora do mapa a luz passa sem
+sombra; agora cobre o cone inteiro até o corte (até 75°).
+
+**Correção.** Faróis com mapa onde há *slot* (Medium e acima); resolução por preset (512² Medium, 768² High, 1024²
+Ultra, `LightingSettings.LocalShadowSize`, o texel vai ao shader em `LocalShadowLights.w`); as partes `interior` (a
+cabine de comando, milhares de peças) ficam fora dos *casters* dos mapas locais, que veem o casco de fora: 2 mapas de
+1024² custavam 1,89 ms com a cabine, 0,91 ms sem ela, 0,64 ms a 768².
+
+**Números** (A320 na pista, 22:00, faróis de pouso, táxi e *turnoff* acesos, 6 vistas, GTX 1050 Ti, High): luminância
+linear da mancha (caixa na fuselagem dianteira, vista `landing-lights`) 0,667 → 0,035 (com os faróis de pouso
+desligados, 0,037); mapas +0,64 ms, pavimento +0,2–0,3 ms (o PCF dos faróis), quadro 13,0–15,0 → 13,2–16,2 ms nas vistas
+próximas. A sombra do trem do nariz aparece na pista. Fica de fora: o Low (sem *slots*), backlog 08 §16 item 7a.
+
+#### Telas apagadas refletem nuvens (item 6)
+
+**Causa.** O IBL é o ambiente de fora (céu, nuvens, chão), e as superfícies dentro da cabine o recebiam inteiro: as telas
+apagadas (vidro escuro, rugosidade 0,12) refletiam as nuvens acima do avião, e o chão e o painel recebiam a irradiância do
+céu inteiro através do teto.
+
+**Correção** (`Graphics/Models/CabinVisibility`, Model.fx `CABIN_VISIBILITY`, `Shading.hlsli`): na carga, o avião é
+desenhado do olho do piloto (`cockpitEye`) em seis vistas de 90° (128², a profundidade dos *casters*: o vidro não é
+desenhado, as janelas ficam abertas), e a CPU guarda as direções que saem por uma janela: mapa octaédrico de 64² com três
+desfoques (cones de 2°, 8°, 25°) nas linhas 1–64 do `AuxMap` (a textura das lâmpadas da cabine; o Model.fx não tem
+*slot* livre) e o SH L2 convolvido com o cosseno. Partes `interior` (e vidro visto pelo verso): especular do ambiente ×
+visibilidade ao longo do raio refletido, difusa × visibilidade ponderada pelo cosseno; o que o casco esconde vira a parede
+da cabine iluminada pelo que entra (céu médio + sol na direção das janelas, radiosidade de uma parede, ρ 0,35). Na
+mesma passada as luzes locais com mapa de sombra são puladas dentro da cabine quando a direção delas não passa por uma
+janela, e os faróis do próprio avião só têm mapa de sombra fora da cabine (de dentro eles não iluminam nada); o PCF dos
+mapas locais no pavimento usa 4 amostras.
+
+**Números** (A320 sobre São Paulo, 08:00 e 10:30, High): reflexo no PFD apagado, desvio padrão da luminância linear
+0,0109 → 0,0002 e 0,0027 → 0,0002 (média 0,049 → 0,0016: tela preta); faixa do FCU 0,079 → 0,010 e 0,080 → 0,037. Mapa:
+12,6 % das direções do olho saem por janelas. Custo na vista da cabine: avião +0,26 ms, vidro +0,13 ms. Cabine à noite na
+pista: 15,8 ms (HEAD) → 15,8–16,9 ms (a AO alterna entre 2,6 e 3,2 ms de uma execução a outra).
+
+#### Pontos coloridos no carpete da cabine (item 8)
+
+**Causa.** Quadrados rosa, verdes e azuis de 4×4 texels no piso da cabine do A320, ao lado do carpete: somem com
+`textureCompression: "none"`, então vêm do codificador BC1 da carga (`BlockCompressor`). Num bloco (quase) de uma cor
+só, o ajuste pelo eixo principal dá dois extremos iguais, e o 5:6:5 arredonda o cinza escuro com degraus de 8 níveis
+em R e B e de 4 em G: um cinza 30 vira (33, 28, 33), roxo; ao lado, outro bloco vira verde. Não era NaN nem *firefly*.
+
+**Correção.** Para cada bloco também a cor média a 2/3 entre dois extremos escolhidos por canal (tabelas de "cor única
+ótima" do stb_dxt, Ryg 2008; com a troca dos extremos quando o 5:6:5 inverte a ordem), e fica a codificação de menor
+erro. Teste `BlockCompressionKeepsDarkGreysGrey`: todo cinza 0–255 com ruído de ±1 volta a ±3 níveis e sem matiz.
+
+**Números.** Piso ao lado do carpete (vista da cabine olhando para baixo, 10:30): pixels com canais afastados mais de 6
+níveis 27,7 % → 10,2 % (sem compressão, 7,0 %: a cor do próprio painel e a luz azulada), maior afastamento 21 → 16.
+Carga do A320 3,43 → 3,62 s.
+
+#### Linha do horizonte do mar na frente dos morros (item 9)
+
+**Causa.** A perspectiva aérea do terreno (`ApplyAtmosphereCurved`) e dos demais (`ApplyAtmosphere`) tirava a luz do
+ar da tabela do céu na direção do ponto: o céu inteiro ao longo do raio, com a direção limitada a 0,02 rad abaixo da
+horizontal; na linha do mergulho do horizonte a tabela troca de raios para o espaço para raios que terminam no chão ao
+nível do mar, e um morro que sobe acima dessa linha recebia a névoa de outro modelo acima e abaixo dela (degrau de
+106 → 84 níveis no GL, 96 → 73 no Vulkan, cena `rio-sea-horizon`). Nos dois *backends*.
+
+**Correção.** A mesma marcha do céu (`AtmosphericScattering.AerialPerspectiveSplit`), guardada só até cada distância:
+11 fatias de 250 m · 2^k (até 256 km), em pares Rayleigh/Mie como as tabelas, na mesma textura (`SkyLut` ganha as
+fatias depois do par do céu: 768 × 64 texels, sem *slot* novo). O shader (`AerialInScatter`, Sky.hlsli) interpola na
+distância entre as fatias. Um raio para um morro a 20 km atravessa o mesmo ar dos dois lados do mergulho: a luz do ar
+não tem degrau (`AerialPerspectiveTests`: 0,98–1,02 dos dois lados a 5 e 20 km). A transmitância continua analítica (o
+mesmo aerossol e a mesma escala de altura). O uniform `SkyLutSize` passou a vir das constantes da tabela, não da largura
+da textura (com as fatias, a largura dividida por dois deu uma faixa vertical no céu na primeira tentativa).
+
+**Números.** Visão só da névoa (`--lighting debug-haze`, cena `rio-sea-horizon`): os morros variam com a distância e não
+mais com a linha do horizonte. Paridade (HEAD → este): `haze` 0,2 % → 0,2 %, `terrain-pass` diferença média 4,6 (mais
+névoa nos morros ao fundo), demais cenas de dia ≤ 1,4; terreno +0,06 ms de dia (duas leituras a mais por pixel).
+
+#### Sol nascente sobre o mar e refração pelo campo 4D (item 11)
+
+**Refração.** O céu usava a fórmula de Sæmundsson (rotulada Bennett): nível do mar, ar padrão, elevações ≥ −2°, e a
+Lua e as estrelas sem refração no desenho. Agora `AtmosphericRefraction` traça o raio na coluna do tempo na câmera
+(`WeatherSnapshot.Atmosphere`: o campo 4D, ou o METAR com o gradiente padrão; US-1976 acima): refratividade do ar úmido
+de Ciddor (1996) com dispersão (550 nm: 2,778·10⁻⁴ a 15 °C e 1013 hPa; o vapor refrata 14 % menos que o ar seco que
+desloca), dR = −tan z dn/n integrado na altura com h − h_base = s² (sem a singularidade 1/√Δh do raio rasante),
+Gauss–Legendre em três faixas; um raio enviado abaixo da horizontal desce ao perigeu e volta; perigeu abaixo do mar ou
+dentro de um duto = abaixo do horizonte aparente. `RefractionTable` por altura da câmera (96 amostras densas no
+horizonte, inversão verdadeira → aparente, achatamento do disco pelos limbos), refeita quando a coluna muda ou a altura
+varia mais de 1 %, < 2 ms.
+
+| Referência (1010 hPa, 10 °C, nível do mar) | Tabela | Traçado |
+|---|---|---|
+| 45° | 58,1″ (16,27″·P/T) | 58,1″ |
+| 5° | 9,88′ (Bennett/Pulkovo) | 9,85′ |
+| 1° | 24,3′ | 24,1′ |
+| horizonte | 34,5′ (Suplemento Explicativo) | 33,9′ |
+| escala P/T a 45° (900 hPa, −10 °C) | 0,958 | 0,958 |
+| achatamento do sol com o limbo inferior no horizonte | ≈ 0,8 | 0,84 |
+| de 10 km: horizonte aparente | dip geométrico −3,21° | −3,01° (refração rasante 62,8′) |
+| inversão sobre água fria (+5 K em 50 m) | Sampson et al. 2003: 25′–49′ medidos | 63,7′ |
+
+**Uso.** O sol é posto na elevação aparente da tabela (a almanaque de nascer e pôr do sol continua com Sæmundsson); o
+disco é uma elipse com o eixo vertical dividido pelo achatamento (`SunDiscAspect`, Sky.fx); a Lua é levantada pela
+refração; as estrelas por vértice (32 amostras de R na elevação verdadeira, Celestial.fx).
+
+**Disco branco.** Com a visibilidade da cena (38 km), o disco a 1,5° tem 5,6·10⁷ cd/m² (transmitância 0,076, 0,019,
+0,0013 em R, G, B) contra o branco de 7,7·10³ cd/m² na exposição da cena (EV100 12,6): 7 000 vezes acima, satura nos três
+canais e fica branco, como numa fotografia exposta para a paisagem. A 0,3° ainda são 4·10⁶ cd/m². O sol laranja das
+fotos pede bem menos luz: o disco tocando um horizonte com névoa marinha (backlog 11a).
+
+***Glitter*.** Cox–Munk com a variância de inclinação mínima da calmaria (0,003, vento 0 na cena): coluna estreita; com
+`--wind 090/12` (6,2 m/s, inclinação rms 0,110) a coluna fica larga e texturizada pelas ondas. A regressão GL → Vulkan do
+A2 era a mesma calmaria nas duas (o GL antigo usava outro modelo de água).
+
+**Cena `sunrise-sea`** (737 ao largo do Rio, 05:35, sem nuvens): diferença média 3,5 contra o HEAD (sol achatado, mais
+névoa laranja das fatias aéreas no mar), EV100 12,69 → 12,64; terreno +0,11 ms.

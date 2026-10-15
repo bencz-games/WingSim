@@ -58,7 +58,7 @@ public class AirportLayoutTests
         Assert.True(projector.IntensityToward(projector.BeamHeading, -2 * Deg) < 0.02 * projector.Intensity);
     }
 
-    private static readonly int[] ExpectedFloodlightOrder = [1, 3, 2, 0];
+    private static readonly int[] ExpectedFloodlightOrder = [3, 1, 2, 0, 5, 6];
 
     [Fact]
     public void FloodlightPoolsHaveNoHardEdge()
@@ -107,37 +107,25 @@ public class AirportLayoutTests
     [Fact]
     public void FloodlightsGoLastInTheLocalLightBudget()
     {
-        // The pavement shades only the lights before the floodlights (it has them per vertex): the order of each
-        // group is kept.
+        // Table order: lamps, floodlights, pool bounces (the pavement shades only the lamps, as it has the floodlights per
+        // vertex; the terrain stops before the bounces), each group in rank order, at most MaxBounces bounces.
         var lights = new[]
         {
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 4, Floodlight = true },
             new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 5, Floodlight = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 2 },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true, GroundBounce = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 3, Floodlight = true, GroundBounce = true },
+            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 2, Floodlight = true, GroundBounce = true },
         };
-        Span<int> ordered = stackalloc int[4];
-        int lead = WingSim.Engine.Graphics.Lights.LocalLightBudget.FloodlightsLast(lights, [2, 1, 0, 3], ordered);
-        Assert.Equal(2, lead);
-        Assert.Equal(ExpectedFloodlightOrder, ordered.ToArray());
-
-        // Pool bounces after the floodlights, at most MaxBounces of them; the terrain stops before them.
-        var withBounces = new[]
-        {
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true, GroundBounce = true },
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true },
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1 },
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true, GroundBounce = true },
-            new WingSim.Engine.Graphics.Lights.LocalLight { Flux = 1, Floodlight = true, GroundBounce = true },
-        };
-        Span<int> order2 = stackalloc int[5];
-        int lead2 = WingSim.Engine.Graphics.Lights.LocalLightBudget.FloodlightsLast(withBounces, [0, 1, 2, 3, 4], order2, out int total, out int beforeBounces);
-        Assert.Equal(1, lead2);
-        Assert.Equal(2, beforeBounces);
-        Assert.Equal(2 + WingSim.Engine.Graphics.Lights.LocalLightBudget.MaxBounces, total);
-        Assert.Equal(2, order2[0]);
-        Assert.Equal(1, order2[1]);
-        Assert.True(withBounces[order2[2]].GroundBounce && withBounces[order2[3]].GroundBounce);
+        Span<int> table = stackalloc int[WingSim.Engine.Graphics.Lights.LocalLightBudget.MaxLights];
+        int count = WingSim.Engine.Graphics.Lights.LocalLightBudget.SelectTable(lights, table, 0f, out int lamps, out int beforeBounces, out int candidates);
+        Assert.Equal(2, lamps);
+        Assert.Equal(4, beforeBounces);
+        Assert.Equal(4 + WingSim.Engine.Graphics.Lights.LocalLightBudget.MaxBounces, count);
+        Assert.Equal(7, candidates);
+        Assert.Equal(ExpectedFloodlightOrder, table[..count].ToArray());
     }
 
     [Fact]

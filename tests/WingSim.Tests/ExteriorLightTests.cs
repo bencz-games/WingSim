@@ -312,14 +312,14 @@ public class ExteriorLightTests
     [Fact]
     public void BudgetKeepsTheBrightestNearbyLightsBestFirst()
     {
-        var lights = new LocalLight[30];
+        var lights = new LocalLight[LocalLightBudget.MaxLights + 10];
         for (int i = 0; i < lights.Length; i++)
-            lights[i] = Lamp(10, i);          // flux 0..29; the dark one is never chosen
+            lights[i] = Lamp(10, i);          // flux 0..n−1; the dark one is never chosen
         Span<int> chosen = stackalloc int[LocalLightBudget.MaxLights];
         int count = LocalLightBudget.Select(lights, chosen);
         Assert.Equal(LocalLightBudget.MaxLights, count);
         for (int i = 0; i < count; i++)
-            Assert.Equal(29 - i, chosen[i]);
+            Assert.Equal(lights.Length - 1 - i, chosen[i]);
 
         // A strobe takes a slot only while it flashes; a lamp 5 km away loses to a dimmer one at the aircraft.
         var scene = new[] { Lamp(5, 10), Lamp(5000, 1000), Lamp(10, 0), Lamp(8, 50) };
@@ -330,6 +330,37 @@ public class ExteriorLightTests
         scene[2] = Lamp(10, 2000);
         LocalLightBudget.Select(scene, two);
         Assert.Equal(2, two[0]);
+    }
+
+    [Fact]
+    public void TableKeepsEveryAircraftLampAtAnAirportFullOfFloodlights()
+    {
+        // The owner's report: the A320's logo lamps went dark as the camera moved and when the strobes flashed, evicted
+        // by brighter lights from a budget of 12. An airport at night: 300 floodlight masts and their pool bounces, far
+        // brighter than the aircraft's 17 lamps 150 m from the camera; every lamp must stay in the table.
+        var lights = new List<LocalLight>();
+        for (int i = 0; i < 300; i++)
+        {
+            lights.Add(new LocalLight { Position = new Vector3(100 + i, 50, 0), Flux = 200_000, Floodlight = true });
+            lights.Add(new LocalLight { Position = new Vector3(100 + i, 50, 0), Flux = 20_000, Floodlight = true, GroundBounce = true });
+        }
+        for (int i = 0; i < 17; i++)
+            lights.Add(new LocalLight { Position = new Vector3(150, i, 0), Flux = 50 + i });
+        Span<int> table = stackalloc int[LocalLightBudget.MaxLights];
+        int count = LocalLightBudget.SelectTable(lights.ToArray(), table, 0f, out int lamps, out int beforeBounces, out int candidates);
+        Assert.Equal(17, lamps);
+        Assert.Equal(17 + LocalLightBudget.MaxFloodlights, beforeBounces);
+        Assert.Equal(17 + LocalLightBudget.MaxFloodlights + LocalLightBudget.MaxBounces, count);
+        Assert.Equal(617, candidates);
+        for (int i = 0; i < 17; i++)
+            Assert.Equal(lights.Count - 1 - i, table[i]);   // the lamps, brightest first
+
+        // The tile masks (LocalLightGrid, LightCull.fx) hold every light of the table in two floats of 24 exact bits per
+        // mask, and the cull pass's table fits the one row the shader expects; 1600 × 900 needs 50 × 29 tiles, one texel
+        // each, 256 per row.
+        Assert.True(LocalLightBudget.MaxLights <= 2 * WingSim.Engine.Graphics.Lighting.LocalLightGrid.LightsPerWord);
+        Assert.Equal(1, WingSim.Engine.Graphics.Lighting.LocalLightGrid.TableRows);
+        Assert.Equal((50 * 29 + 255) / 256, WingSim.Engine.Graphics.Lighting.LocalLightGrid.RowsFor(1600, 900));
     }
 
     // ---- Sprites ------------------------------------------------------------------------------------

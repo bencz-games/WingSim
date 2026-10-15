@@ -80,6 +80,8 @@ public sealed partial class WingSimGame
     private AircraftEntity? _aircraft;
     private ModelData? _model;
     private ModelInstance? _instance;
+    private bool _cabinPending;   // the instance has interior parts and its CabinVisibility is not rendered yet
+    private bool _lampShadows;    // the preset gives the aircraft's own lamps shadow maps (applied outside the cockpit)
     private PackageAnimator? _animator;
     private ExteriorLights? _exteriorLights;
     private CockpitLamps? _cockpitLamps;
@@ -542,7 +544,7 @@ public sealed partial class WingSimGame
             model = modelOverride is not null
                 ? GltfModelLoader.Load(GraphicsDevice, modelOverride, options)
                 : ModelComposer.Compose(GraphicsDevice,
-                    package.ModelParts.Select(p => new ComposerPart(p.Id, p.GlbPath, p.Attach, p.CameraWithin, p.Batch, p.CameraBeyond)).ToList(), options);
+                    package.ModelParts.Select(p => new ComposerPart(p.Id, p.GlbPath, p.Attach, p.CameraWithin, p.Batch, p.CameraBeyond, p.Interior)).ToList(), options);
             ReportModelLoad(package.Id, model, loadClock.Elapsed);
             cancellation.ThrowIfCancellationRequested();
             report?.Invoke("Rigging animations and lights", 0.70);
@@ -586,6 +588,7 @@ public sealed partial class WingSimGame
         _session.Aircraft = _aircraft;
         _model = next.Model;
         _instance = next.Instance;
+        _cabinPending = next.Instance is { } loaded && loaded.Data.Parts.Any(p => p.Interior);
         _animator = next.Animator;
         _exteriorLights = next.Lights;
         _cockpitLamps = next.Lamps;

@@ -297,6 +297,7 @@ public sealed class ExteriorLights
                     Position = new NumVector3(p.X, p.Y, p.Z),
                     Intensity = peak * (float)toward,
                     Radius = (float)light.Radius,
+                    Slot = i,   // the lamp's index in the package: stable whatever else is lit
                 });
             }
             // Lens: the authored glow (light-keyed lenses) scaled by switch and flash, plus the luminance

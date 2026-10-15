@@ -6,9 +6,10 @@ namespace WingSim.Engine.Graphics.Post;
 /// <summary>
 /// The TAA resolve (<c>PostTemporal.fx</c>): blends this frame's jittered HDR scene with the reprojected
 /// history before bloom, exposure metering and tonemapping, so all of them see the stable image. Two
-/// RGBA16F history buffers ping-pong (tonemapped colour + 1000/depth); the pass also writes the resolved
-/// linear HDR image into <see cref="Resolved"/>, which the frame then draws its screen-space overlays
-/// into (light sprites, lens flare) without them ever entering the history.
+/// RGBA16F history buffers ping-pong (tonemapped colour + 1000/depth), with two R16F trust buffers (frames since the
+/// pixel's history was last disturbed: the rest treatment of still pixels waits for a whole jitter cycle of it); the
+/// pass also writes the resolved linear HDR image into <see cref="Resolved"/>, which the frame then draws its
+/// screen-space overlays into (light sprites, lens flare) without them ever entering the history.
 /// <para>
 /// Velocity: moving objects write their own screen motion (<see cref="HdrTargets.Motion"/>); everything
 /// else is reprojected from the linear depth with the camera motion (<see cref="TemporalMath.CurrentToPreviousClip"/>).
@@ -49,10 +50,11 @@ public sealed class TemporalAntiAliasing : IDisposable
     private readonly GraphicsDevice _device;
     private readonly FullScreenTriangle _triangle;
     private readonly Effect _effect;
-    private readonly EffectParameter? _scene, _depth, _motion, _history, _texel, _outputSize, _jitterParams, _right, _up, _forward, _tan;
+    private readonly EffectParameter? _scene, _depth, _motion, _history, _trust, _texel, _outputSize, _jitterParams, _right, _up, _forward, _tan;
     private readonly EffectParameter? _prevClip, _blend, _clip;
     private readonly RenderTarget2D?[] _histories = new RenderTarget2D?[2];
-    private readonly RenderTargetBinding[][] _bindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
+    private readonly RenderTarget2D?[] _trusts = new RenderTarget2D?[2];
+    private readonly RenderTargetBinding[][] _bindings = [new RenderTargetBinding[3], new RenderTargetBinding[3]];
     private RenderTarget2D? _resolved;
     private int _index;
     private bool _historyValid;
@@ -68,6 +70,7 @@ public sealed class TemporalAntiAliasing : IDisposable
         _depth = p["SceneDepth"];
         _motion = p["Motion"];
         _history = p["History"];
+        _trust = p["HistoryTrust"];
         _texel = p["TexelSize"];
         _outputSize = p["OutputSize"];
         _jitterParams = p["JitterParams"];
@@ -115,6 +118,7 @@ public sealed class TemporalAntiAliasing : IDisposable
         _depth?.SetValue(targets.LinearDepth);
         _motion?.SetValue(targets.Motion);
         _history?.SetValue(_histories[previous]);
+        _trust?.SetValue(_trusts[previous]);
         _texel?.SetValue(new Vector4(1f / targets.Width, 1f / targets.Height, targets.Width, targets.Height));
         _outputSize?.SetValue(new Vector4(1f / width, 1f / height, width, height));
         _jitterParams?.SetValue(new Vector4(ctx.JitterPixels.X, ctx.JitterPixels.Y, FilterSharpness, upsample ? 1f : 0f));
@@ -152,12 +156,17 @@ public sealed class TemporalAntiAliasing : IDisposable
             _device.SetRenderTarget(history);
             _device.Clear(Color.Transparent); // no NaN/Inf from fresh memory in the first lookups
             _histories[i] = history;
+            var trust = new RenderTarget2D(_device, width, height, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+            _device.SetRenderTarget(trust);
+            _device.Clear(Color.Transparent); // no trust: a fresh history earns it
+            _trusts[i] = trust;
         }
         _resolved = new RenderTarget2D(_device, width, height, false, SurfaceFormat.HalfVector4, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
         for (int i = 0; i < 2; i++)
         {
             _bindings[i][0] = new RenderTargetBinding(_histories[i]);
             _bindings[i][1] = new RenderTargetBinding(_resolved);
+            _bindings[i][2] = new RenderTargetBinding(_trusts[i]);
         }
         _historyValid = false;
     }
@@ -170,6 +179,8 @@ public sealed class TemporalAntiAliasing : IDisposable
         {
             _histories[i]?.Dispose();
             _histories[i] = null;
+            _trusts[i]?.Dispose();
+            _trusts[i] = null;
         }
         _resolved?.Dispose();
         _resolved = null;

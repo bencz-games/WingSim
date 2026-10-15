@@ -74,6 +74,13 @@ public struct LightSprite
 
     /// <summary>Radius of the emitting lens, m.</summary>
     public float Radius { get; set; }
+
+    /// <summary>
+    /// The lamp's slot in the occlusion history (<see cref="LampVisibility"/>, 0 to <see cref="LampVisibility.AircraftSlots"/>
+    /// − 1): the same lamp keeps the same slot from frame to frame, whichever other lamps are lit (a strobe's flash must not
+    /// move the others). Unique within a frame.
+    /// </summary>
+    public int Slot { get; set; }
 }
 
 /// <summary>

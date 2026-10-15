@@ -179,6 +179,31 @@ public sealed class ModelPartsTests
     }
 
     [Fact]
+    public void BlockCompressionKeepsDarkGreysGrey()
+    {
+        // Flat and nearly flat dark greys (the A320 flight-deck floor, R-FIX item 8): plain 5:6:5 rounding tints them (R and
+        // B step by 8 levels, G by 4); the encoder must keep every grey within a level and without a hue.
+        for (int v = 0; v < 256; v++)
+        {
+            var rgba = new byte[16 * 4];
+            for (int i = 0; i < 16; i++)
+            {
+                byte g = (byte)Math.Clamp(v + (i % 3) - 1, 0, 255);   // a little noise around v
+                rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = g;
+                rgba[4 * i + 3] = 255;
+            }
+            var back = BlockCompressor.Decode(BlockCompressor.Encode(new MipLevel(4, 4, rgba), false), 4, 4, false);
+            for (int i = 0; i < 16; i++)
+            {
+                int r = back[4 * i], g = back[4 * i + 1], b = back[4 * i + 2];
+                Assert.True(Math.Abs(r - rgba[4 * i]) <= 3 && Math.Abs(g - rgba[4 * i + 1]) <= 3 && Math.Abs(b - rgba[4 * i + 2]) <= 3,
+                    $"grey {v}: texel {i} decodes to ({r}, {g}, {b})");
+                Assert.True(Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 3, $"grey {v}: hue ({r}, {g}, {b})");
+            }
+        }
+    }
+
+    [Fact]
     public void BlockCompressionKeepsColourAndAlpha()
     {
         // A smooth colour gradient with a soft alpha ramp and a hard edge: BC1/BC3 must stay within a few levels.

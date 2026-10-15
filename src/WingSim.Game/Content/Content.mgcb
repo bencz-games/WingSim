@@ -197,6 +197,12 @@
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Ibl.fx;Shaders/Ibl.fx
 
+#begin Shaders/LightCull.fx
+/importer:EffectImporter
+/processor:EffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/LightCull.fx;Shaders/LightCull.fx
+
 #begin Shaders/Lights.fx
 /importer:EffectImporter
 /processor:EffectProcessor

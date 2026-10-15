@@ -32,7 +32,7 @@ cbuffer IblConstants : register(b0)
     float EnvGroundLightCount;
 };
 
-SKY_RESOURCES(0, 1)
+SKY_RESOURCES(0)
 // Clouds around the probe (CloudRenderer environment map: rgb in-scattered radiance, a transmittance), same octahedral
 // parameterisation as the source.
 Texture2D<float4> EnvClouds : register(t2);

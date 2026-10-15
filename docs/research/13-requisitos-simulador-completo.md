@@ -473,10 +473,11 @@ projeto segue.
 | Ofuscamento | ✅ | CIE 146 |
 | Reflexos, sombras | ✅ / 🟡 | CSM/PCSS, IBL; SSR 🔴 (doc 11) |
 | Luzes de pista, taxiway, aproximação | ✅ | ICAO; degrau noturno do ALS em aberto (doc 08 §4) |
+| Luzes locais (lâmpadas do avião, holofotes e luzes do pátio iluminando superfícies) | ✅ | *culling* por *tile* na GPU com fatias de profundidade (R-FIX item 2): todas as lâmpadas visíveis sombreadas onde alcançam, sem orçamento global; a cabine recebe só as luzes com mapa de sombra (pelas janelas) |
 | Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6 |
 | Dentro das nuvens | ✅ | |
 | Ilusões visuais | ✅ emergente | sairão certas se geometria (inclinação da pista), luz e visibilidade estiverem certas; não se simula a ilusão em si |
-| Iluminação do cockpit | 🔴 | não há cockpit 3D (§29.3) |
+| Iluminação do cockpit | 🟡 | cabine 3D do A320 com as lâmpadas do painel; luz de fora só pelas janelas (mapa da cabine, R-FIX item 6) e luzes locais só com mapa de sombra; faltam *flood*, *dome* e a iluminação integral como luzes |
 | Coerência clima × visual | ✅ | teste de RVR; mesmo `Visibility` |
 
 ## 15. Instrumentos, sensores e navegação
@@ -543,7 +544,7 @@ Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os
 |---|---|---|
 | Raios (visual) | 🟡 | taxa no meio volumétrico; falta o canal do raio e a iluminação da nuvem |
 | Descarga no avião, EMI, estática, fogo de Santelmo | 🔴 | baixa prioridade; Santelmo é visual barato perto de Cb |
-| Refração atmosférica | ✅ / 🔴 | do sol ✅; do horizonte e do terreno distante 🔴 (o horizonte de 400 km já usa curvatura geométrica; refração padrão k ≈ 0,13 é uma linha) |
+| Refração atmosférica | ✅ / 🔴 | dos astros ✅ (sol, Lua e estrelas por raio traçado na coluna do tempo na câmera, `AtmosphericRefraction`, R-FIX item 11: horizonte abaixo da horizontal em altitude, achatamento do sol baixo, inversões sobre água fria); do horizonte e do terreno distante 🔴 (o horizonte de 400 km já usa curvatura geométrica; refração padrão k ≈ 0,13 é uma linha) |
 | Miragens, distorção térmica (pista quente, exaustão) | 🔴 | doc 11 §9 |
 | Halos | ✅ | 22° no Cs |
 | Arco-íris, **glória** (vista de cima de nuvens de água, com a sombra do avião) | 🔴 | a glória é o que o piloto vê com frequência; Mie com distribuição de gotas do Sc/St |

@@ -25,6 +25,8 @@ public enum GpuSection
     Shadows,
     /// <summary>Depth/normal pre-pass and GTAO (inside Scene; includes TerrainPrepass).</summary>
     AmbientOcclusion,
+    /// <summary>Tiled culling of the local lights against the pre-pass depth (inside Scene).</summary>
+    LightCulling,
     /// <summary>Sky, stars and Moon (inside Scene).</summary>
     Sky,
     /// <summary>Opaque geometry: pavement, terrain, aircraft, airport lights (inside Scene; includes Terrain).</summary>
@@ -71,8 +73,10 @@ public enum GpuSection
     CloudNearTemporal,
     /// <summary>Airport buildings (inside Opaque).</summary>
     Buildings,
-    /// <summary>Aeronautical lights: sprites, reflections and their environment layer (inside Opaque).</summary>
+    /// <summary>Aeronautical lights' reflections in a wet pavement (inside Opaque; the lights themselves are in Overlays).</summary>
     AirportLights,
+    /// <summary>The lamps' occlusion history: one texel per aircraft lamp and airport light (inside Overlays).</summary>
+    LampVisibility,
     /// <summary>The flight setup's globe: atmosphere, surface patches and markers (instead of Scene while it is shown).</summary>
     Globe,
     /// <summary>The menus: backdrop blur and the UI batch.</summary>

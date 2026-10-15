@@ -11,6 +11,8 @@ cbuffer CelestialConstants : register(b0)
     float SkyHorizonZenith;      // zenith angle of the geometric horizon at the camera altitude, rad
     float4x4 ViewProj;           // rotation-only view · projection
     float3x3 CelestialToRender;  // J2000 equatorial direction → render direction (rotation)
+    float4 StarRefraction[8];    // refraction (rad) at true elevations e_h + (90° − e_h)·(k/31)³, k = 0…31 (SkyLighting)
+    float StarRefractionHorizon; // e_h: true elevation of the apparent horizon, rad
     float3 StarOpticalDepth;     // zenith optical depth at the camera altitude (per channel)
     float2 ScreenSize;           // pixels
     float PixelSolidAngle;       // sr per pixel at the screen centre
@@ -51,10 +53,24 @@ struct StarOut
     nointerpolation float3 Flux : TEXCOORD1;    // lux · PreExposure after extinction and twinkle
 };
 
+// A true direction lifted by the refraction of the air above the camera (the table traced through the column).
+float3 Refract(float3 dir)
+{
+    float e = asin(clamp(dir.y, -1.0, 1.0));
+    float t = pow(saturate((e - StarRefractionHorizon) / (0.5 * PI - StarRefractionHorizon)), 1.0 / 3.0) * 31.0;
+    uint k = min((uint)t, 30u);
+    float r0 = StarRefraction[k >> 2][k & 3];
+    float r1 = StarRefraction[(k + 1) >> 2][(k + 1) & 3];
+    float r = lerp(r0, r1, saturate(t - k));
+    float2 horizontal = dir.xz * rsqrt(max(dot(dir.xz, dir.xz), 1e-12));
+    float raised = e + r;
+    return float3(horizontal.x * cos(raised), sin(raised), horizontal.y * cos(raised));
+}
+
 StarOut VS_Star(StarIn i)
 {
     StarOut o;
-    float3 dir = normalize(mul(i.Direction, CelestialToRender));
+    float3 dir = Refract(normalize(mul(i.Direction, CelestialToRender)));
     // A point 1 m away in that direction: valid depth, same x, y, w as the direction itself.
     float4 clip = mul(float4(dir, 1.0), ViewProj);
     float halfSize = 3.0 * StarSigma;

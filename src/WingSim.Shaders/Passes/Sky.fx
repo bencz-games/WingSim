@@ -15,6 +15,7 @@ cbuffer SkyConstants : register(b0)
     float3 CornerBottomRight;
     float3 SunDiscRadiance;   // mean disc luminance E·T/Ω, cd/m² · PreExposure
     float SunAngularRadius;   // rad (0.2666° at 1 au)
+    float SunDiscAspect;      // vertical / horizontal diameter as refraction shows it (≈ 0.8 on a sea-level horizon)
     float PixelAngle;         // rad per pixel, for a one-pixel soft edge
     // City skyglow (SkyglowModel): luminance profile at 0.5, 3, 8, 15 | 30, 50, 70, 90° elevation, times a colour, with
     // a first azimuthal harmonic towards the brightest part of the horizon (fading to none at the zenith).
@@ -24,7 +25,7 @@ cbuffer SkyConstants : register(b0)
     float4 SkyglowLobe;       // xyz: horizontal unit vector (render space), w: gain at 8°
 };
 
-SKY_RESOURCES(0, 1)
+SKY_RESOURCES(0)
 #include "../Atmosphere/Sky.hlsli"
 
 float3 Skyglow(float3 d)
@@ -77,8 +78,14 @@ VSOut VS_Sky(VSIn i)
 // chord for fp32 precision.
 float3 SunDisc(float3 d)
 {
+    // Refraction squeezes the low disc vertically (its lower limb is lifted more than the upper): an ellipse about the
+    // sun's direction, the vertical across it divided by the aspect.
     float3 c = d - SunDirection;
-    float ang = sqrt(dot(c, c));
+    float3 vertical = float3(0.0, 1.0, 0.0) - SunDirection * SunDirection.y;
+    float vLen2 = dot(vertical, vertical);
+    float cv = vLen2 > 1e-8 ? dot(c, vertical) * rsqrt(vLen2) : 0.0;
+    float3 ch = c - (vLen2 > 1e-8 ? vertical * rsqrt(vLen2) * cv : 0.0);
+    float ang = sqrt(dot(ch, ch) + cv * cv / max(SunDiscAspect * SunDiscAspect, 1e-4));
     float edge = saturate((SunAngularRadius - ang) / PixelAngle + 0.5);
     float r = saturate(ang / SunAngularRadius);
     float mu = sqrt(1.0 - r * r);

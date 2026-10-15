@@ -3,18 +3,22 @@ using Microsoft.Xna.Framework;
 namespace WingSim.Engine.Graphics;
 
 /// <summary>
-/// Regression check for temporal ghosting over the sky (<c>--check-ghosts</c>, with <c>--dump-frames</c>): a
-/// clear sky is smooth at the scale of a few pixels, so any sky pixel far from every surface that stands out of
-/// its neighbourhood is something the TAA history kept that is no longer there, such as the dotted trails a
-/// rolling aircraft left when moving-object history survived on sky pixels. Sky is read from the frame's
-/// linear depth (≥ <see cref="SkyDepth"/>); pixels within <see cref="Margin"/> of any nearer surface are not
-/// judged, so silhouettes and their anti-aliasing do not count. Diagnostics only: it allocates its buffers
-/// once per image size.
+/// Regression check for temporal ghosting over a smooth background (<c>--check-ghosts</c>, with <c>--dump-frames</c>):
+/// a clear sky, a cloud base or a fog bank is smooth at the scale of a few pixels, so any background pixel far from
+/// every surface that stands out of its neighbourhood is something the TAA history kept that is no longer there, such
+/// as the dotted trails a rolling aircraft left when moving-object history survived on sky pixels, or the blocky ghost
+/// it left on clouds. Background is read from the frame's linear depth (≥ <see cref="BackgroundDepth"/>: the sky by
+/// default; with clouds the depth the clouds merge into it, km away, so a lower bound such as 500 m judges the cloud
+/// base too); pixels within <see cref="Margin"/> of any nearer surface are not judged, so silhouettes and their
+/// anti-aliasing do not count. Diagnostics only: it allocates its buffers once per image size.
 /// </summary>
-public sealed class GhostTrailCheck
+public sealed class GhostTrailCheck(float backgroundDepth = GhostTrailCheck.SkyDepth)
 {
     /// <summary>Linear depth at or above which a pixel is sky (the renderer writes 1e9).</summary>
     public const float SkyDepth = 1e8f;
+
+    /// <summary>Linear depth (m) at or above which a pixel is background and judged.</summary>
+    public float BackgroundDepth { get; } = backgroundDepth;
 
     /// <summary>Distance (pixels) from any non-sky pixel inside which the sky is not judged.</summary>
     public const int Margin = 9;
@@ -55,7 +59,7 @@ public sealed class GhostTrailCheck
             for (int x = 0; x < width; x++)
             {
                 int i = y * width + x;
-                bool sky = depth[i] >= SkyDepth;
+                bool sky = depth[i] >= BackgroundDepth;
                 if (sky)
                 {
                     skyRow++;
@@ -81,7 +85,7 @@ public sealed class GhostTrailCheck
             for (int x = 0; x < width; x++)
             {
                 int i = y * width + x;
-                if (depth[i] < SkyDepth || Box(_near, x, y, Margin) > 0)
+                if (depth[i] < BackgroundDepth || Box(_near, x, y, Margin) > 0)
                     continue;
                 int n = Box(_sky, x, y, Radius);
                 double mr = Box(_r, x, y, Radius) / (double)n, mg = Box(_g, x, y, Radius) / (double)n, mb = Box(_b, x, y, Radius) / (double)n;
@@ -98,7 +102,7 @@ public sealed class GhostTrailCheck
     }
 
     public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-        $"Ghost check over {_frames} frames: sky pixels off their {2 * Radius + 1}×{2 * Radius + 1} mean by > {Threshold} levels, {Margin} px clear of surfaces: mean {Mean:0.0}, max {_max} per frame");
+        $"Ghost check over {_frames} frames: background pixels (depth ≥ {BackgroundDepth:0.#} m) off their {2 * Radius + 1}×{2 * Radius + 1} mean by > {Threshold} levels, {Margin} px clear of surfaces: mean {Mean:0.0}, max {_max} per frame");
 
     private void Ensure(int width, int height)
     {

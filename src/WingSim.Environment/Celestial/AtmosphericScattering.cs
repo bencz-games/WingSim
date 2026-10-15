@@ -248,6 +248,53 @@ public sealed class AtmosphericScattering
     }
 
     /// <summary>
+    /// Aerial perspective: the light <see cref="SkyRadianceSplit"/> integrates along a view ray, accumulated only out to
+    /// each of <paramref name="distances"/> (m, increasing), split the same way (Rayleigh with phase plus multiple
+    /// scattering; Mie without phase). The march follows the straight ray through the spherical atmosphere, so a path to
+    /// a hill above the sea horizon and one to the sea below it get the air they cross, whatever lies beyond: no step at
+    /// the horizon dip, where the sky table switches from rays to space to rays that end on the ground (R-FIX item 9).
+    /// Past the ground or the top of the atmosphere the sums stay at their last value.
+    /// </summary>
+    public void AerialPerspectiveSplit(double altitude, Vec3d view, Vec3d sunDirectionUp, ReadOnlySpan<double> distances,
+                                       Span<Rgb> rayleighAndMultiple, Span<Rgb> mieWithoutPhase)
+    {
+        const int StepsPerSlice = 6;
+        var origin = new Vec3d(0, 0, PlanetRadius + Math.Max(altitude, 1));
+        double length = RayLength(origin, view, out _);
+        double phaseR = RayleighPhase(Vec3d.Dot(view, sunDirectionUp));
+        var throughput = new Rgb(1, 1, 1);
+        Rgb sumR = default, sumM = default;
+        double start = 0;
+        for (int k = 0; k < distances.Length; k++)
+        {
+            double end = Math.Min(distances[k], length);
+            double dt = (end - start) / StepsPerSlice;
+            for (int i = 0; i < StepsPerSlice && dt > 0; i++)
+            {
+                var p = origin + view * (start + (i + 0.5) * dt);
+                double r = p.Length;
+                var (dr, dm, dO) = Densities(r - PlanetRadius);
+                var extinction = RayleighScattering * dr + MieExtinction * dm + OzoneAbsorption * dO;
+                double mus = Vec3d.Dot(p, sunDirectionUp) / r;
+                var sunT = TransmittanceToSun(r, mus);
+                var ms = MultipleScattering(r - PlanetRadius, mus);
+                var scatteringR = RayleighScattering * dr;
+                double scatteringM = MieScattering * dm;
+                var sourceR = sunT * scatteringR * phaseR + ms * (scatteringR + new Rgb(scatteringM, scatteringM, scatteringM));
+                var sourceM = sunT * scatteringM;
+                var stepT = Rgb.Exp(extinction * -dt);
+                var weight = new Rgb(Integral(extinction.R, stepT.R, dt), Integral(extinction.G, stepT.G, dt), Integral(extinction.B, stepT.B, dt));
+                sumR += throughput * sourceR * weight;
+                sumM += throughput * sourceM * weight;
+                throughput *= stepT;
+            }
+            start = Math.Max(start, end);
+            rayleighAndMultiple[k] = sumR;
+            mieWithoutPhase[k] = sumM;
+        }
+    }
+
+    /// <summary>
     /// Illuminance on a horizontal surface at <paramref name="altitude"/> (lux, luminance-weighted) for a
     /// sun at <paramref name="sunElevation"/> (rad): direct beam and diffuse sky, integrated numerically.
     /// </summary>

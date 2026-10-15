@@ -79,7 +79,13 @@ public sealed class LightingState
     /// <summary>Cloud renderer whose shadow map multiplies the direct sun (null = clear sky).</summary>
     public IVolumetricRenderer? CloudShadows { get; internal set; }
 
-    // ---- Local lights (Lights.LocalLightBudget; Lighting.fxh, AddLocalLights) ----
+    // ---- Local lights (Lights.LocalLightBudget, LocalLightGrid; Shading.hlsli, AddLocalLights) ----
+    /// <summary>The per-tile light masks (<see cref="Lighting.LocalLightGrid"/>), null before the first frame.</summary>
+    public Texture2D? LocalLightData { get; internal set; }
+
+    /// <summary>(tiles across, tile size px, tiles down, texture rows) of <see cref="LocalLightData"/>.</summary>
+    public Vector4 LocalLightGrid { get; internal set; }
+
     /// <summary>xyz camera-relative position (m), w source radius² (m²).</summary>
     internal Vector4[] LocalLightPosition { get; } = new Vector4[Lights.LocalLightBudget.MaxLights];
 
