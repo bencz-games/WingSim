@@ -40,8 +40,10 @@ float3 ApplyAtmosphereCurved(float3 color, float3 rel)
     float dy = rise / FogHeight;
     float opticalDepth = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
     float transmittance = exp(-opticalDepth);
-    float3 haze = SkySample(normalize(float3(dir.x, max(dir.y, -0.02), dir.z)));
-    return color * transmittance + haze * (1.0 - transmittance);
+    // The air's light along the true ray (curvature included), not the sky beyond it: no line at the sea horizon on
+    // the hills that rise above it (R-FIX item 9).
+    float3 haze = AerialInScatter(dir, dist) + NightSkyRadiance * NightSkyGradient(dir.y) * (1.0 - transmittance);
+    return color * transmittance + haze;
 }
 
 // True when the half-resolution depth pre-pass (the AO map's y) shows something nearer at all four texels around this

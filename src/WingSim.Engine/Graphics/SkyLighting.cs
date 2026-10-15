@@ -21,6 +21,18 @@ public sealed class SkyLighting : IDisposable
     /// <summary>Sky-view table size: azimuth from the Sun (0..π) × zenith angle (non-linear about the horizon).</summary>
     public const int LutWidth = 32, LutHeight = 64;
 
+    /// <summary>
+    /// Aerial-perspective slices in the sky texture after the sky tables (Atmosphere/Sky.hlsli: AerialSlices): slice k holds
+    /// the in-scatter of the first <see cref="AerialFirstDistance"/>·2^k metres of every table direction.
+    /// </summary>
+    public const int AerialSlices = 11;
+
+    /// <summary>Path length of the first aerial-perspective slice, m (Sky.hlsli: AerialFirstDistance); the last is 256 km.</summary>
+    public const double AerialFirstDistance = 250;
+
+    /// <summary>Texels per row of the sky texture: the Rayleigh and Mie tables, then the same pair per aerial slice.</summary>
+    public const int TextureWidth = 2 * LutWidth * (1 + AerialSlices);
+
     /// <summary>Broadband albedo of the surroundings for the ground-bounce ambient (grass/asphalt, visible band).</summary>
     public const double GroundAlbedo = 0.12;
 
@@ -50,7 +62,7 @@ public sealed class SkyLighting : IDisposable
     public SkyLighting(GraphicsDevice device)
     {
         // Both tables side by side in one texture (Rayleigh left, Mie right): one texture slot in every effect.
-        _lut = new Texture2D(device, 2 * LutWidth, LutHeight, false, SurfaceFormat.HalfVector4);
+        _lut = new Texture2D(device, TextureWidth, LutHeight, false, SurfaceFormat.HalfVector4);
         _daylight = DaylightChromaticity(_atmosphere);
         _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "Sky tables", Priority = ThreadPriority.BelowNormal };
         _worker.Start();
@@ -275,6 +287,11 @@ public sealed class SkyLighting : IDisposable
         var rayleigh = target.RayleighValues;
         var mie = target.MieValues;
         double maxR = 1e-30, maxM = 1e-30;
+        Span<double> distances = stackalloc double[AerialSlices];
+        for (int k = 0; k < AerialSlices; k++)
+            distances[k] = AerialFirstDistance * Math.Pow(2, k);
+        Span<Rgb> aerialR = stackalloc Rgb[AerialSlices];
+        Span<Rgb> aerialM = stackalloc Rgb[AerialSlices];
         for (int row = 0; row < LutHeight; row++)
         {
             double theta = ZenithAngle(row / (double)(LutHeight - 1), horizon);
@@ -286,6 +303,12 @@ public sealed class SkyLighting : IDisposable
                 int i = row * LutWidth + col;
                 rayleigh[i] = r;
                 mie[i] = m;
+                atmosphere.AerialPerspectiveSplit(altitude, view, sun, distances, aerialR, aerialM);
+                for (int k = 0; k < AerialSlices; k++)
+                {
+                    target.AerialRayleigh[k * rayleigh.Length + i] = aerialR[k];
+                    target.AerialMie[k * rayleigh.Length + i] = aerialM[k];
+                }
                 maxR = Math.Max(maxR, r.Max);
                 maxM = Math.Max(maxM, m.Max);
             }
@@ -296,8 +319,17 @@ public sealed class SkyLighting : IDisposable
             var r = rayleigh[i] * (1 / maxR);
             var m = mie[i] * (1 / maxM);
             int row = i / LutWidth, col = i - row * LutWidth;
-            target.Combined[row * 2 * LutWidth + col] = new HalfVector4((float)r.R, (float)r.G, (float)r.B, 1f);
-            target.Combined[row * 2 * LutWidth + LutWidth + col] = new HalfVector4((float)m.R, (float)m.G, (float)m.B, 1f);
+            target.Combined[row * TextureWidth + col] = new HalfVector4((float)r.R, (float)r.G, (float)r.B, 1f);
+            target.Combined[row * TextureWidth + LutWidth + col] = new HalfVector4((float)m.R, (float)m.G, (float)m.B, 1f);
+            // The aerial slices, in the same units (a path's in-scatter never exceeds the whole ray's).
+            for (int k = 0; k < AerialSlices; k++)
+            {
+                var ar = target.AerialRayleigh[k * rayleigh.Length + i] * (1 / maxR);
+                var am = target.AerialMie[k * rayleigh.Length + i] * (1 / maxM);
+                int x = 2 * LutWidth * (1 + k) + col;
+                target.Combined[row * TextureWidth + x] = new HalfVector4((float)ar.R, (float)ar.G, (float)ar.B, 1f);
+                target.Combined[row * TextureWidth + LutWidth + x] = new HalfVector4((float)am.R, (float)am.G, (float)am.B, 1f);
+            }
             target.RayleighFloats[i * 3] = (float)r.R;
             target.RayleighFloats[i * 3 + 1] = (float)r.G;
             target.RayleighFloats[i * 3 + 2] = (float)r.B;
@@ -340,8 +372,11 @@ public sealed class SkyLighting : IDisposable
     /// <summary>One generation of the sky tables plus the scalars derived with them.</summary>
     private sealed class LutBuild
     {
-        // Upload layout: each row holds the Rayleigh table's row then the Mie table's (2 · LutWidth texels).
-        public readonly HalfVector4[] Combined = new HalfVector4[2 * LutWidth * LutHeight];
+        // Upload layout: each row holds the Rayleigh table's row then the Mie table's (2 · LutWidth texels), then the same
+        // pair for every aerial-perspective slice (TextureWidth texels).
+        public readonly HalfVector4[] Combined = new HalfVector4[TextureWidth * LutHeight];
+        public readonly Rgb[] AerialRayleigh = new Rgb[AerialSlices * LutWidth * LutHeight];
+        public readonly Rgb[] AerialMie = new Rgb[AerialSlices * LutWidth * LutHeight];
         public readonly Rgb[] RayleighValues = new Rgb[LutWidth * LutHeight];
         public readonly Rgb[] MieValues = new Rgb[LutWidth * LutHeight];
 

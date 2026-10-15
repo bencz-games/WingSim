@@ -5,6 +5,11 @@
 
 #include "../Core/Common.hlsli"
 
+// Aerial-perspective slices after the sky tables (Engine/Graphics/SkyLighting: AerialSlices, AerialFirstDistance).
+static const float AerialSlices = 11.0;
+static const float AerialFirstDistance = 250.0;   // m; slice k covers the first 250·2^k m
+static const float SkyLutTables = 2.0 * (1.0 + AerialSlices);   // tables across the texture
+
 // Cornette-Shanks phase of the aerosol, g = AtmosphericScattering.MieAsymmetry.
 float MiePhase(float c)
 {
@@ -43,10 +48,37 @@ float3 SkySample(float3 dir)
 {
     // Each half is sampled within its own texel centres, so the bilinear filter never mixes the two tables.
     float2 t = SkyLutTexel(dir);
-    float2 scale = 1.0 / float2(2.0 * SkyLutSize.x, SkyLutSize.y);
+    float2 scale = 1.0 / float2(SkyLutTables * SkyLutSize.x, SkyLutSize.y);
     float3 rayleigh = SkyLut.SampleLevel(SkyLutSampler, t * scale, 0).rgb * SkyRayleighScale;
     float3 mie = SkyLut.SampleLevel(SkyLutSampler, (t + float2(SkyLutSize.x, 0.0)) * scale, 0).rgb * SkyMieScale;
     return rayleigh + mie * MiePhase(dot(dir, SunDirection)) + NightSkyRadiance * NightSkyGradient(dir.y);
+}
+
+// Aerial slice k at table texel t (cd/m² · PreExposure, without the night sky).
+float3 AerialSlice(float2 t, float k, float phase)
+{
+    float2 scale = 1.0 / float2(SkyLutTables * SkyLutSize.x, SkyLutSize.y);
+    float x = 2.0 * (1.0 + k) * SkyLutSize.x;
+    float3 rayleigh = SkyLut.SampleLevel(SkyLutSampler, (t + float2(x, 0.0)) * scale, 0).rgb * SkyRayleighScale;
+    float3 mie = SkyLut.SampleLevel(SkyLutSampler, (t + float2(x + SkyLutSize.x, 0.0)) * scale, 0).rgb * SkyMieScale;
+    return rayleigh + mie * phase;
+}
+
+// Light the air scatters towards the camera along the first `dist` metres of unit direction dir (the sun's light,
+// cd/m² · PreExposure): the aerial slices interpolated linearly in distance between 250·2^k m and twice that, and in
+// proportion below the first. Past the last slice (256 km) its value.
+float3 AerialInScatter(float3 dir, float dist)
+{
+    float2 t = SkyLutTexel(dir);
+    float phase = MiePhase(dot(dir, SunDirection));
+    float s = log2(max(dist, 1.0) / AerialFirstDistance);
+    [branch] if (s <= 0.0)
+        return AerialSlice(t, 0.0, phase) * (dist / AerialFirstDistance);
+    float k = floor(s);
+    [branch] if (k >= AerialSlices - 1.0)
+        return AerialSlice(t, AerialSlices - 1.0, phase);
+    float f = saturate(exp2(s - k) - 1.0);   // (d − D_k) / (D_{k+1} − D_k), D_{k+1} = 2 D_k
+    return lerp(AerialSlice(t, k, phase), AerialSlice(t, k + 1.0, phase), f);
 }
 
 #endif

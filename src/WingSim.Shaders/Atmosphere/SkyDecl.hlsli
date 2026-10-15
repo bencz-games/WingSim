@@ -15,9 +15,11 @@
     float CameraAltitude;     /* m MSL */ \
     float HazeDiffuseShare;   /* share of the clear-sky in-scatter not lit by the direct sun (diffuse / global) */
 
-// Two tables side by side in one texture (one slot per effect): the left half, Rayleigh single scattering (with phase)
-// + multiple scattering; the right half, Mie single scattering without phase, multiplied per pixel by the
-// Cornette-Shanks phase so the narrow aureole stays sharp. SkyLutSize is one table's size.
+// Two tables side by side in one texture (one slot per effect): the first, Rayleigh single scattering (with phase)
+// + multiple scattering; the second, Mie single scattering without phase, multiplied per pixel by the Cornette-Shanks
+// phase so the narrow aureole stays sharp. Then the same pair for each aerial-perspective slice: the in-scatter of the
+// first AerialFirstDistance·2^k metres along every table direction (SkyLighting.AerialSlices). SkyLutSize is one table's
+// size.
 #define SKY_RESOURCES(slot) \
     Texture2D<float4> SkyLut : register(t##slot); \
     SamplerState SkyLutSampler : register(s##slot) = sampler_state { Texture = (SkyLut); \

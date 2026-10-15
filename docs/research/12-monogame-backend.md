@@ -1581,3 +1581,23 @@ erro. Teste `BlockCompressionKeepsDarkGreysGrey`: todo cinza 0–255 com ruído 
 **Números.** Piso ao lado do carpete (vista da cabine olhando para baixo, 10:30): pixels com canais afastados mais de 6
 níveis 27,7 % → 10,2 % (sem compressão, 7,0 %: a cor do próprio painel e a luz azulada), maior afastamento 21 → 16.
 Carga do A320 3,43 → 3,62 s.
+
+#### Linha do horizonte do mar na frente dos morros (item 9)
+
+**Causa.** A perspectiva aérea do terreno (`ApplyAtmosphereCurved`) e dos demais (`ApplyAtmosphere`) tirava a luz do
+ar da tabela do céu na direção do ponto: o céu inteiro ao longo do raio, com a direção limitada a 0,02 rad abaixo da
+horizontal; na linha do mergulho do horizonte a tabela troca de raios para o espaço para raios que terminam no chão ao
+nível do mar, e um morro que sobe acima dessa linha recebia a névoa de outro modelo acima e abaixo dela (degrau de
+106 → 84 níveis no GL, 96 → 73 no Vulkan, cena `rio-sea-horizon`). Nos dois *backends*.
+
+**Correção.** A mesma marcha do céu (`AtmosphericScattering.AerialPerspectiveSplit`), guardada só até cada distância:
+11 fatias de 250 m · 2^k (até 256 km), em pares Rayleigh/Mie como as tabelas, na mesma textura (`SkyLut` ganha as
+fatias depois do par do céu: 768 × 64 texels, sem *slot* novo). O shader (`AerialInScatter`, Sky.hlsli) interpola na
+distância entre as fatias. Um raio para um morro a 20 km atravessa o mesmo ar dos dois lados do mergulho: a luz do ar
+não tem degrau (`AerialPerspectiveTests`: 0,98–1,02 dos dois lados a 5 e 20 km). A transmitância continua analítica (o
+mesmo aerossol e a mesma escala de altura). O uniform `SkyLutSize` passou a vir das constantes da tabela, não da largura
+da textura (com as fatias, a largura dividida por dois deu uma faixa vertical no céu na primeira tentativa).
+
+**Números.** Visão só da névoa (`--lighting debug-haze`, cena `rio-sea-horizon`): os morros variam com a distância e não
+mais com a linha do horizonte. Paridade (HEAD → este): `haze` 0,2 % → 0,2 %, `terrain-pass` diferença média 4,6 (mais
+névoa nos morros ao fundo), demais cenas de dia ≤ 1,4; terreno +0,06 ms de dia (duas leituras a mais por pixel).

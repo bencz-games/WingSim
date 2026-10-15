@@ -57,7 +57,7 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 |---|---|
 | `Surface/RunwayCondition`, `RunwayConditionReport`, `RunwayContaminant` | RCAM runway condition (RWYCC, contaminant, depth) from the weather. |
 | `Celestial/SunPosition`, `MoonPosition`, `Sidereal`, `SolarDay`, `BrightStarCatalog` | Ephemerides and the star catalogue. |
-| `Celestial/AtmosphericScattering`, `Photometry`, `Colorimetry`, `CieLab`, `ColorChecker` | Clear-sky scattering model (Rayleigh + Mie + ozone, after Hillaire 2020), exposure/photometric constants, colour science and the ColorChecker reference (not celestial: candidates to move, doc 09 §3.1). |
+| `Celestial/AtmosphericScattering`, `Photometry`, `Colorimetry`, `CieLab`, `ColorChecker` | Clear-sky scattering model (Rayleigh + Mie + ozone, after Hillaire 2020; the whole ray for the sky, `AerialPerspectiveSplit` out to given distances for the aerial perspective), exposure/photometric constants, colour science and the ColorChecker reference (not celestial: candidates to move, doc 09 §3.1). |
 | `Ocean/OceanSpectrum`, `OceanWaveField`, `OceanWaveComponents` | Wave spectrum and field (FFT, Cox–Munk slopes). |
 | `Stochastic/CounterRng` | Counter-based RNG keyed by (seed, stream, step, channel): bit-identical replays. |
 

@@ -61,8 +61,8 @@ internal sealed class SceneUniforms
         _skyAmbient?.SetValue(ctx.SkyAmbient);
         _groundAmbient?.SetValue(ctx.GroundAmbient);
         _lut?.SetValue(ctx.SkyLut);
-        if (ctx.SkyLut is { } lut)
-            _lutSize?.SetValue(new Vector2(lut.Width / 2, lut.Height)); // one table's texels
+        if (ctx.SkyLut is not null)
+            _lutSize?.SetValue(new Vector2(SkyLighting.LutWidth, SkyLighting.LutHeight)); // one table's texels (the texture holds the sky pair and the aerial slices)
         _scaleR?.SetValue(ctx.SkyRayleighScale);
         _scaleM?.SetValue(ctx.SkyMieScale);
         _horizon?.SetValue(ctx.SkyHorizonZenith);
