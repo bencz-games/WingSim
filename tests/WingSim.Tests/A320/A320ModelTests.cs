@@ -36,7 +36,7 @@ public sealed class A320ModelTests(ITestOutputHelper output)
         Assert.Equal(25, package.ModelParts[2].CameraWithin);
         // The far LOD takes over exactly where the full flight deck stops: no distance shows neither (see-through windows).
         Assert.Equal(25, package.ModelParts[3].CameraBeyond);
-        Assert.True(package.ModelParts[3].CameraWithin >= 300, "the far LOD must cover the exterior views");
+        Assert.True(package.ModelParts[3].CameraWithin >= 5000, "the far LOD must cover the exterior views, zoomed ones included");
         Assert.Equal("bc", package.ModelManifest!.TextureCompression);
         // Every variant resolves to an existing glb with its own bindings.
         foreach (var (name, option) in package.ModelManifest.Variants["engine"].Options)

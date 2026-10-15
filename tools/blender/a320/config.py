@@ -238,9 +238,9 @@ EYE_POINT = (-2.610, -0.45, -0.753)
 
 # The flight deck is drawn with the camera within this distance (m) of its bounds (cockpit and just outside the windows);
 # beyond it its far LOD (stage_lod_export.export_far_lod: decimated, untextured, mean texture colours) fills the windows
-# out to `within`, where a window is a few pixels at 1600x900.
+# out to `within` (10 km: a zoomed camera, --fov 1°, still resolves the windows at 500 m; one draw per pass).
 FLIGHTDECK_CAMERA_WITHIN = 25.0
-FAR_LOD = {"flightdeck": {"triangles": 30000, "within": 400.0}}
+FAR_LOD = {"flightdeck": {"triangles": 30000, "within": 10000.0}}
 
 # The cabin and flight deck seen through the windows from outside: a dark inner surface of the fuselage skin (the
 # skin's own faces turned inward), so no window shows the sky behind the airplane. Albedo [est]: the interior's
