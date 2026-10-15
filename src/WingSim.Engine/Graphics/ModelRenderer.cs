@@ -339,7 +339,7 @@ public sealed class ModelRenderer : IDisposable
     }
 
     /// <summary>
-    /// Screen motion of <paramref name="instance"/> for TAA (opaque and glass primitives), with the motion
+    /// Screen motion of <paramref name="instance"/> for TAA (opaque primitives only), with the motion
     /// target bound (<see cref="Post.HdrTargets.BeginMotionVectors"/>); fragments behind
     /// <paramref name="sceneDepth"/> (the scene's linear depth) are rejected. <paramref name="previousModelToRender"/>
     /// is last frame's model → camera-relative transform, relative to last frame's camera; together with
@@ -357,15 +357,17 @@ public sealed class ModelRenderer : IDisposable
         _auxMap?.SetValue(sceneDepth);
         _drawKind = ModelDrawKind.Motion;
         BeginDepthOnly();
-        DrawMotionList(instance, instance.Data.OpaqueDraws, modelToRender, previousModelToRender, transparent: false);
-        DrawMotionList(instance, instance.Data.TransparentDraws, modelToRender, previousModelToRender, transparent: true);
+        // Glass writes no motion: what a pixel of a window shows is mostly the scene behind it, and the window's own motion
+        // (none, seen from the flight deck) made TAA hold the landscape still and smear it through the windscreen as the
+        // aircraft moved (owner's report, 2026-10-15).
+        DrawMotionList(instance, instance.Data.OpaqueDraws, modelToRender, previousModelToRender);
         DrawMotionBatches(instance, modelToRender, previousModelToRender);
         _auxMap?.SetValue(_lampTexture);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
     }
 
-    private void DrawMotionList(ModelInstance instance, ModelDrawItem[] draws, Matrix modelToRender, Matrix previousModelToRender, bool transparent)
+    private void DrawMotionList(ModelInstance instance, ModelDrawItem[] draws, Matrix modelToRender, Matrix previousModelToRender)
     {
         var data = instance.Data;
         var world = instance.World;
@@ -396,7 +398,7 @@ public sealed class ModelRenderer : IDisposable
             }
             var material = data.Materials[prim.Material];
             SetDepthOnlyMaterial(material);
-            int wantCullNone = transparent || material.DoubleSided ? 1 : 0;
+            int wantCullNone = material.DoubleSided ? 1 : 0;
             if (cullNone != wantCullNone)
             {
                 _device.RasterizerState = wantCullNone == 1 ? RasterizerState.CullNone : RasterizerState.CullClockwise;
@@ -586,7 +588,7 @@ public sealed class ModelRenderer : IDisposable
         _world?.SetValue(modelToRender);
         _prevWorld?.SetValue(previousModelToRender);
         var data = instance.Data;
-        foreach (var b in data.OpaqueBatches.Concat(data.TransparentBatches))
+        foreach (var b in data.OpaqueBatches)
         {
             if (!PrepareBatch(instance, b))
                 continue;

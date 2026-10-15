@@ -1299,3 +1299,24 @@ Por isso as cenas de regressão param em 12 m.
 - `--hidden-window`, o padrão para `--screenshot`, `--dump-frames` e `--ui-screenshot`, mantém a janela escondida
   (runtime, mudança 18). `--show-window` mostra.
 - Os scripts de `tools/parity` usam as duas travas.
+
+### Para-brisa: o vidro gravava vetores de movimento (relato do dono, 2026-10-15)
+
+- **Sintoma:** de dentro da cabine do A320, tudo o que se via pelo para-brisa ficava borrado e quadriculado sempre que
+  o avião se movia.
+- **Causa:** `ModelRenderer.DrawMotionVectors` desenhava também as primitivas transparentes (o vidro), e isso vinha
+  desde a introdução do TAA (7f4bd2c).
+  - Vista da cabine, a janela não se move em relação à câmera. O TAA lia "movimento zero" nos pixels do vidro e
+    reprojetava a paisagem como se estivesse parada, misturando o histórico da paisagem que passava.
+  - Com o 737 isso não aparecia, porque a cabine não era vista por dentro. A cabine transparente do A320 (E1 fase 2)
+    tornou o defeito visível.
+- **Correção:** o vidro não grava movimento. O pixel de uma janela mostra sobretudo a cena atrás dela, e o
+  movimento dessa cena é o que vale para o TAA. De quebra, saiu um `Concat` de LINQ do mesmo passe (alocação por
+  quadro).
+- **Medida (cenas novas `cockpit-roll` e `cockpit-roll-smaa` do `tools/parity/capture.sh`):** a região do para-brisa
+  com TAA foi comparada ao mesmo quadro sem histórico (SMAA).
+
+  | | PSNR | Erro médio |
+  |---|---|---|
+  | Antes | 26,8 dB | 6,0 níveis |
+  | Depois | 33,7 dB | 2,9 níveis |

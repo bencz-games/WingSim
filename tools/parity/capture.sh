@@ -31,6 +31,8 @@ scenes=(
   "broken-cruise|--start cruise --weather broken --time 12:00 --no-hud --gpu-timing --frames 240 $DATE"
   "aircraft-close|--benchmark clear --camera orbit --orbit 210,8,45"
   "aircraft-night-close|--benchmark clear --time 21:00 --camera orbit --orbit 160,6,40"
+  "cockpit-roll|--aircraft a320-214 --position -23.50,-46.55,900,60 --camera cockpit --set controls.roll=0.35 --sim-seconds 1 --frames 90 --time 13:00 --no-hud $DATE"
+  "cockpit-roll-smaa|--aircraft a320-214 --position -23.50,-46.55,900,60 --camera cockpit --set controls.roll=0.35 --sim-seconds 1 --frames 90 --time 13:00 --aa smaa --no-hud $DATE"
   "flicker|--benchmark clear --frames 60 --dump-frames {out}/flicker-frames --check-flicker 200"
   "ghosts|--aircraft e3a --position -23.0,-45.0,10000,90 --clouds none --set controls.roll=1 --camera orbit --orbit 200,-12,70 --sim-seconds 2 --dump-frames {out}/ghosts-frames --frames 80 --check-ghosts 50 --no-hud $DATE"
   "haze|--check-haze --aircraft p3c $DATE"
