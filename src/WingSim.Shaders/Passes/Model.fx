@@ -39,6 +39,8 @@ SamplerState NodePaletteSampler : register(s0) = sampler_state { Texture = (Node
 // Cockpit lamps by light ID (vertex attribute _LIGHTID; Engine/Graphics/Cockpit/CockpitLamps.cs), in AuxMap (t11) during
 // the lit passes: rgb = luminance at full white, cd/m², a > 0.5 while the lamp shows. Light ID 0 is "not a lamp".
 static const uint MaxLamps = 512;         // CockpitLamps.MaxLamps
+static const float CabinMapSize = 64.0;   // CabinVisibility.MapSize: rows 1 to 64 of AuxMap in the lit passes
+static const float AuxRows = 1.0 + CabinMapSize;
 
 // Pixel stage: frame, sky, lighting, material.
 cbuffer ModelPixelConstants : register(b0)
@@ -50,7 +52,9 @@ cbuffer ModelPixelConstants : register(b0)
     LOCAL_SHADOW_CONSTANTS
     MATERIAL_CONSTANTS
     float2 ClipJitter;               // this frame's projection jitter, NDC (removed from the motion vectors)
-    float InteriorPart;              // 1 while drawing a part inside the pressure hull (ModelPart.Interior), else 0
+    float InteriorPart;              // ModelPart.Interior: 0 outside the hull; 1 inside; 2 inside with the cabin map (CabinVisibility)
+    float4 CabinSh[3];               // cosine-weighted visibility of the outdoors around a model-space normal, L2 SH; [2].y its mean, [2].z toward the sun
+    float4 CabinFrame[3];            // render → model rotation rows (model component i = dot(CabinFrame[i].xyz, v))
 };
 
 // Sixteen pixel texture slots, all used: material 0–5 (ModelRenderer sets their sampler states), lighting 6–10, slot 11
@@ -63,6 +67,66 @@ SamplerState AuxMapSampler : register(s11) = sampler_state { Texture = (AuxMap);
 LOCAL_SHADOW_RESOURCES(12)
 CLOUD_SHADOW_RESOURCES(13)
 SKY_RESOURCES(14)
+
+// ---- Cabin visibility (Graphics/Models/CabinVisibility): what an interior surface sees of the outdoors ----------------
+#define CABIN_VISIBILITY
+#include "../Lighting/Octahedral.hlsli"
+
+float3 CabinDirection(float3 v)
+{
+    return normalize(float3(dot(CabinFrame[0].xyz, v), dot(CabinFrame[1].xyz, v), dot(CabinFrame[2].xyz, v)));
+}
+
+// One texel of the octahedral cabin map (rows 1 to 64 of AuxMap, point sampled).
+float4 CabinTexel(float2 texel)
+{
+    texel = clamp(texel, 0.0, CabinMapSize - 1.0);
+    return AuxMap.SampleLevel(AuxMapSampler, (texel + float2(0.5, 1.5)) / float2(MaxLamps, AuxRows), 0);
+}
+
+// Share of the specular lobe about render-space r that leaves through a window: the map's blur level for the roughness
+// (cones of 2°, 8°, 25°), bilinear.
+float CabinSpecularVisibility(float3 r, float roughness)
+{
+    // Rough surfaces read the 25° level, smooth across texels: one point sample.
+    [branch] if (roughness >= 0.67)
+        return CabinTexel(floor(OctEncode(CabinDirection(r)) * CabinMapSize)).z;
+    float2 p = OctEncode(CabinDirection(r)) * CabinMapSize - 0.5;
+    float2 f = frac(p);
+    float2 i = floor(p);
+    float4 a = lerp(CabinTexel(i), CabinTexel(i + float2(1, 0)), f.x);
+    float4 b = lerp(CabinTexel(i + float2(0, 1)), CabinTexel(i + float2(1, 1)), f.x);
+    float4 v = lerp(a, b, f.y);
+    float level = saturate(roughness) * 3.0;
+    return level < 1.0 ? lerp(v.x, v.y, level) : lerp(v.y, v.z, saturate(level - 1.0));
+}
+
+// Cosine-weighted share of the outdoors around render-space normal n, and the mean over the sphere.
+float CabinDiffuseVisibility(float3 n)
+{
+    float3 m = CabinDirection(n);
+    float v = CabinSh[0].x * 0.282095 + CabinSh[0].y * (0.488603 * m.y) + CabinSh[0].z * (0.488603 * m.z) + CabinSh[0].w * (0.488603 * m.x)
+            + CabinSh[1].x * (1.092548 * m.x * m.y) + CabinSh[1].y * (1.092548 * m.y * m.z) + CabinSh[1].z * (0.315392 * (3.0 * m.z * m.z - 1.0))
+            + CabinSh[1].w * (1.092548 * m.x * m.z) + CabinSh[2].x * (0.546274 * (m.x * m.x - m.y * m.y));
+    return saturate(v);
+}
+
+float CabinMeanVisibility()
+{
+    return CabinSh[2].y;
+}
+
+// Share of the directions about the sun's (25°) that are windows: how much sunlight enters (ModelRenderer.ApplyCabin).
+float CabinSunVisibility()
+{
+    return CabinSh[2].z;
+}
+
+// The map at the texel of render-space direction d, 8° level (one point sample: the lamps' coarse test).
+float CabinCoarseVisibility(float3 d)
+{
+    return CabinTexel(floor(OctEncode(CabinDirection(d)) * CabinMapSize)).y;
+}
 
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/AerialPerspective.hlsli"
@@ -196,7 +260,7 @@ float3 NodeVector(uint node, float3 v)
 float4 Lamp(float lightId)
 {
     float u = (min(lightId, MaxLamps - 1.0) + 0.5) / MaxLamps;
-    return AuxMap.SampleLevel(AuxMapSampler, float2(u, 0.5), 0);
+    return AuxMap.SampleLevel(AuxMapSampler, float2(u, 0.5 / AuxRows), 0);
 }
 
 // A cockpit lamp shows only while its condition holds (lamp.a), as FlightGear's lamp selects swapped the geometry in
@@ -316,6 +380,7 @@ PSOut PS_Lit(VSOut i)
     SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, geometric, i.Depth);
     lighting.Occlusion = s.Occlusion;
     lighting.Interior = InteriorPart > 0.5;
+    lighting.Cabin = InteriorPart > 1.5;
     // Coat normal and its specular AA (screen derivatives in uniform control flow).
     float3 coatNormal = normalize(i.Normal) * (DoubleSided > 0.5 ? face : 1.0);
     float coatAlpha = SpecularAntiAliasedAlpha(coatNormal, max(ClearCoat.y * ClearCoat.y, 0.002));
@@ -359,6 +424,7 @@ PSOutColor PS_Glass(VSOut i)
     lighting.ScreenSpace = false; // the AO pre-pass only sees opaque geometry
     // A pane seen from its back is seen from inside the hull: the lamps outside light its other face.
     lighting.Interior = InteriorPart > 0.5 || face < 0.0;
+    lighting.Cabin = InteriorPart > 1.5 || (face < 0.0 && CabinMeanVisibility() > 0.0);
     ShadingResult r = ShadeSurface(s.Albedo, 0.0, s.Roughness, s.Normal, v, lighting);
     float opacity = s.Alpha;
     float fresnel = saturate(Luminance(r.EnvFresnel));

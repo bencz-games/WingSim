@@ -596,6 +596,14 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                 UpdateCompanionTransforms();
                 // Parts drawn only near the camera (the flight deck, research 14 E1 §3.1): the camera is at the render origin.
                 _instance?.UpdatePartVisibility(Vector3.Transform(Vector3.Zero, Matrix.Invert(_modelToRender)));
+                // Once per aircraft: what its flight deck sees of the outdoors through the windows (CabinVisibility).
+                if (_cabinPending && _instance is not null)
+                {
+                    var eye = ViewGeometry.CockpitEye;
+                    _instance.Cabin = Engine.Graphics.Models.CabinVisibility.Render(GraphicsDevice, _modelRenderer, _instance, Engine.Graphics.Frames.BodyToModel(eye.X, eye.Y, eye.Z));
+                    _cabinPending = false;
+                    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Cabin: {_instance.Cabin.Mean * 100:0.0} % of the directions from the eye leave through the windows"));
+                }
             }
             if (_cockpitLamps is not null)
             {
@@ -605,6 +613,9 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 
             // Lens ghosts belong to cameras, not to the pilot's eye.
             _frame.Settings.LensGhosts = cam is not CockpitCamera;
+            // The aircraft's own lamps' shadow maps only seen from outside: from the flight deck their beams are ahead and
+            // below, and what they would light inside is already left out (interior parts take only shadowed lights).
+            _frame.Lighting.LampShadows = _lampShadows && cam is not CockpitCamera;
 
             // Exterior lights (sprites + surface lighting) for this frame's pose.
             _frame.Lights.Clear();

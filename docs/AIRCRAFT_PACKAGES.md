@@ -867,7 +867,9 @@ variantes (`"modelVariants": { "engine": "cfm56" }`) e a cabine (`"flightDeck": 
   fora (as lâmpadas do avião, os holofotes do pátio) não as alcançam através do revestimento: elas recebem só as luzes
   com mapa de sombra (`LocalShadows`), em que o casco projeta sombra e o vidro não, ou seja, a luz que entra pelas
   janelas. Um vidro visto pelo verso também conta como interior. Sem isso, cada lâmpada externa iluminava o painel
-  através da fuselagem e custava a passada inteira (`Shading.hlsli`, `AddLocalLights`).
+  através da fuselagem e custava a passada inteira (`Shading.hlsli`, `AddLocalLights`). A luz do ambiente (céu, nuvens,
+  chão) também só entra pelas janelas: na carga o motor desenha o avião do olho do piloto (`cockpitEye`) e guarda as
+  direções que saem por uma janela (`CabinVisibility`); as telas apagadas refletem a cabine, não as nuvens.
 - **`textureCompression: "bc"`**: as texturas PNG/JPEG do glb são comprimidas em BC1 (opacas) / BC3 (com alfa) na
   carga (`BlockCompressor`), com mipmaps.
 - O jogo imprime `MODEL …` na carga: tempo, VRAM por parte (texturas, buffers), *draws* de nó e de lote.

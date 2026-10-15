@@ -287,7 +287,8 @@ public sealed partial class WingSimGame : ISimulatorShell
                 _ => WingSim.Engine.Graphics.Lighting.LocalShadows.MaxSlots,
             };
             // The aircraft's own lamps too wherever there is a slot: without a map a lamp lights through the airframe.
-            _frame.Lighting.LampShadows = _frame.Lighting.LocalShadowSlots > 0 || _options.Lighting.Contains("lampshadows", StringComparison.OrdinalIgnoreCase);
+            _lampShadows = _frame.Lighting.LocalShadowSlots > 0 || _options.Lighting.Contains("lampshadows", StringComparison.OrdinalIgnoreCase);
+            _frame.Lighting.LampShadows = _lampShadows;
             _frame.Lighting.LocalShadowSize = quality.Preset == QualityPreset.Ultra ? 1024 : quality.ShadowQuality == ShadowQuality.Medium ? 512 : 768;
         }
         if (!_options.Lighting.Contains("noao", StringComparison.OrdinalIgnoreCase))

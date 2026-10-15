@@ -280,8 +280,9 @@ float SpecularOcclusion(float nv, float ao, float roughness)
 // depth (d − near)/(far − near) linear along the light's view axis; cleared texels (1) are lit.
 #ifdef LOCAL_LIGHT_SHADOWS
 
-// Visibility of slot s's light at p: normal-offset lookup, slope-scaled bias, 8-tap rotated PCF of 1.5 texels.
-float LocalShadowSlot(uint s, float3 p, float3 ng, float rotation)
+// Visibility of slot s's light at p: normal-offset lookup, slope-scaled bias, rotated PCF of 1.5 texels, 8 taps or every
+// other one of them (taps 4, where the pass is cost-bound: the pavement).
+float LocalShadowSlot(uint s, float3 p, float3 ng, float rotation, uint taps)
 {
     float4 A = LocalShadowSlots[s * 3], B = LocalShadowSlots[s * 3 + 1], C = LocalShadowSlots[s * 3 + 2];
     float d = dot(p - A.xyz, B.xyz);
@@ -298,13 +299,14 @@ float LocalShadowSlot(uint s, float3 p, float3 ng, float rotation)
     float z = (dq - B.w - 1.5 * texel) * C.w;
     float2 cs = float2(cos(rotation), sin(rotation));
     uint lit = 0;
-    [unroll] for (uint k = 0; k < 8; k++)
+    uint step = taps < 8 ? 2u : 1u;
+    [loop] for (uint k = 0; k < 8; k += step)
     {
         float2 t = clamp(uv + RotateTap(Vogel8[k], cs) * (1.5 * shadowTexel), 0.5 * shadowTexel, 1.0 - 0.5 * shadowTexel);
         float stored = LocalShadowMap.SampleLevel(LocalShadowSampler, float2((s + t.x) * 0.5, t.y), 0).r;
         lit += (stored > 0.99999 || z <= stored) ? 1u : 0u;
     }
-    return lit / 8.0;
+    return lit * (float)step / 8.0;
 }
 
 // Illuminance (lux) the shadowed apron floodlights do not deliver at ground point p: the pavement carries every mast's
@@ -327,7 +329,7 @@ float FloodlightShadowLoss(float3 p)
             float shape = exp(LocalShadowLights.z * (c - 1.0)) * saturate((c - LocalShadowFlood.z) * LocalShadowFlood.w);
             float e = LocalShadowFlood[s] * shape * c / max(d2, 1.0);
             [branch] if (e > 0.01)
-                loss += e * (1.0 - LocalShadowSlot(s, p, ng, rotation));
+                loss += e * (1.0 - LocalShadowSlot(s, p, ng, rotation, 4u));
         }
     }
     return loss;
@@ -362,10 +364,12 @@ uint2 LocalLightBit(float id)
 // must not see the last groups passes a smaller count) that reach the tile of `pixel` (render-target pixels): its opaque
 // mask (the surfaces the pre-pass saw), or its glass mask (camera to the farthest surface) for surfaces the pre-pass does
 // not hold. An interior surface (inside the pressure hull) receives only the lights with a shadow map: the hull casts into
-// it and its glass does not, so they light it through the windows; the others would light it through the skin.
+// it and its glass does not, so they light it through the windows; the others would light it through the skin. With the
+// cabin map (cabin) a lamp whose direction meets no window is skipped before its shadow map is filtered.
 // shadowMaps: the lights with a local shadow map read it (LOCAL_LIGHT_SHADOWS); a literal false compiles it out.
 void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, float3 f0, float metallic, float a, float count,
-                    bool shadowMaps, bool glass, bool interior, float2 pixel, inout float3 diffuse, inout float3 specular)
+                    bool shadowMaps, bool glass, bool interior, bool cabin, uint shadowTaps, float2 pixel, inout float3 diffuse,
+                    inout float3 specular)
 {
     [branch] if (count < 0.5)
         return;
@@ -411,6 +415,11 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
         float peak = Luminance(colour.rgb) * (lobe.x + lobe.z);
         [branch] if (c <= colour.w || peak <= 1e-4 * max(d2, position.w))
             continue;
+#ifdef CABIN_VISIBILITY
+        // Inside the hull, a lamp whose direction meets no window lights nothing here: skip its shadow map's filtering.
+        [branch] if (cabin && CabinCoarseVisibility(l) < 0.01)
+            continue;
+#endif
         float shape = lobe.x * exp(axis.w * (c - 1.0)) + lobe.z * exp(lobe.y * (c - 1.0));
         shape *= saturate((c - colour.w) * lobe.w);
         // Surfaces facing away from the lamp (geometric normal) receive nothing: no light through skins.
@@ -422,8 +431,8 @@ void AddLocalLights(float3 p, float3 ng, float3 n, float3 v, float3 albedo, floa
         [branch] if (shadowMaps && facing > 0.0)
         {
             float lightId = (float)id;
-            if (abs(LocalShadowLights.x - lightId) < 0.5) facing *= LocalShadowSlot(0, p, ng, rotation);
-            if (abs(LocalShadowLights.y - lightId) < 0.5) facing *= LocalShadowSlot(1, p, ng, rotation);
+            if (abs(LocalShadowLights.x - lightId) < 0.5) facing *= LocalShadowSlot(0, p, ng, rotation, shadowTaps);
+            if (abs(LocalShadowLights.y - lightId) < 0.5) facing *= LocalShadowSlot(1, p, ng, rotation, shadowTaps);
         }
 #endif
         float3 illuminance = colour.rgb * (shape * facing / max(d2, position.w));
@@ -444,8 +453,9 @@ struct SurfaceLighting
     bool ScreenSpace;         // apply GTAO (opaque pass); false where not available (transparents)
     float LocalLights;        // local lights to evaluate (LocalLightCount; fewer where a pass knows they cannot reach)
     bool Interior;            // inside the pressure hull: only the local lights with a shadow map (they cast the hull)
+    bool Cabin;               // inside the hull with the cabin map (CABIN_VISIBILITY): environment light through the windows
     bool LocalShadowMaps;     // read the local shadow maps (LOCAL_LIGHT_SHADOWS); a literal false compiles them out
-    uint FocusTaps;           // 16, or 8 where the pass is cost-bound (pavement)
+    uint FocusTaps;           // 16, or 8 where the pass is cost-bound (pavement; its local shadow maps take 4 taps then)
 };
 
 SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, float viewDepth)
@@ -458,6 +468,7 @@ SurfaceLighting MakeSurfaceLighting(float3 position, float3 geometricNormal, flo
     s.ScreenSpace = true;
     s.LocalLights = LocalLightCount;
     s.Interior = false;
+    s.Cabin = false;
     s.LocalShadowMaps = true;
     s.FocusTaps = 16;
     return s;
@@ -504,7 +515,8 @@ ShadingResult ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughne
     o.Specular = 0;
     AddDirectLight(SunDirection, SunColor * (visibility * cloud), n, v, albedo, f0, metallic, a, o.Diffuse, o.Specular);
     AddDirectLight(MoonDirection, MoonColor * visibility, n, v, albedo, f0, metallic, a, o.Diffuse, o.Specular);
-    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, s.LocalLights, s.LocalShadowMaps, !s.ScreenSpace, s.Interior,
+    AddLocalLights(s.Position, s.GeometricNormal, n, v, albedo, f0, metallic, a, s.LocalLights, s.LocalShadowMaps, !s.ScreenSpace, s.Interior, s.Cabin,
+                   s.FocusTaps < 16 ? 4u : 8u,
                    uv * LightScreenSize, o.Diffuse, o.Specular);
     o.Specular *= energy;
 
@@ -518,6 +530,28 @@ ShadingResult ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughne
     // Diffuse IBL: sky + lit ground (shadowed where the aircraft hides the sun from it).
     float3 groundVisibility = GroundBounceVisibility(s.Position, n);
     float3 irradiance = max(SkyIrradiance(n) + GroundIrradiance(n) * groundVisibility, 0.0);
+    // Inside the hull the outdoors' light comes in through the windows only (Graphics/Models/CabinVisibility); what the hull
+    // hides is replaced by the cabin's walls lit by what came in. The light entering is the mean outdoor irradiance plus
+    // the sun through the windows when it is in their direction (half its normal illuminance on average over the panes'
+    // tilt). Through windows that are the share V̄ of the cabin's surroundings it gives the walls E_in·V̄/(1 − V̄) on
+    // average, and the walls (ρ ≈ 0.35, grey trim) return it with its interreflections, ρ / (1 − ρ (1 − V̄)):
+    // E ≈ E_out·V(n) + (1 − V(n))·E_cabin (a room with an opening, the radiosity of one uniform wall).
+    float specularCabin = 1.0;
+    float3 cabinRadiance = 0.0;
+#ifdef CABIN_VISIBILITY
+    [branch] if (s.Cabin)
+    {
+        const float wallAlbedo = 0.35;
+        float mean = CabinMeanVisibility();
+        float3 meanOutdoor = max((IblShSky[0].xyz + IblShGround[0].xyz) * 0.282095, 0.0);
+        float3 sunIn = SunColor * (0.5 * CabinSunVisibility() * CloudShadow(s.Position));
+        float3 cabinIrradiance = (meanOutdoor + sunIn) * (wallAlbedo * mean / ((1.0 - mean) * (1.0 - wallAlbedo * (1.0 - mean))));
+        cabinRadiance = cabinIrradiance / PI;
+        float diffuseCabin = CabinDiffuseVisibility(n);
+        irradiance = irradiance * diffuseCabin + (1.0 - diffuseCabin) * cabinIrradiance;
+        specularCabin = CabinSpecularVisibility(reflect(-v, n), roughness);
+    }
+#endif
     float3 meanRadiance = irradiance / PI;
     float3 kD = diffuseColor * saturate(1.0 - fssEss - fmsEms);
     o.Diffuse += kD * meanRadiance * diffuseOcclusion;
@@ -527,6 +561,7 @@ ShadingResult ShadeSurfaceWithAlpha(float3 albedo, float metallic, float roughne
     float3 r = reflect(-v, n);
     float3 env = IblSpecular(r, roughness);
     env *= lerp(1.0, groundVisibility, smoothstep(0.02, -0.1, r.y));
+    env = env * specularCabin + (1.0 - specularCabin) * cabinRadiance;
     float horizon = saturate(1.0 + dot(r, s.GeometricNormal));
     horizon *= horizon;
     o.EnvFresnel = fssEss + fmsEms;

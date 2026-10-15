@@ -135,7 +135,7 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   max(d², R²)) ganham um mapa em perspectiva (atlas 2×1, R32F, profundidade linear ao longo do eixo da vista;
   512² no Medium, 768² no High, 1024² no Ultra) só com o exterior do avião (as partes `interior` ficam de fora): do
   mastro, o cone pela esfera do avião (contém toda a sombra no chão); do farol no avião, o cone inteiro até o corte
-  (até 75°). Os faróis do avião têm mapa onde há *slot* (Medium e acima): sem mapa um farol ilumina através da
+  (até 75°). Os faróis do avião têm mapa onde há *slot* (Medium e acima), com a câmera fora da cabine: sem mapa um farol ilumina através da
   fuselagem, e o transbordo do farol de pouso do A320 pintava a fuselagem dianteira através da carenagem (R-FIX item
   7; antes só em Ultra, e o mapa ia só até 0,5 % do pico do feixe). Acima de 200 lux de luz do dia nenhum
   mapa (de dia os faróis de pouso passavam no orçamento e custavam +1,7 ms à toa). PCF de 8 amostras; o pavimento, que tem os projetores por vértice, subtrai por

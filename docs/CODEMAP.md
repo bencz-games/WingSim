@@ -232,6 +232,9 @@ validated — exterior model animations must read WingSim-produced variables, ne
 (`AircraftPackage.ExteriorAnimationVariables`) —, bus `Freeze`, systems `Initialize` (JSBSim's IC passes), `OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
 (`animations.json`), `Engine/Graphics/Lights/ExteriorLights` (`lights.json`), `Engine/Cameras` (package cameras and
 dimensions). A parted model (`model/model.json`, research 14 E1) loads through `Engine/Graphics/Models/ModelComposer`
+(parts marked `interior`, the flight deck, get a cabin map once loaded: `Engine/Graphics/Models/CabinVisibility`, six views
+from the pilot's eye resampled into an octahedral map of the directions that leave through a window and its cosine-weighted
+SH; `ModelInstance.Cabin`, read by Model.fx `CABIN_VISIBILITY` for the environment light inside the hull)
 (one `GltfModelLoader` per part and the chosen variant, attachments re-parented onto an earlier part's node, rigid
 nodes batched per material with a node palette, textures block-compressed by `BlockCompressor`); `ModelInstance`
 shows a part only within its camera distance band (the flight deck within 25 m, its far LOD beyond); the flight deck's annunciators are evaluated each frame

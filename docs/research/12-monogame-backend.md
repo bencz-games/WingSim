@@ -1544,3 +1544,25 @@ cabine de comando, milhares de peças) ficam fora dos *casters* dos mapas locais
 linear da mancha (caixa na fuselagem dianteira, vista `landing-lights`) 0,667 → 0,035 (com os faróis de pouso
 desligados, 0,037); mapas +0,64 ms, pavimento +0,2–0,3 ms (o PCF dos faróis), quadro 13,0–15,0 → 13,2–16,2 ms nas vistas
 próximas. A sombra do trem do nariz aparece na pista. Fica de fora: o Low (sem *slots*), backlog 08 §16 item 7a.
+
+#### Telas apagadas refletem nuvens (item 6)
+
+**Causa.** O IBL é o ambiente de fora (céu, nuvens, chão), e as superfícies dentro da cabine o recebiam inteiro: as telas
+apagadas (vidro escuro, rugosidade 0,12) refletiam as nuvens acima do avião, e o chão e o painel recebiam a irradiância do
+céu inteiro através do teto.
+
+**Correção** (`Graphics/Models/CabinVisibility`, Model.fx `CABIN_VISIBILITY`, `Shading.hlsli`): na carga, o avião é
+desenhado do olho do piloto (`cockpitEye`) em seis vistas de 90° (128², a profundidade dos *casters*: o vidro não é
+desenhado, as janelas ficam abertas), e a CPU guarda as direções que saem por uma janela: mapa octaédrico de 64² com três
+desfoques (cones de 2°, 8°, 25°) nas linhas 1–64 do `AuxMap` (a textura das lâmpadas da cabine; o Model.fx não tem
+*slot* livre) e o SH L2 convolvido com o cosseno. Partes `interior` (e vidro visto pelo verso): especular do ambiente ×
+visibilidade ao longo do raio refletido, difusa × visibilidade ponderada pelo cosseno; o que o casco esconde vira a parede
+da cabine iluminada pelo que entra (céu médio + sol na direção das janelas, radiosidade de uma parede, ρ 0,35). Na
+mesma passada as luzes locais com mapa de sombra são puladas dentro da cabine quando a direção delas não passa por uma
+janela, e os faróis do próprio avião só têm mapa de sombra fora da cabine (de dentro eles não iluminam nada); o PCF dos
+mapas locais no pavimento usa 4 amostras.
+
+**Números** (A320 sobre São Paulo, 08:00 e 10:30, High): reflexo no PFD apagado, desvio padrão da luminância linear
+0,0109 → 0,0002 e 0,0027 → 0,0002 (média 0,049 → 0,0016: tela preta); faixa do FCU 0,079 → 0,010 e 0,080 → 0,037. Mapa:
+12,6 % das direções do olho saem por janelas. Custo na vista da cabine: avião +0,26 ms, vidro +0,13 ms. Cabine à noite na
+pista: 15,8 ms (HEAD) → 15,8–16,9 ms (a AO alterna entre 2,6 e 3,2 ms de uma execução a outra).

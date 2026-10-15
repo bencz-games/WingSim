@@ -477,7 +477,7 @@ projeto segue.
 | Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6 |
 | Dentro das nuvens | ✅ | |
 | Ilusões visuais | ✅ emergente | sairão certas se geometria (inclinação da pista), luz e visibilidade estiverem certas; não se simula a ilusão em si |
-| Iluminação do cockpit | 🔴 | não há cockpit 3D (§29.3) |
+| Iluminação do cockpit | 🟡 | cabine 3D do A320 com as lâmpadas do painel; luz de fora só pelas janelas (mapa da cabine, R-FIX item 6) e luzes locais só com mapa de sombra; faltam *flood*, *dome* e a iluminação integral como luzes |
 | Coerência clima × visual | ✅ | teste de RVR; mesmo `Visibility` |
 
 ## 15. Instrumentos, sensores e navegação

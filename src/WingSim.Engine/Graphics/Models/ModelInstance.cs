@@ -98,6 +98,12 @@ public sealed class ModelInstance
     /// <summary>Whether a model part (<see cref="ModelData.Parts"/>) is drawn (the flight deck only near the cockpit).</summary>
     public bool IsPartVisible(int part) => !_partHidden[part];
 
+    /// <summary>
+    /// What the parts inside the hull see of the outdoors (<see cref="CabinVisibility"/>), null until rendered or when the
+    /// model has no interior parts: their environment light then comes through the windows only.
+    /// </summary>
+    public CabinVisibility? Cabin { get; set; }
+
     /// <summary>Shows or hides a whole part; applied by <see cref="UpdateTransforms"/>.</summary>
     public void SetPartVisible(int part, bool visible) => _partHidden[part] = !visible;
 

@@ -552,7 +552,8 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 | 3. Fantasma em bloco na frente de nevoeiro/nuvem | 🟡 | histórico de objeto em movimento rejeitado nos pixels de nuvem; não reproduzido nas cenas `ghosts-cloud`/`ghosts-fog` |
 | 4. Bordas das nuvens em degraus e grão | 🔴 | reconstrução das nuvens |
 | 5. Ondas de luz e sombra no painel do A320 | 🔴 | termos de sombra da cabine |
-| 6. Telas apagadas refletem nuvens | 🔴 | IBL do exterior sem oclusão do interior da cabine |
+| 6. Telas apagadas refletem nuvens | ✅ | mapa da cabine (`CabinVisibility`): o IBL externo entra nas partes `interior` só pelas janelas; desvio padrão do reflexo de nuvens no PFD 0,011 → 0,0002; +0,4 ms na vista da cabine |
+| 6a. Mapa da cabine visto de um ponto (o olho do piloto) e estático | 🟡 | paralaxe de ~1 m nas bordas das janelas; para-sol e portas animados não entram; a luz que entra é uma radiosidade de parede única (ρ 0,35) |
 | 7. Faróis de pouso na fuselagem e na carenagem | ✅ | os faróis do avião sem mapa de sombra no High iluminavam através da carenagem: mapa para eles do Medium para cima (768² no High), cobrindo o cone até o corte (até 75°), sem as partes `interior`; mancha na fuselagem 0,667 → 0,035 (faróis desligados: 0,037); +0,64 ms de mapas, +0,2–0,3 ms no pavimento; cena `landing-lights` |
 | 7a. Faróis sem mapa no Low (sem *slots*) iluminam através da fuselagem | 🟡 | o Low não tem mapas de sombra locais |
 | 8. Pontos coloridos no carpete da cabine | 🔴 | — |

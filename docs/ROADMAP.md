@@ -39,7 +39,8 @@
   atrás de silhuetas), confiança do histórico do TAA (sem cortina hachurada ao lado de morros), auditoria da migração
   Vulkan (research 12), luzes locais com *culling* por *tile* na GPU (todas as lâmpadas do avião acesas, sem orçamento
   de 12; a cabine só recebe luz externa pelas janelas), faróis do avião com mapa de sombra do Medium para cima (o farol
-  de pouso não ilumina mais a fuselagem através da carenagem).
+  de pouso não ilumina mais a fuselagem através da carenagem), a cabine de comando com a luz do ambiente externo só pelas
+  janelas (mapa da cabine: as telas apagadas não refletem mais as nuvens).
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).
