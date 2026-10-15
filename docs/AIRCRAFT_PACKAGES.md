@@ -834,8 +834,10 @@ variantes (`"modelVariants": { "engine": "cfm56" }`) e a cabine (`"flightDeck": 
     { "id": "airframe", "glb": "airframe.glb", "batch": true },
     // A parte de uma variante: o glb vem da opção escolhida. attach: nó desta parte → nó de uma parte anterior.
     { "id": "engines", "variant": "engine", "attach": { "engine_L": "wing_L_03", "engine_R": "wing_R_03" }, "batch": true },
-    // Desenhada só com a câmera a até 25 m do nó raiz da parte (a cabine).
-    { "id": "flightdeck", "glb": "flightdeck.glb", "visible": { "cameraWithin": 25.0 }, "batch": true }
+    // Desenhada só com a câmera a até 25 m da caixa da parte (a cabine completa).
+    { "id": "flightdeck", "glb": "flightdeck.glb", "visible": { "cameraWithin": 25.0 }, "batch": true },
+    // O LOD distante da cabine: assume exatamente onde a completa para (25 m) e vai até 400 m.
+    { "id": "flightdeck_far", "glb": "flightdeck_far.glb", "visible": { "cameraBeyond": 25.0, "cameraWithin": 400.0 }, "batch": true }
   ],
   "variants": { "engine": { "default": "cfm56", "options": {
     "cfm56": { "glb": "engine_cfm56.glb", "animations": "engine_cfm56.animations.json", "description": "CFM56-5B (A320-214)" },
@@ -849,14 +851,32 @@ variantes (`"modelVariants": { "engine": "cfm56" }`) e a cabine (`"flightDeck": 
   motor segue o bone da asa flexível a partir da pose de repouso do bone.
 - **Variantes**: um grupo, uma opção por pacote (`modelVariants`; sem ela, `default`). Cada opção traz o seu glb e as
   suas animações.
-- **`visible.cameraWithin`**: a parte só é desenhada (e sombreada) com a câmera a essa distância; fora disso não custa
-  nada.
+- **`visible.cameraWithin`** / **`cameraBeyond`**: a parte só é desenhada (e sombreada) com a câmera entre essas
+  distâncias da sua caixa (m, `cameraBeyond` 0 = sem limite interno); fora disso não custa nada. Dois níveis da mesma
+  parte se revezam com o mesmo limite (`cameraWithin` de um = `cameraBeyond` do outro): em nenhuma distância some
+  tudo. Foi o que deixou as janelas transparentes vistas de fora na fase 1: a cabine sumia além de 25 m e nada a
+  substituía.
 - **`batch`**: os nós rígidos da parte viram um *draw* por material. Cada vértice leva o índice do nó
   (`VertexModelBatched`), e o *vertex shader* lê a transformação do nó numa textura de paleta por instância e parte
   (até 1024 nós; acima disso a parte é desenhada nó a nó). Nós *skinned* (a asa) continuam com o próprio *draw*.
 - **`textureCompression: "bc"`**: as texturas PNG/JPEG do glb são comprimidas em BC1 (opacas) / BC3 (com alfa) na
   carga (`BlockCompressor`), com mipmaps.
 - O jogo imprime `MODEL …` na carga: tempo, VRAM por parte (texturas, buffers), *draws* de nó e de lote.
+
+### 15.1.1 O que o modelo convertido traz da fase 2 (E1, 2026-10-14)
+
+- **LOD distante da cabine** (`flightdeck_far.glb`, `tools/blender/fgconvert/stage_lod_export.export_far_lod`): a cabine
+  inteira em espaço de modelo, dizimada a 30 mil triângulos, materiais sem textura com a cor média de cada textura
+  (linear) e o mesmo *roughness*; vidros e lentes fora.
+- **Casca interna da fuselagem** (`cabin_shell` da célula): a pele da fuselagem copiada com as faces viradas para
+  dentro e um material escuro fosco (albedo 0,03 [est]). Vista de fora através de uma janela, a parede oposta é a
+  casca, nunca o céu; as aberturas das janelas da pele continuam abertas.
+- **Vidro da cabine**: opacidade 0,22 (transmissão 0,78 [est]), *roughness* 0,03 e um mapa de *roughness* na segunda
+  UV (`stage_glass.py`: arcos do limpador nos para-brisas, sujeira leve perto das molduras). A reflexão é o Fresnel
+  dielétrico do `PS_Glass` (F0 0,04); `ApplyGlassWeather` é o gancho (vazio) para chuva e gelo.
+- **Superfícies na asa flexível**: cada superfície móvel anda no bone do seu trecho; as longas (*slat* externo de
+  10 m, *flaps*, aileron) são cortadas nas estações dos bones em segmentos `<nó>_s1…sN`, cada um com a animação do
+  original. Os dispositivos de ponta (*fence*, *sharklet*) são separados por lado e andam no último bone.
 
 ### 15.2 Light ID por vértice e lâmpadas
 
@@ -913,6 +933,17 @@ textura, lida pelo `Model.fx`). Geometria de lâmpada apagada é descartada (o s
   dentro da cabine.
 
 ### 15.4 Entradas pendentes e opções do modelo
+
+**As animações externas leem só variáveis do WingSim.** Toda ligação fora da cabine de comando lê uma variável que a
+física, um script do pacote, uma entrada do pacote ou da cabine, ou um *export* do grafo de sistemas produz; nunca um
+estado interno do grafo importado (as posições de flap, portas do trem e limpadores do FCS do FlightGear ficam paradas
+quando as entradas do Nasal estão pendentes). `AircraftInstance.Create` recusa o pacote
+(`AircraftPackage.ExteriorAnimationVariables`; `ExteriorAnimationProducerTests` confere todo pacote instalado). O
+conversor liga o modelo do FlightGear às variáveis do WingSim pela seção `model` de `import/fg-property-map.json`
+(`fg = wingSim · scale + offset`, `{side}` = lado do nó): os *flaps* em `surfaces.flap.{side}.deg` / 40, os *slats* em
+`surfaces.slat.{side}.deg` / 27, as superfícies primárias e os *spoilers* 1:1, as portas do trem em
+`gear.door.*.position` (`scripts/LandingGear.cs`). O que não tem produtor do WingSim fica na pose de repouso e aparece
+em `model/CONVERT.md` (RAT, válvula de *outflow*, limpadores).
 
 O que o modelo do FlightGear lê e o WingSim ainda não produz **não recebe valor padrão silencioso**: a ligação fica de
 fora (o nó fica na pose de repouso) e `model/CONVERT.md` a lista com a propriedade, a variável e o motivo. Opções do

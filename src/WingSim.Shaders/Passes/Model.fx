@@ -336,12 +336,20 @@ PSOut PS_Lit(VSOut i)
 // Glass, premultiplied ("over" with One / InverseSourceAlpha): the reflection is not attenuated by the coverage, and
 // coverage grows with Fresnel at grazing angles. BaseColor.a is the opacity of the tinted pane (the unmodelled dark
 // interior behind it); transmission = 1 − a. glTF BLEND materials land here with their textures.
+// Weather on the glass (rain film, droplets, ice, fog on the inner face): the hook of workstreams C (icing) and weather,
+// which will change the surface (roughness, coverage, a water layer's own Fresnel term) from their inputs. Today a
+// pass-through: clean or dirty glass only (the roughness map of tools/blender/fgconvert/stage_glass.py).
+void ApplyGlassWeather(inout Surface s, float3 worldPos)
+{
+}
+
 PSOutColor PS_Glass(VSOut i)
 {
     float3 v = normalize(-i.WorldPos);
     // Panes are often single-sided sheets seen from both sides: face the geometric normal to the viewer.
     float face = dot(i.Normal, v) < 0 ? -1.0 : 1.0;
     Surface s = SampleSurface(i.Uv, i.Normal * face, i.Tangent, v, 1.0);
+    ApplyGlassWeather(s, i.WorldPos);
     ClipLamp(i.LightId);
     ApplyLamp(i.LightId, s);
     SurfaceLighting lighting = MakeSurfaceLighting(i.WorldPos, normalize(i.Normal) * face, i.Depth);

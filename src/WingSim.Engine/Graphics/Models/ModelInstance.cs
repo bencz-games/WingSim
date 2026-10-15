@@ -103,17 +103,20 @@ public sealed class ModelInstance
 
     /// <summary>
     /// Shows each part with a <see cref="ModelPart.CameraWithin"/> rule only while the camera (model space) is within that
-    /// distance of the part's rest bounds.
+    /// distance of the part's rest bounds, and beyond its <see cref="ModelPart.CameraBeyond"/> (a far LOD that takes over
+    /// where the detailed part stops).
     /// </summary>
     public void UpdatePartVisibility(Vector3 cameraModel)
     {
         for (int p = 0; p < Data.Parts.Count; p++)
         {
-            if (Data.Parts[p].CameraWithin is not { } within)
+            var part = Data.Parts[p];
+            if (part.CameraWithin is not { } within)
                 continue;
-            var b = Data.Parts[p].RestBounds;
+            var b = part.RestBounds;
             var nearest = Vector3.Clamp(cameraModel, b.Min, b.Max);
-            _partHidden[p] = Vector3.Distance(nearest, cameraModel) > within;
+            float distance = Vector3.Distance(nearest, cameraModel);
+            _partHidden[p] = distance > within || distance <= (part.CameraBeyond ?? -1);
         }
         UpdateVisibility();
     }

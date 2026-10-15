@@ -92,6 +92,13 @@ public sealed class ModelPartVisibility
     /// in shadow and reflection passes when it is hidden.
     /// </summary>
     public double CameraWithin { get; set; }
+
+    /// <summary>
+    /// Drawn only when the camera is farther than this (m) from the part's bounding box: a far LOD that takes over where a
+    /// detailed part's <see cref="CameraWithin"/> ends (the flight deck seen through the windows from outside). 0 = no
+    /// near limit.
+    /// </summary>
+    public double CameraBeyond { get; set; }
 }
 
 /// <summary>A part with its variant resolved: absolute paths, ready for the loaders.</summary>
@@ -103,5 +110,6 @@ public sealed class ModelPartVisibility
 /// <param name="AnimationsPath">Absolute path of the part's animation file, or null.</param>
 /// <param name="Batch">Draw the rigid nodes batched (one draw per material).</param>
 /// <param name="Variant">"group=option" when a variant chose the glb, else null.</param>
+/// <param name="CameraBeyond">Near limit (m) of the part's visibility, or null for none (a far LOD).</param>
 public sealed record ResolvedModelPart(string Id, string GlbPath, IReadOnlyDictionary<string, string> Attach, double? CameraWithin,
-    AnimationDocument Animations, string? AnimationsPath, bool Batch, string? Variant);
+    AnimationDocument Animations, string? AnimationsPath, bool Batch, string? Variant, double? CameraBeyond = null);

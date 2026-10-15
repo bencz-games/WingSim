@@ -217,12 +217,13 @@ the menus: the flight setup's load (`Game/WingSimGame.Session.ApplyLoad`: payloa
 `FlightDynamicsModel.Load` (`flight_model.json` through `ComponentRegistry`) → `AircraftInstance.Create` (package
 variables → bus, components `Bind`, systems graph `Register` (its outputs), scripts compiled and `OnLoad`, systems graph
 `Bind` (its inputs: WingSim, scripts or declared pending values; anything else is an error), animation/light variables
-validated, bus `Freeze`, systems `Initialize` (JSBSim's IC passes), `OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
+validated — exterior model animations must read WingSim-produced variables, never an imported graph's own state
+(`AircraftPackage.ExteriorAnimationVariables`) —, bus `Freeze`, systems `Initialize` (JSBSim's IC passes), `OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
 (`animations.json`), `Engine/Graphics/Lights/ExteriorLights` (`lights.json`), `Engine/Cameras` (package cameras and
 dimensions). A parted model (`model/model.json`, research 14 E1) loads through `Engine/Graphics/Models/ModelComposer`
 (one `GltfModelLoader` per part and the chosen variant, attachments re-parented onto an earlier part's node, rigid
 nodes batched per material with a node palette, textures block-compressed by `BlockCompressor`); `ModelInstance`
-shows a part only within its camera distance (the flight deck); the flight deck's annunciators are evaluated each frame
+shows a part only within its camera distance band (the flight deck within 25 m, its far LOD beyond); the flight deck's annunciators are evaluated each frame
 by `Engine/Graphics/Cockpit/CockpitLamps` into the renderer's lamp buffer (per-vertex light ID `_LIGHTID`), and
 `AircraftInstance` registers the cockpit's own state variables (owner `cockpit`). Format: `docs/AIRCRAFT_PACKAGES.md`.
 

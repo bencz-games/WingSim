@@ -9,7 +9,9 @@ namespace WingSim.Engine.Graphics.Models;
 /// <param name="Attach">Root node of this part → node of an earlier part it rides (rest-relative).</param>
 /// <param name="CameraWithin">Drawn only with the camera this close (m) to the part; null = always.</param>
 /// <param name="Batch">Batch the part's rigid nodes (<see cref="GltfLoadOptions.Batch"/>).</param>
-public sealed record ComposerPart(string Id, string Path, IReadOnlyDictionary<string, string> Attach, double? CameraWithin, bool Batch);
+/// <param name="CameraBeyond">Drawn only with the camera farther than this (m) from the part (a far LOD); null = no near limit.</param>
+public sealed record ComposerPart(string Id, string Path, IReadOnlyDictionary<string, string> Attach, double? CameraWithin, bool Batch,
+    double? CameraBeyond = null);
 
 /// <summary>
 /// Composes glTF parts into one <see cref="ModelData"/> (research 14 E1 §3.1): nodes, meshes, materials, skins,
@@ -135,7 +137,7 @@ public static class ModelComposer
             opaqueBatches.AddRange(m.OpaqueBatches.Select(b => Offset(b, pi, nodeOffset, materialOffset)));
             transparentBatches.AddRange(m.TransparentBatches.Select(b => Offset(b, pi, nodeOffset, materialOffset)));
             var (texBytes, bufBytes) = Memory(m);
-            partInfo.Add(new ModelPart { Id = def.Id, FirstNode = nodeOffset, NodeCount = m.Nodes.Count, CameraWithin = def.CameraWithin, RestBounds = m.Bounds,
+            partInfo.Add(new ModelPart { Id = def.Id, FirstNode = nodeOffset, NodeCount = m.Nodes.Count, CameraWithin = def.CameraWithin, CameraBeyond = def.CameraBeyond, RestBounds = m.Bounds,
                                          TextureBytes = texBytes, BufferBytes = bufBytes });
             bounds = BoundingBox.CreateMerged(bounds, m.Bounds);
         }
@@ -168,7 +170,7 @@ public static class ModelComposer
         Nodes = m.Nodes, Meshes = m.Meshes, Materials = m.Materials, Skins = m.Skins, TraversalOrder = m.TraversalOrder,
         Bounds = m.Bounds, Textures = m.Textures, OpaqueDraws = m.OpaqueDraws, TransparentDraws = m.TransparentDraws,
         OpaqueBatches = m.OpaqueBatches, TransparentBatches = m.TransparentBatches,
-        Parts = [new ModelPart { Id = def.Id, FirstNode = 0, NodeCount = m.Nodes.Count, CameraWithin = def.CameraWithin, RestBounds = m.Bounds,
+        Parts = [new ModelPart { Id = def.Id, FirstNode = 0, NodeCount = m.Nodes.Count, CameraWithin = def.CameraWithin, CameraBeyond = def.CameraBeyond, RestBounds = m.Bounds,
                                  TextureBytes = Memory(m).TextureBytes, BufferBytes = Memory(m).BufferBytes }],
     };
 

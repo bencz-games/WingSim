@@ -146,7 +146,15 @@ POSITIVE = {
 RIG = {"side_of_body": 2.0, "tip_station": 16.25, "segments": 10, "elastic_axis_chord": 0.40, "straight_axis": True,
        "root_head": (0.0, 15.8, -0.6), "root_tail": (0.0, 15.8, -0.1)}
 # Wing-mounted nodes that ride the bone at their spanwise centre (regex on node names).
-WING_MOUNTED = [r"^(aileron|spoiler|spoiler_actuator|spoiler_actuator_rod|flap|flap_fairing|slat)_[LR]", r"^landing_light_[LR]$"]
+WING_MOUNTED = [r"^(aileron|spoiler|spoiler_actuator|spoiler_actuator_rod|flap|flap_fairing|slat)_[LR]", r"^landing_light_[LR]$",
+                r"^(wingtip_fence|sharklet)_select_[LR]$"]
+# Movable surfaces longer than this (m) are cut at the rig's bone stations into segments that each ride their bone
+# (stage_rig.segment_surface): the 10 m outer slat, the flaps and the aileron follow the bending wing.
+SEGMENT_SPAN = 2.0
+# Nodes that hold both wings' tip devices in one (FlightGear selects the fence or the sharklet variant with one select
+# animation): split by side into <name>_L / <name>_R, each riding its wing's tip bone (the select binding is kept on
+# both), so the device follows the wing's bending instead of staying at its jig position.
+WING_TIP_SPLIT = [r"^wingtip_fence_select$", r"^sharklet_select$"]
 
 # Static mesh names per part ("wing" and "engine" are split into _L/_R by face side after the build).
 STATIC_NAME = {"airframe": "fuselage", "engines": "engine", "flightdeck": "flightdeck"}
@@ -177,7 +185,7 @@ GEAR_UNITS = {0: "gear.nose", 1: "gear.main.L", 2: "gear.main.R"}
 # offset, note) with fg = var * scale + offset. {strutN}/{nN}/{gN} use the regex groups, {side} the node's side.
 FG_CORE = [
     (r"^/gear/gear(?:\[(\d)\])?/position-norm$", "{strut1}.position", 1.0, 0.0,
-     "gear position (the systems graph exports the JSBSim unit's pos-norm, property map)"),
+     "gear leg position (scripts/LandingGear.cs)"),
     (r"^/gear/gear(?:\[(\d)\])?/compression-norm$", "{strut1}.compression_m", 3.280839895, 0.0,
      "FlightGear's compression-norm is JSBSim's compression in feet"),
     (r"^/gear/gear(?:\[(\d)\])?/rollspeed-ms$", "{strut1}.wheel_speed_mps", 1.0, 0.0,
@@ -195,6 +203,8 @@ FG_CORE = [
      "door opened by the crew or the ground staff (package variable)"),
     (r"^/options/model-options/([\w-]+)$", "options.{g1}", 1.0, 0.0, "model option of the variant (package variable)"),
 ]
+# Side of nodes whose names do not end in _L/_R (the property map's {side} templates).
+NODE_SIDE = {r"^engine_lfairing$": "L", r"^engine_rfairing$": "R"}
 # Bus variables the physics registers for this package (flight_model.json components).
 PHYSICS_VARIABLES = [
     r"^gear\.(nose|main\.[LR])\.(compression_m|wheel_speed_mps|wheel_rpm|steering_deg|position|wow)$",
@@ -226,8 +236,25 @@ DISPLAY_PIXELS = {"pfd_capt": (1024, 1024), "pfd_fo": (1024, 1024), "nd_capt": (
 # docs/research/08-lacunas-e-backlog.md.
 EYE_POINT = (-2.610, -0.45, -0.753)
 
-# The flight deck is drawn with the camera within this distance (m) of its bounds (cockpit and just outside the windows).
+# The flight deck is drawn with the camera within this distance (m) of its bounds (cockpit and just outside the windows);
+# beyond it its far LOD (stage_lod_export.export_far_lod: decimated, untextured, mean texture colours) fills the windows
+# out to `within` (10 km: a zoomed camera, --fov 1°, still resolves the windows at 500 m; one draw per pass).
 FLIGHTDECK_CAMERA_WITHIN = 25.0
+FAR_LOD = {"flightdeck": {"triangles": 30000, "within": 10000.0}}
+
+# The cabin and flight deck seen through the windows from outside: a dark inner surface of the fuselage skin (the
+# skin's own faces turned inward), so no window shows the sky behind the airplane. Albedo [est]: the interior's
+# luminance through a window is a few percent of the skin's in daylight (little light enters; the IBL does not know
+# the fuselage occludes it), so the lining reads dark as in photographs.
+INTERIOR_SHELL = {"airframe": {"objects": [r"^Fuselage$"], "name": "cabin_shell", "albedo": 0.03, "roughness": 0.9}}
+
+# Window glass by AC3D material (stage_materials): opacity = 1 - luminous transmittance and roughness. A320 laminated,
+# heated windshield: transmittance about 0.75-0.80 [est; FAA AC 25.773-1 asks at least 0.70 for the windshield]; its
+# reflectance is the dielectric Fresnel term of the shader (F0 0.04, n 1.5), so no coating is modelled.
+GLASS_MATERIALS = {r"^glass$": {"alpha": 0.22, "roughness": 0.03}}
+# The cockpit glass's roughness map (fgconvert/stage_glass.py): clean 0.03, wiper arcs up to +0.10, grime up to +0.05 [est,
+# matched by eye to exterior photographs of A320 windshields: soft smears, never frosted].
+GLASS_MAP = {"materials": r"^glass$", "size": 512, "base": 0.03, "wiper": 0.10, "grime": 0.05}
 
 VARIANT_NAMES = {"cfm56": "CFM56-5B (A320-214)", "v2500": "IAE V2527-A5 (A320-232)",
                  "leap1a": "CFM LEAP-1A (A320-251N)", "pw1100g": "PW1127G (A320-271N)"}
