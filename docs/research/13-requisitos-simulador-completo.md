@@ -1200,8 +1200,8 @@ Destino: ★ **[B1.1](14-specs/B1.1-pendencias-do-campo-4d.md)** §3.6–3.7 |
 | §5.1, §5.2, §6 | água super-resfriada, SLD, cristais de gelo, graupel; gelo inteiro; chuva forte na asa | C |
 | §5.2, §10, §20 | **acúmulo de água e neve na pista ao longo do tempo, drenagem por inclinação e *grooving*, RWYCC por terço da pista, temperatura da superfície da pista e gelo, depósito de borracha, aquaplanagem viscosa e de borracha revertida, afundamento em solo mole, temperatura do pneu por rolamento, avaliação de desempenho de pouso (FAA SAFO 15009: distância pelo RWYCC)** | ★ **[W1 — superfície da pista](14-specs/W1-superficie-da-pista-e-do-mar.md)** (especificada 2026-10-15) |
 | §11, §29.18 | **estado do mar independente do vento local (marulho/*swell*), altura de onda para hidroaviões, *ditching*** | ★ **[W1](14-specs/W1-superficie-da-pista-e-do-mar.md)** §3.7–3.8 |
-| §5.2, §8.2, §17 | **ingestão de água, granizo e cinzas**; **cinzas vulcânicas** (erosão, perda de empuxo, EGT, apagamento: BA009, KLM867); **poeira e areia** (aerossol mineral: cor, espectro, visibilidade do METAR DU/SA/DS/SS); **fumaça** | ★ **B6 — aerossóis e partículas** |
-| §5.3, §17 | **descarga elétrica no avião, estática, EMI, fogo de Santelmo** (o B4 só gera a taxa e o visual dos raios) | ★ **B6** (parte elétrica) |
+| §5.2, §8.2, §17 | **ingestão de água, granizo e cinzas**; **cinzas vulcânicas** (erosão, perda de empuxo, EGT, apagamento: BA009, KLM867); **poeira e areia** (aerossol mineral: cor, espectro, visibilidade do METAR DU/SA/DS/SS); **fumaça** | ★ **[B6 — aerossóis e partículas](14-specs/B6-aerossois-e-fenomenos-eletricos.md)** (especificada 2026-10-15) |
+| §5.3, §17 | **descarga elétrica no avião, estática, EMI, fogo de Santelmo** (o B4 só gera a taxa e o visual dos raios) | ★ **[B6](14-specs/B6-aerossois-e-fenomenos-eletricos.md)** §3.4–3.5 |
 | §7 | transferência entre tanques; fluidos | A3, F1 |
 | §8.1 | CHT, detonação, partida a frio, gelo de carburador | ➖ até haver um pacote a pistão (os de pistão foram arquivados em 2026-10-15) |
 | §8.2, §8.4, §19 | sangria e extração de potência | backlog 08 §15 → P1.2, A3 |
