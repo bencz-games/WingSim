@@ -40,6 +40,9 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source), `weather/make_fixtures.py` (GFS subsets, packing variants with ecCodes reference values, IGRA soundings with the GFS crops: `tests/WingSim.Tests/Fixtures/Weather`). |
 | `.github/workflows` | | CI: `mgruntime.yml` (the runtime fork from source for Windows and a portable Linux build on Ubuntu 22.04 / glibc 2.35, on every change to `native/mgruntime`, on demand and from releases; the macOS job is disabled for now) and `release.yml` (on a published GitHub release tagged `vX.Y.Z`: self-contained `WingSim-<tag>-win-x64.zip` and `-linux-x64.zip` with the versioned `data/`, attached to the release; the Game's `WingSimForkedRuntimePublish` target puts the runtime fork in the publish root). |
 | `tools/fgaddon` | | FlightGear's FGAddon repository as an art source: `inventory.py` (ratings, FDM type, status of all 676 aircraft → `docs/research/data/fgaddon-inventory.csv`, summarised in research 15) and `fetch.sh` (resumable per-aircraft `svn export` into the git-ignored `assets/aircraft/FlightGear`, never overwriting the owner's copies). |
+| `tools/starcatalog` | | `convert_bsc5.py`: the Yale Bright Star Catalogue (BSC5, CDS V/50) → the compact table embedded in `Environment/Celestial/BrightStarData.cs` (J2000 position, V, B−V); credits in its `CREDITS.md`. |
+| `tools/textures` | | `prepare_ground_textures.py`: the ground and pavement material textures from CC0 ambientCG scans (albedo calibrated to measured values, normal, packed AO/roughness/height) → `Game/Content/Textures/Ground` (sources in its `CREDITS.md`). |
+| `tools/materials` | | `make_pom_demo.py`: a material-override test scene (paved square and block with parallax occlusion mapping) for `--model` in the viewer, written under the git-ignored `assets/test`. |
 | `tools/release` | | The README shipped in the release packages. |
 | `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`. |
 
@@ -388,7 +391,8 @@ manufacturers' documents). Engines without a package in the repository stay vali
 `Fixtures/Propulsion` (`PropulsionRig.FromFixture`: the T56-A-14 with its 54H60 propeller in `TurboshaftTests` and
 `PropellerLoadsTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
 `AircraftNeutralityTests.NoAircraftNamesInEngineCode` (no package id, aircraft type or manufacturer name in the code or
-the strings of `src/`; comments excepted; an allow-list with a reason per entry). The default aircraft is not in the
+the strings of `src/`; comments excepted; an allow-list with a reason per entry). The documentation rule's structural half: `DocumentationTests` (projects, folders, tools, shaders, package scripts and
+specifications must be documented and indexed). The default aircraft is not in the
 code: the command line, else the last flight (`UserSettings.LastFlight`), else the first installed package
 (`Game/WingSimGame.Session.InitialiseSetup`).
 
