@@ -489,7 +489,7 @@ Padrões e regras:
   muda e um avião maior **ocupa mais a tela**; só um avião muito grande (R > 36 m) afasta a câmera, com
   F = 0,75 R, para caber no quadro. Abaixo da referência F = √(R · 27 m): um monomotor fica mais perto, mas
   continua visivelmente menor que um jato. Distâncias proporcionais ao tamanho (a regra antiga, e os valores
-  que os pacotes declaravam) mostravam todos os aviões do mesmo tamanho: o KC-135 (39,9 m de envergadura)
+  que os pacotes declaravam) mostravam todos os aviões do mesmo tamanho: o KC-135 (39,9 m de envergadura, pacote hoje arquivado)
   saía 3 % *menor* que o 737 na prévia do menu. O teste `ExternalViewsDoNotNormaliseAircraftSize` garante
   que um avião maior nunca aparece menor. Um pacote ainda pode declarar distâncias próprias. O zoom mínimo
   escala com `R`. Sem `cockpitEye`, o olho fica a 8,4 % do comprimento atrás do nariz — só um paliativo:
