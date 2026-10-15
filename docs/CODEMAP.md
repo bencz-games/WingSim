@@ -19,7 +19,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 
 | Project | Lines | Responsibility |
 |---|---|---|
-| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`). No dependencies. (The EGM2008 geoid is in World.) |
+| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`), the load profile (`Diagnostics/LoadProfile`). No dependencies. (The EGM2008 geoid is in World.) |
 | `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic; verified against the NASA TM-2015-218675 check cases 1–3), `IIntegrationObserver` (sees each RK stage: energy audits) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
 | `src/WingSim.Environment` | ~12 k | The air: US-1976 atmosphere with humidity and soundings, latitude-dependent geopotential, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), the **4D weather field** (`Weather/Field`: WingSim's own GRIB2/CCSDS decoder, `WeatherField`, the per-aircraft `FieldColumnCache`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, TAF and the METAR/TAF surface analysis, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
 | `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
@@ -234,6 +234,14 @@ nodes batched per material with a node palette, textures block-compressed by `Bl
 shows a part only within its camera distance band (the flight deck within 25 m, its far LOD beyond); the flight deck's annunciators are evaluated each frame
 by `Engine/Graphics/Cockpit/CockpitLamps` into the renderer's lamp buffer (per-vertex light ID `_LIGHTID`), and
 `AircraftInstance` registers the cockpit's own state variables (owner `cockpit`). Format: `docs/AIRCRAFT_PACKAGES.md`.
+**Load profile** (research 14 P1 §4): `Core/Diagnostics/LoadProfile`, ambient (`LoadProfile.Current`, flows into tasks
+and parallel loops); the game starts one when an aircraft is selected (`StartPreview`), when Fly is pressed (continuing
+the selection's) and for `--fly` (`WingSimGame.Session.StartLoadProfile`); each layer times its phase with
+`LoadProfile.Measure`: package JSON (`LoadAircraft`), flight model (`AircraftEntity.Create`), systems graph read/register/
+bind, Roslyn compile, `OnLoad`, initialisation (`AircraftInstance.Create`), glTF parse, texture decode, mipmaps, BC
+compression, geometry (`GltfModelLoader`), GPU uploads and the world's GPU install (timed on the main thread by the queuer),
+world build (`BuildWorld`), placement (`PlaceForFlight`), the first 5 flying frames (`ProfileFrame`). The console prints a
+`LOAD PROFILE` table after them.
 
 ### Input
 

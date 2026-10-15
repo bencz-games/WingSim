@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
+using WingSim.Core.Diagnostics;
 using WingSim.Engine.Animation;
 using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
@@ -160,6 +161,10 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         _weatherPresets = Environment.Weather.WeatherPresets.LoadAll(Path.Combine(DataRoot, "weather"), Console.WriteLine);
 
         InitialiseSetup();
+        bool flyNow = _options.Fly || _options.Capture;
+        // Automation flies at once: the load is profiled from the world build to the first frames (research 14 P1 §4).
+        if (flyNow)
+            LoadProfile.Current = StartLoadProfile($"{_setup.AircraftId}, --fly {_setup.Start}".ToLowerInvariant());
         BuildWorld(_setup.Airport, _setup.Runways);
         _menuCamera = new AircraftOrbitCamera(DefaultViewGeometry) { };
         _menuCamera.Orbit.Pitch = 0.10f;
@@ -167,7 +172,6 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 
         CreateMenus();
 
-        bool flyNow = _options.Fly || _options.Capture;
         if (flyNow)
         {
             // Automation: load synchronously and fly at once, exactly as the command line describes.
@@ -229,6 +233,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                 CreateColorChecker();
             _mode = Mode.Flying;
             _menus.Show(MenuScreen.None);
+            LoadProfile.Current = null;
         }
         else
         {
@@ -682,6 +687,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             GraphicsDevice.SetRenderTarget(null); // Present needs the back buffer bound; the capture reads the target
 
         base.Draw(gameTime);
+        ProfileFrame(_frameTimer.Elapsed);
 
         // No frames while the terrain streams in: saving a PNG per frame slowed the loop to ~1 fps, which starved
         // the per-frame mesh uploads, so dump runs never got past the coarsest tiles (and recorded no real scene).

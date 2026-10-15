@@ -19,6 +19,7 @@ WingSim project). Anything here must be deterministic and allocation-free in its
 | `WorldMagneticModel`, `GeomagneticField` | `Geodesy/WorldMagneticModel.cs` | WMM2025 (embedded `WMM2025.COF`): magnetic variation for headings. |
 | `Units` | `Units/Units.cs` | SI ↔ aviation conversions (ft, kt, nm, ft/min, lb, hp, inHg, hPa, US gal, °C offset, rpm) and standard gravity. The only place unit factors live. |
 | `DataPaths` | `IO/DataPaths.cs` | Locates `data/` (versioned) and the generated, git-ignored scenery/cache folders. |
+| `LoadProfile` | `Diagnostics/LoadProfile.cs` | Where a load's time goes: phases timed where they run (ambient through the execution context, thread-safe), marks, and the console table (research 14 P1 §4). Load paths only, never per frame. |
 
 The EGM2008 geoid is **not** here: it is `WingSim.World/Terrain/IGeoid.cs` (`Egm2008Geoid`).
 

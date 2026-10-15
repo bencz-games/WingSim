@@ -121,15 +121,53 @@ T_r = T·(1 + r·(γ − 1)/2·M²), com fator de recuperação r ≈ 0,89 numa 
 Primeiro medir, depois otimizar. Cada fase entra num `LoadProfile`: o console imprime a duração, e a tela de carga
 mostra a fase em andamento.
 
-| Fase | Hoje | Medida prevista |
-|---|---|---|
-| Leitura do pacote (JSON) | ? | *parse* com `Utf8JsonReader`, documentos em paralelo |
-| Compilação dos *scripts* | ? (Roslyn a frio) | *cache* do assembly (dec. 5); aquecimento do Roslyn no menu |
-| Grafo de sistemas | ? | sai do A320 com a dec. 1; nos pacotes de nível 1, *cache* do grafo compilado |
-| Modelo e texturas | 3,15 s | *cache* em disco das texturas já comprimidas (BC7/BC1 com *mips*, chave = *hash* da fonte); envio direto à GPU |
-| *Pipelines* Vulkan | ? | `VkPipelineCache` persistido no `mgruntime` (dec. 12) |
-| Colocação e *trim* inicial | ? | medir |
-| Seletor de avião | carrega o avião? | só miniatura e dados do manifesto; o avião escolhido começa a carregar em segundo plano enquanto o voo é configurado |
+Medido em 2026-10-15 (P1.0) com o `LoadProfile` (`Core/Diagnostics/LoadProfile.cs`): cada camada cronometra a sua fase
+onde ela roda e o console imprime uma tabela `LOAD PROFILE` depois dos 5 primeiros quadros do voo. Máquina do dono
+(i9-11900K limitado a 8 CPUs lógicas por `tools/heavy.sh`, GTX 1050 Ti), build Release, partida na pista em SBGR.
+"Fria" = a primeira execução depois do build, "quente" = a segunda; o JIT é de cada processo, então o Roslyn e o
+carregador também começam frios nas duas. Duas medidas por caso:
+- `--fly` (síncrono: o mundo é construído antes, como numa troca de aeroporto);
+- o caminho do dono pelo menu (`--ui-screenshot fly-during-preview`: o avião é escolhido no *setup* e o Fly é
+  apertado 0,6 s depois, com a prévia ainda carregando; mesmo aeroporto, sem reconstruir o mundo).
+
+Tempo de cada fase em segundos: tempo somado (texturas em paralelo somam várias *threads*) e, entre parênteses, a
+janela de parede quando difere.
+
+| Fase | A320 `--fly` fria / quente | A320 menu (2×) | 737 `--fly` fria / quente | 737 menu (2×) | Medida prevista |
+|---|---|---|---|---|---|
+| Mundo: aeroporto e terreno (CPU) | 1,40 / 1,16 | — | 1,35 / 1,17 | — | (fora do avião) |
+| Mundo: instalação na GPU | 1,41 / 1,42 | — | 1,39 / 1,35 | — | idem |
+| Leitura do pacote (JSON) | 0,066 / 0,063 | 0,11 / 0,08 | 0,058 / 0,055 | 0,09 / 0,09 | *parse* com `Utf8JsonReader`, documentos em paralelo |
+| Modelo de voo (JSON e montagem) | 0,006 | 0,008 | 0,004 | 0,008 | — |
+| Grafo de sistemas: leitura (28 JSON, 1,3 MB) | 0,085 | 0,10 / 0,13 | — | — | sai do A320 com a dec. 1 |
+| Grafo: registro, *bind* e compilação | 0,047 / 0,040 | 0,053 / 0,060 | — | — | idem |
+| Compilação dos *scripts* (Roslyn) | **1,22 / 1,19** | 0,54 / 0,56 | **1,14 / 1,15** | 0,69 / 0,70 | *cache* do assembly (dec. 5); aquecimento do Roslyn no menu |
+| *Scripts* `OnLoad`, sistemas (IC) e `OnStart` | 0,023 | 0,024 | 0,007 | 0,008 | — |
+| glTF: leitura | 0,46 (4 partes) | 0,48 / 0,50 | 0,23 | 0,26 / 0,24 | — |
+| Texturas: decodificação PNG/JPEG | **5,34 / 6,04** | 6,57 / 8,38 | 2,92 / 2,48 | 4,59 / 4,83 | *cache* em disco das texturas prontas (BC7/BC1 com *mips*) |
+| Texturas: *mipmaps* | 1,18 / 3,72 | 1,43 / 2,25 | 0,64 / 0,87 | 1,26 / 2,02 | idem |
+| Texturas: compressão BC na CPU | **2,74 / 2,75** | 4,44 / 3,39 | — (737 sem BC) | — | idem |
+| Modelo inteiro, janela de parede (texturas em paralelo) | **3,53 / 4,19** | 5,45 / 5,70 | 1,20 / 1,20 | 3,43 / 3,47 | idem; meta da dec. 10 |
+| Envio à GPU (*thread* principal, 229 / 405 envios) | 0,11 / 0,10 | 0,05 / 0,08 | 0,15 / 0,16 | 0,20 / 0,20 | envio direto de BC7/KTX2 (dec. 12) |
+| Geometria e *buffers* (com a espera dos envios) | 0,36 | 1,41 / 1,33 | 0,15 / 0,16 | 1,13 / 1,11 | — |
+| Animação, luzes e lâmpadas da cabine | 0,027 / 0,025 | 0,024 | 0,015 | 0,021 | — |
+| Colocação e *trim* inicial | 0,55 / 0,56 | 0,40 / 0,39 | 0,43 / 0,43 | 0,47 / 0,47 | medir |
+| Primeiros 5 quadros (criação de *pipelines*) | 0,36 / 0,38 | 0,16 / 0,15 | 0,30 / 0,35 | 0,12 / 0,12 | `VkPipelineCache` persistido (dec. 12) |
+| **Até o primeiro quadro interativo** | **8,93 / 9,29** | **7,35 / 7,64** | **6,23 / 6,03** | **5,40 / 5,42** | dec. 10: < 3 s quente, < 8 s fria |
+| Seletor de avião | carrega o avião? | sim: a prévia é o avião inteiro (modelo, sistemas, *scripts*) | | | só miniatura e dados do manifesto; carga em segundo plano enquanto o voo é configurado |
+
+Os três maiores custos (A320):
+1. **Texturas na CPU a cada carga** — decodificar 33 imagens PNG/JPEG, gerar os *mips* e comprimir em BC1/BC3: 9 a 14 s
+   de CPU somados, 3,5 s de parede no `--fly` e 5,5 s no menu (lá a CPU é dividida com o quadro do menu). É o dono da
+   maior parte dos 15 s: um *cache* em disco das texturas já comprimidas (P1.5) tira quase tudo.
+2. **Mundo (aeroporto, terreno e a sua instalação na GPU)**: 2,6–2,8 s, a cada troca de aeroporto e na partida.
+3. **Compilação Roslyn dos *scripts***: 1,2 s com o Roslyn frio no processo, 0,55–0,7 s quando outra compilação já o
+   aqueceu (o *cache* do assembly da dec. 5 tira tudo nas cargas seguintes).
+
+Os 15 s do dono não se reproduziram por inteiro nesta medida (7,4 s pelo menu no mesmo aeroporto, 9,3 s com o mundo):
+a diferença provável é a troca de aeroporto (mais 2,8 s, ou o download do OSM numa primeira visita) e o processo novo
+(o Roslyn e o carregador frios). Nenhuma otimização entrou nesta fase: nenhuma era trivial com ganho grande; as três
+estão nas fases P1.1 e P1.5.
 
 Aceite: as metas da dec. 10 na máquina do dono e o perfil por fase no log.
 
