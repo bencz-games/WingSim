@@ -87,6 +87,10 @@ internal sealed class LocationGlobe
                 case "airport":
                     _camera.LookAt(p.Latitude, p.Longitude, AirportRange(_shell.Setup.Runways), 0, 30 * Math.PI / 180);
                     break;
+                case "terrain":
+                    // Low and steep, looking north across the airport: the relief around it.
+                    _camera.LookAt(p.Latitude, p.Longitude, 30_000, 0, 60 * Math.PI / 180);
+                    break;
                 default:
                     _camera.LookAt(p.Latitude, p.Longitude, 17_000_000);
                     break;
@@ -95,11 +99,17 @@ internal sealed class LocationGlobe
             _placed = true;
         }
         _camera.Update(dt);
+        // The camera pivots on the drawn ground (the relief near the selected airport).
+        _camera.TargetHeight = Relief?.HeightAt(_camera.TargetLatitude * 180 / Math.PI, _camera.TargetLongitude * 180 / Math.PI) ?? 0;
+        _scene.Relief = Relief;
         double centre = 0.5 * (Math.Clamp(freeLeft, 0, width * 0.7f) + width);
         _view = _camera.View(width, height, centre / width * 2 - 1);
         _hasView = true;
-        _layout?.Update(_view);
+        _layout?.Update(_view, Relief, _scene.Marker);
     }
+
+    /// <summary>The relief the globe is drawn with near the selected airport (set by the game with the world), or null.</summary>
+    public GlobeRelief? Relief { get; set; }
 
     /// <summary>The highlights for the renderer.</summary>
     public GlobeDrawState DrawState(Vec3d sunDirectionEcef, float time) =>

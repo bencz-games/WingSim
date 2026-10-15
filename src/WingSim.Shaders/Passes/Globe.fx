@@ -21,8 +21,7 @@ cbuffer GlobeConstants : register(b0)
     float4 ViewUp;              // view y axis in ECEF; w = tan(fov/2)
     float4 ViewBack;            // view z axis in ECEF (the camera looks along −z); w = optical axis shift, NDC
     float4 Viewport;            // width, height, 1/width, 1/height (pixels)
-    float4 MarkerRange0;        // visible distance of marker classes 0–3 (m)
-    float4 MarkerRange1;        // classes 4–5; z = marker size scale (UI scale), w = time (s)
+    float4 MarkerStyle;         // x = marker size scale (UI scale × range), y = time (s)
     float4 MarkerState;         // x = selected marker, y = hovered marker (−1: none)
     // Draw block (surface patches).
     float4 PatchOffset;         // patch origin − camera, m
@@ -150,6 +149,7 @@ struct SurfaceIn
 {
     float3 Position : POSITION0; // relative to the patch origin, m
     float2 Uv : TEXCOORD0;       // within the patch: (0, 0) north-west, (1, 1) south-east
+    float3 Normal : NORMAL0;     // surface normal, ECEF (the relief's slopes; the ellipsoid's elsewhere)
 };
 
 struct SurfaceOut
@@ -180,10 +180,11 @@ SurfaceOut VS_Surface(SurfaceIn i)
     float3 n = normalize(p);
     float3 s = normalize(Scaled(SunDirection.xyz));
     float mu = dot(n, s);
-    // Sunlight through the atmosphere (reddened at the terminator), a sky term, and a floor that keeps the night side
-    // readable as a map.
-    float3 sun = Extinction(SunDepth(n * (rg + 0.05), s, rg)) * SunIrradiance / PI * saturate(mu);
-    float sky = 0.55 * smoothstep(-0.25, 0.35, mu);
+    // Sunlight through the atmosphere (reddened at the terminator) on the slope (the relief's shading), a sky term the
+    // steep slopes see less of, and a floor that keeps the night side readable as a map.
+    float slope = saturate(dot(normalize(i.Normal), SunDirection.xyz));
+    float3 sun = Extinction(SunDepth(n * (rg + 0.05), s, rg)) * SunIrradiance / PI * slope * smoothstep(-0.02, 0.02, mu);
+    float sky = 0.55 * smoothstep(-0.25, 0.35, mu) * (0.6 + 0.4 * dot(normalize(i.Normal), n));
     // The floor: moonlit-blue, about 40 % of the day side once displayed, so the night side stays a usable map.
     float3 light = sun + sky + float3(0.30, 0.33, 0.42);
     float3 d = p - eye;
@@ -214,7 +215,7 @@ struct MarkerIn
     float2 Corner : POSITION0;   // per vertex: (±1, ±1)
     float3 High : TEXCOORD1;     // per instance: ECEF (m), float part
     float3 Low : TEXCOORD2;      // per instance: the remainder
-    float4 Info : TEXCOORD3;     // per instance: x = class, y = marker index
+    float4 Info : TEXCOORD3;     // per instance: x = class, y = marker index, z = opacity (the CPU layout's distance fade)
 };
 
 struct MarkerOut
@@ -231,11 +232,8 @@ float MarkerRadius(uint c)
     return Radii[min(c, 5u)];
 }
 
-float MarkerRange(uint c)
-{
-    return c < 4u ? MarkerRange0[c] : MarkerRange1[c - 4u];
-}
-
+// The instances are the markers the CPU layout shows this frame (Engine/Globe/GlobeMarkerLayout: class ranges, horizon,
+// screen), so what is drawn, labelled and picked agree by construction.
 MarkerOut VS_Marker(MarkerIn i)
 {
     MarkerOut o;
@@ -243,19 +241,13 @@ MarkerOut VS_Marker(MarkerIn i)
     float3 relative = (i.High - CameraHigh.xyz) + (i.Low - CameraLow.xyz);
     uint c = (uint)(i.Info.x + 0.5);
     float index = i.Info.y;
-    float distance = length(relative);
-    // Behind the horizon when the camera is below the marker's tangent plane: dot(P, P − C) > 0.
-    float3 up = normalize(i.High);
-    bool visible = dot(up, relative) < -1.0;
-    float range = MarkerRange(c);
     uint state = index == MarkerState.y ? 1u : 0u;
     state = index == MarkerState.x ? 2u : state;
-    float alpha = visible ? saturate((range - distance) / (0.25 * range)) : 0.0;
-    alpha = state != 0u && visible ? 1.0 : alpha;
-    float radius = MarkerRadius(c) * MarkerRange1.z * (state == 2u ? 1.6 : state == 1u ? 1.3 : 1.0) + 1.5;
+    float alpha = state != 0u ? 1.0 : i.Info.z;
+    float radius = MarkerRadius(c) * MarkerStyle.x * (state == 2u ? 1.6 : state == 1u ? 1.3 : 1.0) + 1.5;
     float4 clip = mul(float4(relative, 1.0), ViewProj);
     clip.xy += i.Corner * radius * 2.0 * Viewport.zw * clip.w;
-    clip.z = 0.0; // drawn over the surface: the horizon test above hides the far side
+    clip.z = 0.0; // over the surface: the layout already left out what the Earth hides
     o.Position = alpha > 0.0 ? clip : float4(2.0, 2.0, 2.0, 1.0);
     o.Corner = i.Corner * radius;
     o.Style = float4(c, alpha, radius - 1.5, state);
@@ -291,7 +283,7 @@ float4 PS_Marker(MarkerOut i) : SV_Target0
     float halo = 0.0;
     if (state != 0u)
     {
-        float pulse = state == 2u ? 0.5 + 0.5 * sin(MarkerRange1.w * 4.0) : 1.0;
+        float pulse = state == 2u ? 0.5 + 0.5 * sin(MarkerStyle.y * 4.0) : 1.0;
         halo = saturate(0.5 - abs(length(p) - (r + 3.5)) + 0.6) * (0.55 + 0.45 * pulse);
     }
     float3 rgb = colour * fill + float3(0.02, 0.03, 0.05) * outline * 0.8 + halo;

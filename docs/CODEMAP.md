@@ -270,7 +270,8 @@ setup screen's pages edit it (`Game/Menus`). The Location page (`Game/Menus/Loca
   (`Engine/Globe/GlobeOverlay`: decluttered labels, the selected airport's runways to scale with their numbers, the runway
   in use (`World/Airports/RunwayInUse`) with the wind of the weather in force, the start point), drawn under the panels;
 - `Game/WingSimGame.Globe` renders it while shown (`Engine/Globe/GlobeRenderer` + `GlobeImagery`, `Globe.fx`) into the
-  menu backdrop, instead of the 3D preview (still reachable: "View on the runway");
+  menu backdrop (with depth), instead of the 3D preview (still reachable: "View on the runway"), with the relief around the
+  selected airport from the world's terrain tiles (`Engine/Globe/GlobeRelief`), which the markers, the close-up and picking share;
 - a search result and a marker select through `LocationPage.SelectAirport` → `FlightSetup.SetAirport` (the catalog's
   same record: `IAirportCatalog.MarkerInfo`), so both start the same flight (`tests/.../Globe/GlobeSelectorTests`).
   The card lists the runways and the airport's frequencies (`IAirportCatalog.GetFrequencies`).
@@ -316,7 +317,7 @@ pass to leave them out.
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
-`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-pick` (the globe at four ranges, and a selection through it; they wait for the imagery and print frame time, markers, labels and with `--gpu-timing` the GPU sections), `setup-location-runway`, `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search` (the globe at five ranges, a selection through it and through the search; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour`, `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
 `Game/FlightTrace`,

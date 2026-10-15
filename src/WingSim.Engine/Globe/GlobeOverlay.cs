@@ -68,6 +68,9 @@ public sealed class GlobeAirportScene
     /// <summary>Surface wind speed, kt.</summary>
     public double WindKt { get; set; }
 
+    /// <summary>The relief the globe is drawn with (null: the ellipsoid): the close-up lies on the same surface.</summary>
+    public GlobeRelief? Relief { get; set; }
+
     /// <summary>Where the wind comes from ("METAR", "Manual").</summary>
     public string WindSource { get; set; } = "";
 }
@@ -98,6 +101,9 @@ public sealed class GlobeOverlay
     /// <summary>Most labels drawn at once.</summary>
     public int MaxLabels { get; set; } = 140;
 
+    /// <summary>Label candidates considered at most (whole classes, larger first).</summary>
+    public const int MaxCandidates = 4096;
+
     /// <summary>Labels drawn in the last frame.</summary>
     public int LabelsDrawn { get; private set; }
 
@@ -124,14 +130,31 @@ public sealed class GlobeOverlay
         var markers = _layout.Markers;
         var classes = markers.Classes;
         var rank = markers.Rank;
-        int n = 0;
+        // Candidates: the classes in order of size until MaxCandidates are in hand (a crowded screen never reaches the
+        // smaller classes' labels anyway), and the selected marker whatever its class.
+        Span<int> perClass = stackalloc int[AirportMarkerSet.ClassCount];
         for (int k = 0; k < visible.Length; k++)
         {
             if (alpha[k] > 0.4f)
+                perClass[(int)classes[visible[k]]]++;
+        }
+        int lastClass = 0;
+        for (int c = 0, total = 0; c < AirportMarkerSet.ClassCount; c++)
+        {
+            total += perClass[c];
+            lastClass = c;
+            if (total >= MaxCandidates)
+                break;
+        }
+        int n = 0;
+        for (int k = 0; k < visible.Length; k++)
+        {
+            int m = visible[k];
+            if (alpha[k] > 0.4f && ((int)classes[m] <= lastClass || m == selected))
             {
                 // Larger classes first, then the label priority (descending), then the list order.
-                long priority = 0xFFFF - Math.Clamp((long)(rank[visible[k]] * 0.5f), 0, 0xFFFF);
-                _order[n++] = ((long)classes[visible[k]] << 40) | (priority << 20) | (uint)k;
+                long priority = 0xFFFF - Math.Clamp((long)(rank[m] * 0.5f), 0, 0xFFFF);
+                _order[n++] = ((long)classes[m] << 40) | (priority << 20) | (uint)k;
             }
         }
         _order.AsSpan(0, n).Sort();
@@ -151,6 +174,9 @@ public sealed class GlobeOverlay
             if (m == selected)
                 continue;
             var p = screen[k] / scale;
+            // The cheap test first (the pill's start: every label is at least ~3 characters wide), then the measured one.
+            if (m != hovered && !Free(new UiRect(p.X + 7, p.Y - 8, 26, 16), scale))
+                continue;
             float w = b.Measure(markers.Code(m), UiTheme.Medium, UiTheme.Caption) + 10;
             var rect = new UiRect(p.X + 7, p.Y - 8, w, 16);
             if (!Free(rect, scale) && m != hovered)
@@ -250,7 +276,7 @@ public sealed class GlobeOverlay
                              || string.Equals(end.ReciprocalDesignator, scene.StartRunway, StringComparison.OrdinalIgnoreCase);
                 bool inUse = string.Equals(end.Designator, scene.RunwayInUse, StringComparison.OrdinalIgnoreCase)
                              || string.Equals(end.ReciprocalDesignator, scene.RunwayInUse, StringComparison.OrdinalIgnoreCase);
-                if (!Corners(view, end, out var a, out var bb, out var c, out var d, s))
+                if (!Corners(view, scene.Relief, end, out var a, out var bb, out var c, out var d, s))
                     continue;
                 if (pass == 0)
                 {
@@ -300,23 +326,24 @@ public sealed class GlobeOverlay
     }
 
     /// <summary>The four screen corners of a runway (design units), from its threshold along its heading.</summary>
-    private static bool Corners(in GlobeView view, RunwayEndInfo end, out Vector2 a, out Vector2 b, out Vector2 c, out Vector2 d, float scale)
+    private static bool Corners(in GlobeView view, GlobeRelief? relief, RunwayEndInfo end, out Vector2 a, out Vector2 b, out Vector2 c, out Vector2 d, float scale)
     {
         double half = 0.5 * Math.Max(end.Width, 18);
-        bool ok = Project(view, end.Threshold, end.Heading, 0, -half, scale, out a)
-                  & Project(view, end.Threshold, end.Heading, end.Length, -half, scale, out b)
-                  & Project(view, end.Threshold, end.Heading, end.Length, half, scale, out c)
-                  & Project(view, end.Threshold, end.Heading, 0, half, scale, out d);
+        bool ok = Project(view, relief, end.Threshold, end.Heading, 0, -half, scale, out a)
+                  & Project(view, relief, end.Threshold, end.Heading, end.Length, -half, scale, out b)
+                  & Project(view, relief, end.Threshold, end.Heading, end.Length, half, scale, out c)
+                  & Project(view, relief, end.Threshold, end.Heading, 0, half, scale, out d);
         return ok;
     }
 
     /// <summary>
     /// Projects the ground point <paramref name="along"/> m along <paramref name="heading"/> (rad true) and
-    /// <paramref name="right"/> m to its right from <paramref name="origin"/>, on the ellipsoid (the globe's surface).
+    /// <paramref name="right"/> m to its right from <paramref name="origin"/>, on the drawn surface (the ellipsoid raised
+    /// by <paramref name="relief"/>).
     /// </summary>
-    private static bool Project(in GlobeView view, GeodeticPosition origin, double heading, double along, double right, float scale, out Vector2 screen)
+    private static bool Project(in GlobeView view, GlobeRelief? relief, GeodeticPosition origin, double heading, double along, double right, float scale, out Vector2 screen)
     {
-        var ecef = Offset(origin, heading, along, right);
+        var ecef = OnSurface(Offset(origin, heading, along, right), relief);
         bool ok = view.Project(ecef, out var px, out _) && GlobeMarkerLayout.FacesCamera(ecef, view);
         screen = px / scale;
         return ok;
@@ -334,15 +361,25 @@ public sealed class GlobeOverlay
         return p;
     }
 
+    /// <summary>A point near the ellipsoid moved onto the drawn surface (raised by the relief where there is some).</summary>
+    private static Vec3d OnSurface(Vec3d ecef, GlobeRelief? relief)
+    {
+        var g = Wgs84.EcefToGeodetic(ecef);
+        double h = relief?.HeightAt(g.LatitudeDegrees, g.LongitudeDegrees) ?? 0;
+        return Wgs84.GeodeticToEcef(g with { Height = h });
+    }
+
     private static void Designator(UiBatch b, UiText text, in GlobeView view, GlobeAirportScene scene, RunwayEndInfo end, float opacity)
     {
         float s = b.Scale;
         // The number stands beyond the runway's end, as on an aerodrome chart, clear of the start point on the runway.
-        if (!Project(view, end.Threshold, end.Heading, 0, 0, s, out var threshold)
-            || !Project(view, end.Threshold, end.Heading, 0.25 * end.Length, 0, s, out var q))
+        if (!Project(view, scene.Relief, end.Threshold, end.Heading, 0, 0, s, out var threshold)
+            || !Project(view, scene.Relief, end.Threshold, end.Heading, 0.25 * end.Length, 0, s, out var q))
             return;
         var along = q - threshold;
-        if (along.LengthSquared() < 1e-6f)
+        // Numbers only once the runway is long enough on screen to carry them (a quarter of it over 15 → 25 design units).
+        opacity *= Math.Clamp((along.Length() - 15) / 10, 0, 1);
+        if (opacity <= 0.01f)
             return;
         along = Vector2.Normalize(along);
         bool start = string.Equals(end.Designator, scene.StartRunway, StringComparison.OrdinalIgnoreCase);
@@ -373,7 +410,7 @@ public sealed class GlobeOverlay
     {
         float s = b.Scale;
         var accent = UiTheme.Fade(UiTheme.AccentBright, opacity);
-        if (!Project(view, scene.StartPoint, scene.StartHeading, 0, 0, s, out var p))
+        if (!Project(view, scene.Relief, scene.StartPoint, scene.StartHeading, 0, 0, s, out var p))
             return;
         if (scene.Start == GlobeStartKind.Approach)
         {
@@ -385,7 +422,7 @@ public sealed class GlobeOverlay
             bool havePrevious = false;
             for (int k = 0; k <= segments; k++)
             {
-                var point = Vec3d.Lerp(from, to, k / (double)segments);
+                var point = OnSurface(Vec3d.Lerp(from, to, k / (double)segments), scene.Relief);
                 bool ok = view.Project(point, out var px, out _);
                 var sp = px / s;
                 if (ok && havePrevious && k % 2 == 1)
@@ -393,7 +430,7 @@ public sealed class GlobeOverlay
                 previous = sp;
                 havePrevious = ok;
             }
-            if (view.Project(from, out var startPx, out _))
+            if (view.Project(OnSurface(from, scene.Relief), out var startPx, out _))
             {
                 var sp = startPx / s;
                 b.Circle(sp, 6, accent);
@@ -404,7 +441,7 @@ public sealed class GlobeOverlay
         }
         // Heading tick.
         var away = new Vector2(0, 1);
-        if (scene.Start != GlobeStartKind.Cruise && Project(view, scene.StartPoint, scene.StartHeading, 120, 0, s, out var ahead))
+        if (scene.Start != GlobeStartKind.Cruise && Project(view, scene.Relief, scene.StartPoint, scene.StartHeading, 120, 0, s, out var ahead))
         {
             Arrow(b, p, ahead, 2.5f, accent);
             if ((ahead - p).LengthSquared() > 1)
@@ -444,7 +481,7 @@ public sealed class GlobeOverlay
         float s = b.Scale;
         // The arrow's direction on screen: the wind blows towards FromDeg + 180°.
         double towards = (scene.WindFromDeg + 180) * Math.PI / 180;
-        if (!Project(view, scene.Reference, towards, 0, 0, s, out var centre) || !Project(view, scene.Reference, towards, 1000, 0, s, out var downwind))
+        if (!Project(view, scene.Relief, scene.Reference, towards, 0, 0, s, out var centre) || !Project(view, scene.Relief, scene.Reference, towards, 1000, 0, s, out var downwind))
             return;
         var dir = downwind - centre;
         if (dir.LengthSquared() < 1e-6f)

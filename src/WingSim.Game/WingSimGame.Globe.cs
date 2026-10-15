@@ -14,7 +14,8 @@ public sealed partial class WingSimGame
 {
     private GlobeImagery? _globeImagery;
     private GlobeRenderer? _globeRenderer;
-    private GlobeMarkerLayout? _globeMarkers;
+    private GlobeRelief? _globeRelief;
+    private World.Terrain.TerrainTileCache? _globeReliefTiles;
     private float _globeTime;
     private bool _globeWasShown;
 
@@ -31,18 +32,24 @@ public sealed partial class WingSimGame
         }
         _globeTime += dt;
         var globe = _menus.Globe;
+        // Relief around the selected airport once its world (real terrain) is built: the world's own tiles.
+        var relief = _gameWorld.Terrain is { } tiles && WorldMatches(_setup.Airport) ? tiles : null;
+        if (relief is null)
+            _globeRelief = null;
+        else if (_globeRelief is null || !ReferenceEquals(_globeReliefTiles, relief))
+            _globeRelief = new GlobeRelief(relief, _gameWorld.AirportReference);
+        _globeReliefTiles = relief;
+        globe.Relief = _globeRelief;
+        _globeRenderer.Relief = _globeRelief;
         float scale = UiScale(OutputHeight);
         var panel = SetupScreen.PanelRect(new Vector2(OutputWidth / scale, OutputHeight / scale));
+        if (globe.Layout is { } layout)
+            layout.ShowEveryClass = _options.GlobeAllMarkers;
         globe.Advance(dt, OutputWidth, OutputHeight, panel.Right * scale);
-        if (globe.Layout is { } layout && !ReferenceEquals(layout, _globeMarkers))
-        {
-            _globeRenderer.SetMarkers(layout);
-            _globeMarkers = layout;
-        }
         var target = _backdrop.SceneTarget(OutputWidth, OutputHeight);
         GraphicsDevice.SetRenderTarget(target);
         _frame.Profiler?.Begin(Engine.Graphics.GpuSection.Globe);
-        _globeRenderer.Draw(globe.View, globe.DrawState(SunPosition.DirectionEcef(_utc), _globeTime));
+        _globeRenderer.Draw(globe.View, globe.DrawState(SunPosition.DirectionEcef(_utc), _globeTime), globe.Layout);
         _frame.Profiler?.End(Engine.Graphics.GpuSection.Globe);
         _backdrop.Process(_offscreen);
     }

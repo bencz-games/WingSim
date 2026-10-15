@@ -44,7 +44,7 @@ public sealed class CommandLineOptions
     /// <summary>Screens <c>--ui-screenshot</c> accepts.</summary>
     public static readonly string[] UiScreens =
     [
-        "setup-aircraft", "setup-takeoff", "setup-takeoff-oat", "setup-fuel", "setup-loadsheet", "setup-location", "setup-location-search", "setup-location-runway", "setup-globe", "setup-globe-region", "setup-globe-close", "setup-globe-airport", "setup-globe-pick", "setup-globe-search", "setup-time", "setup-weather", "setup-weather-clouds",
+        "setup-aircraft", "setup-takeoff", "setup-takeoff-oat", "setup-fuel", "setup-loadsheet", "setup-location", "setup-location-search", "setup-location-runway", "setup-globe", "setup-globe-region", "setup-globe-close", "setup-globe-airport", "setup-globe-pick", "setup-globe-search", "setup-globe-terrain", "setup-time", "setup-weather", "setup-weather-clouds",
         "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "pause-engines", "pause-failures", "pause-fuel", "pause-loadsheet", "settings-graphics",
         "settings-controls", "settings-axes", "settings-keyboard", "settings-engine-keys", "settings-lever-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
         "fly-during-preview", "rapid-select-fly", "change-sequence", "reposition-airport",
@@ -246,6 +246,9 @@ public sealed class CommandLineOptions
 
     /// <summary><c>--gpu-timing</c>: GPU time per frame section (timestamp queries); printed at the end of capture runs, shown in the HUD.</summary>
     public bool GpuTiming { get; private set; }
+
+    /// <summary><c>--globe-all-markers</c>: the flight setup's globe shows every airport class at any range (a stress measurement of the markers and labels).</summary>
+    public bool GlobeAllMarkers { get; private set; }
 
     /// <summary>
     /// <c>--pavement-pixels</c>: counts the pavement's fragments per shader variant (visible, and rasterized with the
@@ -590,6 +593,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
+                case "--globe-all-markers": o.GlobeAllMarkers = true; break;
                 case "--pavement-pixels": o.PavementPixels = true; o.GpuTiming = true; break;
                 case "--quality": o.Quality = ParseEnum<QualityPreset>("--quality", Next()); break;
                 case "--glare": o.Glare = ParseEnum<WingSim.Engine.Graphics.Lights.LightGlare>("--glare", Next()); break;

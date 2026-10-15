@@ -19,16 +19,18 @@ namespace WingSim.Engine.Globe;
 public readonly record struct GlobeDrawState(Vec3d SunDirectionEcef, int SelectedMarker, int HoveredMarker, float MarkerScale, float Time);
 
 /// <summary>
-/// Draws the flight setup's globe (<c>Globe.fx</c>) into the bound target: the atmosphere and deep space (one full-screen
-/// pass), the Earth's surface as geographic patches (the <see cref="TileId"/> quadtree from level 2, refined until a patch
-/// covers about <see cref="SplitPixels"/> pixels, horizon- and frustum-culled, each draped with the finest resident
-/// imagery of <see cref="GlobeImagery"/>), and every airport marker in one instanced draw (positions as two float parts,
-/// so markers do not jitter at the airport scale).
+/// Draws the flight setup's globe (<c>Globe.fx</c>) into the bound target, which needs a depth buffer: the atmosphere and
+/// deep space (one full-screen pass), the Earth's surface as geographic patches (the <see cref="TileId"/> quadtree from
+/// level 2, refined until a patch covers about <see cref="SplitPixels"/> pixels, horizon- and frustum-culled, each draped
+/// with the finest resident imagery of <see cref="GlobeImagery"/> and raised by the <see cref="Relief"/> near the selected
+/// airport), and the airport markers the <see cref="GlobeMarkerLayout"/> shows this frame in one instanced draw (positions
+/// as two float parts, so they do not jitter at the airport scale; the layout decides visibility, so the labels, the
+/// picking and the drawn markers agree by construction).
 /// <para>
-/// A patch is a 33 × 33 grid on the WGS-84 ellipsoid, in metres about its centre (the centre minus the camera is formed in
-/// double each frame), built on the main thread within <see cref="BuildBudget"/> patches a frame and recycled from a pool,
-/// so nothing allocates once the view has been visited. The surface is convex and the patches do not overlap, so no depth
-/// buffer is needed: back faces are culled, and the markers' own horizon test hides the far side.
+/// A patch is a 33 × 33 grid on the WGS-84 ellipsoid (raised by the relief inside its disc), in metres about its centre
+/// (the centre minus the camera is formed in double each frame), built on the main thread within
+/// <see cref="BuildBudget"/> patches a frame and recycled from a pool, and rebuilt when the relief's tiles change. Nothing
+/// allocates once the view has been visited.
 /// </para>
 /// </summary>
 public sealed class GlobeRenderer : IDisposable
@@ -43,7 +45,19 @@ public sealed class GlobeRenderer : IDisposable
     public const double SplitPixels = 560;
 
     private const int VerticesPerSide = PatchCells + 1;
+    private const int SurfaceVertices = VerticesPerSide * VerticesPerSide;
+    private const int PatchVertices = SurfaceVertices + 4 * VerticesPerSide;
+    private const int IndexCount = PatchCells * PatchCells * 6 + 4 * PatchCells * 12;
     private const int MaxPatches = 640;
+
+    /// <summary>The grid vertex at position <paramref name="k"/> (0 … 32) along an edge: 0 north, 1 east, 2 south, 3 west.</summary>
+    private static int EdgeVertex(int edge, int k) => edge switch
+    {
+        0 => k,
+        1 => k * VerticesPerSide + PatchCells,
+        2 => PatchCells * VerticesPerSide + k,
+        _ => k * VerticesPerSide,
+    };
 
     private sealed class Patch
     {
@@ -51,6 +65,8 @@ public sealed class GlobeRenderer : IDisposable
         public VertexBuffer Vertices = null!;
         public Vec3d Origin;
         public long LastUsed;
+        public GlobeRelief? Relief;   // the relief the patch was built with (null: the ellipsoid)
+        public int ReliefVersion;
     }
 
     private readonly GraphicsDevice _device;
@@ -62,16 +78,17 @@ public sealed class GlobeRenderer : IDisposable
     private readonly Stack<Patch> _freePatches = new();
     private readonly List<Patch> _selected = new(256);
     private readonly List<(TileId Id, long LastUsed)> _evictScratch = [];
-    private readonly PatchVertex[] _scratch = new PatchVertex[VerticesPerSide * VerticesPerSide];
+    private readonly PatchVertex[] _scratch = new PatchVertex[PatchVertices];
+    private readonly Vec3d[] _grid = new Vec3d[(VerticesPerSide + 2) * (VerticesPerSide + 2)];
     private readonly TerrainFrustum _frustum = new();
     private readonly EffectTechnique _atmosphere, _surface, _markers;
     private readonly EffectParameter? _viewProj, _cameraKm, _cameraHigh, _cameraLow, _sun, _viewRight, _viewUp, _viewBack, _viewport;
-    private readonly EffectParameter? _range0, _range1, _markerState, _patchOffset, _imageryTransform, _imageryTexture;
+    private readonly EffectParameter? _markerStyle, _markerState, _patchOffset, _imageryTransform, _imageryTexture;
     private readonly VertexBuffer _markerCorners;
     private readonly IndexBuffer _markerIndices;
-    private VertexBuffer? _markerInstances;
+    private readonly DynamicVertexBuffer _markerInstances;
+    private readonly MarkerInstance[] _markerData = new MarkerInstance[GlobeMarkerLayout.MaxVisible];
     private readonly VertexBufferBinding[] _markerBindings = new VertexBufferBinding[2];
-    private int _markerCount;
     private long _frame;
     private int _built;
     private Vec3d _camera;
@@ -99,15 +116,16 @@ public sealed class GlobeRenderer : IDisposable
         _viewUp = p["ViewUp"];
         _viewBack = p["ViewBack"];
         _viewport = p["Viewport"];
-        _range0 = p["MarkerRange0"];
-        _range1 = p["MarkerRange1"];
+        _markerStyle = p["MarkerStyle"];
         _markerState = p["MarkerState"];
         _patchOffset = p["PatchOffset"];
         _imageryTransform = p["ImageryTransform"];
         _imageryTexture = p["Imagery"];
 
-        // Two triangles per cell, clockwise seen from outside (rows run north to south, columns west to east).
-        var indices = new ushort[PatchCells * PatchCells * 6];
+        // Two triangles per cell, clockwise seen from outside (rows run north to south, columns west to east); then the
+        // skirts: each edge vertex joined to its copy lowered below the surface, both windings, so the cracks between
+        // patches of different levels (their edges sample the relief differently) are filled from any side.
+        var indices = new ushort[IndexCount];
         int n = 0;
         for (int j = 0; j < PatchCells; j++)
         {
@@ -122,6 +140,17 @@ public sealed class GlobeRenderer : IDisposable
                 indices[n++] = c;
             }
         }
+        for (int edge = 0; edge < 4; edge++)
+        {
+            for (int k = 0; k < PatchCells; k++)
+            {
+                ushort a = (ushort)EdgeVertex(edge, k), b = (ushort)EdgeVertex(edge, k + 1);
+                ushort sa = (ushort)(SurfaceVertices + edge * VerticesPerSide + k), sb = (ushort)(sa + 1);
+                ReadOnlySpan<ushort> quad = [a, b, sa, b, sb, sa, a, sa, b, b, sa, sb];
+                quad.CopyTo(indices.AsSpan(n));
+                n += quad.Length;
+            }
+        }
         _patchIndices = new IndexBuffer(device, IndexElementSize.SixteenBits, indices.Length, BufferUsage.WriteOnly);
         _patchIndices.SetData(indices);
 
@@ -129,6 +158,9 @@ public sealed class GlobeRenderer : IDisposable
         _markerCorners.SetData(new[] { new CornerVertex(-1, -1), new CornerVertex(1, -1), new CornerVertex(1, 1), new CornerVertex(-1, 1) });
         _markerIndices = new IndexBuffer(device, IndexElementSize.SixteenBits, 6, BufferUsage.WriteOnly);
         _markerIndices.SetData(new ushort[] { 0, 1, 2, 0, 2, 3 });
+        _markerInstances = new DynamicVertexBuffer(device, MarkerInstance.Declaration, GlobeMarkerLayout.MaxVisible, BufferUsage.WriteOnly);
+        _markerBindings[0] = new VertexBufferBinding(_markerCorners, 0, 0);
+        _markerBindings[1] = new VertexBufferBinding(_markerInstances, 0, 1);
 
         // The roots, so there is always a surface.
         for (int y = 0; y < TileId.Rows(RootLevel); y++)
@@ -147,43 +179,26 @@ public sealed class GlobeRenderer : IDisposable
     /// <summary>Patches resident.</summary>
     public int PatchCount => _patches.Count;
 
-    /// <summary>The marker positions to draw (from <see cref="GlobeMarkerLayout.Ecef"/>); the marker index is the position's index.</summary>
-    public void SetMarkers(GlobeMarkerLayout layout)
-    {
-        ArgumentNullException.ThrowIfNull(layout);
-        var ecef = layout.Ecef;
-        var classes = layout.Markers.Classes;
-        _markerInstances?.Dispose();
-        _markerInstances = null;
-        _markerCount = ecef.Length;
-        if (_markerCount == 0)
-            return;
-        var data = new MarkerInstance[_markerCount];
-        for (int i = 0; i < data.Length; i++)
-        {
-            var (hx, lx) = Split(ecef[i].X);
-            var (hy, ly) = Split(ecef[i].Y);
-            var (hz, lz) = Split(ecef[i].Z);
-            data[i] = new MarkerInstance(new Vector3(hx, hy, hz), new Vector3(lx, ly, lz), new Vector4((float)classes[i], i, 0, 0));
-        }
-        _markerInstances = new VertexBuffer(_device, MarkerInstance.Declaration, data.Length, BufferUsage.WriteOnly);
-        _markerInstances.SetData(data);
-        _markerBindings[0] = new VertexBufferBinding(_markerCorners, 0, 0);
-        _markerBindings[1] = new VertexBufferBinding(_markerInstances, 0, 1);
-    }
+    /// <summary>The relief near the selected airport (null: the ellipsoid everywhere).</summary>
+    public GlobeRelief? Relief { get; set; }
 
-    /// <summary>Draws the globe for <paramref name="view"/> into the bound target (which it clears).</summary>
-    public void Draw(in GlobeView view, in GlobeDrawState state)
+    /// <summary>
+    /// Draws the globe for <paramref name="view"/> into the bound target (which it clears, depth included), with the markers
+    /// <paramref name="markers"/> shows (null: none yet).
+    /// </summary>
+    public void Draw(in GlobeView view, in GlobeDrawState state, GlobeMarkerLayout? markers)
     {
         _frame++;
         _view = view;
         _camera = view.CameraEcef;
         _imagery.BeginFrame();
+        Relief?.BeginFrame();
         _built = 0;
-        _frustum.Set(view.ViewProjection.ToNumerics());
+        var viewProjection = view.ViewProjection;
+        _frustum.Set(viewProjection.ToNumerics());
 
         // Frame constants.
-        _viewProj?.SetValue(view.ViewProjection);
+        _viewProj?.SetValue(viewProjection);
         _cameraKm?.SetValue(new Vector4((float)(_camera.X / 1000), (float)(_camera.Y / 1000), (float)(_camera.Z / 1000), (float)(Wgs84.SemiMajorAxis / 1000)));
         var (hx, lx) = Split(_camera.X);
         var (hy, ly) = Split(_camera.Y);
@@ -197,29 +212,23 @@ public sealed class GlobeRenderer : IDisposable
         _viewUp?.SetValue(new Vector4(view.Up.ToVector3(), tanY));
         _viewBack?.SetValue(new Vector4(view.Back.ToVector3(), (float)view.ShiftNdc));
         _viewport?.SetValue(new Vector4(view.Width, view.Height, 1f / view.Width, 1f / view.Height));
-        _range0?.SetValue(new Vector4(
-            (float)GlobeMarkerLayout.VisibleDistance(World.Airports.AirportMarkerClass.Large),
-            (float)GlobeMarkerLayout.VisibleDistance(World.Airports.AirportMarkerClass.Medium),
-            (float)GlobeMarkerLayout.VisibleDistance(World.Airports.AirportMarkerClass.Small),
-            (float)GlobeMarkerLayout.VisibleDistance(World.Airports.AirportMarkerClass.Unpaved)));
-        _range1?.SetValue(new Vector4(
-            (float)GlobeMarkerLayout.VisibleDistance(World.Airports.AirportMarkerClass.Seaplane),
-            (float)GlobeMarkerLayout.VisibleDistance(World.Airports.AirportMarkerClass.Heliport), state.MarkerScale, state.Time));
+        _markerStyle?.SetValue(new Vector4(state.MarkerScale, state.Time, 0, 0));
         _markerState?.SetValue(new Vector4(state.SelectedMarker, state.HoveredMarker, 0, 0));
 
-        _device.Clear(Color.Black);
-        _device.DepthStencilState = DepthStencilState.None;
+        _device.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.Black, 1, 0);
         _device.BlendState = BlendState.Opaque;
         _device.RasterizerState = RasterizerState.CullNone;
         _device.SamplerStates[0] = SamplerState.LinearClamp;
 
-        // Space, the limb and the haze in front of the ground.
+        // Space, the limb and the haze in front of the ground (no depth: the surface is drawn over it).
+        _device.DepthStencilState = DepthStencilState.None;
         _effect.CurrentTechnique = _atmosphere;
         _triangle.Draw(_effect);
 
-        // The surface.
+        // The surface, depth-tested: the relief can hide itself.
         Select();
         _effect.CurrentTechnique = _surface;
+        _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = RasterizerState.CullCounterClockwise;
         _device.Indices = _patchIndices;
         var pass = _effect.CurrentTechnique.Passes[0];
@@ -233,23 +242,47 @@ public sealed class GlobeRenderer : IDisposable
             _imageryTexture?.SetValue(texture);
             _device.SetVertexBuffer(patch.Vertices);
             pass.Apply();
-            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, PatchCells * PatchCells * 2);
+            _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, IndexCount / 3);
         }
         _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
 
-        // Markers.
-        if (_markerInstances is not null)
+        // The markers the layout shows, over the surface.
+        int count = markers is null ? 0 : FillMarkers(markers);
+        if (count > 0)
         {
+            _markerInstances.SetData(_markerData, 0, count, SetDataOptions.Discard);
             _effect.CurrentTechnique = _markers;
             _device.BlendState = BlendState.AlphaBlend;
             _device.SetVertexBuffers(_markerBindings);
             _device.Indices = _markerIndices;
             _effect.CurrentTechnique.Passes[0].Apply();
-            _device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, 2, _markerCount);
+            _device.DrawInstancedPrimitives(PrimitiveType.TriangleList, 0, 0, 2, count);
             _device.BlendState = BlendState.Opaque;
         }
+        _device.DepthStencilState = DepthStencilState.Default;
         _device.Textures[0] = null;
         Evict();
+    }
+
+    /// <summary>The instances of the markers shown: positions in two float parts, class, index and opacity.</summary>
+    private int FillMarkers(GlobeMarkerLayout layout)
+    {
+        var visible = layout.Visible;
+        var positions = layout.Positions;
+        var alpha = layout.Alpha;
+        var classes = layout.Markers.Classes;
+        int count = Math.Min(visible.Length, _markerData.Length);
+        for (int k = 0; k < count; k++)
+        {
+            var p = positions[k];
+            var (hx, lx) = Split(p.X);
+            var (hy, ly) = Split(p.Y);
+            var (hz, lz) = Split(p.Z);
+            int m = visible[k];
+            _markerData[k] = new MarkerInstance(new Vector3(hx, hy, hz), new Vector3(lx, ly, lz), new Vector4((float)classes[m], m, alpha[k], 0));
+        }
+        return count;
     }
 
     // ---- Patch selection ---------------------------------------------------------------------------------------------
@@ -267,12 +300,15 @@ public sealed class GlobeRenderer : IDisposable
     private void SelectNode(TileId id)
     {
         var (centre, radius) = Bounds(id);
+        bool relief = Relief is { } r && r.Covers(centre, radius);
+        // Culling allows for the relief's heights; the level of detail below does not (a 2 km patch is not 20 km wide).
+        double cullRadius = relief ? radius + GlobeRelief.MaximumHeight : radius;
         // Behind the horizon: the whole bounding sphere below the tangent plane through its nearest point.
         double cr = _camera.Length;
-        if (Vec3d.Dot(centre, _camera) + radius * cr < Wgs84.SemiMinorAxis * Wgs84.SemiMinorAxis * 0.995)
+        if (Vec3d.Dot(centre, _camera) + cullRadius * cr < Wgs84.SemiMinorAxis * Wgs84.SemiMinorAxis * 0.995)
             return;
         var relative = centre - _camera;
-        if (_frustum.Outside(relative, radius))
+        if (_frustum.Outside(relative, cullRadius))
             return;
         double distance = Math.Max(relative.Length - radius, _view.Near);
         double pixels = 2 * radius / _view.MetresPerPixel(distance);
@@ -284,6 +320,17 @@ public sealed class GlobeRenderer : IDisposable
         }
         if (_patches.TryGetValue(id, out var patch))
         {
+            if (relief)
+            {
+                Relief!.Request(id, id.Level + distance / 1e6);
+                // Rebuilt when the relief's tiles changed since (within the frame's budget).
+                if ((!ReferenceEquals(patch.Relief, Relief) || patch.ReliefVersion != Relief.Version) && _built < BuildBudget)
+                    patch = Build(id);
+            }
+            else if (patch.Relief is not null && _built < BuildBudget)
+            {
+                patch = Build(id); // the relief moved away: back to the ellipsoid
+            }
             patch.LastUsed = _frame;
             _selected.Add(patch);
         }
@@ -311,7 +358,7 @@ public sealed class GlobeRenderer : IDisposable
         return true;
     }
 
-    /// <summary>Bounding sphere of a tile's surface: its centre point, and the farthest of its corners and edge midpoints.</summary>
+    /// <summary>Bounding sphere of a tile's surface on the ellipsoid: its centre point, and the farthest of its corners and edge midpoints.</summary>
     private static (Vec3d Centre, double Radius) Bounds(TileId id)
     {
         double north = id.North, south = id.South, west = id.West, east = id.East;
@@ -335,31 +382,69 @@ public sealed class GlobeRenderer : IDisposable
         return (centre, Math.Sqrt(r2) + sagitta);
     }
 
-    private void Build(TileId id)
+    private Patch Build(TileId id)
     {
         _built++;
-        var patch = _freePatches.Count > 0 ? _freePatches.Pop() : new Patch
+        if (!_patches.TryGetValue(id, out var patch))
         {
-            Vertices = new VertexBuffer(_device, PatchVertex.Declaration, VerticesPerSide * VerticesPerSide, BufferUsage.WriteOnly),
-        };
+            patch = _freePatches.Count > 0 ? _freePatches.Pop() : new Patch
+            {
+                Vertices = new VertexBuffer(_device, PatchVertex.Declaration, PatchVertices, BufferUsage.WriteOnly),
+            };
+            _patches[id] = patch;
+        }
         double north = id.North, west = id.West, span = id.Span;
         var origin = Wgs84.GeodeticToEcef(GeodeticPosition.FromDegrees(north - 0.5 * span, west + 0.5 * span, 0));
-        for (int j = 0; j < VerticesPerSide; j++)
+        var (centre, radius) = Bounds(id);
+        var relief = Relief is { } r && r.Covers(centre, radius) ? r : null;
+        // Positions on a grid one cell wider than the patch on every side: central differences give the normals at the
+        // patch's own edges too, so neighbouring patches shade their shared edge alike.
+        for (int j = -1; j <= VerticesPerSide; j++)
         {
             double lat = Math.Clamp(north - span * j / PatchCells, -90, 90);
-            for (int i = 0; i < VerticesPerSide; i++)
+            for (int i = -1; i <= VerticesPerSide; i++)
             {
                 double lon = west + span * i / PatchCells;
-                var p = Wgs84.GeodeticToEcef(GeodeticPosition.FromDegrees(lat, lon, 0)) - origin;
-                _scratch[j * VerticesPerSide + i] = new PatchVertex(new Vector3((float)p.X, (float)p.Y, (float)p.Z),
-                    new Vector2(i / (float)PatchCells, j / (float)PatchCells));
+                double h = relief?.HeightAt(lat, lon) ?? 0;
+                _grid[(j + 1) * (VerticesPerSide + 2) + i + 1] = Wgs84.GeodeticToEcef(GeodeticPosition.FromDegrees(lat, lon, h));
+            }
+        }
+        const int stride = VerticesPerSide + 2;
+        for (int j = 0; j < VerticesPerSide; j++)
+        {
+            for (int i = 0; i < VerticesPerSide; i++)
+            {
+                int g = (j + 1) * stride + i + 1;
+                var p = _grid[g];
+                // East × north = up: rows run south, columns east.
+                var normal = Vec3d.Cross(_grid[g + 1] - _grid[g - 1], _grid[g - stride] - _grid[g + stride]);
+                normal = normal.LengthSquared > 1e-12 ? normal.Normalized() : p.Normalized();
+                var local = p - origin;
+                _scratch[j * VerticesPerSide + i] = new PatchVertex(new Vector3((float)local.X, (float)local.Y, (float)local.Z),
+                    new Vector2(i / (float)PatchCells, j / (float)PatchCells), normal.ToVector3());
+            }
+        }
+        // Skirts: the edge vertices lowered towards the Earth's centre by 2 % of the patch's width (50 m … 3 km), deeper
+        // than any crack a neighbour of another level leaves.
+        double depth = Math.Clamp(span * TileId.MetresPerDegree * 0.02, 50, 3000);
+        for (int edge = 0; edge < 4; edge++)
+        {
+            for (int k = 0; k < VerticesPerSide; k++)
+            {
+                var v = _scratch[EdgeVertex(edge, k)];
+                var world = origin + new Vec3d(v.Position.X, v.Position.Y, v.Position.Z);
+                var lowered = world - world.Normalized() * depth - origin;
+                _scratch[SurfaceVertices + edge * VerticesPerSide + k] = new PatchVertex(
+                    new Vector3((float)lowered.X, (float)lowered.Y, (float)lowered.Z), v.Uv, v.Normal);
             }
         }
         patch.Vertices.SetData(_scratch);
         patch.Id = id;
         patch.Origin = origin;
         patch.LastUsed = _frame;
-        _patches[id] = patch;
+        patch.Relief = relief;
+        patch.ReliefVersion = relief?.Version ?? 0;
+        return patch;
     }
 
     private void Evict()
@@ -400,19 +485,21 @@ public sealed class GlobeRenderer : IDisposable
         _patchIndices.Dispose();
         _markerCorners.Dispose();
         _markerIndices.Dispose();
-        _markerInstances?.Dispose();
+        _markerInstances.Dispose();
         _triangle.Dispose();
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    private readonly struct PatchVertex(Vector3 position, Vector2 uv) : IVertexType
+    private readonly struct PatchVertex(Vector3 position, Vector2 uv, Vector3 normal) : IVertexType
     {
         public static readonly VertexDeclaration Declaration = new(
             new VertexElement(0, VertexElementFormat.Vector3, VertexElementUsage.Position, 0),
-            new VertexElement(12, VertexElementFormat.Vector2, VertexElementUsage.TextureCoordinate, 0));
+            new VertexElement(12, VertexElementFormat.Vector2, VertexElementUsage.TextureCoordinate, 0),
+            new VertexElement(20, VertexElementFormat.Vector3, VertexElementUsage.Normal, 0));
 
         public readonly Vector3 Position = position;
         public readonly Vector2 Uv = uv;
+        public readonly Vector3 Normal = normal;
 
         VertexDeclaration IVertexType.VertexDeclaration => Declaration;
     }

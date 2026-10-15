@@ -6,18 +6,18 @@ using WingSim.World.Airports;
 namespace WingSim.Engine.Globe;
 
 /// <summary>
-/// Which airport markers the globe shows and where they are on screen: the CPU twin of the marker shader (<c>Globe.fx</c>
-/// <c>VS_Marker</c>), applying the same rules — each class shows within its own camera distance
+/// Which airport markers the globe shows and where: each class shows within its own camera distance
 /// (<see cref="VisibleDistance"/>: the large airports from the whole-globe view, regional ones from 3 000 km, airfields
 /// from 600 km, strips and seaplane bases from 200 km, heliports from 80 km), fading over the last quarter, and nothing
 /// behind the horizon. Each frame <see cref="Update"/> gathers the candidates of the visible classes from the marker
-/// set's grid around the camera's nadir, projects them, and keeps their screen positions for the labels and for
-/// picking. Fixed buffers; no allocation per frame.
+/// set's grid around the camera's nadir, places them on the drawn surface (the relief included), projects them, and keeps
+/// their positions, opacity and screen points: the renderer draws exactly these (one instanced draw), and the labels and
+/// the picking use them, so the three agree by construction. Fixed buffers; no allocation per frame.
 /// </summary>
 public sealed class GlobeMarkerLayout
 {
-    /// <summary>Most markers handled in a frame (the densest airfield regions at 200 km hold a few thousand).</summary>
-    public const int MaxVisible = 16_384;
+    /// <summary>Most markers handled in a frame: every airport of the visible hemisphere fits (about 36 000 with every class shown).</summary>
+    public const int MaxVisible = 65_536;
 
     private readonly AirportMarkerSet _set;
     private readonly Vec3d[] _ecef;
@@ -26,6 +26,7 @@ public sealed class GlobeMarkerLayout
     private readonly Vector2[] _screen = new Vector2[MaxVisible];
     private readonly float[] _alpha = new float[MaxVisible];
     private readonly double[] _distance = new double[MaxVisible];
+    private readonly Vec3d[] _positions = new Vec3d[MaxVisible];
     private int _count;
 
     /// <param name="markers">The catalog's airports (<see cref="IAirportCatalog.Markers"/>).</param>
@@ -35,8 +36,8 @@ public sealed class GlobeMarkerLayout
         _ecef = new Vec3d[markers.Count];
         var lat = markers.LatitudeDeg;
         var lon = markers.LongitudeDeg;
-        // On the ellipsoid, like the globe's surface (it has no relief): a marker raised to its elevation would drift off
-        // its airport on the imagery in a tilted view.
+        // On the drawn surface: the ellipsoid, raised by the relief near the selected airport (Update). A marker at its
+        // published elevation over a flat globe would drift off its airport on the imagery in a tilted view.
         for (int i = 0; i < _ecef.Length; i++)
             _ecef[i] = Wgs84.GeodeticToEcef(GeodeticPosition.FromDegrees(lat[i], lon[i], 0));
     }
@@ -44,8 +45,17 @@ public sealed class GlobeMarkerLayout
     /// <summary>The marker set.</summary>
     public AirportMarkerSet Markers => _set;
 
-    /// <summary>Marker positions, ECEF (m), on the ellipsoid.</summary>
+    /// <summary>
+    /// Stress measurement (<c>--globe-all-markers</c>): every class shows at any range, so every airport on the visible
+    /// hemisphere is handled, labelled and drawn.
+    /// </summary>
+    public bool ShowEveryClass { get; set; }
+
+    /// <summary>Marker positions, ECEF (m), on the ellipsoid (without relief).</summary>
     public ReadOnlySpan<Vec3d> Ecef => _ecef;
+
+    /// <summary>The shown markers' positions on the drawn surface (relief included), ECEF, m.</summary>
+    public ReadOnlySpan<Vec3d> Positions => _positions.AsSpan(0, _count);
 
     /// <summary>Markers shown in the last <see cref="Update"/>.</summary>
     public int VisibleCount => _count;
@@ -86,10 +96,17 @@ public sealed class GlobeMarkerLayout
         return Vec3d.Dot(ecef, relative) < -ecef.Length;
     }
 
-    /// <summary>Gathers, tests and projects the markers for <paramref name="view"/>.</summary>
-    public void Update(in GlobeView view)
+    /// <summary>
+    /// Gathers, tests and projects the markers for <paramref name="view"/>, on the surface the globe draws (raised by
+    /// <paramref name="relief"/> where it has some); the <paramref name="selected"/> marker shows whatever its class's range
+    /// while it faces the camera.
+    /// </summary>
+    public void Update(in GlobeView view, GlobeRelief? relief = null, int selected = -1)
     {
         _count = 0;
+        var lats = _set.LatitudeDeg;
+        var lons = _set.LongitudeDeg;
+        bool selectedShown = false;
         var camera = view.CameraEcef;
         var nadir = Wgs84.EcefToGeodetic(camera);
         double altitude = Math.Max(nadir.Height, 1);
@@ -100,7 +117,7 @@ public sealed class GlobeMarkerLayout
         for (int c = 0; c < AirportMarkerSet.ClassCount; c++)
         {
             var cls = (AirportMarkerClass)c;
-            double range = VisibleDistance(cls);
+            double range = ShowEveryClass ? VisibleDistance(AirportMarkerClass.Large) : VisibleDistance(cls);
             if (altitude > range || _set.CountOf(cls) == 0)
                 continue;
             // Ground within the class's distance: an angle about the nadir (plus a margin for elevation and the ellipsoid).
@@ -135,25 +152,42 @@ public sealed class GlobeMarkerLayout
                 int m = _query[k];
                 if (classes[m] != cls)
                     continue;
-                var p = _ecef[m];
-                var relative = p - camera;
-                if (Vec3d.Dot(p, relative) >= -p.Length)
-                    continue;
-                double distance = relative.Length;
-                float alpha = Fade(cls, distance);
-                if (alpha <= 0)
-                    continue;
-                if (!view.Project(p, out var screen, out _))
-                    continue;
-                if (screen.X < -40 || screen.Y < -40 || screen.X > view.Width + 40 || screen.Y > view.Height + 40)
-                    continue;
-                _visible[_count] = m;
-                _screen[_count] = screen;
-                _alpha[_count] = alpha;
-                _distance[_count] = distance;
-                _count++;
+                if (Add(view, m, relief, lats[m], lons[m], 0) && m == selected)
+                    selectedShown = true;
             }
         }
+        if (!selectedShown && selected >= 0 && selected < _ecef.Length && _count < MaxVisible)
+            Add(view, selected, relief, lats[selected], lons[selected], 1);
+    }
+
+    /// <summary>Adds a marker when it faces the camera, is within its class's range (or <paramref name="minimumAlpha"/>) and on screen.</summary>
+    private bool Add(in GlobeView view, int m, GlobeRelief? relief, double latDeg, double lonDeg, float minimumAlpha)
+    {
+        var p = _ecef[m];
+        if (relief is not null && relief.Reaches(p))
+        {
+            double h = relief.HeightAt(latDeg, lonDeg);
+            if (h != 0)
+                p += Wgs84.UpEcef(latDeg * Math.PI / 180, lonDeg * Math.PI / 180) * h;
+        }
+        var relative = p - view.CameraEcef;
+        if (Vec3d.Dot(p, relative) >= -p.Length)
+            return false;
+        double distance = relative.Length;
+        float alpha = ShowEveryClass ? 1 : Math.Max(Fade(_set.Classes[m], distance), minimumAlpha);
+        if (alpha <= 0)
+            return false;
+        if (!view.Project(p, out var screen, out _))
+            return false;
+        if (screen.X < -40 || screen.Y < -40 || screen.X > view.Width + 40 || screen.Y > view.Height + 40)
+            return false;
+        _visible[_count] = m;
+        _screen[_count] = screen;
+        _alpha[_count] = alpha;
+        _distance[_count] = distance;
+        _positions[_count] = p;
+        _count++;
+        return true;
     }
 
     /// <summary>

@@ -198,6 +198,7 @@ public sealed class MenuSystem
             case "setup-globe-region": _setup.SelectTab(1); _setup.Location.Globe.ShowView("region"); break;
             case "setup-globe-close": _setup.SelectTab(1); _setup.Location.Globe.ShowView("close"); break;
             case "setup-globe-airport": _setup.SelectTab(1); _setup.Location.Globe.ShowView("airport"); break;
+            case "setup-globe-terrain": _setup.SelectTab(1); _setup.Location.Globe.ShowView("terrain"); break;
             case "setup-location-runway": _setup.SelectTab(1); _setup.Location.GlobeMode = false; break;
             case "setup-time": _setup.SelectTab(2); break;
             case "setup-weather": _setup.SelectTab(3); break;

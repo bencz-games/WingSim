@@ -606,7 +606,8 @@ public sealed partial class WingSimGame : ISimulatorShell
     /// </summary>
     private bool UpdateGlobeShots(string screen)
     {
-        bool settled = _globeImagery is { BaseMapReady: true, Idle: true } && _menus.Globe.Layout is not null && !_menus.Globe.Camera.Flying;
+        bool settled = _globeImagery is { BaseMapReady: true, Idle: true } && _menus.Globe.Layout is not null && !_menus.Globe.Camera.Flying
+                       && (_globeRelief?.Idle ?? true);
         if (_shotCounter < 100)
             return true;
         if (!settled && _globeHold < 6000)
@@ -649,7 +650,7 @@ public sealed partial class WingSimGame : ISimulatorShell
             worst = Math.Max(worst, Stopwatch.GetElapsedTime(_globeFrameStamps[i - 1], _globeFrameStamps[i]).TotalMilliseconds);
         var g = _menus.Globe;
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"Globe: range {g.Camera.Range / 1000:0.0} km, tilt {g.Camera.Tilt * 180 / Math.PI:0}°, {g.Layout?.VisibleCount ?? 0} markers shown of {g.Layout?.Markers.Count ?? 0}, {g.LabelsDrawn} labels, {_globeRenderer?.DrawnPatches ?? 0} patches ({_globeRenderer?.PatchCount ?? 0} built), {_globeImagery?.TileCount ?? 0} imagery tiles; frame {mean:0.00} ms mean ({1000 / mean:0} fps), worst {worst:0.00} ms"));
+            $"Globe: range {g.Camera.Range / 1000:0.0} km, tilt {g.Camera.Tilt * 180 / Math.PI:0}°, {g.Layout?.VisibleCount ?? 0} markers shown of {g.Layout?.Markers.Count ?? 0}, {g.LabelsDrawn} labels, {_globeRenderer?.DrawnPatches ?? 0} patches ({_globeRenderer?.PatchCount ?? 0} built), {_globeImagery?.TileCount ?? 0} imagery tiles, relief {(_globeRelief is null ? "none" : $"{g.Camera.TargetHeight:0} m at the target")}; frame {mean:0.00} ms mean ({1000 / mean:0} fps), worst {worst:0.00} ms"));
         if (_frame.Profiler is { } profiler)
             Console.WriteLine(profiler.Report());
         return false;
