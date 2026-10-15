@@ -34,4 +34,9 @@
     <!-- Pure C# parts of the renderer (cloud noise generators); MonoGame types are never touched. -->
     <ProjectReference Include="../../src/WingSim.Engine/WingSim.Engine.csproj" />
   </ItemGroup>
+  <!-- The owner's i9-11900K reached 94 °C and the PC froze with xUnit using every hardware thread: at most 4 test
+       threads (CLAUDE.md "Machine load"). -->
+  <ItemGroup>
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
