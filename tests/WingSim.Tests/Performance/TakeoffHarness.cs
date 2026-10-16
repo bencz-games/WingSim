@@ -119,6 +119,12 @@ public sealed class TakeoffProfile
 
     public double RotationRate { get; init; } = 2.5;
 
+    /// <summary>
+    /// The pilot's rotation input, the column or sidestick fraction the rotation starts from before the pilot corrects
+    /// on the attitude (A320: the FCTM's 2/3 back stick).
+    /// </summary>
+    public double RotationStick { get; init; } = 0.35;
+
     /// <summary>Gross mass above which the aircraft is parked lighter and fuelled up gradually (the step load at placement), kg.</summary>
     public double ParkMass { get; init; } = 72000;
 
@@ -389,7 +395,7 @@ public static class TakeoffHarness
                 // then does the pitch fly the climb speed.
                 if (double.IsNaN(liftoffTime) || t < liftoffTime + 3 || double.IsNaN(r.Distance))
                 {
-                    sim.Rotate(Math.Min(target, profile.RotationRate * (t - vrTime)));
+                    sim.Rotate(Math.Min(target, profile.RotationRate * (t - vrTime)), profile.RotationStick);
                 }
                 else
                 {

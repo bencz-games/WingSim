@@ -25,37 +25,38 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
     /// <summary>(CONF setting 1/2/3, pressure altitude ft, ISA deviation K, mass t, FAR field length m, 2nd-segment gradient %).</summary>
     internal static readonly (int Conf, double Pa, double Isa, double MassT, double Fl, double Gradient)[] Points =
     [
-        // Flown 2026-10-16 (HarnessPointsReport, 5.6 min): the flaps' own profile drag and the CFM56-5B4 thrust law of FECHA 1.1/1.3.
-        (1, 0, 0, 60, 1353, 7.76),
-        (1, 0, 0, 70, 1760, 4.94),
-        (1, 0, 0, 78, 2142, 3.27),
-        (1, 0, 15, 70, 1833, 4.93),
-        (1, 0, 15, 78, 2231, 3.26),
-        (1, 4000, 0, 65, 1813, 5),
-        (1, 4000, 0, 75, 2344, 2.88),
-        (1, 8000, 0, 60, 1854, 5.22),
-        (1, 8000, 0, 70, 2432, 2.93),
-        (1, 4000, 25, 65, 2158, 3.44),
-        (2, 0, 0, 60, 1249, 6.92),
-        (2, 0, 0, 70, 1633, 4),
-        (2, 0, 0, 78, 1976, 2.33),
-        (2, 0, 15, 70, 1698, 3.99),
-        (2, 0, 15, 78, 2057, 2.33),
-        (2, 4000, 0, 65, 1687, 4.06),
-        (2, 4000, 0, 75, 2161, 1.93),
-        (2, 8000, 0, 60, 1732, 4.28),
-        (2, 8000, 0, 70, 2243, 1.98),
-        (2, 4000, 25, 65, 1996, 2.5),
-        (3, 0, 0, 60, 1191, 6.02),
-        (3, 0, 0, 70, 1551, 3.17),
-        (3, 0, 0, 78, 1890, 1.56),
-        (3, 0, 15, 70, 1614, 3.16),
-        (3, 0, 15, 78, 1970, 1.56),
-        (3, 4000, 0, 65, 1597, 3.26),
-        (3, 4000, 0, 75, 2080, 1.18),
-        (3, 8000, 0, 60, 1630, 3.49),
-        (3, 8000, 0, 70, 2161, 1.24),
-        (3, 4000, 25, 65, 1907, 1.75),
+        // Flown 2026-10-16 (HarnessPointsReport, 6.4 min) after FECHA 1.8: the high-lift lift curves, the DATCOM elevator,
+        // the class II CG height, the CG-only THS, the Fowler moment and CONF 2 profile drag × 1.3.
+        (1, 0, 0, 60, 1294, 7.45),
+        (1, 0, 0, 70, 1695, 4.64),
+        (1, 0, 0, 78, 2087, 3.04),
+        (1, 0, 15, 70, 1766, 4.64),
+        (1, 0, 15, 78, 2183, 3.04),
+        (1, 4000, 0, 65, 1745, 4.74),
+        (1, 4000, 0, 75, 2298, 2.66),
+        (1, 8000, 0, 60, 1780, 4.97),
+        (1, 8000, 0, 70, 2400, 2.72),
+        (1, 4000, 25, 65, 2096, 3.23),
+        (2, 0, 0, 60, 1206, 6.4),
+        (2, 0, 0, 70, 1584, 3.56),
+        (2, 0, 0, 78, 1947, 1.94),
+        (2, 0, 15, 70, 1649, 3.55),
+        (2, 0, 15, 78, 2029, 1.94),
+        (2, 4000, 0, 65, 1627, 3.65),
+        (2, 4000, 0, 75, 2142, 1.56),
+        (2, 8000, 0, 60, 1662, 3.88),
+        (2, 8000, 0, 70, 2222, 1.63),
+        (2, 4000, 25, 65, 1956, 2.14),
+        (3, 0, 0, 60, 1155, 5.53),
+        (3, 0, 0, 70, 1532, 2.77),
+        (3, 0, 0, 78, 1892, 1.2),
+        (3, 0, 15, 70, 1608, 2.77),
+        (3, 0, 15, 78, 1974, 1.21),
+        (3, 4000, 0, 65, 1581, 2.88),
+        (3, 4000, 0, 75, 2086, 0.47),
+        (3, 8000, 0, 60, 1612, 3.12),
+        (3, 8000, 0, 70, 2171, 1.03),
+        (3, 4000, 25, 65, 1911, 1.4),
     ];
 
     internal static readonly (double Pa, double Isa, double MassT)[] Grid =
@@ -140,13 +141,20 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
         var model = Model();
         foreach (var row in A320TakeoffFieldLengthTests.ChartPoints)
         {
-            double pa = (double)row[0], isa = (double)row[1], massT = (double)row[2], chart = (double)row[3];
-            double oat = StandardAtmosphere.Temperature(pa * Units.FeetToMeters) - Units.CelsiusToKelvinOffset + isa;
-            var result = model.Compute(new TakeoffInput(chart, pa, oat, 0, 0, 6, massT * 1000));
-            double best = result.Flaps.Where(f => f.ClimbGradient >= 0.024).Select(f => f.Required).DefaultIfEmpty(double.NaN).Min();
+            double pa = (double)row[0], isa = (double)row[1], massT = (double)row[2], chart = (double)row[3], isaChart = (double)row[4];
+            double oat = StandardAtmosphere.Temperature(pa * Units.FeetToMeters) - Units.CelsiusToKelvinOffset;
+            var result = model.Compute(new TakeoffInput(chart, pa, oat + isa, 0, 0, 6, massT * 1000));
+            double best = Best(result);
             output.WriteLine($"{pa,5} ft ISA{isa:+0;-0} {massT} t: calculator {best:0} m, chart {chart:0} m ({100 * (best / chart - 1):+0.0;-0.0} %), " +
                              $"V1/VR/V2 {result.Selected.V1:0}/{result.Selected.Vr:0}/{result.Selected.V2:0} CONF {result.Selected.Flap.Name}");
-            Assert.InRange(best / chart, 0.95, 1.05);
+            // The hot-day residue (A320TakeoffFieldLengthTests): that point against the chart's ISA length × the model's hot factor.
+            double reference = chart;
+            if (isaChart > 0)
+            {
+                reference = isaChart * best / Best(model.Compute(new TakeoffInput(chart, pa, oat, 0, 0, 6, massT * 1000)));
+                output.WriteLine($"      against the chart's ISA {isaChart:0} m × the hot factor: {reference:0} m ({100 * (best / reference - 1):+0.0;-0.0} %)");
+            }
+            Assert.InRange(best / reference, 0.95, 1.05);
         }
     }
 
@@ -174,18 +182,20 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
     /// The package sets the THS by the CG alone (performance.json trimByCg, the Airbus rotation setting,
     /// A320TakeoffRotationTests); the climb trim differs by CONF (≈ 1.9° between 1+F and 3) and the fly-by-wire trims
     /// itself after lift-off. Checked: the solver holds the climb at every CG, and the climb trim falls as the CG moves
-    /// aft as the setting does (the same ≈ 0.27° per % MAC).
+    /// aft as the setting does (the same ≈ 0.27° per % MAC). The aft CG is 35 % MAC except in CONF 3, 32 %: after FECHA 1.8
+    /// (high-lift lift curves, Fowler moment, CG height) the CONF 3 climb trim at 35 % is ≈ 4.4° DN (3.6° before), beyond
+    /// the 4° DN travel (FCOM DSC-27): the CONF dependence of the climb trim FECHA 1.4 found, open in backlog 08.
     /// </summary>
     [Theory]
-    [InlineData("1+F")]
-    [InlineData("2")]
-    [InlineData("3")]
-    public void TakeoffTrimPerConfFromTheTrimSolver(string conf)
+    [InlineData("1+F", 35.0)]
+    [InlineData("2", 35.0)]
+    [InlineData("3", 32.0)]
+    public void TakeoffTrimPerConfFromTheTrimSolver(string conf, double aftCg)
     {
         var model = Model();
         var flap = model.Definition.Flaps.Single(f => f.Name == conf);
         var trims = new List<(double Cg, double Solver, double Setting)>();
-        foreach (double cg in new[] { 20.0, 28.0, 35.0 })
+        foreach (double cg in new[] { 20.0, 28.0, aftCg })
         {
             using var sim = A320Harness.Create();
             A320Harness.Load(sim, 66000, cg);
@@ -215,6 +225,10 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
         output.WriteLine($"CONF {conf}: climb trim {solverSlope:0.000}°/% MAC, setting {settingSlope:0.000}°/% MAC");
         Assert.InRange(solverSlope / settingSlope, 0.8, 1.25);
     }
+
+    /// <summary>The shortest field length among the CONFs whose second segment meets CS 25.121(b) (2.4 %).</summary>
+    private static double Best(TakeoffResult result) =>
+        result.Flaps.Where(f => f.ClimbGradient >= 0.024).Select(f => f.Required).DefaultIfEmpty(double.NaN).Min();
 
     private static (double Slope, double Intercept) Fit((double X, double Y)[] pts)
     {

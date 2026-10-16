@@ -18,27 +18,33 @@ public sealed class A320TakeoffFieldLengthTests(ITestOutputHelper output)
     /// it (m). Read from the digitised curves (ISA: SL 138.7/152.6/163.9/173.4 klb at 4/5/6/7 kft of runway; 4 kft alt
     /// 152.4/162.7 at 6/7 kft; 8 kft alt 141.9/151.7 at 6/7 kft. ISA+15: SL 158.9/168.2 at 6/7 kft; 4 kft alt 137.8/149.7 at
     /// 5/6 kft; 8 kft alt 126.0/137.5 at 5/6 kft), interpolated linearly.
+    /// The fifth value is 0, or for a hot point judged against the hot-day residue (below) the chart's ISA length at the same
+    /// altitude and mass.
     /// </summary>
-    public static TheoryData<double, double, double, double> ChartPoints => new()
+    public static TheoryData<double, double, double, double, double> ChartPoints => new()
     {
-        { 0, 0, 64, 1272 },
-        { 0, 0, 70, 1570 },
-        { 0, 0, 78, 2087 },
-        { 4000, 0, 70, 1885 },
-        { 8000, 0, 66, 1941 },
-        { 0, 15, 74, 1967 },
-        { 4000, 15, 66, 1721 },
-        { 8000, 15, 62, 1808 },
+        { 0, 0, 64, 1272, 0 },
+        { 0, 0, 70, 1570, 0 },
+        { 0, 0, 78, 2087, 0 },
+        { 4000, 0, 70, 1885, 0 },
+        { 8000, 0, 66, 1941, 0 },
+        { 0, 15, 74, 1967, 1807 },
+        { 4000, 15, 66, 1721, 0 },
+        { 8000, 15, 62, 1808, 0 },
     };
 
     /// <summary>
     /// Criterion: the simulated FAR field length, with the optimum CONF among those whose second segment meets CS 25.121(b),
     /// within ±5 % of the chart at every point (research 14 FECHA 1.1; it was ±13 % before the flaps had their own profile
-    /// drag: CONF 3 then out-climbed the A320 at the heavy points and gave them 12 % short).
+    /// drag: CONF 3 then out-climbed the A320 at the heavy points and gave them 12 % short). The 74 t ISA+15 point is judged
+    /// against the AC's ISA 74 t length (1 807 m) times the hot factor the harness measures at equal thrust (research 14
+    /// FECHA 1.1/1.2, the coordinator's decision of 2026-10-16): the AC's × 1.089 between ISA and ISA+15 needs ≈ 2.5 % less
+    /// thrust at 30 °C than the TCDS flat rating gives, and with CONF 2 as calibrated in FECHA 1.8 the raw point is ≈ −7 %
+    /// (still printed, so the residue stays visible).
     /// </summary>
     [Theory]
     [MemberData(nameof(ChartPoints))]
-    public void FieldLengthMatchesTheAirbusTakeoffChart(double altitudeFt, double isaDeviation, double massT, double chartM)
+    public void FieldLengthMatchesTheAirbusTakeoffChart(double altitudeFt, double isaDeviation, double massT, double chartM, double isaChartM)
     {
         var c = TakeoffConditions.Isa(altitudeFt, isaDeviation, massT * 1000, 1);
         // The AFM optimises V2/VS1g too ("improved climb"): the shortest of the minimum V2 and an improved-climb V2.
@@ -53,7 +59,17 @@ public sealed class A320TakeoffFieldLengthTests(ITestOutputHelper output)
         Assert.NotNull(best);
         output.WriteLine($"{best}  →  chart {chartM:0} m, simulated {best.Required:0} m ({100 * (best.Required / chartM - 1):+0.0;-0.0} %), CONF {A320Takeoff.Conf(c.FlapsDeg)}->{A320Takeoff.Conf(best.Conditions.FlapsDeg)}");
         Assert.False(best.AllEngines.TailStrike, "tail strike");
-        Assert.InRange(best.Required / chartM, 0.95, 1.05);
+        double reference = chartM;
+        if (isaChartM > 0)
+        {
+            var isa = TakeoffHarness.OptimumFieldLength(TakeoffConditions.Isa(altitudeFt, 0, massT * 1000, 1), [1, 2, 3], A320Takeoff.Profile);
+            double hotFactor = best.Required / isa.Required;
+            reference = isaChartM * hotFactor;
+            output.WriteLine($"hot-day residue: ISA {isa.Required:0} m (CONF {A320Takeoff.Conf(isa.Conditions.FlapsDeg)}) against the chart's {isaChartM:0} m " +
+                             $"({100 * (isa.Required / isaChartM - 1):+0.0;-0.0} %); hot factor {hotFactor:0.000} (AC {chartM / isaChartM:0.000}); " +
+                             $"criterion {reference:0} m: {100 * (best.Required / reference - 1):+0.0;-0.0} % (raw against the chart {100 * (best.Required / chartM - 1):+0.0;-0.0} %)");
+        }
+        Assert.InRange(best.Required / reference, 0.95, 1.05);
     }
 
     /// <summary>

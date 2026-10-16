@@ -14,8 +14,14 @@ namespace WingSim.Tests.FlightValidation;
 /// <list type="bullet">
 /// <item>Flight Safety Foundation ALAR briefing note 8.7: a 10 kt crosswind needs a 4–5° crab wings level, or about
 /// 3° of into-wind bank in a steady sideslip.</item>
-/// <item>Boeing 737NG FCTM: sideslip-only landings are not recommended above 26 kt of crosswind (ground clearance and
-/// control margin).</item>
+/// <item>Boeing 737NG FCTM (landing, crosswind): sideslip-only (zero crab) landings are not recommended with crosswind
+/// components in excess of 17 kt at flaps 15, 20 kt at flaps 30 and 23 kt at flaps 40, "to ensure adequate ground
+/// clearance" and "based on maintaining adequate control margin" (quoted in training forums; an older edition quoted
+/// on code7700.com gives 26 kt for all flaps).</item>
+/// <item>How Boeing sets that number (Boeing, "Crosswind Guidelines", W037s.16–17, flight operations symposium): the
+/// crosswind at which a sideslip-only landing at light weight (1.1 OEW), aft CG and Vref needs 2/3 of the lateral
+/// control (rolling moment) or 2/3 of the pedal, the remaining 1/3 being kept for gust recovery (747-400 flaps 30:
+/// 43 % wheel, 30 % rudder at 15.8 kt → 16 kt; 767-300ER: 48 % wheel, 67 % rudder at 25.4 kt → 24 kt).</item>
 /// <item>Demonstrated landing crosswind: 33 kt.</item>
 /// </list></para>
 /// <para>Evidence on the limits, at 140 KIAS with flaps 30 (AeroProbe):
@@ -24,8 +30,8 @@ namespace WingSim.Tests.FlightValidation;
 /// <item>Rudder power Cnδr is 0.155/rad up to 10° of rudder. It falls to 0.087/rad at the full 26°, following the
 /// DATCOM K′ curve for a plain flap (747: 0.105/rad; JSBSim's 737 uses a linear 0.20).</item>
 /// <item>Dihedral effect Clβ is −0.31/rad at C_L 1.6. Full wheel gives a rolling-moment coefficient of 0.051.</item>
-/// <item>So a 26 kt sideslip (β ≈ 10.5°) uses all the rudder and ≈ 85 % of the wheel. That is the edge of the
-/// envelope, which is why Boeing stops sideslip-only landings there.</item>
+/// <item>A 26 kt sideslip (β ≈ 10.5°) uses ≈ 93 % of the rudder and ≈ 96 % of the wheel: the edge of the envelope,
+/// far beyond the FCTM's 20 kt at flaps 30, and only a measured output here (backlog 08 §1).</item>
 /// <item>The 33 kt demonstrated crosswind is flown by leaving ≈ 5° of crab at touchdown. That keeps the rudder below
 /// full deflection.</item>
 /// </list></para>
@@ -125,15 +131,11 @@ public sealed class CrosswindApproachTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Steady sideslip, nose on the runway heading.
-    /// <list type="bullet">
-    /// <item>10 kt: ≈ 3° of into-wind bank (Flight Safety Foundation) with a fraction of the rudder.</item>
-    /// <item>26 kt: Boeing's sideslip-only limit. It is still achievable (crab ≤ 1°), but it takes nearly all the rudder.</item>
-    /// </list>
+    /// Steady sideslip, nose on the runway heading, 10 kt: ≈ 3° of into-wind bank (Flight Safety Foundation) with a
+    /// fraction of the rudder.
     /// </summary>
     [Theory]
     [InlineData(10, 1.5, 4.5, 0.0, 0.5)]
-    [InlineData(26, 2.0, 10.0, 0.75, 1.0)]
     public void SteadySideslipNeedsIntoWindBankAndRudder(double crosswindKt, double minBank, double maxBank, double minRudder, double maxRudder)
     {
         var r = Fly(crosswindKt, 0);
@@ -142,6 +144,30 @@ public sealed class CrosswindApproachTests(ITestOutputHelper output)
         Assert.InRange(-r.Bank, minBank, maxBank);
         Assert.InRange(r.Rudder / r.RudderLimit, minRudder, maxRudder + 1e-6);
         Assert.InRange(Math.Abs(r.Wheel), 0, 0.95);
+    }
+
+    /// <summary>
+    /// The FCTM's sideslip-only limit at flaps 30, 20 kt, is where Boeing's criterion puts 2/3 of the lateral control or
+    /// 2/3 of the pedal (class summary). Flown here at 140 KIAS and the harness's mass, not at 1.1 OEW and Vref, so the
+    /// band around 2/3 is wide: the larger of the wheel and the rudder fractions within 0.5–0.85, crab ≤ 1°, into-wind
+    /// bank. Beyond it, the 26 kt sideslip is printed as a measured output, not judged (backlog 08 §1: wheel 0.956, the
+    /// roll authority against the dihedral effect Clβ with the flaps down).
+    /// </summary>
+    [Fact]
+    public void SideslipAtTheFctmLimitUsesAboutTwoThirdsOfTheControls()
+    {
+        var r = Fly(20, 0);
+        double rudder = r.Rudder / r.RudderLimit, wheel = Math.Abs(r.Wheel);
+        output.WriteLine($"20 kt crosswind (FCTM sideslip-only limit, flaps 30), sideslip: crab {r.Crab:0.00}°, bank {r.Bank:0.0}°, " +
+                         $"rudder {r.Rudder:0.0}° of {r.RudderLimit:0.0}° ({100 * rudder:0} %), wheel {100 * wheel:0} % (Boeing's criterion: 2/3 of either)");
+        foreach (double kt in new[] { 17.0, 23.0, 26.0 })
+        {
+            var m = Fly(kt, 0);
+            output.WriteLine($"  measured, {kt} kt sideslip: crab {m.Crab:0.00}°, bank {m.Bank:0.0}°, rudder {100 * m.Rudder / m.RudderLimit:0} %, wheel {100 * Math.Abs(m.Wheel):0} %");
+        }
+        Assert.InRange(Math.Abs(r.Crab), 0, 1.0);
+        Assert.InRange(-r.Bank, 1.0, 8.0);
+        Assert.InRange(Math.Max(rudder, wheel), 0.5, 0.85);
     }
 
     /// <summary>

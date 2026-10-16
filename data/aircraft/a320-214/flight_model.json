@@ -16,7 +16,19 @@
     // OEW [est]: 42 400 kg, a two-class airline A320-214 with fences (the AC's light reference is 41 244 kg [AC §2-3-0];
     // airline dry operating weights run 42–43 t). Empty CG at 26.5 % MAC, the AC's light-weight CG [AC §2-3-0].
     "emptyMass": 42400,
-    "emptyCg": [-16.335, 0, 0.6],     // x = LEMAC − 0.265·MAC; z [est] between the cabin floor (+0.47) and the wing box
+    // Empty CG: x = LEMAC − 0.265·MAC; z [est: Torenbeek class II] 0.84 ± 0.15 m below the FDL, gear down (research 14
+    // FECHA 1.8): the OEW split into the class II groups, each at its height on the model (z down, m): wing 8 400 kg
+    // (Torenbeek's wing weight with high-lift devices and centre box) at 0.65 (chord plane at the weight's mean span,
+    // centre box 1.15); fuselage 7 500 at 0.15 (shell on the FDL, floors at 0.47, belly fairing 2.0); horizontal tail 775
+    // at −1.0, fin 475 at −4.6; power plant 7 800 (two CFM56-5B, 2 455 kg dry [TCDS E.003], nacelles, reversers, pylons)
+    // at 2.0 (engine axis 2.09, pylons 1.3); landing gear 3 050 (Torenbeek's jet-transport gear, main 2 600 + nose 450)
+    // extended at 3.0; systems 7 950 (the remainder of the OEW: APU, hydraulics in the wheel wells, packs in the belly
+    // fairing, avionics under the cockpit, flight controls, fuel system) at 0.9; furnishings 4 800 (Torenbeek 0.211·MZFW^0.91:
+    // seats, galleys, toilets, bins, linings) at −0.1; operator items 1 650 at 0.2. Σm·z/Σm = 0.84; the band (±0.15) is the
+    // spread of the system, fuselage and gear heights. FlightGear's JSBSim A320 puts its CG 0.93 m below the same datum
+    // (A320-200-CFM.xml: CG z −0.934 with the main gear contacts at −4.36, ours at +4.41). With the gear up the CG rises
+    // ≈ 0.1 m (not modelled: the mass model's empty CG is fixed).
+    "emptyCg": [-16.335, 0, 0.84],
     // [est] Scaled from the 737 package (component sums) by mass and the square of span/length; Izz ≈ Ixx + Iyy for a
     // nearly planar mass distribution. (FlightGear's JSBSim A320 gives Izz < Iyy, which no airliner has.)
     "emptyInertia": [950000, 2450000, 3300000, 80000],
@@ -128,20 +140,28 @@
           "profileDrag": [[0, 0], [18, 0.004], [22, 0.005], [27, 0.008]] },
         // Single-slotted Fowler flaps [model spans: inboard y 1.96–6.39, outboard 6.39–13.18], angles 0/10/15/20/35°
         // (CONF 1+F/2/3/FULL; CFM airplanes have FULL = 35°, FCOM DSC-27-50). Chord 28 % and Fowler growth [est];
-        // deflectionSchedule = the equivalent single-element deflection per flap angle and clMaxRatio 0.45 [cal together:
-        // VS1g of CONF 1+F, 2, 3 and FULL (A320FlightTests.StallSpeedsPerConf) and the CONF FULL approach attitude].
+        // deflectionSchedule = the equivalent single-element deflection per flap angle (8.3/11/14/16° for 10/15/20/35°) and
+        // clMaxRatioSchedule the share of its ΔCL that also raises the section CLmax (0.40/0.50/0.47/0.386), falling with
+        // the deflection as a Fowler flap's does [cal together, FECHA 1.8: VS1g of CONF 1+F, 2, 3 and FULL within ±0.7 %
+        // (A320FlightTests.StallSpeedsPerConf), the CONF FULL approach attitude 2.5° (2–4°), and the ground-roll lift of
+        // CONF 1+F, CL 0.67 at α 0 against 0.655 in FlightGear's JSBSim A320 (tools/validation/jsbsim/takeoff_roll.py);
+        // the former 3.5/6.5/8.5/12° with 0.45 gave the flapped wing too little lift at constant α (CL 0.42 at α 0 in
+        // CONF 1+F) and stalled it at α 18–18.5°; DATCOM's single-slotted flap gives ≈ 9.3/13.3/16.9/23°]. Stall at the
+        // trimmed CLmax: α 16.5° (1+F), 17.5° (2), 16.5° (3), 17.3° (FULL); FlightGear's α max 15/14.5/14.5°.
         // profileDrag: the flaps' own section Δcd at their real angle, 0.9·(c_f/c)^1.38·sin²δ (Young; Torenbeek §G-5), which
         // the equivalent deflection above would put at a few degrees; 20° raised from 0.0182 to 0.0235 [cal: the AC
         // take-off charts §3-3-1/§3-3-2 within ±5 % with the optimum CONF; CONF 3 climb-limited at 78 t sea level and 74 t
-        // ISA+15 (A320TakeoffFieldLengthTests); research 14 FECHA 1.1].
+        // ISA+15 (A320TakeoffFieldLengthTests); research 14 FECHA 1.1], and 15° by the same factor (× 1.3) from 0.0104 to
+        // 0.0135 [cal: FECHA 1.8, after the high-lift lift curves made CONF 2 the optimum at 4 000 ft 70 t, 8 000 ft 66 t
+        // and 74 t ISA+15; it moves those field lengths by only +0.4 %].
         { "kind": "flap", "from": 1.96, "to": 6.39, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.28, "fowlerExtension": 0.22,
           "fowlerSchedule": [[0, 0.0], [10, 0.60], [15, 0.75], [20, 0.85], [35, 1.0], [40, 1.0]],
-          "deflectionSchedule": [[0, 0], [10, 3.5], [15, 6.5], [20, 8.5], [35, 12], [40, 14]], "clMaxRatio": 0.45,
-          "profileDrag": [[0, 0], [10, 0.00468], [15, 0.0104], [20, 0.0235], [35, 0.0511], [40, 0.0642]] },
+          "deflectionSchedule": [[0, 0], [10, 8.3], [15, 11], [20, 14], [35, 14], [40, 16]], "clMaxRatioSchedule": [[0, 0.45], [10, 0.40], [15, 0.50], [20, 0.47], [35, 0.386], [40, 0.38]],
+          "profileDrag": [[0, 0], [10, 0.00468], [15, 0.0135], [20, 0.0235], [35, 0.0511], [40, 0.0642]] },
         { "kind": "flap", "from": 6.39, "to": 13.18, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.28, "fowlerExtension": 0.20,
           "fowlerSchedule": [[0, 0.0], [10, 0.60], [15, 0.75], [20, 0.85], [35, 1.0], [40, 1.0]],
-          "deflectionSchedule": [[0, 0], [10, 3.5], [15, 6.5], [20, 8.5], [35, 12], [40, 14]], "clMaxRatio": 0.45,
-          "profileDrag": [[0, 0], [10, 0.00468], [15, 0.0104], [20, 0.0235], [35, 0.0511], [40, 0.0642]] },
+          "deflectionSchedule": [[0, 0], [10, 8.3], [15, 11], [20, 14], [35, 14], [40, 16]], "clMaxRatioSchedule": [[0, 0.45], [10, 0.40], [15, 0.50], [20, 0.47], [35, 0.386], [40, 0.38]],
+          "profileDrag": [[0, 0], [10, 0.00468], [15, 0.0135], [20, 0.0235], [35, 0.0511], [40, 0.0642]] },
         // Aileron [model span y 13.28–16.29], ±25° (FCOM DSC-27-10), chord 27 % [est]. Aeroelastic loss [est]: the A320
         // aileron sits outboard on a stiffer, shorter wing than the 737's; ≈ 70 % at 250 KIAS.
         { "kind": "plain", "from": 13.28, "to": 16.29, "var": "surfaces.aileron.{side}.deg", "chordFraction": 0.27,
@@ -160,6 +180,13 @@
     // edge swept 31.5° (29° at the quarter chord, published), dihedral from the model. THS travel 13.5° nose up to 4° nose
     // down (FCOM DSC-27-20; bus: trailing edge down positive, so −13.5 .. +4). Elevators ±30°/−17° [FCOM], chord 32 %
     // [model]. Tail efficiency and elastic loss as the 737's [est, DATCOM/Roskam 0.85–0.95].
+    // Elevator power: effectiveness 0.80 [est: DATCOM's empirical plain-flap correction, cl_δ/cl_δ,theory ≈ 0.8 at c_f/c
+    // 0.3, t/c 0.10, Fig. 6.1.1.1-39b] on the strip model's thin-airfoil τ of a 32 % plain flap (0.68, Glauert): Cmδe
+    // ≈ −1.7 /rad at VR. Not fitted to the rotation (research 14 FECHA 1.8, coordinator's decision): with the ground
+    // mode's 20° limit it passes CS 25.107(e) with one engine out at full stick (4.0–4.2°/s), and the FCTM's 2/3 stick
+    // held rotates at 3.5–5.2°/s (4.3 on average against ≈ 3) through the linear temporary law, for which no published
+    // Airbus sidestick order curve was found (A320TakeoffRotationTests). JSBSim's models are weaker (FlightGear's A320
+    // Cmde 2 × −0.345 against Cmdstab −2.17 /rad; JSBSim's 737 Cmde −1.2 /rad).
     {
       "type": "aero.surface",
       "name": "stabilizer",
@@ -178,9 +205,15 @@
       ],
       "devices": [
         { "kind": "incidence", "from": 0, "to": 7, "var": "surfaces.stabilizer.deg" },
-        { "kind": "plain", "from": 0.4, "to": 6.1, "var": "surfaces.elevator.{side}.deg", "chordFraction": 0.32 }
+        { "kind": "plain", "from": 0.4, "to": 6.1, "var": "surfaces.elevator.{side}.deg", "chordFraction": 0.32, "effectiveness": 0.80 }
       ],
-      "downwash": { "source": "wing", "factor": 1.0, "groundImageFactor": 0.5 }
+      // Ground effect on the downwash: the full mirror image of the wing's vortex system (ESDU 72023's construction,
+      // groundImageFactor 1). The 0.5 inherited from the 737 had been tuned to a flare elevator angle with the strip
+      // model's over-powerful elevator; with it the neutral point in ground effect (CONF 1+F) sat ahead of the main
+      // gear (55.4 % MAC against 58.4 %) and a lifted nose kept pitching up by itself. With the full image it is at
+      // 63.1 %, and a nose lifted below VR settles at a few degrees with the stick neutral, as Northwest 985's flight
+      // data recorder shows (NTSB CHI01FA104; research 14 FECHA 1.8).
+      "downwash": { "source": "wing", "factor": 1.0, "groundImageFactor": 1.0 }
     },
 
     // ---- Fin and rudder ----------------------------------------------------------------------------------------------
