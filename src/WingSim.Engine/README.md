@@ -6,8 +6,9 @@ cameras, input and bindings, user settings, and the immediate-mode UI toolkit. *
 reference MonoGame**; nothing here decides physics (it reads the bus and the rigid-body state).
 
 It runs on MonoGame's **Native platform with Vulkan** (`MonoGame.Framework.Native`; docs/research/12). The shaders are
-the SM 6.0 library in `src/WingSim.Shaders`, compiled by MGCB (DXC) in the Game build. Rendering changes are measured
-against the reference captures of the former DesktopGL build (`tools/parity`, `data/cache/parity`).
+the SM 6.0 library in `src/WingSim.Shaders`, compiled by MGCB (DXC) in the Game build. Rendering changes are accepted
+against real reference photographs (CLAUDE.md, the MSFS 2024 bar); `tools/parity` only guards against regressions
+from the previous `main`.
 
 ## Main types
 

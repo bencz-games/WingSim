@@ -62,8 +62,8 @@ Core, Physics, Environment, World, FlightDynamics, Packages, Sdk, Scripting, Sys
 Core, Physics, Environment, World, Packages, Simulation, Sdk ← Engine (+ monogame/framework: MonoGame Native, Vulkan) ← Game
 ```
 
-The renderer runs on Vulkan (research 12). The DesktopGL build it replaced was deleted at the switch-over and remains
-as the git tag `desktopgl-reference` and the reference captures and binaries in `data/cache/parity`.
+The renderer runs on Vulkan (research 12). Rendering is accepted against real reference photographs at the MSFS 2024
+level (CLAUDE.md); the former DesktopGL build is not a reference.
 
 Rules: nothing below Engine references MonoGame; Physics knows no aircraft; FlightDynamics does not reference World (the
 ground arrives through `Physics.IGroundProvider`); the renderer reads the package format (`Packages`), never the FDM directly.
@@ -417,7 +417,8 @@ the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODE
 `Engine/Graphics/GpuProfiler.cs` over the MonoGame fork's `GpuTimestampPool` (the Clouds section has sub-sections, Opaque has Buildings and
 AirportLights). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
 (`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
-regressions: `tools/parity` against the reference set under `data/cache/parity/desktopgl-reference`.
+regressions: `tools/parity` against captures of the previous `main` (a no-regression check; acceptance is against real
+reference photographs, CLAUDE.md).
 
 Those read-backs (`GetData`) submit and wait for the frame, so frames never overlap in a capture and CPU–GPU races cannot
 show. `--check-glitches N` (`Game/WingSimGame.GlitchCheck.cs`) runs the game as in normal play: back buffer, vsync,

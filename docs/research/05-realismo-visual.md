@@ -1,5 +1,8 @@
 # 05 — Realismo visual: cor, atmosfera, nuvens, materiais, luzes e pós-processamento
 
+> **Histórico (2026-10-16):** escrito para o DesktopGL, que foi substituído pelo Vulkan; as restrições de plataforma
+> abaixo não valem mais. A régua atual é o MSFS 2024, medida contra fotografias reais (CLAUDE.md).
+>
 > Pesquisa técnica para o renderizador do WingSim (C#/.NET 10 + MonoGame 3.8.4.1 DesktopGL, shaders
 > HLSL `.fx` → MGCB → `ps_3_0`/`vs_3_0` → MojoShader → GLSL). Termos técnicos ficam em inglês quando é
 > o uso corrente. Data: 2026-10-09. Código analisado: `Common.fxh`, `Model.fx`, `Sky.fx`,

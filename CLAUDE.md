@@ -63,15 +63,18 @@ dotnet test WingSim.sln                        # unit + validation tests (must s
 dotnet run --project src/WingSim.Game          # run the simulator (--start runway|approach|cruise, --time 18:30)
 tools/blender/b737max/build.sh                 # rebuild the 737 MAX 8 model from source art
 monogame/runtime/build.sh                      # build the MonoGame Vulkan runtime fork into bin/ (needed once; never committed)
-tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare with tools/parity/compare.py
+tools/parity/capture.sh BIN OUT [scene…]       # scene captures (no-regression check); compare with tools/parity/compare.py
 ```
 
 **Graphics backend (docs/research/12-monogame-backend.md):**
 - The renderer runs on **Vulkan**: MonoGame's Native platform (3.8.6), shaders in the SM 6.0 library
-  `src/WingSim.Shaders` compiled by DXC. The DesktopGL build (SM3/MojoShader) was removed at the switch-over; it
-  survives as the git tag `desktopgl-reference` and the captured binaries and images in `data/cache/parity`.
-- A rendering change is measured against those reference captures (`tools/parity`): equal, or measurably better on its
-  target metric with no other metric worse.
+  `src/WingSim.Shaders` compiled by DXC.
+- **The visual bar is MSFS 2024 as the minimum, measured against reality (owner, 2026-10-16).** A rendering change is
+  accepted against real reference photographs of the same condition (`data/cache/reference-photos`, sources recorded):
+  luminance ratios, chromaticity, contrast, structure, temporal stability in motion. It is checked on the owner's paths
+  (the setup-menu preview, cockpit, chase and flight; clear, overcast, rain, storm, fog, frozen real weather; day, low
+  sun, dusk, night). The previous `main` build is only a no-regression check (`tools/parity`), never the target. The
+  former DesktopGL build is not a reference for anything.
 - `monogame/` is WingSim's fork of MonoGame v3.8.6 (MS-PL), its source versioned here (no submodule, no NuGet for the
   framework; third-party code pinned by commit): `runtime/` (the native runtime, C++: `build.sh` on Linux/macOS, CI
   `.github/workflows/mgruntime.yml` for Windows and the release packages), `framework/` (MonoGame.Framework, C#,

@@ -49,9 +49,9 @@ A decisão, o plano e o histórico estão em [research/12-monogame-backend.md](r
   estágio. Desde a R2.0 os efeitos podem ter passes de compute (`cs_6_0`), buffers estruturados e imagens de
   armazenamento (`RWTexture2D`), e os perfis SM 6.5 existem para o `RayQuery` (recusado ao carregar até a R2.4); o
   quadro roda compute depois da cena opaca pelo gancho `FrameRenderer.SceneCompute` (`monogame/issues/005`–`008`).
-- **O DesktopGL** (SM3, MojoShader) foi apagado na troca. Fica como a tag `desktopgl-reference` e as capturas e
-  binários de referência em `data/cache/parity`; toda mudança de render se mede contra eles (`tools/parity`). Os limites
-  de SM3 citados em seções antigas deste documento são históricos.
+- **O DesktopGL** (SM3, MojoShader) foi apagado na troca e não é referência de nada (decisão do dono, 2026-10-16): a
+  régua do visual é o MSFS 2024 como mínimo, medida contra fotografias reais (CLAUDE.md); `tools/parity` serve só
+  para não regredir em relação ao `main` anterior. Os limites de SM3 citados em seções antigas são históricos.
 
 ## Referenciais
 

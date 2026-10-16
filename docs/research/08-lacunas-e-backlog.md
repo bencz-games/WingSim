@@ -348,7 +348,8 @@ camadas andavam ao dobro do vento.
 Na vista do solo de SBGR (`cr/ground2.png` do MG, recorte ampliado das linhas 0–260), os topos das nuvens próximas ainda
 mostram **faixas onduladas finas e paralelas**: vestígios das cascas do march, reduzidas mas não eliminadas pela correção
 dos anéis. Critério para a varredura final: energia da banda de frequência dessas faixas (FFT radial do recorte, período
-de 3–8 px) no nível da captura de referência do DesktopGL ou abaixo, e nenhuma faixa visível no recorte ampliado 2×.
+de 3–8 px) nenhuma faixa visível no recorte ampliado 2× (o critério antigo, contra a captura do DesktopGL, foi aposentado em 2026-10-16:
+a régua é a fotografia real).
 
 **Situação depois da varredura final (2026-10-14, pesquisa 12, "Varredura final", item a):**
 - **Causa:** o empilhamento da erosão iluminada.
@@ -367,8 +368,7 @@ de 3–8 px) no nível da captura de referência do DesktopGL ou abaixo, e nenhu
   - O runtime resolve só o primeiro anexo do MRT, com filtro de caixa.
   - Custaria ≈ 115 MB de alvos em 1600×900 4×.
   - Volta à mesa só com resolve por anexo no runtime e um ganho medido sobre TAA + supersampling.
-- **night-colour fora da comparação imagem a imagem:** a referência GL dessa cena guarda um transitório de exposição
-  (EV100 −6,3); recapturar o conjunto de referência em regime resolveria. A métrica de cor da noite em regime (mediana
+- **night-colour:** a métrica de cor da noite em regime (mediana
   4–7 de código) também precisa de outro enquadramento para voltar a ser útil.
 
 ## 11. A320 convertido do FlightGear (E1 fase 1, 2026-10-14)
@@ -554,7 +554,7 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 
 | Item | Estado | Critério / medida |
 |---|---|---|
-| A1: conjunto de paridade contra o GL e contra o *build* da troca | ✅ | nenhuma diferença sem causa conhecida (nuvens, luzes do aeroporto depois do TAA, HUD) |
+| A1: conjunto de paridade contra o *build* da troca | ✅ | nenhuma diferença sem causa conhecida (nuvens, luzes do aeroporto depois do TAA, HUD); a comparação com o DesktopGL foi aposentada em 2026-10-16 |
 | A2: cenas de estresse (morros do Rio, horizonte do mar, cabine perto do terreno e em nuvem, alvorada, nevoeiro, chuva, neve) | ✅ | tabela em research 12 (GL agora contra Vulkan agora); achados encaminhados aos itens 9 e 11; `terrain-pass`, `ghosts-cloud`, `ghosts-fog` na paridade |
 | A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | ✅ | tabela em research 12; achado: textura lida só por `Load` fica sem *binding* (regra no README dos shaders) |
 | 1. Luzes piscando atrás de silhuetas e luzes distantes | ✅ | histórico de oclusão por lâmpada (`LampVisibility`): pior lâmpada 0,05 % (era até 125 %); `--check-lamps`, cena `lamps` |

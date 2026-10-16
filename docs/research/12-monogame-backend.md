@@ -7,6 +7,11 @@ tomadas por ele durante o estudo:
 - **DesktopGL congelado** até a paridade, depois apagado;
 - **aceite:** cada imagem igual à captura atual ou melhor, com o "melhor" medido.
 
+> **Revisão de 2026-10-16 (decisão do dono):** a comparação com o DesktopGL foi o critério da migração e está
+> **aposentada**. As capturas e os binários de referência do GL foram apagados. A régua do visual é o MSFS 2024 como
+> mínimo, medida contra fotografias reais (CLAUDE.md). Os números "GL × Vulkan" abaixo são o registro da migração, não
+> critério de aceite de nada.
+
 Este documento traz:
 - os fatos verificados (código-fonte do MonoGame na tag `v3.8.6`, pacotes NuGet, issues);
 - o protótipo medido nesta máquina (GTX 1050 Ti, driver 580.178.04, Fedora 44);
