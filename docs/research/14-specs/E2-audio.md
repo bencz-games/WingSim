@@ -31,7 +31,12 @@ O que entrou (detalhes no `src/WingSim.Audio/README.md`, no `docs/CODEMAP.md` "S
   `monogame/runtime/patches/sdl2`), o SDL2 era compilado só com ALSA (o `build.sh` agora exige e lista PipeWire,
   PulseAudio e ALSA) e o runtime não era religado. `--check-audio-device`: 10 s no driver padrão, PipeWire, PulseAudio e
   ALSA, 1000–1001 blocos, 0 *underruns*; 3 min em PipeWire e em ALSA, 18 001 blocos cada (100,0 % do tempo real),
-  0 *underruns*, mixagem 0,21 ms por bloco em média (máximo 4,2 e 8,3 ms), quadro 17,1–17,2 ms em média.
+  0 *underruns*, mixagem 0,21 ms por bloco em média (máximo 4,2 e 8,3 ms), quadro 17,1–17,2 ms em média. Quadros de
+  ≈ 1 s com a janela visível (relato do coordenador, ALSA) não vinham do som: com PipeWire também (1 037,8 ms), a
+  *thread* principal parada em `vkAcquireNextImageKHR` (`drmSyncobjTimelineWait`), a janela em estado normal mas sem
+  foco, coberta por outras: o XWayland apresenta a 1 Hz uma janela que o compositor não desenha; com a janela à vista,
+  17,0 ms. O `--check-audio-device` agora esconde a janela (salvo `--show-window`), mede o tempo em `Present` e falha
+  acima de 50 ms por quadro, dizendo se a espera é na apresentação ou no jogo.
 - **Volume de escuta:** a física fica igual (EPNL e dB(A) medidos sem ganho); a reprodução aplica um ganho de
   apresentação que põe a cabine do A320 em cruzeiro em −20 LUFS (ITU-R BS.1770-4, `Audio/Analysis/Loudness`, conferido
   com a EBU Tech 3341): cruzeiro −20,3 LUFS, marcha lenta na pista −34,8, decolagem em TOGA −19,0, fora a 120 m da pista

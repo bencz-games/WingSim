@@ -146,8 +146,9 @@ public sealed class CommandLineOptions
     /// <summary>
     /// <c>--check-audio-device [S]</c> (research 14 E2): flies from the command line with the audio device open (as a
     /// normal session does, not offline), streams the simulator's sound for S seconds of wall-clock time (default 10)
-    /// and reports the blocks played, the underruns, the mix time, the peak level and the frame time; exit code 0 when
-    /// the device opened and played every block without running dry, 6 otherwise.
+    /// and reports the blocks played, the underruns, the mix time, the peak level and the frame time with the share spent
+    /// presenting; exit code 0 when the device opened and played every block without running dry at a normal frame time
+    /// (mean ≤ 50 ms), 6 otherwise. The window is hidden unless <c>--show-window</c>.
     /// </summary>
     public double CheckAudioDevice { get; private set; }
 
@@ -300,9 +301,11 @@ public sealed class CommandLineOptions
     /// <c>--hidden-window</c> / <c>--show-window</c>: whether the game window stays hidden. Captures and UI screenshots
     /// (which render to off-screen targets) hide it by default, so automation never opens a window over the user's
     /// desktop (the owner's video of 2026-10-14 showed an agent's capture window covering his game); other runs show it
-    /// unless <c>--hidden-window</c> is given. Needs the runtime fork (<c>MG_HIDDEN_WINDOW</c>, monogame/runtime change 18).
+    /// unless <c>--hidden-window</c> is given. <c>--check-audio-device</c> hides it too: under XWayland a mapped window
+    /// the compositor does not draw (covered by the user's other windows) presents once a second, which would measure
+    /// the desktop, not the game. Needs the runtime fork (<c>MG_HIDDEN_WINDOW</c>, monogame/runtime change 18).
     /// </summary>
-    public bool HiddenWindow => _hiddenWindow ?? (Capture || UiScreenshot is not null);
+    public bool HiddenWindow => _hiddenWindow ?? (Capture || UiScreenshot is not null || CheckAudioDevice > 0);
 
     private bool? _hiddenWindow;
 
