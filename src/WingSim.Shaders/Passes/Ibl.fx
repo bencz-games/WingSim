@@ -82,8 +82,9 @@ float4 PS_Environment(FullscreenOut i) : SV_Target0
 {
     float3 d = OctDecode(i.Uv);
     float transmittance;
-    float3 clouds = CloudColumnEnvironment(d, transmittance);
-    float3 radiance = clouds + EnvRadiance(d) * transmittance;
+    float3 nearClear;
+    float3 clouds = CloudColumnEnvironment(d, transmittance, nearClear);
+    float3 radiance = clouds + max(EnvRadiance(d) - nearClear, 0.0) * transmittance;
     return float4(min(radiance, HdrCap), 1.0);
 }
 

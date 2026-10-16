@@ -93,6 +93,47 @@ public sealed class EnvironmentLighting : IDisposable
     /// <summary>The airport's lights for the environment's local light layer (null = none).</summary>
     public IEnvironmentLights? Lights { get; set; }
 
+    /// <summary>
+    /// The environment map's mean luminance (cd/m², the pre-exposure removed) within ±1° of each elevation in
+    /// <paramref name="elevationsDeg"/> (render-space y up), over every azimuth, or within ±15° of the azimuth of
+    /// <paramref name="towards"/> when it is not zero, into <paramref name="luminance"/>: the audit line of the captures for
+    /// what wet and glossy surfaces reflect, against the sky the frame shows. Reads the map back (stalls the pipeline):
+    /// diagnostics only.
+    /// </summary>
+    public void ReadElevationProfile(ReadOnlySpan<float> elevationsDeg, Span<double> luminance, Vector3 towards = default)
+    {
+        double ax = towards.X, az = towards.Z, alen = Math.Sqrt(ax * ax + az * az);
+        bool sector = alen > 1e-6;
+        var texels = new HalfVector4[SourceSize * SourceSize];
+        _sourceMap.GetData(0, null, texels, 0, texels.Length);
+        Span<double> counts = stackalloc double[elevationsDeg.Length];
+        luminance[..elevationsDeg.Length].Clear();
+        for (int y = 0; y < SourceSize; y++)
+        {
+            for (int x = 0; x < SourceSize; x++)
+            {
+                var d = Octahedral.Decode((x + 0.5) / SourceSize, (y + 0.5) / SourceSize);
+                double elevation = Math.Asin(Math.Clamp(d.Y, -1, 1)) * 180 / Math.PI;
+                if (sector)
+                {
+                    double hl = Math.Sqrt(d.X * d.X + d.Z * d.Z);
+                    if (hl < 1e-6 || (d.X * ax + d.Z * az) / (hl * alen) < Math.Cos(15 * Math.PI / 180))
+                        continue;
+                }
+                for (int k = 0; k < elevationsDeg.Length; k++)
+                {
+                    if (Math.Abs(elevation - elevationsDeg[k]) > 1)
+                        continue;
+                    var c = texels[y * SourceSize + x].ToVector4();
+                    luminance[k] += 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
+                    counts[k]++;
+                }
+            }
+        }
+        for (int k = 0; k < elevationsDeg.Length; k++)
+            luminance[k] = counts[k] > 0 ? luminance[k] / counts[k] / _specularExposure : double.NaN;
+    }
+
     public EnvironmentLighting(GraphicsDevice device, Effect iblEffect, FullScreenTriangle triangle, LightingSettings settings)
     {
         _device = device;
@@ -247,8 +288,10 @@ public sealed class EnvironmentLighting : IDisposable
             _cloudField.East = cam.X;
             _cloudField.North = -cam.Z;
             _cloudField.Time = column.Time;
-            _cloudField.HazeClearAmbient = new Rgb(ctx.ClearSkyAmbient.X, ctx.ClearSkyAmbient.Y, ctx.ClearSkyAmbient.Z);
-            _cloudField.HazeAmbient = new Rgb(ctx.SkyAmbient.X, ctx.SkyAmbient.Y, ctx.SkyAmbient.Z);
+            var clearField = 0.5f * (ctx.ClearSkyAmbient + ctx.ClearGroundAmbient);
+            var field = 0.5f * (ctx.SkyAmbient + ctx.GroundAmbient);
+            _cloudField.HazeClearAmbient = new Rgb(clearField.X, clearField.Y, clearField.Z);
+            _cloudField.HazeAmbient = new Rgb(field.X, field.Y, field.Z);
             source = _cloudField;
         }
         SetPart(source, SkyRadianceField.Part.SkyAndHaze);

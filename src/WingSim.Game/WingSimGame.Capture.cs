@@ -30,8 +30,29 @@ public sealed partial class WingSimGame
     /// diffuse light at the camera (under the clouds, the column's) and the ground (a render-audit line of the captures:
     /// research 16, FECHA 4.12).
     /// </summary>
-    private string LightReport() =>
-        $"Light: sun {DescribeLight(_render.SunColor)}, clear sky {DescribeLight(_render.ClearSkyAmbient * MathF.PI)}, sky at the camera {DescribeLight(_render.SkyAmbient * MathF.PI)}, ground {DescribeLight(_render.GroundAmbient * MathF.PI)}";
+    private string LightReport()
+    {
+        // The environment that glossy and wet surfaces reflect, by elevation, against the mean sky radiance at the camera
+        // (E/π): the reflections' audit (a wet runway mirrors the sky a few degrees above the horizon).
+        ReadOnlySpan<float> elevations = [-10f, 0f, 3f, 10f, 30f, 89f];
+        Span<double> environment = stackalloc double[elevations.Length];
+        _frame.ReadEnvironmentProfile(elevations, environment);
+        var text = new System.Text.StringBuilder();
+        text.Append(CultureInfo.InvariantCulture,
+            $"Light: sun {DescribeLight(_render.SunColor)}, clear sky {DescribeLight(_render.ClearSkyAmbient * MathF.PI)}, sky at the camera {DescribeLight(_render.SkyAmbient * MathF.PI)}, ground {DescribeLight(_render.GroundAmbient * MathF.PI)}");
+        text.Append(System.Environment.NewLine).Append("Environment (cd/m² by elevation):");
+        for (int k = 0; k < elevations.Length; k++)
+            text.Append(CultureInfo.InvariantCulture, $" {elevations[k]:0}° {environment[k]:0.#}");
+        // The same in the direction the camera looks (what the ground in view reflects).
+        var forward = -new Vector3(_render.View.M13, _render.View.M23, _render.View.M33);
+        _frame.ReadEnvironmentProfile(elevations, environment, forward);
+        text.Append(", ahead ±15°:");
+        for (int k = 0; k < elevations.Length; k++)
+            text.Append(CultureInfo.InvariantCulture, $" {elevations[k]:0}° {environment[k]:0.#}");
+        var sky = _render.SkyAmbient / MathF.Max(_render.PreExposure, 1e-30f);
+        text.Append(CultureInfo.InvariantCulture, $"; sky at the camera E/π {0.2126f * sky.X + 0.7152f * sky.Y + 0.0722f * sky.Z:0.#}");
+        return text.ToString();
+    }
 
     // A pre-exposed linear-sRGB illuminance as "N lux, xy (x, y)".
     private string DescribeLight(Vector3 rgb)

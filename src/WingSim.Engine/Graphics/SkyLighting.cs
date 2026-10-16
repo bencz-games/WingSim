@@ -205,6 +205,7 @@ public sealed class SkyLighting : IDisposable
         ctx.SkyAmbient = ToVector(skyMean * p);
         ctx.ClearSkyAmbient = ctx.SkyAmbient;
         ctx.GroundAmbient = ToVector(groundRadiance * p);
+        ctx.ClearGroundAmbient = ctx.GroundAmbient;
         ctx.NightSkyRadiance = ToVector(nightRadiance * p);
         ctx.SkyLut = _lut;
         ctx.SkyTableRayleighData = _front.RayleighFloats;

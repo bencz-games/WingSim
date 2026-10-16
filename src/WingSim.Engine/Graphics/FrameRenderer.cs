@@ -419,6 +419,13 @@ public sealed class FrameRenderer : IDisposable
         return value[0];
     }
 
+    /// <summary>
+    /// The image-based lighting environment's mean luminance (cd/m², not pre-exposed) in elevation bands, the audit of what
+    /// surfaces reflect (<see cref="Lighting.EnvironmentLighting.ReadElevationProfile"/>): reads the map back, diagnostics only.
+    /// </summary>
+    public void ReadEnvironmentProfile(ReadOnlySpan<float> elevationsDeg, Span<double> luminance, Vector3 towards = default) =>
+        _lighting.ReadEnvironmentProfile(elevationsDeg, luminance, towards);
+
     /// <summary>Renders one frame of <paramref name="scene"/> to <paramref name="output"/> (null = back buffer).</summary>
     public void Render(RenderContext ctx, IFrameScene scene, float dt, RenderTarget2D? output = null)
     {

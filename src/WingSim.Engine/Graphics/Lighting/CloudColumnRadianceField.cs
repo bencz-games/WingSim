@@ -37,12 +37,16 @@ public sealed class CloudColumnRadianceField : IRadianceField
     public double North { get; set; }
 
     /// <summary>
-    /// The clear sky's mean radiance (E_diffuse / π, the shaders' <c>HazeClearAmbient</c>): the sky-lit part of the clear
-    /// haze's in-scatter, (1 − T) times it, is replaced by <see cref="HazeAmbient"/> (Sky.hlsli <c>RelitInScatter</c>).
+    /// The clear diffuse field's mean radiance, (clear sky E_diffuse / π + clear ground) / 2 (the shaders'
+    /// <c>HazeClearAmbient</c>): the diffusely lit part of the clear haze's in-scatter, (1 − T) times it, is replaced by
+    /// <see cref="HazeAmbient"/> (Sky.hlsli <c>RelitInScatter</c>).
     /// </summary>
     public Rgb HazeClearAmbient { get; set; }
 
-    /// <summary>The diffuse light at the probe (E / π; under a deck, what its base sends down; the shaders' <c>SkyAmbient</c>).</summary>
+    /// <summary>
+    /// The diffuse field at the probe, (sky E / π + ground) / 2: under a deck, what its base sends down and the dark ground
+    /// under it (the shaders' <c>(SkyAmbient + GroundAmbient) / 2</c>).
+    /// </summary>
     public Rgb HazeAmbient { get; set; }
 
     /// <summary>Simulation time the layers' fields have drifted to, s.</summary>
@@ -73,8 +77,11 @@ public sealed class CloudColumnRadianceField : IRadianceField
             var behind = clear.Radiance(direction);
             if (_count == 0 || _layers is not { } layers)
                 return behind;
-            var clouds = Clouds(layers, clear, direction, out double transmittance);
-            return Select == SkyRadianceField.Part.SkyAndHaze ? clouds + behind * transmittance : behind * transmittance;
+            var clouds = Clouds(layers, clear, direction, out double transmittance, out var nearClear);
+            if (Select != SkyRadianceField.Part.SkyAndHaze)
+                return behind * transmittance;
+            var far = behind - nearClear;
+            return clouds + new Rgb(Math.Max(far.R, 0), Math.Max(far.G, 0), Math.Max(far.B, 0)) * transmittance;
         }
         finally
         {
@@ -82,11 +89,14 @@ public sealed class CloudColumnRadianceField : IRadianceField
         }
     }
 
-    // The layers along `d`, front to back (CloudColumnEnvironment): their radiance with the haze in front, and what is
-    // left of the background.
-    private Rgb Clouds(CloudLayers layers, SkyRadianceField clear, Vec3d d, out double transmittance)
+    // The layers along `d`, front to back (CloudColumnEnvironment): their radiance with the haze in front, what is left of
+    // the background, and the clear in-scatter in front of the first layer that the background holds (the haze there is
+    // relit for the whole direction, gaps included).
+    private Rgb Clouds(CloudLayers layers, SkyRadianceField clear, Vec3d d, out double transmittance, out Rgb nearClear)
     {
         transmittance = 1;
+        nearClear = default;
+        bool first = true;
         var radiance = default(Rgb);
         var volumetric = layers.Volumetric;
         bool up = d.Y >= 0;
@@ -128,7 +138,18 @@ public sealed class CloudColumnRadianceField : IRadianceField
             var inScatter = clear.Sky(flat) * (1 - haze);
             var skyLit = HazeClearAmbient * (1 - haze);
             skyLit = new Rgb(Math.Min(skyLit.R, inScatter.R), Math.Min(skyLit.G, inScatter.G), Math.Min(skyLit.B, inScatter.B));
-            cloud = cloud * haze + (inScatter - skyLit) * beam + HazeAmbient * (1 - haze);
+            var relit = (inScatter - skyLit) * beam + HazeAmbient * (1 - haze);
+            if (first)
+            {
+                first = false;
+                nearClear = inScatter;
+                radiance += relit;
+                cloud *= haze;
+            }
+            else
+            {
+                cloud = cloud * haze + relit;
+            }
             radiance += cloud * (transmittance * c);
             transmittance *= 1 - c + c * direct;
         }

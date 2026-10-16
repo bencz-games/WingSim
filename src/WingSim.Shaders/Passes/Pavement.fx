@@ -315,10 +315,16 @@ PavementSurface Concrete(float2 plan, float2 dPlanX, float2 dPlanY, float2 fwst,
     return o;
 }
 
-// Wetness: puddles in the low spots when flooded (0..1).
+// Wetness: puddles in the low spots when flooded (0..1). Three octaves of value noise on rotated lattices (one octave on
+// the plan's own lattice drew square, grid-aligned patches), rescaled to the single octave's spread so the flooded share
+// is unchanged, with a soft shore.
 float Puddle(float2 plan, float height)
 {
-    return saturate((PavementWetness - 0.6) * 2.5) * smoothstep(0.55, 0.7, Noise(plan / 6.0) + (0.5 - height) * 0.3);
+    float2 a = float2(plan.x * 0.799 - plan.y * 0.602, plan.x * 0.602 + plan.y * 0.799);   // 37°
+    float2 b = float2(plan.x * 0.276 - plan.y * 0.961, plan.x * 0.961 + plan.y * 0.276);   // 74°
+    float n = 0.55 * Noise4(a / 7.0).x + 0.3 * Noise4(b / 2.9 + 17.0).y + 0.15 * Noise4(plan / 1.3 + 41.0).z;
+    n = 0.5 + (n - 0.5) * 1.54;
+    return saturate((PavementWetness - 0.6) * 2.5) * smoothstep(0.55, 0.75, n + (0.5 - height) * 0.3);
 }
 
 // What the lighting needs (normal, roughness, occlusion) at minimum cost: the dominant read of the stochastic tiling,

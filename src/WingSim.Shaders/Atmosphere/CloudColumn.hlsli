@@ -107,13 +107,19 @@ float ColumnSlantCoverage(float c, float thickness, float size, float mu)
 // radiance with the haze in front of them, and in `transmittance` what is left of the background (the clear sky above,
 // the ground below). Each layer is its cloudy part (coverage from the map where the ray meets the layer, closed up
 // along slant rays: ColumnSlantCoverage) and clear air; the cloudy part shows its base (looking up) or its top (looking
-// down) with the column's emergent light, and lets its direct transmittance of the background through.
-float3 CloudColumnEnvironment(float3 d, out float transmittance)
+// down) with the column's emergent light, and lets its direct transmittance of the background through. The haze between
+// the camera and the first layer is relit for the whole direction, its gaps included: `nearClear` is the clear sky's
+// in-scatter over that stretch, which the background (the clear sky table) holds and the caller takes out. Through the
+// gaps of a broken Cb deck the environment showed the clear table's sunlit horizon haze, and a wet runway reflected it
+// four times as bright as the deck (FECHA 4.12, storm at low sun).
+float3 CloudColumnEnvironment(float3 d, out float transmittance, out float3 nearClear)
 {
     transmittance = 1.0;
+    nearClear = 0.0;
     float3 radiance = 0.0;
     if (ColumnOrigin.z < 0.5)
         return radiance;
+    bool first = true;
     uint count = (uint)min(ColumnParams.w, (float)CLOUD_COLUMN_LAYERS);
     bool up = d.y >= 0.0;
     float mu = max(abs(d.y), 0.05);
@@ -140,7 +146,17 @@ float3 CloudColumnEnvironment(float3 d, out float transmittance)
         // (AerialPerspective.hlsli applies the same rule with the cloud shadow at the camera).
         float beam = up ? c.BeamAbove * (1.0 - coverage + coverage * direct) : c.BeamAbove;
         float3 haze = exp(-AerialOpticalDepth(d, t, max(CameraAltitude, 0.0)));
-        cloud = cloud * haze + RelitInScatter(d, t, haze, beam);
+        float3 relit = RelitInScatter(d, t, haze, beam);
+        [branch] if (first)
+        {
+            // In front of the first layer: the same air whether the ray then meets cloud or a gap.
+            first = false;
+            nearClear = AerialInScatter(d, t);
+            radiance += relit;
+            cloud *= haze;
+        }
+        else
+            cloud = cloud * haze + relit;
         radiance += transmittance * coverage * cloud;
         transmittance *= 1.0 - coverage + coverage * direct;
     }

@@ -13,8 +13,8 @@
     float FogDensity;         /* aerosol extinction at sea level, 1/m (grey) */ \
     float FogHeight;          /* its scale height, m */ \
     float CameraAltitude;     /* m MSL */ \
-    float3 HazeClearAmbient;  /* the clear sky's mean radiance (E_diffuse / π) at the camera, cd/m² · PreExposure: the sky-lit */ \
-                              /* part of the clear in-scatter that RelitInScatter replaces by SkyAmbient under the clouds */
+    float3 HazeClearAmbient;  /* the clear sky's and ground's mean radiance, (E_diffuse / π + ground) / 2, cd/m² · PreExposure: the diffusely lit */ \
+                              /* part of the clear in-scatter that RelitInScatter replaces by (SkyAmbient + GroundAmbient) / 2 under the clouds */
 
 // Two tables side by side in one texture (one slot per effect): the first, Rayleigh single scattering (with phase)
 // + multiple scattering; the second, Mie single scattering without phase, multiplied per pixel by the Cornette-Shanks

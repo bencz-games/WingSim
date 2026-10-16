@@ -52,6 +52,11 @@ HEAVY_NO_LOCK=1 tools/heavy.sh python3 -I tools/parity/compare.py BASE CAND
   fog); `terrain-pass` and its SMAA twin (`hatch.py`); `haze`, `night-colour`, `lamps` (`--check-lamps`), `sunrise-sea`,
   `landing-lights`, `local-lights`, the ColorChecker scene and three menu screens.
 - `CAPTURE_EXTRA` is appended to every scene (e.g. `--cloud-reference`, below).
+- Every capture log has the light audit: a `Light:` line (sun, clear sky, the diffuse light at the camera and the
+  ground, lux and xy) and an `Environment` line, the image-based lighting environment's luminance (cd/m²) by elevation
+  over every azimuth and ±15° about the view, against the sky at the camera (E/π): what wet and glossy surfaces reflect.
+  With `--tonemap measurement --exposure EV` a pixel's linear value × 2.5·2^EV/π is its luminance (cd/m²), so the
+  rendered sky can be set against it. In the setup preview, boxes above y = 0.1 lie under the menu bar.
 
 ## `compare.py`
 

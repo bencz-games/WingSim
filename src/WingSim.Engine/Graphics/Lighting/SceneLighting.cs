@@ -122,6 +122,10 @@ public sealed class SceneLighting : IDisposable
     /// <summary>The local lights' tiled culling against the pre-pass depth (switches render targets); after <see cref="RenderAmbientOcclusion"/>.</summary>
     public void RenderLightCulling(RenderContext ctx) => _grid.Render(ctx, _ao.PrepassDepth!);
 
+    /// <summary>See <see cref="EnvironmentLighting.ReadElevationProfile"/> (diagnostics only).</summary>
+    public void ReadEnvironmentProfile(ReadOnlySpan<float> elevationsDeg, Span<double> luminance, Microsoft.Xna.Framework.Vector3 towards = default) =>
+        _environment.ReadElevationProfile(elevationsDeg, luminance, towards);
+
     public void Dispose()
     {
         _shadows.Dispose();

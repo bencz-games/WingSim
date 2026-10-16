@@ -114,6 +114,12 @@ public sealed class RenderContext
     /// <summary>The clear sky's <see cref="SkyAmbient"/> at the camera, before the clouds (cd/m² · PreExposure).</summary>
     public Vector3 ClearSkyAmbient { get; set; }
 
+    /// <summary>
+    /// The ground's radiance under the clear sky (<see cref="GroundAmbient"/> before the clouds' column replaces it): with
+    /// <see cref="ClearSkyAmbient"/>, the diffuse field the clear haze's in-scatter was lit by (Sky.hlsli RelitInScatter).
+    /// </summary>
+    public Vector3 ClearGroundAmbient { get; set; }
+
     /// <summary>Radiance of the ground seen from above (cd/m² · PreExposure), under the clouds' column when there are any.</summary>
     public Vector3 GroundAmbient { get; set; }
 

@@ -70,7 +70,7 @@ internal sealed class SceneUniforms
         _fogDensity?.SetValue(ctx.FogDensity);
         _fogHeight?.SetValue(ctx.FogHeight);
         _cameraAltitude?.SetValue(ctx.CameraAltitude);
-        _hazeClearAmbient?.SetValue(ctx.ClearSkyAmbient);
+        _hazeClearAmbient?.SetValue(0.5f * (ctx.ClearSkyAmbient + ctx.ClearGroundAmbient));
         _rayleighExtinction?.SetValue(RayleighExtinction);
         if (ctx.Lighting is { } lighting)
             _lighting.Apply(lighting);

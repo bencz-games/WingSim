@@ -67,16 +67,20 @@ float3 AerialSlice(float2 t, float k, float phase)
 float3 AerialInScatter(float3 dir, float dist);
 
 // The air's in-scatter along dir up to dist under the light at the camera (research 14 N1 §3.2): the clear in-scatter
-// split into its sky-lit part, ≈ (1 − T)·the clear sky's mean radiance (an isotropic estimate), and the rest, the sun's.
-// The sun's part is lit as far as the beam reaches (`beam`: the cloud shadow at the camera, or the column's beam); the
-// sky-lit part is replaced by the diffuse light at the camera, SkyAmbient (under a deck, the grey light its base sends
-// down, not the clear sky's: the haze under an overcast at sunrise was the sunrise's colour, FECHA 4.12, and the wet
-// runway reflected it). In clear air it is the clear in-scatter unchanged. `transmittance`: the air's along the path.
+// split into its diffusely lit part and the rest, the sun's. Air in a diffuse field scatters towards the eye the mean of
+// the radiance around it: the sky above and the ground below, half each along a level view whatever the phase function,
+// so the diffusely lit part is ≈ (1 − T)·(sky + ground)/2, the clear one's (HazeClearAmbient) taken out and the light at
+// the camera's put in (SkyAmbient and GroundAmbient: under a deck, the grey light its base sends down and the dark
+// ground under it, not the clear sky's; the haze under an overcast at sunrise was the sunrise's colour, FECHA 4.12). The
+// sun's part is lit as far as the beam reaches (`beam`: the cloud shadow at the camera, or the column's beam). In clear
+// air it is the clear in-scatter unchanged. With the sky alone as the field the haze under a storm deck came out at its
+// base's brightness, a distant mountain lighter than the sky behind it and a wet runway mirroring an environment three
+// times the sky in view (FECHA 4.14, 4.12). `transmittance`: the air's along the path.
 float3 RelitInScatter(float3 dir, float dist, float3 transmittance, float beam)
 {
     float3 clear = AerialInScatter(dir, dist);
     float3 skyLit = min((1.0 - transmittance) * HazeClearAmbient, clear);
-    return (clear - skyLit) * beam + (1.0 - transmittance) * SkyAmbient;
+    return (clear - skyLit) * beam + (1.0 - transmittance) * (0.5 * (SkyAmbient + GroundAmbient));
 }
 
 // Light the air scatters towards the camera along the first `dist` metres of unit direction dir (the sun's light,
