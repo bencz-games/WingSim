@@ -73,7 +73,10 @@ public sealed class A320ClimbCruiseDescentTests(ITestOutputHelper output)
     /// <summary>
     /// Climb at 250 KCAS through FL100 at 70 t with the levers in the CL detent: 2 000–3 500 ft/min [est: A320 FCOM climb
     /// charts give ≈ 2 500 ft/min there]; at FL370 and M0.78, 66 t, the CL thrust still gives ≥ 300 ft/min (the residual
-    /// rate of climb that defines the A320's maximum altitude; FL370–FL380 at that weight in the FCOM).
+    /// rate of climb that defines the A320's maximum altitude; FL370–FL380 at that weight in the FCOM). Measured as the
+    /// energy height rate over the last 20 s of a minute at constant speed (the climb plus the speed change the pilot's
+    /// speed loop has not yet turned into climb: the bare climb rate measured the loop, 366 → 269 ft/min with the A320's
+    /// corrected elevator for the same 719 ft/min of excess power; FECHA 1.8). Measured 2026-10-16: 2 990 and 719 ft/min.
     /// </summary>
     [Theory]
     [InlineData(70000, 10000, 250, 2000, 3500)]
@@ -97,6 +100,7 @@ public sealed class A320ClimbCruiseDescentTests(ITestOutputHelper output)
             if (n >= 0) { vs += sim["airdata.vs_fpm"]; n++; }
         });
         vs = 0; n = 0;
+        double tas0 = sim["airdata.tas_mps"];
         sim.Run(20, () =>
         {
             double error = sim["airdata.ias_kt"] - target;
@@ -106,8 +110,13 @@ public sealed class A320ClimbCruiseDescentTests(ITestOutputHelper output)
             n++;
         });
         vs /= n;
+        // The rate of climb at constant speed: the climb plus what the speed the pitch loop has not yet settled gains or
+        // loses (energy height rate, V·dV/dt / g), so the pilot's speed loop does not leak into the airplane's figure.
+        double tas1 = sim["airdata.tas_mps"];
+        double kinetic = 0.5 * (tas0 + tas1) * (tas1 - tas0) / 20 / Units.StandardGravity / Units.FeetToMeters * 60;
         output.WriteLine($"{massKg / 1000:0} t, {altitudeFt:0} ft, {target:0} KCAS (M{sim["airdata.mach"]:0.00}), CL: N1 {sim["engines.1.n1_pct"]:0.0} %, " +
-                         $"{vs:0} ft/min, FF {A320Harness.TotalFuelFlow(sim):0} kg/h");
+                         $"{vs:0} ft/min + {kinetic:0} ft/min of speed change, FF {A320Harness.TotalFuelFlow(sim):0} kg/h");
+        vs += kinetic;
         Assert.InRange(vs, minFpm, maxFpm);
     }
 

@@ -24,10 +24,11 @@ public sealed class A320FlightTests(ITestOutputHelper output) : IDisposable
     };
 
     /// <summary>
-    /// VS1g from the trimmed maximum lift (CS 25.103(b): the 1 g speed of CLmax): at 60 t, CG 25 % MAC, the THS where it
-    /// trims at 1.3 VS1g, the angle of attack swept with the elevator re-trimming the pitching moment to zero at each
-    /// step (quasi-steady aerodynamics) until the elevator runs out or the lift peaks. VS1g = √(2W/(ρ₀·S·CLmax)).
-    /// Criterion ±3 % of the reference.
+    /// VS1g from the trimmed maximum lift (CS 25.103(b): the 1 g speed of CLmax): at 60 t, CG 25 % MAC, the angle of attack
+    /// swept with the THS re-trimming the pitching moment to zero at each step, the elevator neutral, as the A320's
+    /// pitch trim does (normal law auto-trim; manual trim in direct law), the elevator taking over only beyond the
+    /// THS's travel (quasi-steady aerodynamics), until the lift peaks. VS1g = √(2W/(ρ₀·S·CLmax)). Criterion ±3 % of the
+    /// reference.
     /// </summary>
     [Theory]
     [InlineData("0")]
@@ -52,29 +53,46 @@ public sealed class A320FlightTests(ITestOutputHelper output) : IDisposable
     }
 
     /// <summary>
-    /// Maximum lift coefficient (reference area) trimmed in pitch with the elevator, at the trimmed condition's speed and
-    /// THS: returns CLmax, the α it occurs at (deg) and the elevator there (deg).
+    /// Maximum lift coefficient (reference area) trimmed in pitch by the THS with the elevator neutral (beyond the THS's
+    /// 13.5° nose-up travel, by the elevator), at the trimmed condition's speed: returns CLmax, the α it occurs at (deg)
+    /// and the pitch effector there (the elevator, deg; 0 while the THS trims).
     /// </summary>
     public static (double ClMax, double Alpha, double Elevator) TrimmedMaximumLift(SimHarness sim, TrimResult trim)
     {
         var probe = new WingSim.FlightDynamics.Analysis.AeroProbe(sim.Aircraft.FlightModel, sim.Aircraft.Instance.Variables, trim.State);
         double best = 0, bestAlpha = 0, bestElevator = 0;
+        const double ThsNoseUp = -13.5, ThsNoseDown = 4; // bus: trailing edge down positive
         for (double alphaDeg = 4; alphaDeg <= 26; alphaDeg += 0.25)
         {
             double dAlpha = alphaDeg * Math.PI / 180 - probe.Alpha;
-            WingSim.FlightDynamics.Analysis.AeroCoefficients At(double elevator) =>
-                probe.WithSurfacesAt(dAlpha, ("surfaces.elevator.L.deg", elevator), ("surfaces.elevator.R.deg", elevator));
-            double lo = -30, hi = 17;
-            if (At(lo).Pitch < 0)
-                break; // the full nose-up elevator no longer holds this α
-            for (int k = 0; k < 30; k++)
+            WingSim.FlightDynamics.Analysis.AeroCoefficients At(double ths, double elevator) =>
+                probe.WithSurfacesAt(dAlpha, ("surfaces.stabilizer.deg", ths), ("surfaces.elevator.L.deg", elevator), ("surfaces.elevator.R.deg", elevator));
+            double ths = ThsNoseUp, elevator = 0;
+            if (At(ThsNoseUp, 0).Pitch >= 0)
             {
-                double mid = 0.5 * (lo + hi);
-                if (At(mid).Pitch > 0) lo = mid; else hi = mid;
+                double lo = ThsNoseUp, hi = ThsNoseDown;
+                for (int k = 0; k < 30; k++)
+                {
+                    double mid = 0.5 * (lo + hi);
+                    if (At(mid, 0).Pitch > 0) lo = mid; else hi = mid;
+                }
+                ths = lo;
             }
-            double cl = At(lo).Lift;
+            else
+            {
+                double lo = -30, hi = 0;
+                if (At(ThsNoseUp, lo).Pitch < 0)
+                    break; // the full nose-up pitch control no longer holds this α
+                for (int k = 0; k < 30; k++)
+                {
+                    double mid = 0.5 * (lo + hi);
+                    if (At(ThsNoseUp, mid).Pitch > 0) lo = mid; else hi = mid;
+                }
+                elevator = lo;
+            }
+            double cl = At(ths, elevator).Lift;
             if (cl > best)
-                (best, bestAlpha, bestElevator) = (cl, alphaDeg, lo);
+                (best, bestAlpha, bestElevator) = (cl, alphaDeg, elevator);
             else if (cl < best - 0.05)
                 break; // past the stall
         }
@@ -83,7 +101,8 @@ public sealed class A320FlightTests(ITestOutputHelper output) : IDisposable
 
     /// <summary>
     /// Flown like a stall-speed certification run (CS 25.103): trimmed level flight at 60 t, CG 25 % MAC, the speed
-    /// bled off at 1 kt/s (thrust levers on a falling target speed) with the flight path held level until the wing can
+    /// bled off at 1 kt/s (thrust levers on a falling target speed) with the flight path held level, the pilot trimming the
+    /// THS as the speed falls (the A320 trims its THS in every law; direct law: manual trim), until the wing can
     /// no longer hold it; the flown VS1g = the minimum of CAS/√n_z. Criteria: within ±5 % of the reference (a flown
     /// stall includes the dynamic lift overshoot of the entry; the trimmed CLmax above is the calibration), and the
     /// stall warning 5–15 % above the stall (CS 25.207).
@@ -185,7 +204,11 @@ public sealed class A320FlightTests(ITestOutputHelper output) : IDisposable
     {
         double gamma = _sim["motion.flight_path_deg"] + 0.01 * (_sim["airdata.altitude_msl_m"] - height);
         _pathIntegral = Math.Clamp(_pathIntegral - gamma * 0.08 * _sim.StepSeconds, -1, 1);
-        _sim["controls.pitch"] = Math.Clamp(-0.12 * gamma + _pathIntegral - 0.05 * _sim["motion.q_dps"], -1, 1);
+        double stick = Math.Clamp(-0.12 * gamma + _pathIntegral - 0.05 * _sim["motion.q_dps"], -1, 1);
+        _sim["controls.pitch"] = stick;
+        // The pilot trims the stick force away as the speed bleeds off (direct law: USE MAN PITCH TRIM; the normal law's
+        // auto-trim does the same up to α prot), at the THS's manual rate scale.
+        _sim["controls.stab_trim"] = Math.Clamp(_sim["controls.stab_trim"] + stick * 0.25 * _sim.StepSeconds, -4, 13.5);
         _sim.HoldWingsLevel();
     }
 }

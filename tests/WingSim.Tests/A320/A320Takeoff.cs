@@ -70,6 +70,7 @@ public static class A320Takeoff
         RotationTargetAeo = 15,
         RotationTargetOei = 12.5,
         RotationRate = 3,
+        RotationStick = A320TakeoffRotationTests.FctmStick,
         MaxParallelism = 2,
     };
 }

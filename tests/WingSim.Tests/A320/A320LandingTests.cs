@@ -122,8 +122,9 @@ public sealed class A320LandingTests(ITestOutputHelper output)
     private static void PitchLoop(SimHarness sim, double targetPitchDeg, ref double integral)
     {
         double e = targetPitchDeg - sim["attitude.pitch_deg"];
-        integral = Math.Clamp(integral + 0.1 * e * 0.02, -1, 1);
-        sim["controls.pitch"] = Math.Clamp(integral + 0.3 * e - 0.15 * sim["motion.q_dps"], -1, 1);
+        // Gains for the A320's elevator power (Cmδe −1.12 /rad, FECHA 1.8): the pilot's stick per degree of pitch error.
+        integral = Math.Clamp(integral + 0.19 * e * 0.02, -1, 1);
+        sim["controls.pitch"] = Math.Clamp(integral + 0.55 * e - 0.28 * sim["motion.q_dps"], -1, 1);
         sim.HoldWingsLevel();
     }
 

@@ -16,8 +16,12 @@ namespace A320;
 /// </para>
 /// What this law does (FCOM DSC-27-20 "direct law" as the shape, gains [est]):
 /// <list type="bullet">
-/// <item>Pitch: elevator ∝ sidestick, 30° up / 17° down at full stick [FCOM DSC-27-10 travel]. The THS follows the
-/// pitch trim wheel (<c>controls.stab_trim</c>, nose-up degrees), the manual trim of the direct law.</item>
+/// <item>Pitch: elevator ∝ sidestick, 30° up / 17° down at full stick [FCOM DSC-27-10 travel]. On the ground above
+/// 75 kt of ground speed the gain is reduced to 20° up / 15° down at full stick: the ground mode's "reduced gain" at
+/// take-off speeds (FCOM DSC-27-20 ground mode; the values and the threshold are FlightGear's A320, Systems/a320-fcs.xml
+/// "elevator-output-scale" [verificar no FCOM]), so 2/3 back stick at VR is ≈ 13° of elevator, the input the FCTM's
+/// 3°/s rotation refers to (research 14 FECHA 1.8). The THS follows the pitch trim wheel (<c>controls.stab_trim</c>,
+/// nose-up degrees), the manual trim of the direct law.</item>
 /// <item>Roll: ailerons ±25° ∝ stick, with the 5° droop of the flaps-extended configurations; roll spoilers 2–5 rise on the
 /// down-going wing beyond a 10 % dead band, up to 35° [FCOM DSC-27-10].</item>
 /// <item>Yaw: pedals and rudder trim (±20°) through the FAC rudder travel limiter (±25° up to 160 kt, ±3.4° at 380 kt
@@ -27,6 +31,8 @@ namespace A320;
 public sealed class FlightControlLaw : AircraftScript
 {
     private const double ElevatorUp = 30, ElevatorDown = 17;
+    // Ground mode at take-off speeds: reduced gain (FlightGear a320-fcs.xml: −20°/+15° at ≥ 75 kt ground speed).
+    private const double GroundElevatorUp = 20, GroundElevatorDown = 15, GroundReducedGainKt = 75;
     private const double AileronTravel = 25, AileronDroop = 5;
     private const double RollSpoilerMax = 35, RollSpoilerDeadband = 0.1;
     private const double RudderTravel = 25, RudderTrimTravel = 20;
@@ -40,7 +46,7 @@ public sealed class FlightControlLaw : AircraftScript
     private const double YawDamperGain = 1.0, YawDamperAuthority = 5, YawDamperWashout = 3;
 
     private VarRef _pitch, _roll, _yaw, _trim, _rudderTrim, _pedals, _yawDamperOn;
-    private VarRef _cas, _yawRate, _wowL, _wowR, _flap;
+    private VarRef _cas, _groundSpeed, _yawRate, _wowL, _wowR, _flap;
     private VarRef _law, _cmdElevator, _cmdThs, _cmdAileronL, _cmdAileronR, _cmdRollSpoilerL, _cmdRollSpoilerR, _cmdRudder, _rtl;
     private double _yawRateWashout;
 
@@ -53,6 +59,7 @@ public sealed class FlightControlLaw : AircraftScript
         _rudderTrim = Context.GetVar("controls.rudder_trim");
         _yawDamperOn = Context.GetVar("controls.yaw_damper");
         _cas = Context.GetVar("airdata.ias_kt");
+        _groundSpeed = Context.GetVar("motion.groundspeed_kt");
         _yawRate = Context.GetVar("motion.r_dps");
         _wowL = Context.GetVar("gear.main.L.wow");
         _wowR = Context.GetVar("gear.main.R.wow");
@@ -84,8 +91,10 @@ public sealed class FlightControlLaw : AircraftScript
         bool onGround = _wowL.AsBool || _wowR.AsBool;
         bool flapsOut = _flap.Value > 0.5;
 
-        // Pitch: pull (+) = trailing edge up (−).
-        _cmdElevator.Value = pitch >= 0 ? -pitch * ElevatorUp : -pitch * ElevatorDown;
+        // Pitch: pull (+) = trailing edge up (−); the ground mode's reduced gain at take-off speeds.
+        bool reducedGain = onGround && _groundSpeed.Value >= GroundReducedGainKt;
+        double up = reducedGain ? GroundElevatorUp : ElevatorUp, down = reducedGain ? GroundElevatorDown : ElevatorDown;
+        _cmdElevator.Value = pitch >= 0 ? -pitch * up : -pitch * down;
         // THS: the trim wheel is in nose-up degrees; the surface convention is trailing edge down positive.
         _cmdThs.Value = -Math.Clamp(_trim.Value, -ThsNoseDownMax, ThsNoseUpMax);
 
