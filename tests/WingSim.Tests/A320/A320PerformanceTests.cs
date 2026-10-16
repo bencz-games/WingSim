@@ -174,8 +174,7 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
     /// The package sets the THS by the CG alone (performance.json trimByCg, the Airbus rotation setting,
     /// A320TakeoffRotationTests); the climb trim differs by CONF (≈ 1.9° between 1+F and 3) and the fly-by-wire trims
     /// itself after lift-off. Checked: the solver holds the climb at every CG, and the climb trim falls as the CG moves
-    /// aft as the setting does, a little less steeply (≈ 0.25–0.28° against the setting's 0.34° per % MAC: on the ground
-    /// the main gear's arm shrinks as the CG moves aft, so the rotation setting needs more nose-down; FECHA 1.8).
+    /// aft as the setting does (the same ≈ 0.27° per % MAC).
     /// </summary>
     [Theory]
     [InlineData("1+F")]
@@ -214,7 +213,7 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
         double solverSlope = (trims[^1].Solver - trims[0].Solver) / (trims[^1].Cg - trims[0].Cg);
         double settingSlope = (trims[^1].Setting - trims[0].Setting) / (trims[^1].Cg - trims[0].Cg);
         output.WriteLine($"CONF {conf}: climb trim {solverSlope:0.000}°/% MAC, setting {settingSlope:0.000}°/% MAC");
-        Assert.InRange(solverSlope / settingSlope, 0.6, 1.0);
+        Assert.InRange(solverSlope / settingSlope, 0.8, 1.25);
     }
 
     private static (double Slope, double Intercept) Fit((double X, double Y)[] pts)

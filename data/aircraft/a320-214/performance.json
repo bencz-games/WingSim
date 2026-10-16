@@ -12,12 +12,11 @@
 // VMCA checked by A320EngineOutTests].
 // Take-off THS (degrees nose up, the A320's trim wheel): set by the CG alone for every CONF, as Airbus does (FCOM PER-TOF,
 // the MCDU PERF TAKE OFF THS): a rotation setting, not the trim of the initial climb (the fly-by-wire trims itself after
-// lift-off). trimByCg [cal] (research 14 FECHA 1.8): at each CG, the THS with which the FCTM's input, 2/3 back sidestick
-// held from VR, rotates at 3.0°/s on average over CONF 1+F/2/3 at 55 and 77 t (A320TakeoffRotationTests; 15–35 % MAC
-// calibrated, 10 and 41 % extrapolated): 3.2° UP at 20 %, 0.5° UP at 28 % (the setting the take-off charts of
-// A320TakeoffFieldLengthTests were flown with), 1.85° DN at 35 % — NTSB A-02-06/07 gives 1.7° and 2.0° DN as the correct
-// settings of two A320s loaded aft (Northwest 985, Lufthansa 2000). It falls 0.34° per % MAC, more than the climb trim
-// (0.25–0.28°, A320PerformanceTests.TakeoffTrimPerConfFromTheTrimSolver): the main gear's arm shrinks as the CG moves aft.
+// lift-off). trimByCg [pub + est] (research 14 FECHA 1.8): anchored at the published setting of an A320 loaded at
+// 37.6 % MAC, 1.7° DN (NTSB CHI01FA104, Northwest 985; the Lufthansa A320 of April 2000, "aft CG", 2.0° DN, falls on the
+// same line at ≈ 38.7 %), with the slope of the airplane's own climb trim, −0.27° per % MAC (the TrimSolver at V2 + 15 kt,
+// A320PerformanceTests.TakeoffTrimPerConfFromTheTrimSolver). No other published point was found (FCOM PER-TOF is not
+// public; a forum anecdote gives ≈ 0.3° DN at ≈ 30 %, 0.6° below this line, not used).
 // Wet runway factor [est]: the 737's harness factor (×1.12–1.15), not flown for the A320.
 {
   "source": "WingSim CS 25 take-off harness, A320 profile, fitted 2026-10-16",
@@ -40,7 +39,7 @@
     "trimUnit": "deg",                // shown as UP/DN degrees
     "trimReferenceCg": -16.398,       // 28 % MAC
     // THS by CG only, every CONF (the Airbus rotation setting; see the header).
-    "trimByCg": [[10, 6.8], [15, 5.0], [20, 3.2], [28, 0.5], [35, -1.85], [41, -3.85]],
+    "trimByCg": [[10, 5.75], [20, 3.05], [28, 0.89], [35, -1.0], [41, -2.62]],
     "flaps": [
       { "name": "1+F", "vsr": 134.5, "fieldLengthK": 1910.3, "fieldLengthC": 222.3, "climbA": 0.4715, "climbB": 0.1158, "v1BelowVr": 2,
         "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.deg": 18, "surfaces.slat.R.deg": 18 } },

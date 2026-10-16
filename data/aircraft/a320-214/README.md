@@ -45,6 +45,7 @@ calibrated in the simulator against the published value named; **[est]** estimat
 |---|---|---|
 | MTOW / MLW / MZFW | 78 000 / 64 500 / 61 000 kg | [AC §2-1-1, weight variant WV015] |
 | OEW, empty CG | 42 400 kg, 26.5 % MAC | [est] airline dry operating weight; CG [AC §2-3-0] light-weight reference |
+| Empty CG height | 0.84 ± 0.15 m below the fuselage datum line, gear down | [est: Torenbeek class II] the OEW in its groups, each at its height on the model (z down): wing 8 400 kg at 0.65 m, fuselage 7 500 at 0.15, horizontal tail 775 at −1.0, fin 475 at −4.6, power plant 7 800 (two CFM56-5B, nacelles, reversers, pylons) at 2.0, gear 3 050 extended at 3.0, systems 7 950 (the remainder: APU, hydraulics, packs, avionics, flight controls, fuel system) at 0.9, furnishings 4 800 at −0.1, operator items 1 650 at 0.2. FlightGear's JSBSim A320 puts its CG 0.93 m below the same datum. It sets the arm of the take-off thrust's pitching moment (engine axis 2.09 m, checked by the AC nacelle clearance). Research 14 FECHA 1.8 (was 0.6 [est]) |
 | Default load | 150 passengers, 3.5 t cargo, 9 t fuel: 69.1 t, CG 30.6 % MAC | [est] a mid-range airline take-off (MZFW 61 t) |
 | Inertia | Ixx 0.95, Iyy 2.45, Izz 3.30 Mkg·m² (empty) | [est] scaled from the 737 package |
 | Reference wing, MAC, LEMAC | 122.6 m², 4.1935 m, x = −15.224 m | [AC]; LEMAC from the main gear at 58.40 % MAC [AC §2-9-0] |
