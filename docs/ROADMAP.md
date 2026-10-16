@@ -12,7 +12,11 @@
   enumerações e nós `int`/`bool` convertidos como no SimGear, CG e massas do grafo vindos do modelo de massa (nenhuma
   saída não finita), avaliação por eventos (0,9 ms por segundo simulado, era 4,8).
 - Reset bit a bit (FECHA 1.6, 2026-10-16): recolocar o 737 ou o A320 repete um avião novo bit a bit
-  (`FlightComponent.Reset`, `FlightDynamicsModel.Reset`, `OnReset` dos scripts).
+  (`FlightComponent.Reset`, `FlightDynamicsModel.Reset`, `OnReset` dos scripts); o A320 colocado no solo e depois
+  no ar apara como direto no ar (1.5).
+- A320 FECHA §1 (2026-10-16): arrasto de perfil próprio de flaps e slats e tração de decolagem em altitude da FADEC:
+  os 8 pontos dos gráficos de decolagem do AC e a calculadora a ±5 % (antes ±13 %); CFM56-5B4 com o N1 do motor (TOGA
+  89,2 %, cruzeiro FL350 84,0 %, CL 90,1 %, antes 100 / 88,8 / 98,9 %).
 - Modelo e cabine do A320 (pesquisa 14 E1, fase 1): conversor reproduzível do FlightGear (`tools/blender/fgconvert`) →
   glTF em partes (célula com asa flexível, motores CFM56/V2500/LEAP-1A/PW1100G, cabine de comando), `animations.json`
   nas variáveis do barramento, `cockpit.json` (598 controles com volumes de seleção, 314 anunciadores por light ID);

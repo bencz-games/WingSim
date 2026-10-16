@@ -32,9 +32,9 @@ public sealed class A320TakeoffFieldLengthTests(ITestOutputHelper output)
     };
 
     /// <summary>
-    /// Criterion: the simulated FAR field length within ±13 % of the chart at every point (the matrix and its median are in
-    /// backlog 08 §12; the largest deviation, at sea level ISA+15, is the weaker hot-day density effect of
-    /// <see cref="HotDayLengthensTheRunAtTheSameThrust"/>: × 1.043 against the chart's × 1.089).
+    /// Criterion: the simulated FAR field length, with the optimum CONF among those whose second segment meets CS 25.121(b),
+    /// within ±5 % of the chart at every point (research 14 FECHA 1.1; it was ±13 % before the flaps had their own profile
+    /// drag: CONF 3 then out-climbed the A320 at the heavy points and gave them 12 % short).
     /// </summary>
     [Theory]
     [MemberData(nameof(ChartPoints))]
@@ -53,7 +53,7 @@ public sealed class A320TakeoffFieldLengthTests(ITestOutputHelper output)
         Assert.NotNull(best);
         output.WriteLine($"{best}  →  chart {chartM:0} m, simulated {best.Required:0} m ({100 * (best.Required / chartM - 1):+0.0;-0.0} %), CONF {A320Takeoff.Conf(c.FlapsDeg)}->{A320Takeoff.Conf(best.Conditions.FlapsDeg)}");
         Assert.False(best.AllEngines.TailStrike, "tail strike");
-        Assert.InRange(best.Required / chartM, 0.87, 1.13);
+        Assert.InRange(best.Required / chartM, 0.95, 1.05);
     }
 
     /// <summary>
@@ -82,18 +82,25 @@ public sealed class A320TakeoffFieldLengthTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The hot-day signature of a flat-rated engine: at ISA+15 (30 °C, the corner) the thrust is the ISA thrust, so the
-    /// longer run comes from the density alone. AC §3-3-1/§3-3-2 at sea level, 74 t: 1 807 m ISA, 1 967 m ISA+15 (× 1.089).
-    /// All-engines runs, CONF 3: the 35 ft distance ratio 1.03–1.10, the brake-release thrust equal (±0.5 %).
+    /// The hot-day signature of a flat-rated engine: at ISA+15 (30 °C, the corner of the CFM56-5B4, EASA TCDS E.003) the
+    /// thrust is the ISA thrust, so the longer field comes from the density alone: the speeds are the same CAS, the ground
+    /// run grows as 1/σ (× 1.052) and the airborne part to 35 ft, set by the climb gradient, does not grow, so the FAR
+    /// length grows by less than 1/σ (Boeing's 737 chart: × 1.051). The FAR field lengths with the optimum CONF, as the
+    /// chart: the ratio between 1.03 and 1/σ, the brake-release thrust equal (±0.5 %). The AC's × 1.089 at 74 t (1 807 m
+    /// ISA, 1 967 m ISA+15) is not reproduced: it needs ≈ 2.5 % less thrust at 30 °C than at 15 °C, which the TCDS rating
+    /// does not give (research 14 FECHA 1.2; both chart points are within ±5 % in
+    /// <see cref="FieldLengthMatchesTheAirbusTakeoffChart"/>).
     /// </summary>
     [Fact]
     public void HotDayLengthensTheRunAtTheSameThrust()
     {
-        var isa = TakeoffHarness.Run(new TakeoffConditions(0, 15, 74000, 3), TakeoffHarness.RunKind.AllEngines, profile: A320Takeoff.Profile);
-        var hot = TakeoffHarness.Run(new TakeoffConditions(0, 30, 74000, 3), TakeoffHarness.RunKind.AllEngines, profile: A320Takeoff.Profile);
-        output.WriteLine($"74 t CONF 3: ISA 35 ft at {isa.Distance:0} m (lift-off {isa.LiftoffDistance:0} m, {isa.LiftoffKtas:0} KTAS, σ {isa.DensityRatio:0.000}, {isa.BrakeReleaseThrustN / 1000:0.0} kN); " +
-                         $"ISA+15 {hot.Distance:0} m (lift-off {hot.LiftoffDistance:0} m, {hot.LiftoffKtas:0} KTAS, σ {hot.DensityRatio:0.000}, {hot.BrakeReleaseThrustN / 1000:0.0} kN): × {hot.Distance / isa.Distance:0.000}");
-        Assert.InRange(hot.BrakeReleaseThrustN / isa.BrakeReleaseThrustN, 0.995, 1.005);
-        Assert.InRange(hot.Distance / isa.Distance, 1.03, 1.10);
+        var isa = TakeoffHarness.OptimumFieldLength(TakeoffConditions.Isa(0, 0, 74000, 1), [1, 2, 3], A320Takeoff.Profile);
+        var hot = TakeoffHarness.OptimumFieldLength(TakeoffConditions.Isa(0, 15, 74000, 1), [1, 2, 3], A320Takeoff.Profile);
+        double ratio = hot.Required / isa.Required;
+        output.WriteLine($"74 t: ISA {isa} (CONF {A320Takeoff.Conf(isa.Conditions.FlapsDeg)})");
+        output.WriteLine($"74 t: ISA+15 {hot} (CONF {A320Takeoff.Conf(hot.Conditions.FlapsDeg)})");
+        output.WriteLine($"× {ratio:0.000} (AC × {1967.0 / 1807:0.000})");
+        Assert.InRange(hot.AllEngines.BrakeReleaseThrustN / isa.AllEngines.BrakeReleaseThrustN, 0.995, 1.005);
+        Assert.InRange(ratio, 1.03, 1 / hot.AllEngines.DensityRatio);
     }
 }

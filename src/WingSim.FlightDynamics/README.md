@@ -50,7 +50,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers, ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction; `aero.<surface>.buffet` = separated share × q·S/W (`BuffetIntensity`, zero at rest). |
+| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers (a device's own profile drag by its published position, `DeviceDefinition.ProfileDrag`), ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction; `aero.<surface>.buffet` = separated share × q·S/W (`BuffetIntensity`, zero at rest). |
 | `AirfoilModel` (+ `AirfoilDefinition`, `SectionCoefficients`, `DeviceState`) | Section Cl/Cd/Cm with devices, compressibility, stall and separation. |
 | `AeroBodyComponent` | Fuselage and nacelles: axial drag, crossflow drag, Munk moment, normal force. |
 
@@ -58,7 +58,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition`, `TurbofanLeverDetentsDefinition` | N1/N2 spool, start/windmill/relight state machine, EEC flat rating (TO/CLB/CON/GA, assumed temperature, derate), Airbus thrust lever detents (CL, FLX/MCT, TOGA: the detent selects the rating, FLX latched from the take-off), EGT, fuel flow with part-power TSFC, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
+| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition`, `TurbofanLeverDetentsDefinition` | N1/N2 spool, start/windmill/relight state machine, corrected thrust law F/δ = f(N1c/`ThrustCorrectedN1`, M) with a Mach-dependent exponent (net thrust at cruise), EEC flat rating (TO/CLB/CON/GA, each by a linear rise or a table of corrected N1 by pressure altitude, assumed temperature, derate), Airbus thrust lever detents (CL, FLX/MCT, TOGA: the detent selects the rating, FLX latched from the take-off), EGT, fuel flow with part-power TSFC, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
 | `PropellerComponent`, `PropellerDefinition`, `PropellerPerformance`, `PropellerShaft`, `ActuatorDiscWake` (`ISlipstreamSource`) | BEMT propeller: governor, beta/reverse, feather, P-factor and normal force, torque reaction, gyroscopic coupling, slipstream on the strips. |
 | `TurboshaftComponent`, `TurboshaftDefinition` | Single-shaft turboprop (T56). |
 | `PistonComponent`, `PistonDefinition` | Supercharged piston engine (R-4360). |

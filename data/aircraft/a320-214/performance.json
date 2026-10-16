@@ -4,7 +4,7 @@
 // (tests/WingSim.Tests/Performance/TakeoffHarness.cs with the A320 profile, tests/WingSim.Tests/A320/A320Takeoff.cs:
 // balanced V1, one engine out at V_EF, 35 ft screen, accelerate-stop without reverse credit, CG 28 % MAC) over 10
 // conditions per CONF (SL–8 000 ft, ISA to ISA+25, 60–78 t), which agree with the Airbus AC take-off charts §3-3-1/§3-3-2
-// within ±13 % (backlog 08 §12). Re-flown with WINGSIM_A320_PERFORMANCE=1 and checked by A320PerformanceTests (every
+// within ±5 % (A320TakeoffFieldLengthTests; research 14 FECHA 1.1). Re-flown with WINGSIM_A320_PERFORMANCE=1 and checked by A320PerformanceTests (every
 // harness point within ±5 %; the calculator against the AC charts).
 // Speeds: VSR = VS1g of the CONF (the FCOM-derived table of A320FlightTests, at 60 t, ∝ √W) at the reference mass,
 // V2 = 1.13 VS1g (CS 25.107, the 1g stall of a fly-by-wire Airbus), VR = V2 − 7 kt at 50 t to 4 kt at 78 t [est],
@@ -15,7 +15,7 @@
 // per metre of CG travel. Checked by A320PerformanceTests.TakeoffTrimMatchesTheTrimSolver.
 // Wet runway factor [est]: the 737's harness factor (×1.12–1.15), not flown for the A320.
 {
-  "source": "WingSim CS 25 take-off harness, A320 profile, fitted 2026-10-14",
+  "source": "WingSim CS 25 take-off harness, A320 profile, fitted 2026-10-16",
   "takeoff": {
     "referenceMass": 78000,
     "maximumMass": 78000,             // MTOW, weight variant WV015 [AC §2-1-1]
@@ -35,11 +35,11 @@
     "trimUnit": "deg",                // shown as UP/DN degrees
     "trimReferenceCg": -16.398,       // 28 % MAC
     "flaps": [
-      { "name": "1+F", "vsr": 134.5, "fieldLengthK": 1890.0, "fieldLengthC": 220.3, "climbA": 0.4762, "climbB": 0.1135, "v1BelowVr": 2, "trim": 0.11, "trimPerMetre": 5.87,
+      { "name": "1+F", "vsr": 134.5, "fieldLengthK": 1910.3, "fieldLengthC": 222.3, "climbA": 0.4715, "climbB": 0.1158, "v1BelowVr": 2, "trim": 0.09, "trimPerMetre": 5.88,
         "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.deg": 18, "surfaces.slat.R.deg": 18 } },
-      { "name": "2", "vsr": 126.5, "fieldLengthK": 1728.2, "fieldLengthC": 214.5, "climbA": 0.4894, "climbB": 0.1256, "v1BelowVr": 2, "trim": -0.93, "trimPerMetre": 6.56,
+      { "name": "2", "vsr": 126.5, "fieldLengthK": 1743.3, "fieldLengthC": 228.1, "climbA": 0.4793, "climbB": 0.1278, "v1BelowVr": 2, "trim": -0.95, "trimPerMetre": 6.57,
         "state": { "controls.flaps.lever": 2, "surfaces.flap.L.deg": 15, "surfaces.flap.R.deg": 15, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } },
-      { "name": "3", "vsr": 124.4, "fieldLengthK": 1638.0, "fieldLengthC": 189.7, "climbA": 0.4785, "climbB": 0.1261, "v1BelowVr": 2, "trim": -1.64, "trimPerMetre": 6.62,
+      { "name": "3", "vsr": 124.4, "fieldLengthK": 1716.9, "fieldLengthC": 168.6, "climbA": 0.4651, "climbB": 0.1309, "v1BelowVr": 2, "trim": -1.76, "trimPerMetre": 6.77,
         "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 20, "surfaces.flap.R.deg": 20, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } }
     ]
   }

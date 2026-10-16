@@ -100,9 +100,11 @@ The step order is `Simulation/AircraftEntity.Step`:
    removed from the CG velocity here** and the rotational gust (`AtmosphereCoupling.GustRateBody`) from the body rates;
    every `FlightComponent.AddLoads` adds body-axis force/moment about the CG:
    - aerodynamics: `FlightDynamics/Aerodynamics/AeroSurfaceComponent` (strips: local velocity incl. rotation, wind,
-     downwash, body sidewash, slipstream; `AirfoilModel` polars; flaps/slats/spoilers; ground effect; Mach;
+     downwash, body sidewash, slipstream; `AirfoilModel` polars; flaps/slats/spoilers, each device's profile drag by
+     its published position; ground effect; Mach;
      Goman–Khrabrov stall), `AeroBodyComponent` (fuselage, nacelles);
-   - propulsion: `FlightDynamics/Propulsion/TurbofanComponent`, `TurboshaftComponent`, `PistonComponent`,
+   - propulsion: `FlightDynamics/Propulsion/TurbofanComponent` (corrected thrust law F/δ = f(N1c, M), EEC ratings by
+     pressure altitude), `TurboshaftComponent`, `PistonComponent`,
      `PropellerComponent` (+ `ActuatorDiscWake` slipstream) — each applies its thrust at its own position along its
      own line, so asymmetric thrust yaws (and, through the aerodynamics, rolls) the aircraft by itself;
    - ground: `FlightDynamics/GroundReactions/LandingGearComponent` (oleo with metering pin, `TyreModel`, `BrakeModel` + `AntiSkid`,

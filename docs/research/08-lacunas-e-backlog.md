@@ -427,26 +427,27 @@ fraca ou desvio explicado; 🔴 falta.
 | Atitude de cruzeiro FL350 M0,78 64 t | ✅ | `A320FlightTests.CruiseAttitudeAtFl350Mach078` | 1,9° (1,5–3,0°; JSBSim FG 2,9°) |
 | Atitude de aproximação CONF FULL | ✅ | `A320FlightTests.ApproachAttitudeConfFull` | 3,2° (2,0–4,0°, FCTM; JSBSim FG 4,3°) |
 | *Specific range* FL350 / FL370 M0,78 | ✅ | `A320ClimbCruiseDescentTests.SpecificRangeMeetsTheGuarantee` | +6,4 % / +6,6 % da garantia 0,0783 / 0,0839 NM/lb (0,97–1,10: garantia é o mínimo contratual) |
-| Subida com CL: FL100 250 kt 70 t, FL370 M0,78 66 t | ✅ | `A320ClimbCruiseDescentTests.ClimbRateWithClimbThrust` | 2 651 ft/min (2 000–3 500); 315 ft/min (300–1 200: 300 ft/min é o teto de serviço) |
-| Descida em idle | ✅ | `IdleDescentGradient` | 3,15 NM/1 000 ft (2,6–3,6, regra 3:1 do FCTM) |
+| Subida com CL: FL100 250 kt 70 t, FL370 M0,78 66 t | ✅ | `A320ClimbCruiseDescentTests.ClimbRateWithClimbThrust` | 2 556 ft/min (2 000–3 500); 366 ft/min (300–1 200: 300 ft/min é o teto de serviço) |
+| N1 de cruzeiro e de CL (FL350 M0,78 64 t ISA) | ✅ | `CruiseAndClimbN1` | cruzeiro 84,0 % (83–85; FlightGear 83,2 %), CL 90,1 % (antes 88,8 % e 98,9 %; FECHA 1.3) |
+| Descida em idle | ✅ | `IdleDescentGradient` | 2,98 NM/1 000 ft (2,6–3,6, regra 3:1 do FCTM) |
 | Tração TOGA plana até 30 °C | ✅ | `A320EngineTests.TogaThrustIsTheTcdsRatingFlatTo30C` | 120,1 kN ±1 % até ISA+15, lapso 0,6–1,2 %/K acima (TCDS E.003) |
 | Detentes CL / FLX / MCT | ✅ | `LeverDetentsSelectClimbFlexAndMaxContinuous` | MCT 108,7 kN (108,4 ±2 %); FLX 40 °C = tração real a 40 °C (±2 %) |
 | Consumo nos 4 pontos LTO | ✅ | `IcaoLtoFuelFlow` | −0,2 / +1,6 / +0,6 / −0,1 % (EEDB) |
 | TSFC de cruzeiro | ✅ | `CruiseTsfc` | 0,546 lb/(lbf·h) (0,53–0,58, CFM56-5B4 em M0,8 FL350); FF 2 276 kg/h a 64 t |
 | Aceleração dos motores | ✅ | `SpoolUpFromGroundIdleAndFlightIdle` | 6,67 s do idle de solo (5–8), 4,46 s do idle de voo (≤ 5 s, 14 CFR 33.73) |
-| Reverso máximo | ✅ | `MaximumReverseThrust` | −18,2 kN/motor a 130 kt (15–35 % do estático) |
+| Reverso máximo | ✅ | `MaximumReverseThrust` | −18,2 kN/motor a 100 kt com N1 72 % (15–35 % do estático) |
 | Folgas no solo (portas D1/D4, nacele, deriva) a 3 pesos | ✅ | `A320GroundTests.GroundClearancesMatchTheAircraftCharacteristics` | D1/D4/N1 ±5 cm, arfagem ±0,2° (AC §2-3-0); deriva +0,13…0,18 m (arte, seção 11) |
 | Cargas estáticas do trem | ✅ | `StaticGearLoadsMatchThePavementLoadTable` | nariz +3,3 %, principal −0,5 % (AC §7-3-0, ±4 %) |
 | Ângulos de *tail strike* | ✅ | `TailStrikeAttitudes` | 13,66° / 11,5° (FCOM 13,5° / 11,7°) |
-| Distância de decolagem FAR (8 pontos dos gráficos do AC, ISA e ISA+15, SL a 8 000 ft) | 🟡 | `A320TakeoffFieldLengthTests.FieldLengthMatchesTheAirbusTakeoffChart` | +1,7 / −4,0 / −12,6 / −4,8 / +6,6 / −12,1 / −1,9 / +3,4 % (±13 %; mediana −3 %). Os dois curtos são os pesados ao nível do mar (78 t ISA, 74 t ISA+15): ver lacunas |
+| Distância de decolagem FAR (8 pontos dos gráficos do AC, ISA e ISA+15, SL a 8 000 ft) | ✅ | `A320TakeoffFieldLengthTests.FieldLengthMatchesTheAirbusTakeoffChart` | +4,4 / −1,2 / +2,6 / −4,4 / +1,5 / −0,6 / +4,2 / −0,3 % (±5 %; antes até −12,6 %), com a CONF ótima: 3 nos leves, 2 ou 1+F onde o CONF 3 fica abaixo de 2,4 % no 2º segmento (FECHA 1.1) |
 | Atitude e velocidade na rotação | ✅ | `AllEnginesTakeoffLiftoffAttitude` | sem *tail strike*, arfagem máxima no solo 7–11,5°, tração na soltura 120,1 kN ±2 % |
-| Dia quente (mesma tração, só densidade) | 🟡 | `HotDayLengthensTheRunAtTheSameThrust` | × 1,043 contra × 1,089 do AC (1,03–1,10) |
+| Dia quente (mesma tração, só densidade) | 🟡 | `HotDayLengthensTheRunAtTheSameThrust` | FAR com a CONF ótima, 74 t SL: × 1,041 (1,03 a 1/σ = 1,052, o limite de um motor plano até 30 °C) contra × 1,089 do AC; ver lacunas |
 | VMCA (CONF 1+F, leve, CG traseiro, 5° de inclinação) | ✅ | `A320EngineOutTests.AirMinimumControlSpeed` | 112 KCAS com leme 25° (100–115; publicado ≈ 106–111 kt) |
 | Gradiente de 2º segmento (CS 25.121(b)) | ✅ | `SecondSegmentGradient` | 8 000 ft ISA+15 76,7 t (limite de subida do AC), V2 de subida melhorada: 2,51 % (2,0–3,0 %); SL MTOW ≥ 2,4 % |
-| Calculadora de decolagem (sem voo) × gráficos do AC | ✅ | `A320PerformanceTests.CalculatorMatchesTheAirbusCharts` | +1,6 / −3,9 / −12,4 / −4,7 / +0,1 / −11,5 / −1,6 / +2,4 % (±13 %), com V1/VR/V2 e a CONF escolhida (CONF 3, ou 2 nos pesados) |
+| Calculadora de decolagem (sem voo) × gráficos do AC | ✅ | `A320PerformanceTests.CalculatorMatchesTheAirbusCharts` | +4,1 / −1,2 / +2,2 / −4,5 / +1,5 / +0,1 / +4,5 / +0,6 % (±5 %), com V1/VR/V2 e a CONF escolhida (CONF 3, ou 2 nos pesados) |
 | FLEX em pista longa | ✅ | `FlexTemperatureOnALongRunway` | 3 500 m, SL, 15 °C, 66 t: FLEX 52 °C, CONF 1+F, V1/VR/V2 133/135/140 (acima do *corner*, redução ≤ 25 %, AC 25-13); nenhuma no molhado |
-| Coeficientes do `performance.json` × *harness* | ✅ | `PackageCoefficientsReproduceTheHarness` | 30 pontos (3 CONF × 10 condições, SL–8 000 ft, ISA–ISA+25, 60–78 t): −1,8 … +0,8 % e ±0,2 pp (±5 % / ±0,7 pp) |
-| THS de decolagem × CG | ✅ | `TakeoffTrimMatchesTheTrimSolver` | ±0,05° do *trim solver* (±0,3°) em 20/28/35 % MAC, 66 t: CONF 1+F 2,1° UP / 0,1° UP / 1,6° DN (≈ 0,26° por % MAC) |
+| Coeficientes do `performance.json` × *harness* | ✅ | `PackageCoefficientsReproduceTheHarness` | 30 pontos (3 CONF × 10 condições, SL–8 000 ft, ISA–ISA+25, 60–78 t; refeitos 2026-10-16): −0,9 … +0,9 % e −0,1 … +0,2 pp (±5 % / ±0,7 pp) |
+| THS de decolagem × CG | ✅ | `TakeoffTrimMatchesTheTrimSolver` | ±0,05° do *trim solver* (±0,3°) em 20/28/35 % MAC, 66 t: CONF 1+F 2,1° UP / 0,1° UP / 1,6° DN (≈ 0,26° por % MAC); CONF 2 −0,95°, CONF 3 −1,76° a 28 % (FECHA 1.4: a diferença entre CONF fica) |
 | Distância de pouso demonstrada (AC §3-4-1 × 0,6) | ✅ | `A320LandingTests.DemonstratedLandingDistanceMatchesTheAirbusChart` | 55 / 60 / 64,5 t SL, 60 t 4 000 ft: +8,6 / +5,1 / +0,4 / +2,5 % (±10 %); desaceleração 0,52 g |
 | Autobrake MED | ✅ | `AutobrakeMediumHoldsItsDeceleration` | 3,1 m/s² (3,0, FCOM DSC-32-30) |
 | Período curto | ✅ | `A320HandlingQualityTests.ShortPeriod` | ζ 0,53, ωn 1,58 rad/s (MIL-F-8785C: ζ 0,35–1,3) |
@@ -458,18 +459,18 @@ fraca ou desvio explicado; 🔴 falta.
 | Asa flexível: cruzeiro, solo, carga limite e última | ✅ | `CruiseOneGDeflectionAndStripCoupling`, `GroundDroopAndOneGDeflection`, `LimitLoadIsCarriedUltimateBreaks` | ponta 0,53 m em cruzeiro (0,5–0,9), 0,49 m 1 g MTOW, −0,13 m no solo; momento das faixas ±3 % |
 | Motor mais pesado (LEAP-1A) e chicote no toque | 🟡 | `HeavierEngineLowersTheFirstBendingMode`, `FirmTouchdownWhipsTheWingTipsDownThenDecays` | −0,1 % em f1 (a expectativa de 2–5 % da S1 superestimava: o motor está a 5,6 m da raiz, perto do nó); chicote 13–19 cm |
 | Parado com vento de cauda; ground spoilers (relato do dono, 2026-10-14: AOA −175°, "SPDBRK ARM 50°" e a vista da cabine tremendo parado em SBGR 10L) | ✅ | `ParkedInTailwindTests`, `A320GroundSpoilerTests` | buffet = parcela separada × q·S/W (Mabey): zero em repouso (antes saturava com α ≈ 180°); AoA inválido abaixo de 60 kt CAS (ADR Airbus, relatório do BEA sobre o AF447) e alerta de estol só com AoA válido; ground spoilers pela lógica do FCOM DSC-27-10 (pouso só após voo, RTO acima de 72 kt de roda, recolhem ao desarmar ou com manete além de 20° de TLA). Imagem da cabine parada (vento de cauda de 10 kt, 800×450): deslocamento entre quadros máx. 11,9 px / rms 6,2 px → 0,00 px |
-| Sanidade × JSBSim FG | 🟡 | `a320_sanity.py` | cruzeiro FL350 M0,78 64 t: α 2,90°, N1 83,2 %, 41,3 kN (nosso: α 1,9°, N1 88,8 %); FULL 135 KCAS 60 t: θ 4,3° (nosso 3,2°) |
+| Sanidade × JSBSim FG | 🟡 | `a320_sanity.py` | cruzeiro FL350 M0,78 64 t: α 2,90°, N1 83,2 %, 41,3 kN (nosso: α 1,9°, N1 84,0 %, 40,7 kN); FULL 135 KCAS 60 t: θ 4,3° (nosso 3,2°) |
 
 **Lacunas abertas desta frente**, com critério de aceite:
 
 | Item | Estado | Critério / frente |
 |---|---|---|
-| Arrasto de perfil dos flaps por CONF não calibrado: decolagens pesadas ao nível do mar 12 % curtas (78 t ISA, 74 t ISA+15), CONF 3 ainda faz 2,4 % em MTOW | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.1.** ΔCD0 por CONF contra o gradiente de 2º segmento publicado (AFM/FCOM PER-TOF) e a distância dos gráficos do AC a ±5 % |
-| Efeito da densidade no dia quente fraco (× 1,043 × 1,089 do AC) | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.2.** rever a dependência de σ da corrida (velocidades verdadeiras, tração com o Mach) até ±2 % do fator do AC |
+| Arrasto de perfil dos flaps por CONF não calibrado: decolagens pesadas ao nível do mar 12 % curtas (78 t ISA, 74 t ISA+15), CONF 3 ainda faz 2,4 % em MTOW | ✅ | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.1** (2026-10-16): `DeviceDefinition.ProfileDrag` por posição publicada (flap no ângulo real, slats), CONF 3 calibrada; os 8 pontos e a calculadora a ±5 % |
+| Dia quente do AC × 1,089 contra × 1,041 (FAR, CONF ótima, 74 t SL) | 🟡 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.2**, medido 2026-10-16: com a tração plana do TCDS até 30 °C o fator não passa de 1/σ = 1,052 (o 737 da Boeing: 1,051); o do AC pede ≈ 2,5 % menos tração a 30 °C, que nenhum dado público dá. Decisão do líder |
 | Distância aérea do pouso ≈ 310 m em todos os pesos (o AC encurta com VREF): 55 t +8,6 % | 🟡 | A3 (modo *flare* da lei normal). técnica de *flare* por VREF/peso (A5: *flare law* do FBW) até ±5 % em todos os pesos |
 | Leme calibrado com eficácia 2,1 sobre o Δα₀ de placa fina | 🟡 | modelo de leme com folga de dobradiça e efeito de placa de extremidade; VMCG voado no solo (CS 25.149(e)) |
-| N1 de CLB alto em altitude e N1 de cruzeiro 88,8 % contra ≈ 83–85 % (JSBSim FG 83,2 %) | 🟡 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.3.** tabela de N1 corrigido por Mach/altitude da CFM (deck CFM56-5B) para a FADEC; manter SR ±5 % |
-| THS de decolagem depende da CONF no modelo (CONF 3 pede 1,7° mais *nose down* que 1+F; a 35 % MAC chega a 3,6° DN, perto do batente de 4°); o A320 real tem uma tabela só por CG | 🟡 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.4.** revisar o momento de arfagem dos flaps e o *downwash* na empenagem com a CONF contra a tabela de THS do FCOM (PER-TOF) |
+| N1 de CLB alto em altitude e N1 de cruzeiro 88,8 % contra ≈ 83–85 % (JSBSim FG 83,2 %) | ✅ | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.3** (2026-10-16): N1c de referência 89,2 % (TOGA da FADEC), expoente da tração com o Mach, tabelas TOGA/CLB por altitude: cruzeiro 84,0 %, CL 90,1 %, SR sem mudança |
+| THS de decolagem depende da CONF no modelo (CONF 3 pede 1,7° mais *nose down* que 1+F; a 35 % MAC chega a 3,6° DN, perto do batente de 4°); o A320 real tem uma tabela só por CG | 🟡 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.4**, medido 2026-10-16: o flape baixa o α com o mesmo CL e a empenagem vê esse α a menos; o *downwash* pela carga real ao longo da envergadura muda só 0,3°, e um momento de flape com o centro a 0,55 c (literatura Fowler) reduz a diferença de 1,85° para 0,97° mas alonga as decolagens 4–9 %. A tabela PER-TOF não é pública. Decisão do líder |
 | Inércias e OEW estimados ([est]) | 🟡 | dados de peso e balanceamento da Airbus quando disponíveis |
 | Hidráulica, trem e SFCC do grafo importado não comandam a física (os scripts do pacote o fazem) | 🔴 | P1.1–P1.2 (capítulos 29 e 32 em C#) e A3 §3 (atuadores) |
 | Leis de voo: direct law temporária (`fctl.cmd.*`) | 🔴 | A3: normal law C*, proteções, alternate/direct, ELAC/SEC/FAC |
@@ -529,7 +530,7 @@ Defeito aberto: [FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 5.1 (
 | Luz IDG FAULT do grafo importado nunca acende na pane do IDG (testa a rotação depois do desacoplamento) | 🔴 | P1.2 (capítulo 24 em C#). A3: capítulo 24 em C# |
 | APU (ATA 49) e energia externa (GPU no estande) sem produtor: o APU GEN e o EXT PWR do grafo nunca entram | 🔴 | P1.2. capítulo 49 em C# (partida, N, EGT, porta, sangria, consumo de combustível) e serviços de solo |
 | Baterias do A320 em NaN depois de uma colocação no solo seguida de uma no ar (o caminho do jogo: prévia, depois voo) | ✅ | o `Reset` do grafo deixava a saída `percent` em 0 % com o `percent-calc` em 80 %; a lei de tensão diverge de 0 % assim que a bateria alimenta. As saídas de um bloco começam no valor declarado do bloco (`SystemGraph.Register`); `GroundThenAirPlacementKeepsTheBatteriesCharged`, `PlacementRobustnessTests` |
-| A320 colocado no solo e depois aparado no ar (10 000 ft, 250 KCAS, 64 t) não converge ("no further progress", resíduo 0,86 m/s²); direto no ar converge | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.5.** igual em 0662eb0 (antes desta fase): investigar o estado que a colocação no solo deixa (frente FDM-A320) |
+| A320 colocado no solo e depois aparado no ar (10 000 ft, 250 KCAS, 64 t) não converge ("no further progress", resíduo 0,86 m/s²); direto no ar converge | ✅ | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 1.5** (2026-10-16): fechado pelo reset bit a bit (1.6); solo → ar e direto convergem, α a 2e-6 rad um do outro, resíduo 3e-8 m/s² (`GroundThenAirPlacementKeepsTheBatteriesCharged`) |
 
 ## 15. Acoplamentos genéricos que os sistemas de estudo exigem do motor do WingSim (pesquisa 14 P1, 2026-10-15)
 

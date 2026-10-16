@@ -25,37 +25,37 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
     /// <summary>(CONF setting 1/2/3, pressure altitude ft, ISA deviation K, mass t, FAR field length m, 2nd-segment gradient %).</summary>
     internal static readonly (int Conf, double Pa, double Isa, double MassT, double Fl, double Gradient)[] Points =
     [
-        // Flown 2026-10-14 (HarnessPointsReport, 16.5 min).
-        (1, 0, 0, 60, 1340, 8.18),
-        (1, 0, 0, 70, 1739, 5.35),
-        (1, 0, 0, 78, 2109, 3.68),
-        (1, 0, 15, 70, 1810, 5.34),
-        (1, 0, 15, 78, 2197, 3.68),
-        (1, 4000, 0, 65, 1820, 5.15),
-        (1, 4000, 0, 75, 2347, 3.05),
-        (1, 8000, 0, 60, 1910, 4.96),
-        (1, 8000, 0, 70, 2501, 2.77),
-        (1, 4000, 25, 65, 2156, 3.68),
-        (2, 0, 0, 60, 1230, 7.53),
-        (2, 0, 0, 70, 1599, 4.6),
-        (2, 0, 0, 78, 1945, 2.87),
-        (2, 0, 15, 70, 1665, 4.58),
-        (2, 0, 15, 78, 2025, 2.86),
-        (2, 4000, 0, 65, 1681, 4.38),
-        (2, 4000, 0, 75, 2153, 2.26),
-        (2, 8000, 0, 60, 1776, 4.19),
-        (2, 8000, 0, 70, 2292, 1.98),
-        (2, 4000, 25, 65, 1987, 2.88),
-        (3, 0, 0, 60, 1163, 7.07),
-        (3, 0, 0, 70, 1508, 4.11),
-        (3, 0, 0, 78, 1824, 2.49),
-        (3, 0, 15, 70, 1569, 4.1),
-        (3, 0, 15, 78, 1900, 2.49),
-        (3, 4000, 0, 65, 1575, 3.95),
-        (3, 4000, 0, 75, 2034, 1.88),
-        (3, 8000, 0, 60, 1649, 3.79),
-        (3, 8000, 0, 70, 2172, 1.61),
-        (3, 4000, 25, 65, 1865, 2.51),
+        // Flown 2026-10-16 (HarnessPointsReport, 5.6 min): the flaps' own profile drag and the CFM56-5B4 thrust law of FECHA 1.1/1.3.
+        (1, 0, 0, 60, 1353, 7.76),
+        (1, 0, 0, 70, 1760, 4.94),
+        (1, 0, 0, 78, 2142, 3.27),
+        (1, 0, 15, 70, 1833, 4.93),
+        (1, 0, 15, 78, 2231, 3.26),
+        (1, 4000, 0, 65, 1813, 5),
+        (1, 4000, 0, 75, 2344, 2.88),
+        (1, 8000, 0, 60, 1854, 5.22),
+        (1, 8000, 0, 70, 2432, 2.93),
+        (1, 4000, 25, 65, 2158, 3.44),
+        (2, 0, 0, 60, 1249, 6.92),
+        (2, 0, 0, 70, 1633, 4),
+        (2, 0, 0, 78, 1976, 2.33),
+        (2, 0, 15, 70, 1698, 3.99),
+        (2, 0, 15, 78, 2057, 2.33),
+        (2, 4000, 0, 65, 1687, 4.06),
+        (2, 4000, 0, 75, 2161, 1.93),
+        (2, 8000, 0, 60, 1732, 4.28),
+        (2, 8000, 0, 70, 2243, 1.98),
+        (2, 4000, 25, 65, 1996, 2.5),
+        (3, 0, 0, 60, 1191, 6.02),
+        (3, 0, 0, 70, 1551, 3.17),
+        (3, 0, 0, 78, 1890, 1.56),
+        (3, 0, 15, 70, 1614, 3.16),
+        (3, 0, 15, 78, 1970, 1.56),
+        (3, 4000, 0, 65, 1597, 3.26),
+        (3, 4000, 0, 75, 2080, 1.18),
+        (3, 8000, 0, 60, 1630, 3.49),
+        (3, 8000, 0, 70, 2161, 1.24),
+        (3, 4000, 25, 65, 1907, 1.75),
     ];
 
     internal static readonly (double Pa, double Isa, double MassT)[] Grid =
@@ -133,7 +133,7 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
         Assert.Equal(0, failures);
     }
 
-    /// <summary>The calculator (no flight) against the AC take-off charts of <see cref="A320TakeoffFieldLengthTests"/>: ±13 %.</summary>
+    /// <summary>The calculator (no flight) against the AC take-off charts of <see cref="A320TakeoffFieldLengthTests"/>: ±5 % (research 14 FECHA 1.1).</summary>
     [Fact]
     public void CalculatorMatchesTheAirbusCharts()
     {
@@ -146,7 +146,7 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
             double best = result.Flaps.Where(f => f.ClimbGradient >= 0.024).Select(f => f.Required).DefaultIfEmpty(double.NaN).Min();
             output.WriteLine($"{pa,5} ft ISA{isa:+0;-0} {massT} t: calculator {best:0} m, chart {chart:0} m ({100 * (best / chart - 1):+0.0;-0.0} %), " +
                              $"V1/VR/V2 {result.Selected.V1:0}/{result.Selected.Vr:0}/{result.Selected.V2:0} CONF {result.Selected.Flap.Name}");
-            Assert.InRange(best / chart, 0.87, 1.13);
+            Assert.InRange(best / chart, 0.95, 1.05);
         }
     }
 

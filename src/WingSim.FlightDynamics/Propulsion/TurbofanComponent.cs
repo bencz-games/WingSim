@@ -92,6 +92,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     private bool _momentumValid;
 
     private TurbofanState _state = TurbofanState.Running;
+    // The ratings' corrected N1 by pressure altitude, when the package tabulates them.
+    private readonly LookupTable1D? _takeoffN1c, _continuousN1c, _climbN1c;
     private double _n1, _n2;
     private double _egt = double.NaN; // °C, initialised from the first ambient sample
     private double _reverser;          // 0..1 sleeve position
@@ -125,7 +127,14 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _groundTimer = def.GroundIdleDelay;
         _n1Max = _n1Limit = _n1Climb = _n1FlexContinuous = def.MaxN1;
         _idleTarget = def.IdleN1;
+        _takeoffN1c = Table(def.Rating?.TakeoffCorrectedN1Altitude);
+        _continuousN1c = Table(def.Rating?.ContinuousCorrectedN1Altitude);
+        _climbN1c = Table(def.Rating?.ClimbCorrectedN1Altitude);
     }
+
+    private static LookupTable1D? Table(List<double[]>? rows) => rows is { Count: >= 2 }
+        ? new LookupTable1D(rows.Select(p => p[0]).ToArray(), rows.Select(p => p[1]).ToArray())
+        : null;
 
     public TurbofanDefinition Definition => _def;
     public TurbofanState State => _state;
@@ -659,11 +668,11 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
 
     private double GrossThrust(in AtmosphereSample air, double mach, double n1)
     {
-        double ram = Math.Max(0.1, 1 - _def.MachLinear * mach + _def.MachQuadratic * mach * mach);
+        double ram = Math.Max(0.1, 1 - _def.MachLinear * mach + _def.MachQuadratic * mach * mach - _def.MachCubic * mach * mach * mach);
         if (_def.Rating is null)
         {
             _n1Corrected = n1;
-            return _def.RatedThrust * Math.Pow(air.DensityRatio, _def.DensityExponent) * ram * ThrustFraction(n1 / 100);
+            return _def.RatedThrust * Math.Pow(air.DensityRatio, _def.DensityExponent) * ram * ThrustFraction(n1 / 100, mach);
         }
 
         // Corrected parameters: F/δ = f(N1/√θ_t2, M). The fan sees γ·R·T of the real (moist) air, so humidity
@@ -672,7 +681,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         double thetaT2 = air.VirtualTemperature * (1 + 0.2 * mach * mach) / StandardAtmosphere.SeaLevelTemperature;
         _n1Corrected = n1 / Math.Sqrt(thetaT2);
         double delta = air.Pressure / StandardAtmosphere.SeaLevelPressure;
-        return _def.RatedThrust * delta * ram * ThrustFraction(_n1Corrected / 100);
+        return _def.RatedThrust * delta * ram * ThrustFraction(_n1Corrected / _def.ThrustCorrectedN1, mach);
     }
 
     /// <summary>
@@ -689,7 +698,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         if (_def.Rating is not { } r)
         {
             double sigma = delta * StandardAtmosphere.Temperature(0) / oatK;
-            return _def.RatedThrust * Math.Pow(sigma, _def.DensityExponent) * ThrustFraction(_def.MaxN1 / 100);
+            return _def.RatedThrust * Math.Pow(sigma, _def.DensityExponent) * ThrustFraction(_def.MaxN1 / 100, 0);
         }
         double corner = StandardAtmosphere.Temperature(pressureAltitudeFt * Core.Units.Units.FeetToMeters) + r.FlatRatedIsaDeviation;
         double factor = 1;
@@ -700,13 +709,25 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
             if (assumedHot < actualHot)
                 factor = assumedHot / actualHot;
         }
-        double n1 = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oatK, corner, 1.0, factor);
+        double n1 = RatedN1(r, RatingN1c(r.TakeoffCorrectedN1, _takeoffN1c, pressureAltitudeFt), oatK, corner, 1.0, factor);
         double n1c = n1 / Math.Sqrt(oatK / StandardAtmosphere.SeaLevelTemperature);
-        return _def.RatedThrust * delta * ThrustFraction(n1c / 100);
+        return _def.RatedThrust * delta * ThrustFraction(n1c / _def.ThrustCorrectedN1, 0);
     }
 
-    /// <summary>f(n) = n^k + c·n·(1 − n): thrust (or corrected thrust) fraction of fan speed n = N1/100.</summary>
-    private double ThrustFraction(double n) => Math.Pow(n, _def.ThrustExponent) + _def.IdleThrustTerm * n * (1 - n);
+    /// <summary>
+    /// f(n) = n^k + c·n·(1 − n), k = ThrustExponent + ThrustExponentMach·M²: thrust (or corrected thrust) fraction of the
+    /// fan speed n (N1/100, or the corrected N1 over <see cref="TurbofanDefinition.ThrustCorrectedN1"/>).
+    /// </summary>
+    private double ThrustFraction(double n, double mach) =>
+        Math.Pow(n, _def.ThrustExponent + _def.ThrustExponentMach * mach * mach) + _def.IdleThrustTerm * n * (1 - n);
+
+    /// <summary>A rating's corrected N1 at a pressure altitude: its table, or the sea-level value plus the linear rise, capped.</summary>
+    private double RatingN1c(double seaLevelN1c, LookupTable1D? table, double pressureAltitudeFt)
+    {
+        var r = _def.Rating!;
+        double n1c = table is not null ? table.Evaluate(pressureAltitudeFt) : seaLevelN1c + r.CorrectedN1PerKft * pressureAltitudeFt / 1000;
+        return Math.Min(n1c, r.MaxCorrectedN1);
+    }
 
     // ------------------------------------------------------------------ EEC thrust rating
 
@@ -741,16 +762,16 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         double cornerTemperature = StandardAtmosphere.Temperature(pressureAltitudeFt * Core.Units.Units.FeetToMeters) + r.FlatRatedIsaDeviation;
         double ram = 1 + 0.2 * mach * mach;
         double oat = air.Temperature;
-        _n1Max = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0);
+        _n1Max = RatedN1(r, RatingN1c(r.TakeoffCorrectedN1, _takeoffN1c, pressureAltitudeFt), oat, cornerTemperature, ram, 1.0);
 
         double limit;
         switch (_ratingModeNow)
         {
             case ThrustRatingMode.Climb:
-                limit = RatedN1(r, r.ClimbCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0);
+                limit = RatedN1(r, RatingN1c(r.ClimbCorrectedN1, _climbN1c, pressureAltitudeFt), oat, cornerTemperature, ram, 1.0);
                 break;
             case ThrustRatingMode.Continuous:
-                limit = RatedN1(r, r.ContinuousCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0);
+                limit = RatedN1(r, RatingN1c(r.ContinuousCorrectedN1, _continuousN1c, pressureAltitudeFt), oat, cornerTemperature, ram, 1.0);
                 break;
             case ThrustRatingMode.GoAround:
                 limit = _n1Max;
@@ -772,7 +793,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
                     if (assumedHot < actualHot)
                         factor *= assumedHot / actualHot;
                 }
-                limit = RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, factor);
+                limit = RatedN1(r, RatingN1c(r.TakeoffCorrectedN1, _takeoffN1c, pressureAltitudeFt), oat, cornerTemperature, ram, factor);
                 break;
             }
         }
@@ -790,8 +811,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     private void UpdateLeverRatings(TurbofanRatingDefinition r, TurbofanLeverDetentsDefinition d, bool onGround,
         double pressureAltitudeFt, double oat, double cornerTemperature, double ram)
     {
-        _n1Climb = Math.Min(RatedN1(r, r.ClimbCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0), _n1Max);
-        double mct = Math.Min(RatedN1(r, r.ContinuousCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, 1.0), _n1Max);
+        _n1Climb = Math.Min(RatedN1(r, RatingN1c(r.ClimbCorrectedN1, _climbN1c, pressureAltitudeFt), oat, cornerTemperature, ram, 1.0), _n1Max);
+        double mct = Math.Min(RatedN1(r, RatingN1c(r.ContinuousCorrectedN1, _continuousN1c, pressureAltitudeFt), oat, cornerTemperature, ram, 1.0), _n1Max);
         double lever = _throttle.IsValid ? _bus[_throttle] : 0;
         bool inDetent = Math.Abs(lever - d.FlexContinuous) <= d.Capture;
         double assumed = _assumedTemp.IsValid ? _bus[_assumedTemp] + CelsiusOffset : 0;
@@ -806,7 +827,7 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
             double actualHot = Math.Max(0.3, 1 - r.HotDayThrustLapse * Math.Max(0, oat - cornerTemperature));
             double assumedHot = Math.Max(1 - r.MaxAssumedTemperatureReduction, 1 - r.HotDayThrustLapse * Math.Max(0, assumed - cornerTemperature));
             double factor = assumedHot < actualHot ? assumedHot / actualHot : 1;
-            flex = Math.Min(RatedN1(r, r.TakeoffCorrectedN1, pressureAltitudeFt, oat, cornerTemperature, ram, factor), _n1Max);
+            flex = Math.Min(RatedN1(r, RatingN1c(r.TakeoffCorrectedN1, _takeoffN1c, pressureAltitudeFt), oat, cornerTemperature, ram, factor), _n1Max);
         }
         _n1FlexContinuous = Math.Max(flex, _n1Climb);
         if (lever > d.FlexContinuous + d.Capture)
@@ -826,11 +847,12 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         }
     }
 
-    /// <summary>Physical N1 (%) of a rating whose sea-level corrected N1 is <paramref name="seaLevelN1c"/>, at static temperature <paramref name="temperature"/>.</summary>
-    private double RatedN1(TurbofanRatingDefinition r, double seaLevelN1c, double pressureAltitudeFt, double temperature,
-        double cornerTemperature, double ram, double thrustFactor)
+    /// <summary>
+    /// Physical N1 (%) of a rating whose corrected N1 at this pressure altitude is <paramref name="n1c"/>, at static
+    /// temperature <paramref name="temperature"/>: above the corner point the thrust falls by the hot-day lapse.
+    /// </summary>
+    private double RatedN1(TurbofanRatingDefinition r, double n1c, double temperature, double cornerTemperature, double ram, double thrustFactor)
     {
-        double n1c = Math.Min(seaLevelN1c + r.CorrectedN1PerKft * pressureAltitudeFt / 1000, r.MaxCorrectedN1);
         double factor = thrustFactor;
         double above = temperature - cornerTemperature;
         if (above > 0)
@@ -844,16 +866,17 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     /// <summary>Corrected N1 giving <paramref name="factor"/> times the corrected thrust of <paramref name="n1c"/> (Newton on f(n)).</summary>
     private double CorrectedN1ForThrust(double n1c, double factor)
     {
-        double k = _def.ThrustExponent, c = _def.IdleThrustTerm;
-        double target = factor * ThrustFraction(n1c / 100);
-        double n = n1c / 100 * Math.Pow(factor, 1 / k);
+        // The rating's thrust factors are static (sea-level, M = 0) thrust ratios.
+        double k = _def.ThrustExponent, c = _def.IdleThrustTerm, reference = _def.ThrustCorrectedN1;
+        double target = factor * ThrustFraction(n1c / reference, 0);
+        double n = n1c / reference * Math.Pow(factor, 1 / k);
         for (int i = 0; i < 6; i++)
         {
-            double f = ThrustFraction(n) - target;
+            double f = ThrustFraction(n, 0) - target;
             double df = k * Math.Pow(n, k - 1) + c * (1 - 2 * n);
             n -= f / df;
         }
-        return n * 100;
+        return n * reference;
     }
 
     public override void AddLoads(in LoadContext ctx, ref Wrench loads, bool isFirstStage)
