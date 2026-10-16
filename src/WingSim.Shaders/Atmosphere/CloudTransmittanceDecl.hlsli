@@ -1,23 +1,22 @@
 // Declarations of the clouds' transmittance towards a point (Atmosphere/CloudTransmittance.hlsli): CLOUD_TRANSMITTANCE_CONSTANTS
-// inside the effect's cbuffer, CLOUD_TRANSMITTANCE_RESOURCES(far, farDepth, near) at file scope, then include
+// inside the effect's cbuffer, CLOUD_TRANSMITTANCE_RESOURCES(color, nodes, span) at file scope, then include
 // CloudTransmittance.hlsli. Set by CloudRenderer.ApplyTransmittanceParameters (this frame's reconstruction).
 #ifndef WINGSIM_ATMOSPHERE_CLOUDTRANSMITTANCE_DECL
 #define WINGSIM_ATMOSPHERE_CLOUDTRANSMITTANCE_DECL
 
 #define CLOUD_TRANSMITTANCE_CONSTANTS \
-    float4 CloudTransmittanceParams;   /* x near-segment length (m), y enabled (0/1) */
+    float4 CloudTransmittanceParams;   /* x enabled (0/1) */
 
-// Half-resolution reconstruction of the far clouds (a: transmittance up to the scene), its depths (r: cloud distance, m)
-// and the near segment as a medium (a: mean extinction σ̄, 1/m).
-#define CLOUD_TRANSMITTANCE_RESOURCES(farSlot, farDepthSlot, nearSlot) \
-    Texture2D<float4> CloudFarTexture : register(t##farSlot); \
-    Texture2D<float4> CloudFarDepthTexture : register(t##farDepthSlot); \
-    Texture2D<float4> CloudNearTexture : register(t##nearSlot); \
-    SamplerState CloudFarSampler : register(s##farSlot) = sampler_state { Texture = (CloudFarTexture); \
+// The clouds' half-resolution history (Clouds.fx CloudTexel): a total transmittance, the node distances, the span.
+#define CLOUD_TRANSMITTANCE_RESOURCES(colorSlot, nodesSlot, spanSlot) \
+    Texture2D<float4> CloudTransmittanceColor : register(t##colorSlot); \
+    Texture2D<float4> CloudTransmittanceNodes : register(t##nodesSlot); \
+    Texture2D<float4> CloudTransmittanceSpan : register(t##spanSlot); \
+    SamplerState CloudTransmittanceColorSampler : register(s##colorSlot) = sampler_state { Texture = (CloudTransmittanceColor); \
         MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; }; \
-    SamplerState CloudFarDepthSampler : register(s##farDepthSlot) = sampler_state { Texture = (CloudFarDepthTexture); \
+    SamplerState CloudTransmittanceNodesSampler : register(s##nodesSlot) = sampler_state { Texture = (CloudTransmittanceNodes); \
         MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; }; \
-    SamplerState CloudNearSampler : register(s##nearSlot) = sampler_state { Texture = (CloudNearTexture); \
+    SamplerState CloudTransmittanceSpanSampler : register(s##spanSlot) = sampler_state { Texture = (CloudTransmittanceSpan); \
         MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 
 #endif

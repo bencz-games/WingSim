@@ -326,14 +326,21 @@ camadas andavam ao dobro do vento.
   driver entre as APIs; corrigida com mais memória no TAA para pixels estáticos distantes em repouso (research 12,
   43–44 ppm).
 
-### 9.3b Reescrita N1.1, peças 1 e 2 (2026-10-16)
+### 9.3b Reescrita N1.1, peças 1–3 (2026-10-16)
 
 Feito ([N1](14-specs/N1-nuvens-e-meio-participante.md), FECHA 4.12): luz debaixo das nuvens por transporte em colunas
 (`CloudColumnTransport`, `CloudColumn`, um ambiente para a cena, o IBL e o SH); névoa reacesa pela luz difusa no lugar
-da câmera (`HazeLight`); cascatas de transmitância do sol por camada (`CloudShadowCascades`, substituem o mapa de
+da câmera (`RelitInScatter`); cascatas de transmitância do sol por camada (`CloudShadowCascades`, substituem o mapa de
 sombra de 384² em 50 km que começava dentro do deck abaixo de 5,7° de sol); disco do sol e Lua depois da composição,
-pela transmitância exata (`BodySlices`). Medidas no FECHA 4.12. Em aberto:
-- 🟡 pista molhada sob a tempestade 1,25× a base (fotos 0,45–0,53): peça 3.
+pela transmitância exata (`BodySlices`); uma marcha por *texel* de ½ através de todas as camadas até a superfície mais
+distante do bloco, um histórico, a composição na profundidade de cada pixel pela função de transmitância de 4 nós
+(`CloudNodes.hlsli`); a marcha, a reconstrução, o segmento próximo, a marcha de borda e o passe de sombra na cena antigos
+apagados. Medidas na FECHA 4.12, 4.13 e 4.15. Em aberto:
+- 🟡 pista molhada sob a tempestade 1,75× a base (fotos 0,45–0,53).
+- 🔴 piscar no céu da prévia parada 176 ppm (critério 46); traços escuros horizontais perto do horizonte.
+- 🔴 custo: nuvens 1,2–1,9 ms acima do *pipeline* antigo na GTX 1050 Ti; a marcha agendada ≈ 2× o custo por *texel* da
+  antiga (não é o passo perto da câmera, nem a luz da coluna, nem a névoa por trecho, nem o nível de detalhe: medidos um
+  a um); candidato: registradores do *shader* único com todas as camadas (ocupação). A medir com contadores no fork.
 - 🟡 cirros acima do deck mais apagados que antes no `core-x-rain-climb-sbrj` (o céu acima do deck deixou de ser
   misturado com o céu CIE encoberto; o céu ficou mais azul, céu perto do horizonte/céu acima 2,06, fotos 1,2–5,0): a
   luz dos cirros é da marcha de hoje, revista na peça 3.

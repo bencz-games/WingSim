@@ -212,7 +212,6 @@ public sealed partial class WingSimGame : ISimulatorShell
         var atmosphere = _skyLighting.Atmosphere;
         _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"), _cloudSettings)
         {
-            ShadowScene = false, // the lit shaders apply the cloud shadow to the direct sun (Lighting.fxh)
             // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
             SunIlluminance = (altitude, elevation) =>
             {
@@ -260,12 +259,12 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_options.CloudReferenceRows is { } referenceRows)
             (_cloudSettings.ResolutionDivisor, _cloudSettings.MarchStride, _cloudSettings.DetailRows, _cloudSettings.TemporalHistory) =
                 (1, 1, referenceRows, _options.CloudReferenceHistory);
-        (_cloudSettings.StepsPerLayer, _cloudSettings.NearSteps) = cloudQuality switch
+        _cloudSettings.StepsPerLayer = cloudQuality switch
         {
-            CloudQuality.Low => (32f, 4f),
-            CloudQuality.Medium => (48f, 6f),
-            CloudQuality.Ultra => (96f, 12f),
-            _ => (56f, 8f),
+            CloudQuality.Low => 32f,
+            CloudQuality.Medium => 48f,
+            CloudQuality.Ultra => 96f,
+            _ => 56f,
         };
         // Weather medium march (fog, shafts, crepuscular rays): its long-range march costs ~1.8 ms at 16 steps
         // (GTX 1050 Ti, 1600×900) in any weather with sunlit cloud gaps.

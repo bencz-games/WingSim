@@ -120,8 +120,8 @@ HEAVY_NO_LOCK=1 tools/heavy.sh python3 -I tools/parity/compare.py BASE CAND
   with its `-smaa` twin, which shows the same clouds without the TAA), **width** (10–90 % edge width), **grain**
   (high-pass RMS on flat cloud pixels), **temporal** (frame-to-frame RMS on the flat pixels of a still camera's dump) and,
   against TRUTH, the **edge and flat error** to a supersampled reference of the same scenes:
-  `CAPTURE_EXTRA="--cloud-reference 225 --size 3200x1800 --aa smaa" capture.sh BIN TRUTH broken-cruise
-  scattered-approach` and `CAPTURE_EXTRA="--cloud-reference 225:history --size 3200x1800 --aa smaa" … cumulus-still`
+  `CAPTURE_EXTRA="--cloud-reference 450 --size 3200x1800 --aa smaa" capture.sh BIN TRUTH broken-cruise
+  scattered-approach` and `CAPTURE_EXTRA="--cloud-reference 450:history --size 3200x1800 --aa smaa" … cumulus-still`
   (`--cloud-reference ROWS[:history]`: the clouds marched for every pixel with the game's noise level of detail for ROWS
   rows; the history only for a still camera, where it does not lag). The cruise differs by about 0.2 level from run to
   run on the edge error: compare means of three runs. `CAPTURE_EXTRA` is appended to every scene of `capture.sh`.

@@ -2,10 +2,11 @@
 
 ## Feito
 
-- Nuvens N1.1, peças 1 e 2 (2026-10-16): luz debaixo das nuvens por transporte em colunas (um ambiente para a cena, o
-  IBL e o SH, névoa acesa pela luz debaixo do deck), cascatas de transmitância do sol por camada em qualquer elevação,
-  disco do sol e Lua pela transmitância exata: o laranja do encoberto com o sol baixo e o disco pelo Cb (FECHA 4.12)
-  saíram.
+- Nuvens N1.1 (2026-10-16): luz debaixo das nuvens por transporte em colunas (um ambiente para a cena, o IBL e o SH,
+  névoa acesa pela luz debaixo do deck), cascatas de transmitância do sol por camada em qualquer elevação, disco do sol
+  e Lua pela transmitância exata, uma marcha por *texel* através de todas as camadas com um histórico e a composição na
+  profundidade de cada pixel: o laranja do encoberto com o sol baixo e o disco pelo Cb saíram, o piscar do céu caiu de
+  790 para 176 ppm (FECHA 4.12, 4.13; em aberto o resto medido).
 - Núcleo double/WGS-84, corpo rígido 6-DOF em ECEF rotativo (RK4, J2, Coriolis), atmosfera US-1976 + QNH/ISA±ΔT, vento em camadas.
 - Pipeline Blender reproduzível (737 MAX 8: 67 peças animáveis, rig de asa com 23 bones, PBR, glTF).
 - Pacotes de aeronave: barramento de variáveis, scripts C# compilados (Roslyn), animações declarativas.

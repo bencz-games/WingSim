@@ -362,12 +362,17 @@ frames since a pixel's history was last disturbed by a static depth edge sliding
 on the clouds); the rest treatment of still pixels (wide box, longer memory, kept thin features) waits for a full
 jitter cycle of trust, so a hill passing the sea leaves no hatched curtain. A camera cut writes full trust (its history
 is the current frame alone), so the rest treatment never waits after a cut.
-The clouds (`Graphics/Clouds/CloudRenderer`, `Clouds.fx`) are marched at ¼ resolution in a rotating 2×2 pattern,
-reconstructed at ½ resolution over time (`PS_Temporal`: reprojection along the cloud's distance, or the layer's own
-distance through a gap; Catmull-Rom history where the coverage or the shading changes; a 3×3 neighbourhood clip box) and
-composited at full resolution with the depth-aware upsample (silhouette pixels take the matching texels around them).
-They write their own motion for the TAA, blended by their opacity with the background's, and the resolve gives moving
-cloud pixels at least 0.4 of the current frame (`CloudCurrentWeight`): their reconstruction already averaged them.
+The clouds (`Graphics/Clouds/CloudRenderer`, `Clouds.fx`; research 14 N1 §3.3–§3.5) are one ray per half-resolution
+texel through every layer and the cirrus sheet in the order the ray meets them, up to the farthest surface of the
+texel's 2×2 block of screen pixels (`PS_March`: one texel per block per frame in a rotating pattern, on the block grid so
+every lane of a warp marches; `PS_MarchExtra`: in place, the texels whose history's first cloud is within 2 km or whose
+history cannot stand for them). Each texel keeps the radiance, the total transmittance and the transmittance along the
+ray as four node distances (`Atmosphere/CloudNodes.hlsli`); beyond 60 km a stratiform layer is a slab with its column's
+optical depth and diffuse light. One history (`PS_Reconstruct`: reprojected along the cloud distance and the wind,
+blended at 1/(n+1), clipped to the YCoCg + T box of the texels marched this frame). The composite evaluates, at each
+pixel's own depth, the function of the four texels around it (no depth matching, no edge march). They write their own
+motion for the TAA, blended by their opacity with the background's, and the resolve gives moving cloud pixels at least
+0.4 of the current frame (`CloudCurrentWeight`): their reconstruction already averaged them.
 `--cloud-reference ROWS[:history]` marches every pixel at full resolution, the reference `tools/parity/cloudedges.py`
 measures stairs, grain and edge error against.
 The light under the clouds is one model, the column transport (research 14 N1 §3.2, `Environment/Weather/CloudColumnTransport`,
@@ -375,8 +380,9 @@ The light under the clouds is one model, the column transport (research 14 N1 §
 lighting), a map of columns around the camera (`Clouds.fx` `Column`) puts the layers in front of the clear sky and ground
 in the IBL environment (`Ibl.fx`, `Atmosphere/CloudColumn.hlsli`), and its CPU twin
 (`Lighting/CloudColumnRadianceField`) gives the diffuse SH. The haze is the clear sky's in-scatter relit by the light at
-the camera (`SceneUniforms.HazeLight`: the diffuse light there, under a deck what its base sends down, plus the direct sun
-as far as the clouds let it through), in the scene's aerial perspective and in the environment alike.
+the camera (`Atmosphere/Sky.hlsli` `RelitInScatter`: the sky-lit part of the clear in-scatter replaced by the diffuse
+light there, under a deck what its base sends down, and the sun's part as far as the clouds let it through), in the
+scene's aerial perspective, the clouds' and the environment alike.
 The sun's beam through the clouds is one model too, the transmittance cascades (research 14 N1 §3.1,
 `Graphics/Clouds/CloudShadowCascades`, `Clouds.fx` `ShadowCascade`, `Atmosphere/CloudShadow.hlsli`): per-layer Beer maps
 along the sun, near 512² over 60 km and far 256² over 800 km, read by every lit surface, the medium, the exposure meter

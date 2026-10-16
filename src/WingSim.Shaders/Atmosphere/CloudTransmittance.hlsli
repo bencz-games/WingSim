@@ -1,26 +1,22 @@
-// Transmittance of the volumetric clouds from the camera to a point on screen (Passes/Clouds: the composite's
-// T = exp(−σ̄·d_near) · T_far), for light sources drawn after the anti-aliasing resolve (Passes/AirportLights), where the
-// cloud composite no longer covers them. The far clouds count only when their transmittance-weighted distance lies in
-// front of the point: a lamp in front of a cloud is not dimmed by it.
+// Transmittance of the volumetric clouds from the camera to a point on screen, for light sources drawn after the
+// anti-aliasing resolve (Passes/AirportLights), where the cloud composite no longer covers them: the transmittance
+// function the march stored for the texel (CloudNodes.hlsli) at the point's own distance, so a lamp in front of a cloud is
+// not dimmed by it and one inside fog is dimmed by the fog in front of it only.
 // Requires CloudTransmittanceDecl.hlsli (constants and resources).
 #ifndef WINGSIM_ATMOSPHERE_CLOUDTRANSMITTANCE
 #define WINGSIM_ATMOSPHERE_CLOUDTRANSMITTANCE
 
+#include "CloudNodes.hlsli"
+
 // uv: the point's screen position; dist: its distance from the camera along the view ray, m.
 float CloudTransmittanceTo(float2 uv, float dist)
 {
-    if (CloudTransmittanceParams.y < 0.5)
+    if (CloudTransmittanceParams.x < 0.5)
         return 1.0;
-    float nearDistance = CloudTransmittanceParams.x;
-    float sigma = CloudNearTexture.SampleLevel(CloudNearSampler, uv, 0).a;
-    float t = exp(-sigma * min(dist, nearDistance));
-    if (dist > nearDistance)
-    {
-        float farT = CloudFarTexture.SampleLevel(CloudFarSampler, uv, 0).a;
-        float cloudDistance = CloudFarDepthTexture.SampleLevel(CloudFarDepthSampler, uv, 0).r;
-        t *= cloudDistance < dist ? farT : 1.0;
-    }
-    return saturate(t);
+    float total = CloudTransmittanceColor.SampleLevel(CloudTransmittanceColorSampler, uv, 0).a;
+    float4 nodes = CloudTransmittanceNodes.SampleLevel(CloudTransmittanceNodesSampler, uv, 0);
+    float4 span = CloudTransmittanceSpan.SampleLevel(CloudTransmittanceSpanSampler, uv, 0);
+    return exp(-CloudTauAt(nodes, span.xy, -log(max(total, 1e-9)), dist));
 }
 
 #endif

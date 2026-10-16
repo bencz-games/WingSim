@@ -78,6 +78,16 @@ float3 ColumnDiffuse(ColumnLight c, float hn, float3 rd)
     return (fluxDown * (1.0 + mu) + fluxUp * (1.0 - mu)) * (0.5 / PI);
 }
 
+// ColumnDiffuse for one ray direction, reduced to the radiance at the base (xyz of the first) and at the top (of the
+// second) of the layer, linear in the height fraction between them: what a march keeps while it crosses a cell (six
+// values instead of the whole ColumnLight).
+void ColumnDiffuseAlong(ColumnLight c, float3 rd, out float3 atBase, out float3 atTop)
+{
+    float mu = clamp(rd.y, -1.0, 1.0);
+    atBase = (c.DownBaseCloud * (1.0 + mu) + c.UpBase * (1.0 - mu)) * (0.5 / PI);
+    atTop = (c.DownTop * (1.0 + mu) + c.UpTopCloud * (1.0 - mu)) * (0.5 / PI);
+}
+
 // Distance along a unit direction d from the camera to the sphere of altitude h, the near root ahead (or -1).
 float ColumnSphereDistance(float3 d, float h)
 {
@@ -140,7 +150,7 @@ float3 CloudColumnEnvironment(float3 d, out float transmittance)
         // (AerialPerspective.hlsli applies the same rule with the cloud shadow at the camera).
         float beam = up ? c.BeamAbove * (1.0 - coverage + coverage * direct) : c.BeamAbove;
         float3 haze = exp(-AerialOpticalDepth(d, t, max(CameraAltitude, 0.0)));
-        cloud = cloud * haze + AerialInScatter(d, t) * (HazeLight.x + HazeLight.y * beam);
+        cloud = cloud * haze + RelitInScatter(d, t, haze, beam);
         radiance += transmittance * coverage * cloud;
         transmittance *= 1.0 - coverage + coverage * direct;
     }

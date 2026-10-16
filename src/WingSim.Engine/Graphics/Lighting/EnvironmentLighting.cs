@@ -247,9 +247,8 @@ public sealed class EnvironmentLighting : IDisposable
             _cloudField.East = cam.X;
             _cloudField.North = -cam.Z;
             _cloudField.Time = column.Time;
-            var haze = SceneUniforms.HazeLight(ctx);
-            _cloudField.HazeDiffuse = haze.X;
-            _cloudField.HazeDirect = haze.Y;
+            _cloudField.HazeClearAmbient = new Rgb(ctx.ClearSkyAmbient.X, ctx.ClearSkyAmbient.Y, ctx.ClearSkyAmbient.Z);
+            _cloudField.HazeAmbient = new Rgb(ctx.SkyAmbient.X, ctx.SkyAmbient.Y, ctx.SkyAmbient.Z);
             source = _cloudField;
         }
         SetPart(source, SkyRadianceField.Part.SkyAndHaze);

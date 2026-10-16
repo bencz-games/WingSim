@@ -23,8 +23,8 @@ Metrics, on the luminance Y of the sRGB image (0-255), in each scene's cloud box
   difference on the flat pixels of their mean, levels (a still camera: what changes is noise; the clouds' drift moves
   edges, which the flat mask leaves out).
 - **edge error / flat error** (against TRUTH, the same scenes captured at twice the resolution with the clouds marched
-  for every pixel, box-filtered down 2x2: CAPTURE_EXTRA="--cloud-reference 225 --size 3200x1800 --aa smaa", and
-  225:history for a still camera, where the history averages the march noise without lagging): the RMS luminance
+  for every pixel, box-filtered down 2x2: CAPTURE_EXTRA="--cloud-reference 450 --size 3200x1800 --aa smaa", and
+  450:history for a still camera, where the history averages the march noise without lagging): the RMS luminance
   difference on the truth's edge pixels (gradient above 2.5 levels/px, dilated by 1 px) and on the rest of the box,
   levels. Stairs, blur, lag and grain all raise the edge error; it cannot be lowered by trading one for another. The
   same build differs from run to run by about 0.2 (cruise) on it: compare means of three runs.

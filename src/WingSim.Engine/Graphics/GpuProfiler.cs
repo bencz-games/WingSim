@@ -57,22 +57,18 @@ public enum GpuSection
     CloudShadowCascades,
     /// <summary>Clouds: the exact transmittance towards the sun's and the Moon's discs (inside Clouds).</summary>
     CloudBodyTransmittance,
-    /// <summary>Clouds: full-resolution near segment, blur and its temporal pass (inside Clouds).</summary>
-    CloudNear,
-    /// <summary>Clouds: the quarter-resolution march of every layer (inside Clouds).</summary>
+    /// <summary>Clouds: the half-resolution march of the texels due this frame through every layer (inside Clouds).</summary>
     CloudMarch,
-    /// <summary>Clouds: half-resolution temporal reconstruction (inside Clouds).</summary>
+    /// <summary>Clouds: the march of the texels outside the schedule that must be marched now (inside CloudMarch).</summary>
+    CloudMarchExtra,
+    /// <summary>Clouds: the half-resolution history, reprojected and blended (inside Clouds).</summary>
     CloudReconstruction,
     /// <summary>Clouds: the column map of the light under and inside the layers, every few frames (inside Clouds).</summary>
     CloudColumn,
-    /// <summary>Clouds: composite with the edge march and the clouds' motion vectors, and the depth merge (inside Clouds).</summary>
+    /// <summary>Clouds: full-resolution composite at each pixel's depth with the clouds' motion vectors, and the depth merge (inside Clouds).</summary>
     CloudComposite,
     /// <summary>Clouds: cloud depth merged into the linear depth for the TAA (inside CloudComposite).</summary>
     CloudDepthMerge,
-    /// <summary>Clouds: the near segment's denoise blur (inside CloudNear).</summary>
-    CloudNearBlur,
-    /// <summary>Clouds: the near segment's temporal accumulation (inside CloudNear).</summary>
-    CloudNearTemporal,
     /// <summary>Airport buildings (inside Opaque).</summary>
     Buildings,
     /// <summary>Aeronautical lights' reflections in a wet pavement (inside Opaque; the lights themselves are in Overlays).</summary>

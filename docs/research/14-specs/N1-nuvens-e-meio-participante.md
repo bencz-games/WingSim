@@ -8,14 +8,17 @@ e o meio participante do Hillaire e do Unreal. A auditoria confirmou a suspeita 
 defeito é de estrutura, não de parâmetro. Esta especificação decide **reescrever** o render das nuvens e do meio,
 mantendo o campo que a física lê e os blocos já validados.
 
-**Estado (2026-10-16): em andamento (N1.1).** Peças 1 e 2 implementadas: o transporte em colunas (CPU e GPU), o
-ambiente de uma fonte e a névoa reacesa pela luz debaixo das nuvens (decisão 10, §3.2); as cascatas de transmitância do
-sol (§3.1, `CloudShadowCascades`) e a transmitância exata dos discos do sol e da Lua (decisão 11). Medido nas cenas da
-4.12: a pista na chuva ao nascer do sol de 2 059 K, b/r 0,00 a 5 493 K, b/r 0,78 e pista/céu 1,43 → 0,18; o encoberto de
-SBGR com a base em 6 065 K (fotos ≈ 6 500 K); a pista molhada na tempestade de 4,6× a 1,25× a base (fotos 0,45–0,53:
-falta a marcha nova, que alinha o horizonte do ambiente com o que a tela mostra); o disco do sol atrás do Cb de 1,10× a
-0,997× a nuvem em volta (`core-f-storm-sun-sbrj`, transmitância 0). Peça seguinte: a marcha nova com a reconstrução e a
-composição (§3.3–§3.5), que apagam a marcha, a reconstrução e a composição de hoje. Fecha a FECHA 4.2, 4.3, 4.7, 4.12, 4.13, 4.14 (parte das nuvens e do meio) e a
+**Estado (2026-10-16): N1.1 implementada (peças 1–3), com defeitos medidos em aberto; N1.2 a seguir.** Peça 1: o
+transporte em colunas (CPU e GPU), o ambiente de uma fonte e a névoa reacesa pela luz debaixo das nuvens (decisão 10,
+§3.2). Peça 2: as cascatas de transmitância do sol (§3.1) e a transmitância exata dos discos (decisão 11). Peça 3: a
+marcha, o histórico e a composição (§3.3–§3.5, decisões 5–7). Medido: a pista na chuva ao nascer do sol de 2 059 K, b/r
+0,00 a 5 792 K, b/r 0,84; o disco do sol atrás do Cb de 1,10× a 0,997× a nuvem em volta; piscar no céu da prévia parada
+790 → 176 ppm; deck de Sc pela visão de medição: topo 0,63–0,76, base 0,25–0,29 (dois fluxos: 0,68–0,70 e 0,25–0,30).
+Em aberto (FECHA 4.12, 4.13, 4.15): o piscar ainda acima de 46 ppm, os traços escuros horizontais perto do horizonte, a
+pista molhada sob a tempestade 1,75× a base (fotos 0,45–0,53), e o custo: as nuvens custam 1,2–1,9 ms a mais que o
+*pipeline* antigo na GTX 1050 Ti (`core-f-rain-sbrj` 1,39 → 2,53 ms, `core-f-scattered-motion` ≈ 2,1 → 4,0 ms
+normalizado pelo TAA), a marcha agendada ≈ 2× o custo por *texel* da antiga.
+Fecha a FECHA 4.2, 4.3, 4.7, 4.12, 4.13, 4.14 (parte das nuvens e do meio) e a
 parte das nuvens da 4.15; as fotos de referência de cada condição estão em `data/cache/reference-photos` (pesquisa
 16 §10).
 
@@ -149,6 +152,24 @@ Resolução cheia, um passe: para o pixel na profundidade d, reconstrói `τ(d)`
 volta, sem casamento de profundidade. O meio (§3.6) é aplicado depois, por pixel. O movimento das nuvens para o TAA é
 escrito como hoje (opacidade de resolução cheia).
 
+*Implementado (peça 3), com o que mudou do texto acima e por quê (medido na GTX 1050 Ti):*
+- *pixel shaders* em vez de *compute*: o resultado é o mesmo e o fork ainda não tem a fila assíncrona (V1 §9); a marcha
+  agendada roda na grade dos blocos 2×2 (`PS_March`, um *texel* por bloco: marcar 1 de 4 *texels* no lugar deixava três
+  *lanes* de cada *warp* paradas e custava como marchar todos, 6× a antiga), e a extra (`PS_MarchExtra`) só onde o
+  *stencil* marcou (`PS_MarchNeed`): um *shader* do tamanho da marcha saindo cedo custava 0,3–0,8 ms;
+- marchado todo quadro onde a primeira nuvem do histórico está a menos de 500 m (não 2 km: a 2 km a cabine sobre os topos
+  de Cu marchava ~4 ms a mais); além disso a reprojeção pela distância da nuvem leva a paralaxe;
+- a marcha termina com T < 0,01 e grava T = 0 (não 10⁻³): abaixo de 1 % nem o fundo nem a nuvem além somam algo visível,
+  e os discos têm a transmitância exata; ir até 10⁻³ custava metade a mais de passos dentro da nuvem;
+- os 4 nós guardam as **distâncias** em que T cai a 0,75, 0,5, 0,25 e 0,05 (`Atmosphere/CloudNodes.hlsli`), entre a
+  primeira e a última nuvem: τ exato nos nós e linear entre eles;
+- o limite é a superfície mais distante em 4×4 pixels em volta do bloco (estável sob o *jitter*); a distribuição dos nós e
+  o *span* do histórico são lidos no *texel* mais próximo (misturar a cabine a 2 m com nuvem a 3 km fazia uma nuvem a
+  0,5 km, marchada todo quadro em toda borda de janela);
+- o nível de detalhe do ruído é o da grade de ½ (450 linhas a 900): `--cloud-reference 450`;
+- luz: espalhamento simples e duas oitavas de Wrenninge (`ScatteringScale` 2,5, calibrado pelo deck) mais a luz difusa da
+  coluna; a névoa em frente de cada trecho é a `RelitInScatter`, a mesma da cena.
+
 ### 3.6 Meio em *froxels*
 
 160×90×64, fatias exponenciais de 1 m a 32 km (a primeira fatia acompanha o plano próximo da cabine). Injeção:
@@ -195,7 +216,7 @@ sombra (os rastros sombreiam o deck e o chão).
 | Transmitância do disco do sol e da Lua | `SkyRenderer`, `CelestialRenderer`, `LensFlare` |
 
 Grafo de projetos: tudo no `Engine` e no `Environment` (a coluna para a física), sem aresta nova. Fork: `RWTexture3D`
-e imagem 3D de armazenamento (`monogame/issues/009`), *subgroup* na redução (se o processador de efeitos exigir).
+e imagem 3D de armazenamento (`monogame/issues/010`), *subgroup* na redução (se o processador de efeitos exigir).
 
 ## 5. Limites de validade
 
@@ -274,7 +295,7 @@ src/WingSim.Environment/Weather/CloudLayers.cs                VerticalOpticalDep
 src/WingSim.Shaders/Passes/Clouds.fx                          reescrito (compute)
 src/WingSim.Shaders/Passes/Medium.fx                          novo (substitui Atmosphere.fx)
 src/WingSim.Shaders/Atmosphere/CloudShadow.hlsli, Medium.hlsli, AerialPerspective.hlsli
-monogame/runtime, monogame/framework, monogame/pipeline       RWTexture3D, imagem 3D de armazenamento (issues/009)
+monogame/runtime, monogame/framework, monogame/pipeline       RWTexture3D, imagem 3D de armazenamento (issues/010)
 tests/WingSim.Tests/Clouds/*                                  §6
 tools/parity                                                  refphoto.py, regiões das cenas
 docs/CODEMAP.md, ARCHITECTURE.md, READMEs do Engine, Environment e Shaders, pesquisa 11, 12, 13, 16, backlog 08, FECHA

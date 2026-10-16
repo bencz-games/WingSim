@@ -322,7 +322,7 @@ Uma entrega por incremento, cada um completo, com fotos e capturas 2× antes/dep
 ```
 monogame/runtime, monogame/framework, monogame/pipeline   D32F e Z reverso, profundidade amostrável com comparação, BC5,
                                                           sRGB, RWTexture3D, texture arrays, fila de transferência,
-                                                          indiretos, timeline semaphores, subgroups (issues/009+)
+                                                          indiretos, timeline semaphores, subgroups (issues/010+)
 src/WingSim.Engine/Graphics/Post/                         histograma, tom local, adaptação da cabine, bloom em graus
 src/WingSim.Engine/Graphics/Cockpit/                      volume de irradiância, sonda reiluminável, luzes de cabine
 src/WingSim.Engine/Graphics/Lighting/                     sondas de fora, sonda do avião, SSR, cascata da cabine

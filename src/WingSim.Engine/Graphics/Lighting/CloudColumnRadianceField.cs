@@ -37,16 +37,13 @@ public sealed class CloudColumnRadianceField : IRadianceField
     public double North { get; set; }
 
     /// <summary>
-    /// The diffuse light at the probe as a share of the clear sky's global illuminance (the shaders' <c>HazeLight.x</c>):
-    /// the clear haze's in-scatter is relit by it (under a deck, the light its base sends down).
+    /// The clear sky's mean radiance (E_diffuse / π, the shaders' <c>HazeClearAmbient</c>): the sky-lit part of the clear
+    /// haze's in-scatter, (1 − T) times it, is replaced by <see cref="HazeAmbient"/> (Sky.hlsli <c>RelitInScatter</c>).
     /// </summary>
-    public double HazeDiffuse { get; set; } = 1;
+    public Rgb HazeClearAmbient { get; set; }
 
-    /// <summary>
-    /// The direct sun's share of the clear sky's global illuminance (<c>HazeLight.y</c>): the haze under a layer is lit by
-    /// the sun only as much as the beam reaches it.
-    /// </summary>
-    public double HazeDirect { get; set; }
+    /// <summary>The diffuse light at the probe (E / π; under a deck, what its base sends down; the shaders' <c>SkyAmbient</c>).</summary>
+    public Rgb HazeAmbient { get; set; }
 
     /// <summary>Simulation time the layers' fields have drifted to, s.</summary>
     public double Time { get; set; }
@@ -122,13 +119,16 @@ public sealed class CloudColumnRadianceField : IRadianceField
                 cloud = (up ? f.DownBaseCloud : f.UpTopCloud) * (1 / Math.PI);
             }
             double direct = Math.Exp(-(1 - g * g) * layers.VerticalOpticalDepth(k) / mu);
-            // The haze between the probe and the cloud, as the clear environment's (exponential aerosol, sky colour), lit
-            // by the diffuse light at the probe and by the sun only as much as the beam reaches it (under the layer: what
-            // the column lets through it).
+            // The haze between the probe and the cloud, as the clear environment's (exponential aerosol, sky colour)
+            // relit like the shaders' RelitInScatter: its sky-lit part by the diffuse light at the probe, its sun-lit part
+            // as far as the beam reaches (under the layer: what the column lets through it).
             double beam = up ? f.BeamTransmittanceAbove * (1 - c + c * direct) : f.BeamTransmittanceAbove;
             double haze = clear.HazeTransmittance(d, t);
             var flat = new Vec3d(d.X, Math.Max(d.Y, -0.02), d.Z).Normalized();
-            cloud = cloud * haze + clear.Sky(flat) * ((1 - haze) * (HazeDiffuse + HazeDirect * beam));
+            var inScatter = clear.Sky(flat) * (1 - haze);
+            var skyLit = HazeClearAmbient * (1 - haze);
+            skyLit = new Rgb(Math.Min(skyLit.R, inScatter.R), Math.Min(skyLit.G, inScatter.G), Math.Min(skyLit.B, inScatter.B));
+            cloud = cloud * haze + (inScatter - skyLit) * beam + HazeAmbient * (1 - haze);
             radiance += cloud * (transmittance * c);
             transmittance *= 1 - c + c * direct;
         }
