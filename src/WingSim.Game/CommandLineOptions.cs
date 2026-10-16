@@ -33,6 +33,12 @@ public sealed class CommandLineOptions
     public string? Weather { get; private set; }
 
     /// <summary>
+    /// <c>--scenario FILE</c>: a <c>*.scenario.json</c> whose start, time, weather and load set up the flight, and which runs
+    /// from the first placement for flight (research 14 A1 §4.2, FECHA 3.2).
+    /// </summary>
+    public string? Scenario { get; private set; }
+
+    /// <summary>
     /// <c>--ui-screenshot screen</c>: opens a menu screen (see <see cref="UiScreens"/>), waits for the preview to settle,
     /// saves it to <c>--screenshot</c> (default <c>ui-&lt;screen&gt;.png</c>) and exits.
     /// </summary>
@@ -48,7 +54,7 @@ public sealed class CommandLineOptions
     public static readonly string[] UiScreens =
     [
         "setup-aircraft", "setup-takeoff", "setup-takeoff-oat", "setup-fuel", "setup-loadsheet", "setup-location", "setup-location-search", "setup-location-runway", "setup-globe", "setup-globe-region", "setup-globe-close", "setup-globe-airport", "setup-globe-pick", "setup-globe-search", "setup-globe-terrain", "setup-globe-keys", "setup-time", "setup-time-change", "setup-weather", "setup-weather-clouds",
-        "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "pause-engines", "pause-failures", "pause-fuel", "pause-loadsheet", "settings-graphics",
+        "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "pause-engines", "pause-failures", "pause-fuel", "pause-loadsheet", "pause-scenarios", "pause-scenarios-saved", "settings-graphics",
         "settings-controls", "settings-axes", "settings-keyboard", "settings-engine-keys", "settings-lever-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
         "fly-during-preview", "rapid-select-fly", "change-sequence", "reposition-airport",
     ];
@@ -463,6 +469,7 @@ public sealed class CommandLineOptions
                 case "--fly": o.Fly = true; break;
                 case "--airport": o.Airport = Next(); break;
                 case "--weather": o.Weather = Next(); break;
+                case "--scenario": o.Scenario = Next(); break;
                 case "--ui-screenshot":
                     string screen = Next();
                     if (Array.IndexOf(UiScreens, screen) < 0)

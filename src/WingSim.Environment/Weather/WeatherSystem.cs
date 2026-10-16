@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Surface;
+using WingSim.Environment.Weather.Gusts;
 using WingSim.Environment.Weather.Turbulence;
 
 namespace WingSim.Environment.Weather;
@@ -31,6 +32,9 @@ public sealed class WeatherSystem
     private WindModel _wind;
     private TurbulenceSettings _turbulence = TurbulenceSettings.Off;
     private ImmutableArray<WindFeature> _features = [];
+    // Gust events of the instructor and the scenarios: they survive a submitted snapshot (the weather director's
+    // rebuilds) and leave once over.
+    private ImmutableArray<CosineGustEvent> _events = [];
     private RunwayConditionReport _defaultRunway = RunwayConditionReport.Dry;
     private ImmutableDictionary<string, RunwayConditionReport> _runways = ImmutableDictionary<string, RunwayConditionReport>.Empty;
     private long _nextVersion = 1;
@@ -111,6 +115,29 @@ public sealed class WeatherSystem
         }
     }
 
+    /// <summary>The gust events still in force (<see cref="AddEvent"/>).</summary>
+    public ImmutableArray<CosineGustEvent> Events => _events;
+
+    /// <summary>
+    /// Adds a (1 − cos) gust event (an instructor's or a scenario's gust): it joins the snapshot's features from the next
+    /// <see cref="Synchronize"/>, survives submitted snapshots and is dropped once it has decayed. Simulation thread.
+    /// </summary>
+    public void AddEvent(CosineGustEvent gust)
+    {
+        ArgumentNullException.ThrowIfNull(gust);
+        _events = _events.Add(gust);
+        _localVersion++;
+    }
+
+    /// <summary>Drops every gust event (a new flight).</summary>
+    public void ClearEvents()
+    {
+        if (_events.Length == 0)
+            return;
+        _events = [];
+        _localVersion++;
+    }
+
     /// <summary>Queues a complete snapshot; applied at the next <see cref="Synchronize"/>. Thread-safe.</summary>
     public void Submit(WeatherSnapshot snapshot)
     {
@@ -125,10 +152,11 @@ public sealed class WeatherSystem
     public WeatherSnapshot Synchronize(double simTime)
     {
         var pending = Interlocked.Exchange(ref _pending, null);
+        PruneEvents(simTime);
         if (pending is not null)
         {
             Adopt(pending);
-            Snapshot = pending with { Version = _nextVersion++, ValidFrom = simTime };
+            Snapshot = pending with { Version = _nextVersion++, ValidFrom = simTime, Features = WithEvents(_features) };
             return Snapshot;
         }
 
@@ -145,12 +173,45 @@ public sealed class WeatherSystem
                 Atmosphere = _atmosphere.Column,
                 Wind = _wind.Profile,
                 Turbulence = _turbulence,
-                Features = _features,
+                Features = WithEvents(_features),
                 DefaultRunway = _defaultRunway,
                 Runways = _runways,
             };
         }
         return Snapshot;
+    }
+
+    /// <summary>The features plus the gust events in force.</summary>
+    private ImmutableArray<WindFeature> WithEvents(ImmutableArray<WindFeature> features)
+    {
+        if (_events.Length == 0)
+            return features;
+        var b = ImmutableArray.CreateBuilder<WindFeature>(features.Length + _events.Length);
+        b.AddRange(features);
+        foreach (var e in _events)
+            b.Add(e);
+        return b.MoveToImmutable();
+    }
+
+    /// <summary>Drops the gust events that are over (a rebuild follows).</summary>
+    private void PruneEvents(double simTime)
+    {
+        if (_events.Length == 0)
+            return;
+        int over = 0;
+        foreach (var e in _events)
+            over += simTime > e.EndTime ? 1 : 0;
+        if (over == 0)
+            return;
+        // A loop, not RemoveAll with a lambda: a lambda capturing simTime would allocate its closure at every call.
+        var kept = ImmutableArray.CreateBuilder<CosineGustEvent>(_events.Length - over);
+        foreach (var e in _events)
+        {
+            if (simTime <= e.EndTime)
+                kept.Add(e);
+        }
+        _events = kept.MoveToImmutable();
+        _localVersion++;
     }
 
     /// <summary>Makes the front ends reflect a submitted snapshot so later edits start from it.</summary>
@@ -159,7 +220,9 @@ public sealed class WeatherSystem
         _atmosphere.SetColumn(s.Atmosphere);
         _wind.SetProfile(s.Wind);
         _turbulence = s.Turbulence;
-        _features = s.Features.IsDefault ? [] : s.Features;
+        // A submitted snapshot built from this system's own (Snapshot with …) carries the gust events: they stay events.
+        var features = s.Features.IsDefault ? [] : s.Features;
+        _features = _events.Length == 0 ? features : features.RemoveAll(f => f is CosineGustEvent g && _events.Contains(g));
         _defaultRunway = s.DefaultRunway;
         _runways = s.Runways;
         _atmosphereVersion = _atmosphere.Version;

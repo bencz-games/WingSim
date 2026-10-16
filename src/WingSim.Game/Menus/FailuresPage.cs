@@ -15,13 +15,22 @@ namespace WingSim.Game.Menus;
 /// Pause menu → Failures, the instructor station (research 14 A1 §5): the package's failure catalogue
 /// (<c>failures.json</c>) grouped by ATA chapter; for the selected failure its cockpit effects and the actions
 /// <b>Fail now</b>, <b>Arm</b> (in N seconds, at an airspeed, above or below an altitude), <b>Random</b> (in a time
-/// window) and <b>Repair</b>; the armed failures with their countdowns; "repair all". Everything goes through the
-/// aircraft's <see cref="FailureScheduler"/>, which writes the failure variables on the fixed step: the components and
-/// scripts that own them do the rest. Steady-state drawing allocates nothing; arming does (once per click).
+/// window) and <b>Repair</b>; the armed failures with their countdowns; "repair all"; the instructor's freezes of the
+/// position, the altitude and the fuel. Everything goes through the aircraft's <see cref="InstructorStation"/> (logged
+/// for "save as scenario", the Scenarios page) and its <see cref="FailureScheduler"/>, which writes the failure
+/// variables on the fixed step: the components and scripts that own them do the rest. Steady-state drawing allocates
+/// nothing; arming does (once per click).
 /// </summary>
 internal sealed class FailuresPage
 {
     private static readonly string[] TriggerNames = ["Time", "IAS", "Alt ↑", "Alt ↓", "Random"];
+    private static readonly (string Variable, string Label)[] Freezes =
+    [
+        (AircraftInstance.FreezePositionVariable, "Freeze position"),
+        (AircraftInstance.FreezeAltitudeVariable, "Freeze altitude"),
+        (AircraftInstance.FreezeFuelVariable, "Freeze fuel"),
+    ];
+    private const float FreezeHeight = 34 + 3 * 40;
     private static readonly int ListScroll = UiContext.Id("failures.list");
     private static readonly int ArmedScroll = UiContext.Id("failures.armed");
 
@@ -81,10 +90,27 @@ internal sealed class FailuresPage
 
         // Left: the catalogue. Right: the selected failure and the armed list.
         float listW = Math.Min(270, body.W * 0.42f);
-        var list = new UiRect(body.X, body.Y, listW, body.H);
+        var list = new UiRect(body.X, body.Y, listW, body.H - FreezeHeight - 8);
+        var freezes = new UiRect(body.X, list.Bottom + 8, listW, FreezeHeight);
         var detail = UiRect.FromEdges(list.Right + 16, body.Y, body.Right, body.Bottom);
         DrawCatalogue(list, bus, scheduler);
-        DrawDetail(detail, bus, scheduler);
+        DrawFreezes(freezes, bus, aircraft.Instructor);
+        DrawDetail(detail, bus, scheduler, aircraft.Instructor);
+    }
+
+    /// <summary>The instructor's freezes: the aircraft flies on, its position, its height or its fuel held.</summary>
+    private void DrawFreezes(UiRect r, VariableBus bus, InstructorStation instructor)
+    {
+        _ui.SectionHeader(new UiRect(r.X, r.Y, r.W, 26), "Freezes", Icons.Schedule);
+        float y = r.Y + 34;
+        for (int i = 0; i < Freezes.Length; i++)
+        {
+            bool on = bus[Freezes[i].Variable] >= 0.5;
+            _ui.Label(new UiRect(r.X, y, r.W - 70, 34), Freezes[i].Label, UiTheme.Small + 0.5f, on ? UiTheme.Text : UiTheme.TextSecondary);
+            if (_ui.Switch(UiContext.Id("failures.freeze", i), new UiRect(r.Right - 62, y + 3, 52, 28), ref on))
+                instructor.SetFreeze(Freezes[i].Variable, on);
+            y += 40;
+        }
     }
 
     private void DrawCatalogue(UiRect r, VariableBus bus, FailureScheduler scheduler)
@@ -115,7 +141,7 @@ internal sealed class FailuresPage
         _ui.EndScroll(y - r.Y);
     }
 
-    private void DrawDetail(UiRect r, VariableBus bus, FailureScheduler scheduler)
+    private void DrawDetail(UiRect r, VariableBus bus, FailureScheduler scheduler, InstructorStation instructor)
     {
         var item = _items[_selected];
         var h = _handles[_selected];
@@ -151,10 +177,10 @@ internal sealed class FailuresPage
         double value = item.Values[Math.Clamp(_value, 0, item.Values.Count - 1)].Value;
         float half = (w - 10) / 2;
         if (_ui.Button(UiContext.Id("failures.now"), new UiRect(x, y, half, UiTheme.ControlHeight), "Fail now", ButtonKind.Danger, Icons.Bolt))
-            scheduler.FailNow(item.Var, value);
+            instructor.FailNow(item.Var, value);
         if (_ui.Button(UiContext.Id("failures.repair"), new UiRect(x + half + 10, y, half, UiTheme.ControlHeight), "Repair", ButtonKind.Secondary, Icons.Undo,
                 current != 0 || IsArmed(scheduler, item.Var)))
-            scheduler.Repair(item.Var);
+            instructor.Repair(item.Var);
         y += UiTheme.ControlHeight + 16;
 
         // Arm with a trigger.
@@ -180,7 +206,7 @@ internal sealed class FailuresPage
                 break;
         }
         if (_ui.Button(UiContext.Id("failures.arm"), new UiRect(x + w - 120, y, 120, UiTheme.ControlHeight), "Arm", ButtonKind.Primary, Icons.Add))
-            Arm(scheduler, bus, item, value);
+            Arm(scheduler, instructor, bus, item, value);
         y += UiTheme.ControlHeight + 16;
 
         // The armed list.
@@ -189,9 +215,7 @@ internal sealed class FailuresPage
         if (_ui.Button(UiContext.Id("failures.clear"), new UiRect(head.Right - 150, head.Y - 6, 150, 30), "Repair all", ButtonKind.Ghost, Icons.Refresh,
                 true, UiTheme.Small))
         {
-            foreach (var hh in _handles)
-                bus[hh] = 0;
-            scheduler.ClearArmed();
+            instructor.RepairAll();
         }
         _ui.BeginScroll(ArmedScroll, rest);
         float ay = rest.Y;
@@ -220,13 +244,13 @@ internal sealed class FailuresPage
             _ui.LabelFit(new UiRect(row.X + row.W * 0.5f, row.Y, row.W * 0.5f - 46, row.H), when, UiTheme.Small,
                 a.State == ArmedFailureState.Armed ? UiTheme.Warning : UiTheme.TextMuted, UiTheme.Regular, TextAlign.End);
             if (a.State == ArmedFailureState.Armed && _ui.IconButton(UiContext.Id("failures.disarm", a.Id), new UiRect(row.Right - 34, row.Y + 3, 28, 28), Icons.Close, false, 18))
-                scheduler.Disarm(a.Id);
+                instructor.Disarm(a.Id);
             ay += 38;
         }
         _ui.EndScroll(ay - rest.Y);
     }
 
-    private void Arm(FailureScheduler scheduler, VariableBus bus, FailureItem item, double value)
+    private void Arm(FailureScheduler scheduler, InstructorStation instructor, VariableBus bus, FailureItem item, double value)
     {
         FailureTrigger trigger = _trigger switch
         {
@@ -239,7 +263,7 @@ internal sealed class FailuresPage
                 string.Create(CultureInfo.InvariantCulture, $"alt ≤ {_altitude:0} ft")),
             _ => FailureTrigger.Within(scheduler.Time, scheduler.Time + _windowMin * 60),
         };
-        scheduler.Arm(item.Var, value, trigger);
+        instructor.Arm(item.Var, value, trigger);
     }
 
     private int IndexOf(string variable)

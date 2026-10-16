@@ -99,11 +99,17 @@ public sealed class ScenarioStart
     public string? State { get; set; }
 }
 
-/// <summary>Weather of a scenario.</summary>
+/// <summary>Weather of a scenario: exactly one of <see cref="Metar"/>, <see cref="Preset"/> or <see cref="Custom"/>.</summary>
 public sealed class ScenarioWeather
 {
-    /// <summary>A METAR to decode.</summary>
+    /// <summary>A METAR to decode (a real-weather flight is saved with the report in force: the scenario stays the same).</summary>
     public string? Metar { get; set; }
+
+    /// <summary>A weather preset id (<c>data/weather/&lt;id&gt;.json</c>), with its wind relative to the runway if it says so.</summary>
+    public string? Preset { get; set; }
+
+    /// <summary>A weather scenario as <c>WeatherPresets.Serialize</c> writes it (an edited weather).</summary>
+    public string? Custom { get; set; }
 }
 
 /// <summary>Load sheet of a scenario.</summary>
@@ -114,6 +120,15 @@ public sealed class ScenarioLoadsheet
 
     /// <summary>CG, % MAC.</summary>
     public double? CgPctMac { get; set; }
+
+    /// <summary>Fuel on board, kg, loaded in the package's standard order (null: the package's initial fuel).</summary>
+    public double? FuelKg { get; set; }
+
+    /// <summary>Payload per station, kg (exact; replaces the split for <see cref="CgPctMac"/>).</summary>
+    public Dictionary<string, double>? Payload { get; set; }
+
+    /// <summary>Fuel per tank, kg (exact; replaces <see cref="FuelKg"/>).</summary>
+    public Dictionary<string, double>? FuelTanks { get; set; }
 }
 
 /// <summary>
@@ -197,7 +212,9 @@ public sealed class ScenarioRepeat
 
 /// <summary>
 /// An action: exactly one of <see cref="Set"/> (with <see cref="Value"/>), <see cref="Ramp"/> (with <see cref="To"/>
-/// and <see cref="Seconds"/>), <see cref="RandomFailure"/> or <see cref="Repair"/>.
+/// and <see cref="Seconds"/>), <see cref="RandomFailure"/>, <see cref="Repair"/>, <see cref="Arm"/> (with
+/// <see cref="Trigger"/>), <see cref="Disarm"/>, <see cref="ClearArmed"/>, <see cref="RepairAll"/> or
+/// <see cref="Weather"/>. The instructor station's actions are these (what "save as scenario" writes).
 /// </summary>
 public sealed class ScenarioAction
 {
@@ -219,8 +236,71 @@ public sealed class ScenarioAction
     /// <summary>A failure drawn from a pool at a random time.</summary>
     public RandomFailureAction? RandomFailure { get; set; }
 
-    /// <summary>Failure variable (or pattern) written back to 0.</summary>
+    /// <summary>Failure variable (or pattern) repaired: written back to 0, and what was armed for it dropped.</summary>
     public string? Repair { get; set; }
+
+    /// <summary>Failure variable armed in the aircraft's failure scheduler, with <see cref="Trigger"/>, <see cref="Value"/> (1 by default) and <see cref="Duration"/>.</summary>
+    public string? Arm { get; set; }
+
+    /// <summary>Trigger of <see cref="Arm"/>.</summary>
+    public ScenarioTriggerDocument? Trigger { get; set; }
+
+    /// <summary>How long an armed failure lasts once triggered, s (null: until repaired).</summary>
+    public double? Duration { get; set; }
+
+    /// <summary>Armed failure dropped, by its scheduler id (the arming order of the flight: 1 for the first armed).</summary>
+    public int? Disarm { get; set; }
+
+    /// <summary>Every armed failure dropped (failed ones stay failed).</summary>
+    public bool? ClearArmed { get; set; }
+
+    /// <summary>Every failure repaired and every armed one dropped.</summary>
+    public bool? RepairAll { get; set; }
+
+    /// <summary>
+    /// A weather action: <c>gust</c> (a (1 − cos) gust of <see cref="SpeedKt"/> from <see cref="FromDeg"/> over
+    /// <see cref="DurationS"/>: a third rising, a third held, a third decaying) or <c>metar</c> (the weather of
+    /// <see cref="Metar"/>).
+    /// </summary>
+    public string? Weather { get; set; }
+
+    /// <summary>Peak speed of a gust, kt.</summary>
+    public double? SpeedKt { get; set; }
+
+    /// <summary>Direction a gust blows from, degrees true (null: head-on, the aircraft's true heading when it fires).</summary>
+    public double? FromDeg { get; set; }
+
+    /// <summary>Duration of a gust, s.</summary>
+    public double? DurationS { get; set; }
+
+    /// <summary>The report of a <c>metar</c> weather action.</summary>
+    public string? Metar { get; set; }
+}
+
+/// <summary>
+/// A trigger of an armed failure (<see cref="ScenarioAction.Arm"/>): exactly one of <see cref="Now"/>, <see cref="At"/>
+/// (scheduler time, s), <see cref="Within"/> ([from, to] s, drawn with the scenario's seed), <see cref="MtbfHours"/> or
+/// <see cref="When"/> (rising edge of a condition).
+/// </summary>
+public sealed class ScenarioTriggerDocument
+{
+    /// <summary>At the next step.</summary>
+    public bool? Now { get; set; }
+
+    /// <summary>At this scheduler time, s.</summary>
+    public double? At { get; set; }
+
+    /// <summary>At a random time in [from, to], s.</summary>
+    public double[]? Within { get; set; }
+
+    /// <summary>Randomly with this mean time between failures, h.</summary>
+    public double? MtbfHours { get; set; }
+
+    /// <summary>On the rising edge of this condition.</summary>
+    public ScenarioConditionDocument? When { get; set; }
+
+    /// <summary>How the instructor station shows a condition trigger ("IAS ≥ 140 kt").</summary>
+    public string? Description { get; set; }
 }
 
 /// <summary>One failure of <see cref="Pool"/>, drawn with the scenario's seed, fails at a time drawn in <see cref="Within"/>.</summary>

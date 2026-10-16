@@ -277,6 +277,9 @@ public sealed class ScenarioRunnerTests(ITestOutputHelper output)
         Fails("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "after": { "event": "nope", "seconds": 1 }, "do": [ { "set": "controls.yaw", "value": 1 } ] } ] }""", "nope");
         Fails("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "when": { "var": "airdata.ias_kt" }, "do": [ { "set": "controls.yaw", "value": 1 } ] } ] }""", "exactly one of eq");
         Fails("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "do": [ { "randomFailure": { "pool": ["controls.yaw"], "within": [0, 1] } } ] } ] }""", "failures.*");
-        Assert.Throws<System.Text.Json.JsonException>(() => ScenarioDocument.Parse("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "do": [ { "weather": "gust" } ] } ] }"""));
+        Fails("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "do": [ { "weather": "gust" } ] } ] }""", "speedKt");
+        Fails("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "do": [ { "weather": "snow" } ] } ] }""", "'snow'");
+        Fails("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "do": [ { "arm": "failures.engine.1.flameout" } ] } ] }""", "trigger");
+        Assert.Throws<System.Text.Json.JsonException>(() => ScenarioDocument.Parse("""{ "schema": "wingsim.scenario/1", "events": [ { "id": "a", "do": [ { "sound": "bell" } ] } ] }"""));
     }
 }

@@ -24,6 +24,10 @@ public sealed class AircraftEntity : IDisposable
     private readonly AircraftPlacement _placement;
     private double _time;
     private bool _placing;
+    // Instructor freezes (sim.freeze.*): the latched position and height they hold.
+    private readonly Sdk.Variables.VarHandle _freezePosition, _freezeAltitude, _freezeFuel;
+    private bool _positionHeld, _heightHeld;
+    private double _heldLatitude, _heldLongitude, _heldHeight;
 
     private AircraftEntity(AircraftInstance instance, FlightDynamicsModel flightModel)
     {
@@ -31,7 +35,18 @@ public sealed class AircraftEntity : IDisposable
         FlightModel = flightModel;
         _placement = new AircraftPlacement(this);
         Failures = new FailureScheduler(instance.Variables);
+        Instructor = new InstructorStation(this);
+        var bus = instance.Variables;
+        _freezePosition = bus.Resolve(AircraftInstance.FreezePositionVariable);
+        _freezeAltitude = bus.Resolve(AircraftInstance.FreezeAltitudeVariable);
+        _freezeFuel = bus.Resolve(AircraftInstance.FreezeFuelVariable);
     }
+
+    /// <summary>
+    /// The instructor station (research 14 A1 §5): the instructor's failure actions, freezes and weather, logged for
+    /// "save as scenario". A placement clears its log.
+    /// </summary>
+    public InstructorStation Instructor { get; }
 
     /// <summary>
     /// The failure scheduler (instructor station, scenarios, tests): armed failures and their triggers, evaluated at the
@@ -100,11 +115,42 @@ public sealed class AircraftEntity : IDisposable
         }
         Instance.Simulate(dt);
         var s = State;
+        var bus = Instance.Variables;
+        FlightModel.FuelFrozen = bus[_freezeFuel] >= 0.5;
         FlightModel.BeginStep(s, _time, dt);
         PreviousState = s;
-        State = RigidBodyIntegrator.Step(s, FlightModel.Mass.Properties, FlightModel, _time, dt, IntegrationObserver);
+        State = Freeze(s, RigidBodyIntegrator.Step(s, FlightModel.Mass.Properties, FlightModel, _time, dt, IntegrationObserver));
         _time += dt;
         FlightModel.EndStep(State, dt);
+    }
+
+    /// <summary>
+    /// The instructor's position and altitude freezes: the aircraft flies on (attitude, velocity, the whole flight model)
+    /// but its latitude and longitude, or its height, stay where they were when the freeze was set. Latched from the
+    /// state before the step in which the freeze comes on.
+    /// </summary>
+    private RigidBodyState Freeze(in RigidBodyState before, in RigidBodyState after)
+    {
+        var bus = Instance.Variables;
+        bool position = bus[_freezePosition] >= 0.5, height = bus[_freezeAltitude] >= 0.5;
+        if (!position && !height)
+        {
+            _positionHeld = _heightHeld = false;
+            return after;
+        }
+        if (position && !_positionHeld || height && !_heightHeld)
+        {
+            var g = before.Geodetic;
+            if (position && !_positionHeld)
+                (_heldLatitude, _heldLongitude) = (g.Latitude, g.Longitude);
+            if (height && !_heightHeld)
+                _heldHeight = g.Height;
+        }
+        _positionHeld = position;
+        _heightHeld = height;
+        var now = after.Geodetic;
+        var held = new GeodeticPosition(position ? _heldLatitude : now.Latitude, position ? _heldLongitude : now.Longitude, height ? _heldHeight : now.Height);
+        return after with { PositionEcef = Wgs84.GeodeticToEcef(held) };
     }
 
     /// <summary>Per-frame (visual) script logic.</summary>
@@ -146,6 +192,10 @@ public sealed class AircraftEntity : IDisposable
     {
         _placing = true;
         Failures.Reset();
+        Instructor.Reset();
+        var bus = Instance.Variables;
+        bus[_freezePosition] = bus[_freezeAltitude] = bus[_freezeFuel] = 0;
+        _positionHeld = _heightHeld = false;
         // The flight model first: the systems graph's initial-condition pass and the scripts' resets read the components'
         // outputs, which must be a new aircraft's (FECHA 1.6).
         FlightModel.Reset();

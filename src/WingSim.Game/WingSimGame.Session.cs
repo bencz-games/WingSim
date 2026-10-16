@@ -268,6 +268,16 @@ public sealed partial class WingSimGame
             _setup.WeatherWindFollowsRunway = false;
         }
         _weatherApplied = _setup.Weather;
+        if (_options.Scenario is { } scenarioPath)
+        {
+            var file = ScenarioFile.Read(Path.GetFullPath(scenarioPath), user: false);
+            string? error = file.Error ?? PrepareScenario(file.Document, file.Path, fly: false);
+            if (error is not null)
+                throw new ArgumentException($"--scenario {scenarioPath}: {error}");
+            _utc = _setup.Utc;
+            _weatherApplied = _setup.Weather;
+            _useCliClouds = false; // the scenario's weather, not the automation sky
+        }
     }
 
     /// <summary>Runway designators and stand names compared as pilots say them: case and leading zeros ignored ("9" = "09").</summary>
@@ -765,6 +775,7 @@ public sealed partial class WingSimGame
         ApplyStartState(aircraft, setup.Start);
         if (setup.Start == StartKind.Runway)
             ApplyTakeoffPlan(aircraft, setup);
+        AttachScenario(aircraft);
     }
 
     /// <summary>

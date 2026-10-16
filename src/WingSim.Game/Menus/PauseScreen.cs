@@ -7,8 +7,8 @@ namespace WingSim.Game.Menus;
 
 /// <summary>
 /// In-flight menu (Esc): resume, live time and weather (applied smoothly), reposition to a runway, approach or
-/// stand, change aircraft, the engines' start controls, the instructor's failures and fuel &amp; load, settings, back to the flight setup,
-/// quit. The simulation is frozen while it is open.
+/// stand, change aircraft, the engines' start controls, the instructor's failures and fuel &amp; load, the scenarios, settings, back to
+/// the flight setup, quit. The simulation is frozen while it is open.
 /// </summary>
 internal sealed class PauseScreen
 {
@@ -21,7 +21,8 @@ internal sealed class PauseScreen
     private readonly EnginesPage _engines;
     private readonly FailuresPage _failures;
     private readonly FuelPage _fuel;
-    private int _page = -1; // −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft, 4 engines, 5 failures, 6 fuel & load
+    private readonly ScenariosPage _scenarios;
+    private int _page = -1; // −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft, 4 engines, 5 failures, 6 fuel & load, 7 scenarios
     private int _timeWeather;
     private float _pageAnim;
 
@@ -34,7 +35,11 @@ internal sealed class PauseScreen
         _engines = new EnginesPage(shell, ui);
         _failures = new FailuresPage(shell, ui);
         _fuel = new FuelPage(shell, ui);
+        _scenarios = new ScenariosPage(shell, ui);
     }
+
+    /// <summary>The Scenarios page (screenshots select a scenario or save the flight in it).</summary>
+    public ScenariosPage Scenarios => _scenarios;
 
     /// <summary>The fuel &amp; load page (screenshots scroll it).</summary>
     public FuelPage Fuel => _fuel;
@@ -48,7 +53,7 @@ internal sealed class PauseScreen
         _pageAnim = 0;
     }
 
-    /// <summary>Opens a sub-page (screenshots): −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft, 4 engines, 5 failures, 6 fuel &amp; load.</summary>
+    /// <summary>Opens a sub-page (screenshots): −1 none, 0 time, 1 weather, 2 reposition, 3 aircraft, 4 engines, 5 failures, 6 fuel &amp; load, 7 scenarios.</summary>
     public void Select(int page)
     {
         _page = page;
@@ -105,6 +110,9 @@ internal sealed class PauseScreen
         if (Item(8, y, "Fuel & load (instructor)", Icons.Fuel, _page == 6 ? ButtonKind.Secondary : ButtonKind.Ghost))
             Open(6);
         y += 52;
+        if (Item(9, y, "Scenarios (instructor)", Icons.Schedule, _page == 7 ? ButtonKind.Secondary : ButtonKind.Ghost))
+            Open(7);
+        y += 52;
         if (Item(4, y, "Settings", Icons.Settings, ButtonKind.Ghost))
             _menus.OpenSettings();
         y += 52;
@@ -157,6 +165,9 @@ internal sealed class PauseScreen
                     break;
                 case 6:
                     _fuel.Draw(area);
+                    break;
+                case 7:
+                    _scenarios.Draw(area);
                     break;
             }
             b.PopOffset();

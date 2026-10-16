@@ -735,20 +735,27 @@ apresentá-las:
 ## 13. Cenários (`data/scenarios/*.scenario.json`)
 
 Roteiros no estilo do `FGScript` do JSBSim, com os nomes do WingSim (pesquisa 14 A1 §4.2), executados no passo fixo
-por `Simulation/Scenarios/ScenarioRunner` (antes do agendador de panes e dos scripts): o mesmo arquivo roda num teste
-e, quando houver o menu Cenários, no jogo. Exemplo: `data/scenarios/b737-max8-v1-cut.scenario.json`.
+por `Simulation/Scenarios/ScenarioRunner` (antes do agendador de panes e dos scripts): o mesmo arquivo roda num teste,
+no jogo pelo menu de pausa → Cenários (instalados em `data/scenarios`, os do usuário em `<config>/WingSim/scenarios`) e
+pela linha de comando (`--scenario ARQUIVO`). Exemplo: `data/scenarios/b737-max8-v1-cut.scenario.json`.
 
 ```jsonc
 {
   "schema": "wingsim.scenario/1", "name": "V1 cut", "aircraft": "b737-max8",
-  "start": { "state": "runway" },           // startStates do pacote (ScenarioRunner.ApplyStartState); airport/runway/utc pelo host
-  "seed": 42,                               // toda escolha aleatória do cenário
+  "start": { "airport": "KSEA", "runway": "16L", "position": "lineup", "utc": "2026-10-16T22:09:14Z",
+             "state": "runway" },      // startStates do pacote; sem airport/runway/utc ficam os do setup
+  "weather": { "metar": "KSEA 162153Z 18012KT 10SM BKN030 12/08 A2992" },   // ou { "preset": "rain" } ou { "custom": "<WeatherScenario>" }
+  "loadsheet": { "grossMassKg": 70000, "cgPctMac": 28, "fuelKg": 9000 },     // ou "payload"/"fuelTanks" por estação/tanque, kg
+  "seed": 42,                               // toda escolha aleatória do cenário (e a semente do agendador de panes)
   "events": [
     { "id": "release", "do": [ { "set": "controls.throttle.*", "value": 0.95 } ] },              // sem when/after: no início
     { "id": "cut", "when": { "all": [ { "var": "airdata.ias_kt", "ge": 120 }, { "var": "gear.main.L.wow", "eq": 1 } ] },
       "do": [ { "set": "failures.engine.1.flameout", "value": 1 } ] },                           // borda de subida
     { "id": "pf", "after": { "event": "cut", "seconds": 2 }, "do": [ { "ramp": "controls.yaw", "to": 0.6, "seconds": 1.5 } ] },
-    { "id": "gusts", "when": { "time": 30 }, "repeat": { "every": 20, "times": 3 }, "do": [ ... ] },
+    { "id": "gusts", "when": { "time": 30 }, "repeat": { "every": 20, "times": 3 },
+      "do": [ { "weather": "gust", "speedKt": 15, "fromDeg": 250, "durationS": 3 } ] },          // rajada (1 − cos)
+    { "id": "arm", "do": [ { "arm": "failures.engine.2.seize", "trigger": { "when": { "var": "airdata.ias_kt", "lt": 200 } },
+                             "duration": 30 } ] },                                            // armada no agendador
     { "id": "random", "do": [ { "randomFailure": { "pool": ["failures.engine.*"], "within": [60, 600] } } ] }
   ],
   "record": { "rateHz": 20, "vars": ["airdata.ias_kt", "engines.*.n1_pct"] },   // traço (CSV: ScenarioRunner.WriteCsv)
@@ -763,8 +770,20 @@ e, quando houver o menu Cenários, no jogo. Exemplo: `data/scenarios/b737-max8-v
   evento citado.
 - Ações: `set` (padrões `*` permitidos), `ramp` (linear no passo fixo a partir do valor no disparo, primeiro
   incremento no próprio passo), `randomFailure` (sorteia uma variável do `pool` e um instante na janela, com a
-  semente, e arma no agendador de panes), `repair` (escreve 0). Uma ação desconhecida (p. ex. `weather`) é erro de
-  carga: rajadas e METAR por cenário ainda não existem.
+  semente, e arma no agendador de panes), `repair` (escreve 0 e desarma o que estava armado para ela), `arm` (com
+  `trigger`: exatamente um de `now`, `at` (s do agendador), `within` [de, até], `mtbfHours` ou `when` (condição);
+  `value` 1 por padrão, `duration` opcional), `disarm` (id do agendador: ordem de armação no voo), `clearArmed`,
+  `repairAll`, `weather: "gust"` (`speedKt`, `durationS`, `fromDeg` opcional, padrão de frente: um terço subindo, um
+  mantido, um caindo; sobrevive às trocas de clima do diretor e sai quando acaba) e `weather: "metar"` (`metar`: o clima
+  do relatório no jogo, pelo diretor; sem jogo, a camada de superfície do sistema de clima do avião). Uma ação
+  desconhecida é erro de carga.
+- Congelamentos do instrutor: `sim.freeze.position|altitude|fuel` (bool, do host), escritos com `set`: o avião voa,
+  mas a latitude/longitude, a altura ou o combustível (consumo e vazamentos) ficam onde estavam.
+- "Salvar como cenário" (menu Cenários, `Simulation/Failures/InstructorStation.SaveAsScenario`): o cabeçalho é o setup
+  do voo (`Simulation/Setup/ScenarioSetup.Header`: aeroporto, pista, hora, clima congelado como METAR/preset/custom,
+  carga por estação e tanque, semente) e cada ação do instrutor desde o posicionamento vira um evento `when: {time: k·dt}`
+  no passo em que foi tomada; voado de novo da mesma partida, o cenário reproduz o voo bit a bit
+  (`InstructorScenarioTests`).
 - `*` casa qualquer sequência (pontos incluídos); os padrões viram listas de handles na carga.
 
 ## 14. Sistemas em dados (`systems/*.json`, pesquisa 14 A2)

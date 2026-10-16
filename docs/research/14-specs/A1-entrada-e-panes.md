@@ -27,8 +27,8 @@ de condição (P-3C, E-2D; pacotes arquivados na *tag* `aircraft-archive-2026-10
 - **Menus** (`--ui-screenshot pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`):
   Motores (737 e P-3C), Panes (instrutor), as ações novas no editor de teclas, os eixos por manete; 0 B por quadro.
 - **Pendências:** *surge* e ingestão (as panes de trem, pneu, freio e combustível, EEC travado e reverso destravado
-  foram feitas na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) 3.1, `FailureEffectsTests`); panes no motor a pistão; congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário" e o menu
-  Cenários; ações de clima (rajada, METAR) nos cenários; o conversor de roteiros do JSBSim; a calibração de detentes
+  foram feitas na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) 3.1, `FailureEffectsTests`); panes no motor a pistão (os congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário", o menu Cenários e as
+  ações de clima (rajada, METAR) nos cenários foram feitos na FECHA 3.2, `InstructorScenarioTests`); o conversor de roteiros do JSBSim; a calibração de detentes
   só aparece com um pacote que tenha detentes (o A320); `OnReset` implementado só no `EngineFire.cs` (os atuadores
   dos scripts e os estados de atraso dos componentes ainda não voltam ao avião novo: pesquisa 08 §10). Revisão de
   2026-10-16: as pendências do escopo desta frente estão na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) §3 e

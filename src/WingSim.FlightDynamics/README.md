@@ -18,7 +18,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
    lags, downwash lag, stall state).
 2. `FlightDynamicsModel.ComputeLoads` × 4 RK stages: removes the wind from the CG velocity, subtracts the rotational
    gust from the body rates, and sums every component's `AddLoads` (body-axis force and moment about the CG).
-3. `FlightDynamicsModel.EndStep`: fuel burn through the feed system, the `Sensors/SensorFrame` of the end-of-step truth
+3. `FlightDynamicsModel.EndStep`: fuel burn and leaks through the feed system (none while `FuelFrozen`, the instructor's fuel freeze), the `Sensors/SensorFrame` of the end-of-step truth
    (only with sensor components), component `PostStep` (bus outputs; the sensors measure the frame),
    `AirDataPublisher.Publish` (TAS, CAS, EAS, Mach, α, β, α̇, β̇, altitudes, attitude, rates, nx/ny/nz, pilot-station
    accelerations) and `AtmosphereCoupling.Publish` (TAT, wind at the aircraft, F-factor, runway condition).
@@ -43,7 +43,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 | `AirData` | `Auxiliary/` | Flight conditions at the CG (`FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
 | `AirDataPublisher` | `Auxiliary/` | Publishes `airdata.*` (incl. the static and pitot total pressures), `attitude.*`, `motion.*`, `position.*` after the step; `airdata.alpha_valid` (AoA valid above `AlphaValidMinimumCasKt`, 60 kt: the Airbus ADR threshold). |
 | `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks (point masses: a heavy wing moves the lateral CG and rolls the aircraft); fuel feed (pumps, crossfeed, suction, starvation); tank constants, ZFW and the imbalance of each declared pair against its limit on the bus; failures: tank leaks (`failures.fuel.<tank>.leak_kgps`) and, with `mass.pumpFailures`, the boost pumps (`failures.fuel.pump.<name>`). |
-| `LoadSheet` (+ `LoadCondition`, `ImbalanceStatus`) | `MassBalance/` | The load and trim sheet of a `MassDefinition`: the manufacturer's fill order, balancing, the burn order for the landing mass, mass and CG (% MAC) of a load, the CG envelope, weight limits, imbalance limits. Used by `MassModel` and the menus; allocation-free. |
+| `LoadSheet` (+ `LoadCondition`, `ImbalanceStatus`) | `MassBalance/` | The load and trim sheet of a `MassDefinition`: the manufacturer's fill order, balancing, the burn order for the landing mass, mass and CG (% MAC) of a load, the CG envelope, weight limits, imbalance limits, `DistributePayload` (a payload split fore and aft for a target CG: the load of a scenario that gives only mass and CG). Used by `MassModel` and the menus; allocation-free. |
 | `TrimSolver` (+ `TrimCondition`, `TrimSpeed`, `TrimOptions`, `TrimResult`, `ITrimmablePropulsion`) | `Initialization/` | Longitudinal trim on the full model (Newton: α, pitch effector, throttle); a control with no grip where it starts (a zero Jacobian column: thrust held at a rating limit above a lever detent) is moved across its range before the system is declared singular. |
 
 **Aerodynamics** (`Aerodynamics/`)

@@ -20,6 +20,13 @@ namespace WingSim.Simulation.Scenarios;
 /// <c>ramp</c> starts from the variable's value when the event fires and adds one increment per step, the first in the
 /// firing step, reaching the target after round(seconds/dt) steps. Scenario time is k·dt at the k-th step.
 /// </para>
+/// <para>
+/// The instructor station's actions (<c>arm</c> with a trigger, <c>disarm</c>, <c>clearArmed</c>, <c>repair</c>,
+/// <c>repairAll</c>, the freezes as <c>set</c>, <c>weather</c> gusts and METARs) run through
+/// <see cref="Failures.InstructorStation"/>, the code the instructor's clicks run, and the document's seed seeds the
+/// aircraft's failure scheduler: a scenario saved from a flight (<see cref="Failures.InstructorStation.SaveAsScenario"/>)
+/// replays it bit for bit from the same start (FECHA 3.2).
+/// </para>
 /// </summary>
 public sealed class ScenarioRunner
 {
@@ -29,6 +36,7 @@ public sealed class ScenarioRunner
         Ramp,
         RandomFailure,
         Repair,
+        Instructor,
     }
 
     private sealed class Action
@@ -40,6 +48,7 @@ public sealed class ScenarioRunner
         public int Steps, Step;
         public double Start;
         public bool Active;
+        public ScenarioAction? Source;
     }
 
     private sealed class Event
@@ -82,6 +91,8 @@ public sealed class ScenarioRunner
         _aircraft = aircraft;
         _bus = aircraft.Instance.Variables;
         StepSeconds = stepSeconds;
+        // The scenario's seed is the flight's: the failure scheduler's random triggers draw from it too.
+        aircraft.Failures.Seed = document.Seed;
         string where = string.IsNullOrEmpty(document.Name) ? "scenario" : $"scenario '{document.Name}'";
         try
         {
@@ -239,8 +250,11 @@ public sealed class ScenarioRunner
                         _bus[h] = a.Value;
                     break;
                 case ActionKind.Repair:
-                    foreach (var h in a.Handles)
-                        _bus[h] = 0;
+                    foreach (var name in a.Names)
+                        _aircraft.Failures.Repair(name);
+                    break;
+                case ActionKind.Instructor:
+                    _aircraft.Instructor.Execute(a.Source!);
                     break;
                 case ActionKind.Ramp:
                     a.Start = _bus[a.Handles[0]];
@@ -330,9 +344,42 @@ public sealed class ScenarioRunner
 
     private Action CompileAction(ScenarioAction a, string eventName)
     {
-        int shapes = (a.Set is null ? 0 : 1) + (a.Ramp is null ? 0 : 1) + (a.RandomFailure is null ? 0 : 1) + (a.Repair is null ? 0 : 1);
+        int shapes = (a.Set is null ? 0 : 1) + (a.Ramp is null ? 0 : 1) + (a.RandomFailure is null ? 0 : 1) + (a.Repair is null ? 0 : 1)
+                     + (a.Arm is null ? 0 : 1) + (a.Disarm is null ? 0 : 1) + (a.ClearArmed == true ? 1 : 0) + (a.RepairAll == true ? 1 : 0)
+                     + (a.Weather is null ? 0 : 1);
         if (shapes != 1)
-            throw new PackageException($"event {eventName}: an action is exactly one of set, ramp, randomFailure, repair.");
+            throw new PackageException($"event {eventName}: an action is exactly one of set, ramp, randomFailure, repair, arm, disarm, clearArmed, repairAll, weather.");
+        if (a.Arm is { } arm)
+        {
+            if (!_bus.TryResolve(arm, out _) || !arm.StartsWith("failures.", StringComparison.Ordinal))
+                throw new PackageException($"event {eventName}: arm names a failures.* variable ('{arm}').");
+            if (a.Trigger is not { } t)
+                throw new PackageException($"event {eventName}: arm {arm} needs a trigger.");
+            if (t.When is { } when)
+                ScenarioCondition.Compile(when, _bus); // checked here, compiled again when it fires
+            return new Action { Kind = ActionKind.Instructor, Source = a, Names = [arm] };
+        }
+        if (a.Disarm is not null || a.ClearArmed == true || a.RepairAll == true)
+            return new Action { Kind = ActionKind.Instructor, Source = a };
+        if (a.Weather is { } weather)
+        {
+            if (weather == "gust")
+            {
+                if (!(a.SpeedKt >= 0) || !(a.DurationS > 0))
+                    throw new PackageException($"event {eventName}: a gust needs speedKt ≥ 0 and durationS > 0.");
+            }
+            else if (weather == "metar")
+            {
+                if (string.IsNullOrWhiteSpace(a.Metar))
+                    throw new PackageException($"event {eventName}: a metar action needs 'metar'.");
+                WingSim.Environment.Weather.Metar.MetarParser.Parse(a.Metar); // a malformed report fails the load
+            }
+            else
+            {
+                throw new PackageException($"event {eventName}: weather is 'gust' or 'metar' (is '{weather}').");
+            }
+            return new Action { Kind = ActionKind.Instructor, Source = a };
+        }
         if (a.Set is { } set)
         {
             var names = Resolve(set).ToArray();

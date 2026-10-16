@@ -245,14 +245,23 @@ public sealed class FlightDynamicsModel : IForceModel
         }
     }
 
+    /// <summary>
+    /// The instructor's fuel freeze: the engines run and publish their fuel flow, but no fuel leaves the tanks (burn and
+    /// leaks). Set by the host every step.
+    /// </summary>
+    public bool FuelFrozen { get; set; }
+
     /// <summary>Fuel burn, component outputs and air data after the step.</summary>
     public void EndStep(in RigidBodyState state, double dt)
     {
         double fuelFlow = 0;
         foreach (var c in _components)
             fuelFlow += c.FuelFlow;
-        Mass.Burn(fuelFlow * dt);
-        Mass.Leak(dt);
+        if (!FuelFrozen)
+        {
+            Mass.Burn(fuelFlow * dt);
+            Mass.Leak(dt);
+        }
         _step.FuelAvailable = Mass.TotalFuel > 0.01;
 
         _sensorFrame?.Update(_stepStartState, state, _step, _lastSpecificForceBody, _step.Time + dt, dt);
