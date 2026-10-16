@@ -71,10 +71,7 @@ public sealed class SampleBank : IDisposable
             await _decoder.WaitAsync().ConfigureAwait(false);
             try
             {
-                var sample = Decode(_paths[slot]);
-                Interlocked.Add(ref _bytes, sample.Bytes);
-                Volatile.Write(ref _samples[slot], sample);
-                Volatile.Write(ref _state[slot], 2);
+                Publish(slot, Decode(_paths[slot]));
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException)
             {
@@ -94,9 +91,19 @@ public sealed class SampleBank : IDisposable
     {
         if (Volatile.Read(ref _samples[slot]) is not null)
             return;
-        var sample = Decode(_paths[slot]);
-        Interlocked.Add(ref _bytes, sample.Bytes);
-        Volatile.Write(ref _samples[slot], sample);
+        Publish(slot, Decode(_paths[slot]));
+    }
+
+    /// <summary>
+    /// Makes a decoded sound the slot's, unless another decode got there first: a slot's sample never changes once
+    /// published (a voice restarts when its sample object changes, so a second, equal decode replacing the first —
+    /// a queued background decode finishing after <see cref="LoadNow"/> — would restart it at a time that depends on
+    /// thread scheduling).
+    /// </summary>
+    private void Publish(int slot, Sample sample)
+    {
+        if (Interlocked.CompareExchange(ref _samples[slot], sample, null) is null)
+            Interlocked.Add(ref _bytes, sample.Bytes);
         Volatile.Write(ref _state[slot], 2);
     }
 

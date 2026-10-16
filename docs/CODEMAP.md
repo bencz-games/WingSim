@@ -31,15 +31,16 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `src/WingSim.Systems` | ~3 k | **Data-defined systems** (research 14 A2): the `wingsim.systems/1` graph format of a package's `systems/*.json` (`Document/`), imported from JSBSim system files and FlightGear property rules, and `Runtime/SystemGraph`, which runs it on the bus at the fixed step with JSBSim's and FlightGear's discrete laws (bit-identical to JSBSim on the A320), rate groups per channel, zero allocation, event-driven (a deterministic block runs only when a variable it reads changed or its last run still moved its state or outputs: `Store` marks the readers, the variables from outside the graph are compared once per step), one producer per variable (`Register` refuses a graph output on another producer's variable), writes into the source's `int`/`long`/`bool` nodes converted as SimGear does (`interface.json` `types`), string properties as declared codes (`enumerations`); `Naming/FgPropertyPath` (FlightGear path → bus name, shared by every FlightGear converter). |
 | `src/WingSim.Packages` | ~2.2 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), the model manifest of a parted model (`Model/ModelManifest`: glTF parts, variants, attachments, camera-distance visibility), the flight deck (`Cockpit/CockpitDocument`: controls with pick volumes, annunciators by light ID, displays, eye points), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
 | `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Sensors/` (the physics of measurement: pitot-static, AoA vanes, TAT, strapdown inertial units, radio altimeter, compass, magnetometer, radio receivers), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
+| `src/WingSim.Audio` | ~5.2 k | **Sound without MonoGame** (research 14 E2): the package sound format (`Document/`: `SoundDocument`, `SoundSet`), the sound model on the bus (`Model/`: `SoundEmitter`, `SoundScene`), propagation (`Dsp/`: ISO 9613-1 absorption, ground reflection, fuselage transmission loss, synthesised signals, third-octave bands), the allocation-free mixer and offline recorder (`Mixing/`), WAV/FLAC codecs (`Codecs/`) and the EPNL of ICAO Annex 16 (`Analysis/Epnl`). |
 | `src/WingSim.Simulation` | ~3.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), the take-off plan's inputs (`Performance/`: `TakeoffPlanning`, `TakeoffWeather` from the weather in force: manual, METAR or the 4D field), weather director, real-weather source, weather-field sources (GFS from NOMADS/AWS, ECMWF Open Data) and their cache. |
-| `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit, the flight setup's globe airport selector (`Globe/`). |
+| `src/WingSim.Engine` | ~26 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit, the flight setup's globe airport selector (`Globe/`), the audio device and session sound (`Audio/`, over `WingSim.Audio`). |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); WingSim's MonoGame fork: the framework project of `monogame/framework`, and the build copies the runtime library (`monogame/runtime/bin/<rid>`, built from source, never committed; the build fails without it) next to the executable. |
 | `src/WingSim.Shaders` | | The SM 6.0 shader library (DXC, no Wine): `Core/`, `Atmosphere/`, `Lighting/`, `Materials/`, `Ground/`, `Terrain/` includes and one effect per pass family in `Passes/` (`ComputeCheck.fx`: the first compute effect), built by the Game's content project with the fork's effect processor (`monogame/pipeline`). |
 | `monogame/` | | **WingSim's fork of MonoGame v3.8.6** (MS-PL, `monogame/README.md`), source versioned here, nothing machine-built committed: `monogame/runtime` (the native runtime, C++: `src/` = MonoGame's `native/monogame` with WingSim's changes, small externals vendored, SDL2/FAudio fetched at pinned commits, `externals.txt`; `bin/<rid>/` git-ignored, built by `build.sh` locally and by CI for Windows and releases; `monogame-v3.8.6.patch`, the record of the changes, rewritten by `regenpatch.sh`; `repro/` verification programs), `monogame/framework` (MonoGame.Framework, C#, Native platform only, from source: the project `MonoGame.Framework/MonoGame.Framework.Native.csproj` that the Engine and the Game reference; beyond XNA: frame capture, `GpuTimestampPool`, compute (`GraphicsDevice.Dispatch`/`DispatchIndirect`, `EffectPass.IsCompute`), storage images (`Texture2D` with `TextureShaderAccess.ReadWrite`), `StructuredBuffer`, MGFX 12), `monogame/pipeline` (the effect processor the Game's `Content.mgcb` loads, `SpirvEffectProcessor`, over MonoGame's Vulkan effect compiler from source with compute passes, storage resources, the `cs_6_0`/`*_6_5` profiles and MGFX 12; built into `monogame/pipeline/bin`, git-ignored; `tests/WingSim.Tests/EffectCompilerTests` test it), `monogame/issues` (one document per change: need, cause, change, test), `monogame/upstream` (notes for the owner). |
 | `tests/WingSim.Tests` | ~20 k | xUnit: unit tests, flight validation against published data, environment/world data, render maths and capture checks. |
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`): the 737 MAX 8 from source art (`b737max/`), and the FlightGear model converter (`fgconvert/`: AC3D + model XML → glTF parts, animations, `cockpit.json`; `a320/` drives it for the A320 family). |
-| `tools/fgimport` | | `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs, node types from the `-set.xml`, the map's string enumerations) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
+| `tools/fgimport` | | `fgimport sounds` (a FlightGear aircraft's sound XML → `sounds/fg/*.json` in the `wingsim.sounds/1` format, WAV → FLAC, `SOUNDS-IMPORT.md`, credits) and `fgimport convert` (single recordings); `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs, node types from the `-set.xml`, the map's string enumerations) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
 | `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source), `weather/make_fixtures.py` (GFS subsets, packing variants with ecCodes reference values, IGRA soundings with the GFS crops: `tests/WingSim.Tests/Fixtures/Weather`). |
 | `.github/workflows` | | CI: `mgruntime.yml` (the MonoGame fork from source: the runtime for Windows and a portable Linux build on Ubuntu 22.04 / glibc 2.35, then on both the whole solution with that runtime (framework, effect processor, the game's shaders through it, the effect and architecture tests, the compute repro's build), on every change under `monogame/` or to the shaders, on demand, and the runtime jobs from releases; the macOS job is disabled for now) and `release.yml` (on a published GitHub release tagged `vX.Y.Z`: self-contained `WingSim-<tag>-win-x64.zip` and `-linux-x64.zip` with the versioned `data/`, attached to the release; the Game's `WingSimForkedRuntimePublish` target puts the runtime fork in the publish root). |
 | `tools/fgaddon` | | FlightGear's FGAddon repository as an art source: `inventory.py` (ratings, FDM type, status of all 676 aircraft → `docs/research/data/fgaddon-inventory.csv`, summarised in research 15) and `fetch.sh` (resumable per-aircraft `svn export` into the git-ignored `assets/aircraft/FlightGear`, never overwriting the owner's copies). |
@@ -59,7 +60,8 @@ Core, Sdk ← Systems
 Core, Environment ← Packages
 Core, Physics, Environment, Sdk, Packages ← FlightDynamics
 Core, Physics, Environment, World, FlightDynamics, Packages, Sdk, Scripting, Systems ← Simulation
-Core, Physics, Environment, World, Packages, Simulation, Sdk ← Engine (+ monogame/framework: MonoGame Native, Vulkan) ← Game
+Core, Sdk, Systems, Packages ← Audio
+Core, Physics, Environment, World, Packages, Simulation, Sdk, Audio ← Engine (+ monogame/framework: MonoGame Native, Vulkan) ← Game
 ```
 
 The renderer runs on Vulkan (research 12). The DesktopGL build it replaced was deleted at the switch-over and remains
@@ -68,7 +70,7 @@ as the git tag `desktopgl-reference` and the reference captures and binaries in 
 Rules: nothing below Engine references MonoGame; Physics knows no aircraft; FlightDynamics does not reference World (the
 ground arrives through `Physics.IGroundProvider`); the renderer reads the package format (`Packages`), never the FDM directly.
 `tests/WingSim.Tests/ArchitectureTests` fails on any reference outside this graph. XML docs are enforced (CS1591 as an
-error) in the projects listed in `Directory.Build.props`: today Core, Physics, Environment, Sdk, Scripting, Simulation.
+error) in the projects listed in `Directory.Build.props`: today Core, Physics, Environment, Sdk, Scripting, Simulation, Systems, Audio.
 
 ## Where is…
 
@@ -252,7 +254,7 @@ the avionics words `adr.*`, `ir.*`, `isis.*`/`isfd.*`, `instruments.<side>.baro_
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
 WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
 failure scheduler, scenarios, the instructor station), `input.engine_select` (host: the engine-select keys), `runway.*` (runway-condition overrides for scripts and tests; thresholds for the
-touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu, kept current until the take-off roll). Fuel and payload are also written by
+touchdown report), `lights.*` (package), `fmc.takeoff.*` (take-off plan from the menu, kept current until the take-off roll), `sound.<name>.play`/`.stop`/`.param1–4` (package scripts through `Sdk/Audio/ISoundControl`, read by the sound model), `weather.rain_rate_mmh`/`hail_rate_mmh`/`snow_rate_mmh`/`precip_fall_speed_mps` (`AtmosphereCoupling`), `gear.<strut>.slip_speed_mps`/`.surface` (`LandingGearComponent`). Fuel and payload are also written by
 the menus: the flight setup's load (`Game/WingSimGame.Session.ApplyLoad`: payload per station, fuel per tank from
 `FlightSetup.FuelTanks` or the standard order) and the pause menu's Fuel & load page (`Game/Menus/FuelPage`, the instructor).
 
@@ -292,6 +294,23 @@ world build (`BuildWorld`), placement (`PlaceForFlight`), the first 5 flying fra
 headless runs) → `Engine/Input/FlightInput.Update` once per frame → `controls.*` on the bus → scripts at the next step.
 `Engine/Input/CockpitLayout` adapts to the package (levers, thrust lever detents and reverse interlock in
 `ThrustLeverLayout`, engine start controls in `EngineControl`, flap detents, trim).
+
+### Sound (research 14 E2)
+
+A package lists its sound files in `package.json` `sounds` (`wingsim.sounds/1`, `docs/AIRCRAFT_PACKAGES.md` "Sound"):
+the FlightGear import (`sounds/fg/*.json`, `tools/fgimport sounds`) and the package's own file (physical engine,
+airframe, ground and weather sources from synthesised signals, warnings, patches of the imported sounds).
+`Engine/Audio/AircraftSounds` (loader thread: `Audio/Document/SoundSet` merge, `Audio/Model/SoundEmitter` compiled on
+the frozen bus, `Audio/Mixing/SampleBank` decoding FLAC and building the generators' signals on a background thread) →
+per frame, after the cameras, `Game/WingSimGame.Audio.UpdateAudio` → `Engine/Audio/AudioEngine.Update` (aircraft pose
+interpolated, listener from the camera with its space: cockpit, cabin or outside; the air) → `SoundEmitter.Update`
+(the bus → each sound's state, gain, pitch; a 20 s history of the exterior sounds) → `Audio/Model/SoundScene.Update`
+(retarded time, spreading, directivity, Doppler, the wall from inside, the ground reflection outside, categories, voice
+pool) → `MixerParameters` → `Audio/Mixing/Mixer.Render` on `Engine/Audio/AudioOutput`'s thread (the device, 48 kHz
+stereo through the runtime fork's FAudio) or on the simulation clock in `Audio/Mixing/OfflineRecorder`
+(`--audio-capture`). Aural warnings and callouts: package scripts drive `sound.<name>.*` (`Sdk/Audio/ISoundControl`).
+Validation: `tests/WingSim.Tests/Audio` (certification EPNL of both packages against their TCDS, cockpit cruise level,
+propagation, mixer, codecs, package checks).
 
 ### Ground contact
 
@@ -405,11 +424,14 @@ package), airports by ranges (`LampSlotAllocator`, `AirportGpu.EnsureLampSlots`)
 ### Automation, capture and checks
 
 `Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
-`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search`, `setup-globe-keys` (the globe at five ranges, a selection through it and through the search, the reticle and hover card of keyboard/gamepad steering; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `setup-time-change` (a time edit through the time page's path: when the sun reached its elevation and when the exposure caught up with its target), `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search`, `setup-globe-keys` (the globe at five ranges, a selection through it and through the search, the reticle and hover card of keyboard/gamepad steering; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `setup-time-change` (a time edit through the time page's path: when the sun reached its elevation and when the exposure caught up with its target), `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`, `settings-sound`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour|lamps` (`--ghost-background M`: ghosts judged on a cloud
 base or fog too; `--check-lamps` with `--still-lights`: every lamp's
 energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
-`--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`…),
+`--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`, `--cold-and-dark` and `--set-at T:VAR=VALUE,…`
+(an engine start scripted on the bus), `--audio-capture PATH` with `--audio-listener camera|ground:ALONG,SIDE,HEIGHT`
+(the sound on the simulation clock into a float WAV, the LAeq/LZeq of each second and the sound model's CPU printed;
+`Game/WingSimGame.Audio.cs`), `--sound` (the device in an automation run)…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, LampStabilityCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
@@ -471,7 +493,11 @@ node exists and has a producer, pick volumes, light IDs, the rig follows the bea
 (look-at, visibility, block compression), `AircraftScaleTests` (span, length, height, track, wheelbase vs the
 manufacturers' documents). Engines without a package in the repository stay validated on the stand from
 `Fixtures/Propulsion` (`PropulsionRig.FromFixture`: the T56-A-14 with its 54H60 propeller in `TurboshaftTests` and
-`PropellerLoadsTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
+`PropellerLoadsTests`). Sound (research 14 E2): `Audio/` (`AircraftSoundRig`: a package flown in the `SimHarness` with its whole sound set rendered
+offline at microphones; `CertificationNoiseTests`: the Annex 16 lateral, flyover (with the cutback) and approach EPNL of
+both packages against their EASA noise TCDS; `CockpitNoiseTests`: the A320 flight deck in cruise against measured
+levels; `PropagationTests`, `SpaceTests`, `GeneratorTests`, `EpnlTests`, `MixerTests` (with the CPU budget per block),
+`CodecTests`, `SoundModelTests`, `PackageSoundTests`, `FgSoundImportTests`, `AudioOutputTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
 `AircraftNeutralityTests.NoAircraftNamesInEngineCode` (no package id, aircraft type or manufacturer name in the code or
 the strings of `src/`; comments excepted; an allow-list with a reason per entry). The documentation rule's structural half: `DocumentationTests` (projects, folders, tools, shaders, package scripts and
 specifications must be documented and indexed). The default aircraft is not in the

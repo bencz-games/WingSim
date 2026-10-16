@@ -75,9 +75,11 @@ public sealed class MixerTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Research 14 E2 §5.2 MixerCpuBudget: one 10 ms block with 128 voices and an emitter path filter on one core. The
-    /// specification's target is 0.3 ms on the owner's PC; the assertion is loose (CI machines are slower and shared),
-    /// the measured value is printed.
+    /// Research 14 E2 §5.2 MixerCpuBudget: one 10 ms block with 128 voices and an emitter path filter on one core, rendered
+    /// as in the game: the sound model publishes a frame every 1/60 s of the clock and the mixer renders the blocks in
+    /// between (moving source: Doppler slopes, the path filter redesigned as the distance changes). The specification's
+    /// target is 0.3 ms on the owner's PC; the assertion is loose (CI machines are slower and shared), the measured value
+    /// (the best of three one-second runs) is printed.
     /// </summary>
     [Fact]
     public void MixerCpuBudget()
@@ -85,21 +87,29 @@ public sealed class MixerTests(ITestOutputHelper output)
         using var kit = new AudioTestKit();
         var (scene, emitter, mixer) = FullPool(kit);
         var block = new float[AudioFormat.BlockSamples];
-        double t = 0;
-        for (int i = 0; i < 200; i++, t += 1 / 60.0)
+        mixer.SetClock(0);
+        double t = 0, nextFrame = 0;
+        double Run(int blocks, Stopwatch? mixing)
         {
-            Frame(scene, emitter, t);
-            mixer.Render(block);
+            for (int i = 0; i < blocks; i++)
+            {
+                double blockTime = mixer.BlockTime;
+                while (nextFrame <= blockTime)
+                {
+                    Frame(scene, emitter, nextFrame);
+                    t = nextFrame;
+                    nextFrame += 1 / 60.0;
+                }
+                mixing?.Start();
+                mixer.Render(block);
+                mixing?.Stop();
+            }
+            return mixing is null ? 0 : mixing.Elapsed.TotalMilliseconds / blocks;
         }
-        const int blocks = 1000;
+        Run(200, null);
         var best = double.MaxValue;
         for (int run = 0; run < 3; run++)
-        {
-            var sw = Stopwatch.StartNew();
-            for (int i = 0; i < blocks; i++)
-                mixer.Render(block);
-            best = Math.Min(best, sw.Elapsed.TotalMilliseconds / blocks);
-        }
+            best = Math.Min(best, Run(100, new Stopwatch()));
         var swModel = Stopwatch.StartNew();
         for (int i = 0; i < 600; i++, t += 1 / 60.0)
             Frame(scene, emitter, t);

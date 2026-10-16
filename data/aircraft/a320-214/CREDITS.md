@@ -46,3 +46,13 @@ WingSim's own C#. The systems scripts that feed the imported graph (`scripts/imp
 `ata29-hydraulic/`, `ata34-navigation/`, `FuelSystem.cs`) rewrite the behaviour of the FlightGear A320 family's Nasal
 (`Nasal/Systems/electrical.nas`, `hydraulics.nas`, `ADIRS/ADR.nas`, `fuel.nas`, `AircraftConfig/acconfig.nas`; same
 source and licence as above) against the public FCOM descriptions; no Nasal is copied.
+
+## Sound (`sounds/a320.json`, `sounds/fg/`)
+
+`sounds/fg/*.json` and its FLAC files are imported from the **FlightGear A320 family** (revision 2509) by
+`tools/fgimport sounds` (research 14 E2): the sound XML (`Sounds/A320-common-sound.xml`, `Sounds/cfm56-sound.xml`) as
+`wingsim.sounds/1` files and 32 WAV recordings converted losslessly to FLAC; `sounds/fg/CREDITS.md` lists every file
+with the SHA-256 of its source and `sounds/fg/SOUNDS-IMPORT.md` what was imported, disabled or superseded. Copyright as
+above (Josh Davidson, Jonathan Redpath and the A320-family contributors); **GPL-2.0-only**, like the source.
+`sounds/a320.json` is WingSim's: the physical sources (CFM56-5B fan, buzzsaw, jet, core; airframe; ground; weather) are
+synthesised from published data, and its patches calibrate the kept FlightGear recordings to sound pressure levels.

@@ -6,7 +6,11 @@ using WingSim.FgImport;
 //                  [--name <source name>] [--revision <rev>] [--licence <spdx>] [--rules-hz <hz>]
 // fgimport sounds  <aircraft dir> --fdm … --set … [--map …] --package <package dir> [--out sounds/fg] [--sound-map <map.json>]
 //                  [--datum-x <m>] [--datum-z <m>] [--spaces exterior,cockpit,cabin] [--overlay <package sound file>]…
+// fgimport convert <aircraft dir> --package <package dir> [--out sounds/fg] [--name N] [--revision R] [--licence L] <file.wav>…
+//                  (recordings of an aircraft whose sound XML the package does not import: FLAC copies and their credits)
 // Research 14 A2 §3.5 and E2 §4.2. Exit code 0 on success, 1 when the import has errors, 2 on bad arguments.
+if (args.Length >= 2 && args[0] == "convert")
+    return SoundImporter.ConvertCommand(args);
 if (args.Length < 2 || args[0] is not ("systems" or "sounds"))
 {
     Console.Error.WriteLine("usage: fgimport systems <aircraft dir> --fdm FDE/x.xml --set x-set.xml [--map map.json] --out <dir> [--validation <dir>] [--name N] [--revision R] [--licence L] [--rules-hz 60]");

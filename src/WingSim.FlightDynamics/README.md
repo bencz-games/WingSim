@@ -39,7 +39,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Folder | Role |
 |---|---|---|
-| `AtmosphereCoupling` | `Atmosphere/` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`. |
+| `AtmosphereCoupling` | `Atmosphere/` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`, including the precipitation at the aircraft for the sound and the icing (`weather.rain_rate_mmh`, `hail_rate_mmh`, `snow_rate_mmh`, `precip_fall_speed_mps`: under the precipitating cloud and inside it up to the precipitating layer's top). |
 | `AirData` | `Auxiliary/` | Flight conditions at the CG (`FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
 | `AirDataPublisher` | `Auxiliary/` | Publishes `airdata.*` (incl. the static and pitot total pressures), `attitude.*`, `motion.*`, `position.*` after the step; `airdata.alpha_valid` (AoA valid above `AlphaValidMinimumCasKt`, 60 kt: the Airbus ADR threshold). |
 | `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks (point masses: a heavy wing moves the lateral CG and rolls the aircraft); fuel feed (pumps, crossfeed, suction, starvation); tank constants, ZFW and the imbalance of each declared pair against its limit on the bus. |
@@ -69,7 +69,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `LandingGearComponent` (+ `LandingGearDefinition`, `WheelDefinition`) | Oleo strut (polytropic gas, orifice, metering pin), wheels, steering (tiller/pedals), retraction, WOW, damage. |
+| `LandingGearComponent` (+ `LandingGearDefinition`, `WheelDefinition`) | Oleo strut (polytropic gas, orifice, metering pin), wheels, steering (tiller/pedals), retraction, WOW, damage; per strut the tyre's slip speed against the ground (`gear.<strut>.slip_speed_mps`: spin-up, skid, scrub, the squeal of the sound model) and the surface type under it (`gear.<strut>.surface`). |
 | `TyreModel`, `TyreDefinition` | Combined-slip tyre with relaxation lengths, hydroplaning. |
 | `BrakeModel`, `AntiSkid` | Brake torque with heat sink and fuse plugs; anti-skid tracking the μ–slip peak. |
 | `SurfaceFriction`, `SurfaceGrip` | Friction by surface type and RWYCC (FAA AC 25-32, 14 CFR 25.109). |

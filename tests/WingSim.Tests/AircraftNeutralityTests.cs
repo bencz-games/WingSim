@@ -19,6 +19,7 @@ public sealed partial class AircraftNeutralityTests
     /// </summary>
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
     {
+        ["src/WingSim.Audio/Dsp/ThirdOctave.cs|737"] = "IEC 61672-1 A-weighting pole frequency f3 = 737.9 Hz: a number, not an aircraft",
     };
 
     /// <summary>Package ids that left the repository (git tag aircraft-archive-2026-10-15): still never in code.</summary>

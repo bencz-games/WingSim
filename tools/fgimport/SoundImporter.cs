@@ -249,6 +249,79 @@ public static class SoundImporter
         return result;
     }
 
+    /// <summary>
+    /// <c>fgimport convert</c>: recordings of a FlightGear aircraft whose sound XML a package does not import (its sounds
+    /// are written by hand over WingSim's variables) become FLAC files of the package, with a credits file listing each
+    /// source and its hash, the same as an import's.
+    /// </summary>
+    /// <param name="args">The command line (<c>convert &lt;aircraft&gt; --package &lt;dir&gt; [--out folder] [--name N]
+    /// [--revision R] [--licence L] files…</c>).</param>
+    /// <returns>Exit code: 0, 1 on a missing or unreadable file, 2 on bad arguments.</returns>
+    public static int ConvertCommand(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        string aircraft = Path.GetFullPath(args[1]);
+        string package = "", folder = "sounds/fg", name = Path.GetFileName(aircraft), revision = "", licence = "GPL-2.0-only";
+        var files = new List<string>();
+        for (int i = 2; i < args.Length; i++)
+        {
+            string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
+            switch (args[i])
+            {
+                case "--package": package = Next(); break;
+                case "--out": folder = Next(); break;
+                case "--name": name = Next(); break;
+                case "--revision": revision = Next(); break;
+                case "--licence": licence = Next(); break;
+                default:
+                    if (args[i].StartsWith("--", StringComparison.Ordinal))
+                    {
+                        Console.Error.WriteLine($"unknown option {args[i]}");
+                        return 2;
+                    }
+                    files.Add(args[i].Replace('\\', '/'));
+                    break;
+            }
+        }
+        if (package.Length == 0 || files.Count == 0)
+        {
+            Console.Error.WriteLine("usage: fgimport convert <aircraft dir> --package <dir> [--out sounds/fg] [--name N] [--revision R] [--licence L] <file.wav>…");
+            return 2;
+        }
+        if (revision.Length == 0 && File.Exists(Path.Combine(aircraft, "revision.txt")))
+            revision = File.ReadAllText(Path.Combine(aircraft, "revision.txt")).Trim();
+        var result = new Result();
+        foreach (string fgRel in files.Order(StringComparer.Ordinal))
+        {
+            string source = Path.Combine(aircraft, fgRel);
+            if (!File.Exists(source))
+            {
+                Console.Error.WriteLine($"error: {fgRel} not in the aircraft");
+                return 1;
+            }
+            string packageRel = $"{folder}/{StripSounds(fgRel)}".Replace(".wav", ".flac", StringComparison.OrdinalIgnoreCase);
+            string target = Path.Combine(package, packageRel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var pcm = WavFile.Read(source);
+            if (pcm.Channels > 1)
+                pcm = Downmix(pcm);
+            byte[] flac = FlacEncoder.Encode(pcm);
+            if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(flac))
+                File.WriteAllBytes(target, flac);
+            result.Files[fgRel] = packageRel;
+            Console.WriteLine($"wrote {packageRel} ({pcm.Frames / (double)pcm.SampleRate:0.00} s, {flac.Length / 1024} KiB)");
+        }
+        var options = new SoundImportOptions
+        {
+            Systems = new ImportOptions { SourceName = name, Revision = revision.Length > 0 ? revision : "unversioned", Licence = licence },
+            PackageDirectory = package,
+            OutputFolder = folder,
+        };
+        Directory.CreateDirectory(Path.Combine(package, folder));
+        File.WriteAllText(Path.Combine(package, folder, "CREDITS.md"), Credits(result, options, aircraft));
+        return 0;
+    }
+
     // ---- one sound ----------------------------------------------------------------------------------------------------
 
     private static SoundDefinition ReadSound(XElement el, string rel, FgRuleImporter rules, ImportContext ctx, SoundImportOptions options,
@@ -721,7 +794,7 @@ public static class SoundImporter
         sb.AppendLine();
         sb.AppendLine(inv, $"Sounds of the FlightGear {options.Systems.SourceName} (revision {options.Systems.Revision}), {options.Systems.Licence}: the");
         sb.AppendLine("aircraft's authors and the sound authors named in its `Docs/THANKS.md` and file headers. Converted from WAV to FLAC");
-        sb.AppendLine("(lossless; stereo files mixed to mono for positioning) by `tools/fgimport sounds`; the SHA-256 of each source WAV:");
+        sb.AppendLine("(lossless; stereo files mixed to mono for positioning) by `tools/fgimport` (`sounds` or `convert`); the SHA-256 of each source WAV:");
         sb.AppendLine();
         sb.AppendLine("| Package file | FlightGear file | SHA-256 (WAV) |");
         sb.AppendLine("|---|---|---|");

@@ -402,62 +402,80 @@ public sealed class Mixer
         }
     }
 
-    /// <summary>Mono frames [from, to) into the stereo bus; the caller guarantees the reads stay inside the guards.</summary>
+    /// <summary>Fixed-point scale of the source position inside the loops: 32 fractional bits.</summary>
+    private const double PositionScale = 4294967296.0;
+
+    /// <summary>
+    /// Mono frames [from, to) into the stereo bus; the caller guarantees the reads stay inside the guards. The position
+    /// runs in 32.32 fixed point inside the loop (one integer add per frame instead of a double add and a double → int
+    /// conversion; the step's resolution, 2⁻³² frame, drifts by 10⁻⁷ frame over a block) and goes back to the double
+    /// phase at the end, where the next block continues.
+    /// </summary>
     private static void MixMono(short[] data, float[] busArray, ref RenderState st, int from, int to)
     {
         const float scale = 1f / 32768f;
+        const float fraction = (float)(1 / PositionScale);
         ref short d = ref MemoryMarshal.GetArrayDataReference(data);
         ref float bus = ref MemoryMarshal.GetArrayDataReference(busArray);
-        double phase = st.Phase, rate = st.Rate, drate = st.RateStep;
+        long position = (long)(st.Phase * PositionScale);
+        long step = (long)(st.Rate * PositionScale), dstep = (long)(st.RateStep * PositionScale);
         float gl = st.GainLeft, gr = st.GainRight, dgl = st.StepLeft, dgr = st.StepRight;
         for (int i = from; i < to; i++)
         {
             gl += dgl;
             gr += dgr;
-            int ip = (int)phase;
-            float t = (float)(phase - ip);
+            int ip = (int)(position >> 32);
+            float t = (uint)position * fraction;
             // Guards: data[ip .. ip + 3] are frames ip − 1 .. ip + 2 (Sample.Lead = 1).
             ref short q = ref Unsafe.Add(ref d, ip);
             float y = Hermite(q, Unsafe.Add(ref q, 1), Unsafe.Add(ref q, 2), Unsafe.Add(ref q, 3), t) * scale;
             ref float o = ref Unsafe.Add(ref bus, 2 * i);
             o += y * gl;
             Unsafe.Add(ref o, 1) += y * gr;
-            phase += rate;
-            rate += drate;
+            position += step;
+            step += dstep;
         }
-        st.Phase = phase;
-        st.Rate = rate;
+        Finish(ref st, position, to - from);
         st.GainLeft = gl;
         st.GainRight = gr;
     }
 
-    /// <summary>Stereo frames [from, to) into the bus.</summary>
+    /// <summary>Stereo frames [from, to) into the bus (32.32 fixed-point position, as <see cref="MixMono"/>).</summary>
     private static void MixStereo(short[] data, float[] busArray, ref RenderState st, int from, int to)
     {
         const float scale = 1f / 32768f;
+        const float fraction = (float)(1 / PositionScale);
         ref short d = ref MemoryMarshal.GetArrayDataReference(data);
         ref float bus = ref MemoryMarshal.GetArrayDataReference(busArray);
-        double phase = st.Phase, rate = st.Rate, drate = st.RateStep;
+        long position = (long)(st.Phase * PositionScale);
+        long step = (long)(st.Rate * PositionScale), dstep = (long)(st.RateStep * PositionScale);
         float gl = st.GainLeft, gr = st.GainRight, dgl = st.StepLeft, dgr = st.StepRight;
         for (int i = from; i < to; i++)
         {
             gl += dgl;
             gr += dgr;
-            int ip = (int)phase;
-            float t = (float)(phase - ip);
+            int ip = (int)(position >> 32);
+            float t = (uint)position * fraction;
             ref short q = ref Unsafe.Add(ref d, 2 * ip);
             float yl = Hermite(q, Unsafe.Add(ref q, 2), Unsafe.Add(ref q, 4), Unsafe.Add(ref q, 6), t) * scale;
             float yr = Hermite(Unsafe.Add(ref q, 1), Unsafe.Add(ref q, 3), Unsafe.Add(ref q, 5), Unsafe.Add(ref q, 7), t) * scale;
             ref float o = ref Unsafe.Add(ref bus, 2 * i);
             o += yl * gl;
             Unsafe.Add(ref o, 1) += yr * gr;
-            phase += rate;
-            rate += drate;
+            position += step;
+            step += dstep;
         }
-        st.Phase = phase;
-        st.Rate = rate;
+        Finish(ref st, position, to - from);
         st.GainLeft = gl;
         st.GainRight = gr;
+    }
+
+    /// <summary>The double phase and rate after <paramref name="frames"/> frames of a fixed-point loop.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Finish(ref RenderState st, long position, int frames)
+    {
+        st.Phase = position / PositionScale;
+        st.Rate += frames * st.RateStep;
     }
 
     /// <summary>4-point, 3rd-order Hermite (Catmull–Rom) interpolation between x1 and x2.</summary>

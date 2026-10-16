@@ -11,7 +11,7 @@ WingSim project). Anything here must be deterministic and allocation-free in its
 | `MathUtil` | `Mathematics/MathUtil.cs` | `Lerp`, `Clamp01`, `SmoothStep`, angle wrapping, `MoveTowards` (rate limit), `FirstOrderLag`, degree/radian constants. |
 | `LookupTable1D` | `Mathematics/LookupTable1D.cs` | Piecewise-linear table, O(1) on uniform breakpoints. |
 | `LookupTable2D`, `LookupTableNd` | `Mathematics/LookupTable2D.cs` | JSBSim's `FGTable` (1D as one column, 2D, nested 3D+ by breakpoints) with its exact interpolation order, so imported tables give JSBSim's bits (research 14 A2). |
-| `Fft` | `Mathematics/Fft.cs` | Radix-2 FFT (ocean spectrum). |
+| `Fft` | `Mathematics/Fft.cs` | Radix-2 complex FFT, allocation-free, butterflies in `Vector<T>` lanes with the scalar path's bits (ocean spectrum, the audio path filters and analysis). |
 | `DenseLinearAlgebra` | `Mathematics/DenseLinearAlgebra.cs` | Cholesky, triangular solves and Jacobi eigen-decomposition on caller buffers (flexible-wing modes). |
 | `Wgs84`, `GeodeticPosition` | `Geodesy/Wgs84.cs` | WGS-84 ellipsoid, ECEF ↔ geodetic, NED ↔ ECEF rotations, J2 gravitation (J2 of NIMA TR8350.2) and its potential (`GravitationalPotential`, `CentrifugalPotential`: the Jacobi integral of the energy audit), Earth rotation. |
 | `LocalTangentFrame` | `Geodesy/LocalTangentFrame.cs` | ENU tangent plane anchored at a point (local layouts, ground slope probes, render anchor). |

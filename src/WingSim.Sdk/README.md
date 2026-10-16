@@ -11,7 +11,7 @@ input binding talks through, and the base class of package scripts. Keep it smal
 | `VariableBus` | `Variables/VariableBus.cs` | Named `double` variables with unit, owner and description. Register during load, `Freeze`, then read/write by handle (array index, no dictionary, no allocation). The equivalent of the JSBSim property tree / MSFS SimVars / X-Plane datarefs. |
 | `VarHandle`, `VariableInfo` | `Variables/VariableBus.cs` | Resolved index; metadata. The frozen storage is visible to `WingSim.Systems` only (`InternalsVisibleTo`), whose graph indexes it directly. |
 | `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnReset` (placed for a new flight: internal states back to a fresh aircraft's), `OnPlaced` (the placement is complete and its start state published: filters, avionics links and law integrators that follow measurements start from it, not from what the placement's settling left), `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
-| `IAircraftContext` | `Scripting/AircraftScript.cs` | What a script gets: `PackageId`, `Variables`, `DefineVar`, `GetVar`, `Log`. |
+| `IAircraftContext` | `Scripting/AircraftScript.cs` | What a script gets: `PackageId`, `Variables`, `DefineVar`, `GetVar`, `Log`, `DefineSound`. |
 | `VarRef` | `Scripting/AircraftScript.cs` | Resolved variable for scripts: `.Value`, `.AsBool`, `.Reset()` (back to its declared initial value, for `OnReset`). |
 | `ExteriorLightSwitches`, `LightingPhase` | `Variables/ExteriorLightSwitches.cs` | Standard exterior-light switch names (`lights.*`) shared by input, start-up presets and packages, with per-phase defaults. |
 
@@ -35,6 +35,12 @@ data-defined systems; all allocation-free and tested against analytic responses 
 computer's own α and Mach, CAS, Mach, pressure and baro-corrected altitude, barometric vertical speed, SAT/TAT, TAS, α
 from the vane with its calibration (invalid below 60 kt CAS), all on the ICAO standard atmosphere
 (`Core/AirData/StandardAirData`).
+
+**Audio** (`Audio/ISoundControl.cs`): `ISoundControl`/`SoundControl`, a script's handle on a sound the package declares
+(research 14 E2 §3.4: aural warnings, callouts, chimes): `IAircraftContext.DefineSound(name)` registers
+`sound.<name>.play` and `.stop` (counters: each increment starts or stops the sound once) and `.param1`–`.param4`
+(free inputs the sound's volume and pitch terms can read). Everything goes through the bus, so the warning logic stays
+in the package and the sound engine (`WingSim.Audio`) only reads variables.
 
 Failures are bus variables `failures.<system>.<item>.<mode>` registered by whoever implements them (research 14 A1
 §3); the blocks above read theirs with `BindFailure`.

@@ -34,7 +34,11 @@ internal sealed class BusFilter
     private readonly double[] _wRe = new double[FftSize], _wIm = new double[FftSize];
     private readonly double[] _histL = new double[FftSize], _histR = new double[FftSize];
     private readonly double[] _window = new double[Taps];
-    private readonly double[] _targetDb = new double[Bins];
+    private readonly double[] _target = new double[Bins];                         // amplitude per bin
+    private readonly double[] _wallAmplitude = new double[Bins];                  // the FIR's share of the wall, per bin
+    private readonly System.Numerics.Complex[] _impedance = new System.Numerics.Complex[Bins];
+    private FuselageTransmission? _wallOfAmplitude;
+    private double _impedanceSigma = double.NaN;
     private readonly double[] _alpha;
     // The wall's IIR part: y = g·x + (1 − g)·LP₂(LP₁(x)): the leakage floor g in parallel with the mass law of the whole
     // wall (first-order low-pass at its corner) and, for a double wall, the decoupling above the mass–air–mass resonance
@@ -74,7 +78,7 @@ internal sealed class BusFilter
     /// <summary>
     /// Designs the response for a path of <paramref name="distance"/> metres, through the airframe wall when
     /// <paramref name="wall"/> is given, with the ground's reflection when <paramref name="ground"/> is given. Two FFTs
-    /// and ~2000 powers: called at most every few blocks.
+    /// and an exponential per bin (the wall's curve and the ground's impedance are kept while they do not change).
     /// </summary>
     /// <param name="distance">Emitter–listener distance, m.</param>
     /// <param name="wall">The wall between them, or null.</param>
@@ -106,21 +110,37 @@ internal sealed class BusFilter
                 _p2A2 = (1 - alpha) / a0;
             }
         }
-        for (int b = 0; b < Bins; b++)
+        // The target amplitude per bin: absorption × the wall's FIR share (kept per wall) × the ground's interference (the
+        // impedance kept per ground), clamped to [−FloorDb, +20 dB].
+        const double binHz = (double)AudioFormat.SampleRate / FftSize;
+        if (wall is { } wl && _wallOfAmplitude != wall)
         {
-            double f = (double)b * AudioFormat.SampleRate / FftSize;
-            double db = _alpha[b] * distance;
-            if (wall is { } wl)
-                db += wl.LossDb(f) - ShelfLossDb(f); // the FIR adds what the shelf misses (warping, the energy sum)
-            if (ground is { } gr)
-                db -= gr.GainDb(Math.Max(f, 1), speedOfSound);
-            _targetDb[b] = Math.Clamp(db, -20, FloorDb);
+            for (int b = 0; b < Bins; b++)
+            {
+                double f = b * binHz;
+                _wallAmplitude[b] = Math.Pow(10, -(wl.LossDb(f) - ShelfLossDb(f)) / 20); // what the shelf misses (warping, the energy sum)
+            }
+            _wallOfAmplitude = wall;
         }
+        double toNeper = -distance * Math.Log(10) / 20;
+        for (int b = 0; b < Bins; b++)
+            _target[b] = Math.Exp(_alpha[b] * toNeper) * (wall is null ? 1 : _wallAmplitude[b]);
+        if (ground is { } gr)
+        {
+            if (gr.FlowResistivity != _impedanceSigma)
+            {
+                GroundReflection.ImpedanceSpectrum(_impedance, gr.FlowResistivity, binHz);
+                _impedanceSigma = gr.FlowResistivity;
+            }
+            gr.GainSpectrum(_target, _impedance, binHz, speedOfSound);
+        }
+        double floor = Math.Pow(10, -FloorDb / 20);
+        for (int b = 0; b < Bins; b++)
+            _target[b] = Math.Clamp(_target[b], floor, 10);
         // Zero-phase spectrum → impulse response (real, even), windowed, delayed by Latency.
         for (int b = 0; b < FftSize; b++)
         {
-            int m = b <= FftSize / 2 ? b : FftSize - b;
-            _wRe[b] = Math.Pow(10, -_targetDb[m] / 20);
+            _wRe[b] = _target[b <= FftSize / 2 ? b : FftSize - b];
             _wIm[b] = 0;
         }
         _fft.Inverse(_wRe, _wIm);

@@ -64,6 +64,72 @@ public readonly record struct GroundReflection(double Direct, double Reflected, 
     }
 
     /// <summary>
+    /// <see cref="Impedance"/> at the frequencies k·<paramref name="binHz"/>, k = 0 … length − 1 (k = 0 evaluated at 1 Hz,
+    /// as <see cref="GainDb"/> does): the part of <see cref="GainSpectrum"/> that depends on the ground only, kept by the
+    /// caller while the ground does not change.
+    /// </summary>
+    /// <param name="impedance">Output, one value per bin.</param>
+    /// <param name="flowResistivity">σ, kPa·s/m².</param>
+    /// <param name="binHz">Bin spacing, Hz.</param>
+    public static void ImpedanceSpectrum(Span<Complex> impedance, double flowResistivity, double binHz)
+    {
+        for (int k = 0; k < impedance.Length; k++)
+            impedance[k] = Impedance(Math.Max(k * binHz, 1), flowResistivity);
+    }
+
+    /// <summary>
+    /// Multiplies <paramref name="amplitude"/>[k] by the pressure ratio √(10^(<see cref="GainDb"/>/10)) at k·<paramref name="binHz"/>
+    /// (k = 0 at 1 Hz): the same quantity without a power, a logarithm or a sine per bin. The impedance comes from
+    /// <see cref="ImpedanceSpectrum"/> and the interference phase advances by a fixed rotation from bin to bin.
+    /// </summary>
+    /// <param name="amplitude">Per-bin amplitudes, multiplied in place.</param>
+    /// <param name="impedance">The ground's <see cref="ImpedanceSpectrum"/> for <see cref="FlowResistivity"/>.</param>
+    /// <param name="binHz">Bin spacing, Hz.</param>
+    /// <param name="speedOfSound">m/s.</param>
+    public void GainSpectrum(Span<double> amplitude, ReadOnlySpan<Complex> impedance, double binHz, double speedOfSound)
+    {
+        if (impedance.Length < amplitude.Length)
+            throw new ArgumentException("One impedance per bin.", nameof(impedance));
+        double spread = Direct / Math.Max(Reflected, 1e-6);
+        double cos = Math.Clamp(CosIncidence, 1e-3, 1);
+        double delta = Math.Max(Reflected - Direct, 0);
+        double coherence = CoherentFraction(speedOfSound);
+        double dPhase = -2 * Math.PI * binHz * delta / speedOfSound;
+        double rotRe = Math.Cos(dPhase), rotIm = Math.Sin(dPhase);
+        double turnRe = 1, turnIm = 0; // e^(iφ) at bin k ≥ 1; bin 0 is evaluated at 1 Hz
+        for (int k = 0; k < amplitude.Length; k++)
+        {
+            // Q = (Z cos θ − 1)/(Z cos θ + 1) = (|zc|² − 1 + 2i·Im zc)/|zc + 1|², times the spreading r₁/r₂.
+            double zr = impedance[k].Real * cos, zi = impedance[k].Imaginary * cos;
+            double scale = spread / ((zr + 1) * (zr + 1) + zi * zi);
+            double qr = (zr * zr + zi * zi - 1) * scale, qi = 2 * zi * scale;
+            double incoherent = 1 + qr * qr + qi * qi;
+            double power = incoherent;
+            if (coherence > 0)
+            {
+                double er, ei;
+                if (k == 0)
+                {
+                    double phase = -2 * Math.PI * delta / speedOfSound;
+                    er = Math.Cos(phase);
+                    ei = Math.Sin(phase);
+                }
+                else
+                {
+                    double re = turnRe * rotRe - turnIm * rotIm;
+                    turnIm = turnRe * rotIm + turnIm * rotRe;
+                    turnRe = re;
+                    er = turnRe;
+                    ei = turnIm;
+                }
+                double sr = 1 + qr * er - qi * ei, si = qr * ei + qi * er;
+                power = coherence * (sr * sr + si * si) + (1 - coherence) * incoherent;
+            }
+            amplitude[k] *= Math.Sqrt(Math.Max(power, 1e-6));
+        }
+    }
+
+    /// <summary>
     /// Share of the interference kept: 1 while the comb spacing c/Δr is at least twice the resolution, 0 below the
     /// resolution, linear between.
     /// </summary>

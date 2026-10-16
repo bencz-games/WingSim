@@ -11,7 +11,7 @@ namespace WingSim.Tests.Audio;
 /// <summary>
 /// Research 14 E2 §5.2: the propagation physics against analytic and published values — ISO 9613-1 absorption against
 /// the standard's table, the path filter against α·r, the inverse-distance law, the exact Doppler shift of the
-/// retarded-time solution and the arrival delay r/c.
+/// retarded-time solution, the arrival delay r/c and the ground reflection.
 /// </summary>
 public sealed class PropagationTests(ITestOutputHelper output)
 {
@@ -30,6 +30,62 @@ public sealed class PropagationTests(ITestOutputHelper output)
     ];
 
     private static readonly double[] Octaves = [63, 125, 250, 500, 1000, 2000, 4000, 8000];
+
+    /// <summary>
+    /// The ground reflection against its definitions: the impedance is Delany &amp; Bazley's (1970) original SI form,
+    /// Z = 1 + 0.0571 X^−0.754 − i 0.087 X^−0.732 with X = ρf/σ (σ in Pa·s/m², ρ = 1.2 kg/m³), which the
+    /// implementation writes in kPa·s/m² with Embleton's rounded constants (within 1.5 % over the measured range
+/// 0.01 ≤ X ≤ 1); over a rigid ground (Q → 1) the two paths of Lloyd's mirror add to
+    /// 20 log(1 + r₁/r₂) where they are a wavelength apart and to 20 log(1 − r₁/r₂) half a wavelength apart; a comb finer
+    /// than the filter resolves adds in energy, 10 log(1 + (r₁/r₂)²); grass at grazing incidence reflects with Q → −1
+    /// (the plane-wave limit) and on pavement |Q| stays near 1.
+    /// </summary>
+    [Fact]
+    public void GroundReflectionIsLloydsMirror()
+    {
+        int compared = 0;
+        foreach (double sigma in new[] { 10.0, 50, 200 })
+        {
+            foreach (double f in new[] { 250.0, 500, 1000, 2000, 4000, 8000 })
+            {
+                double x = 1.2 * f / (sigma * 1000);
+                if (x is < 0.01 or > 1)
+                    continue; // outside the range of Delany and Bazley's measurements
+                var reference = new System.Numerics.Complex(1 + 0.0571 * Math.Pow(x, -0.754), -0.087 * Math.Pow(x, -0.732));
+                var z = GroundReflection.Impedance(f, sigma);
+                Assert.True((z - reference).Magnitude / reference.Magnitude < 0.015, $"σ {sigma} f {f}: {z} vs {reference}");
+                compared++;
+            }
+        }
+        Assert.True(compared >= 10, $"{compared} impedances compared");
+
+        const double c = 340.0;
+        double r1 = 100, r2 = 102; // Δr = 2 m
+        var rigid = new GroundReflection(r1, r2, 1, 1e12, 1);
+        double ratio = r1 / r2;
+        Assert.Equal(20 * Math.Log10(1 + ratio), rigid.GainDb(c / 2, c), 2);       // Δr = λ
+        Assert.Equal(20 * Math.Log10(1 - ratio), rigid.GainDb(c / 4, c), 1);       // Δr = λ/2
+        var unresolved = new GroundReflection(r1, r2, 1, 1e12, 1000);              // comb spacing 170 Hz < 1 kHz
+        Assert.Equal(10 * Math.Log10(1 + ratio * ratio), unresolved.GainDb(c / 4, c), 2);
+
+        var grazingGrass = new GroundReflection(450, 450.01, 0.002, 200, 1);
+        Assert.True(grazingGrass.Coefficient(100).Real < -0.9, $"grazing on grass {grazingGrass.Coefficient(100)}");
+        var pavement = new GroundReflection(100, 101, 0.5, 20000, 1);
+        Assert.True(pavement.Coefficient(1000).Magnitude > 0.9, $"pavement {pavement.Coefficient(1000)}");
+        // The per-bin spectrum the path filter uses gives GainDb at every bin.
+        foreach (var g in new[] { rigid, unresolved, grazingGrass, pavement, new GroundReflection(812, 815.3, 0.21, 200, BusFilter.ResolutionHz) })
+        {
+            const double binHz = 48000.0 / 2048;
+            var impedance = new System.Numerics.Complex[1025];
+            GroundReflection.ImpedanceSpectrum(impedance, g.FlowResistivity, binHz);
+            var amplitude = new double[1025];
+            Array.Fill(amplitude, 1.0);
+            g.GainSpectrum(amplitude, impedance, binHz, c);
+            for (int k = 0; k < amplitude.Length; k++)
+                Assert.Equal(g.GainDb(Math.Max(k * binHz, 1), c), 20 * Math.Log10(amplitude[k]), 6);
+        }
+        output.WriteLine($"rigid in phase {rigid.GainDb(c / 2, c):0.00} dB, out of phase {rigid.GainDb(c / 4, c):0.0} dB, energy sum {unresolved.GainDb(c / 4, c):0.00} dB");
+    }
 
     [Fact]
     public void AtmosphericAbsorptionFollowsIso9613()
