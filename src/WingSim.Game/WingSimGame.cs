@@ -90,6 +90,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
     private double _terrainPixelsPerCell = 6; // GraphicsPresets.TerrainPixelsPerCell of the current preset
     private CityDetail _cityDetail = CityDetail.High; // the preset's city detail, or --city
     private double _updateMs; // CPU time of Update (capture runs report it)
+    private double _presentMs; // CPU time of the last presentation (EndDraw: submission, swapchain), for --check-compute
 
     public WingSimGame(CommandLineOptions options)
     {
@@ -278,6 +279,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         _colorChecker?.Dispose();
         _offscreen?.Dispose();
         _frame.Profiler?.Dispose();
+        DisposeComputeCheck();
         DisposeMenus();
         DisposeGlobe();
     }
@@ -705,6 +707,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 
         base.Draw(gameTime);
         ProfileFrame(_frameTimer.Elapsed);
+        UpdateComputeCheck();
 
         // No frames while the terrain streams in: saving a PNG per frame slowed the loop to ~1 fps, which starved
         // the per-frame mesh uploads, so dump runs never got past the coarsest tiles (and recorded no real scene).
@@ -714,6 +717,14 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             UpdateUiScreenshot();
         else
             _capture.Update();
+    }
+
+    /// <summary>Presents the frame (submission, swapchain), timed for <c>--check-compute</c>.</summary>
+    protected override void EndDraw()
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        base.EndDraw();
+        _presentMs = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
     private static readonly (double X, double Y) FloodlightWhite = WingSim.Environment.Celestial.Colorimetry.Chromaticity(

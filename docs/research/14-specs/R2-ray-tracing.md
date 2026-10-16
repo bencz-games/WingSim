@@ -22,7 +22,7 @@ profundidade que ainda estão sendo conferidas.
 | 1 | **Uma camada de consulta de raio com dois *back-ends***: `TraceRay` em HLSL tem uma implementação em software (percurso de BVH nosso, em compute ou pixel shader) e uma em hardware (`RayQuery` do SM 6.5, `VK_KHR_ray_query`). Os efeitos são escritos uma vez sobre essa camada | O dono não quer refazer os efeitos quando trocar de placa. É o modelo do Lumen (UE5), com rastreamento "software" por campos de distância e "hardware" por RT, e do Frostbite |
 | 2 | **Níveis de qualidade por *back-end***: o software faz poucos efeitos, com poucos raios e muito filtro (sombras e AO perto do avião). O hardware faz todos os efeitos, com mais raios e menos filtro (reflexos, GI de vários ricochetes, todas as luzes com sombra, vidro e um modo de referência *path traced*) | Pergunta do dono: com RTX a qualidade sobe. Sobe porque a GPU faz o trabalho todo, não só o mesmo trabalho mais rápido (§4) |
 | 3 | **Sempre com o caminho rasterizado como reserva**: CSM, IBL e GTAO continuam existindo. Desligar o RT dá a imagem de hoje | Portabilidade (Apple Silicon, placas fracas). Cada efeito de RT tem que ser medido melhor que o raster contra a referência (§6), senão não entra |
-| 4 | **O fork `native/mgruntime` ganha compute shaders, buffers estruturados, imagens de escrita (UAV) e, no caminho de hardware, estruturas de aceleração.** Cada extensão tem um documento de *issue* em `native/mgruntime/issues/` | O sistema de efeitos do MonoGame só tem `vs_6_0`/`ps_6_0`, sem compute, UAV ou buffers estruturados (pesquisa 12 §2). O protótipo da migração já rodou um compute shader no `VkDevice` do MonoGame (pesquisa 12 §4). O dono autorizou estender o fork |
+| 4 | **O fork do MonoGame (`monogame/`, antes `native/mgruntime`) ganha compute shaders, buffers estruturados, imagens de escrita (UAV) e, no caminho de hardware, estruturas de aceleração.** Cada extensão tem um documento de *issue* em `monogame/issues/` | O sistema de efeitos do MonoGame só tem `vs_6_0`/`ps_6_0`, sem compute, UAV ou buffers estruturados (pesquisa 12 §2). O protótipo da migração já rodou um compute shader no `VkDevice` do MonoGame (pesquisa 12 §4). O dono autorizou estender o fork |
 | 5 | **BVH próprio, em dois níveis**: um BLAS por malha (partes do avião, cabine, prédios por tipo, objetos do aeroporto) e um TLAS de instâncias por quadro. Construído na CPU com SAH em *bins*. *Refit* na GPU para o que deforma: a asa flexível, as superfícies móveis e o trem | A asa do WingSim flexiona por ossos (`docs/AEROELASTICITY.md`). Um BVH estático não serve, e reconstruir por quadro é caro. O *refit* é o que os motores fazem para *skinning* |
 | 6 | **Terreno por *heightfield*, não por triângulos**: raios contra o terreno marcham na altura do bloco (*min-max mip*, "maximum mipmaps" de Tevs et al. 2008). Triângulos só perto do avião | O terreno inteiro em BLAS de triângulos não cabe na memória da 1050 Ti, e o *heightfield* é exato para o que ele é |
 | 7 | **Formato de BVH compacto e largo**: BVH de 4 a 8 filhos com caixas quantizadas, como o CWBVH de Ylitie, Karras & Laine (HPG 2017), percorrido com pilha curta em registradores | Na GPU sem RT o percurso é limitado por memória. O nó comprimido é o que mais rende |
@@ -57,7 +57,7 @@ src/WingSim.Shaders/RayTracing/
   Trace.hlsli              a interface TraceRay(origem, direção, tMin, tMax, máscara) → acerto (t, instância, primitiva, baricêntricas)
   TraceSoftware.hlsli      percurso do CWBVH + heightfield
   TraceHardware.hlsli      RayQuery (SM 6.5): compilado só no perfil de hardware
-native/mgruntime/issues/   NNN-compute-and-uav.md, NNN-structured-buffers.md, NNN-acceleration-structures.md, NNN-shader-model-6.5.md
+monogame/issues/           NNN-compute-and-uav.md, NNN-structured-buffers.md, NNN-acceleration-structures.md, NNN-shader-model-6.5.md
 ```
 
 O `WingSim.Engine` é o único dono do RT. Nada abaixo dele referencia MonoGame (`ArchitectureTests`). A geometria vem
@@ -109,7 +109,7 @@ continuam sendo material para o dono abrir *issues* se quiser.
 | Estruturas de aceleração (hardware) | `VK_KHR_acceleration_structure` + `buffer_device_address`: BLAS/TLAS, *build*, *refit* (`MODE_UPDATE`), compactação, *scratch*; ligação do TLAS no descritor | `issues/NNN-acceleration-structures.md` |
 | Processador de efeitos (MGCB) | técnicas de compute e perfis acima, com a licença do pipeline de conteúdo respeitada (MS-PL) | `issues/NNN-mgcb-profiles.md` |
 
-Cada extensão ganha um teste no `tests/` ou um executável de verificação (`native/mgruntime/repro/`) e o *build* do CI
+Cada extensão ganha um teste no `tests/` ou um executável de verificação (`monogame/runtime/repro/`) e o *build* do CI
 (`.github/workflows/mgruntime.yml`). Nenhum binário entra no git (regra do dono).
 
 ## 4. Níveis de qualidade: o que cada GPU faz

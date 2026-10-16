@@ -97,6 +97,29 @@ public readonly record struct VolumetricFrameInputs(RenderContext Context, Textu
     public RenderTarget2D? SceneColor { get; init; }
 }
 
+/// <summary>What a <see cref="ISceneCompute"/> receives each frame.</summary>
+/// <param name="Context">Camera, matrices and pre-exposed lighting of the frame.</param>
+/// <param name="LinearDepth">R32F view depth of the opaque scene in metres (1e9 = sky), complete; not bound while the hook runs.</param>
+/// <param name="Width">Scene width in pixels (the size of <paramref name="LinearDepth"/>).</param>
+/// <param name="Height">Scene height in pixels.</param>
+public readonly record struct SceneComputeInputs(RenderContext Context, Texture2D LinearDepth, int Width, int Height);
+
+/// <summary>
+/// Hook for work on the finished opaque scene before the clouds: compute dispatches (the MonoGame fork's
+/// <see cref="GraphicsDevice.Dispatch"/>) and the passes around them, in the frame's own command buffer, so they read what
+/// the raster passes wrote just before and the passes after them read what they wrote (research 14 R2: the ray-traced
+/// effects; today <see cref="Compute.ComputeProbe"/>, the check of that path). Null by default: the frame is then exactly
+/// what it was before the hook existed.
+/// </summary>
+public interface ISceneCompute
+{
+    /// <summary>
+    /// Runs after the opaque scene and its motion vectors. It may change render targets and any device state; the frame
+    /// restores the blend, depth and rasterizer states and binds its own targets afterwards.
+    /// </summary>
+    void Run(in SceneComputeInputs inputs);
+}
+
 /// <summary>
 /// Hook for the volumetric cloud renderer (workstream E, <c>Graphics/Clouds</c>). The frame calls
 /// <see cref="Render"/> after the opaque scene exists (so the linear depth is complete), then rebinds
@@ -182,6 +205,7 @@ public interface ISceneOverlay
 /// 2 Celestial    colour, additive  stars (BSC5) + Moon                      (CelestialRenderer)
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
 ///   Motion (TAA) MRT +motion       screen motion of moving objects          (IFrameScene.DrawMotionVectors)
+///   Compute      hook              dispatches over the opaque scene; none by default (ISceneCompute)
 /// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
 ///   Atmosphere   hook              fog, precipitation, god rays, light beams (IVolumetricRenderer, after the clouds)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
@@ -260,6 +284,9 @@ public sealed class FrameRenderer : IDisposable
 
     /// <summary>GPU timestamp profiler (<c>--gpu-timing</c>); null = off.</summary>
     public GpuProfiler? Profiler { get; set; }
+
+    /// <summary>Compute work over the finished opaque scene, before the clouds (null = none, the default).</summary>
+    public ISceneCompute? SceneCompute { get; set; }
 
     /// <summary>Volumetric cloud renderer hook (null = clear sky).</summary>
     public IVolumetricRenderer? Volumetrics { get; set; }
@@ -441,6 +468,17 @@ public sealed class FrameRenderer : IDisposable
             profiler?.End(GpuSection.MotionVectors);
             _device.BlendState = BlendState.Opaque;
             _device.DepthStencilState = DepthStencilState.Default;
+        }
+
+        // 3b'. Compute over the opaque scene (the hook binds what it needs; the passes below bind their own targets).
+        if (SceneCompute is { } sceneCompute)
+        {
+            profiler?.Begin(GpuSection.SceneCompute);
+            sceneCompute.Run(new SceneComputeInputs(ctx, _targets.LinearDepth, width, height));
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.Default;
+            _device.RasterizerState = RasterizerState.CullCounterClockwise;
+            profiler?.End(GpuSection.SceneCompute);
         }
 
         // 3c. The opaque depth for the light sources drawn after the resolve (the clouds lower the linear depth next).

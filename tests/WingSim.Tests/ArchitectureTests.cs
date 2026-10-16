@@ -4,11 +4,15 @@ namespace WingSim.Tests;
 
 /// <summary>
 /// The layering rules of CLAUDE.md as a test: the project references in every <c>src/*/*.csproj</c> must stay inside
-/// the allowed graph (docs/CODEMAP.md "Projects"), and nothing below the engine may reference MonoGame. Adding a
-/// project or an edge means updating this table, CODEMAP and the project READMEs together.
+/// the allowed graph (docs/CODEMAP.md "Projects"), and nothing below the engine may reference MonoGame, neither the fork's
+/// projects under monogame/ nor a MonoGame package. Adding a project or an edge means updating this table, CODEMAP and
+/// the project READMEs together.
 /// </summary>
 public sealed class ArchitectureTests
 {
+    /// <summary>The fork's framework project (monogame/framework/MonoGame.Framework/MonoGame.Framework.Native.csproj).</summary>
+    private const string MonoGameFramework = "MonoGame.Framework.Native";
+
     /// <summary>Allowed project references of each project (transitive references need not be listed).</summary>
     private static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)
     {
@@ -27,13 +31,15 @@ public sealed class ArchitectureTests
             "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.FlightDynamics", "WingSim.Packages",
             "WingSim.Sdk", "WingSim.Scripting", "WingSim.Systems",
         ],
-        // The renderer reads the package format (models, lights, cameras, HUD), never the flight model directly.
+        // The renderer reads the package format (models, lights, cameras, HUD), never the flight model directly. It and
+        // the game are the only users of WingSim's MonoGame fork (monogame/framework).
         ["WingSim.Engine"] =
         [
             "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Packages",
-            "WingSim.Simulation", "WingSim.Sdk",
+            "WingSim.Simulation", "WingSim.Sdk", MonoGameFramework,
         ],
-        ["WingSim.Game"] = ["WingSim.Engine"],
+        // The game also builds the fork's effect processor before its content (Content.mgcb loads it; no assembly reference).
+        ["WingSim.Game"] = ["WingSim.Engine", MonoGameFramework, "MonoGame.Effect.Processor"],
     };
 
     /// <summary>Projects allowed to reference MonoGame (rendering, input, windowing).</summary>
@@ -89,6 +95,12 @@ public sealed class ArchitectureTests
                 continue;
             foreach (string package in Includes(document, "PackageReference"))
                 Assert.False(package.StartsWith("MonoGame", StringComparison.Ordinal), $"{project} references {package}.");
+            foreach (string reference in Includes(document, "ProjectReference"))
+            {
+                string path = reference.Replace('\\', '/');
+                Assert.False(path.Contains("/monogame/", StringComparison.Ordinal) || Path.GetFileName(path).StartsWith("MonoGame", StringComparison.Ordinal),
+                    $"{project} references the MonoGame fork ({reference}).");
+            }
         }
     }
 }

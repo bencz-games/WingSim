@@ -15,10 +15,10 @@
     <EmbeddedResource Include="Icon.bmp" LogicalName="Icon.bmp" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="MonoGame.Framework.Native" />
-    <PackageReference Include="MonoGame.Runtime.Linux.Vulkan" />
-    <PackageReference Include="MonoGame.Runtime.Windows.Vulkan" />
-    <PackageReference Include="MonoGame.Runtime.Mac.Vulkan" />
+    <!-- WingSim's MonoGame fork (monogame/): the framework from source; its native runtime is copied below. -->
+    <ProjectReference Include="../../monogame/framework/MonoGame.Framework/MonoGame.Framework.Native.csproj" />
+    <!-- The fork's effect processor, which Content/Content.mgcb loads (/reference): built first, not referenced. -->
+    <ProjectReference Include="../../monogame/pipeline/MonoGame.Effect.Processor/MonoGame.Effect.Processor.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <PackageReference Include="MonoGame.Content.Builder.Task" />
   </ItemGroup>
   <ItemGroup>
@@ -36,10 +36,13 @@
   </ItemGroup>
 
   <!--
-    WingSim's runtime fork (native/mgruntime) replaces the official package's library. The fork carries independentBlend,
-    preserved render targets, GPU timestamps and the frames-in-flight fixes, and the official runtime is known to flicker.
-    The library is built from source and never committed: native/mgruntime/build.sh on Linux and macOS, CI for Windows
-    and for the release packages. A git worktree of the agents uses the main checkout's build.
+    WingSim's runtime fork (monogame/runtime) is the native library the framework (monogame/framework) calls: no official
+    MonoGame.Runtime package is used. The fork carries independentBlend, preserved render targets, GPU timestamps, the
+    frames-in-flight fixes, the frame capture and compute (monogame/runtime/README.md), and the framework checks at start
+    that the library is the version it was written for. The library is built from source and never committed:
+    monogame/runtime/build.sh on Linux and macOS, CI for Windows and for the release packages. It is copied next to the
+    executable, where the framework's DllImport("mgruntime") finds it. A git worktree of the agents uses its own build,
+    or the main checkout's.
   -->
   <PropertyGroup>
     <WingSimRuntimeRid Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'">linux-x64</WingSimRuntimeRid>
@@ -49,25 +52,22 @@
     <!-- A RID-specific build or publish (the release packages) targets that RID, not the host's. -->
     <WingSimRuntimeRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</WingSimRuntimeRid>
     <WingSimRuntimeRid Condition="$(RuntimeIdentifier.StartsWith('osx'))">osx</WingSimRuntimeRid>
-    <WingSimRuntimeDir>$(MSBuildThisFileDirectory)../../native/mgruntime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
-    <!-- <main>/.claude/worktrees/<name>/src/WingSim.Game/ → <main>/native/mgruntime/bin/<rid>/ -->
-    <WingSimRuntimeDir Condition="!Exists('$(WingSimRuntimeDir)') And $(MSBuildThisFileDirectory.Contains('.claude'))">$(MSBuildThisFileDirectory)../../../../../native/mgruntime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
+    <WingSimRuntimeDir>$(MSBuildThisFileDirectory)../../monogame/runtime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
+    <!-- <main>/.claude/worktrees/<name>/src/WingSim.Game/ → <main>/monogame/runtime/bin/<rid>/ -->
+    <WingSimRuntimeDir Condition="!Exists('$(WingSimRuntimeDir)') And $(MSBuildThisFileDirectory.Contains('.claude'))">$(MSBuildThisFileDirectory)../../../../../monogame/runtime/bin/$(WingSimRuntimeRid)/</WingSimRuntimeDir>
   </PropertyGroup>
   <Target Name="WingSimRuntimeRequired" BeforeTargets="Build" Condition="'$(WingSimRuntimeRid)' != '' And !Exists('$(WingSimRuntimeDir)')">
-    <Error Text="WingSim's runtime fork is not built for $(WingSimRuntimeRid): run native/mgruntime/build.sh (Linux, macOS), or put the mgruntime-$(WingSimRuntimeRid) artifact of the mgruntime CI workflow in native/mgruntime/bin/$(WingSimRuntimeRid)/ (Windows). See native/mgruntime/README.md." />
+    <Error Text="WingSim's runtime fork is not built for $(WingSimRuntimeRid): run monogame/runtime/build.sh (Linux, macOS), or put the mgruntime-$(WingSimRuntimeRid) artifact of the mgruntime CI workflow in monogame/runtime/bin/$(WingSimRuntimeRid)/ (Windows). See monogame/runtime/README.md." />
   </Target>
   <Target Name="WingSimForkedRuntime" AfterTargets="Build" Condition="'$(WingSimRuntimeRid)' != ''">
     <ItemGroup>
       <WingSimRuntimeFile Include="$(WingSimRuntimeDir)*mgruntime*" />
     </ItemGroup>
-    <Copy SourceFiles="@(WingSimRuntimeFile)" DestinationFolder="$(OutDir)runtimes/$(WingSimRuntimeRid)/native/" SkipUnchangedFiles="true" />
-    <Message Importance="high" Text="WingSim runtime fork: @(WingSimRuntimeFile->'%(Filename)%(Extension)') -> $(OutDir)runtimes/$(WingSimRuntimeRid)/native/" />
+    <Copy SourceFiles="@(WingSimRuntimeFile)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="WingSim runtime fork: @(WingSimRuntimeFile->'%(Filename)%(Extension)') -> $(OutDir)" />
   </Target>
-  <!--
-    A RID-specific publish (.github/workflows/release.yml) flattens the package's native library into the publish root,
-    so the fork has to replace it there.
-  -->
-  <Target Name="WingSimForkedRuntimePublish" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+  <!-- A publish (.github/workflows/release.yml) gets the same library next to its executable. -->
+  <Target Name="WingSimForkedRuntimePublish" AfterTargets="Publish" Condition="'$(WingSimRuntimeRid)' != ''">
     <ItemGroup>
       <WingSimRuntimePublishFile Include="$(WingSimRuntimeDir)*mgruntime*" />
     </ItemGroup>

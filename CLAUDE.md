@@ -62,7 +62,7 @@ dotnet build WingSim.sln                       # whole solution
 dotnet test WingSim.sln                        # unit + validation tests (must stay green)
 dotnet run --project src/WingSim.Game          # run the simulator (--start runway|approach|cruise, --time 18:30)
 tools/blender/b737max/build.sh                 # rebuild the 737 MAX 8 model from source art
-native/mgruntime/build.sh                      # build the MonoGame Vulkan runtime fork into bin/ (needed once; never committed)
+monogame/runtime/build.sh                      # build the MonoGame Vulkan runtime fork into bin/ (needed once; never committed)
 tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare with tools/parity/compare.py
 ```
 
@@ -72,10 +72,14 @@ tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare w
   survives as the git tag `desktopgl-reference` and the captured binaries and images in `data/cache/parity`.
 - A rendering change is measured against those reference captures (`tools/parity`): equal, or measurably better on its
   target metric with no other metric worse.
-- `native/mgruntime` is WingSim's fork of MonoGame's native runtime, built from source: `build.sh` on Linux/macOS, CI
-  (`.github/workflows/mgruntime.yml`) for Windows and the release packages. **No machine-built binary is ever
-  committed** (owner's rule, 2026-10-14); the Game build fails with instructions when the library is missing. MonoGame accepts no AI-written contributions: runtime fixes
-  live there, never as upstream PRs.
+- `monogame/` is WingSim's fork of MonoGame v3.8.6 (MS-PL), its source versioned here (no submodule, no NuGet for the
+  framework; third-party code pinned by commit): `runtime/` (the native runtime, C++: `build.sh` on Linux/macOS, CI
+  `.github/workflows/mgruntime.yml` for Windows and the release packages), `framework/` (MonoGame.Framework, C#,
+  Native platform only, referenced as a project), `pipeline/` (the effect processor the Game's content uses: compute
+  passes, storage resources, SM 6.5 profiles, MGFX 12), `issues/` (one document per change) and `upstream/` (notes the
+  owner may file). **No machine-built binary is ever committed** (owner's rule, 2026-10-14); the Game build fails with
+  instructions when the runtime library is missing. Generic GPU facilities are public API of the fork; WingSim's own
+  logic stays in WingSim. MonoGame accepts no AI-written contributions: fixes live here, never as upstream PRs.
 
 **Machine load (the owner's PC hard-freezes under load):** his i9-11900K reached 94 °C and the PC froze, even with no
 agent running, during a build + test + game run (`data/cache/thermal/thermal.log`, 2026-10-15). Hence:
@@ -88,11 +92,11 @@ agent running, during a build + test + game run (`data/cache/thermal/thermal.log
   flags, a reused MSBuild node or VBCSCompiler inherits the lock and holds it forever.
 - xUnit runs at most 4 test threads (`tests/WingSim.Tests/xunit.runner.json`).
 - Game runs, Blender and long Python/ffmpeg analyses also go through `tools/heavy.sh`. Scripts that take the locks
-  themselves (`tools/parity/*.sh`, `native/mgruntime/build.sh`) run as `HEAVY_NO_LOCK=1 tools/heavy.sh <script>`.
+  themselves (`tools/parity/*.sh`, `monogame/runtime/build.sh`) run as `HEAVY_NO_LOCK=1 tools/heavy.sh <script>`.
 - `data/cache/thermal/log.sh` logs temperatures every 10 s; read its tail after a freeze.
 
-Shaders (`.fx` in `src/WingSim.Shaders`) are compiled by MGCB during the Game build, with the native DXC that ships with
-`dotnet-mgcb` (no Wine).
+Shaders (`.fx` in `src/WingSim.Shaders`) are compiled by MGCB during the Game build through the fork's effect processor
+(`monogame/pipeline`), with the native DXC that ships with `dotnet-mgcb` (no Wine).
 
 ## Layout and dependency rules
 
@@ -110,7 +114,9 @@ src/WingSim.Simulation   fixed-step orchestration, entities, render snapshots
 src/WingSim.Engine       MonoGame (Native, Vulkan): rendering, glTF/skinning, terrain, sky, input, cameras, UI
 src/WingSim.Game         executable + MGCB content (DesktopVK: shaders from WingSim.Shaders, fonts, textures)
 src/WingSim.Shaders      the SM 6.0 shader library (DXC)
-native/mgruntime         MonoGame native runtime fork: vendored source (src/), build.sh → bin/ (git-ignored)
+monogame/runtime         MonoGame fork, native runtime (C++, Vulkan): vendored source (src/), build.sh → bin/ (git-ignored)
+monogame/framework       MonoGame fork, MonoGame.Framework (C#, Native platform) from source, a project reference
+monogame/pipeline        MonoGame fork, the effect processor of the content build (compute, storage, SM 6.5) → bin/ (git-ignored)
 tests/WingSim.Tests      xUnit
 data/aircraft/<id>/      aircraft packages (JSON + model.glb + scripts/*.cs)
 assets/                  source art, NOT versioned (owner's machine only; only each source's CREDITS.md is in git)
@@ -120,7 +126,7 @@ tools/blender/           reproducible Blender pipeline (python, headless)
 Dependencies point one way (project references, see docs/CODEMAP.md):
 Core ← Physics, Environment, Sdk; Physics ← World; Core+Environment ← Packages; Core+Physics+Environment+Sdk+Packages ←
 FlightDynamics; Sdk ← Scripting; FlightDynamics+World+Scripting ← Simulation ← Engine ← Game; the Engine reads Packages,
-never the FDM directly. **Nothing below Engine may reference MonoGame.** Physics never touches rendering types. `tests/WingSim.Tests/ArchitectureTests` enforces the graph: a new project or edge
+never the FDM directly. **Nothing below Engine may reference MonoGame** (the fork's `monogame/framework` included). Physics never touches rendering types. `tests/WingSim.Tests/ArchitectureTests` enforces the graph: a new project or edge
 updates that table, CODEMAP and the READMEs in the same commit.
 
 XML documentation is enforced (CS1591 as an error) in the projects listed in `Directory.Build.props`; a project

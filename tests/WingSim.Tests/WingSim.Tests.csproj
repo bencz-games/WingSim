@@ -7,8 +7,6 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
-    <!-- Input bindings and settings use MonoGame's key enums (no device or window is created in tests). -->
-    <PackageReference Include="MonoGame.Framework.Native" />
     <!-- Synthetic imagery tiles (JPEG) for the layer readers. -->
     <PackageReference Include="StbImageWriteSharp" />
   </ItemGroup>
@@ -33,6 +31,10 @@
     <ProjectReference Include="../../tools/fgimport/WingSim.FgImport.csproj" />
     <!-- Pure C# parts of the renderer (cloud noise generators); MonoGame types are never touched. -->
     <ProjectReference Include="../../src/WingSim.Engine/WingSim.Engine.csproj" />
+    <!-- Input bindings and settings use MonoGame's key enums (no device or window is created in tests); the effect
+         format and processor tests read the fork's framework and pipeline (monogame/). -->
+    <ProjectReference Include="../../monogame/framework/MonoGame.Framework/MonoGame.Framework.Native.csproj" />
+    <ProjectReference Include="../../monogame/pipeline/MonoGame.Effect.Compiler/MonoGame.Effect.Compiler.csproj" />
   </ItemGroup>
   <!-- The owner's i9-11900K reached 94 °C and the PC froze with xUnit using every hardware thread: at most 4 test
        threads (CLAUDE.md "Machine load"). -->

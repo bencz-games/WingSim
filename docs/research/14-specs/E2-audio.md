@@ -11,7 +11,7 @@ Frente do bloco E (pesquisa 13 §29.2). Hoje o WingSim **não tem som algum** (d
 
 | # | Decisão | Por quê |
 |---|---|---|
-| 1 | **Mixer próprio em C#** num projeto novo `WingSim.Audio` (sem MonoGame), saída por um único `DynamicSoundEffectInstance` (estéreo; 5.1 depois), alimentado por um *ring* de blocos pré-alocados; se a latência ou o formato não bastarem, saída direta pelo FAudio da runtime própria (`native/mgruntime`) | O `SoundEffectInstance` do MonoGame limita o *pitch* a ±1 oitava, não tem filtros por voz nem atraso de propagação, e cria uma voz nativa por som. O mixer próprio dá controle, determinismo, teste sem dispositivo e alocação zero |
+| 1 | **Mixer próprio em C#** num projeto novo `WingSim.Audio` (sem MonoGame), saída por um único `DynamicSoundEffectInstance` (estéreo; 5.1 depois), alimentado por um *ring* de blocos pré-alocados; se a latência ou o formato não bastarem, saída direta pelo FAudio da runtime própria (`monogame/runtime`) | O `SoundEffectInstance` do MonoGame limita o *pitch* a ±1 oitava, não tem filtros por voz nem atraso de propagação, e cria uma voz nativa por som. O mixer próprio dá controle, determinismo, teste sem dispositivo e alocação zero |
 | 2 | Fontes posicionadas no corpo do avião; escuta na câmera. Atenuação por distância, **absorção atmosférica ISO 9613-1** (com T, umidade e pressão do clima no ponto), **Doppler e atraso de propagação** pela velocidade do som local, diretividade por fonte | Físico e coerente com o resto do simulador (mesma atmosfera) |
 | 3 | Cada som pertence a um espaço (`exterior`, `cockpit`, `cabin`); com a escuta dentro da cabine, os externos passam por um filtro de **perda de transmissão da fuselagem** e os internos não; fora, o inverso | Substitui os "volumes internos/externos" do FG por física |
 | 4 | Os níveis vêm da simulação (N1, N2, empuxo, q̄, escorregamento do pneu, chuva…) por funções declaradas por som; amostras do FG são reutilizadas (GPL-2.0, com créditos) | A "animação sonora" segue a regra da E1: só variáveis da física |
@@ -21,7 +21,7 @@ Frente do bloco E (pesquisa 13 §29.2). Hoje o WingSim **não tem som algum** (d
 ## 1. O que existe
 
 - Nenhum código de áudio em `src/` (nenhum uso de `Microsoft.Xna.Framework.Audio`).
-- A runtime própria compila o FAudio estático (`native/mgruntime`, pesquisa 12 §234-235, §457), então o caminho do
+- A runtime própria compila o FAudio estático (`monogame/runtime`, pesquisa 12 §234-235, §457), então o caminho do
   `SoundEffect`/`DynamicSoundEffectInstance` do MonoGame Native está disponível.
 - Variáveis físicas que alimentam o som:
   - `engines.N.n1_pct/n2_pct/thrust_n/egt_c/reverser_pct/state/starter/ignition`;

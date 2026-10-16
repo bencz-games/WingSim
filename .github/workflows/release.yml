@@ -2,7 +2,7 @@
 # WingSim-<tag>-win-x64.zip and WingSim-<tag>-linux-x64.zip to that release. Nothing else triggers it.
 #
 # Each zip is a self-contained .NET publish of src/WingSim.Game (no .NET install needed) with WingSim's runtime fork
-# (native/mgruntime, built by mgruntime.yml: win-x64, and linux-x64 on Ubuntu 22.04 for a glibc 2.35 baseline) and the versioned content of
+# (monogame/runtime, built by mgruntime.yml: win-x64, and linux-x64 on Ubuntu 22.04 for a glibc 2.35 baseline) and the versioned content of
 # data/ (aircraft, airports, weather, scenarios, landmarks). The generated scenery (data/world, gigabytes) is not
 # included: it is rebuilt with tools/worldgen (docs/WORLD_DATA.md).
 name: release
@@ -57,7 +57,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: mgruntime-${{ matrix.rid }}
-          path: native/mgruntime/bin/${{ matrix.rid }}
+          path: monogame/runtime/bin/${{ matrix.rid }}
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json

@@ -6,15 +6,14 @@ using WingSim.Engine.Graphics;
 namespace WingSim.Game;
 
 /// <summary>
-/// <c>--check-glitches</c>: records presented frames through the runtime's asynchronous capture while the game runs as in
-/// normal play, then reports black frames and short excursions (<see cref="FrameGlitchCheck"/>). The capture runs
+/// <c>--check-glitches</c>: records presented frames through the MonoGame fork's asynchronous capture
+/// (<see cref="Microsoft.Xna.Framework.Graphics.GraphicsDevice.BeginFrameCapture"/>) while the game runs as in normal play, then reports black frames and short excursions (<see cref="FrameGlitchCheck"/>). The capture runs
 /// (<c>--screenshot</c>, <c>--dump-frames</c>, <c>--check-flicker</c>) read every frame back with <c>GetData</c>, which
 /// submits and waits for the frame: the frames in flight never overlap there, so races between the CPU and the GPU
 /// (resources rewritten while an earlier frame still reads them) cannot show in them. This check does not wait.
 /// </summary>
 public sealed partial class WingSimGame
 {
-    private AsyncFrameCapture? _glitchCapture;
     private FrameGlitchCheck? _glitchCheck;
     private readonly Stopwatch _glitchClock = new();
     private byte[] _glitchFrame = new byte[4];
@@ -61,10 +60,9 @@ public sealed partial class WingSimGame
             case 1:
                 if (_glitchClock.Elapsed.TotalSeconds < _options.GlitchWait)
                     return;
-                _glitchCapture = AsyncFrameCapture.TryCreate(GraphicsDevice);
-                if (_glitchCapture is null || !_glitchCapture.Start(GlitchDownscale, 64))
+                if (!GraphicsDevice.BeginFrameCapture(GlitchDownscale, 64))
                 {
-                    Console.WriteLine("Glitch check FAILED: the runtime has no asynchronous frame capture (MGG_FrameCapture_*).");
+                    Console.WriteLine("Glitch check FAILED: the presented frames cannot be captured (no swapchain, or its format cannot be blitted).");
                     System.Environment.ExitCode = 2;
                     _glitchStage = 3;
                     Exit();
@@ -91,12 +89,13 @@ public sealed partial class WingSimGame
                     double s = f < 0.5 ? 2 * f : 2 * (1 - f);
                     _menuCamera.Orbit.Distance = (float)(zoom.Far * Math.Pow(zoom.Near / zoom.Far, s));
                 }
-                while (check.Frames < wanted && _glitchCapture!.TryPop(ref _glitchFrame, out int w, out int h, out ulong frame, out bool drawn))
+                while (check.Frames < wanted && TryPopGlitchFrame(out var presented))
                 {
-                    check.Add(_glitchFrame.AsSpan(0, w * h * 4), w, h, frame, drawn);
+                    int w = presented.Width, h = presented.Height;
+                    check.Add(_glitchFrame.AsSpan(0, presented.ByteCount), w, h, presented.Number, presented.Drawn);
                     if (_glitchDumps is { } dumps)
                     {
-                        var copy = _glitchFrame.AsSpan(0, w * h * 4).ToArray();
+                        var copy = _glitchFrame.AsSpan(0, presented.ByteCount).ToArray();
                         string path = Path.Combine(_options.GlitchDumpPath!, string.Create(CultureInfo.InvariantCulture, $"frame_{check.Frames - 1:0000}.ppm"));
                         dumps.Add((path, copy, w, h));
                     }
@@ -107,10 +106,21 @@ public sealed partial class WingSimGame
         }
     }
 
+    /// <summary>The next captured frame into <see cref="_glitchFrame"/>, grown when a frame does not fit.</summary>
+    private bool TryPopGlitchFrame(out Microsoft.Xna.Framework.Graphics.PresentedFrame frame)
+    {
+        if (GraphicsDevice.TryPopFrame(_glitchFrame, out frame))
+            return true;
+        if (frame.Width <= 0 || frame.ByteCount <= _glitchFrame.Length)
+            return false;
+        _glitchFrame = new byte[frame.ByteCount];
+        return GraphicsDevice.TryPopFrame(_glitchFrame, out frame);
+    }
+
     private void FinishGlitchCheck()
     {
-        ulong dropped = _glitchCapture!.Dropped;
-        _glitchCapture.Stop();
+        ulong dropped = GraphicsDevice.DroppedCapturedFrames;
+        GraphicsDevice.EndFrameCapture();
         _glitchDumps?.CompleteAdding();
         _glitchWriter?.Join();
         var check = _glitchCheck!;

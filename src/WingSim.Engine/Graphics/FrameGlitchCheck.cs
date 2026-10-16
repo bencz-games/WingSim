@@ -4,8 +4,9 @@ using System.Text;
 namespace WingSim.Engine.Graphics;
 
 /// <summary>
-/// Glitches of a run of presented frames (<c>--check-glitches</c>, read with <see cref="AsyncFrameCapture"/> so the frames
-/// in flight are not serialised): black frames, frames presented without being drawn, and short excursions, where a
+/// Glitches of a run of presented frames (<c>--check-glitches</c>, read with the MonoGame fork's asynchronous capture,
+/// <see cref="Microsoft.Xna.Framework.Graphics.GraphicsDevice.BeginFrameCapture"/>, so the frames in flight are not
+/// serialised): black frames, frames presented without being drawn, and short excursions, where a
 /// region of the image jumps and comes back within a few frames (a pavement layer missing for one frame, the sky
 /// switching between two brightnesses). Smooth change, like a moving camera or the clouds drifting, never comes back
 /// and is not counted. The image is split into <see cref="GridX"/> × <see cref="GridY"/> blocks whose mean luma

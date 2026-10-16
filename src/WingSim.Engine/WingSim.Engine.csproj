@@ -3,7 +3,6 @@
     <Description>MonoGame (Native platform, Vulkan) engine: rendering, terrain streaming, sky, input, cameras, UI.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MonoGame.Framework.Native" PrivateAssets="All" />
     <PackageReference Include="SharpGLTF.Core" />
     <!-- PNG/JPEG decoding of glTF textures on worker threads (MIT, public-domain stb_image port). -->
     <PackageReference Include="StbImageSharp" />
@@ -26,5 +25,7 @@
     <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
     <ProjectReference Include="../WingSim.Simulation/WingSim.Simulation.csproj" />
     <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+    <!-- WingSim's MonoGame fork, from source (monogame/framework): rendering, input, windowing. -->
+    <ProjectReference Include="../../monogame/framework/MonoGame.Framework/MonoGame.Framework.Native.csproj" />
   </ItemGroup>
 </Project>

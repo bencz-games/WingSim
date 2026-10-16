@@ -568,3 +568,24 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 | 11. Sol nascente e mar (disco, glitter, aureola, refração pelo campo 4D) | 🟡 | refração traçada na coluna do tempo (Ciddor, Auer–Standish; horizonte 33,9′, 5° 9,85′, 45° 58,1″; de 10 km o horizonte aparente a −3,01°; inversão +0,1 K/m: 63,7′): sol, Lua e estrelas refratados, disco achatado (0,84 no horizonte), tabela refeita no *thread pool* depois da primeira (`RefractionCache`, `RefractionCacheTests`); cena `sunrise-sea`. O disco branco é físico com 38 km de visibilidade (5,6·10⁷ cd/m² a 1,5° contra o branco de 7,7·10³ na exposição da cena: satura nos três canais); o *glitter* segue Cox–Munk (estreito em calmaria, largo e texturizado com vento: `--wind 090/12`) |
 | 11a. Cor do disco por borda (extinção diferencial entre os limbos) e escurecimento vermelho do sol tocando um horizonte com névoa marinha | 🔴 | o disco usa a transmitância do centro |
 | 11b. Bordas laranja nas ilhas do relato do dono | 🟡 | não reproduzidas na cena `sunrise-sea` (sem nuvens e com nuvens) |
+
+## 17. R2.0: o fork do MonoGame com compute (pesquisa 14 R2, 2026-10-15)
+
+Detalhes em `monogame/issues/001`–`008` e em research 12 ("R2.0"). As fases R2.1–R2.5 (BVH, efeitos, ReSTIR, *back-end*
+de hardware) estão na especificação.
+
+| Item | Estado | Critério / medida |
+|---|---|---|
+| Fork em `monogame/`: runtime, framework e processador de efeitos do fonte, terceiros fixados por commit, nada compilado no git | ✅ | framework compilado sem mudança = DLL do pacote (762 880 bytes); 142 shaders idênticos ao processador oficial (`tools/parity/mgfx_compare.py`) |
+| Captura de quadros e *timestamps* como API pública, sem reflexão | ✅ | issues 003/004; `setup-zoom-737` sem *glitch* em 600 quadros; GPU do `bench-clear` 10,896 contra 10,86 ms |
+| Compute, `Dispatch`/`DispatchIndirect`, barreiras gráfico ↔ compute, imagens de armazenamento | ✅ | issue 005; `ComputeRepro` (imagem, mip, indireto, 300 quadros em voo) e `--check-compute` (1 166 400 pixels bit a bit), camadas de validação e validação de sincronização sem mensagem |
+| Buffers estruturados e envio assíncrono de 64 MB | ✅ | issue 006; por outra *thread*: nenhum quadro acima do limite de travada em 16 envios seguidos (mediana 16,3 ms, máx. 31,1 ms; antes 16,9/25,0 ms); na *thread* de render o mesmo envio faz um quadro de 60,9 ms |
+| Perfis `cs_6_0`, `vs/ps/cs_6_5`, `RayQuery` registrado e recusado até a R2.4; MGFX 12 | ✅ | issues 007/008; `EffectCompilerTests` (11) |
+| CI do Windows (runtime + solução + testes do fork) | 🟡 | `mgruntime.yml` ganhou o job `solution` (Windows 2022 e Ubuntu 22.04); escrito, não executado nesta frente (sem *push*): verificar no primeiro *push* |
+| Fila de transferência (cópias de buffers na *copy engine*) | 🔴 | a cópia roda na fila gráfica entre os quadros: 16 envios seguidos de 64 MB alongaram quadros isolados a 31 ms (`Present` até 23,9 ms), sem passar do limite; critério: o mesmo teste com o intervalo máximo ≤ o de antes |
+| Escrita (RW) em *pixel*/*vertex shader* | 🔴 | erro de compilação hoje; precisa de `fragmentStoresAndAtomics`/`vertexPipelineStoresAndAtomics` no runtime (OIT, *splatting*) |
+| Mesma textura amostrada e escrita no mesmo *dispatch* | 🔴 | a imagem fica em `GENERAL` e o descritor amostrado espera `SHADER_READ_ONLY`; hoje dois passes alternados |
+| `RWTexture3D`, *arrays*, `RWBuffer` tipado, contadores de UAV | 🔴 | erro de compilação com a causa; entram quando um efeito precisar (volumes de nuvem em compute) |
+| macOS (MoltenVK) | 🔴 | job do CI desligado desde 2026-10-14 (decisão do dono); compute em MoltenVK não testado |
+| Gramática TPG do MGFX regenerada pelo TinyPG | 🟡 | `ComputeShader` editado à mão na gramática e no código gerado, em sincronia; o TinyPG não foi rodado |
+| Custo do `ComputeProbe` | — | 2,08 ms de GPU (três passes em RGBA32F na resolução cheia); só no `--check-compute`, nunca no jogo |
