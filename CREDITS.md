@@ -86,7 +86,9 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
 - **JSBSim** (JSBSim-Team, LGPL-2.1, https://github.com/JSBSim-Team/jsbsim): the reference for the flight model and
   the systems runtime. Its algorithms are re-implemented, never copied (`docs/research/06-jsbsim-referencia.md` §6);
   the PyPI package (1.3.2) is run offline by `tools/validation/jsbsim/` to record reference responses for tests
-  (`B737EngineOutTests`, `tests/WingSim.Tests/Data/A320Systems/*.trace.gz`).
+  (`B737EngineOutTests`, `tests/WingSim.Tests/Data/A320Systems/*.trace.gz`). JSBSim 1.3.2's `aircraft/737/737.xml` is
+  copied verbatim into `tests/WingSim.Tests/Data/JsbsimScripts` (LGPL-2.1, its `CREDITS.md`): the aircraft the script
+  converter's test script is written for (its gear contacts name `gear/unit[i]`).
 - **FlightGear and SimGear** sources (GPL-2.0-or-later; `src/Autopilot`, `simgear/props/condition.cxx`,
   `simgear/structure/SGExpression.cxx`, `simgear/misc/inputvalue.cxx`): read for the semantics of the property rules
   that `WingSim.Systems` re-implements — algorithms only, no code.

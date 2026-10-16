@@ -97,7 +97,8 @@ public sealed class ScenarioRunner
         try
         {
             var ids = document.Events.Select((e, i) => (e.Id, i)).Where(p => p.Id.Length > 0).ToDictionary(p => p.Id, p => p.i);
-            _events = document.Events.Select(e => CompileEvent(e, ids)).ToArray();
+            var followed = document.Events.Where(e => e.After is not null).Select(e => e.After!.Event).ToHashSet(StringComparer.Ordinal);
+            _events = document.Events.Select(e => CompileEvent(e, ids, followed)).ToArray();
             _ramps = _events.SelectMany(e => e.Actions).Where(a => a.Kind == ActionKind.Ramp).ToArray();
             _end = document.End?.When is { } end ? ScenarioCondition.Compile(end, _bus) : null;
             _recordedNames = document.Record is { } r ? r.Vars.SelectMany(v => Resolve(v)).Distinct().ToArray() : [];
@@ -305,7 +306,7 @@ public sealed class ScenarioRunner
         return names;
     }
 
-    private Event CompileEvent(ScenarioEvent e, Dictionary<string, int> ids)
+    private Event CompileEvent(ScenarioEvent e, Dictionary<string, int> ids, HashSet<string> followed)
     {
         var compiled = new Event { Id = e.Id };
         string name = e.Id.Length > 0 ? e.Id : "(unnamed)";
@@ -336,7 +337,8 @@ public sealed class ScenarioRunner
             compiled.Rearm = repeat.Every is null;
             compiled.MaxTimes = repeat.Times ?? int.MaxValue;
         }
-        if (e.Do.Count == 0)
+        // An event without actions is a moment other events follow ('after': a JSBSim event's delay); alone it is a mistake.
+        if (e.Do.Count == 0 && !followed.Contains(e.Id))
             throw new PackageException($"event {name}: no actions.");
         compiled.Actions = e.Do.Select(a => CompileAction(a, name)).ToArray();
         return compiled;

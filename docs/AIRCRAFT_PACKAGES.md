@@ -737,7 +737,8 @@ apresentá-las:
 Roteiros no estilo do `FGScript` do JSBSim, com os nomes do WingSim (pesquisa 14 A1 §4.2), executados no passo fixo
 por `Simulation/Scenarios/ScenarioRunner` (antes do agendador de panes e dos scripts): o mesmo arquivo roda num teste,
 no jogo pelo menu de pausa → Cenários (instalados em `data/scenarios`, os do usuário em `<config>/WingSim/scenarios`) e
-pela linha de comando (`--scenario ARQUIVO`). Exemplo: `data/scenarios/b737-max8-v1-cut.scenario.json`.
+pela linha de comando (`--scenario ARQUIVO`). Exemplo: `data/scenarios/b737-max8-v1-cut.scenario.json`. Um roteiro do
+JSBSim vira cenário com `fgimport script` (`tools/fgimport/README.md`).
 
 ```jsonc
 {
@@ -767,7 +768,7 @@ pela linha de comando (`--scenario ARQUIVO`). Exemplo: `data/scenarios/b737-max8
 - Condições: exatamente um de `all`, `any`, `var` (com um de `eq ne lt le gt ge`) ou `time` (tempo do cenário ≥, s).
 - `when` dispara na borda de subida; `repeat.every` repete a cada N s, `repeat` sem `every` rearma na borda de
   descida; `repeat.times` limita os disparos (o primeiro incluído). `after` dispara N s depois de cada disparo do
-  evento citado.
+  evento citado. Um evento sem ações só é aceito quando outro o segue com `after` (o `delay` de um evento do JSBSim).
 - Ações: `set` (padrões `*` permitidos), `ramp` (linear no passo fixo a partir do valor no disparo, primeiro
   incremento no próprio passo), `randomFailure` (sorteia uma variável do `pool` e um instante na janela, com a
   semente, e arma no agendador de panes), `repair` (escreve 0 e desarma o que estava armado para ela), `arm` (com

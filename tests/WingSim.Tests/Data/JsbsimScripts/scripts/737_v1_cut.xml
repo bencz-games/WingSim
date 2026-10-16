@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WingSim test fixture (FECHA 3.3): the V1 cut of data/scenarios/b737-max8-v1-cut.scenario.json written as a JSBSim
+  script for JSBSim's own 737, the way a JSBSim user would write it. tools/fgimport's script converter turns it into a
+  WingSim scenario; JsbsimScriptConverterTests flies that and the hand-written scenario and requires the same flight.
+  JSBSim conventions: elevator and rudder commands are positive nose down and nose left (FlightGear's rudder is
+  negated into JSBSim's), an engine's start lever is propulsion/cutoff_cmd on propulsion/active_engine, gear unit 1 is
+  the 737's left main gear. Runs as is in JSBSim 1.3.2 (with v1_cut_init.xml next to 737.xml).
+-->
+<runscript name="737 V1 cut, engine 1">
+  <description>Engine 1 start lever to CUTOFF at 120 KCAS on the take-off roll; continue the take-off on engine 2.</description>
+  <use aircraft="737" initialize="v1_cut_init"/>
+  <run start="0.0" end="45" dt="0.00416666666666667">
+    <event name="Take-off configuration">
+      <description>Flaps 5 for take-off (WingSim's runway start state sets them from the package's take-off plan).</description>
+      <condition> simulation/sim-time-sec ge 0.0 </condition>
+      <set name="fcs/flap-cmd-norm" value="0.375"/>
+    </event>
+    <event name="Release">
+      <condition> simulation/sim-time-sec ge 0.0 </condition>
+      <set name="fcs/throttle-cmd-norm[0]" value="0.95"/>
+      <set name="fcs/throttle-cmd-norm[1]" value="0.95"/>
+      <notify/>
+    </event>
+    <event name="Cut">
+      <condition logic="AND">
+        velocities/vc-kts ge 120
+        gear/unit[1]/WOW eq 1
+      </condition>
+      <set name="propulsion/active_engine" value="0"/>
+      <set name="propulsion/cutoff_cmd" value="1"/>
+      <notify>
+        <property> velocities/vc-kts </property>
+      </notify>
+    </event>
+    <event name="Rudder">
+      <description>The pilot's right rudder one second after the cut.</description>
+      <condition logic="AND">
+        velocities/vc-kts ge 120
+        gear/unit[1]/WOW eq 1
+      </condition>
+      <delay> 1.0 </delay>
+      <set name="fcs/rudder-cmd-norm" action="FG_RAMP" value="-0.45" tc="2.0"/>
+    </event>
+    <event name="Rotate">
+      <condition> velocities/vc-kts ge 145 </condition>
+      <set name="fcs/elevator-cmd-norm" action="FG_RAMP" value="-0.4" tc="2.5"/>
+      <notify>
+        <property> velocities/vc-kts </property>
+      </notify>
+    </event>
+  </run>
+</runscript>
