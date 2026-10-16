@@ -19,6 +19,8 @@
   instrutor (posição, altitude, combustível), "salvar como cenário" com reprodução bit a bit, o menu Cenários
   (`--scenario`), rajada e METAR como ações de cenário e o conversor de roteiros do JSBSim (`fgimport script`).
   THS de decolagem do A320 só pelo CG (1.4), validado pela rotação em todas as CONF, CG e massas.
+- A320 FECHA 1.7 (2026-10-16): asa flexível medida em manobra, turbulência e amortecimento, e a pose do modelo igual à
+  viga; a flexão "exagerada" em voo vem do fator de carga (a resposta de arfagem da 1.8), não da asa.
 - A320 FECHA §1 (2026-10-16): arrasto de perfil próprio de flaps e slats e tração de decolagem em altitude da FADEC:
   os 8 pontos dos gráficos de decolagem do AC e a calculadora a ±5 % (antes ±13 %); CFM56-5B4 com o N1 do motor (TOGA
   89,2 %, cruzeiro FL350 84,0 %, CL 90,1 %, antes 100 / 88,8 / 98,9 %).

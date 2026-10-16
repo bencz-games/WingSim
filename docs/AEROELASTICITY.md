@@ -104,3 +104,11 @@ Medido (`tests/WingSim.Tests/A320/A320WingFlexTests.cs`): 1ª flexão 2,05 Hz ch
 flexão; ponta 0,53 m em cruzeiro (FL350 M0,78), 0,49 m a 1 g em MTOW, *droop* de −0,13 m no solo; momento na raiz
 das faixas = sustentação − alívio ±3 %; 2,5 g sem sobrecarga e ruptura acima do último; chicote de 13–19 cm num
 toque firme. O LEAP-1A (+0,6 t) baixa a 1ª flexão só 0,1 %: o motor fica perto da raiz, onde o modo quase não se move.
+
+Em manobra e turbulência (FECHA 1.7, `ManoeuvreTurbulenceAndDampingFollowTheLoadFactor`, FL100, 250 KIAS, 70 t): o
+modo livre decai com ζ 7,1 % (2 % estrutural mais o amortecimento de mergulho do ar), a ponta acompanha o fator de carga
+a 0,56 m/g numa puxada a 2,2 g (0,49 m a 1 g: sem sobressinal dinâmico além da carga) e anda 0,11 m rms em turbulência
+moderada com n_z 0,15 g rms. A pose do modelo é a da viga (`A320ModelTests.PosedRigMatchesTheBeamUnderLoad`: a 2,5 g o
+osso da ponta sobe 1,124 m pela normal da asa, a viga 1,131 m; a diferença é o encurtamento da corda de cada
+elemento). Uma flexão "exagerada" em voo vem do fator de carga, não da asa: na lei direta temporária 0,2 de *sidestick*
+puxava 2,2 g a 250 kt (FECHA 1.8).
