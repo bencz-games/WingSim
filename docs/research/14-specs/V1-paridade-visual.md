@@ -328,11 +328,15 @@ obturador); profundidade de campo só no modo foto (Abadie 2018). Aceite: sem fa
 
 Uma entrega por incremento, cada um completo, com fotos e capturas 2× antes/depois nas cenas do dono:
 1. **N1.1** — nuvens reescritas (4.12, 4.13, 4.7, 4.2, 4.3, nuvens da 4.15).
-2. **N1.2** — meio em *froxels*, perspectiva aérea em volume, sombra das nuvens no mundo (4.14, 4.15, 4.6 se for o
-   meio), rastros em volume (§5.1).
-3. **Cabine** — §1 e §2 (4.16, 4.11), 4.4, 4.5, 4.9.
-4. **Desempenho** — §9.1–9.2, 9.5 (5.1–5.4, 6.1–6.3), Z reverso no fork.
-5. **TAA, lâmpadas, brilho** — 4.1, 4.6 (TAA), 4.8, 4.10, *bloom* em graus, máscara reativa (§9.7).
+2. **Lâmpadas, brilho e TAA** (adiantado pelo dono em 2026-10-16: "as luzes estão com um *glow* muito forte") — 4.8
+   (o halo CIE 146 e o *bloom* somados, a lente das luzes de navegação na malha inteira mais o *sprite*), *bloom* em
+   graus e não em pixels, 4.1, 4.10, 4.6 (TAA, com a cena da torre parada na névoa), máscara reativa (§9.7).
+   Referência medida: fotos e vídeos reais de pista e táxi à noite; os quadros do vídeo do MSFS 2024 do dono como o
+   mínimo.
+3. **N1.2** — meio em *froxels*, perspectiva aérea em volume, sombra das nuvens no mundo (4.14, 4.15), rastros em
+   volume (§5.1).
+4. **Cabine** — §1 e §2 (4.16, 4.11), 4.4, 4.5, 4.9.
+5. **Desempenho** — §9.1–9.2, 9.5 (5.1–5.4, 6.1–6.3), Z reverso no fork.
 6. **Para-brisa** — §4.
 7. **Reflexos e GI** — §3.
 8. **Óptica e céu** — §6 (E8, E5), raios (§7).
