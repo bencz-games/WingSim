@@ -52,6 +52,19 @@ Amirfazli 2009; White & Schmucker 2008: 8–15 m/s para 1–3 mm em vidro limpo 
    calibrado para que a razão painel/céu na tela fique na faixa das fotos de cabine com exposição conhecida. Exposição
    pela iluminância, não pelo albedo (o laço exposição/albedo que o Ghost of Tsushima relata).
 5. **Receptor incidente em domo voltado à câmera** (C ≈ 330) pelo SH do céu mais o sol, no lugar do plano horizontal.
+6. **Saída HDR para monitores HDR** (dono, 2026-10-16: "o nosso render tem que ser minimamente HDR"). A cena já é HDR por
+   dentro (RGBA16F, radiância pré-exposta em unidades fotométricas, sol a 5,6·10⁷ cd/m², EV100, *bloom*, transformação
+   fotográfica), mas a saída é sempre SDR (sRGB 8 bits). Falta:
+   - no fork: o espaço de cor da *swapchain* (`VK_EXT_swapchain_colorspace`: HDR10 ST 2084/PQ com primárias BT.2020, ou
+     scRGB linear em FP16) e os metadados HDR (`VK_EXT_hdr_metadata`: luminância máxima e média), pela API genérica,
+     com o caminho SDR quando o monitor ou o sistema não oferecem HDR;
+   - no WingSim: uma segunda transformação de tela para HDR (a mesma curva da cena até o branco de referência de
+     papel, 200 nits por padrão, ombro só perto do pico do monitor), a interface desenhada no branco de papel, e o
+     menu com pico, branco de papel e uma tela de calibração.
+
+   **Aceite:** num monitor HDR, a luminância medida na tela (PQ decodificado da captura) segue a cena até o pico
+   declarado, sem cortar o sol nem as lâmpadas abaixo dele; a interface no branco de papel; com HDR desligado, a
+   imagem SDR igual à de hoje (ColorChecker ΔE00 igual).
 
 **Aceite:** razão painel/céu da janela na tela dentro da faixa das fotos de `a320-cockpit-day`, `-dusk`, `-night`
 (regiões nomeadas, `refphoto.py`); ColorChecker igual ou melhor (ΔE00); exposição nas cenas de dia de fora sem mudar
