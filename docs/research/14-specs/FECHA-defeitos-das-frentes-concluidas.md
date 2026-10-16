@@ -75,7 +75,7 @@ os ganhos da lei normal são projetados sobre este modelo de voo e estes sistema
 | 6.1 | Cópias de buffers na fila gráfica: 16 envios de 64 MB alongaram quadros isolados a 26–31 ms | fila de transferência dedicada (*copy engine*); o mesmo teste com intervalo máximo ≤ o de antes dos envios |
 | 6.2 | Tempo de GPU das cenas de *dump* de quadros (`lamps`, `cumulus-still`) dependente do *clock* da GPU (14,3 a 49,2 ms entre execuções) | o `compare.py` só compara tempos medidos no mesmo *clock* (registrado no log da cena), ou a cena aquece a GPU antes de medir |
 | 6.3 | Gramática TPG do MGFX editada à mão | gramática regenerada pelo TinyPG, código gerado idêntico ao versionado |
-| 6.4 | CI do Windows (`solution`) nunca executado | resultado verde na aba Actions, conferido pelo dono (aqui não há `gh`) |
+| 6.4 | CI do Windows (`solution`) nunca executado | ✅ 2026-10-16: o run #13 do `mgruntime` (push de 59fe749) passou em 7 min 32 s, contra ~3 min antes do job novo; conferido pelo dono na aba Actions |
 
 ## 7. O que a revisão mandou para outras frentes
 
