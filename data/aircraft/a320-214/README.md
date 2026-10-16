@@ -55,7 +55,9 @@ calibrated in the simulator against the published value named; **[est]** estimat
 | CG envelope | forward 15 → 25 % MAC, aft 40 → 36.5 % MAC over 37–78.4 t | [est] shape of public training material; the WBM figure is not public |
 | Wing planform, slat/flap/aileron/spoiler spans | strips | [model], checked against [AC §2-2-0] |
 | Wing CLmax, lift slope, stall knee, incidences | 1.46, 6.4/rad, 0.9, +1.5/+1.5/0/−1.5° | [cal] VS1g clean (FCOM-derived table) and cruise attitude |
-| Slat and flap increments | slat clMax 0.93, deflection schedules | [cal] VS1g of CONF 1, 1+F, 2, 3, FULL (−0.8 … +1.7 %) |
+| Slat and flap increments | slat clMax 0.93; flap equivalent deflections 8.3/11/14/16° (10/15/20/35°) with CLmax ratios 0.40/0.50/0.47/0.386 (`clMaxRatioSchedule`) | [cal] together (FECHA 1.8): VS1g of CONF 1, 1+F, 2, 3, FULL within ±0.7 %, CONF FULL approach attitude 2.5° (2–4°), ground-roll CL 0.67 at α 0 in CONF 1+F (FlightGear's JSBSim A320 0.655, `tools/validation/jsbsim/takeoff_roll.py`); trimmed-CLmax α 16.5/17.5/16.5/17.3° (FlightGear's α max 15/14.5/14.5°). DATCOM's single-slotted flap gives ≈ 9.3/13.3/16.9/23° |
+| Flap profile drag | 0.9·(c_f/c)^1.38·sin²δ at the real angle (Young); 15° and 20° × 1.3 (0.0135, 0.0235) | [est] Young/Torenbeek §G-5; [cal] the AC take-off charts §3-3-1/§3-3-2 (FECHA 1.1, 1.8) |
+| Fowler pitching moment | Δcm = −cl·(c'/c − 1)/4 | [est] the extended chord's lift at its own quarter chord (FDM `AirfoilModel`; FECHA 1.8, was an underived 0.06) |
 | Buffet (CLmax vs Mach) | table | [cal] 1.3 g buffet margin at FL350 M0.78 near 64 t |
 | Parasite drag, cruise TSFC | — | [cal] specific-range guarantees FL350/FL370 M0.78 (Airbus purchase agreements) |
 | Rudder | chord 35 %, effectiveness 2.1 | [model] span/chord; [cal] VMCA 105–111 KCAS |
@@ -70,6 +72,11 @@ calibrated in the simulator against the published value named; **[est]** estimat
 | Damping, metering, limit loads | — | [est] as the 737 (Currey) |
 | Wing beam EI, GJ, mass per length | 9 elements | [cal] S1 §2: f1 2.0–2.8 Hz at MTOW, 1 g cruise tip 0.5–0.9 m |
 | Control travels, THS range, rudder travel limiter | elevator 30/17°, ailerons ±25°, THS 13.5° UP/4° DN | [FCOM DSC-27]; limiter shape between end points [est] |
+| Elevator power | plain-flap effectiveness 0.80 (Cmδe ≈ −1.7 /rad) | [est] DATCOM 6.1.1.1 empirical correction of the thin-airfoil τ (c_f/c 0.32, t/c 0.10); passes CS 25.107(e) with one engine out at full stick (FECHA 1.8) |
+| Ground mode of the temporary law | elevator 20° UP / 15° DN at full stick above 75 kt ground speed, linear in the stick | [verificar] FlightGear `a320-fcs.xml` (linear, ±0.02 dead band) and training material (70–75 kt); no FCOM text found; no published sidestick order curve (FECHA 1.8) |
+| Tail downwash in ground effect | the wing vortex system's full mirror image (`groundImageFactor` 1) | [est] ESDU 72023's construction; ground-effect neutral point 63.1 % MAC, behind the main gear (58.4 %) (FECHA 1.8) |
+| Take-off THS setting | by CG only: 3.05° UP at 20 %, 0.89° UP at 28 %, 1.0° DN at 35 % MAC | [pub + est] NTSB CHI01FA104 (37.6 % → 1.7° DN) with the airplane's climb-trim slope −0.27°/% MAC (performance.json header) |
+| Stall-warning onset | α 12.5/12.1/12.1/12.7° (CONF 1+F/2/3/FULL), 15.0° CONF 1, 10.2° clean | [cal] flown stalls warn 5.6–8.0 % above the stall (CS 25.207 ≥ 5 %) (FECHA 1.8) |
 | Air data probes, vanes, IRUs, radio altimeters | positions on the converted fuselage; position error a₀ −0.010, α −0.080/rad, M² 0.006, flaps −0.0002/deg | [est] topology FCOM DSC-34 and FlightGear `Systems/pitot-static.xml`; raw errors of 1–3 % of q_c (AFFTC-TIH-81-5); the ADR residual inside CS 25.1323/1325 (`AirDataCalibrationTests`: ≤ 0.2 kt, ≤ 11 ft) |
 | IR alignment time | (0.002·lat² + 5) min: 9.1 min at 45°, 17.3 min at 78.25° | FlightGear `Nasal/Systems/ADIRS/ADR.nas` `calcAlignTime` [verificar against the FCOM table] |
 | Radio altimeter offset | 2.30 m: −1.0 / −1.2 ft on the ground at the default load | [cal] `A320AdirsTests` |

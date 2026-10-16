@@ -103,7 +103,7 @@ The step order is `Simulation/AircraftEntity.Step`:
    every `FlightComponent.AddLoads` adds body-axis force/moment about the CG:
    - aerodynamics: `FlightDynamics/Aerodynamics/AeroSurfaceComponent` (strips: local velocity incl. rotation, wind,
      downwash, body sidewash, slipstream; `AirfoilModel` polars; flaps/slats/spoilers, each device's profile drag by
-     its published position; ground effect; Mach;
+     its published position and a flap's CLmax share per position (`ClMaxRatioSchedule`); ground effect; Mach;
      Goman–Khrabrov stall), `AeroBodyComponent` (fuselage, nacelles);
    - propulsion: `FlightDynamics/Propulsion/TurbofanComponent` (corrected thrust law F/δ = f(N1c, M), EEC ratings by
      pressure altitude), `TurboshaftComponent`, `PistonComponent`,

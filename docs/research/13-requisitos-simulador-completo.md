@@ -1142,6 +1142,8 @@ registrada.
 | *Jet blast* e esteira de hélice sobre objetos e solo | externo | 🔴 | [A9](14-specs/A9-interacoes-propulsivas.md) |
 | Efluxo do reverso sobre o leme | externo | 🔴 | A9 |
 | Momento de arfagem da linha de tração | externo | ✅ emergente (empuxo na posição e na linha de cada motor, CODEMAP "Engines") | A9 (teste) |
+| *Downwash* induzido pelo jato na empenagem (arrasto de ar pelo jato em TOGA) | externo | 🔴 candidato principal à rotação sozinha do NW985 que falta (FECHA 1.8: ΔCm ≈ 0,06–0,09 a 110 kt; Ricou–Spalding 5,4° no ar parado); entra com fonte de validação (túnel ou voo), no A320 e no 737 | A9 |
+| *Downwash* da empenagem no efeito solo (imagem do sistema de vórtices) | externo | ✅ FECHA 1.8 (ESDU 72023, `groundImageFactor` 1 no A320): ponto neutro no solo 63,1 % MAC, atrás do trem principal | — |
 | Distorção de entrada (vento cruzado, α alto); esteira de hélice com efeito solo | externo | 🔴 | A9 |
 | Chuva forte (dados da NASA) | externo | 🔴 | [C](14-specs/C-gelo.md) |
 | Insetos, sujeira, erosão do bordo de ataque | externo | 🔴 | C |

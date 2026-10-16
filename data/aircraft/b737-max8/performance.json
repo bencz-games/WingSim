@@ -9,7 +9,9 @@
 // Take-off stabilizer trim: the trim that holds the initial climb at V2 + 15 kt with take-off thrust, gear down, flown
 // by the TrimSolver at a forward and an aft CG (cargo-heavy / cabin-heavy, 66.8 t): units at the reference CG and the
 // change per metre of CG travel (≈ 6 u/m ≈ 2.4 u per 10 % MAC, the slope of the 737 FCOM take-off trim tables).
-// Checked by TakeoffPerformanceFitTests.TakeoffTrimMatchesTheTrimSolver. MAC and LEMAC: area-weighted from the
+// Checked by TakeoffPerformanceFitTests.TakeoffTrimMatchesTheTrimSolver. Re-fitted 2026-10-16 (research 14 FECHA 1.8)
+// after the Fowler flap moment was derived (Δcm = −cl·(c'/c − 1)/4, was 0.06): at the reference CG flaps 1/5/10/15/25
+// went from 6.92/4.40/3.41/2.60/1.76 to 7.08/4.83/3.98/3.28/2.59 u, the slopes unchanged (5.26–6.84 u/m). MAC and LEMAC: area-weighted from the
 // model planform (glove included) [est].
 {
   "source": "WingSim FAR 25 take-off harness, fitted 2026-10-12",
@@ -30,19 +32,19 @@
     "lemac": -17.63, "mac": 3.958,  // m, body x of the LEMAC and the MAC (flight_model.json mass.mac: the published 155.81 in MAC)
     "trimReferenceCg": -18.444,     // body x of the CG the trim units below are for
     "flaps": [
-      { "name": "1",  "vsr": 160,   "fieldLengthK": 2685.4, "fieldLengthC": 141.3, "climbA": 0.4124, "climbB": 0.0789, "v1BelowVr": 3, "trim": 6.92, "trimPerMetre": 5.25,
+      { "name": "1",  "vsr": 160,   "fieldLengthK": 2685.4, "fieldLengthC": 141.3, "climbA": 0.4124, "climbB": 0.0789, "v1BelowVr": 3, "trim": 7.08, "trimPerMetre": 5.26,
         "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 1, "surfaces.flap.R.deg": 1, "surfaces.slat.L.pct": 50, "surfaces.slat.R.pct": 50,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "5",  "vsr": 144,   "fieldLengthK": 2181.6, "fieldLengthC": 111.6, "climbA": 0.4355, "climbB": 0.0964, "v1BelowVr": 2, "trim": 4.40, "trimPerMetre": 6.21,
+      { "name": "5",  "vsr": 144,   "fieldLengthK": 2181.6, "fieldLengthC": 111.6, "climbA": 0.4355, "climbB": 0.0964, "v1BelowVr": 2, "trim": 4.83, "trimPerMetre": 6.23,
         "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 5, "surfaces.flap.R.deg": 5, "surfaces.slat.L.pct": 50, "surfaces.slat.R.pct": 50,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "10", "vsr": 142.5, "fieldLengthK": 2125.0, "fieldLengthC": 95.5, "climbA": 0.4473, "climbB": 0.1054, "v1BelowVr": 2, "trim": 3.41, "trimPerMetre": 6.27,
+      { "name": "10", "vsr": 142.5, "fieldLengthK": 2125.0, "fieldLengthC": 95.5, "climbA": 0.4473, "climbB": 0.1054, "v1BelowVr": 2, "trim": 3.98, "trimPerMetre": 6.29,
         "state": { "controls.flaps.lever": 4, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "15", "vsr": 141,   "fieldLengthK": 2150.9, "fieldLengthC": 52.5, "climbA": 0.4473, "climbB": 0.1072, "v1BelowVr": 2, "trim": 2.60, "trimPerMetre": 6.34,
+      { "name": "15", "vsr": 141,   "fieldLengthK": 2150.9, "fieldLengthC": 52.5, "climbA": 0.4473, "climbB": 0.1072, "v1BelowVr": 2, "trim": 3.28, "trimPerMetre": 6.37,
         "state": { "controls.flaps.lever": 5, "surfaces.flap.L.deg": 15, "surfaces.flap.R.deg": 15, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } },
-      { "name": "25", "vsr": 135,   "fieldLengthK": 2001.1, "fieldLengthC": 44.1, "climbA": 0.4628, "climbB": 0.1208, "v1BelowVr": 2, "trim": 1.76, "trimPerMetre": 6.81,
+      { "name": "25", "vsr": 135,   "fieldLengthK": 2001.1, "fieldLengthC": 44.1, "climbA": 0.4628, "climbB": 0.1208, "v1BelowVr": 2, "trim": 2.59, "trimPerMetre": 6.84,
         "state": { "controls.flaps.lever": 6, "surfaces.flap.L.deg": 25, "surfaces.flap.R.deg": 25, "surfaces.slat.L.pct": 100, "surfaces.slat.R.pct": 100,
                    "surfaces.krueger.L.pct": 100, "surfaces.krueger.R.pct": 100 } }
     ]

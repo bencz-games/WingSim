@@ -21,6 +21,11 @@
   THS de decolagem do A320 só pelo CG (1.4), validado pela rotação em todas as CONF, CG e massas.
 - A320 FECHA 1.7 (2026-10-16): asa flexível medida em manobra, turbulência e amortecimento, e a pose do modelo igual à
   viga; a flexão "exagerada" em voo vem do fator de carga (a resposta de arfagem da 1.8), não da asa.
+- A320 FECHA 1.8 (2026-10-16, 🟡): a rotação corrigida no modelo, termo a termo com fonte: *downwash* da empenagem
+  no efeito solo (ESDU 72023), CG vertical de classe II, THS de decolagem só por CG ancorado no NTSB CHI01FA104, modo
+  solo da lei temporária, profundor do DATCOM, curvas de sustentação do hipersustentador (CL de corrida 0,67, VS1g a
+  ±0,7 %), momento do Fowler derivado, aviso de estol a 5,6–8,0 %, `performance.json` refeito. 2/3 de *sidestick*:
+  4,3°/s (antes 5,2–6,8; FCTM 3); CS 25.107(e) 4,0–4,2°/s; NW985 129 kt (antes 150; alvo 100–115).
 - A320 FECHA §1 (2026-10-16): arrasto de perfil próprio de flaps e slats e tração de decolagem em altitude da FADEC:
   os 8 pontos dos gráficos de decolagem do AC e a calculadora a ±5 % (antes ±13 %); CFM56-5B4 com o N1 do motor (TOGA
   89,2 %, cruzeiro FL350 84,0 %, CL 90,1 %, antes 100 / 88,8 / 98,9 %).
