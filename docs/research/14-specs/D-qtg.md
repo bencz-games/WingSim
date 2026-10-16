@@ -37,7 +37,8 @@ Incertezas:
   decolagem, VMCA, 2º segmento, pouso, autobrake, modos dinâmicos, asa flexível), `StepConvergenceTests`,
   `DeterminismTests`, `NasaEomCheckCaseTests`, `EnergyAuditTests`.
 - Harnesses: `SimHarness` (passo fixo, `Probe()`), `A320Harness`, `TakeoffHarness`, `PackageHarness`.
-- Captura e tempo de GPU: `Game/WingSimGame.Capture.cs` (`ReadOutput`), `Engine/Graphics/AsyncFrameCapture`
+- Captura e tempo de GPU: `Game/WingSimGame.Capture.cs` (`ReadOutput`), a captura assíncrona do fork do MonoGame
+  (`GraphicsDevice.BeginFrameCapture`/`TryPopFrame`)
   (`MGG_FrameCapture_*`, leitura assíncrona dos quadros apresentados), `--keys` e `InputFrame.UpdateScripted`
   (entrada roteirizada), `--gpu-timing`.
 - O *replay* e o gravador são a A7; o modelo de movimento e o *control loading* são a E6; o som é a E2.
@@ -160,7 +161,7 @@ O tratamento do teste 4.a.1 para aviões controlados por computador (Apêndice 5
 - **Caminho:** `FlightInput` → barramento → passo fixo (scripts com um passo de latência, A0 §4) → lei (A3, subtraída no
   A320) → superfície → física → pose → render → apresentação.
 - **Saída por canal:**
-  - visual: primeiro quadro apresentado (leitura assíncrona, `AsyncFrameCapture`) em que o horizonte se move além de
+  - visual: primeiro quadro apresentado (leitura assíncrona, `GraphicsDevice.TryPopFrame`) em que o horizonte se move além de
     um limiar de pixels (régua: a linha do horizonte numa região fixa da imagem) — tempo da apresentação pelo
     *timestamp* do runtime;
   - instrumento: primeiro quadro em que o PFD (E3) muda;

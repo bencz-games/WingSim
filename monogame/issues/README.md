@@ -13,3 +13,6 @@ for the owner, in `../upstream/`.
 | # | Document | Part | Phase |
 |---|---|---|---|
 | 001 | [framework-from-source](001-framework-from-source.md) | framework | R2.0 |
+| 002 | [runtime-version](002-runtime-version.md) | runtime, framework | R2.0 |
+| 003 | [frame-capture-api](003-frame-capture-api.md) | framework | R2.0 |
+| 004 | [gpu-timestamps-api](004-gpu-timestamps-api.md) | framework | R2.0 |

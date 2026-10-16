@@ -84,17 +84,17 @@ public enum GpuSection
 }
 
 /// <summary>
-/// GPU time per frame section from GPU timestamps (<see cref="GpuTimestamps"/>: Vulkan timestamp queries through the
-/// runtime fork), read back <see cref="Latency"/> frames later so the CPU never waits for the GPU. Wall-clock frame
-/// times are useless to cost a 0.5 ms pass on a shared desktop GPU; GPU timestamps are not. Diagnostics only
-/// (<c>--gpu-timing</c>): <see cref="TryCreate"/> returns null on the official runtime, which has no timestamps.
+/// GPU time per frame section from GPU timestamps (<see cref="GpuTimestampPool"/>, the MonoGame fork's Vulkan timestamp
+/// queries in the frame's command buffer), read back <see cref="Latency"/> frames later so the CPU never waits for the
+/// GPU. Wall-clock frame times are useless to cost a 0.5 ms pass on a shared desktop GPU; GPU timestamps are not.
+/// Diagnostics only (<c>--gpu-timing</c>): <see cref="TryCreate"/> returns null on a device without timestamp queries.
 /// </summary>
 public sealed class GpuProfiler : IDisposable
 {
     private const int Latency = 4; // frames in flight before a result is read
     private static readonly int SectionCount = Enum.GetValues<GpuSection>().Length;
 
-    private readonly GpuTimestamps _stamps;   // [frame slot][section][begin/end]
+    private readonly GpuTimestampPool _stamps; // [frame slot][section][begin/end]
     private readonly bool[] _issued;          // [frame slot][section]
     private readonly bool[] _slotTimed;       // [frame slot]: the backend accepted this frame's timestamps
     private readonly double[] _sum;           // ms per section
@@ -107,7 +107,7 @@ public sealed class GpuProfiler : IDisposable
     private int _slot;
     private long _frame;
 
-    private GpuProfiler(GpuTimestamps stamps)
+    private GpuProfiler(GpuTimestampPool stamps)
     {
         _stamps = stamps;
         _issued = new bool[Latency * SectionCount];
@@ -120,9 +120,18 @@ public sealed class GpuProfiler : IDisposable
         _cpuCount = new int[SectionCount];
     }
 
-    /// <summary>A profiler on <paramref name="device"/>, or null when the backend offers no GPU timestamps.</summary>
-    public static GpuProfiler? TryCreate(GraphicsDevice device) =>
-        GpuTimestamps.TryCreate(device, Latency * SectionCount * 2) is { } stamps ? new GpuProfiler(stamps) : null;
+    /// <summary>A profiler on <paramref name="device"/>, or null when the device offers no GPU timestamps.</summary>
+    public static GpuProfiler? TryCreate(GraphicsDevice device)
+    {
+        try
+        {
+            return new GpuProfiler(new GpuTimestampPool(device, Latency * SectionCount * 2));
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Starts a frame: collects the frame issued <see cref="Latency"/> − 1 frames ago and reuses its queries.</summary>
     public void BeginFrame()
@@ -133,7 +142,7 @@ public sealed class GpuProfiler : IDisposable
             for (int s = 0; s < SectionCount; s++)
             {
                 int i = _slot * SectionCount + s;
-                if (!_issued[i] || !_stamps.TryRead(i * 2, out ulong begin) || !_stamps.TryRead(i * 2 + 1, out ulong end))
+                if (!_issued[i] || !_stamps.TryGetNanoseconds(i * 2, out ulong begin) || !_stamps.TryGetNanoseconds(i * 2 + 1, out ulong end))
                 {
                     _last[s] = 0;
                     continue;

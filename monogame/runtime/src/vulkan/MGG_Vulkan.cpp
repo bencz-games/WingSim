@@ -6706,6 +6706,18 @@ MG_EXPORT void MGG_GraphicsDevice_GetNativeHandles(const MGG_GraphicsDevice* dev
 }
 
 
+// WingSim fork: the version of the runtime's exported interface, which the fork's framework (monogame/framework,
+// MGG.EnsureRuntimeVersion) checks before anything else: a library built from other sources (the official package, or
+// a stale build of the fork) would fail later at the first missing export, or worse, call an export whose arguments
+// changed. Bumped with every change of an exported function (monogame/issues/002-runtime-version.md).
+#define MGVK_WINGSIM_RUNTIME_VERSION 1
+
+MG_EXPORT mgint MGG_WingSim_RuntimeVersion()
+{
+	return MGVK_WINGSIM_RUNTIME_VERSION;
+}
+
+
 // GPU timestamp queries recorded in the frame's command buffer, for per-pass GPU timing.
 // A pool holds `count` 64-bit timestamps. Reset a range at the start of a frame (outside any render pass), write
 // timestamps between draws, and read them back a few frames later without waiting.

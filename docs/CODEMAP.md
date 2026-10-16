@@ -378,7 +378,7 @@ energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gp
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, LampStabilityCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
 `--lamp-test` lights every cockpit lamp. GPU timestamps:
-`Engine/Graphics/GpuTimestamps.cs` (the runtime fork's timestamp pool; the Clouds section has sub-sections, Opaque has Buildings and
+`Engine/Graphics/GpuProfiler.cs` over the MonoGame fork's `GpuTimestampPool` (the Clouds section has sub-sections, Opaque has Buildings and
 AirportLights). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
 (`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
 regressions: `tools/parity` against the reference set under `data/cache/parity/desktopgl-reference`.
@@ -386,7 +386,7 @@ regressions: `tools/parity` against the reference set under `data/cache/parity/d
 Those read-backs (`GetData`) submit and wait for the frame, so frames never overlap in a capture and CPU–GPU races cannot
 show. `--check-glitches N` (`Game/WingSimGame.GlitchCheck.cs`) runs the game as in normal play: back buffer, vsync,
 frames in flight. It reads the presented frames through the runtime fork's asynchronous capture
-(`Engine/Graphics/AsyncFrameCapture`, `MGG_FrameCapture_*`) and judges them with `Engine/Graphics/FrameGlitchCheck`:
+(the MonoGame fork's `GraphicsDevice.BeginFrameCapture`/`TryPopFrame`) and judges them with `Engine/Graphics/FrameGlitchCheck`:
 black or undrawn frames, and regions that jump and come back within four frames. Options:
 - `--glitch-zoom FAR,NEAR` sweeps the setup screen's orbit camera;
 - `--glitch-dump DIR` writes the frames;

@@ -41,7 +41,8 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
    frame) was in `COLOR_ATTACHMENT_OPTIMAL` while its descriptor expected `SHADER_READ_ONLY_OPTIMAL`: 20 validation
    errors per run, with the official runtime too.
 4. **GPU timestamps.** `MGG_TimestampPool_{Create,Destroy,Reset,Write,Read,GetPeriod}` record `vkCmdWriteTimestamp`
-   in the frame's own command buffer. The profiler (`GpuTimestamps.Vulkan.cs`) times every frame section with them.
+   in the frame's own command buffer. The framework's `GpuTimestampPool` wraps them (`../issues/004`), and WingSim's
+   profiler (`src/WingSim.Engine/Graphics/GpuProfiler.cs`) times every frame section with it.
    Against frame intervals they agree to 0.1 %.
 5. **Vertex inputs by semantic.** The runtime gave the i-th input element location i. The elements follow the inputs
    mgfxc reflected, which are only the inputs the shader reads, while DXC keeps the original locations of the others.
@@ -102,7 +103,7 @@ and the top of the screen flickering.
       buffer.
     - The copy is read when the slot's fence has been waited anyway, so capturing does not change the overlap of the
       frames.
-    - `--check-glitches` uses it.
+    - `--check-glitches` uses it, through the framework's `GraphicsDevice.BeginFrameCapture`/`TryPopFrame` (`../issues/003`).
 
 18. **Unreachable enum defaults** (`MGVK_UNREACHABLE`, `upstream/17-unreachable-defaults.md`).
     - The 13 enum conversions that assert in their `default:` and fall off the end of the function tell the compiler
@@ -113,6 +114,11 @@ and the top of the screen flickering.
     the SDL window hidden (WingSim sets it for captures and checks: `--hidden-window`), and the runtime still presents
     to it. An agent's capture window covered the owner's game in his video of 2026-10-14. `regenpatch.sh` now covers
     `sdl/MGP_sdl.cpp` too.
+
+From R2.0 (the fork with its C# half, `../README.md`) each change has a document in `../issues`:
+
+20. **Interface version** (`MGG_WingSim_RuntimeVersion`, `../issues/002-runtime-version.md`): the framework refuses a
+    library built from other sources before anything else.
 
 The runtime also prints the swapchain image count and present mode, an early submission when the uniform buffer is
 full, and a warning when two resources of one shader share a binding.

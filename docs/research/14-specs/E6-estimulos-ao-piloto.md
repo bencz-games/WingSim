@@ -28,7 +28,7 @@ sintonia (não há "valor certo"); as forças de comando do A320 (*sidestick*) s
 - Sensação da coluna do 737: script `FlightControls.cs` (gradiente, EFS), `B737ColumnFeelTests`.
 - Entrada: `Engine/Input/FlightInput`, bindings e eixos (A1); o runtime nativo tem SDL2 (`monogame/runtime`), com a API
   de *haptics*.
-- Captura assíncrona para medir atraso: `Engine/Graphics/AsyncFrameCapture`.
+- Captura assíncrona para medir atraso: `GraphicsDevice.BeginFrameCapture`/`TryPopFrame` (fork do MonoGame).
 
 ## 2. Modelo
 

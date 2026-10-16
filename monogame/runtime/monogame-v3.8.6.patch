@@ -1536,10 +1536,22 @@
  	VkDescriptorSetLayoutCreateInfo layoutInfo;
  	memset(&layoutInfo, 0, sizeof(layoutInfo));
  	layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-@@ -6107,3 +6704,258 @@
+@@ -6107,3 +6704,270 @@
  	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
  	handles->QueueIndex       = 0;
  }
++
++
++// WingSim fork: the version of the runtime's exported interface, which the fork's framework (monogame/framework,
++// MGG.EnsureRuntimeVersion) checks before anything else: a library built from other sources (the official package, or
++// a stale build of the fork) would fail later at the first missing export, or worse, call an export whose arguments
++// changed. Bumped with every change of an exported function (monogame/issues/002-runtime-version.md).
++#define MGVK_WINGSIM_RUNTIME_VERSION 1
++
++MG_EXPORT mgint MGG_WingSim_RuntimeVersion()
++{
++	return MGVK_WINGSIM_RUNTIME_VERSION;
++}
 +
 +
 +// GPU timestamp queries recorded in the frame's command buffer, for per-pass GPU timing.

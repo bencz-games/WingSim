@@ -1,0 +1,91 @@
+// MonoGame - Copyright (C) MonoGame Foundation, Inc
+// This file is subject to the terms and conditions defined in
+// file 'LICENSE.txt', which is part of this source code package.
+
+// WingSim fork: the exports WingSim's runtime fork (monogame/runtime) adds to the native runtime. Each group has a
+// change document in monogame/issues.
+
+using System;
+using System.Runtime.InteropServices;
+
+namespace MonoGame.Interop;
+
+internal static unsafe partial class MGG
+{
+    #region Runtime version (issue 002)
+
+    /// <summary>
+    /// The interface version of monogame/runtime this framework is written for (MGVK_WINGSIM_RUNTIME_VERSION in
+    /// MGG_Vulkan.cpp). Both change together, with every change of an exported function.
+    /// </summary>
+    internal const int WingSimRuntimeVersion = 1;
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_WingSim_RuntimeVersion", ExactSpelling = true)]
+    private static extern int WingSim_RuntimeVersion();
+
+    /// <summary>
+    /// Stops with instructions when the runtime library is not the fork built from the same sources: the official
+    /// package has no version export, and a stale build of the fork reports another version.
+    /// </summary>
+    internal static void EnsureRuntimeVersion()
+    {
+        int version;
+        try
+        {
+            version = WingSim_RuntimeVersion();
+        }
+        catch (EntryPointNotFoundException)
+        {
+            version = 0;
+        }
+
+        if (version != WingSimRuntimeVersion)
+        {
+            throw new InvalidOperationException(
+                $"The native runtime library (mgruntime) has interface version {version}, but this MonoGame.Framework needs " +
+                $"version {WingSimRuntimeVersion}: it is not WingSim's runtime fork built from the same sources. Rebuild it " +
+                "with monogame/runtime/build.sh (Linux, macOS) or take the mgruntime CI artifact of the same commit (Windows); " +
+                "see monogame/runtime/README.md.");
+        }
+    }
+
+    #endregion
+
+    #region GPU timestamps (issue 004)
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_TimestampPool_Create", ExactSpelling = true)]
+    public static extern nint TimestampPool_Create(MGG_GraphicsDevice* device, uint count);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_TimestampPool_Destroy", ExactSpelling = true)]
+    public static extern void TimestampPool_Destroy(MGG_GraphicsDevice* device, nint pool);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_TimestampPool_Reset", ExactSpelling = true)]
+    public static extern byte TimestampPool_Reset(MGG_GraphicsDevice* device, nint pool, uint first, uint count);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_TimestampPool_Write", ExactSpelling = true)]
+    public static extern void TimestampPool_Write(MGG_GraphicsDevice* device, nint pool, uint index);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_TimestampPool_Read", ExactSpelling = true)]
+    public static extern byte TimestampPool_Read(MGG_GraphicsDevice* device, nint pool, uint first, uint count, ulong* ticks);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_TimestampPool_GetPeriod", ExactSpelling = true)]
+    public static extern float TimestampPool_GetPeriod(MGG_GraphicsDevice* device);
+
+    #endregion
+
+    #region Asynchronous frame capture (issue 003)
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_FrameCapture_Start", ExactSpelling = true)]
+    public static extern byte FrameCapture_Start(MGG_GraphicsDevice* device, int downscale, int maxQueued);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_FrameCapture_Stop", ExactSpelling = true)]
+    public static extern void FrameCapture_Stop(MGG_GraphicsDevice* device);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_FrameCapture_Pop", ExactSpelling = true)]
+    public static extern byte FrameCapture_Pop(MGG_GraphicsDevice* device, byte* data, int dataBytes, int* width, int* height, ulong* frame, byte* drawn);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_FrameCapture_Dropped", ExactSpelling = true)]
+    public static extern ulong FrameCapture_Dropped(MGG_GraphicsDevice* device);
+
+    #endregion
+}

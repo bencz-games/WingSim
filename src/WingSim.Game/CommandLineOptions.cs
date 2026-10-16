@@ -323,8 +323,8 @@ public sealed class CommandLineOptions
     public double? CheckLamps { get; private set; }
 
     /// <summary>
-    /// <c>--check-glitches N</c>: records N presented frames without synchronising (the runtime's asynchronous frame
-    /// capture, <see cref="WingSim.Engine.Graphics.AsyncFrameCapture"/>) once the scene has settled, on the flight-setup
+    /// <c>--check-glitches N</c>: records N presented frames without synchronising (the MonoGame fork's asynchronous
+    /// frame capture, <see cref="Microsoft.Xna.Framework.Graphics.GraphicsDevice.BeginFrameCapture"/>) once the scene has settled, on the flight-setup
     /// screen or, with <c>--fly</c>, in flight, and fails on black frames and on regions that jump and come back
     /// (<see cref="WingSim.Engine.Graphics.FrameGlitchCheck"/>). The game runs as in normal play: the back buffer, vsync
     /// and the frames in flight as configured, no fixed capture step.

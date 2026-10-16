@@ -49,3 +49,10 @@ Every change is marked `WingSim fork` in the source and has a document in `../is
 - `CS0162`, `CS0168`, `CS0169`: unreachable `Dispose` after a `return` in `Threading`, an unused catch variable, unused
   fields (`PresentationParameters.disposed`, `Shader._bytecode`).
 - `CS1591`: XML comments on the `Dispose` overrides and finalizers that lacked them.
+
+**WingSim's additions:**
+- `Platform/Native/Graphics.Interop.WingSim.cs`: the P/Invokes of the runtime fork's own exports, and the interface
+  version check that runs before anything else (`MGG.EnsureRuntimeVersion`, issue 002).
+- `GraphicsDevice.BeginFrameCapture`/`TryPopFrame`/`EndFrameCapture`, `PresentedFrame` (`Graphics/GraphicsDevice.FrameCapture.cs`,
+  issue 003): the presented frames read back without synchronising.
+- `GpuTimestampPool` (`Graphics/GpuTimestampPool.cs`, issue 004): GPU timestamps in the frame's command buffer.
