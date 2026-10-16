@@ -142,10 +142,17 @@ public interface IVolumetricRenderer
     void Composite(in VolumetricFrameInputs inputs);
 
     /// <summary>
-    /// Sets the <c>CloudShadow*</c> parameters of <c>CloudsShadow.fxh</c> on a lit effect, so the scene
-    /// shaders multiply the direct sun by the cloud transmittance (the map of the previous frame).
+    /// Sets the <c>CloudShadow*</c> parameters of <c>Atmosphere/CloudShadow.hlsli</c> on a lit effect, so the scene
+    /// shaders multiply the direct sun by the clouds' transmittance (the cascades of the previous frame).
     /// </summary>
     void ApplyShadowParameters(Effect effect);
+
+    /// <summary>
+    /// The optical depth from the camera towards the sun's and the Moon's discs, in slices (64 × 2, rows the sun and the
+    /// Moon; <c>Atmosphere/BodyTransmittance.hlsli</c>), valid after this frame's <see cref="Render"/>, or null (no clouds:
+    /// the frame uses 0).
+    /// </summary>
+    Texture2D? BodyOpticalDepth => null;
 
     /// <summary>
     /// Sets this renderer's share of the transmittance from the camera to a light source on an effect that draws
@@ -158,18 +165,12 @@ public interface IVolumetricRenderer
     }
 
     /// <summary>
-    /// Clouds around the camera as an octahedral map for the image-based lighting (rgb: pre-exposed radiance,
-    /// a: transmittance), or null; <see cref="EnvironmentVersion"/> changes whenever it is redrawn.
+    /// The column transport of the light under and inside the cloud layers (research 14 N1 §3.2), which the
+    /// image-based lighting builds its environment and diffuse light from, or null without clouds.
     /// </summary>
-    Texture2D? EnvironmentClouds => null;
+    Clouds.CloudColumn? Column => null;
 
-    /// <summary>Version of <see cref="EnvironmentClouds"/>.</summary>
-    int EnvironmentVersion => 0;
-
-    /// <summary>Pre-exposure <see cref="EnvironmentClouds"/> was rendered with.</summary>
-    float EnvironmentPreExposure => 1f;
-
-    /// <summary>The cloud layers drawn (the diffuse image-based lighting models them analytically), or null.</summary>
+    /// <summary>The cloud layers drawn, or null.</summary>
     WingSim.Environment.Weather.CloudLayers? Layers => null;
 
     /// <summary>Forgets the temporal history (camera cuts, teleports): the next frame starts from fresh samples.</summary>
@@ -201,12 +202,14 @@ public interface ISceneOverlay
 /// <code>
 /// 0 Lighting     IBL refresh (when the sky changed) · sun shadow maps · ½-res depth pre-pass + GTAO · local light
 ///                tiled culling against the pre-pass depth (SceneLighting, LocalLightGrid)
-/// 1 Sky          MRT colour+depth  sky-view tables + solar disc            (SkyRenderer)
-/// 2 Celestial    colour, additive  stars (BSC5) + Moon                      (CelestialRenderer)
+/// 1 Sky          MRT colour+depth  sky-view tables, skyglow                 (SkyRenderer)
+/// 2 Celestial    colour, additive  stars (BSC5)                             (CelestialRenderer)
 /// 3 Opaque       MRT colour+depth  ground, runway, aircraft: lit with the shadows, IBL, AO (IFrameScene.DrawOpaque)
 ///   Motion (TAA) MRT +motion       screen motion of moving objects          (IFrameScene.DrawMotionVectors)
 ///   Compute      hook              dispatches over the opaque scene; none by default (ISceneCompute)
 /// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
+///   Discs        colour, additive, depth-tested at the far plane: the solar disc and the Moon, times the clouds'
+///                                  exact transmittance towards them         (SkyRenderer, CelestialRenderer)
 ///   Atmosphere   hook              fog, precipitation, god rays, light beams (IVolumetricRenderer, after the clouds)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
 /// 6 TAA resolve  history + resolved HDR (TAA only; TAAU to the output size below scale 1) (TemporalAntiAliasing)
@@ -243,6 +246,7 @@ public sealed class FrameRenderer : IDisposable
     private readonly FsrUpscaler _fsr;
     private readonly LampVisibility _visibility;
     private readonly TemporalFrameHistory _history = new();
+    private readonly Texture2D _clearBodies;   // the discs' optical depth without clouds: 0
     private AntiAliasingMode _lastMode;
 
     /// <param name="device">Graphics device.</param>
@@ -263,6 +267,8 @@ public sealed class FrameRenderer : IDisposable
         _resampler = new HdrResampler(device, _triangle, loadEffect("PostResample"));
         _fsr = new FsrUpscaler(device, _triangle, loadEffect("PostFsr"));
         _applyTransmittance = ApplyTransmittance;
+        _clearBodies = new Texture2D(device, 64, 2, false, SurfaceFormat.Single);
+        _clearBodies.SetData(new float[64 * 2]);
     }
 
     private readonly Action<Effect> _applyTransmittance;   // cached: no delegate allocation per frame
@@ -499,6 +505,16 @@ public sealed class FrameRenderer : IDisposable
             profiler?.End(GpuSection.Clouds);
         }
 
+        // 4'. The solar disc and the Moon over the sky pixels (the opaque depth buffer at the far plane), times the clouds'
+        // exact transmittance towards them: through the composite's march they kept its 1 % floor (N1 decision 11).
+        profiler?.Begin(GpuSection.Discs);
+        _targets.BindScene();
+        var bodies = Volumetrics?.BodyOpticalDepth ?? _clearBodies;
+        _sky.DrawSunDisc(ctx, bodies);
+        _celestial.DrawMoon(ctx, bodies);
+        _device.RasterizerState = RasterizerState.CullCounterClockwise;
+        profiler?.End(GpuSection.Discs);
+
         // 4b. Weather medium in front of everything opaque and the clouds (it reads their merged depth).
         if (Atmosphere is { } atmosphere)
         {
@@ -652,5 +668,6 @@ public sealed class FrameRenderer : IDisposable
         _taa.Dispose();
         _resampler.Dispose();
         _fsr.Dispose();
+        _clearBodies.Dispose();
     }
 }

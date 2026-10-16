@@ -326,6 +326,23 @@ camadas andavam ao dobro do vento.
   driver entre as APIs; corrigida com mais memória no TAA para pixels estáticos distantes em repouso (research 12,
   43–44 ppm).
 
+### 9.3b Reescrita N1.1, peças 1 e 2 (2026-10-16)
+
+Feito ([N1](14-specs/N1-nuvens-e-meio-participante.md), FECHA 4.12): luz debaixo das nuvens por transporte em colunas
+(`CloudColumnTransport`, `CloudColumn`, um ambiente para a cena, o IBL e o SH); névoa reacesa pela luz difusa no lugar
+da câmera (`HazeLight`); cascatas de transmitância do sol por camada (`CloudShadowCascades`, substituem o mapa de
+sombra de 384² em 50 km que começava dentro do deck abaixo de 5,7° de sol); disco do sol e Lua depois da composição,
+pela transmitância exata (`BodySlices`). Medidas no FECHA 4.12. Em aberto:
+- 🟡 pista molhada sob a tempestade 1,25× a base (fotos 0,45–0,53): peça 3.
+- 🟡 cirros acima do deck mais apagados que antes no `core-x-rain-climb-sbrj` (o céu acima do deck deixou de ser
+  misturado com o céu CIE encoberto; o céu ficou mais azul, céu perto do horizonte/céu acima 2,06, fotos 1,2–5,0): a
+  luz dos cirros é da marcha de hoje, revista na peça 3.
+- 🔴 no fork, uma textura lida só com `Load` num *pixel shader* veio zerada (a soma das fatias do disco dava
+  transmitância 1); lida com `SampleLevel` no centro do texel está certa. Reproduzir em `monogame/runtime/repro` e
+  corrigir no fork.
+- 🟡 custo de CPU por troca de *render target* no fork: ≈ 0,9 ms medidos entre os marcadores de cada passe pequeno
+  (`CloudShadowCascades` 1,8 ms de CPU, como o mapa antigo); a seção de desempenho da V1.
+
 ### 9.4 Ferramentas para capturas temporais
 
 - `--orbit-rate DEG/s` e `--orbit-shake DEG`: câmera orbital girando e tremendo em tempo de simulação, reproduzível.

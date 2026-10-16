@@ -1,9 +1,11 @@
-// Full-screen sky from the physically based sky-view tables, plus the solar disc at its true size and the city skyglow.
-// Drawn first, without depth writes; writes the far "sky" value to the linear-depth target. View rays come from the four
-// frustum corner directions.
+// Full-screen sky from the physically based sky-view tables and the city skyglow, drawn first, without depth writes; writes
+// the far "sky" value to the linear-depth target. The solar disc at its true size is its own pass (SunDisc), drawn after
+// the cloud composite over the sky pixels only and multiplied by the clouds' exact transmittance towards it
+// (Atmosphere/BodyTransmittance.hlsli, N1 decision 11). View rays come from the four frustum corner directions.
 #include "../Core/Common.hlsli"
 #include "../Core/Frame.hlsli"
 #include "../Atmosphere/SkyDecl.hlsli"
+#include "../Atmosphere/BodyTransmittanceDecl.hlsli"
 
 cbuffer SkyConstants : register(b0)
 {
@@ -26,7 +28,9 @@ cbuffer SkyConstants : register(b0)
 };
 
 SKY_RESOURCES(0)
+BODY_TRANSMITTANCE_RESOURCES(1)
 #include "../Atmosphere/Sky.hlsli"
+#include "../Atmosphere/BodyTransmittance.hlsli"
 
 float3 Skyglow(float3 d)
 {
@@ -97,11 +101,21 @@ float3 SunDisc(float3 d)
 PSOut PS_Sky(VSOut i)
 {
     float3 d = normalize(i.Ray);
-    float3 color = SkySample(d) + SunDisc(d) + Skyglow(d);
     PSOut o;
-    o.Color = float4(min(color, HdrCap), 1.0);   // keep the disc representable in fp16 even with a large pre-exposure
+    o.Color = float4(min(SkySample(d) + Skyglow(d), HdrCap), 1.0);
     o.LinearDepth = float4(SkyLinearDepth, 0, 0, 1);
     return o;
 }
 
+// Additive, depth-tested against the opaque scene at the far plane (VS_Sky's z = 1): the disc only where the sky shows.
+float4 PS_SunDisc(VSOut i) : SV_Target0
+{
+    float3 disc = SunDisc(normalize(i.Ray));
+    [branch] if (all(disc <= 0.0))
+        discard;
+    // Keep the disc representable in fp16 even with a large pre-exposure.
+    return float4(min(disc * BodyTransmittance(BODY_SUN), HdrCap), 1.0);
+}
+
 technique Sky { pass P0 { VertexShader = compile vs_6_0 VS_Sky(); PixelShader = compile ps_6_0 PS_Sky(); } }
+technique SunDisc { pass P0 { VertexShader = compile vs_6_0 VS_Sky(); PixelShader = compile ps_6_0 PS_SunDisc(); } }

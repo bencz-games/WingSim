@@ -117,6 +117,8 @@ core=(
   "core-p-overcast-lowsun-sbgr|$OWNER --airport SBGR --runway 10L --ui-screenshot setup-weather --weather overcast --time 06:15"
   "core-p-rain-sunrise-sbrj|$(view_args p) --weather rain --time 05:39"
   "core-p-storm-lowsun-sbrj|$(view_args p) --weather thunderstorms --time 06:15"
+  # 4.12, the sun's disc behind the storm: the flight orbit turned towards the sun (azimuth ≈ 100°, 12° up).
+  "core-f-storm-sun-sbrj|$OWNER --position -22.955,-43.165,1456,185 --camera orbit --orbit 100,4,70 --no-hud --gpu-timing --frames 120 --weather thunderstorms --time 06:15"
   # 4.13: the owner's cloud video, frozen weather, the preview still: flicker (owner 774 ppm, criterion 46), stairs and
   # blocks at the skyline, arcs, sunlit Cu under the OVC050.
   "core-p-realwx-sbrj|$(view_args p) $(cond_args realwx) --time 09:39 --frames 90 --dump-frames {out}/core-p-realwx-sbrj-frames --check-flicker 46"

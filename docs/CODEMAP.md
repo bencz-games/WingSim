@@ -341,7 +341,8 @@ setup screen's pages edit it (`Game/Menus`). The Location page (`Game/Menus/Loca
 `Engine/Graphics/FrameRenderer.Render`: lighting setup (shadow cascades, IBL, GTAO, local light culling) → sky → stars → opaque scene
 (pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`: node draws and
 batched parts, `Model.fx` `*Batched` techniques reading the node palette and the lamp buffer) → motion
-vectors → compute over the opaque scene (`FrameRenderer.SceneCompute`, an `ISceneCompute`; none by default, `Graphics/Compute/ComputeProbe` under `--check-compute`) → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
+vectors → compute over the opaque scene (`FrameRenderer.SceneCompute`, an `ISceneCompute`; none by default, `Graphics/Compute/ComputeProbe` under `--check-compute`) → clouds (`Graphics/Clouds`) → the solar disc and the Moon over the sky pixels,
+times the clouds' exact transmittance towards them (`SkyRenderer.DrawSunDisc`, `CelestialRenderer.DrawMoon`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
 transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale (`HdrResampler`; below 1,
 TAAU inside the TAA resolve or AMD FSR 1 in `FsrUpscaler`, chosen by `PostSettings.Upscaler` / `Upscalers.Effective`)
 → post (`Graphics/Post`: bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
@@ -359,6 +360,18 @@ They write their own motion for the TAA, blended by their opacity with the backg
 cloud pixels at least 0.4 of the current frame (`CloudCurrentWeight`): their reconstruction already averaged them.
 `--cloud-reference ROWS[:history]` marches every pixel at full resolution, the reference `tools/parity/cloudedges.py`
 measures stairs, grain and edge error against.
+The light under the clouds is one model, the column transport (research 14 N1 §3.2, `Environment/Weather/CloudColumnTransport`,
+`Graphics/Clouds/CloudColumn`): the camera's column sets the scene's ambient (`CloudRenderer.ApplyAmbient`, after the sky
+lighting), a map of columns around the camera (`Clouds.fx` `Column`) puts the layers in front of the clear sky and ground
+in the IBL environment (`Ibl.fx`, `Atmosphere/CloudColumn.hlsli`), and its CPU twin
+(`Lighting/CloudColumnRadianceField`) gives the diffuse SH. The haze is the clear sky's in-scatter relit by the light at
+the camera (`SceneUniforms.HazeLight`: the diffuse light there, under a deck what its base sends down, plus the direct sun
+as far as the clouds let it through), in the scene's aerial perspective and in the environment alike.
+The sun's beam through the clouds is one model too, the transmittance cascades (research 14 N1 §3.1,
+`Graphics/Clouds/CloudShadowCascades`, `Clouds.fx` `ShadowCascade`, `Atmosphere/CloudShadow.hlsli`): per-layer Beer maps
+along the sun, near 512² over 60 km and far 256² over 800 km, read by every lit surface, the medium, the exposure meter
+and the clouds' own light beyond their cone. The discs' transmittance is marched separately at full detail
+(`Clouds.fx` `BodySlices`, 64 slices per disc summed by the disc's pixels, `Atmosphere/BodyTransmittance.hlsli`).
 Sky lighting (`SkyLighting.Update`, before the frame) swaps in tables traced off the render thread: the sky and
 aerial-perspective tables on its own worker, the refraction table at the camera on the thread pool
 (`Graphics/Atmosphere/RefractionCache`, only the first one traced on the render thread).

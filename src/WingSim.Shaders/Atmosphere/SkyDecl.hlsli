@@ -13,7 +13,8 @@
     float FogDensity;         /* aerosol extinction at sea level, 1/m (grey) */ \
     float FogHeight;          /* its scale height, m */ \
     float CameraAltitude;     /* m MSL */ \
-    float HazeDiffuseShare;   /* share of the clear-sky in-scatter not lit by the direct sun (diffuse / global) */
+    float2 HazeLight;         /* the clear-sky in-scatter's light at the camera, shares of the clear global illuminance: */ \
+                              /* x the diffuse light there (under the clouds), y the direct sun times the beam that reaches */
 
 // Two tables side by side in one texture (one slot per effect): the first, Rayleigh single scattering (with phase)
 // + multiple scattering; the second, Mie single scattering without phase, multiplied per pixel by the Cornette-Shanks

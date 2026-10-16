@@ -9,7 +9,9 @@ namespace WingSim.Engine.Graphics;
 /// The night sky in physical units: the 9 096 stars of the Yale Bright Star Catalogue as photometric
 /// point sprites (static vertex buffer in J2000 coordinates, rotated to the sky of the moment by one
 /// matrix: precession + sidereal time) and the Moon as a Lommel–Seeliger disc with its real phase,
-/// size and earthshine. Drawn additively into the HDR scene after the sky, before opaque geometry.
+/// size and earthshine, both additive. The stars are drawn after the sky, before opaque geometry
+/// (<see cref="Draw"/>); the Moon after the cloud composite, at the far plane and depth-tested
+/// (<see cref="DrawMoon"/>), times the clouds' exact transmittance towards it (research 14 N1 decision 11).
 /// </summary>
 public sealed class CelestialRenderer : IDisposable
 {
@@ -21,7 +23,7 @@ public sealed class CelestialRenderer : IDisposable
     private readonly SceneUniforms _uniforms;
     private readonly EffectTechnique _starsTechnique, _moonTechnique;
     private readonly EffectParameter? _viewProj, _celestial, _refraction, _refractionHorizon, _opticalDepth, _screen, _pixelSolidAngle, _pixelAngle, _sigma, _time, _scintillation;
-    private readonly EffectParameter? _moonRight, _moonUp, _moonDisc, _earthshine;
+    private readonly EffectParameter? _moonRight, _moonUp, _moonDisc, _earthshine, _bodyOpticalDepth;
     private readonly VertexBuffer _stars, _moon;
     private readonly IndexBuffer _starIndices, _moonIndices;
     private readonly int _starCount;
@@ -49,6 +51,7 @@ public sealed class CelestialRenderer : IDisposable
         _moonUp = p["MoonUp"];
         _moonDisc = p["MoonDiscRadiance"];
         _earthshine = p["EarthshineRadiance"];
+        _bodyOpticalDepth = p["BodyOpticalDepthTexture"];
 
         // Stars: one quad each, flux and colour baked into the vertices.
         var catalogue = BrightStarCatalog.Stars;
@@ -89,7 +92,7 @@ public sealed class CelestialRenderer : IDisposable
         _moonIndices.SetData(new ushort[] { 0, 1, 2, 0, 2, 3 });
     }
 
-    /// <summary>Draws stars and Moon into the bound HDR colour target (additive, no depth).</summary>
+    /// <summary>Draws the stars into the bound HDR colour target (additive, no depth test).</summary>
     public void Draw(RenderContext ctx)
     {
         _uniforms.Apply(ctx);
@@ -120,6 +123,19 @@ public sealed class CelestialRenderer : IDisposable
             _device.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, _starCount * 2);
         }
 
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+    }
+
+    /// <summary>
+    /// Adds the Moon to the bound HDR colour target where the opaque depth buffer still holds the far plane (the scene's
+    /// depth buffer must be attached), times the clouds' transmittance from <paramref name="bodyOpticalDepth"/>
+    /// (<see cref="IVolumetricRenderer.BodyOpticalDepth"/>). Call after <see cref="Draw"/> in the same frame (it reuses
+    /// its constants).
+    /// </summary>
+    public void DrawMoon(RenderContext ctx, Texture2D bodyOpticalDepth)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
         // Moon frame: "up" towards the celestial pole, both axes scaled to the apparent radius.
         var moonDir = ctx.MoonDirection;
         var north = new Vector3(ctx.CelestialToRender.M31, ctx.CelestialToRender.M32, ctx.CelestialToRender.M33);
@@ -135,7 +151,11 @@ public sealed class CelestialRenderer : IDisposable
         // Earthshine: ~1e-4 of the full-Moon radiance, strongest when the Moon is new (the Earth is full).
         float illuminated = 0.5f * (1f - Vector3.Dot(moonDir, ctx.SunDirection));
         _earthshine?.SetValue(ctx.MoonDiscRadiance * (1.5e-4f * (1f - illuminated)));
+        _bodyOpticalDepth?.SetValue(bodyOpticalDepth);
 
+        _device.BlendState = BlendState.Additive;
+        _device.DepthStencilState = DepthStencilState.DepthRead;
+        _device.RasterizerState = RasterizerState.CullNone;
         _effect.CurrentTechnique = _moonTechnique;
         _device.SetVertexBuffer(_moon);
         _device.Indices = _moonIndices;

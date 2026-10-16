@@ -817,13 +817,15 @@ public sealed partial class WingSimGame : ISimulatorShell
         {
             if (!_menuSettleWatch.IsRunning)
                 _menuSettleWatch.Start();
-            bool settled = _gameWorld.Globe is not { } globe || (globe.IsSettled && (_gameWorld.City?.IsSettled ?? true));
+            var globe = _gameWorld.Globe;
+            var city = _gameWorld.City;
+            bool settled = globe is not null && globe.IsSettled && (city?.IsSettled ?? true);
             if (!settled && _menuSettleWatch.Elapsed.TotalSeconds < _options.TerrainWait)
                 return true;
             // Let the temporal filters converge on the settled scene before the first recorded frame.
             _menuDumpStart = _shotCounter + 120;
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"Preview settled after {_menuSettleWatch.Elapsed.TotalSeconds:0.0} s{(settled ? "" : " (terrain wait exceeded)")}"));
+                $"Preview settled after {_menuSettleWatch.Elapsed.TotalSeconds:0.0} s (frame {_shotCounter}){(settled ? "" : " (terrain wait exceeded)")}: terrain {(globe is null ? "none" : $"{globe.Meshes.ResidentCount} meshes, finest L{globe.FinestLevelDrawn}")}, city {(city is null ? "none" : city.IsSettled ? $"settled, {city.TilesSelected} tiles" : "streaming")}"));
         }
         int k = _shotCounter - _menuDumpStart;
         if (k < 0)

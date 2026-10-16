@@ -17,6 +17,9 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// 5-level atlas (MonoGame cannot render into mip levels), with the split-sum DFG table (Karis 2013)
 /// built once on the CPU.</item>
 /// </list>
+/// With clouds both see the layers in front of the clear sky and ground through one model, the column transport
+/// (research 14 N1 §3.2): the GPU environment reads the clouds' column map (<c>Atmosphere/CloudColumn.hlsli</c>), the
+/// diffuse harmonics its CPU twin (<see cref="CloudColumnRadianceField"/>) on the probe's column.
 /// The sun disc is not in the environment: it is the shadowed direct light. Rebuilt only when the sky
 /// tables change, the sun moves by <see cref="LightingSettings.IblSunThreshold"/> or the probe height or
 /// ground radiance change noticeably; in between only the pre-exposure ratio is updated.
@@ -74,11 +77,9 @@ public sealed class EnvironmentLighting : IDisposable
     private Vector3 _builtSun;
     private float _builtHeight = float.NaN;
     private Vector3 _builtGround;
-    private Vector4 _builtOvercast;
     private int _builtCloudVersion = -1;
-    private readonly CloudEnvironmentField _cloudField = new();
-    private readonly ShL2 _shCloudSky = new(), _shCloudGround = new();
-    private readonly EffectParameter? _clouds, _cloudParams;
+    private readonly CloudColumnRadianceField _cloudField = new();
+    private readonly WingSim.Environment.Weather.ColumnFluxes[] _fluxes = new WingSim.Environment.Weather.ColumnFluxes[WingSim.Environment.Weather.CloudColumnTransport.MaxLayers];
     private readonly EffectParameter? _groundPosition, _groundColor, _groundAxis, _groundLobe, _groundCount;
     private readonly Vector4[] _groundPositions = new Vector4[GroundLights], _groundColors = new Vector4[GroundLights];
     private readonly Vector4[] _groundAxes = new Vector4[GroundLights], _groundLobes = new Vector4[GroundLights];
@@ -107,8 +108,6 @@ public sealed class EnvironmentLighting : IDisposable
         _roughness = p["EnvRoughness"];
         _sourceSize = p["EnvSourceSize"];
         _source = p["EnvSource"];
-        _clouds = p["EnvClouds"];
-        _cloudParams = p["EnvCloudParams"];
         _groundPosition = p["EnvGroundLightPosition"];
         _groundColor = p["EnvGroundLightColor"];
         _groundAxis = p["EnvGroundLightAxis"];
@@ -144,11 +143,11 @@ public sealed class EnvironmentLighting : IDisposable
         bool dirty = ctx.SkyTableVersion != _tableVersion
                      || Vector3.Dot(ctx.SunDirection, _builtSun) < Math.Cos(_settings.IblSunThreshold)
                      || !(MathF.Abs(height - _builtHeight) <= MathF.Max(1f, 0.1f * _builtHeight))
-                     || Vector3.Distance(ground, _builtGround) > 0.02f * _builtGround.Length() + 1e-9f
-                     || MathF.Abs(ctx.Overcast.W - _builtOvercast.W) > 0.02f;
-        // A new cloud map (every 30 frames): the specular environment is rebuilt with it, the diffuse cloud SH
-        // re-projected from the layers (cheap, CPU, no read-back).
-        int cloudVersion = state.CloudShadows?.EnvironmentClouds is null ? -1 : state.CloudShadows.EnvironmentVersion;
+                     || Vector3.Distance(ground, _builtGround) > 0.02f * _builtGround.Length() + 1e-9f;
+        // A new cloud column map (CloudColumn.RebuildInterval frames apart, or new layers): the environment is rebuilt
+        // with it, specular on the GPU and diffuse on the CPU from the same column transport.
+        var column = state.CloudShadows?.Column;
+        int cloudVersion = column?.Layers is { Volumetric.Length: > 0 } ? column.Version : -1;
         bool cloudsChanged = cloudVersion != _builtCloudVersion;
         if ((dirty || cloudsChanged) && _settings.ImageBasedLighting && ctx.SkyLut is not null && !ctx.SkyTableRayleighData.IsEmpty)
         {
@@ -160,16 +159,13 @@ public sealed class EnvironmentLighting : IDisposable
             _builtSun = ctx.SunDirection;
             _builtHeight = height;
             _builtGround = ground;
-            _builtOvercast = ctx.Overcast;
         }
         else if (_settings.ImageBasedLighting && _specularExposure > 0 && LayerNeedsRebuild(ctx))
         {
             // The local light layer moved with the aircraft: its atlas alone.
             _uniforms.Apply(ctx);
             float specularExposure = MathF.Max(ctx.PreExposure, 1e-30f);
-            var cloudMap = state.CloudShadows?.EnvironmentClouds;
-            _clouds?.SetValue(cloudMap);
-            _cloudParams?.SetValue(new Vector2(cloudMap is null ? 0f : 1f, cloudMap is null ? 1f : specularExposure / MathF.Max(state.CloudShadows!.EnvironmentPreExposure, 1e-30f)));
+            ApplyColumn(column);
             if (_layerActive)
             {
                 RenderSpecular(ctx, _builtHeight, local: true);
@@ -182,8 +178,8 @@ public sealed class EnvironmentLighting : IDisposable
         float scale = _settings.ImageBasedLighting ? ctx.PreExposure / _buildExposure : 0f;
         for (int i = 0; i < ShL2.CoefficientCount; i++)
         {
-            state.ShSky[i] = (ToVector(_shSky[i]) + ToVector(_shCloudSky[i])) * scale;
-            state.ShGround[i] = (ToVector(_shGround[i]) + ToVector(_shCloudGround[i])) * scale;
+            state.ShSky[i] = ToVector(_shSky[i]) * scale;
+            state.ShGround[i] = ToVector(_shGround[i]) * scale;
         }
         float specularScale = _settings.ImageBasedLighting ? ctx.PreExposure / _specularExposure : 0f;
         state.IblParams = new Vector4(specularScale, 1f, 0f, 0f);
@@ -197,17 +193,14 @@ public sealed class EnvironmentLighting : IDisposable
     private void Rebuild(RenderContext ctx, float height, bool newTables, bool diffuse, bool cloudsChanged, IVolumetricRenderer? clouds)
     {
         // The SH stay valid for their own exposure: rebuilding only the specular part keeps their scale.
-        if (diffuse)
-            RebuildDiffuse(ctx, height, newTables);
+        var column = clouds?.Column;
         if (diffuse || cloudsChanged)
-            ProjectClouds(ctx, clouds);
+            RebuildDiffuse(ctx, height, newTables, column);
         float specularExposure = MathF.Max(ctx.PreExposure, 1e-30f);
 
-        // ---- Specular: octahedral environment (sky, ground, clouds), then GGX prefiltering per level.
+        // ---- Specular: octahedral environment (sky, ground, the cloud layers in front of them), then GGX prefiltering.
         _uniforms.Apply(ctx);
-        var cloudMap = clouds?.EnvironmentClouds;
-        _clouds?.SetValue(cloudMap);
-        _cloudParams?.SetValue(new Vector2(cloudMap is null ? 0f : 1f, cloudMap is null ? 1f : specularExposure / MathF.Max(clouds!.EnvironmentPreExposure, 1e-30f)));
+        ApplyColumn(column);
         RenderSpecular(ctx, height, local: false);
         _specularExposure = specularExposure;
         if (_layerActive)
@@ -217,40 +210,20 @@ public sealed class EnvironmentLighting : IDisposable
         }
     }
 
-    /// <summary>The clouds' change of the diffuse SH, in the units (pre-exposure) of the clear-sky SH.</summary>
-    private void ProjectClouds(RenderContext ctx, IVolumetricRenderer? clouds)
+    // The clouds' column map on the environment effect, or none (the clear environment).
+    private void ApplyColumn(Clouds.CloudColumn? column)
     {
-        _cloudField.ClearLayers();
-        if (clouds?.Layers is { } layers)
-        {
-            foreach (var layer in layers.Volumetric)
-                _cloudField.AddLayer(layer.BaseMsl, layer.TopMsl, layer.Coverage);
-        }
-        if (!_cloudField.HasLayers)
-        {
-            _shCloudSky.Clear();
-            _shCloudGround.Clear();
-            return;
-        }
-        // Light on the layers, in the clear SH's units (pre-exposed with _buildExposure).
-        double toBuild = _buildExposure / Math.Max(ctx.PreExposure, 1e-30f);
-        _cloudField.Clear = _field;
-        _cloudField.Altitude = ctx.CameraAltitude;
-        _cloudField.SunOnHorizontal = ToRgb(ctx.SunColor) * (Math.Max(ctx.SunDirection.Y, 0f) * toBuild);
-        _cloudField.SkyMeanRadiance = ToRgb(ctx.SkyAmbient) * toBuild;
-        _cloudField.Select = SkyRadianceField.Part.SkyAndHaze;
-        _shCloudSky.Project(_cloudField, ShBands);
-        _shCloudSky.ConvolveWithClampedCosine();
-        _cloudField.Select = SkyRadianceField.Part.Ground;
-        _shCloudGround.Project(_cloudField, ShBands);
-        _shCloudGround.ConvolveWithClampedCosine();
+        if (column?.Layers is { Volumetric.Length: > 0 })
+            column.ApplyParameters(_effect);
+        else
+            _effect.Parameters["ColumnOrigin"]?.SetValue(Vector4.Zero);
     }
 
-    private void RebuildDiffuse(RenderContext ctx, float height, bool newTables)
+    private void RebuildDiffuse(RenderContext ctx, float height, bool newTables, Clouds.CloudColumn? column)
     {
         _buildExposure = MathF.Max(ctx.PreExposure, 1e-30f);
 
-        // ---- Diffuse: SH of sky (+ haze) and ground on the CPU.
+        // ---- Diffuse: SH of sky (+ haze, + clouds) and ground on the CPU.
         if (newTables)
             _field.SetTables(ctx.SkyTableRayleighData.Span, ctx.SkyTableMieData.Span, SkyLighting.LutWidth, SkyLighting.LutHeight);
         _field.RayleighScale = ctx.SkyRayleighScale;
@@ -263,14 +236,34 @@ public sealed class EnvironmentLighting : IDisposable
         _field.CameraAltitude = ctx.CameraAltitude;
         _field.FogDensity = ctx.FogDensity;
         _field.FogHeight = ctx.FogHeight;
-        _field.Overcast = ctx.Overcast.W;
-        _field.OvercastZenith = new Rgb(ctx.Overcast.X, ctx.Overcast.Y, ctx.Overcast.Z);
-        _field.Select = SkyRadianceField.Part.SkyAndHaze;
-        _shSky.Project(_field, ShBands);
+        IRadianceField source = _field;
+        if (column?.Layers is { Volumetric.Length: > 0 } layers)
+        {
+            var cam = column.CameraWeather;
+            var (_, _, count) = column.Solve(ctx, cam.X, -cam.Z, _fluxes);
+            _cloudField.Clear = _field;
+            _cloudField.SetColumn(layers, _fluxes.AsSpan(0, count));
+            _cloudField.Altitude = ctx.CameraAltitude;
+            _cloudField.East = cam.X;
+            _cloudField.North = -cam.Z;
+            _cloudField.Time = column.Time;
+            var haze = SceneUniforms.HazeLight(ctx);
+            _cloudField.HazeDiffuse = haze.X;
+            _cloudField.HazeDirect = haze.Y;
+            source = _cloudField;
+        }
+        SetPart(source, SkyRadianceField.Part.SkyAndHaze);
+        _shSky.Project(source, ShBands);
         _shSky.ConvolveWithClampedCosine();
-        _field.Select = SkyRadianceField.Part.Ground;
-        _shGround.Project(_field, ShBands);
+        SetPart(source, SkyRadianceField.Part.Ground);
+        _shGround.Project(source, ShBands);
         _shGround.ConvolveWithClampedCosine();
+    }
+
+    private void SetPart(IRadianceField source, SkyRadianceField.Part part)
+    {
+        _field.Select = part;
+        _cloudField.Select = part;
     }
 
     /// <summary>

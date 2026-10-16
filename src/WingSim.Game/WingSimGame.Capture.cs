@@ -301,6 +301,20 @@ public sealed partial class WingSimGame
             using var stream = File.Create(full);
             texture.SaveAsPng(stream, w, h);
             Console.WriteLine($"Screenshot saved: {full}");
+            // The discs' exact transmittance through the clouds (N1 decision 11; FECHA 4.12: the sun through a storm).
+            if (game._clouds?.BodyOpticalDepth is RenderTarget2D bodies)
+            {
+                var slices = new float[bodies.Width * bodies.Height];
+                bodies.GetData(slices);
+                double sun = 0, moon = 0;
+                for (int i = 0; i < bodies.Width; i++)
+                {
+                    sun += slices[i];
+                    moon += slices[bodies.Width + i];
+                }
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Clouds: transmittance towards the sun's disc {Math.Exp(-sun):0.###E+0} (sun {game._skyLighting.SunElevation * MathUtil.RadToDeg:0.0}° up), the Moon's {Math.Exp(-moon):0.###E+0}"));
+            }
         }
 
         /// <summary><c>--check-night-colour</c>: colour temperature of the lit ground (see <see cref="NightColourCheck"/>).</summary>

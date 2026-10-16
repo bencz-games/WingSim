@@ -23,21 +23,8 @@ public sealed class CloudRendererSettings
     /// <summary>Clouds farther than this are not marched, m.</summary>
     public float MaxDistance { get; set; } = 150_000;
 
-    /// <summary>Side of the cloud shadow map, texels.</summary>
-    public int ShadowSize { get; set; } = 384;
-
-    /// <summary>Ground width covered by the cloud shadow map, m.</summary>
-    public float ShadowExtent { get; set; } = 50_000;
-
-    /// <summary>Samples per shadow-map texel along the sun ray.</summary>
-    public float ShadowSteps { get; set; } = 16;
-
-    /// <summary>
-    /// The shadow map is rebuilt in this many horizontal bands, one per frame, into a back buffer that
-    /// replaces the visible map when complete (amortises its cost; clouds and sun move slowly). Eight bands: a map
-    /// 133 ms old at 60 fps (9 m of approach at 70 m/s against 130 m texels) for half the GPU time of four.
-    /// </summary>
-    public int ShadowBands { get; set; } = 8;
+    /// <summary>Sizes of the sun's transmittance cascades (<see cref="CloudShadowCascades"/>).</summary>
+    public CloudShadowSettings Shadows { get; set; } = new();
 
     /// <summary>Droplet diameter for the HG + Draine phase function, µm (Jendersie &amp; d'Eon 2023: 5–50).</summary>
     public double DropletDiameter { get; set; } = 15;
@@ -175,7 +162,9 @@ public sealed class CloudRendererSettings
 /// background's.</item>
 /// </list>
 /// Output is premultiplied pre-exposed in-scatter (rgb) and transmittance (a), <c>scene · T + L</c>. It also
-/// renders a Beer shadow map of the clouds along the sun (<c>CloudsShadow.fxh</c>) for the scene lighting.
+/// builds the sun's transmittance cascades (<see cref="CloudShadowCascades"/>) for every lit effect and the clouds' own
+/// light, the column map of the light under the layers (<see cref="CloudColumn"/>) and the exact transmittance towards
+/// the sun's and the Moon's discs (<see cref="BodyOpticalDepth"/>).
 /// </summary>
 /// <remarks>
 /// Lighting: Beer–Powder, HG + Draine phase (Jendersie &amp; d'Eon 2023), multiple-scattering octaves
@@ -270,7 +259,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Vector4[] _coverageThresholds = new Vector4[CoverageLutSize / 4];
     private readonly Texture2D _sunLut;
     private readonly HalfVector4[] _sunLutData = new HalfVector4[SunLutSize];
-    private readonly RenderTarget2D[] _shadowMaps = new RenderTarget2D[2];
+    private readonly CloudShadowCascades _shadow;
+    // The discs' optical depth (Clouds.fx PS_BodySlices): BodySlices slices of the path per disc, rows the sun and the
+    // Moon; the discs' pixels sum them (BodyTransmittance.hlsli BODY_SLICES).
+    private const int BodySlices = 64;
+    private readonly RenderTarget2D _bodySlices;
+    private bool _bodyValid;
     private readonly VertexPositionTexture[] _triangle =
     [
         new(new Vector3(-1, 1, 0), new Vector2(0, 0)),
@@ -294,7 +288,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly RenderTargetBinding[] _marchBindings = new RenderTargetBinding[2];
     private readonly RenderTargetBinding[][] _historyBindings = [new RenderTargetBinding[2], new RenderTargetBinding[2]];
     private RenderTarget2D? _march, _marchDepth, _nearMedium;
-    private RenderTarget2D? _environment;
     private RenderTarget2D? _nearBlur; // near medium after the horizontal blur pass
     // Near medium accumulated over frames (Clouds.fx PS_NearTemporal), ping-pong; _nearResult is this frame's.
     private readonly RenderTarget2D?[] _nearHistory = new RenderTarget2D?[2];
@@ -308,17 +301,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private int _nearIndex;
     private bool _nearHistoryValid;
 
-    /// <summary>Texels across the cloud environment map (the IBL source's resolution).</summary>
-    private const int EnvironmentSize = 128;
-
-    /// <summary>Frames between cloud environment updates (clouds drift slowly; each update rebuilds the IBL).</summary>
-    private const int EnvironmentInterval = 30;
-
-    /// <summary>Steps per layer of the environment march.</summary>
-    private const float EnvironmentSteps = 64;
-
-    /// <summary>Longest environment ray, m (beyond it the clouds are a few pixels of the prefiltered map).</summary>
-    private const float EnvironmentDistance = 60_000;
     private readonly RenderTarget2D?[] _history = new RenderTarget2D?[2];
     private readonly RenderTarget2D?[] _historyDepth = new RenderTarget2D?[2];
     private int _historyIndex;
@@ -337,17 +319,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private double _sunLutElevation = double.NaN;
     private Vector3 _sunLutFallback;
     private WingSim.Core.Mathematics.Vec3d _camera;
-    // Shadow map being sampled ("front") and being built band by band ("back"); centres are world positions.
-    private int _shadowFront, _shadowBand;
-    private bool _shadowFrontValid, _sunUp;
-    private ShadowFrame _front, _back;
-
-    private struct ShadowFrame
-    {
-        public WingSim.Core.Mathematics.Vec3d Center;
-        public Vector3 Right, Up, Sun;
-        public float Start;
-    }
 
     /// <summary>Loads (or generates and caches) the noise volumes and creates the GPU resources.</summary>
     /// <param name="device">Graphics device.</param>
@@ -389,9 +360,34 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _nearClear = new Texture2D(device, 1, 1, false, SurfaceFormat.HalfVector4);
         _nearClear.SetData([new HalfVector4(0, 0, 0, 0)]);
         _skyDepth.SetData([1e9f]);
-        for (int i = 0; i < 2; i++)
-            _shadowMaps[i] = new RenderTarget2D(device, _settings.ShadowSize, _settings.ShadowSize, false, SurfaceFormat.HalfVector4,
-                DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
+        _shadow = new CloudShadowCascades(device, cloudsEffect, _settings.Shadows);
+        _bodySlices = new RenderTarget2D(device, BodySlices, 2, false, SurfaceFormat.Single, DepthFormat.None);
+        _column = new CloudColumn(device, cloudsEffect);
+    }
+
+    private readonly CloudColumn _column;
+
+    /// <inheritdoc />
+    public CloudColumn Column => _column;
+
+    // The column model's view of this frame: the camera in weather space, the drift time, the clear sun per altitude.
+    private void UpdateColumn(RenderContext ctx)
+    {
+        _column.Layers = _layers;
+        _column.CameraWeather = ctx.CameraPosition + WeatherOrigin;
+        _column.Time = Time;
+        _column.SunIlluminance = SunIlluminance;
+    }
+
+    /// <summary>
+    /// The light under the clouds at the camera's column for the whole scene (<see cref="CloudColumn.ApplyAmbient"/>):
+    /// call after the sky lighting of the frame and once <see cref="Layers"/> holds this frame's weather.
+    /// </summary>
+    public void ApplyAmbient(RenderContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        UpdateColumn(ctx);
+        _column.ApplyAmbient(ctx);
     }
 
     /// <summary>Cloud state to draw; null draws nothing. A new weather field re-uploads the weather map.</summary>
@@ -409,6 +405,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             if (sameField)
                 return;
             _historyValid = false;
+            _shadow.Invalidate();
             _weatherTexture?.Dispose();
             _weatherTexture = null;
             if (value is null) return;
@@ -433,7 +430,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     /// </summary>
     public WingSim.Core.Mathematics.Vec3d WeatherOrigin { get; set; }
 
-    /// <summary>Darkens the opaque scene under the clouds (until scene shaders sample <see cref="ShadowMap"/>).</summary>
+    /// <summary>Darkens the opaque scene under the clouds in a screen pass (for scene shaders that do not sample the cascades).</summary>
     public bool ShadowScene { get; set; } = true;
 
     /// <summary>
@@ -457,11 +454,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     /// <summary>Quarter-resolution mean cloud distance along the view ray (m, R channel).</summary>
     public RenderTarget2D? ResultDepth => _historyDepth[_historyIndex];
 
-    /// <summary>Beer shadow map (R: distance to first cloud, km; G: mean extinction, 1/km; B: max optical depth).</summary>
-    public Texture2D ShadowMap => _shadowMaps[_shadowFront];
+    /// <summary>Whether the transmittance cascades hold this weather's layers for a sun that lights them.</summary>
+    public bool ShadowValid => _shadow.Valid && _layers is { Volumetric.Length: > 0 };
 
-    /// <summary>Whether the shadow map holds valid data (sun above the horizon, volumetric layers present).</summary>
-    public bool ShadowValid => _shadowFrontValid && _sunUp && _layers is { Volumetric.Length: > 0 };
+    /// <inheritdoc />
+    public Texture2D? BodyOpticalDepth => _bodyValid ? _bodySlices : null;
 
     /// <summary>The weather-map texture of the current layers (rain shafts, fog), or null.</summary>
     public Texture2D? WeatherTexture => _weatherTexture;
@@ -579,6 +576,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     {
         ArgumentNullException.ThrowIfNull(ctx);
         _camera = ctx.CameraPosition;
+        _bodyValid = false;
         if (_layers is null || (_layers.Volumetric.Length == 0 && _layers.Cirrus is null))
             return null;
 
@@ -602,9 +600,12 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _device.DepthStencilState = DepthStencilState.None;
 
         var profiler = Profiler;
-        profiler?.Begin(GpuSection.CloudShadowMap);
-        RenderShadowMap(ctx);
-        profiler?.End(GpuSection.CloudShadowMap);
+        profiler?.Begin(GpuSection.CloudShadowCascades);
+        _shadow.Update(ctx, ctx.CameraPosition, _layers.Volumetric.Length);
+        profiler?.End(GpuSection.CloudShadowCascades);
+        profiler?.Begin(GpuSection.CloudBodyTransmittance);
+        RenderBodyTransmittance();
+        profiler?.End(GpuSection.CloudBodyTransmittance);
         // Near segment first: the far march skips pixels it already makes opaque.
         profiler?.Begin(GpuSection.CloudNear);
         RenderNearMedium(ctx);
@@ -615,12 +616,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         profiler?.Begin(GpuSection.CloudReconstruction);
         RenderTemporal(ctx);
         profiler?.End(GpuSection.CloudReconstruction);
-        if (_frame % EnvironmentInterval == 0)
-        {
-            profiler?.Begin(GpuSection.CloudEnvironment);
-            RenderEnvironment(ctx);
-            profiler?.End(GpuSection.CloudEnvironment);
-        }
+        profiler?.Begin(GpuSection.CloudColumn);
+        UpdateColumn(ctx);
+        _column.Update(ctx, new Vector4(ctx.ClearSkyAmbient * MathF.PI, (float)CloudColumn.GroundAlbedo));
+        profiler?.End(GpuSection.CloudColumn);
 
         _device.SetRenderTarget(null);
         _device.RasterizerState = rasterizer;
@@ -637,20 +636,15 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     }
 
     /// <summary>
-    /// Sets the <c>CloudShadow*</c> parameters of <c>CloudsShadow.fxh</c> on another effect (terrain, aircraft)
+    /// Sets the <c>CloudShadow*</c> parameters of <c>Atmosphere/CloudShadow.hlsli</c> on another effect (terrain, aircraft)
     /// so it can call <c>CloudShadow(cameraRelativePosition)</c>. Valid for the camera of the last <see cref="Render"/>.
     /// </summary>
     public void ApplyShadowParameters(Effect effect)
     {
         ArgumentNullException.ThrowIfNull(effect);
-        var p = effect.Parameters;
-        var c = _front.Center - _camera;
-        p["CloudShadowTexture"]?.SetValue(_shadowMaps[_shadowFront]);
-        p["CloudShadowCenter"]?.SetValue(new Vector3((float)c.X, (float)c.Y, (float)c.Z));
-        p["CloudShadowRight"]?.SetValue(_front.Right);
-        p["CloudShadowUp"]?.SetValue(_front.Up);
-        p["CloudShadowSun"]?.SetValue(_front.Sun);
-        p["CloudShadowParams"]?.SetValue(new Vector4(1f / _settings.ShadowExtent, _front.Start, ShadowValid ? 1f : 0f, 0f));
+        _shadow.Apply(effect, _camera);
+        if (!ShadowValid)
+            effect.Parameters["CloudShadowParams"]?.SetValue(Vector4.Zero);
     }
 
     /// <inheritdoc />
@@ -667,61 +661,14 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     // ---- Passes --------------------------------------------------------------------------------------
 
-    private void RenderShadowMap(RenderContext ctx)
+    // The discs' optical depth: BodySlices pixels per disc each integrate a slice of every layer at full detail (Clouds.fx
+    // PS_BodySlices); the discs' pixels sum them. Needs this frame's layer and noise parameters.
+    private void RenderBodyTransmittance()
     {
-        var sun = ctx.SunDirection;
-        _sunUp = sun.Y > 0.02f;
-        if (_layers!.Volumetric.Length == 0 || !_sunUp)
-        {
-            _shadowFrontValid = false;
-            _shadowBand = 0;
-            return;
-        }
-
-        if (_shadowBand == 0)
-        {
-            // New build: orthographic basis along the sun, centre snapped to whole texels in that basis so
-            // the map does not shimmer as the camera moves.
-            var right = MathF.Abs(sun.Y) > 0.999f ? Vector3.UnitX : Vector3.Normalize(Vector3.Cross(Vector3.Up, sun));
-            var up = Vector3.Cross(sun, right);
-            double texel = _settings.ShadowExtent / _settings.ShadowSize;
-            var cam = ctx.CameraPosition;
-            double cr = cam.X * right.X + cam.Y * right.Y + cam.Z * right.Z;
-            double cu = cam.X * up.X + cam.Y * up.Y + cam.Z * up.Z;
-            double dr = cr - Math.Floor(cr / texel) * texel, du = cu - Math.Floor(cu / texel) * texel;
-            _back.Center = cam - new WingSim.Core.Mathematics.Vec3d(right.X * dr + up.X * du, right.Y * dr + up.Y * du, right.Z * dr + up.Z * du);
-            _back.Right = right;
-            _back.Up = up;
-            _back.Sun = sun;
-            float top = (float)_layers.Volumetric[^1].TopMsl;
-            _back.Start = Math.Clamp((top - ctx.CameraAltitude + 1000f) / MathF.Max(sun.Y, 0.1f), 1000f, 150_000f);
-        }
-
-        var c = _back.Center - ctx.CameraPosition;
-        var p = _effect.Parameters;
-        p["ShadowCenter"]?.SetValue(new Vector3((float)c.X, (float)c.Y, (float)c.Z));
-        p["ShadowRight"]?.SetValue(_back.Right);
-        p["ShadowUp"]?.SetValue(_back.Up);
-        p["ShadowSun"]?.SetValue(_back.Sun);
-        p["ShadowParams"]?.SetValue(new Vector4(_settings.ShadowExtent, _back.Start, _settings.ShadowSteps, 0));
-
-        // A first map (or one after the sun came up) is built in a single frame; later ones band by band.
-        int bands = _shadowFrontValid ? Math.Max(1, _settings.ShadowBands) : 1;
-        int size = _settings.ShadowSize;
-        int y0 = _shadowBand * size / bands, y1 = (_shadowBand + 1) * size / bands;
-        _device.SetRenderTarget(_shadowMaps[_shadowFront ^ 1]);
-        _device.Viewport = new Viewport(0, y0, size, y1 - y0);
-        p["ShadowUvRect"]?.SetValue(new Vector4(0, y0 / (float)size, 1, (y1 - y0) / (float)size));
         _device.BlendState = BlendState.Opaque;
-        Draw("Shadow");
-
-        if (++_shadowBand >= bands)
-        {
-            _shadowBand = 0;
-            _shadowFront ^= 1;
-            _front = _back;
-            _shadowFrontValid = true;
-        }
+        _device.SetRenderTarget(_bodySlices);
+        Draw("BodySlices");
+        _bodyValid = true;
     }
 
     private void RenderMarch(RenderContext ctx)
@@ -939,39 +886,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     /// <summary>Widening of the near history's clip box, as a share of the neighbourhood's range.</summary>
     private const float NearBoxWidening = 0.25f;
-
-    /// <summary>
-    /// The clouds seen from the camera in every direction (octahedral, rgb = in-scattered radiance pre-exposed with
-    /// <see cref="EnvironmentPreExposure"/>, a = transmittance), for the image-based lighting; null without layers.
-    /// </summary>
-    public Texture2D? EnvironmentClouds { get; private set; }
-
-    /// <summary>Incremented whenever <see cref="EnvironmentClouds"/> is redrawn.</summary>
-    public int EnvironmentVersion { get; private set; }
-
-    /// <summary>Pre-exposure the environment map was rendered with.</summary>
-    public float EnvironmentPreExposure { get; private set; } = 1f;
-
-    private void RenderEnvironment(RenderContext ctx)
-    {
-        if (_layers!.Volumetric.Length == 0)
-        {
-            EnvironmentClouds = null;
-            return;
-        }
-        _environment ??= new RenderTarget2D(_device, EnvironmentSize, EnvironmentSize, false, SurfaceFormat.HalfVector4,
-            DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
-        var p = _effect.Parameters;
-        ApplyShadowParameters(_effect);
-        p["NearParams"]?.SetValue(new Vector4(EnvironmentSteps, _settings.EdgeMaxDistance, 1f, 1f));
-        p["EnvParams"]?.SetValue(new Vector4(EnvironmentDistance, 0f, 0f, 0f));
-        _device.SetRenderTarget(_environment);
-        _device.BlendState = BlendState.Opaque;
-        Draw("CloudEnvironment");
-        EnvironmentClouds = _environment;
-        EnvironmentPreExposure = ctx.PreExposure;
-        EnvironmentVersion++;
-    }
 
     private int Stride => Math.Clamp(_settings.MarchStride, 1, 2);
 
@@ -1242,9 +1156,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _nearHistory[i] = null;
         }
         _nearResult = null;
-        _environment?.Dispose();
-        _environment = null;
-        EnvironmentClouds = null;
         for (int i = 0; i < 2; i++)
         {
             _history[i]?.Dispose();
@@ -1285,8 +1196,9 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _nearClear.Dispose();
         _skyDepth.Dispose();
         _sunLut.Dispose();
-        _shadowMaps[0].Dispose();
-        _shadowMaps[1].Dispose();
+        _column.Dispose();
+        _shadow.Dispose();
+        _bodySlices.Dispose();
         _weatherTexture?.Dispose();
     }
 }

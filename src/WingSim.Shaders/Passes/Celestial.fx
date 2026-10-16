@@ -1,9 +1,13 @@
-// Night sky: catalogue stars as photometric point sprites and the Moon as a shaded disc. Drawn additively after the sky
-// and before opaque geometry (no depth test: geometry drawn later covers them). Brightness is physical: each star
+// Night sky: catalogue stars as photometric point sprites and the Moon as a shaded disc, both additive. The stars are drawn
+// after the sky and before opaque geometry (no depth test: geometry drawn later covers them); the Moon after the cloud
+// composite, at the far plane and depth-tested against the opaque scene, times the clouds' exact transmittance towards
+// it (Atmosphere/BodyTransmittance.hlsli, N1 decision 11: a full Moon through the march's 1 % floor outshone a night
+// storm's base). Brightness is physical: each star
 // delivers its illuminance E·T(airmass) spread over a normalised Gaussian footprint of ~2 pixels, so visibility emerges
 // from the sky luminance and the exposure instead of an artistic "night factor".
 #include "../Core/Common.hlsli"
 #include "../Core/Frame.hlsli"
+#include "../Atmosphere/BodyTransmittanceDecl.hlsli"
 
 cbuffer CelestialConstants : register(b0)
 {
@@ -26,6 +30,9 @@ cbuffer CelestialConstants : register(b0)
     float3 MoonDiscRadiance;     // radiance of a fully lit disc point at normal incidence (Lommel-Seeliger), · PreExposure
     float3 EarthshineRadiance;   // faint light on the night side, · PreExposure
 };
+
+BODY_TRANSMITTANCE_RESOURCES(0)
+#include "../Atmosphere/BodyTransmittance.hlsli"
 
 // Kasten & Young (1989) relative air mass, valid down to the horizon.
 float AirMass(float sinElevation)
@@ -115,7 +122,8 @@ MoonOut VS_Moon(MoonIn i)
     // A quad whose corners straddle the w = 0 plane (Moon ~90° off the view axis) would project into long slivers:
     // drop it unless the Moon is clearly in front of the camera.
     float centreW = mul(float4(MoonDirection, 1.0), ViewProj).w;
-    o.Position = centreW > 0.05 ? clip : 0.0;
+    // At the far plane (z = w), so the depth test keeps it behind every opaque surface.
+    o.Position = centreW > 0.05 ? clip.xyww : 0.0;
     o.Disc = q;
     return o;
 }
@@ -151,7 +159,7 @@ float4 PS_Moon(MoonOut i) : SV_Target0
     float maria = MoonNoise(i.Disc * 2.3 + 4.0) * 0.6 + MoonNoise(i.Disc * 5.1 + 9.0) * 0.4;
     float albedo = lerp(1.15, 0.7, smoothstep(0.45, 0.7, maria));
     float3 L = (MoonDiscRadiance * 2.0 * lit + EarthshineRadiance * (mu0 <= 0.0 ? 1.0 : 0.0)) * albedo;
-    return float4(L * Extinction(MoonDirection) * coverage, 1.0);
+    return float4(L * (Extinction(MoonDirection) * coverage * BodyTransmittance(BODY_MOON)), 1.0);
 }
 
 technique Stars { pass P0 { VertexShader = compile vs_6_0 VS_Star(); PixelShader = compile ps_6_0 PS_Star(); } }

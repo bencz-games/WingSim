@@ -19,7 +19,7 @@ public enum GpuSection
     Terrain,
     /// <summary>Globe terrain, depth/normal pre-pass for GTAO (inside Scene).</summary>
     TerrainPrepass,
-    /// <summary>Lighting set-up: IBL refresh and cloud shadow map (inside Scene).</summary>
+    /// <summary>Lighting set-up: shadow cascade fit and IBL refresh when the sky changed (inside Scene).</summary>
     LightingSetup,
     /// <summary>Sun shadow maps (inside Scene).</summary>
     Shadows,
@@ -27,7 +27,7 @@ public enum GpuSection
     AmbientOcclusion,
     /// <summary>Tiled culling of the local lights against the pre-pass depth (inside Scene).</summary>
     LightCulling,
-    /// <summary>Sky, stars and Moon (inside Scene).</summary>
+    /// <summary>Sky and stars (inside Scene).</summary>
     Sky,
     /// <summary>Opaque geometry: pavement, terrain, aircraft, airport lights (inside Scene; includes Terrain).</summary>
     Opaque,
@@ -53,16 +53,18 @@ public enum GpuSection
     CityPrepass,
     /// <summary>City buildings in the view shadow cascades (inside Shadows).</summary>
     CityShadows,
-    /// <summary>Cloud shadow map band (inside Clouds).</summary>
-    CloudShadowMap,
+    /// <summary>Clouds: one band of the sun's transmittance cascades (inside Clouds).</summary>
+    CloudShadowCascades,
+    /// <summary>Clouds: the exact transmittance towards the sun's and the Moon's discs (inside Clouds).</summary>
+    CloudBodyTransmittance,
     /// <summary>Clouds: full-resolution near segment, blur and its temporal pass (inside Clouds).</summary>
     CloudNear,
     /// <summary>Clouds: the quarter-resolution march of every layer (inside Clouds).</summary>
     CloudMarch,
     /// <summary>Clouds: half-resolution temporal reconstruction (inside Clouds).</summary>
     CloudReconstruction,
-    /// <summary>Clouds: environment map for the IBL, every few frames (inside Clouds).</summary>
-    CloudEnvironment,
+    /// <summary>Clouds: the column map of the light under and inside the layers, every few frames (inside Clouds).</summary>
+    CloudColumn,
     /// <summary>Clouds: composite with the edge march and the clouds' motion vectors, and the depth merge (inside Clouds).</summary>
     CloudComposite,
     /// <summary>Clouds: cloud depth merged into the linear depth for the TAA (inside CloudComposite).</summary>
@@ -83,6 +85,8 @@ public enum GpuSection
     Menus,
     /// <summary>Compute work over the opaque scene (<see cref="ISceneCompute"/>; inside Scene).</summary>
     SceneCompute,
+    /// <summary>The sun's disc and the Moon over the sky after the cloud composite (inside Scene).</summary>
+    Discs,
 }
 
 /// <summary>

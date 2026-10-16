@@ -104,10 +104,17 @@ public sealed class RenderContext
     /// <summary>Apparent angular radius of the Moon, rad.</summary>
     public float MoonAngularRadius { get; set; } = 0.0045f;
 
-    /// <summary>Cosine-weighted mean sky radiance, E_sky / π (cd/m² · PreExposure).</summary>
+    /// <summary>
+    /// Cosine-weighted mean radiance of what the camera sees above it, E↓ / π (cd/m² · PreExposure): the clear sky
+    /// (<see cref="SkyLighting"/>), then, with clouds, the diffuse light the layers above pass down at the camera's
+    /// column (<see cref="Clouds.CloudColumn.ApplyAmbient"/>).
+    /// </summary>
     public Vector3 SkyAmbient { get; set; }
 
-    /// <summary>Radiance of the ground seen from above (cd/m² · PreExposure).</summary>
+    /// <summary>The clear sky's <see cref="SkyAmbient"/> at the camera, before the clouds (cd/m² · PreExposure).</summary>
+    public Vector3 ClearSkyAmbient { get; set; }
+
+    /// <summary>Radiance of the ground seen from above (cd/m² · PreExposure), under the clouds' column when there are any.</summary>
     public Vector3 GroundAmbient { get; set; }
 
     /// <summary>
@@ -180,16 +187,14 @@ public sealed class RenderContext
     /// <summary>Direct (sun + Moon) illuminance on a horizontal surface at the camera, before cloud shadow, lux (not pre-exposed).</summary>
     public float DirectHorizontalIlluminance { get; set; }
 
-    /// <summary>Diffuse sky illuminance on a horizontal surface at the camera, lux (not pre-exposed).</summary>
+    /// <summary>
+    /// Diffuse illuminance on a horizontal surface at the camera, lux (not pre-exposed): the clear sky's, then, with
+    /// clouds, what the layers above the camera's column pass down (<see cref="Clouds.CloudColumn.ApplyAmbient"/>).
+    /// </summary>
     public float DiffuseHorizontalIlluminance { get; set; }
 
-    /// <summary>
-    /// The sky's response to cloud cover above the camera (weather): rgb = zenith radiance of the overcast part
-    /// of the sky (CIE overcast distribution L(θ) = L_z (1 + 2 cos θ)/3, cd/m² · PreExposure), w = how much of
-    /// the sky dome it replaces (0 clear … 1 overcast). The IBL blends the clear-sky tables towards it, so
-    /// surfaces under an overcast are lit by a grey, dimmer, more zenithal sky instead of the clear blue one.
-    /// </summary>
-    public Vector4 Overcast { get; set; }
+    /// <summary>The clear sky's <see cref="DiffuseHorizontalIlluminance"/>, before the clouds, lux (the haze's diffuse share).</summary>
+    public float ClearDiffuseHorizontalIlluminance { get; set; }
 
     /// <summary>Camera height above mean sea level, m (aerial perspective).</summary>
     public float CameraAltitude { get; set; }

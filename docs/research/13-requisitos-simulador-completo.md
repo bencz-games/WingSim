@@ -442,7 +442,7 @@ Resolução por fenômeno, como a lista pede:
 | Hora local e UTC, data, estação, latitude | ✅ | |
 | Posição do sol (com refração), duração do dia | ✅ | `SunPosition`, `SolarDay`, `CelestialTests` |
 | Radiação direta e difusa | ✅ render | fotométrica (lux, cd/m²); a física não a usa |
-| Sombreamento por nuvens | ✅ render / 🔴 física | |
+| Sombreamento por nuvens | ✅ render / 🔴 física | cascatas de transmitância do sol por camada (N1 §3.1, 2026-10-16): qualquer elevação do sol, até ±400 km; a luz difusa debaixo das camadas pelo transporte em colunas (N1 §3.2) |
 | Aquecimento e resfriamento do solo, terra × água | 🔴 | bloco B2: balanço de energia de superfície (força-restauração de Deardorff 1978) por classe do WorldCover |
 | Ciclo diário da camada limite | 🔴 | crescimento da CLP convectiva (modelo de camada de mistura) de manhã; CLP estável e inversão de radiação à noite |
 | Formação e dissipação de nevoeiro | 🔴 | hoje o nevoeiro é estático pelo *spread*; nevoeiro de radiação a partir do resfriamento noturno |

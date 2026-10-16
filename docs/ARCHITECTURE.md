@@ -113,7 +113,9 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   práticos, esfera, snapping de texel) para outros projetores (terreno, prédios; desligadas enquanto o
   mundo é plano). Profundidade em R32F (escolha da época do DesktopGL, que não amostrava texturas de profundidade; mantida no Vulkan),
   PCSS com o tamanho angular real do sol (penumbra = distância × tan 0,27°), normal offset + bias por
-  inclinação. A sombra das nuvens (`CloudShadow`) multiplica o sol direto no próprio shader.
+  inclinação. A sombra das nuvens (`CloudShadow`, as cascatas de transmitância de `CloudShadowCascades`: um mapa de
+  Beer por camada ao longo do sol, perto 512² em 60 km e longe 256² em 800 km, cada linha entrando na pilha pelo topo
+  da camada mais alta em qualquer elevação do sol) multiplica o sol direto no próprio shader.
 - **IBL do céu vivo:** irradiância em harmônicos esféricos L2 projetados na CPU a partir das mesmas
   tabelas do céu (sem read-back), separada em céu e chão iluminado; especular GGX pré-filtrado num atlas
   octaédrico de 5 níveis (o MonoGame não renderiza em mips), tabela DFG (split sum) e compensação de
@@ -190,10 +192,10 @@ Validado contra referências medidas (ColorChecker, CIE, IES), não por gosto; n
   (C = 250, `Photometry.DisplayExposure`): uma superfície lambertiana de albedo ρ sob a luz lida por um
   fotômetro incidente vira exatamente ρ (cinza 18 % → 0,18; "Sunny 16": EV100 ≈ 15 ao sol). A automática
   mistura, de dia, a leitura incidente (75 %) com a refletida ponderada ao centro; com o sol abaixo de 20°
-  e à noite volta à refletida. A incidente é (sol + céu) × a transmissão média das nuvens num disco de raio
-  5× a altura sobre o chão (200 m–8 km) na altura da câmera, contando que a nuvem passa adiante 0,2 do que
-  bloqueia como luz difusa (o mesmo valor que o IBL põe sob a base): a sombra de uma nuvem na câmera não diz
-  nada do mar ensolarado que ela olha, e dentro da nuvem a luz é a espalhada. Cenas de teste
+  e à noite volta à refletida. A incidente é o sol × a sombra média das nuvens num disco de raio 5× a altura
+  sobre o chão (200 m–8 km) na altura da câmera, mais a luz difusa que a coluna de nuvens deixa passar na câmera
+  (transporte em colunas, N1 §3.2): a sombra de uma nuvem na câmera não diz nada do mar ensolarado que ela olha, e
+  dentro e debaixo da nuvem a luz é a difusa. Cenas de teste
   (`--check-exposure min:max` sai com código 4 fora da faixa; a linha `Exposure:` mostra as duas leituras):
   dentro de Cu a 7200 ft 12,9 → 15,1; mar a 6000 ft sob Cu esparso 13,2 → 14,9; Cu sobre o mar a 5000 ft
   13,4 → 14,5; nublado (St 8/8) na pista 13,1 → 13,6; pista ensolarada 15,7 (igual). À noite (EV adaptado
@@ -344,8 +346,13 @@ quadro. Física e visual não têm como divergir.
      - a luz do sol que a névoa seca perde nas sombras das nuvens (raios crepusculares, relativos à
        sombra na câmera que `ApplyAtmosphere` já aplica).
    - Dentro do nevoeiro, o sol direto das superfícies é atenuado e a luz espalhada vira radiância difusa.
-2. **Céu encoberto:** `WeatherVisuals.ApplyCloudCover` combina o IBL e o ambiente com um céu CIE encoberto.
-   A iluminância é a global de céu claro vezes a transmissão difusa das camadas (dois fluxos).
+2. **Luz debaixo das nuvens:** um modelo só, o transporte em colunas (pesquisa 14 N1 §3.2,
+   `Environment/Weather/CloudColumnTransport`, `Graphics/Clouds/CloudColumn`): lâminas de dois fluxos δ-Eddington
+   ligadas pelo método de adição entre as camadas e o chão. A coluna da câmera dá o ambiente da cena (`SkyAmbient`,
+   `GroundAmbient`, a difusa do fotômetro); um mapa de colunas em volta da câmera põe as camadas na frente do céu limpo
+   e do chão no ambiente do IBL (base vista de baixo com F↓/π da parte nublada, topo de cima com F↑/π), e o SH difuso é
+   o gêmeo do mesmo modelo na CPU. Com o sol rasante sobre um deck espesso a base fica cinza (a luz chega difusa pela
+   vertical, Bohren 1987), não laranja.
 3. **Sobreposições depois do TAA** (`ISceneOverlay`):
    - chuva e neve: caixa ancorada no mundo, rastros pela velocidade relativa, gotas que brilham no feixe
      dos faróis;

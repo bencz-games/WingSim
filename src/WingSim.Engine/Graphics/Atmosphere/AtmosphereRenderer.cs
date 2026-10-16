@@ -127,12 +127,6 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     public FrameLights? Lights { get; set; }
 
     /// <summary>
-    /// Fraction of the clear-sky ambient that reaches under the cloud layers (overcast is darker), set from the
-    /// weather (<see cref="AmbientUnderClouds"/>).
-    /// </summary>
-    public float AmbientScale { get; set; } = 1f;
-
-    /// <summary>
     /// Direct sun above the weather (lux · PreExposure), as returned by <see cref="WeatherVisuals.Apply"/>; the
     /// march attenuates it through the fog per sample. Zero: use the context's sun.
     /// </summary>
@@ -152,20 +146,6 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
 
     /// <summary>Whether the last frame drew anything (diagnostics).</summary>
     public bool Active => _active;
-
-    /// <summary>
-    /// Share of the sky's diffuse light left under the cloud layers: each layer removes up to 60 % of what
-    /// reaches it, by cover and depth (an estimate; a thick overcast leaves ~15–25 % of the clear-sky ambient).
-    /// </summary>
-    public static float AmbientUnderClouds(CloudLayers? clouds)
-    {
-        if (clouds is null)
-            return 1f;
-        double a = 1;
-        foreach (var l in clouds.Volumetric)
-            a *= 1 - 0.6 * l.Coverage * Math.Min(1, l.Thickness / 1500);
-        return (float)Math.Max(a, 0.15);
-    }
 
     /// <inheritdoc />
     public void Render(in VolumetricFrameInputs inputs)
@@ -252,7 +232,8 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         p["MarchParams"]?.SetValue(new Vector4(longRange ? Settings.LongSteps : Settings.Steps, maxDistance, temporal,
             godRays ? Settings.HazeShadowing : 0f));
         int beams = SetLights(ctx);
-        p["LightParams"]?.SetValue(new Vector4(AmbientScale, Settings.FogAsymmetry, beams, Settings.MediumAlbedo));
+        // The ambient radiances are already the light under the clouds (the column transport, CloudColumn.ApplyAmbient).
+        p["LightParams"]?.SetValue(new Vector4(1f, Settings.FogAsymmetry, beams, Settings.MediumAlbedo));
         var march = _march!;
         p["BlueNoiseScale"]?.SetValue(new Vector2(march.Width / (float)BlueNoiseSize, march.Height / (float)BlueNoiseSize));
         p["TargetSize"]?.SetValue(new Vector4(march.Width, march.Height, 1f / march.Width, 1f / march.Height));

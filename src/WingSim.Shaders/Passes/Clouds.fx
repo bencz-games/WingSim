@@ -20,6 +20,7 @@
 #include "../Core/Frame.hlsli"
 #include "../Atmosphere/SkyDecl.hlsli"
 #include "../Atmosphere/CloudShadowDecl.hlsli"
+#include "../Atmosphere/CloudColumnDecl.hlsli"
 #include "../Core/Hash.hlsli"
 
 static const float EarthRadius = 6360000.0;
@@ -33,6 +34,7 @@ cbuffer CloudConstants : register(b0)
     FRAME_CONSTANTS
     SKY_CONSTANTS
     CLOUD_SHADOW_CONSTANTS
+    CLOUD_COLUMN_CONSTANTS
     // ---- Frame
     float3 CornerTopLeft;        // view rays through the screen corners
     float GroundAltitude;        // m MSL (analytic ground sphere: clouds end there)
@@ -94,14 +96,14 @@ cbuffer CloudConstants : register(b0)
     float4 NearTemporalParams;   // x history valid, y weight of this frame, z box widening (share of the range)
     float2 NearBlurStep;         // uv step of one texel along the blur pass's axis
     float3 ShadowFactor;         // fraction of lit-surface radiance left without the direct sun (RenderContext.ShadowFactor)
-    float4 EnvParams;            // x longest ray of the environment map, m
-    // ---- Shadow map pass
-    float3 ShadowCenter;
-    float3 ShadowRight;
+    float4 ColumnSky;            // rgb clear sky's diffuse irradiance on a horizontal plane above the layers, a ground albedo (PS_Column)
+    // ---- Transmittance cascades being built (CloudShadowCascades; the CloudShadow* constants are the finished ones)
+    float3 ShadowRight;          // the cascades' axes across the sun
     float3 ShadowUp;
-    float3 ShadowSun;            // sun direction of the map being built
-    float4 ShadowParams;         // x extent (m), y start distance along the sun (m), z steps
-    float4 ShadowUvRect;         // band being rendered: xy offset, zw scale of the map uv
+    float3 ShadowSun;            // towards the sun the cascades are built for
+    float4 ShadowNear;           // xyz near cascade's centre, camera-relative (m), w its width (m)
+    float4 ShadowFar;            // xyz far cascade's centre, camera-relative (m), w its width (m)
+    float4 ShadowParams;         // x near texels per side, y far texels per side, z near / w far march steps per layer
 };
 
 // Textures. The march group (noise volumes, coverage table) and the reconstruction group (march output, histories)
@@ -138,10 +140,12 @@ SamplerState SceneDepthSampler : register(s8) = sampler_state { Texture = (Scene
 SamplerState NearMediumSampler : register(s9) = sampler_state { Texture = (NearMediumTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 CLOUD_SHADOW_RESOURCES(10)
 SKY_RESOURCES(11)
+CLOUD_COLUMN_RESOURCES(12, 14, 15)
 
 #include "../Atmosphere/Sky.hlsli"
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/Transmittance.hlsli"
+#include "../Atmosphere/CloudColumn.hlsli"
 
 // ---- Full-screen triangle -----------------------------------------------------------------------------------------
 struct RayIn
@@ -526,22 +530,11 @@ float3 CloudAmbient(float hn)
 }
 
 // ---- Light march (shape only, coarse volume) ----------------------------------------------------------------------
-// Optical depth from a point to the sun read from the Beer shadow map (Hillaire 2020; Atmosphere/CloudShadow.hlsli),
-// and how much of the map covers the point (it fades out over the outer 20 % of its extent and is off until built).
-float2 ShadowMapOpticalDepth(float3 p)
-{
-    float3 d = p - CloudShadowCenter;
-    float2 uv = float2(dot(d, CloudShadowRight), dot(d, CloudShadowUp)) * CloudShadowParams.x + 0.5;
-    float depth = (CloudShadowParams.y - dot(d, CloudShadowSun)) * 0.001;
-    float4 m = CloudShadowTexture.SampleLevel(CloudShadowSampler, uv, 0);
-    float2 edge = saturate((0.5 - abs(uv - 0.5)) * 5.0);
-    return float2(min(m.b, m.g * max(0.0, depth - m.r)), edge.x * edge.y * CloudShadowParams.z);
-}
-
 // Cone samples towards the sun at distances growing geometrically (HZD 2015, Nubis) for the light just around the
-// sample, each standing for the segment since the previous one. The rest of the column to the sun comes from the Beer
-// shadow map, which integrates every layer above the end of the cone: the shadow a tower casts on its own flank and on
-// its neighbours, which the single sample 3 km away (still used where the map does not reach) mostly missed, so the
+// sample, each standing for the segment since the previous one. The rest of the line to the sun comes from the
+// transmittance cascades (Atmosphere/CloudShadow.hlsli, N1 §3.1), which integrate every layer along it at any sun
+// elevation: the shadow a tower casts on its own flank and on its neighbours, which a single sample 3 km away (still
+// used until the cascades are first built) mostly missed, so the
 // tops read flat (in-cloud contrast 1.39 at cruise against 1.55 in the reference photograph, research 12). The
 // distances slide with a per-pixel blue-noise jitter (varying per frame and resolved by the reconstruction): with
 // fixed distances a cloud top's light came from one sample a few tens of metres up, and the line where that sample
@@ -575,23 +568,18 @@ float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, f
         previous = dist;
         dist *= growth;
     }
-    // Beyond the cone: the shadow map from the cone's end; where it does not reach, one sample 3 km away (it keeps the
+    // Beyond the cone: the cascades from the cone's end; before they are built, one sample 3 km away (it keeps the
     // coverage of the lit point: the weather cells are ≈ 5 km across).
     od *= l.Geom.w;
-    float2 map = ShadowMapOpticalDepth(p + SunDirection * (previous * reach));
-    float rest = map.x;
-    [branch] if (map.y < 1.0)
-    {
-        float3 off = SunDirection * 3000.0;
-        float3 pf = p + off;
-        float hf = AltitudeAt(pf);
-        float hnf = (hf - l.Geom.x) * l.Geom.z;
-        float far3 = 0.0;
-        if (hnf >= 0.0 && hnf <= 1.0)
-            far3 = Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, threshold0, l)) * 1500.0 * l.Geom.w;
-        rest = lerp(far3, map.x, map.y);
-    }
-    return od + rest;
+    [branch] if (CloudShadowParams.z > 0.5)
+        return od + CloudShadowOpticalDepth(p + SunDirection * (previous * reach));
+    float3 off = SunDirection * 3000.0;
+    float3 pf = p + off;
+    float hf = AltitudeAt(pf);
+    float hnf = (hf - l.Geom.x) * l.Geom.z;
+    if (hnf >= 0.0 && hnf <= 1.0)
+        od += Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, threshold0, l)) * 1500.0 * l.Geom.w;
+    return od;
 }
 
 // Sun illuminance after the atmosphere at an altitude (CPU-built table along altitude).
@@ -612,6 +600,87 @@ float3 HazeTransmittance(float3 dir, float dist)
 float SceneViewDepth(float2 uv)
 {
     return SceneDepthTexture.SampleLevel(SceneDepthSampler, uv, 0).r;
+}
+
+// ---- Column map (N1 §3.2): the diffuse light of every layer, per column cell around the camera ----------------------
+// The δ-Eddington two-stream solution of each layer joined by the adding method between the layers and the ground,
+// exactly as Environment/Weather/CloudColumnTransport.Solve (its tests are the reference): coverage of each layer from
+// the weather map at the cell (Coverage, as the march reads it), the cloudy part's vertical optical depth
+// (ColumnLayerGeom.z = σmax · thickness · ∫P), the clear sun at each layer top (SunAt) and the clear sky's diffuse
+// light above the stack (ColumnSky). A texel is (cell x, layer band · cells + cell y); the column is solved whole for
+// every texel (four layers at most) and the three targets take that layer's boundaries.
+struct ColumnTargets
+{
+    float4 Down : SV_Target0;   // rgb diffuse light onto the layer top, a beam share the layers above let through
+    float4 Up : SV_Target1;     // rgb diffuse light leaving the cloud top, a luminance of what rises onto the base
+    float4 Base : SV_Target2;   // rgb diffuse light leaving the cloud base, a local coverage
+};
+
+ColumnTargets PS_Column(RayOut i)
+{
+    float n = ColumnParams.y;
+    float2 texel = floor(i.Position.xy);
+    uint band = (uint)(texel.y / n);
+    float2 cell = float2(texel.x, texel.y - band * n);
+    float2 xz = ColumnCellCentre(cell);
+    uint count = (uint)min(LayerCount, (float)MaxLayers);
+    float mu0 = SunDirection.y;
+    bool sunUp = mu0 > 1e-3 && SunLutParams.y > 0.0;
+
+    // Coverage of every layer in this cell and the diffuse reflectance of what lies below each one (bottom up).
+    float coverage[MaxLayers];
+    float below[MaxLayers + 1];
+    below[0] = ColumnSky.w;
+    [unroll] for (uint k = 0; k < MaxLayers; k++)
+    {
+        coverage[k] = 0.0;
+        below[k + 1] = below[k];
+        if (k < count)
+        {
+            Layer l = SelectLayer(k);
+            float3 p = float3(xz.x, 0.5 * (l.Geom.x + l.Geom.y) - CameraAltitude, xz.y);
+            coverage[k] = Coverage(p, 0.5, l, LargeAt(p, l));
+            float rd = coverage[k] * ColumnSlab(ColumnLayerGeom[k].z, 1.0).w;
+            float td = 1.0 - rd;   // conservative scattering: what the layer does not reflect it transmits
+            float rb = below[k];
+            below[k + 1] = rd + td * td * rb / (1.0 - rd * rb);
+        }
+    }
+
+    // Top down: the beam and the diffuse light through each layer.
+    float3 down = ColumnSky.rgb;
+    float beamShare = 1.0;
+    ColumnTargets o = (ColumnTargets)0;
+    [unroll] for (uint m = 0; m < MaxLayers; m++)
+    {
+        if (m < count)
+        {
+            uint k = count - 1 - m;
+            float c = coverage[k];
+            float4 slab = ColumnSlab(ColumnLayerGeom[k].z, sunUp ? mu0 : 1.0);
+            float3 beam = sunUp ? SunAt(ColumnLayerGeom[k].y) * (mu0 * beamShare) : 0.0;
+            float rd = c * slab.w, td = 1.0 - rd;
+            float beamThrough = 1.0 - c + c * slab.z;
+            float rb = below[k];
+            float3 beamOut = beam * beamThrough;
+            float3 downBase = (beam * (c * slab.y) + down * td + beamOut * (rb * rd)) / (1.0 - rd * rb);
+            float3 upBase = (downBase + beamOut) * rb;
+            float3 upTop = beam * slab.x + down * slab.w + upBase * (1.0 - slab.w);
+            float3 downBaseCloud = beam * slab.y + down * (1.0 - slab.w) + upBase * slab.w;
+            if (k == band)
+            {
+                o.Down = float4(down, beamShare);
+                o.Up = float4(upTop, dot(upBase, float3(0.2126, 0.7152, 0.0722)));
+                o.Base = float4(downBaseCloud, c);
+            }
+            down = downBase;
+            beamShare *= beamThrough;
+        }
+    }
+    o.Down = Finite(o.Down, 0.0, 65000.0);
+    o.Up = Finite(o.Up, 0.0, 65000.0);
+    o.Base = Finite(o.Base, 0.0, 65000.0);
+    return o;
 }
 
 // ---- Pass 1: ray march, one draw per layer ------------------------------------------------------------------------
@@ -805,22 +874,11 @@ MarchOutput PS_MarchLayer(RayOut i)
     return FinishLayer(rd, L, T, depthSum, depthWeight, 0.5 * (t0 + t1));
 }
 
-// Cirrus: a thin 2D sheet at CirrusGeom.x, sorted with the volumetric layers by altitude.
-MarchOutput PS_MarchCirrus(RayOut i)
+// Cirrus: a thin 2D sheet at CirrusGeom.x, sorted with the volumetric layers by altitude. Its density (0–cover) at the
+// camera-relative point p of the sheet; the slant optical depth is CirrusGeom.y · density / |cos| of the ray to the
+// local vertical (CirrusOpticalDepth).
+float CirrusDensity(float3 p)
 {
-    float rayLength = length(i.Ray);
-    float3 rd = i.Ray / rayLength;
-    if ((rd.y >= 0.0 ? 1.0 : -1.0) != MarchDirection)
-        return Identity();
-    float b = rd.y * (EarthRadius + CameraAltitude);
-    float2 r = SphereRoots(b, CameraAltitude, CirrusGeom.x);
-    float t = CameraAltitude < CirrusGeom.x ? r.y : r.x;
-    // The sheet is not limited by the march range: a veil reaches the horizon, where FinishLayer's aerial perspective
-    // fades it, instead of ending in an edge.
-    if (r.x > r.y || t <= 0.0 || t > RayLimitFrom(1e7, b, rayLength, i.Uv))
-        return Identity();
-
-    float3 p = rd * t;
     float2 xy = float2(p.x, -p.z) * CirrusGeom.z + CirrusUv.xy;
     float2 s = float2(dot(xy, CirrusUv.zw), dot(xy, float2(-CirrusUv.w, CirrusUv.z)));
     // Fibrous streaks: Worley octaves of the shape volume, stretched along the wind.
@@ -837,10 +895,32 @@ MarchOutput PS_MarchCirrus(RayOut i)
     float cover = CirrusGeom.w;
     float density = saturate(Remap(fib, 1.0 - cover, 1.0, 0.0, 1.0)) * cover;
     // Cirrostratus: a nearly uniform veil with faint fibres.
-    density = lerp(cover * (0.75 + 0.25 * fib), density, CirrusStyle.y);
-    // Slant path through the sheet.
+    return lerp(cover * (0.75 + 0.25 * fib), density, CirrusStyle.y);
+}
+
+// Slant optical depth of the sheet at its point p along the unit direction rd (grazing paths capped at 1/0.08).
+float CirrusOpticalDepth(float3 p, float3 rd)
+{
     float3 up = normalize(float3(p.x, EarthRadius + CameraAltitude + p.y, p.z));
-    float tc = exp(-CirrusGeom.y * density / max(abs(dot(rd, up)), 0.08));
+    return CirrusGeom.y * CirrusDensity(p) / max(abs(dot(rd, up)), 0.08);
+}
+
+MarchOutput PS_MarchCirrus(RayOut i)
+{
+    float rayLength = length(i.Ray);
+    float3 rd = i.Ray / rayLength;
+    if ((rd.y >= 0.0 ? 1.0 : -1.0) != MarchDirection)
+        return Identity();
+    float b = rd.y * (EarthRadius + CameraAltitude);
+    float2 r = SphereRoots(b, CameraAltitude, CirrusGeom.x);
+    float t = CameraAltitude < CirrusGeom.x ? r.y : r.x;
+    // The sheet is not limited by the march range: a veil reaches the horizon, where FinishLayer's aerial perspective
+    // fades it, instead of ending in an edge.
+    if (r.x > r.y || t <= 0.0 || t > RayLimitFrom(1e7, b, rayLength, i.Uv))
+        return Identity();
+
+    float3 p = rd * t;
+    float tc = exp(-CirrusOpticalDepth(p, rd));
     float mu = dot(rd, SunDirection);
     // Ice crystals: strongly forward-scattering HG; hexagonal columns and plates refract at 22° (minimum deviation): a
     // veil of Cs shows the halo ring.
@@ -1143,27 +1223,6 @@ float4 MarchSegment(float3 rd, float tEnd, float jitter)
     return float4(L, T);
 }
 
-// ---- Environment (image-based lighting) ---------------------------------------------------------------------------
-// The clouds around the camera in every direction, into an octahedral map with the IBL's parameterisation
-// (Lighting/Octahedral; render-space y is the pole). EnvironmentLighting composites it over the clear sky before GGX
-// prefiltering, so glossy paint, glass and water reflect the clouds. Coarse on purpose (NearParams.x steps per layer,
-// sun visibility from the cloud shadow map): every texel is a degree or more and the prefilter blurs it further.
-#include "../Lighting/Octahedral.hlsli"
-
-float4 PS_CloudEnvironment(RayOut i) : SV_Target0
-{
-    float3 d = OctDecode(i.Uv);
-    float tEnd = EnvParams.x;
-    if (CameraAltitude > GroundAltitude)
-    {
-        float2 g = SphereRoots(d.y * (EarthRadius + CameraAltitude), CameraAltitude, GroundAltitude);
-        if (g.x <= g.y && g.x > 0.0)
-            tEnd = min(tEnd, g.x);
-    }
-    float4 s = MarchSegment(d, tEnd, 0.5);
-    return float4(s.rgb * LightParams.w, s.a);
-}
-
 // Half resolution (reconstruction grid): the near segment of this texel as a medium (S, σ̄).
 float4 PS_NearMedium(RayOut i) : SV_Target0
 {
@@ -1400,37 +1459,67 @@ float4 PS_DepthMerge(RayOut i) : SV_Target0
     return float4(depth, 0.0, 0.0, 1.0);
 }
 
-// ---- Pass 4: Beer shadow map --------------------------------------------------------------------------------------
-float4 PS_Shadow(RayOut i) : SV_Target0
+// ---- Pass 4: transmittance cascades (N1 §3.1) ------------------------------------------------------------------------
+// The interval of a ray from a point at altitude h0 inside the shell [hb, ht], given b = dir · (point − planet centre):
+// (t0, t1) with t1 <= t0 when it misses.
+float2 ShellFrom(float b, float h0, float hb, float ht)
 {
-    float extent = ShadowParams.x;
-    float2 uv = ShadowUvRect.xy + i.Uv * ShadowUvRect.zw;
-    float3 origin = ShadowCenter + ShadowRight * (uv.x - 0.5) * extent + ShadowUp * (uv.y - 0.5) * extent + ShadowSun * ShadowParams.y;
-    float3 dir = -ShadowSun;
-    float h0 = AltitudeAt(origin);
-    float b = dot(dir, origin + float3(0.0, EarthRadius + CameraAltitude, 0.0));
-    uint count = (uint)min(LayerCount, (float)MaxLayers);
-    float lowest = max(LayerGeom[0].x, GroundAltitude);
-    float highest = LayerGeom[max(count, 1) - 1].y;
-    float2 top = SphereRoots(b, h0, highest);
-    float2 bot = SphereRoots(b, h0, lowest);
-    float t0 = max(top.x, 0.0);
-    float t1 = (bot.x <= bot.y && bot.x > 0.0) ? bot.x : top.y;
-
-    float front = 1e7;
-    float od = 0.0;
-    float last = 0.0;
-    if (count > 0 && top.x <= top.y && t1 > t0)
+    float2 top = SphereRoots(b, h0, ht);
+    float2 bot = SphereRoots(b, h0, hb);
+    bool hitBot = bot.x <= bot.y && bot.x > 0.0;
+    if (h0 > ht)
     {
-        uint steps = (uint)ShadowParams.z;
-        float ds = (t1 - t0) / steps;
-        [loop] for (uint n = 0; n < steps; n++)
+        if (top.x > top.y || top.x < 0.0)
+            return float2(1.0, 0.0);
+        return float2(top.x, hitBot ? bot.x : top.y);
+    }
+    if (h0 < hb)
+        return float2(bot.y, top.y);
+    return float2(0.0, hitBot ? bot.x : top.y);
+}
+
+// One texel of the atlas: the near cascade's per-layer maps side by side in the first ShadowParams.x rows, the far
+// cascade's below. Along the texel's line towards the sun: where it enters the layer stack (the top of the highest
+// layer, any sun elevation), then, for this texel's layer, the first cloud, the mean extinction behind it and the
+// optical depth across the layer, marched with the coarse density the far march reads.
+float4 PS_ShadowCascade(RayOut i) : SV_Target0
+{
+    float2 pixel = floor(i.Position.xy);
+    bool near = pixel.y < ShadowParams.x;
+    float n = near ? ShadowParams.x : ShadowParams.y;
+    float4 cascade = near ? ShadowNear : ShadowFar;
+    uint layer = (uint)(pixel.x / n);
+    float2 texel = float2(pixel.x - layer * n, near ? pixel.y : pixel.y - ShadowParams.x);
+    uint count = (uint)min(LayerCount, (float)MaxLayers);
+    if (layer >= count || texel.y >= n)
+        return float4(0.0, 0.0, 0.0, 0.0);
+    float2 ab = (texel + 0.5) / n - 0.5;
+    float3 p0 = cascade.xyz + (ShadowRight * ab.x + ShadowUp * ab.y) * cascade.w;
+    float3 planet = float3(0.0, EarthRadius + CameraAltitude, 0.0);
+
+    // The line's entry into the stack: the sunward crossing of the highest top.
+    float highest = LayerGeom[count - 1].y;
+    float h0 = AltitudeAt(p0);
+    float2 roots = SphereRoots(dot(ShadowSun, p0 + planet), h0, highest);
+    if (roots.x > roots.y)
+        return float4(0.0, 0.0, 0.0, 0.0);   // the line passes above the whole stack
+    float sTop = roots.y;                     // the sunward crossing (behind p0 when p0 is above the stack)
+    float3 entry = p0 + ShadowSun * sTop;
+    float hEntry = highest;                   // on that sphere (AltitudeAt's second order could put it just above)
+    float3 dir = -ShadowSun;
+
+    Layer l = SelectLayer(layer);
+    float2 seg = ShellFrom(dot(dir, entry + planet), hEntry, max(l.Geom.x, GroundAltitude), l.Geom.y);
+    float front = 1e7, od = 0.0, last = 0.0;
+    if (seg.y > seg.x)
+    {
+        uint steps = (uint)(near ? ShadowParams.z : ShadowParams.w);
+        float ds = (seg.y - seg.x) / steps;
+        [loop] for (uint k = 0; k < steps; k++)
         {
-            float t = t0 + (n + 0.5) * ds;
-            float3 p = origin + dir * t;
+            float t = seg.x + (k + 0.5) * ds;
+            float3 p = entry + dir * t;
             float h = AltitudeAt(p);
-            uint k = (h > LayerGeom[1].x ? 1 : 0) + (h > LayerGeom[2].x ? 1 : 0) + (h > LayerGeom[3].x ? 1 : 0);
-            Layer l = SelectLayer(min(k, count - 1));
             float hn = (h - l.Geom.x) * l.Geom.z;
             if (hn >= 0.0 && hn <= 1.0)
             {
@@ -1444,16 +1533,64 @@ float4 PS_Shadow(RayOut i) : SV_Target0
             }
         }
     }
-    // Cloud-free texels store the shell entry as their front (not a sentinel), so bilinear filtering between a clear
-    // and a cloudy texel blends the optical depth smoothly instead of stair-stepping.
+    // A clear texel keeps the layer's entry as its front, so filtering between clear and cloudy texels stays smooth.
     if (front > 1e6)
     {
-        front = t0;
-        last = t0;
+        front = max(seg.x, 0.0);
+        last = front;
     }
     float span = max(last - front, 1.0);
-    // Kilometres keep the depths inside half-float range and precision (filterable format).
-    return float4(front * 0.001, od / span * 1000.0, od, 1.0);
+    // Kilometres; the line's entry measured along the sun from the cascade's centre plane.
+    return float4(front * 0.001, od / span * 1000.0, od, (sTop + dot(p0 - cascade.xyz, ShadowSun)) * 0.001);
+}
+
+// ---- Pass 5: transmittance of the sun's and the Moon's discs (N1 decision 11) ------------------------------------------
+// The clouds between the camera and each disc, at the march's full-detail density and in fp32, through every layer and
+// the cirrus sheet: the march stops at T = 0.01, and 1 % of the solar disc (≈ 1.6·10⁹ cd/m²) still outshines a storm's
+// base ten thousand times (FECHA 4.12). BodySlices pixels per disc (row 0 the sun, row 1 the Moon) each integrate one
+// slice of every layer's segment along it; the disc's own pixels sum them (Atmosphere/BodyTransmittance.hlsli), so no
+// reduction pass (and no render-target switch) is needed.
+static const uint BodySlices = 64;          // CloudRenderer.BodySlices, BODY_SLICES
+static const uint BodyStepsPerSlice = 16;   // 1 024 samples per layer: ≤ 100 m steps on a 100 km grazing path
+
+float4 PS_BodySlices(RayOut i) : SV_Target0
+{
+    uint2 pixel = (uint2)i.Position.xy;
+    float3 rd = pixel.y == 0 ? SunDirection : MoonDirection;
+    float b = rd.y * (EarthRadius + CameraAltitude);
+    uint count = (uint)min(LayerCount, (float)MaxLayers);
+    float od = 0.0;
+    [loop] for (uint k = 0; k < count; k++)
+    {
+        Layer l = SelectLayer(k);
+        float2 seg = ShellSegment(b, max(l.Geom.x, GroundAltitude), l.Geom.y);
+        if (seg.y <= seg.x)
+            continue;
+        float slice = (seg.y - seg.x) / BodySlices;
+        float ds = slice / BodyStepsPerSlice;
+        float t0 = seg.x + pixel.x * slice;
+        [loop] for (uint n = 0; n < BodyStepsPerSlice; n++)
+        {
+            float3 p = rd * (t0 + (n + 0.5) * ds);
+            float h = AltitudeAt(p);
+            float hn = (h - l.Geom.x) * l.Geom.z;
+            if (hn >= 0.0 && hn <= 1.0)
+            {
+                float3 q = CloudPosition(p, h, hn, l);
+                float base = ShapeDensity(q, hn, Coverage(p, hn, l, LargeAt(p, l)), l, 0.0);
+                if (base > 0.0)
+                    od += Contrast(Erode(base, q, hn, l, 1.0)) * l.Geom.w * ds;
+            }
+        }
+    }
+    [branch] if (pixel.x == 0 && CirrusGeom.w > 0.0)
+    {
+        float2 r = SphereRoots(b, CameraAltitude, CirrusGeom.x);
+        float t = CameraAltitude < CirrusGeom.x ? r.y : r.x;
+        if (r.x <= r.y && t > 0.0)
+            od += CirrusOpticalDepth(rd * t, rd);
+    }
+    return float4(od, 0.0, 0.0, 1.0);
 }
 
 // Cloud shadow on the opaque scene, reconstructed from the linear depth (multiplicative blend, Zero / SrcColor): only
@@ -1476,6 +1613,7 @@ CLOUD_TECHNIQUE(CompositeMotion, PS_CompositeMotion)
 CLOUD_TECHNIQUE(NearMedium, PS_NearMedium)
 CLOUD_TECHNIQUE(NearBlur, PS_NearBlur)
 CLOUD_TECHNIQUE(NearTemporal, PS_NearTemporal)
-CLOUD_TECHNIQUE(CloudEnvironment, PS_CloudEnvironment)
-CLOUD_TECHNIQUE(Shadow, PS_Shadow)
+CLOUD_TECHNIQUE(Column, PS_Column)
+CLOUD_TECHNIQUE(ShadowCascade, PS_ShadowCascade)
+CLOUD_TECHNIQUE(BodySlices, PS_BodySlices)
 CLOUD_TECHNIQUE(SceneShadow, PS_SceneShadow)
