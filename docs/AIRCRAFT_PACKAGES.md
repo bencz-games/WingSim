@@ -1157,7 +1157,7 @@ Cada som (`sounds[]`), com a semântica do SimGear (`SGXmlSound`) e os acréscim
 | `volume[]`, `pitch[]`, `rate[]` | produtos de termos: `input` (variável ou expressão) → `type` (`lin`, `log`, `ln`, `sqrt`, `inv`, `abs`, ou `db`: 10^(v/20), uma lei em decibéis como 80·log₁₀ V de Lighthill) → × `factor` → `min`/`max`, `offset`; `expression`; `internal` (`dt_play`, `dt_stop`) |
 | `levelDb` | nível calibrado: dB SPL na `referenceDistance` com os termos de volume = 1 (o sinal é normalizado pelo RMS e não é cortado em 1: os termos são a lei de nível em torno dele). Sem ele, o nível da gravação e o corte do FlightGear |
 | `position`, `axis`, `cone`, `directivity` | posição em eixos do corpo (m, x à frente, y à direita, z para baixo) a partir do datum (sem posição: no ouvinte); eixo e cone (OpenAL) e/ou tabela de diretividade |
-| `referenceDistance`, `maxDistance` | o nível não cresce dentro da primeira; não toca além da segunda |
+| `referenceDistance`, `maxDistance` | o nível não cresce dentro da primeira; não toca além da segunda. Use o tamanho da fonte (o campo próximo: a entrada de um motor ≈ 3 m, um jato ≈ 10 m, meia asa ≈ 8 m), não os 60 m do FlightGear, e dê o `levelDb` nessa distância: senão o som fica travado ao chegar perto |
 | `space`, `crosses` | `exterior` (propaga pelo ar: atraso r/c, Doppler, absorção ISO 9613-1, reflexão no solo; pela parede para quem está dentro), `cockpit`, `cabin`; `crosses: false` num som exterior que tem gravação interna própria |
 | `category`, `priority` | volume do menu (`engines`, `environment`, `cockpit`, `warnings`, `atc`); prioridade da voz (avisos 10) |
 

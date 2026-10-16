@@ -21,6 +21,8 @@ device output lives in the Engine (`Engine/Audio`), so everything here runs in t
 | `FuselageTransmission` | `Dsp/FuselageTransmission.cs` | Transmission loss of the airframe wall: mass law with Sharp's split, double wall (skin + lining) with its mass–air–mass resonance, openings and leakage in energy. |
 | `SignalGenerator` | `Dsp/SignalGenerator.cs` | Synthesised signals the package declares: coloured noise with a band shape, tones and harmonics, shaft orders (buzzsaw), impulses, bursts; looped seamlessly, with the pitch correction the sound's pitch curve expects. |
 | `ThirdOctave` | `Dsp/ThirdOctave.cs` | IEC 61260 third-octave band levels of a signal (analysis). |
+| `Loudness` | `Analysis/Loudness.cs` | ITU-R BS.1770-4 loudness (K-weighting, 400 ms blocks, gates): the playback calibration's measure, verified against EBU Tech 3341. |
+| `WindowMeter` | `Analysis/WindowMeter.cs` | 100 ms windows of a block stream: A-weighted level, spectral centroid, the strongest tone in a band, the largest 10 ms level step (the camera sweeps of `--audio-capture`). |
 | `Epnl` | `Analysis/Epnl.cs` | Effective perceived noise level (ICAO Annex 16 Vol. I App. 2, 14 CFR 36 App. A): noy tables, PNL, tone correction, duration. |
 | `Sample`, `SampleBank` | `Mixing/Sample.cs`, `Mixing/SampleBank.cs` | Decoded 16-bit sounds; decoded once on a background thread, shared by name (a generator's signal is built once for both engines). |
 | `OfflineRecorder` | `Mixing/OfflineRecorder.cs` | Renders the mixer on the simulation clock into a 32-bit float WAV (the game's `--audio-capture`, the tests). |
@@ -29,7 +31,7 @@ device output lives in the Engine (`Engine/Audio`), so everything here runs in t
 ## Data flow of a frame
 
 `SoundEmitter.Update` (bus → per-sound gain, pitch, play state; history) → `SoundScene.Update(listener)` (propagation,
-voices) → `MixerParameters` → `Mixer.Render` on the audio thread (`Engine/Audio/AudioOutput`) or on the simulation clock
+voices; in playback the presentation gain `PlaybackGainDb`) → `MixerParameters` → `Mixer.Render` on the audio thread (`Engine/Audio/AudioOutput`) or on the simulation clock
 (`OfflineRecorder`).
 
 ## Dependencies

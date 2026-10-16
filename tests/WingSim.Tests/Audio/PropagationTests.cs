@@ -177,6 +177,56 @@ public sealed class PropagationTests(ITestOutputHelper output)
         output.WriteLine($"{celsius} °C {rh:P0} {distance} m: worst band error {worst:0.000} dB");
     }
 
+    /// <summary>
+    /// A redesigned path filter fades in over a block instead of replacing the old one at a block boundary (the owner's
+    /// report of stepped sound while zooming, 2026-10-16). A 1 kHz tone heard 1.6 m over grass, its source jumping
+    /// between 20 m and 2 m high every 4 blocks (the ground comb moves across 1 kHz: the largest change a redesign
+    /// meets): the waveform's largest second difference (a click is a jump in slope) stays within 1.5× that of the tone
+    /// itself with the crossfade (measured 1.08×), while swapping the designs at the block boundary clicks over twice as hard (2.5×). (With
+    /// the gradual changes of a real zoom, redesigns every 40 ms, the swap does not click measurably either.)
+    /// </summary>
+    [Fact]
+    public void PathFilterGlidesBetweenDesigns()
+    {
+        double Run(bool crossfade)
+        {
+            var air = AtmosphericAbsorption.Air.FromRh(288.15, 0.7, AtmosphericAbsorption.ReferencePressure);
+            var alpha = new double[BusFilter.FftSize / 2 + 1];
+            for (int k = 0; k < alpha.Length; k++)
+                alpha[k] = air.DbPerMetre((double)k * AudioFormat.SampleRate / BusFilter.FftSize);
+            var filter = new BusFilter(alpha) { Crossfade = crossfade };
+            var block = new float[AudioFormat.BlockSamples];
+            double worst = 0, prev1 = 0, prev2 = 0;
+            long n = 0;
+            for (int b = 0; b < 400; b++)
+            {
+                if (b % 4 == 0)
+                {
+                    double hs = b / 4 % 2 == 0 ? 20 : 2, hr = 1.6, d = 40;
+                    double r1 = Math.Sqrt(d * d + (hs - hr) * (hs - hr)), r2 = Math.Sqrt(d * d + (hs + hr) * (hs + hr));
+                    filter.Design(r1, null, new GroundReflection(r1, r2, (hs + hr) / r2, 200, BusFilter.ResolutionHz));
+                }
+                for (int i = 0; i < AudioFormat.BlockFrames; i++, n++)
+                    block[2 * i] = block[2 * i + 1] = (float)(0.5 * Math.Sin(2 * Math.PI * 1000 * n / AudioFormat.SampleRate));
+                filter.Process(block);
+                for (int i = 0; i < AudioFormat.BlockFrames; i++)
+                {
+                    double y = block[2 * i];
+                    if (b > 20)
+                        worst = Math.Max(worst, Math.Abs(y - 2 * prev1 + prev2));
+                    prev2 = prev1;
+                    prev1 = y;
+                }
+            }
+            return worst;
+        }
+        double smooth = 0.5 * Math.Pow(2 * Math.PI * 1000 / AudioFormat.SampleRate, 2) * 1.3; // the tone's own, at the ground's +2.3 dB
+        double faded = Run(true), swapped = Run(false);
+        output.WriteLine(FormattableString.Invariant($"largest second difference: crossfade {faded:0.0000}, swap {swapped:0.0000}, the tone's own ≈ {smooth:0.0000}"));
+        Assert.True(faded < 1.5 * smooth, $"crossfade {faded:0.0000}");
+        Assert.True(swapped > 2 * faded, $"the swap should click: {swapped:0.0000}");
+    }
+
     [Fact]
     public void PathFilterRealisesTheWall()
     {

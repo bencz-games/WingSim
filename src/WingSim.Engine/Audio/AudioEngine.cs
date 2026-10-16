@@ -21,8 +21,6 @@ public sealed class AudioEngine : IDisposable
     private AudioOutput? _output;
     private OfflineRecorder? _recorder;
     private AircraftSounds? _sounds;
-    private Vec3d _lastListener;
-    private double _lastListenerTime = double.NaN;
     private readonly System.Diagnostics.Stopwatch _clock = new();
 
     /// <summary>Creates a silent engine (no device yet).</summary>
@@ -104,14 +102,12 @@ public sealed class AudioEngine : IDisposable
         _sounds = sounds;
         if (sounds is not null)
             Scene.Add(sounds.Emitter);
-        _lastListenerTime = double.NaN;
     }
 
     /// <summary>A new flight (a placement): the history and the sound states start again.</summary>
     public void ResetFlight()
     {
         _sounds?.Emitter.Reset();
-        _lastListenerTime = double.NaN;
     }
 
     /// <summary>Applies the user's settings (volumes, compressor).</summary>
@@ -146,21 +142,6 @@ public sealed class AudioEngine : IDisposable
         Scene.Muted = muted;
         _sounds?.Emitter.Update(time, dt, in pose);
         var l = listener;
-        // The listener's velocity (Doppler of a moving camera), from its positions; a jump is a camera cut, not a speed.
-        if (!double.IsNaN(_lastListenerTime) && time > _lastListenerTime)
-        {
-            var v = (l.Position - _lastListener) / (time - _lastListenerTime);
-            l.Velocity = v.Length < 400 ? v : Vec3d.Zero;
-        }
-        else if (!double.IsNaN(_lastListenerTime))
-        {
-            l.Velocity = Listener.Velocity;
-        }
-        if (dt > 0 || double.IsNaN(_lastListenerTime))
-        {
-            _lastListener = l.Position;
-            _lastListenerTime = time;
-        }
         Listener = l;
         Scene.Update(time, in l, in air);
         LastUpdateMilliseconds = _clock.Elapsed.TotalMilliseconds;

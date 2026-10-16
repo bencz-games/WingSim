@@ -320,7 +320,11 @@ interpolated, listener from the camera with its space: cockpit, cabin or outside
 (retarded time, spreading, directivity, Doppler, the wall from inside, the ground reflection outside, categories, voice
 pool) → `MixerParameters` → `Audio/Mixing/Mixer.Render` on `Engine/Audio/AudioOutput`'s thread (the device, 48 kHz
 stereo through the runtime fork's FAudio) or on the simulation clock in `Audio/Mixing/OfflineRecorder`
-(`--audio-capture`). Aural warnings and callouts: package scripts drive `sound.<name>.*` (`Sdk/Audio/ISoundControl`).
+(`--audio-capture`). The device output (`AudioOutput`) counts blocks and underruns and survives a device lost while playing;
+playback applies `SoundScene.PlaybackGainDb` (`AudioEngine.CalibrationGainDb` + the listening level of `UserSettings.Audio`: the
+A320 cockpit in cruise at −20 LUFS, `Audio/Analysis/Loudness`, ITU-R BS.1770) before the compressor and limiter;
+measurements render without it. A camera listener moves with the aircraft (no Doppler from zooming or orbiting); the
+runtime's SDL2 carries the PipeWire, PulseAudio and ALSA backends (`monogame/issues/010`). Aural warnings and callouts: package scripts drive `sound.<name>.*` (`Sdk/Audio/ISoundControl`).
 Validation: `tests/WingSim.Tests/Audio` (certification EPNL of both packages against their TCDS, cockpit cruise level,
 propagation, mixer, codecs, package checks).
 
@@ -443,7 +447,10 @@ energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gp
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`, `--cold-and-dark` and `--set-at T:VAR=VALUE,…`
 (an engine start scripted on the bus), `--audio-capture PATH` with `--audio-listener camera|ground:ALONG,SIDE,HEIGHT`
 (the sound on the simulation clock into a float WAV, the LAeq/LZeq of each second with the loudest sounds (`SoundScene.Playing`) and the sound model's CPU printed;
-`Game/WingSimGame.Audio.cs`), `--sound` (the device in an automation run)…),
+`Game/WingSimGame.Audio.cs`), `--audio-sweep zoom|orbit:X,Y,Z` with `--audio-sweep-tone LO,HI` (a scripted orbit camera during the
+capture, reported every 100 ms by `Audio/Analysis/WindowMeter`: level, centroid, tone, block steps), `--sound` (the device in an
+automation run), `--check-audio-device [S]` (the real device path: S seconds streamed in normal play, blocks, underruns,
+mix and frame time, exit code 6 on a failure)…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, LampStabilityCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
@@ -510,7 +517,8 @@ manufacturers' documents). Engines without a package in the repository stay vali
 offline at microphones; `CertificationNoiseTests`: the Annex 16 lateral, flyover (with the cutback) and approach EPNL of
 both packages against their EASA noise TCDS; `GroundIdleNoiseTests`: the engines at ground idle around the parked aircraft against the taxiway measurements of ACRP 11-02 Task 8; `CockpitNoiseTests`: the A320 flight deck in cruise against measured
 levels; `PropagationTests`, `SpaceTests`, `GeneratorTests`, `EpnlTests`, `MixerTests` (with the CPU budget per block),
-`CodecTests`, `SoundModelTests`, `PackageSoundTests`, `FgSoundImportTests`, `AudioOutputTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
+`CodecTests`, `SoundModelTests`, `PackageSoundTests`, `FgSoundImportTests`, `AudioOutputTests`, `LoudnessTests` (EBU Tech 3341),
+`PlaybackLoudnessTests` (cockpit and runway loudness through the playback chain)). The simulator's neutrality: `ArchitectureTests` (the project graph) and
 `AircraftNeutralityTests.NoAircraftNamesInEngineCode` (no package id, aircraft type or manufacturer name in the code or
 the strings of `src/`; comments excepted; an allow-list with a reason per entry). The documentation rule's structural half: `DocumentationTests` (projects, folders, tools, shaders, package scripts and
 specifications must be documented and indexed). The default aircraft is not in the
