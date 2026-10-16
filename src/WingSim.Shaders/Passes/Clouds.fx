@@ -575,22 +575,15 @@ float LightOpticalDepth(float3 p, float h0, ShapeTiling tiling, float3 delta0, f
         previous = dist;
         dist *= growth;
     }
-    // Beyond the cone: the shadow map from the cone's end; where it does not reach, one sample 3 km away (it keeps the
-    // coverage of the lit point: the weather cells are ≈ 5 km across).
+    // Beyond the cone: the shadow map from the cone's end; where it does not reach (far away, or not built with the sun
+    // this low), the layers' analytic expected transmittance along the whole slant path (Atmosphere/CloudShadow.hlsli):
+    // a single sample 3 km away left a grazing sun's tens of kilometres of deck unaccounted for (FECHA 4.12).
     od *= l.Geom.w;
-    float2 map = ShadowMapOpticalDepth(p + SunDirection * (previous * reach));
+    float3 coneEnd = p + SunDirection * (previous * reach);
+    float2 map = ShadowMapOpticalDepth(coneEnd);
     float rest = map.x;
     [branch] if (map.y < 1.0)
-    {
-        float3 off = SunDirection * 3000.0;
-        float3 pf = p + off;
-        float hf = AltitudeAt(pf);
-        float hnf = (hf - l.Geom.x) * l.Geom.z;
-        float far3 = 0.0;
-        if (hnf >= 0.0 && hnf <= 1.0)
-            far3 = Contrast(TiledDensity(tiling, delta0 + NoiseDelta(float3(off.x, hf - h0, off.z), l), 3.0, hnf, threshold0, l)) * 1500.0 * l.Geom.w;
-        rest = lerp(far3, map.x, map.y);
-    }
+        rest = lerp(-log(max(CloudShadowAnalytic(coneEnd), 1e-6)), map.x, map.y);
     return od + rest;
 }
 

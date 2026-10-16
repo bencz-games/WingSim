@@ -340,6 +340,11 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     // Shadow map being sampled ("front") and being built band by band ("back"); centres are world positions.
     private int _shadowFront, _shadowBand;
     private bool _shadowFrontValid, _sunUp;
+    // The layers' analytic sun transmittance (Atmosphere/CloudShadow.hlsli CloudShadowAnalytic): base, top, mean in-cloud
+    // extinction and coverage per volumetric layer, this frame's sun and camera altitude.
+    private readonly Vector4[] _shadowLayers = new Vector4[CloudLayers.MaxVolumetricLayers];
+    private int _shadowLayerCount;
+    private Vector4 _shadowSunNow;
     private ShadowFrame _front, _back;
 
     private struct ShadowFrame
@@ -516,7 +521,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _device.DepthStencilState = DepthStencilState.None;
         var p = _effect.Parameters;
         SetCorners(ctx, Vector2.Zero);
-        if (ShadowScene && ShadowValid)
+        if (ShadowScene && (ShadowValid || _shadowLayerCount > 0))
         {
             // Cloud shadow on the opaque scene, reconstructed from its linear depth: removes the direct-sun
             // share of the radiance (RenderContext.ShadowFactor), like the planar aircraft shadow does.
@@ -650,7 +655,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["CloudShadowRight"]?.SetValue(_front.Right);
         p["CloudShadowUp"]?.SetValue(_front.Up);
         p["CloudShadowSun"]?.SetValue(_front.Sun);
-        p["CloudShadowParams"]?.SetValue(new Vector4(1f / _settings.ShadowExtent, _front.Start, ShadowValid ? 1f : 0f, 0f));
+        int analytic = _layers is { Volumetric.Length: > 0 } ? _shadowLayerCount : 0;
+        p["CloudShadowParams"]?.SetValue(new Vector4(1f / _settings.ShadowExtent, _front.Start, ShadowValid ? 1f : 0f, analytic));
+        p["CloudShadowSunNow"]?.SetValue(_shadowSunNow);
+        p["CloudShadowLayer"]?.SetValue(_shadowLayers);
     }
 
     /// <inheritdoc />
@@ -693,8 +701,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _back.Right = right;
             _back.Up = up;
             _back.Sun = sun;
-            float top = (float)_layers.Volumetric[^1].TopMsl;
-            _back.Start = Math.Clamp((top - ctx.CameraAltitude + 1000f) / MathF.Max(sun.Y, 0.1f), 1000f, 150_000f);
+            _back.Start = (float)ShadowStart(ctx.CameraAltitude, _layers.Volumetric[^1].TopMsl, sun.Y);
         }
 
         var c = _back.Center - ctx.CameraPosition;
@@ -722,6 +729,40 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             _front = _back;
             _shadowFrontValid = true;
         }
+    }
+
+    /// <summary>Earth radius of the cloud shells, m (Clouds.fx EarthRadius).</summary>
+    private const double ShellEarthRadius = 6_360_000;
+
+    /// <summary>
+    /// Distance along the sun from the camera at which the shadow map's rays start, m: where the sun ray from the
+    /// camera has risen 1 km above the highest layer top, on the spherical Earth. A grazing sun's ray climbs with the
+    /// curvature as much as with its elevation (at 2° it leaves a 2.7 km deck only ≈ 60 km away): the old
+    /// (top + 1 km) / max(sin h, 0.1) started the rays inside an overcast below 6° of sun, so the map missed the deck
+    /// between its start and the sun (research 14 FECHA 4.12).
+    /// </summary>
+    internal static double ShadowStart(double cameraAltitude, double topMsl, double sinSun)
+    {
+        double r0 = ShellEarthRadius + cameraAltitude, rt = ShellEarthRadius + Math.Max(topMsl + 1000, cameraAltitude + 1000);
+        double s = Math.Clamp(sinSun, -1, 1);
+        double t = -r0 * s + Math.Sqrt(r0 * r0 * s * s + rt * rt - r0 * r0);
+        return Math.Clamp(t, 1000, MaxShadowStart);
+    }
+
+    /// <summary>Farthest shadow-map start, m (the depths are stored in kilometres, half floats: 0.25 km steps at 500 km).</summary>
+    private const double MaxShadowStart = 500_000;
+
+    /// <summary>
+    /// Mean extinction inside a layer's clouds, 1/m: the genus peak times the mean of its vertical profile (the analytic
+    /// shadow's σ̄; CloudLayers.Extinction is σmax·P(h)·w).
+    /// </summary>
+    internal static double MeanInCloudExtinction(in CloudTypeProfile profile)
+    {
+        const int n = 32;
+        double sum = 0;
+        for (int k = 0; k < n; k++)
+            sum += profile.Height((k + 0.5) / n);
+        return profile.SigmaMax * sum / n;
     }
 
     private void RenderMarch(RenderContext ctx)
@@ -1069,6 +1110,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             {
                 // Unused slots sit far above everything so the shadow pass never selects them.
                 _geom[i] = new Vector4(1e6f, 1e6f + 1, 1, 0);
+                _shadowLayers[i] = Vector4.Zero;
                 continue;
             }
             var l = volumetric[i];
@@ -1084,6 +1126,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             double ex = cam.X - driftEast, sz = cam.Z + driftNorth;
 
             _geom[i] = new Vector4((float)l.BaseMsl, (float)l.TopMsl, (float)(1.0 / l.Thickness), (float)prof.SigmaMax);
+            _shadowLayers[i] = new Vector4((float)l.BaseMsl, (float)l.TopMsl, (float)MeanInCloudExtinction(prof), (float)l.Coverage);
             _profile[i] = new Vector4((float)prof.ProfileA, (float)prof.ProfileB, (float)prof.ProfileC, (float)prof.ProfileD);
             _shapeParams[i] = new Vector4((float)prof.Erosion, (float)prof.Cellularity, (float)prof.Anvil, (float)l.Coverage);
             _weather[i] = new Vector4((float)(1.0 / tile), (float)layers.FieldMedian(i), (float)layers.FieldGain(i), (float)(1.0 / shapeScale));
@@ -1104,6 +1147,9 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             double curlScale = shapeScale / _settings.CurlRatio;
             _warp[i] = new Vector4((float)(dirE * shear), (float)(-dirN * shear), Frac(ex / curlScale), Frac(sz / curlScale));
         }
+
+        _shadowLayerCount = Math.Min(volumetric.Length, CloudLayers.MaxVolumetricLayers);
+        _shadowSunNow = new Vector4(ctx.SunDirection, ctx.CameraAltitude);
 
         // Altitude order of the march draws (cirrus inserted at its altitude).
         _orderCount = 0;

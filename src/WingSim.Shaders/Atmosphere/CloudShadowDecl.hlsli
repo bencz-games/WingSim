@@ -8,7 +8,10 @@
     float3 CloudShadowRight;   /* map axes (unit, perpendicular to the sun) */ \
     float3 CloudShadowUp; \
     float3 CloudShadowSun;     /* sun direction the map was built for */ \
-    float4 CloudShadowParams;  /* x 1 / extent (m), y start distance along the sun (m), z enabled (0/1) */
+    float4 CloudShadowParams;  /* x 1 / extent (m), y start distance along the sun (m), z map enabled (0/1), \
+                                  w layers of the analytic transmittance (0: none) */ \
+    float4 CloudShadowSunNow;  /* xyz this frame's sun direction (render space), w camera altitude (m MSL) */ \
+    float4 CloudShadowLayer[4]; /* x base, y top (m MSL), z mean in-cloud extinction (1/m), w coverage */
 
 #define CLOUD_SHADOW_RESOURCES(slot) \
     Texture2D<float4> CloudShadowTexture : register(t##slot); \
