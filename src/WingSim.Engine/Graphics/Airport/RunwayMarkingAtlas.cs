@@ -8,7 +8,7 @@ namespace WingSim.Engine.Graphics.Airport;
 /// covering that end's half of the runway (threshold to midpoint) at ~0.37 m along × ~0.3 m across. A
 /// distance field interpolates exactly across straight edges, so the shader (Pavement.fx) paints sharp,
 /// anti-aliased markings from the cockpit to 10 NM with one texture read, instead of evaluating dozens
-/// of shapes per pixel (which also exceeded the 224 constant registers of ps_3_0 next to the lighting).
+/// of shapes per pixel.
 /// <para>Block 2·r is runway r's primary end, 2·r + 1 its reciprocal (mirrored: s from that end, t to its right).</para>
 /// </summary>
 public static class RunwayMarkingAtlas

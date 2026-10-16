@@ -1,66 +1,67 @@
-# tools/parity: reference captures and rendering regression checks
+# tools/parity: scene captures, the owner's-path matrix and the no-regression check
 
-The acceptance rule of the move to Vulkan (`docs/research/12-monogame-backend.md` §9.3), kept after the switch-over for
-every rendering change: every image matches the reference captures of the former DesktopGL build (tag
-`desktopgl-reference`, binaries and captures under `data/cache/parity`) or is better, and "better" is measured.
+What a rendering change is accepted against (`CLAUDE.md`, owner 2026-10-16): **real reference photographs of the same
+condition** (`data/cache/reference-photos/<condition>/`, kept out of version control, sources in its `SOURCES.md`;
+measured with `refphoto.py`), on **the owner's paths** (the scene matrix below). A capture set of the previous `main` is
+only the no-regression check (`compare.py`), never the target. The former DesktopGL build is not a reference for
+anything.
 
 ```bash
-# The reference (once, from the tag desktopgl-reference; binaries and captures under data/cache/parity of the main checkout):
-tools/parity/capture.sh <desktopgl bin> /home/bencz/programming/WingSim/data/cache/parity/desktopgl-reference
-# A candidate (all scenes, or some by name):
-tools/parity/capture.sh src/WingSim.Game/bin/Release/net10.0 /tmp/…/vulkan bench-clear night
-python3 -I tools/parity/compare.py <reference dir> <candidate dir>
+# The owner's paths with an open defect (every rendering increment), then the whole matrix (before a report):
+HEAVY_NO_LOCK=1 tools/heavy.sh tools/parity/capture.sh src/WingSim.Game/bin/Release/net10.0 OUT @core
+HEAVY_NO_LOCK=1 tools/heavy.sh tools/parity/capture.sh src/WingSim.Game/bin/Release/net10.0 OUT @matrix
+# The regression scenes (the default), and the no-regression comparison with the previous main's set:
+HEAVY_NO_LOCK=1 tools/heavy.sh tools/parity/capture.sh <previous main bin> BASE
+HEAVY_NO_LOCK=1 tools/heavy.sh tools/parity/capture.sh src/WingSim.Game/bin/Release/net10.0 CAND
+HEAVY_NO_LOCK=1 tools/heavy.sh python3 -I tools/parity/compare.py BASE CAND
 ```
 
 ## `capture.sh`
 
-- Runs each scene under both locks (build and GPU) and writes `<scene>.png` and `<scene>.log`, plus the frame dumps
-  of the temporal checks and the ColorChecker report.
-- The Vulkan build keeps the window of every capture hidden (`--hidden-window` is the default for `--screenshot`,
-  `--dump-frames` and `--ui-screenshot`; `--show-window` shows it), so runs never open over the owner's desktop.
-  `glitches.sh` passes `--hidden-window` explicitly. The frozen DesktopGL reference binaries predate the flag and still
-  show their window.
-- The fixed date and `--no-hud` make runs comparable.
-- **Scenes:**
-  - the benchmark views by day and in fog, each twice, to measure the run-to-run noise;
-  - night, with TAA and with SMAA;
-  - dusk, rain, overcast;
-  - a scattered-cumulus approach and a broken-cloud cruise, each with an SMAA twin (`-smaa`: the same clouds without
-    the TAA, for `cloudedges.py`), and `cumulus-still` (scattered cumulus over SBGR from the parked aircraft, a frame
-    dump for the clouds' temporal grain and `--check-flicker`);
-  - close orbits of the aircraft by day and by night;
-  - `ghosts-cloud` and `ghosts-fog`: `--check-ghosts` over a cloud base and in fog (`--ghost-background`: every pixel at
-    least that far is judged, not only the sky); the cloud count is dominated by the clouds' own grain (backlog R-FIX
-    item 4);
-  - `terrain-pass` and `terrain-pass-smaa`: a 737 flying past the hills of Rio, where the TAA left a hatched curtain
-    beside the silhouettes (`hatch.py`; compare.py prints the box);
-  - the checks: `--check-flicker`, `--check-ghosts`, `--check-haze`, `--check-night-colour`, and `lamps` (the A320 parked
-    at SBGR at night, seen from behind with runway lights behind the fin and wing: `--check-lamps 2` and
-    `--check-flicker 200` with `--still-lights`; the reference binaries predate both, so the scene has no reference);
-  - `sunrise-sea`: a 737 off Rio at sunrise without clouds, the sun ~1.5° up over the sea (R-FIX item 11: the disc
-    flattened by refraction, the glint path, the haze of the aerial slices);
-  - `landing-lights`: the A320 on the runway at night with its landing, taxi and turnoff lights on, seen from beside
-    the nose: without a shadow map the landing lights' spill lit the forward fuselage through the wing-body fairing
-    (R-FIX item 7);
-  - `local-lights`: the A320 parked at SBGR at night, its fin lit by the logo lamps with strobes, beacon and the apron
-    floodlights on (R-FIX item 2: the old budget of 12 local lights left the logo lamps out); the capture log prints the
-    table and the lights per tile (`LocalLightGrid.Report`) and the `LightCulling` GPU time;
-  - the ColorChecker scene;
-  - three menu screens.
+- `capture.sh BINDIR OUTDIR [NAME… | @regression | @core | @matrix]` runs each scene under both locks (build and GPU)
+  and writes `<scene>.png` and `<scene>.log`, plus the frame dumps of the temporal checks and the ColorChecker report.
+  Every capture keeps its window hidden (`--hidden-window` is the default for `--screenshot`, `--dump-frames` and
+  `--ui-screenshot`).
+- **The owner's paths** (`@matrix`, 112 scenes `m-<view>-<condition>-<time>`): the A320 on the 2026-10-16 of his reports,
+  1600×900, High:
+  - views: `p` the setup-menu preview in orbit at SBRJ 20L with its panels (`--ui-screenshot setup-weather`, the screen he
+    looks at most), `c` the flight deck on final to SBRJ over Guanabara Bay at 1 300 ft, `f` the aircraft at 1 456 ft
+    past Sugarloaf seen by the orbit camera (his rain flight), `x` the chase camera at 13 700 ft (his climb through the
+    deck);
+  - conditions: `clear`, `scattered`, `overcast`, `rain`, `storm` (the thunderstorm preset), `fog`, and `realwx`: the
+    real weather of his cloud video **frozen** in `data/cache/parity/weather/sbrj-2026-10-16T0609Z` (GFS 00Z f004–f015
+    subsets, METARs, TAFs), replayed offline by `--weather-snapshot` (the weather sources' requests all fail through
+    `Simulation/Weather/OfflineHttpHandler` and they read the snapshot's cache; their clock is the simulated time, so
+    the cache trim never touches it; `WINGSIM_WEATHER_SNAPSHOT` overrides the path);
+  - times: `day` 11:00, `lowsun` 06:15, `dusk` 18:20, `night` 22:00 (local; each log prints the sun's elevation).
+- **Core** (`@core`): the defects of his reports, each scene with the metric it is accepted on (FECHA 4.6, 4.11–4.16,
+  5.1): the overcast at low sun at SBGR, rain near sunrise and the storm at SBRJ (4.12); the frozen real weather in the
+  preview with a 90-frame dump and `--check-flicker 46` (4.13: his video measured 774 ppm; this scene measures 781 ppm
+  in the sky above the horizon, 2026-10-16); his rain flight and climb (4.14, 4.15); the flight deck by day with a frame
+  dump (4.11), at dusk and at night (4.16); the flight deck over São Paulo for GPU time (5.1); the flight orbit turning
+  through scattered cumulus and past a tall silhouette in the dusk haze of São Paulo (flicker and ghosts in motion, 4.6).
+- **Menu screens record like flights:** `--ui-screenshot SCREEN --dump-frames DIR --frames N` waits until the
+  preview's terrain and city have streamed in (at most `--terrain-wait`), lets 120 frames converge, records N frames
+  as the user sees them (the preview runs in real time, not on the capture's fixed step) and reports the same
+  `--check-flicker` metric (the whole frame, panels included). The rain falling and the wet runway are part of what is
+  measured: compare regions with `flickmap.py`.
+- **Regression scenes** (`@regression`, the default): the benchmark views by day and in fog (twice each, the
+  run-to-run noise), night with TAA and SMAA, dusk, rain, overcast; a scattered-cumulus approach and a broken-cloud
+  cruise, each with an SMAA twin (`-smaa`: the same clouds without the TAA, for `cloudedges.py`); `cumulus-still`;
+  close orbits by day and night; `ghosts`, `ghosts-cloud`, `ghosts-fog` (`--check-ghosts` over the sky, a cloud base and
+  fog); `terrain-pass` and its SMAA twin (`hatch.py`); `haze`, `night-colour`, `lamps` (`--check-lamps`), `sunrise-sea`,
+  `landing-lights`, `local-lights`, the ColorChecker scene and three menu screens.
+- `CAPTURE_EXTRA` is appended to every scene (e.g. `--cloud-reference`, below).
 
 ## `compare.py`
 
 - **Per scene:** image difference (mean, p99, p99.9, % > 8 levels; amplified difference images in
   `<candidate>/diff/`) and the check values side by side: flicker ppm, ghosts, haze %, night K, EV100, ColorChecker
   mean ΔE00 of the measurement view and of the default transform.
-- **GPU ms per section,** candidate − reference.
-- **The noise floor** is the reference against itself (`bench-clear` vs `bench-clear-2`): a difference below it is "the
-  same". Reference set of 2026-10-13: mean 0.66 level, p99 2.
+- **GPU ms per section,** candidate − baseline.
+- **The noise floor** is the baseline against itself (`bench-clear` vs `bench-clear-2`): a difference below it is "the
+  same".
 - **The menu scenes animate** (clouds, the local clock), so they are compared by inspection.
-- **night-colour is not comparable image for image** since the capture holds 150 warm-up frames under `--gpu-timing`
-  (`WingSimGame.Capture.cs`, `GpuWarmupFrames`): the Vulkan build now meters the complete scene (EV100 0.2), the
-  reference set holds the transient −6.3 of its 8-frame capture. Compare that scene in the steady state instead:
-  `pair.sh OUT ncl -- <night-colour args> --frames 400` (both builds settle at EV100 0.24–0.33).
 
 ## `glitches.sh`
 
@@ -78,14 +79,27 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - Closer than about 10 m the fuselage lettering crosses a block in fewer than four frames and counts as an excursion.
   The scenes stop at 12 m for that reason.
 
+## Against reality: `refphoto.py` and `sheet.py`
+
+- `refphoto.py measure IMAGE NAME=X0,Y0,X1,Y1 … [--json OUT]`: named regions of a photograph or a capture, measured
+  the same way in linear light: luminance mean, median, p5, p95, contrast, chromaticity x, y and CCT, blue/red, and a
+  "structure" figure (high-frequency RMS over the mean: fractus and density variation on a cloud base against a flat
+  band); and the ratios between the regions' means.
+- `refphoto.py check CAPTURE_JSON PHOTO_JSON… [--ratio A/B …] [--tolerance 0.15]`: the capture's ratios against the
+  range the photographs of its condition span (exit 1 outside), and the chromaticities side by side. Only ratios inside
+  one image and chromaticities are compared (a JPEG's tone curve is not linear); the photographs' EXIF exposure, when
+  they have it, is kept in their JSON for the absolute level.
+- The photographs and their measurements live in `data/cache/reference-photos/<condition>/` (kept out of version
+  control; each source in `SOURCES.md`, the regions and values in `MEASUREMENTS.md` and `measurements.json`).
+- `sheet.py OUT.png BEFORE.png AFTER.png X0,Y0,X1,Y1 [--scale 2] [PHOTO…]`: the review sheet of an increment, the same
+  region before and after ×2 beside the reference photographs.
+
 ## Ad-hoc tools
 
-- `pair.sh OUTDIR NAME [validate] -- ARGS…`: one scene with any command line on the reference binaries and on the
-  Vulkan build of this checkout (`validate`: under the Khronos validation layers, VUIDs listed).
-- `flickmap.py REF_FRAMES CAND_FRAMES [map.png]`: where a candidate flickers more than the reference (per band, block
+- `run.sh OUTDIR NAME [validate] -- ARGS…`: one scene with any command line on this checkout's Release build, or on
+  `WINGSIM_BIN` (`validate`: under the Khronos validation layers, VUIDs listed).
+- `flickmap.py REF_FRAMES CAND_FRAMES [map.png]`: where a candidate flickers more than a baseline (per band, block
   and row), from the frame dumps of two `--check-flicker` runs.
-- `crop.py PAIR_DIR NAME X0 Y0 X1 Y1 [SCALE]`: a region of a `pair.sh` scene enlarged, DesktopGL over Vulkan over their
-  signed difference.
 - `cloudstats.py IMAGE BIAS [ROW0 ROW1]`: apparent reflectance πL/E of clouds and clear sky in a measurement-view
   screenshot (`--tonemap measurement --white-balance illuminant --exposure EV`): percentiles of the cloud pixels and
   their colour, for the cloud look audit (research 12).
@@ -95,11 +109,11 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
 - `hatch.py IMAGE X0 Y0 X1 Y1 [MORE...]`: row and column alternation energy in a box (the hatched curtain a sliding
   silhouette left in the TAA history); the terrain-pass box is in the script.
 - `lampstab.py FRAMES_DIR [LIMIT_PERCENT] [--skip N]`: every lamp's energy frame to frame from a frame dump in the
-  measurement view (`--tonemap measurement --exposure 4`), for any build, the reference binaries included (which have no
-  `--check-lamps`); the command line is in the script.
+  measurement view (`--tonemap measurement --exposure 4`), for any build (also one older than `--check-lamps`); the
+  command line is in the script.
 - `banding.py IMAGE X0 Y0 X1 Y1 [PERIOD_MIN PERIOD_MAX]`: fine banding in a region, the RMS of the luminance in the
   band of periods 3–8 px (radial FFT) and its share of the variance; compare the same region of the same scene
-  between a candidate and the reference capture (backlog 08 §9.5: thin parallel bands on near cloud tops).
+  between a candidate and the baseline capture (backlog 08 §9.5: thin parallel bands on near cloud tops).
 - `cloudedges.py --scenes DIR [TRUTH]` (also `IMAGE [BOX]`, `--frames DIR [BOX]`, `--self-test`): the cloud edges and
   grain of a capture set (R-FIX item 4), in each cloud scene's box: **stairs** (how much the edges snap to the pixel
   axes: cos 4θ of the local gradient minus that of the edge's course; compare one scene across builds, or a TAA capture

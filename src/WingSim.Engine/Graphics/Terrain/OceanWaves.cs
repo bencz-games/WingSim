@@ -9,10 +9,9 @@ namespace WingSim.Engine.Graphics.Terrain;
 /// rotated frame) as a 128² half-float render target with mips, synthesised on the GPU every frame by
 /// <c>OceanWaves.fx</c> from the components of <see cref="OceanWaveComponents"/>.
 /// <para>
-/// Why the GPU: MonoGame DesktopGL's <c>Texture2D.SetData</c> ends with <c>glFinish</c>, so uploading a CPU wave
-/// field every frame drained the whole GPU queue (~3–4 ms lost per frame on a GTX 1050 Ti). Here only the
-/// component table is uploaded, when the wind or the latitude changes; per frame there is one 128² draw and the
-/// driver's mip generation.
+/// Why the GPU: a CPU wave field would cost its synthesis and a 128² texture upload on the graphics queue every frame
+/// (FECHA 6.1: uploads still share that queue). Here only the component table is uploaded, when the wind or the
+/// latitude changes; per frame there is one 128² draw and the render target's mip generation.
 /// </para>
 /// <para>
 /// Cascades are sampled on rotated lattices with rational rotations, (4, 3)/5 for A and (12, 5)/13 for B:

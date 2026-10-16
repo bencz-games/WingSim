@@ -49,8 +49,8 @@ public static class PavementMesh
 
     /// <summary>
     /// Shader variants of Pavement.fx, one index run each: material (asphalt or concrete) × markings
-    /// (runway: atlas markings and rubber; other: taxiway, apron and blast-pad lines). Splitting them keeps
-    /// each pixel shader within the 224 constant registers of ps_3_0 and drops dead code per variant. The skirts
+    /// (runway: atlas markings and rubber; other: taxiway, apron and blast-pad lines). Splitting them drops dead code
+    /// and branches per variant (each pixel shader evaluates only its own markings and material). The skirts
     /// have runs of their own, per material, drawn with a flat shader.
     /// </summary>
     public enum Variant

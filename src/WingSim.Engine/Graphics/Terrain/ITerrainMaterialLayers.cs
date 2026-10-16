@@ -7,11 +7,11 @@ namespace WingSim.Engine.Graphics.Terrain;
 /// <summary>
 /// Per-tile texture layers of the globe terrain (workstream W2: imagery, land cover, water, night lights).
 /// <para>
-/// Shader side: <c>Content/Shaders/TerrainMaterial.fxh</c> holds the procedural material (tiles without
-/// layers, technique <c>GlobeTerrain</c>) and <c>TerrainLayers.fxh</c> the layered one (technique
-/// <c>GlobeTerrainLayered</c>). They are separate pixel shaders on purpose: ps_3_0 has 224 constant registers
-/// and 16 samplers per shader, and the procedural land cover's literals and five photo textures leave no
-/// room for imagery, land class, water and waves in the same shader.
+/// Shader side: <c>Shaders/Terrain/TerrainMaterial.hlsli</c> holds the procedural material (tiles without
+/// layers, technique <c>GlobeTerrain</c>) and <c>TerrainLayers.hlsli</c> the layered one (technique
+/// <c>GlobeTerrainLayered</c>). They are separate pixel shaders on purpose: the effect stage has 16 texture slots, and
+/// the procedural land cover's five photo textures with the lighting's leave no room for imagery, land class, water
+/// and waves in the same shader; each also runs only its own path.
 /// </para>
 /// <para>
 /// C# side: <see cref="BindTile"/> sets a tile's layer textures (its own, or a coarser ancestor's with a uv

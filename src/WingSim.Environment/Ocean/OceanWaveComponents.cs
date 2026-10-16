@@ -3,8 +3,10 @@ namespace WingSim.Environment.Ocean;
 /// <summary>
 /// The wind sea of one periodic wave patch as a sum of sine components with integer wavevectors, synthesised on
 /// the GPU every frame (docs/WORLD_DATA.md §8.7). The same spectrum as <see cref="OceanWaveField"/> (kept as the
-/// reference FFT), but no CPU-to-GPU upload per frame: MonoGame DesktopGL's <c>Texture2D.SetData</c> ends with
-/// <c>glFinish</c>, which drained the GPU queue every frame (~3–4 ms of a 13 ms frame on a GTX 1050 Ti).
+/// reference FFT), but no CPU-to-GPU upload per frame: the GPU synthesises the 128² slope field in one draw from this
+/// small table (uploaded when the wind changes), where a CPU field would cost its synthesis and a texture upload on
+/// the graphics queue every frame (with the OpenGL backend of the time that upload drained the GPU queue: ~3–4 ms of a
+/// 13 ms frame on a GTX 1050 Ti).
 /// <para>
 /// The band of wavenumbers [k_min, k_max] is split into <see cref="Count"/> logarithmic bands; each becomes one
 /// component near its geometric centre whose slope amplitude carries exactly the band's slope variance,

@@ -351,8 +351,8 @@ ResolveOut PS_Resolve(FullscreenOut i)
     bool moving = motion.x < NoMotionThreshold && !cloud;
     float inverseDepth = InverseDepthScale / max(depth, 0.1);
     // In the compressed space the luminance is below 1 but a saturated channel is not: a sodium-lit night sky has a red
-    // channel several times its luminance (pre-exposed R ≈ 5, Y ≈ 1.8 gives a compressed R of 1.8). The DesktopGL
-    // resolve clamped every channel to 0.999, which cut that red and, through Expand, the luminance with it: the TAA
+    // channel several times its luminance (pre-exposed R ≈ 5, Y ≈ 1.8 gives a compressed R of 1.8). The first resolve
+    // clamped every channel to 0.999, which cut that red and, through Expand, the luminance with it: the TAA
     // image at night was about half as bright as with SMAA at the same exposure and shifted towards olive. The guard
     // bounds the luminance instead, which is what keeps Expand finite.
     result = max(result, 0.0);

@@ -7,8 +7,11 @@ Revisão de 2026-10-16: a restrição estrutural do DesktopGL (MojoShader, ps_3_
 O renderer roda em Vulkan com shaders SM 6.0 ([pesquisa 12](12-monogame-backend.md)), e o fork do MonoGame em
 `monogame/` tem compute, imagens e buffers de armazenamento e perfis SM 6.5 desde a R2.0 (2026-10-15). Os itens
 abaixo que não têm frente (adaptação local, GI, SSR, *motion blur*, estradas 3D, detalhe perto do solo, sujeira do
-avião, esteira na água, *culling* na GPU, *streaming* de texturas, render em várias *threads*) vão para a **V1** (a
-especificar; índice da [pesquisa 14](14-specs/README.md)).
+avião, esteira na água, *culling* na GPU, *streaming* de texturas, render em várias *threads*) vão para a
+**[V1](14-specs/V1-paridade-visual.md)**, especificada em 2026-10-16 com as nuvens e o meio reescritos
+([N1](14-specs/N1-nuvens-e-meio-participante.md)), a partir da auditoria do render contra fotos reais
+([pesquisa 16](16-auditoria-do-render.md)). Desde então a régua é a realidade: cada item é aceito contra fotografias
+da mesma condição (`data/cache/reference-photos`), nunca contra a *build* anterior.
 
 ## 1. Terreno e globo
 | Recurso | Estado | Onde / observação |

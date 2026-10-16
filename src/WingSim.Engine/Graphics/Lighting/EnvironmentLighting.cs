@@ -12,7 +12,7 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// <list type="bullet">
 /// <item>diffuse: L2 spherical harmonics projected on the CPU from the same tables the GPU samples,
 /// split into the sky (+ haze) and the lit-ground parts so the shaders can darken the ground the aircraft
-/// shadows; no read-back, nothing near the SM3 loop limits;</item>
+/// shadows; no read-back (a GetData submits and waits for the frame);</item>
 /// <item>specular: the environment rendered into an octahedral map and GGX-prefiltered into a
 /// 5-level atlas (MonoGame cannot render into mip levels), with the split-sum DFG table (Karis 2013)
 /// built once on the CPU.</item>

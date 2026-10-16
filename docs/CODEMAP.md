@@ -15,8 +15,10 @@ displays, external HUD, aurora and high-altitude sky, pilot stimuli, rotorcraft,
 traffic services, package architecture (P1), ray tracing and the MonoGame fork (R2), the A320 structure (S1), the 4D
 field's leftovers (B1.1), runway and sea surface (W4), obstacles, vegetation and signage (W5), high-resolution local terrain and city from free sources (W6), pilot physiology (E7),
 atmospheric optics (E8), the complete turbofan (M1), fine aerodynamics (A10), aerosols and electrical phenomena (B6),
-fronts and mesoscale (B7), and FECHA (the open defects of the workstreams already declared done). The graphics backend (MonoGame 3.8.6, the move to Vulkan and the SM 6.0 shader
-library) is planned in `docs/research/12-monogame-backend.md`.
+fronts and mesoscale (B7), FECHA (the open defects of the workstreams already declared done), the clouds and
+participating media rewritten (N1) and visual parity with MSFS 2024 (V1). The graphics backend (MonoGame 3.8.6, the move to Vulkan and the SM 6.0 shader
+library) is planned in `docs/research/12-monogame-backend.md`; the render audit against real photographs, with the
+evidence per file and the delivery plan, is `docs/research/16-auditoria-do-render.md`.
 
 ## Projects
 
@@ -47,7 +49,7 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 | `tools/textures` | | `prepare_ground_textures.py`: the ground and pavement material textures from CC0 ambientCG scans (albedo calibrated to measured values, normal, packed AO/roughness/height) → `Game/Content/Textures/Ground` (sources in its `CREDITS.md`). |
 | `tools/materials` | | `make_pom_demo.py`: a material-override test scene (paved square and block with parallax occlusion mapping) for `--model` in the viewer, written under the git-ignored `assets/test`. |
 | `tools/release` | | The README shipped in the release packages. |
-| `tools/parity` | | Rendering regression checks against the reference captures: `capture.sh` (the capture set of research 12 §9.3), `compare.py` (images, check metrics, ColorChecker ΔE, GPU ms per section between two sets), `pair.sh`, `flickmap.py`, `crop.py`, `cloudstats.py`, `tiling.py`, `cloudedges.py` (cloud edge stairs, width, grain and error against a supersampled reference). |
+| `tools/parity` | | Scene captures and their checks: `capture.sh` (groups `@regression`, `@core` = the owner's paths with an open defect, `@matrix` = views × conditions × times of the owner's paths, the frozen real weather included), `compare.py` (the no-regression check against the previous main's set: images, check metrics, ColorChecker ΔE, GPU ms per section), `run.sh` (one ad-hoc scene, optionally under the validation layers), `flickmap.py`, `cloudstats.py`, `tiling.py`, `cloudedges.py` (cloud edge stairs, width, grain and error against a supersampled reference), `hatch.py`, `lampstab.py`, `banding.py`. The target of a rendering change is the real reference photographs (`data/cache/reference-photos`), not a previous build. |
 
 Project references (the real graph, from the `csproj` files; it is a DAG, not a chain):
 
@@ -404,8 +406,8 @@ package), airports by ranges (`LampSlotAllocator`, `AirportGpu.EnsureLampSlots`)
 
 ### Automation, capture and checks
 
-`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
-`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search`, `setup-globe-keys` (the globe at five ranges, a selection through it and through the search, the reticle and hover card of keyboard/gamepad steering; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `setup-time-change` (a time edit through the time page's path: when the sun reached its elevation and when the exposure caught up with its target), `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`), `--dump-frames`,
+`Game/CommandLineOptions` (`--start`, `--fly`, `--keys`, `--trace` (+ `wx` weather line), `--real-weather`, `--weather-field`, `--weather-snapshot DIR` (real weather replayed offline from a frozen copy of the weather cache: the sources get `Simulation/Weather/OfflineHttpHandler`, their clock is the simulated time), `--set`, `--screenshot`, `--ui-screenshot` (menus incl. `setup-takeoff-oat` (the take-off page before and after a temperature change),
+`setup-globe`, `setup-globe-region`, `setup-globe-close`, `setup-globe-airport`, `setup-globe-terrain`, `setup-globe-pick`, `setup-globe-search`, `setup-globe-keys` (the globe at five ranges, a selection through it and through the search, the reticle and hover card of keyboard/gamepad steering; they wait for the imagery and the relief tiles and print frame time, markers, labels, relief and with `--gpu-timing` the GPU sections; `--globe-all-markers` shows every class at any range, a stress measurement), `setup-location-runway`, `setup-time-change` (a time edit through the time page's path: when the sun reached its elevation and when the exposure caught up with its target), `pause-engines`, `pause-failures`, `pause-fuel`, `pause-loadsheet`, `setup-fuel`, `setup-loadsheet`, `settings-engine-keys`, `settings-lever-axes`; with `--dump-frames` a menu screen is recorded as the user sees it once the preview's terrain has settled, `WingSimGame.Shell.RecordMenuFrames`), `--dump-frames`,
 `--benchmark`, `--check-flicker|ghosts|haze|exposure|night-colour|lamps` (`--ghost-background M`: ghosts judged on a cloud
 base or fog too; `--check-lamps` with `--still-lights`: every lamp's
 energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,

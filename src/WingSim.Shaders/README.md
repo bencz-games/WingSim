@@ -6,9 +6,8 @@ WingSim's **SM 6.0 shader library** (`docs/research/12-monogame-backend.md` §9.
   shaders (the same SPIR-V, byte for byte), plus compute passes, storage resources and the SM 6.5 profiles
   (`vs_6_5`/`ps_6_5`/`cs_6_5`, SPIR-V 1.5 for ray queries; refused at load until R2.4), written as MGFX 12.
 - Content project: `src/WingSim.Game/Content/Content.mgcb`.
-- The library was written for SM 6.0 from scratch when the renderer moved off DesktopGL (whose SM3 shaders were deleted
-  at the switch-over; tag `desktopgl-reference`): no `tex2D`/`sampler2D` shims, no shader-model switches, no packing
-  for ps_3_0's 224 registers.
+- The library was written for SM 6.0 from scratch when the renderer moved to Vulkan (the SM3 shaders of the OpenGL
+  build were deleted at the switch-over): no `tex2D`/`sampler2D` shims, no shader-model switches, no register packing.
 - The algorithms (photometry, sky, PCSS, GTAO, TAA, clouds…) are kept where they are validated; the structure is new.
 
 ## Layout
@@ -53,10 +52,9 @@ WingSim's **SM 6.0 shader library** (`docs/research/12-monogame-backend.md` §9.
   macros (`SKY_CONSTANTS`, `SKY_RESOURCES(t)`) that the effect expands inside its cbuffer and at file scope with its
   own registers. `X.hlsli`, included after them, holds the functions. `FRAME_CONSTANTS` comes first in every scene
   effect's cbuffer.
-- **C# side:** while the DesktopGL build lives, the engine's C# is shared. A parameter whose form changes in the
-  rewrite (one `float3x3 WhiteBalance` for three vectors, `CurrentToPreviousClip` for three columns, the unpacked haze)
-  is set with a null-tolerant `?.SetValue` next to the old one, so each build sets what its shader has. The old forms
-  go with DesktopGL.
+- **C# side:** parameters are set with a null-tolerant `?.SetValue`, so an effect that does not declare a parameter
+  (the compiler strips what a technique does not read) is skipped; no C# `p["…"]` names a parameter that no shader
+  declares (checked at the switch-over, research 12 "Troca para o Vulkan").
 - **Array parameters are set whole** (`SetValue(Vector4[])` from a preallocated array). MonoGame uploads a constant
   only when its top-level parameter's state key moved, and `Elements[i].SetValue` moves only the element's: the
   material UV transforms written that way never reached the GPU (every texture sampled at UV 0).
@@ -70,7 +68,7 @@ WingSim's **SM 6.0 shader library** (`docs/research/12-monogame-backend.md` §9.
   - per-draw values that the pixel shader needs travel from the vertex cbuffer as `nointerpolation` varyings (terrain
     tiles), so the large pixel cbuffer is uploaded once per frame instead of once per draw;
   - variants are one function with literal arguments, wrapped per technique (`PS_X(i) { return Body(i, 2, true); }`):
-    DXC specialises each, which replaces the DesktopGL `#include`-with-`#define` repetitions;
+    DXC specialises each, instead of `#include`-with-`#define` repetitions;
   - **a vertex shader's input struct holds exactly the inputs it reads.** MonoGame's Vulkan runtime gave the i-th
     attribute it reflects location i. An unread input is not reflected, but DXC keeps the locations of the others, so
     every input after it landed on the wrong data (`VUID-VkGraphicsPipelineCreateInfo-Input-07904`). WingSim's runtime
@@ -87,5 +85,6 @@ WingSim's **SM 6.0 shader library** (`docs/research/12-monogame-backend.md` §9.
     `TextureShaderAccess.ReadWrite`; a texture is not sampled and written by the same dispatch;
   - no UAV counters, no RW types other than those three: compile errors with the reason;
   - a compute shader reads textures through samplers like any other stage (`SampleLevel`).
-- **Validation of every rewritten effect:** `tools/parity` against the DesktopGL reference set. The rule is "the same or
-  better", and "better" is measured: research 12 §9.3.
+- **Validation of every shader change:** against real reference photographs of the same condition on the owner's paths
+  (`tools/parity/refphoto.py`, the scene matrix of `tools/parity/capture.sh`), and against the previous `main`'s
+  captures as a no-regression check (`tools/parity/compare.py`), with the GPU time per section.

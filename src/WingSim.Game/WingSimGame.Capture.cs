@@ -45,9 +45,9 @@ public sealed partial class WingSimGame
         /// run to run (night-colour). Held frames render the full scene but do not count (the first counted frame
         /// restarts every temporal sequence). They also give the content that keeps arriving after the terrain meshes
         /// settle time to arrive, so the exposure snap of the first counted frame meters the complete scene: every
-        /// other scene of the parity sweep keeps its EV, but night-colour (5 km over São Paulo) now snaps to EV100 0.2, the
-        /// value both builds converge to after 400 adapting frames (GL 0.24–0.32, Vulkan 0.25–0.33), where the 8-frame
-        /// capture without the hold caught the transient −6.3 of a snap on an incomplete scene.
+        /// other scene of the regression set keeps its EV, but night-colour (5 km over São Paulo) now snaps to EV100 0.2,
+        /// the value it converges to after 400 adapting frames (0.25–0.33), where the 8-frame capture without the hold
+        /// caught the transient −6.3 of a snap on an incomplete scene.
         /// </summary>
         private const int GpuWarmupFrames = 150;
         private double _benchUpdateMs, _benchDrawMs; // CPU time of Update and of the frame render over the timed half
@@ -181,19 +181,7 @@ public sealed partial class WingSimGame
                             $"Pavement: {ms:0.000} ms, budget {PavementRenderer.BudgetMs:0.00} ms (GTX 1050 Ti, High, 1600x900 runway view): {(ms <= PavementRenderer.BudgetMs ? "within" : "OVER")}{pixels}"));
                     }
                 }
-                if (_stability is { } stability)
-                {
-                    Console.WriteLine(stability.ToString());
-                    if (game._options.CheckFlicker is { } flickerLimit)
-                    {
-                        double ppm = stability.FractionAbove(8) * 1e6;
-                        bool passed = ppm <= flickerLimit;
-                        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                            $"Flicker check {(passed ? "PASSED" : "FAILED")}: {ppm:0} ppm of pixel-frames change by > 8 levels (limit {flickerLimit:0})"));
-                        if (!passed)
-                            System.Environment.ExitCode = 7;
-                    }
-                }
+                ReportStability();
                 if (_lamps is { } lamps && game._options.CheckLamps is { } lampLimit)
                 {
                     bool passed = lamps.Frames >= 2 && lamps.CountAbove(lampLimit / 100) == 0;
@@ -236,6 +224,43 @@ public sealed partial class WingSimGame
                 }
                 game.Exit();
             }
+        }
+
+        /// <summary>The <c>--dump-frames</c> frame-to-frame statistics and the <c>--check-flicker</c> verdict (exit code 7).</summary>
+        public void ReportStability()
+        {
+            if (_stability is not { } stability)
+                return;
+            Console.WriteLine(stability.ToString());
+            if (game._options.CheckFlicker is { } flickerLimit)
+            {
+                double ppm = stability.FractionAbove(8) * 1e6;
+                bool passed = ppm <= flickerLimit;
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Flicker check {(passed ? "PASSED" : "FAILED")}: {ppm:0} ppm of pixel-frames change by > 8 levels (limit {flickerLimit:0})"));
+                if (!passed)
+                    System.Environment.ExitCode = 7;
+            }
+        }
+
+        /// <summary>
+        /// <c>--ui-screenshot</c> with <c>--dump-frames</c>: one frame of a menu screen as the user sees it (the setup
+        /// preview runs in real time, not on the capture's fixed step), saved as <paramref name="path"/> and fed to the
+        /// flicker metric. The caller decides when the preview has settled.
+        /// </summary>
+        public void RecordMenuFrame(string path)
+        {
+            int w = game.OutputWidth, h = game.OutputHeight;
+            var pixels = ReadOutput(w, h);
+            for (int i = 0; i < pixels.Length; i++)
+                pixels[i].A = 255;
+            (_stability ??= new TemporalStability()).Add(pixels);
+            using var texture = new Texture2D(game.GraphicsDevice, w, h);
+            texture.SetData(pixels);
+            var full = Path.GetFullPath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            using var stream = File.Create(full);
+            texture.SaveAsPng(stream, w, h);
         }
 
         /// <summary>

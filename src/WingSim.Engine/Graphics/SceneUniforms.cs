@@ -18,7 +18,8 @@ internal sealed class SceneUniforms
     private readonly EffectParameter? _fogDensity, _fogHeight, _cameraAltitude, _hazeDiffuseShare;
     private readonly Lighting.LightingUniforms _lighting;
 
-    /// <summary>Sea-level Rayleigh extinction, 1/m (a uniform: MojoShader would round the literal to one digit).</summary>
+    /// <summary>Sea-level Rayleigh extinction, 1/m, from the CPU sky model (a uniform, so the shaders and the sky tables
+    /// share one value).</summary>
     private static readonly Vector3 RayleighExtinction = new(
         (float)WingSim.Environment.Celestial.AtmosphericScattering.RayleighScattering.R,
         (float)WingSim.Environment.Celestial.AtmosphericScattering.RayleighScattering.G,

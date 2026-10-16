@@ -98,7 +98,7 @@ antiga trazia como futuras coisas já feitas: nuvens volumétricas, TAF, viga da
 4. **P1.1–P1.5:** *cache* de scripts e variáveis tipadas; sistemas do A320 por capítulo ATA com balanço físico
    (hidráulico, elétrico, pneumático, APU); cabine clicável com *tooltip* e borda; pinturas e variantes; tempo de carga.
 5. **Telas e HUD:** E3 (PFD, ND, ECAM, MCDU, reserva) e E4 (HUD da câmera externa).
-6. **V1** (a especificar): a paridade visual com o MSFS que não tem frente (pesquisa 11).
+6. **V1** e **N1** (especificadas 2026-10-16, a fase 0 da auditoria de render na pesquisa 16): nuvens e meio reescritos, cabine iluminada, desempenho, para-brisa, reflexos, óptica e céu, raios, mundo; ordem na V1 §11.
 7. **Áudio** (E2, com trabalho pausado salvo).
 8. **Tempo e superfície:** B5 → B1.1 → B2 → B3 → B4 → C, com B7, B6, W4, M1 e A10 intercaladas.
 9. **Aviônica:** o resto da A4, A5 (piloto automático e FMGC), A6 (avisos), S2 (estrutura dinâmica, trabalho salvo).

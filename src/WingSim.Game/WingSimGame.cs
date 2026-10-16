@@ -295,7 +295,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 
         // The frame's GPU work point, before anything is drawn: background-load uploads and disposals, installs
         // and world builds, thumbnail loads and read-backs. The device cache is reset at the end of Update so the
-        // draw passes rebind what they use (these steps bind GL objects behind MonoGame's state tracking).
+        // draw passes rebind what they use (these steps change render targets and bindings behind the passes' backs).
         _uploadsThisFrame = _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
         UpdateGlitchCheck();
         ProcessMenuCommands();
@@ -713,7 +713,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
 
         // No frames while the terrain streams in: saving a PNG per frame slowed the loop to ~1 fps, which starved
         // the per-frame mesh uploads, so dump runs never got past the coarsest tiles (and recorded no real scene).
-        if (_options.DumpFramesPath is { } dumpDir && !_capture.TerrainSettling())
+        if (_options.DumpFramesPath is { } dumpDir && _options.UiScreenshot is null && !_capture.TerrainSettling())
             _capture.SaveScreenshot(Path.Combine(dumpDir, string.Create(CultureInfo.InvariantCulture, $"frame_{_capture.Frames:000}.png")));
         if (_options.UiScreenshot is not null)
             UpdateUiScreenshot();

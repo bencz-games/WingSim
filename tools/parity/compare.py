@@ -1,4 +1,6 @@
-"""Compare two parity capture sets (tools/parity/capture.sh): images, check metrics and GPU time per section.
+"""Compare two capture sets (tools/parity/capture.sh): images, check metrics and GPU time per section. The no-regression
+check of a rendering change: REFERENCE is the previous main's set, never a target (the target is the real reference
+photographs, tools/parity/refphoto.py).
 
     python3 -I tools/parity/compare.py REFERENCE CANDIDATE [--noise NOISE_DIR_A NOISE_DIR_B]
 

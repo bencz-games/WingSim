@@ -214,7 +214,7 @@ public sealed class TerrainLayerTextures : ITerrainMaterialLayers, IDisposable
         _parameters[5]?.SetValue(_detailSoil);
         _parameters[6]?.SetValue(_waves.Texture);
         // Values that change every frame go to the vertex shader (an effect parameter costs nothing), not into the
-        // palette: re-uploading a texture each frame stalls DesktopGL (SetData ends with glFinish).
+        // palette: a texture re-uploaded every frame costs a staged copy on the graphics queue (FECHA 6.1).
         _frameParameter?.SetValue(new Vector4((float)(Time % 3600.0), 0, 0, 0));
     }
 

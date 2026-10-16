@@ -13,8 +13,11 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// however long at sunset. It follows the aircraft unsnapped, so the self-shadow never crawls;</item>
 /// <item>three view cascades (practical splits, sphere-fitted, texel-snapped) for every other caster.</item>
 /// </list>
-/// Depth is stored as colour in R32F targets with their own depth buffer: MonoGame DesktopGL cannot
-/// sample depth textures. Filtering (PCSS for the focus, PCF for the view cascades) is in Lighting.fxh.
+/// Depth is stored as colour in R32F targets with their own depth buffer: MonoGame's API (the fork's included) has no
+/// sampled depth texture, so there is no hardware comparison filtering; PCSS needs the raw depths for its blocker search
+/// anyway, and the view cascades' PCF reads the same colour depth. A sampled D32 view with comparison samplers in the
+/// fork is the path to cheaper PCF (FECHA 5.1). Filtering (PCSS for the focus, PCF for the view cascades) is in
+/// Lighting/Shading.hlsli.
 /// </summary>
 public sealed class ShadowCascades : IDisposable
 {

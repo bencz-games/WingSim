@@ -1,13 +1,13 @@
-"""Lamp stability of a still scene from a frame dump, for any build (the DesktopGL reference binaries included, which have
-no --check-lamps): every lamp's energy, frame after frame, from display frames rendered in the linear measurement view.
+"""Lamp stability of a still scene from a frame dump, for any build (also one older than --check-lamps): every lamp's
+energy, frame after frame, from display frames rendered in the linear measurement view.
 
     python3 -I tools/parity/lampstab.py FRAMES_DIR [LIMIT_PERCENT] [--skip N]
 
 Capture the frames with the measurement view and a fixed exposure dark enough that no lamp core clips, on a scene that
 does not move (the aircraft settled, flashing lights held):
     WingSim ... --sim-seconds 60 --still-lights --tonemap measurement --exposure 4 --frames 60 --dump-frames DIR
-(--still-lights does not exist in the reference binaries: there, leave the flashing lights out of the view or switch the
-strobes and beacon off with --set.)
+(A build without --still-lights: leave the flashing lights out of the view or switch the strobes and beacon off with
+--set.)
 
 Lamps are the local maxima of the per-pixel maximum over the first 8 frames after --skip (one TAA jitter cycle, so a
 blinking lamp shows in some of them), at least 40 times the median and 4 times their 9 x 9 window's border. Each lamp's
