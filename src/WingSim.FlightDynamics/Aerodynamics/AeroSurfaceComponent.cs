@@ -160,6 +160,14 @@ public sealed class DeviceDefinition
     public double ClMaxRatio { get; set; } = 0.6;
 
     /// <summary>
+    /// <see cref="ClMaxRatio"/> as a function of the device's position on the bus (degrees): [[deg, ratio], …]. For a flap
+    /// whose lift at constant α comes from its physical deflection, the share of that lift the maximum lift keeps changes
+    /// with the deflection (DATCOM 6.1.4.3: behind slats the stall angle barely moves at the first detents and drops at the
+    /// landing ones), so each configuration's VS1g sets its own ratio. Replaces <see cref="ClMaxRatio"/> when given.
+    /// </summary>
+    public List<double[]>? ClMaxRatioSchedule { get; set; }
+
+    /// <summary>
     /// Section profile-drag increment of the device versus its position on the bus (the published or commanded value:
     /// flap or slat degrees): [[position, Δcd], …], free-stream based on the strip's (unextended) chord. Replaces the
     /// built-in trailing-edge estimate (0.9·(c_f/c)^1.38·sin²δ of the equivalent deflection, Young/Torenbeek) and gives a
@@ -219,7 +227,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
     // Device bindings per strip (indices into _devices, -1 = none).
     private int[] _teDevice = [], _spoiler = [], _leDevice = [], _incDevice = [];
     private readonly List<(DeviceDefinition Def, VarHandle Left, VarHandle Right)> _devices = [];
-    private LookupTable1D?[] _fowlerSchedules = [], _deflectionSchedules = [];
+    private LookupTable1D?[] _fowlerSchedules = [], _deflectionSchedules = [], _clMaxRatioSchedules = [];
     private double[] _deviceLeft = [], _deviceRight = [], _deviceLag = [], _deviceEffectiveness = [];
     // The devices' bus positions (published units), lagged like the values above: the abscissa of their profile drag.
     private double[] _positionLeft = [], _positionRight = [];
@@ -369,6 +377,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
             : null).ToArray();
         _deflectionSchedules = _devices.Select(d => d.Def.DeflectionSchedule is { Count: >= 2 } ds
             ? new LookupTable1D(ds.Select(k => k[0]).ToArray(), ds.Select(k => k[1]).ToArray())
+            : null).ToArray();
+        _clMaxRatioSchedules = _devices.Select(d => d.Def.ClMaxRatioSchedule is { Count: >= 2 } cs
+            ? new LookupTable1D(cs.Select(k => k[0]).ToArray(), cs.Select(k => k[1]).ToArray())
             : null).ToArray();
         AssignDevices();
         _outLift = bus.Register($"aero.{Name}.lift_n", "N", 0, Name);
@@ -647,7 +658,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 ? deflection.Evaluate(delta * MathUtil.RadToDeg) * MathUtil.DegToRad
                 : delta;
             s.FlapChordFraction = d.ChordFraction;
-            s.FlapClMaxRatio = d.ClMaxRatio;
+            s.FlapClMaxRatio = _clMaxRatioSchedules[_teDevice[i]] is { } ratio ? ratio.Evaluate(delta * MathUtil.RadToDeg) : d.ClMaxRatio;
             if (_profileDrag[_teDevice[i]] is { } drag)
             {
                 s.HasFlapProfileDrag = true;

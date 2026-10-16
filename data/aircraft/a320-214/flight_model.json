@@ -148,11 +148,11 @@
         // ISA+15 (A320TakeoffFieldLengthTests); research 14 FECHA 1.1].
         { "kind": "flap", "from": 1.96, "to": 6.39, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.28, "fowlerExtension": 0.22,
           "fowlerSchedule": [[0, 0.0], [10, 0.60], [15, 0.75], [20, 0.85], [35, 1.0], [40, 1.0]],
-          "deflectionSchedule": [[0, 0], [10, 3.5], [15, 6.5], [20, 8.5], [35, 12], [40, 14]], "clMaxRatio": 0.45,
+          "deflectionSchedule": [[0, 0], [10, 8.3], [15, 13], [20, 14], [35, 14], [40, 16]], "clMaxRatioSchedule": [[0, 0.45], [10, 0.40], [15, 0.42], [20, 0.47], [35, 0.386], [40, 0.38]],
           "profileDrag": [[0, 0], [10, 0.00468], [15, 0.0104], [20, 0.0235], [35, 0.0511], [40, 0.0642]] },
         { "kind": "flap", "from": 6.39, "to": 13.18, "var": "surfaces.flap.{side}.deg", "chordFraction": 0.28, "fowlerExtension": 0.20,
           "fowlerSchedule": [[0, 0.0], [10, 0.60], [15, 0.75], [20, 0.85], [35, 1.0], [40, 1.0]],
-          "deflectionSchedule": [[0, 0], [10, 3.5], [15, 6.5], [20, 8.5], [35, 12], [40, 14]], "clMaxRatio": 0.45,
+          "deflectionSchedule": [[0, 0], [10, 8.3], [15, 13], [20, 14], [35, 14], [40, 16]], "clMaxRatioSchedule": [[0, 0.45], [10, 0.40], [15, 0.42], [20, 0.47], [35, 0.386], [40, 0.38]],
           "profileDrag": [[0, 0], [10, 0.00468], [15, 0.0104], [20, 0.0235], [35, 0.0511], [40, 0.0642]] },
         // Aileron [model span y 13.28–16.29], ±25° (FCOM DSC-27-10), chord 27 % [est]. Aeroelastic loss [est]: the A320
         // aileron sits outboard on a stiffer, shorter wing than the 737's; ≈ 70 % at 250 KIAS.
@@ -198,7 +198,7 @@
       ],
       "devices": [
         { "kind": "incidence", "from": 0, "to": 7, "var": "surfaces.stabilizer.deg" },
-        { "kind": "plain", "from": 0.4, "to": 6.1, "var": "surfaces.elevator.{side}.deg", "chordFraction": 0.32, "effectiveness": 0.53 }
+        { "kind": "plain", "from": 0.4, "to": 6.1, "var": "surfaces.elevator.{side}.deg", "chordFraction": 0.32, "effectiveness": 0.80 }
       ],
       // Ground effect on the downwash: the full mirror image of the wing's vortex system (ESDU 72023's construction,
       // groundImageFactor 1). The 0.5 inherited from the 737 had been tuned to a flare elevator angle with the strip
