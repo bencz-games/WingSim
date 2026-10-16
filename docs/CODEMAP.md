@@ -430,7 +430,7 @@ base or fog too; `--check-lamps` with `--still-lights`: every lamp's
 energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gpu-timing`, `--aa`, `--render-scale`, `--upscaler`,
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`, `--cold-and-dark` and `--set-at T:VAR=VALUE,…`
 (an engine start scripted on the bus), `--audio-capture PATH` with `--audio-listener camera|ground:ALONG,SIDE,HEIGHT`
-(the sound on the simulation clock into a float WAV, the LAeq/LZeq of each second and the sound model's CPU printed;
+(the sound on the simulation clock into a float WAV, the LAeq/LZeq of each second with the loudest sounds (`SoundScene.Playing`) and the sound model's CPU printed;
 `Game/WingSimGame.Audio.cs`), `--sound` (the device in an automation run)…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, LampStabilityCheck, GpuProfiler}`; capture runs also print
@@ -495,7 +495,7 @@ manufacturers' documents). Engines without a package in the repository stay vali
 `Fixtures/Propulsion` (`PropulsionRig.FromFixture`: the T56-A-14 with its 54H60 propeller in `TurboshaftTests` and
 `PropellerLoadsTests`). Sound (research 14 E2): `Audio/` (`AircraftSoundRig`: a package flown in the `SimHarness` with its whole sound set rendered
 offline at microphones; `CertificationNoiseTests`: the Annex 16 lateral, flyover (with the cutback) and approach EPNL of
-both packages against their EASA noise TCDS; `CockpitNoiseTests`: the A320 flight deck in cruise against measured
+both packages against their EASA noise TCDS; `GroundIdleNoiseTests`: the engines at ground idle around the parked aircraft against the taxiway measurements of ACRP 11-02 Task 8; `CockpitNoiseTests`: the A320 flight deck in cruise against measured
 levels; `PropagationTests`, `SpaceTests`, `GeneratorTests`, `EpnlTests`, `MixerTests` (with the CPU budget per block),
 `CodecTests`, `SoundModelTests`, `PackageSoundTests`, `FgSoundImportTests`, `AudioOutputTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
 `AircraftNeutralityTests.NoAircraftNamesInEngineCode` (no package id, aircraft type or manufacturer name in the code or

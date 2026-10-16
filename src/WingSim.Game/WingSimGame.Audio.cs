@@ -191,7 +191,7 @@ public sealed partial class WingSimGame
             ActiveCamera.Update(_pose, frameDt);
             UpdateAudio(frameDt);
         }
-        recorder.Dispose();
+        _audio.StopRecording();
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"AUDIO capture done: {recorder.Blocks} blocks ({recorder.Blocks * AudioFormat.BlockSeconds:0.0} s), sound model {_audioUpdateMsSum / Math.Max(1, _audioFrames):0.000} ms mean, {_audioUpdateMsMax:0.000} ms max per frame"));
     }
@@ -215,5 +215,11 @@ public sealed partial class WingSimGame
             $"AUDIO t {second,4} s  LAeq {laeq,6:0.0} dB(A)  LZeq {lzeq,6:0.0} dB  space {l.Space,-8} voices {_audio.Scene.VoicesInUse,3}  " +
             $"N1 {Var("engines.1.n1_pct"),5:0.0}/{Var("engines.2.n1_pct"),5:0.0}  IAS {Var("airdata.ias_kt"),5:0.0} kt  AGL {Var("airdata.height_agl_m") * 3.2808,6:0} ft  " +
             $"gear {Var("gear.position"),4:0.00}  flap {Var("surfaces.flap.L.deg"),4:0}"));
+        var playing = _audio.Scene.Playing();
+        if (playing.Count > 0)
+        {
+            Console.WriteLine("AUDIO        loudest: " + string.Join(", ", playing.Take(6).Select(p =>
+                string.Create(CultureInfo.InvariantCulture, $"{p.Name} {p.GainDb:0} dB"))));
+        }
     }
 }

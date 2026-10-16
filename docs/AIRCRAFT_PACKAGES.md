@@ -1139,5 +1139,6 @@ fila de avisos da FWC do A320 (RETARD, *callouts* de altitude: pesquisa 14 A6) e
 
 A calibração é medida: `tests/WingSim.Tests/Audio/CertificationNoiseTests` voa os procedimentos de certificação de ruído
 (ICAO Anexo 16) com o som inteiro do pacote e compara o EPNL lateral, de sobrevoo e de aproximação com o TCDS de ruído
-da EASA (±3 EPNdB); `CockpitNoiseTests` mede o nível no ouvido do comandante em cruzeiro contra medições publicadas;
+da EASA (±3 EPNdB); `GroundIdleNoiseTests` mede os motores em marcha lenta no solo a 45,7 m em volta do avião contra
+a diretividade medida em aviões CFM56 taxiando (ACRP 11-02 Task 8, Figura 22); `CockpitNoiseTests` mede o nível no ouvido do comandante em cruzeiro contra medições publicadas;
 `PackageSoundTests` exige que todo som compile, decodifique e caiba em 64 MB residentes.

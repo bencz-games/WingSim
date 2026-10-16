@@ -57,6 +57,32 @@ public sealed class SoundModelTests(ITestOutputHelper output)
         Assert.True(emitter.Sounds[1].Starts <= emitter.Sounds[1].Events);
     }
 
+    /// <summary>
+    /// A one-shot whose trigger already holds at the first update after a reset (a placement on the ground: the gear
+    /// already down) is armed, not played: the touchdown sounds at the next real contact, not at the placement.
+    /// </summary>
+    [Fact]
+    public void OneShotTriggeredAtPlacementIsArmedNotPlayed()
+    {
+        using var kit = new AudioTestKit();
+        var touchdown = Once("touchdown", kit.Click("thump"));
+        touchdown.Property = "wow";
+        var (_, emitter, _, bus) = kit.Scene(new SoundDocument { Sounds = { touchdown } }, "wow");
+        var pose = AudioTestKit.At(Vec3d.Zero);
+        bus["wow"] = 1; // placed on its wheels
+        emitter.Update(0, 1 / 60.0, pose);
+        emitter.Update(1 / 60.0, 1 / 60.0, pose);
+        Assert.Equal(0, emitter.Sounds[0].Starts);
+        bus["wow"] = 0; // lift-off
+        emitter.Update(2 / 60.0, 1 / 60.0, pose);
+        bus["wow"] = 1; // touchdown
+        emitter.Update(3 / 60.0, 1 / 60.0, pose);
+        Assert.Equal(1, emitter.Sounds[0].Starts);
+        emitter.Reset(); // a new placement, on the ground again
+        emitter.Update(0, 1 / 60.0, pose);
+        Assert.Equal(1, emitter.Sounds[0].Starts);
+    }
+
     [Fact]
     public void StopVariableStopsAndDecibelTermsScale()
     {

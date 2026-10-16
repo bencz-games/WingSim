@@ -143,6 +143,7 @@ public static class WavFile
         private readonly FileStream _stream;
         private readonly byte[] _buffer = new byte[AudioFormat.BlockSamples * 4];
         private long _dataBytes;
+        private bool _closed;
 
         internal FloatWriter(string path, int sampleRate, int channels)
         {
@@ -157,6 +158,7 @@ public static class WavFile
         /// <param name="samples">Samples.</param>
         public void Write(ReadOnlySpan<float> samples)
         {
+            ObjectDisposedException.ThrowIf(_closed, this);
             while (samples.Length > 0)
             {
                 int n = Math.Min(samples.Length, _buffer.Length / 4);
@@ -168,9 +170,12 @@ public static class WavFile
             }
         }
 
-        /// <summary>Patches the RIFF and data sizes and closes the file.</summary>
+        /// <summary>Patches the RIFF and data sizes and closes the file (once; later calls do nothing).</summary>
         public void Dispose()
         {
+            if (_closed)
+                return;
+            _closed = true;
             Span<byte> b = stackalloc byte[4];
             _stream.Position = 4;
             BinaryPrimitives.WriteInt32LittleEndian(b, (int)Math.Min(int.MaxValue, 36 + _dataBytes));

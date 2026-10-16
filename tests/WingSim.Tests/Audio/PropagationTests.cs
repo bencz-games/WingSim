@@ -37,8 +37,10 @@ public sealed class PropagationTests(ITestOutputHelper output)
     /// implementation writes in kPa·s/m² with Embleton's rounded constants (within 1.5 % over the measured range
 /// 0.01 ≤ X ≤ 1); over a rigid ground (Q → 1) the two paths of Lloyd's mirror add to
     /// 20 log(1 + r₁/r₂) where they are a wavelength apart and to 20 log(1 − r₁/r₂) half a wavelength apart; a comb finer
-    /// than the filter resolves adds in energy, 10 log(1 + (r₁/r₂)²); grass at grazing incidence reflects with Q → −1
-    /// (the plane-wave limit) and on pavement |Q| stays near 1.
+    /// than the filter resolves adds in energy, 10 log(1 + (r₁/r₂)²); the Faddeeva function of the spherical-wave
+    /// coefficient against Abramowitz &amp; Stegun's table; at grazing incidence over grass the plane wave alone would cancel
+    /// the source (Q → −1) while the ground wave keeps the low frequencies; far from grazing Q is the plane-wave
+    /// coefficient; on pavement |Q| stays near 1.
     /// </summary>
     [Fact]
     public void GroundReflectionIsLloydsMirror()
@@ -68,10 +70,42 @@ public sealed class PropagationTests(ITestOutputHelper output)
         var unresolved = new GroundReflection(r1, r2, 1, 1e12, 1000);              // comb spacing 170 Hz < 1 kHz
         Assert.Equal(10 * Math.Log10(1 + ratio * ratio), unresolved.GainDb(c / 4, c), 2);
 
-        var grazingGrass = new GroundReflection(450, 450.01, 0.002, 200, 1);
-        Assert.True(grazingGrass.Coefficient(100).Real < -0.9, $"grazing on grass {grazingGrass.Coefficient(100)}");
+        // The Faddeeva function against its tabulated values (Abramowitz & Stegun Table 7.9; w(iy) = e^(y²) erfc y).
+        foreach (var (z, expected) in new[]
+        {
+            (new System.Numerics.Complex(0, 0), new System.Numerics.Complex(1, 0)),
+            (new System.Numerics.Complex(1, 0), new System.Numerics.Complex(0.3678794412, 0.6071577058)),
+            (new System.Numerics.Complex(1, 1), new System.Numerics.Complex(0.3047442052, 0.2082189382)),
+            (new System.Numerics.Complex(0, 2), new System.Numerics.Complex(0.2553956763, 0)),
+            // These two by quadrature of w(z) = (i/π)∫e^(−t²)/(z − t) dt (step 10⁻⁵ over ±12).
+            (new System.Numerics.Complex(3, 0.5), new System.Numerics.Complex(0.0371263661, 0.1929837553)),
+            (new System.Numerics.Complex(0.5, 0.2), new System.Numerics.Complex(0.6632226250, 0.3507512817)),
+        })
+        {
+            var got = GroundReflection.Faddeeva(z);
+            Assert.True((got - expected).Magnitude <= 2e-4 * Math.Max(expected.Magnitude, 0.05), $"w({z}) = {got}, expected {expected}");
+            // The lower half plane through w(-z) = 2e^(-z²) - w(z), checked both ways.
+            var mirrored = GroundReflection.Faddeeva(-z);
+            Assert.True((mirrored - (2 * System.Numerics.Complex.Exp(-z * z) - expected)).Magnitude <= 2e-4 * Math.Max(mirrored.Magnitude, 0.05) || z.Imaginary == 0,
+                $"w({-z}) = {mirrored}");
+        }
+
+        // A source 2 m above grass heard 1.2 km away at 1.6 m (grazing): the plane wave alone reflects with Q → −1 and
+        // would cancel it at every frequency; the ground wave keeps the low frequencies (pressure doubling at 50 Hz) and
+        // leaves the dip of the excess attenuation in the hundreds of hertz.
+        double d = 1200, hs = 2, hr = 1.6;
+        double r1g = Math.Sqrt(d * d + (hs - hr) * (hs - hr)), r2g = Math.Sqrt(d * d + (hs + hr) * (hs + hr));
+        var grazingGrass = new GroundReflection(r1g, r2g, (hs + hr) / r2g, 200, 1);
+        double planeOnly = 20 * Math.Log10((1 + grazingGrass.PlaneWaveCoefficient(50) * (r1g / r2g)).Magnitude);
+        Assert.True(planeOnly < -10, $"plane wave alone at grazing, 50 Hz: {planeOnly:0.0} dB");
+        Assert.True(grazingGrass.GainDb(50, c) > 3, $"50 Hz at grazing {grazingGrass.GainDb(50, c):0.0} dB");
+        Assert.True(grazingGrass.GainDb(500, c) < -5, $"500 Hz at grazing {grazingGrass.GainDb(500, c):0.0} dB");
+        // Far from grazing the ground wave vanishes: Q is the plane-wave coefficient.
+        var steep = new GroundReflection(100, 101, 0.5, 200, 1);
+        Assert.True((steep.Coefficient(2000, c) - steep.PlaneWaveCoefficient(2000)).Magnitude < 0.05, $"steep {steep.Coefficient(2000, c)} vs {steep.PlaneWaveCoefficient(2000)}");
         var pavement = new GroundReflection(100, 101, 0.5, 20000, 1);
-        Assert.True(pavement.Coefficient(1000).Magnitude > 0.9, $"pavement {pavement.Coefficient(1000)}");
+        Assert.True(pavement.Coefficient(1000, c).Magnitude > 0.9, $"pavement {pavement.Coefficient(1000, c)}");
+        output.WriteLine(FormattableString.Invariant($"grazing over grass at 1.2 km: {grazingGrass.GainDb(50, c):0.0} dB at 50 Hz, {grazingGrass.GainDb(200, c):0.0} at 200 Hz, {grazingGrass.GainDb(500, c):0.0} at 500 Hz, {grazingGrass.GainDb(2000, c):0.0} at 2 kHz (plane wave alone at 50 Hz: {planeOnly:0.0} dB)"));
         // The per-bin spectrum the path filter uses gives GainDb at every bin.
         foreach (var g in new[] { rigid, unresolved, grazingGrass, pavement, new GroundReflection(812, 815.3, 0.21, 200, BusFilter.ResolutionHz) })
         {

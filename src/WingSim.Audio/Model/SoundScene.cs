@@ -7,7 +7,8 @@ namespace WingSim.Audio.Model;
 
 /// <summary>
 /// What the listener hears (research 14 E2 §3): for every sound of every emitter, the state at the retarded time, the
-/// geometric spreading (inverse distance beyond the reference distance, silence beyond the maximum), the directivity,
+/// geometric spreading (inverse distance beyond the reference distance, silence beyond the maximum: the distance law of
+/// SimGear's OpenAL back end, <c>AL_INVERSE_DISTANCE_CLAMPED</c> with a rolloff of 1, <c>soundmgr_openal.cxx</c>), the directivity,
 /// the Doppler factor (c − n·(v_L − w))/(c − n·(v_S − w)) of the exact retarded-time solution with its rate of change,
 /// the stereo pan, the space rules (interior sounds only inside; exterior sounds through the wall from inside, unless
 /// the package has an interior recording of them), the ground's reflection towards an outside listener and the volume
@@ -63,6 +64,29 @@ public sealed class SoundScene
 
     /// <summary>Voices in use after the last update.</summary>
     public int VoicesInUse => Mixer.MaxVoices - _freeCount;
+
+    /// <summary>
+    /// The sounds holding a voice now, with their gain at the listener in dB (re the sound's calibrated level), loudest
+    /// first: what a capture report or a diagnostic names. Allocates; not for the frame loop.
+    /// </summary>
+    /// <returns>Name and gain pairs.</returns>
+    public List<(string Name, double GainDb)> Playing()
+    {
+        var list = new List<(string Name, double GainDb)>();
+        foreach (var emitter in _emitters)
+        {
+            for (int i = 0; i < emitter.Sounds.Length; i++)
+            {
+                ref readonly var s = ref emitter.Sounds[i];
+                if (s.Voice < 0)
+                    continue;
+                double g = Math.Sqrt(s.WantGainLeft * s.WantGainLeft + s.WantGainRight * s.WantGainRight);
+                list.Add((emitter.Definitions[i].Name, 20 * Math.Log10(Math.Max(g, 1e-12))));
+            }
+        }
+        list.Sort((a, b) => b.GainDb.CompareTo(a.GainDb));
+        return list;
+    }
 
     /// <summary>Audible sounds without a voice after the last update (the pool was full).</summary>
     public int Virtualised { get; private set; }
@@ -174,6 +198,20 @@ public sealed class SoundScene
         in PropagationAir air, bool inside, double calibration)
     {
         bool interior = s.Space != SoundSpace.Exterior;
+        double c = Math.Max(1, air.SpeedOfSound);
+        // Silent and without a voice since before anything it emitted could still be arriving (the travel time over the
+        // emitter's distance plus its size, the filter's delay and the look-ahead): nothing to hear. Most of a package's
+        // sounds are off at any moment (a landing has no engine start), so this saves the retarded-time search.
+        if (!s.Active && s.Voice < 0)
+        {
+            double window = interior ? 0 : (_busDistance[e + 1] + 100) / c + (double)Mixer.ExteriorLatencyFrames / AudioFormat.SampleRate + Lookahead;
+            if (time - s.LastActiveTime > window)
+            {
+                s.HeardStarts = s.Starts;
+                s.HeardOnceDone = s.OneShot;
+                return;
+            }
+        }
         bool audible = interior
             ? inside && listener.Space == s.Space
             : !inside || s.Crosses;
@@ -181,7 +219,6 @@ public sealed class SoundScene
         int starts;
         double startTime;
         bool active;
-        double c = Math.Max(1, air.SpeedOfSound);
         double heardAt = time; // the emission time of what this block plays
         EmitterPose pose;
         if (interior)

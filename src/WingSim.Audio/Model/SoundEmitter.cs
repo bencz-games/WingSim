@@ -52,6 +52,10 @@ public sealed class SoundEmitter
     private readonly int _columns;
     private int _head = -1, _rows;
 
+    // True until the first update after construction or a reset: a one-shot whose trigger already holds then belongs to
+    // the state the flight started in (placed on the ground: the gear already down, no touchdown), not to an event.
+    private bool _settling = true;
+
     /// <summary>Compiles a package's sounds on its (frozen) bus.</summary>
     /// <param name="set">The merged sounds.</param>
     /// <param name="bus">The aircraft's bus, frozen.</param>
@@ -83,6 +87,8 @@ public sealed class SoundEmitter
         _expressions.Seal();
         _terms = [.. terms];
         Sounds = [.. sounds];
+        for (int i = 0; i < Sounds.Length; i++)
+            Sounds[i].LastActiveTime = double.NegativeInfinity;
 
         var openingVars = new List<int>();
         var openingFractions = new List<double>();
@@ -413,7 +419,12 @@ public sealed class SoundEmitter
     {
         var sounds = Sounds;
         for (int i = 0; i < sounds.Length; i++)
+        {
             UpdateSound(ref sounds[i], time, dt);
+            if (sounds[i].Active)
+                sounds[i].LastActiveTime = time;
+        }
+        _settling = false;
         double leak = Set.Fuselage.ApertureFraction;
         for (int i = 0; i < _openingVars.Length; i++)
             leak += Math.Clamp(_bus[new VarHandle(_openingVars[i])], 0, 1) * _openingFractions[i];
@@ -459,6 +470,14 @@ public sealed class SoundEmitter
         else
         {
             condition = false;
+        }
+
+        if (_settling && s.Mode == SoundMode.Once && !s.OnChange)
+        {
+            // Armed, not fired: it plays when its trigger falls and rises again.
+            s.Active = condition;
+            s.EmitPlaying = false;
+            return;
         }
 
         if (s.OnChange)
@@ -834,17 +853,22 @@ public sealed class SoundEmitter
         return q.Normalized();
     }
 
-    /// <summary>Forgets the history and the sound states (a new flight; time restarts).</summary>
+    /// <summary>
+    /// Forgets the history and the sound states (a new flight; time restarts). The next update arms the one-shots whose
+    /// trigger already holds instead of playing them.
+    /// </summary>
     public void Reset()
     {
         _rows = 0;
         _head = -1;
+        _settling = true;
         for (int i = 0; i < Sounds.Length; i++)
         {
             ref var s = ref Sounds[i];
             s.Active = s.EmitPlaying = s.Initialised = s.StopInitialised = s.StopLatched = false;
             s.DtPlay = s.DtStop = s.Stopping = s.EventPhase = 0;
             s.NextEvent = 1;
+            s.LastActiveTime = double.NegativeInfinity;
         }
     }
 
@@ -954,6 +978,9 @@ internal struct CompiledSound
     public int Starts;
     public long Events;
     public double LastStart;
+
+    /// <summary>The last update time the sound was active (−∞: never): the scene skips what cannot be heard any more.</summary>
+    public double LastActiveTime;
     public float Volume, Pitch;
 
     // Listener side (the scene).

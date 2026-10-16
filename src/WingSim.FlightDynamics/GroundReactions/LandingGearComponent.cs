@@ -188,6 +188,11 @@ public sealed class LandingGearComponent : FlightComponent
     private bool _parkingSet, _antiSkidEnabled;
     private bool _collapsed, _thermalInitialised;
     private double _airborneTime, _groundTime;
+
+    // A placement (reset or repair) puts the wheels on the ground by settling them: that first contact is no touchdown,
+    // so it records no closing speed (the sound model would play it as a landing). Cleared by that contact, or by
+    // AirborneArmTime in the air (a placement in flight: the next contact is a real one).
+    private bool _placementContact = true;
     private bool _touchdownProtection;
 
     // Results of the step, applied in every RK stage and published in PostStep.
@@ -256,6 +261,7 @@ public sealed class LandingGearComponent : FlightComponent
         _forceBody = _momentBody = Vec3d.Zero;
         _load = _strutForce = _meanDeflection = _sideForce = _longForce = _touchdownSink = 0;
         _wow = false;
+        _placementContact = true;
         Array.Clear(_wheels);
         for (int i = 0; i < _wheels.Length; i++)
             BrakeModel.Reset(ref _wheels[i].Brake, 288.15);
@@ -276,6 +282,7 @@ public sealed class LandingGearComponent : FlightComponent
         _airborneTime = _groundTime = 0;
         _touchdownProtection = false;
         _touchdownSink = 0;
+        _placementContact = true;
         _carriedDamping = 0;
         for (int i = 0; i < _wheels.Length; i++)
         {
@@ -348,7 +355,7 @@ public sealed class LandingGearComponent : FlightComponent
         _outBrakeTemp = bus.Register(p + "brake_temp_c", "°C", 15, Name, "Hottest brake heat sink");
         _outWheelTemp = bus.Register(p + "wheel_temp_c", "°C", 15, Name, "Hottest wheel rim (fuse plugs)");
         _outAntiSkid = bus.Register(p + "antiskid_active", "bool", 0, Name);
-        _outTouchdownSink = bus.Register(p + "touchdown_sink_mps", "m/s", 0, Name, "Closing speed at the last first contact");
+        _outTouchdownSink = bus.Register(p + "touchdown_sink_mps", "m/s", 0, Name, "Closing speed at the last touchdown (first contact after flight; a placement's settling contact records 0)");
         _outSlip = bus.Register(p + "slip_speed_mps", "m/s", 0, Name,
             "Fastest sliding speed of a loaded tyre over the ground, |(V_x − ωR, V_y)|: spin-up at touchdown, a skid, a scrubbing turn");
         _outSurface = bus.Register(p + "surface", "enum", -1, Name,
@@ -514,7 +521,10 @@ public sealed class LandingGearComponent : FlightComponent
         _sideForce = sideTotal;
         _longForce = longTotal;
         if (wow && !_wow)
-            _touchdownSink = Math.Max(0, closingSum * invCount);
+        {
+            _touchdownSink = _placementContact ? 0 : Math.Max(0, closingSum * invCount);
+            _placementContact = false;
+        }
         _wow = wow;
 
         // Structural limits: vertical ultimate (25.473 limit × 1.5) or side ultimate → the leg collapses.
@@ -638,6 +648,8 @@ public sealed class LandingGearComponent : FlightComponent
         {
             _airborneTime += dt;
             _groundTime = 0;
+            if (_airborneTime > AirborneArmTime)
+                _placementContact = false;
         }
     }
 

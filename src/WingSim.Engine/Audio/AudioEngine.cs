@@ -50,7 +50,7 @@ public sealed class AudioEngine : IDisposable
     /// <summary>The current aircraft's sounds.</summary>
     public AircraftSounds? Sounds => _sounds;
 
-    /// <summary>CPU time of the last <see cref="Update"/> (sound model and scene, main thread), ms.</summary>
+    /// <summary>CPU time of the last <see cref="Update"/>'s sound model and scene (main thread; without an offline recording's mixing), ms.</summary>
     public double LastUpdateMilliseconds { get; private set; }
 
     /// <summary>The listener of the last update.</summary>
@@ -78,6 +78,13 @@ public sealed class AudioEngine : IDisposable
         Scene.Dynamics = MasterDynamics.Measurement;
         _recorder = new OfflineRecorder(Mixer, startTime, path);
         return _recorder;
+    }
+
+    /// <summary>Ends an offline recording: closes its WAV (no effect when not recording).</summary>
+    public void StopRecording()
+    {
+        _recorder?.Dispose();
+        _recorder = null;
     }
 
     /// <summary>Makes <paramref name="sounds"/> the scene's only emitter (a new aircraft; null = none).</summary>
@@ -148,8 +155,9 @@ public sealed class AudioEngine : IDisposable
         }
         Listener = l;
         Scene.Update(time, in l, in air);
-        _recorder?.RenderUntil(time);
         LastUpdateMilliseconds = _clock.Elapsed.TotalMilliseconds;
+        // An offline recording renders here, on the main thread; in real time the mixer runs on the output's thread.
+        _recorder?.RenderUntil(time);
     }
 
     /// <summary>

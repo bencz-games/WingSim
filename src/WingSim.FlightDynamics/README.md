@@ -69,7 +69,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `LandingGearComponent` (+ `LandingGearDefinition`, `WheelDefinition`) | Oleo strut (polytropic gas, orifice, metering pin), wheels, steering (tiller/pedals), retraction, WOW, damage; per strut the tyre's slip speed against the ground (`gear.<strut>.slip_speed_mps`: spin-up, skid, scrub, the squeal of the sound model) and the surface type under it (`gear.<strut>.surface`). |
+| `LandingGearComponent` (+ `LandingGearDefinition`, `WheelDefinition`) | Oleo strut (polytropic gas, orifice, metering pin), wheels, steering (tiller/pedals), retraction, WOW, damage; per strut the tyre's slip speed against the ground (`gear.<strut>.slip_speed_mps`: spin-up, skid, scrub, the squeal of the sound model) and the surface type under it (`gear.<strut>.surface`); `gear.<strut>.touchdown_sink_mps`, the closing speed of the last touchdown (a placement's settling contact records 0, so a spawn on the runway is no landing). |
 | `TyreModel`, `TyreDefinition` | Combined-slip tyre with relaxation lengths, hydroplaning. |
 | `BrakeModel`, `AntiSkid` | Brake torque with heat sink and fuse plugs; anti-skid tracking the μ–slip peak. |
 | `SurfaceFriction`, `SurfaceGrip` | Friction by surface type and RWYCC (FAA AC 25-32, 14 CFR 25.109). |

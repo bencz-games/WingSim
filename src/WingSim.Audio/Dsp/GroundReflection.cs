@@ -3,17 +3,22 @@ using System.Numerics;
 namespace WingSim.Audio.Dsp;
 
 /// <summary>
-/// The ground under an outside listener as a second, image source (Lloyd's mirror; research 14 E2 §3.1): the direct path
-/// r₁ and the path r₂ through the specular point of a flat ground interfere,
-/// |p/p_direct|² = |1 + Q·(r₁/r₂)·e^(−ik(r₂−r₁))|², with Q the plane-wave reflection coefficient of the ground,
-/// Q = (Z cos θ − 1)/(Z cos θ + 1), θ the angle of incidence from the normal and Z the normalised impedance of the
+/// The ground under an outside listener as a second, image source (research 14 E2 §3.1): the direct path r₁ and the path
+/// r₂ through the specular point of a flat ground interfere, |p/p_direct|² = |1 + Q·(r₁/r₂)·e^(−ik(r₂−r₁))|². Q is the
+/// <b>spherical-wave</b> reflection coefficient (Chien &amp; Soroka 1975; Embleton, Piercy &amp; Daigle 1983;
+/// Attenborough, Li &amp; Horoshenkov, "Predicting Outdoor Sound", 2007, §2.3):
+/// Q = R_p + (1 − R_p)·F(w), with the plane-wave coefficient R_p = (Z cos θ − 1)/(Z cos θ + 1), the boundary-loss factor
+/// F(w) = 1 + i√π·w·𝑤(w) (𝑤 the Faddeeva function, <see cref="Faddeeva"/>) and the numerical distance
+/// w = ½(1 + i)·√(k r₂)·(cos θ + 1/Z), θ the angle of incidence from the normal and Z the normalised impedance of the
 /// Delany–Bazley model of a porous ground, Z = 1 + 9.08 (f/σ)^−0.75 − i 11.9 (f/σ)^−0.73 (σ, the effective flow
-/// resistivity, in kPa·s/m²; Embleton, Piercy &amp; Daigle 1983; e^(+iωt) convention). Grass (σ ≈ 200) doubles the
-/// pressure at low frequency and dips where the paths are half a wavelength apart; pavement (σ ≥ 20 000) reflects
-/// almost fully. This is what an aircraft-noise microphone 1.2 m above grass records (ICAO Annex 16), and the "jet
-/// flanging" of an aircraft passing overhead. Where the comb is finer than the path filter resolves
-/// (<see cref="ResolutionHz"/>), the two paths add in energy instead. The spherical-wave (ground-wave) term
-/// matters only at grazing incidence and is left out (backlog 08).
+/// resistivity, in kPa·s/m²; e^(+iωt) convention; the coefficient is evaluated in the e^(−iωt) convention of the
+/// references and conjugated back). Far from grazing, F → 0 and Q is the plane-wave coefficient: grass (σ ≈ 200)
+/// doubles the pressure at low frequency and dips where the paths are half a wavelength apart, pavement (σ ≥ 20 000)
+/// reflects almost fully: what an aircraft-noise microphone 1.2 m above grass records (ICAO Annex 16) and the "jet
+/// flanging" of an aircraft overhead. At grazing incidence R_p → −1 at every frequency (the plane wave alone would
+/// cancel a source on the ground seen from the ground), and the ground wave, F → 1, restores the low frequencies: the
+/// measured excess attenuation of a source near the ground, a dip in the low hundreds of hertz and not a silence.
+/// Where the comb is finer than the path filter resolves (<see cref="ResolutionHz"/>), the two paths add in energy.
 /// </summary>
 /// <param name="Direct">Direct path length r₁, m.</param>
 /// <param name="Reflected">Image path length r₂, m.</param>
@@ -23,7 +28,9 @@ namespace WingSim.Audio.Dsp;
 public readonly record struct GroundReflection(double Direct, double Reflected, double CosIncidence, double FlowResistivity,
     double ResolutionHz)
 {
-    /// <summary>Normalised ground impedance at <paramref name="frequency"/> (Delany–Bazley).</summary>
+    private static readonly double SqrtPi = Math.Sqrt(Math.PI);
+
+    /// <summary>Normalised ground impedance at <paramref name="frequency"/> (Delany–Bazley, e^(+iωt)).</summary>
     /// <param name="frequency">Hz.</param>
     /// <param name="flowResistivity">σ, kPa·s/m².</param>
     /// <returns>Z/(ρc).</returns>
@@ -33,13 +40,65 @@ public readonly record struct GroundReflection(double Direct, double Reflected, 
         return new Complex(1 + 9.08 * Math.Pow(x, -0.75), -11.9 * Math.Pow(x, -0.73));
     }
 
-    /// <summary>Plane-wave reflection coefficient at <paramref name="frequency"/>.</summary>
+    /// <summary>
+    /// The Faddeeva function 𝑤(z) = e^(−z²)·erfc(−iz), by Humlíček's rational approximations in four regions
+    /// (J. Quant. Spectrosc. Radiat. Transfer 27, 437, 1982: "W4", relative error below 10⁻⁴), extended to the lower half
+    /// plane by 𝑤(z) = 2e^(−z²) − 𝑤(−z).
+    /// </summary>
+    /// <param name="z">Argument.</param>
+    /// <returns>𝑤(z).</returns>
+    public static Complex Faddeeva(Complex z)
+    {
+        if (z.Imaginary < 0)
+            return 2 * Complex.Exp(-z * z) - Faddeeva(-z);
+        double x = z.Real, y = z.Imaginary;
+        var t = new Complex(y, -x);
+        double s = Math.Abs(x) + y;
+        if (s >= 15)
+            return t * 0.5641896 / (0.5 + t * t);
+        if (s >= 5.5)
+        {
+            var u = t * t;
+            return t * (1.410474 + u * 0.5641896) / (0.75 + u * (3 + u));
+        }
+        if (y >= 0.195 * Math.Abs(x) - 0.176)
+        {
+            return (16.4955 + t * (20.20933 + t * (11.96482 + t * (3.778987 + t * 0.5642236))))
+                 / (16.4955 + t * (38.82363 + t * (39.27121 + t * (21.69274 + t * (6.699398 + t)))));
+        }
+        var v = t * t;
+        return Complex.Exp(v) - t * (36183.31 - v * (3321.9905 - v * (1540.787 - v * (219.0313 - v * (35.76683 - v * (1.320522 - v * 0.56419))))))
+             / (32066.6 - v * (24322.84 - v * (9022.228 - v * (2186.181 - v * (364.2191 - v * (61.57037 - v * (1.841439 - v)))))));
+    }
+
+    /// <summary>Plane-wave reflection coefficient at <paramref name="frequency"/> (e^(+iωt)).</summary>
     /// <param name="frequency">Hz.</param>
-    /// <returns>Q.</returns>
-    public Complex Coefficient(double frequency)
+    /// <returns>R_p.</returns>
+    public Complex PlaneWaveCoefficient(double frequency)
     {
         var zc = Impedance(frequency, FlowResistivity) * Math.Clamp(CosIncidence, 1e-3, 1);
         return (zc - 1) / (zc + 1);
+    }
+
+    /// <summary>Spherical-wave reflection coefficient at <paramref name="frequency"/> (e^(+iωt)).</summary>
+    /// <param name="frequency">Hz.</param>
+    /// <param name="speedOfSound">m/s.</param>
+    /// <returns>Q.</returns>
+    public Complex Coefficient(double frequency, double speedOfSound) =>
+        Spherical(Impedance(frequency, FlowResistivity), CosIncidence, 2 * Math.PI * Math.Max(frequency, 1) / speedOfSound, Reflected);
+
+    /// <summary>Q from the ground's impedance (e^(+iωt)), cos θ, the wavenumber and the image path.</summary>
+    private static Complex Spherical(Complex impedance, double cosIncidence, double k, double reflected)
+    {
+        var z = Complex.Conjugate(impedance); // the references' e^(−iωt)
+        double cos = Math.Clamp(cosIncidence, 0, 1);
+        var rp = (z * cos - 1) / (z * cos + 1);
+        var w = new Complex(0.5, 0.5) * Math.Sqrt(k * Math.Max(reflected, 1e-6)) * (cos + 1 / z);
+        // |F| ≈ 1/(2|w|²) far from the ground-wave regime: below 6·10⁻⁴ (|w| > 30) Q is the plane-wave coefficient.
+        if (w.Real * w.Real + w.Imaginary * w.Imaginary > 900 && w.Imaginary >= 0)
+            return Complex.Conjugate(rp);
+        var f = 1 + Complex.ImaginaryOne * SqrtPi * w * Faddeeva(w);
+        return Complex.Conjugate(rp + (1 - rp) * f);
     }
 
     /// <summary>The level of direct plus reflected sound relative to the direct sound alone, dB (positive = louder).</summary>
@@ -48,7 +107,7 @@ public readonly record struct GroundReflection(double Direct, double Reflected, 
     /// <returns>dB.</returns>
     public double GainDb(double frequency, double speedOfSound)
     {
-        var q = Coefficient(frequency) * (Direct / Math.Max(Reflected, 1e-6));
+        var q = Coefficient(frequency, speedOfSound) * (Direct / Math.Max(Reflected, 1e-6));
         double delta = Math.Max(Reflected - Direct, 0);
         double coherence = CoherentFraction(speedOfSound);
         double incoherent = 1 + q.Magnitude * q.Magnitude;
@@ -91,7 +150,6 @@ public readonly record struct GroundReflection(double Direct, double Reflected, 
         if (impedance.Length < amplitude.Length)
             throw new ArgumentException("One impedance per bin.", nameof(impedance));
         double spread = Direct / Math.Max(Reflected, 1e-6);
-        double cos = Math.Clamp(CosIncidence, 1e-3, 1);
         double delta = Math.Max(Reflected - Direct, 0);
         double coherence = CoherentFraction(speedOfSound);
         double dPhase = -2 * Math.PI * binHz * delta / speedOfSound;
@@ -99,10 +157,9 @@ public readonly record struct GroundReflection(double Direct, double Reflected, 
         double turnRe = 1, turnIm = 0; // e^(iφ) at bin k ≥ 1; bin 0 is evaluated at 1 Hz
         for (int k = 0; k < amplitude.Length; k++)
         {
-            // Q = (Z cos θ − 1)/(Z cos θ + 1) = (|zc|² − 1 + 2i·Im zc)/|zc + 1|², times the spreading r₁/r₂.
-            double zr = impedance[k].Real * cos, zi = impedance[k].Imaginary * cos;
-            double scale = spread / ((zr + 1) * (zr + 1) + zi * zi);
-            double qr = (zr * zr + zi * zi - 1) * scale, qi = 2 * zi * scale;
+            double f = Math.Max(k * binHz, 1);
+            var q = Spherical(impedance[k], CosIncidence, 2 * Math.PI * f / speedOfSound, Reflected) * spread;
+            double qr = q.Real, qi = q.Imaginary;
             double incoherent = 1 + qr * qr + qi * qi;
             double power = incoherent;
             if (coherence > 0)
