@@ -83,7 +83,8 @@ tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare w
 
 **Machine load (the owner's PC hard-freezes under load):** his i9-11900K reached 94 °C and the PC froze, even with no
 agent running, during a build + test + game run (`data/cache/thermal/thermal.log`, 2026-10-15). Hence:
-- **One agent at a time.**
+- **At most three agents at once** (owner, 2026-10-16: code work runs in parallel). The locks of `tools/heavy.sh` keep
+  every build, test, game run and capture one at a time on the machine, so parallel agents add no load; they queue.
 - **Every heavy command goes through `tools/heavy.sh`**: both locks (`/tmp/claude-1000/wingsim-build.lock` and
   `wingsim-gpu.lock`), at most 4 physical cores with their hyper-threads (8 logical CPUs, chosen from the topology,
   never the favoured 5.3 GHz turbo cores), low priority, and no AVX-512 in the .NET runtime. Examples:
@@ -94,6 +95,15 @@ agent running, during a build + test + game run (`data/cache/thermal/thermal.log
 - Game runs, Blender and long Python/ffmpeg analyses also go through `tools/heavy.sh`. Scripts that take the locks
   themselves (`tools/parity/*.sh`, `monogame/runtime/build.sh`) run as `HEAVY_NO_LOCK=1 tools/heavy.sh <script>`.
 - `data/cache/thermal/log.sh` logs temperatures every 10 s; read its tail after a freeze.
+
+**Tests: run what the change touches, not the whole suite (owner, 2026-10-16).** The full suite takes ~6 min of the
+machine; running it after every edit wastes hours and holds the lock other agents wait on.
+- While working: build, then run only the test classes of the code you changed:
+  `tools/heavy.sh dotnet test WingSim.sln -c Release --no-build --filter "FullyQualifiedName~A320|FullyQualifiedName~Sensors" -- RunConfiguration.MaxCpuCount=2`
+  (`tests/WingSim.Tests/README.md` lists the classes by area). A flight-model change adds `B737FlightTests` and
+  `B737GroundTests`; a docs change, `DocumentationTests`; a new project or reference, `ArchitectureTests`.
+- The full suite runs **once**, before the agent's report, and once by the lead at the merge. Never in a loop.
+- A failing test is fixed at its cause; re-run that class, not the suite.
 
 Shaders (`.fx` in `src/WingSim.Shaders`) are compiled by MGCB during the Game build through the fork's effect processor
 (`monogame/pipeline`), with the native DXC that ships with `dotnet-mgcb` (no Wine).

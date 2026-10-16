@@ -2,8 +2,10 @@
 
 xUnit suite: unit tests, flight validation against published data (Boeing APD/AFM/FCOM, FAR/CS-25, MIL-F-8785C,
 NASA/ESDU, JSBSim cross-checks), environment and world data tests, and render/shader math and capture checks.
-**Must stay green** (`dotnet test WingSim.sln`); flight-model changes must keep `B737FlightTests` and
-`B737GroundTests` green. On the owner's machine, run with limited parallelism (`-m:4`; the PC freezes under full load).
+**Must stay green**, but run what the change touches (CLAUDE.md, "Tests"): while working, only the classes of the area
+below (`--filter "FullyQualifiedName~<Class>|FullyQualifiedName~<Folder>"`, through `tools/heavy.sh`); flight-model
+changes add `B737FlightTests` and `B737GroundTests`. The full suite (~6 min) runs once before an agent's report and once
+at the lead's merge, never in a loop.
 
 ## Layout
 
