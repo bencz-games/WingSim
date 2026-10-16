@@ -167,7 +167,9 @@ limpadores. **Custo:** simulação ≤ 0,15 ms, vidro +0,15–0,2 ms (sai a sobr
    (FDM), condensação no núcleo do vórtice.
 4. **Calor da exaustão:** distorção de tela pela pluma (E8 §3.3), Δn ∝ ΔT/T.
 
-**Aceite:** fotos de `contrails` (largura aparente pela idade, sombra no deck), de fumaça de toque. **Custo:** rastros
+**Relato do dono (2026-10-16), aceite acrescentado:** a trilha de hoje é uma faixa branca lisa que aparece sempre acima de certa altitude. As fotos `contrails/owner-young-contrails-*` (747 e A380) são o alvo do rastro jovem: uma pluma por motor, um vão até a condensação, borda em grumos (instabilidade da mistura), fusão e descida no par de vórtices (≈ 2–3 envergaduras, depois Crow) e deriva com o vento da altitude. A formação deixa de depender de uma umidade única acima de FL250: perfil de T e UR_gelo por nível e ISSRs (backlog 08, fumaça e trilhas).
+
+**Aceite:** fotos de `contrails` (largura aparente pela idade, sombra no deck, e o rastro jovem das fotos do dono), de fumaça de toque. **Custo:** rastros
 0,2–0,4 ms, fumaça 0,1–0,2 ms.
 
 ## 6. Óptica atmosférica e céu (E8, E5)
