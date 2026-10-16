@@ -87,7 +87,8 @@ public static class SignalGenerator
             }
         }
         new Fft(n).Inverse(re, im);
-        int length = impulse ? Math.Min(n, wanted) : n;
+        bool finite = impulse || spec.Burst;
+        int length = finite ? Math.Min(n, wanted) : n;
         var signal = new double[length];
         Array.Copy(re, signal, length);
         if (impulse)
@@ -114,11 +115,22 @@ public static class SignalGenerator
                 sum += v * v;
             double rms = Math.Sqrt(sum / length);
             Scale(signal, rms > 0 ? LoopRms / rms : 0);
+            if (spec.Burst)
+            {
+                // A beep: 5 ms raised-cosine edges, so it starts and stops without a click.
+                int edge = Math.Min(length / 2, sampleRate / 200);
+                for (int i = 0; i < edge; i++)
+                {
+                    double g = 0.5 - 0.5 * Math.Cos(Math.PI * i / edge);
+                    signal[i] *= g;
+                    signal[length - 1 - i] *= g;
+                }
+            }
         }
         var pcm = new short[length];
         for (int i = 0; i < length; i++)
             pcm[i] = (short)Math.Clamp(Math.Round(signal[i] * 32767), short.MinValue, short.MaxValue);
-        return new Result(new PcmData(sampleRate, 1, pcm), !impulse, correction);
+        return new Result(new PcmData(sampleRate, 1, pcm), !finite, correction);
     }
 
     /// <summary>

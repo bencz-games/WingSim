@@ -71,6 +71,9 @@ public static class SoundImporter
 
         /// <summary>Errors.</summary>
         public List<string> Errors { get; } = [];
+
+        /// <summary>Enabled sounds the package's own sound files switch off (their files are not copied).</summary>
+        public int Superseded { get; set; }
     }
 
     /// <summary>Runs the import and writes the package files.</summary>
@@ -169,8 +172,10 @@ public static class SoundImporter
             }
         }
 
-        // Files: every enabled sound's, and the FlightGear files the package's own sound files use.
+        // Files: every enabled sound's that the package's own files do not switch off, and the FlightGear files those use.
         var keep = new HashSet<string>(StringComparer.Ordinal);
+        var superseded = new List<System.Text.RegularExpressions.Regex>();
+        var supersededNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var overlay in options.Overlays)
         {
             string path = Path.Combine(options.PackageDirectory, overlay);
@@ -181,7 +186,29 @@ public static class SoundImporter
                 keep.Add(s.File);
             foreach (var f in doc.ControlClicks.Values)
                 keep.Add(f);
+            foreach (string name in doc.Disable)
+                supersededNames.Add(name);
+            foreach (var patch in doc.Patches)
+            {
+                if (patch.Enabled == false)
+                    superseded.Add(new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(patch.Match)
+                        .Replace("\\*", ".*", StringComparison.Ordinal) + "$", System.Text.RegularExpressions.RegexOptions.CultureInvariant));
+            }
         }
+        bool Superseded(string name) => supersededNames.Contains(name) || superseded.Any(r => r.IsMatch(name));
+        int supersededCount = 0;
+        foreach (var doc in result.Documents.Values)
+        {
+            foreach (var s in doc.Sounds)
+            {
+                if (s.Enabled && Superseded(s.Name))
+                {
+                    supersededCount++;
+                    s.Note = (s.Note is null ? "" : s.Note + "; ") + "switched off by the package's own sound file (file not copied)";
+                }
+            }
+        }
+        result.Superseded = supersededCount;
         string outDir = Path.Combine(options.PackageDirectory, options.OutputFolder);
         Directory.CreateDirectory(outDir);
         foreach (var doc in result.Documents.Values)
@@ -189,7 +216,7 @@ public static class SoundImporter
             foreach (var s in doc.Sounds)
             {
                 string fgRel = s.Source!.Split('#')[0];
-                if (!s.Enabled && !keep.Contains(s.File))
+                if ((!s.Enabled || Superseded(s.Name)) && !keep.Contains(s.File))
                     continue;
                 string wav = Path.Combine(aircraft, fgRel);
                 if (!File.Exists(wav))
@@ -292,6 +319,9 @@ public static class SoundImporter
         if (((string?)el.Element("type"))?.Trim() == "avionics")
             gates.Interior = true;
         def.Space = gates.Cabin ? SoundSpace.Cabin : gates.Interior ? SoundSpace.Cockpit : SoundSpace.Exterior;
+        // SimGear places a sound without <position> at the model origin; inside, that is "everywhere in the space": no position.
+        if (pos is null && def.Space != SoundSpace.Exterior)
+            def.Position = null;
         if (def.Space == SoundSpace.Exterior && gates.ExteriorOnly)
             def.Crosses = false;
         if (gates.Stripped.Count > 0)
@@ -659,7 +689,7 @@ public static class SoundImporter
         sb.AppendLine();
         int total = result.Documents.Values.Sum(d => d.Sounds.Count);
         int enabled = result.Documents.Values.Sum(d => d.Sounds.Count(s => s.Enabled));
-        sb.AppendLine(inv, $"- Sounds: {total}, enabled {enabled}, disabled {total - enabled}.");
+        sb.AppendLine(inv, $"- Sounds: {total}, enabled {enabled}, disabled {total - enabled}; {result.Superseded} of the enabled ones are switched off by the package's own sound file ({string.Join(", ", options.Overlays)}).");
         sb.AppendLine(inv, $"- Files: {result.Files.Count} WAV ({wavBytes / 1e6:0.0} MB) → FLAC ({flacBytes / 1e6:0.0} MB, {(wavBytes > 0 ? (double)flacBytes / wavBytes : 0):P0}).");
         sb.AppendLine(inv, $"- Positions: FlightGear (x aft, y left, z up) → body axes from the datum (x + {options.DatumX.ToString(inv)} m, z + {options.DatumZ.ToString(inv)} m).");
         sb.AppendLine();

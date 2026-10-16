@@ -104,12 +104,22 @@ public sealed class SampleBank : IDisposable
     /// <param name="name">Unique name.</param>
     /// <param name="sample">The sound.</param>
     /// <returns>The slot.</returns>
-    public int Add(string name, Sample sample)
+    public int Add(string name, Sample sample) => Add(name, () => sample);
+
+    /// <summary>
+    /// Puts a generated sound in a slot, producing it only when the name is new (several emitters of one package share
+    /// their generated signals).
+    /// </summary>
+    /// <param name="name">Unique name.</param>
+    /// <param name="produce">Makes the sound.</param>
+    /// <returns>The slot.</returns>
+    public int Add(string name, Func<Sample> produce)
     {
-        ArgumentNullException.ThrowIfNull(sample);
+        ArgumentNullException.ThrowIfNull(produce);
         int slot = Register(name);
         if (_samples[slot] is not null)
             return slot; // the same signal of another emitter of the package: shared
+        var sample = produce();
         _samples[slot] = sample;
         _state[slot] = 2;
         _bytes += sample.Bytes;

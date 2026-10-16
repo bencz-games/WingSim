@@ -44,6 +44,25 @@ public sealed class SoundSet
     /// <summary>Level of digital full scale, dB SPL (the calibration of <see cref="SoundDefinition.LevelDb"/>).</summary>
     public double FullScaleSplDb { get; set; } = DefaultFullScaleSplDb;
 
+    /// <summary>
+    /// The interior space at a point of the airframe (body axes from the datum, m): the first volume that contains it,
+    /// else <see cref="SoundSpace.Exterior"/>. Allocation-free.
+    /// </summary>
+    /// <param name="spaces">The volumes.</param>
+    /// <param name="x">Forward, m.</param>
+    /// <param name="y">Right, m.</param>
+    /// <param name="z">Down, m.</param>
+    /// <returns>The space.</returns>
+    public static SoundSpace SpaceAt(ReadOnlySpan<ListenerVolume> spaces, double x, double y, double z)
+    {
+        foreach (var v in spaces)
+        {
+            if (x >= v.Min[0] && x <= v.Max[0] && y >= v.Min[1] && y <= v.Max[1] && z >= v.Min[2] && z <= v.Max[2])
+                return v.Space;
+        }
+        return SoundSpace.Exterior;
+    }
+
     /// <summary>Loads and merges the files of a package.</summary>
     /// <param name="packageDirectory">The package directory.</param>
     /// <param name="files">Sound files relative to it, in order.</param>
@@ -64,7 +83,7 @@ public sealed class SoundSet
         ArgumentNullException.ThrowIfNull(document);
         if (document.Fuselage is { } f)
         {
-            Fuselage = new FuselageTransmission(f.SurfaceMassKgM2, f.ApertureFraction);
+            Fuselage = new FuselageTransmission(f.SurfaceMassKgM2, f.ApertureFraction, f.LiningMassKgM2, f.CavityDepthM);
             Openings.Clear();
             Openings.AddRange(f.Openings);
         }
@@ -97,6 +116,8 @@ public sealed class SoundSet
                 if (patch.Crosses is { } x) s.Crosses = x;
                 if (patch.Enabled is { } e) s.Enabled = e;
                 if (patch.Note is { } n) s.Note = n;
+                if (patch.LevelDb is { } l) s.LevelDb = l;
+                if (patch.ReferenceDistance is { } r) s.ReferenceDistance = r;
             }
         }
         foreach (var sound in document.Sounds)

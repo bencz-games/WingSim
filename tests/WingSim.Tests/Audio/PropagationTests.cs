@@ -88,7 +88,7 @@ public sealed class PropagationTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FuselageTransmissionLossApplied()
+    public void PathFilterRealisesTheWall()
     {
         var wall = new FuselageTransmission(12, 1e-4);
         var filter = new BusFilter(new double[BusFilter.FftSize / 2 + 1]);
@@ -140,7 +140,7 @@ public sealed class PropagationTests(ITestOutputHelper output)
     /// retarded geometry to 0.1 %.
     /// </summary>
     [Fact]
-    public void DopplerShiftIsExact()
+    public void DopplerAndDelayAreExact()
     {
         using var kit = new AudioTestKit();
         const double f = 500, v = 100, abeam = 300, seconds = 12;

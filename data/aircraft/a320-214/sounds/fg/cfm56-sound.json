@@ -1,0 +1,4010 @@
+{
+  "schema": "wingsim.sounds/1",
+  "source": "A320-family/Sounds/cfm56-sound.xml @ 2509",
+  "licence": "GPL-2.0-only",
+  "spaces": [],
+  "generators": {},
+  "directivityTables": {},
+  "sounds": [
+    {
+      "name": "a320_starter_left",
+      "file": "sounds/fg/SASA/CFM56B/start/A320_cockpit_starter.flac",
+      "mode": "once",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.1.state"],["integer",1]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "view logic \u2192 space: sim.sound.internal_custom; switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/start/A320_cockpit_starter.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_starter_right",
+      "file": "sounds/fg/SASA/CFM56B/start/A320_cockpit_starter.flac",
+      "mode": "once",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.2.state"],["integer",1]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "view logic \u2192 space: sim.sound.internal_custom; switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/start/A320_cockpit_starter.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_startup_left",
+      "file": "sounds/fg/SASA/CFM56B/start/A320_cockpit_startup.flac",
+      "mode": "once",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.1.state"],["integer",2]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "view logic \u2192 space: sim.sound.internal_custom; switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/start/A320_cockpit_startup.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_startup_right",
+      "file": "sounds/fg/SASA/CFM56B/start/A320_cockpit_startup.flac",
+      "mode": "once",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.2.state"],["integer",2]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "view logic \u2192 space: sim.sound.internal_custom; switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/start/A320_cockpit_startup.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_shutdown_left",
+      "file": "sounds/fg/SASA/CFM56B/start/A320_cockpit_shutdown.flac",
+      "mode": "once",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"eq":["sim.sound.shutdown.1",0]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.internal_custom; pending: sim.sound.shutdown.1 (fg-core)",
+      "source": "Sounds/SASA/CFM56B/start/A320_cockpit_shutdown.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_shutdown_right",
+      "file": "sounds/fg/SASA/CFM56B/start/A320_cockpit_shutdown.flac",
+      "mode": "once",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"eq":["sim.sound.shutdown.2",0]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.internal_custom; pending: sim.sound.shutdown.2 (fg-core)",
+      "source": "Sounds/SASA/CFM56B/start/A320_cockpit_shutdown.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_idle_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-idle.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.idle_1_p (inlined), sim.sound.cockpit.idle_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_idle_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-idle.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.idle_2_p (inlined), sim.sound.cockpit.idle_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_idle2_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-idle2.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[12,18.9,41.7,55,57.2,83],"y":[0,0,0.62,0.964,1,0.18]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[58,82.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.idle2_1_p (inlined), sim.sound.cockpit.idle2_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-idle2.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_idle2_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-idle2.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[12,18.9,41.7,55,57.2,83],"y":[0,0,0.62,0.964,1,0.18]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[58,82.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.idle2_2_p (inlined), sim.sound.cockpit.idle2_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-idle2.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_lowspool_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.lowspool_1_p (inlined), sim.sound.cockpit.lowspool_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_lowspool_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.lowspool_2_p (inlined), sim.sound.cockpit.lowspool_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_spool_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.spool_1_p (inlined), sim.sound.cockpit.spool_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_spool_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.spool_2_p (inlined), sim.sound.cockpit.spool_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_hum_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-hum.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[58,82],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.hum_1_p (inlined), sim.sound.cockpit.hum_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-hum.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_hum_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-hum.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[58,82],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.hum_2_p (inlined), sim.sound.cockpit.hum_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-hum.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_comb_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-comb.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[1,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.comb_1_p (inlined), sim.sound.cockpit.comb_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-comb.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_comb_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-comb.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[1,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.comb_2_p (inlined), sim.sound.cockpit.comb_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-comb.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_comb2_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-comb-full.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[62,74,78,84,94.4],"y":[0,0.013,0.4025,0.98,1]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.comb2_1_p (inlined), sim.sound.cockpit.comb2_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-comb-full.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_comb2_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-comb-full.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[62,74,78,84,94.4],"y":[0,0.013,0.4025,0.98,1]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.comb2_2_p (inlined), sim.sound.cockpit.comb2_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-comb-full.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_buzz_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.buzz_1_p (inlined), sim.sound.cockpit.buzz_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_buzz_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.buzz_2_p (inlined), sim.sound.cockpit.buzz_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_reverse_1",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.reverse_1_p (inlined), sim.sound.cockpit.reverse_1_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_cockpit_reverse_2",
+      "file": "sounds/fg/SASA/CFM56B/cockpit/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "engines",
+      "when": {"var":"sim.sound.suppress_warning"},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "view logic \u2192 space: sim.sound.cockpit.reverse_2_p (inlined), sim.sound.cockpit.reverse_2_v (inlined); pending: sim.sound.suppress_warning (fg-core)",
+      "source": "Sounds/SASA/CFM56B/cockpit/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_starter_left",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-starter.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.1.state"],["integer",1]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 225,
+        "outer": 135,
+        "outerGain": 0.6
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-starter.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_starter_right",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-starter.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.2.state"],["integer",1]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 225,
+        "outer": 135,
+        "outerGain": 0.6
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-starter.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_startup_left",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-startup.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.1.state"],["integer",2]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 225,
+        "outer": 135,
+        "outerGain": 0.6
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-startup.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_startup_right",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-startup.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.2.state"],["integer",2]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 225,
+        "outer": 135,
+        "outerGain": 0.6
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-startup.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_startup_rear",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-startup-rear.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.1.state"],["integer",2]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 45,
+        "outer": 315,
+        "outerGain": 0.6
+      },
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-startup-rear.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_startup_right_rear",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-startup-rear.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":[["integer","fg.engines.2.state"],["integer",2]]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 45,
+        "outer": 315,
+        "outerGain": 0.6
+      },
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-startup-rear.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_shutdown_left",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-shutdown.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":["sim.sound.shutdown.1",0]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "pending: sim.sound.shutdown.1 (fg-core)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-shutdown.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_shutdown_right",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-shutdown.flac",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "when": {"eq":["sim.sound.shutdown.2",0]},
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": "sim.sound.external_custom",
+          "factor": 1
+        }
+      ],
+      "pitch": [],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": false,
+      "note": "pending: sim.sound.shutdown.2 (fg-core)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-shutdown.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idle.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 210,
+        "outer": 150,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 90,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_1_p (inlined), sim.sound.external.idle_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idle.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 210,
+        "outer": 150,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 90,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_2_p (inlined), sim.sound.external.idle_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_rear_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleRear.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,55,57.2,70,99.8],"y":[0,0.01,1,0.41,0.24,0.1,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 45,
+        "outer": 315,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_1_p (inlined), sim.sound.external.idler_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleRear.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_rear_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleRear.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,55,57.2,70,99.8],"y":[0,0.01,1,0.41,0.24,0.1,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 45,
+        "outer": 315,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_2_p (inlined), sim.sound.external.idler_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleRear.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_distant_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleDist.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 210,
+        "outer": 150,
+        "outerGain": 0.9
+      },
+      "referenceDistance": 500,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_1_p (inlined), sim.sound.external.idle_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleDist.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_distant_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleDist.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 210,
+        "outer": 150,
+        "outerGain": 0.9
+      },
+      "referenceDistance": 500,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_2_p (inlined), sim.sound.external.idle_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleDist.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_distant_side_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleDistSide.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 255,
+        "outer": 105,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 300,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_1_p (inlined), sim.sound.external.idle_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleDistSide.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_distant_side_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleDistSide.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,0.9,0.31,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 255,
+        "outer": 105,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 300,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_2_p (inlined), sim.sound.external.idle_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleDistSide.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_close_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleClose.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,1,0.41,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 270,
+        "outer": 90,
+        "outerGain": 0.3
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_1_p (inlined), sim.sound.external.idlec_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleClose.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_idle_close_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-idleClose.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,14,18.9,41.7,70,99.8],"y":[0,0.01,1,0.41,0.018,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 270,
+        "outer": 90,
+        "outerGain": 0.3
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.idle_2_p (inlined), sim.sound.external.idlec_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-idleClose.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_spool_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-spool.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        5,
+        -1,
+        -0
+      ],
+      "cone": {
+        "inner": 195,
+        "outer": 345,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 90,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_1_p (inlined), sim.sound.external.spool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-spool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_spool_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-spool.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        5,
+        1,
+        -0
+      ],
+      "cone": {
+        "inner": 15,
+        "outer": 165,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 90,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_2_p (inlined), sim.sound.external.spool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-spool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_lowspool_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -1,
+        -0
+      ],
+      "cone": {
+        "inner": 150,
+        "outer": 120,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 90,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_1_p (inlined), sim.sound.external.spool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_lowspool_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        1,
+        -0
+      ],
+      "cone": {
+        "inner": 240,
+        "outer": 210,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 90,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_2_p (inlined), sim.sound.external.spool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_spool_close_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-spoolClose.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 225,
+        "outer": 135,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_1_p (inlined), sim.sound.external.spool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-spoolClose.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_spool_close_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-spoolClose.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 225,
+        "outer": 135,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_2_p (inlined), sim.sound.external.spool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-spoolClose.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_spool_closeRear_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-spoolCloseRear.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 45,
+        "outer": 315,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_1_p (inlined), sim.sound.external.spool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-spoolCloseRear.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_spool_closeRear_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-spoolCloseRear.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,60,76,91,95],"y":[0,0.6,0.63,0.55,0.2]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 45,
+        "outer": 315,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.spool_2_p (inlined), sim.sound.external.spool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-spoolCloseRear.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_buzz_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[75,82,87,90,95],"y":[0,0.6,0.8,0.83,0.85]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -1,
+        -0
+      ],
+      "cone": {
+        "inner": 258.5,
+        "outer": 11.5,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 100,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.buzz_1_p (inlined), sim.sound.external.buzz_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_buzz_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[75,82,87,90,95],"y":[0,0.6,0.8,0.83,0.85]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        1,
+        -0
+      ],
+      "cone": {
+        "inner": 348.5,
+        "outer": 101.5,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 100,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.buzz_2_p (inlined), sim.sound.external.buzz_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_buzz_distant_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-buzzDist.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[75,82,87,90,95],"y":[0,0.6,0.8,0.83,0.85]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 270,
+        "outer": 90,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 250,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.buzz_1_p (inlined), sim.sound.external.buzz_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-buzzDist.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_buzz_distant_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-buzzDist.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[75,82,87,90,95],"y":[0,0.6,0.8,0.83,0.85]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 270,
+        "outer": 90,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 250,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.buzz_2_p (inlined), sim.sound.external.buzz_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-buzzDist.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble_distant_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumbleDist.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[62,74,88,90,94,99],"y":[0,0.05,0.55,0.8,0.83,0.85]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 1000,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_1_p (inlined), sim.sound.external.rumbled_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumbleDist.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble_distant_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumbleDist.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[62,74,88,90,94,99],"y":[0,0.05,0.55,0.8,0.83,0.85]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 1000,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_2_p (inlined), sim.sound.external.rumbled_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumbleDist.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble_side_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumbleSide.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,90,100],"y":[0,0.25,0.83]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        -0.3746,
+        -0.927,
+        -0
+      ],
+      "cone": {
+        "inner": 192,
+        "outer": 304,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 120,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_1_p (inlined), sim.sound.external.rumble_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumbleSide.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble_side_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumbleSide.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,90,100],"y":[0,0.25,0.83]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        -0.3746,
+        0.927,
+        -0
+      ],
+      "cone": {
+        "inner": 56,
+        "outer": 168,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 120,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_2_p (inlined), sim.sound.external.rumble_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumbleSide.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumble.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,90,100],"y":[0,0.25,0.83]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 60,
+        "outer": 300,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 120,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_1_p (inlined), sim.sound.external.rumble_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumble.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumble.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,90,100],"y":[0,0.25,0.83]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 60,
+        "outer": 300,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 120,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_2_p (inlined), sim.sound.external.rumble_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumble.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble2_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumble.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,90,100],"y":[0,0.25,0.83]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        5,
+        -1,
+        -0
+      ],
+      "cone": {
+        "inner": 100,
+        "outer": 80,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 120,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_1_p (inlined), sim.sound.external.rumble_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumble.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_rumble2_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-rumble.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,90,100],"y":[0,0.25,0.83]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        5,
+        1,
+        -0
+      ],
+      "cone": {
+        "inner": 280,
+        "outer": 260,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 120,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.rumble_2_p (inlined), sim.sound.external.rumble_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-rumble.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_reverse_1",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 10,
+        "outer": 350,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 500,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.reverse_1_p (inlined), sim.sound.external.reverse_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_external_reverse_2",
+      "file": "sounds/fg/SASA/CFM56B/external/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "crosses": false,
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "axis": [
+        -1,
+        -0,
+        -0
+      ],
+      "cone": {
+        "inner": 10,
+        "outer": 350,
+        "outerGain": 0.01
+      },
+      "referenceDistance": 500,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.external.reverse_2_p (inlined), sim.sound.external.reverse_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/external/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_idle_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-idle.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,18.9,41.7,53,57.2,70],"y":[0,0.9,0.673,0.357,0.042,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.idle_1_p (inlined), sim.sound.wingaft.idle_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_idle_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-idle.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,18.9,41.7,53,57.2,70],"y":[0,0.9,0.673,0.357,0.042,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.idle_2_p (inlined), sim.sound.wingaft.idle_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_idle2_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-idle2.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[18.9,41.7,53,57.2,83],"y":[0,0.62,0.964,1,0.18]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[32,82],"y":[0.8,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.idle2_1_p (inlined), sim.sound.wingaft.idle2_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-idle2.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_idle2_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-idle2.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[18.9,41.7,53,57.2,83],"y":[0,0.62,0.964,1,0.18]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[32,82],"y":[0.8,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.idle2_2_p (inlined), sim.sound.wingaft.idle2_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-idle2.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_lowspool_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.42,0.2,0.185,0.03]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.lowspool_1_p (inlined), sim.sound.wingaft.lowspool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_lowspool_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.42,0.2,0.185,0.03]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.lowspool_2_p (inlined), sim.sound.wingaft.lowspool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_spool_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[31,50,69,76.4,88],"y":[0,0.07,0.765,0.72,0.125]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.spool_1_p (inlined), sim.sound.wingaft.spool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_spool_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[31,50,69,76.4,88],"y":[0,0.07,0.765,0.72,0.125]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.spool_2_p (inlined), sim.sound.wingaft.spool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_hum_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-hum.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[58,82],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.hum_1_p (inlined), sim.sound.wingaft.hum_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-hum.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_hum_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-hum.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[20,41.7,55,57.2,65,75],"y":[0,0.005,0.02,0.09,0.8,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[58,82],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.hum_2_p (inlined), sim.sound.wingaft.hum_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-hum.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_humfull_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-humfull.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,50,82,87,95],"y":[0,0.42,0.45,0.4,0.35]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.fullhum_1_p (inlined), sim.sound.wingaft.fullhum_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-humfull.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_humfull_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-humfull.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,50,82,87,95],"y":[0,0.42,0.45,0.4,0.35]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.fullhum_2_p (inlined), sim.sound.wingaft.fullhum_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-humfull.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_comb_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-comb.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[1,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.comb_1_p (inlined), sim.sound.wingaft.comb_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-comb.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_comb_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-comb.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[1,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.comb_2_p (inlined), sim.sound.wingaft.comb_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-comb.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_comb2_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-comb-full.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[62,74,78,84,94.4],"y":[0,0.013,0.503,1.1,1]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.comb2_1_p (inlined), sim.sound.wingaft.comb2_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-comb-full.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_comb2_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-comb-full.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[62,74,78,84,94.4],"y":[0,0.013,0.503,1.1,1]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.comb2_2_p (inlined), sim.sound.wingaft.comb2_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-comb-full.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_buzz_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[75,80,87,89,95],"y":[0,0.05,0.1,0.12,0.43]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.buzz_1_p (inlined), sim.sound.wingaft.buzz_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_buzz_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[75,80,87,89,95],"y":[0,0.05,0.1,0.12,0.43]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.buzz_2_p (inlined), sim.sound.wingaft.buzz_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_reverse_1",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.reverse_1_p (inlined), sim.sound.wingaft.reverse_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingaft_reverse_2",
+      "file": "sounds/fg/SASA/CFM56B/wingaft/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingaft.reverse_2_p (inlined), sim.sound.wingaft.reverse_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingaft/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_idle_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-idle.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.idle_1_p (inlined), sim.sound.wingfwd.idle_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_idle_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-idle.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[12,18.9,41.7,55,57.2,70],"y":[0,0.9,0.673,0.297,0.042,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[18.9,42.5],"y":[1.1,1.65]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.idle_2_p (inlined), sim.sound.wingfwd.idle_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-idle.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_idle2_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-idle2.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[18.9,41.7,55,57.2,83],"y":[0,0.62,0.964,1,0.18]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[32,82],"y":[0.8,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.idle2_1_p (inlined), sim.sound.wingfwd.idle2_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-idle2.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_idle2_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-idle2.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[18.9,41.7,55,57.2,83],"y":[0,0.62,0.964,1,0.18]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[32,82],"y":[0.8,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.idle2_2_p (inlined), sim.sound.wingfwd.idle2_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-idle2.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_lowspool_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.lowspool_1_p (inlined), sim.sound.wingfwd.lowspool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_lowspool_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.464,0.24,0.205,0.043]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.lowspool_2_p (inlined), sim.sound.wingfwd.lowspool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_spool_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.spool_1_p (inlined), sim.sound.wingfwd.spool_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_spool_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-lowspool.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,50,69,76.4,88],"y":[0,0.07,0.98,0.886,0.172]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.63,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.spool_2_p (inlined), sim.sound.wingfwd.spool_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-lowspool.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_hum_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-hum.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[20,41.7,55,57.2,65,75],"y":[0,0.01,0.02,0.09,0.8,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[58,82],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.hum_1_p (inlined), sim.sound.wingfwd.hum_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-hum.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_hum_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-hum.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[20,41.7,55,57.2,65,75],"y":[0,0.01,0.02,0.09,0.8,0]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[58,82],"y":[1,1.5]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.hum_2_p (inlined), sim.sound.wingfwd.hum_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-hum.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_comb_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-comb.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[1,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.comb_1_p (inlined), sim.sound.wingfwd.comb_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-comb.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_comb_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-comb.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[59,62,74,78,84,94.4],"y":[0,0.4,0.128,0.056,0.056,0.04]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[1,2]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.comb_2_p (inlined), sim.sound.wingfwd.comb_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-comb.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_comb2_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-comb-full.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[62,74,78,84,94.4],"y":[0,0.013,0.403,0.95,0.9]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.1","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.comb2_1_p (inlined), sim.sound.wingfwd.comb2_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-comb-full.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_comb2_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-comb-full.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[62,74,78,84,94.4],"y":[0,0.013,0.403,0.95,0.9]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"sim.sound.fake_n2.2","x":[60,100],"y":[0.5,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.comb2_2_p (inlined), sim.sound.wingfwd.comb2_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-comb-full.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_buzz_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.1.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.buzz_1_p (inlined), sim.sound.wingfwd.buzz_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_buzz_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-buzz.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[75,80,87,89,95],"y":[0,0.894,0.995,1,0.936]}},
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": {"interp":{"input":"engines.2.n1_actual","x":[31,95],"y":[0.315,1]}},
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.buzz_2_p (inlined), sim.sound.wingfwd.buzz_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-buzz.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_reverse_1",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.1.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.1","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        -5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.reverse_1_p (inlined), sim.sound.wingfwd.reverse_1_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    },
+    {
+      "name": "a320_wingfwd_reverse_2",
+      "file": "sounds/fg/SASA/CFM56B/wingfwd/cfm-reverse.flac",
+      "mode": "loop",
+      "space": "cabin",
+      "category": "engines",
+      "onChange": false,
+      "rate": [],
+      "poisson": false,
+      "seed": 0,
+      "volume": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[30,70,100],"y":[0,0.8,0.995]}}],
+          "offset": 0
+        }
+      ],
+      "pitch": [
+        {
+          "input": ["product","engines.2.reverser_pos_norm",{"interp":{"input":"sim.sound.fake_n2.2","x":[60,90],"y":[0.3,1]}}],
+          "offset": 0
+        }
+      ],
+      "position": [
+        -13.8029,
+        5.5,
+        -0.181
+      ],
+      "referenceDistance": 60,
+      "maxDistance": 6000,
+      "delaySeconds": 0,
+      "gainDb": 0,
+      "priority": 6,
+      "enabled": true,
+      "note": "a second \u003Ccondition\u003E (SimGear reads only the first); view logic \u2192 space: sim.current_view.internal, sim.sound.wingfwd.reverse_2_p (inlined), sim.sound.wingfwd.reverse_2_v (inlined); switched off by the package\u0027s own sound file (file not copied)",
+      "source": "Sounds/SASA/CFM56B/wingfwd/cfm-reverse.wav#Sounds/cfm56-sound.xml/engine"
+    }
+  ],
+  "disable": [],
+  "patches": [],
+  "controlClicks": {},
+  "controlClickGainDb": 0
+}

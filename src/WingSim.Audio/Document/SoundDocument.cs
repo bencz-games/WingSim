@@ -201,8 +201,8 @@ public sealed class SoundDefinition
 
     /// <summary>
     /// Absolute level of a calibrated sound, dB SPL at the reference distance, when its volume terms are 1: the sample
-    /// is scaled by its RMS so it plays at this level (with <see cref="SoundSet.FullScaleSplDb"/>). Null = the
-    /// recording's own level.
+    /// is scaled by its RMS so it plays at this level (with <see cref="SoundSet.FullScaleSplDb"/>), and its volume is not
+    /// clipped at 1 (the terms are a level law around this level). Null = the recording's own level, FlightGear's clip.
     /// </summary>
     public double? LevelDb { get; set; }
 
@@ -233,6 +233,15 @@ public sealed class SoundPatch
 
     /// <summary>Added level, dB.</summary>
     public double? GainDb { get; set; }
+
+    /// <summary>
+    /// Calibrated level, dB SPL at the reference distance (<see cref="SoundDefinition.LevelDb"/>): what an imported
+    /// recording, whose level relative to full scale means nothing physical, plays at.
+    /// </summary>
+    public double? LevelDb { get; set; }
+
+    /// <summary>New reference distance, m.</summary>
+    public double? ReferenceDistance { get; set; }
 
     /// <summary>New category.</summary>
     public SoundCategory? Category { get; set; }
@@ -296,8 +305,14 @@ public sealed class SoundDocument
 /// <summary>The wall of the airframe (see <see cref="Dsp.FuselageTransmission"/>).</summary>
 public sealed class FuselageSpec
 {
-    /// <summary>Surface mass, kg/m².</summary>
+    /// <summary>Surface mass of the outer wall (the whole wall when single), kg/m².</summary>
     public double SurfaceMassKgM2 { get; set; } = 12;
+
+    /// <summary>Surface mass of the inner lining of a double wall, kg/m² (0: single wall).</summary>
+    public double LiningMassKgM2 { get; set; }
+
+    /// <summary>Depth of the insulated cavity of a double wall, m.</summary>
+    public double CavityDepthM { get; set; }
 
     /// <summary>Leakage fraction of the closed airframe.</summary>
     public double ApertureFraction { get; set; } = 1e-4;
@@ -397,6 +412,12 @@ public sealed class GeneratorSpec
 
     /// <summary>Impulse: decay time constant, s.</summary>
     public double DecaySeconds { get; set; } = 0.02;
+
+    /// <summary>
+    /// Noise, tones and orders: a burst of <see cref="Seconds"/> with 5 ms edges instead of a loop (a horn's beep, a
+    /// chime played by a repeat), at the loop's level.
+    /// </summary>
+    public bool Burst { get; set; }
 
     /// <summary>Length, s (loops are rounded up to a power-of-two number of samples).</summary>
     public double Seconds { get; set; } = 2.7;

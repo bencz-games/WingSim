@@ -7,9 +7,10 @@ namespace WingSim.Audio.Dsp;
 /// with the listener inside the emitter, the airframe's transmission loss. The absorption grows roughly with f² and
 /// reaches 50–80 dB per octave at kilometres, far beyond what low-order IIR sections can follow, so it is a linear-phase
 /// FIR of <see cref="Taps"/> taps designed by frequency sampling (Blackman–Harris window) and applied by overlap-save
-/// FFT convolution, both channels in one complex transform. The transmission loss is a first-order shelf (its 6 dB per
-/// octave from a 19 Hz corner needs a resolution no FIR of this length has at low frequency), and the FIR also corrects
-/// the shelf's bilinear warping near Nyquist. The FIR delays the bus by <see cref="Latency"/> frames, which the sound
+/// FFT convolution, both channels in one complex transform. The transmission loss is an IIR part (the leakage floor in
+/// parallel with the mass law of the whole wall from its ~20 Hz corner and, for a double wall, the second-order decoupling
+/// above the mass–air–mass resonance: slopes and corners no FIR of this length resolves at low frequency), and the FIR
+/// adds the rest of the wall's curve and corrects the IIR's bilinear warping near Nyquist. The FIR delays the bus by <see cref="Latency"/> frames, which the sound
 /// model subtracts from the propagation delay. Allocation-free after construction; the design runs on the audio thread.
 /// </summary>
 internal sealed class BusFilter
@@ -35,9 +36,15 @@ internal sealed class BusFilter
     private readonly double[] _window = new double[Taps];
     private readonly double[] _targetDb = new double[Bins];
     private readonly double[] _alpha;
-    private double _shelfB0 = 1, _shelfB1, _shelfA1;
+    // The wall's IIR part: y = g·x + (1 − g)·LP₂(LP₁(x)): the leakage floor g in parallel with the mass law of the whole
+    // wall (first-order low-pass at its corner) and, for a double wall, the decoupling above the mass–air–mass resonance
+    // (second-order low-pass, Q = 0.5): 18 dB per octave above it, which an FIR of this length cannot follow near 150 Hz.
+    private double _g = 1;
+    private double _p1B, _p1A;                          // LP₁: y = b·(x + x₁) − a·y₁
+    private double _p2B0, _p2B1, _p2B2, _p2A1, _p2A2;   // LP₂, normalised biquad
     private double _x1L, _y1L, _x1R, _y1R;
-    private bool _shelf;
+    private double _u1L, _u2L, _v1L, _v2L, _u1R, _u2R, _v1R, _v2R;
+    private bool _shelf, _second;
 
     /// <summary>Creates a flat (pass-through, delayed) filter.</summary>
     /// <param name="alphaPerBin">α (dB/m) at each FFT bin frequency k·fs/N, shared with the mixer's other buses.</param>
@@ -78,17 +85,26 @@ internal sealed class BusFilter
         Distance = distance;
         Transmission = wall;
         Ground = ground;
-        // The shelf: H(s) = (g·s/ω₀ + 1)/(s/ω₀ + 1), bilinear with pre-warping at the corner.
+        // The wall's IIR part (see the fields), bilinear with pre-warping at the corners.
         _shelf = wall is not null;
-        double g = 1;
+        _second = false;
         if (wall is { } w)
         {
-            g = Math.Sqrt(Math.Clamp(w.ApertureFraction, 1e-12, 1));
+            _g = Math.Sqrt(Math.Clamp(w.ApertureFraction, 1e-12, 1));
             double k = Math.Tan(Math.PI * Math.Min(w.CornerHz, 0.45 * AudioFormat.SampleRate) / AudioFormat.SampleRate);
-            double a0 = 1 + 1 / k;
-            _shelfB0 = (1 + g / k) / a0;
-            _shelfB1 = (1 - g / k) / a0;
-            _shelfA1 = (1 - 1 / k) / a0;
+            _p1B = k / (1 + k);
+            _p1A = (k - 1) / (k + 1);
+            if (w.IsDouble && w.ResonanceHz < 0.4 * AudioFormat.SampleRate)
+            {
+                _second = true;
+                double w0 = 2 * Math.PI * w.ResonanceHz / AudioFormat.SampleRate, cos = Math.Cos(w0), alpha = Math.Sin(w0) / (2 * FuselageTransmission.ResonanceQ);
+                double a0 = 1 + alpha;
+                _p2B0 = (1 - cos) / 2 / a0;
+                _p2B1 = (1 - cos) / a0;
+                _p2B2 = (1 - cos) / 2 / a0;
+                _p2A1 = -2 * cos / a0;
+                _p2A2 = (1 - alpha) / a0;
+            }
         }
         for (int b = 0; b < Bins; b++)
         {
@@ -126,10 +142,12 @@ internal sealed class BusFilter
         if (!_shelf)
             return 0;
         double w = 2 * Math.PI * frequency / AudioFormat.SampleRate;
-        double cr = Math.Cos(w), ci = -Math.Sin(w);
-        double nr = _shelfB0 + _shelfB1 * cr, ni = _shelfB1 * ci;
-        double dr = 1 + _shelfA1 * cr, di = _shelfA1 * ci;
-        return -10 * Math.Log10((nr * nr + ni * ni) / (dr * dr + di * di));
+        var z1 = new System.Numerics.Complex(Math.Cos(w), -Math.Sin(w)); // z⁻¹
+        var h = _p1B * (1 + z1) / (1 + _p1A * z1);
+        if (_second)
+            h *= (_p2B0 + _p2B1 * z1 + _p2B2 * z1 * z1) / (1 + _p2A1 * z1 + _p2A2 * z1 * z1);
+        var total = _g + (1 - _g) * h;
+        return -20 * Math.Log10(Math.Max(total.Magnitude, 1e-12));
     }
 
     /// <summary>Filters one block of interleaved stereo in place.</summary>
@@ -139,21 +157,39 @@ internal sealed class BusFilter
         int frames = block.Length / 2;
         if (_shelf)
         {
+            double g = _g, rest = 1 - _g;
             for (int i = 0; i < frames; i++)
             {
                 double xl = block[2 * i], xr = block[2 * i + 1];
-                double yl = _shelfB0 * xl + _shelfB1 * _x1L - _shelfA1 * _y1L;
-                double yr = _shelfB0 * xr + _shelfB1 * _x1R - _shelfA1 * _y1R;
+                double yl = _p1B * (xl + _x1L) - _p1A * _y1L;
+                double yr = _p1B * (xr + _x1R) - _p1A * _y1R;
                 _x1L = xl;
                 _y1L = yl;
                 _x1R = xr;
                 _y1R = yr;
-                block[2 * i] = (float)yl;
-                block[2 * i + 1] = (float)yr;
+                if (_second)
+                {
+                    double vl = _p2B0 * yl + _p2B1 * _u1L + _p2B2 * _u2L - _p2A1 * _v1L - _p2A2 * _v2L;
+                    double vr = _p2B0 * yr + _p2B1 * _u1R + _p2B2 * _u2R - _p2A1 * _v1R - _p2A2 * _v2R;
+                    _u2L = _u1L;
+                    _u1L = yl;
+                    _v2L = _v1L;
+                    _v1L = vl;
+                    _u2R = _u1R;
+                    _u1R = yr;
+                    _v2R = _v1R;
+                    _v1R = vr;
+                    yl = vl;
+                    yr = vr;
+                }
+                block[2 * i] = (float)(g * xl + rest * yl);
+                block[2 * i + 1] = (float)(g * xr + rest * yr);
             }
-            // Denormals: a silent bus decays the shelf's state towards zero forever.
+            // Denormals: a silent bus decays the filters' state towards zero forever.
             if (Math.Abs(_y1L) < 1e-25) _y1L = 0;
             if (Math.Abs(_y1R) < 1e-25) _y1R = 0;
+            if (Math.Abs(_v1L) + Math.Abs(_v2L) < 1e-25) _v1L = _v2L = 0;
+            if (Math.Abs(_v1R) + Math.Abs(_v2R) < 1e-25) _v1R = _v2R = 0;
         }
         // Overlap-save: slide the history, append the block, convolve, keep the last `frames` outputs.
         Array.Copy(_histL, frames, _histL, 0, FftSize - frames);
@@ -207,5 +243,6 @@ internal sealed class BusFilter
         Array.Clear(_histL);
         Array.Clear(_histR);
         _x1L = _y1L = _x1R = _y1R = 0;
+        _u1L = _u2L = _v1L = _v2L = _u1R = _u2R = _v1R = _v2R = 0;
     }
 }
