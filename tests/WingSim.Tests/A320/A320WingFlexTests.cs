@@ -183,6 +183,98 @@ public sealed class A320WingFlexTests(ITestOutputHelper output)
         Assert.True(tNeo < tCeo, "the heavier engine ahead of the axis lowers the torsion mode");
     }
 
+    /// <summary>
+    /// The wing in manoeuvres and turbulence (research 14 FECHA 1.7, the owner's "extremely flexible" wings): at 70 t,
+    /// FL100, 250 KIAS. The free first-mode decay after a tip impulse damps at 4–12 % of critical (structural 2 % [S1 §2:
+    /// 1–3 %] plus the quasi-steady plunge damping of the airflow); in a pull the tip follows the load factor at
+    /// 0.45–0.70 m per g, the 1 g deflection per g within 25 % (no dynamic overshoot beyond the load); in moderate
+    /// turbulence (MIL-F-8785C, 10⁻³) the tip moves 0.5–1.2 m per g of the load factor's spread (the gusts excite the
+    /// 2.1 Hz bending mode itself) and the wing is never overstressed. Measured 2026-10-16: ζ 7.1 %, 0.56 m/g in the pull
+    /// (1 g 0.49 m), tip 0.11 m rms against n_z 0.15 g rms. What the owner saw comes from the load factors, not from the
+    /// wing: the temporary direct law's 0.2 back stick pulled 2.2 g at 250 kt (FECHA 1.8).
+    /// </summary>
+    [Fact]
+    public void ManoeuvreTurbulenceAndDampingFollowTheLoadFactor()
+    {
+        static SimHarness Trimmed()
+        {
+            var sim = A320Harness.Create();
+            A320Harness.Load(sim, 70000, 30);
+            var trim = A320Harness.Trim(sim, 3048, TrimSpeed.Kcas(250), alphaGuessRad: 0.04, throttleGuess: 0.45);
+            Assert.True(trim.Converged, trim.ToString());
+            sim.Run(5, () => sim.HoldAltitudeAndSpeed(3048, 250));
+            return sim;
+        }
+
+        // Free decay of the first bending mode.
+        double tip1g, zeta;
+        using (var sim = Trimmed())
+        {
+            tip1g = sim["structure.wing.L.tip_deflection_m"];
+            // The tip velocity (free of the slow drift of the 1 g deflection): its successive positive peaks.
+            var beam = sim.Aircraft.FlightModel.Component<StructureBeamComponent>("wing");
+            var velocity = new List<double>();
+            sim["structure.wing.excitation"] = 0.5;
+            sim.Run(4, () =>
+            {
+                sim.HoldAltitudeAndSpeed(3048, 250);
+                velocity.Add(beam.Left.TipVelocity);
+            });
+            var peaks = new List<double>();
+            for (int i = 1; i + 1 < velocity.Count && peaks.Count < 3; i++)
+            {
+                if (velocity[i] > 0 && velocity[i] > velocity[i - 1] && velocity[i] >= velocity[i + 1])
+                    peaks.Add(velocity[i]);
+            }
+            Assert.Equal(3, peaks.Count);
+            double delta = Math.Log(peaks[0] / peaks[2]) / 2;
+            zeta = delta / Math.Sqrt(4 * Math.PI * Math.PI + delta * delta);
+        }
+
+        // A pull: 0.2 back stick for 2.5 s.
+        double nzMax = 0, tipMax = 0;
+        using (var sim = Trimmed())
+        {
+            double stick = sim["controls.pitch"];
+            int step = 0;
+            sim.Run(5, () =>
+            {
+                sim["controls.pitch"] = step++ < 600 ? stick + 0.2 : stick;
+                nzMax = Math.Max(nzMax, sim["motion.load_factor"]);
+                tipMax = Math.Max(tipMax, sim["structure.wing.L.tip_deflection_m"]);
+            });
+            Assert.Equal(0, sim["damage.overstress"]);
+        }
+
+        // Moderate turbulence for a minute.
+        double tipRms, nzRms, tipTop;
+        using (var sim = Trimmed())
+        {
+            sim.Aircraft.FlightModel.Weather.Turbulence = WingSim.Environment.Weather.Turbulence.TurbulenceSettings.Moderate;
+            var tip = new List<double>();
+            var nz = new List<double>();
+            sim.Run(60, () =>
+            {
+                sim.HoldAltitudeAndSpeed(3048, 250);
+                tip.Add(sim["structure.wing.L.tip_deflection_m"]);
+                nz.Add(sim["motion.load_factor"]);
+            });
+            double tm = tip.Average(), nm = nz.Average();
+            tipRms = Math.Sqrt(tip.Average(x => (x - tm) * (x - tm)));
+            nzRms = Math.Sqrt(nz.Average(x => (x - nm) * (x - nm)));
+            tipTop = tip.Max();
+            Assert.Equal(0, sim["damage.overstress"]);
+        }
+
+        output.WriteLine($"FL100 250 KIAS 70 t: 1 g tip {tip1g:0.000} m over the jig; free decay ζ {zeta:0.000}; pull to {nzMax:0.00} g: tip {tipMax:0.000} m " +
+                         $"({tipMax / nzMax:0.000} m/g); moderate turbulence: tip {tipRms:0.000} m rms (max {tipTop:0.00} m), n_z {nzRms:0.000} g rms, " +
+                         $"{tipRms / nzRms:0.00} m/g");
+        Assert.InRange(zeta, 0.04, 0.12);
+        Assert.InRange(tipMax / nzMax, 0.45, 0.70);
+        Assert.InRange(tipMax / nzMax / tip1g, 0.9, 1.25);
+        Assert.InRange(tipRms / nzRms, 0.5, 1.2);
+    }
+
     /// <summary>An 8–10 ft/s touchdown in CONF FULL: the tips whip down 0.1–0.6 m and ring down to < 30 % within 3 s.</summary>
     [Fact]
     public void FirmTouchdownWhipsTheWingTipsDownThenDecays()

@@ -216,6 +216,59 @@ public sealed class A320ModelTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The posed wing is the beam's deflection, not more (research 14 FECHA 1.7): the beam settled at 2.5 g (70 t, wings
+    /// full), the rig posed from its bend and twist variables as <c>PackageAnimator</c> poses it (bone k rotated about its
+    /// local X by bend.k, then about its local Y by twist.k), the tip bone's head moves along the beam's normal by the
+    /// beam's own tip deflection over the ground shape within 2 % (the bones turn by the chord angle of each element, so
+    /// the small difference is the chord's shortening), on both sides. Measured: 1.124 m against 1.131 m.
+    /// </summary>
+    [Fact]
+    public void PosedRigMatchesTheBeamUnderLoad()
+    {
+        var (beam, bus) = A320WingFlexTests.CreateBeam(6264);
+        const double mass = 70000, nz = 2.5;
+        bus["motion.load_factor"] = nz;
+        bus["aero.wing.L.lift_n"] = bus["aero.wing.R.lift_n"] = nz * mass * 9.80665 / 2;
+        for (int i = 0; i < 2400; i++)
+            beam.Advance(new WingSim.FlightDynamics.Structures.BeamEnvironment(1.0 / 240, 0.38, 230, mass, new Vec3d(-16.4, 0, 0.6), Vec3d.Zero));
+
+        var gltf = ModelRoot.Load(Load().ModelParts[0].GlbPath);
+        var rest = GltfRestPose.From(gltf);
+        var nodes = rest.Nodes;
+        var root = new Vec3d(beam.Definition.ElasticAxisRoot[0], beam.Definition.ElasticAxisRoot[1], beam.Definition.ElasticAxisRoot[2]);
+        var tipAxis = new Vec3d(beam.Definition.ElasticAxisTip[0], beam.Definition.ElasticAxisTip[1], beam.Definition.ElasticAxisTip[2]);
+        var axis = (tipAxis - root).Normalized();
+        var forward = Vec3d.UnitX.RejectFrom(axis).Normalized();
+        var up = Vec3d.Cross(axis, forward).Normalized();
+        int bones = beam.Definition.BendingStiffness.Length + 1;
+        foreach (string side in new[] { "L", "R" })
+        {
+            var rotation = new Quaternion[nodes.Count];
+            Array.Fill(rotation, Quaternion.Identity);
+            for (int k = 1; k <= bones; k++)
+            {
+                int n = Find(nodes, $"wing_{side}_{k:00}");
+                rotation[n] = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (float)bus[$"structure.wing.{side}.bend.{k:00}"]) * rotation[n];
+                rotation[n] = Quaternion.CreateFromAxisAngle(Vector3.UnitY, (float)bus[$"structure.wing.{side}.twist.{k:00}"]) * rotation[n];
+            }
+            var posed = new Matrix[nodes.Count];
+            foreach (int i in rest.TraversalOrder)
+            {
+                var local = Matrix.CreateFromQuaternion(rotation[i]) * nodes[i].RestLocal;
+                posed[i] = nodes[i].Parent >= 0 ? local * posed[nodes[i].Parent] : local;
+            }
+            int tip = Find(nodes, $"wing_{side}_{bones:00}");
+            var restHead = Vector3.Transform(Vector3.Transform(Vector3.Zero, rest.RestWorld[tip]), Frames.ModelToBody);
+            var posedHead = Vector3.Transform(Vector3.Transform(Vector3.Zero, posed[tip]), Frames.ModelToBody);
+            var d = new Vec3d(posedHead.X - restHead.X, posedHead.Y - restHead.Y, posedHead.Z - restHead.Z);
+            var sideUp = side == "L" ? new Vec3d(up.X, -up.Y, up.Z) : up;
+            double posedLift = Vec3d.Dot(d, sideUp), beamLift = bus[$"structure.wing.{side}.tip_deflection_ground_m"];
+            output.WriteLine($"{side}: 2.5 g, posed tip bone head {posedLift:0.000} m along the wing normal, beam tip over the ground shape {beamLift:0.000} m");
+            Assert.InRange(posedLift / beamLift, 0.98, 1.0);
+        }
+    }
+
+    /// <summary>
     /// The wing-tip devices (fence, sharklet) stay on the bending wing (owner's in-flight report: both fences floated at
     /// their jig height above the raised tips). The wing bent hard (every bone 2° up, 20° at the tip: beyond a 2.5 g
     /// pull), the fence's root vertices are as far from the nearest wing-tip skin vertex as at rest, within 1 mm.
