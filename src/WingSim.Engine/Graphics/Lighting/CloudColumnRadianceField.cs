@@ -138,17 +138,20 @@ public sealed class CloudColumnRadianceField : IRadianceField
             var inScatter = clear.Sky(flat) * (1 - haze);
             var skyLit = HazeClearAmbient * (1 - haze);
             skyLit = new Rgb(Math.Min(skyLit.R, inScatter.R), Math.Min(skyLit.G, inScatter.G), Math.Min(skyLit.B, inScatter.B));
-            var relit = (inScatter - skyLit) * beam + HazeAmbient * (1 - haze);
             if (first)
             {
+                // In front of the first layer: lit by the sun as far as it reaches the probe (the GPU environment uses the
+                // cloud shadow at the camera; here the probe column's own share, its coverage at the probe).
                 first = false;
                 nearClear = inScatter;
-                radiance += relit;
+                double probeCoverage = up && !inside ? layers.LocalCoverage(k, East, North, Time) : c;
+                double probeBeam = up ? f.BeamTransmittanceAbove * (1 - probeCoverage + probeCoverage * direct) : f.BeamTransmittanceAbove;
+                radiance += (inScatter - skyLit) * probeBeam + HazeAmbient * (1 - haze);
                 cloud *= haze;
             }
             else
             {
-                cloud = cloud * haze + relit;
+                cloud = cloud * haze + (inScatter - skyLit) * beam + HazeAmbient * (1 - haze);
             }
             radiance += cloud * (transmittance * c);
             transmittance *= 1 - c + c * direct;

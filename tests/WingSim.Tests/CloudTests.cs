@@ -291,4 +291,20 @@ public class CloudTests
         Assert.Throws<ArgumentException>(() => CloudLayers.Parse("cu:4:1000:2000,sc:4:1500:2500"));
         Assert.Throws<ArgumentException>(() => CloudLayers.Parse("cu:4:2000:1000"));
     }
+
+    [Fact]
+    public void EachGenusScattersWithItsOwnDropletSize()
+    {
+        // The phase of each layer comes from twice its genus' effective radius (the radius the extinction uses), inside
+        // the 5–50 µm range of the Jendersie & d'Eon 2023 fit: larger convective droplets scatter more forward.
+        double st = 2e6 * CloudLayers.Profile(CloudType.Stratus).EffectiveRadius;
+        double cb = 2e6 * CloudLayers.Profile(CloudType.Cumulonimbus).EffectiveRadius;
+        Assert.InRange(st, 5, 50);
+        Assert.InRange(cb, 5, 50);
+        var stratus = CloudRenderer.PhaseParameters(st);
+        var storm = CloudRenderer.PhaseParameters(cb);
+        Assert.True(storm.X > stratus.X, $"g_HG {stratus.X:0.0000} (stratus) vs {storm.X:0.0000} (cumulonimbus)");
+        Assert.InRange(stratus.X, 0.95f, 1f);
+        Assert.InRange(stratus.W, 0f, 1f);
+    }
 }

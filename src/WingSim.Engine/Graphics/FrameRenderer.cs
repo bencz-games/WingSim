@@ -182,6 +182,18 @@ public interface IVolumetricRenderer
     {
     }
 
+    /// <summary>
+    /// Sets this renderer's weather medium field on an effect that integrates it itself (the image-based lighting's
+    /// environment: <c>Atmosphere/WeatherField.hlsli</c>, MEDIUM_CONSTANTS and WEATHER_FIELD_CONSTANTS), as of the last
+    /// frame. Does nothing by default.
+    /// </summary>
+    void ApplyMediumParameters(Effect effect)
+    {
+    }
+
+    /// <summary>Changes when the medium field changes kind or strength (what <see cref="ApplyMediumParameters"/> sets); 0 by default.</summary>
+    int MediumVersion => 0;
+
     /// <summary>Forgets the temporal history (camera cuts, teleports): the next frame starts from fresh samples.</summary>
     void InvalidateHistory()
     {
@@ -453,7 +465,7 @@ public sealed class FrameRenderer : IDisposable
 
         // 0. Lighting: environment, shadow maps, ambient occlusion (before any lit pass).
         profiler?.Begin(GpuSection.LightingSetup);
-        _lighting.Prepare(ctx, scene, Volumetrics, width, height, Lights);
+        _lighting.Prepare(ctx, scene, Volumetrics, width, height, Lights, Atmosphere);
         profiler?.End(GpuSection.LightingSetup);
         profiler?.Begin(GpuSection.Shadows);
         _lighting.RenderShadows(ctx, scene);

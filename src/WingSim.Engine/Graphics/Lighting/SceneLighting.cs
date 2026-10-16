@@ -47,7 +47,8 @@ public sealed class SceneLighting : IDisposable
     /// <see cref="LightingState"/> in <c>ctx.Lighting</c>. Must run before any scene effect uploads its
     /// per-frame uniforms.
     /// </summary>
-    public void Prepare(RenderContext ctx, IFrameScene scene, IVolumetricRenderer? clouds, int width, int height, Lights.FrameLights? lights = null)
+    public void Prepare(RenderContext ctx, IFrameScene scene, IVolumetricRenderer? clouds, int width, int height, Lights.FrameLights? lights = null,
+                        IVolumetricRenderer? medium = null)
     {
         var state = State;
         var vp = ctx.ViewProjection;
@@ -56,6 +57,7 @@ public sealed class SceneLighting : IDisposable
         state.ScreenRowW = new Vector4(vp.M14, vp.M24, vp.M34, vp.M44);
         state.ScreenSize = new Vector2(width, height);
         state.CloudShadows = clouds;
+        state.Medium = medium;
         state.Debug = (float)Settings.Debug;
 
         var focus = scene.GetLightingFocus(ctx);

@@ -22,10 +22,9 @@
 #include "../Atmosphere/SkyDecl.hlsli"
 #include "../Atmosphere/CloudShadowDecl.hlsli"
 #include "../Atmosphere/MediumDecl.hlsli"
+#include "../Atmosphere/WeatherFieldDecl.hlsli"
 #include "../Atmosphere/CloudTransmittanceDecl.hlsli"
 
-static const float LargeScale = 0.1731;          // CloudWeatherMap.LargeScale
-static const float LargeScaleAmplitude = 0.35;   // CloudWeatherMap.LargeScaleAmplitude
 static const uint MaxBeams = 4;                   // AtmosphereRenderer.MaxBeams
 
 // One cbuffer, read by both stages.
@@ -42,12 +41,9 @@ cbuffer AtmosphereConstants : register(b0)
     float3 CornerBottomRight;
     MEDIUM_CONSTANTS
     CLOUD_TRANSMITTANCE_CONSTANTS
-    float4 FogPatch;             // xy drift offset of the patch field (tile units), z 1 / patch tile (1/m), w mist (1) / fog (0)
-    float4 ShaftLayer;           // weather-map mapping of the precipitating convective layer: x 1/tile, y median, z gain, w enabled
-    float4 ShaftUv;              // xy small-scale uv at the camera, zw large-scale uv at the camera
-    float4 ShaftShape;           // x cellularity, y coverage, z shaft sigma (1/m), w layer base (m MSL)
+    WEATHER_FIELD_CONSTANTS
     float4 MarchParams;          // x steps, y max distance (m), z temporal jitter offset, w haze shadowing strength
-    float4 LightParams;          // x ambient scale (overcast), y fog phase g, z local light count, w medium single-scattering albedo
+    float4 LightParams;          // z local light count (x, y, w: the medium's light, MediumLight)
     float2 BlueNoiseScale;       // target size / 64
     float4 TargetSize;           // half-res target: xy size, zw 1/size
     // Local lights (pre-exposed cd): position and source radius (m); axis and cos(cutoff); colour and cutoff fade; core
@@ -61,22 +57,20 @@ cbuffer AtmosphereConstants : register(b0)
 Texture2D<float4> SceneDepthTexture : register(t0);
 Texture2D<float4> MarchTexture : register(t1);
 Texture2D<float4> MarchDepthTexture : register(t2);
-Texture2D<float4> NoiseTexture : register(t3);
-Texture2D<float4> WeatherTexture : register(t4);
 Texture2D<float4> BlueNoiseTexture : register(t5);
 SamplerState SceneDepthSampler : register(s0) = sampler_state { Texture = (SceneDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState MarchSampler : register(s1) = sampler_state { Texture = (MarchTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState MarchDepthSampler : register(s2) = sampler_state { Texture = (MarchDepthTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
-SamplerState NoiseSampler : register(s3) = sampler_state { Texture = (NoiseTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
-SamplerState WeatherSampler : register(s4) = sampler_state { Texture = (WeatherTexture); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 SamplerState BlueNoiseSampler : register(s5) = sampler_state { Texture = (BlueNoiseTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 CLOUD_SHADOW_RESOURCES(6)
 SKY_RESOURCES(7)
 CLOUD_TRANSMITTANCE_RESOURCES(8, 9, 10)
+WEATHER_FIELD_RESOURCES(3, 4)
 
 #include "../Atmosphere/Sky.hlsli"
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/Medium.hlsli"
+#include "../Atmosphere/WeatherField.hlsli"
 #include "../Atmosphere/CloudTransmittance.hlsli"
 
 struct RayIn
@@ -99,59 +93,6 @@ RayOut VS_Ray(RayIn i)
     o.Uv = i.Uv;
     o.Ray = lerp(lerp(CornerTopLeft, CornerTopRight, i.Uv.x), lerp(CornerBottomLeft, CornerBottomRight, i.Uv.x), i.Uv.y);
     return o;
-}
-
-// Schlick's approximation of Henyey-Greenstein: k = 1.55g − 0.55g³.
-float PhaseSchlick(float mu, float g)
-{
-    float k = 1.55 * g - 0.55 * g * g * g;
-    float d = 1.0 - k * mu;
-    return (1.0 - k * k) / (4.0 * PI * d * d);
-}
-
-// Fog droplets: forward lobe plus the isotropic part that multiple scattering leaves in a dense medium.
-float FogPhase(float mu)
-{
-    return lerp(1.0 / (4.0 * PI), PhaseSchlick(mu, LightParams.y), 0.6);
-}
-
-// ---- The medium ---------------------------------------------------------------------------------------------------
-// FogProfile and MediumOpticalDepth: Atmosphere/Medium.hlsli.
-
-// Fog optical depth above height h, per unit area (sun through the fog over the point).
-float FogAbove(float h)
-{
-    return FogParams.x * (h <= FogParams.y ? (FogParams.y - h) + 1.0 / FogParams.z
-                                           : exp(-(h - FogParams.y) * FogParams.z) / FogParams.z);
-}
-
-// 2D patch field: 0.25…1.75 around 1 for patchiness 1; advection fog adds a bank edge along the drift.
-float FogPatches(float3 p)
-{
-    float2 uv = float2(p.x, -p.z) * FogPatch.z + FogPatch.xy;
-    float n = NoiseTexture.SampleLevel(NoiseSampler, uv, 0).r * 0.65 + NoiseTexture.SampleLevel(NoiseSampler, uv * 3.7 + 0.31, 0).g * 0.35;
-    return saturate(1.0 + FogParams.w * (n - 0.5) * 3.0);
-}
-
-// Local cover of the precipitating layer (CloudLayers.LocalCoverage): shafts fall where the cells are.
-float ShaftCover(float3 p)
-{
-    float2 xy = float2(p.x, -p.z) * ShaftLayer.x;
-    float2 rg = WeatherTexture.SampleLevel(WeatherSampler, xy + ShaftUv.xy, 0).rg;
-    float large = WeatherTexture.SampleLevel(WeatherSampler, xy * LargeScale + ShaftUv.zw, 0).b;
-    float field = lerp(rg.r, rg.g, ShaftShape.x) + (large - 0.5) * LargeScaleAmplitude;
-    return saturate(ShaftShape.y + (field - ShaftLayer.y) * ShaftLayer.z);
-}
-
-// Height of the medium's top: no fog or precipitation above it.
-float MediumTop()
-{
-    float top = -1e6;
-    if (FogParams.x > 0.0)
-        top = FogParams.y + 4.0 / FogParams.z;
-    if (PrecipParams.x > 0.0 || ShaftLayer.w > 0.5)
-        top = max(top, max(PrecipParams.y, ShaftShape.w));
-    return top;
 }
 
 // ---- Local lights -------------------------------------------------------------------------------------------------
@@ -226,10 +167,10 @@ MarchOutput PS_March(RayOut i)
     float sunUp = max(SunDirection.y, 0.03);
     float fogPhase = FogPhase(mu);
     float hazePhase = MiePhase(mu);
-    // The diffuse field around a droplet: the sky above and the ground below, half each along a level view whatever the
-    // phase function (the same field as the haze's, Sky.hlsli RelitInScatter). The former 0.85 sky + 0.35 ground summed to
-    // 1.2: rain lit by more than the light around it, a distant hill in rain brighter than the sky behind it (FECHA 4.14).
-    float3 ambient = 0.5 * (SkyAmbient + GroundAmbient) * LightParams.x;
+    // The diffuse field around a droplet (WeatherField.hlsli MediumAmbient): the sky and the ground, half each. The former
+    // 0.85 sky + 0.35 ground summed to 1.2: rain lit by more than the light around it, a distant hill in rain brighter
+    // than the sky behind it (FECHA 4.14).
+    float3 ambient = MediumAmbient();
 
     // Quadratic spacing: dense near the camera (beams, near fog), coarse far away (shafts, haze shadows).
     uint steps = (uint)MarchParams.x;
@@ -256,47 +197,18 @@ MarchOutput PS_March(RayOut i)
         float h = CameraAltitude + p.y;
         float seen = CloudRayTransmittance(clouds, t);
 
-        float sigmaFog = 0.0;
-        float fogAbove = 0.0;
-        [branch] if (FogParams.x > 0.0)
-        {
-            sigmaFog = FogParams.x * FogProfile(h);
-            [branch] if (FogParams.w > 0.01 && sigmaFog > FogParams.x * 0.01)
-                sigmaFog *= FogPatches(p);
-            fogAbove = FogAbove(h);
-        }
-        float sigmaRain = h < PrecipParams.y && PrecipParams.z < 0.5 ? PrecipParams.x : 0.0;
-        float shaft = 0.0;
-        [branch] if (ShaftLayer.w > 0.5 && h < ShaftShape.w)
-        {
-            shaft = smoothstep(0.45, 0.9, ShaftCover(p));
-            // Shafts thin towards the ground (evaporation) and blend into the cell's base over ~400 m.
-            float hn = saturate((h - PrecipParams.w) / max(ShaftShape.w - PrecipParams.w, 1.0));
-            float fadeTop = 1.0 - 0.6 * smoothstep(ShaftShape.w - 400.0, ShaftShape.w, h);
-            sigmaRain += ShaftShape.z * shaft * lerp(0.55, 1.0, hn) * fadeTop;
-        }
-        float sigmaM = sigmaFog + sigmaRain;
+        MediumPoint m = MediumAt(p, h, fogPhase, sunUp, ambient);
+        float sigmaM = m.Sigma;
+        float vCloud = m.VCloud;
         float sigmaH = FogDensity * exp(-max(h, 0.0) / FogHeight);
-
-        // Sun visibility: clouds (Beer shadow map), the cell above a shaft, and the fog above this point.
-        float vCloud = 1.0 - 0.85 * shaft;
-        [branch] if (CloudShadowParams.z > 0.5)
-            vCloud *= CloudShadow(p);
-        float vSun = vCloud * exp(-fogAbove / sunUp);
 
         float Tm = exp(-od - hazeOd) * seen;
         float lightWeight = 0.0;
         [branch] if (t < mediumEnd && sigmaM > 0.0)
         {
-            // The sun light the fog above scattered out of the beam diffuses down as a nearly isotropic radiance
-            // (≈ E·sinθ·(1 − T)·0.75/π): what makes fog glow white. Under a cell the sky above is its dark base: grey,
-            // a third of the open sky's light.
-            float3 diffused = SunColor * (vCloud * sunUp * (1.0 - vSun / max(vCloud, 1e-4)) * 0.75 / PI);
-            float3 cellAmbient = Luminance(ambient) * 0.6;
-            float3 source = SunColor * (vSun * fogPhase) + diffused + lerp(ambient, cellAmbient, shaft);
-            // Energy-conserving step (Hillaire 2015): ∫ T σ_s S over the step, albedo LightParams.w.
-            float w = Tm * LightParams.w * (1.0 - exp(-sigmaM * ds));
-            L += source * w;
+            // Energy-conserving step (Hillaire 2015): ∫ T σ_s S over the step, albedo MediumLight.w.
+            float w = Tm * MediumLight.w * (1.0 - exp(-sigmaM * ds));
+            L += m.Source * w;
             lightWeight = w;
             od += sigmaM * ds;
             odSeen += sigmaM * ds * seen;
@@ -351,7 +263,7 @@ float3 EdgeMarch(float3 rd, float dist)
 {
     float sunUp = max(SunDirection.y, 0.03);
     float fogPhase = FogPhase(dot(rd, SunDirection));
-    float3 ambient = 0.5 * (SkyAmbient + GroundAmbient) * LightParams.x;   // as in PS_March
+    float3 ambient = MediumAmbient();
     float3 L = 0.0;
     float od = 0.0;
     float ds = dist / 6.0;
@@ -368,7 +280,7 @@ float3 EdgeMarch(float3 rd, float dist)
         float3 source = SunColor * (vSun * fogPhase) + diffused + ambient;
         [branch] if (LightParams.z > 0.5)
             source += LocalLights(p, rd);
-        L += exp(-od) * source * LightParams.w * (1.0 - exp(-sigma * ds));
+        L += exp(-od) * source * MediumLight.w * (1.0 - exp(-sigma * ds));
         od += sigma * ds;
     }
     return L;

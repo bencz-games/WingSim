@@ -111,8 +111,10 @@ float ColumnSlantCoverage(float c, float thickness, float size, float mu)
 // the camera and the first layer is relit for the whole direction, its gaps included: `nearClear` is the clear sky's
 // in-scatter over that stretch, which the background (the clear sky table) holds and the caller takes out. Through the
 // gaps of a broken Cb deck the environment showed the clear table's sunlit horizon haze, and a wet runway reflected it
-// four times as bright as the deck (FECHA 4.12, storm at low sun).
-float3 CloudColumnEnvironment(float3 d, out float transmittance, out float3 nearClear)
+// four times as bright as the deck (FECHA 4.12, storm at low sun). That haze is lit by the sun as far as `cameraBeam` (the
+// cloud shadow at the camera), the rule of the scene's own aerial perspective and of the clouds' haze in the frame
+// (AerialPerspective.hlsli, Clouds.fx HazeSource): the reflection shows the sky the frame shows.
+float3 CloudColumnEnvironment(float3 d, float cameraBeam, out float transmittance, out float3 nearClear)
 {
     transmittance = 1.0;
     nearClear = 0.0;
@@ -146,17 +148,16 @@ float3 CloudColumnEnvironment(float3 d, out float transmittance, out float3 near
         // (AerialPerspective.hlsli applies the same rule with the cloud shadow at the camera).
         float beam = up ? c.BeamAbove * (1.0 - coverage + coverage * direct) : c.BeamAbove;
         float3 haze = exp(-AerialOpticalDepth(d, t, max(CameraAltitude, 0.0)));
-        float3 relit = RelitInScatter(d, t, haze, beam);
         [branch] if (first)
         {
             // In front of the first layer: the same air whether the ray then meets cloud or a gap.
             first = false;
             nearClear = AerialInScatter(d, t);
-            radiance += relit;
+            radiance += RelitInScatter(d, t, haze, cameraBeam);
             cloud *= haze;
         }
         else
-            cloud = cloud * haze + relit;
+            cloud = cloud * haze + RelitInScatter(d, t, haze, beam);
         radiance += transmittance * coverage * cloud;
         transmittance *= 1.0 - coverage + coverage * direct;
     }

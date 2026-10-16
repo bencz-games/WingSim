@@ -78,6 +78,7 @@ public sealed class EnvironmentLighting : IDisposable
     private float _builtHeight = float.NaN;
     private Vector3 _builtGround;
     private int _builtCloudVersion = -1;
+    private int _builtMediumVersion = int.MinValue;
     private readonly CloudColumnRadianceField _cloudField = new();
     private readonly WingSim.Environment.Weather.ColumnFluxes[] _fluxes = new WingSim.Environment.Weather.ColumnFluxes[WingSim.Environment.Weather.CloudColumnTransport.MaxLayers];
     private readonly EffectParameter? _groundPosition, _groundColor, _groundAxis, _groundLobe, _groundCount;
@@ -190,11 +191,15 @@ public sealed class EnvironmentLighting : IDisposable
         var column = state.CloudShadows?.Column;
         int cloudVersion = column?.Layers is { Volumetric.Length: > 0 } ? column.Version : -1;
         bool cloudsChanged = cloudVersion != _builtCloudVersion;
+        // A new weather medium (fog, rain, shafts): the specular environment sees the sky through it.
+        int mediumVersion = state.Medium?.MediumVersion ?? -1;
+        dirty |= mediumVersion != _builtMediumVersion;
         if ((dirty || cloudsChanged) && _settings.ImageBasedLighting && ctx.SkyLut is not null && !ctx.SkyTableRayleighData.IsEmpty)
         {
             if (cloudsChanged)
                 _builtCloudVersion = cloudVersion;
-            Rebuild(ctx, height, ctx.SkyTableVersion != _tableVersion, dirty, cloudsChanged, state.CloudShadows);
+            Rebuild(ctx, height, ctx.SkyTableVersion != _tableVersion, dirty, cloudsChanged, state.CloudShadows, state.Medium);
+            _builtMediumVersion = mediumVersion;
             MarkLayerBuilt(ctx);
             _tableVersion = ctx.SkyTableVersion;
             _builtSun = ctx.SunDirection;
@@ -231,7 +236,8 @@ public sealed class EnvironmentLighting : IDisposable
         state.DfgLut = _dfg;
     }
 
-    private void Rebuild(RenderContext ctx, float height, bool newTables, bool diffuse, bool cloudsChanged, IVolumetricRenderer? clouds)
+    private void Rebuild(RenderContext ctx, float height, bool newTables, bool diffuse, bool cloudsChanged, IVolumetricRenderer? clouds,
+                         IVolumetricRenderer? medium)
     {
         // The SH stay valid for their own exposure: rebuilding only the specular part keeps their scale.
         var column = clouds?.Column;
@@ -242,6 +248,22 @@ public sealed class EnvironmentLighting : IDisposable
         // ---- Specular: octahedral environment (sky, ground, the cloud layers in front of them), then GGX prefiltering.
         _uniforms.Apply(ctx);
         ApplyColumn(column);
+        // The cloud shadow at the camera lights the haze in front of the layers (CloudColumnEnvironment), as in the frame.
+        if (clouds is not null)
+            clouds.ApplyShadowParameters(_effect);
+        else
+            _effect.Parameters["CloudShadowParams"]?.SetValue(Vector4.Zero);
+        // The weather medium in front of the sky and the ground (Ibl.fx ThroughMedium), the frame's own field.
+        if (medium is not null)
+        {
+            medium.ApplyMediumParameters(_effect);
+        }
+        else
+        {
+            _effect.Parameters["FogParams"]?.SetValue(new Vector4(0, -1e6f, 1, 0));
+            _effect.Parameters["PrecipParams"]?.SetValue(new Vector4(0, -1e6f, 0, 0));
+            _effect.Parameters["ShaftLayer"]?.SetValue(Vector4.Zero);
+        }
         RenderSpecular(ctx, height, local: false);
         _specularExposure = specularExposure;
         if (_layerActive)

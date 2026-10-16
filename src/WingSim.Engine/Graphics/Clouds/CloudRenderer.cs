@@ -43,9 +43,6 @@ public sealed class CloudRendererSettings
     /// <summary>Sizes of the sun's transmittance cascades (<see cref="CloudShadowCascades"/>).</summary>
     public CloudShadowSettings Shadows { get; set; } = new();
 
-    /// <summary>Droplet diameter for the HG + Draine phase function, µm (Jendersie &amp; d'Eon 2023: 5–50).</summary>
-    public double DropletDiameter { get; set; } = 15;
-
     /// <summary>Strength of the Beer-Powder darkening of sunlit edges seen away from the sun (0–1).</summary>
     public float PowderStrength { get; set; } = 0.35f;
 
@@ -293,6 +290,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Vector4[] _hex = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _detailParams = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _warp = new Vector4[CloudLayers.MaxVolumetricLayers];
+    private readonly Vector4[] _phase = new Vector4[CloudLayers.MaxVolumetricLayers];
     private readonly Vector4[] _kind = new Vector4[CloudLayers.MaxVolumetricLayers];
 
     // The march of this frame (the scheduled texels on the block grid, the extra ones in place) and the history
@@ -826,7 +824,6 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["FootprintAngle"]?.SetValue(2f * MathF.Tan(ctx.FieldOfView * 0.5f) / (_settings.DetailRows > 0 ? _settings.DetailRows : march.Height));
         p["SceneDepthTexture"]?.SetValue(sceneLinearDepth ?? _skyDepth);
 
-        p["PhaseParams"]?.SetValue(PhaseParameters(_settings.DropletDiameter));
         p["LightParams"]?.SetValue(new Vector4(_settings.PowderStrength, _settings.ScatteringScale, _settings.SlabDistance, 0f));
         p["OctaveParams"]?.SetValue(new Vector4(_settings.OctaveWeight, _settings.OctaveExtinction, _settings.OctaveAnisotropy, 0f));
         p["DensityContrast"]?.SetValue(_settings.DensityContrast);
@@ -906,6 +903,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             double curlScale = shapeScale / _settings.CurlRatio;
             _warp[i] = new Vector4((float)(dirE * shear), (float)(-dirN * shear), Frac(ex / curlScale), Frac(sz / curlScale));
             _kind[i] = new Vector4(CloudLayers.IsConvective(l.Type) ? 0f : 1f, 0, 0, 0);
+            // The phase function of the layer's own droplets: the diameter is twice the genus' effective radius, the one
+            // the extinction is built from (CloudTypeProfile, σ = 3·LWC/(2·ρw·rₑ)), so the forward lobe and the glory
+            // follow the cloud: stratus 12 µm, cumulus 16, cumulonimbus 20.
+            _phase[i] = PhaseParameters(2e6 * prof.EffectiveRadius);
         }
 
         double cirrusAltitude = layers.Cirrus is { } c ? 0.5 * (c.BaseMsl + c.TopMsl) : 0;
@@ -920,6 +921,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["LayerDetail"]?.SetValue(_detailParams);
         p["LayerWarp"]?.SetValue(_warp);
         p["LayerKind"]?.SetValue(_kind);
+        p["LayerPhase"]?.SetValue(_phase);
 
         if (layers.Cirrus is { } ci)
         {
