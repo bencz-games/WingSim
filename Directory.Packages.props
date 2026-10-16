@@ -4,13 +4,13 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <!-- MonoGame's Native platform on Vulkan (docs/research/12-monogame-backend.md): framework, content builder and the
-         official native runtimes (src/WingSim.Game replaces the library with the fork in native/mgruntime/bin). -->
+    <!-- MonoGame's Native platform on Vulkan (docs/research/12-monogame-backend.md). The framework, the native runtime and
+         the effect processor are WingSim's fork, built from source in monogame/; the game only takes the content builder
+         task from NuGet. The official framework and Linux runtime packages are kept for one purpose: the comparison
+         mode of monogame/runtime/repro/StateCacheRepro (WingSimFork=false), which runs the stock MonoGame. -->
     <PackageVersion Include="MonoGame.Content.Builder.Task" Version="3.8.6" />
     <PackageVersion Include="MonoGame.Framework.Native" Version="3.8.6" />
     <PackageVersion Include="MonoGame.Runtime.Linux.Vulkan" Version="3.8.6" />
-    <PackageVersion Include="MonoGame.Runtime.Windows.Vulkan" Version="3.8.6" />
-    <PackageVersion Include="MonoGame.Runtime.Mac.Vulkan" Version="3.8.6" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <PackageVersion Include="SharpGLTF.Core" Version="1.0.6" />
     <PackageVersion Include="StbImageSharp" Version="2.30.16" />

@@ -1,0 +1,15 @@
+# monogame/issues: one document per change of the fork
+
+Each document says what was needed or what went wrong (symptom or need), why (cause), what the fork changes (change)
+and how the change is verified (test), for any of the fork's parts (`../runtime`, `../framework`, and the effect
+processor). Numbered in order of arrival.
+
+The runtime's changes made before the fork took this form (changes 1–19: independent blend, render targets kept across
+frames, GPU timestamps, vertex inputs by semantic, exact-match caches, read-back, viewport, uniform overflow, descriptor
+sets, pixel-shader constants, resize mid-frame, frames-in-flight buffers, texture upload order, flush without acquire,
+asynchronous frame capture, unreachable defaults, hidden window) are described in `../runtime/README.md` and, as notes
+for the owner, in `../upstream/`.
+
+| # | Document | Part | Phase |
+|---|---|---|---|
+| 001 | [framework-from-source](001-framework-from-source.md) | framework | R2.0 |

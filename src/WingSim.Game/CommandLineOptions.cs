@@ -238,7 +238,7 @@ public sealed class CommandLineOptions
     /// <c>--hidden-window</c> / <c>--show-window</c>: whether the game window stays hidden. Captures and UI screenshots
     /// (which render to off-screen targets) hide it by default, so automation never opens a window over the user's
     /// desktop (the owner's video of 2026-10-14 showed an agent's capture window covering his game); other runs show it
-    /// unless <c>--hidden-window</c> is given. Needs the runtime fork (<c>MG_HIDDEN_WINDOW</c>, native/mgruntime change 18).
+    /// unless <c>--hidden-window</c> is given. Needs the runtime fork (<c>MG_HIDDEN_WINDOW</c>, monogame/runtime change 18).
     /// </summary>
     public bool HiddenWindow => _hiddenWindow ?? (Capture || UiScreenshot is not null);
 

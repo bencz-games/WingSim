@@ -1749,3 +1749,17 @@ as mesmas nuvens sem o TAA, porque elas são compostas antes do anti-serrilhado)
   aparência delas (contraste e cor) não muda com este item. A referência supersampled é a medida para degraus e grão.
 - Em aberto (backlog 08 §16, 4a e 4b): a pré-filtragem pela pegada de ¼ enche os buracos pequenos do deck (a nuvem
   desenhada não é a da resolução cheia); a métrica de fantasmas conta nitidez de borda como fantasma.
+
+### R2.0: o fork do MonoGame em `monogame/` (2026-10-15)
+
+Primeira fase da frente de ray tracing ([spec R2](14-specs/R2-ray-tracing.md) §3 e §5): o fork passa a ter as duas
+metades do MonoGame, com o fonte versionado no repositório (sem submódulo nem NuGet do framework; binários nunca).
+
+- **Movido:** `native/mgruntime` → `monogame/runtime` (build, patch, CI e repro iguais, só os caminhos); as notas para o
+  dono → `monogame/upstream`; a licença → `monogame/LICENSE-MonoGame.txt`. As menções a `native/mgruntime` nas seções
+  acima são o histórico e valem para os novos caminhos.
+- **Framework em C# a partir do fonte** (`monogame/framework`, issue 001): os 479 arquivos que o
+  `MonoGame.Framework.Native.csproj` da tag v3.8.6 (`c610a529`) compila, StbImageSharp e StbImageWriteSharp nos commits
+  da tag. Compilado sem mudança, o assembly tem o tamanho exato do pacote (762 880 bytes). O Engine, o Game e os testes
+  referenciam o projeto; o Game não usa mais os pacotes `MonoGame.Runtime.*` e copia o runtime do fork ao lado do
+  executável. Os 27 avisos do código do MonoGame foram corrigidos na causa (o framework compila com avisos como erro).

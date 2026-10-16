@@ -4,13 +4,14 @@ The executable: MonoGame lifecycle, the session state machine (Setup → Loading
 aircraft loading in the background, weather and time transitions, command-line automation and capture, and the MGCB
 content (shaders, fonts, textures).
 
-**Backend:** MonoGame's Native platform on Vulkan (research 12): `MonoGame.Framework.Native`, the official runtimes
-`MonoGame.Runtime.{Linux,Windows,Mac}.Vulkan`, and `MonoGame.Content.Builder.Task` with `MonoGamePlatform=DesktopVK`.
-- **Runtime fork:** the build copies `native/mgruntime/bin/<rid>/` over the package's library (target
-  `WingSimForkedRuntime`; `WingSimForkedRuntimePublish` for RID-specific publishes): independentBlend, render targets
-  kept across frames, GPU timestamps, the frames-in-flight fixes (`native/mgruntime/README.md`). The library is built
-  from source (`build.sh`, or the CI artifact on Windows), never committed. Without it the build fails with
-  instructions (`WingSimRuntimeRequired`). An agent worktree uses the main checkout's build.
+**Backend:** MonoGame's Native platform on Vulkan (research 12), from WingSim's fork (`monogame/README.md`): the
+framework project `monogame/framework/MonoGame.Framework/MonoGame.Framework.Native.csproj`, the fork's native runtime,
+and `MonoGame.Content.Builder.Task` with `MonoGamePlatform=DesktopVK`. No official `MonoGame.Runtime.*` package.
+- **Runtime fork:** the build copies `monogame/runtime/bin/<rid>/` next to the executable (target
+  `WingSimForkedRuntime`; `WingSimForkedRuntimePublish` for publishes): independentBlend, render targets kept across
+  frames, GPU timestamps, the frames-in-flight fixes, the frame capture (`monogame/runtime/README.md`). The library is
+  built from source (`build.sh`, or the CI artifact on Windows), never committed. Without it the build fails with
+  instructions (`WingSimRuntimeRequired`). An agent worktree uses its own build, else the main checkout's.
 - **Content** (`Content/Content.mgcb`): the effects of `src/WingSim.Shaders` compiled by DXC to SPIR-V
   (`vs_6_0`/`ps_6_0`) under the names the engine loads (`Shaders/<Name>`), the HUD font and the ground textures; the UI
   fonts (Inter, Material Icons) are copied as files.

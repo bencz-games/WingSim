@@ -71,7 +71,7 @@ WingSim's **SM 6.0 shader library** (`docs/research/12-monogame-backend.md` §9.
   - **a vertex shader's input struct holds exactly the inputs it reads.** MonoGame's Vulkan runtime gave the i-th
     attribute it reflects location i. An unread input is not reflected, but DXC keeps the locations of the others, so
     every input after it landed on the wrong data (`VUID-VkGraphicsPipelineCreateInfo-Input-07904`). WingSim's runtime
-    fork matches inputs by semantic (`native/mgruntime`, change 5); the official runtime, which still serves Windows
+    fork matches inputs by semantic (`monogame/runtime`, change 5); the official runtime, which still serves Windows
     and macOS, does not. The model shadow casters and motion vectors have their own position + UV structs.
 - **Validation of every rewritten effect:** `tools/parity` against the DesktopGL reference set. The rule is "the same or
   better", and "better" is measured: research 12 §9.3.

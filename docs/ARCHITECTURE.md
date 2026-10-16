@@ -40,9 +40,10 @@ Engine ← Game`. O Environment não depende do Physics; o Engine lê o Packages
 
 A decisão, o plano e o histórico estão em [research/12-monogame-backend.md](research/12-monogame-backend.md).
 
-- **Vulkan:** MonoGame 3.8.6 Native com o fork do runtime do WingSim (`native/mgruntime`: blend independente por alvo,
-  render targets preservados entre quadros, layout inicial, timestamps de GPU; sem a biblioteca do fork para a
-  plataforma, roda o runtime oficial, sem `--gpu-timing`).
+- **Vulkan:** MonoGame 3.8.6 Native do fork do WingSim (`monogame/`, fonte versionado): o runtime nativo
+  (`monogame/runtime`: blend independente por alvo, render targets preservados entre quadros, layout inicial,
+  timestamps de GPU, as correções de quadros em voo, a captura assíncrona) e o `MonoGame.Framework` em C#
+  (`monogame/framework`, referência de projeto). O build do Game para sem a biblioteca do runtime.
 - **Shaders:** a biblioteca SM 6.0 de `src/WingSim.Shaders`: DXC → SPIR-V, um cbuffer por estágio, 16 texturas por
   estágio, sem compute nos efeitos.
 - **O DesktopGL** (SM3, MojoShader) foi apagado na troca. Fica como a tag `desktopgl-reference` e as capturas e

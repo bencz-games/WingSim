@@ -1,14 +1,14 @@
-# WingSim's MonoGame native runtime fork (native/mgruntime) for Windows, macOS and a portable Linux build.
+# WingSim's MonoGame native runtime fork (monogame/runtime) for Windows, macOS and a portable Linux build.
 # Runs on every push that changes the runtime fork or this file, on demand, and from release.yml. The libraries come out
 # as workflow artifacts (mgruntime-<rid>), never committed: a Windows developer puts mgruntime-win-x64 in
-# native/mgruntime/bin/win-x64/; Linux and macOS build locally with build.sh. Builds the vendored source
-# (native/mgruntime/src); SDL2 and FAudio at the commits of native/mgruntime/externals.txt.
+# monogame/runtime/bin/win-x64/; Linux and macOS build locally with build.sh. Builds the vendored source
+# (monogame/runtime/src); SDL2 and FAudio at the commits of monogame/runtime/externals.txt.
 name: mgruntime
 
 on:
   push:
     paths:
-      - 'native/mgruntime/**'
+      - 'monogame/runtime/**'
       - '.github/workflows/mgruntime.yml'
   workflow_dispatch:
   # Called by release.yml, which needs the Windows library to package the game (macOS is not released yet).
@@ -26,7 +26,7 @@ jobs:
       - name: SDL2 and FAudio at the pinned commits
         shell: bash
         run: |
-          cd native/mgruntime
+          cd monogame/runtime
           grep -v '^#' externals.txt | while read -r name mode path commit licence url; do
             [ "$mode" = fetched ] || continue
             mkdir -p "src/$path"
@@ -38,7 +38,7 @@ jobs:
       - name: SDL2 and FAudio (static, /MT)
         shell: bash
         run: |
-          cd native/mgruntime/src
+          cd monogame/runtime/src
           cmake -S external/sdl2/sdl -B external/sdl2/sdl/build/x64 -A x64 -DSDL_STATIC=ON -DSDL_SHARED=OFF -DSDL_TEST=OFF \
             -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
           cmake --build external/sdl2/sdl/build/x64 --config Release
@@ -53,17 +53,17 @@ jobs:
         run: |
           curl -sSL -o premake.zip https://github.com/premake/premake-core/releases/download/v5.0.0-beta8/premake-5.0.0-beta8-windows.zip
           unzip -q premake.zip -d premake
-          cd native/mgruntime/src
+          cd monogame/runtime/src
           VULKAN_SDK="$PWD/external/vulkan-headers" ../../../premake/premake5.exe vs2022
       # setup-msbuild puts MSBuild on the PATH of PowerShell steps; Git Bash does not see it.
       - name: The runtime (MSBuild)
         shell: pwsh
-        working-directory: native/mgruntime/src
+        working-directory: monogame/runtime/src
         run: msbuild monogame.sln /p:Configuration=Release /p:Platform=x64 /t:desktopvk /m:2
       - uses: actions/upload-artifact@v7
         with:
           name: mgruntime-win-x64
-          path: native/mgruntime/build/desktopvk/windows/x64/Release/mgruntime.dll
+          path: monogame/runtime/build/desktopvk/windows/x64/Release/mgruntime.dll
           if-no-files-found: error
 
   linux:
@@ -86,17 +86,17 @@ jobs:
           make -C premake-core -f Bootstrap.mak linux -j4 > /dev/null
           sudo install -m 755 premake-core/bin/release/premake5 /usr/local/bin/premake5
           premake5 --version
-      - name: Build (native/mgruntime/build.sh)
-        run: JOBS=4 native/mgruntime/build.sh
+      - name: Build (monogame/runtime/build.sh)
+        run: JOBS=4 monogame/runtime/build.sh
       - name: glibc baseline
         run: |
-          need=$(objdump -T native/mgruntime/bin/linux-x64/libmgruntime.so | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+          need=$(objdump -T monogame/runtime/bin/linux-x64/libmgruntime.so | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
           echo "libmgruntime.so needs $need"
           [ "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35 ] || { echo "needs more than glibc 2.35" >&2; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: mgruntime-linux-x64
-          path: native/mgruntime/bin/linux-x64/libmgruntime.so
+          path: monogame/runtime/bin/linux-x64/libmgruntime.so
           if-no-files-found: error
 
   macos:
@@ -122,10 +122,10 @@ jobs:
           [ -n "$exe" ] || { echo "no Vulkan SDK installer found in the download" >&2; find vulkansdk -maxdepth 3; exit 1; }
           sudo "$exe" --root "$HOME/VulkanSDK" --accept-licenses --default-answer --confirm-command install
           echo "VULKAN_SDK=$HOME/VulkanSDK/macOS" >> "$GITHUB_ENV"
-      - name: Build (native/mgruntime/build.sh)
-        run: JOBS=4 native/mgruntime/build.sh
+      - name: Build (monogame/runtime/build.sh)
+        run: JOBS=4 monogame/runtime/build.sh
       - uses: actions/upload-artifact@v7
         with:
           name: mgruntime-osx
-          path: native/mgruntime/bin/osx/libmgruntime.dylib
+          path: monogame/runtime/bin/osx/libmgruntime.dylib
           if-no-files-found: error

@@ -144,7 +144,7 @@ no mesmo quadro de forma útil. O uso dele é de **desenvolvimento**: rodar o jo
 para escrever e validar o código de RT, com as camadas de validação, até haver uma placa RTX/RDNA2+/Arc.
 
 Requisitos do lado do motor:
-- **Runtime nativo (fork `native/mgruntime`):** habilitar as extensões quando presentes; construir e atualizar BLAS
+- **Runtime nativo (fork `monogame/runtime`):** habilitar as extensões quando presentes; construir e atualizar BLAS
   (avião skinned/flexível, terreno por tile, cidade instanciada) e TLAS; expor ao C#.
 - **Shaders:** ray queries exigem shader model 6.5 (`RayQuery`) e o compilador de efeitos do MonoGame fixa
   vs_6_0/ps_6_0. Será preciso estender o pipeline de conteúdo (ferramenta, licença MS-PL) para um perfil 6.5.

@@ -26,7 +26,7 @@ sintonia (não há "valor certo"); as forças de comando do A320 (*sidestick*) s
 - Trem: forças e cursos por perna (`gear.<strut>.*`), rugosidade de pista (`World`), toque (`TouchdownMonitor`).
 - Motores: `engines.N.n1_pct`, `.vibration` (A1).
 - Sensação da coluna do 737: script `FlightControls.cs` (gradiente, EFS), `B737ColumnFeelTests`.
-- Entrada: `Engine/Input/FlightInput`, bindings e eixos (A1); o runtime nativo tem SDL2 (`native/mgruntime`), com a API
+- Entrada: `Engine/Input/FlightInput`, bindings e eixos (A1); o runtime nativo tem SDL2 (`monogame/runtime`), com a API
   de *haptics*.
 - Captura assíncrona para medir atraso: `Engine/Graphics/AsyncFrameCapture`.
 
