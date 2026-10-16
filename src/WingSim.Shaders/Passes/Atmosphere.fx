@@ -1,11 +1,14 @@
 // Weather medium in front of the scene (Engine/Graphics/Atmosphere/AtmosphereRenderer.cs): fog and mist layers, falling
 // precipitation (uniform or in shafts under Cb/TCu/Ns), crepuscular rays through cloud gaps and landing-light beams.
 //
-//  1. March (half resolution): along each view ray, up to the scene depth (which already includes the clouds'
-//     representative depth), integrate the in-scattered light of the medium (sun through the cloud shadow map, sky and
-//     ground ambient, the brightest local lights) and the haze's sun light that the clouds take away (the scene shaders'
-//     aerial perspective assumes an unshadowed sun: under a cloud deck the haze is darker, and the lit gaps between
-//     shadows are the god rays). Output: rgb additive radiance (pre-exposed), a optical depth of the medium.
+//  1. March (a quarter of the resolution): along each view ray, up to the opaque scene's depth, integrate the
+//     in-scattered light of the medium (sun through the cloud shadow map, sky and ground ambient, the brightest local
+//     lights) and the haze's sun light that the clouds take away (the scene shaders' aerial perspective assumes an
+//     unshadowed sun: under a cloud deck the haze is darker, and the lit gaps between shadows are the god rays). Every
+//     sample is seen through the clouds in front of it (their transmittance function, CloudTransmittance.hlsli): the
+//     medium behind a cloud is hidden by it, in proportion to its opacity. Output: rgb additive radiance (pre-exposed),
+//     a the medium's optical depth weighted the same way (what the composite's T dims: the clouds' own light only by
+//     the medium in front of them, the scene behind a gap by all of it).
 //  2. Blur: a depth-aware 5×5 Gaussian at the march resolution (the march is jittered per pixel with blue noise).
 //  3. Composite (full resolution): the medium's transmittance is recomputed per pixel in closed form at the pixel's own
 //     depth (crisp silhouettes in fog), scaled by the march's measured/analytic ratio (patches, shafts); the radiance
@@ -19,6 +22,7 @@
 #include "../Atmosphere/SkyDecl.hlsli"
 #include "../Atmosphere/CloudShadowDecl.hlsli"
 #include "../Atmosphere/MediumDecl.hlsli"
+#include "../Atmosphere/CloudTransmittanceDecl.hlsli"
 
 static const float LargeScale = 0.1731;          // CloudWeatherMap.LargeScale
 static const float LargeScaleAmplitude = 0.35;   // CloudWeatherMap.LargeScaleAmplitude
@@ -37,6 +41,7 @@ cbuffer AtmosphereConstants : register(b0)
     float3 CornerBottomLeft;
     float3 CornerBottomRight;
     MEDIUM_CONSTANTS
+    CLOUD_TRANSMITTANCE_CONSTANTS
     float4 FogPatch;             // xy drift offset of the patch field (tile units), z 1 / patch tile (1/m), w mist (1) / fog (0)
     float4 ShaftLayer;           // weather-map mapping of the precipitating convective layer: x 1/tile, y median, z gain, w enabled
     float4 ShaftUv;              // xy small-scale uv at the camera, zw large-scale uv at the camera
@@ -67,10 +72,12 @@ SamplerState WeatherSampler : register(s4) = sampler_state { Texture = (WeatherT
 SamplerState BlueNoiseSampler : register(s5) = sampler_state { Texture = (BlueNoiseTexture); MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Wrap; AddressV = Wrap; };
 CLOUD_SHADOW_RESOURCES(6)
 SKY_RESOURCES(7)
+CLOUD_TRANSMITTANCE_RESOURCES(8, 9, 10)
 
 #include "../Atmosphere/Sky.hlsli"
 #include "../Atmosphere/CloudShadow.hlsli"
 #include "../Atmosphere/Medium.hlsli"
+#include "../Atmosphere/CloudTransmittance.hlsli"
 
 struct RayIn
 {
@@ -229,7 +236,9 @@ MarchOutput PS_March(RayOut i)
     float hazeShadow = 0.0;
     float vCam = CloudShadowParams.z > 0.5 ? CloudShadow(0.0) : 1.0;
     float od = 0.0;           // medium optical depth (fog + precipitation)
-    float hazeOd = 0.0;
+    float odSeen = 0.0;       // the same, each step weighted by the clouds' transmittance in front of it
+    float hazeOd = 0.0;       // haze optical depth in front of the clouds (the aerial perspective the scene added)
+    CloudRay clouds = CloudRayAt(i.Uv);
     float span = tEnd - tStart;
     float tPrev = tStart;
     [loop] for (uint n = 0; n < 48 && n < steps; n++)
@@ -242,6 +251,7 @@ MarchOutput PS_March(RayOut i)
         tPrev = tNext;
         float3 p = rd * t;
         float h = CameraAltitude + p.y;
+        float seen = CloudRayTransmittance(clouds, t);
 
         float sigmaFog = 0.0;
         float fogAbove = 0.0;
@@ -271,7 +281,7 @@ MarchOutput PS_March(RayOut i)
             vCloud *= CloudShadow(p);
         float vSun = vCloud * exp(-fogAbove / sunUp);
 
-        float Tm = exp(-od - hazeOd);
+        float Tm = exp(-od - hazeOd) * seen;
         float lightWeight = 0.0;
         [branch] if (t < mediumEnd && sigmaM > 0.0)
         {
@@ -286,6 +296,7 @@ MarchOutput PS_March(RayOut i)
             L += source * w;
             lightWeight = w;
             od += sigmaM * ds;
+            odSeen += sigmaM * ds * seen;
         }
         // Beams in the clear haze (faint) and the haze's lost sun light behind clouds.
         if (t < hazeEnd)
@@ -295,7 +306,7 @@ MarchOutput PS_March(RayOut i)
         }
         [branch] if (LightParams.z > 0.5 && lightWeight > 0.0)
             L += LocalLights(p, rd) * lightWeight;
-        hazeOd += sigmaH * ds;
+        hazeOd += sigmaH * ds * seen;
     }
 
     // Haze shadowing, bounded by what the scene shaders' aerial perspective added in the first place.
@@ -304,7 +315,7 @@ MarchOutput PS_March(RayOut i)
     float3 bound = hazeSky * 0.85 * (1.0 - exp(-hazeOd));
     L -= clamp(removed, -bound, bound);
 
-    o.Color = float4(min(L, HdrCap), od);
+    o.Color = float4(min(L, HdrCap), odSeen);
     return o;
 }
 

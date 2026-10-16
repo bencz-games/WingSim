@@ -371,7 +371,7 @@ setup screen's pages edit it (`Game/Menus`). The Location page (`Game/Menus/Loca
 (pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`: node draws and
 batched parts, `Model.fx` `*Batched` techniques reading the node palette and the lamp buffer) → motion
 vectors → compute over the opaque scene (`FrameRenderer.SceneCompute`, an `ISceneCompute`; none by default, `Graphics/Compute/ComputeProbe` under `--check-compute`) → clouds (`Graphics/Clouds`) → the solar disc and the Moon over the sky pixels,
-times the clouds' exact transmittance towards them (`SkyRenderer.DrawSunDisc`, `CelestialRenderer.DrawMoon`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
+times the clouds' exact transmittance towards them (`SkyRenderer.DrawSunDisc`, `CelestialRenderer.DrawMoon`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`: the medium up to the opaque depth, each sample seen through the clouds' transmittance function) → the clouds' TAA depth into the linear depth (`IVolumetricRenderer.MergeDepth`) →
 transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale (`HdrResampler`; below 1,
 TAAU inside the TAA resolve or AMD FSR 1 in `FsrUpscaler`, chosen by `PostSettings.Upscaler` / `Upscalers.Effective`)
 → post (`Graphics/Post`: bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in

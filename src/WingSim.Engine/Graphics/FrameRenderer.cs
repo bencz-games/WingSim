@@ -173,6 +173,15 @@ public interface IVolumetricRenderer
     /// <summary>The cloud layers drawn, or null.</summary>
     WingSim.Environment.Weather.CloudLayers? Layers => null;
 
+    /// <summary>
+    /// Lowers the frame's linear depth where this renderer hides the scene (its representative depth, so the TAA
+    /// resolve reprojects its pixels with it). Called after every volumetric pass of the frame has read the opaque
+    /// depth (the weather medium integrates up to it); may change the render target. Does nothing by default.
+    /// </summary>
+    void MergeDepth(in VolumetricFrameInputs inputs)
+    {
+    }
+
     /// <summary>Forgets the temporal history (camera cuts, teleports): the next frame starts from fresh samples.</summary>
     void InvalidateHistory()
     {
@@ -210,7 +219,9 @@ public interface ISceneOverlay
 /// 4 Volumetrics  hook              clouds render + composite                (IVolumetricRenderer)
 ///   Discs        colour, additive, depth-tested at the far plane: the solar disc and the Moon, times the clouds'
 ///                                  exact transmittance towards them         (SkyRenderer, CelestialRenderer)
-///   Atmosphere   hook              fog, precipitation, god rays, light beams (IVolumetricRenderer, after the clouds)
+///   Atmosphere   hook              fog, precipitation, god rays, light beams (IVolumetricRenderer, after the clouds,
+///                                  over the opaque depth, seen through the clouds' transmittance function)
+///   Depth merge  linear depth, min  the clouds' TAA depth                     (IVolumetricRenderer.MergeDepth)
 /// 5 Transparent  MRT, premult.     glass                                    (IFrameScene.DrawTransparent)
 /// 6 TAA resolve  history + resolved HDR (TAA only; TAAU to the output size below scale 1) (TemporalAntiAliasing)
 /// 7 Light sources occlusion history lamp sprites' and airport lights' (LampVisibility, jittered depth, 8-frame mean)
@@ -515,7 +526,8 @@ public sealed class FrameRenderer : IDisposable
         _device.RasterizerState = RasterizerState.CullCounterClockwise;
         profiler?.End(GpuSection.Discs);
 
-        // 4b. Weather medium in front of everything opaque and the clouds (it reads their merged depth).
+        // 4b. Weather medium up to the opaque scene, each sample seen through the clouds' transmittance function (the
+        // medium in front of a cloud veils it, the medium behind it is hidden in proportion to its opacity).
         if (Atmosphere is { } atmosphere)
         {
             profiler?.Begin(GpuSection.Atmosphere);
@@ -527,6 +539,17 @@ public sealed class FrameRenderer : IDisposable
             _device.DepthStencilState = DepthStencilState.Default;
             _device.RasterizerState = RasterizerState.CullCounterClockwise;
             profiler?.End(GpuSection.Atmosphere);
+        }
+
+        // 4c. The clouds' TAA depth into the linear depth, now that nothing reads the opaque one (the resolve reprojects
+        // cloud pixels with it; the lamps and the overlays test against it).
+        if (Volumetrics is { } merging)
+        {
+            merging.MergeDepth(new VolumetricFrameInputs(ctx, _targets.LinearDepth, width, height, dt));
+            _targets.BindScene();
+            _device.BlendState = BlendState.Opaque;
+            _device.DepthStencilState = DepthStencilState.Default;
+            _device.RasterizerState = RasterizerState.CullCounterClockwise;
         }
 
         // 5. Transparents (depth-tested; their blend states leave the linear depth untouched).

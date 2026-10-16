@@ -52,8 +52,10 @@ public sealed class AtmosphereRendererSettings
 /// Weather medium of the HDR frame (docs/research/05 §3.4, §4.10, §6.4): fog and mist with height falloff
 /// and patches, precipitation below the cloud base and in shafts under Cb/TCu, crepuscular rays (the haze's
 /// sun light removed in the clouds' shadows) and the beams of the aircraft's lights. Runs after the clouds
-/// have been composited (it sees their depth) as a half-resolution ray march plus a full-resolution
-/// composite whose transmittance is recomputed per pixel, so silhouettes in fog stay sharp. It draws the
+/// have been composited, over the opaque scene's depth, as a quarter-resolution ray march whose samples are seen
+/// through the clouds' transmittance function (the medium behind a cloud is hidden by it as much as it is opaque:
+/// no step where a cloud crosses half opacity) plus a full-resolution composite whose transmittance is recomputed per
+/// pixel, so silhouettes in fog stay sharp. It draws the
 /// <see cref="AtmosphericMedium"/> of the weather snapshot: the extinctions are the physics' own, so the
 /// runway lights fade out at the reported RVR. Allocation free per frame.
 /// </summary>
@@ -184,9 +186,15 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             p["SunColor"]?.SetValue(SunAboveWeather);
         SetCorners(ctx);
         if (Clouds is { } c)
+        {
             c.ApplyShadowParameters(_effect);
+            c.ApplyTransmittanceParameters(_effect);
+        }
         else
+        {
             p["CloudShadowParams"]?.SetValue(Vector4.Zero);
+            p["CloudTransmittanceParams"]?.SetValue(Vector4.Zero);
+        }
 
         // Fog layer.
         if (medium.Fog is { } f && fog)

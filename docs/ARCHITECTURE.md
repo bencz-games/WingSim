@@ -334,7 +334,12 @@ quadro. Física e visual não têm como divergir.
 **Renderização** (`Graphics/Atmosphere`, `Graphics/Particles`; ver `FrameRenderer`):
 
 1. **Meio atmosférico** (`AtmosphereRenderer`, `Atmosphere.fx`), depois das nuvens:
-   - *ray march* a ¼ da resolução, com 8 amostras (16 com raios crepusculares ou colunas de chuva);
+   - *ray march* a ¼ da resolução, com 8 amostras (16 com raios crepusculares ou colunas de chuva), até a
+     profundidade da cena opaca; cada amostra é vista através da função de transmitância das nuvens
+     (`CloudTransmittance.hlsli`): o meio atrás de uma nuvem some na proporção da opacidade dela, o da frente a vela.
+     A profundidade TAA das nuvens só entra na profundidade linear depois (`IVolumetricRenderer.MergeDepth`): o meio
+     integrado até ela tinha um degrau onde a nuvem cruzava opacidade ½ (manchas claras de borda dura e 270 ppm de
+     piscar no céu da prévia com TAA, 36 ppm depois);
    - borra bilateral 5×5;
    - composição em resolução cheia, que recalcula T por pixel em forma fechada (silhuetas nítidas no
      nevoeiro). Pixels de borda sem amostra compatível marcham ali mesmo.

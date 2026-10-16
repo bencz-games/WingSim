@@ -242,8 +242,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         StencilFail = StencilOperation.Keep,
         ReferenceStencil = 1,
     };
-    // The clouds' TAA view depth per screen pixel, written by the composite and merged into the linear depth after it.
+    // The clouds' TAA view depth per screen pixel, written by the composite and merged into the linear depth by MergeDepth
+    // (after the weather medium); pending from the composite to the merge.
     private RenderTarget2D? _taaDepth;
+    private bool _depthPending;
 
     private static readonly BlendState MinBlend = new()
     {
@@ -537,21 +539,37 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             Draw("Composite");
         }
 
-        // The clouds' TAA depth into the frame's linear depth, for the resolve's reprojection. The frame rebinds its colour
-        // target afterwards.
-        if (merged && inputs.LinearDepth is RenderTarget2D linearDepth)
-        {
-            _device.SetRenderTarget(linearDepth);
-            _device.BlendState = MinBlend;
-            p["CloudTaaDepthTexture"]?.SetValue(_taaDepth);
-            Profiler?.Begin(GpuSection.CloudDepthMerge);
-            Draw("DepthMerge");
-            Profiler?.End(GpuSection.CloudDepthMerge);
-        }
+        _depthPending = merged;
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
         _device.RasterizerState = rasterizer;
         Profiler?.End(GpuSection.CloudComposite);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The clouds' TAA depth (written by the composite where they hide more than half of what is behind them) into the
+    /// frame's linear depth, for the resolve's reprojection; after the weather medium, which integrates over the opaque
+    /// scene's depth and sees the clouds through their transmittance function.
+    /// </remarks>
+    public void MergeDepth(in VolumetricFrameInputs inputs)
+    {
+        if (!_depthPending || inputs.LinearDepth is not RenderTarget2D linearDepth)
+            return;
+        _depthPending = false;
+        var rasterizer = _device.RasterizerState;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _device.DepthStencilState = DepthStencilState.None;
+        _device.SetRenderTarget(linearDepth);
+        _device.BlendState = MinBlend;
+        SetCorners(inputs.Context);
+        _effect.Parameters["CloudTaaDepthTexture"]?.SetValue(_taaDepth);
+        Profiler?.Begin(GpuSection.CloudDepthMerge);
+        Draw("DepthMerge");
+        Profiler?.End(GpuSection.CloudDepthMerge);
+        _device.BlendState = BlendState.Opaque;
+        _device.DepthStencilState = DepthStencilState.Default;
+        _device.RasterizerState = rasterizer;
     }
 
     /// <summary>
