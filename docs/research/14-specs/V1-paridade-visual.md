@@ -253,6 +253,34 @@ clarão.
 5. **Fila de transferência** (FECHA 6.1), **clock da GPU nas cenas de dump** (6.2), **gramática TPG** (6.3).
 6. **Render em várias *threads*:** gravação de *command buffers* secundários por passe no fork.
 7. **Upscaler temporal da classe FSR 2:** máscara reativa, fases de *jitter* pela escala, compressão pela exposição.
+8. **Orçamento por passe antes de otimizar** (acréscimo do líder, 2026-10-16, pedido do dono): uma tabela de ms de GPU por
+   passe e de ms de CPU por sistema nas cenas `@core`, no tamanho do aceite, com o *clock* da GPU registrado, e uma meta
+   por passe que some 16,6 ms com margem. Cada otimização mede antes e depois. As anomalias já vistas entram primeiro:
+   - AO de 3,0–6,5 ms (um GTAO em ½ resolução com acumulação temporal custa uma fração disso);
+   - sombras de 5,5 ms ao entardecer sobre SP;
+   - **8,0 ms de CPU nas nuvens** na cena `core-c-day-sp`;
+   - 350 *draws* de modelo na cabine.
+9. **Técnicas não óbvias a avaliar, cada uma medida** (a GTX 1050 Ti é Pascal, GP107: o que vale numa GPU moderna nem
+   sempre vale nela):
+   - **sem *mesh shaders*, sem VRS e sem RT em Pascal:** o *culling* fino é em compute com *multi-draw indirect* e Hi-Z
+     de dois passes (a profundidade do quadro anterior reprojetada, depois a do quadro atual para os que reapareceram);
+     taxa de sombreamento reduzida, se houver, em xadrez reconstruído pelo TAA;
+   - **fp16 em Pascal de consumo não acelera** (taxa nativa muito baixa; o *driver* promove `RelaxedPrecision` a fp32):
+     `half` só onde reduz registradores ou largura de banda, nunca como ganho de ALU esperado nessa placa [a medir];
+   - **largura de banda primeiro:** R11G11B10F no lugar de RGBA16F onde não há alfa, passes de pós-processo fundidos num
+     *compute* (um *read*/*write* da cena em vez de vários), BC7/BC5 nas texturas, mips sempre presentes, anisotropia
+     pela distância;
+   - **amortização temporal:** cascatas de sombra longe e o mapa de sombra das nuvens refeitos em rodízio (cascatas
+     estáticas guardadas e só recompostas com o movimento), sondas e IBL a cada N quadros, terreno e cidade com sombra
+     pré-computada ao longe;
+   - **ocupação:** pressão de registradores dos *shaders* grandes (Model, Terrain, Clouds) medida no SPIR-V/*driver*,
+     *specialization constants* no lugar de ramos uniformes, *subgroup ops* nas reduções (histograma, SH, Hi-Z);
+   - **CPU:** *instancing* e lotes por material na cidade e no mobiliário, ordenação por estado, *pipeline cache* e
+     *descriptor* persistentes, gravação em várias *threads* (item 6), nenhuma alocação por quadro;
+   - **LOD:** impostores octaédricos para prédios e árvores ao longe, *cluster culling* por cone de normais na CPU para
+     a malha do avião e da cabine;
+   - **fila assíncrona de compute** onde o *driver* da placa sobrepõe trabalho de verdade [a medir em Pascal antes de
+     depender dela].
 
 **Aceite:** FECHA 5.1–5.4 e 6.1–6.3 como escritos, e 60 fps no High em 1600×900 nas cenas `@core`.
 
