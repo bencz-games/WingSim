@@ -6,6 +6,9 @@ namespace WingSim.FlightDynamics.Sensors;
 /// </summary>
 public sealed class PitotStaticDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "pitot_static";
 
@@ -22,7 +25,7 @@ public sealed class PitotStaticDefinition
 /// <summary>A pitot probe, its drain and its line to the transducer.</summary>
 public sealed class PitotProbeDefinition
 {
-    /// <summary>Identifier: bus names <c>pitot.&lt;id&gt;.*</c>, <c>failures.probe.&lt;id&gt;.*</c>.</summary>
+    /// <summary>Identifier: bus names <c>pitot.&lt;id&gt;.*</c>, <c>failures.pitot.&lt;id&gt;.*</c>.</summary>
     public string Id { get; set; } = "";
 
     /// <summary>Probe tip, datum coordinates, m.</summary>
@@ -50,7 +53,7 @@ public sealed class PitotProbeDefinition
 /// <summary>A static source: ports manifolded together, the line to the transducer and the position error.</summary>
 public sealed class StaticSourceDefinition
 {
-    /// <summary>Identifier: bus names <c>static.&lt;id&gt;.*</c>, <c>failures.probe.&lt;id&gt;.port_blocked</c>.</summary>
+    /// <summary>Identifier: bus names <c>static.&lt;id&gt;.*</c>, <c>failures.static.&lt;id&gt;.port_blocked</c>.</summary>
     public string Id { get; set; } = "";
 
     /// <summary>The ports (two cross-connected ones, one on each side, cancel the first-order sideslip error).</summary>
@@ -87,7 +90,7 @@ public sealed class PneumaticLineDefinition
 }
 
 /// <summary>
-/// Static-pressure position error of a port, Δp_s/q_c = a₀ + a_CL·C_L + a_M2·M² + a_β2·β² + side·a_β·β + Σ terms
+/// Static-pressure position error of a port, Δp_s/q_c = a₀ + a_CL·C_L + a_α·α + a_M2·M² + a_β2·β² + side·a_β·β + Σ terms
 /// (research 14 A4 §2.3; β in rad).
 /// </summary>
 public sealed class PositionErrorDefinition
@@ -95,8 +98,11 @@ public sealed class PositionErrorDefinition
     /// <summary>Constant part.</summary>
     public double A0 { get; set; }
 
-    /// <summary>Per unit of aircraft lift coefficient (the wing's circulation and the fuselage upwash at the ports).</summary>
+    /// <summary>Per unit of aircraft lift coefficient (the wing's bound vortex: its upwash at the ports).</summary>
     public double Cl { get; set; }
+
+    /// <summary>Per radian of angle of attack (the fuselage's own crossflow at the ports).</summary>
+    public double Alpha { get; set; }
 
     /// <summary>Per M² (compressibility of the local flow).</summary>
     public double Mach2 { get; set; }
@@ -124,6 +130,9 @@ public sealed class PositionErrorTermDefinition
 /// <summary><c>"type": "sensor.aoa_vane"</c>: an angle-of-attack vane on the fuselage (research 14 A4 §3).</summary>
 public sealed class AoaVaneDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "aoa";
 
@@ -170,6 +179,9 @@ public sealed class AoaVaneDefinition
 /// <summary><c>"type": "sensor.tat_probe"</c>: a total air temperature probe (research 14 A4 §3).</summary>
 public sealed class TatProbeDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "tat";
 
@@ -189,6 +201,9 @@ public sealed class TatProbeDefinition
 /// </summary>
 public sealed class InertialUnitDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "iru";
 
@@ -260,6 +275,9 @@ public sealed class InertialErrorDefinition
 /// <summary><c>"type": "sensor.radio_altimeter"</c>: an FMCW radio altimeter (ARINC 707, research 14 A4 §5).</summary>
 public sealed class RadioAltimeterDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "ra";
 
@@ -308,6 +326,9 @@ public sealed class RadioAltimeterDefinition
 /// </summary>
 public sealed class StandbyCompassDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "standby_compass";
 
@@ -333,6 +354,9 @@ public sealed class StandbyCompassDefinition
 /// </summary>
 public sealed class MagnetometerDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "magnetometer";
 
@@ -355,6 +379,9 @@ public sealed class MagnetometerDefinition
 /// <summary><c>"type": "sensor.nav_receiver"</c>: a radio navigation receiver (research 14 A4 §6.2).</summary>
 public sealed class NavReceiverDefinition
 {
+    /// <summary>Component type (the registry key).</summary>
+    public string Type { get; set; } = "";
+
     /// <summary>Component name.</summary>
     public string Name { get; set; } = "nav";
 

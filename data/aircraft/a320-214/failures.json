@@ -1,0 +1,95 @@
+// Failure catalogue of the A320-214 for the instructor station (pause menu → Failures), scenarios and tests
+// (docs/AIRCRAFT_PACKAGES.md "failures.json"). The variables are registered by whoever implements them: the probes,
+// vanes, inertial units, radio altimeters and receivers by the flight model's sensor components (research 14 A4), the
+// ADRs and the ISIS by scripts/Adiru.cs; failures.engine.N.* by the propulsion.turbofan components. Sensor modes are the
+// SensorFailure numbers (1 frozen, 2 bias, 3 drift, 4 noise, 5 railed, 6 erratic, 7 no data).
+{
+  "schema": "wingsim.failures/1",
+  "groups": [
+    {
+      "ata": "72", "label": "Engine",
+      "failures": [
+        { "var": "failures.engine.{n}.flameout", "perEngine": true, "label": "Engine {n} flame-out", "kind": "bool",
+          "cockpit": "N2, N1 and EGT run down, engine {n} windmills. Relight possible once repaired, inside the start envelope.",
+          "repairable": true },
+        { "var": "failures.engine.{n}.seize", "perEngine": true, "label": "Engine {n} seizure", "kind": "bool",
+          "cockpit": "N1 and N2 to zero within seconds, no windmilling; yaw towards engine {n}.", "repairable": false },
+        { "var": "failures.engine.{n}.thrust_loss", "perEngine": true, "label": "Engine {n} partial power loss", "kind": "ratio",
+          "values": [ { "value": 0.25, "label": "25 % lost" }, { "value": 0.5, "label": "50 % lost" },
+                      { "value": 0.75, "label": "75 % lost" }, { "value": 1.0, "label": "Idle only" } ],
+          "cockpit": "N1 stops short of the FADEC's target, thrust asymmetry.", "repairable": false }
+      ]
+    },
+    {
+      "ata": "34", "label": "Air data probes",
+      "failures": [
+        { "var": "failures.pitot.capt.inlet_blocked", "label": "Pitot 1 (CAPT) inlet blocked", "kind": "bool",
+          "cockpit": "With the drain open the pitot bleeds to static: ADR 1 CAS falls toward 0 within seconds; ADR 1 is then out-voted by ADR 2 and 3.",
+          "repairable": true },
+        { "var": "failures.pitot.capt.drain_blocked", "label": "Pitot 1 (CAPT) drain blocked", "kind": "bool",
+          "cockpit": "No effect alone. With the inlet blocked too, the pressure is trapped: ADR 1 CAS rises in a climb and falls in a descent (the airspeed indicator becomes an altimeter).",
+          "repairable": true },
+        { "var": "failures.pitot.fo.inlet_blocked", "label": "Pitot 2 (F/O) inlet blocked", "kind": "bool",
+          "cockpit": "ADR 2 CAS falls toward 0 (drain open).", "repairable": true },
+        { "var": "failures.pitot.fo.drain_blocked", "label": "Pitot 2 (F/O) drain blocked", "kind": "bool",
+          "cockpit": "With the inlet blocked: ADR 2 CAS follows the altitude.", "repairable": true },
+        { "var": "failures.pitot.stby.inlet_blocked", "label": "Standby pitot inlet blocked", "kind": "bool",
+          "cockpit": "ADR 3 and the ISIS airspeed fall toward 0.", "repairable": true },
+        { "var": "failures.pitot.stby.drain_blocked", "label": "Standby pitot drain blocked", "kind": "bool",
+          "cockpit": "With the inlet blocked: ADR 3 and ISIS airspeed follow the altitude.", "repairable": true },
+        { "var": "failures.static.capt.port_blocked", "label": "Static ports 1 (CAPT) blocked", "kind": "bool",
+          "cockpit": "ADR 1 altitude frozen, its vertical speed zero; its CAS reads low in a climb, high in a descent.", "repairable": true },
+        { "var": "failures.static.fo.port_blocked", "label": "Static ports 2 (F/O) blocked", "kind": "bool",
+          "cockpit": "ADR 2 altitude frozen, its vertical speed zero; its CAS errs with the altitude change.", "repairable": true },
+        { "var": "failures.static.stby.port_blocked", "label": "Standby static ports blocked", "kind": "bool",
+          "cockpit": "ADR 3 and the ISIS altitude frozen.", "repairable": true },
+        { "var": "failures.aoa.1", "label": "AoA vane 1", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20°" }, { "value": 5, "label": "Railed" } ],
+          "cockpit": "ADR 1 angle of attack wrong; rejected by the voting when 2 and 3 agree (XL888T: two frozen vanes out-vote the good one).",
+          "repairable": false },
+        { "var": "failures.aoa.2", "label": "AoA vane 2", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20°" }, { "value": 5, "label": "Railed" } ],
+          "cockpit": "ADR 2 angle of attack wrong.", "repairable": false },
+        { "var": "failures.aoa.3", "label": "AoA vane 3", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20°" }, { "value": 5, "label": "Railed" } ],
+          "cockpit": "ADR 3 angle of attack wrong.", "repairable": false },
+        { "var": "failures.tat.1", "label": "TAT probe 1", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20 K" } ],
+          "cockpit": "ADR 1 and 3 SAT/TAT and TAS wrong.", "repairable": false },
+        { "var": "failures.tat.2", "label": "TAT probe 2", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20 K" } ],
+          "cockpit": "ADR 2 SAT/TAT and TAS wrong.", "repairable": false }
+      ]
+    },
+    {
+      "ata": "34", "label": "ADIRS and standby instruments",
+      "failures": [
+        { "var": "failures.adr.1", "label": "ADR 1 fault", "kind": "bool", "cockpit": "ADR 1 outputs flagged (FAULT light); the voting uses ADR 2 and 3.", "repairable": false },
+        { "var": "failures.adr.2", "label": "ADR 2 fault", "kind": "bool", "cockpit": "ADR 2 outputs flagged.", "repairable": false },
+        { "var": "failures.adr.3", "label": "ADR 3 fault", "kind": "bool", "cockpit": "ADR 3 outputs flagged.", "repairable": false },
+        { "var": "failures.ir.1", "label": "IR 1", "kind": "enum",
+          "values": [ { "value": 1, "label": "Fault" }, { "value": 2, "label": "Gyro drift 1°/h" } ],
+          "cockpit": "Fault: IR 1 attitude and navigation flagged. Drift: heading and position wander away from IR 2 and 3.", "repairable": false },
+        { "var": "failures.ir.2", "label": "IR 2", "kind": "enum",
+          "values": [ { "value": 1, "label": "Fault" }, { "value": 2, "label": "Gyro drift 1°/h" } ], "cockpit": "IR 2 flagged or drifting.", "repairable": false },
+        { "var": "failures.ir.3", "label": "IR 3", "kind": "enum",
+          "values": [ { "value": 1, "label": "Fault" }, { "value": 2, "label": "Gyro drift 1°/h" } ], "cockpit": "IR 3 flagged or drifting.", "repairable": false },
+        { "var": "failures.isis", "label": "ISIS fault", "kind": "bool", "cockpit": "Standby instrument flagged.", "repairable": false }
+      ]
+    },
+    {
+      "ata": "34", "label": "Radio altimeters and navigation receivers",
+      "failures": [
+        { "var": "failures.ra.1", "label": "Radio altimeter 1", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +500 ft" }, { "value": 7, "label": "No data" } ],
+          "cockpit": "RA 1 height frozen, offset or flagged.", "repairable": false },
+        { "var": "failures.ra.2", "label": "Radio altimeter 2", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +500 ft" }, { "value": 7, "label": "No data" } ],
+          "cockpit": "RA 2 height frozen, offset or flagged.", "repairable": false },
+        { "var": "failures.nav.1", "label": "VOR/ILS receiver 1", "kind": "bool", "cockpit": "NAV 1 flags: VOR, LOC, G/S and DME 1.", "repairable": true },
+        { "var": "failures.nav.2", "label": "VOR/ILS receiver 2", "kind": "bool", "cockpit": "NAV 2 flags.", "repairable": true },
+        { "var": "failures.adf.1", "label": "ADF receiver", "kind": "bool", "cockpit": "ADF needle parks, flag.", "repairable": true }
+      ]
+    }
+  ]
+}

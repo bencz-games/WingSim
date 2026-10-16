@@ -49,6 +49,7 @@ public sealed partial class WingSimGame
             var loaded = LoadAircraft(id);
             var entity = loaded.Entity;
             entity.FlightModel.Ground = _gameWorld.Ground;
+            BindAvionicsEnvironment(entity);
             double halfSpan = HalfSpan(loaded.Model.Bounds);
             double cgBehindNose = -entity.FlightModel.Mass.Cg.X;
             if (_options.ParkedLayout == "trail")

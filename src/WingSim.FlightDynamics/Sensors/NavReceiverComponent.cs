@@ -294,7 +294,7 @@ public sealed class NavReceiverComponent : SensorComponent
             var st = radio.Station(dme);
             double slant = (antenna - st.PositionEcef).Length / Nm
                            + _def.DmeErrorNm * CounterRng.Normal(StationSeed(st), 0x44, 0, 0)
-                           + 0.01 * CounterRng.Normal(_seed, 0x44, n, 0);
+                           + 0.2 * _def.DmeErrorNm * CounterRng.Normal(_seed, 0x44, n, 0);
             _bus[_dme] = Math.Max(0, slant);
             _bus[_dmeValid] = _dmeLock >= _def.DmeLockTimeS ? 1 : 0;
         }

@@ -278,7 +278,7 @@ public sealed class InertialUnitComponent : SensorComponent
         var mean = _alignRate / _alignSamples;
         double dev = (_rate - mean).Length;
         _rockRms += (dev * dev - _rockRms) * Math.Min(1, dt / 10);
-        double reference = 0.05 * MathUtil.DegToRad;
+        double reference = 0.5 * MathUtil.DegToRad; // rocking rate that doubles the alignment time [est]
         _alignElapsed += dt / (1 + _rockRms / (reference * reference));
         if (_alignElapsed >= _alignNeeded && !_aligned)
         {

@@ -50,7 +50,10 @@
   "hud": [
     { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },
     { "label": "THR", "var": "engines.{n}.thrust_n", "format": "0.0", "unit": "kN", "scale": 0.001, "total": true },
-    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true },
+    // ADIRU L and R (research 14 A4): what the PFDs show, against the true IAS and altitude of the HUD's first lines.
+    { "label": "ADR CAS", "var": "adr.{n}.cas_kt", "format": "0.0", "unit": "kt" },
+    { "label": "ADR ALT", "var": "adr.{n}.alt_ft", "format": "0", "unit": "ft" }
   ],
   // In-air starts: 10 NM final on the 3° glide path at 145 KCAS (flaps 30, Vref + 5 at a typical landing
   // weight); cruise at FL350, M0.78 (long-range cruise).
@@ -81,6 +84,7 @@
   },
   // Executed in this order every simulation step.
   "scripts": [
+    "scripts/Adiru.cs",
     "scripts/FlightControls.cs",
     "scripts/LandingGear.cs",
     "scripts/AutoBrake.cs",

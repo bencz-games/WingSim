@@ -101,9 +101,9 @@ public sealed class RadioAltimeterComponent : SensorComponent
         var geo = Wgs84.EcefToGeodetic(antennaEcef);
         var up = Wgs84.UpEcef(geo.Latitude, geo.Longitude);
         var boresight = bodyToEcef.Rotate(Vec3d.UnitZ);
-        double halfBeam = _def.HalfBeamDeg * MathUtil.DegToRad;
-        double s2 = _def.WaterMeanSquareSlope;
         double best = double.PositiveInfinity;
+        var bestPoint = Vec3d.Zero;
+        var bestSample = nadir;
         double hPlane = Math.Max(h0, 0.05);
         // The beam's rays, then the local vertical (the specular point over water, wherever the beam points).
         for (int i = 0; i <= _rays.Length; i++)
@@ -126,29 +126,69 @@ public sealed class RadioAltimeterComponent : SensorComponent
                 g = ground.Query(p);
                 groundPoint = p - up * g.HeightAboveGround;
             }
-            var los = groundPoint - antennaEcef;
-            double r = los.Length;
+            double r = Return(antennaEcef, boresight, groundPoint, g, detection, out bool detected);
             if (r < 1e-3)
                 return 0;
-            var dir = los / r;
-            double off = Math.Acos(Math.Clamp(Vec3d.Dot(dir, boresight), -1, 1));
-            double gain = Math.Exp(-Math.Log(2) * (off / halfBeam) * (off / halfBeam));
-            double cosInc = Math.Clamp(-Vec3d.Dot(dir, g.NormalEcef), 0.02, 1);
-            double sigma;
-            if (g.Surface == SurfaceType.Water)
+            if (detected && r < best)
             {
-                double tan2 = (1 - cosInc * cosInc) / (cosInc * cosInc);
-                sigma = WaterReflectivity * Math.Exp(-tan2 / s2) / (s2 * cosInc * cosInc * cosInc * cosInc);
-            }
-            else
-            {
-                sigma = _def.LandSigma0 * cosInc * cosInc;
-            }
-            double snr = gain * gain * sigma / _def.LandSigma0 * (detection * detection) / (r * r * cosInc);
-            if (snr >= 1 && r < best)
                 best = r;
+                bestPoint = groundPoint;
+                bestSample = g;
+            }
         }
-        return double.IsPositiveInfinity(best) ? double.NaN : best;
+        if (double.IsPositiveInfinity(best))
+            return double.NaN;
+        // The leading edge between the samples: from the nearest detected return, walk to the point of the terrain nearest
+        // the antenna (the foot of the perpendicular on the local tangent plane, put back on the terrain) — a narrow
+        // ridge or a building the coarse grid straddles.
+        for (int k = 0; k < 4; k++)
+        {
+            var n = bestSample.NormalEcef;
+            var p = antennaEcef - n * Vec3d.Dot(antennaEcef - bestPoint, n);
+            var g = ground.Query(p);
+            var q = p - up * g.HeightAboveGround;
+            double r = Return(antennaEcef, boresight, q, g, detection, out bool detected);
+            if (!detected || r >= best - 0.01)
+                break;
+            best = r;
+            bestPoint = q;
+            bestSample = g;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Range to a ground point and whether its return clears the detection threshold: G²(off-axis)·σ⁰(incidence)
+    /// /(R²·cos i) against a nadir land return at the detection range.
+    /// </summary>
+    private double Return(Vec3d antennaEcef, Vec3d boresight, Vec3d groundPoint, in GroundSample g, double detection, out bool detected)
+    {
+        var los = groundPoint - antennaEcef;
+        double r = los.Length;
+        if (r < 1e-3)
+        {
+            detected = true;
+            return r;
+        }
+        var dir = los / r;
+        double halfBeam = _def.HalfBeamDeg * MathUtil.DegToRad;
+        double off = Math.Acos(Math.Clamp(Vec3d.Dot(dir, boresight), -1, 1));
+        double gain = Math.Exp(-Math.Log(2) * (off / halfBeam) * (off / halfBeam));
+        double cosInc = Math.Clamp(-Vec3d.Dot(dir, g.NormalEcef), 0.02, 1);
+        double sigma;
+        if (g.Surface == SurfaceType.Water)
+        {
+            double s2 = _def.WaterMeanSquareSlope;
+            double tan2 = (1 - cosInc * cosInc) / (cosInc * cosInc);
+            sigma = WaterReflectivity * Math.Exp(-tan2 / s2) / (s2 * cosInc * cosInc * cosInc * cosInc);
+        }
+        else
+        {
+            sigma = _def.LandSigma0 * cosInc * cosInc;
+        }
+        double snr = gain * gain * sigma / _def.LandSigma0 * (detection * detection) / (r * r * cosInc);
+        detected = snr >= 1;
+        return r;
     }
 
     /// <inheritdoc />

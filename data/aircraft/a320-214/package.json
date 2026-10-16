@@ -14,6 +14,7 @@
   "flightModel": "flight_model.json",
   "lights": "lights.json",
   "performance": "performance.json",
+  "failures": "failures.json",
   // The clickable flight deck: controls with pick volumes, lamps by light ID, display surfaces, eye points.
   "flightDeck": "cockpit.json",
   // Systems imported from the FlightGear A320-family's JSBSim and property-rule files (research 14 A2), in the import's
@@ -70,7 +71,10 @@
   },
   "hud": [
     { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },
-    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true },
+    // ADR 1 and 2 (research 14 A4): what the PFDs show, against the true IAS and altitude of the HUD's first lines.
+    { "label": "ADR CAS", "var": "adr.{n}.cas_kt", "format": "0.0", "unit": "kt" },
+    { "label": "ADR ALT", "var": "adr.{n}.alt_ft", "format": "0", "unit": "ft" }
   ],
   // In-air starts: 10 NM final on the 3° glide path at 137 KCAS (CONF FULL, VLS + 5 kt near 64 t: the AC's final
   // approach speed is 136 kt at 66 t [AC §3-5-0]); cruise at FL350, M0.78.
@@ -96,8 +100,10 @@
       "controls.autobrake": 0, "controls.speedbrake.lever": 0, "controls.parking_brake": 0
     }
   },
-  // Executed in this order every simulation step: the law writes fctl.cmd.*, the actuators move the surfaces.
+  // Executed in this order every simulation step: the ADIRS first (its air data and attitude feed what follows), then
+  // the law writes fctl.cmd.*, the actuators move the surfaces.
   "scripts": [
+    "scripts/Adiru.cs",
     "scripts/FlightControlLaw.cs",
     "scripts/FlightControlActuators.cs",
     "scripts/LandingGear.cs",

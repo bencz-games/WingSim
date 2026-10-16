@@ -276,6 +276,60 @@
       ]
     },
 
+    // Sensors (research 14 A4). The physics of measurement; the avionics (two ADIRUs, the ISFD) are scripts/Adiru.cs.
+    // 737 MAX topology (FCOM 10.20 / 34): captain, first officer and auxiliary pitot probes on the nose, captain,
+    // first officer and alternate static ports (cross-connected pairs), two AoA vanes, one TAT probe, two ADIRUs in the
+    // E&E bay, the ISFD on the auxiliary pitot and the alternate static. Positions [est] on the fuselage (radius ≈ 1.5 m
+    // at x = −2.8, 1.88 m from x ≈ −5). Must come after "wing" (the position error reads aero.wing.cl).
+    {
+      "type": "sensor.pitot_static", "name": "pitot_static",
+      "probes": [
+        { "id": "capt", "position": [-2.8, -1.45, 0.45], "line": { "lengthM": 1.5, "diameterMm": 4, "volumeCm3": 20 } },
+        { "id": "fo",   "position": [-2.8,  1.45, 0.45], "line": { "lengthM": 1.5, "diameterMm": 4, "volumeCm3": 20 } },
+        { "id": "aux",  "position": [-3.2,  1.50, 0.70], "line": { "lengthM": 5.0, "diameterMm": 4, "volumeCm3": 40 } }
+      ],
+      // Position error Δp/q_c [est] (no public Boeing SSEC): raw 1–3 % of q_c; the ADIRUs correct most of it.
+      "staticSources": [
+        { "id": "capt", "ports": [ { "position": [-5.5, -1.85, 0.6] }, { "position": [-5.5, 1.85, 0.6] } ],
+          "line": { "lengthM": 1.5, "diameterMm": 4, "volumeCm3": 20 },
+          "positionError": { "a0": -0.009, "alpha": -0.085, "cl": -0.003, "mach2": 0.007, "beta2": 0.4, "beta": 0.25,
+                             "terms": [ { "var": "surfaces.flap.L.deg", "perUnit": -0.00018 }, { "var": "surfaces.slat.L.pct", "perUnit": -0.00004 } ] } },
+        { "id": "fo", "ports": [ { "position": [-5.7, 1.85, 0.6] }, { "position": [-5.7, -1.85, 0.6] } ],
+          "line": { "lengthM": 1.5, "diameterMm": 4, "volumeCm3": 20 },
+          "positionError": { "a0": -0.009, "alpha": -0.085, "cl": -0.003, "mach2": 0.007, "beta2": 0.4, "beta": 0.25,
+                             "terms": [ { "var": "surfaces.flap.L.deg", "perUnit": -0.00018 }, { "var": "surfaces.slat.L.pct", "perUnit": -0.00004 } ] } },
+        { "id": "alt", "ports": [ { "position": [-6.0, -1.85, 0.7] }, { "position": [-6.0, 1.85, 0.7] } ],
+          "line": { "lengthM": 5.0, "diameterMm": 4, "volumeCm3": 40 },
+          "positionError": { "a0": -0.011, "alpha": -0.095, "cl": -0.003, "mach2": 0.008, "beta2": 0.5, "beta": 0.25,
+                             "terms": [ { "var": "surfaces.flap.L.deg", "perUnit": -0.00018 }, { "var": "surfaces.slat.L.pct", "perUnit": -0.00004 } ] } }
+      ]
+    },
+    { "type": "sensor.aoa_vane", "name": "aoa1", "index": 1, "position": [-3.3, -1.50, 0.95], "side": -1, "upwash": 1.3 },
+    { "type": "sensor.aoa_vane", "name": "aoa2", "index": 2, "position": [-3.3,  1.50, 0.95], "side":  1, "upwash": 1.3 },
+    { "type": "sensor.tat_probe", "name": "tat1", "index": 1 },
+    // ADIRU L and R; IRS mode selectors OFF / ALIGN / NAV / ATT (0..3). Alignment (FCOM 11.20): ≈ 10 min, up to 17 min
+    // between 70°12' and 78°15'; no alignment beyond 78°15' [verificar].
+    { "type": "sensor.inertial_unit", "name": "irs_l", "index": 1, "position": [-6.5, -0.3, 1.3], "modeVar": "controls.irs.1.mode",
+      "staticPressureVar": "static.capt.pressure_pa", "seed": 7371,
+      "alignTime": [[0, 600], [70.2, 600], [70.21, 1020], [78.25, 1020]], "maxAlignLatitudeDeg": 78.25 },
+    { "type": "sensor.inertial_unit", "name": "irs_r", "index": 2, "position": [-6.5, 0.3, 1.3], "modeVar": "controls.irs.2.mode",
+      "staticPressureVar": "static.fo.pressure_pa", "seed": 7372,
+      "alignTime": [[0, 600], [70.2, 600], [70.21, 1020], [78.25, 1020]], "maxAlignLatitudeDeg": 78.25 },
+    // The ISFD's own MEMS attitude sensors in ATT mode [est].
+    { "type": "sensor.inertial_unit", "name": "isfd_ahrs", "index": 3, "position": [-2.3, 0.0, -0.6], "modeVar": "isfd.ahrs_mode",
+      "modeInitial": 3, "seed": 7373,
+      "errors": { "gyroBiasDegPerHour": 10, "gyroRandomWalkDegPerRootHour": 0.2, "gyroScaleFactorPpm": 500,
+                  "accelBiasMicroG": 1000, "accelNoiseMicroGPerRootHz": 100, "accelScaleFactorPpm": 1000, "misalignmentMicroRad": 1000 } },
+    { "type": "sensor.radio_altimeter", "name": "ra1", "index": 1, "position": [-11.0, -0.4, 1.85], "zeroOffsetM": 2.10 },
+    { "type": "sensor.radio_altimeter", "name": "ra2", "index": 2, "position": [-11.5,  0.4, 1.85], "zeroOffsetM": 2.10 },
+    { "type": "sensor.standby_compass", "name": "standby_compass", "deviation": [-0.5, 0.4, 0.3, -0.2, 0.1] },
+    { "type": "sensor.nav_receiver", "name": "nav1", "index": 1, "kind": "vhf", "antenna": [-1.0, 0, 0.6],
+      "frequencyVar": "controls.nav.1.freq_mhz", "courseVar": "controls.nav.1.course_deg" },
+    { "type": "sensor.nav_receiver", "name": "nav2", "index": 2, "kind": "vhf", "antenna": [-1.0, 0, 0.6],
+      "frequencyVar": "controls.nav.2.freq_mhz", "courseVar": "controls.nav.2.course_deg" },
+    { "type": "sensor.nav_receiver", "name": "adf1", "index": 1, "kind": "adf", "antenna": [-14.0, 0, 1.9],
+      "frequencyVar": "controls.adf.1.freq_khz" },
+
     // Flexible wing (docs/research/04 §1). Must come after "wing" and the main gear: it reads their
     // outputs of the same step. 10 elements = bones wing_X_01..10 (side of body |y| 1.95 m → winglet
     // root 16.95 m, every 1.5 m of span); bone 11 (winglet) is rigid. All structural numbers are [est]:

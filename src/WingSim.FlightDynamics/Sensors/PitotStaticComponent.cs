@@ -14,10 +14,10 @@ namespace WingSim.FlightDynamics.Sensors;
 /// angle and falling to the static pressure at 90° (Gracey, NACA TR-1303, 1957); a drain hole venting the head chamber
 /// to the local static pressure; the line to the transducer as a Poiseuille resistance and a volume.</item>
 /// <item><b>Static sources</b>: the ports of each source (usually a cross-connected pair, one on each side of the
-/// fuselage) read p∞ + q_c·C_p with the <b>position error</b> C_p = a₀ + a_CL·C_L + a_M·M² + a_β2·β² ± a_β·β + Σ
+/// fuselage) read p∞ + q_c·C_p with the <b>position error</b> C_p = a₀ + a_CL·C_L + a_α·α + a_M·M² + a_β2·β² ± a_β·β + Σ
 /// configuration terms (the ± sideslip term cancels in the pair's mean, the residual is the FlightGear
 /// <c>error-factor</c>); the hydrostatic difference between the port and the CG is included.</item>
-/// <item><b>Blockages</b> (A1 failures <c>failures.probe.&lt;id&gt;.inlet_blocked|drain_blocked|port_blocked</c>):
+/// <item><b>Blockages</b> (A1 failures <c>failures.pitot.&lt;id&gt;.inlet_blocked|drain_blocked</c>, <c>failures.static.&lt;id&gt;.port_blocked</c>):
 /// a pitot with its inlet blocked and the drain open bleeds down to the static pressure (IAS → 0); with the drain
 /// blocked too, the pressure is trapped and the airspeed indicator becomes an altimeter (IAS rises in a climb); a
 /// blocked static source freezes the altimeter and the VSI and makes the IAS read low in a climb, high in a descent.</item>
@@ -102,14 +102,14 @@ public sealed class PitotStaticComponent : SensorComponent
         {
             string id = p.Def.Id;
             p.Out = bus.Register($"pitot.{id}.pressure_pa", "Pa", 101325, Name, $"Total pressure at the {id} transducer");
-            p.InletBlocked = RegisterFailure(bus, $"failures.probe.{id}.inlet_blocked", $"Pitot {id}: inlet blocked (ice, insects, cover)");
-            p.DrainBlocked = RegisterFailure(bus, $"failures.probe.{id}.drain_blocked", $"Pitot {id}: drain hole blocked (water, ice)");
+            p.InletBlocked = RegisterFailure(bus, $"failures.pitot.{id}.inlet_blocked", $"Pitot {id}: inlet blocked (ice, insects, cover)");
+            p.DrainBlocked = RegisterFailure(bus, $"failures.pitot.{id}.drain_blocked", $"Pitot {id}: drain hole blocked (water, ice)");
         }
         foreach (var s in _sources)
         {
             string id = s.Def.Id;
             s.Out = bus.Register($"static.{id}.pressure_pa", "Pa", 101325, Name, $"Static pressure at the {id} transducer");
-            s.Blocked = RegisterFailure(bus, $"failures.probe.{id}.port_blocked", $"Static source {id}: ports blocked (ice, tape)");
+            s.Blocked = RegisterFailure(bus, $"failures.static.{id}.port_blocked", $"Static source {id}: ports blocked (ice, tape)");
             s.TermVars = s.Def.PositionError.Terms.Select(t => bus.Register(t.Var, "", 0)).ToArray();
         }
     }
@@ -134,12 +134,13 @@ public sealed class PitotStaticComponent : SensorComponent
     /// <summary>Static-pressure position error of a source, Δp/q_c, for the current flight condition (one port side).</summary>
     /// <param name="error">The source's position error coefficients.</param>
     /// <param name="liftCoefficient">Aircraft lift coefficient.</param>
+    /// <param name="alpha">Angle of attack, rad.</param>
     /// <param name="mach">Mach number.</param>
     /// <param name="beta">Sideslip, rad.</param>
     /// <param name="side">+1 right side, −1 left side, 0 on the centre line.</param>
     /// <returns>C_p referred to the impact pressure.</returns>
-    public static double PositionError(PositionErrorDefinition error, double liftCoefficient, double mach, double beta, double side) =>
-        error.A0 + error.Cl * liftCoefficient + error.Mach2 * mach * mach + error.Beta2 * beta * beta + side * error.Beta * beta;
+    public static double PositionError(PositionErrorDefinition error, double liftCoefficient, double alpha, double mach, double beta, double side) =>
+        error.A0 + error.Cl * liftCoefficient + error.Alpha * alpha + error.Mach2 * mach * mach + error.Beta2 * beta * beta + side * error.Beta * beta;
 
     /// <inheritdoc />
     protected override void Measure(StepContext env, SensorFrame frame)
@@ -181,7 +182,7 @@ public sealed class PitotStaticComponent : SensorComponent
             double sum = 0;
             for (int k = 0; k < s.Ports.Length; k++)
                 sum += frame.StaticPressureAt(s.Ports[k])
-                       + qc * (PositionError(e, cl, frame.Mach, frame.Beta, s.Sides[k]) + terms);
+                       + qc * (PositionError(e, cl, frame.Alpha, frame.Mach, frame.Beta, s.Sides[k]) + terms);
             double manifold = sum / s.Ports.Length;
             if (reset)
                 s.Pressure = manifold;

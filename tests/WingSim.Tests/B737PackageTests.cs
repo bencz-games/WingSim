@@ -29,12 +29,13 @@ public sealed class B737PackageTests : IDisposable
     [InlineData("e3a", 4, 3)]
     [InlineData("p3c", 4, 3)]
     [InlineData("e2d", 2, 3)]
+    [InlineData("a320-214", 2, 3)]
     public void FailureCatalogMatchesTheBus(string id, int engines, int failuresPerEngine)
     {
         using var aircraft = new PackageHarness(id);
         var bus = aircraft.Aircraft.Instance.Variables;
         var catalog = aircraft.Package.Failures;
-        Assert.Equal(engines * failuresPerEngine, catalog.Items.Count);
+        Assert.Equal(engines * failuresPerEngine, catalog.Items.Count(i => i.Var.StartsWith("failures.engine.", StringComparison.Ordinal)));
         foreach (var item in catalog.Items)
             Assert.True(bus.TryResolve(item.Var, out _), $"{id}: {item.Var} is not registered");
         var uncatalogued = bus.Variables.Where(v => v.Name.StartsWith("failures.", StringComparison.Ordinal) && catalog.Find(v.Name) is null)

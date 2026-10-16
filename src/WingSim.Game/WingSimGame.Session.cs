@@ -392,8 +392,12 @@ public sealed partial class WingSimGame
         _space = space;
         _scenery = scenery;
         _worldAirport = airport;
+        BuildRadio(world, airport);
         if (_aircraft is not null)
+        {
             _aircraft.FlightModel.Ground = world.Ground; // never left on the disposed world's ground
+            BindAvionicsEnvironment(_aircraft);
+        }
         if (_clouds is not null)
             _clouds.GroundAltitude = (float)world.FieldElevationMsl; // cloud heights are MSL, like the camera altitude
         _cloudKey = "";
@@ -595,6 +599,7 @@ public sealed partial class WingSimGame
     private void PlaceForPreview(AircraftEntity aircraft, GameWorld world)
     {
         aircraft.FlightModel.Ground = world.Ground;
+        BindAvionicsEnvironment(aircraft);
         var start = _setup.Start == StartKind.Parking ? StartKind.Parking : StartKind.Runway;
         ApplyStartState(aircraft, start);
         ApplyLoad(aircraft);
@@ -618,6 +623,7 @@ public sealed partial class WingSimGame
     private void PlaceForFlight(AircraftEntity aircraft, FlightSetup setup)
     {
         aircraft.FlightModel.Ground = _gameWorld.Ground;
+        BindAvionicsEnvironment(aircraft);
         var v = aircraft.Instance.Variables;
         // Approaches fly to a runway end that takes landings (one-way runways: Lukla departs on 24, lands on 06).
         var runway = (setup.Start == StartKind.Approach ? setup.ApproachRunway : setup.Runway)
