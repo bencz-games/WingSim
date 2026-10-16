@@ -42,10 +42,13 @@ A decisão, o plano e o histórico estão em [research/12-monogame-backend.md](r
 
 - **Vulkan:** MonoGame 3.8.6 Native do fork do WingSim (`monogame/`, fonte versionado): o runtime nativo
   (`monogame/runtime`: blend independente por alvo, render targets preservados entre quadros, layout inicial,
-  timestamps de GPU, as correções de quadros em voo, a captura assíncrona) e o `MonoGame.Framework` em C#
-  (`monogame/framework`, referência de projeto). O build do Game para sem a biblioteca do runtime.
+  timestamps de GPU, as correções de quadros em voo, a captura assíncrona, compute e recursos de armazenamento), o
+  `MonoGame.Framework` em C# (`monogame/framework`, referência de projeto) e o processador de efeitos do MGCB
+  (`monogame/pipeline`). O build do Game para sem a biblioteca do runtime.
 - **Shaders:** a biblioteca SM 6.0 de `src/WingSim.Shaders`: DXC → SPIR-V, um cbuffer por estágio, 16 texturas por
-  estágio, sem compute nos efeitos.
+  estágio. Desde a R2.0 os efeitos podem ter passes de compute (`cs_6_0`), buffers estruturados e imagens de
+  armazenamento (`RWTexture2D`), e os perfis SM 6.5 existem para o `RayQuery` (recusado ao carregar até a R2.4); o
+  quadro roda compute depois da cena opaca pelo gancho `FrameRenderer.SceneCompute` (`monogame/issues/005`–`008`).
 - **O DesktopGL** (SM3, MojoShader) foi apagado na troca. Fica como a tag `desktopgl-reference` e as capturas e
   binários de referência em `data/cache/parity`; toda mudança de render se mede contra eles (`tools/parity`). Os limites
   de SM3 citados em seções antigas deste documento são históricos.

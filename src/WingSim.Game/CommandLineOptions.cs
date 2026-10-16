@@ -57,7 +57,7 @@ public sealed class CommandLineOptions
     /// Automation run (<c>--fly</c>, captures, UI screenshots): user settings are neither read nor written, so results
     /// do not depend on the machine's saved preferences.
     /// </summary>
-    public bool Automation => Fly || Capture || UiScreenshot is not null || (CheckGlitches > 0 && !GlitchAsUser);
+    public bool Automation => Fly || Capture || UiScreenshot is not null || (CheckGlitches > 0 && !GlitchAsUser) || CheckCompute;
 
     /// <summary><c>--list-aircraft</c>: print the installed packages and exit.</summary>
     public bool ListAircraft { get; private set; }
@@ -343,6 +343,15 @@ public sealed class CommandLineOptions
     /// deck, local lights, finer levels of detail) is exercised the way a user zooming in does.
     /// </summary>
     public (float Far, float Near)? GlitchZoom { get; private set; }
+
+    /// <summary>
+    /// <c>--check-compute</c>: the acceptance of the MonoGame fork's compute path (research 14 R2, phase R2.0) in the running
+    /// game: flies (<c>--fly</c>) with GPU timing, and once the scene has settled a compute shader writes an image the frame
+    /// samples (checked bit for bit) and a 64 MB structured buffer is uploaded from a worker thread while the frames go on
+    /// (frame intervals, CPU and GPU times before, during and after; <c>WingSimGame.ComputeCheck.cs</c>). Exit code 9 on a
+    /// mismatch or a stalled frame.
+    /// </summary>
+    public bool CheckCompute { get; private set; }
 
     /// <summary><c>--glitch-dump DIR</c>: also writes the frames of <c>--check-glitches</c> as DIR/frame_NNNN.ppm.</summary>
     public string? GlitchDumpPath { get; private set; }
@@ -670,6 +679,7 @@ public sealed class CommandLineOptions
                 case "--check-lamps": o.CheckLamps = double.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--check-glitches": o.CheckGlitches = Math.Max(3, int.Parse(Next(), CultureInfo.InvariantCulture)); break;
                 case "--glitch-dump": o.GlitchDumpPath = Next(); break;
+                case "--check-compute": o.CheckCompute = true; o.Fly = true; o.GpuTiming = true; break;
                 case "--glitch-as-user": o.GlitchAsUser = true; break;
                 case "--glitch-zoom":
                     {

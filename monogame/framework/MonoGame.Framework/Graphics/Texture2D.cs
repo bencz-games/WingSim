@@ -216,7 +216,38 @@ namespace Microsoft.Xna.Framework.Graphics
         /// texture arrays.
         /// </exception>
         protected Texture2D(GraphicsDevice graphicsDevice, int width, int height, bool mipmap, SurfaceFormat format, SurfaceType type, bool shared, int arraySize)
+            : this(graphicsDevice, width, height, mipmap, format, type, shared, arraySize, TextureShaderAccess.Read)
+        {
+        }
+
+        /// <summary>
+        /// WingSim fork: creates a texture that shaders can also write as <c>RWTexture2D&lt;T&gt;</c>
+        /// (<see cref="TextureShaderAccess.ReadWrite"/>; monogame/issues/005-compute-and-uav.md), one mip at a time
+        /// (<see cref="EffectParameter.SetValue(Texture2D, int)"/>). It is sampled like any other texture.
+        /// </summary>
+        /// <param name="graphicsDevice">The graphics device used to display the texture.</param>
+        /// <param name="width">The width, in pixels, of the texture.</param>
+        /// <param name="height">The height, in pixels, of the texture.</param>
+        /// <param name="mipmap"><b>true</b> if mimapping is enabled for the texture; otherwise, <b>false</b>.</param>
+        /// <param name="format">
+        /// The surface format of the texture: the format the shader declares (<c>[[vk::image_format("rgba16f")]]</c> is
+        /// <see cref="SurfaceFormat.HalfVector4"/>, <c>rgba8</c> <see cref="SurfaceFormat.Color"/>, <c>rgba32f</c>
+        /// <see cref="SurfaceFormat.Vector4"/>, <c>r32f</c> <see cref="SurfaceFormat.Single"/>, <c>rg32f</c>
+        /// <see cref="SurfaceFormat.Vector2"/>, <c>rg16f</c> <see cref="SurfaceFormat.HalfVector2"/>).
+        /// </param>
+        /// <param name="shaderAccess">Whether shaders may write the texture.</param>
+        /// <exception cref="NotSupportedException">The device cannot write <paramref name="format"/> from shaders.</exception>
+        public Texture2D(GraphicsDevice graphicsDevice, int width, int height, bool mipmap, SurfaceFormat format, TextureShaderAccess shaderAccess)
+            : this(graphicsDevice, width, height, mipmap, format, SurfaceType.Texture, false, 1, shaderAccess)
+        {
+        }
+
+        /// <summary>WingSim fork: whether shaders may write the texture (<c>RWTexture2D</c>).</summary>
+        public TextureShaderAccess ShaderAccess { get; }
+
+        private protected Texture2D(GraphicsDevice graphicsDevice, int width, int height, bool mipmap, SurfaceFormat format, SurfaceType type, bool shared, int arraySize, TextureShaderAccess shaderAccess)
 		{
+            ShaderAccess = shaderAccess;
             if (graphicsDevice == null)
                 throw new ArgumentNullException("graphicsDevice", FrameworkResources.ResourceCreationWhenDeviceIsNull);
             if (width <= 0)

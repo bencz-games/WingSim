@@ -181,6 +181,15 @@ public partial class Texture2D : Texture
         if (type != SurfaceType.Texture)
             return;
 
+        // WingSim fork: a texture shaders write is a storage image (issue 005).
+        if (ShaderAccess == TextureShaderAccess.ReadWrite)
+        {
+            Handle = MGG.Texture_CreateStorage(GraphicsDevice.Handle, TextureType._2D, format, width, height, 1, _levelCount, ArraySize);
+            if (Handle == null)
+                throw new NotSupportedException($"The graphics device cannot write {format} textures from shaders (no storage image support for the format).");
+            return;
+        }
+
         Handle = MGG.Texture_Create(GraphicsDevice.Handle, TextureType._2D, format, width, height, 1, _levelCount, ArraySize);
     }
 

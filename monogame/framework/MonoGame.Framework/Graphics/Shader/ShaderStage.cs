@@ -18,6 +18,10 @@ namespace Microsoft.Xna.Framework.Graphics
         /// </summary>
         Pixel,
         /// <summary>
+        /// Compute shader resources (WingSim fork, monogame/issues/005-compute-and-uav.md).
+        /// </summary>
+        Compute,
+        /// <summary>
         /// The number of shader stages supported by the current graphics implementation.
         /// </summary>
         Count        

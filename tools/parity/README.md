@@ -111,3 +111,8 @@ python3 -I tools/parity/compare.py <reference dir> <candidate dir>
   (`--cloud-reference ROWS[:history]`: the clouds marched for every pixel with the game's noise level of detail for ROWS
   rows; the history only for a still camera, where it does not lag). The cruise differs by about 0.2 level from run to
   run on the edge error: compare means of three runs. `CAPTURE_EXTRA` is appended to every scene of `capture.sh`.
+- `mgfx_compare.py DIR_A DIR_B`: the shaders of two builds of the same effects (the `Shaders/*.xnb` of two content
+  builds, MGFX 11 or 12): per effect the shader count, and per shader its stage, entry point, SPIR-V with the
+  runtime's binding header, samplers, constant buffers and attributes, then the parameters and techniques. Used when the
+  effect processor changes (`monogame/issues/007`: the fork's processor against upstream's, 142 shaders identical) and
+  for a MonoGame update; exit status 1 on any difference.

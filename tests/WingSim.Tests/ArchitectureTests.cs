@@ -38,7 +38,8 @@ public sealed class ArchitectureTests
             "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Packages",
             "WingSim.Simulation", "WingSim.Sdk", MonoGameFramework,
         ],
-        ["WingSim.Game"] = ["WingSim.Engine", MonoGameFramework],
+        // The game also builds the fork's effect processor before its content (Content.mgcb loads it; no assembly reference).
+        ["WingSim.Game"] = ["WingSim.Engine", MonoGameFramework, "MonoGame.Effect.Processor"],
     };
 
     /// <summary>Projects allowed to reference MonoGame (rendering, input, windowing).</summary>

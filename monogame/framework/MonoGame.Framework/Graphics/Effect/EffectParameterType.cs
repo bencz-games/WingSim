@@ -48,6 +48,36 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <summary>
         /// Cubic texture type.
         /// </summary>
-		TextureCube
+		TextureCube,
+        // WingSim fork: the storage resources of SM 6 shaders (monogame/issues/005, 006). Set with
+        // EffectParameter.SetValue(StructuredBuffer) or SetValue(Texture2D, int).
+        /// <summary>
+        /// A read-only structured buffer (<c>StructuredBuffer&lt;T&gt;</c>), bound to a <see cref="Graphics.StructuredBuffer"/>.
+        /// </summary>
+        StructuredBuffer,
+        /// <summary>
+        /// A structured buffer shaders write (<c>RWStructuredBuffer&lt;T&gt;</c>), bound to a <see cref="Graphics.StructuredBuffer"/>
+        /// created with <see cref="BufferShaderAccess.ReadWrite"/>.
+        /// </summary>
+        RWStructuredBuffer,
+        /// <summary>
+        /// A read-only raw buffer (<c>ByteAddressBuffer</c>), bound to a <see cref="Graphics.StructuredBuffer"/>.
+        /// </summary>
+        ByteAddressBuffer,
+        /// <summary>
+        /// A raw buffer shaders write (<c>RWByteAddressBuffer</c>), bound to a <see cref="Graphics.StructuredBuffer"/>
+        /// created with <see cref="BufferShaderAccess.ReadWrite"/>.
+        /// </summary>
+        RWByteAddressBuffer,
+        /// <summary>
+        /// A 2D image shaders write (<c>RWTexture2D&lt;T&gt;</c>), bound to one mip of a <see cref="Graphics.Texture2D"/>
+        /// created with <see cref="TextureShaderAccess.ReadWrite"/>.
+        /// </summary>
+        RWTexture2D,
+        /// <summary>
+        /// A ray-tracing acceleration structure (<c>RaytracingAccelerationStructure</c>, SM 6.5 profiles only); the
+        /// runtime binds none before phase R2.4 (monogame/issues/008).
+        /// </summary>
+        AccelerationStructure
 	}
 }

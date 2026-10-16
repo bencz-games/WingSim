@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using Microsoft.Xna.Framework.Graphics;
 
 namespace MonoGame.Interop;
 
@@ -18,7 +19,7 @@ internal static unsafe partial class MGG
     /// The interface version of monogame/runtime this framework is written for (MGVK_WINGSIM_RUNTIME_VERSION in
     /// MGG_Vulkan.cpp). Both change together, with every change of an exported function.
     /// </summary>
-    internal const int WingSimRuntimeVersion = 1;
+    internal const int WingSimRuntimeVersion = 2;
 
     [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_WingSim_RuntimeVersion", ExactSpelling = true)]
     private static extern int WingSim_RuntimeVersion();
@@ -86,6 +87,35 @@ internal static unsafe partial class MGG
 
     [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_FrameCapture_Dropped", ExactSpelling = true)]
     public static extern ulong FrameCapture_Dropped(MGG_GraphicsDevice* device);
+
+    #endregion
+
+    #region Compute and storage images (issue 005)
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_Texture_CreateStorage", ExactSpelling = true)]
+    public static extern MGG_Texture* Texture_CreateStorage(MGG_GraphicsDevice* device, TextureType type, SurfaceFormat format, int width, int height, int depth, int mipmaps, int slices);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_GraphicsDevice_SetShaderImage", ExactSpelling = true)]
+    public static extern void GraphicsDevice_SetShaderImage(MGG_GraphicsDevice* device, ShaderStage stage, int slot, MGG_Texture* texture, int mip);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_GraphicsDevice_Dispatch", ExactSpelling = true)]
+    public static extern void GraphicsDevice_Dispatch(MGG_GraphicsDevice* device, int groupsX, int groupsY, int groupsZ);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_GraphicsDevice_DispatchIndirect", ExactSpelling = true)]
+    public static extern void GraphicsDevice_DispatchIndirect(MGG_GraphicsDevice* device, MGG_Buffer* arguments, int byteOffset);
+
+    #endregion
+
+    #region Storage buffers (issue 006)
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_GraphicsDevice_SetShaderBuffer", ExactSpelling = true)]
+    public static extern void GraphicsDevice_SetShaderBuffer(MGG_GraphicsDevice* device, ShaderStage stage, int slot, MGG_Buffer* buffer, byte writable);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_Buffer_SetStorageData", ExactSpelling = true)]
+    public static extern void Buffer_SetStorageData(MGG_GraphicsDevice* device, MGG_Buffer* buffer, int offset, byte* data, int dataBytes);
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_Buffer_GetStorageData", ExactSpelling = true)]
+    public static extern void Buffer_GetStorageData(MGG_GraphicsDevice* device, MGG_Buffer* buffer, int offset, byte* data, int dataBytes);
 
     #endregion
 }

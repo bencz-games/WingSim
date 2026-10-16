@@ -46,6 +46,13 @@
   astros traçada na coluna do tempo (sol achatado no horizonte, horizonte abaixo da horizontal em altitude; a tabela é
   refeita fora da *thread* de render), bordas das nuvens sem degraus nem atraso no movimento e com menos grão (medidas
   contra uma referência supersampled, `tools/parity/cloudedges.py`).
+- R2.0 (2026-10-15, base do ray tracing, pesquisa 14 R2): o fork do MonoGame inteiro em `monogame/`, do fonte
+  versionado (runtime nativo, `MonoGame.Framework` e o processador de efeitos do MGCB; nada compilado no git), com um
+  documento por mudança em `monogame/issues`. A captura de quadros e os *timestamps* de GPU viraram API do fork (sem
+  reflexão). Compute no command buffer do quadro (`Dispatch`, `DispatchIndirect`, barreiras gráfico ↔ compute), imagens
+  de armazenamento (`RWTexture2D`), buffers estruturados com envio de 64 MB por outra *thread* sem travar o quadro, perfis
+  `cs_6_0` e `vs/ps/cs_6_5` (`RayQuery`) e o MGFX 12. Os 142 shaders do jogo saem idênticos; `--check-compute`
+  verifica o caminho no jogo e `monogame/runtime/repro/ComputeRepro` cada extensão, limpos nas camadas de validação.
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).

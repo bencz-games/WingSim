@@ -81,6 +81,8 @@ public enum GpuSection
     Globe,
     /// <summary>The menus: backdrop blur and the UI batch.</summary>
     Menus,
+    /// <summary>Compute work over the opaque scene (<see cref="ISceneCompute"/>; inside Scene).</summary>
+    SceneCompute,
 }
 
 /// <summary>

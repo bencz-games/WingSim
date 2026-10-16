@@ -1,14 +1,18 @@
-# WingSim's MonoGame native runtime fork (monogame/runtime) for Windows, macOS and a portable Linux build.
-# Runs on every push that changes the runtime fork or this file, on demand, and from release.yml. The libraries come out
-# as workflow artifacts (mgruntime-<rid>), never committed: a Windows developer puts mgruntime-win-x64 in
-# monogame/runtime/bin/win-x64/; Linux and macOS build locally with build.sh. Builds the vendored source
-# (monogame/runtime/src); SDL2 and FAudio at the commits of monogame/runtime/externals.txt.
+# WingSim's MonoGame fork (monogame/): the native runtime (monogame/runtime) for Windows, macOS and a portable Linux
+# build, then, on Windows and Linux, the whole solution with that runtime: the fork's framework and effect processor
+# (monogame/framework, monogame/pipeline), the game's shaders through the processor (MGCB with DXC), the fork's tests and
+# the compute repro. Runs on every push that changes the fork, the shaders or this file, on demand, and from release.yml
+# (the runtime jobs only). The libraries come out as workflow artifacts (mgruntime-<rid>), never committed: a Windows
+# developer puts mgruntime-win-x64 in monogame/runtime/bin/win-x64/; Linux and macOS build locally with build.sh. Builds
+# the vendored source (monogame/runtime/src); SDL2 and FAudio at the commits of monogame/runtime/externals.txt.
 name: mgruntime
 
 on:
   push:
     paths:
-      - 'monogame/runtime/**'
+      - 'monogame/**'
+      - 'src/WingSim.Shaders/**'
+      - 'src/WingSim.Game/Content/Content.mgcb'
       - '.github/workflows/mgruntime.yml'
   workflow_dispatch:
   # Called by release.yml, which needs the Windows library to package the game (macOS is not released yet).
@@ -98,6 +102,41 @@ jobs:
           name: mgruntime-linux-x64
           path: monogame/runtime/bin/linux-x64/libmgruntime.so
           if-no-files-found: error
+
+  # The fork's C# half and effect processor with the runtime above (R2.0, monogame/issues/005-008): the solution builds
+  # with every warning an error, the game's effects compile through monogame/pipeline (MGCB + the tool's DXC), the effect
+  # and architecture tests pass, and the compute repro builds. Not when release.yml calls this workflow (it builds the
+  # game itself).
+  solution:
+    if: ${{ github.event_name != 'release' }}
+    needs: [windows, linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            rid: win-x64
+          - os: ubuntu-22.04
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Runtime fork (the job above)
+        uses: actions/download-artifact@v8
+        with:
+          name: mgruntime-${{ matrix.rid }}
+          path: monogame/runtime/bin/${{ matrix.rid }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Tools (MGCB with DXC)
+        run: dotnet tool restore
+      - name: Build (Release, warnings as errors)
+        run: dotnet build WingSim.sln -c Release -m:2
+      - name: The fork's tests
+        run: dotnet test tests/WingSim.Tests/WingSim.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~EffectCompilerTests|FullyQualifiedName~EffectConstantBufferTests|FullyQualifiedName~ArchitectureTests|FullyQualifiedName~DocumentationTests"
+      - name: Compute repro (build; running it needs a GPU)
+        run: dotnet build monogame/runtime/repro/ComputeRepro/ComputeRepro.csproj -c Release
 
   macos:
     # On push and workflow_dispatch the inputs context is empty: !null is true, so macOS builds. (`inputs.macos != false`

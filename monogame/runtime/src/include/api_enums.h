@@ -90,11 +90,13 @@ enum class MGClearOptions : mgint
     Stencil = 4,
 };
 
+// WingSim fork: Compute (monogame/issues/005-compute-and-uav.md).
 enum class MGShaderStage : mgint
 {
     Vertex = 0,
     Pixel = 1,
-    Count = 2,
+    Compute = 2,
+    Count = 3,
 };
 
 enum class MGIndexElementSize : mgint
@@ -212,11 +214,13 @@ enum class MGTextureFilterMode : mgint
     Comparison = 1,
 };
 
+// WingSim fork: Storage, the buffers shaders read and write (monogame/issues/006-structured-buffers.md).
 enum class MGBufferType : mgint
 {
     Index = 0,
     Vertex = 1,
     Constant = 2,
+    Storage = 3,
 };
 
 enum class MGTextureType : mgint

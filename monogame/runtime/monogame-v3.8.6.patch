@@ -174,20 +174,38 @@
  };
  
  struct MGVK_Swapchain
-@@ -223,6 +268,9 @@
+@@ -223,6 +268,12 @@
  	VmaAllocation allocation = VK_NULL_HANDLE;
  
  	uint8_t* mapped = nullptr;
 +
 +	// WingSim fork: set once a draw has read the buffer; `frame` is then the last frame that did.
 +	bool used = false;
++
++	// WingSim fork: the id of a storage buffer (MGBufferType::Storage), never reused, for the descriptor-set keys.
++	uint64_t id = 0;
  };
  
  struct MGVK_Transfer
-@@ -236,6 +284,32 @@
+@@ -236,6 +287,47 @@
  
  const int MAX_TEXTURE_SLOTS = 16;
  
++// WingSim fork: shader storage resources (monogame/issues/005, 006). The effect compiler shifts the HLSL registers into
++// one descriptor set per stage: b0 → binding 0, t/s → 32 + slot (textures, samplers and the read-only buffers,
++// StructuredBuffer and ByteAddressBuffer), u → 64 + slot (RWTexture2D, RWStructuredBuffer, RWByteAddressBuffer).
++const uint32_t MGVK_TEXTURE_BINDING = 32;
++const uint32_t MGVK_UAV_BINDING = 64;
++const int MGVK_MAX_UAV_SLOTS = 8;
++
++// What a u-register holds: a storage buffer, or one mip of a storage image.
++struct MGVK_UavBinding
++{
++	MGG_Buffer* buffer = nullptr;
++	MGG_Texture* texture = nullptr;
++	mgint mip = 0;
++};
++
 +// WingSim fork: asynchronous frame capture (MGG_FrameCapture_*). Each swapchain frame slot copies its presented image
 +// (downscaled by a blit) into its own host buffer inside the frame's command buffer; the copy is read when the slot's
 +// fence has already been waited for reuse, so capturing adds no synchronisation of its own.
@@ -217,7 +235,7 @@
  struct MGG_GraphicsDevice
  {
  	VkInstance instance = VK_NULL_HANDLE;
-@@ -280,6 +354,11 @@
+@@ -280,6 +372,11 @@
  	VkRect2D scissor = { 0 };
  	bool scissorDirty = false;
  
@@ -229,7 +247,7 @@
  #if defined(MG_SDL2)
  	SDL_Window* window = nullptr;
  #else
-@@ -313,14 +392,18 @@
+@@ -313,23 +410,35 @@
  	std::vector<MGG_Shader*> all_shaders;
  
  	VkPipelineCache pipelineCache = VK_NULL_HANDLE;
@@ -253,7 +271,25 @@
  
  
  	//
-@@ -351,12 +434,26 @@
+ 	bool pipelineStateDirty = false;
+ 	MGVK_PipelineState pipelineState;
+ 
+-	MGG_Buffer* uniforms[2] = { nullptr, nullptr };
++	MGG_Buffer* uniforms[(mgint)MGShaderStage::Count] = { nullptr };	// WingSim fork: one per stage, compute included
+ 	uint32_t uniformsDirty = 0;
+ 
++	// WingSim fork: storage resources per stage (issues 005, 006): read-only buffers by t-slot, UAVs by u-slot, and per
++	// stage the slots changed since the shader's descriptor set was last chosen (bits 0-15 t-slots, 16-23 u-slots).
++	MGG_Buffer* readBuffers[(mgint)MGShaderStage::Count][MAX_TEXTURE_SLOTS] = { };
++	MGVK_UavBinding uavs[(mgint)MGShaderStage::Count][MGVK_MAX_UAV_SLOTS] = { };
++	uint32_t storageDirty[(mgint)MGShaderStage::Count] = { };
++	// Bound where a read-only buffer slot is empty, so a descriptor is never left unwritten (16 zero bytes).
++	MGG_Buffer* nullStorageBuffer = nullptr;
++
+ 	VkDescriptorSet descriptorSets[2] = { 0 };
+ 	uint32_t dynamicOffsets[2] = { 0 };
+ 
+@@ -351,12 +460,26 @@
  	std::vector<MGG_Texture*> all_textures;
  
  	std::vector<MGG_OcclusionQuery*> deferredOcclusionQueries;
@@ -280,7 +316,16 @@
  
  	MGTextureType type = MGTextureType::_2D;
  	MGSurfaceFormat format = MGSurfaceFormat::Color;
-@@ -395,6 +492,7 @@
+@@ -391,10 +514,16 @@
+ 
+ 	MGDepthFormat depthFormat = MGDepthFormat::None;
+ 	MGG_Texture* depthTexture = nullptr;
++
++	// WingSim fork: a storage image (MGG_Texture_CreateStorage, issue 005): shaders write it through a view of one mip,
++	// created when first bound.
++	bool isStorage = false;
++	VkImageView storage_views[MGVK_MAX_MIPS] = { };
+ };
  
  struct MGG_InputLayout
  {
@@ -288,7 +333,7 @@
  	std::vector<VkVertexInputAttributeDescription> attributes;
  	std::vector<VkVertexInputBindingDescription> bindings;
  };
-@@ -403,15 +501,29 @@
+@@ -403,15 +532,29 @@
  {
  	FrameCounter frame;
  	VkDescriptorSet set;
@@ -318,7 +363,19 @@
  	VkShaderModule module;
  	VkDescriptorSetLayout setLayout;
  
-@@ -430,7 +542,7 @@
+@@ -426,11 +569,19 @@
+ 	mguint textureSlots;
+ 	mguint samplerSlots;
+ 
++	// WingSim fork (issues 005, 006), derived from the bindings: t-slots holding a read-only storage buffer, u-slots, and
++	// the u-slots holding a storage image. A compute shader also has its pipeline (it depends on nothing else).
++	uint32_t bufferSlots;
++	uint32_t uavSlots;
++	uint32_t uavImageSlots;
++	VkPipelineLayout computeLayout;
++	VkPipeline computePipeline;
++
+ 	VkDescriptorPoolCreateInfo* poolInfo;
  	VkDescriptorPool pool;
  
  	std::queue<MGVK_DescriptorInfo*> freeSets;
@@ -327,7 +384,7 @@
  };
  
  struct MGVK_BindingInfo
-@@ -446,6 +558,8 @@
+@@ -446,6 +597,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -336,7 +393,7 @@
  	VkPipelineColorBlendStateCreateInfo info;
  	VkPipelineColorBlendAttachmentState attachments[4];
  };
-@@ -455,6 +569,8 @@
+@@ -455,6 +608,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -345,7 +402,7 @@
  	VkPipelineDepthStencilStateCreateInfo info;
  };
  
-@@ -463,6 +579,8 @@
+@@ -463,6 +618,8 @@
  	FrameCounter frame;
  	mguint hash;
  	mgint refs;
@@ -354,7 +411,7 @@
  	VkPipelineRasterizationStateCreateInfo info;
  	mgbool scissorTestEnable;
  	mgbool multiSampleAntiAlias;
-@@ -515,6 +633,10 @@
+@@ -515,6 +672,10 @@
  static void MGVK_PrepareFrame(MGG_GraphicsDevice* device);
  static void MGVK_CleanupPendingTransfers(MGG_GraphicsDevice* device);
  static void MGVK_WaitPendingTransfers(MGG_GraphicsDevice* device, MGG_Texture* texture);
@@ -365,7 +422,7 @@
  
  
  static VkSampleCountFlagBits ToVkSampleCount(mgint multiSampleCount)
-@@ -605,7 +727,7 @@
+@@ -605,7 +766,7 @@
  	case MGSurfaceFormat::Dxt1a:
  		return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
  	default:
@@ -374,7 +431,7 @@
  	}
  }
  
-@@ -656,7 +778,7 @@
+@@ -656,7 +817,7 @@
  	case MGVertexElementFormat::HalfVector4:
  		return VK_FORMAT_R16G16B16A16_SFLOAT;
  	default:
@@ -383,7 +440,7 @@
  	}
  }
  
-@@ -675,7 +797,7 @@
+@@ -675,7 +836,7 @@
  	case MGPrimitiveType::PointList:
  		return VK_PRIMITIVE_TOPOLOGY_POINT_LIST;
  	default:
@@ -392,7 +449,7 @@
  	}
  }
  
-@@ -690,7 +812,7 @@
+@@ -690,7 +851,7 @@
  	case MGTextureType::Cube:
  		return VK_IMAGE_VIEW_TYPE_CUBE;
  	default:
@@ -401,7 +458,7 @@
  	}
  }
  
-@@ -705,7 +827,7 @@
+@@ -705,7 +866,7 @@
  	case MGTextureType::Cube:
  		return VK_IMAGE_TYPE_2D; // Cube maps are treated as 2D images with cube view.
  	default:
@@ -410,7 +467,7 @@
  	}
  }
  
-@@ -1198,6 +1320,17 @@
+@@ -1198,6 +1359,17 @@
  	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
  	submitInfo.commandBufferCount = 1;
  	submitInfo.pCommandBuffers = &frame.commandBuffer;
@@ -428,16 +485,41 @@
  	{
  		std::lock_guard lock(device->queueMutex);
  		vkQueueSubmit(device->queue, 1, &submitInfo, renderFence);
-@@ -1236,7 +1369,7 @@
+@@ -1221,6 +1393,21 @@
+ 	VK_SET_OBJECT_NAME(device->device, buffer->buffer, VK_OBJECT_TYPE_BUFFER, "MGG_Buffer.buffer");
+ }
+ 
++// WingSim fork (issue 006): a storage buffer is read and written by shaders, holds dispatch arguments, and is filled and
++// read back by copies.
++static const VkBufferUsageFlags MGVK_StorageBufferUsage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
++	VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++
++// WingSim fork (issues 005, 006): every stage and access that can touch a storage resource (or anything a dispatch
++// wrote) after a copy or a dispatch: the barriers around them use these as the far side, so whichever pass comes next
++// sees the writes.
++static const VkPipelineStageFlags MGVK_StorageStages = VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_INPUT_BIT |
++	VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
++	VK_PIPELINE_STAGE_TRANSFER_BIT;
++static const VkAccessFlags MGVK_StorageReadAccess = VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT |
++	VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT |
++	VK_ACCESS_TRANSFER_WRITE_BIT;
++
+ static VkBufferUsageFlags ToUsage(MGBufferType type)
+ {
+ 	VkBufferUsageFlags usage;
+@@ -1235,8 +1422,10 @@
+ 	case MGBufferType::Constant:
  		return VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
  		break;
++	case MGBufferType::Storage:
++		return MGVK_StorageBufferUsage;
  	default:
 -		assert(0);
 +		MGVK_UNREACHABLE();
  	}
  }
  
-@@ -1298,6 +1431,7 @@
+@@ -1298,6 +1487,7 @@
  	assert(adapter != nullptr);
  
  	auto device = new MGG_GraphicsDevice();
@@ -445,7 +527,7 @@
  
  	device->instance = system->instance;
  	device->physicalDevice = adapter->device;
-@@ -1403,6 +1537,11 @@
+@@ -1403,6 +1593,11 @@
  	{
  		enabledFeatures.samplerAnisotropy = VK_TRUE;
  	}
@@ -457,7 +539,17 @@
  
  	VkDeviceCreateInfo deviceCreateInfo = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
  	deviceCreateInfo.queueCreateInfoCount = 1;
-@@ -1645,6 +1784,14 @@
+@@ -1533,6 +1728,9 @@
+ 		device->nullTexture[(int)MGTextureType::Cube] = tex;
+ 	}
+ 
++	// WingSim fork: what an empty read-only storage buffer slot reads (issue 006).
++	device->nullStorageBuffer = MGVK_Buffer_Create(device, MGBufferType::Storage, 16, true);
++
+ 	return device;
+ }
+ 
+@@ -1645,6 +1843,14 @@
  
  	MGVK_CleanupPendingTransfers(device);
  
@@ -472,7 +564,7 @@
  	MGVK_CleanupSwapChain(device);
  
  	for (auto pair : device->shader_programs)
-@@ -1959,6 +2106,7 @@
+@@ -1959,6 +2165,7 @@
  	uint32_t swapchainCount = 0;
  	res = vkGetSwapchainImagesKHR(device->device, device->swapchain, &swapchainCount, NULL);
  	VK_CHECK_RESULT(res);
@@ -480,7 +572,7 @@
  
  	// Do we need to change the number of swapchain images?  This can happen for various reasons
  	// including display changes and refresh rates.
-@@ -2181,6 +2329,41 @@
+@@ -2181,6 +2388,41 @@
  	bool isSwapchainBound = device->targets.targets[0] != nullptr &&
  		device->targets.targets[0]->isSwapchain;
  
@@ -522,7 +614,7 @@
  	MGVK_RecreateSwapChain(device, nativeWindowHandle, width, height, vkColor, vkDepth, multiSampleCount, syncInterval);
  
  	MGVK_PrepareFrame(device);
-@@ -2254,6 +2437,7 @@
+@@ -2254,6 +2496,7 @@
  		res = vkWaitForFences(device->device, 1, &frame.completedFence, VK_TRUE, UINT64_MAX);
  		VK_CHECK_RESULT(res);
  		frame.is_rendering = false;
@@ -530,7 +622,7 @@
  	}
  
  	// Do we need to get the next swapchain image?
-@@ -2262,6 +2446,7 @@
+@@ -2262,6 +2505,7 @@
  		res = vkAcquireNextImageKHR(device->device, device->swapchain, UINT64_MAX,
  			frame.imageAcquiredSemaphore, VK_NULL_HANDLE, &frame.image_index);
  		VK_CHECK_RESULT(res);
@@ -538,7 +630,7 @@
  	}
  
  	// This should be cleared by now.
-@@ -2279,6 +2464,21 @@
+@@ -2279,6 +2523,21 @@
  
  	// Cleanup resources from the last time this frame was rendered.
  	MGVK_ProcessDescriptorCaches(device, device->frame);
@@ -560,7 +652,7 @@
  
  	// MGVK_DestroyFrameResources uses currentFrame and device->freeFrames to calculate age.
  	// We should pass the device->frame rather than swapchain_image_index.
-@@ -2410,6 +2610,75 @@
+@@ -2410,6 +2669,75 @@
  	device->pipelineState.targets = nullptr;
  }
  
@@ -636,7 +728,19 @@
  static void MGVK_DestroyPipelines(MGG_GraphicsDevice* device, std::function<bool(const MGVK_PipelineState&)> compare)
  {
  	auto& pipelines = device->pipelines;
-@@ -2514,6 +2783,13 @@
+@@ -2489,6 +2817,11 @@
+ 				vkDestroyImageView(device->device, texture->target_view, nullptr);
+ 			if (texture->view != VK_NULL_HANDLE)
+ 				vkDestroyImageView(device->device, texture->view, nullptr);
++			for (auto view : texture->storage_views)	// WingSim fork: the views of a storage image's mips
++			{
++				if (view != VK_NULL_HANDLE)
++					vkDestroyImageView(device->device, view, nullptr);
++			}
+ 
+ 			if (texture->msImage != VK_NULL_HANDLE)
+ 			{
+@@ -2514,6 +2847,13 @@
  			device->destroyBlendStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.blendState == state; });
@@ -650,7 +754,7 @@
  			delete state;
  		}
  
-@@ -2527,6 +2803,13 @@
+@@ -2527,6 +2867,13 @@
  			device->destroyRasterizerStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.rasterizerState == state; });
@@ -664,7 +768,7 @@
  			delete state;
  		}
  
-@@ -2540,6 +2823,13 @@
+@@ -2540,6 +2887,13 @@
  			device->destroyDepthStencilStates.pop();
  
  			MGVK_DestroyPipelines(device, [state](const MGVK_PipelineState& s) { return s.depthStencilState == state; });
@@ -678,7 +782,7 @@
  			delete state;
  		}
  
-@@ -2622,6 +2912,7 @@
+@@ -2622,6 +2976,7 @@
  	auto& swap = device->swapchains[frame.image_index];
  
  	MGVK_EndRenderPass(device, frame.commandBuffer);
@@ -686,7 +790,7 @@
  
  	VkResult res;
  
-@@ -2633,11 +2924,11 @@
+@@ -2633,11 +2988,11 @@
  		frame.is_recording = false;
  
  		VkSemaphore waits[] = { frame.imageAcquiredSemaphore };
@@ -700,7 +804,7 @@
  		submitInfo.pWaitSemaphores = waits;
  		submitInfo.pWaitDstStageMask = waitFlags;
  		submitInfo.commandBufferCount = 1;
-@@ -2686,28 +2977,18 @@
+@@ -2686,28 +3041,18 @@
  	frame.image_index = -1;
  	frame.is_rendering = true;
  
@@ -739,7 +843,7 @@
  	{
  		std::lock_guard lock(device->queueMutex);
  
-@@ -2787,6 +3068,7 @@
+@@ -2787,6 +3132,7 @@
  	viewport.height = height;
  	viewport.minDepth = minDepth;
  	viewport.maxDepth = maxDepth;
@@ -747,7 +851,7 @@
  
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
-@@ -2804,6 +3086,7 @@
+@@ -2804,6 +3150,7 @@
  	scissor.extent.width = width;
  	scissor.extent.height = height;
  	device->scissorDirty = true;
@@ -755,7 +859,7 @@
  }
  
  void MGG_GraphicsDevice_SetRenderTargets(MGG_GraphicsDevice* device, MGG_Texture** targets, mgint* arraySlices, mgint count)
-@@ -2846,6 +3129,8 @@
+@@ -2846,6 +3193,8 @@
  
  	device->pipelineStateDirty = true;
  	device->renderTargetDirty = true;
@@ -764,7 +868,18 @@
  }
  
  void MGG_GraphicsDevice_SetConstantBuffer(MGG_GraphicsDevice* device, MGShaderStage stage, mgint slot, MGG_Buffer* buffer)
-@@ -2955,10 +3240,11 @@
+@@ -2917,7 +3266,9 @@
+ 	assert(shader->stage == stage);
+ 
+ 	device->shaders[(mgint)stage] = shader;
+-	device->shaderDirty = true;
++	// WingSim fork: a compute shader is not part of the graphics program (MGG_GraphicsDevice_Dispatch binds it).
++	if (stage != MGShaderStage::Compute)
++		device->shaderDirty = true;
+ }
+ 
+ void MGG_GraphicsDevice_SetInputLayout(MGG_GraphicsDevice* device, MGG_InputLayout* layout)
+@@ -2955,10 +3306,11 @@
  	}
  	else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL && newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
  	{
@@ -777,7 +892,7 @@
  	}
  	else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
  	{
-@@ -3145,20 +3431,31 @@
+@@ -3145,20 +3497,31 @@
  			continue;
  		}
  
@@ -812,7 +927,7 @@
  
  		auto first = cached->set.targets[0];
  		assert(first);
-@@ -3386,7 +3683,7 @@
+@@ -3386,7 +3749,7 @@
  			VK_SET_OBJECT_NAME(device->device, cached->framebuffer, VK_OBJECT_TYPE_FRAMEBUFFER, "MGVK_TargetSetCache.framebuffer (hash: %u)", hash);
  		}
  
@@ -821,7 +936,7 @@
  	}
  
  	// Track our layout changes.
-@@ -3402,9 +3699,19 @@
+@@ -3402,9 +3765,19 @@
  	// Set the cache for the changed pipeline state.
  	device->pipelineState.targets = cached;
  
@@ -844,8 +959,36 @@
  
  	// Setup the render pass and pipeline.
  	VkRect2D render_area;
-@@ -3468,8 +3775,12 @@
+@@ -3466,16 +3839,57 @@
+ 	}
+ }
  
++// WingSim fork (issues 005, 006): the view of one mip of a storage image, made the first time it is bound.
++static VkImageView MGVK_StorageView(MGG_GraphicsDevice* device, MGG_Texture* texture, mgint mip)
++{
++	assert(texture->isStorage);
++	assert(mip >= 0 && mip < (mgint)texture->info.mipLevels);
++	auto& view = texture->storage_views[mip];
++	if (view != VK_NULL_HANDLE)
++		return view;
++
++	VkImageViewCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
++	info.image = texture->image;
++	info.viewType = ToVkImageViewType(texture->type, texture->info.arrayLayers);
++	info.format = texture->info.format;
++	info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++	info.subresourceRange.baseMipLevel = mip;
++	info.subresourceRange.levelCount = 1;
++	info.subresourceRange.baseArrayLayer = 0;
++	info.subresourceRange.layerCount = texture->info.arrayLayers;
++	VkResult res = vkCreateImageView(device->device, &info, nullptr, &view);
++	VK_CHECK_RESULT(res);
++	VK_SET_OBJECT_NAME(device->device, view, VK_OBJECT_TYPE_IMAGE_VIEW, "MGG_Texture.storage_views[%d] (id: %llu)", mip, texture->id);
++	return view;
++}
++
++static void MGVK_BindShaderResources(MGG_GraphicsDevice* device, FrameCounter currentFrame, MGG_Shader* shader, VkDescriptorSet* current, uint32_t* dynamicOffset);
++
  static void MGVK_UpdateDescriptors(MGG_GraphicsDevice* device, FrameCounter currentFrame, MGG_Shader* shader, VkDescriptorSet* current, uint32_t* dynamicOffset)
  {
 -	// If nothing is dirty then skip the update.
@@ -855,17 +998,35 @@
 +	// with the other matched only the vertex stage (bit 0, slot 0): a pixel shader's new constants were ignored whenever
 +	// no texture or vertex-shader constant changed too, and the draw read the previous draw's values.)
 +	bool uniformsChanged = shader->uniformSlots != 0 && (device->uniformsDirty & (1u << (int)shader->stage)) != 0;
++	uint32_t storageSlots = shader->bufferSlots | (shader->uavSlots << 16);
 +	if (!uniformsChanged &&
  		(device->textureSamplerDirty & shader->textureSlots) == 0 &&
- 		(device->textureSamplerDirty & shader->samplerSlots) == 0)
+-		(device->textureSamplerDirty & shader->samplerSlots) == 0)
++		(device->textureSamplerDirty & shader->samplerSlots) == 0 &&
++		(device->storageDirty[(int)shader->stage] & storageSlots) == 0)
  		return;
-@@ -3488,7 +3799,12 @@
+ 
++	MGVK_BindShaderResources(device, currentFrame, shader, current, dynamicOffset);
++}
++
++// The descriptor set of a shader for the resources bound now, found in the cache or written, and the shader's constants
++// appended to the frame's uniform buffer. (WingSim fork: split from MGVK_UpdateDescriptors, which calls it only when
++// something the shader reads changed, so a dispatch can call it every time; storage buffers and images included.)
++static void MGVK_BindShaderResources(MGG_GraphicsDevice* device, FrameCounter currentFrame, MGG_Shader* shader, VkDescriptorSet* current, uint32_t* dynamicOffset)
++{
+ 	// If we got here we must have some sort of bindings!
+ 	assert(!shader->bindings.empty());
++	const int stage = (int)shader->stage;
+ 
+ 	// Apply the bindings to the new descriptor set.
+ 	auto& frame = device->frames[device->frameIndex];
+@@ -3488,7 +3902,12 @@
  
  	MGVK_DescriptorInfo* info;
  
 -	// First generate a hash of the new state.
 +	// First generate a hash of the new state, and the full key it stands for (WingSim fork).
-+	uint64_t key[3 + 2 * MAX_TEXTURE_SLOTS];
++	uint64_t key[4 + 2 * MAX_TEXTURE_SLOTS + MAX_TEXTURE_SLOTS + MGVK_MAX_UAV_SLOTS];
 +	int keyLength = 0;
 +	key[keyLength++] = (uint64_t)device->frameIndex;
 +	key[keyLength++] = shader->uniformSlots;
@@ -873,7 +1034,7 @@
  	uint32_t hash = MG_ComputeHash(shader->uniformSlots);
  	hash = MG_ComputeHash(shader->textureSlots, hash);
  	uint32_t dirty = shader->textureSlots;
-@@ -3506,10 +3822,12 @@
+@@ -3506,10 +3925,12 @@
  			tex->frame = currentFrame;
  			hash = MG_ComputeHash(tex->id, hash);
  		}
@@ -886,7 +1047,52 @@
  
  		// Early out if there are no more used slots.
  		dirty &= ~mask;
-@@ -3527,8 +3845,18 @@
+@@ -3517,6 +3938,44 @@
+ 			break;
+ 	}
+ 
++	// WingSim fork: the storage buffers and images by slot (issues 005, 006). Every resource the shader reads or writes
++	// is stamped with this frame, so it is neither recycled nor destroyed while a frame in flight uses it.
++	key[keyLength++] = (uint64_t)shader->bufferSlots | ((uint64_t)shader->uavSlots << 32);
++	for (int i = 0; i < MAX_TEXTURE_SLOTS; i++)
++	{
++		if ((shader->bufferSlots & (1u << i)) == 0)
++			continue;
++		auto buffer = device->readBuffers[stage][i];
++		if (buffer)
++		{
++			buffer->frame = currentFrame;
++			buffer->used = true;
++		}
++		key[keyLength++] = buffer ? buffer->id : 0;
++		hash = MG_ComputeHash((mguint)(key[keyLength - 1] & 0xFFFFFFFF), hash);
++	}
++	for (int i = 0; i < MGVK_MAX_UAV_SLOTS; i++)
++	{
++		if ((shader->uavSlots & (1u << i)) == 0)
++			continue;
++		auto& uav = device->uavs[stage][i];
++		uint64_t id = 0;
++		if (uav.texture)
++		{
++			uav.texture->frame = currentFrame;
++			id = uav.texture->id | ((uint64_t)uav.mip << 48);
++		}
++		else if (uav.buffer)
++		{
++			uav.buffer->frame = currentFrame;
++			uav.buffer->used = true;
++			id = uav.buffer->id | (1ull << 63);
++		}
++		key[keyLength++] = id;
++		hash = MG_ComputeHash((mguint)(id & 0xFFFFFFFF), hash);
++		hash = MG_ComputeHash((mguint)(id >> 32), hash);
++	}
++
+ 	// We hash the frameIndex because each frame in the swap chain has its
+ 	// own uniforms buffer (device->frames[frameIndex].uniforms) that gets
+ 	// bound to the descriptor set. If we don't, some frame will use the
+@@ -3527,8 +3986,18 @@
  	// that we don't create twice as much descriptor due to this.
  	hash = MG_ComputeHash(device->frameIndex, hash);
  
@@ -907,7 +1113,7 @@
  	if (!info)
  	{
  		// The descriptor wasn't cached... so we need to
-@@ -3545,7 +3873,8 @@
+@@ -3545,7 +4014,8 @@
  		shader->freeSets.pop();
  
  		// Cache the new or recycled set for later use.
@@ -917,7 +1123,33 @@
  
  		for (int i = 0; i < shader->bindings.size(); i++)
  		{
-@@ -3634,6 +3963,7 @@
+@@ -3579,6 +4049,25 @@
+ 				else
+ 					((VkDescriptorImageInfo*)w.pImageInfo)->imageView = device->nullTexture[(int)shader->textureTypes[slot]]->view;
+ 			}
++			else if (w.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
++			{
++				// WingSim fork: a read-only buffer (t-slot) or a RW buffer (u-slot); an empty read slot reads zeros.
++				MGG_Buffer* buffer = w.dstBinding >= MGVK_UAV_BINDING
++					? device->uavs[stage][w.dstBinding - MGVK_UAV_BINDING].buffer
++					: device->readBuffers[stage][w.dstBinding - MGVK_TEXTURE_BINDING];
++				if (!buffer)
++					buffer = device->nullStorageBuffer;
++				((VkDescriptorBufferInfo*)w.pBufferInfo)->buffer = buffer->buffer;
++				((VkDescriptorBufferInfo*)w.pBufferInfo)->offset = 0;
++				((VkDescriptorBufferInfo*)w.pBufferInfo)->range = VK_WHOLE_SIZE;
++			}
++			else if (w.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
++			{
++				// WingSim fork: one mip of a storage image; a dispatch with an empty image slot is refused before here.
++				auto& uav = device->uavs[stage][w.dstBinding - MGVK_UAV_BINDING];
++				assert(uav.texture != nullptr);
++				((VkDescriptorImageInfo*)w.pImageInfo)->imageView = MGVK_StorageView(device, uav.texture, uav.mip);
++			}
+ 			else
+ 			{
+ 				// This should never happen!
+@@ -3634,6 +4123,7 @@
  		return program;
  
  	program = new MGVK_Program();
@@ -925,7 +1157,7 @@
  	program->vertex = vertexShaderData;
  	program->pixel = pixelShaderData;
  
-@@ -3661,13 +3991,11 @@
+@@ -3661,13 +4151,11 @@
  
  static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
  {
@@ -944,7 +1176,7 @@
  	if (itr != device->pipelines.end())
  		return itr->second.cache;
  
-@@ -3784,7 +4112,7 @@
+@@ -3784,7 +4272,7 @@
  	VK_CHECK_RESULT(res);
  	VK_SET_OBJECT_NAME(device->device, pipeline.cache, VK_OBJECT_TYPE_PIPELINE, "MGVK_PipelineCache.cache (hash: %u)", hash);
  
@@ -953,7 +1185,7 @@
  
  	return pipeline.cache;
  }
-@@ -3793,10 +4121,15 @@
+@@ -3793,10 +4281,15 @@
  {
  	assert(device);
  
@@ -973,7 +1205,38 @@
  
  	// Update the shader program.
  	if (device->shaderDirty)
-@@ -3953,6 +4286,50 @@
+@@ -3829,6 +4322,8 @@
+ 		device->scissorDirty = true;
+ 		device->uniformsDirty = 0xFFFFFFFF;
+ 		device->textureSamplerDirty = 0xFFFFFFFF;
++		device->storageDirty[(int)MGShaderStage::Vertex] = 0xFFFFFFFF;	// WingSim fork: a shader whose only resources
++		device->storageDirty[(int)MGShaderStage::Pixel] = 0xFFFFFFFF;	// are storage buffers still gets its set
+ 		device->descriptorSets[0] = nullptr;
+ 		device->descriptorSets[1] = nullptr;
+ 		device->dynamicOffsets[0] = 0;
+@@ -3870,8 +4365,10 @@
+ 		device->blendFactorDirty = false;
+ 	}
+ 
+-	// Do we need to update the descriptors?
+-	if (device->uniformsDirty || device->textureSamplerDirty)
++	// Do we need to update the descriptors? (WingSim fork: also when a storage buffer of the vertex or pixel stage
++	// changed.)
++	if (device->uniformsDirty || device->textureSamplerDirty ||
++		device->storageDirty[(int)MGShaderStage::Vertex] || device->storageDirty[(int)MGShaderStage::Pixel])
+ 	{
+ 		auto program = device->pipelineState.program;
+ 
+@@ -3906,6 +4403,8 @@
+ 		// Clear all the dirty flags.
+ 		device->uniformsDirty = 0;
+ 		device->textureSamplerDirty = 0;
++		device->storageDirty[(int)MGShaderStage::Vertex] = 0;
++		device->storageDirty[(int)MGShaderStage::Pixel] = 0;
+ 	}
+ 
+ 	if (device->vertexBuffersDirty)
+@@ -3953,6 +4452,50 @@
  	}
  }
  
@@ -1024,7 +1287,7 @@
  void MGG_GraphicsDevice_Draw(MGG_GraphicsDevice* device, MGPrimitiveType primitiveType, mgint vertexStart, mgint vertexCount)
  {
  	assert(device != nullptr);
-@@ -3964,6 +4341,7 @@
+@@ -3964,6 +4507,7 @@
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
  
@@ -1032,7 +1295,7 @@
  	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
  
  	auto topology = ToVkPrimitiveTopology(primitiveType);
-@@ -3974,6 +4352,7 @@
+@@ -3974,6 +4518,7 @@
  	}
  
  	MGVK_UpdatePipeline(device, frame.commandBuffer, device->frame);
@@ -1040,7 +1303,7 @@
  
  	vkCmdDraw(frame.commandBuffer, vertexCount, 1, vertexStart, 0);
  }
-@@ -3991,6 +4370,7 @@
+@@ -3991,6 +4536,7 @@
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
  
@@ -1048,7 +1311,7 @@
  	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
  
  	auto topology = ToVkPrimitiveTopology(primitiveType);
-@@ -4001,6 +4381,7 @@
+@@ -4001,6 +4547,7 @@
  	}
  
  	MGVK_UpdatePipeline(device, frame.commandBuffer, device->frame);
@@ -1056,7 +1319,7 @@
  
  	auto indexBuffer = device->indexBuffer;
  	assert(indexBuffer != nullptr);
-@@ -4034,6 +4415,7 @@
+@@ -4034,6 +4581,7 @@
  	auto& frame = device->frames[device->frameIndex];
  	assert(frame.is_recording);
  
@@ -1064,7 +1327,7 @@
  	MGVK_UpdateRenderPass(device, device->frame, frame.commandBuffer);
  
  	auto topology = ToVkPrimitiveTopology(primitiveType);
-@@ -4044,6 +4426,7 @@
+@@ -4044,6 +4592,7 @@
  	}
  
  	MGVK_UpdatePipeline(device, frame.commandBuffer, device->frame);
@@ -1072,7 +1335,7 @@
  
  	auto indexBuffer = device->indexBuffer;
  	assert(indexBuffer != nullptr);
-@@ -4419,7 +4802,7 @@
+@@ -4419,7 +4968,7 @@
  	case MGBlend::SourceAlphaSaturation:
  		return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
  	default:
@@ -1081,7 +1344,7 @@
  	}
  }
  
-@@ -4438,7 +4821,7 @@
+@@ -4438,7 +4987,7 @@
  	case MGBlendFunction::Max:
  		return VK_BLEND_OP_MAX;
  	default:
@@ -1090,7 +1353,7 @@
  	}
  }
  
-@@ -4473,7 +4856,7 @@
+@@ -4473,7 +5022,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)infos, sizeof(MGG_BlendState_Info) * 4);
@@ -1099,7 +1362,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4499,8 +4882,10 @@
+@@ -4499,8 +5048,10 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -1111,7 +1374,7 @@
  
  	return state;
  
-@@ -4521,7 +4906,7 @@
+@@ -4521,7 +5072,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyBlendStates.push(state);
@@ -1120,7 +1383,7 @@
  }
  
  static VkCompareOp ToVkCompareOp(MGCompareFunction func)
-@@ -4545,7 +4930,7 @@
+@@ -4545,7 +5096,7 @@
  	case MGCompareFunction::NotEqual:
  		return VK_COMPARE_OP_NOT_EQUAL;
  	default:
@@ -1129,7 +1392,7 @@
  	}
  }
  
-@@ -4570,7 +4955,7 @@
+@@ -4570,7 +5121,7 @@
  	case MGStencilOperation::Invert:
  		return VK_STENCIL_OP_INVERT;
  	default:
@@ -1138,7 +1401,7 @@
  	}
  }
  
-@@ -4581,7 +4966,7 @@
+@@ -4581,7 +5132,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_DepthStencilState_Info));
@@ -1147,7 +1410,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4626,7 +5011,9 @@
+@@ -4626,7 +5177,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -1158,7 +1421,7 @@
  
  	return state;
  }
-@@ -4646,7 +5033,7 @@
+@@ -4646,7 +5199,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyDepthStencilStates.push(state);
@@ -1167,7 +1430,7 @@
  }
  
  static VkPolygonMode ToVkPolygonMode(MGFillMode mode)
-@@ -4658,7 +5045,7 @@
+@@ -4658,7 +5211,7 @@
  	case MGFillMode::WireFrame:
  		return VK_POLYGON_MODE_LINE;
  	default:
@@ -1176,7 +1439,7 @@
  	}
  }
  
-@@ -4673,7 +5060,7 @@
+@@ -4673,7 +5226,7 @@
  	case MGCullMode::CullCounterClockwiseFace:
  		return VK_CULL_MODE_BACK_BIT;
  	default:
@@ -1185,7 +1448,7 @@
  	}
  }
  
-@@ -4685,7 +5072,7 @@
+@@ -4685,7 +5238,7 @@
  
  	// First check the cache.
  	uint32_t hash = MG_ComputeHash((mgbyte*)info, sizeof(MGG_RasterizerState_Info));
@@ -1194,7 +1457,7 @@
  	if (cached)
  	{
  		cached->refs++;
-@@ -4716,7 +5103,9 @@
+@@ -4716,7 +5269,9 @@
  
  	state->refs = 1;
  	state->hash = hash;
@@ -1205,7 +1468,7 @@
  
  	return state;
  }
-@@ -4736,7 +5125,7 @@
+@@ -4736,7 +5291,7 @@
  
  	// Queue the state for later destruction.
  	device->destroyRasterizerStates.push(state);
@@ -1214,7 +1477,7 @@
  }
  
  static VkSamplerAddressMode ToVkSamplerAddressMode(MGTextureAddressMode mode)
-@@ -4752,7 +5141,7 @@
+@@ -4752,7 +5307,7 @@
  	case MGTextureAddressMode::Border:
  		return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
  	default:
@@ -1223,7 +1486,7 @@
  	}
  }
  
-@@ -4880,6 +5269,26 @@
+@@ -4880,6 +5435,26 @@
  	device->destroySamplers.push(state);
  }
  
@@ -1250,7 +1513,7 @@
  static MGG_Buffer* MGVK_BufferDiscard(MGG_GraphicsDevice* device, MGG_Buffer* buffer)
  {
  	// Get the info we need to find/allocate a new buffer.
-@@ -4922,6 +5331,7 @@
+@@ -4922,6 +5497,7 @@
  		*best = buffer->next;
  		buffer->next = nullptr;
  		buffer->dataSize = dataSize;
@@ -1258,7 +1521,38 @@
  		//buffer->dirtyMin = 0;
  		//buffer->dirtyMax = 0;
  		return buffer;
-@@ -5091,14 +5501,25 @@
+@@ -4944,6 +5520,30 @@
+ 	buffer->actualSize = buffer->dataSize = sizeInBytes;
+ 	buffer->type = type;
+ 
++	if (type == MGBufferType::Storage)
++	{
++		// WingSim fork (issue 006): device-local, never mapped; filled through staging copies
++		// (MGG_Buffer_SetStorageData) and cleared to zero once here, so a buffer read before its first write reads zeros.
++		MGVK_BufferCreate(device, sizeInBytes, MGVK_StorageBufferUsage, VMA_MEMORY_USAGE_GPU_ONLY, buffer);
++		buffer->id = device->nextUid++;
++		{
++			std::lock_guard lock(device->transferMutex);
++			VkCommandBuffer cmd = MGVK_BeginNewCommandBuffer(device, device->transferPool);
++			vkCmdFillBuffer(cmd, buffer->buffer, 0, VK_WHOLE_SIZE, 0);
++			VkBufferMemoryBarrier barrier = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
++			barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++			barrier.dstAccessMask = MGVK_StorageReadAccess;
++			barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++			barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++			barrier.buffer = buffer->buffer;
++			barrier.size = VK_WHOLE_SIZE;
++			vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, MGVK_StorageStages, 0, 0, nullptr, 1, &barrier, 0, nullptr);
++			MGVK_ExecuteAndFreeCommandBuffer(device, cmd, device->transferPool);
++		}
++		device->all_buffers.push_back(buffer);
++		return buffer;
++	}
++
+ 	if (type == MGBufferType::Constant && !no_push)
+ 	{
+ 		// Uniform buffers never use real buffers.  We just
+@@ -5091,14 +5691,25 @@
  		return;
  	}
  
@@ -1286,7 +1580,83 @@
  
  		// Fix any active mapping of the buffer that
  		// was just discarded for another.
-@@ -5291,7 +5712,10 @@
+@@ -5170,6 +5781,17 @@
+     }
+ }
+ 
++static MGG_Texture* MGVK_Texture_Create(
++	MGG_GraphicsDevice* device,
++	MGTextureType type,
++	MGSurfaceFormat format,
++	mgint width,
++	mgint height,
++	mgint depth,
++	mgint mipmaps,
++	mgint slices,
++	bool storage);
++
+ MGG_Texture* MGG_Texture_Create(
+ 	MGG_GraphicsDevice* device,
+ 	MGTextureType type,
+@@ -5180,6 +5802,40 @@
+ 	mgint mipmaps,
+ 	mgint slices)
+ {
++	return MGVK_Texture_Create(device, type, format, width, height, depth, mipmaps, slices, false);
++}
++
++// WingSim fork (issue 005): a texture shaders can also write (RWTexture2D): the image gets the storage usage. Null when
++// the device cannot use the format as a storage image (vkGetPhysicalDeviceFormatProperties).
++MG_EXPORT MGG_Texture* MGG_Texture_CreateStorage(
++	MGG_GraphicsDevice* device,
++	MGTextureType type,
++	MGSurfaceFormat format,
++	mgint width,
++	mgint height,
++	mgint depth,
++	mgint mipmaps,
++	mgint slices)
++{
++	assert(device != nullptr);
++	VkFormatProperties props = {};
++	vkGetPhysicalDeviceFormatProperties(device->physicalDevice, ToVkFormat(format), &props);
++	if ((props.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) == 0)
++		return nullptr;
++	return MGVK_Texture_Create(device, type, format, width, height, depth, mipmaps, slices, true);
++}
++
++static MGG_Texture* MGVK_Texture_Create(
++	MGG_GraphicsDevice* device,
++	MGTextureType type,
++	MGSurfaceFormat format,
++	mgint width,
++	mgint height,
++	mgint depth,
++	mgint mipmaps,
++	mgint slices,
++	bool storage)
++{
+ 	assert(device != nullptr);
+ 
+ 	assert(width > 0);
+@@ -5193,6 +5849,7 @@
+ 	texture->type = type;
+ 	texture->format = format;
+ 	texture->id = ++device->currentTextureId;
++	texture->isStorage = storage;
+ 
+ 	VkImageCreateInfo& create_info = texture->info;
+ 	create_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+@@ -5208,6 +5865,8 @@
+ 	create_info.samples = VK_SAMPLE_COUNT_1_BIT;
+ 	create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+ 	create_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++	if (storage)
++		create_info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+ 	create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+ 	create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+ 
+@@ -5291,7 +5950,10 @@
  		create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
  		create_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
  
@@ -1298,7 +1668,7 @@
  		mggCreateImage(device, &create_info, texture);
  		VK_SET_OBJECT_NAME(device->device, texture->image, VK_OBJECT_TYPE_IMAGE, "MGG_Texture.image (RenderTarget id: %llu)", texture->id);
  
-@@ -5496,6 +5920,27 @@
+@@ -5496,6 +6158,27 @@
  	memcpy(dest, data, dataBytes);
  	vmaUnmapMemory(device->allocator, buffer.allocation);
  
@@ -1326,7 +1696,7 @@
  	// Get a command buffer and fill it... only one thread at a time
  	// can do this.  Eventually we could have multiple transfer pools.
  	MGVK_Transfer transfer;
-@@ -5556,12 +6001,21 @@
+@@ -5556,12 +6239,22 @@
  
  	if (texture->isTarget)
  	{
@@ -1340,16 +1710,17 @@
  			restart_frame = true;
  		}
  	}
-+	else if (frame.is_recording && texture->uploadFrame == device->frame)
++	else if (frame.is_recording && (texture->uploadFrame == device->frame || (texture->isStorage && texture->writeFrame == device->frame)))
 +	{
-+		// WingSim fork: its upload is in the frame's command buffer, not submitted yet.
++		// WingSim fork: its upload, or a dispatch that wrote it (a storage image), is in the frame's command buffer, not
++		// submitted yet.
 +		MGVK_FlushCommands(device, frame);
 +		restart_frame = true;
 +	}
  
  	MGG_Buffer buffer;
  	MGVK_BufferCreate(device, dataBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VMA_MEMORY_USAGE_CPU_ONLY, &buffer);
-@@ -5587,6 +6041,127 @@
+@@ -5587,6 +6280,127 @@
  		MGVK_BeginCommandBuffer(frame.commandBuffer);
  }
  
@@ -1477,7 +1848,7 @@
  MGG_InputLayout* MGG_InputLayout_Create(
  	MGG_GraphicsDevice* device,
  	MGG_Shader* vertexShader,
-@@ -5603,6 +6178,7 @@
+@@ -5603,6 +6417,7 @@
  	assert(elementCount >= 0);
  
  	auto layout = new MGG_InputLayout();
@@ -1485,7 +1856,7 @@
  
  	layout->bindings.resize(streamCount);
  	for (int i = 0; i < streamCount; i++)
-@@ -5619,7 +6195,11 @@
+@@ -5619,7 +6434,11 @@
  		const auto element = elements[i];
  		auto& attrib = layout->attributes[i];
  
@@ -1498,7 +1869,7 @@
  		attrib.binding = element.VertexBufferSlot;
  		attrib.format = ToVkFormat(element.Format);
  		attrib.offset = element.AlignedByteOffset;
-@@ -5642,6 +6222,12 @@
+@@ -5642,9 +6461,40 @@
  	if (layout == nullptr)
  		return;
  
@@ -1511,17 +1882,62 @@
  	delete layout;
  }
  
-@@ -5676,6 +6262,9 @@
++// WingSim fork (issue 005): a compute shader's pipeline and its layout (one descriptor set, the shader's own). Unlike a
++// graphics pipeline it depends on no other state, so it is built once with the shader.
++static void MGVK_CreateComputePipeline(MGG_GraphicsDevice* device, MGG_Shader* shader)
++{
++	if (shader->stage != MGShaderStage::Compute)
++		return;
++
++	VkPipelineLayoutCreateInfo layoutInfo = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
++	layoutInfo.setLayoutCount = 1;
++	layoutInfo.pSetLayouts = &shader->setLayout;
++	VkResult res = vkCreatePipelineLayout(device->device, &layoutInfo, nullptr, &shader->computeLayout);
++	VK_CHECK_RESULT(res);
++	VK_SET_OBJECT_NAME(device->device, shader->computeLayout, VK_OBJECT_TYPE_PIPELINE_LAYOUT, "MGG_Shader.computeLayout (id: %u)", shader->id);
++
++	VkComputePipelineCreateInfo pipelineInfo = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
++	pipelineInfo.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
++	pipelineInfo.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
++	pipelineInfo.stage.module = shader->module;
++	pipelineInfo.stage.pName = "main";
++	pipelineInfo.layout = shader->computeLayout;
++	res = vkCreateComputePipelines(device->device, device->pipelineCache, 1, &pipelineInfo, nullptr, &shader->computePipeline);
++	VK_CHECK_RESULT(res);
++	VK_SET_OBJECT_NAME(device->device, shader->computePipeline, VK_OBJECT_TYPE_PIPELINE, "MGG_Shader.computePipeline (id: %u)", shader->id);
++}
++
+ MGG_Shader* MGG_Shader_Create(MGG_GraphicsDevice* device, MGShaderStage stage, mgbyte* bytecode, mgint sizeInBytes)
+ {
+ 	assert(device != nullptr);
+@@ -5676,6 +6526,22 @@
  		sizeInBytes -= sizeof(VkDescriptorSetLayoutBinding) * count;
  	}
  
 +	if (stage == MGShaderStage::Vertex)
 +		MGVK_ReflectInputLocations((const uint32_t*)bytecode, sizeInBytes / 4, shader->inputLocations);
 +
++	// WingSim fork: the storage resources of the shader, by register (issues 005, 006).
++	for (auto& b : layoutBindings)
++	{
++		if (b.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && b.binding >= MGVK_TEXTURE_BINDING && b.binding < MGVK_TEXTURE_BINDING + MAX_TEXTURE_SLOTS)
++			shader->bufferSlots |= 1u << (b.binding - MGVK_TEXTURE_BINDING);
++		else if (b.binding >= MGVK_UAV_BINDING && b.binding < MGVK_UAV_BINDING + MGVK_MAX_UAV_SLOTS)
++		{
++			shader->uavSlots |= 1u << (b.binding - MGVK_UAV_BINDING);
++			if (b.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
++				shader->uavImageSlots |= 1u << (b.binding - MGVK_UAV_BINDING);
++		}
++	}
++
  	VkShaderModuleCreateInfo create_info = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
  	create_info.codeSize = sizeInBytes;
  	create_info.pCode = (uint32_t*)bytecode;
-@@ -5706,6 +6295,14 @@
+@@ -5703,9 +6569,18 @@
+ 		shader->poolInfo = nullptr;
+ 		shader->pool = nullptr;
+ 		shader->writes = nullptr;
++		MGVK_CreateComputePipeline(device, shader);
  		return shader;
  	}
  
@@ -1536,7 +1952,99 @@
  	VkDescriptorSetLayoutCreateInfo layoutInfo;
  	memset(&layoutInfo, 0, sizeof(layoutInfo));
  	layoutInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-@@ -6107,3 +6704,270 @@
+@@ -5743,15 +6618,61 @@
+ 	// Pre-fill the free descriptor sets now.
+ 	MGVK_FillDescriptorSetCache(device, shader);
+ 
+-	// Prepare the write descriptor set for updates at runtime.
++	// Prepare the write descriptor set for updates at runtime. (WingSim fork: storage buffers take a buffer info too.)
++	size_t bufferBindings = 0;
++	for (auto& b : layoutBindings)
++	{
++		if (b.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC || b.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
++			bufferBindings++;
++	}
+ 	VkWriteDescriptorSet* write = shader->writes = new VkWriteDescriptorSet[layoutBindings.size()];
+-	VkDescriptorBufferInfo* bufferInfo = shader->bufferInfo = new VkDescriptorBufferInfo[uniformCount];
+-	VkDescriptorImageInfo* imageInfo = shader->imageInfo =  new VkDescriptorImageInfo[layoutBindings.size() - uniformCount];
++	VkDescriptorBufferInfo* bufferInfo = shader->bufferInfo = new VkDescriptorBufferInfo[bufferBindings];
++	VkDescriptorImageInfo* imageInfo = shader->imageInfo =  new VkDescriptorImageInfo[layoutBindings.size() - bufferBindings];
+ 	for (int i = 0; i < layoutBindings.size(); i++)
+ 	{
+ 		auto& b = layoutBindings[i];
+ 
+-		if (b.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC)
++		if (b.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
++		{
++			// WingSim fork: a StructuredBuffer/ByteAddressBuffer (t) or their RW forms (u); the buffer is set per draw.
++			bufferInfo->buffer = VK_NULL_HANDLE;
++			bufferInfo->offset = 0;
++			bufferInfo->range = VK_WHOLE_SIZE;
++
++			write->sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
++			write->pNext = nullptr;
++			write->dstSet = nullptr;
++			write->dstBinding = b.binding;
++			write->dstArrayElement = 0;
++			write->descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
++			write->descriptorCount = 1;
++			write->pImageInfo = nullptr;
++			write->pBufferInfo = bufferInfo++;
++			write->pTexelBufferView = nullptr;
++
++			write++;
++		}
++		else if (b.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
++		{
++			// WingSim fork: a RWTexture2D, written in the GENERAL layout during the dispatch.
++			imageInfo->imageLayout = VK_IMAGE_LAYOUT_GENERAL;
++			imageInfo->imageView = nullptr;
++			imageInfo->sampler = nullptr;
++
++			write->sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
++			write->pNext = nullptr;
++			write->dstSet = nullptr;
++			write->dstBinding = b.binding;
++			write->dstArrayElement = 0;
++			write->descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
++			write->descriptorCount = 1;
++			write->pImageInfo = imageInfo++;
++			write->pBufferInfo = nullptr;
++			write->pTexelBufferView = nullptr;
++
++			write++;
++		}
++		else if (b.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC)
+ 		{
+ 			bufferInfo->buffer = NULL;
+ 			bufferInfo->offset = 0;
+@@ -5814,6 +6735,7 @@
+ 		}
+ 	}
+ 
++	MGVK_CreateComputePipeline(device, shader);
+ 	return shader;
+ }
+ 
+@@ -5825,6 +6747,17 @@
+ 	if (!shader)
+ 		return;
+ 
++	// WingSim fork: a compute shader's pipeline may still run in a frame in flight; effects are disposed rarely, so the
++	// device is waited once rather than the pipeline queued for later destruction.
++	if (shader->computePipeline != VK_NULL_HANDLE)
++	{
++		vkDeviceWaitIdle(device->device);
++		vkDestroyPipeline(device->device, shader->computePipeline, nullptr);
++		vkDestroyPipelineLayout(device->device, shader->computeLayout, nullptr);
++		if (device->shaders[(mgint)MGShaderStage::Compute] == shader)
++			device->shaders[(mgint)MGShaderStage::Compute] = nullptr;
++	}
++
+ 	delete [] shader->bufferInfo;
+ 	delete [] shader->imageInfo;
+ 	delete [] shader->writes;
+@@ -6107,3 +7040,675 @@
  	handles->QueueFamilyIndex = static_cast<mgint>(device->graphicsQueueFamily);
  	handles->QueueIndex       = 0;
  }
@@ -1546,7 +2054,7 @@
 +// MGG.EnsureRuntimeVersion) checks before anything else: a library built from other sources (the official package, or
 +// a stale build of the fork) would fail later at the first missing export, or worse, call an export whose arguments
 +// changed. Bumped with every change of an exported function (monogame/issues/002-runtime-version.md).
-+#define MGVK_WINGSIM_RUNTIME_VERSION 1
++#define MGVK_WINGSIM_RUNTIME_VERSION 2
 +
 +MG_EXPORT mgint MGG_WingSim_RuntimeVersion()
 +{
@@ -1807,6 +2315,411 @@
 +	assert(device != nullptr);
 +	return (mgulong)device->captureDropped;
 +}
++
++
++// WingSim fork: compute dispatches, storage images and storage buffers in the frame's own command buffer
++// (monogame/issues/005-compute-and-uav.md, 006-structured-buffers.md).
++//
++// A dispatch ends the render pass (vkCmdDispatch is not allowed inside one; the next draw begins a new pass, which keeps
++// the targets' content) and is wrapped in two barriers: before it, everything the frame wrote so far (attachments,
++// copies, shader writes) is made visible to the compute shader and its storage images move to the GENERAL layout;
++// after it, what the shader wrote is made visible to every later stage (vertex input, shaders, indirect arguments,
++// copies) and the images return to the layout their sampled descriptors expect. Global memory barriers cover the
++// buffers, so no resource has to be tracked by hand between passes.
++
++MG_EXPORT void MGG_GraphicsDevice_SetShaderBuffer(MGG_GraphicsDevice* device, MGShaderStage stage, mgint slot, MGG_Buffer* buffer, mgbool writable)
++{
++	assert(device != nullptr);
++	assert(buffer == nullptr || buffer->type == MGBufferType::Storage);
++	if (writable)
++	{
++		assert(slot >= 0 && slot < MGVK_MAX_UAV_SLOTS);
++		device->uavs[(mgint)stage][slot] = { buffer, nullptr, 0 };
++		device->storageDirty[(mgint)stage] |= 1u << (16 + slot);
++	}
++	else
++	{
++		assert(slot >= 0 && slot < MAX_TEXTURE_SLOTS);
++		device->readBuffers[(mgint)stage][slot] = buffer;
++		device->storageDirty[(mgint)stage] |= 1u << slot;
++	}
++}
++
++MG_EXPORT void MGG_GraphicsDevice_SetShaderImage(MGG_GraphicsDevice* device, MGShaderStage stage, mgint slot, MGG_Texture* texture, mgint mip)
++{
++	assert(device != nullptr);
++	assert(slot >= 0 && slot < MGVK_MAX_UAV_SLOTS);
++	assert(texture == nullptr || (texture->isStorage && mip >= 0 && mip < (mgint)texture->info.mipLevels));
++	device->uavs[(mgint)stage][slot] = { nullptr, texture, mip };
++	device->storageDirty[(mgint)stage] |= 1u << (16 + slot);
++}
++
++// Everything a dispatch reads may have been written earlier in the frame by a render pass, a copy or another dispatch.
++static void MGVK_BarrierBeforeDispatch(MGG_GraphicsDevice* device, VkCommandBuffer cmd, MGG_Shader* shader)
++{
++	VkMemoryBarrier memory = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
++	memory.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
++		VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT;
++	memory.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_UNIFORM_READ_BIT |
++		VK_ACCESS_INDIRECT_COMMAND_READ_BIT;
++
++	VkImageMemoryBarrier images[MGVK_MAX_UAV_SLOTS];
++	uint32_t imageCount = 0;
++	const int stage = (int)MGShaderStage::Compute;
++	for (int i = 0; i < MGVK_MAX_UAV_SLOTS; i++)
++	{
++		if ((shader->uavImageSlots & (1u << i)) == 0)
++			continue;
++		auto& uav = device->uavs[stage][i];
++		auto& layout = uav.texture->layouts[uav.mip];
++		if (layout == VK_IMAGE_LAYOUT_GENERAL)
++			continue;	// the same image and mip in two slots
++		auto& b = images[imageCount++];
++		b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
++		b.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
++		b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
++		b.oldLayout = layout;
++		b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
++		b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++		b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++		b.image = uav.texture->image;
++		b.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)uav.mip, 1, 0, uav.texture->info.arrayLayers };
++		layout = VK_IMAGE_LAYOUT_GENERAL;
++	}
++
++	vkCmdPipelineBarrier(cmd,
++		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
++		VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
++		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++		VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
++		0, 1, &memory, 0, nullptr, imageCount, images);
++}
++
++// What the dispatch wrote, visible to whatever comes next; storage images back in the layout of sampled descriptors.
++static void MGVK_BarrierAfterDispatch(MGG_GraphicsDevice* device, VkCommandBuffer cmd, MGG_Shader* shader)
++{
++	VkMemoryBarrier memory = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
++	memory.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
++	memory.dstAccessMask = MGVK_StorageReadAccess | VK_ACCESS_INDEX_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT |
++		VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++
++	VkImageMemoryBarrier images[MGVK_MAX_UAV_SLOTS];
++	uint32_t imageCount = 0;
++	const int stage = (int)MGShaderStage::Compute;
++	for (int i = 0; i < MGVK_MAX_UAV_SLOTS; i++)
++	{
++		if ((shader->uavImageSlots & (1u << i)) == 0)
++			continue;
++		auto& uav = device->uavs[stage][i];
++		auto& layout = uav.texture->layouts[uav.mip];
++		uav.texture->writeFrame = device->frame;	// read-backs flush the frame first (MGG_Texture_GetData)
++		uav.texture->frame = device->frame;
++		if (layout != VK_IMAGE_LAYOUT_GENERAL)
++			continue;	// the same image and mip in two slots
++		auto& b = images[imageCount++];
++		b = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
++		b.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
++		b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT |
++			VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++		b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
++		b.newLayout = uav.texture->optimal_layout;
++		b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++		b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++		b.image = uav.texture->image;
++		b.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)uav.mip, 1, 0, uav.texture->info.arrayLayers };
++		layout = uav.texture->optimal_layout;
++	}
++
++	vkCmdPipelineBarrier(cmd,
++		VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++		MGVK_StorageStages | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT,
++		0, 1, &memory, 0, nullptr, imageCount, images);
++}
++
++// The common part of the two dispatches: checks, render pass end, barrier, pipeline and resources. False when the
++// dispatch cannot run (no compute shader set, or a storage image slot of the shader left empty); it is then skipped
++// with a message instead of recording invalid commands.
++static bool MGVK_BeginDispatch(MGG_GraphicsDevice* device, MGVK_Frame*& frameOut, MGG_Shader*& shaderOut)
++{
++	auto shader = device->shaders[(mgint)MGShaderStage::Compute];
++	if (shader == nullptr || shader->computePipeline == VK_NULL_HANDLE)
++	{
++		fprintf(stderr, "Dispatch without a compute shader: skipped\n");
++		return false;
++	}
++	for (int i = 0; i < MGVK_MAX_UAV_SLOTS; i++)
++	{
++		if ((shader->uavImageSlots & (1u << i)) != 0 && device->uavs[(int)MGShaderStage::Compute][i].texture == nullptr)
++		{
++			fprintf(stderr, "Dispatch of compute shader %u with storage image slot u%d empty: skipped\n", shader->id, i);
++			return false;
++		}
++	}
++
++	auto& frame = device->frames[device->frameIndex];
++	assert(frame.is_recording);
++
++	// The constants are appended to the frame's uniform buffer as for a draw (and it may be submitted early when full).
++	MGVK_EnsureUniformSpace(device, frame);
++
++	auto cmd = frame.commandBuffer;
++	MGVK_EndRenderPass(device, cmd);
++	device->renderTargetDirty = true;
++
++	MGVK_BarrierBeforeDispatch(device, cmd, shader);
++
++	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, shader->computePipeline);
++	if (!shader->bindings.empty())
++	{
++		VkDescriptorSet set = VK_NULL_HANDLE;
++		uint32_t dynamicOffset = 0;
++		MGVK_BindShaderResources(device, device->frame, shader, &set, shader->uniformSlots ? &dynamicOffset : nullptr);
++		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, shader->computeLayout, 0, 1, &set,
++			shader->uniformSlots ? 1 : 0, &dynamicOffset);
++	}
++	device->storageDirty[(int)MGShaderStage::Compute] = 0;
++
++	frameOut = &frame;
++	shaderOut = shader;
++	return true;
++}
++
++MG_EXPORT void MGG_GraphicsDevice_Dispatch(MGG_GraphicsDevice* device, mgint groupsX, mgint groupsY, mgint groupsZ)
++{
++	assert(device != nullptr);
++	if (groupsX <= 0 || groupsY <= 0 || groupsZ <= 0)
++		return;
++
++	MGVK_Frame* frame;
++	MGG_Shader* shader;
++	if (!MGVK_BeginDispatch(device, frame, shader))
++		return;
++	vkCmdDispatch(frame->commandBuffer, (uint32_t)groupsX, (uint32_t)groupsY, (uint32_t)groupsZ);
++	MGVK_BarrierAfterDispatch(device, frame->commandBuffer, shader);
++}
++
++// The group counts are three uints at byteOffset in a storage buffer (VkDispatchIndirectCommand), typically written by
++// an earlier dispatch: the barrier after that dispatch makes them visible to the indirect-argument read.
++MG_EXPORT void MGG_GraphicsDevice_DispatchIndirect(MGG_GraphicsDevice* device, MGG_Buffer* arguments, mgint byteOffset)
++{
++	assert(device != nullptr);
++	assert(arguments != nullptr && arguments->type == MGBufferType::Storage);
++	assert(byteOffset >= 0 && (byteOffset % 4) == 0 && byteOffset + 12 <= arguments->dataSize);
++
++	MGVK_Frame* frame;
++	MGG_Shader* shader;
++	if (!MGVK_BeginDispatch(device, frame, shader))
++		return;
++	arguments->frame = device->frame;
++	arguments->used = true;
++	vkCmdDispatchIndirect(frame->commandBuffer, arguments->buffer, (VkDeviceSize)byteOffset);
++	MGVK_BarrierAfterDispatch(device, frame->commandBuffer, shader);
++}
++
++// The barriers around a copy into a storage buffer: earlier reads and writes of the range finish first (frames in
++// flight included: a pipeline barrier's first scope reaches back through earlier submissions on the queue), and later
++// reads see the new bytes.
++static void MGVK_RecordStorageUpload(VkCommandBuffer cmd, MGG_Buffer* buffer, VkBuffer staging, mgint offset, mgint bytes)
++{
++	VkBufferMemoryBarrier barrier = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
++	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.buffer = buffer->buffer;
++	barrier.offset = (VkDeviceSize)offset;
++	barrier.size = (VkDeviceSize)bytes;
++	barrier.srcAccessMask = MGVK_StorageReadAccess;
++	barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++	vkCmdPipelineBarrier(cmd, MGVK_StorageStages, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &barrier, 0, nullptr);
++
++	VkBufferCopy region = { 0, (VkDeviceSize)offset, (VkDeviceSize)bytes };
++	vkCmdCopyBuffer(cmd, staging, buffer->buffer, 1, &region);
++
++	barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++	barrier.dstAccessMask = MGVK_StorageReadAccess;
++	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, MGVK_StorageStages, 0, 0, nullptr, 1, &barrier, 0, nullptr);
++}
++
++// Fills bytes [offset, offset + dataBytes) of a storage buffer. The bytes go to a staging buffer at once (the caller
++// may reuse its memory on return); the copy into the buffer is:
++// - on the render thread while a frame records: recorded in the frame's command buffer, ordered with the draws and
++//   dispatches as in OpenGL (earlier commands read the old bytes, later ones the new), the staging buffer freed once the
++//   frame is complete (the same staging scheme as MGG_Texture_SetData);
++// - on the render thread between frames: submitted at once on its own command buffer, without waiting; frames submitted
++//   after the call see the new bytes, and the staging buffer is freed once the copy is done (MGVK_CleanupPendingTransfers);
++// - on any other thread: the asynchronous upload of large data (a BVH, monogame/issues/006-structured-buffers.md). The
++//   caller's thread does everything: the staging allocation, the copy into it, the submission of the copy on a command
++//   pool of its own, the wait for it and the release, so the call returns with the bytes in the buffer and every frame
++//   submitted afterwards sees them, while the render thread never waits. The staging memory is a dedicated allocation:
++//   a pooled one of 64 MB made VMA create a new memory block (vkAllocateMemory, 35 ms on the GTX 1050 Ti) under the lock
++//   of the memory type's block list, which the render thread takes for its own staging buffers, and the frame being
++//   presented waited for it (--check-compute: one 45 ms frame; none with the dedicated allocation).
++static void MGVK_UploadStorageOffThread(MGG_GraphicsDevice* device, MGG_Buffer* buffer, mgint offset, mgbyte* data, mgint dataBytes)
++{
++	VkBufferCreateInfo bufferInfo = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
++	bufferInfo.size = (VkDeviceSize)dataBytes;
++	bufferInfo.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
++	bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++	VmaAllocationCreateInfo allocInfo = {};
++	allocInfo.usage = VMA_MEMORY_USAGE_CPU_ONLY;
++	allocInfo.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
++	MGG_Buffer staging;
++	VkResult res = vmaCreateBuffer(device->allocator, &bufferInfo, &allocInfo, &staging.buffer, &staging.allocation, nullptr);
++	VK_CHECK_RESULT(res);
++	VK_SET_OBJECT_NAME(device->device, staging.buffer, VK_OBJECT_TYPE_BUFFER, "MGG_Buffer_SetStorageData::dedicatedStaging");
++	void* dest;
++	vmaMapMemory(device->allocator, staging.allocation, &dest);
++	memcpy(dest, data, dataBytes);
++	vmaUnmapMemory(device->allocator, staging.allocation);
++
++	VkCommandPoolCreateInfo poolInfo = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
++	poolInfo.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
++	poolInfo.queueFamilyIndex = device->graphicsQueueFamily;
++	VkCommandPool pool;
++	res = vkCreateCommandPool(device->device, &poolInfo, nullptr, &pool);
++	VK_CHECK_RESULT(res);
++	VkCommandBufferAllocateInfo cmdInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
++	cmdInfo.commandPool = pool;
++	cmdInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
++	cmdInfo.commandBufferCount = 1;
++	VkCommandBuffer cmd;
++	res = vkAllocateCommandBuffers(device->device, &cmdInfo, &cmd);
++	VK_CHECK_RESULT(res);
++	VkCommandBufferBeginInfo beginInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
++	beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
++	vkBeginCommandBuffer(cmd, &beginInfo);
++	MGVK_RecordStorageUpload(cmd, buffer, staging.buffer, offset, dataBytes);
++	vkEndCommandBuffer(cmd);
++
++	VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
++	VkFence done;
++	vkCreateFence(device->device, &fenceInfo, nullptr, &done);
++	VK_SET_OBJECT_NAME(device->device, done, VK_OBJECT_TYPE_FENCE, "MGG_Buffer_SetStorageData.offThreadDone");
++	{
++		std::lock_guard lock(device->queueMutex);
++		VkSubmitInfo submit = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++		submit.commandBufferCount = 1;
++		submit.pCommandBuffers = &cmd;
++		res = vkQueueSubmit(device->queue, 1, &submit, done);
++		VK_CHECK_RESULT(res);
++	}
++	vkWaitForFences(device->device, 1, &done, VK_TRUE, UINT64_MAX);
++
++	vkDestroyFence(device->device, done, nullptr);
++	vkDestroyCommandPool(device->device, pool, nullptr);
++	vmaDestroyBuffer(device->allocator, staging.buffer, staging.allocation);
++}
++
++MG_EXPORT void MGG_Buffer_SetStorageData(MGG_GraphicsDevice* device, MGG_Buffer* buffer, mgint offset, mgbyte* data, mgint dataBytes)
++{
++	assert(device != nullptr);
++	assert(buffer != nullptr && buffer->type == MGBufferType::Storage);
++	assert(data != nullptr && dataBytes > 0);
++	assert(offset >= 0 && offset + dataBytes <= buffer->dataSize);
++
++	if (std::this_thread::get_id() != device->renderThread)
++	{
++		MGVK_UploadStorageOffThread(device, buffer, offset, data, dataBytes);
++		return;
++	}
++
++	MGG_Buffer staging;
++	MGVK_BufferCreate(device, dataBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VMA_MEMORY_USAGE_CPU_ONLY, &staging);
++	VK_SET_OBJECT_NAME(device->device, staging.buffer, VK_OBJECT_TYPE_BUFFER, "MGG_Buffer_SetStorageData::stagingBuffer");
++	void* dest;
++	vmaMapMemory(device->allocator, staging.allocation, &dest);
++	memcpy(dest, data, dataBytes);
++	vmaUnmapMemory(device->allocator, staging.allocation);
++
++	if (device->frameIndex < device->frames.size() && device->frames[device->frameIndex].is_recording)
++	{
++		auto& frame = device->frames[device->frameIndex];
++		MGVK_EndRenderPass(device, frame.commandBuffer);
++		device->renderTargetDirty = true;
++		MGVK_RecordStorageUpload(frame.commandBuffer, buffer, staging.buffer, offset, dataBytes);
++		device->frameStaging.push_back({ device->frame, staging });
++		buffer->frame = device->frame;
++		buffer->used = true;
++		return;
++	}
++
++	std::lock_guard lock(device->transferMutex);
++	MGVK_Transfer transfer;
++	transfer.owner = nullptr;
++	transfer.cmd = MGVK_BeginNewCommandBuffer(device, device->transferPool);
++	transfer.staging = staging;
++	MGVK_RecordStorageUpload(transfer.cmd, buffer, staging.buffer, offset, dataBytes);
++	vkEndCommandBuffer(transfer.cmd);
++
++	VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
++	vkCreateFence(device->device, &fenceInfo, nullptr, &transfer.done);
++	VK_SET_OBJECT_NAME(device->device, transfer.done, VK_OBJECT_TYPE_FENCE, "MGG_Buffer_SetStorageData.done");
++	{
++		std::lock_guard lock2(device->queueMutex);
++		VkSubmitInfo submit = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++		submit.commandBufferCount = 1;
++		submit.pCommandBuffers = &transfer.cmd;
++		vkQueueSubmit(device->queue, 1, &submit, transfer.done);
++	}
++	device->pendingTransfers.push_back(transfer);
++}
++
++// Reads bytes [offset, offset + dataBytes) of a storage buffer back to the CPU, waiting for the GPU: a frame that used
++// the buffer and is still recording is submitted first (as MGG_Texture_GetData does for a render target). For tests and
++// tools, not for every frame.
++MG_EXPORT void MGG_Buffer_GetStorageData(MGG_GraphicsDevice* device, MGG_Buffer* buffer, mgint offset, mgbyte* data, mgint dataBytes)
++{
++	assert(device != nullptr);
++	assert(buffer != nullptr && buffer->type == MGBufferType::Storage);
++	assert(data != nullptr && dataBytes > 0);
++	assert(offset >= 0 && offset + dataBytes <= buffer->dataSize);
++
++	std::lock_guard lock(device->transferMutex);
++	std::lock_guard lock2(device->queueMutex);
++
++	auto& frame = device->frames[device->frameIndex];
++	bool restart = false;
++	if (frame.is_recording && buffer->used && buffer->frame == device->frame)
++	{
++		MGVK_FlushCommands(device, frame);
++		restart = true;
++	}
++
++	MGG_Buffer readback;
++	MGVK_BufferCreate(device, dataBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VMA_MEMORY_USAGE_GPU_TO_CPU, &readback);
++	VK_SET_OBJECT_NAME(device->device, readback.buffer, VK_OBJECT_TYPE_BUFFER, "MGG_Buffer_GetStorageData::readback");
++
++	VkCommandBuffer cmd = MGVK_BeginNewCommandBuffer(device, device->transferPool);
++	VkBufferMemoryBarrier barrier = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
++	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	barrier.buffer = buffer->buffer;
++	barrier.offset = (VkDeviceSize)offset;
++	barrier.size = (VkDeviceSize)dataBytes;
++	barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
++	barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++	vkCmdPipelineBarrier(cmd, MGVK_StorageStages, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &barrier, 0, nullptr);
++	VkBufferCopy region = { (VkDeviceSize)offset, 0, (VkDeviceSize)dataBytes };
++	vkCmdCopyBuffer(cmd, buffer->buffer, readback.buffer, 1, &region);
++	VkBufferMemoryBarrier host = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
++	host.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++	host.buffer = readback.buffer;
++	host.size = VK_WHOLE_SIZE;
++	host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++	host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
++	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &host, 0, nullptr);
++	MGVK_ExecuteAndFreeCommandBuffer(device, cmd, device->transferPool);
++
++	void* src;
++	vmaMapMemory(device->allocator, readback.allocation, &src);
++	vmaInvalidateAllocation(device->allocator, readback.allocation, 0, VK_WHOLE_SIZE);
++	memcpy(data, src, dataBytes);
++	vmaUnmapMemory(device->allocator, readback.allocation);
++	vmaDestroyBuffer(device->allocator, readback.buffer, readback.allocation);
++
++	if (restart)
++		MGVK_BeginCommandBuffer(frame.commandBuffer);
++}
 --- a/native/monogame/sdl/MGP_sdl.cpp
 +++ b/native/monogame/sdl/MGP_sdl.cpp
 @@ -7,6 +7,7 @@
@@ -1833,3 +2746,34 @@
  	if (show)
  		SDL_ShowWindow(window->window);
  	else
+--- a/native/monogame/include/api_enums.h
++++ b/native/monogame/include/api_enums.h
+@@ -90,11 +90,13 @@
+     Stencil = 4,
+ };
+ 
++// WingSim fork: Compute (monogame/issues/005-compute-and-uav.md).
+ enum class MGShaderStage : mgint
+ {
+     Vertex = 0,
+     Pixel = 1,
+-    Count = 2,
++    Compute = 2,
++    Count = 3,
+ };
+ 
+ enum class MGIndexElementSize : mgint
+@@ -212,11 +214,13 @@
+     Comparison = 1,
+ };
+ 
++// WingSim fork: Storage, the buffers shaders read and write (monogame/issues/006-structured-buffers.md).
+ enum class MGBufferType : mgint
+ {
+     Index = 0,
+     Vertex = 1,
+     Constant = 2,
++    Storage = 3,
+ };
+ 
+ enum class MGTextureType : mgint

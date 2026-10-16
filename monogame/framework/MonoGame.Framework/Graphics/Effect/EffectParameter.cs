@@ -90,6 +90,61 @@ namespace Microsoft.Xna.Framework.Graphics
         }
 
         /// <summary>
+        /// WingSim fork: the mip of the texture a <see cref="EffectParameterType.RWTexture2D"/> parameter writes
+        /// (<see cref="SetValue(Texture2D, int)"/>).
+        /// </summary>
+        internal int StorageMipLevel { get; private set; }
+
+        /// <summary>
+        /// WingSim fork: binds a buffer to a <c>StructuredBuffer</c>, <c>RWStructuredBuffer</c>,
+        /// <c>ByteAddressBuffer</c> or <c>RWByteAddressBuffer</c> parameter (null unbinds it).
+        /// </summary>
+        /// <exception cref="InvalidCastException">The parameter is not a buffer.</exception>
+        /// <exception cref="ArgumentException">A RW parameter and a buffer created without <see cref="BufferShaderAccess.ReadWrite"/>.</exception>
+        public void SetValue(StructuredBuffer value)
+        {
+            bool writable = ParameterType == EffectParameterType.RWStructuredBuffer || ParameterType == EffectParameterType.RWByteAddressBuffer;
+            if (!writable && ParameterType != EffectParameterType.StructuredBuffer && ParameterType != EffectParameterType.ByteAddressBuffer)
+                throw new InvalidCastException();
+            if (writable && value != null && value.ShaderAccess != BufferShaderAccess.ReadWrite)
+                throw new ArgumentException($"Effect parameter '{Name}' is written by the shader: its buffer needs BufferShaderAccess.ReadWrite.", nameof(value));
+
+            Data = value;
+            StateKey = unchecked(NextStateKey++);
+        }
+
+        /// <summary>
+        /// WingSim fork: binds mip <paramref name="mipLevel"/> of a texture to a <c>RWTexture2D</c> parameter (null
+        /// unbinds it). The texture must have been created with <see cref="TextureShaderAccess.ReadWrite"/>, in the
+        /// format the shader declares (its <c>[[vk::image_format]]</c>, checked when the pass is applied).
+        /// </summary>
+        /// <exception cref="InvalidCastException">The parameter is not a <c>RWTexture2D</c>.</exception>
+        /// <exception cref="ArgumentException">The texture is not writable by shaders, or has no such mip.</exception>
+        public void SetValue(Texture2D value, int mipLevel)
+        {
+            if (ParameterType != EffectParameterType.RWTexture2D)
+                throw new InvalidCastException();
+            if (value != null && value.ShaderAccess != TextureShaderAccess.ReadWrite)
+                throw new ArgumentException($"Effect parameter '{Name}' is written by the shader: its texture needs TextureShaderAccess.ReadWrite.", nameof(value));
+            if (value != null && (mipLevel < 0 || mipLevel >= value.LevelCount))
+                throw new ArgumentOutOfRangeException(nameof(mipLevel));
+
+            Data = value;
+            StorageMipLevel = mipLevel;
+            StateKey = unchecked(NextStateKey++);
+        }
+
+        /// <summary>WingSim fork: the buffer bound to a buffer parameter (null if none).</summary>
+        /// <exception cref="InvalidCastException">The parameter is not a buffer.</exception>
+        public StructuredBuffer GetValueStructuredBuffer()
+        {
+            if (ParameterType != EffectParameterType.StructuredBuffer && ParameterType != EffectParameterType.RWStructuredBuffer &&
+                ParameterType != EffectParameterType.ByteAddressBuffer && ParameterType != EffectParameterType.RWByteAddressBuffer)
+                throw new InvalidCastException();
+            return (StructuredBuffer)Data;
+        }
+
+        /// <summary>
         /// Gets the name of the parameter.
         /// </summary>
 		public string Name { get; private set; }
@@ -1075,6 +1130,15 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <inheritdoc cref="SetValue(bool)"/>
         public void SetValue (Texture value)
 		{
+            // WingSim fork: a RWTexture2D parameter takes mip 0 of a writable texture (SetValue(Texture2D, int)).
+            if (this.ParameterType == EffectParameterType.RWTexture2D)
+            {
+                if (value != null && value is not Texture2D)
+                    throw new InvalidCastException();
+                SetValue((Texture2D)value, 0);
+                return;
+            }
+
             if (this.ParameterType != EffectParameterType.Texture && 
                 this.ParameterType != EffectParameterType.Texture1D &&
                 this.ParameterType != EffectParameterType.Texture2D &&

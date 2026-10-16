@@ -56,3 +56,14 @@ Every change is marked `WingSim fork` in the source and has a document in `../is
 - `GraphicsDevice.BeginFrameCapture`/`TryPopFrame`/`EndFrameCapture`, `PresentedFrame` (`Graphics/GraphicsDevice.FrameCapture.cs`,
   issue 003): the presented frames read back without synchronising.
 - `GpuTimestampPool` (`Graphics/GpuTimestampPool.cs`, issue 004): GPU timestamps in the frame's command buffer.
+- Compute and storage images (issue 005): `ShaderStage.Compute`; `EffectPass.IsCompute`, `ThreadGroupSizeX/Y/Z` and the
+  compute `Apply`, which checks every storage parameter against the shader's declaration; `GraphicsDevice.Dispatch`,
+  `DispatchIndirect`, `ComputeTextures`, `ComputeSamplerStates` (`Graphics/GraphicsDevice.Compute.cs`);
+  `TextureShaderAccess` and the `Texture2D` constructor that takes it (`Graphics/TextureShaderAccess.cs`);
+  `EffectParameterType.RWTexture2D`, `EffectParameter.SetValue(Texture2D, int mipLevel)`.
+- Structured buffers (issue 006): `StructuredBuffer`, `BufferShaderAccess` (`Graphics/StructuredBuffer.cs`), `BufferType.Storage`;
+  `EffectParameterType.StructuredBuffer`, `RWStructuredBuffer`, `ByteAddressBuffer`, `RWByteAddressBuffer`;
+  `EffectParameter.SetValue(StructuredBuffer)`, `GetValueStructuredBuffer`.
+- MGFX 12 (issues 007, 008): `Effect` reads versions 10 to 12; `Shader` reads the stage, the storage list
+  (`StorageKind`, `StorageInfo`), the thread group size and the requirements (`ShaderRequirements`; a ray-query shader
+  is refused with `NotSupportedException` until phase R2.4); `EffectParameterType.AccelerationStructure`.

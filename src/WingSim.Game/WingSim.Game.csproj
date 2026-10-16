@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- WingSim's MonoGame fork (monogame/): the framework from source; its native runtime is copied below. -->
     <ProjectReference Include="../../monogame/framework/MonoGame.Framework/MonoGame.Framework.Native.csproj" />
+    <!-- The fork's effect processor, which Content/Content.mgcb loads (/reference): built first, not referenced. -->
+    <ProjectReference Include="../../monogame/pipeline/MonoGame.Effect.Processor/MonoGame.Effect.Processor.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
     <PackageReference Include="MonoGame.Content.Builder.Task" />
   </ItemGroup>
   <ItemGroup>

@@ -75,8 +75,9 @@ tools/parity/capture.sh BIN OUT [scene…]       # reference captures; compare w
 - `monogame/` is WingSim's fork of MonoGame v3.8.6 (MS-PL), its source versioned here (no submodule, no NuGet for the
   framework; third-party code pinned by commit): `runtime/` (the native runtime, C++: `build.sh` on Linux/macOS, CI
   `.github/workflows/mgruntime.yml` for Windows and the release packages), `framework/` (MonoGame.Framework, C#,
-  Native platform only, referenced as a project), `issues/` (one document per change) and `upstream/` (notes the owner
-  may file). **No machine-built binary is ever committed** (owner's rule, 2026-10-14); the Game build fails with
+  Native platform only, referenced as a project), `pipeline/` (the effect processor the Game's content uses: compute
+  passes, storage resources, SM 6.5 profiles, MGFX 12), `issues/` (one document per change) and `upstream/` (notes the
+  owner may file). **No machine-built binary is ever committed** (owner's rule, 2026-10-14); the Game build fails with
   instructions when the runtime library is missing. Generic GPU facilities are public API of the fork; WingSim's own
   logic stays in WingSim. MonoGame accepts no AI-written contributions: fixes live here, never as upstream PRs.
 
@@ -94,8 +95,8 @@ agent running, during a build + test + game run (`data/cache/thermal/thermal.log
   themselves (`tools/parity/*.sh`, `monogame/runtime/build.sh`) run as `HEAVY_NO_LOCK=1 tools/heavy.sh <script>`.
 - `data/cache/thermal/log.sh` logs temperatures every 10 s; read its tail after a freeze.
 
-Shaders (`.fx` in `src/WingSim.Shaders`) are compiled by MGCB during the Game build, with the native DXC that ships with
-`dotnet-mgcb` (no Wine).
+Shaders (`.fx` in `src/WingSim.Shaders`) are compiled by MGCB during the Game build through the fork's effect processor
+(`monogame/pipeline`), with the native DXC that ships with `dotnet-mgcb` (no Wine).
 
 ## Layout and dependency rules
 
@@ -115,6 +116,7 @@ src/WingSim.Game         executable + MGCB content (DesktopVK: shaders from Wing
 src/WingSim.Shaders      the SM 6.0 shader library (DXC)
 monogame/runtime         MonoGame fork, native runtime (C++, Vulkan): vendored source (src/), build.sh → bin/ (git-ignored)
 monogame/framework       MonoGame fork, MonoGame.Framework (C#, Native platform) from source, a project reference
+monogame/pipeline        MonoGame fork, the effect processor of the content build (compute, storage, SM 6.5) → bin/ (git-ignored)
 tests/WingSim.Tests      xUnit
 data/aircraft/<id>/      aircraft packages (JSON + model.glb + scripts/*.cs)
 assets/                  source art, NOT versioned (owner's machine only; only each source's CREDITS.md is in git)

@@ -65,8 +65,10 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   fork in `monogame/`, source vendored with WingSim's changes: the framework (`monogame/framework`, C#, with the
   StbImageSharp and StbImageWriteSharp ports of stb, public domain / MIT or Unlicense; `monogame/framework/CREDITS.md`)
   and the native runtime (`monogame/runtime`, with volk and VulkanMemoryAllocator (MIT), the Vulkan headers
-  (Apache-2.0/MIT), stb (MIT/public domain), and SDL2 and FAudio (zlib) linked in; `monogame/runtime/CREDITS.md`).
-  The content builder task and the MGCB tool are MonoGame's NuGet packages.
+  (Apache-2.0/MIT), stb (MIT/public domain), and SDL2 and FAudio (zlib) linked in; `monogame/runtime/CREDITS.md`),
+  and the effect processor (`monogame/pipeline`, with CppNet, Apache-2.0; `monogame/pipeline/CREDITS.md`).
+  The content builder task and the MGCB tool are MonoGame's NuGet packages; the tool carries the DirectX Shader
+  Compiler with its LLVM, MIT and Microsoft licence texts.
 - Aircraft selection thumbnails (`data/aircraft/*/thumbnail.png`) are renders of each package's model in the
   simulator and carry that model's licence and attribution (see each package's `CREDITS.md`).
 

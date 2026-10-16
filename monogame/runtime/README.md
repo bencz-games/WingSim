@@ -18,10 +18,10 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 | `src/` | MonoGame v3.8.6's `native/monogame` with WingSim's changes applied: `common/`, `include/`, `sdl/`, `vulkan/` (with the stock effects compiled for Vulkan, `*.vk.mgfxo.h`, so no shader tool is needed), `faudio/` and `premake5.lua`. Only the Vulkan runtime (`desktopvk`) is built, so MonoGame's `opengl/`, `directx12/` and `xaudio/` are left out. |
 | `src/external/` | Vendored, with their licences: volk (`volk.h`, `volk.c`), VulkanMemoryAllocator (`vk_mem_alloc.h`), the Vulkan C headers, stb (`stb_image.h`, `stb_image_write.h`). Fetched by `build.sh` (git-ignored): `sdl2/sdl`, `faudio`. |
 | `externals.txt` | Every dependency pinned by commit (the commits of MonoGame v3.8.6's submodules), with its licence and whether it is vendored or fetched. |
-| `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua` and `vulkan/MGG_Vulkan.cpp`), rewritten by `regenpatch.sh` after a change to `src/`. |
+| `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua`, `vulkan/MGG_Vulkan.cpp`, `sdl/MGP_sdl.cpp` and `include/api_enums.h`), rewritten by `regenpatch.sh` after a change to `src/`. |
 | `bin/<rid>/` | Built libraries, **git-ignored: never committed** (owner's rule). `build.sh` writes the one of the host (Linux, macOS). For Windows, take the `mgruntime-win-x64` artifact of the CI workflow (`.github/workflows/mgruntime.yml`, on every push under `monogame/`, on demand, and for each release). `WingSim.Game` copies the one for its platform next to its executable and fails to build without it. |
 | `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`. |
-| `repro/` | WingSim-written verification programs, built with the repository's C# settings (`repro/Directory.Build.props`). `StateCacheRepro`: a stress test of the state caches (change 6) and of render-target read-back (change 7) that checks every pixel against the blend equation, plus a banded target (change 8), 80 000 draws before one `Present` (change 9) and draws that change only a pixel-shader constant (change 11, `Content/PixelConstants.fx`); it runs on the fork (the framework of `../framework` and this runtime) or, with the property `WingSimFork=false`, on the official MonoGame packages. Not part of the solution. |
+| `repro/` | WingSim-written verification programs, built with the repository's C# settings (`repro/Directory.Build.props`). `StateCacheRepro`: a stress test of the state caches (change 6) and of render-target read-back (change 7) that checks every pixel against the blend equation, plus a banded target (change 8), 80 000 draws before one `Present` (change 9) and draws that change only a pixel-shader constant (change 11, `Content/PixelConstants.fx`); it runs on the fork (the framework of `../framework` and this runtime) or, with the property `WingSimFork=false`, on the official MonoGame packages. `ComputeRepro`: the compute path of change 21 (`../issues/005`–`008`), one check per extension: a storage image written by a dispatch and sampled by a draw, a mip of a storage texture, RW structured and raw buffers, indirect dispatch, uploads and dispatches in frame order, an upload from another thread, dispatch constants across frames in flight, and the refusal of SM 6.5 ray queries; its effects (`Content/Compute.fx`, `Content/RayQuery.fx`) are built by the fork's processor (`../pipeline`). Neither is part of the solution. |
 | `../upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. `05-effect-array-elements.md` is about MonoGame's C# (worked around in WingSim, not part of the patch). MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
 | `../LICENSE-MonoGame.txt`, `CREDITS.md` | MonoGame's licence (MS-PL) and the credits of the vendored and fetched code. |
 
@@ -119,6 +119,20 @@ From R2.0 (the fork with its C# half, `../README.md`) each change has a document
 
 20. **Interface version** (`MGG_WingSim_RuntimeVersion`, `../issues/002-runtime-version.md`): the framework refuses a
     library built from other sources before anything else.
+21. **Compute, storage images and storage buffers** (`../issues/005-compute-and-uav.md`,
+    `../issues/006-structured-buffers.md`; interface version 2):
+    - `MGShaderStage::Compute` and `MGBufferType::Storage` (`include/api_enums.h`);
+    - compute shaders get their own descriptor set layout and compute pipeline;
+    - `MGG_Texture_CreateStorage` (storage images, refused for formats without storage support);
+    - `MGG_GraphicsDevice_SetShaderImage` and `MGG_GraphicsDevice_SetShaderBuffer` (u slots and storage buffers per
+      stage, in the descriptor cache key);
+    - `MGG_GraphicsDevice_Dispatch` and `MGG_GraphicsDevice_DispatchIndirect` in the frame's command buffer, between a
+      barrier from everything the frame wrote and one to everything that reads after, with the images' layouts;
+    - `MGG_Buffer_SetStorageData`: ordered in the frame on the render thread; on another thread, done entirely by that
+      thread with a dedicated staging allocation, because a pooled one held VMA's block-list lock across a 35 ms
+      `vkAllocateMemory` and stalled `Present`;
+    - `MGG_Buffer_GetStorageData`; a storage image written this frame is read back after the frame is submitted.
+    `repro/ComputeRepro` checks each of them.
 
 The runtime also prints the swapchain image count and present mode, an early submission when the uniform buffer is
 full, and a warning when two resources of one shader share a binding.

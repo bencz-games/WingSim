@@ -1763,3 +1763,51 @@ metades do MonoGame, com o fonte versionado no repositório (sem submódulo nem 
   da tag. Compilado sem mudança, o assembly tem o tamanho exato do pacote (762 880 bytes). O Engine, o Game e os testes
   referenciam o projeto; o Game não usa mais os pacotes `MonoGame.Runtime.*` e copia o runtime do fork ao lado do
   executável. Os 27 avisos do código do MonoGame foram corrigidos na causa (o framework compila com avisos como erro).
+- **API pública em vez de reflexão** (issues 002–004): o runtime informa a versão da interface
+  (`MGG_WingSim_RuntimeVersion`, hoje 2) e o framework recusa uma biblioteca de outra versão antes de tudo (a do
+  checkout principal, versão 0, foi recusada com a mensagem); a captura assíncrona
+  (`GraphicsDevice.BeginFrameCapture`/`TryPopFrame`) e os *timestamps* (`GpuTimestampPool`) são do framework, e
+  `AsyncFrameCapture`/`GpuTimestamps` do Engine foram apagados. `bench-clear`: GPU 10,896 contra 10,86 ms;
+  `setup-zoom-737` sem *glitch* em 600 quadros.
+- **Processador de efeitos do fonte** (`monogame/pipeline`, issue 007): o compilador de efeitos Vulkan da tag e o
+  `EffectProcessor` como `SpirvEffectProcessor`, que o `Content.mgcb` carrega. Os 28 efeitos do jogo, 142 shaders,
+  saem idênticos ao processador oficial (SPIR-V, cabeçalho de *bindings*, samplers, cbuffers, atributos, parâmetros,
+  técnicas; `tools/parity/mgfx_compare.py`); só a versão do MGFX muda (11 → 12). Os `.xnb` dos shaders caíram de
+  5 247 750 para 2 628 787 bytes: o upstream gravava a capacidade livre do `MemoryStream` (`GetBuffer`) como zeros.
+- **Compute e imagens de armazenamento** (issue 005): `Dispatch`/`DispatchIndirect` no command buffer do quadro entre
+  uma barreira de tudo o que o quadro escreveu e outra para tudo o que lê depois, com os *layouts* das imagens
+  (`GENERAL` durante o *dispatch*); `RWTexture2D` em u0–u7; `Texture2D` com `TextureShaderAccess.ReadWrite`.
+- **Buffers estruturados** (issue 006): `StructuredBuffer` (leitura em t, RW em u, argumentos de `DispatchIndirect`).
+  O envio por outra *thread* fazia o `Present` esperar 37 ms (o `vmaCreateBuffer` de 64 MB criava um bloco novo,
+  35–40 ms de `vkAllocateMemory`, sob a trava da lista de blocos que a *thread* de render usa para os seus *staging*):
+  agora a *thread* que envia faz tudo com uma alocação dedicada, num *pool* de comandos próprio, e espera a cópia.
+- **SM 6.5** (issue 008): `vs/ps/cs_6_5` com `-fspv-target-env=vulkan1.2` (SPIR-V 1.5); o `RayQuery` fica registrado
+  no shader e o framework o recusa ao carregar até a R2.4. O DXC 1.9 aceita `RayQuery` em `cs_6_0` gerando SPIR-V 1.0:
+  o compilador recusa.
+- **Aceite no jogo** (`--check-compute`, GTX 1050 Ti, 1600×900 High, SBGL com o 737, vsync):
+  - depois da cena opaca, uma cópia da profundidade linear por *raster*, um *dispatch* que a lê junto com um
+    `StructuredBuffer<uint>` de 64 MB e escreve uma `RWTexture2D` RGBA32F, e um *draw* que amostra a imagem:
+    1 166 400 pixels idênticos bit a bit, três vezes (padrões enviados pela *thread* de render, por outra *thread*
+    e de novo pela de render); o buffer inteiro lido de volta confere;
+  - 16 envios seguidos de 64 MB por outra *thread* (33 ms em média cada): intervalo dos 32 quadros mediana 16,3 ms,
+    máx. 31,1 ms (antes: 16,9 / 25,0 ms); GPU por quadro 11,47 contra 11,42 ms; nenhum quadro acima do limite de
+    travada (2 × a mediana e o maior de antes);
+  - o mesmo envio pela *thread* de render: 40,9 ms nela e um quadro de 60,9 ms;
+  - o `ComputeProbe` custa 2,08 ms de GPU (três passes em resolução cheia), só nesse modo.
+- **Verificação por extensão** (`monogame/runtime/repro/ComputeRepro`): imagem e amostragem, mip 1, buffers RW,
+  `DispatchIndirect` com argumentos escritos na GPU, ordem de envios e *dispatches* no quadro, envio por outra
+  *thread*, constantes de 300 *dispatches* em quadros em voo, recusa do `RayQuery`: tudo passa. Com
+  `VK_LAYER_KHRONOS_validation` e validação de sincronização (confirmada ativa pela mensagem de estado da camada):
+  nenhuma mensagem, no repro e no `--check-compute`. `StateCacheRepro`: 2000 quadros, 0 falhas.
+- **Paridade** (34 cenas, a base sendo o `HEAD` antes das extensões compilado à parte): todas as imagens dentro do
+  ruído de cada cena. As maiores diferenças contra a base (`terrain-pass` 1,34, `scattered-approach` 1,23,
+  `broken-cruise` 1,08 níveis de média) são as da candidata contra ela mesma numa segunda execução (1,61, 1,23, 1,08);
+  o `overcast` mudou de EV 13,35 para 13,50, a alternância conhecida entre execuções da mesma *build*. Métricas iguais: cintilação 46 → 44 ppm, `lamps` 0,04 %, fantasmas 0 / 0,
+  `ghosts-cloud` 68,9 → 67,7, `ghosts-fog` 0,6 → 0,5, névoa 0,2 %, 2869 K, ColorChecker ΔE00 1,16 / 2,54,
+  `terrain-pass` hachura 0,99 / 0,84. GPU por quadro igual a ±0,1 ms nas cenas do *benchmark* (`bench-clear`
+  10,86 → 10,83, `bench-fog` 13,49 → 13,46), menor em `local-lights` (−0,59) e `rain` (−0,27). Duas cenas de *dump*
+  de quadros variam com o *clock* da GPU: `cumulus-still` 48,6 ms na primeira execução e 12,75 na repetição (base
+  12,74); `lamps` 14,1–48,3 ms nas quatro execuções da candidata e 14,3–31,8 ms nas três da base (mesmo *clock*:
+  14,07 contra 14,30). `--check-glitches`: `setup-zoom-737` (600 quadros) e `flight-cockpit-a320` (300) sem *glitch*.
+- **Em aberto** (backlog 08 §17): CI do Windows escrito e não executado; fila de transferência para as cópias;
+  escrita RW fora do compute; macOS.

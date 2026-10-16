@@ -1,7 +1,8 @@
 
 #----------------------------- Global Properties ----------------------------#
-# The game's content: the SM 6.0 shader library of src/WingSim.Shaders compiled by DXC for Vulkan (vs_6_0/ps_6_0,
-# DesktopVK), the HUD font and the ground textures (docs/research/12-monogame-backend.md).
+# The game's content: the SM 6 shader library of src/WingSim.Shaders compiled by DXC for Vulkan (vs_6_0/ps_6_0, cs_6_0;
+# DesktopVK) with the effect processor of WingSim's MonoGame fork (SpirvEffectProcessor, monogame/pipeline: compute
+# passes, storage resources, MGFX 12), the HUD font and the ground textures (docs/research/12-monogame-backend.md).
 
 /outputDir:bin/$(Platform)
 /intermediateDir:obj/$(Platform)
@@ -12,6 +13,8 @@
 
 #-------------------------------- References --------------------------------#
 
+# Built before the content by the Game's project reference (monogame/pipeline/MonoGame.Effect.Processor), into a fixed folder.
+/reference:../../../monogame/pipeline/bin/MonoGame.Effect.Processor.dll
 
 #---------------------------------- Content ---------------------------------#
 
@@ -145,168 +148,174 @@
 
 #begin Shaders/AirportLights.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/AirportLights.fx;Shaders/AirportLights.fx
 
 #begin Shaders/Ao.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Ao.fx;Shaders/Ao.fx
 
 #begin Shaders/Atmosphere.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Atmosphere.fx;Shaders/Atmosphere.fx
 
 #begin Shaders/Celestial.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Celestial.fx;Shaders/Celestial.fx
 
 #begin Shaders/City.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/City.fx;Shaders/City.fx
 
 #begin Shaders/Clouds.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Clouds.fx;Shaders/Clouds.fx
 
+#begin Shaders/ComputeCheck.fx
+/importer:EffectImporter
+/processor:SpirvEffectProcessor
+/processorParam:DebugMode=Auto
+/build:../../WingSim.Shaders/Passes/ComputeCheck.fx;Shaders/ComputeCheck.fx
+
 #begin Shaders/Globe.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Globe.fx;Shaders/Globe.fx
 
 #begin Shaders/Ground.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Ground.fx;Shaders/Ground.fx
 
 #begin Shaders/Ibl.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Ibl.fx;Shaders/Ibl.fx
 
 #begin Shaders/LightCull.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/LightCull.fx;Shaders/LightCull.fx
 
 #begin Shaders/Lights.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Lights.fx;Shaders/Lights.fx
 
 #begin Shaders/Model.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Model.fx;Shaders/Model.fx
 
 #begin Shaders/OceanWaves.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/OceanWaves.fx;Shaders/OceanWaves.fx
 
 #begin Shaders/Pavement.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Pavement.fx;Shaders/Pavement.fx
 
 #begin Shaders/PostBloom.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostBloom.fx;Shaders/PostBloom.fx
 
 #begin Shaders/PostExposure.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostExposure.fx;Shaders/PostExposure.fx
 
 #begin Shaders/PostFinal.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostFinal.fx;Shaders/PostFinal.fx
 
 #begin Shaders/PostLensFlare.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostLensFlare.fx;Shaders/PostLensFlare.fx
 
 #begin Shaders/PostFsr.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostFsr.fx;Shaders/PostFsr.fx
 
 #begin Shaders/PostResample.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostResample.fx;Shaders/PostResample.fx
 
 #begin Shaders/PostSmaa.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostSmaa.fx;Shaders/PostSmaa.fx
 
 #begin Shaders/PostTemporal.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/PostTemporal.fx;Shaders/PostTemporal.fx
 
 #begin Shaders/Precipitation.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Precipitation.fx;Shaders/Precipitation.fx
 
 #begin Shaders/Sky.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Sky.fx;Shaders/Sky.fx
 
 #begin Shaders/Terrain.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Terrain.fx;Shaders/Terrain.fx
 
 #begin Shaders/Trails.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Trails.fx;Shaders/Trails.fx
 
 #begin Shaders/Ui.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/Ui.fx;Shaders/Ui.fx
 
 #begin Shaders/UiBlur.fx
 /importer:EffectImporter
-/processor:EffectProcessor
+/processor:SpirvEffectProcessor
 /processorParam:DebugMode=Auto
 /build:../../WingSim.Shaders/Passes/UiBlur.fx;Shaders/UiBlur.fx

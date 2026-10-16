@@ -358,6 +358,10 @@ namespace Microsoft.Xna.Framework.Graphics
             Textures = new TextureCollection(this, MaxTextureSlots, ShaderStage.Pixel);
             SamplerStates = new SamplerStateCollection(this, MaxTextureSlots, ShaderStage.Pixel);
 
+            // WingSim fork: the compute stage's (issue 005).
+            ComputeTextures = new TextureCollection(this, MaxTextureSlots, ShaderStage.Compute);
+            ComputeSamplerStates = new SamplerStateCollection(this, MaxTextureSlots, ShaderStage.Compute);
+
             _blendStateAdditive = BlendState.Additive.Clone();
             _blendStateAlphaBlend = BlendState.AlphaBlend.Clone();
             _blendStateNonPremultiplied = BlendState.NonPremultiplied.Clone();
@@ -1211,6 +1215,8 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             if (stage == ShaderStage.Vertex)
                 _vertexConstantBuffers[slot] = buffer;
+            else if (stage == ShaderStage.Compute)   // WingSim fork
+                _computeConstantBuffers[slot] = buffer;
             else
                 _pixelConstantBuffers[slot] = buffer;
         }

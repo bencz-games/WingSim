@@ -134,7 +134,7 @@ public sealed class EffectConstantBufferTests
 
     private static void SkipShader(BinaryReader r, int version)
     {
-        r.ReadBoolean();
+        r.ReadByte(); // MGFX 10, 11: is-vertex flag; 12: the stage (vertex, pixel, compute)
         if (version > 10)
         {
             // MGFX 11 (MonoGame 3.8.5+) names the source file and entry point of each shader, for compile errors.
@@ -159,6 +159,19 @@ public sealed class EffectConstantBufferTests
         {
             r.ReadString();
             r.BaseStream.Position += 1 + 1 + 2;
+        }
+        if (version >= 12)
+        {
+            // MGFX 12 (WingSim's MonoGame fork, monogame/issues/007): the storage resources (kind, slot, stride, format,
+            // name, parameter), the thread group size and the requirements.
+            int storage = r.ReadByte();
+            for (int i = 0; i < storage; i++)
+            {
+                r.BaseStream.Position += 1 + 1 + 4 + 4;
+                r.ReadString();
+                r.ReadInt32();
+            }
+            r.BaseStream.Position += 3 * 4 + 4;
         }
     }
 

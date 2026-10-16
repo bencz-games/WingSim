@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 
 namespace Microsoft.Xna.Framework.Graphics
@@ -12,6 +13,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
 		private readonly Shader _pixelShader;
         private readonly Shader _vertexShader;
+        private readonly Shader _computeShader;   // WingSim fork (monogame/issues/005)
 
         private readonly BlendState _blendState;
         private readonly DepthStencilState _depthStencilState;
@@ -31,6 +33,7 @@ namespace Microsoft.Xna.Framework.Graphics
                                 string name,
                                 Shader vertexShader, 
                                 Shader pixelShader, 
+                                Shader computeShader,
                                 BlendState blendState, 
                                 DepthStencilState depthStencilState, 
                                 RasterizerState rasterizerState,
@@ -45,6 +48,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
             _vertexShader = vertexShader;
             _pixelShader = pixelShader;
+            _computeShader = computeShader;
 
             _blendState = blendState;
             _depthStencilState = depthStencilState;
@@ -68,7 +72,26 @@ namespace Microsoft.Xna.Framework.Graphics
             Annotations = cloneSource.Annotations;
             _vertexShader = cloneSource._vertexShader;
             _pixelShader = cloneSource._pixelShader;
+            _computeShader = cloneSource._computeShader;
         }
+
+        /// <summary>
+        /// WingSim fork: true for a compute pass (<c>ComputeShader = compile cs_6_0 F();</c>), which
+        /// <see cref="Apply"/> prepares for <see cref="GraphicsDevice.Dispatch"/> instead of a draw.
+        /// </summary>
+        public bool IsCompute => _computeShader != null;
+
+        /// <summary>
+        /// WingSim fork: the thread group size of a compute pass (<c>[numthreads(x, y, z)]</c>): a dispatch of
+        /// ⌈width / x⌉ × ⌈height / y⌉ groups covers a width × height image. Zeros for a graphics pass.
+        /// </summary>
+        public int ThreadGroupSizeX => _computeShader?.ThreadGroupSizeX ?? 0;
+
+        /// <summary>WingSim fork: see <see cref="ThreadGroupSizeX"/>.</summary>
+        public int ThreadGroupSizeY => _computeShader?.ThreadGroupSizeY ?? 0;
+
+        /// <summary>WingSim fork: see <see cref="ThreadGroupSizeX"/>.</summary>
+        public int ThreadGroupSizeZ => _computeShader?.ThreadGroupSizeZ ?? 0;
 
         /// <summary>
         /// Begins this pass.
@@ -87,12 +110,28 @@ namespace Microsoft.Xna.Framework.Graphics
 
             var device = _effect.GraphicsDevice;
 
+            // WingSim fork: a compute pass sets the compute stage only; the dispatch follows (issue 005).
+            if (_computeShader != null)
+            {
+                device.ComputeShader = _computeShader;
+                SetShaderSamplers(_computeShader, device.ComputeTextures, device.ComputeSamplerStates);
+                for (var c = 0; c < _computeShader.CBuffers.Length; c++)
+                {
+                    var cb = _effect.ConstantBuffers[_computeShader.CBuffers[c]];
+                    cb.Update(_effect.Parameters);
+                    device.SetConstantBuffer(ShaderStage.Compute, c, cb);
+                }
+                SetShaderStorage(_computeShader, device);
+                return;
+            }
+
             if (_vertexShader != null)
             {
                 device.VertexShader = _vertexShader;
 
 				// Update the texture parameters.
                 SetShaderSamplers(_vertexShader, device.VertexTextures, device.VertexSamplerStates);
+                SetShaderStorage(_vertexShader, device);
 
                 // Update the constant buffers.
                 for (var c = 0; c < _vertexShader.CBuffers.Length; c++)
@@ -109,6 +148,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
                 // Update the texture parameters.
                 SetShaderSamplers(_pixelShader, device.Textures, device.SamplerStates);
+                SetShaderStorage(_pixelShader, device);
                 
                 // Update the constant buffers.
                 for (var c = 0; c < _pixelShader.CBuffers.Length; c++)
@@ -126,6 +166,41 @@ namespace Microsoft.Xna.Framework.Graphics
                 device.BlendState = _blendState;
             if (_depthStencilState != null)
                 device.DepthStencilState = _depthStencilState;
+        }
+
+        // WingSim fork (issues 005, 006): the storage buffers and images of a shader from their parameters, checked
+        // against what the shader declares, so a mistake is an exception here and not a device error in a frame.
+        private void SetShaderStorage(Shader shader, GraphicsDevice device)
+        {
+            foreach (var storage in shader.Storage)
+            {
+                var param = _effect.Parameters[storage.parameter];
+                if (storage.kind == StorageKind.RWTexture2D)
+                {
+                    var texture = param.Data as Texture2D;
+                    if (texture == null)
+                        throw new InvalidOperationException($"Effect parameter '{storage.name}' (RWTexture2D, pass '{Name}') is not set.");
+                    if (texture.IsDisposed)
+                        throw new ObjectDisposedException(storage.name);
+                    if (texture.ShaderAccess != TextureShaderAccess.ReadWrite)
+                        throw new InvalidOperationException($"Effect parameter '{storage.name}' is written by the shader: its texture needs TextureShaderAccess.ReadWrite.");
+                    if (storage.format.HasValue && texture.Format != storage.format.Value)
+                        throw new InvalidOperationException($"Effect parameter '{storage.name}' declares {storage.format.Value} storage, but its texture is {texture.Format}.");
+                    device.SetStorageImage(shader.Stage, storage.slot, texture, param.StorageMipLevel);
+                    continue;
+                }
+
+                var buffer = param.Data as StructuredBuffer;
+                if (buffer == null)
+                    throw new InvalidOperationException($"Effect parameter '{storage.name}' ({storage.kind}, pass '{Name}') is not set.");
+                if (buffer.IsDisposed)
+                    throw new ObjectDisposedException(storage.name);
+                if (storage.IsWritable && buffer.ShaderAccess != BufferShaderAccess.ReadWrite)
+                    throw new InvalidOperationException($"Effect parameter '{storage.name}' is written by the shader: its buffer needs BufferShaderAccess.ReadWrite.");
+                if ((storage.kind == StorageKind.StructuredBuffer || storage.kind == StorageKind.RWStructuredBuffer) && buffer.ElementStride != storage.stride)
+                    throw new InvalidOperationException($"Effect parameter '{storage.name}' holds {storage.stride}-byte elements, but its buffer's stride is {buffer.ElementStride}.");
+                device.SetStorageBuffer(shader.Stage, storage.slot, buffer, storage.IsWritable);
+            }
         }
 
         private void SetShaderSamplers(Shader shader, TextureCollection textures, SamplerStateCollection samplerStates)

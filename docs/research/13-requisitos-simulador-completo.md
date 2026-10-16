@@ -471,7 +471,7 @@ projeto segue.
 | Contraste à distância, dispersão, absorção | ✅ | Rayleigh, Mie, ozônio, multiespalhamento |
 | Sol, crepúsculo, noite | ✅ | escotópica, Purkinje |
 | Ofuscamento | ✅ | CIE 146 |
-| Reflexos, sombras | ✅ / 🟡 | CSM/PCSS, IBL; SSR 🔴 (doc 11) |
+| Reflexos, sombras | ✅ / 🟡 | CSM/PCSS, IBL; SSR 🔴 (doc 11). Ray tracing ([R2](14-specs/R2-ray-tracing.md)): a base no fork do MonoGame está pronta (R2.0: compute, imagens e buffers de armazenamento, perfis SM 6.5; `--check-compute`); sombras, AO e reflexos por raio 🔴 (R2.1–R2.5) |
 | Luzes de pista, taxiway, aproximação | ✅ | ICAO; degrau noturno do ALS em aberto (doc 08 §4) |
 | Luzes locais (lâmpadas do avião, holofotes e luzes do pátio iluminando superfícies) | ✅ | *culling* por *tile* na GPU com fatias de profundidade (R-FIX item 2): todas as lâmpadas visíveis sombreadas onde alcançam, sem orçamento global; a cabine recebe só as luzes com mapa de sombra (pelas janelas) |
 | Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6; especificadas na [W5](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md) §3.3 |
