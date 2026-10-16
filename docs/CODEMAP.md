@@ -408,7 +408,9 @@ along the sun, near 512² over 60 km and far 256² over 800 km, read by every li
 and the clouds' own light beyond their cone. The discs' transmittance is marched separately at full detail
 (`Clouds.fx` `BodySlices`, 64 slices per disc summed by the disc's pixels, `Atmosphere/BodyTransmittance.hlsli`).
 Sky lighting (`SkyLighting.Update`, before the frame) swaps in tables traced off the render thread: the sky and
-aerial-perspective tables on its own worker, the refraction table at the camera on the thread pool
+aerial-perspective tables on its own worker (the clear-sky model `Environment/Celestial/AtmosphericScattering` is
+computed at 15 wavelengths, `SpectralSampling`, and converted to sRGB through the CIE functions: the low sun and the
+sunrise sky keep the spectrum's colour), the refraction table at the camera on the thread pool
 (`Graphics/Atmosphere/RefractionCache`, only the first one traced on the render thread).
 
 ### Night lighting (local lights, reflections, shadows)

@@ -100,6 +100,12 @@ into `data/aircraft/a320-214/sounds/fg/` (research 14 E2; FLAC, lossless). Airli
   `flightgear`, `simgear` (LGPL-2.0) and `terragear` (GPL-2.0) trees in `references/FlightGear` (git-ignored) as a
   reference for rendering, world generation, environment, avionics, traffic and sound: studied and cited, never copied.
 
+- **Clear-sky spectral data** in `src/WingSim.Environment/Celestial/SpectralSampling.cs`: the extraterrestrial solar
+  spectral irradiance and the ozone absorption cross-sections (Serdyuchenko et al. 2014, 293 K) at 10 nm from 360 to
+  830 nm, as tabulated in Eric Bruneton's "Precomputed Atmospheric Scattering" demo (BSD-3-Clause,
+  https://github.com/ebruneton/precomputed_atmospheric_scattering); the CIE 1931 colour-matching functions by the
+  analytic fit of Wyman, Sloan & Shirley 2013 (JCGT 2(2)). Measured data and published formulas; no code copied.
+
 ## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6 and §8)
 
 - **Copernicus DEM GLO-30 and GLO-90** — © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH
